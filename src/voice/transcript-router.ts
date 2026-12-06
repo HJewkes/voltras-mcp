@@ -46,7 +46,7 @@ const DEFAULT_WAKE_PHRASES: readonly string[] = ['hey coach'];
 // Nominal cap is 6 words (plan §P3). We require STRICTLY fewer than 6 so a
 // 6-word conversational sentence ("we can stop after this set") routes as speech
 // rather than an emergency; genuine shouts ("stop", "cut the weight") stay in.
-const MAX_SAFETY_WORDS = 6;
+export const MAX_SAFETY_WORDS = 6;
 
 const LEADING_PUNCT = /^[^\p{L}\p{N}]+/u;
 const TRAILING_PUNCT = /[^\p{L}\p{N}]+$/u;
@@ -86,12 +86,31 @@ function isNegated(text: string, matchStart: number): boolean {
   return NEGATION_TOKENS.some((token) => before === token || before.endsWith(` ${token}`));
 }
 
-function findSafetyPhrase(text: string): string | undefined {
-  for (const phrase of SAFETY_PHRASES) {
+function findSafetyPhrase(
+  text: string,
+  phrases: readonly string[] = SAFETY_PHRASES,
+): string | undefined {
+  for (const phrase of phrases) {
     const match = phraseRegex(phrase).exec(text);
     if (match && !isNegated(text, match.index)) return phrase;
   }
   return undefined;
+}
+
+/**
+ * The safety matcher `routeTranscript` uses, over raw (uncleaned) text and with
+ * no word-count gate. Exported so anything we speak aloud — cue templates, the
+ * unload ack — can be checked against this matcher instead of a copy of it.
+ */
+export function findSafetyPhraseIn(text: string, phrases?: readonly string[]): string | undefined {
+  return findSafetyPhrase(clean(text), phrases);
+}
+
+/** Whether `phrase` occurs in raw `text` with a negation directly before it. */
+export function isSafetyPhraseNegatedIn(text: string, phrase: string): boolean {
+  const cleaned = clean(text);
+  const match = phraseRegex(phrase).exec(cleaned);
+  return match !== null && isNegated(cleaned, match.index);
 }
 
 function matchWake(text: string, phrase: string): RouteResult | undefined {
