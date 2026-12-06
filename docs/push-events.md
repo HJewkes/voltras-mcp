@@ -200,6 +200,7 @@ The four sources, and where each number already appears on the payload:
 | -------------------- | --------------------------------------------------------------- | --------------------------------------- |
 | `analytics_reps`     | Reps this server segmented out of the telemetry stream          | `meta.rep_count`, `content.reps.length` |
 | `device_total`       | The device's own running rep total, verbatim                    | `meta.device_rep_count`                 |
+| `device_rep_list`    | How many reps the device's own per-rep list holds, verbatim     | none                                    |
 | `device_set_summary` | The count on the device's end-of-set summary, as it arrived     | `content.device_set_summary.rep_count`  |
 | `device_summary`     | The count on the device's end-of-workout summary, as it arrived | `content.device_summary.rep_count`      |
 
@@ -221,8 +222,9 @@ Four rules the block keeps:
 - **It is derived, never stored.** Nothing about it is written to the set, so it cannot
   outlive the counts it describes.
 
-`set.get` returns the same report under `repCountDisagreement`, built from the two
-counts a stored row carries: `analytics_reps` and `device_total`. The two frame counts
+`set.get` returns the same report under `repCountDisagreement`, built from the
+counts a stored row carries: `analytics_reps`, `device_total` and `device_rep_list`. A missing
+or unreadable list is left out, never counted as 0. The two frame counts
 are not persisted, so a stored set can never report them.
 
 ## Isometric hold phases

@@ -1450,6 +1450,28 @@ describe('buildSetEndedPayload — rep_count_disagreement (VMCP-02.59)', () => {
     expect(block?.deltas).toEqual([{ between: ['analytics_reps', 'device_total'], difference: 1 }]);
   });
 
+  it('reports a 12-entry device list against 14 server reps when no total arrived', () => {
+    const stored = {
+      ...buildStored(14),
+      firmwareRepsJson: JSON.stringify(Array.from({ length: 12 }, () => ({}))),
+    };
+    const block = parseBlock(buildSetEndedPayload(stored).content);
+    expect(block?.counts.map((c) => [c.source, c.count])).toEqual([
+      ['analytics_reps', 14],
+      ['device_rep_list', 12],
+    ]);
+  });
+
+  it('omits the block when the device list matches and is unreadable-safe', () => {
+    const matching = {
+      ...buildStored(12),
+      firmwareRepsJson: JSON.stringify(Array.from({ length: 12 }, () => ({}))),
+    };
+    expect(parseBlock(buildSetEndedPayload(matching).content)).toBeUndefined();
+    const malformed = { ...buildStored(14), firmwareRepsJson: '{broken' };
+    expect(parseBlock(buildSetEndedPayload(malformed).content)).toBeUndefined();
+  });
+
   it('reads device_total off the stored row, not off the reconciled argument', () => {
     // Same field `set.get` reads, so the two surfaces cannot report different
     // numbers for the same set.
