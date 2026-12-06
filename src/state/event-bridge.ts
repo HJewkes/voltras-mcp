@@ -172,6 +172,7 @@ import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { armIdleWatchdog, finalizeSet, resetIdleWatchdog } from '../tools/set-tools.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
+import { forgetMotorStateOnDisconnect, markGuidedLoadTimeout } from './load-state.js';
 import { autoArmSet } from './auto-arm.js';
 import { endStaleLiveSession, noteLiveRep } from './idle-session-close.js';
 import { LOCAL_USER_ID } from '../store/sqlite-store.js';
@@ -1191,6 +1192,12 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
         // resting state and carries no coaching signal, so it is not
         // published; every other phase (including the terminal `exited` /
         // `timeout`) emits so agents can branch on `outcome` in real time.
+        // VW-998: the SDK stops reading guided-load status when its window
+        // closes, so a unit that engages afterwards is invisible. Hold the
+        // load state at `unknown` until the device reports a release.
+        if (gls.phase === 'timeout' && lastGuidedLoadPhase !== 'timeout') {
+          markGuidedLoadTimeout(slot);
+        }
         if (gls.phase !== 'idle' && gls.phase !== lastGuidedLoadPhase) {
           const guidedSession = slot.live.snapshotSession();
           const guidedSet = slot.live.snapshotSet();
@@ -1201,6 +1208,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
               requestedTargetLbs: slot.pendingGuidedLoadTargetLbs,
               setId: guidedSet?.setId,
               sessionId: guidedSession?.sessionId ?? guidedSet?.sessionId,
+              motorState: slot.client.motorState,
             }),
           );
         }
@@ -1414,6 +1422,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       live.setAwaitingAcceptance(connState === 'awaitingAcceptance');
       notifySlot(server, slotId, DEVICE_URI, deviceUriForSlot);
       if (connState === 'disconnected') {
+        forgetMotorStateOnDisconnect(slot);
         live.markDisconnected(new Date().toISOString());
         notifySlot(server, slotId, SESSION_URI, sessionUriForSlot);
         notifySlot(server, slotId, SET_URI, setUriForSlot);

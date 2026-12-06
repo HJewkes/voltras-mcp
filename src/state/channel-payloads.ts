@@ -1326,14 +1326,15 @@ export type GuidedLoadPhase =
 
 /**
  * Branchable summary of where the guided-load flow stands. The key ergonomic
- * add of VMCP-02.03: agents branch on `outcome` (`failed` / `engaged`) instead
- * of memorizing the phase enum. `pending` covers the in-progress phases
+ * add of VMCP-02.03: agents branch on `outcome` (`unconfirmed` / `engaged`)
+ * instead of memorizing the phase enum. `pending` covers the in-progress phases
  * (armed/countdown/engaging); `engaged` = active; `ended` = exited (clean
- * teardown); `failed` = timeout — the SDK's poll window closing with no
+ * teardown); `unconfirmed` = timeout — the SDK's poll window closing with no
  * engagement reported, which is a silence rather than a device-reported
- * failure (VMCP-02.89).
+ * failure (VMCP-02.89). The unit can engage after that window, so the cable
+ * may be loaded (VW-998); it was called `failed` before, which read as safe.
  */
-export type GuidedLoadOutcome = 'pending' | 'engaged' | 'ended' | 'failed';
+export type GuidedLoadOutcome = 'pending' | 'engaged' | 'ended' | 'unconfirmed';
 
 /** Pure phase → outcome map. `idle` collapses to `pending` (not yet engaged). */
 export function guidedLoadPhaseToOutcome(phase: GuidedLoadPhase): GuidedLoadOutcome {
@@ -1343,7 +1344,7 @@ export function guidedLoadPhaseToOutcome(phase: GuidedLoadPhase): GuidedLoadOutc
     case 'exited':
       return 'ended';
     case 'timeout':
-      return 'failed';
+      return 'unconfirmed';
     default:
       return 'pending';
   }
@@ -1353,6 +1354,7 @@ function guidedLoadSummary(
   phase: GuidedLoadPhase,
   countdownRemainingMs: number | null,
   requestedTargetLbs: number | undefined,
+  motorState: string | undefined,
 ): string {
   const at = requestedTargetLbs !== undefined ? ` at ${requestedTargetLbs} lbs` : '';
   switch (phase) {
@@ -1372,7 +1374,10 @@ function guidedLoadSummary(
       return (
         `Guided load poll window closed${at} without the device reporting ` +
         `engagement — that window is this server's, not the device's, so the ` +
-        `unit may still be holding the flow. Call device.unload and re-trigger.`
+        `unit may engage after it and the cable may be loaded. Motor state read ` +
+        `back: ${motorState ?? 'unknown'} (an "unloaded" here can predate the load). ` +
+        `Call device.unload (or say "stop") before anyone touches the cable; ` +
+        `device.get_state reads load_state "unknown" until the device reports the release.`
       );
     case 'idle':
       return 'Guided load idle.';
@@ -1387,6 +1392,8 @@ export interface GuidedLoadStatePayloadInput {
   /** Auto-created (or reused) guided-load set/session, when present. */
   setId?: string | undefined;
   sessionId?: string | undefined;
+  /** The SDK's last motor report, named on `timeout` so the reader sees what it rests on. */
+  motorState?: string | undefined;
 }
 
 /**
@@ -1429,12 +1436,20 @@ export function buildGuidedLoadStatePayload(input: GuidedLoadStatePayloadInput):
     meta.session_id = input.sessionId;
   }
   const content = JSON.stringify({
-    summary: guidedLoadSummary(input.phase, input.countdownRemainingMs, input.requestedTargetLbs),
+    summary: guidedLoadSummary(
+      input.phase,
+      input.countdownRemainingMs,
+      input.requestedTargetLbs,
+      input.motorState,
+    ),
     guided_load: {
       phase: input.phase,
       outcome,
       countdown_remaining_ms: showCountdown ? input.countdownRemainingMs : null,
       requested_target_lbs: input.requestedTargetLbs ?? null,
+      ...(input.phase === 'timeout'
+        ? { load_state: 'unknown', motor_state_read_back: input.motorState ?? 'unknown' }
+        : {}),
     },
     set_context:
       input.setId !== undefined

@@ -108,7 +108,7 @@ Guided load is not "load the cable." It is a ceremony for **starting a movement 
 5. Once the cable is fully retracted, the device ramps to target across the first concentric.
 6. Subsequent reps are fully loaded.
 
-**It cannot complete without the lifter.** A trigger with nobody on the cable sits in `armed` and then reports `timeout` after the 18 s poll window. That timeout means "nobody extended the cable," not "the device wedged."
+**It cannot complete without the lifter.** A trigger with nobody on the cable sits in `armed` and then reports `timeout` after the 18 s poll window. That timeout usually means "nobody extended the cable," but the unit can still engage after the window closes, and nothing here sees it. So after a timeout `load_state` reads `unknown` until the device reports a release: treat the cable as loaded.
 
 Phase vocabulary, as `guided_load_state` and `get_state.guided_load.phase` report it:
 
@@ -118,7 +118,7 @@ Phase vocabulary, as `guided_load_state` and `get_state.guided_load.phase` repor
 | `countdown` | The ~3 s stability hold is being observed | `countdown_remaining_ms` present                                                                                                      |
 | `engaging`  | Fractional resistance coming on           |                                                                                                                                       |
 | `active`    | The unit entered the mode                 | **Not** "load is engaged." `ceremony_skipped: true` marks engagement with no countdown seen first                                     |
-| `timeout`   | Our poll window expired                   | Says nothing about the device                                                                                                         |
+| `timeout`   | Our poll window expired                   | Says nothing about the device. `outcome: unconfirmed`; the cable may be loaded until `device.unload` confirms a release               |
 | `exited`    | Our exit was written                      | The unit may still show guided load                                                                                                   |
 
 Rules:
@@ -176,7 +176,7 @@ device.start_guided_load {slot, targetWeightLbs: 55, watch: {…}}     # add isW
 … normal set from here …
 ```
 
-If `guided_load_state` reports `timeout`: ask whether the lifter extended and held the cable. If the call was refused with `GUIDED_LOAD_MODE_MISMATCH`, tell the user which mode the unit is in and ask before switching.
+If `guided_load_state` reports `timeout`: call `device.unload` (or `device.exit_guided_load`, which now unloads first after a timeout) before anyone touches the cable, then ask whether the lifter extended and held it. If the call was refused with `GUIDED_LOAD_MODE_MISMATCH`, tell the user which mode the unit is in and ask before switching.
 
 ## Pitfalls
 

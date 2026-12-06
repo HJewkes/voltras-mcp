@@ -42,7 +42,7 @@ import { setCatalog } from '@voltras/workout-analytics';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
-import { deriveLoadState } from './load-state.js';
+import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
 
 import type { Config } from '../config.js';
 import type { CapturedTools } from '../actions/capture-handlers.js';
@@ -175,6 +175,12 @@ export interface SlotState {
    * except during the brief window a `set.start` is engaging the motor.
    */
   setStartInFlight?: boolean;
+  /**
+   * VW-998: present from a guided-load `timeout` until the device reports the
+   * cable released. While present the load state reads `unknown`, never a
+   * plain `unloaded`. See `readSlotLoadState`.
+   */
+  loadUncertainty?: LoadUncertainty;
 }
 
 export const PRIMARY_SLOT = 'primary' as const;
@@ -213,7 +219,8 @@ export const MAX_SLOTS = 2;
  *      the active set AFTER that BLE round-trip (`set-tools.ts`). The
  *      `setStartInFlight` latch marks exactly that window.
  *   2. Guided load and rowing keep the cable continuously hot with no active
- *      set at all — `deriveLoadState` is what reports those.
+ *      set at all — `deriveLoadState` is what reports those. A guided load
+ *      that timed out reads `unknown` (VW-998), which pins like `loaded`.
  *   3. An isometric hold occupies the device for minutes without a set.
  *
  * Biased to over-report, deliberately: a false `true` costs a client an
@@ -225,15 +232,7 @@ export function isDeviceEngaged(state: ServerState): boolean {
     if (slot.setStartInFlight === true) return true;
     if (slot.live.snapshotSet() !== undefined) return true;
     if (!slot.client.isConnected) continue;
-    if (
-      deriveLoadState(
-        slot.client.isConnected,
-        slot.client.guidedLoadState,
-        slot.client.isRowingActive,
-      ) === 'loaded'
-    ) {
-      return true;
-    }
+    if (readSlotLoadState(slot) !== 'unloaded') return true;
   }
   return false;
 }
