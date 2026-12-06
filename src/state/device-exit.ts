@@ -10,6 +10,7 @@ import type { VoltraClient } from '@voltras/node-sdk';
 
 import { log } from '../logger.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
+import { noteMotorCommandResult } from './load-state.js';
 import { getSlot, type ServerState } from './server-state.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
@@ -35,6 +36,9 @@ export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engagin
  * so it cannot stand in for the confirmed unload; after it, the exit's own
  * release is a redundant write to a slack cable.
  *
+ * A reported release also settles a timed-out guided load's `unknown` load
+ * state (VW-998); an unconfirmed one leaves it standing.
+ *
  * Resolves with whether the device reported the release. Rejects when the
  * unload write itself fails.
  */
@@ -43,6 +47,7 @@ export async function unloadSlot(state: ServerState, slotId: string): Promise<Mo
   const wasGuidedLoadActive = GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase);
   await slot.client.unloadDevice();
   const release = readRelease(slot.client);
+  noteMotorCommandResult(slot);
   if (wasGuidedLoadActive) {
     await slot.client.exitGuidedLoad();
     await reapGuidedLoadScaffold(state, slotId);

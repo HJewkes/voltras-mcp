@@ -33,7 +33,7 @@ worked out from those readings. This page explains which is which, and how far t
 
 The device streams readings while you move. The server groups them into reps as each lift-and-return
 cycle ends (`src/state/event-bridge.ts:24-27`<!-- anchor: detect rep cycle -->). Each reading carries the cable's position, speed and
-force. Range of motion is worked out from the positions (`src/state/event-bridge.ts:660-675`<!-- anchor: position: mmToM(frame.position) -->). Per-rep
+force. Range of motion is worked out from the positions (`src/state/event-bridge.ts:666-681`<!-- anchor: position: mmToM(frame.position) -->). Per-rep
 speed and range of motion are the closest thing to a measurement the server has.
 
 Almost everything else is derived. Velocity loss, the fatigue verdict, estimated 1RM (e1RM),

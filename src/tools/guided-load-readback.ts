@@ -55,6 +55,7 @@ import { UserFacingError } from '../errors.js';
 import { MODE_REVERT_WINDOW_MS } from '../state/mode-revert-guard.js';
 import { MODE_ECHO_POLL_MS } from '../state/mode-echo.js';
 import { GUIDED_LOAD_ACTIVE_PHASES } from '../state/device-exit.js';
+import type { LoadState } from '../state/load-state.js';
 
 /** Where an observed value came from. Never claim `device` for local state. */
 export type ReadBackSource = 'device' | 'server';
@@ -73,7 +74,7 @@ export interface GuidedLoadReadBack {
 
 /** {@link GuidedLoadReadBack} plus the cable summary `device.unload` reads. */
 export interface UnloadReadBack extends GuidedLoadReadBack {
-  observed_load_state: 'loaded' | 'unloaded';
+  observed_load_state: LoadState;
 }
 
 /**
@@ -109,8 +110,9 @@ const TRIGGER_UNCONFIRMED_REASON =
   'response arrived inside the read-back window. `armed` is reported ' +
   'identically whether the device answered or the SDK synthesised it on the ' +
   'trigger write, so it cannot confirm anything. Engagement is confirmed ' +
-  'later by the `guided_load_state` channel event (outcome `engaged`), or ' +
-  'refuted by it (outcome `failed`).';
+  'later by the `guided_load_state` channel event (outcome `engaged`). Its ' +
+  '`unconfirmed` outcome is a closed poll window, not a refutation: the unit ' +
+  'can still engage after it, so treat the cable as possibly loaded.';
 
 const EXIT_UNCONFIRMED_REASON =
   'The exit was written and this server moved its own phase off the active ' +
@@ -225,7 +227,7 @@ export function readBackGuidedLoadExit(slotId: string, phase: string): GuidedLoa
 export function readBackUnload(ctx: {
   slotId: string;
   phase: string;
-  loadState: 'loaded' | 'unloaded';
+  loadState: LoadState;
   guidedLoadWasActive: boolean;
   release: 'confirmed' | 'unconfirmed';
 }): UnloadReadBack {
