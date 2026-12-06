@@ -85,6 +85,10 @@ export function noteCableFrame(
  * Leave the slot's release pending until the cable is still, then send it.
  * Resolves with the stop outcome when the cable is already at rest, and with
  * `pending_until_still` otherwise; it never waits for the lifter.
+ *
+ * A unit that is offline or not recording streams no frames, so a wait on
+ * stillness could never end: it would pin the lease and report a loaded cable
+ * on a unit that is gone. Those get the stop at once, as before VW-1001.
  */
 export function requestReleaseWhenStill(
   state: ServerState,
@@ -92,6 +96,9 @@ export function requestReleaseWhenStill(
   endedSet: { setId: string; startedAt: string },
   nowMs: number = Date.now(),
 ): Promise<SetEndRelease> {
+  if (!slot.client.isConnected || !slot.client.isRecording) {
+    return stopMotorForRest(slot.client);
+  }
   const partner = findPartnerSet(state, slot.slotId, endedSet.startedAt);
   slot.motorRelease = {
     status: 'pending',

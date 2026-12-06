@@ -3667,6 +3667,36 @@ describe('set.end waits for a still cable before releasing the motor (VW-1001)',
     expect(clientOf('primary').startRecording).toHaveBeenCalledTimes(2);
   });
 
+  it('stops at once, with no release left behind, when the unit dropped mid-set', async () => {
+    startSession(h.live);
+    await h.invoke('set.start', {});
+    feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000 });
+    clientOf('primary').isConnected = false;
+
+    await finalizeSet(h.state, 'primary', {
+      cause: 'tool',
+      disengageMotor: true,
+      releaseWhenStill: true,
+      partialReason: 'inactivity_timeout',
+    });
+
+    expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+    expect(describeMotorRelease(h.state, slotOf('primary'))).toBeUndefined();
+    expect(isDeviceEngaged(h.state)).toBe(false);
+  });
+
+  it('stops at once on set.end when the unit is not recording, since no frames will come', async () => {
+    startSession(h.live);
+    await h.invoke('set.start', {});
+    clientOf('primary').isRecording = false;
+
+    const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+
+    expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+    expect(body).not.toHaveProperty('motor_stop');
+    expect(isDeviceEngaged(h.state)).toBe(false);
+  });
+
   describe('two units on one bar', () => {
     beforeEach(() => {
       const right = {
