@@ -15,6 +15,7 @@ describe('findSafetyPhraseOverSpeech — the lifter speaks over a cue', () => {
     'percent slower. Reset. Stop.',
     'That rep was 20 percent slower. Reset. Stop.',
     'That rep was twenty percent slower. Reset. Stop!',
+    'That ramp was 20% slower, reset, stop!',
     'That rep was stop 20 percent slower. Reset.',
   ])('finds the stop in %j', (transcript) => {
     expect(findSafetyPhraseOverSpeech(transcript, [CUE])).toBe('stop');
@@ -75,8 +76,11 @@ describe('findSafetyPhraseOverSpeech — nobody asked', () => {
     expect(findSafetyPhraseOverSpeech("don't stop", ["Don't rush the rep."])).toBeUndefined();
   });
 
-  it('still reads a sentence sharing a couple of cue words as conversation', () => {
-    expect(findSafetyPhraseOverSpeech('we can stop after that rep', [CUE])).toBeUndefined();
+  it.each([
+    ['we can stop after that rep', CUE],
+    ['we can stop after the next rep', 'Brace before the next rep and breathe.'],
+  ])('still reads %j as conversation over %j', (heard, spoken) => {
+    expect(findSafetyPhraseOverSpeech(heard, [spoken])).toBeUndefined();
   });
 
   // Otherwise an unconfirmed release loops: ack, misheard ack, unload, ack.
