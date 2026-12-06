@@ -512,7 +512,8 @@ describe('VMCP full mock-adapter flow (integration)', () => {
     // ── Step 6: set.end -> AC-17 (reps.length === 5, partial === false) ──
     const setEnd = await call(h.client, 'set.end');
     expect(setEnd.isError).toBeUndefined();
-    expect(setEnd.payload).toEqual({ ok: true, reps: 5 });
+    // VW-1001: no frames after the reps, so the release waits for stillness.
+    expect(setEnd.payload).toMatchObject({ ok: true, reps: 5, motor_stop: 'pending_until_still' });
     const persistedSet = await h.state.store.getSet(setId);
     expect(persistedSet).toBeDefined();
     expect(persistedSet?.reps.length).toBe(5);

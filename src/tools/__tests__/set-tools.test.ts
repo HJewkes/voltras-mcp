@@ -22,7 +22,8 @@ import {
   type LiveSignalEvent,
 } from '../../state/live-signal.js';
 import type { LiveState as LiveStateType, FirmwareRep } from '../../state/live-state.js';
-import type { ServerState } from '../../state/server-state.js';
+import type { ServerState, SlotState } from '../../state/server-state.js';
+import { feedFrames, feedStillCable } from '../../state/__tests__/fixtures/cable-frames.js';
 import type { RepSource } from '../../config.js';
 import type { SessionStore, StoredSet } from '../../store/types.js';
 
@@ -69,6 +70,13 @@ const { BilateralReconciler } = await import('../../state/bilateral-reconciler.j
 const { SlotBindingsStore } = await import('../../state/slot-bindings.js');
 const { CoercionWatch } = await import('../../state/coercion-watch.js');
 const { wireBridgeForSlot } = await import('../../state/event-bridge.js');
+const { unloadSlot } = await import('../../state/device-exit.js');
+const { isSafetyUnloadWarranted } = await import('../device-tools.js');
+const { makeVoiceSafety } = await import('../voice-safety.js');
+const { surrenderDevice } = await import('../device-surrender.js');
+const { describeMotorRelease } = await import('../../state/motor-release.js');
+const { isDeviceEngaged } = await import('../../state/server-state.js');
+const { CABLE_STILL_HOLD_MS } = await import('../../state/cable-rest.js');
 
 // Every harness gets a real `SlotBindingsStore` over a throwaway file rather
 // than a hand-stubbed lookup, so the write-time side resolution under test
@@ -1716,12 +1724,14 @@ describe('set.end', () => {
   };
   const stopClient = (): StopClient =>
     (h.state.slots as unknown as Map<string, { client: StopClient }>).get('primary')!.client;
+  const primarySlot = (): SlotState => h.state.slots.get('primary')!;
 
   async function endRecordingSet(): Promise<Record<string, unknown>> {
     startSession(h.live);
     h.live.applySettings({ connected: true, weightLbs: 100, trainingMode: 'WeightTraining' });
     await h.invoke('set.start', {});
     stopClient().isRecording = true;
+    feedStillCable(h.state, primarySlot());
     const r = await h.invoke('set.end', {});
     expect(r.isError).toBeUndefined();
     return parseResult(r) as Record<string, unknown>;
@@ -3450,5 +3460,282 @@ describe('set.start -> event bridge — velocity_loss_watch_suppressed fires onc
     const types = publishedEventTypes(h);
     expect(types).not.toContain('velocity_loss_watch_suppressed');
     expect(types.filter((t) => t === 'velocity_loss_exceeded')).toHaveLength(1);
+  });
+});
+
+// ── VW-1001: set.end never drops the cable mid-rep ──────────────────────────
+//
+// The record closes at once; the motor release waits for live frames to show
+// the cable still for the hold. Every emergency path acts at once.
+describe('set.end waits for a still cable before releasing the motor (VW-1001)', () => {
+  type ReleaseClient = {
+    endSet: ReturnType<typeof vi.fn>;
+    startRecording: ReturnType<typeof vi.fn>;
+    unloadDevice: ReturnType<typeof vi.fn>;
+    isConnected: boolean;
+    isRecording: boolean;
+    motorState: string;
+    guidedLoadState: { phase: string };
+  };
+
+  let h: Harness;
+  beforeEach(() => {
+    h = setup({ restTimer: 'off' });
+    Object.assign(slotOf('primary').client, {
+      unloadDevice: vi.fn().mockResolvedValue(undefined),
+      isConnected: true,
+      isRecording: true,
+      motorState: 'unknown',
+      guidedLoadState: { phase: 'idle' },
+    });
+  });
+
+  const slotOf = (slotId: string): SlotState => h.state.slots.get(slotId)!;
+  const clientOf = (slotId: string): ReleaseClient =>
+    slotOf(slotId).client as unknown as ReleaseClient;
+
+  async function endMidRep(): Promise<Record<string, unknown>> {
+    startSession(h.live);
+    h.live.applySettings({ connected: true, weightLbs: 20, trainingMode: 'WeightTraining' });
+    await h.invoke('set.start', {});
+    feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000 });
+    const r = await h.invoke('set.end', {});
+    expect(r.isError).toBeUndefined();
+    return parseResult(r) as Record<string, unknown>;
+  }
+
+  /** Still frames running from now for `durationMs` into the future. */
+  function stillFor(slotId: string, durationMs: number, velocityMps = 0): void {
+    feedFrames(h.state, slotOf(slotId), {
+      velocityMps,
+      durationMs,
+      endMs: Date.now() + durationMs,
+    });
+  }
+
+  it('saves the set at once but holds the release while the cable moves', async () => {
+    const body = await endMidRep();
+
+    expect(body).toMatchObject({ ok: true, motor_stop: 'pending_until_still' });
+    expect(body.motor_stop_note).toMatch(/device\.unload/);
+    expect(h.store.putSet).toHaveBeenCalledTimes(1);
+    expect(eventsOfType(h, 'set_ended')).toHaveLength(1);
+    expect(h.live.set).toBeUndefined();
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+  });
+
+  it('releases exactly once after the cable has been still for the hold', async () => {
+    await endMidRep();
+    clientOf('primary').endSet.mockImplementationOnce(async () => {
+      clientOf('primary').motorState = 'unloaded';
+    });
+
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+    stillFor('primary', 500);
+
+    expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(describeMotorRelease(h.state, slotOf('primary'))).toBeUndefined(),
+    );
+  });
+
+  it('keeps an unconfirmed release visible as a possibly loaded cable', async () => {
+    await endMidRep();
+
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+    await vi.waitFor(() =>
+      expect(describeMotorRelease(h.state, slotOf('primary'))).toMatchObject({
+        status: 'unconfirmed',
+      }),
+    );
+    expect(isSafetyUnloadWarranted(h.state, 'primary').warranted).toBe(true);
+  });
+
+  it('keeps the release through a pause shorter than the hold, then movement', async () => {
+    await endMidRep();
+    const pauseEnd = Date.now() + 1500;
+    feedFrames(h.state, slotOf('primary'), { velocityMps: 0, durationMs: 1500, endMs: pauseEnd });
+    feedFrames(h.state, slotOf('primary'), {
+      velocityMps: 0.5,
+      durationMs: 600,
+      endMs: pauseEnd + 600,
+    });
+
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+  });
+
+  it('does not release a slow grind still moving at 0.05 m/s', async () => {
+    await endMidRep();
+
+    stillFor('primary', CABLE_STILL_HOLD_MS * 3, 0.05);
+
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+  });
+
+  it('releases a lifter stuck at zero speed once the hold passes', async () => {
+    await endMidRep();
+
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200, 0);
+
+    expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+  });
+
+  it('never treats a stalled frame stream as rest, and says so', async () => {
+    await endMidRep();
+
+    const report = describeMotorRelease(h.state, slotOf('primary'), Date.now() + 5000);
+
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+    expect(report).toMatchObject({ status: 'pending_until_still', frame_stream: 'stalled' });
+    expect(report?.note).toMatch(/No movement data is arriving/);
+    expect(isDeviceEngaged(h.state)).toBe(true);
+  });
+
+  it('releases at once inside set.end when the cable is already still', async () => {
+    startSession(h.live);
+    await h.invoke('set.start', {});
+    feedStillCable(h.state, slotOf('primary'));
+    clientOf('primary').endSet.mockImplementationOnce(async () => {
+      clientOf('primary').motorState = 'unloaded';
+    });
+
+    const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+
+    expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+    expect(body).not.toHaveProperty('motor_stop');
+  });
+
+  it('unloads at once during a pending release, with no wait, and cancels it', async () => {
+    await endMidRep();
+
+    const unloading = unloadSlot(h.state, 'primary');
+    expect(clientOf('primary').unloadDevice).toHaveBeenCalledTimes(1);
+    await unloading;
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+  });
+
+  it('lets a spoken stop unload while the release is pending', async () => {
+    await endMidRep();
+    const voice = makeVoiceSafety(h.state);
+
+    expect(isSafetyUnloadWarranted(h.state, 'primary')).toEqual({
+      warranted: true,
+      reason: 'release_pending',
+    });
+    expect(voice.evaluate('primary').warranted).toBe(true);
+    const unloading = voice.unload('primary');
+    expect(clientOf('primary').unloadDevice).toHaveBeenCalledTimes(1);
+    await unloading;
+  });
+
+  it('unloads on a lease surrender while the cable is still moving', async () => {
+    await endMidRep();
+    feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 500 });
+
+    await surrenderDevice(h.state);
+
+    expect(clientOf('primary').unloadDevice).toHaveBeenCalledTimes(1);
+    expect(describeMotorRelease(h.state, slotOf('primary'))).toBeUndefined();
+  });
+
+  it('drops the pending release when a new set starts, so it never hits that set', async () => {
+    await endMidRep();
+    await h.invoke('set.start', {});
+
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+  });
+
+  it('holds a new set until a release already on the wire has landed', async () => {
+    await endMidRep();
+    let landRelease: () => void = () => undefined;
+    clientOf('primary').endSet.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (landRelease = resolve)),
+    );
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+    const starting = h.invoke('set.start', {});
+    await Promise.resolve();
+    expect(clientOf('primary').startRecording).toHaveBeenCalledTimes(1);
+    landRelease();
+    await starting;
+
+    expect(clientOf('primary').startRecording).toHaveBeenCalledTimes(2);
+  });
+
+  describe('two units on one bar', () => {
+    beforeEach(() => {
+      const right = {
+        slotId: 'right',
+        client: {
+          startRecording: vi.fn().mockResolvedValue(undefined),
+          endSet: vi.fn().mockResolvedValue(undefined),
+          unloadDevice: vi.fn().mockResolvedValue(undefined),
+          isRowingActive: false,
+          isConnected: true,
+          isRecording: true,
+          motorState: 'unknown',
+          guidedLoadState: { phase: 'idle' },
+          connectedDeviceId: 'AA:BB:CC:DD:EE:02',
+        },
+        live: new LiveState(),
+        modeRevertGuard: new ModeRevertGuard(),
+      };
+      (h.state.slots as Map<string, unknown>).set('right', right);
+      startSession(h.live);
+      startSession(right.live);
+    });
+
+    async function startBoth(): Promise<void> {
+      await h.invoke('set.start', {});
+      await h.invoke('set.start', { slot: 'right' });
+    }
+
+    it('holds one side while its paired set is still running, and names it', async () => {
+      await startBoth();
+      feedStillCable(h.state, slotOf('primary'));
+      feedFrames(h.state, slotOf('right'), { velocityMps: 0.6, durationMs: 1000 });
+
+      const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+
+      expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+      expect(body.motor_stop).toBe('pending_until_still');
+      expect(body.motor_stop_note).toMatch(/together with right/);
+    });
+
+    it('releases both sides together, only once both are still', async () => {
+      await startBoth();
+      feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000 });
+      feedFrames(h.state, slotOf('right'), { velocityMps: 0.6, durationMs: 1000 });
+      await h.invoke('set.end', {});
+      await h.invoke('set.end', { slot: 'right' });
+
+      stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+      expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+      stillFor('right', CABLE_STILL_HOLD_MS + 200);
+
+      expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+      expect(clientOf('right').endSet).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps both pending while one side has no frames, and says so', async () => {
+      await startBoth();
+      feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000 });
+      await h.invoke('set.end', {});
+      await h.invoke('set.end', { slot: 'right' });
+
+      stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+      expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+      expect(clientOf('right').endSet).not.toHaveBeenCalled();
+      expect(describeMotorRelease(h.state, slotOf('right'))).toMatchObject({
+        frame_stream: 'stalled',
+        releases_with: ['primary'],
+      });
+    });
   });
 });

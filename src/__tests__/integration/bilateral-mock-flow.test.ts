@@ -500,11 +500,23 @@ describe('VMCP bilateral mock-adapter flow (integration)', () => {
     // ── Finalize both sets ──────────────────────────────────────────────
     const endLeft = await call(h.client, 'set.end', { slot: 'left' });
     expect(endLeft.isError).toBeUndefined();
-    expect(endLeft.payload).toEqual({ ok: true, reps: 3 });
+    // VW-1001: no frames flow after the reps, so neither release can see the
+    // cable still; each stays pending and names the other side.
+    expect(endLeft.payload).toMatchObject({
+      ok: true,
+      reps: 3,
+      motor_stop: 'pending_until_still',
+    });
+    expect(String(endLeft.payload.motor_stop_note)).toMatch(/together with right/);
 
     const endRight = await call(h.client, 'set.end', { slot: 'right' });
     expect(endRight.isError).toBeUndefined();
-    expect(endRight.payload).toEqual({ ok: true, reps: 3 });
+    expect(endRight.payload).toMatchObject({
+      ok: true,
+      reps: 3,
+      motor_stop: 'pending_until_still',
+    });
+    expect(String(endRight.payload.motor_stop_note)).toMatch(/together with left/);
 
     // Persisted rows reflect per-slot weight/training mode — proves the
     // device snapshot taken at `set.start` was per-slot, not shared.

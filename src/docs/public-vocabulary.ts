@@ -293,6 +293,10 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'modeConfirmation',
   'modeEcho',
   'mode_revert_latched',
+  // VW-1001: `set.end` / `session.end` report a release still waiting on the
+  // lifter, and `device.get_state` carries it.
+  'motor_release',
+  'pending_until_still',
   'movementClassKnown',
   'noValidComparison',
   'no_active_set',

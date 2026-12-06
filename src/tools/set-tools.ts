@@ -213,7 +213,12 @@ const SET_END_DESCRIPTION =
   'Finalize the active set on a slot and return the closed set record (persisted reps + ' +
   'summary). Also fires as an automatic finalize path when the user presses Stop on the ' +
   'physical device — an explicit call here and a device-initiated end converge on the same ' +
-  'closed-set shape.';
+  'closed-set shape. The set is saved at once, but the motor release follows the lifter: it ' +
+  'is sent only once live frames show the cable still for 2 s, never mid-rep. Until then the ' +
+  'result reads `motor_stop: "pending_until_still"` with a note, `device.get_state` shows ' +
+  '`motor_release`, and the cable stays loaded; a stalled frame stream never counts as still. ' +
+  'Sides whose sets started together release together, once all are still. To drop the load ' +
+  "now, call device.unload or use the unit's own controls; a spoken stop also unloads.";
 
 const SET_LIVE_METRICS_DESCRIPTION =
   'Poll rolling metrics for the in-progress set on a slot (reps so far, current velocity/ROM ' +
