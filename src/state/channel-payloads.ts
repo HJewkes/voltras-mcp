@@ -35,7 +35,7 @@ import {
 import type { ActiveSet, DeviceSnapshot, IdleRep, PendingDisconnectNotice } from './live-state.js';
 import { isTrailingRepIncomplete } from './live-state.js';
 import { activeMode } from './active-mode.js';
-import { deriveRepCountDisagreement } from './rep-count-disagreement.js';
+import { countDeviceRepList, deriveRepCountDisagreement } from './rep-count-disagreement.js';
 import type { LoadDriftFlag } from '../analytics/load-drift.js';
 import type { MovementClass } from '../exercises/movement-class.js';
 import { setPurposeOf } from '../store/set-purpose.js';
@@ -669,6 +669,7 @@ export function buildSetEndedPayload(
   const repCountDisagreement = deriveRepCountDisagreement({
     analytics_reps: stored.reps.length,
     device_total: stored.firmwareRepCount,
+    device_rep_list: countDeviceRepList(stored.firmwareRepsJson),
     device_set_summary: deviceSetSummary?.repCount,
     device_summary: deviceSummary?.repCount,
   });

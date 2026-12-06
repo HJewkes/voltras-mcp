@@ -65,7 +65,7 @@ side against right side, is a more reliable read than any single value. The
 ## Velocity units are tagged
 
 Each recorded set carries a tag that names the unit its velocities were stored in. Every new set is
-tagged as metres per second (`src/tools/set-tools.ts:1653`<!-- anchor: velocityUnits: CURRENT_VELOCITY_UNITS -->). Older sets keep their original scale on
+tagged as metres per second (`src/tools/set-tools.ts:1655`<!-- anchor: velocityUnits: CURRENT_VELOCITY_UNITS -->). Older sets keep their original scale on
 disk, and the server rescales them when it reads them (`src/store/velocity-units.ts:1-8`<!-- anchor: the correction happens HERE, on read -->,
 `src/store/velocity-units.ts:48-51`<!-- anchor: export function normaliseVelocityToMps -->). This keeps the evidence of which scale a row came from, and
 lets old and new sets be compared (VW-160).
