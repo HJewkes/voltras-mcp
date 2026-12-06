@@ -162,6 +162,9 @@ describe('metrics.compute — strength.e1rm', () => {
   let velSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    // Fixtures are dated 2026-09-08; the history lookback is relative to now.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-08T12:00:00.000Z'));
     repsSpy = vi
       .spyOn(analytics, 'estimateE1RMFromReps')
       .mockReturnValue({ e1RM: 116.7, confidence: 0.8, method: 'reps' });
@@ -183,6 +186,7 @@ describe('metrics.compute — strength.e1rm', () => {
     velSpy = vi.spyOn(analytics, 'getSetMeanVelocity').mockReturnValue(0.5);
   });
   afterEach(() => {
+    vi.useRealTimers();
     repsSpy.mockRestore();
     profileSpy.mockRestore();
     hybridSpy.mockRestore();
@@ -426,6 +430,9 @@ describe('metrics.compute — strength.e1rm PR verdict (VW-314)', () => {
   let velSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
+    // Fixtures are dated 2026-09-08; the history lookback is relative to now.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-09-08T12:00:00.000Z'));
     // The historical series (`priorBestE1RM`) and the fresh Epley estimate
     // both route through this same mocked `estimateE1RMFromReps` — fixed at
     // 116.7 lb, so any exercise with recorded history has that as its prior
@@ -448,6 +455,7 @@ describe('metrics.compute — strength.e1rm PR verdict (VW-314)', () => {
     velSpy = vi.spyOn(analytics, 'getSetMeanVelocity').mockReturnValue(0.5);
   });
   afterEach(() => {
+    vi.useRealTimers();
     repsSpy.mockRestore();
     profileSpy.mockRestore();
     buildSpy.mockRestore();
