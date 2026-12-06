@@ -2600,6 +2600,38 @@ describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
     expect(body).not.toHaveProperty('repCountDisagreement');
   });
 
+  function withDeviceList(stored: StoredSet, listed: number | string): StoredSet {
+    const firmwareRepsJson =
+      typeof listed === 'string'
+        ? listed
+        : JSON.stringify(Array.from({ length: listed }, () => ({})));
+    return { ...stored, firmwareRepsJson };
+  }
+
+  it('reports 14 server reps against a 12-entry device list with no device total, naming both', async () => {
+    const body = await read(withDeviceList(storedWith(14), 12));
+    expect(body.repCountDisagreement?.counts.map((c) => [c.source, c.count])).toEqual([
+      ['analytics_reps', 14],
+      ['device_rep_list', 12],
+    ]);
+    expect(body.repCountDisagreement?.deltas).toEqual([
+      { between: ['analytics_reps', 'device_rep_list'], difference: 2 },
+    ]);
+  });
+
+  it('omits the report when the device list length equals the server count', async () => {
+    const body = await read(withDeviceList(storedWith(12), 12));
+    expect(body).not.toHaveProperty('repCountDisagreement');
+  });
+
+  it('treats an unreadable device list as absent rather than 0, and still returns the set', async () => {
+    for (const bad of ['{not json', '{"a":1}', 'null']) {
+      const body = await read(withDeviceList(storedWith(14), bad));
+      expect(body.reps).toHaveLength(14);
+      expect(body).not.toHaveProperty('repCountDisagreement');
+    }
+  });
+
   it('recomputes per read rather than reporting a stale split', async () => {
     expect((await read(storedWith(13, 14))).repCountDisagreement).toBeDefined();
     expect((await read(storedWith(14, 14))).repCountDisagreement).toBeUndefined();
