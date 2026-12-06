@@ -10,7 +10,7 @@ import type { VoltraClient } from '@voltras/node-sdk';
 
 import { log } from '../logger.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
-import { noteConfirmedRelease } from './load-state.js';
+import { noteMotorCommandResult } from './load-state.js';
 import { getSlot, type ServerState } from './server-state.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
@@ -47,7 +47,7 @@ export async function unloadSlot(state: ServerState, slotId: string): Promise<Mo
   const wasGuidedLoadActive = GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase);
   await slot.client.unloadDevice();
   const release = readRelease(slot.client);
-  noteConfirmedRelease(slot);
+  noteMotorCommandResult(slot);
   if (wasGuidedLoadActive) {
     await slot.client.exitGuidedLoad();
     await reapGuidedLoadScaffold(state, slotId);

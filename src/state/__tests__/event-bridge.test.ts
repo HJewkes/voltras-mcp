@@ -3717,6 +3717,21 @@ describe('wireEventBridge — guided-load auto-create', () => {
     expect(parsed.guided_load.motor_state_read_back).toBe('unloaded');
   });
 
+  it('VW-998: an engagement seen on a telemetry frame lets the device-closed release settle it', () => {
+    const slot = timedOutSlot('unloaded');
+    Object.assign(client, { motorState: 'engaged' });
+    client.fire.frame({
+      sequence: 1,
+      timestamp: 1001,
+      phase: 1,
+      position: 0.1,
+      velocity: 500,
+      force: 50,
+    });
+    Object.assign(client, { motorState: 'unloaded' });
+    expect(readSlotLoadState(slot)).toBe('unloaded');
+  });
+
   it('VW-998: a disconnect keeps the timeout unresolved but makes the next report fresh', () => {
     const slot = timedOutSlot('unloaded');
     client.fire.connectionStateChange('disconnected');

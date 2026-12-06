@@ -39,7 +39,7 @@ import type { DiscoveredDevice, GuidedLoadState, VoltraClient } from '@voltras/n
 import { activeMode } from '../state/active-mode.js';
 import {
   LOAD_UNKNOWN_NOTE,
-  noteConfirmedRelease,
+  noteMotorCommandResult,
   readSlotLoadState,
   type LoadState,
 } from '../state/load-state.js';
@@ -1313,7 +1313,7 @@ export function registerDeviceTools(
           // load FROM AN UNLOADED STATE, and the mode write alone leaves any
           // residual cable tension in place.
           await slot.client.unloadDevice();
-          noteConfirmedRelease(slot);
+          noteMotorCommandResult(slot);
         }
       }
       // F3 coercion correlation: guided-load runs a firmware safety

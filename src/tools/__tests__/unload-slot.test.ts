@@ -42,7 +42,7 @@ vi.mock('../../state/event-bridge.js', () => ({
 
 const { unloadSlot, isSafetyUnloadWarranted, registerDeviceTools, weightChangeWarning } =
   await import('../device-tools.js');
-const { markGuidedLoadTimeout } = await import('../../state/load-state.js');
+const { markGuidedLoadTimeout, observeMotorState } = await import('../../state/load-state.js');
 const { isDeviceEngaged } = await import('../../state/server-state.js');
 const { makeVoiceSafety } = await import('../voice-safety.js');
 
@@ -358,3 +358,42 @@ interface ToolPayload {
   ok: boolean;
   read_back: { verdict: string; observed_load_state?: string };
 }
+
+// VW-998 follow-up: the release report can land after a read-back already
+// returned, or come from the device itself. Each case must settle on a real
+// report and only on one.
+describe('VW-998: late and device-sourced release reports', () => {
+  it('(a) a release reported after an unconfirmed unload settles it', async () => {
+    const fixture = timedOut();
+    releaseOnUnload(fixture.client, 'unknown');
+    expect(await unloadSlot(fixture.state as never, 'primary')).toBe('unconfirmed');
+    expect(isSafetyUnloadWarranted(fixture.state as never, 'primary').reason).toBe('load_unknown');
+
+    fixture.client.motorState = 'unloaded';
+    expect(isSafetyUnloadWarranted(fixture.state as never, 'primary').warranted).toBe(false);
+    expect(primarySlot(fixture).loadUncertainty).toBeUndefined();
+  });
+
+  it('(b) an engagement then a release, both seen, settles it', () => {
+    const fixture = timedOut();
+    fixture.client.motorState = 'engaged';
+    observeMotorState(primarySlot(fixture) as never);
+    fixture.client.motorState = 'unloaded';
+    expect(isSafetyUnloadWarranted(fixture.state as never, 'primary').warranted).toBe(false);
+  });
+
+  it('(b) with no report seen since the timeout, a device-closed set leaves it standing', () => {
+    const fixture = timedOut();
+    observeMotorState(primarySlot(fixture) as never);
+    expect(isSafetyUnloadWarranted(fixture.state as never, 'primary').reason).toBe('load_unknown');
+  });
+
+  it('(c) a retry unload the device confirms settles it after an unconfirmed first try', async () => {
+    const fixture = timedOut();
+    releaseOnUnload(fixture.client, 'unknown');
+    await unloadSlot(fixture.state as never, 'primary');
+    releaseOnUnload(fixture.client, 'unloaded');
+    expect(await unloadSlot(fixture.state as never, 'primary')).toBe('confirmed');
+    expect(primarySlot(fixture).loadUncertainty).toBeUndefined();
+  });
+});

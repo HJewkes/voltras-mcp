@@ -8,7 +8,7 @@ import {
   deriveLoadState,
   forgetMotorStateOnDisconnect,
   markGuidedLoadTimeout,
-  noteConfirmedRelease,
+  noteMotorCommandResult,
   readSlotLoadState,
   type LoadStateSlot,
 } from '../load-state.js';
@@ -83,7 +83,7 @@ describe('load state after a guided-load timeout', () => {
 
   it('is settled by a confirmed unload even when the old report also read unloaded', () => {
     const slot = timedOutSlot('unloaded');
-    noteConfirmedRelease(slot);
+    noteMotorCommandResult(slot);
     expect(slot.loadUncertainty).toBeUndefined();
     expect(readSlotLoadState(slot)).toBe('unloaded');
   });
@@ -91,7 +91,7 @@ describe('load state after a guided-load timeout', () => {
   it('is not settled by an unload the device did not confirm', () => {
     const slot = timedOutSlot('unloaded');
     setMotor(slot, 'unknown');
-    noteConfirmedRelease(slot);
+    noteMotorCommandResult(slot);
     expect(readSlotLoadState(slot)).toBe('unknown');
   });
 });

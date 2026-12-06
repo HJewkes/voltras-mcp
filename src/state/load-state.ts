@@ -96,6 +96,7 @@ export interface LoadStateSlot {
  * uncertainty is dropped here rather than lingering into later sets.
  */
 export function readSlotLoadState(slot: LoadStateSlot): LoadState {
+  observeMotorState(slot);
   const { client, loadUncertainty } = slot;
   const timeout =
     loadUncertainty === undefined
@@ -117,12 +118,28 @@ export function markGuidedLoadTimeout(slot: LoadStateSlot, now: number = Date.no
 }
 
 /**
+ * Record a motor state seen since the timeout. Anything but `unloaded` means
+ * the value on record has been replaced, so the next `unloaded` the SDK holds
+ * can only come from a newer device report. Called on every read and on each
+ * telemetry frame, so an engagement during loaded reps is seen before the
+ * device's own release replaces it.
+ */
+export function observeMotorState(slot: LoadStateSlot): void {
+  const motorState = slot.client.motorState;
+  if (slot.loadUncertainty === undefined || motorState === 'unloaded') return;
+  slot.loadUncertainty.motorStateAtTimeout = motorState;
+}
+
+/**
  * Settle the timeout after a motor command that waits for the device's report
  * (`unloadDevice`). The SDK sets `unloaded` then only on a report newer than
  * the write, so it is evidence even when the pre-timeout value was the same.
+ * An unconfirmed command leaves the SDK at `unknown`, which is recorded so a
+ * release reported after the read-back returned still settles it.
  */
-export function noteConfirmedRelease(slot: LoadStateSlot): void {
+export function noteMotorCommandResult(slot: LoadStateSlot): void {
   if (slot.client.motorState === 'unloaded') delete slot.loadUncertainty;
+  else observeMotorState(slot);
 }
 
 /**

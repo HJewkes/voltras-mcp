@@ -172,7 +172,11 @@ import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { armIdleWatchdog, finalizeSet, resetIdleWatchdog } from '../tools/set-tools.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
-import { forgetMotorStateOnDisconnect, markGuidedLoadTimeout } from './load-state.js';
+import {
+  forgetMotorStateOnDisconnect,
+  markGuidedLoadTimeout,
+  observeMotorState,
+} from './load-state.js';
 import { autoArmSet } from './auto-arm.js';
 import { endStaleLiveSession, noteLiveRep } from './idle-session-close.js';
 import { LOCAL_USER_ID } from '../store/sqlite-store.js';
@@ -642,6 +646,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
   pushUnsub(
     unsubs,
     listeners.onFrame((frame: TelemetryFrame) => {
+      observeMotorState(slot);
       debug.frames.push({
         sequence: frame.sequence,
         timestamp: frame.timestamp,
