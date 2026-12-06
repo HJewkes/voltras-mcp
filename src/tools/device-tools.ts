@@ -125,6 +125,7 @@ import {
 import { waitForModeEcho } from '../state/mode-echo.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import { GUIDED_LOAD_ACTIVE_PHASES, stopGuidedLoadPoll, unloadSlot } from '../state/device-exit.js';
+import { describeMotorRelease, readMotorRelease } from '../state/motor-release.js';
 import {
   readBackGuidedLoadExit,
   readBackGuidedLoadTrigger,
@@ -1594,6 +1595,8 @@ export function registerDeviceTools(
       if (slot.listenerFaults !== undefined) {
         response.listener_faults = { ...slot.listenerFaults };
       }
+      const motorRelease = describeMotorRelease(state, slot);
+      if (motorRelease !== undefined) response.motor_release = motorRelease;
       return response;
     }),
     GET_STATE_DESCRIPTION,
@@ -2009,8 +2012,14 @@ export function weightChangeWarning(state: ServerState, slotId: string | undefin
   const set = slot.live.snapshotSet();
   const underActiveSet = set !== undefined && set.status === 'active';
   const load = readSlotLoadState(slot);
-  if (!underActiveSet && load === 'unloaded') return null;
-  const trigger = underActiveSet ? 'a set is active' : weightWarningTrigger(load);
+  // VW-1001: a release still waiting on the lifter leaves the cable loaded.
+  const releasePending = !underActiveSet && readMotorRelease(slot) !== undefined;
+  if (!underActiveSet && !releasePending && load === 'unloaded') return null;
+  const trigger = underActiveSet
+    ? 'a set is active'
+    : releasePending
+      ? "the last set's motor release is still pending"
+      : weightWarningTrigger(load);
   return (
     `Weight changed while ${trigger}: the firmware holds the previously-engaged load ` +
     'until the cable goes slack, so this rep and possibly the rest of the set run at the ' +
@@ -2186,9 +2195,13 @@ function weightWarningTrigger(load: LoadState): string {
 export function isSafetyUnloadWarranted(
   state: ServerState,
   slotId: string,
-): { warranted: boolean; reason: 'active_set' | 'loaded' | 'load_unknown' | 'none' } {
+): {
+  warranted: boolean;
+  reason: 'active_set' | 'loaded' | 'load_unknown' | 'release_pending' | 'none';
+} {
   const slot = getSlot(state, slotId);
   if (!slot.client.isConnected) return { warranted: false, reason: 'none' };
+  if (readMotorRelease(slot) !== undefined) return { warranted: true, reason: 'release_pending' };
   const set = slot.live.snapshotSet();
   if (set !== undefined && set.status === 'active')
     return { warranted: true, reason: 'active_set' };

@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 73198 |
-| live-workout responses | 24279 |
-| live-workout push events | 11488 |
-| live-workout total | 35767 |
+| tools/list | 73333 |
+| live-workout responses | 24535 |
+| live-workout push events | 11490 |
+| live-workout total | 36025 |
 | sunday-sitting responses | 9450 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9450 |
@@ -137,7 +137,7 @@ grows more than 5% over this table, or when a row is new.
 | `session.set_exercise` | 949 | 336 |
 | `session.set_lifter` | 1190 | 409 |
 | `session.start` | 2677 | 877 |
-| `set.end` | 814 | 280 |
+| `set.end` | 1328 | 415 |
 | `set.get` | 689 | 243 |
 | `set.live_metrics` | 769 | 270 |
 | `set.start` | 4644 | 1506 |
@@ -164,10 +164,10 @@ grows more than 5% over this table, or when a row is new.
 | Call | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
 | `device.connect` | 1 | 62 | 33 | 33 |
-| `device.get_state` | 2 | 813 | 401 | 201 |
+| `device.get_state` | 2 | 1173 | 540 | 339 |
 | `device.scan` | 1 | 67 | 35 | 35 |
 | `device.set_mode` | 1 | 11 | 6 | 6 |
-| `device.set_weight` | 2 | 76 | 40 | 20 |
+| `device.set_weight` | 2 | 407 | 126 | 106 |
 | `exercise.search` | 1 | 1194 | 501 | 501 |
 | `plan.next_workout` | 1 | 501 | 196 | 196 |
 | `progression.get_for_exercise` | 1 | 2615 | 1080 | 1080 |
@@ -175,7 +175,7 @@ grows more than 5% over this table, or when a row is new.
 | `server.health` | 1 | 478 | 252 | 252 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
-| `set.end` | 2 | 428 | 147 | 74 |
+| `set.end` | 2 | 530 | 178 | 89 |
 | `set.get` | 1 | 40666 | 21399 | 21399 |
 | `set.start` | 2 | 96 | 51 | 25 |
 
@@ -186,9 +186,9 @@ grows more than 5% over this table, or when a row is new.
 | `rep_finalized` | 16 | 5133 | 2546 | 159 |
 | `set_ended` | 2 | 2086 | 1056 | 528 |
 | `set_started` | 2 | 1807 | 867 | 462 |
-| `set_target_reached` | 2 | 6943 | 3605 | 1803 |
+| `set_target_reached` | 2 | 6946 | 3606 | 1803 |
 | `settings_update` | 2 | 1064 | 537 | 268 |
-| `velocity_loss_exceeded` | 2 | 4161 | 2126 | 1064 |
+| `velocity_loss_exceeded` | 2 | 4164 | 2127 | 1064 |
 | `weight_implied_mismatch` | 2 | 1654 | 751 | 376 |
 
 ## sunday-sitting: tool responses

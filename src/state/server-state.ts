@@ -63,6 +63,8 @@ import { ModeRevertGuard } from './mode-revert-guard.js';
 import { CoercionWatch } from './coercion-watch.js';
 import { BilateralReconciler } from './bilateral-reconciler.js';
 import { RestTimerRegistry } from './rest-timer.js';
+import type { CableRestTracker } from './cable-rest.js';
+import type { MotorReleaseRecord } from './motor-release.js';
 import { createPassiveScanState, type PassiveScanState } from './passive-scanner.js';
 import { SlotBindingsStore } from './slot-bindings.js';
 import type { PushTimer } from '../tools/timer-tools.js';
@@ -164,6 +166,15 @@ export interface SlotState {
    * which case the event omits the target.
    */
   pendingGuidedLoadTargetLbs?: number;
+  /** Whether live frames show this slot's cable still; fed per frame (VW-1001). */
+  cableRest?: CableRestTracker;
+  /**
+   * A between-sets release still outstanding (VW-1001): pending until the
+   * cable is still, or sent and not confirmed. See `motor-release.ts`.
+   */
+  motorRelease?: MotorReleaseRecord;
+  /** The deferred release's stop write while it is on the wire. */
+  releaseInFlight?: Promise<void>;
   /**
    * Re-entrancy latch for `set.start` (VMCP-02.52). The `SET_ALREADY_ACTIVE`
    * guard reads `live.set`, but the set isn't installed until AFTER the
@@ -231,6 +242,8 @@ export function isDeviceEngaged(state: ServerState): boolean {
   for (const slot of state.slots.values()) {
     if (slot.setStartInFlight === true) return true;
     if (slot.live.snapshotSet() !== undefined) return true;
+    // A release still waiting on the lifter leaves the cable loaded (VW-1001).
+    if (slot.motorRelease !== undefined) return true;
     if (!slot.client.isConnected) continue;
     if (readSlotLoadState(slot) !== 'unloaded') return true;
   }

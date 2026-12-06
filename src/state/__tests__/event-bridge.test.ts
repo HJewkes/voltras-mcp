@@ -88,6 +88,8 @@ type ModeRevertGuardT = InstanceType<typeof ModeRevertGuard>;
 const { CoercionWatch } = await import('../coercion-watch.js');
 type CoercionWatchT = InstanceType<typeof CoercionWatch>;
 const { RestTimerRegistry } = await import('../rest-timer.js');
+const { requestReleaseWhenStill, describeMotorRelease } = await import('../motor-release.js');
+const { CABLE_STILL_HOLD_MS } = await import('../cable-rest.js');
 type RestTimerRegistryT = InstanceType<typeof RestTimerRegistry>;
 const { reapGuidedLoadScaffold } = await import('../guided-load-reap.js');
 const { readSlotLoadState } = await import('../load-state.js');
@@ -1112,6 +1114,59 @@ describe('wireEventBridge', () => {
         fakeState as unknown as Parameters<typeof wireBridgeForSlot>[0],
         slot as unknown as Parameters<typeof wireBridgeForSlot>[1],
       );
+    });
+
+    // VW-1001: the bridge feeds every frame to the deferred between-sets
+    // release, and a device close or a disconnect clears one still pending.
+    describe('a release waiting for a still cable', () => {
+      type ReleaseSlot = Parameters<typeof requestReleaseWhenStill>[1];
+      type ReleaseState = Parameters<typeof requestReleaseWhenStill>[0];
+      const releaseState = (): ReleaseState => fakeState as unknown as ReleaseState;
+      const releaseSlot = (): ReleaseSlot =>
+        fakeState.slots.get('primary') as unknown as ReleaseSlot;
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        Object.assign(client, { isConnected: true, isRecording: true, motorState: 'unloaded' });
+        void requestReleaseWhenStill(releaseState(), releaseSlot(), {
+          setId: 'set-ended',
+          startedAt: new Date().toISOString(),
+        });
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      function feedStill(durationMs: number): void {
+        for (let t = 0; t <= durationMs; t += 90) {
+          client.fire.frame({
+            sequence: t,
+            timestamp: t,
+            phase: 2,
+            position: 100,
+            velocity: 0,
+            force: 0,
+          });
+          vi.advanceTimersByTime(90);
+        }
+      }
+
+      it('sends the release once frames show the cable still for the hold', () => {
+        feedStill(CABLE_STILL_HOLD_MS + 200);
+        expect(client.endSet).toHaveBeenCalledTimes(1);
+      });
+
+      it('clears it when the device closes its own set', () => {
+        client.fire.setSummary();
+        feedStill(CABLE_STILL_HOLD_MS + 200);
+        expect(client.endSet).not.toHaveBeenCalled();
+        expect(describeMotorRelease(releaseState(), releaseSlot())).toBeUndefined();
+      });
+
+      it('clears it when the device disconnects', () => {
+        client.fire.connectionStateChange('disconnected');
+        expect(describeMotorRelease(releaseState(), releaseSlot())).toBeUndefined();
+      });
     });
 
     function startActiveSet(opts: { startedAt: string }): void {

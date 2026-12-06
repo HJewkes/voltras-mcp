@@ -44,6 +44,8 @@ export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engagin
  */
 export async function unloadSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
   const slot = getSlot(state, slotId);
+  // Unload acts now; a between-sets release still waiting on the lifter is moot (VW-1001).
+  delete slot.motorRelease;
   const wasGuidedLoadActive = GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase);
   await slot.client.unloadDevice();
   const release = readRelease(slot.client);

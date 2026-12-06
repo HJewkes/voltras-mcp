@@ -70,7 +70,8 @@ import {
 } from '../state/session-list-aggregator.js';
 import { localDate, readTrainingDaysMatching } from '../analytics/training-days.js';
 import { feelOnTime } from './checkin-feel.js';
-import { finalizeSet } from './set-tools.js';
+import { finalizeSet, motorStopReport } from './set-tools.js';
+import type { SetEndRelease } from '../state/motor-release.js';
 import { refuseUnclearedReturn, startingKind } from './return-hold.js';
 import { wrapHandler } from './helpers.js';
 import { buildSessionExerciseChangedPayload } from '../state/channel-payloads.js';
@@ -612,7 +613,7 @@ async function endSession(
   state: ServerState,
   slotId: string | undefined,
   checkin: z.infer<typeof SessionEndInput>['checkin'],
-): Promise<{ ok: true; checkin?: CheckinWriteResult }> {
+): Promise<{ ok: true; checkin?: CheckinWriteResult } & ReturnType<typeof motorStopReport>> {
   const resolvedSlotId = slotId ?? PRIMARY_SLOT;
   const slot = getSlot(state, resolvedSlotId);
   const active = slot.live.session;
@@ -628,12 +629,17 @@ async function endSession(
   // The prior hand-rolled `endSet` + `putSet` skipped all of those and
   // persisted the CURRENT (possibly mid-set-changed) device snapshot.
   // `partialReason: 'session_end'` keeps the row flagged partial with the
-  // session-end cause.
+  // session-end cause. The disengage waits for the cable to be still (VW-1001).
+  let motorStop: SetEndRelease | undefined;
   if (slot.live.set !== undefined) {
     await finalizeSet(state, resolvedSlotId, {
       cause: 'tool',
       disengageMotor: true,
+      releaseWhenStill: true,
       partialReason: 'session_end',
+      onMotorStop: (outcome) => {
+        motorStop = outcome;
+      },
     });
   }
 
@@ -682,7 +688,10 @@ async function endSession(
   // close that already succeeded (it swallows its own errors).
   await writeSessionOutbox(state, active.sessionId);
   void finalizedSession; // referenced via `active` snapshot for upsert payload
-  return checkinResult !== undefined ? { ok: true, checkin: checkinResult } : { ok: true };
+  const release = motorStopReport(state, resolvedSlotId, motorStop);
+  return checkinResult !== undefined
+    ? { ok: true, checkin: checkinResult, ...release }
+    : { ok: true, ...release };
 }
 
 interface CheckinTarget {

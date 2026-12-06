@@ -70,7 +70,7 @@ setters fired concurrently, and on 2026-09-07 that produced a real failure on ha
 requesting Isokinetic mode across two bound slots left one unit in Weight Training and the
 other in Idle, twice, while calling `device.set_mode` alone stuck every time. The weight,
 eccentric and chains writes racing the mode change were making the firmware fall back
-(`src/state/bilateral-cascade.ts:11-21`<!-- anchor: the MODE write is never part of the fan-out -->, `src/tools/device-tools.ts:345`<!-- anchor: a partial cascade would leave the unset settings -->, VW-162).
+(`src/state/bilateral-cascade.ts:11-21`<!-- anchor: the MODE write is never part of the fan-out -->, `src/tools/device-tools.ts:346`<!-- anchor: a partial cascade would leave the unset settings -->, VW-162).
 
 The fix: when the requested mode differs from what the device currently echoes, the mode
 write goes out alone first, and the cascade waits for the device's mode echo before firing
@@ -82,7 +82,7 @@ its `modeEcho` field:
   for.
 - `timeout` — the echo didn't arrive in time. The slot's other setters are **not** issued;
   re-issue `device.set_mode` for that slot and check `device.get_state` before retrying
-  (`src/tools/device-tools.ts:346`<!-- anchor: the mode write goes FIRST and alone -->).
+  (`src/tools/device-tools.ts:347`<!-- anchor: the mode write goes FIRST and alone -->).
 
 The wait is bounded by `MODE_REVERT_WINDOW_MS` — 2000ms — the same window the mode-revert
 guard itself uses to keep evaluating divergence, so a longer wait would report a
@@ -98,7 +98,7 @@ was a hardware observation, and the fix itself is confirmed in tests, not on a b
 Slots still run concurrently with each other, so a failure or a timeout on one slot doesn't
 block the other. With `abortOnFirstFailure: true`, setters within a slot run sequentially
 instead, and the first rejection anywhere stops every setter not yet issued
-(`src/tools/device-tools.ts:347`<!-- anchor: On `timeout` the slot FAILS -->, `src/state/bilateral-cascade.ts:28-36`<!-- anchor: abortOnFirstFailure: true -->).
+(`src/tools/device-tools.ts:348`<!-- anchor: On `timeout` the slot FAILS -->, `src/state/bilateral-cascade.ts:28-36`<!-- anchor: abortOnFirstFailure: true -->).
 
 ## Reading per-slot events
 
