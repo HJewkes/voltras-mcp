@@ -26,7 +26,7 @@ sourced: 2026-09-30
 
 A bilateral rig is two Voltras, one per side, tracked as independent
 [slots](/reference/slot): `left` and `right`, instead of the single `primary` slot a
-one-device session uses (`src/tools/device-tools.ts:170-174`<!-- anchor: default: 'primary' -->). Everything downstream — telemetry, sets,
+one-device session uses (`src/tools/device-tools.ts:167-171`<!-- anchor: default: 'primary' -->). Everything downstream — telemetry, sets,
 push events, the dashboard — keys off which slot a rep came from, so the two sides never
 get mixed into one stream.
 
@@ -37,7 +37,7 @@ session is the same `session.*`/`set.*` lifecycle running twice, once per slot.
 
 [`device.connect`](/reference/device) binds a device to a slot the same way it does for
 one unit — call it twice, once with `slot: 'left'` and once with `slot: 'right'`
-(`src/tools/device-tools.ts:170-174`<!-- anchor: which slot the device binds to -->).
+(`src/tools/device-tools.ts:167-171`<!-- anchor: which slot the device binds to -->).
 
 Two Voltras look identical on the table, so [`slot.identify`](/reference/slot) exists to
 answer "which one is which": it briefly switches the named slot's device into Damper mode
@@ -52,7 +52,7 @@ Once you've confirmed a side, [`slot.bind`](/reference/slot) persists the device
 without repeating the identify ritual. [`slot.bindings_list`](/reference/slot) shows what's
 persisted, and [`slot.unbind`](/reference/slot) removes an entry. [`slot.swap`](/reference/slot)
 swaps the two connected slots' bindings in place with no BLE traffic at all
-(`src/tools/device-tools.ts:1657-1670`<!-- anchor: 'slot.swap' -->).
+(`src/tools/device-tools.ts:1649-1662`<!-- anchor: 'slot.swap' -->).
 
 ## Setting both units at once: `bilateral.cascade`
 
@@ -61,7 +61,7 @@ chains across one or more bound slots in a single call. It's a full-settings con
 a partial patch: every call must supply all four fields, or the tool rejects it with
 `INVALID_INPUT` naming what's missing — a partial cascade would leave the omitted settings
 at their prior firmware value, which is exactly the kind of stale state this tool exists to
-avoid (`src/tools/device-tools.ts:345-352`<!-- anchor: Full-settings contract -->).
+avoid (`src/tools/device-tools.ts:342-349`<!-- anchor: Full-settings contract -->).
 
 ### Why the mode write goes first
 
