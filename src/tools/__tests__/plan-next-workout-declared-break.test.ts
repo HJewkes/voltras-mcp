@@ -63,11 +63,11 @@ async function reEntry(): Promise<Record<string, unknown>> {
   return (JSON.parse(result.content[0].text) as { reEntry: Record<string, unknown> }).reEntry;
 }
 
-async function declareBreak(lastBreakMonths: number): Promise<void> {
+async function declareBreak(returnBreakMonths: number): Promise<void> {
   await store.putTrainingProfile({
     userId: 'local',
     updatedAt: `${FIRST_DAY_BACK}T13:00:00.000Z`,
-    lastBreakMonths,
+    returnBreakMonths,
   });
 }
 
@@ -117,6 +117,20 @@ describe('plan.next_workout with a declared long break', () => {
     const read = await reEntry();
 
     expect(read).toMatchObject({ phase: 'in_gap', band: 'long', windowEndsOn: '2026-10-16' });
+  });
+});
+
+describe('plan.next_workout with only a past break on the profile', () => {
+  it('reads a new lifter who trained steadily since that break as training', async () => {
+    await store.putTrainingProfile({
+      userId: 'local',
+      updatedAt: `${FIRST_DAY_BACK}T13:00:00.000Z`,
+      declaredTier: 'intermediate',
+      lastBreakMonths: 24,
+    });
+    await seedSession('s-first', FIRST_DAY_BACK);
+
+    expect(await reEntry()).toEqual({ phase: 'training', daysSinceLastTrainingDay: 2 });
   });
 });
 

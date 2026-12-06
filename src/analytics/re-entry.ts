@@ -12,7 +12,7 @@
 //   prescription's feeler set, under the same guardrails as a medium window for
 //   LONG_BREAK_WINDOW_WEEKS (VW-1003).
 //
-// A declared break (the profile's `lastBreakMonths`, VW-1003) stands in for a stored one only when
+// A declared break (the profile's `returnBreakMonths`, VW-1003) stands in for a stored one only when
 // the stored history holds no break of 15 days or more. The most recent break governs, and every
 // stored break is more recent than the declared one, which describes the time before the first
 // stored training day. So a declaration adds a window where the history shows none, and never

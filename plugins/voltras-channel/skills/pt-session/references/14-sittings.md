@@ -351,7 +351,7 @@ At least 72 h after S1.
 
 Call `plan.next_workout` and read `reEntry.phase`. This section applies when it is `in_gap` or `returning`, and it overrides S1 to S3 while it does. On `training` or `no_history`, skip it.
 
-The lifter's own answer about their last break (`lastBreakMonths`) counts where the logged training days show no break: it opens the window from the first logged training day. A break the logged days do show always wins over the answer. When the lifter tells you of a long break that `reEntry` does not show, store its length as `lastBreakMonths` through `profile.set_training_background` and call `plan.next_workout` again; until it reads the break, keep the long-break limits below yourself.
+A lifter's answer about the break they are coming back from right now (`returnBreakMonths`) counts where the logged training days show no break: it opens the window from the first logged training day. A break the logged days do show always wins over the answer. When the lifter says they are returning now from a break that `reEntry` does not show, store its length in months as `returnBreakMonths` through `profile.set_training_background` and call `plan.next_workout` again; until it reads the break, keep the long-break limits below yourself. Never store it in `lastBreakMonths`: that answer is a break before their current stretch of training, the tier signal reads it, and it opens no window.
 
 On `no_history` with `reEntry.uncountedHistory`, sessions are recorded but none is marked training: they are marked test or were never reviewed. Do not call that a lifter with no history. Ask about those days through `session.review_list` before you treat the lifter as new.
 

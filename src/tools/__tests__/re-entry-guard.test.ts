@@ -214,7 +214,7 @@ describe('after a long break', () => {
       await store.putTrainingProfile({
         userId: 'local',
         updatedAt: '2026-10-01T12:00:00.000Z',
-        lastBreakMonths: 24,
+        returnBreakMonths: 24,
       });
       await trainOn('s-bench-a', '2026-06-10');
       await store.setSessionKind(['s-bench-a'], 'test');
@@ -231,6 +231,18 @@ describe('after a long break', () => {
         expect(client.setEccentric).not.toHaveBeenCalled();
       },
     );
+
+    it('reads only the return answer, never the past break on its own', async () => {
+      await store.putTrainingProfile({
+        userId: 'local',
+        updatedAt: '2026-10-01T12:00:00.000Z',
+        lastBreakMonths: 24,
+      });
+
+      await expect(
+        assertOutsideReEntryWindow(store, 'max_test', undefined),
+      ).resolves.toBeUndefined();
+    });
 
     it('leaves a guest with steady training unguarded', async () => {
       await seedSteadyTraining(GUEST);

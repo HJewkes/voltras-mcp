@@ -11,7 +11,7 @@
 // A break also carries the lifter's latest return clearance answer (VW-976), and, while that
 // answer is "not yet", the reason `session.start` holds working sessions.
 //
-// The owner's declared break (`lastBreakMonths`, VW-1003) feeds the rule beside the stored days. A
+// The owner's declared return break (`returnBreakMonths`, VW-1003) feeds the rule beside the stored days. A
 // history with no training day says why when the store holds test or unreviewed days: those are
 // not counted, and the coach is pointed at the review list rather than at a blank history.
 //
@@ -233,11 +233,15 @@ export type BaselineBuilder = (rule: ReEntryRule) => Promise<BaselineSession | n
 export type ReEntryStore = TrainingDayStore &
   Pick<SessionStore, 'getTrainingProfile' | 'listSessionReviewRows'>;
 
-/** The declared break, in days, a profile hands the rule; absent when none was declared. */
+/**
+ * The declared return break, in days, a profile hands the rule; absent when none was declared.
+ * Only `returnBreakMonths`: `lastBreakMonths` describes a break before the current stretch of
+ * training, so a lifter who trained steadily since it is not returning now.
+ */
 export function profileBreakDays(
-  profile: Pick<StoredTrainingProfile, 'lastBreakMonths'> | null | undefined,
+  profile: Pick<StoredTrainingProfile, 'returnBreakMonths'> | null | undefined,
 ): number | undefined {
-  const months = profile?.lastBreakMonths;
+  const months = profile?.returnBreakMonths;
   return months === undefined ? undefined : declaredBreakDays(months);
 }
 

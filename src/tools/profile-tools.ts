@@ -103,7 +103,10 @@ const SET_TRAINING_BACKGROUND_DESCRIPTION =
   'profile.get_tier_signal for that), and it never interprets an injury clinically. ' +
   'returnClearance (cleared, cleared_with_limit, not_yet; returnClearanceOn defaults to today) ' +
   'is asked once after a break for illness, injury or a procedure. Never ask or record what a ' +
-  'limit is. The later-dated answer stands.';
+  'limit is. The later-dated answer stands. returnBreakMonths is a different answer from ' +
+  'lastBreakMonths: how many months the break the lifter is coming back from right now lasted. ' +
+  'Store it only when they say they are returning now; plan.next_workout and the return-window ' +
+  'guard read it, and the tier signal does not.';
 
 const GET_TRAINING_BACKGROUND_DESCRIPTION =
   'Read back the stored training-background/onboarding profile for the user. Returns ' +
@@ -374,6 +377,7 @@ const PLAIN_MERGE_FIELDS = [
   'target',
   'namedProgramHistory',
   'lastBreakMonths',
+  'returnBreakMonths',
   // `injuries` copies wholesale like the rest, but the value it copies is the
   // WHOLE list: a caller re-sends every injury still standing, so a resolved
   // one can actually disappear. `[]` is a real answer ("asked, none").

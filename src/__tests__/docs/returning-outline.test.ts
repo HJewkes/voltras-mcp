@@ -41,7 +41,8 @@ const HISTORIES: readonly (readonly string[])[] = [
 
 /** Names the outline uses that are not `plan.next_workout` output. */
 const NOT_FIELDS = new Set([
-  // The profile field the lifter's declared break is stored in.
+  // The profile fields for the break a lifter is returning from now, and for a past one.
+  'returnBreakMonths',
   'lastBreakMonths',
   // The `profile.set_training_background` argument that stores the clearance answer, and its values.
   'returnClearance',
