@@ -57,7 +57,7 @@ may not show up in a scan (`README.md`).
    a channel event so Claude can tell you "that's 8" or "you're slowing down," but they
    never end the set on their own. A rep-count trigger used to force-close the set until
    a hardware run tore the cable mid-eccentric (`src/schemas/set.ts`,
-   `src/state/event-bridge.ts:1514-1517`<!-- anchor: ripped the cable mid-eccentric -->). In a normal session a set ends on your own call or on
+   `src/state/event-bridge.ts:1526-1529`<!-- anchor: ripped the cable mid-eccentric -->). In a normal session a set ends on your own call or on
    the device's own signal. The server also closes it as partial after 90 seconds with no
    activity, and a `watch` block can raise that limit but not lower it
    (`src/state/event-bridge.ts:262-286`<!-- anchor: Math.max(SET_INACTIVITY_TIMEOUT_MS, requested) -->). Other paths close a set too, such as
@@ -68,7 +68,7 @@ may not show up in a scan (`README.md`).
      Arming before you've dialed the weight in still logs what you actually lifted, and a
      weight written mid-set can't retroactively relabel the set — changing the number on
      the unit mid-set is a firmware no-op while the cable is under tension, so the header
-     would otherwise name a load nobody lifted (`src/state/event-bridge.ts:1833-1837`<!-- anchor: firmware's own no-op -->).
+     would otherwise name a load nobody lifted (`src/state/event-bridge.ts:1844-1848`<!-- anchor: firmware's own no-op -->).
 5. **"Done."** → [`set.end`](/reference/set). This saves the set and its reps with their
    telemetry.
 6. Repeat 4–5 per set. For a rest timer, ask for one — Claude uses
