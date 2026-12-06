@@ -88,7 +88,9 @@ export function noteCableFrame(
  *
  * A unit that is offline or not recording streams no frames, so a wait on
  * stillness could never end: it would pin the lease and report a loaded cable
- * on a unit that is gone. Those get the stop at once, as before VW-1001.
+ * on a unit that is gone. Those take the pre-VW-1001 path, which cannot drop a
+ * held load: the SDK's `endSet` writes nothing unless its own recording state
+ * is active, so here it resolves as `not_recording` without touching the motor.
  */
 export function requestReleaseWhenStill(
   state: ServerState,
