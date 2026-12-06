@@ -412,6 +412,7 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'sideSplit.comparisonMetric',
   'sideSplit.comparisonBasis',
   'variance.cv',
+  'voiceReady.addon',
   'voiceReady.model',
   'voiceReady.whisperCli',
   'watch.inactivityTimeoutMs',
@@ -543,11 +544,26 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'loadFactor',
   'sourceKind',
   'sourceRef',
+  // VW-982: the day-1 session `plan.next_workout` offers after a break.
+  'baselineSession',
+  'startFrom',
+  // VW-593: `plan.next_workout`'s fatigue-reduction ladder read and its rungs.
+  'deloadAdvisory',
+  'userMessage',
+  'recovery_session',
+  'recovery_half_week',
   // VW-907: `plan.suggest_progression`'s age of the basis session, and the load after a break.
   'lastTime',
   'daysAgo',
   'stale',
   'loadLbs',
+  // VW-988: the climb-back ramp's week after the return window.
+  'returnRamp',
+  'preBreakLoadLbs',
+  // VW-993: the ramp's set drop after two unpleasant return sessions.
+  'setDelta',
+  // VW-991: `accountability.preview`'s first message back while the lifter is away after a break.
+  'returnGreeting',
   // VW-462: session counts read in training days, one per local day trained.
   'rolling28DayTrainingDays',
   'trainingDaysCompleted',

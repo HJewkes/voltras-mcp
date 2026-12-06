@@ -101,7 +101,13 @@ export const COMPOSER_FRAGMENTS = {
   loadClause: engineeringDefault(
     'composer.load-clause',
     ', load held at {{weightLbs}} lb',
-    'States the planned load so a short re-entry does not read as a cue to lighten it.',
+    'States the planned load so a session inside normal training does not read as a cue to lighten it.',
+  ),
+  loadClauseReturn: engineeringDefault(
+    'composer.load-clause-return',
+    ', starting at {{weightLbs}} lb, lighter on purpose after a break',
+    'States the re-entry load and that it is meant to be lighter, so the offer never asks for the ' +
+      'load from before the break; the wording is ours.',
   ),
   reEntryOffer: engineeringDefault(
     'composer.re-entry-offer',
@@ -140,6 +146,24 @@ export const COMPOSER_FRAGMENTS = {
     sourceKind: 'rp',
     sourceRef: FREQUENCY_HOLD,
   },
+  returnSuccess: engineeringDefault(
+    'composer.return-success',
+    'Training days on your record: {{trainingDays}}, and every one of them still counts.',
+    'Names one success the records hold, the training days logged, and nothing about the time ' +
+      'away, so the first line back is something already done.',
+  ),
+  returnBaselineOffer: engineeringDefault(
+    'composer.return-baseline-offer',
+    'The way back in is a baseline session of at most {{minutes}} minutes, today or tomorrow, ' +
+      'because one short session that happens is what the next plan reads from.',
+    'One small session soon, put as a statement rather than a menu, so the return starts this ' +
+      'week instead of waiting for a fresh Monday; the length is the reduced-scope default.',
+  ),
+  returnQuestion: engineeringDefault(
+    'composer.return-question',
+    'Which days are realistic now?',
+    'The one question the greeting asks, about the days ahead rather than the time away.',
+  ),
   ask: engineeringDefault(
     'composer.ask',
     'Tell me which of {{dayList}} is the slot that keeps breaking and I will rebuild the week ' +

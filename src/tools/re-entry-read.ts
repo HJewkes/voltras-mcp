@@ -8,6 +8,9 @@
 // normally gets the phase and the days, and only a break (or the window after one) adds the band,
 // the rule and its citation.
 //
+// A break also carries the lifter's latest return clearance answer (VW-976), and, while that
+// answer is "not yet", the reason `session.start` holds working sessions.
+//
 // `plan.suggest_progression` (slice VW-907) reads one lift's age here too: its basis session's
 // local date against today, by the same band edges.
 
@@ -20,23 +23,61 @@ import {
   classifyBreak,
   daysBetween,
   RE_ENTRY_RULES,
+  RETURN_RAMP_WEEKS_CLAMP,
+  RETURN_RAMP_WEEKS_PER_BREAK_WEEK,
+  scaleReEntryLoad,
   selectReEntry,
   type BreakBand,
   type ReEntryPhase,
   type ReEntryRead,
   type ReEntryRule,
+  type ReturnRamp,
+  type RirFloorByWeek,
 } from '../analytics/re-entry.js';
+import type { BaselineSession } from '../analytics/baseline-session.js';
+import type { SourcedValue } from '../coach-copy/fragments.js';
+import { clearanceBlock, type StoredReturnClearance } from '../profile/return-clearance.js';
+import { LOCAL_USER_ID, type SessionStore } from '../store/types.js';
+
+/** Where a lifter with no load to scale starts instead of a baseline session. */
+export const STARTING_PRESCRIPTION_TOOL = 'profile.get_starting_prescription';
 
 export interface ReEntryBrief {
   readonly phase: ReEntryPhase;
   readonly daysSinceLastTrainingDay: number | null;
 }
 
+/** A guardrail as the result carries it: its value and a short citation of its own. */
+interface Cited<T> {
+  readonly value: T;
+  readonly source: string;
+}
+
+export type ReEntryRuleBrief = Omit<
+  ReEntryRule,
+  'rirFloor' | 'noFailureSets' | 'velocityLossCapPct'
+> & {
+  readonly rirFloor?: Cited<RirFloorByWeek>;
+  readonly noFailureSets?: Cited<true>;
+  readonly velocityLossCapPct?: Cited<number>;
+  readonly source: string;
+};
+
 export interface ReEntryBreakBrief extends ReEntryBrief {
   readonly band: BreakBand;
   /** The last day of the re-entry window, inclusive; `null` when the band has no window. */
   readonly windowEndsOn: string | null;
-  readonly rule: ReEntryRule & { readonly source: string };
+  readonly rule: ReEntryRuleBrief;
+  /** The latest return clearance answer; `null` when the question was never answered. */
+  readonly clearance: StoredReturnClearance | null;
+  /** Why working sessions are held; present only while "not yet" stands. */
+  readonly blocked?: string;
+  /**
+   * The day-1 session (VW-982): on an open break, or on the first day back. `null` when no
+   * lift has a load to scale; `startFrom` then names the tool to begin from instead.
+   */
+  readonly baselineSession?: BaselineSession | null;
+  readonly startFrom?: typeof STARTING_PRESCRIPTION_TOOL;
 }
 
 export type ReEntryResult = ReEntryBrief | ReEntryBreakBrief;
@@ -50,16 +91,37 @@ function citation(sourceKind: string, sourceRef: string): string {
     .join('; ');
 }
 
+function cited<T>({ value, sourceKind, sourceRef }: SourcedValue<T>): Cited<T> {
+  return { value, source: citation(sourceKind, sourceRef) };
+}
+
+function briefRule({ value, sourceKind, sourceRef }: SourcedValue<ReEntryRule>): ReEntryRuleBrief {
+  const { rirFloor, noFailureSets, velocityLossCapPct, ...load } = value;
+  return {
+    ...load,
+    ...(rirFloor && { rirFloor: cited(rirFloor) }),
+    ...(noFailureSets && { noFailureSets: cited(noFailureSets) }),
+    ...(velocityLossCapPct && { velocityLossCapPct: cited(velocityLossCapPct) }),
+    source: citation(sourceKind, sourceRef),
+  };
+}
+
 /** The compact result: the full read only for a break or the window after one. */
-export function briefReEntry(read: ReEntryRead): ReEntryResult {
+export function briefReEntry(
+  read: ReEntryRead,
+  clearance: StoredReturnClearance | undefined = undefined,
+): ReEntryResult {
   const { phase, daysSinceLastTrainingDay } = read;
   if (read.rule === null) return { phase, daysSinceLastTrainingDay };
+  const blocked = clearanceBlock(clearance);
   return {
     phase,
     daysSinceLastTrainingDay,
     band: read.band,
     windowEndsOn: read.windowEndsOn,
-    rule: { ...read.rule.value, source: citation(read.rule.sourceKind, read.rule.sourceRef) },
+    rule: briefRule(read.rule),
+    clearance: clearance ?? null,
+    ...(blocked === null ? {} : { blocked }),
   };
 }
 
@@ -77,10 +139,6 @@ export interface StaleBasisReEntry {
   readonly loadFactor: number;
   readonly source: string;
 }
-
-const LOAD_STEP_LBS = 5;
-// A factor of one third lands a hair under a whole step in floating point (150 / 3).
-const ROUNDING_SLACK = 1e-9;
 
 /**
  * `trainingDayInstant` dates the session the way the VW-462 training-day rule does (its end, or
@@ -112,23 +170,99 @@ export function staleBasisReEntry(
   if (!lastTime.stale || topLoadLbs === undefined) return null;
   const band = classifyBreak(lastTime.daysAgo);
   if (band !== 'short' && band !== 'medium') return null;
+  return reEntryLoad(band, topLoadLbs);
+}
+
+/** The window load of a short or medium break, scaled from `loadLbs` by that band's rule. */
+export function reEntryLoad(band: 'short' | 'medium', loadLbs: number): StaleBasisReEntry {
   const rule = RE_ENTRY_RULES[band];
   const loadFactor = rule.value.loadFactor ?? 1;
-  const steps = Math.floor((topLoadLbs * loadFactor + ROUNDING_SLACK) / LOAD_STEP_LBS);
   return {
     band,
-    loadLbs: Math.min(topLoadLbs, Math.max(1, steps) * LOAD_STEP_LBS),
+    loadLbs: scaleReEntryLoad(loadLbs, loadFactor),
     loadFactor,
     source: citation(rule.sourceKind, rule.sourceRef),
   };
 }
 
-/** Everything the lifter has logged up to `nowIso`, not a rolling window: a break can be long. */
+/** The climb-back ramp as `plan.suggest_progression` carries it (VW-988). */
+export interface ReturnRampBrief {
+  readonly week: number;
+  readonly weeks: number;
+  readonly loadLbs: number;
+  readonly preBreakLoadLbs: number;
+  /** The last day of the ramp, inclusive. */
+  readonly endsOn: string;
+  readonly source: string;
+  /** VW-993: one working set fewer than planned, after two unpleasant return sessions. */
+  readonly setDelta?: -1;
+}
+
+export function briefReturnRamp(ramp: ReturnRamp): ReturnRampBrief {
+  const pace = RETURN_RAMP_WEEKS_PER_BREAK_WEEK;
+  const clamp = RETURN_RAMP_WEEKS_CLAMP;
+  return {
+    week: ramp.week,
+    weeks: ramp.weeks,
+    loadLbs: ramp.loadLbs,
+    preBreakLoadLbs: ramp.preBreakLoadLbs,
+    endsOn: ramp.endsOn,
+    source: `${citation(pace.sourceKind, pace.sourceRef)}; ${clamp.sourceKind}`,
+  };
+}
+
+/** Builds the baseline session for the rule in force; the caller owns the template and history. */
+export type BaselineBuilder = (rule: ReEntryRule) => Promise<BaselineSession | null>;
+
+export type ReEntryStore = TrainingDayStore & Pick<SessionStore, 'getTrainingProfile'>;
+
+/**
+ * Everything the lifter has logged up to `nowIso`, not a rolling window: a break can be long.
+ * With `buildBaseline`, a result that offers the day-1 session carries it.
+ */
 export async function readReEntry(
-  store: TrainingDayStore,
+  store: ReEntryStore,
   today: string,
   nowIso: string,
+  buildBaseline?: BaselineBuilder,
 ): Promise<ReEntryResult> {
   const trainingDays = await readTrainingDaysMatching(store, { to: nowIso });
-  return briefReEntry(selectReEntry({ trainingDays, today }));
+  const read = selectReEntry({ trainingDays, today });
+  const profile = await store.getTrainingProfile(LOCAL_USER_ID);
+  const brief = briefReEntry(read, profile?.returnClearance);
+  if (buildBaseline === undefined || read.rule === null) return brief;
+  if (!offersBaselineSession(read, trainingDays, today)) return brief;
+  const baselineSession = await buildBaseline(read.rule.value);
+  if (baselineSession !== null) return { ...brief, baselineSession };
+  return { ...brief, baselineSession: null, startFrom: STARTING_PRESCRIPTION_TOOL };
+}
+
+/**
+ * An open break offers the baseline session, and so does the first day back: the training day
+ * that closed the break is today, so the window holds no session from before today.
+ */
+export function offersBaselineSession(
+  read: ReEntryRead,
+  trainingDays: readonly string[],
+  today: string,
+): boolean {
+  if (read.phase === 'in_gap') return true;
+  if (read.phase !== 'returning' || trainingDays.at(-1) !== today) return false;
+  const dayBefore = trainingDays.at(-2);
+  return dayBefore !== undefined && classifyBreak(daysBetween(dayBefore, today)) !== 'none';
+}
+
+/**
+ * Why `session.start` holds a working session for the owner now, or `null`. The answer is read
+ * first: with no "not yet" standing, the training days are never read.
+ */
+export async function readClearanceBlock(
+  store: ReEntryStore,
+  today: string,
+  nowIso: string,
+): Promise<string | null> {
+  const profile = await store.getTrainingProfile(LOCAL_USER_ID);
+  if (clearanceBlock(profile?.returnClearance) === null) return null;
+  const reEntry = await readReEntry(store, today, nowIso);
+  return 'blocked' in reEntry && reEntry.blocked !== undefined ? reEntry.blocked : null;
 }

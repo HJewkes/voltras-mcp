@@ -22,11 +22,14 @@ import {
   NON_JUDGMENT_LINE,
   OPERATIONAL_HONESTY_LINE,
   REALIGN_OPENER,
+  RETURN_GREETING,
   SILENCE_MEANS_ON_TRACK_LINE,
   SUNDAY_ANCHOR,
 } from './copy.js';
 import { COMPOSER_FRAGMENTS as LINES, REDUCED_SCOPE_MINUTES } from '../coach-copy/composer.js';
 import { fillSlots as fill } from '../coach-copy/fill.js';
+import { BREAK_BAND_MAX_DAYS, type BreakBand, type ReEntryPhase } from '../analytics/re-entry.js';
+import { staleBasisReEntry, type ReEntryResult } from '../tools/re-entry-read.js';
 import type {
   AdherenceRead,
   HoldingRead,
@@ -58,7 +61,8 @@ export type CoachMessageKind =
   | 'holding_acknowledgement'
   | 'ghost_nudge_1'
   | 'ghost_nudge_2'
-  | 'realign_opener';
+  | 'realign_opener'
+  | 'return_greeting';
 
 export interface ComposedMessage {
   kind: CoachMessageKind;
@@ -89,6 +93,8 @@ export interface MissRecoveryInput {
   reEntryDay: string;
   reducedScopeMinutes?: number;
   holding: HoldingRead;
+  /** `plan.next_workout`'s re-entry read; absent reads as nothing to change. */
+  reEntry?: ReEntryResult;
 }
 
 export interface GhostNudgeInput {
@@ -102,6 +108,13 @@ export interface RealignOpenerInput {
   adherence: AdherenceRead | null;
   rolling28DayTrainingDays: number;
   slots: PlannedSlot[];
+}
+
+export interface ReturnGreetingInput {
+  lifterName: string;
+  /** Every training day the lifter has logged, by the `readTrainingDaysMatching` rule. */
+  trainingDaysLogged: number;
+  reducedScopeMinutes?: number;
 }
 
 /** Fills a whole message, then drops the lines that rendered empty. */
@@ -179,9 +192,29 @@ function commitmentLine(input: SundayAnchorInput): string {
   return fill(LINES.monthMarker.text, { wording });
 }
 
-function loadClause(exercise: NextWorkoutExercise): string {
-  if (exercise.targetWeightLbs === undefined) return '';
-  return fill(LINES.loadClause.text, { weightLbs: String(exercise.targetWeightLbs) });
+/**
+ * `staleBasisReEntry` reads a break's age, which a returning lifter's read no longer carries, so
+ * the band's longest break stands in for it. It reads no `startedAt`.
+ */
+function returnLoadLbs(band: BreakBand, plannedLbs: number): number | undefined {
+  if (band !== 'short' && band !== 'medium') return undefined;
+  const lastTime = { startedAt: '', daysAgo: BREAK_BAND_MAX_DAYS[band].value, stale: true };
+  return staleBasisReEntry(lastTime, plannedLbs)?.loadLbs;
+}
+
+/**
+ * The planned load while nothing changes, the re-entry load from a short break on, and no load
+ * after a break too long to scale one.
+ */
+function loadClause(exercise: NextWorkoutExercise, reEntry: ReEntryResult | undefined): string {
+  const planned = exercise.targetWeightLbs;
+  if (planned === undefined) return '';
+  if (reEntry === undefined || !('band' in reEntry)) {
+    return fill(LINES.loadClause.text, { weightLbs: String(planned) });
+  }
+  const lighter = returnLoadLbs(reEntry.band, planned);
+  if (lighter === undefined) return '';
+  return fill(LINES.loadClauseReturn.text, { weightLbs: String(lighter) });
 }
 
 /**
@@ -194,15 +227,19 @@ function offerLine(input: MissRecoveryInput, minutes: number, lead: NextWorkoutE
     reEntryDay: input.reEntryDay,
     minutes: String(minutes),
     exercise: lead.name,
-    loadClause: loadClause(lead),
+    loadClause: loadClause(lead, input.reEntry),
   });
 }
 
-function maintenanceLine(minutes: number, lead: NextWorkoutExercise): string {
+function maintenanceLine(
+  input: MissRecoveryInput,
+  minutes: number,
+  lead: NextWorkoutExercise,
+): string {
   return fill(LINES.holdingMaintenance.text, {
     minutes: String(minutes),
     exercise: lead.name,
-    loadClause: loadClause(lead),
+    loadClause: loadClause(lead, input.reEntry),
   });
 }
 
@@ -257,7 +294,7 @@ function composeHoldingAcknowledgement(input: MissRecoveryInput): ComposedMessag
       lifterName: input.lifterName,
       throughClause: endDate === undefined ? '' : fill(LINES.holdingThrough.text, { endDate }),
       plannedDay: input.missed.plannedDay,
-      maintenanceLine: maintenanceLine(minutes, leadExercise(input.nextWorkout)),
+      maintenanceLine: maintenanceLine(input, minutes, leadExercise(input.nextWorkout)),
     }),
   };
 }
@@ -317,6 +354,30 @@ export function composeRealignOpener(input: RealignOpenerInput): ComposedMessage
       rollingLine: rollingLine(input.rolling28DayTrainingDays),
       reArchitectLine: reArchitectLine(input.slots),
       askLine: askLine(input.slots),
+    }),
+  };
+}
+
+/** The greeting is for a lifter still away after a break of a short band or wider (VW-991). */
+export function returnGreetingDue(reEntry: {
+  readonly phase: ReEntryPhase;
+  readonly band?: BreakBand;
+}): boolean {
+  return reEntry.phase === 'in_gap' && reEntry.band !== undefined && reEntry.band !== 'none';
+}
+
+/** Says what is already done, offers one small session, and asks one question; never the gap. */
+export function composeReturnGreeting(input: ReturnGreetingInput): ComposedMessage {
+  const minutes = input.reducedScopeMinutes ?? DEFAULT_REDUCED_SCOPE_MINUTES;
+  return {
+    kind: 'return_greeting',
+    text: render(RETURN_GREETING, {
+      lifterName: input.lifterName,
+      successLine: fill(LINES.returnSuccess.text, {
+        trainingDays: String(input.trainingDaysLogged),
+      }),
+      offerLine: fill(LINES.returnBaselineOffer.text, { minutes: String(minutes) }),
+      questionLine: LINES.returnQuestion.text,
     }),
   };
 }

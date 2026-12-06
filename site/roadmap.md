@@ -66,7 +66,7 @@ calling the route ([Dashboard API](/reference/dashboard-api)):
 - **Isometric hold force.** `isometric.measure_hold`, `measure_max`, and `measure_imbalance`
   report peak and plateau force in pounds, which reads as a settled physical measurement. Their
   plateau detection and inferred working weight haven't been re-checked on hardware since the
-  device's raw force scale last changed (`src/tools/isometric-tools.ts:1464-1469`<!-- anchor: CALIBRATION CAVEAT -->). See [the calibration caveat](/guides/isometric#the-calibration-caveat)
+  device's raw force scale last changed (`src/tools/isometric-tools.ts:1475-1480`<!-- anchor: CALIBRATION CAVEAT -->). See [the calibration caveat](/guides/isometric#the-calibration-caveat)
   before treating an absolute number as calibrated. Trends within or across a session hold up
   better than any single reading.
 - **The TrueCoach results-submission control.** Ships in code, but nobody has exercised the
@@ -77,13 +77,13 @@ calling the route ([Dashboard API](/reference/dashboard-api)):
 
 - **Setting training mode at session start.** A reader might expect `session.start` to take a
   mode as a parameter. It doesn't — the session records whatever mode was already active from
-  an earlier `device.set_mode` call (`src/tools/session-tools.ts:399-406`<!-- anchor: does not yet take a trainingMode parameter -->).
+  an earlier `device.set_mode` call (`src/tools/session-tools.ts:396-403`<!-- anchor: does not yet take a trainingMode parameter -->).
 - **Weekly volume verdicts.** `history.weekly_volume` (see [the metrics reference](/reference/metrics))
   reports real weekly totals and a muscle-group breakdown, so a reader might expect it to also
   say whether that volume is on target. The verdict field is always empty: classifying it needs
   per-athlete volume targets, and this tool reads none. `goal.propose_targets` derives a
   weekly-set dose for a muscle priority, but this tool does not read it
-  (`src/tools/metrics-tools.ts:964-973`<!-- anchor: doseSetsByMuscle -->).
+  (`src/tools/metrics-tools.ts:991-1000`<!-- anchor: doseSetsByMuscle -->).
 - **Mean velocity on the exercise hero's set row.** The per-rep velocity bars read each rep's
   mean velocity, but the hero's set row still reads peak velocity, so it reads higher than the
   rest recap. The shared analytics library already publishes the mean version; switching over

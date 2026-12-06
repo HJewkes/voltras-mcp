@@ -169,7 +169,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'bilateral.cascade': {
     job: 'load',
     when: 'Weight Training, one or both units',
-    rule: 'All four are required: `mode`, `weightLbs`, `eccentricOverloadLbs`, `chainsLbs`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. Do not send a non-WeightTraining mode through it (VW-162, open)',
+    rule: 'All four are required: `mode`, `weightLbs`, `eccentricOverloadLbs`, `chainsLbs`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. Do not send a non-WeightTraining mode through it (VW-162, open). A positive `eccentricOverloadLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; send 0 or less until the date it names',
   },
   'device.set_mode': {
     job: 'load',
@@ -189,7 +189,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'device.set_eccentric': {
     job: 'load',
     when: 'Eccentric overload on one unit',
-    rule: '**Pounds, never a percent**: -195 to +195. `percent` is a deprecated alias with the same meaning. Read `mountLoadWarning` out. It is a cost knob, not a growth multiplier',
+    rule: '**Pounds, never a percent**: -195 to +195. `percent` is a deprecated alias with the same meaning. Read `mountLoadWarning` out. It is a cost knob, not a growth multiplier. A positive overload is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; say the date it names and train at the window load. No override',
   },
   'device.set_damper_level': {
     job: 'load',
@@ -209,7 +209,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'device.configure_isokinetic': {
     job: 'load',
     when: 'Isokinetic mode, after `set_mode`',
-    rule: 'One call for all isokinetic fields. Speeds are mm/s; the screen shows m/s. Setting an eccentric weight makes the unit beep; the write still succeeds',
+    rule: 'One call for all isokinetic fields. Speeds are mm/s; the screen shows m/s. Setting an eccentric weight makes the unit beep; the write still succeeds. A positive `eccOverloadWeightLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; say the date it names and train at the window load. No override',
   },
   'device.set_isokinetic_target_speed': {
     job: 'load',
@@ -275,7 +275,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'session.start': {
     job: 'record',
     when: 'Before the lifter touches the handle, per slot',
-    rule: "Pass `exerciseId`. An auto-armed set copies the session's exercise at that instant and is never relabelled",
+    rule: "Pass `exerciseId`. An auto-armed set copies the session's exercise at that instant and is never relabelled. Refused while the latest return clearance answer is `not_yet` and a break or its window is open; read the reason out, and offer a test session only if the lifter asks",
   },
   'session.set_exercise': {
     job: 'record',
@@ -314,8 +314,8 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   },
   'session.checkin': {
     job: 'record',
-    when: 'After the very first session, then at the end of each completed training week',
-    rule: 'Show their own numbers first. Never a gate. A guest session writes nothing',
+    when: 'After the first session, each completed training week, and each session back from a break',
+    rule: 'Show their own numbers first. Ask `feel` within 2 minutes of the last set; only `feel` and `soreness` gate anything, the climb-back step. A guest session writes nothing',
   },
   'session.end': {
     job: 'record',
@@ -387,7 +387,12 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'plan.next_workout': {
     job: 'planRead',
     when: '"What do I do today?"',
-    rule: 'Three shapes: a template, `{completed: true}`, or `{unplanned: true}`. On unplanned, say training continues unplanned and never present a workout from the ended block. Relay `blockBoundary.realignment` and `recompReAsk`; neither writes. Every shape carries `reEntry`: `phase` and `daysSinceLastTrainingDay`; in a break or the window after one it adds `band` (short, medium, long), `windowEndsOn` and the `rule` with its `source`. State the days and the band in one sentence; it reads only and changes no prescription',
+    rule: 'Three shapes: a template, `{completed: true}`, or `{unplanned: true}`. On unplanned, say training continues unplanned and never present a workout from the ended block. Relay `blockBoundary.realignment` and `recompReAsk`; neither writes. Every shape carries `reEntry` with `phase`; in a break or the window after one it adds `band` (short, medium, long), `windowEndsOn`, the `rule` with its `source`, and `clearance` (the latest return clearance answer, or `null` if never asked); on `not_yet` it adds `blocked`, the reason working sessions are held. It reads only and changes no prescription. On a break or its window, follow section R of `14`: never say how long the gap was, even though the result counts it. On an open break or the first day back, `reEntry` adds `baselineSession`: offer it as the short baseline session for today, sets in order, last set lightest. Its lifts come from the template, or, on an unplanned or completed result, from the last training day before today. `null` with `startFrom` means begin at `profile.get_starting_prescription`. Every shape carries `deloadAdvisory`: on `advise`, relay `userMessage` as a suggestion and ask; never apply the rung or change set count from it, and pass the yes or no the lifter gives to `plan.respond_deload_advisory`. `watching` means a single session below the week before, which is noise and asks nothing',
+  },
+  'plan.respond_deload_advisory': {
+    job: 'planWrite',
+    when: 'The lifter answers an advised `deloadAdvisory` rung',
+    rule: 'Call it only with an answer the lifter gave, never on your own. Accept or decline the advised rung only. Neither answer edits the plan. After either answer the rung reads `suppressed` on the same evidence, and answering again records nothing',
   },
   'plan.block.planning_brief': {
     job: 'planRead',
@@ -509,7 +514,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'plan.suggest_progression': {
     job: 'planSuggest',
     when: '"What next time?"',
-    rule: 'An estimated 1RM never moves load. An asymmetry never prescribes single-limb work. When the diet phase changed the answer, relay that clause, not the bare delta. When `lastTime` is stale, use the `loadLbs` in `reEntry` (none after a long break: use the starting prescription) and say the days',
+    rule: 'An estimated 1RM never moves load. An asymmetry never prescribes single-limb work. When the diet phase changed the answer, relay that clause, not the bare delta. When `lastTime` is stale, or the basis sits inside the return window, use the `loadLbs` in `reEntry` (none after a long break: use the starting prescription). After the window, `returnRamp` gives the climb-back load for this week; offer it as the next step back, never as a test. When it carries `setDelta: -1`, plan one working set fewer. Never say how long the lifter was gone, even where the reasoning line counts it; do not count missed sessions or weeks, and never ask why',
   },
   'plan.warmup_ramp': {
     job: 'planSuggest',
@@ -577,7 +582,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'profile.set_training_background': {
     job: 'profile',
     when: 'Each onboarding answer',
-    rule: 'A merge, except `injuries`, which replaces the list; `[]` means "asked, none". Store their words; never infer a tier',
+    rule: 'A merge, except `injuries`, which replaces the list; `[]` means "asked, none". Store their words; never infer a tier. `returnClearance` (cleared, cleared_with_limit, not_yet) is asked once after a break for illness, injury or a procedure; never ask or record what a limit is',
   },
   'profile.get_training_background': {
     job: 'profile',
@@ -669,12 +674,12 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'isometric.measure_max': {
     job: 'isometric',
     when: 'The full 3-trial protocol on one unit',
-    rule: 'Runs its own warm-up pulls and 120 s rests. The inferred working weight is a heuristic, never a 1RM',
+    rule: 'Runs its own warm-up pulls and 120 s rests. The inferred working weight is a heuristic, never a 1RM. Refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; say the date it names and train at the window load. No override',
   },
   'isometric.measure_imbalance': {
     job: 'isometric',
     when: 'Both sides',
-    rule: "No fixed threshold. A difference is real only past the lifter's own trial spread. Never prescribe single-limb work from it",
+    rule: "No fixed threshold. A difference is real only past the lifter's own trial spread. Never prescribe single-limb work from it. Every side is a max pull, so it is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; say the date it names and train at the window load. No override",
   },
 
   'baselines.get': {

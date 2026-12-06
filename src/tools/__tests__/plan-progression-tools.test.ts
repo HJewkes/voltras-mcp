@@ -74,6 +74,7 @@ const TOOL_NAMES = [
   'plan.current_block',
   'plan.block.planning_brief',
   'plan.next_workout',
+  'plan.respond_deload_advisory',
   'plan.complete_workout',
   'plan.attach_to_session',
   'plan.suggest_progression',
@@ -154,6 +155,8 @@ function makeStore(): SessionStore & {
     listTrainingDayInstants: vi.fn(async () => []),
     listSessionReviewRows: vi.fn(async () => []),
     getSessionDateSpan: vi.fn(async () => ({ first: null, last: null })),
+    // VW-593: next_workout's deloadAdvisory reads prior ladder decisions.
+    listAdvisoryDecisions: vi.fn(async () => []),
     putTrainingProgram: vi.fn(async () => {}),
     getTrainingProgram: vi.fn(async () => undefined),
     listTrainingPrograms: vi.fn(async () => []),

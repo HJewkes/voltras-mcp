@@ -28,6 +28,7 @@ import {
   PlanExerciseListForTemplateInput,
   PlanNextWorkoutInput,
   PlanProgramArchiveInput,
+  PlanRespondDeloadAdvisoryInput,
   PlanProgramCreateInput,
   PlanProgramGetInput,
   PlanProgramListInput,
@@ -50,13 +51,17 @@ import {
 } from '../plan/lint-plan.js';
 import { lintSpecializedMuscleExercises, specializedMuscles } from '../plan/specialization.js';
 import {
+  briefReturnRamp,
   readLastTime,
   readReEntry,
   staleBasisReEntry,
+  type BaselineBuilder,
   type LastTime,
   type ReEntryResult,
+  type ReturnRampBrief,
   type StaleBasisReEntry,
 } from './re-entry-read.js';
+import { readReturnLoad, type ReturnLoad } from './return-load.js';
 import { readRomIntegrity } from '../analytics/rom-integrity.js';
 import { targetMusclesOf } from './metrics-tools.js';
 import {
@@ -68,6 +73,12 @@ import {
 import { readDietPhaseState, UNKNOWN_DIET_PHASE_STATE } from './diet-phase-state.js';
 import { buildGoalRealignment, type GoalRealignment } from './goal-realignment.js';
 import { buildRecompDegradation } from './recomp-degradation.js';
+import {
+  assessDeloadAdvisory,
+  buildDeloadAdvisory,
+  recordDeloadResponse,
+  type DeloadAdvisoryRead,
+} from './deload-advisory.js';
 import type { RecompDegradationResult } from '../analytics/recomp-degradation.js';
 import type { TrainingIntent } from '../schemas/set.js';
 import { peakConcentricBaseline } from '../state/channel-payloads.js';
@@ -76,6 +87,7 @@ import { normalisePositionsToMetres } from '../store/position-units.js';
 import { normaliseVelocityToMps } from '../store/velocity-units.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
 import { selectWorkingSets } from '../store/working-sets.js';
+import { setPurposeOf } from '../store/set-purpose.js';
 import { movementClassForExerciseId, velocityLossIsValidFor } from '../exercises/movement-class.js';
 import { computePercentIncrement } from '../analytics/percent-increment.js';
 import { classifyRepsAgainstBand } from '../analytics/rep-band.js';
@@ -85,6 +97,7 @@ import {
   type StoredBlockSchedule,
   type StoredPlannedExercise,
   type StoredProgramAssignment,
+  type StoredSession,
   type StoredSet,
   type StoredTrainingBlock,
   type StoredTrainingProgram,
@@ -94,8 +107,20 @@ import {
 } from '../store/types.js';
 import { wrapHandler } from './helpers.js';
 import { assertCreateKeepsSchedule, calendarOf, datingRow } from './plan-schedule-tools.js';
-import { todayLocal } from '../analytics/training-days.js';
-import { classifyBreak } from '../analytics/re-entry.js';
+import { localDate, localMidnightIso, todayLocal } from '../analytics/training-days.js';
+import {
+  cappedRampLoad,
+  classifyBreak,
+  type ReEntryRule,
+  type ReturnStepGate,
+} from '../analytics/re-entry.js';
+import {
+  selectBaselineSession,
+  type BaselineHistory,
+  type BaselineSession,
+  type BaselineTemplateExercise,
+} from '../analytics/baseline-session.js';
+import { REDUCED_SCOPE_MINUTES } from '../coach-copy/composer.js';
 import { defaultGoalKind, validatePrescription } from '../plan/goal-kind.js';
 import type { BlockCalendar } from '../plan/block-calendar.js';
 import {
@@ -106,6 +131,8 @@ import {
 import { lintMuscleFrequencyChange, type FrequencyTemplate } from '../plan/muscle-frequency.js';
 import { buildPlanningBrief } from './plan-planning-brief.js';
 import { getTierSignal, type Tier, type TierConfidence, type TierSource } from './tier-signal.js';
+import { lintTemplateBlockRotation, type RotationWrite } from './plan-rotation-lint.js';
+import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
 
 class ToolError extends UserFacingError {
   readonly code: string;
@@ -208,7 +235,14 @@ const PLAN_EXERCISE_CREATE_DESCRIPTION =
   'row that breaks one of these rules is refused with INVALID_INPUT, whose `field` names the input to fix, and ' +
   'nothing is written; ' +
   'this is the only refusal, since warnings never block. Nothing reads `goalKind` or ' +
-  '`restLearning` during a set yet.';
+  '`restLearning` during a set yet. A beginner block whose exercises are over a quarter new ' +
+  'against the previous block warns (VW-622). Writing an existing `id` with a different ' +
+  '`exerciseId` while its block is under way is a swap: the write still succeeds, and the ' +
+  "response adds a swap check with the outgoing lift's top-load trend. Still progressing means " +
+  'finish the block, since boredom is not grounds; flat or declining means the swap is ' +
+  'supported. Read its text to the lifter before going on. The swap check fires only when an ' +
+  "existing planned exercise's lift changes; a swap made by adding new ids to later templates " +
+  'is not checked.';
 const PLAN_EXERCISE_LIST_DESCRIPTION =
   'List the planned exercises belonging to one workout template (takes workoutTemplateId).';
 
@@ -265,14 +299,33 @@ const PLAN_NEXT_WORKOUT_DESCRIPTION =
   'block now; never present a workout from the ended block. `{ ok: true, completed: true }` ' +
   'means every workout in scope is done. Every result also carries `planning`, the same read ' +
   'plan.current_block gives: when `planning.due`, follow `planning.prompt` and ask the lifter ' +
-  'about planning the next block. `reEntry`: days since the last training day; after a break also band and cited rule. Report only. ' +
+  'about planning the next block. `reEntry`: days since the last training day; after a break also band, cited rule and `clearance` (the latest return clearance answer), plus `blocked` while that answer is not_yet. Report only. ' +
+  'On an open break or the first day back, `reEntry` adds `baselineSession`: a short session of ' +
+  '2-3 lifts with history, ordered so its last set is the lightest, from the template, or, when ' +
+  'unplanned or completed, from the last training day before today. ' +
+  '`null` with `startFrom` names the tool to begin from instead. ' +
   'Use this to answer "what should the user do today per their plan?" ' +
   'Returns `blockBoundary: null` unless the returned template is the first of a new block (VMCP-06.06 ' +
   '/ B48), in which case it carries the finished block, the new block, the current goal on file, and ' +
   'an advisory prompt to keep or restate that goal — never auto-applied, and the goal itself is never ' +
   'written by this tool. When priorities have been declared (goal.declare_priorities) it also carries ' +
   '`realignment`: the same re-ask `plan.complete_workout` describes, and `recompReAsk` on the same ' +
-  'terms.';
+  'terms. Every shape also carries `deloadAdvisory`: `status` is `clear`, `watching` (one session ' +
+  'below the week before, noise), `advise`, `inconclusive` or `suppressed` (a deload week, or a ' +
+  'rung the lifter already answered on the same evidence). On ' +
+  '`advise`, relay `userMessage` as a suggestion and ask; never apply it. Once the lifter ' +
+  'has said yes or no, file that answer with plan.respond_deload_advisory. ' +
+  '`muscles[].evidence` session ids reproduce through `mrvguard.check`.';
+const PLAN_RESPOND_DELOAD_ADVISORY_DESCRIPTION =
+  'File the lifter\u2019s answer to the rung `plan.next_workout` advised in `deloadAdvisory`: ' +
+  '`response` is `accepted` or `declined`, for the advised rung only (a lighter choice is a ' +
+  'decline plus the lifter\u2019s own plan edit). Call it only with the lifter\u2019s own answer, ' +
+  'never on their behalf. The advisory is recomputed, so a stale one files nothing: with no ' +
+  'rung open it returns `recorded: false` and the reason. Returns `{ recorded, reason, ' +
+  'advisory }`. Accepting records a yes and changes no plan row; flagging a deload week stays ' +
+  'with `plan.week.update`. Either answer stops the same evidence being re-offered, and a ' +
+  'repeat answer on it returns `recorded: false`; a newer session that confirms the decline ' +
+  'again for some muscle re-opens it.';
 const PLAN_COMPLETE_WORKOUT_DESCRIPTION =
   'Mark a workout template as completed, optionally linking the real session that completed it ' +
   '(sessionId). Advances what `plan.next_workout` returns next. Returns `blockBoundary: null` unless ' +
@@ -348,6 +401,9 @@ const PLAN_SUGGEST_PROGRESSION_DESCRIPTION =
   '`lastTime`: basis start and age in days, `stale` from 15. A stale basis in a short or ' +
   'medium break adds `reEntry` (`loadLbs`, factor, source) and the delta steps down to it; ' +
   'any other stale basis holds. A stale basis never unlocks a set. ' +
+  'A fresh basis in the return window holds at `reEntry`; after it, `returnRamp` (`week`, ' +
+  '`loadLbs`, `preBreakLoadLbs`) climbs back weekly over half the weeks off, never above; ' +
+  'unstable technique or `hard` effort holds the lifted load instead of stepping up. ' +
   'Suggestion only: the coach or lifter accepts or declines it, it is never ' +
   'auto-applied, and a declined suggestion is not re-applied.';
 
@@ -482,6 +538,15 @@ export function registerPlanTools(
     PlanNextWorkoutInput,
     wrapHandler(PlanNextWorkoutInput, (input) => nextWorkout(state, input)),
     PLAN_NEXT_WORKOUT_DESCRIPTION,
+  );
+  install(
+    placeholders,
+    'plan.respond_deload_advisory',
+    PlanRespondDeloadAdvisoryInput,
+    wrapHandler(PlanRespondDeloadAdvisoryInput, (input) =>
+      respondDeloadAdvisory(state, input.response),
+    ),
+    PLAN_RESPOND_DELOAD_ADVISORY_DESCRIPTION,
   );
   install(
     placeholders,
@@ -800,7 +865,13 @@ async function listTemplatesForWeek(
 async function createPlannedExercise(
   state: ServerState,
   input: z.infer<typeof PlanExerciseCreateInput>,
-): Promise<{ plannedExercise: StoredPlannedExercise; warnings: PlanWarning[] }> {
+): Promise<{
+  plannedExercise: StoredPlannedExercise;
+  warnings: PlanWarning[];
+  swapCheck?: SwapCheck;
+}> {
+  const replaced =
+    input.id === undefined ? undefined : await state.store.getPlannedExercise(input.id);
   const plannedExercise: StoredPlannedExercise = {
     id: input.id ?? randomUUID(),
     workoutTemplateId: input.workoutTemplateId,
@@ -820,8 +891,13 @@ async function createPlannedExercise(
   const refusal = validatePrescription(plannedExercise);
   if (refusal !== null) throw new ToolError('INVALID_INPUT', refusal.message, refusal.field);
   await state.store.putPlannedExercise(plannedExercise);
-  const warnings = await lintTemplateVolume(state, input.workoutTemplateId, plannedExercise.id);
-  return { plannedExercise, warnings };
+  const warnings = await lintTemplateVolume(state, {
+    templateId: input.workoutTemplateId,
+    writtenId: plannedExercise.id,
+    ...(replaced !== undefined ? { replacedExerciseId: replaced.exerciseId } : {}),
+  });
+  const swapCheck = await swapCheckForEdit(state, replaced, plannedExercise);
+  return { plannedExercise, warnings, ...(swapCheck !== null ? { swapCheck } : {}) };
 }
 
 /** The goal and rest fields as stored: an omitted kind takes the default, and learning states itself. */
@@ -850,9 +926,9 @@ function prescriptionGoalAndRest(
  */
 async function lintTemplateVolume(
   state: ServerState,
-  workoutTemplateId: string,
-  addedId: string,
+  write: RotationWrite,
 ): Promise<PlanWarning[]> {
+  const { templateId: workoutTemplateId, writtenId: addedId } = write;
   try {
     const siblings = await state.store.getPlannedExercisesForTemplate(workoutTemplateId);
     const { tier, confidence } = await getTierSignal(state);
@@ -864,7 +940,8 @@ async function lintTemplateVolume(
     const added = { templateId: workoutTemplateId, exercises: siblings, addedId };
     const crossTemplateWarnings = await lintAcrossWeek(state, added, tier, confidence);
     const specialization = await lintSpecialization(state, added, tier, confidence);
-    return [...sessionWarnings, ...specialization, ...crossTemplateWarnings];
+    const rotation = await lintTemplateBlockRotation(state.store, write, tier, confidence);
+    return [...sessionWarnings, ...specialization, ...crossTemplateWarnings, ...rotation];
   } catch {
     return [];
   }
@@ -1093,8 +1170,13 @@ export interface ProgressionSuggestion {
   dietPhaseContext: DietPhaseContext;
   /** VW-907: the basis session's age. Set by `plan.suggest_progression` only. */
   lastTime?: LastTime;
-  /** VW-907: present only when `lastTime` is stale and the break band scales a load. */
+  /**
+   * VW-907: present when `lastTime` is stale and the break band scales a load. VW-988: also
+   * present on a fresh basis inside a return window, at the window load.
+   */
   reEntry?: StaleBasisReEntry;
+  /** VW-988: the climb-back ramp's week, on a fresh basis after the return window. */
+  returnRamp?: ReturnRampBrief;
 }
 
 /**
@@ -1391,14 +1473,135 @@ type NextWorkoutResult =
 export async function nextWorkout(
   state: ServerState,
   input: z.infer<typeof PlanNextWorkoutInput>,
-): Promise<NextWorkoutResult & { planning: PlanningRead; reEntry: ReEntryResult }> {
-  const read = await resolveCurrentBlock(state.store, todayLocal());
-  const reEntry = await readReEntry(state.store, todayLocal(), new Date().toISOString());
-  return {
-    ...(await nextWorkoutFor(state, read, input.programId)),
-    planning: read.planning,
-    reEntry,
+): Promise<
+  NextWorkoutResult & {
+    planning: PlanningRead;
+    reEntry: ReEntryResult;
+    deloadAdvisory: DeloadAdvisoryRead;
+  }
+> {
+  const now = new Date();
+  const today = todayLocal();
+  const read = await resolveCurrentBlock(state.store, today);
+  const result = await nextWorkoutFor(state, read, input.programId);
+  const reEntry = await readReEntry(
+    state.store,
+    today,
+    now.toISOString(),
+    baselineBuilder(state, result, today),
+  );
+  const deloadAdvisory = await buildDeloadAdvisory(state, {
+    now,
+    currentWeekIsDeload: isDeloadWeek(read, result),
+  });
+  return { ...result, planning: read.planning, reEntry, deloadAdvisory };
+}
+
+/**
+ * The day-1 session takes its lifts from today's template (VW-982), or, with no planned workout,
+ * from the last training day before today (VW-983).
+ */
+function baselineBuilder(
+  state: ServerState,
+  result: NextWorkoutResult,
+  today: string,
+): BaselineBuilder {
+  const planned = 'plannedExercises' in result ? result.plannedExercises : undefined;
+  return async (rule: ReEntryRule): Promise<BaselineSession | null> => {
+    const startedBefore = localMidnightIso(today);
+    const lifts = planned ?? (await readLastDayLifts(state, today));
+    const ids = lifts.map((lift) => lift.exerciseId);
+    const history = await readBaselineHistory(state, ids, startedBefore);
+    return selectBaselineSession(lifts, history, rule, REDUCED_SCOPE_MINUTES.value);
   };
+}
+
+/**
+ * The owner's lifts on the last training day before `today`, in the order lifted. Every session
+ * of that day counts, because one visit can hold a session per exercise.
+ */
+async function readLastDayLifts(
+  state: ServerState,
+  today: string,
+): Promise<BaselineTemplateExercise[]> {
+  let lastDay = '';
+  let lifted: StoredSet[] = [];
+  for (const session of await state.store.listSessions({ to: localMidnightIso(today) })) {
+    const sets = await state.store.getSetsForSession(session.id);
+    const working = sets.filter((set) => setPurposeOf(set) === 'working');
+    if (working.length === 0) continue;
+    const day = localDate(trainingDayInstantOf(session, working));
+    if (day >= today || day < lastDay) continue;
+    if (day > lastDay) lifted = [];
+    lastDay = day;
+    lifted.push(...scopeSetsToLifter(working, undefined));
+  }
+  return lifted
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+    .flatMap(({ exerciseId }) => (exerciseId === undefined ? [] : [{ exerciseId }]));
+}
+
+/** The instant that dates a session under the training-day rule (VW-462). */
+function trainingDayInstantOf(session: StoredSession, working: readonly StoredSet[]): string {
+  const lastWorkingEnd = working
+    .map((set) => set.endedAt)
+    .sort()
+    .at(-1);
+  return session.endedAt ?? lastWorkingEnd ?? session.startedAt;
+}
+
+/**
+ * Each lift's top working load in the owner's last training session of it before today, so a
+ * session already logged on the first day back is never its own basis.
+ */
+async function readBaselineHistory(
+  state: ServerState,
+  exerciseIds: readonly string[],
+  startedBefore: string,
+): Promise<Map<string, BaselineHistory>> {
+  const history = new Map<string, BaselineHistory>();
+  for (const exerciseId of new Set(exerciseIds)) {
+    const sessionId = await state.store.getMostRecentSessionIdForExercise({
+      userId: LOCAL_USER_ID,
+      exerciseId,
+      startedBefore,
+    });
+    if (sessionId === null) continue;
+    const owned = scopeSetsToLifter(await state.store.getSetsForSession(sessionId), undefined);
+    const topLoadLbs = topLoadOf(
+      selectWorkingSets(scopeSessionSetsToExerciseId(owned, exerciseId)),
+    );
+    if (topLoadLbs !== undefined) history.set(exerciseId, { topLoadLbs });
+  }
+  return history;
+}
+
+function isDeloadWeek(read: CurrentBlockRead, result: NextWorkoutResult | undefined): boolean {
+  return (
+    read.week?.isDeload === true ||
+    (result !== undefined && 'week' in result && result.week.isDeload)
+  );
+}
+
+/**
+ * `plan.respond_deload_advisory` (VW-594). The advisory is re-derived exactly as
+ * `plan.next_workout` derives it with no `programId`, so an answer is only ever
+ * filed against evidence that is still true. With no program on file there is
+ * no next workout to look at, and the advisory still stands on its own.
+ */
+async function respondDeloadAdvisory(
+  state: ServerState,
+  response: 'accepted' | 'declined',
+): Promise<{ recorded: boolean; reason: string; advisory: DeloadAdvisoryRead }> {
+  const now = new Date();
+  const read = await resolveCurrentBlock(state.store, todayLocal());
+  const result = read.program === null ? undefined : await nextWorkoutFor(state, read, undefined);
+  const assessment = await assessDeloadAdvisory(state, {
+    now,
+    currentWeekIsDeload: isDeloadWeek(read, result),
+  });
+  const filed = await recordDeloadResponse(state.store, assessment, response, now);
+  return { ...filed, advisory: assessment.read };
 }
 
 async function nextWorkoutFor(
@@ -1625,10 +1828,25 @@ async function suggestProgression(
     dietPhase,
   });
   const basisAge = await readBasisAge(state, basisSessionId, sets);
+  const staleRead = applyStaleBasis(suggestion, basisAge);
+  const returnLoad = await readFreshReturnLoad(state, input, basisAge);
   return {
     plannedExercise: planned,
-    suggestion: { ...applyStaleBasis(suggestion, basisAge), tier },
+    suggestion: { ...applyReturnLoad(staleRead, returnLoad, basisAge?.topLoadLbs), tier },
   };
+}
+
+/**
+ * VW-988: the owner's return load for a fresh basis. A stale basis is already the re-entry step
+ * down, and a guest's lifts are not read against the owner's training days.
+ */
+async function readFreshReturnLoad(
+  state: ServerState,
+  input: z.infer<typeof PlanSuggestProgressionInput>,
+  basisAge: BasisAge | null,
+): Promise<ReturnLoad | null> {
+  if (input.lifter !== undefined || basisAge === null || basisAge.lastTime.stale) return null;
+  return readReturnLoad(state.store, input.exerciseId, todayLocal(), new Date().toISOString());
 }
 
 interface BasisAge {
@@ -1645,13 +1863,9 @@ async function readBasisAge(
   const session = await state.store.getSession(basisSessionId);
   if (session === undefined) return null;
   const workingSets = selectWorkingSets(sets);
-  const lastWorkingEnd = workingSets
-    .map((set) => set.endedAt)
-    .sort()
-    .at(-1);
-  const trainingDayInstant = session.endedAt ?? lastWorkingEnd ?? session.startedAt;
+  const instant = trainingDayInstantOf(session, workingSets);
   return {
-    lastTime: readLastTime(session.startedAt, trainingDayInstant, todayLocal()),
+    lastTime: readLastTime(session.startedAt, instant, todayLocal()),
     topLoadLbs: topLoadOf(workingSets),
   };
 }
@@ -1670,18 +1884,11 @@ function applyStaleBasis(
   const { lastTime, topLoadLbs } = basisAge;
   if (!lastTime.stale) return { ...suggestion, lastTime };
   const reEntry = staleBasisReEntry(lastTime, topLoadLbs);
-  const since = `Last time was ${lastTime.daysAgo} days ago, before a break`;
-  const read = suggestion.reasoning.replace(SETS_UNLOCKED_CLAUSE, '');
-  const stale = {
-    ...suggestion,
-    repDelta: 0,
-    basis: 'fixed' as const,
-    gates: { ...suggestion.gates, setsUnlocked: false },
-    lastTime,
-  };
+  const read = gateRead(suggestion);
+  const stale = { ...loadOverride(suggestion), lastTime };
   if (reEntry === null || topLoadLbs === undefined) {
     const rest = classifyBreak(lastTime.daysAgo) === 'long' ? LONG_BREAK_NOTE : NO_LOAD_NOTE;
-    const reasoning = `${since}: ${rest} The gates read that session: ${read}`;
+    const reasoning = `Last time was before a break: ${rest} The gates read that session: ${read}`;
     return { ...stale, delta: PROGRESSION_HOLD_LBS, reasoning };
   }
   const percent = Math.round(reEntry.loadFactor * 100);
@@ -1689,7 +1896,8 @@ function applyStaleBasis(
     ...stale,
     delta: reEntry.loadLbs - topLoadLbs,
     reasoning:
-      `${since} (${reEntry.band}): step down from ${topLoadLbs} lb to ${reEntry.loadLbs} lb, ` +
+      `Today is lighter on purpose after a break (${reEntry.band}): step down from ` +
+      `${topLoadLbs} lb to ${reEntry.loadLbs} lb, ` +
       `${percent}% of that load rounded down, never under 5 lb (${reEntry.source}), rather ` +
       `than progress off a stale basis. The gates read that session: ${read}`,
     reEntry,
@@ -1697,6 +1905,113 @@ function applyStaleBasis(
 }
 
 const SETS_UNLOCKED_CLAUSE = ', sets unlocked: consider +1 set next session';
+
+/** The gates' own reasoning, without the set unlock a load override never grants. */
+function gateRead(suggestion: ProgressionSuggestion): string {
+  return suggestion.reasoning.replace(SETS_UNLOCKED_CLAUSE, '');
+}
+
+/** A suggestion whose load a re-entry rule sets: no rep change, no set unlocked. */
+function loadOverride(suggestion: ProgressionSuggestion): ProgressionSuggestion {
+  return {
+    ...suggestion,
+    repDelta: 0,
+    basis: 'fixed',
+    gates: { ...suggestion.gates, setsUnlocked: false },
+  };
+}
+
+/**
+ * VW-988, below a stale basis and above the plain progression: inside the return window the load
+ * holds at the window load, and after it the ramp's week sets the load.
+ */
+function applyReturnLoad(
+  suggestion: ProgressionSuggestion,
+  returnLoad: ReturnLoad | null,
+  topLoadLbs: number | undefined,
+): ProgressionSuggestion {
+  if (returnLoad === null || topLoadLbs === undefined) return suggestion;
+  return returnLoad.kind === 'window'
+    ? holdAtWindowLoad(suggestion, returnLoad.reEntry, topLoadLbs)
+    : climbBack(suggestion, returnLoad, topLoadLbs);
+}
+
+function holdAtWindowLoad(
+  suggestion: ProgressionSuggestion,
+  reEntry: StaleBasisReEntry,
+  topLoadLbs: number,
+): ProgressionSuggestion {
+  const percent = Math.round(reEntry.loadFactor * 100);
+  return {
+    ...loadOverride(suggestion),
+    delta: reEntry.loadLbs - topLoadLbs,
+    reasoning:
+      `Inside the return window after a break (${reEntry.band}): hold at ${reEntry.loadLbs} lb, ` +
+      `${percent}% of the last load before the break rounded down (${reEntry.source}), rather ` +
+      `than progress off a light window session. The gates read that session: ${gateRead(suggestion)}`,
+    reEntry,
+  };
+}
+
+interface RampHold {
+  readonly reason: string;
+  /** VW-993: the return sessions felt unpleasant, so one working set comes off too. */
+  readonly dropSet: boolean;
+}
+
+/**
+ * The one place a ramp week asks whether it may step up: why it may not, or `null`. The basis
+ * session's gates are read first, then the return sessions' own ratings (VW-993).
+ */
+function rampStepHold(
+  { technique, effort }: ProgressionGates,
+  stepGate: ReturnStepGate,
+): RampHold | null {
+  const dropSet = stepGate.kind === 'hold' && stepGate.dropSet;
+  if (technique === 'unstable') return { reason: 'technique was unstable', dropSet };
+  if (effort === 'hard') return { reason: 'effort was near failure', dropSet };
+  return stepGate.kind === 'hold' ? { reason: stepGate.reason, dropSet } : null;
+}
+
+function climbBack(
+  suggestion: ProgressionSuggestion,
+  { ramp, stepGate }: Extract<ReturnLoad, { kind: 'ramp' }>,
+  topLoadLbs: number,
+): ProgressionSuggestion {
+  const brief = briefReturnRamp(ramp);
+  const hold = rampStepHold(suggestion.gates, stepGate);
+  const heldLoad = hold !== null && ramp.loadLbs > topLoadLbs;
+  const loadLbs = heldLoad ? topLoadLbs : cappedRampLoad(ramp, topLoadLbs);
+  const dropSet = hold?.dropSet === true;
+  const returnRamp: ReturnRampBrief = { ...brief, loadLbs, ...(dropSet ? { setDelta: -1 } : {}) };
+  return {
+    ...loadOverride(suggestion),
+    delta: loadLbs - topLoadLbs,
+    reasoning:
+      `Climbing back after a break: week ${ramp.week} of ${ramp.weeks}, ` +
+      `${rampWeekClause(brief, loadLbs, topLoadLbs, heldLoad ? hold : null)} on the way to ` +
+      `${ramp.preBreakLoadLbs} lb in equal weekly steps, one step per session at most, never ` +
+      `above it (${brief.source}).${dropSet ? ` Drop one working set: ${hold.reason}.` : ''} ` +
+      `The gates read that session: ${gateRead(suggestion)}`,
+    returnRamp,
+  };
+}
+
+/** The load clause of a ramp week: the week's load, a held step, or one step of a larger climb. */
+function rampWeekClause(
+  ramp: ReturnRampBrief,
+  loadLbs: number,
+  topLoadLbs: number,
+  hold: RampHold | null,
+): string {
+  if (hold !== null) {
+    return `hold at ${topLoadLbs} lb rather than step up to ${ramp.loadLbs} lb because ${hold.reason},`;
+  }
+  if (loadLbs < ramp.loadLbs) {
+    return `${loadLbs} lb, one step above the ${topLoadLbs} lb lifted rather than ${ramp.loadLbs} lb,`;
+  }
+  return `${loadLbs} lb`;
+}
 
 const LONG_BREAK_NOTE =
   'hold; no old load is scaled after a break this long, so re-enter through ' +
