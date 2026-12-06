@@ -41,6 +41,8 @@ const HISTORIES: readonly (readonly string[])[] = [
 
 /** Names the outline uses that are not `plan.next_workout` output. */
 const NOT_FIELDS = new Set([
+  // The profile field the lifter's declared break is stored in.
+  'lastBreakMonths',
   // The `profile.set_training_background` argument that stores the clearance answer, and its values.
   'returnClearance',
   ...RETURN_CLEARANCES,
@@ -73,6 +75,12 @@ async function seedNotCleared(store: SessionStore): Promise<void> {
     updatedAt: NOW,
     returnClearance: { answer: 'not_yet', answeredOn: '2026-10-02' },
   });
+}
+
+async function seedTestSessionOnly(store: SessionStore): Promise<void> {
+  await seedEmptyProgram(store);
+  const at = '2026-09-01T12:00:00.000Z';
+  await seedTrainingDay(store, { id: 's-bench', startedAt: at, endedAt: at, kind: 'test' });
 }
 
 async function readNextWorkout(
@@ -135,6 +143,8 @@ beforeAll(async () => {
   collect(await readNextWorkout([], seedOwnerShapedPlan), '');
   // A break under a stored "not yet", for the clearance fields.
   collect(await readNextWorkout(['2026-08-01'], seedNotCleared), '');
+  // Recorded sessions, none of them training, for the uncounted-history field.
+  collect(await readNextWorkout([], seedTestSessionOnly), '');
 });
 
 afterAll(() => {

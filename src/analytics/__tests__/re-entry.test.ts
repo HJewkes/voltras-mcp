@@ -4,7 +4,14 @@
 import { describe, expect, it } from 'vitest';
 
 import { validateSource } from '../../coach-copy/fragments.js';
-import { BREAK_BAND_MAX_DAYS, RE_ENTRY_RULES, classifyBreak, selectReEntry } from '../re-entry.js';
+import {
+  BREAK_BAND_MAX_DAYS,
+  LONG_BREAK_WINDOW_WEEKS,
+  RE_ENTRY_RULES,
+  classifyBreak,
+  declaredBreakDays,
+  selectReEntry,
+} from '../re-entry.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -65,10 +72,12 @@ describe('selectReEntry on an open break', () => {
     expect(read.windowEndsOn).toBe(daysAfter(LAST_DAY, 60 + 13));
   });
 
-  it('scales no load and opens no window after a long break', () => {
-    const read = selectReEntry({ trainingDays: [LAST_DAY], today: daysAfter(LAST_DAY, 200) });
+  it('scales no load but opens a two-week window after a long break', () => {
+    const today = daysAfter(LAST_DAY, 200);
 
-    expect(read).toMatchObject({ band: 'long', windowEndsOn: null });
+    const read = selectReEntry({ trainingDays: [LAST_DAY], today });
+
+    expect(read).toMatchObject({ band: 'long', windowEndsOn: daysAfter(today, 13) });
     expect(read.rule?.value.loadFactor).toBeNull();
   });
 });
@@ -113,6 +122,128 @@ describe('selectReEntry with no training day logged', () => {
       rule: null,
     });
     expect(read.reasoning).toContain('starting prescription');
+  });
+});
+
+describe('the long window length', () => {
+  it('is a sourced engineering default that sets the long rule', () => {
+    expect(LONG_BREAK_WINDOW_WEEKS.sourceKind).toBe('engineering-default');
+    const { sourceKind, sourceRef } = LONG_BREAK_WINDOW_WEEKS;
+    expect(validateSource(sourceKind, sourceRef)).toEqual([]);
+    expect(RE_ENTRY_RULES.long.value.weeks).toBe(LONG_BREAK_WINDOW_WEEKS.value);
+  });
+});
+
+describe('selectReEntry with a declared break', () => {
+  const longBreak = declaredBreakDays(24);
+  const firstDayBack = '2026-03-10';
+
+  it('reads returning in the long window on the second day after one stored training day', () => {
+    const read = selectReEntry({
+      trainingDays: [firstDayBack],
+      today: daysAfter(firstDayBack, 2),
+      declaredBreakDays: longBreak,
+    });
+
+    expect(read).toMatchObject({
+      phase: 'returning',
+      band: 'long',
+      windowEndsOn: daysAfter(firstDayBack, 13),
+    });
+    expect(read.rule?.value).toMatchObject({ loadFactor: null, ...GUARDRAILS });
+  });
+
+  it('counts for the first session back when declared that same day', () => {
+    const read = selectReEntry({
+      trainingDays: [firstDayBack],
+      today: firstDayBack,
+      declaredBreakDays: longBreak,
+    });
+
+    expect(read).toMatchObject({ phase: 'returning', windowEndsOn: daysAfter(firstDayBack, 13) });
+  });
+
+  it('reads in_gap in the declared band with no training day stored', () => {
+    const read = selectReEntry({
+      trainingDays: [],
+      today: firstDayBack,
+      declaredBreakDays: longBreak,
+    });
+
+    expect(read).toMatchObject({
+      phase: 'in_gap',
+      band: 'long',
+      lastTrainingDay: null,
+      daysSinceLastTrainingDay: null,
+      windowEndsOn: daysAfter(firstDayBack, 13),
+    });
+  });
+
+  it('changes nothing when the declared break is inside the 14-day edge', () => {
+    const declaredBreak = { declaredBreakDays: 10 };
+
+    const back = selectReEntry({
+      trainingDays: [firstDayBack],
+      today: firstDayBack,
+      ...declaredBreak,
+    });
+    const none = selectReEntry({ trainingDays: [], today: firstDayBack, ...declaredBreak });
+
+    expect(back).toMatchObject({ phase: 'training', rule: null });
+    expect(none.phase).toBe('no_history');
+  });
+
+  it('never reopens the window after steady training', () => {
+    const trainingDays = [0, 4, 9, 16, 23, 30, 37].map((n) => daysAfter(firstDayBack, n));
+
+    const lastWindowDay = selectReEntry({
+      trainingDays: trainingDays.slice(0, 3),
+      today: daysAfter(firstDayBack, 13),
+      declaredBreakDays: longBreak,
+    });
+    const later = selectReEntry({
+      trainingDays,
+      today: daysAfter(firstDayBack, 38),
+      declaredBreakDays: longBreak,
+    });
+
+    expect(lastWindowDay.phase).toBe('returning');
+    expect(later).toMatchObject({ phase: 'training', band: 'none', windowEndsOn: null });
+  });
+
+  it('does not loosen a longer stored break', () => {
+    const backAfterStoredGap = daysAfter(LAST_DAY, 200);
+
+    const read = selectReEntry({
+      trainingDays: [LAST_DAY, backAfterStoredGap],
+      today: daysAfter(backAfterStoredGap, 1),
+      declaredBreakDays: declaredBreakDays(1),
+    });
+
+    expect(read).toMatchObject({ phase: 'returning', band: 'long', gapDays: 200 });
+  });
+
+  it('leaves an open stored break and a stored closed break in charge', () => {
+    const open = selectReEntry({
+      trainingDays: [LAST_DAY],
+      today: daysAfter(LAST_DAY, 20),
+      declaredBreakDays: longBreak,
+    });
+    const back = daysAfter(LAST_DAY, 60);
+    const closed = selectReEntry({
+      trainingDays: [LAST_DAY, back],
+      today: back,
+      declaredBreakDays: longBreak,
+    });
+
+    expect(open).toMatchObject({ phase: 'in_gap', band: 'short', gapDays: 20 });
+    expect(closed).toMatchObject({ phase: 'returning', band: 'medium', gapDays: 60 });
+  });
+
+  it('turns months into days so that 24 months is long and half a month is short', () => {
+    expect(classifyBreak(declaredBreakDays(24))).toBe('long');
+    expect(classifyBreak(declaredBreakDays(0.5))).toBe('short');
+    expect(declaredBreakDays(0)).toBe(0);
   });
 });
 
@@ -165,10 +296,10 @@ describe('return-window guardrails', () => {
     expect(ruleAfter(14)).toBeNull();
   });
 
-  it('sets none of them after a long break', () => {
+  it('keeps them after a long break, with no load to scale', () => {
     const rule = ruleAfter(183)?.value;
 
-    expect(rule).toEqual({ loadFactor: null, weeks: 0 });
+    expect(rule).toEqual({ loadFactor: null, weeks: 2, ...GUARDRAILS });
   });
 
   it('gives every guardrail a source the fragments validator accepts', () => {

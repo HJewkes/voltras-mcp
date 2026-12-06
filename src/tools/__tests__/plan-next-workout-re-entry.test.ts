@@ -95,13 +95,18 @@ describe('plan.next_workout reEntry', () => {
     expect(reEntry).toMatchObject({ band: 'medium', rule: GUARDRAILS });
   });
 
-  it('carries no guardrail after a long break', async () => {
+  it('carries the guardrails and a window end, but no load to scale, after a long break', async () => {
     vi.setSystemTime(new Date('2027-04-01T12:00:00.000Z'));
 
     const { reEntry } = (await nextWorkout()) as { reEntry: Record<string, unknown> };
 
-    expect(reEntry).toMatchObject({ band: 'long' });
-    expect(reEntry.rule).toEqual({ loadFactor: null, weeks: 0, source: 'engineering-default' });
+    expect(reEntry).toMatchObject({ band: 'long', windowEndsOn: '2027-04-14' });
+    expect(reEntry.rule).toEqual({
+      loadFactor: null,
+      weeks: 2,
+      ...GUARDRAILS,
+      source: 'engineering-default',
+    });
   });
 
   it('carries a not yet clearance answer with the reason working sessions are held', async () => {

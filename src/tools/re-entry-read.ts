@@ -11,6 +11,10 @@
 // A break also carries the lifter's latest return clearance answer (VW-976), and, while that
 // answer is "not yet", the reason `session.start` holds working sessions.
 //
+// The owner's declared break (`lastBreakMonths`, VW-1003) feeds the rule beside the stored days. A
+// history with no training day says why when the store holds test or unreviewed days: those are
+// not counted, and the coach is pointed at the review list rather than at a blank history.
+//
 // `plan.suggest_progression` (slice VW-907) reads one lift's age here too: its basis session's
 // local date against today, by the same band edges.
 
@@ -22,6 +26,7 @@ import {
 import {
   classifyBreak,
   daysBetween,
+  declaredBreakDays,
   RE_ENTRY_RULES,
   RETURN_RAMP_WEEKS_CLAMP,
   RETURN_RAMP_WEEKS_PER_BREAK_WEEK,
@@ -36,15 +41,26 @@ import {
 } from '../analytics/re-entry.js';
 import type { BaselineSession } from '../analytics/baseline-session.js';
 import type { SourcedValue } from '../coach-copy/fragments.js';
+import { reviewDays } from '../analytics/session-review.js';
 import { clearanceBlock, type StoredReturnClearance } from '../profile/return-clearance.js';
-import { LOCAL_USER_ID, type SessionStore } from '../store/types.js';
+import { LOCAL_USER_ID, type SessionStore, type StoredTrainingProfile } from '../store/types.js';
 
 /** Where a lifter with no load to scale starts instead of a baseline session. */
 export const STARTING_PRESCRIPTION_TOOL = 'profile.get_starting_prescription';
 
+/** Recorded days that are not training days: marked test, or never reviewed. */
+export interface UncountedHistory {
+  readonly days: number;
+  readonly reviewWith: typeof REVIEW_LIST_TOOL;
+}
+
+export const REVIEW_LIST_TOOL = 'session.review_list';
+
 export interface ReEntryBrief {
   readonly phase: ReEntryPhase;
   readonly daysSinceLastTrainingDay: number | null;
+  /** Only with no training day logged, when recorded days were left out of the count. */
+  readonly uncountedHistory?: UncountedHistory;
 }
 
 /** A guardrail as the result carries it: its value and a short citation of its own. */
@@ -214,7 +230,24 @@ export function briefReturnRamp(ramp: ReturnRamp): ReturnRampBrief {
 /** Builds the baseline session for the rule in force; the caller owns the template and history. */
 export type BaselineBuilder = (rule: ReEntryRule) => Promise<BaselineSession | null>;
 
-export type ReEntryStore = TrainingDayStore & Pick<SessionStore, 'getTrainingProfile'>;
+export type ReEntryStore = TrainingDayStore &
+  Pick<SessionStore, 'getTrainingProfile' | 'listSessionReviewRows'>;
+
+/** The declared break, in days, a profile hands the rule; absent when none was declared. */
+export function profileBreakDays(
+  profile: Pick<StoredTrainingProfile, 'lastBreakMonths'> | null | undefined,
+): number | undefined {
+  const months = profile?.lastBreakMonths;
+  return months === undefined ? undefined : declaredBreakDays(months);
+}
+
+/** The owner's recorded days with a working set that the training-day rule leaves out. */
+async function readUncountedHistory(store: ReEntryStore): Promise<UncountedHistory | null> {
+  const rows = await store.listSessionReviewRows({ kind: 'any' });
+  const worked = rows.filter((row) => row.kind !== 'training' && row.workingSetCount > 0);
+  const days = reviewDays(worked).length;
+  return days === 0 ? null : { days, reviewWith: REVIEW_LIST_TOOL };
+}
 
 /**
  * Everything the lifter has logged up to `nowIso`, not a rolling window: a break can be long.
@@ -227,9 +260,14 @@ export async function readReEntry(
   buildBaseline?: BaselineBuilder,
 ): Promise<ReEntryResult> {
   const trainingDays = await readTrainingDaysMatching(store, { to: nowIso });
-  const read = selectReEntry({ trainingDays, today });
   const profile = await store.getTrainingProfile(LOCAL_USER_ID);
-  const brief = briefReEntry(read, profile?.returnClearance);
+  const declared = profileBreakDays(profile);
+  const read = selectReEntry({ trainingDays, today, declaredBreakDays: declared });
+  const uncounted = trainingDays.length === 0 ? await readUncountedHistory(store) : null;
+  const brief = {
+    ...briefReEntry(read, profile?.returnClearance),
+    ...(uncounted === null ? {} : { uncountedHistory: uncounted }),
+  };
   if (buildBaseline === undefined || read.rule === null) return brief;
   if (!offersBaselineSession(read, trainingDays, today)) return brief;
   const baselineSession = await buildBaseline(read.rule.value);
@@ -249,7 +287,9 @@ export function offersBaselineSession(
   if (read.phase === 'in_gap') return true;
   if (read.phase !== 'returning' || trainingDays.at(-1) !== today) return false;
   const dayBefore = trainingDays.at(-2);
-  return dayBefore !== undefined && classifyBreak(daysBetween(dayBefore, today)) !== 'none';
+  // A declared break closes on the only training day there is.
+  if (dayBefore === undefined) return true;
+  return classifyBreak(daysBetween(dayBefore, today)) !== 'none';
 }
 
 /**
