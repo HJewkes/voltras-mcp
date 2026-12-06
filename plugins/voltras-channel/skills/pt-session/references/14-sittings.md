@@ -351,7 +351,7 @@ At least 72 h after S1.
 
 Call `plan.next_workout` and read `reEntry.phase`. This section applies when it is `in_gap` or `returning`, and it overrides S1 to S3 while it does. On `training` or `no_history`, skip it.
 
-The lifter's own answer about their last break (`lastBreakMonths`) counts where the logged training days show no break: it opens the window from the first logged training day. A break the logged days do show always wins over the answer.
+The lifter's own answer about their last break (`lastBreakMonths`) counts where the logged training days show no break: it opens the window from the first logged training day. A break the logged days do show always wins over the answer. When the lifter tells you of a long break that `reEntry` does not show, store its length as `lastBreakMonths` through `profile.set_training_background` and call `plan.next_workout` again; until it reads the break, keep the long-break limits below yourself.
 
 On `no_history` with `reEntry.uncountedHistory`, sessions are recorded but none is marked training: they are marked test or were never reviewed. Do not call that a lifter with no history. Ask about those days through `session.review_list` before you treat the lifter as new.
 
@@ -400,7 +400,7 @@ These results carry no `reEntry.baselineSession`.
 
 ### Limits in the window
 
-- **No set to failure, no max test (including `isometric.measure_max`) and no eccentric overload (`device.set_eccentric` above zero)** through `reEntry.windowEndsOn`. Every band's rule states the first as `reEntry.rule.noFailureSets`. Keep all three yourself whether or not a tool refuses. If the lifter asks, say it waits until the window ends.
+- **No set to failure, no max test (including `isometric.measure_max` and any maximal isokinetic pull) and no eccentric overload (`device.set_eccentric` above zero)** through `reEntry.windowEndsOn`. Every band's rule states the first as `reEntry.rule.noFailureSets`. Keep all three yourself whether or not a tool refuses. If the lifter asks, say it waits until the window ends.
 - A `long` break has a window like the others: `reEntry.windowEndsOn` is two weeks from the first session back, an engineering default rather than a paper's finding. Its rule scales no old load: loads come from the starting prescription.
 - Where the rule carries it, ask them to end each working set with reps still in reserve: at least `reEntry.rule.rirFloor.value.week1` in the first week back, `reEntry.rule.rirFloor.value.week2` in the second.
 - Arm every working set: `set.start` with a `velocity_loss_exceeded` watch at `pct` set to `reEntry.rule.velocityLossCapPct.value`. Every band's rule carries it, a `long` one included. When it fires, call the set and say it hit the return cap, even short of the rep target. Where the watch is suppressed (`13`), stop at the rep target.
