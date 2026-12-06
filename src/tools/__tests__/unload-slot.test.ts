@@ -367,8 +367,7 @@ describe('VW-998: late and device-sourced release reports', () => {
     const fixture = timedOut();
     releaseOnUnload(fixture.client, 'unknown');
     expect(await unloadSlot(fixture.state as never, 'primary')).toBe('unconfirmed');
-    expect(isSafetyUnloadWarranted(fixture.state as never, 'primary').reason).toBe('load_unknown');
-
+    // Nothing reads the state in between, as on the voice stop path.
     fixture.client.motorState = 'unloaded';
     expect(isSafetyUnloadWarranted(fixture.state as never, 'primary').warranted).toBe(false);
     expect(primarySlot(fixture).loadUncertainty).toBeUndefined();
