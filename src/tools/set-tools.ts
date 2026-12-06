@@ -90,6 +90,7 @@ import {
 } from '../state/channel-payloads.js';
 import { finalizeReps } from '../state/rep-finalize.js';
 import {
+  countDeviceRepList,
   deriveRepCountDisagreement,
   type RepCountDisagreement,
 } from '../state/rep-count-disagreement.js';
@@ -1561,6 +1562,7 @@ async function getStoredSet(state: ServerState, setId: string): Promise<ReadStor
   const repCountDisagreement = deriveRepCountDisagreement({
     analytics_reps: stored.reps.length,
     device_total: stored.firmwareRepCount,
+    device_rep_list: countDeviceRepList(stored.firmwareRepsJson),
   });
   return repCountDisagreement === undefined ? stored : { ...stored, repCountDisagreement };
 }

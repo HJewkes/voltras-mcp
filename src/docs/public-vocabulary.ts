@@ -283,6 +283,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // `'legacyFirstRep'` value isn't harvested from an enum the way a real
   // `z.enum` would be.
   'legacyFirstRep',
+  // VW-998: `device.get_state`'s guidance while `load_state` reads `unknown`.
+  'load_note',
   'load_state',
   'lossPct',
   'matchedProbe',

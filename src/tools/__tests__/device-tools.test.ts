@@ -92,6 +92,7 @@ vi.mock('../../state/event-bridge.js', () => ({
 }));
 
 const { registerDeviceTools } = await import('../device-tools.js');
+const { markGuidedLoadTimeout } = await import('../../state/load-state.js');
 const { MODE_ECHO_POLL_MS } = await import('../../state/mode-echo.js');
 const { CoercionWatch } = await import('../../state/coercion-watch.js');
 type CoercionWatchT = InstanceType<typeof CoercionWatch>;
@@ -1689,6 +1690,29 @@ describe('registerDeviceTools', () => {
         const reg = placeholders.get('device.get_state')!;
         const { payload } = await invoke(reg, {});
         expect(payload.load_state).toBe('loaded');
+      });
+
+      it("VW-998: load_state='unknown' with a load_note after a guided-load timeout", async () => {
+        const client = primaryClient(state);
+        client.isConnected = true;
+        client.connectionState = 'connected';
+        client.guidedLoadState = {
+          phase: 'timeout',
+          countdownRemainingMs: null,
+          fitnessModeRaw: null,
+        };
+        Object.assign(client, { motorState: 'unloaded' });
+        markGuidedLoadTimeout(state.slots.get('primary') as never);
+        const reg = placeholders.get('device.get_state')!;
+        const { payload } = await invoke(reg, {});
+        expect(payload.load_state).toBe('unknown');
+        expect(payload.load_note).toContain('device.unload');
+      });
+
+      it('carries no load_note when the load state is known', async () => {
+        const reg = placeholders.get('device.get_state')!;
+        const { payload } = await invoke(reg, {});
+        expect(payload).not.toHaveProperty('load_note');
       });
 
       it("load_state='loaded' when rowing two-stage is active", async () => {

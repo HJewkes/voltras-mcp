@@ -23,7 +23,7 @@ The MCP's set lifecycle is **label the session → start → reps arrive as chan
 
 ## Label the session before you record
 
-A set gets its exercise from the session pointer **when the set starts**, and is never relabelled. Persisted sets without an exercise are invisible to goals, progression, baselines, `session.readiness` and per-exercise history. On 2026-09-19, 105 of 177 stored sets had none.
+A set gets its exercise from the session pointer **when the set starts**, and is never relabelled. Persisted sets without an exercise are invisible to goals, progression, baselines, `session.readiness` and per-exercise history.
 
 ```
 exercise.search {query: "cable row"} → [{id, name, …}]
@@ -60,9 +60,13 @@ Time →
     OR no activity                    ─→  channel: idle_timeout, then set_ended closed_by=inactivity_timeout
 ```
 
-`rep_finalized` fires when the **next** rep begins, because a rep is only provably complete once the following one starts. Treat it as "the user just started a new rep; here are the previous one's numbers." The **final rep is published by the set close**, right before `set_ended`. The one exception is an inactivity close, which drops its trailing in-progress rep. Cues written the other way land one rep late.
+`rep_finalized` fires when the **next** rep begins, because a rep is only provably complete once the following one starts. Treat it as "the user just started a new rep; here are the previous one's numbers." The **final rep is published by the set close**, right before `set_ended`. The one exception is an inactivity close, which drops its trailing in-progress rep. Cues written the other way land one rep late. **Do not narrate reps.** A `rep_finalized` is for your own tracking; say nothing about one during the set unless the lifter asks.
 
 `set_ended.meta.closed_by` is the discriminator: `device`, `tool`, `inactivity_timeout`, `disconnect`, `session_end`, `guided_load_exited`. There is no separate device-ended event; the generated push-events table still lists one, but nothing publishes it.
+
+**Who ends the set.** Let the device close it. Call `set.end` only once the lifter has let go, or said "racked" on a bar lift; never while they may be moving, and never in the same batch as a cue. To drop a load now, call `device.unload`. Bar lifts: "Under a loaded bar" in `SKILL.md`.
+
+**Announce the device's count.** `set_ended` carries `device_rep_count` when the device sent one; say that number. Name the server's count only as a disagreement.
 
 ## Auto-armed sets
 
@@ -121,7 +125,9 @@ set.start {
 
 **Where the velocity-loss threshold comes from.** An explicit `pct`; OR an `intent` (`strength` 20%, `hypertrophy` 30%, `power` 10%); OR neither, in which case it comes from the planned exercise's `trainingIntent`. **With none of the three the call is refused**, rather than registering a watch that can never fire. The fired event says which of the three it used.
 
-**The baseline** is the highest peak concentric velocity among the set's ELIGIBLE reps. A rep whose range or peak velocity sits far off the others is excluded, in either direction, so a positioning pull and a half-rep are both out. (This fixed the rope false positive the installed skill warned about.)
+**The baseline** is the highest peak concentric velocity among the set's ELIGIBLE reps. A rep whose range or peak velocity sits far off the others is excluded, in either direction, so a positioning pull and a half-rep are both out.
+
+**Arm every working set with a velocity-loss watch.** Never pass an empty `notifyOn` and count speed yourself. If you do not trust the watch on a lift, also set a `rep_count_reached` target before the set, and keep the threshold you announced for the session.
 
 **Pulls.** On a `pull` exercise the velocity-loss watch is suppressed, because peak velocity does not decay with fatigue on a ballistic pull. You get one `velocity_loss_watch_suppressed` event at set start. Judge effort by load, range of motion and what the lifter reports. `watch: {velocityLoss: {force: true}}` re-enables it for that set.
 
@@ -247,7 +253,7 @@ Returns the active set's snapshot or `{active: false}`. Channel events tell you 
 - **`set.start` after a mode revert returns `SET_ABORTED_BY_MODE_REVERT`** and the motor does not engage. Recovery in `07-recovery-and-escalation.md`.
 - **A velocity-loss watch with no `pct`, no `intent` and no planned intent is refused.**
 - **Trailing in-progress reps are dropped on an inactivity close.**
-- **Rep counts can disagree** between the live count, `set_ended.rep_count`, the device count and `reps.length`. `set.get` reports the split in `repCountDisagreement`. The device counts reps; report the split, do not pick a winner.
+- **Rep counts can disagree** between the live count, `set_ended.rep_count`, the device count and `reps.length`. `set_ended` and `set.get` report the split. Lead with the device count; do not pull `set.get` just to compare counts.
 - **Bilateral sets have two `setId`s and two sessions.** Never assume `primary`.
 - **A probe marked `working` reads as a missed set.** A failure anchor marked `probe` never qualifies for the fit (`13`).
 

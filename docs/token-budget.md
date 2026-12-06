@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 73213 |
-| live-workout responses | 24519 |
-| live-workout push events | 11491 |
-| live-workout total | 36010 |
+| tools/list | 73333 |
+| live-workout responses | 24535 |
+| live-workout push events | 11490 |
+| live-workout total | 36025 |
 | sunday-sitting responses | 9450 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9450 |
@@ -45,8 +45,8 @@ grows more than 5% over this table, or when a row is new.
 | `device.connect` | 1413 | 457 |
 | `device.disconnect` | 1289 | 407 |
 | `device.enter_row_mode` | 726 | 260 |
-| `device.exit_guided_load` | 1530 | 472 |
-| `device.get_state` | 2017 | 599 |
+| `device.exit_guided_load` | 1650 | 504 |
+| `device.get_state` | 2192 | 645 |
 | `device.scan` | 683 | 249 |
 | `device.set_assist_mode` | 834 | 306 |
 | `device.set_band_max_force` | 813 | 303 |
@@ -60,10 +60,10 @@ grows more than 5% over this table, or when a row is new.
 | `device.set_isokinetic_target_speed` | 989 | 358 |
 | `device.set_mode` | 1401 | 475 |
 | `device.set_passive_scan` | 824 | 297 |
-| `device.set_weight` | 1561 | 497 |
+| `device.set_weight` | 1574 | 501 |
 | `device.start_guided_load` | 6116 | 1991 |
 | `device.start_row` | 832 | 311 |
-| `device.unload` | 2593 | 749 |
+| `device.unload` | 2735 | 787 |
 | `driftguard.check` | 1017 | 384 |
 | `exercise.confirm_setup` | 2072 | 722 |
 | `exercise.get` | 382 | 162 |
@@ -167,7 +167,7 @@ grows more than 5% over this table, or when a row is new.
 | `device.get_state` | 2 | 1173 | 540 | 339 |
 | `device.scan` | 1 | 67 | 35 | 35 |
 | `device.set_mode` | 1 | 11 | 6 | 6 |
-| `device.set_weight` | 2 | 76 | 40 | 20 |
+| `device.set_weight` | 2 | 407 | 126 | 106 |
 | `exercise.search` | 1 | 1194 | 501 | 501 |
 | `plan.next_workout` | 1 | 501 | 196 | 196 |
 | `progression.get_for_exercise` | 1 | 2615 | 1080 | 1080 |
@@ -175,7 +175,7 @@ grows more than 5% over this table, or when a row is new.
 | `server.health` | 1 | 478 | 252 | 252 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
-| `set.end` | 2 | 794 | 248 | 124 |
+| `set.end` | 2 | 530 | 178 | 89 |
 | `set.get` | 1 | 40666 | 21399 | 21399 |
 | `set.start` | 2 | 96 | 51 | 25 |
 
@@ -183,7 +183,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Event | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
-| `rep_finalized` | 16 | 5136 | 2547 | 159 |
+| `rep_finalized` | 16 | 5133 | 2546 | 159 |
 | `set_ended` | 2 | 2086 | 1056 | 528 |
 | `set_started` | 2 | 1807 | 867 | 462 |
 | `set_target_reached` | 2 | 6946 | 3606 | 1803 |

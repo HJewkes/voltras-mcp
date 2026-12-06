@@ -48,6 +48,7 @@ import { log } from '../../logger.js';
 import { buildEffortContext } from '../effort-context.js';
 import { openTestStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID } from '../../store/types.js';
+import type { LoadStateSlot } from '../load-state.js';
 
 // Stub the SDK so unit tests don't pull in optional native peers (noble,
 // react-native-ble-plx). The bridge imports `TrainingMode` (enum values) and
@@ -91,6 +92,7 @@ const { requestReleaseWhenStill, describeMotorRelease } = await import('../motor
 const { CABLE_STILL_HOLD_MS } = await import('../cable-rest.js');
 type RestTimerRegistryT = InstanceType<typeof RestTimerRegistry>;
 const { reapGuidedLoadScaffold } = await import('../guided-load-reap.js');
+const { readSlotLoadState } = await import('../load-state.js');
 
 // Local typings for the fake client so the test file does not depend on the
 // real SDK module shape — we only model the listener-registration surface
@@ -3735,11 +3737,65 @@ describe('wireEventBridge — guided-load auto-create', () => {
     expect(events[0].meta.set_id).toBe(live.snapshotSet()!.setId);
   });
 
-  it('VMCP-02.03: timeout transition publishes outcome=failed (the silent-skip signal)', () => {
+  it('VW-998: timeout transition publishes outcome=unconfirmed (the cable may be loaded)', () => {
     client.fireGuided({ phase: 'timeout', countdownRemainingMs: null, fitnessModeRaw: null });
     const events = guidedPublishes();
     expect(events).toHaveLength(1);
-    expect(events[0].meta.outcome).toBe('failed');
+    expect(events[0].meta.outcome).toBe('unconfirmed');
+  });
+
+  // ── VW-998: a timeout leaves the load state unknown, not unloaded ──
+  function timedOutSlot(motorState: string): LoadStateSlot {
+    Object.assign(client, {
+      isConnected: true,
+      isRowingActive: false,
+      guidedLoadState: { phase: 'timeout', countdownRemainingMs: null, fitnessModeRaw: null },
+      motorState,
+    });
+    client.fireGuided({ phase: 'armed', countdownRemainingMs: null, fitnessModeRaw: null });
+    client.fireGuided({ phase: 'timeout', countdownRemainingMs: null, fitnessModeRaw: null });
+    return state.slots.get('primary') as unknown as LoadStateSlot;
+  }
+
+  it('VW-998: a timeout over a pre-trigger "unloaded" motor report reads unknown', () => {
+    const slot = timedOutSlot('unloaded');
+    expect(readSlotLoadState(slot)).toBe('unknown');
+    expect(slot.loadUncertainty?.motorStateAtTimeout).toBe('unloaded');
+  });
+
+  it('VW-998: the timeout payload names the motor state read back', () => {
+    timedOutSlot('unloaded');
+    const timeout = guidedPublishes().find((e) => e.meta.phase === 'timeout');
+    const parsed = JSON.parse(timeout!.content) as {
+      guided_load: { motor_state_read_back: string };
+    };
+    expect(parsed.guided_load.motor_state_read_back).toBe('unloaded');
+  });
+
+  it('VW-998: an engagement seen on a telemetry frame lets the device-closed release settle it', () => {
+    const slot = timedOutSlot('unloaded');
+    Object.assign(client, { motorState: 'engaged' });
+    client.fire.frame({
+      sequence: 1,
+      timestamp: 1001,
+      phase: 1,
+      position: 0.1,
+      velocity: 500,
+      force: 50,
+    });
+    Object.assign(client, { motorState: 'unloaded' });
+    expect(readSlotLoadState(slot)).toBe('unloaded');
+  });
+
+  it('VW-998: a disconnect keeps the timeout unresolved but makes the next report fresh', () => {
+    const slot = timedOutSlot('unloaded');
+    client.fire.connectionStateChange('disconnected');
+    Object.assign(client, { isConnected: false, motorState: 'unknown' });
+    expect(readSlotLoadState(slot)).toBe('unknown');
+
+    Object.assign(client, { isConnected: true, motorState: 'unloaded' });
+    expect(readSlotLoadState(slot)).toBe('unloaded');
+    expect(slot.loadUncertainty).toBeUndefined();
   });
 
   it('VMCP-02.03: suppresses intra-countdown spam — one publish per phase transition', () => {
