@@ -187,7 +187,7 @@ import {
   type SessionCloser,
 } from './types.js';
 
-export const SCHEMA_VERSION = 46;
+export const SCHEMA_VERSION = 47;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -1128,6 +1128,9 @@ const SCHEMA_SQL = `
     -- a limit is.
     return_clearance TEXT,
     return_clearance_on TEXT,
+    -- v47 (VW-1003): how many months the break the lifter is coming back from
+    -- right now lasted, self-reported; NULL means not returning from one.
+    return_break_months REAL,
     -- Per-field {field: 'user'|'llm'|'default'}: which answers the user
     -- actually gave and which we assumed on their behalf.
     provenance_json TEXT,
@@ -2395,6 +2398,17 @@ function migrateV45ToV46(db: DatabaseSync): void {
   });
 }
 
+/**
+ * v46 -> v47: `training_profile.return_break_months` (VW-1003). Additive and back-fills nothing:
+ * `last_break_months` records a past break, which is not a return happening now.
+ */
+function migrateV46ToV47(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'training_profile', 'return_break_months', 'REAL');
+    db.exec('PRAGMA user_version = 47');
+  });
+}
+
 function uiActionsNeedsRebuild(db: DatabaseSync): boolean {
   const row = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ui_actions'`)
@@ -3162,6 +3176,7 @@ interface TrainingProfileRow {
   last_break_months: number | null;
   return_clearance: string | null;
   return_clearance_on: string | null;
+  return_break_months: number | null;
   provenance_json: string | null;
   updated_at: string;
 }
@@ -4990,9 +5005,9 @@ export class SqliteSessionStore implements SessionStore {
             ever_plateaued, reported_sets_per_muscle, goal, goal_set_at,
             days_available, days_reliable, onboarded_at, current_baseline,
             effort_tolerance, target, injuries_json, named_program_history,
-            last_break_months, return_clearance, return_clearance_on, provenance_json,
-            updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            last_break_months, return_clearance, return_clearance_on, return_break_months,
+            provenance_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET
            declared_tier = excluded.declared_tier,
            declared_at = excluded.declared_at,
@@ -5013,6 +5028,7 @@ export class SqliteSessionStore implements SessionStore {
            last_break_months = excluded.last_break_months,
            return_clearance = excluded.return_clearance,
            return_clearance_on = excluded.return_clearance_on,
+           return_break_months = excluded.return_break_months,
            provenance_json = excluded.provenance_json,
            updated_at = excluded.updated_at`,
       )
@@ -5037,6 +5053,7 @@ export class SqliteSessionStore implements SessionStore {
         p.lastBreakMonths ?? null,
         p.returnClearance?.answer ?? null,
         p.returnClearance?.answeredOn ?? null,
+        p.returnBreakMonths ?? null,
         p.provenance === undefined ? null : JSON.stringify(p.provenance),
         p.updatedAt,
       );
@@ -6875,6 +6892,9 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 45) {
     migrateV45ToV46(db);
   }
+  if (current <= 46) {
+    migrateV46ToV47(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7643,6 +7663,7 @@ function rowToTrainingProfile(row: TrainingProfileRow): StoredTrainingProfile {
   if (row.injuries_json !== null) out.injuries = JSON.parse(row.injuries_json) as StoredInjury[];
   if (row.named_program_history !== null) out.namedProgramHistory = row.named_program_history;
   if (row.last_break_months !== null) out.lastBreakMonths = row.last_break_months;
+  if (row.return_break_months !== null) out.returnBreakMonths = row.return_break_months;
   if (isReturnClearanceAnswer(row.return_clearance) && row.return_clearance_on !== null) {
     out.returnClearance = { answer: row.return_clearance, answeredOn: row.return_clearance_on };
   }

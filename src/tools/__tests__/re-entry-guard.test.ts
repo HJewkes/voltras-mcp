@@ -199,6 +199,61 @@ describe('outside a guarded window', () => {
   });
 });
 
+describe('after a long break', () => {
+  it('refuses a max test in the window after a 200-day stored gap, naming its end', async () => {
+    await trainOn('s-long-before', '2026-03-17');
+    await trainOn('s-long-back', '2026-10-03');
+
+    await expect(assertOutsideReEntryWindow(store, 'max_test', undefined)).rejects.toThrow(
+      '2026-10-16',
+    );
+  });
+
+  describe('declared on the profile, with older sessions marked test', () => {
+    beforeEach(async () => {
+      await store.putTrainingProfile({
+        userId: 'local',
+        updatedAt: '2026-10-01T12:00:00.000Z',
+        returnBreakMonths: 24,
+      });
+      await trainOn('s-bench-a', '2026-06-10');
+      await store.setSessionKind(['s-bench-a'], 'test');
+      await trainOn('s-back-declared', '2026-10-01');
+    });
+
+    it.each(GUARDED_TOOLS)(
+      '%s refuses the owner two days after the first day back',
+      async (name, args) => {
+        const result = await call(name, args);
+
+        expect(result.code).toBe('RE_ENTRY_WINDOW');
+        expect(result.message).toContain('2026-10-14');
+        expect(client.setEccentric).not.toHaveBeenCalled();
+      },
+    );
+
+    it('reads only the return answer, never the past break on its own', async () => {
+      await store.putTrainingProfile({
+        userId: 'local',
+        updatedAt: '2026-10-01T12:00:00.000Z',
+        lastBreakMonths: 24,
+      });
+
+      await expect(
+        assertOutsideReEntryWindow(store, 'max_test', undefined),
+      ).resolves.toBeUndefined();
+    });
+
+    it('leaves a guest with steady training unguarded', async () => {
+      await seedSteadyTraining(GUEST);
+      openSessions(GUEST);
+
+      await expect(assertOutsideReEntryWindow(store, 'max_test', GUEST)).resolves.toBeUndefined();
+      expect((await call('device.set_eccentric', { overloadLbs: 20 })).isError).toBeUndefined();
+    });
+  });
+});
+
 describe("when the owner's window is open and the guest's is not", () => {
   beforeEach(async () => {
     await seedMediumReturn();
