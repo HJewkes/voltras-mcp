@@ -408,9 +408,9 @@ shouted over a cue fires the same `deterministic_stop_triggered` it would in sil
 (VMCP-05.20). The wake phrase and weight commands are suppressed for that window —
 repeat them once the cue ends.
 
-A transcript made mostly of the words being spoken aloud is dropped as the machine
-hearing itself. The trade that buys: a lifter shouting a safety word that also appears
-in the cue text is dropped with the echo. No shipped cue template contains a safety
+A transcript made mostly of the words being spoken aloud is dropped as the machine hearing
+itself, unless it also holds a safety phrase that is not in the spoken text (VW-173). A
+safety word that is in the spoken text is dropped. No shipped cue template contains a safety
 word. Full design and residual risk: [docs/vmcp-05.20-safety-during-cues.md](vmcp-05.20-safety-during-cues.md).
 
 ## The trigger DSL

@@ -33,6 +33,29 @@ Ducking is now **safety-only routing**, not a discard.
 
 The echo check outranks the safety tier deliberately: a stop hallucinated out of
 our own cue audio would unload a loaded cable with nobody having asked for it.
+There is one exception, next.
+
+### A stop that shares a transcript with the cue (VW-173)
+
+The segmenter closes an utterance after 400 ms of silence, so a "stop" shouted
+over a cue often arrives in one transcript with it. Two gates then dropped it:
+"percent slower reset stop" is 75% cue words, so it counted as echo, and "that rep
+was 20 percent slower reset stop" is over the router's word limit for a safety
+phrase.
+
+`findSafetyPhraseOverSpeech` (`src/voice/safety-over-speech.ts`) takes a second
+look at a cue-overlapped transcript that did not already fire. It accepts a safety
+phrase only when all of these hold:
+
+- The phrase has at least one word that is in none of the spoken texts. Inflections
+  count as spoken, so "Stopping" covers "stop".
+- The phrase is not negated, checked on the full transcript and again after the
+  spoken words are removed.
+- Fewer than 6 words are left once the spoken words are removed. They are removed
+  only when at least 3 follow the spoken text in order and they make up more than
+  half of the words outside the phrase.
+
+It only adds stops. Anything that fired before this change still fires.
 
 ### Mutes are paired by handle (VW-176)
 
@@ -80,6 +103,20 @@ the cue says "don't stop now" and the lifter shouts "stop" over it, the echo
 filter drops the shout. The two are genuinely indistinguishable from the
 transcript alone. We took that trade because a false unload from our own voice
 is worse than a stop the lifter can repeat once the cue ends (median 4.16 s).
+
+**The second look raises the false-unload risk.** Before it, a "stop" that whisper
+invented inside a mostly correct cue transcript was dropped. Now it unloads,
+because it looks the same as a lifter's "stop" in that position. The measurements
+below found no such case, but they used synthetic voices and no room.
+
+**A merged stop can still be missed.** Whisper may not write the word at all, or may
+garble the cue so badly that too many words are left over. A stop right after a cue
+word that reads as a negation ("keep stop") is also dropped.
+
+**The unload ack can trigger the safety tier.** Whisper can hear "Stopping. Weight
+off." as "Stop it! Wait off!", which is too garbled for the echo filter. This comes
+from listening during speech at all, not from the second look, which ignores it. The
+extra trigger can only unload again, but it can add an event and another ack.
 
 For **cue templates** that risk is bounded by keeping safety words out of the
 text: **0 of the 29 slot-filled `CUE_CATALOG` templates contains one**, verified
@@ -142,6 +179,30 @@ nothing else playing. The VW-176 path is covered by unit tests only
 mocked. No desk `say` feed of two overlapping utterances has been run. Anyone
 with the desk rig up should fill this row in — start a long `system.speak`, fire
 a short cue over it, and feed back the tail of the long one.
+
+### A stop merged with the cue: Linux desk run, 2026-12-06
+
+`espeak-ng` voices mixed in software, real Silero VAD, real whisper `tiny.en`. No
+mic, speaker or room. "Before" and "after" are the two rules applied to the same
+transcripts. Set A was used to tune the rule; set B used other voices, numbers and
+loudness and was run once, afterwards.
+
+| Audio                                      | n   | fired before | fired after |
+| ------------------------------------------ | --- | ------------ | ----------- |
+| Set A: slowdown cue + "Stop!"              | 84  | 5            | 38          |
+| Set B: slowdown cue + "Stop!"              | 42  | 6            | 20          |
+| Set A: slowdown cue + "Cut the weight!"    | 14  | 0            | 3           |
+| Sets A and B: slowdown cue + "Don't stop!" | 28  | 0            | 0           |
+| Sets A and B: cue alone, all templates     | 174 | 0            | 0           |
+| Sets A and B: model speech alone, 6 lines  | 36  | 0            | 0           |
+| Sets A and B: unload ack alone             | 30  | 9            | 9           |
+
+Where the shout lands matters more than the rule: of the 42 trials with "Stop!" in
+the middle of the cue, 4 fired after the change. Whisper wrote "stop" in only 7 of
+them. The model lines include "let go", "stop" and "release".
+
+Latency from this run is not comparable with the table above: the machine was
+loaded and whisper took about 3 s per utterance.
 
 ## Still needs hardware verification before this ships
 

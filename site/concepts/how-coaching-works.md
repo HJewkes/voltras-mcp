@@ -155,7 +155,7 @@ stop" is ignored, and so is a long sentence that merely contains the word
 ::: warning While anything is spoken, the microphone hears safety phrases only
 While any line plays, whether Claude's speech or an automatic cue, a spoken "stop" still
 unloads the weight, but the wake phrase and spoken weight changes are ignored until the line ends
-(`src/voice/voice-listener.ts:688-723`<!-- anchor: The echo check runs FIRST -->). Anything made of the words being spoken is thrown away
+(`src/voice/voice-listener.ts:704-737`<!-- anchor: The echo check runs FIRST -->). Anything made of the words being spoken is thrown away
 as the machine hearing its own voice, so a "stop" shouted over a line that itself says "stop" is
 lost, with no event to say so (`src/voice/speech-echo.ts`). A phrase already in progress when a
 line starts is dropped too. A single line holds the microphone this way for at most eight seconds
