@@ -1723,7 +1723,7 @@ describe('guidedLoadPhaseToOutcome (VMCP-02.03)', () => {
     expect(guidedLoadPhaseToOutcome('engaging')).toBe('pending');
     expect(guidedLoadPhaseToOutcome('active')).toBe('engaged');
     expect(guidedLoadPhaseToOutcome('exited')).toBe('ended');
-    expect(guidedLoadPhaseToOutcome('timeout')).toBe('failed');
+    expect(guidedLoadPhaseToOutcome('timeout')).toBe('unconfirmed');
   });
 });
 
@@ -1785,17 +1785,37 @@ describe('buildGuidedLoadStatePayload (VMCP-02.03)', () => {
 
   // VMCP-02.89: `timeout` is this server's poll window closing, not a failure
   // the device reported. The summary must not claim the device said anything.
-  it('timeout: outcome=failed, and the summary names the window as ours', () => {
+  // VW-998: the unit can engage after the window, so the outcome must not read
+  // as a safe failure, and the payload names the motor state it rests on.
+  it('timeout: outcome=unconfirmed, the cable may be loaded, and the window is named as ours', () => {
     const { meta, content } = buildGuidedLoadStatePayload({
       phase: 'timeout',
       countdownRemainingMs: null,
       requestedTargetLbs: 95,
+      motorState: 'unloaded',
     });
-    expect(meta.outcome).toBe('failed');
-    const parsed = JSON.parse(content) as { summary: string };
+    expect(meta.outcome).toBe('unconfirmed');
+    const parsed = JSON.parse(content) as {
+      summary: string;
+      guided_load: { load_state?: string; motor_state_read_back?: string };
+    };
     expect(parsed.summary).toContain("this server's, not the device's");
-    expect(parsed.summary).not.toContain('FAILED');
+    expect(parsed.summary).toContain('the cable may be loaded');
+    expect(parsed.summary).toContain('Motor state read back: unloaded');
     expect(parsed.summary.toLowerCase()).toContain('device.unload');
+    expect(parsed.guided_load.load_state).toBe('unknown');
+    expect(parsed.guided_load.motor_state_read_back).toBe('unloaded');
+  });
+
+  it('non-timeout phases carry no load-state or motor read-back fields', () => {
+    const { content } = buildGuidedLoadStatePayload({
+      phase: 'active',
+      countdownRemainingMs: null,
+      motorState: 'engaged',
+    });
+    const parsed = JSON.parse(content) as { guided_load: Record<string, unknown> };
+    expect(parsed.guided_load).not.toHaveProperty('load_state');
+    expect(parsed.guided_load).not.toHaveProperty('motor_state_read_back');
   });
 
   it('omits requested_target_lbs + set context when unavailable (unit-direct guided load)', () => {
