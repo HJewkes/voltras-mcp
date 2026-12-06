@@ -5,6 +5,7 @@
 // lease, so a refusal leaves the device untouched. It applies the same re-entry rule as
 // `plan.next_workout`, so the coach and the guard never disagree about whether a window is open.
 // The rule reads the working lifter's own training days (VW-985): the owner's, or a guest's.
+// The owner's declared break counts too (VW-1003); a guest has no profile, so only stored days.
 // There is no override flag (owner decision OD7): the window ends on its own date.
 //
 // The refusal names the window's last day, never a day count: the return path never tells the
@@ -18,7 +19,8 @@ import {
 } from '../analytics/training-days.js';
 import { UserFacingError } from '../errors.js';
 import type { LiveState } from '../state/live-state.js';
-import { briefReEntry, type ReEntryResult } from './re-entry-read.js';
+import { LOCAL_USER_ID, type SessionStore } from '../store/types.js';
+import { briefReEntry, profileBreakDays, type ReEntryResult } from './re-entry-read.js';
 
 export const RE_ENTRY_WINDOW_CODE = 'RE_ENTRY_WINDOW';
 
@@ -72,7 +74,7 @@ export function cableLifter(live: Pick<LiveState, 'session' | 'set'>): string | 
  * is the owner.
  */
 export async function assertOutsideReEntryWindow(
-  store: TrainingDayStore,
+  store: TrainingDayStore & Pick<SessionStore, 'getTrainingProfile'>,
   work: GuardedWork,
   lifter: string | undefined,
 ): Promise<void> {
@@ -81,7 +83,11 @@ export async function assertOutsideReEntryWindow(
     to: new Date().toISOString(),
     ...(lifter !== undefined ? { lifter } : {}),
   });
-  const reEntry = briefReEntry(selectReEntry({ trainingDays, today }));
+  const declaredBreakDays =
+    lifter === undefined
+      ? profileBreakDays(await store.getTrainingProfile(LOCAL_USER_ID))
+      : undefined;
+  const reEntry = briefReEntry(selectReEntry({ trainingDays, today, declaredBreakDays }));
   const windowEndsOn = guardedWindowEnd(reEntry, today);
   if (windowEndsOn !== null) throw new ReEntryWindowError(reEntryRefusal(work, windowEndsOn));
 }

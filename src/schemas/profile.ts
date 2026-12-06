@@ -61,6 +61,9 @@ export const ProfileSetTrainingBackgroundInput = z
     // How long the most recent break from consistent training lasted, in months; 0 = never
     // stopped. The tier signal's returner path reads it.
     lastBreakMonths: z.number().min(0).optional(),
+    // VW-1003. The break the lifter is coming back from right now, in months. Not the same answer
+    // as lastBreakMonths, which describes a break before the current stretch of training.
+    returnBreakMonths: z.number().min(0).optional(),
     // VW-976. One of three words, never free text: what a limit is stays with the lifter.
     returnClearance: z.enum(RETURN_CLEARANCES).optional(),
     // The local date the answer was given; omitted means today.

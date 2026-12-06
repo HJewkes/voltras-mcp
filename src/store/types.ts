@@ -1747,6 +1747,12 @@ export interface StoredTrainingProfile {
    */
   lastBreakMonths?: number;
   /**
+   * How many months the break the lifter is coming back from RIGHT NOW lasted (v47, VW-1003).
+   * Unlike `lastBreakMonths`, which describes a break before the current stretch of training,
+   * this one ends with the lifter's first logged training day; the re-entry rule reads it.
+   */
+  returnBreakMonths?: number;
+  /**
    * The latest answer to the return clearance question and its date (v46, VW-976). Only which of
    * three answers was given: what a limit is never reaches the store.
    */

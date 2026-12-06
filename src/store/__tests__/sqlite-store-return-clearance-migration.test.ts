@@ -48,14 +48,14 @@ afterEach(() => {
 });
 
 describe('v45 -> v46 migration', () => {
-  it('leaves an existing profile unanswered and stamps v46', async () => {
+  it('leaves an existing profile unanswered and stamps the current version', async () => {
     const store = openTestStore({ path });
     const profile = await store.getTrainingProfile(LOCAL_USER_ID);
     await store.close();
 
     expect(profile).toMatchObject({ declaredTier: 'beginner' });
     expect(profile?.returnClearance).toBeUndefined();
-    expect(userVersion()).toBe(46);
+    expect(userVersion()).toBe(47);
   });
 
   it('round-trips an answer across a re-open', async () => {
