@@ -120,6 +120,7 @@ import {
 import { waitForModeEcho } from '../state/mode-echo.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import { GUIDED_LOAD_ACTIVE_PHASES, stopGuidedLoadPoll, unloadSlot } from '../state/device-exit.js';
+import { describeMotorRelease, readMotorRelease } from '../state/motor-release.js';
 import {
   readBackGuidedLoadExit,
   readBackGuidedLoadTrigger,
@@ -1583,6 +1584,8 @@ export function registerDeviceTools(
       if (slot.listenerFaults !== undefined) {
         response.listener_faults = { ...slot.listenerFaults };
       }
+      const motorRelease = describeMotorRelease(state, slot);
+      if (motorRelease !== undefined) response.motor_release = motorRelease;
       return response;
     }),
     GET_STATE_DESCRIPTION,
@@ -2149,9 +2152,10 @@ async function fenceGuidedLoadPoll(
 export function isSafetyUnloadWarranted(
   state: ServerState,
   slotId: string,
-): { warranted: boolean; reason: 'active_set' | 'loaded' | 'none' } {
+): { warranted: boolean; reason: 'active_set' | 'loaded' | 'release_pending' | 'none' } {
   const slot = getSlot(state, slotId);
   if (!slot.client.isConnected) return { warranted: false, reason: 'none' };
+  if (readMotorRelease(slot) !== undefined) return { warranted: true, reason: 'release_pending' };
   const set = slot.live.snapshotSet();
   if (set !== undefined && set.status === 'active')
     return { warranted: true, reason: 'active_set' };

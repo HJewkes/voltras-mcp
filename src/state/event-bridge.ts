@@ -172,6 +172,7 @@ import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { armIdleWatchdog, finalizeSet, resetIdleWatchdog } from '../tools/set-tools.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
+import { clearMotorRelease, noteCableFrame } from './motor-release.js';
 import { autoArmSet } from './auto-arm.js';
 import { endStaleLiveSession, noteLiveRep } from './idle-session-close.js';
 import { LOCAL_USER_ID } from '../store/sqlite-store.js';
@@ -655,6 +656,14 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       });
 
       const phase = frame.phase as unknown as number;
+      // VW-1001: every frame, unknown phase included, feeds the cable-rest read
+      // that a deferred between-sets release waits on.
+      frameStep('cable_rest', () =>
+        noteCableFrame(state, slot, {
+          phaseKnown: phase !== SDK_PHASE_UNKNOWN,
+          velocityMps: mmsToMps(frame.velocity),
+        }),
+      );
       if (phase === SDK_PHASE_UNKNOWN) return;
 
       const sample: WorkoutSample = {
@@ -995,6 +1004,8 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           },
         }),
       );
+      // VW-1001: the device closed its own set and released on its own.
+      clearMotorRelease(slot, 'the device closed its set');
       const set = live.snapshotSet();
       if (set === undefined) {
         return;
@@ -1109,6 +1120,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
     void finalizeSet(state, slotId, {
       cause: 'tool',
       disengageMotor: true,
+      releaseWhenStill: true,
       partialReason: 'inactivity_timeout',
     }).catch((err) => {
       log.warn('event-bridge: inactivity-timeout finalize failed', err);
@@ -1421,6 +1433,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
         // the trainer is no longer in a rest period if the device is gone.
         // Idempotent no-op when no rest was active.
         state.restTimers.cancel(slotId, 'disconnect');
+        clearMotorRelease(slot, 'the device disconnected');
       }
       // Build the channel payload AFTER the LiveState mutations so the
       // device snapshot reflects post-transition state (notably the

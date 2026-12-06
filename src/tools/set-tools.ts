@@ -106,6 +106,12 @@ import { onSetStarted } from '../state/set-start-seam.js';
 import { wrapHandler } from './helpers.js';
 import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
 import { stopMotorForRest, type SetStopOutcome } from '../state/device-exit.js';
+import {
+  describeMotorRelease,
+  requestReleaseWhenStill,
+  settleMotorRelease,
+  type SetEndRelease,
+} from '../state/motor-release.js';
 
 /**
  * The v7 capture fields stamped onto a stored set at close. A subset of
@@ -619,6 +625,8 @@ async function startSet(
   // from `startRecording` clears the latch too, so a retry can proceed.
   slot.setStartInFlight = true;
   try {
+    // VW-1001: the previous set's release must not land on this one.
+    await settleMotorRelease(slot);
     // Engage the device motor — firmware-side equivalent of the "tap to load"
     // prompt on the unit. Without this the cable is free-running and no force
     // is applied. SDK: VoltraClient.startRecording → Workout.GO.
@@ -867,6 +875,7 @@ function fireIdleTimeout(
   void finalizeSet(state, slotId, {
     cause: 'tool',
     disengageMotor: true,
+    releaseWhenStill: true,
     partialReason: 'inactivity_timeout',
   }).catch((err) => {
     log.warn('set-tools: inactivity-timeout finalize failed', err);
@@ -903,19 +912,20 @@ async function fetchPreviousSetSummary(
 async function endSetTool(
   state: ServerState,
   slotIdInput: string | undefined,
-): Promise<{ ok: true; reps: number; motor_stop?: SetStopOutcome; motor_stop_note?: string }> {
+): Promise<{ ok: true; reps: number; motor_stop?: SetEndRelease; motor_stop_note?: string }> {
   const slotId = slotIdInput ?? PRIMARY_SLOT;
   if (getSlot(state, slotId).live.set === undefined) {
     throw new ToolError('NO_ACTIVE_SET', 'No set is active. Call set.start first.');
   }
-  // The explicit-tool path always disengages the motor (Workout.STOP) and
-  // emits a `set_ended` event with no `partialReason`. Step 4 of P0
-  // dual-Voltras threads the slot id all the way through `finalizeSet` so
+  // The explicit-tool path disengages the motor once the cable is still
+  // (VW-1001) and emits a `set_ended` event with no `partialReason`. Step 4 of
+  // P0 dual-Voltras threads the slot id all the way through `finalizeSet` so
   // bilateral flows close the right slot's set instead of always primary.
-  let motorStop: SetStopOutcome | undefined;
+  let motorStop: SetEndRelease | undefined;
   const stored = await finalizeSet(state, slotId, {
     cause: 'tool',
     disengageMotor: true,
+    releaseWhenStill: true,
     onMotorStop: (outcome) => {
       motorStop = outcome;
     },
@@ -923,7 +933,7 @@ async function endSetTool(
   if (stored === undefined) {
     throw new ToolError('NO_ACTIVE_SET', 'No set is active.');
   }
-  return { ok: true, reps: stored.reps.length, ...motorStopReport(motorStop) };
+  return { ok: true, reps: stored.reps.length, ...motorStopReport(state, slotId, motorStop) };
 }
 
 const MOTOR_STOP_NOTES: Partial<Record<SetStopOutcome, string>> = {
@@ -936,11 +946,19 @@ const MOTOR_STOP_NOTES: Partial<Record<SetStopOutcome, string>> = {
 };
 
 /** `set.end`'s account of the between-sets stop; silent when it was confirmed or not needed. */
-function motorStopReport(outcome: SetStopOutcome | undefined): {
-  motor_stop?: SetStopOutcome;
+export function motorStopReport(
+  state: ServerState,
+  slotId: string,
+  outcome: SetEndRelease | undefined,
+): {
+  motor_stop?: SetEndRelease;
   motor_stop_note?: string;
 } {
   if (outcome === undefined) return {};
+  if (outcome === 'pending_until_still') {
+    const release = describeMotorRelease(state, getSlot(state, slotId));
+    return { motor_stop: outcome, motor_stop_note: String(release?.note ?? '') };
+  }
   const note = MOTOR_STOP_NOTES[outcome];
   return note === undefined ? {} : { motor_stop: outcome, motor_stop_note: note };
 }
@@ -979,9 +997,15 @@ export async function finalizeSet(
   opts: {
     cause: SetEndedCause;
     disengageMotor: boolean;
+    /**
+     * Hold the disengage until live frames show the cable still (VW-1001), so a
+     * bookkeeping close never drops the load mid-rep. The record and
+     * `set_ended` are not delayed. Emergency paths leave this off.
+     */
+    releaseWhenStill?: boolean;
     partialReason?: 'inactivity_timeout' | 'guided_load_exited' | 'session_end';
     /** Told how the `disengageMotor` stop went; not called when no stop was sent. */
-    onMotorStop?: (outcome: SetStopOutcome) => void;
+    onMotorStop?: (outcome: SetEndRelease) => void;
   },
 ): Promise<StoredSet | undefined> {
   const slot = getSlot(state, slotId);
@@ -1028,7 +1052,10 @@ export async function finalizeSet(
     return undefined;
   }
 
-  if (opts.disengageMotor) {
+  let deferredRelease: Promise<SetEndRelease> | undefined;
+  if (opts.disengageMotor && opts.releaseWhenStill === true) {
+    deferredRelease = requestReleaseWhenStill(state, slot, finalized);
+  } else if (opts.disengageMotor) {
     // Disengage the device motor between sets (Workout.STOP) so the cable
     // goes free while the user rests. SDK keeps the workout-mode session
     // open so a subsequent set.start can re-engage without re-arming. The
@@ -1206,6 +1233,7 @@ export async function finalizeSet(
   if (state.config?.restTimer === 'on' && opts.partialReason !== 'session_end') {
     state.restTimers.start(slotId, stored.id, slotChannels);
   }
+  if (deferredRelease !== undefined) opts.onMotorStop?.(await deferredRelease);
   return stored;
 }
 
