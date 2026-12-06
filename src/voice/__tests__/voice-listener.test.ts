@@ -543,6 +543,23 @@ describe('VoiceListener — ducking (safety exemption)', () => {
     h.listener.unmute(handle);
   });
 
+  // The segmenter needs silence to close, so the cue and the shout can arrive as
+  // one transcript. Each of these lines used to be dropped with no event.
+  it.each(['percent slower. Reset. Stop.', 'That rep was 15 percent slower. Reset. Stop!'])(
+    'fires when the cue and the shout share a transcript: %s',
+    async (transcript) => {
+      const h = buildHarness();
+      await h.listener.start(resolveStartArgs({}));
+      const handle = h.listener.mute(CUE);
+      h.whisperTranscripts.push(transcript);
+      feedSegment(h);
+      await settle();
+      expect(h.safety).toHaveLength(1);
+      expect(h.safety[0]).toMatchObject({ matchedPhrase: 'stop', transcript });
+      h.listener.unmute(handle);
+    },
+  );
+
   it('applies the echo filter only inside the muted window', async () => {
     const h = buildHarness();
     await h.listener.start(resolveStartArgs({}));

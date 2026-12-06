@@ -12,6 +12,9 @@
 // cue ("percent slower reset"), not the rendered template, and it may reorder,
 // drop punctuation, or mangle numbers. Token coverage survives all three.
 //
+// A transcript can hold the cue AND the lifter. This filter cannot tell, so what
+// it drops gets a second look for a safety phrase (safety-over-speech.ts).
+//
 // Residual risk this CANNOT solve: a lifter shouting a safety word that also
 // appears in the cue being spoken ("don't stop now" + "stop") is indistinguish-
 // able from echo and is dropped. That is a deliberate trade — a false unload
@@ -30,7 +33,8 @@
  */
 const ECHO_COVERAGE = 0.75;
 
-function tokenize(text: string): string[] {
+/** Lower-cased words of `text`, punctuation dropped. */
+export function tokenize(text: string): string[] {
   return text
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')

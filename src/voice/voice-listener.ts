@@ -25,8 +25,9 @@
 // Safety exemption (VMCP-05.20): ducking is NOT a discard. Muted frames still
 // run VAD + whisper and the transcript is routed SAFETY-ONLY — the command and
 // wake tiers are dropped for the length of the cue. Before routing, the
-// transcript is checked against the text being spoken (`isSpeechEcho`) so our
-// own cue audio can never trigger anything. The old behaviour dropped muted mic
+// transcript is checked against the text being spoken (`isSpeechEcho`) to drop
+// our own cue audio; a lifter's safety phrase in the same transcript is then
+// looked for separately (`findSafetyPhraseOverSpeech`). The old behaviour dropped muted mic
 // frames outright, which swallowed a lifter's mid-cue "stop" twice on the bench
 // (RESULTS-2026-08-11-VMCP-05.01-deaf-window).
 
@@ -35,6 +36,7 @@ import type { Readable } from 'node:stream';
 
 import { log } from '../logger.js';
 import type { SystemListenStartInputType } from '../schemas/voice.js';
+import { findSafetyPhraseOverSpeech } from './safety-over-speech.js';
 import { isSpeechEcho } from './speech-echo.js';
 import { SpeechSegmenter } from './speech-segmenter.js';
 import { routeTranscript } from './transcript-router.js';
@@ -696,31 +698,50 @@ export class VoiceListener {
     // markup in front of the router OR in the transcript we publish. Case is
     // preserved — only markup is removed.
     const transcript = stripWhisperMarkup(raw);
-    // The echo check runs FIRST and outranks every tier, safety included: a
-    // stop we hallucinate out of our own cue audio would unload the cable with
-    // nobody having asked (VMCP-05.20).
-    if (origin.muted && isSpeechEcho(transcript, origin.spokenTexts)) {
-      log.debug('VoiceListener: dropped self-echo captured during TTS playback');
-      return;
-    }
-    const result = routeTranscript(transcript, { wakePhrases: startArgs.wakePhrases });
-    if (result.tier === 'safety') {
-      this.events.onSafetyPhrase?.({
-        matchedPhrase: result.matchedPhrase!,
-        transcript,
-        latencyMs: timing.latencyMs,
-        audioDurationMs: timing.audioDurationMs,
-      });
-      return;
-    }
     // Safety-only while a cue plays. Barge-in on the command and wake tiers
     // stays off: those are conveniences, and every one of them is reachable
     // again a second later, so they are not worth the self-trigger exposure.
     if (origin.muted) {
-      log.debug(`VoiceListener: ${result.tier} tier suppressed during TTS playback`);
+      const phrase = this.safetyPhraseDuringSpeech(transcript, origin.spokenTexts);
+      if (phrase !== undefined) this.emitSafety(phrase, transcript, timing);
+      return;
+    }
+    const result = routeTranscript(transcript, { wakePhrases: startArgs.wakePhrases });
+    if (result.tier === 'safety') {
+      this.emitSafety(result.matchedPhrase!, transcript, timing);
       return;
     }
     this.emitNonSafety(result, transcript, startArgs, timing);
+  }
+
+  /**
+   * The echo check runs FIRST: a stop we hallucinate out of our own cue audio
+   * would unload the cable with nobody having asked (VMCP-05.20). What it or the
+   * router drops gets one more look, because the lifter's "stop" can share a
+   * transcript with the cue (VW-173). That look accepts only a phrase holding a
+   * word that is not being spoken.
+   */
+  private safetyPhraseDuringSpeech(
+    transcript: string,
+    spokenTexts: readonly string[],
+  ): string | undefined {
+    if (!isSpeechEcho(transcript, spokenTexts)) {
+      const result = routeTranscript(transcript);
+      if (result.tier === 'safety') return result.matchedPhrase;
+    }
+    const phrase = findSafetyPhraseOverSpeech(transcript, spokenTexts);
+    if (phrase === undefined) {
+      log.debug('VoiceListener: no safety phrase in speech captured during TTS playback');
+    }
+    return phrase;
+  }
+
+  private emitSafety(
+    matchedPhrase: string,
+    transcript: string,
+    timing: { latencyMs: number; audioDurationMs: number },
+  ): void {
+    this.events.onSafetyPhrase?.({ matchedPhrase, transcript, ...timing });
   }
 
   private emitNonSafety(
