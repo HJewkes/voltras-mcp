@@ -107,6 +107,7 @@ import { onSetStarted } from '../state/set-start-seam.js';
 import { wrapHandler } from './helpers.js';
 import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
 import { stopMotorForRest, type SetStopOutcome } from '../state/device-exit.js';
+import { loadUnknownNote, readSlotLoadState } from '../state/load-state.js';
 import {
   describeMotorRelease,
   requestReleaseWhenStill,
@@ -951,7 +952,15 @@ const MOTOR_STOP_NOTES: Partial<Record<SetStopOutcome, string>> = {
     'still be engaged. Call device.unload before the lifter lets go.',
 };
 
-/** `set.end`'s account of the between-sets stop; silent when it was confirmed or not needed. */
+const ENGAGED_WITHOUT_RECORDING_NOTE =
+  'The set is saved, but the device reports the motor engaged and this connection is not ' +
+  "recording it, so set.end sent no release. Call device.unload or use the unit's own " +
+  'controls to release it.';
+
+/**
+ * `set.end`'s account of the between-sets stop; silent only when the stop was
+ * confirmed, or when nothing was sent and the cable reads unloaded.
+ */
 export function motorStopReport(
   state: ServerState,
   slotId: string,
@@ -961,12 +970,30 @@ export function motorStopReport(
   motor_stop_note?: string;
 } {
   if (outcome === undefined) return {};
+  const slot = getSlot(state, slotId);
   if (outcome === 'pending_until_still') {
-    const release = describeMotorRelease(state, getSlot(state, slotId));
+    const release = describeMotorRelease(state, slot);
     return { motor_stop: outcome, motor_stop_note: String(release?.note ?? '') };
   }
-  const note = MOTOR_STOP_NOTES[outcome];
+  const note = MOTOR_STOP_NOTES[outcome] ?? heldLoadNote(slot, outcome);
   return note === undefined ? {} : { motor_stop: outcome, motor_stop_note: note };
+}
+
+/**
+ * VW-1012: after a mid-set reconnect the SDK reads idle, so its stop sends
+ * nothing while the unit may still hold the load. Report that rather than
+ * release it here: an unexpected drop under a moving lifter is the hazard
+ * VW-1001 guards against.
+ */
+function heldLoadNote(
+  slot: ReturnType<typeof getSlot>,
+  outcome: SetStopOutcome,
+): string | undefined {
+  if (outcome !== 'not_recording' || slot.loadUncertainty === undefined) return undefined;
+  const load = readSlotLoadState(slot);
+  if (load === 'unknown')
+    return `The set is saved, but set.end sent no release. ${loadUnknownNote(slot)}`;
+  return load === 'loaded' ? ENGAGED_WITHOUT_RECORDING_NOTE : undefined;
 }
 
 /**

@@ -38,7 +38,7 @@ import { TrainingMode, TrainingModeNames } from '@voltras/node-sdk';
 import type { DiscoveredDevice, GuidedLoadState, VoltraClient } from '@voltras/node-sdk';
 import { activeMode } from '../state/active-mode.js';
 import {
-  LOAD_UNKNOWN_NOTE,
+  loadUnknownNote,
   noteMotorCommandResult,
   readSlotLoadState,
   type LoadState,
@@ -1587,7 +1587,7 @@ export function registerDeviceTools(
       // of a drop that landed while push channels were off — before it acts on
       // the state. Drain-once: not re-delivered on the next get_state.
       response.state_confirmed = slot.client.hasConfirmedState;
-      applyLoadState(response, readSlotLoadState(slot));
+      applyLoadState(response, slot);
       const disconnectNotice = slot.live.takePendingDisconnectNotice();
       if (disconnectNotice !== undefined) {
         response.disconnect_notice = disconnectNotice;
@@ -2171,9 +2171,10 @@ async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promi
 }
 
 /** `device.get_state`'s load fields; `load_note` appears only while the state is `unknown`. */
-function applyLoadState(response: Record<string, unknown>, loadState: LoadState): void {
+function applyLoadState(response: Record<string, unknown>, slot: SlotState): void {
+  const loadState = readSlotLoadState(slot);
   response.load_state = loadState;
-  if (loadState === 'unknown') response.load_note = LOAD_UNKNOWN_NOTE;
+  if (loadState === 'unknown') response.load_note = loadUnknownNote(slot);
 }
 
 function weightWarningTrigger(load: LoadState): string {
