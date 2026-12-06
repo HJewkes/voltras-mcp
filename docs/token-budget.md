@@ -16,8 +16,8 @@ grows more than 5% over this table, or when a row is new.
 | --- | --: |
 | tools/list | 73198 |
 | live-workout responses | 24279 |
-| live-workout push events | 11490 |
-| live-workout total | 35769 |
+| live-workout push events | 11488 |
+| live-workout total | 35767 |
 | sunday-sitting responses | 9450 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9450 |
@@ -186,9 +186,9 @@ grows more than 5% over this table, or when a row is new.
 | `rep_finalized` | 16 | 5133 | 2546 | 159 |
 | `set_ended` | 2 | 2086 | 1056 | 528 |
 | `set_started` | 2 | 1807 | 867 | 462 |
-| `set_target_reached` | 2 | 6946 | 3606 | 1803 |
+| `set_target_reached` | 2 | 6943 | 3605 | 1803 |
 | `settings_update` | 2 | 1064 | 537 | 268 |
-| `velocity_loss_exceeded` | 2 | 4164 | 2127 | 1064 |
+| `velocity_loss_exceeded` | 2 | 4161 | 2126 | 1064 |
 | `weight_implied_mismatch` | 2 | 1654 | 751 | 376 |
 
 ## sunday-sitting: tool responses
