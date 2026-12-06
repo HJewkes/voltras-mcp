@@ -216,6 +216,15 @@ trial produced no events at all. Run the established controls on the same rig
 first ("stop" unmuted → triggered; "stop" while idle → `unavailable` +
 `voice_input`), so a failure can be told apart from a dead rig.
 
+The gate is 3 passes out of 3, each in its own set, plus a silent negative. For the
+negative, let a `slowdown` cue play under load with nobody speaking: no
+`deterministic_stop_triggered` may arrive and the cable must stay loaded. The second
+look above makes this step matter more than before.
+
+Judge each pass by the first stop event, timed before the "Stopping..." ack. The ack
+can be misheard as another stop, so an event after it is not a pass. A stop said
+after the cue has finished does not count either.
+
 Also unrun and worth pinning while the rig is up: the intermediate recovery
 offsets (mid-cue / 0 s / +0.5 s) that the same runbook carries alongside B3. Only
 the +1.5 s row exists today, so the deaf window's end is bounded, not measured.
