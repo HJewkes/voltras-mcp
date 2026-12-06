@@ -220,7 +220,9 @@ const SET_END_DESCRIPTION =
   'result reads `motor_stop: "pending_until_still"` with a note, `device.get_state` shows ' +
   '`motor_release`, and the cable stays loaded; a stalled frame stream never counts as still. ' +
   'Sides whose sets started together release together, once all are still. To drop the load ' +
-  "now, call device.unload or use the unit's own controls; a spoken stop also unloads.";
+  "now, call device.unload or use the unit's own controls; a spoken stop also unloads. After a " +
+  'reconnect mid-set the server cannot release a set it is no longer recording: `motor_stop_note` ' +
+  'says the cable may still be loaded until device.unload or the unit releases it.';
 
 const SET_LIVE_METRICS_DESCRIPTION =
   'Poll rolling metrics for the in-progress set on a slot (reps so far, current velocity/ROM ' +
