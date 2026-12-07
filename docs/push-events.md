@@ -109,7 +109,8 @@ which names every channel publish site under `src/` and why it does or does not 
 
 ## Push detail
 
-`VMCP_PUSH_DETAIL` sets how much of `rep_finalized` and `set_ended` reaches the client.
+`VMCP_PUSH_DETAIL` sets how much of `rep_finalized`, `set_ended`, `set_target_reached` and
+`velocity_loss_exceeded` reaches the client.
 Spoken cues and the dashboard read the full payloads either way: the setting applies
 only at the client's own channel.
 
@@ -124,9 +125,14 @@ With `compact` (the default):
   `meta`), the deprecated `training_mode` alias and the always-null `active_mode`. Every
   other block (`vbt_summary`, `rep_count_disagreement`, `load_drift`, `device_summary`,
   `device_set_summary`) is unchanged.
+- `set_target_reached` and `velocity_loss_exceeded` keep `summary` and `trigger`. Their
+  `set_so_far` block replaces the `reps` array with `rep_count` and `last_rep` (the rep
+  that fired the trigger, in the per-rep shape `full` uses), keeps `vbt_summary`, and
+  drops `set_id`, `session_id` and `training_mode` from its `set` block.
 
-`full` sends both payloads exactly as they are built, with every per-rep field. Use it
-for bench work. `set.get` returns the full rep detail in either mode.
+`full` sends every payload exactly as it is built, with every per-rep field. Use it
+for bench work. `set.get` returns a per-rep table in either mode, and the raw samples
+with `include: 'samples'`.
 
 ## The `device_set_summary` block on `set_ended`
 
