@@ -297,6 +297,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'meso_length_grew_mid_block',
   'modeConfirmation',
   'modeEcho',
+  // VW-1026: `device.get_state`'s last motor report for the slot.
+  'motor_state',
   'mode_revert_latched',
   // VW-1001: `set.end` / `session.end` report a release still waiting on the
   // lifter, and `device.get_state` carries it.

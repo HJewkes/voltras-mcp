@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 74449 |
-| live-workout responses | 24575 |
+| tools/list | 74469 |
+| live-workout responses | 24601 |
 | live-workout push events | 11490 |
-| live-workout total | 36065 |
+| live-workout total | 36091 |
 | sunday-sitting responses | 9450 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9450 |
@@ -48,7 +48,7 @@ grows more than 5% over this table, or when a row is new.
 | `device.disconnect` | 1289 | 407 |
 | `device.enter_row_mode` | 726 | 260 |
 | `device.exit_guided_load` | 1650 | 504 |
-| `device.get_state` | 2262 | 663 |
+| `device.get_state` | 2338 | 683 |
 | `device.scan` | 683 | 249 |
 | `device.set_assist_mode` | 834 | 306 |
 | `device.set_band_max_force` | 813 | 303 |
@@ -166,7 +166,7 @@ grows more than 5% over this table, or when a row is new.
 | Call | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
 | `device.connect` | 1 | 62 | 33 | 33 |
-| `device.get_state` | 2 | 1173 | 540 | 339 |
+| `device.get_state` | 2 | 1221 | 566 | 352 |
 | `device.scan` | 1 | 67 | 35 | 35 |
 | `device.set_mode` | 1 | 11 | 6 | 6 |
 | `device.set_weight` | 2 | 407 | 126 | 106 |
