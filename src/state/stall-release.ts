@@ -1,0 +1,228 @@
+// The server's own release for a lifter stuck under a loaded bar (VW-1004).
+//
+// The bridge feeds every frame here. When `stall-watch.ts` says a stall has
+// held for the full delay, the slot and every unit on its bar are unloaded in
+// one tick through the paired unload (`startBarUnload`), with no agent turn.
+// Only after the writes are out does anything speak or push: a busy or failed
+// speech path can neither delay nor stop the release.
+//
+// Covered: an open set of a bar lift over the lifter (bench, squat, overhead
+// press), from rep 2 on. Not covered: rep 1 (no range yet), rows and RDLs
+// (the lifter can let go, so arm's length under load is not a stall), and any
+// cable exercise. `set.start` says which, so the coach can tell the lifter.
+
+import { spawn } from 'node:child_process';
+
+import { barLiftKind } from '../exercises/bar-lift.js';
+import { log } from '../logger.js';
+import { speak, type SpeakDeps } from '../tools/tts-tools.js';
+import { isFrameStreamStalled } from './cable-rest.js';
+import { buildStallReleasedPayload, type StallReleaseSide } from './channel-payloads.js';
+import { settleRelease, settleSideUnload, startBarUnload, type SideUnload } from './device-exit.js';
+import type { ServerState, SlotState } from './server-state.js';
+import { barPartners } from './slot-pair.js';
+import {
+  STALL_RELEASE_HOLD_MS,
+  isStallDue,
+  newStallWatch,
+  noteStallSample,
+  rangeOfFinishedReps,
+  stalledForMs,
+  type StallSample,
+  type StallWatch,
+} from './stall-watch.js';
+
+/** Further writes to a side whose release was not confirmed, before giving up loudly. */
+export const STALL_RELEASE_RETRIES = 2;
+export const STALL_RELEASE_RETRY_GAP_MS = 250;
+
+export interface StallReleaseDeps {
+  speak: (text: string) => Promise<unknown>;
+  sleep: (ms: number) => Promise<void>;
+}
+
+const RELEASED_LINE = 'Released.';
+const UNCONFIRMED_LINE = "Release not confirmed. Use the unit's own controls.";
+
+/** Whether the stall release covers an exercise, and why not when it does not. */
+export type StallCoverage = { covered: true } | { covered: false; reason: string };
+
+export function stallCoverage(exerciseId: string | undefined): StallCoverage {
+  const kind = barLiftKind(exerciseId);
+  if (kind === 'over_lifter') return { covered: true };
+  if (exerciseId === undefined) return { covered: false, reason: 'no exercise is set' };
+  if (kind === 'bar') {
+    return { covered: false, reason: `${exerciseId} is not over the lifter, who can let go` };
+  }
+  return { covered: false, reason: `${exerciseId} is not a bar lift` };
+}
+
+/** The one-line `set.start` field: armed, or off and why. */
+export function describeStallCoverage(exerciseId: string | undefined): string {
+  const coverage = stallCoverage(exerciseId);
+  const seconds = STALL_RELEASE_HOLD_MS / 1000;
+  return coverage.covered
+    ? `armed from rep 2: stuck under load for ${seconds} s releases every unit on the bar`
+    : `off: ${coverage.reason}`;
+}
+
+export function defaultStallReleaseDeps(state: ServerState): StallReleaseDeps {
+  const speakDeps: SpeakDeps = {
+    platform: process.platform,
+    spawn: spawn as SpeakDeps['spawn'],
+    voiceListenerRef: state.voice,
+  };
+  return {
+    speak: (text) => speak({ text, interrupt: true, blocking: false }, speakDeps),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  };
+}
+
+/** Feed one live frame; releases the bar when the slot's stall has held for the full delay. */
+export function noteStallFrame(
+  state: ServerState,
+  slot: SlotState,
+  sample: StallSample,
+  nowMs: number = Date.now(),
+  deps?: StallReleaseDeps,
+): void {
+  const watch = currentWatch(slot);
+  if (watch === undefined) return;
+  slot.stallWatch = noteStallSample(watch, sample, nowMs);
+  if (!isStallDue(slot.stallWatch, nowMs)) return;
+  if (partnerIsMoving(state, slot, nowMs)) return;
+  fireStallRelease(state, slot, nowMs, deps ?? defaultStallReleaseDeps(state));
+}
+
+/**
+ * The slot's watch for its open set, made fresh when the set changes and
+ * re-armed whenever another rep finishes. Undefined with no open set or an
+ * uncovered exercise, which costs one field read per frame.
+ */
+function currentWatch(slot: SlotState): StallWatch | undefined {
+  const set = slot.live.set;
+  if (set === undefined) {
+    delete slot.stallWatch;
+    return undefined;
+  }
+  let watch = slot.stallWatch;
+  if (watch?.setId !== set.setId) {
+    watch = newStallWatch(set.setId, stallCoverage(set.exerciseId).covered);
+    slot.stallWatch = watch;
+  }
+  if (!watch.covered) return undefined;
+  return watch.armedAtReps === set.reps.length ? watch : rearm(slot, watch, set.reps);
+}
+
+/** The in-progress rep is the last one; every rep before it has finished. */
+function rearm(slot: SlotState, watch: StallWatch, reps: StallRepList): StallWatch {
+  const range = rangeOfFinishedReps(reps.slice(0, -1));
+  const loadLbs = slot.live.snapshotDevice().weightLbs;
+  const armed = range !== undefined && loadLbs !== undefined && loadLbs > 0;
+  const next: StallWatch = { ...watch, armedAtReps: reps.length };
+  if (armed) next.arming = { range, loadLbs };
+  else delete next.arming;
+  return next;
+}
+
+type StallRepList = NonNullable<SlotState['live']['set']>['reps'];
+
+/**
+ * One side meeting the rule releases the whole bar, unless a partner's cable
+ * is moving on live frames right now. On one rigid bar the two cables move
+ * together, so a moving partner means the sides are not one bar after all,
+ * or the lifter is still driving it; the release then waits for the next
+ * frame. A partner that is silent or offline does not hold it back: silence
+ * is not movement, and releasing is the safe direction.
+ */
+function partnerIsMoving(state: ServerState, slot: SlotState, nowMs: number): boolean {
+  return barPartners(state, slot.slotId).some((id) => {
+    const partner = state.slots.get(id);
+    if (partner === undefined || !partner.client.isConnected) return false;
+    const rest = partner.cableRest;
+    return !isFrameStreamStalled(rest, nowMs) && rest?.stillSince === undefined;
+  });
+}
+
+function fireStallRelease(
+  state: ServerState,
+  slot: SlotState,
+  nowMs: number,
+  deps: StallReleaseDeps,
+): void {
+  const stalledMs = slot.stallWatch === undefined ? 0 : stalledForMs(slot.stallWatch, nowMs);
+  const bar = startBarUnload(state, slot.slotId);
+  for (const id of [slot.slotId, ...bar.partnerIds]) markFired(state.slots.get(id), nowMs);
+  const setId = slot.stallWatch?.setId ?? '';
+  log.warn(
+    `stall release: ${slot.slotId} stalled under load for ${stalledMs} ms in set ${setId}; ` +
+      `unloading ${[slot.slotId, ...bar.partnerIds].join(', ')}`,
+  );
+  const named = settleRelease(slot.slotId, bar.named);
+  void Promise.all([named, bar.partners])
+    .then(([own, partners]) => retryUnconfirmed(state, [own, ...partners], deps))
+    .then((sides) => announce(state, slot.slotId, { setId, stalledMs, sides }, deps))
+    .catch((err: unknown) => log.error('stall release report failed', err));
+}
+
+/** Stop the slot's watch from firing again for this set, creating it when the frame has not yet. */
+function markFired(slot: SlotState | undefined, nowMs: number): void {
+  const set = slot?.live.set;
+  if (slot === undefined || set === undefined) return;
+  const watch = slot.stallWatch?.setId === set.setId ? slot.stallWatch : newStallWatch(set.setId);
+  slot.stallWatch = { ...watch, firedAt: nowMs };
+}
+
+function isSettled(side: SideUnload): boolean {
+  return side.outcome === 'confirmed' || side.outcome === 'offline';
+}
+
+/** Write again to each side the device has not confirmed, a bounded number of times. */
+async function retryUnconfirmed(
+  state: ServerState,
+  sides: SideUnload[],
+  deps: StallReleaseDeps,
+): Promise<SideUnload[]> {
+  let current = sides;
+  for (let attempt = 0; attempt < STALL_RELEASE_RETRIES; attempt += 1) {
+    if (current.every(isSettled)) return current;
+    await deps.sleep(STALL_RELEASE_RETRY_GAP_MS);
+    current = await Promise.all(
+      current.map((side) => (isSettled(side) ? side : settleSideUnload(state, side.slotId))),
+    );
+  }
+  return current;
+}
+
+function announce(
+  state: ServerState,
+  slotId: string,
+  report: { setId: string; stalledMs: number; sides: SideUnload[] },
+  deps: StallReleaseDeps,
+): void {
+  const released = report.sides.every((side) => side.outcome === 'confirmed');
+  if (!released) log.error(`stall release NOT confirmed on every unit: ${describeSides(report)}`);
+  speakSafely(deps, released ? RELEASED_LINE : UNCONFIRMED_LINE);
+  const sides: StallReleaseSide[] = report.sides.map((side) => ({
+    slot: side.slotId,
+    outcome: side.outcome,
+  }));
+  state.channels
+    .forSlot(slotId)
+    .publish(
+      buildStallReleasedPayload({ setId: report.setId, stalledMs: report.stalledMs, sides }),
+    );
+}
+
+function describeSides(report: { sides: SideUnload[] }): string {
+  return report.sides.map((side) => `${side.slotId} ${side.outcome}`).join(', ');
+}
+
+/** Best effort: the release is already out, so nothing here may throw. */
+function speakSafely(deps: StallReleaseDeps, text: string): void {
+  try {
+    void deps.speak(text).catch(() => undefined);
+  } catch {
+    // The speech path failed synchronously; the release does not depend on it.
+  }
+}

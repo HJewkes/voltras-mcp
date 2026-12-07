@@ -65,6 +65,7 @@ import { BilateralReconciler } from './bilateral-reconciler.js';
 import { RestTimerRegistry } from './rest-timer.js';
 import type { CableRestTracker } from './cable-rest.js';
 import type { MotorReleaseRecord } from './motor-release.js';
+import type { StallWatch } from './stall-watch.js';
 import { createPassiveScanState, type PassiveScanState } from './passive-scanner.js';
 import { SlotBindingsStore } from './slot-bindings.js';
 import type { PushTimer } from '../tools/timer-tools.js';
@@ -175,6 +176,8 @@ export interface SlotState {
   motorRelease?: MotorReleaseRecord;
   /** The deferred release's stop write while it is on the wire. */
   releaseInFlight?: Promise<void>;
+  /** The open set's watch for a lifter stuck under the bar (VW-1004). See `stall-release.ts`. */
+  stallWatch?: StallWatch;
   /**
    * Re-entrancy latch for `set.start` (VMCP-02.52). The `SET_ALREADY_ACTIVE`
    * guard reads `live.set`, but the set isn't installed until AFTER the

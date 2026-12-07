@@ -98,6 +98,7 @@ import {
 } from '../state/rep-count-disagreement.js';
 import { publishVelocityLossSuppression } from '../state/velocity-loss-gate.js';
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
+import { describeStallCoverage } from '../state/stall-release.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import type { PhysicalSide } from '../state/slot-bindings.js';
@@ -260,9 +261,18 @@ export function registerSetTools(
     placeholders,
     'set.start',
     SetStartInput,
-    wrapHandler(SetStartInput, (input) =>
-      startSet(state, input.watch, input.slot, resolveSetPurpose(input), input.lifter),
-    ),
+    wrapHandler(SetStartInput, async (input) => {
+      const started = await startSet(
+        state,
+        input.watch,
+        input.slot,
+        resolveSetPurpose(input),
+        input.lifter,
+      );
+      // VW-1004: never silently off. The coach reads this to tell the lifter.
+      const exerciseId = getSlot(state, input.slot).live.set?.exerciseId;
+      return { ...started, stall_release: describeStallCoverage(exerciseId) };
+    }),
     SET_START_DESCRIPTION,
   );
   install(

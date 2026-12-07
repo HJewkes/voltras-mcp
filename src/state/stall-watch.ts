@@ -49,6 +49,10 @@ export interface StallArming {
 
 export interface StallWatch {
   setId: string;
+  /** Whether the set's exercise is one the release covers; an uncovered watch never arms. */
+  covered: boolean;
+  /** How many reps the set held when the arming was last worked out. */
+  armedAtReps?: number;
   /** Absent until a finished rep gives the range: rep 1 is never covered. */
   arming?: StallArming;
   /** The run of frames that were still, under load and short of lockout. */
@@ -62,8 +66,8 @@ export interface StallSample extends CableSample {
   forceLbs: number;
 }
 
-export function newStallWatch(setId: string): StallWatch {
-  return { setId, run: {} };
+export function newStallWatch(setId: string, covered = true): StallWatch {
+  return { setId, covered, run: {} };
 }
 
 /** The cable one rep covered, or undefined when it is too short to be a range. */
