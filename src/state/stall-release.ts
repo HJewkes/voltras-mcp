@@ -11,11 +11,8 @@
 // (the lifter can let go, so arm's length under load is not a stall), and any
 // cable exercise. `set.start` says which, so the coach can tell the lifter.
 
-import { spawn } from 'node:child_process';
-
 import { barLiftKind } from '../exercises/bar-lift.js';
 import { log } from '../logger.js';
-import { speak, type SpeakDeps } from '../tools/tts-tools.js';
 import { isFrameStreamStalled } from './cable-rest.js';
 import { buildStallReleasedPayload, type StallReleaseSide } from './channel-payloads.js';
 import { settleRelease, settleSideUnload, startBarUnload, type SideUnload } from './device-exit.js';
@@ -67,13 +64,8 @@ export function describeStallCoverage(exerciseId: string | undefined): string {
 }
 
 export function defaultStallReleaseDeps(state: ServerState): StallReleaseDeps {
-  const speakDeps: SpeakDeps = {
-    platform: process.platform,
-    spawn: spawn as SpeakDeps['spawn'],
-    voiceListenerRef: state.voice,
-  };
   return {
-    speak: (text) => speak({ text, interrupt: true, blocking: false }, speakDeps),
+    speak: (text) => state.safetySpeak?.(text) ?? Promise.resolve(undefined),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };
 }

@@ -37,6 +37,7 @@ import {
   type ClientConnection,
 } from './client-connection.js';
 import { captureActionHandlers } from './actions/capture-handlers.js';
+import { makeSafetySpeaker } from './tools/voice-safety.js';
 import {
   startDashboardServer,
   isAddressInUse,
@@ -108,6 +109,7 @@ function wireProcessState(state: ServerState, connection: ClientConnection): voi
   // sidecar is disabled (`state.liveSignals` unset).
   state.channels = installIsometricLiveTee(state.channels, state.liveSignals);
   state.server = connection.server;
+  state.safetySpeak = makeSafetySpeaker(state);
   // Wire the SDK event bridge for every slot currently in the slots map.
   // Listener handles persist across `setAdapter`, so subscribing here (before
   // the device.connect tool installs an adapter) is correct for primary. New

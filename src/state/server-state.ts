@@ -375,6 +375,12 @@ export interface ServerState {
    */
   voice: VoiceListenerHolder;
   /**
+   * Speaks one safety line, interrupting whatever is playing (VW-1004). Wired by
+   * `runServer` from the tools layer, so state never imports the speech path;
+   * unset in partial test states, where a safety action simply says nothing.
+   */
+  safetySpeak?: (text: string) => Promise<unknown>;
+  /**
    * Live on/off switches for the deterministic cue emitter (VMCP-02.85).
    * Seeded from `VMCP_CUES` / `VMCP_CUES_MIDSET` at bootstrap, then mutated in
    * place by `system.set_cues`. The emitter holds this same object by
