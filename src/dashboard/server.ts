@@ -1186,7 +1186,8 @@ function hasWeightStore(
   return (
     typeof store.listBodyMetrics === 'function' &&
     typeof store.listWeightMilestones === 'function' &&
-    typeof store.listDietPhases === 'function'
+    typeof store.listDietPhases === 'function' &&
+    typeof store.listGoalTargets === 'function'
   );
 }
 

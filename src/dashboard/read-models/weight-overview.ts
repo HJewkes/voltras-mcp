@@ -1,7 +1,9 @@
 /**
- * The `#/weight` page's read model (VW-1010, slice V1): where the weight is, which way it
- * has moved over 4 and 8 weeks, how many weigh-ins the last 28 days hold, the declared phase,
- * and each milestone with its state.
+ * The `#/weight` page's read model (VW-1010): where the weight is, which way it has moved
+ * over 4 and 8 weeks, how many weigh-ins the last 28 days hold, the declared phase, each
+ * milestone with its state, and the series the charts draw: the counted readings, the trend
+ * broken at gaps, the projection from the 4-week rate, the change each week, the waist and
+ * the body fat.
  *
  * Nothing here judges a reading. The trend is `daily-weight.ts`'s 7-day mean and the
  * milestones are `weight-milestones.ts`'s rules; this module only asks them about given days.
@@ -12,23 +14,48 @@
  */
 import { localDate, localMidnightIso } from '../../analytics/training-days.js';
 import {
-  dailyWeights,
   trendWeight,
   TREND_WEIGHT_WINDOW_DAYS,
   type SourcedWeightReading,
   type TrendWeight,
 } from '../../analytics/daily-weight.js';
 import {
+  HELD_BELOW_DEFAULT_WINDOW_DAYS,
   weightMilestoneState,
   type WeightMilestoneState,
 } from '../../analytics/weight-milestones.js';
+import {
+  projectedCrossing,
+  weightProjection,
+  type DayValue,
+  type ProjectedCrossing,
+  type WeightProjection,
+} from '../../analytics/weight-projection.js';
 import { addDays } from '../../plan/block-calendar.js';
 import {
   LOCAL_USER_ID,
   type SessionStore,
   type StoredDietPhase,
+  type StoredGoalTarget,
   type StoredWeightMilestone,
 } from '../../store/types.js';
+import {
+  bodyFatRuns,
+  countedReadings,
+  dailyTrends,
+  heldWindowDays,
+  trendSegments,
+  waistReadings,
+  weeklyChanges,
+  type BodyFatPoint,
+  type BodyRow,
+  type HeldDay,
+  type WaistReading,
+  type WeeklyChange,
+} from './weight-series.js';
+
+export type { DayValue, ProjectedCrossing, WeightProjection };
+export type { BodyFatPoint, HeldDay, WaistReading, WeeklyChange };
 
 /** The two spans a rate is read over. Nothing shorter: a 1-week rate swings too much day to day. */
 export const WEIGHT_RATE_WEEKS = [4, 8] as const;
@@ -81,6 +108,32 @@ export interface WeightMilestoneView {
   windowDays?: number;
   minReadings?: number;
   state: WeightMilestoneState;
+  /**
+   * Where the projection meets the value. `null` once reached, for a held milestone, without
+   * a projection, or when its centre does not reach the value within the horizon.
+   */
+  projected: ProjectedCrossing | null;
+  /** `held_below` only: each day of the window ending today. */
+  heldDays?: HeldDay[];
+}
+
+/** The accepted bodyweight goal's planned line: from its start weight at its weekly rate. */
+export interface PlannedRateLine {
+  startOn: string;
+  startLbs: number;
+  lbsPerWeek: number;
+}
+
+/** What the main chart draws. */
+export interface WeightChart {
+  /** One counted reading a day, oldest first. */
+  readings: DayValue[];
+  /** The 7-day trend, broken where more than 14 days pass between values. */
+  trendSegments: DayValue[][];
+  /** From the 4-week rate; `null` without one. */
+  projection: WeightProjection | null;
+  /** Present only with an accepted, live bodyweight target. */
+  plannedRate: PlannedRateLine | null;
 }
 
 export interface WeightOverview {
@@ -94,12 +147,20 @@ export interface WeightOverview {
   /** The open declared phase, or `null` when none is declared. */
   phase: WeightPhaseView | null;
   milestones: WeightMilestoneView[];
+  /** Pounds from the trend to the nearest milestone not yet reached, or `null`. */
+  toNextMilestoneLbs: number | null;
+  chart: WeightChart;
+  weeklyChanges: WeeklyChange[];
+  waist: WaistReading[];
+  /** Body-fat readings in runs of one source; a line never joins two runs. */
+  bodyFat: BodyFatPoint[][];
 }
 
 export interface WeightOverviewInput {
-  readings: readonly SourcedWeightReading[];
+  readings: readonly BodyRow[];
   milestones: readonly StoredWeightMilestone[];
   phases: readonly StoredDietPhase[];
+  goalTargets?: readonly StoredGoalTarget[];
   today: string;
 }
 
@@ -182,80 +243,128 @@ function phaseView(ctx: ChangeContext, phases: readonly StoredDietPhase[]): Weig
   };
 }
 
-function milestoneViews(input: WeightOverviewInput): WeightMilestoneView[] {
-  return input.milestones.map((m) => ({
+function milestoneView(
+  m: StoredWeightMilestone,
+  input: WeightOverviewInput,
+  series: { counted: readonly DayValue[]; projection: WeightProjection | null },
+): WeightMilestoneView {
+  const state = weightMilestoneState(m, input.readings, input.today);
+  const projects = m.kind !== 'held_below' && state.reachedOn === null && series.projection;
+  const windowDays = m.windowDays ?? HELD_BELOW_DEFAULT_WINDOW_DAYS;
+  return {
     id: m.id,
     kind: m.kind,
     valueLbs: m.valueLbs,
     startsOn: m.startsOn,
     ...(m.windowDays === undefined ? {} : { windowDays: m.windowDays }),
     ...(m.minReadings === undefined ? {} : { minReadings: m.minReadings }),
-    state: weightMilestoneState(m, input.readings, input.today),
-  }));
+    state,
+    projected: projects ? projectedCrossing(projects, m.valueLbs) : null,
+    ...(m.kind === 'held_below'
+      ? { heldDays: heldWindowDays(series.counted, { ...m, windowDays }, input.today) }
+      : {}),
+  };
+}
+
+function nearestUnreached(milestones: readonly WeightMilestoneView[], trend: TrendWeight | null) {
+  if (trend === null) return null;
+  const distances = milestones
+    .filter((m) => m.state.reachedOn === null)
+    .map((m) => Math.abs(trend.lbs - m.valueLbs));
+  return distances.length === 0 ? null : Math.min(...distances);
+}
+
+/**
+ * The accepted, live bodyweight target's planned line, read the way the weekly review reads
+ * it: the start value and the committed edge, converted from percent to pounds a week.
+ */
+function plannedRateLine(targets: readonly StoredGoalTarget[]): PlannedRateLine | null {
+  const target = targets.find(
+    (t) => t.metric === 'bodyweight' && t.acceptedBy !== undefined && t.retiredAt === undefined,
+  );
+  if (target === undefined) return null;
+  return {
+    startOn: localDate(target.startMeasuredAt),
+    startLbs: target.startValue,
+    lbsPerWeek: (target.startValue * target.bandLowPctPerWeek) / 100,
+  };
+}
+
+function projectionFor(
+  input: WeightOverviewInput,
+  now: TrendWeight | null,
+  fourWeek: WeightChange,
+  series: { counted: DayValue[]; trends: DayValue[] },
+): WeightProjection | null {
+  if (now === null || fourWeek.kind !== 'change') return null;
+  return weightProjection({
+    today: input.today,
+    trendLbs: now.lbs,
+    trendReadingCount: now.readingCount,
+    ratePerWeekLbs: fourWeek.lbsPerWeek,
+    readings: series.counted,
+    trends: series.trends,
+  });
 }
 
 /** The page's whole payload from the stored rows. */
 export function buildWeightOverview(input: WeightOverviewInput): WeightOverview {
-  const counted = dailyWeights(input.readings).filter(
-    (r) => localDate(r.measuredAt) <= input.today,
-  );
-  const countedDays = counted.map((r) => localDate(r.measuredAt));
-  const last = counted.at(-1);
+  const counted = countedReadings(input.readings, input.today);
+  const trends = dailyTrends(counted, input.today);
+  const countedDays = counted.map((r) => r.on);
   const ctx: ChangeContext = {
     readings: input.readings,
     countedDays,
     today: input.today,
     now: trendOnDay(input.readings, input.today),
   };
+  const rates = WEIGHT_RATE_WEEKS.map((weeks) => ({
+    weeks,
+    change: changeSince(ctx, addDays(input.today, -7 * weeks)),
+  }));
+  const projection = projectionFor(input, ctx.now, rates[0].change, { counted, trends });
+  const milestones = input.milestones.map((m) => milestoneView(m, input, { counted, projection }));
   const countFrom = addDays(input.today, 1 - WEIGH_IN_COUNT_DAYS);
   return {
     today: input.today,
     trend: ctx.now,
-    lastReading:
-      last === undefined ? null : { on: localDate(last.measuredAt), lbs: last.bodyweightLbs },
-    rates: WEIGHT_RATE_WEEKS.map((weeks) => ({
-      weeks,
-      change: changeSince(ctx, addDays(input.today, -7 * weeks)),
-    })),
+    lastReading: counted.at(-1) ?? null,
+    rates,
     weighInsLast28Days: countedDays.filter((day) => day >= countFrom).length,
     phase: phaseView(ctx, input.phases),
-    milestones: milestoneViews(input),
+    milestones,
+    toNextMilestoneLbs: nearestUnreached(milestones, ctx.now),
+    chart: {
+      readings: counted,
+      trendSegments: trendSegments(trends),
+      projection,
+      plannedRate: plannedRateLine(input.goalTargets ?? []),
+    },
+    weeklyChanges: weeklyChanges(trends, input.today),
+    waist: waistReadings(input.readings, input.today),
+    bodyFat: bodyFatRuns(input.readings, input.today),
   };
 }
 
 export type WeightOverviewStore = Pick<
   SessionStore,
-  'listBodyMetrics' | 'listWeightMilestones' | 'listDietPhases'
+  'listBodyMetrics' | 'listWeightMilestones' | 'listDietPhases' | 'listGoalTargets'
 >;
 
-/** The earliest local day any part of the page reads a reading from. */
-function earliestDayNeeded(
-  today: string,
-  milestones: readonly StoredWeightMilestone[],
-  phase: StoredDietPhase | null,
-): string {
-  const longest = WEIGHT_RATE_WEEKS[WEIGHT_RATE_WEEKS.length - 1];
-  const reach = EARLIER_POINT_SLACK_DAYS + TREND_WEIGHT_WINDOW_DAYS;
-  const starts = [
-    addDays(today, -7 * longest - reach),
-    ...(phase === null ? [] : [addDays(localDate(phase.startedAt), -reach)]),
-    ...milestones.map((m) => m.startsOn),
-  ];
-  return starts.reduce((min, day) => (day < min ? day : min));
-}
-
-/** Read the store and build the page for the local day of `now`. */
+/**
+ * Read the store and build the page for the local day of `now`. Every reading is read: the
+ * chart's All range starts at the first one.
+ */
 export async function readWeightOverview(
   store: WeightOverviewStore,
   now: Date,
 ): Promise<WeightOverview> {
   const today = localDate(now.toISOString());
-  const [milestones, phases] = await Promise.all([
+  const [milestones, phases, goalTargets, readings] = await Promise.all([
     store.listWeightMilestones(LOCAL_USER_ID),
     store.listDietPhases(LOCAL_USER_ID),
+    store.listGoalTargets({ userId: LOCAL_USER_ID }),
+    store.listBodyMetrics(LOCAL_USER_ID),
   ]);
-  const from = earliestDayNeeded(today, milestones, openPhase(phases, today));
-  const sinceDays = daysBetween(from, today) + 2;
-  const readings = await store.listBodyMetrics(LOCAL_USER_ID, { sinceDays });
-  return buildWeightOverview({ readings, milestones, phases, today });
+  return buildWeightOverview({ readings, milestones, phases, goalTargets, today });
 }

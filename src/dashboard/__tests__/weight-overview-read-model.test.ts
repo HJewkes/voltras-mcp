@@ -184,6 +184,11 @@ describe('an empty store', () => {
       weighInsLast28Days: 0,
       phase: null,
       milestones: [],
+      toNextMilestoneLbs: null,
+      chart: { readings: [], trendSegments: [], projection: null, plannedRate: null },
+      weeklyChanges: [],
+      waist: [],
+      bodyFat: [],
     });
   });
 });
