@@ -173,8 +173,9 @@ import type { ServerState, SlotState } from './server-state.js';
 import { armIdleWatchdog, finalizeSet, resetIdleWatchdog } from '../tools/set-tools.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
 import {
-  forgetMotorStateOnDisconnect,
+  clientMayHoldLoad,
   markGuidedLoadTimeout,
+  noteSlotDisconnect,
   observeMotorState,
 } from './load-state.js';
 import { autoArmSet } from './auto-arm.js';
@@ -604,6 +605,13 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
   // publish on a phase change collapses intra-countdown spam to one event per
   // transition (the debug event still records every tick).
   let lastGuidedLoadPhase: string | undefined = undefined;
+  // VW-1012: whether the client last read as holding a load while linked. The
+  // SDK resets those readings before it reports a disconnect, so the drop
+  // handler consults this instead.
+  let mayHoldLoadWhileLinked = false;
+  const sampleLoad = (): void => {
+    if (client.isConnected) mayHoldLoadWhileLinked = clientMayHoldLoad(client);
+  };
 
   // ── Sample-driven rep detection (canonical workout-analytics pipeline) ─
   //
@@ -648,6 +656,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
     unsubs,
     listeners.onFrame((frame: TelemetryFrame) => {
       observeMotorState(slot);
+      sampleLoad();
       debug.frames.push({
         sequence: frame.sequence,
         timestamp: frame.timestamp,
@@ -1178,6 +1187,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
     pushUnsub(
       unsubs,
       listeners.onGuidedLoadState((gls: GuidedLoadState) => {
+        sampleLoad();
         debug.events.push({
           capturedAt: Date.now(),
           type: 'guided_load_state',
@@ -1261,6 +1271,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
   pushUnsub(
     unsubs,
     listeners.onSettingsUpdate((settings: SdkSettingsUpdate) => {
+      sampleLoad();
       debug.events.push({
         capturedAt: Date.now(),
         type: 'settings_update',
@@ -1439,7 +1450,9 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       live.setAwaitingAcceptance(connState === 'awaitingAcceptance');
       notifySlot(server, slotId, DEVICE_URI, deviceUriForSlot);
       if (connState === 'disconnected') {
-        forgetMotorStateOnDisconnect(slot);
+        // VW-1012: read before the release record is cleared below.
+        noteSlotDisconnect(slot, mayHoldLoadWhileLinked || mayBeLoadedBySlot(slot));
+        mayHoldLoadWhileLinked = false;
         live.markDisconnected(new Date().toISOString());
         notifySlot(server, slotId, SESSION_URI, sessionUriForSlot);
         notifySlot(server, slotId, SET_URI, setUriForSlot);
@@ -2124,4 +2137,16 @@ export function settingsToSnapshot(s: SdkSettingsUpdate): Partial<DeviceSnapshot
     out.inverseChainSettingLbs = s.inverseChains;
   }
   return out;
+}
+
+/**
+ * Whether this server's own bookkeeping says the slot may hold a load: an
+ * open set, a set mid-start, or a between-sets release not yet confirmed.
+ */
+function mayBeLoadedBySlot(slot: SlotState): boolean {
+  return (
+    slot.live.snapshotSet() !== undefined ||
+    slot.setStartInFlight === true ||
+    slot.motorRelease !== undefined
+  );
 }

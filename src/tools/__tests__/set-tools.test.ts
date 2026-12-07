@@ -77,6 +77,8 @@ const { surrenderDevice } = await import('../device-surrender.js');
 const { describeMotorRelease } = await import('../../state/motor-release.js');
 const { isDeviceEngaged } = await import('../../state/server-state.js');
 const { CABLE_STILL_HOLD_MS } = await import('../../state/cable-rest.js');
+const { markGuidedLoadTimeout, noteSlotDisconnect, readSlotLoadState } =
+  await import('../../state/load-state.js');
 
 // Every harness gets a real `SlotBindingsStore` over a throwaway file rather
 // than a hand-stubbed lookup, so the write-time side resolution under test
@@ -3805,5 +3807,73 @@ describe('set.end waits for a still cable before releasing the motor (VW-1001)',
         releases_with: ['primary'],
       });
     });
+  });
+
+  // VW-998 / VW-1012: only a release the device confirms after a stop that was
+  // actually sent settles an uncertain load. Each mark is paired with the motor
+  // state the SDK holds when no fresh report has arrived: after a timeout that
+  // can be a pre-trigger `unloaded`, which only a confirmed stop can supersede;
+  // after a link drop it is `unknown`.
+  describe('a set.end stop and an uncertain load', () => {
+    const markers: Array<[string, string, (slot: SlotState) => void]> = [
+      ['guided-load timeout', 'unloaded', (slot) => markGuidedLoadTimeout(slot)],
+      ['link drop', 'unknown', (slot) => noteSlotDisconnect(slot, true)],
+    ];
+
+    const flushAsync = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+    function markUncertain(staleMotor: string, mark: (slot: SlotState) => void): void {
+      clientOf('primary').motorState = staleMotor;
+      mark(slotOf('primary'));
+    }
+
+    async function endStillSet(endSet: () => Promise<void>): Promise<void> {
+      clientOf('primary').endSet.mockImplementationOnce(endSet);
+      startSession(h.live);
+      await h.invoke('set.start', {});
+      await h.invoke('set.end', {});
+      stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+      await flushAsync();
+    }
+
+    it.each(markers)('a confirmed release settles a %s', async (_label, stale, mark) => {
+      markUncertain(stale, mark);
+      await endStillSet(async () => {
+        clientOf('primary').motorState = 'unloaded';
+      });
+
+      expect(slotOf('primary').loadUncertainty).toBeUndefined();
+      expect(readSlotLoadState(slotOf('primary'))).toBe('unloaded');
+    });
+
+    it.each(markers)('an unconfirmed release leaves a %s standing', async (_label, stale, mark) => {
+      markUncertain(stale, mark);
+      await endStillSet(async () => {
+        clientOf('primary').motorState = 'unknown';
+      });
+
+      expect(readSlotLoadState(slotOf('primary'))).toBe('unknown');
+    });
+
+    it.each(markers)('a failed stop leaves a %s standing', async (_label, stale, mark) => {
+      markUncertain(stale, mark);
+      await endStillSet(() => Promise.reject(new Error('write failed')));
+
+      expect(readSlotLoadState(slotOf('primary'))).toBe('unknown');
+    });
+
+    it.each(markers)(
+      'a stop that sent nothing leaves a %s standing',
+      async (_label, stale, mark) => {
+        markUncertain(stale, mark);
+        startSession(h.live);
+        await h.invoke('set.start', {});
+        clientOf('primary').isRecording = false;
+
+        await h.invoke('set.end', {});
+
+        expect(readSlotLoadState(slotOf('primary'))).toBe('unknown');
+      },
+    );
   });
 });

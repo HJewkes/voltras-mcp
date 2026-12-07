@@ -33,7 +33,7 @@ worked out from those readings. This page explains which is which, and how far t
 
 The device streams readings while you move. The server groups them into reps as each lift-and-return
 cycle ends (`src/state/event-bridge.ts:24-27`<!-- anchor: detect rep cycle -->). Each reading carries the cable's position, speed and
-force. Range of motion is worked out from the positions (`src/state/event-bridge.ts:675-690`<!-- anchor: position: mmToM(frame.position) -->). Per-rep
+force. Range of motion is worked out from the positions (`src/state/event-bridge.ts:684-699`<!-- anchor: position: mmToM(frame.position) -->). Per-rep
 speed and range of motion are the closest thing to a measurement the server has.
 
 Almost everything else is derived. Velocity loss, the fatigue verdict, estimated 1RM (e1RM),
@@ -65,7 +65,7 @@ side against right side, is a more reliable read than any single value. The
 ## Velocity units are tagged
 
 Each recorded set carries a tag that names the unit its velocities were stored in. Every new set is
-tagged as metres per second (`src/tools/set-tools.ts:1688`<!-- anchor: velocityUnits: CURRENT_VELOCITY_UNITS -->). Older sets keep their original scale on
+tagged as metres per second (`src/tools/set-tools.ts:1718`<!-- anchor: velocityUnits: CURRENT_VELOCITY_UNITS -->). Older sets keep their original scale on
 disk, and the server rescales them when it reads them (`src/store/velocity-units.ts:1-8`<!-- anchor: the correction happens HERE, on read -->,
 `src/store/velocity-units.ts:48-51`<!-- anchor: export function normaliseVelocityToMps -->). This keeps the evidence of which scale a row came from, and
 lets old and new sets be compared (VW-160).

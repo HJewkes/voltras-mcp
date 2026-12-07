@@ -3798,6 +3798,46 @@ describe('wireEventBridge — guided-load auto-create', () => {
     expect(slot.loadUncertainty).toBeUndefined();
   });
 
+  // ── VW-1012: the SDK resets its readings before it reports a drop ──
+  function linkedWithMotor(motorState: string): LoadStateSlot {
+    Object.assign(client, {
+      isConnected: true,
+      isRecording: false,
+      isRowingActive: false,
+      guidedLoadState: { phase: 'idle', countdownRemainingMs: null, fitnessModeRaw: null },
+      motorState,
+    });
+    client.fire.frame({
+      sequence: 1,
+      timestamp: 1001,
+      phase: 1,
+      position: 0,
+      velocity: 0,
+      force: 0,
+    });
+    return state.slots.get('primary') as unknown as LoadStateSlot;
+  }
+
+  function dropResetAndRelink(): void {
+    Object.assign(client, { isConnected: false, isRecording: false, motorState: 'unknown' });
+    client.fire.connectionStateChange('disconnected');
+    Object.assign(client, { isConnected: true });
+  }
+
+  it('VW-1012: an engaged motor seen while linked reads unknown after a reconnect', () => {
+    const slot = linkedWithMotor('engaged');
+    dropResetAndRelink();
+    expect(slot.loadUncertainty?.reason).toBe('disconnect');
+    expect(readSlotLoadState(slot)).toBe('unknown');
+  });
+
+  it('VW-1012: a drop with the motor released leaves no mark', () => {
+    const slot = linkedWithMotor('unloaded');
+    dropResetAndRelink();
+    expect(slot.loadUncertainty).toBeUndefined();
+    expect(readSlotLoadState(slot)).toBe('unloaded');
+  });
+
   it('VMCP-02.03: suppresses intra-countdown spam — one publish per phase transition', () => {
     client.fireGuided({ phase: 'armed', countdownRemainingMs: null, fitnessModeRaw: 0x0026 });
     client.fireGuided({ phase: 'countdown', countdownRemainingMs: 3000, fitnessModeRaw: 0x0026 });

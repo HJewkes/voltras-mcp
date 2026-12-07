@@ -14,7 +14,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 73534 |
+| tools/list | 73677 |
 | live-workout responses | 24535 |
 | live-workout push events | 11490 |
 | live-workout total | 36025 |
@@ -47,7 +47,7 @@ grows more than 5% over this table, or when a row is new.
 | `device.disconnect` | 1289 | 407 |
 | `device.enter_row_mode` | 726 | 260 |
 | `device.exit_guided_load` | 1650 | 504 |
-| `device.get_state` | 2192 | 645 |
+| `device.get_state` | 2262 | 663 |
 | `device.scan` | 683 | 249 |
 | `device.set_assist_mode` | 834 | 306 |
 | `device.set_band_max_force` | 813 | 303 |
@@ -64,7 +64,7 @@ grows more than 5% over this table, or when a row is new.
 | `device.set_weight` | 1574 | 501 |
 | `device.start_guided_load` | 6116 | 1991 |
 | `device.start_row` | 832 | 311 |
-| `device.unload` | 2676 | 771 |
+| `device.unload` | 2751 | 791 |
 | `driftguard.check` | 1017 | 384 |
 | `exercise.confirm_setup` | 2072 | 722 |
 | `exercise.get` | 382 | 162 |
@@ -122,7 +122,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.log_weekly_checkin` | 2019 | 703 |
 | `profile.respond_recomp_advisory` | 1523 | 474 |
 | `profile.set_diet_phase` | 2189 | 758 |
-| `profile.set_training_background` | 3730 | 1389 |
+| `profile.set_training_background` | 3895 | 1446 |
 | `progression.get_for_exercise` | 4072 | 1214 |
 | `report.session_results` | 930 | 312 |
 | `report.weekly` | 2808 | 834 |
@@ -138,7 +138,7 @@ grows more than 5% over this table, or when a row is new.
 | `session.set_exercise` | 949 | 336 |
 | `session.set_lifter` | 1190 | 409 |
 | `session.start` | 2677 | 877 |
-| `set.end` | 1328 | 415 |
+| `set.end` | 1511 | 463 |
 | `set.get` | 689 | 243 |
 | `set.live_metrics` | 769 | 270 |
 | `set.start` | 4644 | 1506 |

@@ -18,6 +18,8 @@ vi.mock('../../state/event-bridge.js', () => ({
 
 const { registerDeviceTools, unloadSlot } = await import('../device-tools.js');
 const { makeVoiceSafety } = await import('../voice-safety.js');
+const { startBarUnload } = await import('../../state/device-exit.js');
+const { noteSlotDisconnect } = await import('../../state/load-state.js');
 
 const T0 = '2026-01-05T10:00:00.000Z';
 
@@ -284,5 +286,50 @@ describe('the voice stop stays single-sided', () => {
     await makeVoiceSafety(rig.state as never).unload('left');
 
     expect(rig.client('right').unloadDevice).not.toHaveBeenCalled();
+  });
+});
+
+// VW-1012: each side of a paired unload settles its own disconnect
+// uncertainty, and only on its own confirmed release.
+describe('a paired unload and an uncertain load after a link drop', () => {
+  async function unloadPairFromLeft(sides: Record<string, SideSpec>): Promise<Rig> {
+    const rig = makeRig(sides);
+    for (const slot of rig.state.slots.values()) noteSlotDisconnect(slot as never, true);
+    const bar = startBarUnload(rig.state as never, 'left');
+    await Promise.allSettled([bar.named, bar.partners]);
+    return rig;
+  }
+
+  const uncertainty = (rig: Rig, slotId: string): unknown =>
+    rig.state.slots.get(slotId)!.loadUncertainty;
+
+  it('clears only the side whose release the device confirmed', async () => {
+    const rig = await unloadPairFromLeft({
+      left: { ...PAIRED.left },
+      right: { ...PAIRED.right, unload: 'unconfirmed' },
+    });
+
+    expect(uncertainty(rig, 'left')).toBeUndefined();
+    expect(uncertainty(rig, 'right')).toMatchObject({ reason: 'disconnect' });
+  });
+
+  it('leaves the named side standing when its own write fails, while the partner clears', async () => {
+    const rig = await unloadPairFromLeft({
+      left: { ...PAIRED.left, unload: 'rejects' },
+      right: { ...PAIRED.right },
+    });
+
+    expect(uncertainty(rig, 'left')).toMatchObject({ reason: 'disconnect' });
+    expect(uncertainty(rig, 'right')).toBeUndefined();
+  });
+
+  it('leaves an offline partner standing: no write reached it', async () => {
+    const rig = await unloadPairFromLeft({
+      left: { ...PAIRED.left },
+      right: { ...PAIRED.right, connected: false },
+    });
+
+    expect(uncertainty(rig, 'left')).toBeUndefined();
+    expect(uncertainty(rig, 'right')).toMatchObject({ reason: 'disconnect' });
   });
 });

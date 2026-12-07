@@ -7,25 +7,34 @@
 import type { GuidedLoadState, VoltraClient } from '@voltras/node-sdk';
 
 /**
- * `unknown` exists for one case (VW-998): a guided load whose poll window
+ * `unknown` exists for two cases. VW-998: a guided load whose poll window
  * closed (`timeout`) without the device reporting engagement. The window is
  * the SDK's, not the unit's, so the unit can engage after it and nothing here
- * would see the phase change. Until the device says otherwise the cable may
- * be loaded, and every reader must treat `unknown` as loaded.
+ * would see the phase change. VW-1012: the link dropped while the cable may
+ * have been loaded. The SDK resets its recording and motor state on every
+ * disconnect, so after a reconnect it reads idle whatever the unit still
+ * holds. Until the device says otherwise the cable may be loaded, and every
+ * reader must treat `unknown` as loaded.
  */
 export type LoadState = 'loaded' | 'unloaded' | 'unknown';
 
 type MotorState = VoltraClient['motorState'];
 
+/** Why the load is uncertain: a guided-load timeout, or a link drop while loaded. */
+export type LoadUncertaintyReason = 'guided_load_timeout' | 'disconnect';
+
 /**
- * Set on a slot when its guided load times out; cleared only by device
- * evidence that the cable is released. See {@link readSlotLoadState}.
+ * Set on a slot when its guided load times out or its link drops while it may
+ * be loaded; cleared only by device evidence that the cable is released. It
+ * lives on the slot, which persists across a reconnect even when its client is
+ * replaced. See {@link readSlotLoadState}.
  */
 export interface LoadUncertainty {
-  /** When the poll window closed (epoch ms). */
+  reason: LoadUncertaintyReason;
+  /** When the poll window closed or the link dropped (epoch ms). */
   since: number;
   /**
-   * The motor state that was already on record when the window closed. Every
+   * The motor state that was already on record when the mark was made. Every
    * guided load is preceded by an unload, so an `unloaded` here can date from
    * BEFORE the load and proves nothing; only a value that differs from it is
    * a report the device made since. Reset to `unknown` on disconnect, because
@@ -114,7 +123,11 @@ export function readSlotLoadState(slot: LoadStateSlot): LoadState {
 
 /** Record a guided-load timeout: the cable is unknown until the device says otherwise. */
 export function markGuidedLoadTimeout(slot: LoadStateSlot, now: number = Date.now()): void {
-  slot.loadUncertainty = { since: now, motorStateAtTimeout: slot.client.motorState };
+  slot.loadUncertainty = {
+    reason: 'guided_load_timeout',
+    since: now,
+    motorStateAtTimeout: slot.client.motorState,
+  };
 }
 
 /**
@@ -143,16 +156,64 @@ export function noteMotorCommandResult(slot: LoadStateSlot): void {
 }
 
 /**
- * A disconnect does not settle the timeout — the unit may hold the load with
- * no link — but the SDK clears its motor state, so the first report on the
- * next connection is fresh evidence either way.
+ * Settle the load after a between-sets stop. Only a release the device
+ * confirmed after a stop that was actually sent counts: a stop that sent
+ * nothing, failed or went unconfirmed leaves the uncertainty standing.
  */
-export function forgetMotorStateOnDisconnect(slot: LoadStateSlot): void {
-  if (slot.loadUncertainty !== undefined) slot.loadUncertainty.motorStateAtTimeout = 'unknown';
+export function noteSetStopResult(slot: LoadStateSlot, releaseConfirmed: boolean): void {
+  if (releaseConfirmed) delete slot.loadUncertainty;
 }
 
+/**
+ * Whether the client's own reading says the cable may be under load. Read
+ * before a drop: the SDK resets these fields when the link goes, so the
+ * bridge samples them while the link is up.
+ */
+export function clientMayHoldLoad(
+  client: Pick<VoltraClient, 'isRecording' | 'motorState' | 'isRowingActive' | 'guidedLoadState'>,
+): boolean {
+  if (client.isRecording || client.isRowingActive) return true;
+  if (client.motorState === 'engaged' || client.motorState === 'pending') return true;
+  const phase = client.guidedLoadState.phase;
+  return phase === 'engaging' || phase === 'active';
+}
+
+/**
+ * A disconnect never settles the load: the unit may hold it with no link. A
+ * slot that may have been loaded is marked uncertain (VW-1012); one already
+ * uncertain stays so. Either way the SDK clears its motor state on the drop,
+ * so the first report on the next connection is fresh evidence. A slot that
+ * held nothing is left alone, so a quiet reconnect raises no warning.
+ */
+export function noteSlotDisconnect(
+  slot: LoadStateSlot,
+  mayHoldLoad: boolean,
+  now: number = Date.now(),
+): void {
+  if (slot.loadUncertainty !== undefined) {
+    slot.loadUncertainty.motorStateAtTimeout = 'unknown';
+    return;
+  }
+  if (!mayHoldLoad) return;
+  slot.loadUncertainty = { reason: 'disconnect', since: now, motorStateAtTimeout: 'unknown' };
+}
+
+const RELEASE_GUIDANCE =
+  'Call device.unload (or say "stop"), or use the unit\'s own controls, to release it; ' +
+  'load_state reads unloaded again once the device reports the release.';
+
+const LOAD_UNKNOWN_CAUSE: Record<LoadUncertaintyReason, string> = {
+  guided_load_timeout:
+    'A guided load timed out without the device reporting engagement, and the unit may have ' +
+    'engaged after the window closed: the cable may be loaded.',
+  disconnect:
+    'The connection dropped while the cable may have been loaded, and the unit can hold the ' +
+    'load with no link. Since the reconnect the device has not reported a release, so the ' +
+    'cable may still be loaded.',
+};
+
 /** The guidance every surface gives while the load state is `unknown`. */
-export const LOAD_UNKNOWN_NOTE =
-  'A guided load timed out without the device reporting engagement, and the unit may have ' +
-  'engaged after the window closed: the cable may be loaded. Call device.unload (or say ' +
-  '"stop") to release it; load_state reads unloaded again once the device reports the release.';
+export function loadUnknownNote(slot: LoadStateSlot): string {
+  const reason = slot.loadUncertainty?.reason ?? 'disconnect';
+  return `${LOAD_UNKNOWN_CAUSE[reason]} ${RELEASE_GUIDANCE}`;
+}
