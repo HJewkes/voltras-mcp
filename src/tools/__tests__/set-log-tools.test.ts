@@ -294,6 +294,15 @@ describe('set.log_undo', () => {
     expect(await store.getSet('voltra-work')).toBeDefined();
   });
 
+  it('leaves a device set in place when the store is asked to delete it as logged', async () => {
+    await seedTrainingDay(store, { id: 'voltra', startedAt: AFTERNOON, endedAt: AFTERNOON });
+
+    const removal = await store.deleteLoggedSet('voltra-work');
+
+    expect(removal).toBeUndefined();
+    expect(await store.getSet('voltra-work')).toBeDefined();
+  });
+
   it('removes an emptied day, which then is not a training day', async () => {
     const logged = await call('set.log', BENCH);
 

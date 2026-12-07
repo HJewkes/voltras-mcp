@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the day session is found by UTC day instead of local day",
+      "file": "src/tools/set-log-tools.ts",
+      "find": "const today = new Date(localMidnightIso(localDate(nowIso)));",
+      "replace": "const today = new Date(`${nowIso.slice(0, 10)}T00:00:00.000Z`);",
+      "kills": ["files two logs on one local evening into one session, though UTC splits the day"]
+    },
+    {
+      "name": "a cable or VTS id is accepted",
+      "file": "src/tools/set-log-tools.ts",
+      "find": "if (exercise.cableEquivalent || exerciseId.startsWith('vts-')) {",
+      "replace": "if (exerciseId === 'never') {",
+      "kills": [
+        "refuses cable-chest-press and stores nothing",
+        "refuses vts-bench-press and stores nothing"
+      ]
+    },
+    {
+      "name": "the lifter ignores an open guest session",
+      "file": "src/tools/set-log-tools.ts",
+      "find": "if (slot.live.session !== undefined) return cableLifter(slot.live);",
+      "replace": "if (slot.live.session === null) return cableLifter(slot.live);",
+      "kills": ["lands a log during a guest's Voltra session on the guest, never the owner"]
+    },
+    {
+      "name": "undo finds the last set of any capture",
+      "file": "src/store/sqlite-store.ts",
+      "find": "`SELECT * FROM sets WHERE capture = 'logged' AND started_at >= ? AND started_at < ?",
+      "replace": "`SELECT * FROM sets WHERE started_at >= ? AND started_at < ?",
+      "kills": ["never removes a device set, even one recorded after the last log"]
+    },
+    {
+      "name": "the store deletes a device set as if it were logged",
+      "file": "src/store/sqlite-store.ts",
+      "find": "`SELECT session_id FROM sets WHERE id = ? AND capture = 'logged'`",
+      "replace": "`SELECT session_id FROM sets WHERE id = ?`",
+      "kills": ["leaves a device set in place when the store is asked to delete it as logged"]
+    }
+  ]
+}
