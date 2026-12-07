@@ -2,7 +2,7 @@
 
 # `bilateral.*`
 
-2 tools in the `bilateral` namespace.
+3 tools in the `bilateral` namespace.
 
 ## `bilateral.cascade`
 
@@ -29,3 +29,21 @@ Omit `slots` for every bound slot. `sides` gives one `verdict` per slot, any not
 **Parameters**
 
 - `slots` — `string[]`, optional.
+
+## `bilateral.start_guided_load`
+
+Guided load on the two units of one bar.
+
+Both are prepared as `device.start_guided_load` prepares one, then both triggers go out at once and both are watched together until each reports `active`. If a trigger fails, a side stops without engaging, or one side engages and the other has not within `engageSkewMs` (default 2000) of it, both are unloaded together and the result gives `reason`, `warning` first, and a `load_state` per side: `unknown` unless the release was confirmed. Omit `slots` for the two connected slots. Waits up to `pollDurationMs`.
+
+**Parameters**
+
+- `targetWeightLbs` — `integer` (5–200), **required**.
+- `pollDurationMs` — `integer` (1000–60000), optional.
+- `inactivityTimeoutSeconds` — `integer` (1–600), optional.
+- `autoSwitchMode` — `boolean`, optional.
+- `exerciseName` — `string`, optional.
+- `exerciseId` — `string`, optional.
+- `isWarmup` — `boolean`, optional.
+- `slots` — `string[]`, optional.
+- `engageSkewMs` — `integer` (500–5000), optional.
