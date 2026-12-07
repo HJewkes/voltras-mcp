@@ -4,8 +4,8 @@
     {
       "name": "colour a week's bar by its sign",
       "file": "src/dashboard/spa/weight/SmallCharts.tsx",
-      "find": "              fill={C.series}\n              opacity={b.latest ? 1 : 0.6}",
-      "replace": "              fill={b.bar.label.text.startsWith('-') ? C.milestone : C.series}\n              opacity={b.latest ? 1 : 0.6}",
+      "find": "              fill={C.series}\n              opacity={barOpacity(b)}",
+      "replace": "              fill={b.bar.label?.text.startsWith('-') ? C.milestone : C.series}\n              opacity={barOpacity(b)}",
       "kills": ["draws a gain and a loss in the same colour"]
     },
     {
@@ -14,6 +14,13 @@
       "find": "    none: {},",
       "replace": "    none: { backgroundColor: C.dot },",
       "kills": ["shows a day without a weigh-in as a blank"]
+    },
+    {
+      "name": "dim no week before the phase",
+      "file": "src/dashboard/spa/weight/small-chart-model.ts",
+      "find": "const beforePhase = (i: number) => phaseStartOn !== null && weeks[i].endsOn <= phaseStartOn;",
+      "replace": "const beforePhase = (_i: number) => false;",
+      "kills": ["marks the phase start and dims the weeks before it, the headline unchanged"]
     }
   ]
 }

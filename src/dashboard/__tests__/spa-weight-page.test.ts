@@ -6,6 +6,8 @@
 // MUTATIONS (spa-weight-page.test.mutations.json):
 // - Colouring a week's bar by its sign fails "draws a gain and a loss in the same colour".
 // - Filling a day without a weigh-in fails "shows a day without a weigh-in as a blank".
+// - Dimming no week fails "marks the phase start and dims the weeks before it, the headline
+//   unchanged".
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -175,6 +177,58 @@ describe('the held strip', () => {
     const view = render(page({ readings, milestones: [held] }));
 
     expect(view.querySelector('[data-testid="weight-chart-crossing"]')).toBeNull();
+  });
+});
+
+describe('the change each week', () => {
+  it('marks the phase start and dims the weeks before it, the headline unchanged', () => {
+    const phaseStart = addDays(TODAY, -24);
+    const phases = [
+      {
+        id: 'p1',
+        userId: 'local',
+        phase: 'fat-loss',
+        startedAt: `${phaseStart}T06:00:00.000Z`,
+        declaredAt: `${phaseStart}T06:00:00.000Z`,
+      },
+    ];
+
+    const data = page({ readings: upThenDown, phases });
+    const view = render(data);
+    const card = view.querySelector('[data-testid="weight-weekly-card"]');
+    const rects = [...view.querySelectorAll('[data-testid="weight-weekly-bar"] rect')];
+    const dimmed = rects.filter((r) => r.getAttribute('data-before-phase') === 'true');
+
+    expect(card?.textContent).toContain('since phase start');
+    expect(view.querySelector('[data-testid="weight-weekly-phase-start"]')?.textContent).toBe(
+      'Phase start',
+    );
+    expect(dimmed.length).toBeGreaterThan(0);
+    expect(dimmed.length).toBeLessThan(rects.length);
+    for (const r of dimmed) expect(Number(r.getAttribute('opacity'))).toBeLessThan(0.6);
+  });
+
+  it('dims nothing and marks nothing without a declared phase', () => {
+    const view = render(page({ readings: upThenDown }));
+
+    expect(view.querySelector('[data-testid="weight-weekly-phase-start"]')).toBeNull();
+    expect(view.querySelector('[data-before-phase="true"]')).toBeNull();
+  });
+});
+
+describe('the waist chart', () => {
+  it('labels the first and last reading', () => {
+    const readings = [
+      ...daily(70, 0, () => 172),
+      ...[70, 56, 42, 28, 14, 7, 0].map((d, i) => reading(d, 172, { waistIn: 38 - i * 0.3 })),
+    ];
+
+    const chart = render(page({ readings })).querySelector('[data-testid="weight-waist-chart"]');
+    const text = chart?.textContent ?? '';
+
+    expect(chart?.querySelectorAll('[data-testid="weight-waist-dot"]')).toHaveLength(7);
+    expect(text).toContain('38.0');
+    expect(text).toContain('36.2');
   });
 });
 

@@ -219,7 +219,12 @@ function WeeklyCard(props: { data: WeightOverview; unit: MassUnit; narrow: boole
       narrow={props.narrow}
     >
       {(width) => (
-        <WeeklyChangeChart weeks={props.data.weeklyChanges} unit={props.unit} width={width} />
+        <WeeklyChangeChart
+          weeks={props.data.weeklyChanges}
+          unit={props.unit}
+          width={width}
+          phaseStartOn={props.data.phase?.startedOn ?? null}
+        />
       )}
     </SmallCard>
   );

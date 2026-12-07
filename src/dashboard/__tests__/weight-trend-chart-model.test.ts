@@ -8,7 +8,11 @@ import { buildWeightOverview } from '../read-models/weight-overview.js';
 import type { BodyRow } from '../read-models/weight-series.js';
 import type { StoredWeightMilestone } from '../../store/types.js';
 import { labelWidth, spreadLabels } from '../spa/weight/chart-geometry.js';
-import { buildWeeklyBars } from '../spa/weight/small-chart-model.js';
+import {
+  buildWaist,
+  buildWeeklyBars,
+  SMALL_CHART_HEIGHT,
+} from '../spa/weight/small-chart-model.js';
 import { buildTrendChart, type PlacedText } from '../spa/weight/trend-chart-model.js';
 
 const TODAY = '2026-09-01';
@@ -154,5 +158,45 @@ describe('the weekly bars', () => {
 
     expect(bars.at(-1)?.bar?.label).not.toBeNull();
     expect(bars.at(-2)?.bar?.label).toBeNull();
+  });
+});
+
+describe('the phase start on the weekly bars', () => {
+  const weeks = data.weeklyChanges;
+  const width = 480;
+  const slot = width / weeks.length;
+
+  it('dims exactly the weeks that ended by the phase start, and marks it inside its week', () => {
+    const phaseStartOn = addDays(TODAY, -24);
+
+    const model = buildWeeklyBars(weeks, 'lbs', width, phaseStartOn);
+
+    weeks.forEach((w, i) => expect(model.bars[i].beforePhase).toBe(w.endsOn <= phaseStartOn));
+    const holding = weeks.findIndex((w) => w.endsOn > phaseStartOn);
+    expect(model.phaseStart?.x).toBeGreaterThan(holding * slot);
+    expect(model.phaseStart?.x).toBeLessThan((holding + 1) * slot);
+  });
+
+  it('marks nothing when the phase began before the first bar', () => {
+    const model = buildWeeklyBars(weeks, 'lbs', width, addDays(TODAY, -200));
+
+    expect(model.phaseStart).toBeNull();
+    expect(model.bars.every((b) => !b.beforePhase)).toBe(true);
+  });
+});
+
+describe('the waist chart model', () => {
+  const readings = [40.2, 39.8, 39.1, 38.7, 38.5, 38.0].map((inches, i) => ({
+    on: addDays(TODAY, -30 * (5 - i)),
+    inches,
+  }));
+
+  it('labels the first and last reading and leaves headroom above the highest', () => {
+    const model = buildWaist(readings, 320, TODAY);
+
+    expect(model.valueLabels.map((l) => l.text)).toEqual(['40.2', '38.0']);
+    for (const l of model.valueLabels) expect(l.y).toBeGreaterThan(12);
+    expect(Math.min(...model.dots.map((d) => d.y))).toBeGreaterThan(26);
+    expect(Math.max(...model.dots.map((d) => d.y))).toBeLessThan(SMALL_CHART_HEIGHT - 24);
   });
 });
