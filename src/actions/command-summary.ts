@@ -191,6 +191,13 @@ export const COMMAND_SUMMARIES: Readonly<Record<WriteToolName, Summariser | type
   'set.start': slotOnly,
   'set.end': slotOnly,
   'set.update': NAME_ONLY,
+  'set.log': (args) =>
+    pick({
+      exercise: plainText(args.exerciseId),
+      loadLbs: finiteNumber(args.weightLbs),
+      reps: finiteNumber(args.reps),
+    }),
+  'set.log_undo': NAME_ONLY,
 
   // Setup labels, chapter reasons and recalculations: free text or no unit.
   'exercise.confirm_setup': NAME_ONLY,

@@ -83,9 +83,9 @@ import {
   estimateLoad,
   type LoadVelocityProfile,
   computeSessionFatigue,
+  computeVolume,
   computeStrengthEstimate,
   computeVBTSetFatigueIndex,
-  computeVolume,
   createTechniqueBaseline,
   type BaselineKey,
   type DriftGuardVerdict,
@@ -209,7 +209,8 @@ import { normalisePositionsToMetres } from '../store/position-units.js';
 import { normaliseVelocityToMps } from '../store/velocity-units.js';
 import { e1rmBand, type E1RMBand } from './e1rm-band.js';
 import { errorResult, textResult, wrapHandler, type ToolResult } from './helpers.js';
-import { countedReps, isLoggedSet } from '../store/rep-count.js';
+import { countedReps, isLoggedSet, rowOrLoggedReps } from '../store/rep-count.js';
+import { tonnageLoadLbs } from '../store/tonnage.js';
 
 type MetricsComputeInputType = z.infer<typeof MetricsComputeInput>;
 
@@ -241,6 +242,20 @@ function normalisedReps(stored: StoredSet): AnalyticsRep[] {
  * Build the parallel `weights` array the session-level analytics functions
  * accept, sourced from each `StoredSet.weightLbs`.
  */
+/**
+ * Device sets through workout-analytics' `computeVolume`, unchanged; a logged set has no rep rows,
+ * so it adds its stated reps times its load, a dumbbell pair counting both hands (`store/tonnage.ts`).
+ */
+function sessionTonnageLbs(sets: readonly StoredSet[]): number {
+  const device = sets.filter((set) => !isLoggedSet(set));
+  const logged = sets.filter(isLoggedSet);
+  const deviceTonnage = computeVolume(device.map(toAnalyticsSet), weightsOf(device));
+  return logged.reduce(
+    (sum, set) => sum + (tonnageLoadLbs(set) ?? 0) * rowOrLoggedReps(set),
+    deviceTonnage,
+  );
+}
+
 function weightsOf(sets: readonly StoredSet[]): number[] {
   // 0 for a set with no recorded weight. This is a COMPUTE boundary, not a
   // storage one: the analytics functions take a weights array positionally
@@ -326,7 +341,7 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
       if (sets.length === 0) throw notFound(`session '${input.sessionId}' has no sets`);
       const counts = setsByAttribution(state, sets);
       const result: SessionVolumeResult = {
-        tonnageLbs: computeVolume(sets.map(toAnalyticsSet), weightsOf(sets)),
+        tonnageLbs: sessionTonnageLbs(sets),
         setsByMuscle: counts.landmark,
         doseSetsByMuscle: counts.dose,
         muscleMapVersion: MUSCLE_MAP_VERSION,

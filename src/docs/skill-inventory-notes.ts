@@ -317,6 +317,16 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'Inspect one stored set',
     rule: "Summary by default; include: 'samples' only for curve analysis. If counts disagree it reports the split",
   },
+  'set.log': {
+    job: 'record',
+    when: 'The lifter did a free-weight or machine set: "bench, 135 for 8, 3 in the tank"',
+    rule: 'Read `readBack` aloud. Never arm a slot for it. Say `safety` before the first set. A dumbbell load is per hand',
+  },
+  'set.log_undo': {
+    job: 'record',
+    when: 'A logged number was heard wrong',
+    rule: "Removes today's last logged set only, never a device set. Log the right one after",
+  },
   'set.update': {
     job: 'record',
     when: 'A set ran under the wrong lifter label',

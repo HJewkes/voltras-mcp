@@ -186,6 +186,9 @@ import {
   SESSION_CLOSERS,
   type SessionCloser,
   isLoadBasis,
+  LOGGED_DAY_SESSION_NAME,
+  type LoggedDayRange,
+  type LoggedSetRemoval,
 } from './types.js';
 
 export const SCHEMA_VERSION = 48;
@@ -4106,6 +4109,63 @@ export class SqliteSessionStore implements SessionStore {
       .prepare(`UPDATE sets SET kind = ? WHERE session_id IN (${placeholders})`)
       .run(kind, ...sessionIds);
     return Number(sets.changes);
+  }
+
+  async findLoggedDaySession(range: LoggedDayRange): Promise<StoredSession | undefined> {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM sessions WHERE exercise_name = ? AND exercise_id IS NULL
+           AND started_at >= ? AND started_at < ? AND lifter IS ?
+           AND NOT EXISTS (SELECT 1 FROM sets WHERE session_id = sessions.id AND capture IS NULL)
+         ORDER BY started_at ASC LIMIT 1`,
+      )
+      .get(LOGGED_DAY_SESSION_NAME, range.from, range.to, range.lifter ?? null) as
+      | SessionRow
+      | undefined;
+    return Promise.resolve(row === undefined ? undefined : rowToSession(row));
+  }
+
+  async moveSessionEnd(sessionId: string, endedAt: string): Promise<void> {
+    this.db.prepare(`UPDATE sessions SET ended_at = ? WHERE id = ?`).run(endedAt, sessionId);
+    return Promise.resolve();
+  }
+
+  async findLastLoggedSet(range: LoggedDayRange): Promise<StoredSet | undefined> {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM sets WHERE capture = 'logged' AND started_at >= ? AND started_at < ?
+           AND lifter IS ? ORDER BY started_at DESC, rowid DESC LIMIT 1`,
+      )
+      .get(range.from, range.to, range.lifter ?? null) as SetRow | undefined;
+    return Promise.resolve(row === undefined ? undefined : rowToSet(row, []));
+  }
+
+  async deleteLoggedSet(setId: string): Promise<LoggedSetRemoval | undefined> {
+    return Promise.resolve(
+      this.atomically(() => {
+        const row = this.db
+          .prepare(`SELECT session_id FROM sets WHERE id = ? AND capture = 'logged'`)
+          .get(setId) as { session_id: string } | undefined;
+        if (row === undefined) return undefined;
+        this.db.prepare(`DELETE FROM sets WHERE id = ?`).run(setId);
+        return { sessionId: row.session_id, sessionRemoved: this.settleLoggedDay(row.session_id) };
+      }),
+    );
+  }
+
+  /** After a logged set goes: delete an emptied day session, else end it at its last set. */
+  private settleLoggedDay(sessionId: string): boolean {
+    const { last } = this.db
+      .prepare(`SELECT MAX(ended_at) AS last FROM sets WHERE session_id = ?`)
+      .get(sessionId) as { last: string | null };
+    if (last !== null) {
+      this.db.prepare(`UPDATE sessions SET ended_at = ? WHERE id = ?`).run(last, sessionId);
+      return false;
+    }
+    const removed = this.db
+      .prepare(`DELETE FROM sessions WHERE id = ? AND exercise_name = ? AND exercise_id IS NULL`)
+      .run(sessionId, LOGGED_DAY_SESSION_NAME);
+    return Number(removed.changes) > 0;
   }
 
   async getSetsForSession(sessionId: string): Promise<StoredSet[]> {
