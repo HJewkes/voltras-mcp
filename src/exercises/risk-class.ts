@@ -17,6 +17,7 @@ const SUPPORTED_PATTERNS: ReadonlySet<string> = new Set(['push', 'pull', 'rotati
 // Placeholder promotions; VW-616 replaces them with owner-accepted values.
 const LOADED_COMPOUND_PROMOTIONS: Readonly<Record<string, PromotionReason>> = {
   'cable-shoulder-press': 'overhead',
+  'vts-overhead-press': 'overhead',
   'barbell-overhead-press': 'overhead',
   'dumbbell-shoulder-press': 'overhead',
   'machine-overhead-press': 'overhead',

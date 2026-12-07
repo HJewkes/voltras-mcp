@@ -1,5 +1,5 @@
 {
-  "definitionHash": "4664f6cee9c6f43bd95c1969eaa05ceda62dd32c603ca3bb29e41046d10e16a9",
+  "definitionHash": "af0b04dd7171e05a4e9df17878869a6e256303c9a451a19a0f5eb5fd2666d596",
   "viewport": {
     "width": 1440,
     "height": 900
@@ -148,7 +148,7 @@
       },
       "assertedText": ["Push A — planned exercises", "Cable Incline Chest Press", "Save targets"],
       "assertedValues": [
-        "30 exercises",
+        "35 exercises",
         "Push A Block 1 · Week 1 · 3 exercises completed",
         "1. Cable Chest Press 3 × 8-10 · @ 140 lb · 90s rest",
         "2. Cable Incline Chest Press 3 × 10 · @ 95 lb · 75s rest",
