@@ -37,6 +37,14 @@ const OVERHEAD_PRESS: Row[] = [
 const ROW: Row[] = [target('lats'), target('upper_back'), half('biceps'), half('rear_delts')];
 const REAR_DELT: Row[] = [target('rear_delts'), half('upper_back')];
 const CURL_WITH_FOREARMS: Row[] = [target('biceps'), half('forearms')];
+const SQUAT_WITH_TRUNK: Row[] = [
+  target('quads'),
+  half('glutes'),
+  none('hamstrings'),
+  none('abs'),
+  none('obliques'),
+];
+const RDL: Row[] = [target('hamstrings'), half('glutes'), none('lats'), none('upper_back')];
 
 export const SEED_ATTRIBUTION: Readonly<Record<string, readonly Row[]>> = {
   'cable-chest-press': PRESS,
@@ -59,19 +67,8 @@ export const SEED_ATTRIBUTION: Readonly<Record<string, readonly Row[]>> = {
   'cable-hammer-curl': CURL_WITH_FOREARMS,
   'cable-rope-curl': [target('biceps')],
   'cable-bayesian-curl': CURL_WITH_FOREARMS,
-  'cable-squat': [
-    target('quads'),
-    half('glutes'),
-    none('hamstrings'),
-    none('abs'),
-    none('obliques'),
-  ],
-  'cable-romanian-deadlift': [
-    target('hamstrings'),
-    half('glutes'),
-    none('lats'),
-    none('upper_back'),
-  ],
+  'cable-squat': SQUAT_WITH_TRUNK,
+  'cable-romanian-deadlift': RDL,
   'cable-glute-kickback': [target('glutes'), half('hamstrings')],
   'cable-hip-abduction': [target('glutes')],
   'cable-hip-adduction': [target('quads')],
@@ -80,6 +77,12 @@ export const SEED_ATTRIBUTION: Readonly<Record<string, readonly Row[]>> = {
   'cable-pallof-press': [target('abs'), target('obliques')],
   'cable-crunch': [target('abs')],
   'cable-side-bend': [target('obliques')],
+  // VW-1032: a VTS lift counts toward the same muscles as its cable namesake.
+  'vts-bench-press': PRESS,
+  'vts-overhead-press': OVERHEAD_PRESS,
+  'vts-row': ROW,
+  'vts-squat': SQUAT_WITH_TRUNK,
+  'vts-romanian-deadlift': RDL,
 };
 
 const CLOSE_GRIP_PRESS: Row[] = [

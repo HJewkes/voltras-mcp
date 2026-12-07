@@ -28,6 +28,12 @@ import type { Exercise } from '@voltras/workout-analytics';
  */
 const VOLTRA_EQUIPMENT: Exercise['equipment'] = [{ name: 'Voltra', category: 'cable' }];
 
+/** A VTS lift: the same two units, both pulling one guided bar on a rack. */
+const VTS_EQUIPMENT: Exercise['equipment'] = [
+  ...VOLTRA_EQUIPMENT,
+  { name: 'VTS bar', category: 'other' },
+];
+
 /**
  * Hand-curated cable-exercise seed catalog. Order is push → pull → legs → core
  * to mirror common programming flow; the analytics catalog itself is unordered
@@ -40,13 +46,7 @@ export const SEED_CABLE_EXERCISES: Exercise[] = [
   {
     id: 'cable-chest-press',
     name: 'Cable Chest Press',
-    aliases: [
-      'cable bench press',
-      'standing cable press',
-      'VTS bench',
-      'VTS Smith bench',
-      'Smith bench press',
-    ],
+    aliases: ['cable bench press', 'standing cable press'],
     muscleGroups: ['chest'],
     secondaryMuscleGroups: ['shoulders', 'triceps'],
     movementPattern: 'push',
@@ -153,7 +153,7 @@ export const SEED_CABLE_EXERCISES: Exercise[] = [
   {
     id: 'cable-shoulder-press',
     name: 'Cable Shoulder Press',
-    aliases: ['cable overhead press', 'VTS overhead press', 'Smith shoulder press'],
+    aliases: ['cable overhead press'],
     muscleGroups: ['shoulders'],
     secondaryMuscleGroups: ['triceps', 'traps'],
     movementPattern: 'push',
@@ -284,7 +284,7 @@ export const SEED_CABLE_EXERCISES: Exercise[] = [
   {
     id: 'cable-row',
     name: 'Cable Row',
-    aliases: ['seated cable row', 'VTS row', 'Smith row'],
+    aliases: ['seated cable row'],
     muscleGroups: ['back'],
     secondaryMuscleGroups: ['biceps', 'shoulders'],
     movementPattern: 'pull',
@@ -487,7 +487,7 @@ export const SEED_CABLE_EXERCISES: Exercise[] = [
   {
     id: 'cable-squat',
     name: 'Cable Squat',
-    aliases: ['cable goblet squat', 'VTS squat', 'VTS Smith squat', 'Smith squat'],
+    aliases: ['cable goblet squat'],
     muscleGroups: ['quads'],
     secondaryMuscleGroups: ['glutes', 'hamstrings', 'core'],
     movementPattern: 'squat',
@@ -509,7 +509,7 @@ export const SEED_CABLE_EXERCISES: Exercise[] = [
   {
     id: 'cable-romanian-deadlift',
     name: 'Cable Romanian Deadlift',
-    aliases: ['cable RDL', 'VTS RDL', 'VTS Romanian deadlift', 'Smith RDL'],
+    aliases: ['cable RDL'],
     muscleGroups: ['hamstrings'],
     secondaryMuscleGroups: ['glutes', 'back'],
     movementPattern: 'hinge',
@@ -612,6 +612,125 @@ export const SEED_CABLE_EXERCISES: Exercise[] = [
       'Hinge at the hips — push hips back, then forward',
       'Squeeze glutes hard at lockout',
       "Arms passive — they're just hooks for the rope",
+    ],
+    qualityScore: 8,
+  },
+
+  // ──────────────────────────────────────────────────────────────────────
+  // VTS — a guided bar on a rack, pulled by two units (VW-1032). Each has its
+  // own id so a bar lift and its cable namesake never share a strength series;
+  // `bar-lift.ts` says which of them sit over the lifter.
+  // ──────────────────────────────────────────────────────────────────────
+  {
+    id: 'vts-bench-press',
+    name: 'VTS Bench Press',
+    aliases: ['VTS bench', 'VTS Smith bench', 'Smith bench press'],
+    muscleGroups: ['chest'],
+    secondaryMuscleGroups: ['shoulders', 'triceps'],
+    movementPattern: 'push',
+    exerciseType: 'compound',
+    equipment: VTS_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'low',
+      attachments: ['vts_bar'],
+      notes:
+        'Both units pull one guided bar. Lie on the bench under it, safety stops just below chest height.',
+    },
+    formCues: [
+      'Set the safety stops before the first rep',
+      'Shoulder blades pinned to the bench, feet planted',
+      'Lower to the chest under control, press back up along the guide',
+    ],
+    qualityScore: 8,
+  },
+  {
+    id: 'vts-overhead-press',
+    name: 'VTS Overhead Press',
+    aliases: ['VTS overhead press', 'VTS shoulder press', 'Smith shoulder press'],
+    muscleGroups: ['shoulders'],
+    secondaryMuscleGroups: ['triceps', 'traps'],
+    movementPattern: 'push',
+    exerciseType: 'compound',
+    equipment: VTS_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'low',
+      attachments: ['vts_bar'],
+      notes:
+        'Both units pull one guided bar. Start with it at the front of the shoulders, safety stops just below.',
+    },
+    formCues: [
+      'Set the safety stops just below the start position',
+      'Ribs down, no lower-back arch',
+      'Press straight up along the guide, head through at lockout',
+    ],
+    qualityScore: 7,
+  },
+  {
+    id: 'vts-row',
+    name: 'VTS Row',
+    aliases: ['VTS row', 'VTS bent-over row', 'Smith row'],
+    muscleGroups: ['back'],
+    secondaryMuscleGroups: ['biceps', 'shoulders'],
+    movementPattern: 'pull',
+    exerciseType: 'compound',
+    equipment: VTS_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'low',
+      attachments: ['vts_bar'],
+      notes: 'Both units pull one guided bar. Hinge forward over it and row it to the lower ribs.',
+    },
+    formCues: [
+      'Hinge to a fixed torso angle and hold it for the set',
+      'Drive the elbows back, bar to the lower ribs',
+      'Lower under control to full arm length',
+    ],
+    qualityScore: 7,
+  },
+  {
+    id: 'vts-squat',
+    name: 'VTS Squat',
+    aliases: ['VTS squat', 'VTS Smith squat', 'Smith squat'],
+    muscleGroups: ['quads'],
+    secondaryMuscleGroups: ['glutes', 'hamstrings', 'core'],
+    movementPattern: 'squat',
+    exerciseType: 'compound',
+    equipment: VTS_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'low',
+      attachments: ['vts_bar'],
+      notes:
+        'Both units pull one guided bar. Bar across the upper back, safety stops just below your lowest depth.',
+    },
+    formCues: [
+      'Set the safety stops before the first rep',
+      'Brace before each rep, knees track over toes',
+      'Drive up along the guide, not forward',
+    ],
+    qualityScore: 8,
+  },
+  {
+    id: 'vts-romanian-deadlift',
+    name: 'VTS Romanian Deadlift',
+    aliases: ['VTS RDL', 'VTS Romanian deadlift', 'Smith RDL'],
+    muscleGroups: ['hamstrings'],
+    secondaryMuscleGroups: ['glutes', 'back'],
+    movementPattern: 'hinge',
+    exerciseType: 'compound',
+    equipment: VTS_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'low',
+      attachments: ['vts_bar'],
+      notes: 'Both units pull one guided bar. Start standing with it at the thighs and hinge.',
+    },
+    formCues: [
+      'Push the hips back with a slight, fixed knee bend',
+      'Bar stays close to the legs along the guide',
+      'Stop when the hamstrings limit, squeeze glutes at lockout',
     ],
     qualityScore: 8,
   },
