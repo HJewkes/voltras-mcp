@@ -14,7 +14,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 74264 |
+| tools/list | 74449 |
 | live-workout responses | 24575 |
 | live-workout push events | 11490 |
 | live-workout total | 36065 |
@@ -34,7 +34,7 @@ grows more than 5% over this table, or when a row is new.
 | `accountability.state` | 1363 | 417 |
 | `baselines.get` | 3314 | 962 |
 | `baselines.recalc` | 3276 | 969 |
-| `bilateral.cascade` | 2858 | 932 |
+| `bilateral.cascade` | 2960 | 958 |
 | `bilateral.start_guided_load` | 1323 | 551 |
 | `bilateral.unload` | 565 | 217 |
 | `coaching.explain` | 2956 | 1062 |
@@ -43,7 +43,7 @@ grows more than 5% over this table, or when a row is new.
 | `debug.push_test_channel` | 1146 | 408 |
 | `debug.recent_events` | 1383 | 457 |
 | `debug.recording_status` | 512 | 184 |
-| `device.configure_isokinetic` | 1976 | 698 |
+| `device.configure_isokinetic` | 2119 | 736 |
 | `device.connect` | 1413 | 457 |
 | `device.disconnect` | 1289 | 407 |
 | `device.enter_row_mode` | 726 | 260 |
@@ -55,12 +55,12 @@ grows more than 5% over this table, or when a row is new.
 | `device.set_chains` | 1144 | 388 |
 | `device.set_damper_level` | 833 | 308 |
 | `device.set_eccentric` | 3015 | 894 |
-| `device.set_isokinetic_ecc_const_weight` | 991 | 353 |
-| `device.set_isokinetic_ecc_mode` | 883 | 324 |
-| `device.set_isokinetic_ecc_overload_weight` | 1137 | 392 |
-| `device.set_isokinetic_ecc_speed_limit` | 916 | 340 |
-| `device.set_isokinetic_target_speed` | 989 | 358 |
-| `device.set_mode` | 1401 | 475 |
+| `device.set_isokinetic_ecc_const_weight` | 1047 | 368 |
+| `device.set_isokinetic_ecc_mode` | 939 | 339 |
+| `device.set_isokinetic_ecc_overload_weight` | 1050 | 369 |
+| `device.set_isokinetic_ecc_speed_limit` | 972 | 355 |
+| `device.set_isokinetic_target_speed` | 1045 | 373 |
+| `device.set_mode` | 1722 | 559 |
 | `device.set_passive_scan` | 824 | 297 |
 | `device.set_weight` | 1574 | 501 |
 | `device.start_guided_load` | 6116 | 1991 |
