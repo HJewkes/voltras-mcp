@@ -58,7 +58,7 @@ panel and click **Add workout**. Click a workout to open it in the editor. The w
 session is attached to carries a "training now" badge. A workout with any session linked to it,
 by [`plan.attach_to_session`](/reference/plan) or [`plan.complete_workout`](/reference/plan),
 carries "completed", so the workout you are training can carry both
-(`src/dashboard/spa/planner/PlanBuilderPage.tsx:460-545,564-606`<!-- anchor: training now -->,
+(`src/dashboard/spa/planner/PlanBuilderPage.tsx:470-555,574-616`<!-- anchor: training now -->,
 `src/dashboard/read-models/plan-tree.ts:107-108`<!-- anchor: activeTemplateId: string | null -->, `src/dashboard/plan-api.ts:157-159`<!-- anchor: getAssignmentsForTemplate -->).
 
 ## Browse the catalog
@@ -71,12 +71,12 @@ matches (`src/dashboard/spa/planner/PlanBuilderPage.tsx:339-376`<!-- anchor: Sea
 
 With a workout selected, click **Add** on a catalog row to append that exercise to the
 workout. With no workout selected, the Add buttons are off and the caption says "select a
-workout to add" (`src/dashboard/spa/planner/PlanBuilderPage.tsx:191-199`<!-- anchor: canAdd={templateId !== null && !busy} -->,
-`src/dashboard/spa/planner/PlanBuilderPage.tsx:373-376`<!-- anchor: select a workout to add -->).
+workout to add" (`src/dashboard/spa/planner/PlanBuilderPage.tsx:198-206`<!-- anchor: canAdd={templateId !== null && !busy} -->,
+`src/dashboard/spa/planner/PlanBuilderPage.tsx:383-386`<!-- anchor: select a workout to add -->).
 
 After a click, the button stays off until the new row is on screen. A double-click therefore
 adds the exercise once, not twice (`src/dashboard/spa/planner/PlanBuilderPage.tsx:33-38`<!-- anchor: ref-guarded in-flight latch -->,
-`src/dashboard/spa/planner/PlanBuilderPage.tsx:160-180`<!-- anchor: The RECONCILE runs inside the latch -->).
+`src/dashboard/spa/planner/PlanBuilderPage.tsx:167-187`<!-- anchor: The RECONCILE runs inside the latch -->).
 
 ## Retarget an exercise
 

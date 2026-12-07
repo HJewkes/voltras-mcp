@@ -24,6 +24,8 @@
 // transport boundary as required by R22.
 import * as analytics from '@voltras/workout-analytics';
 
+import { isLoggedLift } from './logged-lift.js';
+
 /**
  * Public catalog entry returned by `exercise.search` and `exercise.get`.
  * Mirrors `Exercise` in `@voltras/workout-analytics/src/exercises/types.ts`.
@@ -138,5 +140,14 @@ export class ExerciseService {
    */
   byMuscleGroup(muscleGroup: string): Exercise[] {
     return liveEntries(catalog.getExercisesByMuscleGroup(muscleGroup));
+  }
+
+  /**
+   * The lifts the device never measures, for the plan builder's free-weight view (VW-1041):
+   * every one, or those matching `query`. `list` and `search` stay cable-only.
+   */
+  freeWeight(query = ''): Exercise[] {
+    const entries = query === '' ? catalog.getAllExercises() : catalog.searchExercises(query);
+    return entries.filter(isLoggedLift);
   }
 }

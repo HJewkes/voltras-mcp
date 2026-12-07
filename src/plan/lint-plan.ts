@@ -48,7 +48,8 @@ export type PlanWarningCode =
   | 'muscle_frequency_below_band'
   | 'muscle_frequency_above_band'
   | 'specialized_muscle_single_exercise'
-  | 'beginner_rotation_over_quarter';
+  | 'beginner_rotation_over_quarter'
+  | 'free_weight_row_in_return_window';
 
 export interface PlanWarning {
   code: PlanWarningCode;

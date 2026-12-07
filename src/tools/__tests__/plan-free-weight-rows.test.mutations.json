@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a free-weight row comes back unmarked",
+      "file": "src/tools/plan-free-weight.ts",
+      "find": "isLoggedRow(state, row.exerciseId) ? { ...row, capture: LOG_DO_NOT_ARM } : row,",
+      "replace": "row,",
+      "kills": ["returns the free-weight row as log, do not arm, beside an armable cable row"]
+    },
+    {
+      "name": "the baseline session arms a free-weight lift",
+      "file": "src/tools/plan-tools.ts",
+      "find": "const lifts = deviceRowsOnly(state, planned ?? (await readLastDayLifts(state, today)));",
+      "replace": "const lifts = planned ?? (await readLastDayLifts(state, today));",
+      "kills": [
+        "leaves the free-weight lift out of the baseline session, so no load is armed for it"
+      ]
+    },
+    {
+      "name": "the lint ignores the window's last day",
+      "file": "src/plan/lint-free-weight-window.ts",
+      "find": "if (weekStartsOn === null || windowEndsOn === null || weekStartsOn > windowEndsOn) return [];",
+      "replace": "if (weekStartsOn === null || windowEndsOn === null) return [];",
+      "kills": ["stays quiet for a free-weight row in the first week after the window"]
+    },
+    {
+      "name": "the window lint is not wired into the plan write",
+      "file": "src/tools/plan-tools.ts",
+      "find": "      ...window,\n",
+      "replace": "",
+      "kills": ["warns on a free-weight row in a week that starts inside the window"]
+    },
+    {
+      "name": "a cable lift counts as a logged lift",
+      "file": "src/exercises/logged-lift.ts",
+      "find": "return !exercise.cableEquivalent && !exercise.id.startsWith('vts-');",
+      "replace": "return !exercise.id.startsWith('vts-');",
+      "kills": [
+        "returns the free-weight row as log, do not arm, beside an armable cable row",
+        "adds no note and marks nothing on a cable-only workout",
+        "leaves the free-weight lift out of the baseline session, so no load is armed for it",
+        "stays quiet for a cable row inside the window"
+      ]
+    }
+  ]
+}

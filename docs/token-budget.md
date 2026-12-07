@@ -14,13 +14,13 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 75460 |
+| tools/list | 75527 |
 | live-workout responses | 4105 |
 | live-workout push events | 8444 |
 | live-workout total | 12549 |
-| sunday-sitting responses | 9450 |
+| sunday-sitting responses | 9520 |
 | sunday-sitting push events | 0 |
-| sunday-sitting total | 9450 |
+| sunday-sitting total | 9520 |
 | weekly-review responses | 2785 |
 | weekly-review push events | 0 |
 | weekly-review total | 2785 |
@@ -90,7 +90,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.block.calendar` | 959 | 318 |
 | `plan.block.create` | 1865 | 699 |
 | `plan.block.list_for_program` | 322 | 153 |
-| `plan.block.planning_brief` | 2578 | 740 |
+| `plan.block.planning_brief` | 2652 | 760 |
 | `plan.block.schedule` | 1530 | 522 |
 | `plan.block.schedule_history` | 652 | 239 |
 | `plan.block.update` | 1110 | 411 |
@@ -98,7 +98,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.current_block` | 1044 | 323 |
 | `plan.exercise.create` | 4694 | 1609 |
 | `plan.exercise.list_for_template` | 370 | 171 |
-| `plan.next_workout` | 2680 | 765 |
+| `plan.next_workout` | 2861 | 812 |
 | `plan.program.archive` | 322 | 148 |
 | `plan.program.create` | 472 | 206 |
 | `plan.program.get` | 262 | 131 |
@@ -203,7 +203,7 @@ grows more than 5% over this table, or when a row is new.
 | `accountability.preview` | 1 | 1805 | 668 | 668 |
 | `goal.list` | 1 | 3698 | 1946 | 1946 |
 | `goal.propose_targets` | 1 | 2258 | 887 | 887 |
-| `plan.block.planning_brief` | 1 | 4860 | 2131 | 2131 |
+| `plan.block.planning_brief` | 1 | 5106 | 2201 | 2201 |
 | `plan.current_block` | 1 | 1702 | 826 | 826 |
 | `plan.next_workout` | 1 | 501 | 196 | 196 |
 | `profile.get_body_metrics` | 1 | 2370 | 1247 | 1247 |

@@ -35,10 +35,12 @@ export function fetchPlanTree(programId?: string | null): Promise<PlanTreeView> 
 export async function fetchCatalog(
   query: string,
   muscle: string,
+  freeWeight = false,
 ): Promise<DashboardCatalogEntry[]> {
   const params = new URLSearchParams();
   if (query !== '') params.set('q', query);
   if (muscle !== '') params.set('muscle', muscle);
+  if (freeWeight) params.set('equipment', 'free_weight');
   const suffix = params.toString();
   const body = await readJson<{ exercises: DashboardCatalogEntry[] }>(
     `/api/exercises${suffix === '' ? '' : `?${suffix}`}`,
