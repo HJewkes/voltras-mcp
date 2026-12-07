@@ -3463,8 +3463,8 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
    (id, workout_template_id, exercise_id, order_index, target_sets,
     target_reps_low, target_reps_high, target_weight_lbs, target_rpe,
     rest_sec, notes, target_tempo_json, training_intent, goal_kind,
-    target_velocity_loss_pct, rest_learning, external_id)
- VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    target_velocity_loss_pct, rest_learning, external_id, target_rir)
+ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
  ON CONFLICT(id) DO UPDATE SET
    workout_template_id = excluded.workout_template_id,
    exercise_id = excluded.exercise_id,
@@ -3481,7 +3481,8 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
    goal_kind = excluded.goal_kind,
    target_velocity_loss_pct = excluded.target_velocity_loss_pct,
    rest_learning = excluded.rest_learning,
-   external_id = excluded.external_id`;
+   external_id = excluded.external_id,
+   target_rir = excluded.target_rir`;
 
 interface WorkoutTemplateRow {
   id: string;
@@ -3511,6 +3512,7 @@ interface PlannedExerciseRow {
   target_velocity_loss_pct: number | null;
   rest_learning: number;
   external_id: string | null;
+  target_rir: number | null;
 }
 
 interface ProgramAssignmentRow {
@@ -4977,6 +4979,7 @@ export class SqliteSessionStore implements SessionStore {
       // Absent means the default, on. The column is NOT NULL, so a write states it.
       e.restLearning === false ? 0 : 1,
       e.externalId ?? null,
+      e.targetRir ?? null,
     );
   }
 
@@ -5110,6 +5113,8 @@ export class SqliteSessionStore implements SessionStore {
       existing?.target_velocity_loss_pct ?? null,
       importedRestLearning(existing, next),
       next.externalId ?? null,
+      // TrueCoach carries no reps-in-reserve target either; keep a local one.
+      existing?.target_rir ?? null,
     );
   }
 
@@ -8211,6 +8216,7 @@ function rowToPlannedExercise(row: PlannedExerciseRow): StoredPlannedExercise {
   if (row.target_reps_high !== null) out.targetRepsHigh = row.target_reps_high;
   if (row.target_weight_lbs !== null) out.targetWeightLbs = row.target_weight_lbs;
   if (row.target_rpe !== null) out.targetRpe = row.target_rpe;
+  if (row.target_rir !== null) out.targetRir = row.target_rir;
   if (row.rest_sec !== null) out.restSec = row.rest_sec;
   if (row.notes !== null) out.notes = row.notes;
   if (row.target_tempo_json !== null) out.targetTempo = tempoFromJson(row.target_tempo_json);
