@@ -99,7 +99,7 @@ import {
 import { publishVelocityLossSuppression } from '../state/velocity-loss-gate.js';
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import { describeStallCoverage } from '../state/stall-release.js';
-import { planSetStart, startOnSlots, statedUnitsFor } from './set-start-units.js';
+import { type ArmPlan, planSetStart, startOnSlots, statedUnitsFor } from './set-start-units.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import type { PhysicalSide } from '../state/slot-bindings.js';
@@ -305,12 +305,15 @@ async function startSetTool(
   state: ServerState,
   input: z.infer<typeof SetStartInput>,
 ): Promise<Record<string, unknown>> {
+  const setPurpose = resolveSetPurpose(input);
   const plan = await planSetStart(state, input);
   const startOne = (slotId: string): Promise<{ setId: string } | UpgradedSet> =>
-    startSet(state, input.watch, slotId, resolveSetPurpose(input), input.lifter);
+    startSet(state, input.watch, slotId, setPurpose, input.lifter);
   const [only] = plan.armed;
   if (plan.armed.length === 1 && only !== undefined) {
-    const started = await startOne(only);
+    const started = await startOne(only).catch((err: unknown) => {
+      throw withUnitsNote(err, plan);
+    });
     return { ...started, units: plan, stall_release: stallCoverageFor(state, only) };
   }
   const pair = await startOnSlots(state, plan.armed, startOne);
@@ -320,6 +323,13 @@ async function startSetTool(
     units: { ...plan, armed },
     stall_release: stallCoverageFor(state, armed[0] ?? PRIMARY_SLOT),
   };
+}
+
+/** A refusal on the default slot also says the unit count was never stated, so the coach asks. */
+function withUnitsNote(err: unknown, plan: ArmPlan): unknown {
+  if (plan.why !== 'not_stated' || plan.note === undefined) return err;
+  if (err instanceof UserFacingError) err.message = `${err.message} ${plan.note}`;
+  return err;
 }
 
 /** VW-1004: never silently off. The coach reads this to tell the lifter. */

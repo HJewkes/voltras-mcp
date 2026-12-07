@@ -349,6 +349,35 @@ describe('registerExerciseTools', () => {
       expect(JSON.parse(result.content[0].text).code).toBe('INVALID_INPUT');
     });
 
+    it('records a one-unit card with its slot (VW-1054)', async () => {
+      harness.getExerciseSetup.mockResolvedValue(detected);
+
+      await harness.invoke('exercise.confirm_setup', {
+        setupId: detected.id,
+        label: 'low pulley',
+        card: { anchor: 'low', units: 1, unitSlot: 'right' },
+      });
+
+      const written = harness.putExerciseSetup.mock.calls[0][0] as StoredExerciseSetup;
+      expect(written.card).toEqual({ anchor: 'low', units: 1, unitSlot: 'right' });
+    });
+
+    it.each([
+      ['one unit with no slot', { anchor: 'low', units: 1 }],
+      ['two units with a slot', { anchor: 'low', units: 2, unitSlot: 'left' }],
+      ['a slot with no count', { anchor: 'low', unitSlot: 'left' }],
+      ['three units', { anchor: 'low', units: 3 }],
+    ])('returns INVALID_INPUT for a card with %s', async (_name, card) => {
+      const result = await harness.invoke('exercise.confirm_setup', {
+        setupId: detected.id,
+        label: 'low pulley',
+        card,
+      });
+
+      expect(harness.putExerciseSetup).not.toHaveBeenCalled();
+      expect(JSON.parse(result.content[0].text).code).toBe('INVALID_INPUT');
+    });
+
     it('leaves an existing card untouched when confirming without one', async () => {
       harness.getExerciseSetup.mockResolvedValue({
         ...detected,
