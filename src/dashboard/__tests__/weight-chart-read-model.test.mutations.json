@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "never break the trend line",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "else if (daysBetween(last.on, point.on) > TREND_LINE_MAX_GAP_DAYS) segments.push([point]);",
+      "replace": "else if (daysBetween(last.on, point.on) > 10_000) segments.push([point]);",
+      "kills": ["breaks the trend line after more than 14 days and draws nothing inside the gap"]
+    },
+    {
+      "name": "join body-fat readings across sources",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "if (run !== undefined && run[0].source === point.source) run.push(point);",
+      "replace": "if (run !== undefined) run.push(point);",
+      "kills": ["never joins body-fat readings from two sources"]
+    }
+  ]
+}

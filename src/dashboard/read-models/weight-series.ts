@@ -1,0 +1,187 @@
+/**
+ * The series the `#/weight` charts draw (VW-1010): one counted reading a day, the 7-day trend
+ * broken at gaps, the change each week, the days of a held milestone's window, and the waist
+ * and body-fat readings.
+ *
+ * Nothing is filled in. A day without a reading has no dot, a day without 3 readings in its
+ * week has no trend, and more than 14 days between two trend values ends one line and starts
+ * another, so nothing is drawn inside a gap.
+ *
+ * PURE. Days are LOCAL calendar days ('YYYY-MM-DD').
+ */
+import { BODY_FAT_SOURCE_TIERS, type BodyFatSource } from '../../analytics/body-fat-sources.js';
+import {
+  dailyWeights,
+  TREND_WEIGHT_MIN_READINGS,
+  TREND_WEIGHT_WINDOW_DAYS,
+  type SourcedWeightReading,
+} from '../../analytics/daily-weight.js';
+import { localDate } from '../../analytics/training-days.js';
+import type { DayValue } from '../../analytics/weight-projection.js';
+import { addDays } from '../../plan/block-calendar.js';
+
+/** A stored reading as these series need it: a weight, and a waist or body fat if taken. */
+export interface BodyRow extends SourcedWeightReading {
+  waistIn?: number;
+  bodyFatPct?: number;
+  bodyFatSource?: BodyFatSource;
+}
+
+/** More days than this between two trend values and the line breaks. */
+export const TREND_LINE_MAX_GAP_DAYS = 14;
+
+/** Weeks the change-each-week chart covers. */
+export const WEEKLY_CHANGE_WEEKS = 12;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
+
+/** The counted reading of each local day up to `today`, oldest first. */
+export function countedReadings(
+  readings: readonly SourcedWeightReading[],
+  today: string,
+): DayValue[] {
+  return dailyWeights(readings)
+    .map((r) => ({ on: localDate(r.measuredAt), lbs: r.bodyweightLbs }))
+    .filter((r) => r.on <= today);
+}
+
+/** The 7-day trend on every day it exists, from the first reading to `today`. */
+export function dailyTrends(counted: readonly DayValue[], today: string): DayValue[] {
+  if (counted.length === 0) return [];
+  const byDay = new Map(counted.map((r) => [r.on, r.lbs]));
+  const trends: DayValue[] = [];
+  for (let day = counted[0].on; day <= today; day = addDays(day, 1)) {
+    const week: number[] = [];
+    for (let back = 0; back < TREND_WEIGHT_WINDOW_DAYS; back++) {
+      const lbs = byDay.get(addDays(day, -back));
+      if (lbs !== undefined) week.push(lbs);
+    }
+    if (week.length >= TREND_WEIGHT_MIN_READINGS) {
+      trends.push({ on: day, lbs: week.reduce((sum, lbs) => sum + lbs, 0) / week.length });
+    }
+  }
+  return trends;
+}
+
+/** The trend as unbroken lines: a new one starts after more than 14 days without a value. */
+export function trendSegments(trends: readonly DayValue[]): DayValue[][] {
+  const segments: DayValue[][] = [];
+  for (const point of trends) {
+    const current = segments.at(-1);
+    const last = current?.at(-1);
+    if (current === undefined || last === undefined) segments.push([point]);
+    else if (daysBetween(last.on, point.on) > TREND_LINE_MAX_GAP_DAYS) segments.push([point]);
+    else current.push(point);
+  }
+  return segments;
+}
+
+/** One week's change in the trend, or `null` when either end has none. */
+export interface WeeklyChange {
+  endsOn: string;
+  changeLbs: number | null;
+}
+
+/** The change in trend over each of the last weeks ending today, oldest first. */
+export function weeklyChanges(trends: readonly DayValue[], today: string): WeeklyChange[] {
+  const trendOn = new Map(trends.map((t) => [t.on, t.lbs]));
+  const weeks: WeeklyChange[] = [];
+  for (let k = WEEKLY_CHANGE_WEEKS - 1; k >= 0; k--) {
+    const endsOn = addDays(today, -7 * k);
+    const end = trendOn.get(endsOn);
+    const start = trendOn.get(addDays(endsOn, -7));
+    weeks.push({
+      endsOn,
+      changeLbs: end === undefined || start === undefined ? null : end - start,
+    });
+  }
+  const firstWithValue = weeks.findIndex((w) => w.changeLbs !== null);
+  return firstWithValue < 0 ? [] : weeks.slice(firstWithValue);
+}
+
+/** One day of a held milestone's window. `none` is a day without a weigh-in: a blank. */
+export type HeldDayMark = 'under' | 'at_or_over' | 'none' | 'before_start';
+
+export interface HeldDay {
+  on: string;
+  mark: HeldDayMark;
+}
+
+/** The `windowDays` days ending today, each marked against the value. */
+export function heldWindowDays(
+  counted: readonly DayValue[],
+  rule: { valueLbs: number; startsOn: string; windowDays: number },
+  today: string,
+): HeldDay[] {
+  const byDay = new Map(counted.map((r) => [r.on, r.lbs]));
+  const days: HeldDay[] = [];
+  for (let back = rule.windowDays - 1; back >= 0; back--) {
+    const on = addDays(today, -back);
+    const lbs = byDay.get(on);
+    let mark: HeldDayMark;
+    if (on < rule.startsOn) mark = 'before_start';
+    else if (lbs === undefined) mark = 'none';
+    else mark = lbs < rule.valueLbs ? 'under' : 'at_or_over';
+    days.push({ on, mark });
+  }
+  return days;
+}
+
+export interface WaistReading {
+  on: string;
+  inches: number;
+}
+
+/** Each day's waist reading, the latest that day, oldest first. */
+export function waistReadings(rows: readonly BodyRow[], today: string): WaistReading[] {
+  const byDay = new Map<string, { at: string; inches: number }>();
+  for (const row of rows) {
+    if (row.waistIn === undefined) continue;
+    const on = localDate(row.measuredAt);
+    const held = byDay.get(on);
+    if (on <= today && (held === undefined || row.measuredAt > held.at)) {
+      byDay.set(on, { at: row.measuredAt, inches: row.waistIn });
+    }
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([on, { inches }]) => ({ on, inches }));
+}
+
+export interface BodyFatPoint {
+  on: string;
+  pct: number;
+  source: BodyFatSource;
+  /** The source's error on one reading, in points, or `null` where none is published. */
+  errorPctPoints: number | null;
+}
+
+/**
+ * Body-fat readings as runs: each run holds consecutive readings from one source, so a line
+ * may join readings inside a run and never two runs. A reading with no source is `other`.
+ */
+export function bodyFatRuns(rows: readonly BodyRow[], today: string): BodyFatPoint[][] {
+  const points = rows
+    .filter((row) => row.bodyFatPct !== undefined && localDate(row.measuredAt) <= today)
+    .sort((a, b) => a.measuredAt.localeCompare(b.measuredAt))
+    .map((row): BodyFatPoint => {
+      const source = row.bodyFatSource ?? 'other';
+      return {
+        on: localDate(row.measuredAt),
+        pct: row.bodyFatPct!,
+        source,
+        errorPctPoints: BODY_FAT_SOURCE_TIERS[source].absoluteSeePctPoints,
+      };
+    });
+  const runs: BodyFatPoint[][] = [];
+  for (const point of points) {
+    const run = runs.at(-1);
+    if (run !== undefined && run[0].source === point.source) run.push(point);
+    else runs.push([point]);
+  }
+  return runs;
+}

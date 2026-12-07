@@ -15,6 +15,7 @@
 //   npm run dashboard:preview -- body
 //   npm run dashboard:preview -- plan
 //   npm run dashboard:preview -- summary
+//   npm run dashboard:preview -- weight --state gap
 //   npm run dashboard:preview -- persona steady
 //   npm run dashboard:preview -- persona steady --route '#/goals'
 //
@@ -35,6 +36,9 @@
 // state. The definitions, and why a driven run can only ever produce
 // `calibrating`, are in `src/docs/preview-seeds.ts`; the statuses they reach are
 // pinned by `src/dashboard/__tests__/preview-seeds.test.ts`.
+//
+// `#/weight` takes `--state normal|gap|new-phase|empty` (default `normal`), seeded by
+// `src/docs/weight-preview-seed.ts`.
 //
 // `--unreviewed <n>` adds n past days of sessions nobody has marked training or
 // test, which is what makes the page say its counts leave them out (VW-514).
@@ -61,6 +65,7 @@ const SPA_INDEX = path.join(REPO_ROOT, 'dist/spa/index.html');
 const SEEDS = path.join(REPO_ROOT, 'dist/docs/preview-seeds.js');
 const SHOTS = path.join(REPO_ROOT, 'dist/docs/capture-shots.js');
 const SUMMARY_SEED = path.join(REPO_ROOT, 'dist/docs/summary-preview-seed.js');
+const WEIGHT_SEED = path.join(REPO_ROOT, 'dist/docs/weight-preview-seed.js');
 const PERSONAS = path.join(REPO_ROOT, 'dist/docs/personas/index.js');
 const PERSONA_FILE = path.join(REPO_ROOT, 'dist/docs/personas/seed-file.js');
 const PERSONA_SOURCE = 'persona';
@@ -73,7 +78,7 @@ const log = (...args) => console.error('[preview]', ...args);
  * accepting the `--flag=value` forms.
  */
 function parseArgs(argv, pages) {
-  const args = { page: null, persona: null, route: null, state: 'on_track', unreviewed: 0 };
+  const args = { page: null, persona: null, route: null, state: null, unreviewed: 0 };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--state') args.state = argv[++i];
@@ -200,6 +205,21 @@ async function seedSummary(dbDir) {
   return { name: 'summary', driver: null, args: [] };
 }
 
+/** The weight scenario: one synthetic lifter in the named state, seeded and closed first. */
+async function seedWeight(dbDir, stateName) {
+  const { SqliteSessionStore } = await import(path.join(REPO_ROOT, 'dist/store/sqlite-store.js'));
+  const { seedWeightPreview, weightPreviewState } = await import(WEIGHT_SEED);
+  const state = weightPreviewState(stateName);
+  const store = SqliteSessionStore.open(scenarioDbPath(dbDir, 'weight'));
+  try {
+    const report = await seedWeightPreview(store, state, new Date());
+    log(`seeded --state ${state}: ${report.weighIns} weigh-ins`);
+  } finally {
+    store.close();
+  }
+  return { name: 'weight', driver: null, args: [] };
+}
+
 /** Every other page reuses the capture scenario that already drives it. */
 async function captureScenarioFor(page) {
   const { CAPTURE_SCENARIOS } = await import(SHOTS);
@@ -248,10 +268,12 @@ async function main() {
       scenario = await seedPersonaStore(dbDir, page.persona);
     } else if (page.name === 'summary') {
       scenario = await seedSummary(dbDir);
+    } else if (page.name === 'weight') {
+      scenario = await seedWeight(dbDir, args.state ?? 'normal');
     } else if (page.captureScenario === null) {
       ({ scenario, priorityId: leadPriorityId } = await seedGoals(
         dbDir,
-        args.state,
+        args.state ?? 'on_track',
         args.unreviewed,
       ));
     } else {

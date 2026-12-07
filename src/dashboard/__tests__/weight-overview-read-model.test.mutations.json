@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "read a rate across a gap of more than 14 days",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "  if (hasGap(ctx.countedDays, windowStart, ctx.today)) return { kind: 'not_enough_weigh_ins' };\n",
+      "replace": "  void windowStart;\n",
+      "kills": [
+        "reads no rate across more than 14 days without a reading, though both trends exist"
+      ]
+    },
+    {
+      "name": "take the earlier trend on the exact day only",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "for (const offset of [0, -EARLIER_POINT_SLACK_DAYS, EARLIER_POINT_SLACK_DAYS])",
+      "replace": "for (const offset of [0])",
+      "kills": ["takes the trend a day either side when the exact day has none"]
+    }
+  ]
+}
