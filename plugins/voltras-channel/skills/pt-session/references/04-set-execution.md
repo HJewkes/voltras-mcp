@@ -161,7 +161,7 @@ set.start {slot, setPurpose: "working", watch: {…}}   → {setId, upgraded: tr
 ### Recipe — bilateral set, both arms
 
 ```
-bilateral.cascade …; get_state per slot
+bilateral.cascade …; read results[i].readBack per slot
 set.start {slot: "left", setPurpose, watch}; set.start {slot: "right", setPurpose, watch}
 ← rep_finalized meta.slot=left … meta.slot=right …
 ← set_ended slot=left; ← set_ended slot=right          (they close independently)

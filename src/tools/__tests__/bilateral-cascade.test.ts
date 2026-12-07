@@ -73,7 +73,21 @@ type RecordingChannels = ReturnType<typeof makeRecordingChannels>;
 
 // ── Fakes ────────────────────────────────────────────────────────────────
 
+type SettingsReport = Record<string, number>;
+
+/**
+ * The unit's side of a write: each setter reports the value back the way the
+ * device does, after the write. `overrides` makes the unit report something
+ * other than the request; `silent` makes it report nothing at all.
+ */
+interface FakeDevice {
+  overrides: SettingsReport;
+  silent: boolean;
+  emit: (report: SettingsReport) => void;
+}
+
 interface FakeClient {
+  device: FakeDevice;
   isConnected: boolean;
   connectionState: string;
   connectedDeviceId: string | null;
@@ -107,17 +121,28 @@ interface FakeClient {
 }
 
 function makeFakeClient(connected = true): FakeClient {
+  const listeners = new Set<(report: SettingsReport) => void>();
+  const device: FakeDevice = {
+    overrides: {},
+    silent: false,
+    emit: (report) => listeners.forEach((listener) => listener(report)),
+  };
+  const report = (key: string, value: number): undefined => {
+    if (!device.silent) device.emit({ [key]: device.overrides[key] ?? value });
+    return undefined;
+  };
   return {
+    device,
     isConnected: connected,
     connectionState: connected ? 'connected' : 'disconnected',
     connectedDeviceId: connected ? 'V-X' : null,
     setAdapter: vi.fn(),
     getAdapter: vi.fn(() => null),
     dispose: vi.fn(),
-    setMode: vi.fn(async () => undefined),
-    setWeight: vi.fn(async () => undefined),
-    setEccentric: vi.fn(async () => undefined),
-    setChains: vi.fn(async () => undefined),
+    setMode: vi.fn(async (mode: number) => report('trainingMode', mode)),
+    setWeight: vi.fn(async (lbs: number) => report('baseWeight', lbs)),
+    setEccentric: vi.fn(async (lbs: number) => report('eccentric', lbs)),
+    setChains: vi.fn(async (lbs: number) => report('chains', lbs)),
     setDamperLevel: vi.fn(async () => undefined),
     setAssistMode: vi.fn(async () => undefined),
     setBandMaxForce: vi.fn(async () => undefined),
@@ -134,7 +159,10 @@ function makeFakeClient(connected = true): FakeClient {
     onInProgress: vi.fn(),
     onSummary: vi.fn(),
     onSetSummary: vi.fn(),
-    onSettingsUpdate: vi.fn(),
+    onSettingsUpdate: vi.fn((listener: (report: SettingsReport) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }),
     onConnectionStateChange: vi.fn(),
     onFrame: vi.fn(),
   };
@@ -600,6 +628,102 @@ describe('bilateral.cascade', () => {
     expect(result.modeEcho).toBe('confirmed');
     expect(order).toEqual(['setMode', 'setWeight']);
     expect(guard.echoedMode()).toBe(FakeTrainingMode.WeightTraining);
+  });
+});
+
+// VW-1031: each unit's read-back is what it reported after the writes, and a
+// load setting the request did not set is named rather than left unseen.
+describe('bilateral.cascade — read-back (VW-1031)', () => {
+  let primary: FakeSlot;
+  let secondary: FakeSlot;
+  let reg: RecordedTool;
+
+  const WEIGHT_CASCADE = {
+    mode: 'WeightTraining',
+    weightLbs: 20,
+    eccentricOverloadLbs: 0,
+    chainsLbs: 0,
+  } as const;
+
+  type ReadBackResult = SlotResult & { readBack: Record<string, unknown> };
+
+  async function cascade(args: object): Promise<ReadBackResult[]> {
+    const { payload } = await invoke(reg, args);
+    return payload.results as ReadBackResult[];
+  }
+
+  /** Reports the unit makes on a mode change besides the mode itself. */
+  function reportOnModeChange(slot: FakeSlot, extra: SettingsReport): void {
+    slot.client.setMode.mockImplementation(async (mode: number) => {
+      slot.client.device.emit({ trainingMode: mode, ...extra });
+    });
+  }
+
+  beforeEach(() => {
+    primary = makeSlot('primary', true);
+    secondary = makeSlot('secondary', true);
+    reg = setupHandler([
+      ['primary', primary],
+      ['secondary', secondary],
+    ]).reg;
+  });
+
+  it('names the eccentric an isokinetic set-up left on the unit when a weight cascade follows', async () => {
+    await cascade({ ...WEIGHT_CASCADE, mode: 'Isokinetic', eccentricOverloadLbs: 30 });
+    primary.client.device.overrides.eccentric = 30;
+    reportOnModeChange(primary, { inverseChains: 0 });
+
+    const [result] = await cascade({ ...WEIGHT_CASCADE, slots: ['primary'] });
+
+    expect(result.readBack).toEqual({
+      mode: 'WeightTraining',
+      weightLbs: 20,
+      eccentricOverloadLbs: 30,
+      chainsLbs: 0,
+      leftover: ['eccentricOverloadLbs'],
+    });
+  });
+
+  it('a clean weight cascade reads back what the units reported and lists no leftover', async () => {
+    reportOnModeChange(primary, { inverseChains: 0, damperLevel: 4 });
+    reportOnModeChange(secondary, { inverseChains: 0 });
+
+    const results = await cascade(WEIGHT_CASCADE);
+
+    for (const result of results) {
+      expect(result.readBack).toEqual({
+        mode: 'WeightTraining',
+        weightLbs: 20,
+        eccentricOverloadLbs: 0,
+        chainsLbs: 0,
+      });
+    }
+  });
+
+  it('shows the weight the unit reported, not the weight requested', async () => {
+    primary.client.device.overrides.baseWeight = 15;
+
+    const [result] = await cascade({ ...WEIGHT_CASCADE, slots: ['primary'] });
+
+    expect(result.applied.weightLbs).toEqual({ ok: true, value: 20 });
+    expect(result.readBack.weightLbs).toBe(15);
+  });
+
+  it('a unit that never reports says it timed out without hiding the other unit', async () => {
+    secondary.client.device.silent = true;
+
+    const [left, right] = await cascade(WEIGHT_CASCADE);
+
+    expect(left.readBack.weightLbs).toBe(20);
+    expect(left.readBack.timeout).toBeUndefined();
+    expect(right.readBack).toMatchObject({
+      mode: 'unconfirmed',
+      weightLbs: 'unconfirmed',
+      eccentricOverloadLbs: 'unconfirmed',
+      chainsLbs: 'unconfirmed',
+      timeout: true,
+    });
+    expect(right.applied.weightLbs).toEqual({ ok: true, value: 20 });
   });
 });
 

@@ -80,7 +80,7 @@ These hold in every phase. When a tool description and your instinct disagree, t
 
 ### 2. Stop the user before they lift if `get_state` disagrees with what you asked for
 
-**Say the change before you write it** ("Going to 60, hands off"), and write it only once the lifter says their hands are off. A setter resolves when the write completes, not when the device agrees. **After every cascade or setter call, `device.get_state {slot}`** and compare `weightLbs`, `active_mode`, `chainSettingLbs` and the eccentric against intent. Say "set to 60" until that read-back confirms it; say "ready" only after. On a mismatch, re-issue only the diff and re-verify. After 2 mismatches on one slot: `system.speak {interrupt: true, text: "Stop. Don't lift. Fixing the load."}` and follow `references/07-recovery-and-escalation.md`.
+**Say the change before you write it** ("Going to 60, hands off"), and write it only once the lifter says their hands are off. A setter resolves when the write completes, not when the device agrees. **After every setter call, `device.get_state {slot}`**; after a cascade, read each `results[i].readBack`. Compare weight, mode, chains and the eccentric against intent, and clear anything in `leftover`. Say "set to 60" until that read-back confirms it; say "ready" only after. On a mismatch, re-issue only the diff and re-verify. After 2 mismatches on one slot: `system.speak {interrupt: true, text: "Stop. Don't lift. Fixing the load."}` and follow `references/07-recovery-and-escalation.md`.
 
 Two things `get_state` cannot tell you. A weight change written **while the cable is under tension** does not apply to the set in progress; the setter now says so in `weightChangeWarning`. And `load_state` reads `unloaded` during ordinary weight-training reps. Change weight between sets, never mid-set. Right after a connect, setters refuse with `DEVICE_STATE_UNKNOWN` until the device has reported its settings (`state_confirmed: true`). Wait and re-read. Stops are never held back.
 
@@ -107,7 +107,7 @@ One short question: "Just lifting today, or continuing your program?" Then (dept
 
 ### Phase 3: Load the cable
 
-For WeightTraining: `bilateral.cascade {mode, weightLbs, eccentricOverloadLbs, chainsLbs}` (all four required), then `get_state` per slot. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. For **Isokinetic** and every other non-WeightTraining mode: `device.set_mode` per slot first, verify, then configure. `device.set_mode`'s own description still warns that a cascade carrying a non-WeightTraining mode reverts both units (VW-162, open).
+For WeightTraining: `bilateral.cascade {mode, weightLbs, eccentricOverloadLbs, chainsLbs}` (all four required), then read `results[i].readBack`; a field reading `unconfirmed` still needs `get_state`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. For **Isokinetic** and every other non-WeightTraining mode: `device.set_mode` per slot first, verify, then configure. `device.set_mode`'s own description still warns that a cascade carrying a non-WeightTraining mode reverts both units (VW-162, open).
 
 Guided load (`device.start_guided_load`) is a ceremony for starting from a contracted position, not "load the cable." It needs the lifter extending and holding the cable, and its auto-created set takes `isWarmup` and `watch` from the call. On a shared bar each unit engages on its own; see `02`. Depth: **`references/02-setter-cascade-and-verification.md`**.
 
