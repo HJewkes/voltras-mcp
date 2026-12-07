@@ -22,7 +22,7 @@ import type { BaselineKey, Rep } from '@voltras/workout-analytics';
 import type { RirVelocityFit } from '../analytics/rir-velocity.js';
 import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import type { LeannessBand } from './leanness-band.js';
-import type { BodyMetricSource } from './body-metric-source.js';
+import type { BodyMetricSource, WeightMilestoneKind } from './body-metric-source.js';
 import type { RecompMode } from './diet-phase.js';
 import type { AccountabilityState } from '../accountability/types.js';
 import type { TrainingIntent } from '../schemas/set.js';
@@ -789,6 +789,25 @@ export interface StoredDietPhase {
    */
   recompMode?: RecompMode;
 }
+
+/**
+ * One row of `weight_milestones` (v49, VW-1010): a weight the lifter set out to reach, and the
+ * rule it is judged by (`src/analytics/weight-milestones.ts`). `windowDays` and `minReadings`
+ * are present on `held_below` only.
+ */
+export interface StoredWeightMilestone {
+  id: string;
+  userId: string;
+  kind: WeightMilestoneKind;
+  valueLbs: number;
+  windowDays?: number;
+  minReadings?: number;
+  startsOn: string;
+  declaredAt: string;
+}
+
+/** One milestone as {@link SessionStore.replaceWeightMilestones} takes it. */
+export type NewWeightMilestone = Omit<StoredWeightMilestone, 'id' | 'userId' | 'declaredAt'>;
 
 /** Arguments to {@link SessionStore.declareDietPhase}. */
 export interface DeclareDietPhaseInput {
@@ -2621,6 +2640,20 @@ export interface SessionStore extends ExerciseSetupStore {
    * at or before it, or `undefined` when nothing has been committed to by then.
    */
   getCommitmentForWeek(userId: string, weekOf: string): Promise<StoredCommitment | undefined>;
+
+  /**
+   * Replace the user's whole milestone list in one transaction (VW-1010): the caller sends
+   * every milestone still wanted, so one dropped from the list is gone. Every row gets
+   * `declaredAt`.
+   */
+  replaceWeightMilestones(
+    userId: string,
+    milestones: readonly NewWeightMilestone[],
+    declaredAt: string,
+  ): Promise<StoredWeightMilestone[]>;
+
+  /** The user's milestones, earliest start first. */
+  listWeightMilestones(userId: string): Promise<StoredWeightMilestone[]>;
 
   /** Every declared range for a user, oldest-first. */
   listDietPhases(userId: string): Promise<StoredDietPhase[]>;

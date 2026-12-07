@@ -29,7 +29,13 @@ import {
   type SameDeviceDelta,
 } from '../analytics/body-fat-sources.js';
 import { TREND_WEIGHT_WINDOW_DAYS, trendWeight } from '../analytics/daily-weight.js';
-import { localDate } from '../analytics/training-days.js';
+import { localDate, localMidnightIso, todayLocal } from '../analytics/training-days.js';
+import {
+  HELD_BELOW_DEFAULT_MIN_READINGS,
+  HELD_BELOW_DEFAULT_WINDOW_DAYS,
+  weightMilestoneState,
+  type WeightMilestoneState,
+} from '../analytics/weight-milestones.js';
 import { onboardingGaps, type OnboardingGaps } from '../profile/onboarding-gaps.js';
 import { latestReturnClearance } from '../profile/return-clearance.js';
 import {
@@ -51,6 +57,7 @@ import {
   ProfileSetDietPhaseInputRefined,
   ProfileSetTrainingBackgroundInput,
   ProfileSetTrainingBackgroundInputRefined,
+  ProfileSetWeightMilestonesInput,
   WEEKLY_CHECKIN_CODES,
   WEEKLY_CHECKIN_KIND,
 } from '../schemas/profile.js';
@@ -63,6 +70,7 @@ import {
   type StoredBodyMetric,
   type StoredDietPhase,
   type StoredTrainingProfile,
+  type StoredWeightMilestone,
 } from '../store/types.js';
 import { wrapHandler } from './helpers.js';
 import { resolveDefaultProgram } from './plan-tools.js';
@@ -252,6 +260,13 @@ const RESPOND_RECOMP_ADVISORY_DESCRIPTION =
   'evidence is not offered again until a later block boundary or a stronger band. Call this ' +
   'only when a proposal is actually open; with none open it records nothing and says why.';
 
+const SET_WEIGHT_MILESTONES_DESCRIPTION =
+  "Replace the lifter's weight milestones with this list and return each one's state. " +
+  'Kinds: trend_at_or_below (the 7-day trend at or below the value), reading_below (one ' +
+  'reading under it), held_below (every reading in windowDays under it, with at least ' +
+  'minReadings; 28 and 16 when omitted). Only readings from startsOn count, and a reached ' +
+  'date is kept if the weight rises again. Use values the lifter gave; never suggest one.';
+
 export function registerProfileTools(
   _server: McpServer,
   state: ServerState,
@@ -321,6 +336,13 @@ export function registerProfileTools(
     ProfileGetBodyMetricsInput,
     wrapHandler(ProfileGetBodyMetricsInput, (input) => getBodyMetrics(state, input)),
     GET_BODY_METRICS_DESCRIPTION,
+  );
+  install(
+    placeholders,
+    'profile.set_weight_milestones',
+    ProfileSetWeightMilestonesInput,
+    wrapHandler(ProfileSetWeightMilestonesInput, (input) => setWeightMilestones(state, input)),
+    SET_WEIGHT_MILESTONES_DESCRIPTION,
   );
   install(
     placeholders,
@@ -560,12 +582,58 @@ async function logBodyweight(
   return { entry };
 }
 
+/** A stored milestone with where it stands today. */
+type WeightMilestoneWithState = StoredWeightMilestone & { state: WeightMilestoneState };
+
+/**
+ * `profile.set_weight_milestones` (VW-1010) — the only writer of `weight_milestones`. A
+ * `held_below` row is stored with its window and floor spelled out, so a later change to
+ * the defaults never changes a rule the lifter already set.
+ */
+async function setWeightMilestones(
+  state: ServerState,
+  input: z.infer<typeof ProfileSetWeightMilestonesInput>,
+): Promise<{ milestones: WeightMilestoneWithState[] }> {
+  const rows = input.milestones.map(({ kind, valueLbs, startsOn, windowDays, minReadings }) =>
+    kind === 'held_below'
+      ? {
+          kind,
+          valueLbs,
+          startsOn,
+          windowDays: windowDays ?? HELD_BELOW_DEFAULT_WINDOW_DAYS,
+          minReadings: minReadings ?? HELD_BELOW_DEFAULT_MIN_READINGS,
+        }
+      : { kind, valueLbs, startsOn },
+  );
+  const stored = await state.store.replaceWeightMilestones(
+    LOCAL_USER_ID,
+    rows,
+    new Date().toISOString(),
+  );
+  return { milestones: await withMilestoneStates(state, stored) };
+}
+
+/** Judge each milestone against every counted reading since the earliest start. */
+async function withMilestoneStates(
+  state: ServerState,
+  milestones: readonly StoredWeightMilestone[],
+): Promise<WeightMilestoneWithState[]> {
+  if (milestones.length === 0) return [];
+  const earliest = milestones.reduce((min, m) => (m.startsOn < min ? m.startsOn : min), '9999');
+  const sinceDays = Math.ceil((Date.now() - Date.parse(localMidnightIso(earliest))) / DAY_MS) + 1;
+  const readings = await state.store.listBodyMetrics(LOCAL_USER_ID, { sinceDays });
+  const today = todayLocal();
+  return milestones.map((m) => ({ ...m, state: weightMilestoneState(m, readings, today) }));
+}
+
 /**
  * How far back `profile.get_body_metrics` reads when the caller names no window (VW-1009).
  * An imported scale history can hold hundreds of rows, and a result that size stalls a
  * session. ENGINEERING DEFAULT: about a quarter, which covers a 4- and 8-week rate.
  */
 const BODY_METRICS_DEFAULT_SINCE_DAYS = 90;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Why a body-fat percentage never reads as a measurement here. One line,
@@ -622,6 +690,7 @@ async function getBodyMetrics(
   waistSeries: { measuredAt: string; waistIn: number }[];
   bodyFatReadings: GradedBodyFatReading[];
   bodyFatChanges: BodyFatChange[];
+  weightMilestones: WeightMilestoneWithState[];
 }> {
   const series = await state.store.listBodyMetrics(LOCAL_USER_ID, {
     sinceDays: input.sinceDays ?? BODY_METRICS_DEFAULT_SINCE_DAYS,
@@ -643,6 +712,10 @@ async function getBodyMetrics(
     ),
     bodyFatReadings: gradedBodyFatReadings(series),
     bodyFatChanges: bodyFatChanges(series),
+    weightMilestones: await withMilestoneStates(
+      state,
+      await state.store.listWeightMilestones(LOCAL_USER_ID),
+    ),
   };
 }
 
