@@ -386,7 +386,7 @@ On an open break or the first day back, the result carries `reEntry.baselineSess
 
 - Run its sets in order, with the lift, load, reps and rest each one names. Add no lift and no set.
 - When `reEntry.baselineSession` is null, there is no load to scale: begin from the tool `reEntry.startFrom` names, with a feeler set.
-- Warm up with `plan.warmup_ramp` and label every set as usual (`04`).
+- Warm up with `plan.warmup_ramp` and label every set as usual (`04`). In the window it asks for a feeler first; follow the feeler ramp in `03`.
 
 ### Later sessions in the window
 

@@ -137,7 +137,15 @@ export const PLAN_WARMUP_RAMP_DESCRIPTION =
   '`metrics.compute` `session.readiness` reads its probe velocity from by default, because a ' +
   "lighter rung's velocity does not discriminate fatigue as well. Skipping straight to the " +
   'working load after a lighter rung leaves that pipeline falling back to whatever set it can ' +
-  'find, which degrades the reading rather than improving it.';
+  'find, which degrades the reading rather than improving it. ' +
+  'RETURNING OR NEW TO THE LIFT (VW-1056): in a return window, or with no logged working ' +
+  'load for the lift, `workingWeightLbs` is only a cap. Without `feeler` you get ' +
+  '`basis: "needs_feeler"` and one light 5-rep feeler row whose load source `reason` names ' +
+  '(never the template load); run it, ask reps left, and call again with `feeler` ' +
+  '{weightLbs, reps, rir}. With it, `basis: "feeler"`: 5-rep rungs with `restSecBefore`, then ' +
+  "`topSet` at what the feeler supports at the window's reps-in-reserve floor, 180 s rest " +
+  'before it. Stop climbing at 3-4 in reserve or when rep 1 slows. Otherwise the loads are ' +
+  'unchanged and `feeler` is ignored.';
 
 export function registerWarmupRampTools(
   _server: McpServer,
