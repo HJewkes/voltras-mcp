@@ -3,11 +3,12 @@
 //
 // Written through the store's own port methods wherever one exists, so the rows
 // are shaped the way the server shapes them rather than the way a test author
-// guesses. EIGHT TABLES HAVE NO WRITER ANYWHERE IN `src/` — `cue_state`,
+// guesses. TEN TABLES HAVE NO WRITER ANYWHERE IN `src/` — `cue_state`,
 // `device_bindings`, `device_events`, `disruption_windows`,
-// `exercise_substitutions`, `learned_rest`, `limitations` and
+// `exercise_substitutions`, `import_batches`, `learned_rest`, `limitations`,
 // `rir_velocity_models` (whose only writer refuses to insert without a real
-// velocity corpus). Those eight are seeded with direct inserts, marked below.
+// velocity corpus) and `weight_milestones`. Those ten are seeded with direct
+// inserts, marked below.
 //
 // `everyTableIsPopulated` is the guard: a table added by a later migration and
 // not seeded here fails the round-trip test loudly instead of quietly exporting
@@ -333,8 +334,11 @@ async function seedAudit(store: SqliteSessionStore): Promise<void> {
   });
 }
 
+/** The import batch the fixture's scale reading belongs to (v49). */
+export const FIXTURE_IMPORT_BATCH_ID = 'batch-scale-1';
+
 /**
- * The eight tables no code in `src/` writes. Seeded with direct inserts so the
+ * The ten tables no code in `src/` writes. Seeded with direct inserts so the
  * round trip covers them; the moment one of them grows a port method this block
  * should shrink.
  */
@@ -345,6 +349,7 @@ function seedTablesWithNoWriter(path: string): void {
     seedDeviceRows(db);
     seedDeclaredRows(db);
     seedDerivedRows(db);
+    seedWeightRows(db);
   } finally {
     db.close();
   }
@@ -428,4 +433,34 @@ function seedDerivedRows(db: DatabaseSync): void {
     'rest@1',
     AT,
   );
+}
+
+/**
+ * An import batch, the scale reading it wrote beside the hand-logged one at the same instant,
+ * and a weight milestone (v49). The reading is a direct insert because its batch is.
+ */
+function seedWeightRows(db: DatabaseSync): void {
+  db.prepare(
+    `INSERT INTO import_batches (id, user_id, source, file_sha256, created_at, counts_json)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(FIXTURE_IMPORT_BATCH_ID, LOCAL_USER_ID, 'scale_export', 'f'.repeat(64), AT, '{"new":1}');
+  db.prepare(
+    `INSERT INTO body_metrics
+       (id, user_id, recorded_at, bodyweight_lbs, source, source_ref, batch_id, day_only)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    'bm-scale-1',
+    LOCAL_USER_ID,
+    AT,
+    183.9,
+    'scale_export',
+    '2026-03-02',
+    FIXTURE_IMPORT_BATCH_ID,
+    1,
+  );
+  db.prepare(
+    `INSERT INTO weight_milestones
+       (id, user_id, kind, value_lbs, window_days, min_readings, starts_on, declared_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run('wm-1', LOCAL_USER_ID, 'held_below', 180, 28, 16, '2026-03-02', AT);
 }

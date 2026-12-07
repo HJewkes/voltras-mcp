@@ -74,15 +74,17 @@ afterEach(() => {
 });
 
 describe('v25 -> v26 migration', () => {
-  it('adds a unique index on body_metrics(user_id, recorded_at) on a genuinely v25-shaped database', () => {
+  // v49 (VW-1009) widens this natural key with `source`, so a store opened today carries the
+  // wider index in place of the v26 one.
+  it('adds a unique natural key on body_metrics on a genuinely v25-shaped database', () => {
     const store = SqliteSessionStore.open(path);
     try {
       const db = new DatabaseSync(path);
       try {
         const names = indexNames(db, 'body_metrics');
-        const target = [...names].find((name) => name === 'idx_body_metrics_user_recorded');
+        const target = [...names].find((name) => name === 'idx_body_metrics_user_recorded_source');
         expect(target).not.toBeUndefined();
-        expect(indexColumns(db, target ?? '')).toEqual(['user_id', 'recorded_at']);
+        expect(indexColumns(db, target ?? '')).toEqual(['user_id', 'recorded_at', 'source']);
       } finally {
         db.close();
       }
@@ -137,10 +139,12 @@ describe('v25 -> v26 migration', () => {
       const db = new DatabaseSync(path);
       try {
         const version = db.prepare('PRAGMA user_version').get() as { user_version: number };
-        expect(version.user_version).toBe(48);
+        expect(version.user_version).toBe(49);
         const row = db.prepare('SELECT COUNT(*) AS n FROM body_metrics').get() as { n: number };
         expect(row.n).toBe(1);
-        expect(indexNames(db, 'body_metrics').has('idx_body_metrics_user_recorded')).toBe(true);
+        expect(indexNames(db, 'body_metrics').has('idx_body_metrics_user_recorded_source')).toBe(
+          true,
+        );
       } finally {
         db.close();
       }

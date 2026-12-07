@@ -55,7 +55,7 @@ describe('v45 -> v46 migration', () => {
 
     expect(profile).toMatchObject({ declaredTier: 'beginner' });
     expect(profile?.returnClearance).toBeUndefined();
-    expect(userVersion()).toBe(48);
+    expect(userVersion()).toBe(49);
   });
 
   it('round-trips an answer across a re-open', async () => {
