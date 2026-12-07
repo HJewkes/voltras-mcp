@@ -617,7 +617,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'profile.log_bodyweight': {
     job: 'profile',
     when: 'The lifter gives a weight',
-    rule: "**Copy the health log's value and its time.** Never a second independent reading. Never ask for leanness fields or for a measurement",
+    rule: "**Log the lifter's scale reading at the time they weighed in.** The training store owns bodyweight. Never re-type a history the scale export holds. Never ask for leanness fields or for a measurement",
   },
   'profile.get_body_metrics': {
     job: 'profile',

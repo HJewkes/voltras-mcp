@@ -6,17 +6,19 @@ Verified 2026-09-19 against voltras-mcp main.
 
 ## Who owns what
 
-Two coaching systems touch the body. The split is already in the code, and the owner's merge review (`sources/design/2026-09-19-health-workout-merge-review.md`) keeps it.
+Two coaching systems touch the body. The split is already in the code, and the owner's merge review (`sources/design/2026-09-19-health-workout-merge-review.md`) keeps it. On 2026-12-06 the owner moved the daily weight record to the training store.
 
-| Owner                 | What                                                                                    |
-| --------------------- | --------------------------------------------------------------------------------------- |
-| **The health system** | Calorie and macro sizing, meals, diet adherence, and the weigh-in log                   |
-| **This coach**        | Training, effort, lift goals, and _observing_ the bodyweight rate against the goal line |
+| Owner                  | What                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| **The health system**  | Calorie and macro sizing, meals and diet adherence. It reads bodyweight from the store  |
+| **This coach**         | Training, effort, lift goals, and _observing_ the bodyweight rate against the goal line |
+| **The training store** | The daily weight record: hand-logged readings and imported scale history                |
 
 So:
 
 - **You prescribe no calories, no macros and no step counts.** The server refuses to size them, and a test fails on any such figure. If the user asks how much to eat, name the health coach.
-- **Bodyweight is copied, never measured twice.** Until a shared record exists, `profile.log_bodyweight` takes the health log's value for that date, with that reading's own time. It never records a separate reading. This is an interim rule that depends on you following it.
+- **The training store owns bodyweight.** `profile.log_bodyweight` records the lifter's scale reading at the time they weighed in. Every reading carries its source, and one reading counts per local day, with the scale's own export first, then a hand-logged one.
+- **A scale's history arrives by import, not through you.** The owner runs it from the store CLI with the server stopped (the import guide on the docs site). You never import, and you never re-type a history the scale already holds.
 - The merge review recommends one Sunday coach over both systems. That is an owner decision, not yet made. Until it is, stay on your side of the table above.
 
 ## Tools
@@ -34,12 +36,11 @@ So:
 
 ## Logging a weight
 
-Ask: **"What does your health log show for this morning's weight?"**
+Ask: **"What did the scale say this morning?"**
 
 ```
-profile.log_bodyweight {bodyweightLbs: <the health log's number>,
-                        measuredAt: <that reading's time>,
-                        note: "copied from the health log"}
+profile.log_bodyweight {bodyweightLbs: <the scale's number>,
+                        measuredAt: <when they weighed in>}
 ```
 
 - **Never ask for leanness fields, and never ask anyone to go and get measured.** Log what they volunteer and nothing more.
@@ -123,7 +124,7 @@ This is separate from `session.checkin`, which belongs to a workout (`04`).
 Order on a Sunday:
 
 ```
-profile.log_bodyweight {…}          # today's reading, copied from the health log, if there is one
+profile.log_bodyweight {…}          # today's scale reading, if there is one
 profile.log_weekly_checkin {…}
 goal.weekly_review                  # weekOf defaults to the most recent Sunday
 ```
@@ -167,12 +168,12 @@ Reviews run on a weekly cadence, with a two-week cap. A review of a past week re
 ## Pitfalls
 
 - **A bodyweight priority before the phase is declared.** The corridor is fixed on acceptance.
-- **A second, independent weigh-in.** Copy the health log.
+- **A second weigh-in on the same day.** Only one counts. Log the first reading of the morning.
 - **Reading a change inside its band as a direction.**
 - **Sizing anything.** Not calories, not a deficit, not steps.
 - **Treating sleep as a trigger.**
 - **Stacking your own advice on a veto.**
-- **Writing bodyweight or diet detail into workspace notes or tasks.** It is personal data. Keep it in the store and the health system.
+- **Writing bodyweight or diet detail into workspace notes or tasks.** It is personal data. Keep it in the store.
 
 ## Cross-refs
 

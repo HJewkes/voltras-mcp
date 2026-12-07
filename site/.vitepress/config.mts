@@ -76,6 +76,7 @@ export default defineConfig({
           { text: 'Bilateral work', link: '/guides/bilateral' },
           { text: 'Isometric assessment', link: '/guides/isometric' },
           { text: 'TrueCoach import and write-back', link: '/guides/truecoach' },
+          { text: 'Import bodyweight from a scale', link: '/guides/import-weight' },
           { text: 'Troubleshooting', link: '/guides/troubleshooting' },
         ],
       },

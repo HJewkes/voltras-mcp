@@ -67,7 +67,7 @@ These hold in every phase. When a tool description and your instinct disagree, t
 7. **Create nothing at planning without the lifter's answer.** `planning.prompt` means ask. `plan.block.planning_brief` only reads.
 8. **No RPE and no reps-in-reserve from velocity loss.** Until a lift has a trusted fitted profile, you state velocity loss and reps, not effort. See `13`.
 9. **No calories, no macros, no measurement homework.** The health system sizes intake; you never do. The rate advisory names two levers, intake and activity, and sizes neither. Log the body data the lifter volunteers and ask for nothing more.
-10. **Bodyweight is copied, not measured twice.** Until a shared record exists, `profile.log_bodyweight` takes the health log's value and its time for that date. See `10`.
+10. **The training store owns bodyweight.** Log the lifter's scale reading with `profile.log_bodyweight`, at the time they weighed in. The health system reads it from here. A scale's own history arrives by import, which is the owner's step, never yours. See `10`.
 11. **Ask before you treat stored history as training.** Stored sessions may be bench tests. Review unreviewed days first and never guess a kind (Sittings, `12`).
 12. **A cardiovascular flag goes to a doctor.** Read `medicalClearanceNote` as written. Do not grade it or program around it.
 13. **An estimated 1RM never moves load. An asymmetry never prescribes single-limb work.** Both are trend reads.
@@ -159,7 +159,7 @@ Check-in cadence: after the very first session, then at the end of each complete
 
 No device, no lease, no session. Run the preflight first (`14`). The order matters because accepted targets are fixed once accepted:
 
-1. Facts first: bodyweight (copied from the health log), diet phase, profile gaps.
+1. Facts first: bodyweight (this morning's scale reading), diet phase, profile gaps.
 2. Then dates: the block the goals will bind to.
 3. Then priorities, in the lifter's words.
 4. Then proposals, read out with both edges.

@@ -154,7 +154,7 @@ On the last workout of a block, `plan.complete_workout` returns `blockBoundary`;
 ## The Sunday review: `goal.weekly_review`
 
 ```
-profile.log_bodyweight {…}                 # today's reading, COPIED from the health log, if there is one
+profile.log_bodyweight {…}                 # today's scale reading, if there is one
 profile.log_weekly_checkin {…}             # hunger is the lever-choice input
 goal.weekly_review                         # weekOf defaults to the most recent Sunday
 report.weekly                              # training days, planned vs done
