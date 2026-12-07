@@ -184,7 +184,7 @@ export const ProfileLogBodyweightInputRefined = ProfileLogBodyweightInput.refine
 );
 
 // `profile.get_body_metrics` (VW-327). Read-only; `sinceDays` limits the
-// returned series and defaults to the whole history when omitted.
+// returned series and defaults to 90 days when omitted (VW-1009).
 export const ProfileGetBodyMetricsInput = z
   .object({
     sinceDays: z.number().int().positive().optional(),

@@ -192,8 +192,10 @@ const LOG_BODYWEIGHT_DESCRIPTION =
   'never propose a schedule for doing so: log what they volunteer and nothing more.';
 
 const GET_BODY_METRICS_DESCRIPTION =
-  'Read back logged bodyweight readings, newest-first. sinceDays optionally limits how far ' +
-  'back the returned series goes; omitted returns the whole history. ' +
+  'Read back logged bodyweight readings, newest-first. sinceDays sets how far back the ' +
+  'returned series goes and defaults to 90 days; pass a larger sinceDays only when the ' +
+  'question needs older readings, because the whole history can run to hundreds of rows. ' +
+  'The leanness, waist and body-fat fields read the same window. ' +
   'sevenDayMeanBodyweightLbs is the mean of readings from the last 7 days, reported only when ' +
   'there are at least 3 such readings (null otherwise) — advisory context, never a rate-of-' +
   'change verdict. leannessSeries and waistSeries come back RAW, newest-first: a waist ' +
@@ -559,6 +561,12 @@ async function logBodyweight(
   return { entry };
 }
 
+/**
+ * How far back `profile.get_body_metrics` reads when the caller names no window (VW-1009).
+ * An imported scale history can hold hundreds of rows, and a result that size stalls a
+ * session. ENGINEERING DEFAULT: about a quarter, which covers a 4- and 8-week rate.
+ */
+const BODY_METRICS_DEFAULT_SINCE_DAYS = 90;
 /** Days a reading must fall within to count toward the 7-day mean. */
 const SEVEN_DAY_MEAN_WINDOW_DAYS = 7;
 /** Minimum reading count before the 7-day mean is reported at all. */
@@ -621,7 +629,7 @@ async function getBodyMetrics(
   bodyFatChanges: BodyFatChange[];
 }> {
   const series = await state.store.listBodyMetrics(LOCAL_USER_ID, {
-    ...(input.sinceDays !== undefined ? { sinceDays: input.sinceDays } : {}),
+    sinceDays: input.sinceDays ?? BODY_METRICS_DEFAULT_SINCE_DAYS,
   });
   const recent = await state.store.listBodyMetrics(LOCAL_USER_ID, {
     sinceDays: SEVEN_DAY_MEAN_WINDOW_DAYS,
