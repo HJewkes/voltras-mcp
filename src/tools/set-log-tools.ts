@@ -81,7 +81,7 @@ const SET_LOG_DESCRIPTION =
   'Store a free-weight or machine set the lifter reports, with no device: "bench, 135 for 8, 3 ' +
   'in the tank". Read `readBack` to the lifter. Refuses a cable or VTS lift. A dumbbell load ' +
   'is per hand (`loadBasis` defaults from the equipment). Never refused by the return window: ' +
-  '`returnWindowEndsOn` names its end when open. Never arms a slot.';
+  'the result names the last day of an open window. Never arms a slot.';
 
 const SET_LOG_UNDO_DESCRIPTION =
   "Remove today's last logged set for the lifter. Never removes a device set.";

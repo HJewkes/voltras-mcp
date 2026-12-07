@@ -28,6 +28,7 @@ A press or squat on a Voltra-loaded bar is the one place a lifter can be trapped
 5. **After a guided-load `timeout`, treat the cable as loaded** until `device.unload` reads back `confirmed`.
 6. **Settings change only with hands off**, on every lift (fact 2 below).
 7. **The stall release is a backstop, not a safety.** On bench, squat and overhead press, from rep 2 on, a lifter stuck under load short of lockout for 7 s is released on every unit on the bar by the server, with no turn of yours; it says "Released." and pushes `stall_released`. It does not replace the rack's safety stops, and it does not cover rep 1, rows, RDLs or any cable exercise. `set.start` returns `stall_release`: when it reads `off`, tell the lifter. `released: unconfirmed` means the cable may still be loaded: tell the lifter to use the unit's own controls, then `bilateral.unload`.
+8. **A free-weight bar has no release.** Before the lifter's first free-weight set, say once that you cannot release that bar: the stop phrase and the stall release do nothing, so the rack's safety arms or straps must be set just below the lowest point of the rep, or a spotter stands in. The day's first `set.log` result carries this line as `safety`.
 
 ## How to use this skill
 
@@ -110,6 +111,10 @@ One short question: "Just lifting today, or continuing your program?" Then (dept
 For WeightTraining: `bilateral.cascade {mode, weightLbs, eccentricOverloadLbs, chainsLbs}` (all four required), then read `results[i].readBack`; a field reading `unconfirmed` still needs `get_state`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. For **Isokinetic** and every other non-WeightTraining mode: `device.set_mode` per slot first, verify, then configure. `device.set_mode`'s own description still warns that a cascade carrying a non-WeightTraining mode reverts both units (VW-162, open).
 
 Guided load (`device.start_guided_load`) is a ceremony for starting from a contracted position, not "load the cable." It needs the lifter extending and holding the cable, and its auto-created set takes `isWarmup` and `watch` from the call. On a shared bar each unit engages on its own; see `02`. Depth: **`references/02-setter-cascade-and-verification.md`**.
+
+### Free-weight sets: log them, never arm them
+
+A barbell, dumbbell or machine set has no device in it. Never `session.start`, `set.start` or load a slot for it. When the lifter reports the set ("bench, 135 for 8, 3 in the tank"), find the lift with `exercise.search {equipment: 'free_weight'}`, call `set.log {exerciseId, weightLbs, reps, rir?}`, and read `readBack` aloud. A dumbbell load is per hand. A number heard wrong: `set.log_undo`, then log the right one. Depth: **`references/04-set-execution.md`**.
 
 ### Phase 4: Run the set
 

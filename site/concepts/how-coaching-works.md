@@ -40,8 +40,8 @@ never older than the server it came with (`plugins/voltras-channel/skills/pt-ses
 
 The skill sets rules Claude follows. Two examples: never promise that a set will stop on its own,
 and never strip the experience tier from coaching advice
-(`plugins/voltras-channel/skills/pt-session/SKILL.md:189`<!-- anchor: Never strip the tier -->,
-`plugins/voltras-channel/skills/pt-session/SKILL.md:199`<!-- anchor: Don't promise auto-stop -->).
+(`plugins/voltras-channel/skills/pt-session/SKILL.md:194`<!-- anchor: Never strip the tier -->,
+`plugins/voltras-channel/skills/pt-session/SKILL.md:204`<!-- anchor: Don't promise auto-stop -->).
 
 ## Automatic spoken cues
 
@@ -156,11 +156,11 @@ stop" is ignored, and so is a long sentence that merely contains the word
 Today, while any line plays, whether Claude's speech or an automatic cue, the microphone is
 muted and the sound it hears is thrown away. A spoken "stop" in that window is lost, with no event
 to say so (`src/voice/voice-listener.ts:17-19`<!-- anchor: Entering the -->, `src/voice/voice-listener.ts:524-531`<!-- anchor: Muted frames are discarded -->,
-`plugins/voltras-channel/skills/pt-session/SKILL.md:177`<!-- anchor: The mic is deaf while any line plays -->). A single mute lasts at most eight
+`plugins/voltras-channel/skills/pt-session/SKILL.md:182`<!-- anchor: The mic is deaf while any line plays -->). A single mute lasts at most eight
 seconds (`src/tools/tts-tools.ts:120-129`<!-- anchor: MUTE_FAILSAFE_MS = 8000 -->). The fix is tracked as VW-173 and is not on `main`
 yet.
 :::
 
 That is why the mid-set cues are off by default (`src/config.ts:123-131`<!-- anchor: Gating mid-set cues off by -->). It is also why the
 skill tells Claude to keep lines short and stay silent during a heavy set, and to have you keep a
-hand near the device's own stop (`plugins/voltras-channel/skills/pt-session/SKILL.md:177`<!-- anchor: keep a hand near the stop -->).
+hand near the device's own stop (`plugins/voltras-channel/skills/pt-session/SKILL.md:182`<!-- anchor: keep a hand near the stop -->).
