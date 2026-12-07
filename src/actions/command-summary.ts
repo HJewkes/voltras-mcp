@@ -153,6 +153,7 @@ export const COMMAND_SUMMARIES: Readonly<Record<WriteToolName, Summariser | type
   'device.start_row': NAME_ONLY,
   'bilateral.cascade': NAME_ONLY,
   'bilateral.unload': NAME_ONLY,
+  'bilateral.start_guided_load': NAME_ONLY,
   'slot.swap': NAME_ONLY,
   'slot.identify': NAME_ONLY,
   'slot.bind': NAME_ONLY,
