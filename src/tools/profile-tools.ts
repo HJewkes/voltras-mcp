@@ -192,10 +192,8 @@ const LOG_BODYWEIGHT_DESCRIPTION =
   'never propose a schedule for doing so: log what they volunteer and nothing more.';
 
 const GET_BODY_METRICS_DESCRIPTION =
-  'Read back logged bodyweight readings, newest-first. sinceDays sets how far back the ' +
-  'returned series goes and defaults to 90 days; pass a larger sinceDays only when the ' +
-  'question needs older readings, because the whole history can run to hundreds of rows. ' +
-  'The leanness, waist and body-fat fields read the same window. ' +
+  'Read back logged bodyweight readings, newest-first. sinceDays defaults to 90; pass more ' +
+  'only when the question needs older readings. Every series reads that window. ' +
   'sevenDayMeanBodyweightLbs is the mean of readings from the last 7 days, reported only when ' +
   'there are at least 3 such readings (null otherwise) — advisory context, never a rate-of-' +
   'change verdict. leannessSeries and waistSeries come back RAW, newest-first: a waist ' +
