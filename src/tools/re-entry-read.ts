@@ -26,7 +26,6 @@ import {
 import {
   classifyBreak,
   daysBetween,
-  declaredBreakDays,
   RE_ENTRY_RULES,
   RETURN_RAMP_WEEKS_CLAMP,
   RETURN_RAMP_WEEKS_PER_BREAK_WEEK,
@@ -39,11 +38,12 @@ import {
   type ReturnRamp,
   type RirFloorByWeek,
 } from '../analytics/re-entry.js';
+import { profileBreakDays } from '../analytics/re-entry-window.js';
 import type { BaselineSession } from '../analytics/baseline-session.js';
 import type { SourcedValue } from '../coach-copy/fragments.js';
 import { reviewDays } from '../analytics/session-review.js';
 import { clearanceBlock, type StoredReturnClearance } from '../profile/return-clearance.js';
-import { LOCAL_USER_ID, type SessionStore, type StoredTrainingProfile } from '../store/types.js';
+import { LOCAL_USER_ID, type SessionStore } from '../store/types.js';
 
 /** Where a lifter with no load to scale starts instead of a baseline session. */
 export const STARTING_PRESCRIPTION_TOOL = 'profile.get_starting_prescription';
@@ -232,18 +232,6 @@ export type BaselineBuilder = (rule: ReEntryRule) => Promise<BaselineSession | n
 
 export type ReEntryStore = TrainingDayStore &
   Pick<SessionStore, 'getTrainingProfile' | 'listSessionReviewRows'>;
-
-/**
- * The declared return break, in days, a profile hands the rule; absent when none was declared.
- * Only `returnBreakMonths`: `lastBreakMonths` describes a break before the current stretch of
- * training, so a lifter who trained steadily since it is not returning now.
- */
-export function profileBreakDays(
-  profile: Pick<StoredTrainingProfile, 'returnBreakMonths'> | null | undefined,
-): number | undefined {
-  const months = profile?.returnBreakMonths;
-  return months === undefined ? undefined : declaredBreakDays(months);
-}
 
 /** The owner's recorded days with a working set that the training-day rule leaves out. */
 async function readUncountedHistory(store: ReEntryStore): Promise<UncountedHistory | null> {

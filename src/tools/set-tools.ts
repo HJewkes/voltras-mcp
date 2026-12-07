@@ -106,6 +106,8 @@ import { log } from '../logger.js';
 import { cueRecordFor } from '../state/effort-cue.js';
 import { markSettingChange, repinEffortContext } from '../state/effort-pin.js';
 import { onSetStarted } from '../state/set-start-seam.js';
+import { isMaxTestMode } from '../analytics/re-entry-window.js';
+import { assertOutsideReEntryWindow } from './re-entry-guard.js';
 import { wrapHandler } from './helpers.js';
 import { summarizeStoredSet, type StoredSetSummary } from './stored-set-summary.js';
 import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
@@ -182,7 +184,8 @@ const SET_START_DESCRIPTION =
   're-engaged, and the result carries `upgraded: true` with `adoptedReps`. It works once per ' +
   'set — a second call is a request for a new set and is refused. Pass `setPurpose` BEFORE the ' +
   'lifter moves whenever you can: the auto-armed set is a working set until you say ' +
-  'otherwise. `watch` (notifyOn[], ' +
+  'otherwise. A unit already in Isokinetic or Isometric is refused as RE_ENTRY_WINDOW, naming ' +
+  'the end date, while a return window is open. `watch` (notifyOn[], ' +
   'optional inactivityTimeoutMs) subscribes the channel event stream to specific mid-set ' +
   'signals (e.g. velocity-loss thresholds) as they fire, rather than requiring you to poll ' +
   '`set.live_metrics`. On a `pull` exercise the velocity-loss watch is suppressed — peak ' +
@@ -466,6 +469,20 @@ function assertNoLiveModeRevert(
   );
 }
 
+/**
+ * A unit already in Isokinetic or Isometric, set on its own screen, would start that work, so the
+ * return window refuses it before the motor engages (VW-1024). A mode not yet reported is not
+ * refused: nothing says the start is guarded work.
+ */
+async function assertStartModeOutsideWindow(
+  state: ServerState,
+  slot: ReturnType<typeof getSlot>,
+  lifter: string | undefined,
+): Promise<void> {
+  if (!isMaxTestMode(slot.live.snapshotDevice().trainingMode)) return;
+  await assertOutsideReEntryWindow(state.store, 'max_test', lifter);
+}
+
 /** `set.start`'s answer when it upgraded an auto-armed set instead of opening one. */
 interface UpgradedSet {
   setId: string;
@@ -617,6 +634,9 @@ async function startSet(
   // slack, rather than after the lifter is loaded.
   const resolvedWatch = await resolveWatchThresholds(state, session, watch);
 
+  const setLifter = lifter ?? session.lifter;
+  await assertStartModeOutsideWindow(state, slot, setLifter);
+
   // Re-arm the guard for the upcoming engagement window. The user's
   // intent at this exact moment is the device's current trainingMode (the
   // guard rearm BEFORE startRecording so any device-side autonomous
@@ -624,8 +644,6 @@ async function startSet(
   // for the *next* set.start, since this current call has already
   // committed past the abort check).
   armModeRevertGuardForSet(slot);
-
-  const setLifter = lifter ?? session.lifter;
 
   // Mint the set identity up front so the re-entrancy latch can wrap the
   // engage-and-install window without threading a possibly-unassigned setId.

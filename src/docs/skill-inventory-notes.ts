@@ -174,7 +174,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'device.set_mode': {
     job: 'load',
     when: 'Every non-WeightTraining mode, per slot, FIRST',
-    rule: 'Then compare `requested_mode` with `active_mode` in `get_state` before anything else. `Idle` is not selectable. Isokinetic and Isometric carry a `mountLoadWarning` to read out. Isokinetic is refused with `RE_ENTRY_WINDOW` in a return window',
+    rule: 'Then compare `requested_mode` with `active_mode` in `get_state` before anything else. `Idle` is not selectable. Isokinetic and Isometric carry a `mountLoadWarning` to read out. Isokinetic and Isometric are refused with `RE_ENTRY_WINDOW` in a return window',
   },
   'device.set_weight': {
     job: 'load',
@@ -300,7 +300,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'set.start': {
     job: 'record',
     when: 'After the weight is verified, before "go"',
-    rule: 'Pass `setPurpose`. On `set_started {auto_armed: true}` call it at once to upgrade that set in place; it works once per set. A velocity-loss watch needs a `pct`, an `intent`, or a planned `trainingIntent`, else the call is refused',
+    rule: 'Pass `setPurpose`. On `set_started {auto_armed: true}` call it at once to upgrade that set in place; it works once per set. A velocity-loss watch needs a `pct`, an `intent`, or a planned `trainingIntent`, else the call is refused. A unit already in Isokinetic or Isometric is refused with `RE_ENTRY_WINDOW` in a return window',
   },
   'set.live_metrics': {
     job: 'record',

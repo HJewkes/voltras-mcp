@@ -1,5 +1,6 @@
-// The return-window guard (VW-978): no max tests, no isokinetic work (VW-1002) and no eccentric
-// overload in the first weeks back after a break of the medium band or wider.
+// The return-window guard (VW-978): no max tests, no isokinetic or isometric work (VW-1002,
+// VW-1024) and no eccentric overload in the first weeks back after a break of the medium band or
+// wider. Whether a window is open is read in `analytics/re-entry-window.ts`.
 //
 // It follows the mount-load gate's shape (VW-274): the handler calls it before any device write or
 // lease, so a refusal leaves the device untouched. It applies the same re-entry rule as
@@ -11,21 +12,11 @@
 // The refusal names the window's last day, never a day count: the return path never tells the
 // lifter how long they were away.
 
-import { selectReEntry, type BreakBand } from '../analytics/re-entry.js';
-import {
-  readTrainingDaysMatching,
-  todayLocal,
-  type TrainingDayStore,
-} from '../analytics/training-days.js';
+import { openReEntryWindowEnd, type ReEntryWindowStore } from '../analytics/re-entry-window.js';
 import { UserFacingError } from '../errors.js';
 import type { LiveState } from '../state/live-state.js';
-import { LOCAL_USER_ID, type SessionStore } from '../store/types.js';
-import { briefReEntry, profileBreakDays, type ReEntryResult } from './re-entry-read.js';
 
 export const RE_ENTRY_WINDOW_CODE = 'RE_ENTRY_WINDOW';
-
-/** The bands whose window holds back maximal and overloaded work; `short` only trims the load. */
-const GUARDED_BANDS: ReadonlySet<BreakBand> = new Set(['medium', 'long']);
 
 /** The sentence every guarded tool's description carries. */
 export const RE_ENTRY_GUARD_DESCRIPTION =
@@ -45,13 +36,6 @@ class ReEntryWindowError extends UserFacingError {
     super(message);
     this.name = 'ReEntryWindowError';
   }
-}
-
-/** The last day of an open guarded window, or `null` when none is open today. */
-export function guardedWindowEnd(reEntry: ReEntryResult, today: string): string | null {
-  if (!('band' in reEntry) || !GUARDED_BANDS.has(reEntry.band)) return null;
-  const { windowEndsOn } = reEntry;
-  return windowEndsOn !== null && today <= windowEndsOn ? windowEndsOn : null;
 }
 
 export function reEntryRefusal(work: GuardedWork, windowEndsOn: string): string {
@@ -74,20 +58,10 @@ export function cableLifter(live: Pick<LiveState, 'session' | 'set'>): string | 
  * is the owner.
  */
 export async function assertOutsideReEntryWindow(
-  store: TrainingDayStore & Pick<SessionStore, 'getTrainingProfile'>,
+  store: ReEntryWindowStore,
   work: GuardedWork,
   lifter: string | undefined,
 ): Promise<void> {
-  const today = todayLocal();
-  const trainingDays = await readTrainingDaysMatching(store, {
-    to: new Date().toISOString(),
-    ...(lifter !== undefined ? { lifter } : {}),
-  });
-  const declaredBreakDays =
-    lifter === undefined
-      ? profileBreakDays(await store.getTrainingProfile(LOCAL_USER_ID))
-      : undefined;
-  const reEntry = briefReEntry(selectReEntry({ trainingDays, today, declaredBreakDays }));
-  const windowEndsOn = guardedWindowEnd(reEntry, today);
+  const windowEndsOn = await openReEntryWindowEnd(store, lifter);
   if (windowEndsOn !== null) throw new ReEntryWindowError(reEntryRefusal(work, windowEndsOn));
 }

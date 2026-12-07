@@ -183,6 +183,8 @@ function makeStore(): SessionStore & {
     // VW-540: the effort context pinned at set start asks for the fitted curve.
     getRirVelocityModel: vi.fn(async () => undefined),
     listExerciseSetups: vi.fn(async () => []),
+    listTrainingDayInstants: vi.fn(async () => []),
+    getTrainingProfile: vi.fn(async () => undefined),
     close: vi.fn(async () => {}),
   };
 }

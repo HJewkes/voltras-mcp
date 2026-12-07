@@ -105,7 +105,7 @@ asked ([push events](/reference/push-events)). Two of them matter for stopping.
 
 Neither one ends the set. They are advisory cues: the event goes out, and the set keeps running
 until you finish or ask Claude to end it (`site/reference/push-events.md:22-23`<!-- anchor: No — advisory cue only -->,
-`docs/push-events.md:411-415`<!-- anchor: advisory cues only -->). A set can still close without you, for example on the device's
+`docs/push-events.md:412-416`<!-- anchor: advisory cues only -->). A set can still close without you, for example on the device's
 own end-of-set signal or after the inactivity timeout, for when you have walked away
 (`docs/push-events.md:415-419`<!-- anchor: the one remaining -->, `src/state/rest-timer.ts:3-4`<!-- anchor: the inactivity watchdog -->).
 
@@ -115,13 +115,13 @@ A few details shape when `velocity_loss_exceeded` fires.
   A rep far off the set's typical range or speed is not eligible, so a positioning pull or a
   half rep cannot set the baseline (`docs/push-events.md:547-551`<!-- anchor: ELIGIBLE reps -->).
 - With the lowering phase loaded heavier than the lift, the first two reps are left out. They
-  are fast for mechanical reasons, not because you are fresh (`docs/push-events.md:558-563`<!-- anchor: first two reps -->).
+  are fast for mechanical reasons, not because you are fresh (`docs/push-events.md:559-564`<!-- anchor: first two reps -->).
 - On a pulling movement it does not fire at all. Peak speed on a fast pull does not drop with
   fatigue, so the server says at the start that the watch is off
   (`docs/push-events.md:600-604`<!-- anchor: trigger does not fire -->).
 - The server warns that velocity loss is a volume dial and a poor measure of how close you are
   to failure. Reps completed to a fixed threshold vary by about five either way between sessions
-  (`docs/push-events.md:470-473`<!-- anchor: volume-dial caveat -->).
+  (`docs/push-events.md:471-474`<!-- anchor: volume-dial caveat -->).
 
 ## Pacing each rep
 
@@ -172,7 +172,7 @@ length, and its result says where the length came from (`src/tools/timer-tools.t
 
 Separately, the server can send Claude a `rest_status` push event while you rest. This is off by
 default and turned on with `VMCP_REST_TIMER=on` (`src/config.ts:298-300`<!-- anchor: VMCP_REST_TIMER ?? 'off' -->,
-`src/tools/set-tools.ts:1274-1283`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
+`src/tools/set-tools.ts:1291-1300`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
 seconds, and stops at five minutes with a final message (`src/state/rest-timer.ts:9-12`<!-- anchor: `final: true` -->,
 `src/state/rest-timer.ts:45`<!-- anchor: REST_STATUS_INTERVAL_MS = 15_000 -->, `src/state/rest-timer.ts:55`<!-- anchor: REST_STATUS_CAP_MS = 300_000 -->). Starting the next set cancels it
 (`src/state/rest-timer.ts:19-21`<!-- anchor: next set began -->).
