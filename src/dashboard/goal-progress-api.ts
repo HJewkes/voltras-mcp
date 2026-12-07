@@ -23,6 +23,7 @@
 // Confidentiality: fitness units, plan metadata and coaching prose only — no
 // protocol data (NF-07).
 
+import { dailyWeights } from '../analytics/daily-weight.js';
 import { localDate } from '../analytics/training-days.js';
 import { bucketStartIso } from '../analytics/goal-block-weeks.js';
 import { contextInFrame, goalBlockFrame } from '../tools/goal-block-frame.js';
@@ -251,9 +252,9 @@ async function readActuals(
   }
   if (target.metric === 'bodyweight') {
     const recent = await store.listBodyMetrics(LOCAL_USER_ID, { sinceDays: 30 });
-    // The store lists newest first; every reader of `actuals` takes the last entry as the newest.
+    // One counted reading a day, oldest first: every reader of `actuals` takes the last as newest.
     return {
-      actuals: [...recent].reverse().map((entry) => ({
+      actuals: dailyWeights(recent).map((entry) => ({
         ts: entry.measuredAt,
         value: entry.bodyweightLbs,
         matched: true,

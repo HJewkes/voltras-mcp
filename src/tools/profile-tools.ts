@@ -28,6 +28,7 @@ import {
   type BodyFatTier,
   type SameDeviceDelta,
 } from '../analytics/body-fat-sources.js';
+import { TREND_WEIGHT_WINDOW_DAYS, trendWeight } from '../analytics/daily-weight.js';
 import { localDate } from '../analytics/training-days.js';
 import { onboardingGaps, type OnboardingGaps } from '../profile/onboarding-gaps.js';
 import { latestReturnClearance } from '../profile/return-clearance.js';
@@ -192,8 +193,8 @@ const LOG_BODYWEIGHT_DESCRIPTION =
   'never propose a schedule for doing so: log what they volunteer and nothing more.';
 
 const GET_BODY_METRICS_DESCRIPTION =
-  'Read back logged bodyweight readings, newest-first. sinceDays optionally limits how far ' +
-  'back the returned series goes; omitted returns the whole history. ' +
+  'Read back logged bodyweight readings, newest-first. sinceDays defaults to 90; pass more ' +
+  'only when the question needs older readings. Every series reads that window. ' +
   'sevenDayMeanBodyweightLbs is the mean of readings from the last 7 days, reported only when ' +
   'there are at least 3 such readings (null otherwise) — advisory context, never a rate-of-' +
   'change verdict. leannessSeries and waistSeries come back RAW, newest-first: a waist ' +
@@ -559,10 +560,12 @@ async function logBodyweight(
   return { entry };
 }
 
-/** Days a reading must fall within to count toward the 7-day mean. */
-const SEVEN_DAY_MEAN_WINDOW_DAYS = 7;
-/** Minimum reading count before the 7-day mean is reported at all. */
-const SEVEN_DAY_MEAN_MIN_READINGS = 3;
+/**
+ * How far back `profile.get_body_metrics` reads when the caller names no window (VW-1009).
+ * An imported scale history can hold hundreds of rows, and a result that size stalls a
+ * session. ENGINEERING DEFAULT: about a quarter, which covers a 4- and 8-week rate.
+ */
+const BODY_METRICS_DEFAULT_SINCE_DAYS = 90;
 
 /**
  * Why a body-fat percentage never reads as a measurement here. One line,
@@ -598,7 +601,7 @@ interface BodyFatChange {
 
 /**
  * `profile.get_body_metrics` (VW-327, extended by VW-364) — read-only.
- * `sevenDayMeanBodyweightLbs` is computed over the trailing 7 days regardless
+ * `sevenDayMeanBodyweightLbs` is the trend weight over the trailing 7 days regardless
  * of `sinceDays`, so a caller asking for a longer series still gets a
  * meaningful recent mean.
  *
@@ -621,15 +624,12 @@ async function getBodyMetrics(
   bodyFatChanges: BodyFatChange[];
 }> {
   const series = await state.store.listBodyMetrics(LOCAL_USER_ID, {
-    ...(input.sinceDays !== undefined ? { sinceDays: input.sinceDays } : {}),
+    sinceDays: input.sinceDays ?? BODY_METRICS_DEFAULT_SINCE_DAYS,
   });
   const recent = await state.store.listBodyMetrics(LOCAL_USER_ID, {
-    sinceDays: SEVEN_DAY_MEAN_WINDOW_DAYS,
+    sinceDays: TREND_WEIGHT_WINDOW_DAYS + 1,
   });
-  const sevenDayMeanBodyweightLbs =
-    recent.length >= SEVEN_DAY_MEAN_MIN_READINGS
-      ? recent.reduce((sum, m) => sum + m.bodyweightLbs, 0) / recent.length
-      : null;
+  const sevenDayMeanBodyweightLbs = trendWeight(recent, new Date().toISOString())?.lbs ?? null;
   return {
     series,
     sevenDayMeanBodyweightLbs,

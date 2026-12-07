@@ -87,7 +87,7 @@ profile.log_bodyweight {bodyweightLbs: <the health log's number>,
 
 - Pass leanness fields (`leannessBand`, `waistIn`, `bodyFatPct` with `bodyFatSource`) only if they volunteer them. Never ask for them. Never suggest going to get measured.
 - A wrong entry: call again with the same `measuredAt` and restate the whole reading. The update replaces every optional field.
-- If earlier readings from this week exist in the health log and the owner offers them, copy each one with its own `measuredAt`. The goal's start value is the mean of the readings in the last 30 days, so more readings make a steadier start.
+- If earlier readings from this week exist in the health log and the owner offers them, copy each one with its own `measuredAt`. The goal's start value is the 7-day trend once 3 days in the last week hold a reading, so more readings make a steadier start. A second reading on the same day does not count.
 
 Read back: "Logged <n> lb for this morning, copied from your health log." Then say what one reading can and cannot do. The 7-day mean needs 3 readings in 7 days. A rate verdict needs about two weeks of weigh-ins after the first reading. No tool returns a review date, so say the rule and name no date.
 
