@@ -203,6 +203,8 @@ export const PlanExerciseCreateInput = z
     targetRepsHigh: z.number().int().min(1).optional(),
     targetWeightLbs: z.number().min(0).optional(),
     targetRpe: z.number().min(0).max(10).optional(),
+    /** Reps in reserve each working set should stop at (VW-1042). */
+    targetRir: z.number().min(0).max(10).optional(),
     restSec: z.number().int().min(0).optional(),
     notes: z.string().optional(),
     targetTempo: PlanExerciseTargetTempoInput.optional(),

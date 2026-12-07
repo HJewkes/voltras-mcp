@@ -221,6 +221,25 @@ describe('plan lint on a free-weight row and the return window', () => {
   });
 });
 
+describe('plan.exercise.create with a reps-in-reserve target', () => {
+  it('stores targetRir on the row (VW-1042)', async () => {
+    const { plannedExercise } = await call<{ plannedExercise: { id: string } }>(
+      'plan.exercise.create',
+      {
+        workoutTemplateId: 't1',
+        exerciseId: BARBELL,
+        orderIndex: 0,
+        targetSets: 3,
+        targetRepsLow: 5,
+        targetRepsHigh: 8,
+        targetRir: 2,
+      },
+    );
+
+    expect((await store.getPlannedExercise(plannedExercise.id))?.targetRir).toBe(2);
+  });
+});
+
 describe('plan.block.planning_brief', () => {
   it('carries the no-release safety line for free-weight lifts', async () => {
     const brief = await call<{ freeWeightSafety: string }>('plan.block.planning_brief', {});

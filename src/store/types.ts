@@ -1667,6 +1667,11 @@ export interface StoredPlannedExercise {
   targetRepsHigh?: number;
   targetWeightLbs?: number;
   targetRpe?: number;
+  /**
+   * The reps in reserve each working set should stop at (VW-1042). The progression effort gate
+   * reads a set's stated reps in reserve against it when no working set carries telemetry.
+   */
+  targetRir?: number;
   restSec?: number;
   notes?: string;
   /** Coach-set tempo override; absent when the coach left it unset (VW-46). */
