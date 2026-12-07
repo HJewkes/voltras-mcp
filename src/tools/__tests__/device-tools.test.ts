@@ -1645,6 +1645,40 @@ describe('registerDeviceTools', () => {
       });
     });
 
+    describe('VW-1026 — motor_state', () => {
+      it('shows the unit report as it is and leaves load_state alone', async () => {
+        primaryClient(state).motorState = 'engaged';
+        const { payload } = await invoke(placeholders.get('device.get_state')!, {});
+        expect(payload.motor_state).toBe('engaged');
+        expect(payload.load_state).toBe('unloaded');
+        expect(payload).not.toHaveProperty('motor_state_at');
+      });
+
+      it('shows unknown when the client holds no report', async () => {
+        Object.assign(primaryClient(state), { motorState: undefined });
+        const { payload } = await invoke(placeholders.get('device.get_state')!, {});
+        expect(payload.motor_state).toBe('unknown');
+      });
+
+      it('shows each slot its own value', async () => {
+        const leftClient = makeFakeClient();
+        leftClient.motorState = 'unloaded';
+        state.slots.set('left', {
+          slotId: 'left',
+          client: leftClient,
+          live: makeFakeLive(),
+          coercionWatch: new CoercionWatch(),
+          modeRevertGuard: new ModeRevertGuard(),
+        });
+        primaryClient(state).motorState = 'pending';
+        const reg = placeholders.get('device.get_state')!;
+        const right = await invoke(reg, {});
+        const left = await invoke(reg, { slot: 'left' });
+        expect(right.payload.motor_state).toBe('pending');
+        expect(left.payload.motor_state).toBe('unloaded');
+      });
+    });
+
     // ── VMCP-01.39: comprehensive get_state surface ────────────────────────
     describe('VMCP-01.39 — comprehensive surface', () => {
       it('always emits guided_load, load_state, is_recording, active_set, slot_binding', async () => {
