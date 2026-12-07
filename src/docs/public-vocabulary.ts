@@ -161,6 +161,10 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'angle_mismatch',
   'angle_unverified',
   'feelSetOnly',
+  // VW-1056: `plan.warmup_ramp`'s feeler-ramp fields.
+  'needs_feeler',
+  'restSecBefore',
+  'topSet',
   'firmware_count',
   // VW-267: the e1RM error band's own fields, on `metrics.compute`'s
   // `strength.e1rm` and `history.trend` results.
