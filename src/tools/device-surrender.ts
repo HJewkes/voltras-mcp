@@ -40,7 +40,7 @@ import { finalizeSet } from './set-tools.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { settleSideUnload, type SideUnload } from '../state/device-exit.js';
 import type { StoredSet } from '../store/types.js';
-import type { ServerState } from '../state/server-state.js';
+import { isDeviceEngaged, type ServerState } from '../state/server-state.js';
 import { log } from '../logger.js';
 import { mapSdkError } from '../errors.js';
 
@@ -140,6 +140,25 @@ export async function surrenderDevice(state: ServerState): Promise<SurrenderResu
     anyUnloadFailed: unloadFailures > 0,
     allUnloadsFailed: mayHoldLoad > 0 && unloadFailures === mayHoldLoad,
   };
+}
+
+/**
+ * Whether letting go of the lease must surrender first: the device is engaged,
+ * or an offline unit may still hold a load (VW-1027). The offline half stays
+ * out of {@link isDeviceEngaged}, which also pins the lease: a unit that never
+ * comes back must not hold a lease forever.
+ */
+export function needsSurrender(state: ServerState): boolean {
+  if (isDeviceEngaged(state)) return true;
+  return [...state.slots.keys()].some((slotId) => mayHoldLoadOffline(state, slotId));
+}
+
+/** Warn about every slot a surrender could not show released; nobody reads the result. */
+export function logUnreleasedSlots(result: SurrenderResult, context: string): void {
+  for (const slot of result.slots) {
+    if (slot.unloaded) continue;
+    log.warn(`${context}: slot ${slot.slotId} may still be loaded: ${slot.error ?? 'unknown'}`);
+  }
 }
 
 /** An offline slot whose link dropped while it may have been loaded (VW-1012). */
