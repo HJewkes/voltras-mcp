@@ -96,6 +96,6 @@ describe('VW-1031 — cascade read-back', () => {
     );
 
     expect(result.readBack?.weightLbs).toBe('unconfirmed');
-    expect(result.readBack?.timedOut).toBe(true);
+    expect(result.readBack?.timeout).toBe(true);
   });
 });

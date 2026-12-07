@@ -54,7 +54,17 @@ Isokinetic settings persist per unit and `configure_isokinetic` cannot read them
 
 ## Per-write verification
 
-After ANY cascade or setter, before "ready when you are":
+After a cascade, read each `results[i].readBack`: what that unit reported after the writes, one line per unit.
+
+```
+readBack: {mode: "WeightTraining", weightLbs: 30, eccentricOverloadLbs: 8, chainsLbs: 0,
+           leftover: ["inverseChainsLbs"]}
+```
+
+- A value is what the unit reported, never the request. `unconfirmed` means the unit did not report that field after the write; `timeout: true` means a written field never came back. Read `get_state` for that slot before going on.
+- `leftover` names load settings for the mode that read non-zero although the request did not set them, such as an eccentric left from isokinetic work. The cascade never clears them: clear each with its own setter before the lifter takes the handle. `unconfirmed` (the list) names the ones the unit did not report.
+
+After ANY single setter, before "ready when you are":
 
 ```
 device.get_state {slot: "left"}
@@ -68,7 +78,7 @@ Compare against intent:
 - **Mismatch**: re-issue ONLY the diff with the single setter (`device.set_weight`, not a cascade). Verify again.
 - **Two mismatches on the same slot**: stop the user, have them read the screen, escalate per `07-recovery-and-escalation.md`. Do not let them lift.
 
-Read `weightLbs`, `active_mode`, `chainSettingLbs`, `damperLevel`. `get_state` has no eccentric-overload field in pounds. Trust the cascade's `applied.eccentric` plus the absence of a `setting_coerced` event for the eccentric, and confirm the eccentric on the device screen the first time in a session.
+Read `weightLbs`, `active_mode`, `chainSettingLbs`, `damperLevel`. `get_state` has no eccentric-overload field in pounds. The cascade's `readBack.eccentricOverloadLbs` is the eccentric the unit reported; after `device.set_eccentric`, rely on the absence of a `setting_coerced` event, and confirm the eccentric on the device screen the first time in a session.
 
 ## When a setter is coerced
 

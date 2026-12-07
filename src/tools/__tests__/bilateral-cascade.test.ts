@@ -715,13 +715,13 @@ describe('bilateral.cascade — read-back (VW-1031)', () => {
     const [left, right] = await cascade(WEIGHT_CASCADE);
 
     expect(left.readBack.weightLbs).toBe(20);
-    expect(left.readBack.timedOut).toBeUndefined();
+    expect(left.readBack.timeout).toBeUndefined();
     expect(right.readBack).toMatchObject({
       mode: 'unconfirmed',
       weightLbs: 'unconfirmed',
       eccentricOverloadLbs: 'unconfirmed',
       chainsLbs: 'unconfirmed',
-      timedOut: true,
+      timeout: true,
     });
     expect(right.applied.weightLbs).toEqual({ ok: true, value: 20 });
   });

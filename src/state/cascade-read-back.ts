@@ -68,7 +68,7 @@ export interface SlotReadBack {
   /** Load settings for the target mode the unit did not report after the writes. */
   unconfirmed?: ReadBackField[];
   /** Present when a written field was still unreported at the bound. */
-  timedOut?: true;
+  timeout?: true;
 }
 
 /**
@@ -156,7 +156,7 @@ export async function readBackSlot(
   };
   const targetMode = request.requested.mode ?? modeValue;
   addLeftovers(out, recorder, request.requested, targetMode as TrainingMode | undefined);
-  if (!complete) out.timedOut = true;
+  if (!complete) out.timeout = true;
   return out;
 }
 
