@@ -55,6 +55,7 @@ import {
   IMPORTED_BODY_METRIC_SOURCES,
   isBodyMetricSource,
   WEIGHT_MILESTONE_KINDS,
+  type WeightMilestoneKind,
 } from './body-metric-source.js';
 import { isReturnClearanceAnswer } from '../profile/return-clearance.js';
 import { isRecompMode, RECOMP_MODES } from './diet-phase.js';
@@ -161,6 +162,8 @@ import {
   type StoredBodyMetric,
   type StoredCommitment,
   type StoredDietPhase,
+  type StoredWeightMilestone,
+  type NewWeightMilestone,
   type StoredExerciseBaseline,
   type StoredExerciseChapter,
   type StoredExerciseSetup,
@@ -2891,6 +2894,17 @@ interface SessionRow {
   closed_by: string | null;
 }
 
+interface WeightMilestoneRow {
+  id: string;
+  user_id: string;
+  kind: string;
+  value_lbs: number;
+  window_days: number | null;
+  min_readings: number | null;
+  starts_on: string;
+  declared_at: string;
+}
+
 interface DietPhaseRow {
   id: string;
   user_id: string;
@@ -5536,6 +5550,45 @@ export class SqliteSessionStore implements SessionStore {
     return Promise.resolve(row === undefined ? undefined : rowToCommitment(row));
   }
 
+  // --- Weight milestones (VW-1010) ---
+
+  async replaceWeightMilestones(
+    userId: string,
+    milestones: readonly NewWeightMilestone[],
+    declaredAt: string,
+  ): Promise<StoredWeightMilestone[]> {
+    this.atomically(() => {
+      this.db.prepare(`DELETE FROM weight_milestones WHERE user_id = ?`).run(userId);
+      const insert = this.db.prepare(
+        `INSERT INTO weight_milestones
+           (id, user_id, kind, value_lbs, window_days, min_readings, starts_on, declared_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const milestone of milestones) {
+        insert.run(
+          randomUUID(),
+          userId,
+          milestone.kind,
+          milestone.valueLbs,
+          milestone.windowDays ?? null,
+          milestone.minReadings ?? null,
+          milestone.startsOn,
+          declaredAt,
+        );
+      }
+    });
+    return this.listWeightMilestones(userId);
+  }
+
+  async listWeightMilestones(userId: string): Promise<StoredWeightMilestone[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM weight_milestones WHERE user_id = ? ORDER BY starts_on ASC, rowid ASC`,
+      )
+      .all(userId) as unknown as WeightMilestoneRow[];
+    return Promise.resolve(rows.map(rowToWeightMilestone));
+  }
+
   async listDietPhases(userId: string): Promise<StoredDietPhase[]> {
     const rows = this.db
       .prepare(`SELECT * FROM diet_phases WHERE user_id = ? ORDER BY started_at ASC`)
@@ -7250,6 +7303,20 @@ function rowToSession(row: SessionRow): StoredSession {
 
 function isSessionCloser(value: string): value is SessionCloser {
   return (SESSION_CLOSERS as readonly string[]).includes(value);
+}
+
+function rowToWeightMilestone(row: WeightMilestoneRow): StoredWeightMilestone {
+  const out: StoredWeightMilestone = {
+    id: row.id,
+    userId: row.user_id,
+    kind: row.kind as WeightMilestoneKind,
+    valueLbs: row.value_lbs,
+    startsOn: row.starts_on,
+    declaredAt: row.declared_at,
+  };
+  if (row.window_days !== null) out.windowDays = row.window_days;
+  if (row.min_readings !== null) out.minReadings = row.min_readings;
+  return out;
 }
 
 function rowToDietPhase(row: DietPhaseRow): StoredDietPhase {

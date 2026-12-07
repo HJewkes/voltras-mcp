@@ -161,6 +161,9 @@ export const CORE_TOOL_NAMES = [
   // verdict computed here. See src/tools/profile-tools.ts.
   'profile.log_bodyweight',
   'profile.get_body_metrics',
+  // The lifter's weight milestones (VW-1010). Replaces the stored list and returns each
+  // milestone's state. See src/analytics/weight-milestones.ts.
+  'profile.set_weight_milestones',
   // Weekly non-session self-report (VW-374) — a second `self_reports` writer
   // under its own `kind`, alongside `session.checkin`. Storage only; the
   // bodyweight-rate advisory (VW-367) is its first intended reader. See
@@ -451,6 +454,8 @@ export const TOOL_ACCESS = {
   // Upserts a row in SQLite.
   'profile.log_bodyweight': 'write',
   'profile.get_body_metrics': 'read',
+  // Replaces the lifter's rows in SQLite in one transaction.
+  'profile.set_weight_milestones': 'write',
   // Writes rows in SQLite (a plain INSERT, like `session.checkin`).
   'profile.log_weekly_checkin': 'write',
   'profile.get_weekly_checkin': 'read',

@@ -14,6 +14,7 @@ import { z } from 'zod';
 
 import { BODY_FAT_SOURCES } from '../analytics/body-fat-sources.js';
 import { RETURN_CLEARANCES } from '../profile/return-clearance.js';
+import { WEIGHT_MILESTONE_KINDS } from '../store/body-metric-source.js';
 import { DIET_PHASES, RECOMP_MODES } from '../store/diet-phase.js';
 import { LEANNESS_BANDS } from '../store/leanness-band.js';
 import { CheckinScaleValue } from './session.js';
@@ -189,6 +190,27 @@ export const ProfileGetBodyMetricsInput = z
   .object({
     sinceDays: z.number().int().positive().optional(),
   })
+  .strict();
+
+// `profile.set_weight_milestones` (VW-1010) — replaces the whole list. The values are the
+// lifter's, so nothing here defaults one. `windowDays` and `minReadings` belong to
+// `held_below` alone.
+const WeightMilestoneInput = z
+  .object({
+    kind: z.enum(WEIGHT_MILESTONE_KINDS),
+    valueLbs: z.number().positive(),
+    startsOn: z.string().date(),
+    windowDays: z.number().int().positive().optional(),
+    minReadings: z.number().int().positive().optional(),
+  })
+  .strict()
+  .refine(
+    (m) => m.kind === 'held_below' || (m.windowDays === undefined && m.minReadings === undefined),
+    { message: 'windowDays and minReadings apply to held_below only', path: ['windowDays'] },
+  );
+
+export const ProfileSetWeightMilestonesInput = z
+  .object({ milestones: z.array(WeightMilestoneInput).max(20) })
   .strict();
 
 // `profile.log_weekly_checkin` / `profile.get_weekly_checkin` (VW-374) — a

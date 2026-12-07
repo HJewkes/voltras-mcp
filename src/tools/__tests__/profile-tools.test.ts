@@ -32,6 +32,7 @@ const TOOL_NAMES = [
   'profile.set_diet_phase',
   'profile.log_bodyweight',
   'profile.get_body_metrics',
+  'profile.set_weight_milestones',
   'profile.log_weekly_checkin',
   'profile.get_weekly_checkin',
   'profile.respond_recomp_advisory',
@@ -1159,5 +1160,69 @@ describe('profile.log_weekly_checkin / profile.get_weekly_checkin (VW-374)', () 
 
     const r = await h.invoke('profile.get_weekly_checkin', {});
     expect((parseResult(r) as GetResult).weekOf).toBe(logged.weekOf);
+  });
+});
+
+describe('profile.set_weight_milestones (VW-1010)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = setup();
+  });
+
+  interface MilestoneBody {
+    milestones: {
+      kind: string;
+      valueLbs: number;
+      startsOn: string;
+      windowDays?: number;
+      minReadings?: number;
+      state: { reachedOn: string | null };
+    }[];
+  }
+
+  const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString();
+  const startsOn = new Date(Date.now() - 10 * DAY_MS).toISOString().slice(0, 10);
+
+  it('stores the list, spells out the held rule, and returns each state', async () => {
+    await h.invoke('profile.log_bodyweight', { bodyweightLbs: 199.4, measuredAt: daysAgo(2) });
+
+    const r = await h.invoke('profile.set_weight_milestones', {
+      milestones: [
+        { kind: 'reading_below', valueLbs: 200, startsOn },
+        { kind: 'held_below', valueLbs: 200, startsOn },
+      ],
+    });
+
+    expect(r.isError).toBeUndefined();
+    const [reading, held] = (parseResult(r) as MilestoneBody).milestones;
+    expect(reading.state.reachedOn).not.toBeNull();
+    expect(reading.windowDays).toBeUndefined();
+    expect(held).toMatchObject({ windowDays: 28, minReadings: 16, state: { reachedOn: null } });
+  });
+
+  it('replaces the whole list, and get_body_metrics reads it back', async () => {
+    await h.invoke('profile.set_weight_milestones', {
+      milestones: [{ kind: 'trend_at_or_below', valueLbs: 205, startsOn }],
+    });
+    await h.invoke('profile.set_weight_milestones', {
+      milestones: [{ kind: 'reading_below', valueLbs: 198, startsOn }],
+    });
+
+    const r = await h.invoke('profile.get_body_metrics', {});
+
+    const { weightMilestones } = parseResult(r) as {
+      weightMilestones: MilestoneBody['milestones'];
+    };
+    expect(weightMilestones).toHaveLength(1);
+    expect(weightMilestones[0]).toMatchObject({ kind: 'reading_below', valueLbs: 198 });
+  });
+
+  it('refuses a window on a milestone that is not held', async () => {
+    const r = await h.invoke('profile.set_weight_milestones', {
+      milestones: [{ kind: 'reading_below', valueLbs: 200, startsOn, windowDays: 28 }],
+    });
+
+    expect(r.isError).toBe(true);
+    expect((parseResult(r) as { code: string }).code).toBe('INVALID_INPUT');
   });
 });

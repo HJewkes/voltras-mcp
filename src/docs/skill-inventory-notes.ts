@@ -624,6 +624,11 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'Read weigh-ins back',
     rule: 'Returns 90 days unless you pass `sinceDays`; ask for more only when the question needs it. The 7-day mean needs 3 readings in 7 days. A body-fat number is display only. A change inside its band is "no measurable change"',
   },
+  'profile.set_weight_milestones': {
+    job: 'profile',
+    when: 'The lifter names a weight to reach or hold',
+    rule: 'Sends the whole list. Use their values and their words: "back to" is the trend, "see on the scale" is one reading, "stay under" is held. Never suggest a value or a date',
+  },
   'profile.set_diet_phase': {
     job: 'profile',
     when: 'The lifter names their actual phase',

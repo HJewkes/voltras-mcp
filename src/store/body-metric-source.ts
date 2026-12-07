@@ -24,3 +24,5 @@ export function isBodyMetricSource(value: string): value is BodyMetricSource {
  * The values themselves are the lifter's, so they live in `weight_milestones`, never in code.
  */
 export const WEIGHT_MILESTONE_KINDS = ['trend_at_or_below', 'reading_below', 'held_below'] as const;
+
+export type WeightMilestoneKind = (typeof WEIGHT_MILESTONE_KINDS)[number];

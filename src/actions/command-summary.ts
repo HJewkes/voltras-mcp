@@ -225,6 +225,7 @@ export const COMMAND_SUMMARIES: Readonly<Record<WriteToolName, Summariser | type
   'profile.set_diet_phase': (args) => pick({ dietPhase: oneOf(args.phase, DIET_PHASES) }),
   'profile.log_bodyweight': (args) => pick({ bodyweightLbs: finiteNumber(args.bodyweightLbs) }),
   'profile.log_weekly_checkin': weekOf,
+  'profile.set_weight_milestones': NAME_ONLY,
   'profile.respond_recomp_advisory': NAME_ONLY,
 
   'accountability.declare_commitment': NAME_ONLY,

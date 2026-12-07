@@ -14,13 +14,13 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 75627 |
+| tools/list | 76234 |
 | live-workout responses | 4105 |
 | live-workout push events | 8444 |
 | live-workout total | 12549 |
-| sunday-sitting responses | 9520 |
+| sunday-sitting responses | 9532 |
 | sunday-sitting push events | 0 |
-| sunday-sitting total | 9520 |
+| sunday-sitting total | 9532 |
 | weekly-review responses | 2582 |
 | weekly-review push events | 0 |
 | weekly-review total | 2582 |
@@ -124,6 +124,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.respond_recomp_advisory` | 1523 | 474 |
 | `profile.set_diet_phase` | 2189 | 758 |
 | `profile.set_training_background` | 3895 | 1446 |
+| `profile.set_weight_milestones` | 1367 | 607 |
 | `progression.get_for_exercise` | 4072 | 1214 |
 | `report.session_results` | 930 | 312 |
 | `report.weekly` | 2808 | 834 |
@@ -206,7 +207,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.block.planning_brief` | 1 | 5106 | 2201 | 2201 |
 | `plan.current_block` | 1 | 1702 | 826 | 826 |
 | `plan.next_workout` | 1 | 501 | 196 | 196 |
-| `profile.get_body_metrics` | 1 | 2370 | 1247 | 1247 |
+| `profile.get_body_metrics` | 1 | 2392 | 1259 | 1259 |
 | `profile.get_onboarding_gaps` | 1 | 357 | 188 | 188 |
 | `profile.get_tier_signal` | 1 | 422 | 222 | 222 |
 | `profile.get_training_background` | 1 | 16 | 8 | 8 |
