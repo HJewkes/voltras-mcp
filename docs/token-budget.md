@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 74228 |
-| live-workout responses | 24535 |
+| tools/list | 74264 |
+| live-workout responses | 24575 |
 | live-workout push events | 11490 |
-| live-workout total | 36025 |
+| live-workout total | 36065 |
 | sunday-sitting responses | 9450 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9450 |
@@ -139,7 +139,7 @@ grows more than 5% over this table, or when a row is new.
 | `session.set_exercise` | 949 | 336 |
 | `session.set_lifter` | 1190 | 409 |
 | `session.start` | 2677 | 877 |
-| `set.end` | 1511 | 463 |
+| `set.end` | 1646 | 499 |
 | `set.get` | 689 | 243 |
 | `set.live_metrics` | 769 | 270 |
 | `set.start` | 4644 | 1506 |
@@ -177,7 +177,7 @@ grows more than 5% over this table, or when a row is new.
 | `server.health` | 1 | 478 | 252 | 252 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
-| `set.end` | 2 | 530 | 178 | 89 |
+| `set.end` | 2 | 606 | 218 | 109 |
 | `set.get` | 1 | 40666 | 21399 | 21399 |
 | `set.start` | 2 | 96 | 51 | 25 |
 
