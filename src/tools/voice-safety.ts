@@ -7,7 +7,8 @@
 import { spawn } from 'node:child_process';
 
 import type { ServerState } from '../state/server-state.js';
-import { isSafetyUnloadWarranted, unloadSlot } from './device-tools.js';
+import { unloadSingleSlot } from '../state/device-exit.js';
+import { isSafetyUnloadWarranted } from './device-tools.js';
 import { speak, type SpeakDeps } from './tts-tools.js';
 import type { VoiceSafetyContext } from './voice-tools.js';
 
@@ -32,7 +33,8 @@ export function makeVoiceSafety(state: ServerState): VoiceSafetyContext {
       const setId = state.slots.get(slotId)?.live.snapshotSet()?.setId ?? null;
       return { warranted: verdict.warranted, reason: verdict.reason, setId };
     },
-    unload: (slotId) => unloadSlot(state, slotId),
+    // Single-sided: the stop already cuts every connected slot in one tick.
+    unload: (slotId) => unloadSingleSlot(state, slotId),
     speakAck: (text) => {
       const deps: SpeakDeps = {
         platform: process.platform,

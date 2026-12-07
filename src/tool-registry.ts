@@ -36,6 +36,7 @@ export const CORE_TOOL_NAMES = [
   'device.get_state',
   'device.send_raw',
   'bilateral.cascade',
+  'bilateral.unload',
   'slot.swap',
   'session.start',
   'session.end',
@@ -314,6 +315,7 @@ export const TOOL_ACCESS = {
   'device.get_state': 'read',
   'device.send_raw': 'write',
   'bilateral.cascade': 'write',
+  'bilateral.unload': 'write',
   'slot.swap': 'write',
 
   'session.start': 'write',

@@ -4,7 +4,7 @@
 // device in a state the next holder can actually use, and leave the previous
 // holder's work persisted. Dropping the cable's load is NOT sufficient:
 //
-//   - `unloadSlot` unloads and exits guided load but never ends the live set,
+//   - `unloadSingleSlot` unloads and exits guided load but never ends the live set,
 //     so the victim's `slot.live.set` stays `status: 'active'`. The new holder's
 //     `set.start` then throws `SET_ALREADY_ACTIVE` and the takeover yields a
 //     device nobody can lift on.
@@ -18,7 +18,7 @@
 
 import { finalizeSet } from './set-tools.js';
 import { setTimeout as delay } from 'node:timers/promises';
-import { unloadSlot } from './device-tools.js';
+import { unloadSingleSlot } from '../state/device-exit.js';
 import { getSlot, type ServerState } from '../state/server-state.js';
 import { log } from '../logger.js';
 import { mapSdkError } from '../errors.js';
@@ -125,7 +125,9 @@ export async function surrenderDevice(state: ServerState): Promise<SurrenderResu
 
     connectedCount += 1;
     try {
-      const release = await unloadSlot(state, slotId);
+      // Single-sided: this loop reaches every slot, and a partner's set must be
+      // finalized before its cable is touched.
+      const release = await unloadSingleSlot(state, slotId);
       outcome.unloaded = release === 'confirmed';
       if (release === 'unconfirmed') {
         unloadFailures += 1;
