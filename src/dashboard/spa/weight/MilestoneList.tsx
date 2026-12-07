@@ -19,9 +19,11 @@ export function MilestoneList(props: { rows: readonly MilestoneRow[] }): React.J
           testID={`weight-milestone-row-${row.id}`}
           style={{ flexDirection: 'row', justifyContent: 'space-between', gap: SPACE.sm }}
         >
-          <Typography variant="body2">{row.name}</Typography>
+          <Typography variant="body2" style={{ flexShrink: 1 }}>
+            {row.name}
+          </Typography>
           {row.detail !== null && (
-            <Typography variant="body2" color="secondary">
+            <Typography variant="body2" color="secondary" style={{ flexShrink: 0 }}>
               {row.detail}
             </Typography>
           )}

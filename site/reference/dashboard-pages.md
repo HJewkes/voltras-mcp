@@ -98,7 +98,11 @@ mark a day: filled for a reading under, outlined for one at or over, and blank f
 weigh-in. Below come three small charts: the change in the trend each week, the waist, and body
 fat with each reading's measurement error, never joined across sources. A gain and a loss use the
 same colour. After a gap the page leads with the reading, then says a trend needs 3 weigh-ins in a
-week. The page is not in the rail, and the wall never opens it by itself.
+week. The latest waist and body-fat readings show their date, and are muted once older than 60
+days; a small chart's dates carry the year when its readings reach outside this year. A small
+chart with no readings is one short row. On a phone the chart runs the card's full width, looks 6
+weeks past today, and marks each milestone by its value at the right edge, with the names and
+dates listed under it. The page is not in the rail, and the wall never opens it by itself.
 
 ## Capability to screen
 

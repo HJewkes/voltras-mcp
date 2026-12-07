@@ -32,8 +32,10 @@ import { buildTrendChart, type WeightRange } from './trend-chart-model.js';
 import { WeightTrendChart } from './WeightTrendChart.js';
 import {
   fourWeekRate,
+  isStaleReading,
   massNumber,
   milestoneRows,
+  seriesDayText,
   NOT_ENOUGH_WEIGH_INS,
   signedNumber,
   TREND_NEEDS_LINE,
@@ -46,6 +48,12 @@ import {
 const GOALS_HASH = routeHash({ name: 'goals' });
 const CARD_PADDING = SPACE.md;
 const NARROW_CARD_PADDING = SPACE.sm;
+const NARROW_PAGE_PADDING = SPACE.sm;
+
+/** A phone cannot spare the wall's gutters: page, card and plot each give some back. */
+function cardPadding(narrow: boolean): number {
+  return narrow ? NARROW_CARD_PADDING : CARD_PADDING;
+}
 
 /** Before the first layout pass, and in a server render, the box is assumed this wide. */
 function fallbackWidth(narrow: boolean): number {
@@ -57,13 +65,24 @@ function useBoxWidth(narrow: boolean): { width: number; onLayout: (e: LayoutChan
   return { width: measured.width ?? fallbackWidth(narrow), onLayout: measured.onLayout };
 }
 
-function Stat(props: { value: string; label: string; big?: boolean; testID?: string }) {
+function statVariant(props: { big?: boolean; small?: boolean }): 'h2' | 'h4' | 'h5' {
+  if (props.big === true) return 'h2';
+  return props.small === true ? 'h5' : 'h4';
+}
+
+function Stat(props: {
+  value: string;
+  label: string;
+  big?: boolean;
+  small?: boolean;
+  testID?: string;
+}) {
   return (
     <View
       testID={props.testID}
       style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.xs }}
     >
-      <Typography variant={props.big === true ? 'h2' : 'h4'}>{props.value}</Typography>
+      <Typography variant={statVariant(props)}>{props.value}</Typography>
       <Typography variant="body2" color="secondary">
         {props.label}
       </Typography>
@@ -101,7 +120,7 @@ function LeadStat(props: { data: WeightOverview; unit: MassUnit }): React.JSX.El
 
 function RateStat(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
   const rate = fourWeekRate(props.data, props.unit);
-  const span = props.narrow ? '4 weeks' : 'last 4 weeks';
+  const unit = unitLabel(props.unit);
   if (rate === null) {
     return (
       <Typography testID="weight-rate" variant="body2" color="secondary">
@@ -110,7 +129,12 @@ function RateStat(props: { data: WeightOverview; unit: MassUnit; narrow: boolean
     );
   }
   return (
-    <Stat testID="weight-rate" value={rate} label={`${unitLabel(props.unit)} a week, ${span}`} />
+    <Stat
+      testID="weight-rate"
+      small={props.narrow}
+      value={rate}
+      label={props.narrow ? `${unit}/wk, 4 weeks` : `${unit} a week, last 4 weeks`}
+    />
   );
 }
 
@@ -120,6 +144,7 @@ function ToNextStat(props: { data: WeightOverview; unit: MassUnit; narrow: boole
   return (
     <Stat
       testID="weight-to-next"
+      small={props.narrow}
       value={massNumber(toNext, props.unit)}
       label={`${unitLabel(props.unit)} to ${props.narrow ? 'next' : 'next milestone'}`}
     />
@@ -172,7 +197,7 @@ function TrendCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolea
     compact: narrow,
   });
   const held = data.milestones.filter((m) => m.kind === 'held_below');
-  const padding = narrow ? NARROW_CARD_PADDING : CARD_PADDING;
+  const padding = cardPadding(narrow);
   return (
     <Card testID="weight-trend-card" style={{ padding, gap: SPACE.sm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -193,9 +218,17 @@ function TrendCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolea
   );
 }
 
+/** The latest reading a small card leads with, and the day it was taken. */
+interface LatestReading {
+  text: string;
+  on: string;
+}
+
 function SmallCard(props: {
   title: string;
   value: string | null;
+  latest?: LatestReading | null;
+  today?: string;
   note: string | null;
   empty: string | null;
   testID: string;
@@ -205,7 +238,10 @@ function SmallCard(props: {
   const box = useBoxWidth(props.narrow);
   if (props.empty !== null) return <EmptySmallCard {...props} empty={props.empty} />;
   return (
-    <Card testID={props.testID} style={{ padding: CARD_PADDING, gap: SPACE.xs, minWidth: 0 }}>
+    <Card
+      testID={props.testID}
+      style={{ padding: cardPadding(props.narrow), gap: SPACE.xs, minWidth: 0 }}
+    >
       <Typography variant="overline" color="secondary">
         {props.title}
       </Typography>
@@ -219,6 +255,9 @@ function SmallCard(props: {
         }}
       >
         {props.value !== null && <Typography variant="h4">{props.value}</Typography>}
+        {props.latest != null && props.today !== undefined && (
+          <LatestValue latest={props.latest} today={props.today} testID={props.testID} />
+        )}
         {props.note !== null && (
           <Typography variant="body2" color="secondary">
             {props.note}
@@ -232,13 +271,31 @@ function SmallCard(props: {
   );
 }
 
+/** The reading and its date; muted once it is too old to read as now. */
+function LatestValue(props: { latest: LatestReading; today: string; testID: string }) {
+  const stale = isStaleReading(props.latest.on, props.today);
+  return (
+    <View
+      testID={`${props.testID}-latest`}
+      style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.xs }}
+    >
+      <Typography variant="h4" color={stale ? 'secondary' : 'primary'}>
+        {props.latest.text}
+      </Typography>
+      <Typography variant="body2" color="secondary">
+        {seriesDayText(props.latest.on, props.latest.on, props.today)}
+      </Typography>
+    </View>
+  );
+}
+
 /** One short row: it does not stretch to the height of the cards beside it. */
-function EmptySmallCard(props: { title: string; empty: string; testID: string }) {
+function EmptySmallCard(props: { title: string; empty: string; testID: string; narrow: boolean }) {
   return (
     <Card
       testID={props.testID}
       style={{
-        paddingHorizontal: CARD_PADDING,
+        paddingHorizontal: cardPadding(props.narrow),
         paddingVertical: SPACE.sm,
         minWidth: 0,
         alignSelf: 'flex-start',
@@ -291,7 +348,9 @@ function WaistCard(props: { data: WeightOverview; narrow: boolean }) {
     <SmallCard
       testID="weight-waist-card"
       title="Waist"
-      value={last === undefined ? null : `${last.inches.toFixed(1)} in`}
+      value={null}
+      latest={last === undefined ? null : { text: `${last.inches.toFixed(1)} in`, on: last.on }}
+      today={today}
       note={waist.length > 1 ? `${signedNumber(last.inches - first.inches)} in` : null}
       empty={waist.length === 0 ? 'No waist readings' : null}
       narrow={props.narrow}
@@ -308,7 +367,9 @@ function BodyFatCard(props: { data: WeightOverview; narrow: boolean }) {
     <SmallCard
       testID="weight-body-fat-card"
       title="Body fat"
-      value={last === undefined ? null : `${last.pct.toFixed(1)}%`}
+      value={null}
+      latest={last === undefined ? null : { text: `${last.pct.toFixed(1)}%`, on: last.on }}
+      today={today}
       note="bar = measurement error"
       empty={last === undefined ? 'No body-fat readings' : null}
       narrow={props.narrow}
@@ -338,7 +399,7 @@ function smallGrid(narrow: boolean): React.CSSProperties {
   return {
     display: 'grid',
     gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(3, minmax(0, 1fr))',
-    gap: SPACE.md,
+    gap: narrow ? SPACE.sm : SPACE.md,
   };
 }
 
@@ -349,7 +410,14 @@ export function WeightView(props: {
 }): React.JSX.Element {
   const empty = weightLead(props.data).kind === 'empty';
   return (
-    <Surface level="base" style={{ minHeight: '100%', padding: PAGE_PADDING, gap: SPACE.md }}>
+    <Surface
+      level="base"
+      style={{
+        minHeight: '100%',
+        padding: props.narrow ? NARROW_PAGE_PADDING : PAGE_PADDING,
+        gap: props.narrow ? SPACE.sm : SPACE.md,
+      }}
+    >
       <Header />
       {empty ? (
         <EmptyState

@@ -279,8 +279,43 @@ describe('the phone layout', () => {
 
     expect(row?.querySelector('[data-testid="weight-to-next"]')).not.toBeNull();
     expect(row?.querySelector('[data-testid="weight-rate"]')?.textContent).toBe(
-      '-0.7lb a week, 4 weeks',
+      '-0.7lb/wk, 4 weeks',
     );
+  });
+});
+
+describe('the latest waist and body-fat reading', () => {
+  it('carries its date, and is muted once it is older than 60 days', () => {
+    const readings = [
+      ...daily(30, 0, () => 172),
+      reading(400, 176, { waistIn: 39.0 }),
+      reading(10, 172, { waistIn: 38.2 }),
+      reading(500, 177, { bodyFatPct: 26.0, bodyFatSource: 'dexa' }),
+      reading(90, 174, { bodyFatPct: 25.1, bodyFatSource: 'dexa' }),
+    ];
+
+    const view = render(page({ readings }));
+    const waist = view.querySelector('[data-testid="weight-waist-card-latest"]');
+    const fat = view.querySelector('[data-testid="weight-body-fat-card-latest"]');
+
+    expect(waist?.textContent).toBe('38.2 inMar 20');
+    expect(fat?.textContent).toBe('25.1%Dec 30, 2025');
+    const colour = (el: Element | null | undefined) =>
+      el?.firstElementChild?.getAttribute('class') ?? '';
+    expect(colour(fat)).not.toBe(colour(waist));
+  });
+
+  it('puts the year on every axis date once the series reaches outside this year', () => {
+    const readings = [
+      ...daily(30, 0, () => 172),
+      reading(800, 178, { waistIn: 40.0 }),
+      reading(5, 172, { waistIn: 38.0 }),
+    ];
+
+    const axis = render(page({ readings })).querySelector('[data-testid="weight-waist-chart"]');
+
+    expect(axis?.textContent).toContain(', 2024');
+    expect(axis?.textContent).toContain('Mar 25, 2026');
   });
 });
 

@@ -19,7 +19,7 @@ import {
   type Domain,
 } from './chart-geometry.js';
 import type { PlacedText } from './trend-chart-model.js';
-import { dayText, signedNumber } from './weight-model.js';
+import { seriesDayText, signedNumber } from './weight-model.js';
 
 export const SMALL_CHART_HEIGHT = 140;
 const ZERO_LABEL_ROOM = 16;
@@ -161,7 +161,7 @@ export function buildWaist(readings: readonly WaistReading[], width: number, tod
       ];
     }),
     xLabels: ends.map((i) => {
-      const text = dayText(readings[i].on, today);
+      const text = seriesDayText(readings[i].on, readings[0].on, today);
       return {
         x: clampLabelX(dots[i].x, text, 0, width),
         y: SMALL_CHART_HEIGHT - 4,
@@ -229,7 +229,7 @@ export function buildBodyFat(
     dots,
     runPaths: runs.filter((r) => r.length > 1).map((r) => linePath(r.map(at))),
     xLabels: ends.map((p) => {
-      const text = dayText(p.on, today);
+      const text = seriesDayText(p.on, all[0].on, today);
       return {
         x: clampLabelX(at(p).x, text, 0, width),
         y: SMALL_CHART_HEIGHT - 4,

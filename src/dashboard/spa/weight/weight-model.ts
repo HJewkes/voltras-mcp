@@ -50,6 +50,27 @@ export function dayText(day: string, today: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', options);
 }
 
+/**
+ * A day on a series' axis: with the year whenever the series reaches outside the current
+ * year, so "Aug 14" under a chart that starts two years back cannot be read as this August.
+ */
+export function seriesDayText(day: string, seriesStart: string, today: string): string {
+  const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', timeZone: 'UTC' };
+  const thisYear = today.slice(0, 4);
+  if (seriesStart.slice(0, 4) !== thisYear || day.slice(0, 4) !== thisYear) {
+    options.year = 'numeric';
+  }
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', options);
+}
+
+/** Past this many days a small card's latest reading is shown muted: it is not "now". */
+export const STALE_READING_DAYS = 60;
+
+export function isStaleReading(day: string, today: string): boolean {
+  const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000;
+  return days > STALE_READING_DAYS;
+}
+
 /** A projected crossing as a span, never one day: "Jan 25 – Mar 3", or "Jan 25 – Mar 3+". */
 export function crossingText(crossing: ProjectedCrossing, horizonOn: string): string {
   const from = monthDay(crossing.earliestOn);
@@ -116,7 +137,7 @@ export function milestoneRows(overview: WeightOverview, unit: MassUnit): Milesto
       const reached = reachedText(m, overview.today);
       const span =
         m.projected === null || horizonOn === null ? null : crossingText(m.projected, horizonOn);
-      return { id: m.id, name: milestoneLabel(m, unit), detail: reached ?? span };
+      return { id: m.id, name: milestoneShortLabel(m, unit), detail: reached ?? span };
     });
 }
 
