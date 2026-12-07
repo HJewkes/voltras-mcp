@@ -119,7 +119,7 @@ unloads on its own, as before. This is confirmed in tests, not yet on a bench.
 
 Two single-slot guided loads start seconds apart. [`bilateral.start_guided_load`](/reference/bilateral)
 prepares both units, sends both triggers at once, and watches both until each reports
-`active` (`src/tools/bilateral-guided-load.ts:76`<!-- anchor: export async function startPairedGuidedLoad( -->).
+`active` (`src/tools/bilateral-guided-load.ts:77`<!-- anchor: export async function startPairedGuidedLoad( -->).
 If a trigger fails, a side stops without engaging, or one side engages and the other has
 not within the skew limit, both are unloaded together, their flows are ended, and the
 result says why. The skew limit is timed from the first side's engagement, not from the
