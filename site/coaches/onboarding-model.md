@@ -68,7 +68,7 @@ Claude:
 - Attaches the planned workout to the session (`plan.attach_to_session`). Only then can the
   report show a `missed:` line for a working set below your rep target ([TrueCoach guide](/guides/truecoach#coach-results-and-the-outbox)).
 - Does not turn velocity loss into an RPE or a reps-in-reserve number
-  (`plugins/voltras-channel/skills/pt-session/SKILL.md:131`<!-- anchor: velocity_loss_pct -->).
+  (`plugins/voltras-channel/skills/pt-session/SKILL.md:132`<!-- anchor: velocity_loss_pct -->).
 
 You:
 

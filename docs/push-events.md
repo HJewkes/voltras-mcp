@@ -96,6 +96,7 @@ Three events also carry `slot_id`, and all three carry `slot` too. Filter on `sl
 | `idle_timeout`                   | The set's `inactivityTimeoutMs` watchdog fires — no rep activity for the configured window.                                                                                                     | Yes — always           |
 | `rest_status`                    | Passive rest-period ticks, only when `VMCP_REST_TIMER=on` auto-arms the cycle at a natural set close.                                                                                           | —                      |
 | `idle_rep_reclaimed`             | An auto-armed set adopted reps a previous idle report already counted. See [auto-armed sets](#auto-armed-sets).                                                                                 | —                      |
+| `stall_released`                 | The server released a lifter stuck under a bar-lift set with no agent turn. See [the stall release](#the-stall-release).                                                                        | —                      |
 | `voice_command_applied`          | The voice fast-path already changed the weight locally. See [the voice fast-path](#the-voice-fast-path).                                                                                        | —                      |
 | `voice_command_rejected`         | A spoken weight command was recognized but not applied; rides alongside a `voice_input`.                                                                                                        | —                      |
 | `isometric_phase`                | An isometric hold moves between phases. See [isometric hold phases](#isometric-hold-phases).                                                                                                    | —                      |
@@ -364,6 +365,26 @@ default (`VMCP_CUES`), so `speak` is the common case.
 Nothing is published for a line that never played: off macOS `system.speak` fails with
 `TTS_NOT_SUPPORTED` before this point, and a missing `say` binary fails the same way.
 Empty text is also dropped, since it makes no sound.
+
+## The stall release
+
+On a bar lift over the lifter (bench press, squat, overhead press), from rep 2 on, the
+server watches every frame for a lifter stuck under the bar: the cable still for 7 s on
+fresh frames, holding at least half the set load, and short of lockout by more than a
+quarter of the range the set's finished reps covered. Any phase counts, so a bar resting on
+the lifter after a failed rep is a stall too. The owner chose the 7 s delay on 2026-12-06.
+
+When it holds, every unit on the bar is unloaded in the same tick, with no agent turn.
+Only then does the server speak one line and publish `stall_released`. A unit that does
+not confirm gets a bounded number of further writes; if any still does not confirm,
+`released` is `unconfirmed`, the content names each side's outcome, and the spoken line
+names the unit's own controls. The event fires once per stall. The set record stays open
+and closes as usual, with its reps.
+
+Not covered: rep 1 (no range yet), rows and Romanian deadlifts (the lifter can let go),
+and every cable exercise. `set.start` returns a `stall_release` field that says whether the
+release is armed for the lift and, if not, why. It is a backstop, not a substitute for the
+rack's safety stops.
 
 ## The voice fast-path
 

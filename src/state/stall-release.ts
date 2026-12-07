@@ -207,11 +207,8 @@ function announce(
     slot: side.slotId,
     outcome: side.outcome,
   }));
-  state.channels
-    .forSlot(slotId)
-    .publish(
-      buildStallReleasedPayload({ setId: report.setId, stalledMs: report.stalledMs, sides }),
-    );
+  const payload = buildStallReleasedPayload({ ...report, sides });
+  state.channels.forSlot(slotId).publish(payload);
 }
 
 function describeSides(report: { sides: SideUnload[] }): string {

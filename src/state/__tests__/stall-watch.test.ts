@@ -117,10 +117,10 @@ describe('stall watch', () => {
 
 describe('the release threshold against synthetic sets', () => {
   it.each([
-    ['a normal set', normalSet, 0],
-    ['a set of 5 s paused reps', pausedSet, 5000],
-    ['a grinding set that sticks for 3 s', grindingSet, 3000],
-  ])('never fires on %s, peaking near %d ms', (_name, build, peakMs) => {
+    ['a normal set', 0, normalSet],
+    ['a set of 5 s paused reps', 5000, pausedSet],
+    ['a grinding set that sticks for 3 s', 3000, grindingSet],
+  ])('never fires on %s, peaking near %d ms', (_name, peakMs, build) => {
     const result = replay(build());
     expect(result.dueAtMs).toBeUndefined();
     expect(result.closestMs).toBeLessThanOrEqual(peakMs);

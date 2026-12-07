@@ -86,6 +86,7 @@ You should still arm yourself when you can: set the weight, verify, `set.start`,
 2. Do not set the weight after `set.start`: the set header snapshots weight at the start (VW-165) and the persisted set will carry the old number and fire `weight_implied_mismatch`.
 3. The inactivity net is 90 s. A longer `watch.inactivityTimeoutMs` is honoured, up to 600 s (VW-164), so you may pre-arm before a long rest if you ask for the window. A shorter value tightens it. With no value, a set with no activity closes at about 90 s.
 4. A `set.start` on a pre-extended cable does not engage the motor (VMCP-02.22). The lifter must let the cable go slack first, or you use guided load.
+5. Read `stall_release` on the `set.start` result. `armed from rep 2` means the server unloads every unit on the bar if the lifter is stuck under load for 7 s. `off: ...` means nothing will: say so to the lifter before the first rep, and keep the rack's safety stops set either way.
 
 ## Why the set is performed: `setPurpose`
 
