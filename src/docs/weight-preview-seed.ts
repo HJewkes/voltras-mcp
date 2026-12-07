@@ -6,10 +6,14 @@
 // and four milestones count from it. A waist measurement comes about once a month, and body
 // fat from two sources: a home bioimpedance scale every six weeks or so and two lab scans.
 //
-// Three states, picked with `--state`:
+// Four states, picked with `--state`:
 // - `normal`: the history above, weighed up to today.
 // - `gap`: the same history stopping five weeks ago, then one reading today. The page leads
 //   with that reading and says what a trend needs.
+// - `new-phase`: a different lifter. Four months of uneven weigh-ins about every other day,
+//   level until five weeks ago and rising since; a fat-loss phase declared yesterday; four
+//   milestones 10 to 15% under today's weight, two of them at the same value; no waist and
+//   no body fat.
 // - `empty`: nothing at all.
 //
 // Only readings, the phase and the milestones are written. Every trend, rate, projection and
@@ -17,9 +21,9 @@
 
 import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import { localDate } from '../analytics/training-days.js';
-import { LOCAL_USER_ID, type SessionStore } from '../store/types.js';
+import { LOCAL_USER_ID, type NewWeightMilestone, type SessionStore } from '../store/types.js';
 
-export const WEIGHT_PREVIEW_STATES = ['normal', 'gap', 'empty'] as const;
+export const WEIGHT_PREVIEW_STATES = ['normal', 'gap', 'new-phase', 'empty'] as const;
 export type WeightPreviewState = (typeof WEIGHT_PREVIEW_STATES)[number];
 
 /** The invented lifter. */
@@ -32,6 +36,18 @@ export const WEIGHT_PREVIEW = {
   /** `gap`: the last reading before the gap, in days ago. */
   gapEndsDaysAgo: 35,
 } as const;
+
+/** `new-phase`: the second lifter. */
+export const NEW_PHASE_PREVIEW = {
+  historyDays: 120,
+  risingDays: 35,
+  levelLbs: 204,
+  riseLbs: 6,
+  phaseDaysAgo: 1,
+} as const;
+
+/** A larger, lumpier wobble for the second lifter. */
+const UNEVEN = [1.4, -0.9, 2.1, -1.6, 0.3, 1.1, -2.0, 0.6, -0.4, 1.8, -1.2, 0.2, -0.7];
 
 /** A wobble of up to about a pound, the same every run. */
 const WOBBLE = [0.4, -0.3, 0.8, -0.6, 0.1, 0.5, -0.9, 0.2, -0.2, 0.7, -0.4];
@@ -84,8 +100,25 @@ function weighsIn(daysAgo: number): boolean {
   return daysAgo % 5 !== 3 && !inPause;
 }
 
+/** `new-phase`: level, then rising over the last five weeks. */
+export function newPhaseLbs(daysAgo: number): number {
+  const { risingDays, levelLbs, riseLbs } = NEW_PHASE_PREVIEW;
+  const rise = daysAgo >= risingDays ? 0 : ((risingDays - daysAgo) / risingDays) * riseLbs;
+  return Math.round((levelLbs + rise + UNEVEN[daysAgo % UNEVEN.length]) * 10) / 10;
+}
+
+/** `new-phase`: about every other day, with the odd extra one. */
+function newPhaseDays(): number[] {
+  const days: number[] = [];
+  for (let daysAgo = NEW_PHASE_PREVIEW.historyDays; daysAgo >= 0; daysAgo--) {
+    if (daysAgo % 2 === 0 || daysAgo % 9 === 5) days.push(daysAgo);
+  }
+  return days;
+}
+
 function readingDays(state: WeightPreviewState): number[] {
   if (state === 'empty') return [];
+  if (state === 'new-phase') return newPhaseDays();
   const days: number[] = [];
   const last = state === 'gap' ? WEIGHT_PREVIEW.gapEndsDaysAgo : 0;
   for (let daysAgo = WEIGHT_PREVIEW.historyDays; daysAgo >= last; daysAgo--) {
@@ -106,8 +139,43 @@ function bodyFatOn(daysAgo: number) {
   return found === undefined ? {} : { bodyFatPct: found[1], bodyFatSource: found[2] };
 }
 
-async function seedPhaseAndMilestones(store: WeightPreviewStore, now: Date): Promise<void> {
-  const phaseStart = new Date(now.getTime() - WEIGHT_PREVIEW.phaseDaysAgo * DAY_MS);
+/** `new-phase`: 10 to 15% under today's level, two at one value. */
+function newPhaseMilestones(startsOn: string): NewWeightMilestone[] {
+  return [
+    { kind: 'held_below', valueLbs: 189, startsOn, windowDays: 28, minReadings: 16 },
+    { kind: 'trend_at_or_below', valueLbs: 185, startsOn },
+    { kind: 'reading_below', valueLbs: 185, startsOn },
+    { kind: 'trend_at_or_below', valueLbs: 179, startsOn },
+  ];
+}
+
+function normalMilestones(startsOn: string): NewWeightMilestone[] {
+  return [
+    { kind: 'trend_at_or_below', valueLbs: 183, startsOn },
+    { kind: 'trend_at_or_below', valueLbs: 180, startsOn },
+    { kind: 'reading_below', valueLbs: 186, startsOn },
+    { kind: 'held_below', valueLbs: 187, startsOn, windowDays: 28, minReadings: 16 },
+  ];
+}
+
+/** A `normal` or `gap` row: the weight, and a waist or body fat on the days they were taken. */
+function normalRow(daysAgo: number) {
+  const waistIn = waistOn(daysAgo);
+  return {
+    bodyweightLbs: weightPreviewLbs(daysAgo),
+    ...(waistIn === undefined ? {} : { waistIn }),
+    ...bodyFatOn(daysAgo),
+  };
+}
+
+async function seedPhaseAndMilestones(
+  store: WeightPreviewStore,
+  state: WeightPreviewState,
+  now: Date,
+): Promise<void> {
+  const newPhase = state === 'new-phase';
+  const daysAgo = newPhase ? NEW_PHASE_PREVIEW.phaseDaysAgo : WEIGHT_PREVIEW.phaseDaysAgo;
+  const phaseStart = new Date(now.getTime() - daysAgo * DAY_MS);
   await store.declareDietPhase({
     userId: LOCAL_USER_ID,
     phase: 'fat-loss',
@@ -117,12 +185,7 @@ async function seedPhaseAndMilestones(store: WeightPreviewStore, now: Date): Pro
   const startsOn = localDate(phaseStart.toISOString());
   await store.replaceWeightMilestones(
     LOCAL_USER_ID,
-    [
-      { kind: 'trend_at_or_below', valueLbs: 183, startsOn },
-      { kind: 'trend_at_or_below', valueLbs: 180, startsOn },
-      { kind: 'reading_below', valueLbs: 186, startsOn },
-      { kind: 'held_below', valueLbs: 187, startsOn, windowDays: 28, minReadings: 16 },
-    ],
+    newPhase ? newPhaseMilestones(startsOn) : normalMilestones(startsOn),
     phaseStart.toISOString(),
   );
 }
@@ -136,15 +199,12 @@ export async function seedWeightPreview(
   if (state === 'empty') return { weighIns: 0 };
   const days = readingDays(state);
   for (const daysAgo of days) {
-    const waistIn = waistOn(daysAgo);
     await store.putBodyMetric({
       userId: LOCAL_USER_ID,
       measuredAt: new Date(now.getTime() - daysAgo * DAY_MS).toISOString(),
-      bodyweightLbs: weightPreviewLbs(daysAgo),
-      ...(waistIn === undefined ? {} : { waistIn }),
-      ...bodyFatOn(daysAgo),
+      ...(state === 'new-phase' ? { bodyweightLbs: newPhaseLbs(daysAgo) } : normalRow(daysAgo)),
     });
   }
-  await seedPhaseAndMilestones(store, now);
+  await seedPhaseAndMilestones(store, state, now);
   return { weighIns: days.length };
 }

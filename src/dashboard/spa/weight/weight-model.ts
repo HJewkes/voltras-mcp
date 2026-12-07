@@ -97,6 +97,29 @@ export function reachedText(m: WeightMilestoneView, today: string): string | nul
   return m.state.reachedOn === null ? null : `Reached ${dayText(m.state.reachedOn, today)}`;
 }
 
+/** One row of the phone's milestone list: the name, and its reached date or projected span. */
+export interface MilestoneRow {
+  id: string;
+  name: string;
+  detail: string | null;
+}
+
+/**
+ * The milestones a compact chart marks by value alone, named in full. A held milestone has its
+ * own strip, so it is left out here.
+ */
+export function milestoneRows(overview: WeightOverview, unit: MassUnit): MilestoneRow[] {
+  const horizonOn = overview.chart.projection?.horizonOn ?? null;
+  return overview.milestones
+    .filter((m) => m.kind !== 'held_below')
+    .map((m) => {
+      const reached = reachedText(m, overview.today);
+      const span =
+        m.projected === null || horizonOn === null ? null : crossingText(m.projected, horizonOn);
+      return { id: m.id, name: milestoneLabel(m, unit), detail: reached ?? span };
+    });
+}
+
 /** The top-left figure: the trend, or after a gap the reading itself. */
 export type WeightLead =
   | { kind: 'empty' }

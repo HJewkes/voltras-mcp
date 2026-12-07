@@ -3,6 +3,12 @@
  * trend as lines broken at gaps, a today marker, the projection's centre and band, the
  * milestone lines with their labels and projected spans, and the planned rate when there is
  * one. Pure over the read model, the display unit, the range and the box.
+ *
+ * A compact box (the phone) gives the history most of the width: the plot runs edge to edge
+ * with its value ticks inside it, only the first 6 weeks past today are in view, and each
+ * milestone carries just its value in a gutter at the right. The names and projected spans
+ * go in a list under the chart instead (`milestoneRows` in `weight-model.ts`). The
+ * projection itself is unchanged; the box only shows less of it.
  */
 import type {
   DayValue,
@@ -32,8 +38,18 @@ const RANGE_DAYS: Record<Exclude<WeightRange, 'All'>, number> = { '3M': 91, '1Y'
 const FUTURE_PAD_DAYS = 7;
 const LABEL_GAP_PX = 17;
 const DAY_MS = 86_400_000;
+/** How far past today a compact chart shows. */
+export const COMPACT_FUTURE_DAYS = 42;
 
 export const TREND_CHART_INSET = { left: 40, right: 12, top: 18, bottom: 24 } as const;
+/** No left gutter: the value ticks sit inside the plot. The right gutter holds milestone values. */
+export const COMPACT_TREND_CHART_INSET = { left: 0, right: 40, top: 18, bottom: 22 } as const;
+
+export interface TrendChartBox {
+  width: number;
+  height: number;
+  compact?: boolean;
+}
 
 export interface PlacedText {
   x: number;
@@ -45,15 +61,17 @@ export interface PlacedText {
 export interface MilestoneMark {
   id: string;
   y: number;
-  label: PlacedText;
-  crossing: { x: number; y: number; label: PlacedText } | null;
+  /** `null` for a compact milestone sharing its value with one already labelled. */
+  label: PlacedText | null;
+  /** The crossing marker; its `label` is `null` on a compact chart, where the list says it. */
+  crossing: { x: number; y: number; label: PlacedText | null } | null;
 }
 
 export interface TrendChartModel {
   width: number;
   height: number;
   plot: { left: number; right: number; top: number; bottom: number };
-  yTicks: { y: number; label: string }[];
+  yTicks: { y: number; label: PlacedText }[];
   xTicks: { x: number; label: string }[];
   dots: { x: number; y: number }[];
   dotRadius: number;
@@ -69,18 +87,21 @@ interface Frame {
   y: (lbs: number) => number;
   plot: TrendChartModel['plot'];
   domain: { x: Domain; y: Domain };
+  compact: boolean;
+  width: number;
 }
 
-function xDomain(data: WeightOverview, range: WeightRange): Domain {
+function xDomain(data: WeightOverview, range: WeightRange, compact: boolean): Domain {
   const today = dayMs(data.today);
   const first = data.chart.readings[0];
   const start =
     range === 'All'
       ? Math.min(first === undefined ? today : dayMs(first.on), today - 28 * DAY_MS)
       : today - RANGE_DAYS[range] * DAY_MS;
-  const end = data.chart.projection
+  const horizon = data.chart.projection
     ? dayMs(data.chart.projection.horizonOn)
     : today + FUTURE_PAD_DAYS * DAY_MS;
+  const end = compact ? Math.min(horizon, today + COMPACT_FUTURE_DAYS * DAY_MS) : horizon;
   return { min: start, max: end };
 }
 
@@ -92,7 +113,9 @@ function yDomain(data: WeightOverview, x: Domain): Domain {
       .flat()
       .filter(inRange)
       .map((p) => p.lbs),
-    ...(data.chart.projection?.points.flatMap((p) => [p.lowLbs, p.highLbs]) ?? []),
+    ...(data.chart.projection?.points
+      .filter((p) => dayMs(p.on) <= x.max)
+      .flatMap((p) => [p.lowLbs, p.highLbs]) ?? []),
     ...data.milestones.map((m) => m.valueLbs),
   ];
   const raw = paddedDomain(values, 0) ?? { min: 0, max: 1 };
@@ -100,21 +123,25 @@ function yDomain(data: WeightOverview, x: Domain): Domain {
   return { min: raw.min - pad, max: raw.max + pad };
 }
 
-function frameFor(data: WeightOverview, range: WeightRange, width: number, height: number) {
-  const inset = TREND_CHART_INSET;
+function frameFor(data: WeightOverview, range: WeightRange, box: TrendChartBox): Frame {
+  const compact = box.compact === true;
+  const inset = compact ? COMPACT_TREND_CHART_INSET : TREND_CHART_INSET;
   const plot = {
     left: inset.left,
-    right: width - inset.right,
+    right: box.width - inset.right,
     top: inset.top,
-    bottom: height - inset.bottom,
+    bottom: box.height - inset.bottom,
   };
-  const domain = { x: xDomain(data, range), y: yDomain(data, xDomain(data, range)) };
+  const x = xDomain(data, range, compact);
+  const domain = { x, y: yDomain(data, x) };
   return {
     plot,
     domain,
+    compact,
+    width: box.width,
     x: scale(domain.x, plot.left, plot.right),
     y: scale(domain.y, plot.bottom, plot.top),
-  } satisfies Frame;
+  };
 }
 
 function trendPaths(data: WeightOverview, f: Frame): string[] {
@@ -172,6 +199,7 @@ function milestoneMarks(
     f.plot.top + 12,
     f.plot.bottom - 4,
   );
+  if (f.compact) return compactMarks(data, ys, f, toUnit);
   const crossings = data.milestones.map((m, i) => crossingMark(data, m, ys[i], f));
   const crossingYs = spreadOver(crossings, (c) => c.y + 20, f);
   return data.milestones.map((m, i) => ({
@@ -185,6 +213,39 @@ function milestoneMarks(
     },
     crossing: placeCrossing(crossings[i], crossingYs[i], f),
   }));
+}
+
+/**
+ * A compact milestone is its value in the right gutter, once per value, and a crossing marker
+ * only where the crossing is in view.
+ */
+function compactMarks(
+  data: WeightOverview,
+  ys: readonly number[],
+  f: Frame,
+  toUnit: (lbs: number) => number,
+): MilestoneMark[] {
+  const firstOfValue = (i: number) =>
+    data.milestones.findIndex((m) => m.valueLbs === data.milestones[i].valueLbs) === i;
+  const labelled = data.milestones.map((_, i) => (firstOfValue(i) ? ys[i] + 4 : null));
+  const labelYs = spreadOver(labelled, (y) => y, f);
+  return data.milestones.map((m, i) => {
+    const centreX = m.projected === null ? null : f.x(dayMs(m.projected.centreOn));
+    const inView = centreX !== null && centreX <= f.plot.right;
+    return {
+      id: m.id,
+      y: ys[i],
+      label: firstOfValue(i)
+        ? {
+            x: f.width - 2,
+            y: labelYs[i],
+            text: toUnit(m.valueLbs).toFixed(1),
+            anchor: 'end' as const,
+          }
+        : null,
+      crossing: inView ? { x: centreX, y: ys[i], label: null } : null,
+    };
+  });
 }
 
 /** Spread the labels of the present marks only; an absent mark keeps no place. */
@@ -255,20 +316,31 @@ function inUnit(data: WeightOverview, toUnit: (lbs: number) => number): WeightOv
   };
 }
 
+function yTickLabels(f: Frame): TrendChartModel['yTicks'] {
+  return valueTicks(f.domain.y).map((v) => {
+    const y = f.y(v);
+    const label: PlacedText = f.compact
+      ? { x: f.plot.left + 2, y: y - 4, text: String(v), anchor: 'start' }
+      : { x: f.plot.left - 6, y: y + 4, text: String(v), anchor: 'end' };
+    return { y, label };
+  });
+}
+
 export function buildTrendChart(
   source: WeightOverview,
   unit: MassUnit,
   range: WeightRange,
-  box: { width: number; height: number },
+  box: TrendChartBox,
 ): TrendChartModel {
   const toUnit = (lbs: number) => convertMass(lbs, unit);
   const data = inUnit(source, toUnit);
-  const f = frameFor(data, range, box.width, box.height);
+  const f = frameFor(data, range, box);
   const shown = data.chart.readings.filter((p) => dayMs(p.on) >= f.domain.x.min);
   return {
-    ...box,
+    width: box.width,
+    height: box.height,
     plot: f.plot,
-    yTicks: valueTicks(f.domain.y).map((v) => ({ y: f.y(v), label: String(v) })),
+    yTicks: yTickLabels(f),
     xTicks: timeTicks(f.domain.x, f.plot.right - f.plot.left).map((t) => ({
       x: f.x(t.ms),
       label: t.label,

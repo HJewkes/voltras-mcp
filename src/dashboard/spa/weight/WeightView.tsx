@@ -4,7 +4,9 @@
  * Words are labels and numbers only. Pure over the read model and the display unit, apart
  * from the chosen range; `WeightPage` owns the fetch.
  *
- * Wall (768 px and up): the small charts sit three across. Phone: one column.
+ * Wall (768 px and up): the small charts sit three across. Phone: one column, the two
+ * smaller figures on one row, a compact chart the card's full width (see `trend-chart-model`)
+ * and the milestones listed by name under it. An empty small card is one short row.
  */
 import React, { useState } from 'react';
 import { View, type LayoutChangeEvent } from 'react-native';
@@ -23,6 +25,7 @@ import { SPACE } from '../planner/design.js';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage.js';
 import { routeHash } from '../routing.js';
 import { HeldStrip } from './HeldStrip.js';
+import { MilestoneList } from './MilestoneList.js';
 import { RangeToggle } from './RangeToggle.js';
 import { BodyFatChart, WaistChart, WeeklyChangeChart } from './SmallCharts.js';
 import { buildTrendChart, type WeightRange } from './trend-chart-model.js';
@@ -30,6 +33,7 @@ import { WeightTrendChart } from './WeightTrendChart.js';
 import {
   fourWeekRate,
   massNumber,
+  milestoneRows,
   NOT_ENOUGH_WEIGH_INS,
   signedNumber,
   TREND_NEEDS_LINE,
@@ -41,6 +45,7 @@ import {
 
 const GOALS_HASH = routeHash({ name: 'goals' });
 const CARD_PADDING = SPACE.md;
+const NARROW_CARD_PADDING = SPACE.sm;
 
 /** Before the first layout pass, and in a server render, the box is assumed this wide. */
 function fallbackWidth(narrow: boolean): number {
@@ -94,36 +99,60 @@ function LeadStat(props: { data: WeightOverview; unit: MassUnit }): React.JSX.El
   );
 }
 
-function HeroStats(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
-  const { data, unit } = props;
-  const rate = fourWeekRate(data, unit);
-  const toNext = data.toNextMilestoneLbs;
+function RateStat(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
+  const rate = fourWeekRate(props.data, props.unit);
+  const span = props.narrow ? '4 weeks' : 'last 4 weeks';
+  if (rate === null) {
+    return (
+      <Typography testID="weight-rate" variant="body2" color="secondary">
+        {`${props.narrow ? '4 weeks' : 'Last 4 weeks'}: ${NOT_ENOUGH_WEIGH_INS.toLowerCase()}`}
+      </Typography>
+    );
+  }
   return (
-    <View
-      style={{
-        flexDirection: props.narrow ? 'column' : 'row',
-        justifyContent: 'space-between',
-        alignItems: props.narrow ? 'flex-start' : 'baseline',
-        flexWrap: 'wrap',
-        gap: props.narrow ? SPACE.xxs : SPACE.md,
-      }}
-    >
+    <Stat testID="weight-rate" value={rate} label={`${unitLabel(props.unit)} a week, ${span}`} />
+  );
+}
+
+function ToNextStat(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
+  const toNext = props.data.toNextMilestoneLbs;
+  if (toNext === null) return null;
+  return (
+    <Stat
+      testID="weight-to-next"
+      value={massNumber(toNext, props.unit)}
+      label={`${unitLabel(props.unit)} to ${props.narrow ? 'next' : 'next milestone'}`}
+    />
+  );
+}
+
+/** Wall: the three figures across one row. Phone: the lead, then the two smaller on one row. */
+function HeroStats(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
+  const { data, unit, narrow } = props;
+  const row: React.CSSProperties = {
+    display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    columnGap: narrow ? SPACE.sm : SPACE.md,
+  };
+  if (!narrow) {
+    return (
+      <div style={row}>
+        <LeadStat data={data} unit={unit} />
+        <ToNextStat {...props} />
+        <RateStat {...props} />
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: SPACE.xxs }}>
       <LeadStat data={data} unit={unit} />
-      {toNext !== null && (
-        <Stat
-          testID="weight-to-next"
-          value={massNumber(toNext, unit)}
-          label={`${unitLabel(unit)} to next milestone`}
-        />
-      )}
-      {rate === null ? (
-        <Typography testID="weight-rate" variant="body2" color="secondary">
-          {`Last 4 weeks: ${NOT_ENOUGH_WEIGH_INS.toLowerCase()}`}
-        </Typography>
-      ) : (
-        <Stat testID="weight-rate" value={rate} label={`${unitLabel(unit)} a week, last 4 weeks`} />
-      )}
-    </View>
+      <div style={row} data-testid="weight-hero-row">
+        <ToNextStat {...props} />
+        <RateStat {...props} />
+      </div>
+    </div>
   );
 }
 
@@ -139,11 +168,13 @@ function TrendCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolea
   const box = useBoxWidth(narrow);
   const model = buildTrendChart(data, unit, range, {
     width: box.width,
-    height: narrow ? 320 : 420,
+    height: narrow ? 300 : 420,
+    compact: narrow,
   });
   const held = data.milestones.filter((m) => m.kind === 'held_below');
+  const padding = narrow ? NARROW_CARD_PADDING : CARD_PADDING;
   return (
-    <Card testID="weight-trend-card" style={{ padding: CARD_PADDING, gap: SPACE.sm }}>
+    <Card testID="weight-trend-card" style={{ padding, gap: SPACE.sm }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         <Typography variant="overline" color="secondary">
           Bodyweight trend
@@ -154,6 +185,7 @@ function TrendCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolea
       <View onLayout={box.onLayout} style={{ width: '100%' }}>
         <WeightTrendChart model={model} label={chartLabel(data, unit)} />
       </View>
+      {narrow && <MilestoneList rows={milestoneRows(data, unit)} />}
       {held.map((m) => (
         <HeldStrip key={m.id} m={m} unit={unit} today={data.today} />
       ))}
@@ -171,38 +203,59 @@ function SmallCard(props: {
   narrow: boolean;
 }) {
   const box = useBoxWidth(props.narrow);
+  if (props.empty !== null) return <EmptySmallCard {...props} empty={props.empty} />;
   return (
     <Card testID={props.testID} style={{ padding: CARD_PADDING, gap: SPACE.xs, minWidth: 0 }}>
       <Typography variant="overline" color="secondary">
         {props.title}
       </Typography>
-      {props.empty !== null ? (
-        <Typography variant="body2" color="secondary" testID={`${props.testID}-empty`}>
-          {props.empty}
-        </Typography>
-      ) : (
-        <>
-          <View
-            style={{
-              flexDirection: 'row',
-              justifyContent: 'space-between',
-              alignItems: 'baseline',
-              flexWrap: 'wrap',
-              gap: SPACE.xs,
-            }}
-          >
-            {props.value !== null && <Typography variant="h4">{props.value}</Typography>}
-            {props.note !== null && (
-              <Typography variant="body2" color="secondary">
-                {props.note}
-              </Typography>
-            )}
-          </View>
-          <View onLayout={box.onLayout} style={{ width: '100%' }}>
-            {props.children(box.width)}
-          </View>
-        </>
-      )}
+      <View
+        style={{
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'baseline',
+          flexWrap: 'wrap',
+          gap: SPACE.xs,
+        }}
+      >
+        {props.value !== null && <Typography variant="h4">{props.value}</Typography>}
+        {props.note !== null && (
+          <Typography variant="body2" color="secondary">
+            {props.note}
+          </Typography>
+        )}
+      </View>
+      <View onLayout={box.onLayout} style={{ width: '100%' }}>
+        {props.children(box.width)}
+      </View>
+    </Card>
+  );
+}
+
+/** One short row: it does not stretch to the height of the cards beside it. */
+function EmptySmallCard(props: { title: string; empty: string; testID: string }) {
+  return (
+    <Card
+      testID={props.testID}
+      style={{
+        paddingHorizontal: CARD_PADDING,
+        paddingVertical: SPACE.sm,
+        minWidth: 0,
+        alignSelf: 'flex-start',
+        width: '100%',
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'baseline',
+        flexWrap: 'wrap',
+        gap: SPACE.xs,
+      }}
+    >
+      <Typography variant="overline" color="secondary">
+        {props.title}
+      </Typography>
+      <Typography variant="body2" color="secondary" testID={`${props.testID}-empty`}>
+        {props.empty}
+      </Typography>
     </Card>
   );
 }

@@ -37,18 +37,14 @@ function Axes(props: { model: TrendChartModel }): React.JSX.Element {
   return (
     <g data-testid="weight-chart-axes">
       {yTicks.map((t) => (
-        <g key={`y${t.label}`}>
-          <line x1={plot.left} x2={plot.right} y1={t.y} y2={t.y} stroke={C.grid} />
-          <text
-            x={plot.left - 6}
-            y={t.y + 4}
-            textAnchor="end"
-            fill={C.label}
-            fontSize={CHART_FONT_PX}
-          >
-            {t.label}
-          </text>
-        </g>
+        <line
+          key={`y${t.label.text}`}
+          x1={plot.left}
+          x2={plot.right}
+          y1={t.y}
+          y2={t.y}
+          stroke={C.grid}
+        />
       ))}
       {xTicks.map((t) => (
         <text
@@ -78,7 +74,7 @@ function Milestone(props: { mark: MilestoneMark; plot: TrendChartModel['plot'] }
         stroke={C.milestone}
         strokeWidth={1.5}
       />
-      <Label at={mark.label} fill={C.milestoneText} bold />
+      {mark.label !== null && <Label at={mark.label} fill={C.milestoneText} bold />}
       {mark.crossing !== null && (
         <g data-testid="weight-chart-crossing">
           <circle
@@ -89,7 +85,7 @@ function Milestone(props: { mark: MilestoneMark; plot: TrendChartModel['plot'] }
             stroke={C.series}
             strokeWidth={2.5}
           />
-          <Label at={mark.crossing.label} fill={C.strong} bold />
+          {mark.crossing.label !== null && <Label at={mark.crossing.label} fill={C.strong} bold />}
         </g>
       )}
     </g>
@@ -199,6 +195,11 @@ export function WeightTrendChart(props: { model: TrendChartModel; label: string 
         <Readings model={model} />
       </g>
       <Today model={model} />
+      <g data-testid="weight-chart-value-ticks">
+        {model.yTicks.map((t) => (
+          <Label key={t.label.text} at={t.label} />
+        ))}
+      </g>
       {model.milestones.map((m) => (
         <Milestone key={m.id} mark={m} plot={plot} />
       ))}

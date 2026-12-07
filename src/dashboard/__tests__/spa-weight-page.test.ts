@@ -252,6 +252,53 @@ describe('the body-fat chart', () => {
   });
 });
 
+describe('the phone layout', () => {
+  const readings = daily(70, 0, (d) => 170 + d * 0.1);
+  const milestones = [
+    milestone({ id: 'a', valueLbs: 168 }),
+    milestone({ id: 'b', kind: 'reading_below', valueLbs: 168 }),
+    milestone({ id: 'h', kind: 'held_below', valueLbs: 175, windowDays: 28 }),
+  ];
+
+  it('lists the milestones by name with their spans, and only on the phone', () => {
+    const phone = render(page({ readings, milestones }), true);
+    const wide = render(page({ readings, milestones }), false);
+    const rows = [...phone.querySelectorAll('[data-testid^="weight-milestone-row-"]')];
+
+    expect(rows.map((r) => r.getAttribute('data-testid'))).toEqual([
+      'weight-milestone-row-a',
+      'weight-milestone-row-b',
+    ]);
+    expect(rows[0].textContent).toMatch(/^Trend 168\.0[A-Z][a-z]{2} \d{1,2} – /);
+    expect(wide.querySelector('[data-testid="weight-milestone-list"]')).toBeNull();
+  });
+
+  it('puts the two smaller figures on one row under the trend', () => {
+    const phone = render(page({ readings, milestones }), true);
+    const row = phone.querySelector('[data-testid="weight-hero-row"]');
+
+    expect(row?.querySelector('[data-testid="weight-to-next"]')).not.toBeNull();
+    expect(row?.querySelector('[data-testid="weight-rate"]')?.textContent).toBe(
+      '-0.7lb a week, 4 weeks',
+    );
+  });
+});
+
+describe('an empty small card', () => {
+  for (const narrow of [false, true]) {
+    it(`is one short row and draws no chart (${narrow ? 'phone' : 'wall'})`, () => {
+      const view = render(page({ readings: daily(30, 0, () => 172) }), narrow);
+
+      for (const id of ['weight-waist-card', 'weight-body-fat-card']) {
+        const card = view.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+        expect(card?.querySelector('svg')).toBeNull();
+        expect(card?.style.flexDirection).toBe('row');
+        expect(card?.style.alignSelf).toBe('flex-start');
+      }
+    });
+  }
+});
+
 describe('the page on an empty store', () => {
   it('mounts from an empty API answer with compact empty states and no empty chart', async () => {
     vi.stubGlobal('fetch', async () => Response.json(page({})));

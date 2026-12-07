@@ -57,6 +57,24 @@ describe('weight preview seed', () => {
     expect(view.chart.projection).toBeNull();
   });
 
+  it('new-phase: a rising trend, a phase from yesterday, sparse weigh-ins, no dates', async () => {
+    const view = await seeded('new-phase');
+
+    expect(view.phase).toMatchObject({ phase: 'fat-loss', weeksIn: 0 });
+    expect(view.weighInsLast28Days).toBeGreaterThanOrEqual(13);
+    expect(view.weighInsLast28Days).toBeLessThanOrEqual(18);
+    const rate = view.rates[0].change;
+    expect(rate.kind === 'change' && rate.lbsPerWeek > 0).toBe(true);
+    const values = view.milestones.map((m) => m.valueLbs);
+    expect(new Set(values).size).toBe(values.length - 1);
+    for (const v of values) {
+      expect(v / view.trend!.lbs).toBeGreaterThanOrEqual(0.85);
+      expect(v / view.trend!.lbs).toBeLessThanOrEqual(0.9);
+    }
+    expect(view.milestones.every((m) => m.projected === null)).toBe(true);
+    expect(view).toMatchObject({ waist: [], bodyFat: [] });
+  });
+
   it('empty: nothing at all', async () => {
     const view = await seeded('empty');
 
