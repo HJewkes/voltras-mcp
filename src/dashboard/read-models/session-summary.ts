@@ -70,6 +70,7 @@ import {
 } from '../../store/types.js';
 import { normaliseVelocityToMps } from '../../store/velocity-units.js';
 import { isLoggedSet, rowOrLoggedReps } from '../../store/rep-count.js';
+import { tonnageLoadLbs } from '../../store/tonnage.js';
 
 export type {
   SessionSummaryExercise,
@@ -252,7 +253,7 @@ async function buildExerciseSummary(
     volumeLbs:
       weights.length === 0
         ? null
-        : sets.reduce((sum, s) => sum + (s.weightLbs ?? 0) * rowOrLoggedReps(s), 0),
+        : sets.reduce((sum, s) => sum + (tonnageLoadLbs(s) ?? 0) * rowOrLoggedReps(s), 0),
     topWeightLbs: weights.length > 0 ? Math.max(...weights) : null,
     bestRepVelocity: bestVelocities.length > 0 ? Math.max(...bestVelocities) : null,
     maxVelocityLossPct: scored.maxVelocityLossPct,

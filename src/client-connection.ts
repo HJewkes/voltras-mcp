@@ -31,6 +31,7 @@ import type { ServerState } from './state/server-state.js';
 import { registerDeviceTools } from './tools/device-tools.js';
 import { registerSessionTools } from './tools/session-tools.js';
 import { registerSetTools } from './tools/set-tools.js';
+import { registerSetLogTools } from './tools/set-log-tools.js';
 import { registerMetricsTools } from './tools/metrics-tools.js';
 import { registerExerciseTools } from './tools/exercise-tools.js';
 import { registerMockTools } from './tools/mock-tools.js';
@@ -199,6 +200,7 @@ function registerRealTools(
   registerDeviceTools(server, state, placeholders, self);
   registerSessionTools(server, state, placeholders);
   registerSetTools(server, state, placeholders);
+  registerSetLogTools(server, state, placeholders);
   registerMetricsTools(server, state, placeholders);
   registerExerciseTools(server, state, placeholders);
   registerTimerTools(server, state, placeholders);

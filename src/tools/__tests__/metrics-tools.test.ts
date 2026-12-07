@@ -677,6 +677,27 @@ describe('metrics.compute — session.volume', () => {
     });
   });
 
+  it('adds a logged dumbbell pair at both hands to the device tonnage (VW-1039)', async () => {
+    const device = makeSet('s1', 'session-A', 100);
+    const pair: StoredSet = {
+      ...makeSet('s2', 'session-A', 50),
+      capture: 'logged',
+      loggedReps: 10,
+      loadBasis: 'dumbbell_each',
+      reps: [],
+    };
+    const state = makeStateWithStore({ getSetsForSession: vi.fn(async () => [device, pair]) });
+    const { server, tools } = makeFakeServer();
+    registerMetricsTools(server, state, makePlaceholders(server));
+
+    const result = await callTool(tools, { pipeline: 'session.volume', sessionId: 'session-A' });
+
+    const [analyticsSets, weights] = spy.mock.calls[0] ?? [];
+    expect(analyticsSets).toHaveLength(1);
+    expect(weights).toEqual([100]);
+    expect(parsePayload(result)).toMatchObject({ tonnageLbs: 1234 + 50 * 2 * 10 });
+  });
+
   it('EC-07: empty session set list → NOT_FOUND, computeVolume NOT called', async () => {
     const state = makeStateWithStore({
       getSetsForSession: vi.fn(async () => []),

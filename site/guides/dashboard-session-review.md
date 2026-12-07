@@ -74,7 +74,7 @@ the live page shows mid-set (`src/dashboard/spa/planner/summary/VerdictColumn.ts
 above the word names the set it read and that set's velocity loss. The verdict reads the
 exercise's worst working set, measured by velocity loss
 (`src/dashboard/read-models/session-summary-view.ts:80-86`<!-- anchor: Worst within-set velocity loss -->). On a tie it reads the later set
-(`src/dashboard/read-models/session-summary.ts:279-284`<!-- anchor: Ties go to the LATER set -->). What the verdict words mean is
+(`src/dashboard/read-models/session-summary.ts:280-285`<!-- anchor: Ties go to the LATER set -->). What the verdict words mean is
 explained in [Fatigue and pacing](/concepts/fatigue-and-pacing).
 
 With no verdict, the band says why instead: no working sets to score, or no bar-speed data.
@@ -106,7 +106,7 @@ recommendation counted. A chip with an arrow up reached the top of the range; an
 fell short of it.
 
 The step comes from the same rule that [`plan.suggest_progression`](/reference/plan) runs
-(`src/tools/plan-tools.ts:2067-2073`<!-- anchor: session-completion screen computes its -->, `src/dashboard/read-models/session-summary.ts:431`<!-- anchor: computeProgressionDelta(planned, args.sets, args.sessionId) -->).
+(`src/tools/plan-tools.ts:2067-2073`<!-- anchor: session-completion screen computes its -->, `src/dashboard/read-models/session-summary.ts:432`<!-- anchor: computeProgressionDelta(planned, args.sets, args.sessionId) -->).
 The page runs that rule with a default intermediate tier and no diet phase. The tool reads
 your own tier and declared diet phase, so the two can disagree
 (`src/tools/plan-tools.ts:1211-1214`<!-- anchor: tier: 'intermediate' -->, `src/tools/plan-tools.ts:1824-1829`<!-- anchor: readDietPhaseState(state) -->). By default the
@@ -121,7 +121,7 @@ load whose effort has drifted from the plan. Hover any of these for the detail.
 The recommendation needs a plan. The band reads "No recommendation" when the sets named no
 exercise, when there is no active training program, or when the current program does not
 prescribe the exercise; hover it for which
-(`src/dashboard/read-models/session-summary.ts:398-419`<!-- anchor: No active training program -->). To get one, build the workout first:
+(`src/dashboard/read-models/session-summary.ts:399-420`<!-- anchor: No active training program -->). To get one, build the workout first:
 see [Build a plan on the dashboard](/guides/dashboard-plan-builder).
 
 ## 6. Read the set table

@@ -55,7 +55,7 @@ RIR-velocity curve is trusted to state RIR or RPE only when its fit error passes
 
 **Velocity loss.** How much slower the reps got across a set, as a percentage. Claude
 reports it after each set and does not convert it into an RPE or RIR
-(`plugins/voltras-channel/skills/pt-session/SKILL.md:132`<!-- anchor: velocity_loss_pct -->). Read it as a volume dial, not
+(`plugins/voltras-channel/skills/pt-session/SKILL.md:137`<!-- anchor: velocity_loss_pct -->). Read it as a volume dial, not
 as distance from failure. Used in [Read the weekly report](/coaches/read-the-weekly-report)
 and [the `metrics.*` reference](/reference/metrics).
 

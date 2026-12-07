@@ -47,6 +47,7 @@ import {
   type MuscleCatalogLookup,
 } from './muscle-set-scope.js';
 import { countedReps } from '../../store/rep-count.js';
+import { tonnageLoadLbs } from '../../store/tonnage.js';
 
 /** The VW-306 entry-depression axis, narrowed to what a body-map row renders. */
 export interface MuscleRecoveryEntryDepression {
@@ -132,7 +133,7 @@ function repCountOf(set: StoredSet): number {
 
 /** The benchmark quantity: load times reps (`rp-s2-recovery-check-performance-benchmark`). */
 function workOf(set: StoredSet): number {
-  return (set.weightLbs ?? 0) * repCountOf(set);
+  return (tonnageLoadLbs(set) ?? 0) * repCountOf(set);
 }
 
 /** Heaviest set of the group, reps breaking a tie. Undefined only for an empty group. */
