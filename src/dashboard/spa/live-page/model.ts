@@ -695,8 +695,9 @@ export function deriveRecapPrescription(
 
 /**
  * The recap heading for an exercise the session has already left (VW-1030): its own planned
- * row, never the next exercise's prescription. Without a planned row, the logged count and
- * placeholders. The effort target belongs to the session's current exercise, so it is left off.
+ * row, never the next exercise's prescription. Its load falls back to the last set's own, as
+ * the current exercise's falls back to the live cascade; without a planned row, the logged
+ * count and a placeholder rep cell. The effort target belongs to the session's current exercise, so it is left off.
  */
 function leftExercisePrescription(
   session: SessionModel,
@@ -705,7 +706,9 @@ function leftExercisePrescription(
   displayUnit: MassUnit,
 ): PrescriptionCells {
   const planned = session.plannedExercises.find((e) => e.name === exerciseName);
-  const { weight, unit } = summaryLoad(planned?.weightLbs ?? null, displayUnit);
+  const logged = recapCompletedSets(session);
+  const lastLoadLbs = logged[logged.length - 1]?.weightLbs ?? null;
+  const { weight, unit } = summaryLoad(planned?.weightLbs ?? lastLoadLbs, displayUnit);
   return {
     sets: planned?.plannedSets ?? loggedSets,
     reps: planned !== undefined && planned.targetReps !== null ? planned.repsLabel : NO_VALUE,
