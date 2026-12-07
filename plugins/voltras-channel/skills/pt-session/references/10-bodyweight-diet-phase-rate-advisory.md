@@ -97,7 +97,8 @@ Status words for a bodyweight goal:
 - A maintenance or hold goal reads `behind` when the weight leaves its corridor on either side. `corridorSide` says `above` or `below`.
 - A slow-loss goal is judged against its own band: a flat week reads on track, a gaining week reads behind.
 - A band starts at the goal's own start weight, on week 1 of its block. It does not follow the lifter.
-- The start value is the mean of the readings in the last 30 days, or the single reading when there is one. With none, the target is `skipped`.
+- The start value is the 7-day trend: the mean of one counted reading a day over the last 7 days, once there are 3. With fewer, it is the mean of the counted readings in the last 30 days, or the single reading. With none, the target is `skipped`.
+- One reading counts per local day: a scale export beats a hand-logged reading, which beats a check-in weight, and the earliest wins within one source. A lab weight never counts.
 - Advice for any bodyweight goal that is behind names intake and activity. It never names load and reps.
 
 ## The Sunday weekly check-in
