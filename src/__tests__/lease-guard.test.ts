@@ -7,7 +7,7 @@
 //
 // Mock adapter + throwaway SQLite, so no radio and no shared DB.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +19,8 @@ import {
 import { loadConfig } from '../config.js';
 import { bootstrapState, isDeviceEngaged, type ServerState } from '../state/server-state.js';
 import { LEASE_EXEMPT_TOOLS } from '../lease-guard.js';
+import { DEFAULT_LEASE_IDLE_MS } from '../state/write-lease.js';
+import { log } from '../logger.js';
 import { TOOL_ACCESS, toolAccess, type ToolName } from '../tool-registry.js';
 
 let dbDir: string;
@@ -262,6 +264,13 @@ function fakeClientState(
   });
 }
 
+/** Take the only unit offline after its link dropped while it may have been loaded. */
+function markOfflineMayBeLoaded(): void {
+  const slot = state.slots.get('primary')!;
+  fakeClientState(slot, { connected: false, guidedLoadPhase: 'idle' });
+  slot.loadUncertainty = { reason: 'disconnect', since: 0, motorStateAtTimeout: 'unknown' };
+}
+
 describe('surrendering the device on transfer', () => {
   it('finalizes the victim set on a forced steal, not just the load', async () => {
     // A bare unload leaves slot.live.set active, which (a) makes the stealer's
@@ -478,6 +487,31 @@ describe('surrendering the device on transfer', () => {
     expect(slots[0]).toEqual({ slotId: 'primary', finalizedSetId: null, unloaded: true });
   });
 
+  it('names a possibly loaded offline unit when the lease is released', async () => {
+    await call(a, 'timer.start', { durationMs: 60000, label: 'rest' });
+    markOfflineMayBeLoaded();
+
+    const result = await call(a, 'system.lease_release');
+
+    expect(result.payload.released).toBe(true);
+    expect(state.lease.status()).toBeNull();
+    expect(String(result.payload.warning)).toContain('may still be loaded');
+    const slots = result.payload.surrender as Array<Record<string, unknown>>;
+    expect(slots[0]).toMatchObject({ slotId: 'primary', unloaded: false });
+    expect(String(slots[0]!.error)).toContain("unit's own controls");
+  });
+
+  it('releases silently when an offline unit held nothing', async () => {
+    await call(a, 'timer.start', { durationMs: 60000, label: 'rest' });
+    fakeClientState(state.slots.get('primary')!, { connected: false, guidedLoadPhase: 'idle' });
+
+    const result = await call(a, 'system.lease_release');
+
+    expect(result.payload.released).toBe(true);
+    expect(result.payload.surrender).toBeUndefined();
+    expect(result.payload.warning).toBeUndefined();
+  });
+
   it('does not touch the device when releasing an idle lease', async () => {
     await call(a, 'timer.start', { durationMs: 60000, label: 'rest' });
 
@@ -610,6 +644,23 @@ describe('the pin', () => {
     expect(isDeviceEngaged(state)).toBe(false);
   });
 
+  it('lets the lease expire while an offline unit may still be loaded', async () => {
+    // The lease captures the clock when it is built, so build one under a fake clock.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      process.env.VMCP_DB_PATH = join(dbDir, 'expiry.sqlite');
+      state = await bootstrapState(loadConfig());
+      state.lease.tryAcquire('client-a');
+      markOfflineMayBeLoaded();
+
+      vi.setSystemTime(Date.now() + DEFAULT_LEASE_IDLE_MS + 1);
+
+      expect(state.lease.status()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not pin a disconnected slot', () => {
     const slot = state.slots.get('primary')!;
     fakeClientState(slot, { connected: false, guidedLoadPhase: 'active' });
@@ -630,6 +681,34 @@ describe('disconnect', () => {
     expect((await call(b, 'timer.start', { durationMs: 60000, label: 'rest' })).isError).toBe(
       false,
     );
+  });
+
+  it('warns about a possibly loaded offline unit when the holder goes away', async () => {
+    await call(a, 'timer.start', { durationMs: 60000, label: 'rest' });
+    markOfflineMayBeLoaded();
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+
+    await a.close(state);
+
+    expect(state.lease.status()).toBeNull();
+    const warnings = warn.mock.calls.map((args) => String(args[0]));
+    expect(warnings.some((line) => line.includes('slot primary may still be loaded'))).toBe(true);
+    const next = await call(b, 'device.get_state', {});
+    expect(next.payload.load_state).toBe('unknown');
+    warn.mockRestore();
+  });
+
+  it('stays silent when the holder goes away from an offline unit that held nothing', async () => {
+    await call(a, 'timer.start', { durationMs: 60000, label: 'rest' });
+    fakeClientState(state.slots.get('primary')!, { connected: false, guidedLoadPhase: 'idle' });
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+
+    await a.close(state);
+
+    expect(state.lease.status()).toBeNull();
+    const warnings = warn.mock.calls.map((args) => String(args[0]));
+    expect(warnings.some((line) => line.includes('may still be loaded'))).toBe(false);
+    warn.mockRestore();
   });
 
   it('does not disturb a lease held by someone else', async () => {
