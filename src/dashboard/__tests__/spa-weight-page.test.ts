@@ -205,7 +205,9 @@ describe('the change each week', () => {
     );
     expect(dimmed.length).toBeGreaterThan(0);
     expect(dimmed.length).toBeLessThan(rects.length);
-    for (const r of dimmed) expect(Number(r.getAttribute('opacity'))).toBeLessThan(0.6);
+    const opacity = (r: Element) => Number(r.getAttribute('opacity'));
+    const inPhase = rects.filter((r) => !dimmed.includes(r)).map(opacity);
+    for (const r of dimmed) expect(opacity(r)).toBeLessThan(Math.min(...inPhase) / 2);
   });
 
   it('dims nothing and marks nothing without a declared phase', () => {

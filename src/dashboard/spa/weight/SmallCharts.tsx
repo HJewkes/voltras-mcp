@@ -31,6 +31,10 @@ function SmallText(props: { at: PlacedText; fill?: string; size?: number }) {
       textAnchor={props.at.anchor}
       fill={props.fill ?? C.label}
       fontSize={props.size ?? 12}
+      stroke={C.plane}
+      strokeWidth={3}
+      strokeLinejoin="round"
+      paintOrder="stroke"
     >
       {props.at.text}
     </text>
@@ -52,7 +56,7 @@ function svgFrame(width: number, label: string, testID: string) {
 /** Bars before the phase began sit back; the weeks inside it match the headline. */
 function barOpacity(b: { latest: boolean; beforePhase: boolean }): number {
   if (b.latest) return 1;
-  return b.beforePhase ? 0.25 : 0.6;
+  return b.beforePhase ? 0.2 : 0.8;
 }
 
 export function WeeklyChangeChart(props: {
