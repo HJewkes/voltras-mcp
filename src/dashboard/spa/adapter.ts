@@ -275,6 +275,10 @@ export interface SnapshotCompletedSet {
   bilateralGroupId?: string;
   /** The limb, when the slot's device was bound to one at close. */
   side?: 'left' | 'right';
+  /** The exercise the set was done in, taken at close (VW-1030); absent from an older server. */
+  exerciseId?: string;
+  /** That exercise's display name, absent when the server could not name it. */
+  exerciseName?: string;
 }
 
 /** One slot's device entry on the snapshot, with its OWN sets (VW-71). */
@@ -659,10 +663,11 @@ export interface CompletedSet {
   mode: string | null;
   repCount: number;
   /**
-   * The exercise this set belongs to (`snapshot.session.exerciseName` captured at
-   * set-close), so consumers can split a multi-exercise log: the active-exercise rail
-   * row counts only its own sets while the session rollup sums all (VW-50 / VW-52).
-   * Null when the snapshot carried no exercise name at close.
+   * The exercise this set was done in, so consumers can split a multi-exercise log: the
+   * active-exercise rail row counts only its own sets while the session rollup sums all
+   * (VW-50 / VW-52). Read from the server's record of the set (VW-1030); see
+   * {@link completedEntryExerciseName} for a record that predates it. Null when no name
+   * is known.
    */
   exerciseName: string | null;
   /** Best (max) per-rep peak concentric velocity for the set, in m/s. */
@@ -768,10 +773,25 @@ function summariseClosedSet(
   };
 }
 
+/**
+ * A finished set's own exercise name (VW-1030). A record from a server that predates the
+ * field carries neither id nor name, and falls back to the session's current exercise, the
+ * tagging every set had before. A record with an id but no name stays nameless rather than
+ * borrowing the session's, which may belong to a different exercise.
+ */
+export function completedEntryExerciseName(
+  entry: SnapshotCompletedSet,
+  sessionExerciseName: string | null,
+): string | null {
+  if (entry.exerciseName !== undefined) return entry.exerciseName;
+  return entry.exerciseId === undefined ? sessionExerciseName : null;
+}
+
 function summariseCompletedEntry(
   entry: SnapshotCompletedSet,
-  exerciseName: string | null,
+  sessionExerciseName: string | null,
 ): CompletedSet {
+  const exerciseName = completedEntryExerciseName(entry, sessionExerciseName);
   return {
     ...summariseClosedSet(entry.set, entry.device, exerciseName),
     bilateralGroupId: entry.bilateralGroupId ?? null,
@@ -834,8 +854,8 @@ export function reduceSnapshot(
     // log from them every tick. This is authoritative and idempotent (the same
     // list re-summarised each poll), and — unlike the active→null accrual below —
     // it survives a page reload or a late SSE join because it doesn't depend on
-    // having observed the live set-close transition. Tagged with the current
-    // session's exercise (all completed sets in a session belong to it).
+    // having observed the live set-close transition. Each set keeps the exercise it
+    // was done in (VW-1030): a session can change exercise between sets.
     const exerciseName = snapshot.session?.exerciseName ?? null;
     setLog = serverCompleted.map((entry) => summariseCompletedEntry(entry, exerciseName));
   } else if (state.prevSetActive && !activeSet && state.lastActiveSet !== null) {

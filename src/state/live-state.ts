@@ -606,6 +606,18 @@ export interface CompletedSetRecord {
   bilateralGroupId?: string;
   /** The limb, when the slot's device was bound to one at close. */
   side?: StoredSide;
+  /**
+   * The exercise the set was done in (VW-1030): the set's own snapshotted id, taken at
+   * close. The session's pointer moves on with `session.set_exercise`, so a reader that
+   * tagged finished sets from it would file the last exercise's sets under the next one.
+   */
+  exerciseId?: string;
+  /**
+   * The session's display name for {@link exerciseId}, kept only while the session still
+   * pointed at that exercise when the set closed. Absent otherwise; the dashboard resolves
+   * a name from the catalog by id, the same rule the session's own name follows.
+   */
+  exerciseName?: string;
 }
 
 /**
@@ -1016,7 +1028,11 @@ export class LiveState {
     // VW-70: retain the finished set (with the device snapshot at close) so the
     // dashboard can render it after the fact — a reloaded tab or late-joining
     // client no longer depends on having watched the live active→null transition.
-    this.completedSets.push({ set: finalized, device: this.snapshotDevice() });
+    this.completedSets.push({
+      set: finalized,
+      device: this.snapshotDevice(),
+      ...exerciseAtClose(finalized, this.session),
+    });
     if (this.completedSets.length > COMPLETED_SET_RING_CAP) {
       this.completedSets.shift();
     }
@@ -1610,6 +1626,22 @@ function isTrailingFirmwareRepIncomplete(reps: readonly FirmwareRep[]): boolean 
     return false;
   }
   return isTrailingRepIncomplete([enriched]);
+}
+
+/**
+ * The exercise a closing set was done in (VW-1030). The session's name rides along only
+ * while the session still points at the set's exercise: a set started before a
+ * `session.set_exercise` keeps its own id, and the next exercise's name would mislabel it.
+ */
+function exerciseAtClose(
+  set: ActiveSet,
+  session: ActiveSession | undefined,
+): Pick<CompletedSetRecord, 'exerciseId' | 'exerciseName'> {
+  const sessionName = session?.exerciseId === set.exerciseId ? session?.exerciseName : undefined;
+  return {
+    ...(set.exerciseId !== undefined ? { exerciseId: set.exerciseId } : {}),
+    ...(sessionName !== undefined ? { exerciseName: sessionName } : {}),
+  };
 }
 
 /**

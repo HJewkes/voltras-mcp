@@ -161,6 +161,7 @@ import {
   composeSessionTitle,
   deriveExerciseTargets,
   recordWithEffort,
+  resolveCompletedSetName,
   withEffort,
   resolveSummarySessionId,
   startOfCalendarWeekIso,
@@ -1748,7 +1749,9 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
     const device = slot.live.snapshotDevice();
     const liveSet = slot.live.snapshotSet();
     const slotActive = liveSet === undefined ? undefined : withEffort(liveSet, device);
-    const slotCompleted = (slot.live.snapshotCompletedSets?.() ?? []).map(recordWithEffort);
+    const slotCompleted = (slot.live.snapshotCompletedSets?.() ?? []).map((record) =>
+      resolveCompletedSetName(recordWithEffort(record), catalogEntry(state, record.exerciseId)),
+    );
     devices.push({
       slotId,
       device,
@@ -1772,9 +1775,16 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
     }
   }
   const exerciseId = session?.exerciseId;
-  const activeExercise =
-    exerciseId && state.exercises ? state.exercises.getById(exerciseId) : undefined;
+  const activeExercise = catalogEntry(state, exerciseId);
   return { devices, session, activeSet, completedSets, activeExercise, exerciseId };
+}
+
+/** The catalog entry for an exercise id, or undefined with no id, no catalog, or no match. */
+function catalogEntry(
+  state: DashboardServerState,
+  exerciseId: string | undefined,
+): GatheredSnapshotState['activeExercise'] {
+  return exerciseId && state.exercises ? state.exercises.getById(exerciseId) : undefined;
 }
 
 /**

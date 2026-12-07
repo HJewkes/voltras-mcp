@@ -403,6 +403,22 @@ export function activeCompletedSets(session: SessionModel): CompletedSet[] {
 }
 
 /**
+ * The exercise the rest stage recaps (VW-1030): the one the last finished set was done in.
+ * After `session.set_exercise` that is the exercise just left, not the one coming up. A
+ * set with no name of its own recaps under the session's exercise, as every set did before.
+ */
+export function recapExerciseName(session: SessionModel): string {
+  const last = session.completedSets[session.completedSets.length - 1];
+  return last?.exerciseName ?? session.exerciseName;
+}
+
+/** The recapped exercise's completed sets, oldest-first. See {@link recapExerciseName}. */
+export function recapCompletedSets(session: SessionModel): CompletedSet[] {
+  const name = recapExerciseName(session);
+  return session.completedSets.filter((s) => s.exerciseName === name);
+}
+
+/**
  * The session's WORKING completed sets, session-wide (VW-260) — the tally the rail header's
  * pace figure ({@link LivePage}'s `setsDone`) counts. Warmup/probe/technique sets are real
  * and stay in `session.completedSets` for the recap and the log; they just do not advance a
@@ -661,6 +677,10 @@ export function deriveRecapPrescription(
   loggedSets: number,
   displayUnit: MassUnit = 'lbs',
 ): PrescriptionCells {
+  const recapped = recapExerciseName(session);
+  if (recapped !== session.exerciseName) {
+    return leftExercisePrescription(session, recapped, loggedSets, displayUnit);
+  }
   const prescribed = derivePrescription(session, displayUnit);
   if (prescribed !== null) return prescribed;
   const { weight, unit } = summaryLoad(prescribedLoadLbs(session), displayUnit);
@@ -670,6 +690,28 @@ export function deriveRecapPrescription(
     load: weight,
     unit,
     effort: deriveEffort(session),
+  };
+}
+
+/**
+ * The recap heading for an exercise the session has already left (VW-1030): its own planned
+ * row, never the next exercise's prescription. Without a planned row, the logged count and
+ * placeholders. The effort target belongs to the session's current exercise, so it is left off.
+ */
+function leftExercisePrescription(
+  session: SessionModel,
+  exerciseName: string,
+  loggedSets: number,
+  displayUnit: MassUnit,
+): PrescriptionCells {
+  const planned = session.plannedExercises.find((e) => e.name === exerciseName);
+  const { weight, unit } = summaryLoad(planned?.weightLbs ?? null, displayUnit);
+  return {
+    sets: planned?.plannedSets ?? loggedSets,
+    reps: planned !== undefined && planned.targetReps !== null ? planned.repsLabel : NO_VALUE,
+    load: weight,
+    unit,
+    effort: null,
   };
 }
 

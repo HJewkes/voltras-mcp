@@ -23,6 +23,8 @@ import {
   autoArmedBadge,
   completedSetVerdict,
   deriveRecapPrescription,
+  recapCompletedSets,
+  recapExerciseName,
   velocityLossPct,
   velocityRatios,
   type CompletedSet,
@@ -77,11 +79,11 @@ type MetricSpec = Pick<MetricProps, 'value' | 'unit' | 'label' | 'trend'> | null
 type DoneSetRow = Extract<SetRowProps, { state: 'done' }>;
 
 /**
- * The just-completed set of the ACTIVE exercise — the last set tagged with it (VW-50), or
- * null when nothing has been logged for it yet (pre-session / first set not closed).
+ * The set just finished, in whichever exercise it was done (VW-1030), or null when nothing
+ * has been logged yet (pre-session / first set not closed).
  */
 function justCompletedSet(model: DashboardModel): CompletedSet | null {
-  const done = activeCompletedSets(model.session);
+  const done = recapCompletedSets(model.session);
   return done.length > 0 ? done[done.length - 1] : null;
 }
 
@@ -114,10 +116,10 @@ function setRowType(set: CompletedSet): string | undefined {
   return setTypeLabel(set.setPurpose) ?? (autoArmedBadge(set) ? AUTO_ARM_BADGE_TEXT : undefined);
 }
 
-/** The recap card's rows — one `done` row per logged set of the active exercise. */
+/** The recap card's rows — one `done` row per logged set of the just-finished set's exercise. */
 function recapRows(model: DashboardModel, displayUnit: MassUnit): DoneSetRow[] {
   const { session } = model;
-  return activeCompletedSets(session).map((set, i) => {
+  return recapCompletedSets(session).map((set, i) => {
     // SetRow needs a number; under the mock adapter no weight cascade arrives → 0, the same
     // fallback the rail uses (never a fabricated load). Converted to the display unit (VW-63).
     const load = formatMass(set.weightLbs ?? 0, displayUnit);
@@ -382,6 +384,9 @@ export function RestView({
       )
     : [];
   const heading = deriveRecapPrescription(session, rows.length, displayUnit);
+  const recapName = recapExerciseName(session);
+  // The session's tempo is the current exercise's; a recap of the one just left omits it.
+  const tempo = recapName === session.exerciseName ? session.tempo : null;
 
   return (
     // The rest stage's charcoal plane (surface-base) + on-surface colour context for the
@@ -395,10 +400,10 @@ export function RestView({
           <View style={{ gap: 8 }}>
             <Eyebrow>SET JUST COMPLETED</Eyebrow>
             <RecapCard
-              name={session.exerciseName}
+              name={recapName}
               heading={heading}
               rows={rows}
-              {...(session.tempo ? { tempo: session.tempo } : {})}
+              {...(tempo ? { tempo } : {})}
             />
           </View>
         )}
