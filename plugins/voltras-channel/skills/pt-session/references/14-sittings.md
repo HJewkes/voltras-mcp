@@ -15,7 +15,8 @@ Every "expect" below is a rule or a field to read, not a value from an earlier d
 > - 2026-10-03 (b): the next undated block starts the first Monday after the first sitting and runs as the re-entry block. Planning for the block after it waits until that block's last week.
 > - 2026-10-03 (c): the first sitting covers bodyweight, diet phase, priorities, block dates and the week's commitment.
 > - 2026-10-03 (d): the first accountability message is sent only after a commitment exists.
-> - 2026-10-03 (e): bodyweight is copied from the health log until a shared record exists.
+> - 2026-10-03 (e): bodyweight is copied from the health log until a shared record exists. Replaced by the next ruling.
+> - 2026-12-06: the training store owns the daily weight record. The health system reads it from the store.
 
 ## Preflight: is the live server on main?
 
@@ -75,21 +76,20 @@ What changes after the marking, so re-read everything below from the tools and t
 
 ### Step 2. Bodyweight
 
-The health system owns the weigh-in log (ruling e). `profile.log_bodyweight` **copies the health log's value for that date**. It never records a separate reading (`sources/design/2026-09-19-health-workout-merge-review.md`, step 1).
+The training store owns the weight record (ruling of 2026-12-06). `profile.log_bodyweight` records the lifter's scale reading.
 
-Ask: **"What does your health log show for this morning's weight?"** If they have not weighed in yet, ask them to log it in the health system first, then give you the number.
+Ask: **"What did the scale say this morning?"** If they have not weighed in yet, log nothing and say that a reading can be added later in the week.
 
 ```
-profile.log_bodyweight {bodyweightLbs: <the health log's number>,
-                        measuredAt: <the health log's time for that reading>,
-                        note: "copied from the health log"}
+profile.log_bodyweight {bodyweightLbs: <the scale's number>,
+                        measuredAt: <when they weighed in>}
 ```
 
 - Pass leanness fields (`leannessBand`, `waistIn`, `bodyFatPct` with `bodyFatSource`) only if they volunteer them. Never ask for them. Never suggest going to get measured.
 - A wrong entry: call again with the same `measuredAt` and restate the whole reading. The update replaces every optional field.
-- If earlier readings from this week exist in the health log and the owner offers them, copy each one with its own `measuredAt`. The goal's start value is the 7-day trend once 3 days in the last week hold a reading, so more readings make a steadier start. A second reading on the same day does not count.
+- If the owner offers earlier readings from this week, log each one with its own `measuredAt`. A scale history already imported needs nothing from you; `profile.get_body_metrics` shows it. The goal's start value is the 7-day trend once 3 days in the last week hold a reading, so more readings make a steadier start. A second reading on the same day does not count.
 
-Read back: "Logged <n> lb for this morning, copied from your health log." Then say what one reading can and cannot do. The 7-day mean needs 3 readings in 7 days. A rate verdict needs about two weeks of weigh-ins after the first reading. No tool returns a review date, so say the rule and name no date.
+Read back: "Logged <n> lb for this morning." Then say what one reading can and cannot do. The 7-day mean needs 3 readings in 7 days. A rate verdict needs about two weeks of weigh-ins after the first reading. No tool returns a review date, so say the rule and name no date.
 
 ### Step 3. The break-length question
 
@@ -415,7 +415,7 @@ After the baseline session, not in the first turn, point attendance at `goal.pro
 ## The Sunday review (from the first Sunday after the block starts)
 
 ```
-profile.log_bodyweight                     # copy today's reading from the health log, if there is one
+profile.log_bodyweight                     # log today's scale reading, if there is one
 profile.log_weekly_checkin {…}             # hunger, adherence, sleep; all optional
 goal.weekly_review                         # observation, advisory, levers, vetoes, proposal
 report.weekly                              # training days, planned vs done, per-session results

@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a reading is keyed on a generated id instead of its source's own key",
+      "file": "src/store/readings-import.ts",
+      "find": "      reading.sourceRef,\n      batchId,\n",
+      "replace": "      randomUUID(),\n      batchId,\n",
+      "kills": [
+        "readings import: apply writes each date as a date-only scale reading at noon UTC, keyed by its date",
+        "readings import: apply a second run of the same file writes nothing",
+        "readings import: apply reports a changed weight and keeps the stored one",
+        "readings import: apply a failure part way leaves no rows and no batch",
+        "readings import: undo removes only its own batch",
+        "readings import: undo keeps a row edited since the import, whether annotated or corrected"
+      ]
+    },
+    {
+      "name": "the import writes without a transaction",
+      "file": "src/store/readings-import.ts",
+      "find": "    inMigrationTransaction(db, () => writeImport(db, bytes, options)),\n",
+      "replace": "    writeImport(db, bytes, options),\n",
+      "kills": ["readings import: apply a failure part way leaves no rows and no batch"]
+    }
+  ]
+}
