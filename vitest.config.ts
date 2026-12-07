@@ -28,6 +28,7 @@ const TRANSCRIPT_EXPORT_TEST_FILE = 'src/__tests__/integration/agent-transcript-
 // process), so they run on the forks pool; everything else runs on threads.
 const LOCAL_TIME_TEST_FILES = [
   'src/accountability/__tests__/commitment-week-local-time.test.ts',
+  'src/analytics/__tests__/daily-weight.test.ts',
   'src/dashboard/__tests__/banner-clears-via-skip.test.ts',
   'src/docs/__tests__/personas-night-owl-tz.test.ts',
   'src/dashboard/__tests__/muscle-local-day-denver.test.ts',

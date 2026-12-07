@@ -11,6 +11,7 @@
 // and `goal-band.ts`: `rp:<id>` for a mined note, ENGINEERING DEFAULT for a
 // number the corpus does not state.
 
+import { TREND_WEIGHT_MIN_READINGS, TREND_WEIGHT_WINDOW_DAYS } from './daily-weight.js';
 import { PHASE_SETTLING_WEEKS, weeksInPhaseAt } from './diet-phase-tolerance.js';
 
 /** One logged bodyweight reading. Readings need not arrive in order. */
@@ -80,21 +81,17 @@ export const BODYWEIGHT_TREND_CONSTANTS = {
    * rolling average, only a weekly cadence "with some recency-weighting"
    * (rp:rp-s12-minimum-half-week-before-recalorie-change) and a slope over
    * "the last several data points" (rp:rp-s12-trend-slope-overrides-raw-deviation).
-   * 7 days matches the window `profile.get_body_metrics` already reports
-   * (`SEVEN_DAY_MEAN_WINDOW_DAYS`, `src/tools/profile-tools.ts`), not imported
-   * from there because `src/analytics/**` may not depend on `src/tools/**`
-   * (VW-362, enforced by `no-tools-imports.test.ts`) — this is a second
-   * statement of the same engineering choice, not a second source of truth.
+   * The same 7 days as the trend weight `profile.get_body_metrics` and a goal
+   * start report (`daily-weight.ts`).
    */
-  meanWindowDays: 7,
+  meanWindowDays: TREND_WEIGHT_WINDOW_DAYS,
   /**
    * Readings required inside the window before a mean is reported at all.
    *
-   * ENGINEERING DEFAULT, OURS NOT RP'S, matching
-   * `SEVEN_DAY_MEAN_MIN_READINGS` (`src/tools/profile-tools.ts`) for the same
-   * reason `meanWindowDays` does.
+   * ENGINEERING DEFAULT, OURS NOT RP'S, shared with the trend weight
+   * (`daily-weight.ts`) for the same reason `meanWindowDays` is.
    */
-  meanWindowMinReadings: 3,
+  meanWindowMinReadings: TREND_WEIGHT_MIN_READINGS,
   /**
    * Below this weekly change, in lb/week, nothing fires: `rateClass` reports
    * `'noise'` and no rate is reported. rp:rp-s12-no-adjustment-under-half-pound-weekly-change
