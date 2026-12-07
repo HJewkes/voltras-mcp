@@ -763,7 +763,7 @@ export type SetClosedBy =
  * prefer the partial reason (it's more specific than the generic tool
  * path); otherwise `'tool'` (graceful explicit close).
  */
-function closedByFor(cause: SetEndedCause, partialReason: string | undefined): SetClosedBy {
+export function closedByFor(cause: SetEndedCause, partialReason: string | undefined): SetClosedBy {
   if (cause === 'device_signal') {
     return 'device';
   }
