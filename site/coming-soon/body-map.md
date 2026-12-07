@@ -61,9 +61,9 @@ Three more things can leave the page empty after real training:
   (`src/dashboard/read-models/muscle-set-scope.ts:81-89`<!-- anchor: export function titanMusclesFor -->). Name the exercise with
   `session.set_exercise` before you lift.
 - The page always shows the current week (`src/dashboard/spa/body/body-client.ts:31-33`<!-- anchor: json('/api/muscle-week') -->,
-  `src/dashboard/server.ts:955-958`<!-- anchor: if (raw === null || raw === '') return new Date() -->). If you have not trained this week, the figure is blank.
+  `src/dashboard/server.ts:961-964`<!-- anchor: if (raw === null || raw === '') return new Date() -->). If you have not trained this week, the figure is blank.
 - Next up is empty unless a program week is active today
-  (`src/dashboard/server.ts:900-903`<!-- anchor: findActiveWeek -->, `src/dashboard/spa/body/body-client.ts:44-47`<!-- anchor: no training week is active -->).
+  (`src/dashboard/server.ts:906-909`<!-- anchor: findActiveWeek -->, `src/dashboard/spa/body/body-client.ts:44-47`<!-- anchor: no training week is active -->).
 
 <CaptureCallouts
   shot="body-week"
@@ -91,8 +91,8 @@ npm run dashboard:preview -- body
 The command starts a server on a scratch store, seeds it with the same training week as the
 screenshot above, and prints the page address. Open that address in a browser. Press Ctrl-C
 to stop; that also deletes the scratch store. Your real store at `~/.voltras/vmcp.sqlite` is
-never opened (`scripts/dashboard-preview.mjs:1-8`<!-- anchor: scratch store -->, `scripts/dashboard-preview.mjs:46-49`<!-- anchor: is never opened -->,
-`scripts/dashboard-preview.mjs:160-161`<!-- anchor: scenarioDbPath(dbDir, 'goals') -->, `scripts/dashboard-preview.mjs:183-191`<!-- anchor: scenarioDbPath(dbDir, 'summary') -->, `src/docs/preview-seeds.ts:89-94`<!-- anchor: name: 'body' -->).
+never opened (`scripts/dashboard-preview.mjs:1-8`<!-- anchor: scratch store -->, `scripts/dashboard-preview.mjs:50-53`<!-- anchor: is never opened -->,
+`scripts/dashboard-preview.mjs:165-166`<!-- anchor: scenarioDbPath(dbDir, 'goals') -->, `scripts/dashboard-preview.mjs:188-196`<!-- anchor: scenarioDbPath(dbDir, 'summary') -->, `src/docs/preview-seeds.ts:89-94`<!-- anchor: name: 'body' -->).
 
 The preview can fill this page only because it writes recorded sets into the store. Mock sets
 never count on this page, so a mock-adapter workout leaves it empty
@@ -116,7 +116,7 @@ this page is waiting on.
 Tapping a muscle opens a side sheet over the figures
 (`src/dashboard/spa/body/BodyView.tsx:165-167`<!-- anchor: onMusclePress -->, `src/dashboard/spa/body/BodyView.tsx:216-227`<!-- anchor: function MuscleSheet -->).
 Recovery shows up there as a "Last trained" line, built from `/api/muscle-recovery`
-(`src/dashboard/server.ts:696-698`<!-- anchor: /api/muscle-recovery -->, `src/dashboard/spa/body/body-sheet-model.ts:121`<!-- anchor: recoveryLine( -->). The line
+(`src/dashboard/server.ts:698-700`<!-- anchor: /api/muscle-recovery -->, `src/dashboard/spa/body/body-sheet-model.ts:121`<!-- anchor: recoveryLine( -->). The line
 states what happened, when you last trained the muscle and how that session went against the
 one before, and never a recovery verdict or a countdown
 (`src/dashboard/spa/body/body-sheet-model.ts:71-73`<!-- anchor: never a recovery verdict or countdown -->). After a

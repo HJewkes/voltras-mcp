@@ -118,7 +118,7 @@ set log; the session summary shows the finished session.
 ## How it stays current
 
 The live page polls `/api/snapshot` every 2 seconds as a reconciliation backstop
-(`POLL_INTERVAL_MS`, `src/dashboard/spa/main.tsx:65`<!-- anchor: POLL_INTERVAL_MS = 2000 -->), with `/api/stream` (SSE) layered
+(`POLL_INTERVAL_MS`, `src/dashboard/spa/main.tsx:66`<!-- anchor: POLL_INTERVAL_MS = 2000 -->), with `/api/stream` (SSE) layered
 alongside it as the primary path for live phase/rep/velocity data and instant structural
 pushes (`src/dashboard/spa/live-stream.ts`). The plan builder is on neither the poll nor the
 stream cadence above. It re-polls `/api/plan-tree` on its own 2-second interval
