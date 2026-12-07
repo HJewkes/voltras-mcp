@@ -416,7 +416,7 @@ describe('SqliteSessionStore.open() error paths', () => {
     // `/var/folders/...` paths nearly always contain a '3') while failing on
     // CI's short `/tmp/...`. It had also gone stale before: SCHEMA_VERSION is 22.
     expect(e.message).toContain('user_version=99');
-    expect(e.message).toMatch(/expected 47\b/);
+    expect(e.message).toMatch(/expected 48\b/);
   });
 
   it('migrates a v1 DB forward by dropping chains_lbs and eccentric_percent columns', async () => {
