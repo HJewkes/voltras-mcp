@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "average every counted reading of a day",
+      "file": "src/analytics/daily-weight.ts",
+      "find": "  return [...byDay.values()].sort(",
+      "replace": "  const sums = new Map<string, { total: number; count: number }>();\n  for (const row of rows) {\n    if (rankOf(row) < 0) continue;\n    const day = localDate(row.measuredAt);\n    const acc = sums.get(day) ?? { total: 0, count: 0 };\n    sums.set(day, { total: acc.total + row.bodyweightLbs, count: acc.count + 1 });\n  }\n  for (const [day, row] of byDay) {\n    const acc = sums.get(day)!;\n    byDay.set(day, { ...row, bodyweightLbs: acc.total / acc.count });\n  }\n  return [...byDay.values()].sort(",
+      "kills": [
+        "dailyWeights counts a scale reading and a hand entry on one day once, and the scale wins",
+        "dailyWeights takes the earliest reading when one source logged a day twice",
+        "dailyWeights counts a check-in weight only on a day nothing better was logged",
+        "trendWeight is the plain mean of one counted reading a day over the trailing week",
+        "profile.log_bodyweight / profile.get_body_metrics (VW-327) counts a scale reading and a hand entry on one day once in the 7-day mean (VW-1009)"
+      ]
+    },
+    {
+      "name": "group readings by their UTC date",
+      "file": "src/analytics/daily-weight.ts",
+      "find": "const day = localDate(row.measuredAt);",
+      "replace": "const day = row.measuredAt.slice(0, 10);",
+      "kills": [
+        "dailyWeights keeps a 23:30 local reading on its own day, not the next UTC one",
+        "dailyWeights takes the earliest reading when one source logged a day twice"
+      ]
+    },
+    {
+      "name": "count a lab weight",
+      "file": "src/analytics/daily-weight.ts",
+      "find": "    if (rankOf(row) < 0) continue;",
+      "replace": "    if (rankOf(row) < -1) continue;",
+      "kills": [
+        "dailyWeights never counts a lab weight, even on a day with nothing else",
+        "trendWeight never lets a lab weight into the trend",
+        "trendWeight reports no trend when a lab weight would have been the third reading"
+      ]
+    }
+  ]
+}
