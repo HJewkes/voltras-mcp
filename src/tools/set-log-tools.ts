@@ -19,6 +19,7 @@ import { openReEntryWindowEnd } from '../analytics/re-entry-window.js';
 import { localDate, localMidnightIso } from '../analytics/training-days.js';
 import { UserFacingError } from '../errors.js';
 import { defaultLoadBasis, loadBasisConflict } from '../exercises/load-basis.js';
+import { isLoggedLift } from '../exercises/logged-lift.js';
 import { MUSCLE_MAP_VERSION } from '../exercises/muscle-map.js';
 import { SetLogInput, SetLogUndoInput } from '../schemas/set.js';
 import type { ServerState } from '../state/server-state.js';
@@ -165,7 +166,7 @@ function loggableExercise(state: ServerState, exerciseId: string): Exercise {
       `No lift '${exerciseId}'. Find it with exercise.search equipment 'free_weight'.`,
     );
   }
-  if (exercise.cableEquivalent || exerciseId.startsWith('vts-')) {
+  if (!isLoggedLift(exercise)) {
     throw new ToolError(
       'DEVICE_EXERCISE',
       `${exercise.name} is a Voltra lift: record it with set.start, never by logging a number.`,

@@ -138,6 +138,20 @@ describe('ExerciseService', () => {
       expect(result).toEqual([benchPress]);
     });
 
+    it('browses every free-weight lift, and leaves out cable and VTS lifts', () => {
+      const vtsBench: CatalogEntry = { ...barbellSquat, id: 'vts-bench-press' };
+      getAllExercisesSpy.mockReturnValue([barbellSquat, benchPress, vtsBench]);
+
+      expect(new ExerciseService().freeWeight()).toEqual([barbellSquat]);
+    });
+
+    it('searches the free-weight lifts by name when given a query', () => {
+      searchExercisesSpy.mockReturnValue([barbellSquat, benchPress]);
+
+      expect(new ExerciseService().freeWeight('squat')).toEqual([barbellSquat]);
+      expect(searchExercisesSpy).toHaveBeenCalledWith('squat');
+    });
+
     it('still resolves a non-cable entry by id', () => {
       getExerciseByIdSpy.mockReturnValue(barbellSquat);
 

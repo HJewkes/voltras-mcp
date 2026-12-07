@@ -388,6 +388,8 @@ export interface DashboardServerState {
     list?(): DashboardCatalogEntry[];
     search?(query: string): DashboardCatalogEntry[];
     byMuscleGroup?(muscleGroup: string): DashboardCatalogEntry[];
+    /** The free-weight lifts, all or those matching a query (VW-1041). */
+    freeWeight?(query: string): DashboardCatalogEntry[];
   };
   /**
    * Fan-out hub for the derived live signal, feeding the `GET /api/stream` SSE
@@ -791,27 +793,34 @@ function activeSessionContext(state: DashboardServerState): {
  * `GET /api/exercises` — catalog browse for the plan builder. `?q=` runs the
  * catalog's own free-text search, `?muscle=` its primary-muscle filter, and
  * neither returns everything. Filters compose: `?q=press&muscle=chest` searches
- * then narrows. Returns `[]` (never 500) when no catalog is wired.
+ * then narrows. `?equipment=free_weight` browses the free-weight lifts instead of
+ * the cable ones (VW-1041). Returns `[]` (never 500) when no catalog is wired.
  */
 function fetchCatalog(state: DashboardServerState, url: URL): DashboardCatalogEntry[] {
   const catalog = state.exercises;
   if (catalog === undefined) return [];
   const query = url.searchParams.get('q')?.trim() ?? '';
   const muscle = url.searchParams.get('muscle')?.trim() ?? '';
+  const freeWeight = url.searchParams.get('equipment') === 'free_weight';
 
-  let entries: DashboardCatalogEntry[];
-  if (query !== '' && catalog.search !== undefined) {
-    entries = catalog.search(query);
-  } else if (muscle !== '' && catalog.byMuscleGroup !== undefined) {
-    entries = catalog.byMuscleGroup(muscle);
-  } else {
-    entries = catalog.list?.() ?? [];
-  }
-  if (muscle !== '' && query !== '') {
+  let entries = freeWeight
+    ? (catalog.freeWeight?.(query) ?? [])
+    : cableCatalog(catalog, query, muscle);
+  if (muscle !== '' && (query !== '' || freeWeight)) {
     entries = entries.filter((e) => e.muscleGroups.includes(muscle));
   }
   const limit = parsePositiveInt(url.searchParams.get('limit'), CATALOG_DEFAULT_LIMIT);
   return [...entries].sort((a, b) => a.name.localeCompare(b.name)).slice(0, limit);
+}
+
+function cableCatalog(
+  catalog: NonNullable<DashboardServerState['exercises']>,
+  query: string,
+  muscle: string,
+): DashboardCatalogEntry[] {
+  if (query !== '' && catalog.search !== undefined) return catalog.search(query);
+  if (muscle !== '' && catalog.byMuscleGroup !== undefined) return catalog.byMuscleGroup(muscle);
+  return catalog.list?.() ?? [];
 }
 
 async function servePlanTree(

@@ -299,6 +299,11 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'meso_length_grew_mid_block',
   'modeConfirmation',
   'modeEcho',
+  // VW-1041: a free-weight row on `plan.next_workout`, the note that explains it, and the
+  // planning brief's safety line for free-weight lifts.
+  'log_do_not_arm',
+  'freeWeightNote',
+  'freeWeightSafety',
   // VW-1026: `device.get_state`'s last motor report for the slot.
   'motor_state',
   'mode_revert_latched',

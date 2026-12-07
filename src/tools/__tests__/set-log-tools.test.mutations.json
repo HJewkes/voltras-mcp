@@ -11,7 +11,7 @@
     {
       "name": "a cable or VTS id is accepted",
       "file": "src/tools/set-log-tools.ts",
-      "find": "if (exercise.cableEquivalent || exerciseId.startsWith('vts-')) {",
+      "find": "if (!isLoggedLift(exercise)) {",
       "replace": "if (exerciseId === 'never') {",
       "kills": [
         "refuses cable-chest-press and stores nothing",

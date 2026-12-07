@@ -134,6 +134,7 @@ import { getTierSignal, type Tier, type TierConfidence, type TierSource } from '
 import { lintTemplateBlockRotation, type RotationWrite } from './plan-rotation-lint.js';
 import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
 import { rowOrLoggedReps } from '../store/rep-count.js';
+import { deviceRowsOnly, lintFreeWeightWindow, logOnlyRows } from './plan-free-weight.js';
 
 class ToolError extends UserFacingError {
   readonly code: string;
@@ -287,7 +288,8 @@ const PLAN_BLOCK_PLANNING_BRIEF_DESCRIPTION =
   'never a week off. The ratio and ' +
   'the hold are planning ' +
   'priors; the deload trigger stays performance-based. Then date the block with ' +
-  'plan.block.schedule or plan.block.create, and declare priorities for it.';
+  'plan.block.schedule or plan.block.create, and declare priorities for it. ' +
+  '`freeWeightSafety` is the line to say before planning a free-weight lift.';
 
 const PLAN_NEXT_WORKOUT_DESCRIPTION =
   'Get the next un-completed workout template. With `programId`, that program is walked in ' +
@@ -316,7 +318,9 @@ const PLAN_NEXT_WORKOUT_DESCRIPTION =
   'rung the lifter already answered on the same evidence). On ' +
   '`advise`, relay `userMessage` as a suggestion and ask; never apply it. Once the lifter ' +
   'has said yes or no, file that answer with plan.respond_deload_advisory. ' +
-  '`muscles[].evidence` session ids reproduce through `mrvguard.check`.';
+  '`muscles[].evidence` session ids reproduce through `mrvguard.check`. A free-weight row ' +
+  'carries `capture: log_do_not_arm`, and the result then adds `freeWeightNote`: log its sets ' +
+  'with set.log, and never run guided load, a cascade or set.start for it.';
 const PLAN_RESPOND_DELOAD_ADVISORY_DESCRIPTION =
   'File the lifter\u2019s answer to the rung `plan.next_workout` advised in `deloadAdvisory`: ' +
   '`response` is `accepted` or `declined`, for the advised rung only (a lighter choice is a ' +
@@ -942,7 +946,15 @@ async function lintTemplateVolume(
     const crossTemplateWarnings = await lintAcrossWeek(state, added, tier, confidence);
     const specialization = await lintSpecialization(state, added, tier, confidence);
     const rotation = await lintTemplateBlockRotation(state.store, write, tier, confidence);
-    return [...sessionWarnings, ...specialization, ...crossTemplateWarnings, ...rotation];
+    const written = siblings.find((e) => e.id === addedId);
+    const window = await lintFreeWeightWindow(state, workoutTemplateId, written);
+    return [
+      ...sessionWarnings,
+      ...specialization,
+      ...crossTemplateWarnings,
+      ...rotation,
+      ...window,
+    ];
   } catch {
     return [];
   }
@@ -1495,7 +1507,13 @@ export async function nextWorkout(
     now,
     currentWeekIsDeload: isDeloadWeek(read, result),
   });
-  return { ...result, planning: read.planning, reEntry, deloadAdvisory };
+  return {
+    ...result,
+    ...logOnlyRows(state, result),
+    planning: read.planning,
+    reEntry,
+    deloadAdvisory,
+  };
 }
 
 /**
@@ -1510,7 +1528,7 @@ function baselineBuilder(
   const planned = 'plannedExercises' in result ? result.plannedExercises : undefined;
   return async (rule: ReEntryRule): Promise<BaselineSession | null> => {
     const startedBefore = localMidnightIso(today);
-    const lifts = planned ?? (await readLastDayLifts(state, today));
+    const lifts = deviceRowsOnly(state, planned ?? (await readLastDayLifts(state, today)));
     const ids = lifts.map((lift) => lift.exerciseId);
     const history = await readBaselineHistory(state, ids, startedBefore);
     return selectBaselineSession(lifts, history, rule, REDUCED_SCOPE_MINUTES.value);
