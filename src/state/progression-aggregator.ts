@@ -14,6 +14,7 @@
 
 import type { StoredSession, StoredSet } from '../store/types.js';
 import { rowOrLoggedReps } from '../store/rep-count.js';
+import { tonnageFactor } from '../store/tonnage.js';
 
 /** Per-session aggregate returned by the tool. Sorted oldest → newest. */
 export interface ProgressionSessionSummary {
@@ -104,7 +105,7 @@ function summariseSession(
       if (set.weightLbs > topWeightLbs) {
         topWeightLbs = set.weightLbs;
       }
-      estimatedTotalVolumeLbs += set.weightLbs * rowOrLoggedReps(set);
+      estimatedTotalVolumeLbs += set.weightLbs * tonnageFactor(set) * rowOrLoggedReps(set);
     }
     const repCount = rowOrLoggedReps(set);
     totalReps += repCount;

@@ -14,6 +14,7 @@ import {
 import { setPurposeOf } from './set-purpose.js';
 import type { StoredSet } from './types.js';
 import { countedReps } from './rep-count.js';
+import { tonnageFactor } from './tonnage.js';
 
 /** The session-level fields the mapper needs — a subset of `StoredSession`. */
 export interface ProcessedSessionSource {
@@ -40,7 +41,9 @@ function toProcessedSet(set: StoredSet): ProcessedSet | undefined {
   const repCount = repCountOf(set);
   return {
     weightLbs,
-    repCount,
+    // workout-analytics reads `repCount` only as tonnage's multiplier (weight x reps), so a
+    // dumbbell pair counts both hands here while the top weight and e1RM keep the per-hand load.
+    repCount: repCount * tonnageFactor(set),
     ...(repCount > 0 ? { estimated1rm: estimateE1RMFromReps(weightLbs, repCount).e1RM } : {}),
   };
 }

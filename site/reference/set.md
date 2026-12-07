@@ -2,7 +2,7 @@
 
 # `set.*`
 
-5 tools in the `set` namespace.
+7 tools in the `set` namespace.
 
 ## `set.start`
 
@@ -59,3 +59,29 @@ Fetch one completed set by id: `rep_count`, `device_reps` (null when the device 
 
 - `setId` — `string`, **required**.
 - `include` — `samples`, optional. 'samples' adds raw per-rep telemetry.
+
+## `set.log`
+
+Store a free-weight or machine set the lifter reports, with no device: "bench, 135 for 8, 3 in the tank".
+
+Read `readBack` to the lifter. Refuses a cable or VTS lift. A dumbbell load is per hand (`loadBasis` defaults from the equipment). Never refused by the return window: the result names the last day of an open window. Never arms a slot.
+
+**Parameters**
+
+- `exerciseId` — `string`, **required**.
+- `weightLbs` — `number` (max 2000), **required**.
+- `reps` — `integer` (1–100), **required**.
+- `rir` — `integer` (0–10), optional.
+- `loadBasis` — `bar_and_plates` | `dumbbell_each` | `machine_plates` | `stack`, optional.
+- `setPurpose` — `working` | `warmup` | `probe` | `technique`, optional.
+- `lifter` — `any`, optional.
+
+## `set.log_undo`
+
+Remove today's last logged set for the lifter.
+
+Never removes a device set.
+
+**Parameters**
+
+- `lifter` — `any`, optional.

@@ -440,6 +440,23 @@ export interface StoredSet {
 
 export type SetCapture = 'logged';
 
+/** The name the free-weight day session carries (VW-1039); one per local day and lifter. */
+export const LOGGED_DAY_SESSION_NAME = 'Free weights';
+
+/** A half-open instant range and whose sets it reads; `lifter` absent is the owner. */
+export interface LoggedDayRange {
+  from: string;
+  to: string;
+  lifter?: string;
+}
+
+/** What {@link SessionStore.deleteLoggedSet} removed. */
+export interface LoggedSetRemoval {
+  sessionId: string;
+  /** True when the set was its day session's last, so the session row went too. */
+  sessionRemoved: boolean;
+}
+
 export const LOAD_BASES = ['bar_and_plates', 'dumbbell_each', 'machine_plates', 'stack'] as const;
 export type LoadBasis = (typeof LOAD_BASES)[number];
 
@@ -2213,6 +2230,26 @@ export interface SessionStore extends ExerciseSetupStore {
 
   /** Return every set persisted for the given session, oldest-first. */
   getSetsForSession(sessionId: string): Promise<StoredSet[]>;
+
+  /**
+   * The free-weight day session (VW-1039) started in `[from, to)` for `lifter` (absent: the
+   * owner), or `undefined`. It is a session named {@link LOGGED_DAY_SESSION_NAME} with no
+   * exercise and no device set.
+   */
+  findLoggedDaySession(range: LoggedDayRange): Promise<StoredSession | undefined>;
+
+  /** Move a session's `ended_at`, which {@link putSession} never moves once stamped. */
+  moveSessionEnd(sessionId: string, endedAt: string): Promise<void>;
+
+  /** The most recent logged set started in `[from, to)` for `lifter`, never a device set. */
+  findLastLoggedSet(range: LoggedDayRange): Promise<StoredSet | undefined>;
+
+  /**
+   * Delete one logged set, or return `undefined` and delete nothing when `setId` is not a
+   * logged set. The session's end moves back to its last remaining set; a free-weight day
+   * session left with no set is deleted, so the day is no longer a training day.
+   */
+  deleteLoggedSet(setId: string): Promise<LoggedSetRemoval | undefined>;
 
   /**
    * Number of sets matching `filter`, optionally collapsing bilateral pairs

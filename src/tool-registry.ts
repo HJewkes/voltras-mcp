@@ -57,6 +57,10 @@ export const CORE_TOOL_NAMES = [
   'set.live_metrics',
   'set.update',
   'set.get',
+  // A free-weight set the lifter reports, stored with no device, and its undo (VW-1039).
+  // See src/tools/set-log-tools.ts.
+  'set.log',
+  'set.log_undo',
   'metrics.compute',
   'exercise.search',
   'exercise.get',
@@ -337,6 +341,9 @@ export const TOOL_ACCESS = {
   // but two sessions relabelling the same set race each other's recalc.
   'set.update': 'write',
   'set.get': 'read',
+  // Writes a set and its day session to SQLite; no device traffic.
+  'set.log': 'write',
+  'set.log_undo': 'write',
   'metrics.compute': 'read',
 
   'exercise.search': 'read',

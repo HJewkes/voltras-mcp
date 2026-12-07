@@ -12,6 +12,7 @@ import { z } from 'zod';
 
 import { SlotIdSchema } from './common.js';
 import { LifterLabel } from './session.js';
+import { LOAD_BASES } from '../store/types.js';
 
 /**
  * Why a set is being trained, as an input to the velocity-loss stop (VW-266).
@@ -230,4 +231,25 @@ export const SetGetInput = z.object({
 export const SetUpdateInput = z.object({
   setId: z.string().min(1),
   lifter: LifterLabel.nullable(),
+});
+
+/**
+ * Input for `set.log` (VW-1039): a free-weight set the lifter reports, stored with no device.
+ * `weightLbs` is what the lifter says; on a dumbbell lift it is the load in one hand.
+ * `loadBasis` defaults from the lift's equipment. `lifter` absent follows the open session's
+ * lifter, as a device set would; `null` is the owner.
+ */
+export const SetLogInput = z.object({
+  exerciseId: z.string().min(1),
+  weightLbs: z.number().positive().max(2000),
+  reps: z.number().int().min(1).max(100),
+  rir: z.number().int().min(0).max(10).optional(),
+  loadBasis: z.enum(LOAD_BASES).optional(),
+  setPurpose: SetPurposeSchema.optional(),
+  lifter: LifterLabel.nullable().optional(),
+});
+
+/** Input for `set.log_undo`: today's last logged set for that lifter, never a device set. */
+export const SetLogUndoInput = z.object({
+  lifter: LifterLabel.nullable().optional(),
 });

@@ -97,7 +97,7 @@ reads Good. The harness has no summary capture of a slowing session yet.
 The summary shows no RPE or RIR for the same reason as the live card
 (`src/dashboard/spa/planner/summary/SummaryHeader.tsx`). The verdict reads the working set
 with the worst loss, the later one on a tie, and the line above the word names that set and
-its loss (`src/dashboard/read-models/session-summary.ts:258-280`<!-- anchor: WORST working set -->,
+its loss (`src/dashboard/read-models/session-summary.ts:259-281`<!-- anchor: WORST working set -->,
 `src/dashboard/spa/planner/session-summary-model.ts`, `verdictKicker`).
 
 ## Next

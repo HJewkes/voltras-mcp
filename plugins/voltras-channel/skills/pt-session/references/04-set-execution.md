@@ -1,6 +1,6 @@
 # Set execution
 
-**When to read this.** The cable is loaded and the user is about to lift; OR you are switching exercises; OR a second person wants to work in; OR a `set_started {auto_armed: true}` just arrived; OR you need the set lifecycle, set purposes, watch config, the session check-in, or the isometric tools.
+**When to read this.** The cable is loaded and the user is about to lift; OR the lifter reports a free-weight set; OR you are switching exercises; OR a second person wants to work in; OR a `set_started {auto_armed: true}` just arrived; OR you need the set lifecycle, set purposes, watch config, the session check-in, or the isometric tools.
 
 The MCP's set lifecycle is **label the session → start → reps arrive as channel events → end**. The agent's job inside the loop is small: get the label right, say why the set is performed, register advisory triggers, react to the few events worth a cue, and let the device close the set.
 
@@ -18,6 +18,8 @@ The MCP's set lifecycle is **label the session → start → reps arrive as chan
 | `set.live_metrics {slot}`                                                                       | The active set's rolling snapshot, or `{active: false}`                                                                                                                                               |
 | `set.get {setId}`                                                                               | Summary of a persisted set: `rep_count`, `device_reps`, a `rep_table` row per rep, `repCountDisagreement` when counts differ. Raw samples only with `include: 'samples'` (large; not mid-workout)     |
 | `set.update {setId, lifter}`                                                                    | Relabel a stored set's lifter. Only the label is editable                                                                                                                                             |
+| `set.log {exerciseId, weightLbs, reps, rir?, loadBasis?, setPurpose?, lifter?}`                 | Store a free-weight set the lifter reports, with no device. Returns `readBack`. See the section below                                                                                                 |
+| `set.log_undo {lifter?}`                                                                        | Remove today's last logged set. Never a device set                                                                                                                                                    |
 | `isometric.measure_hold` / `measure_max` / `measure_imbalance`                                  | Isometric assessments. See the section below and its mount warning                                                                                                                                    |
 | `debug.compare_rep_streams {slot}`                                                              | Analytics rep count vs the device's rep count on the active set. Use when the live count and the lifter disagree                                                                                      |
 
@@ -240,6 +242,23 @@ session.set_lifter {slot, lifter: null}          # owner is back
 If a set already ran under the wrong label: `set.update {setId, lifter: 'Jordan'}` (or `lifter: null` to reclaim it); the owner's baseline for that exercise is re-derived on the spot. To see a guest's history: `session.list {lifter: 'Jordan'}` or `progression.get_for_exercise {exerciseId, lifter: 'Jordan'}`; without `lifter` every read is owner-only.
 
 What this buys: no baseline, failure-anchor, goal or progression pollution, one call per switch, and the guest's sets are findable later. What it does not do: a guest has no profile, tier, diet phase, check-in or plan.
+
+## Free-weight sets: `set.log`
+
+A free-weight or machine set is stored with no device. It counts as training, toward weekly volume, reports and goals, under the lift's own id. Never arm a slot for it, and never log a cable or VTS lift: `set.log` refuses those with `DEVICE_EXERCISE`.
+
+```
+exercise.search {query: 'incline bench', equipment: 'free_weight'}   # the lift's own id
+set.log {exerciseId, weightLbs: 135, reps: 8, rir: 3}                # read readBack aloud
+   ("Logged: Barbell Incline Bench Press, 135 for 8, 3 in reserve.")
+set.log_undo {}                                                      # the number was heard wrong
+```
+
+- **Safety first.** Before the first free-weight set, say once that you cannot release the bar: the stop phrase and the stall release do nothing. The rack's safety arms or straps go just below the lowest point of the rep, or a spotter stands in. The day's first result carries this as `safety`.
+- **Load basis.** A barbell is bar plus plates. A dumbbell pair is logged per hand ("45 each hand"). A one-dumbbell lift (goblet squat, one-arm row) is the weight of that dumbbell; log each side of a one-arm lift as its own set. A machine has no default: pass `loadBasis` when the lifter says plates or stack.
+- **Return window.** A log is never refused. When `returnWindowEndsOn` is set, say the window is open until that date.
+- **Who.** A log follows the open session's lifter, as a device set would. Pass `lifter` for a guest, or `lifter: null` for the owner. `set.log_undo` removes only that lifter's last logged set from today, never a device set.
+- `setPurpose` works as on `set.start`; a warm-up is not scored.
 
 ## `set.live_metrics`: when (not) to use it
 
