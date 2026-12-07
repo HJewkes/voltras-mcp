@@ -132,14 +132,17 @@ describe('the projection', () => {
     expect(view.milestones[0].projected).toBeNull();
   });
 
-  it('measures the distance to the nearest milestone not yet reached', () => {
+  it('measures the distance down to the nearest milestone not yet reached', () => {
     const view = overview({
       readings: losing,
       milestones: [
         milestone({ id: 'a', valueLbs: 168 }),
         milestone({ id: 'b', kind: 'reading_below', valueLbs: 174 }),
+        milestone({ id: 'c', kind: 'held_below', valueLbs: 172, windowDays: 90, minReadings: 80 }),
       ],
     });
+
+    expect(view.milestones[2].state.reachedOn).toBeNull();
 
     expect(view.toNextMilestoneLbs).toBeCloseTo(view.trend!.lbs - 168, 9);
   });

@@ -147,7 +147,7 @@ export interface WeightOverview {
   /** The open declared phase, or `null` when none is declared. */
   phase: WeightPhaseView | null;
   milestones: WeightMilestoneView[];
-  /** Pounds from the trend to the nearest milestone not yet reached, or `null`. */
+  /** Pounds from the trend down to the nearest milestone not yet reached, or `null`. */
   toNextMilestoneLbs: number | null;
   chart: WeightChart;
   weeklyChanges: WeeklyChange[];
@@ -266,11 +266,16 @@ function milestoneView(
   };
 }
 
+/**
+ * Every milestone kind asks for a weight under its value, so the next one is the nearest
+ * unreached value below the trend. One the trend already sits under, such as a held window
+ * still filling, is not a distance away.
+ */
 function nearestUnreached(milestones: readonly WeightMilestoneView[], trend: TrendWeight | null) {
   if (trend === null) return null;
   const distances = milestones
-    .filter((m) => m.state.reachedOn === null)
-    .map((m) => Math.abs(trend.lbs - m.valueLbs));
+    .filter((m) => m.state.reachedOn === null && m.valueLbs < trend.lbs)
+    .map((m) => trend.lbs - m.valueLbs);
   return distances.length === 0 ? null : Math.min(...distances);
 }
 
