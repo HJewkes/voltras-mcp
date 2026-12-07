@@ -14,16 +14,16 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 75527 |
+| tools/list | 76137 |
 | live-workout responses | 4105 |
 | live-workout push events | 8444 |
 | live-workout total | 12549 |
-| sunday-sitting responses | 9520 |
+| sunday-sitting responses | 9532 |
 | sunday-sitting push events | 0 |
-| sunday-sitting total | 9520 |
-| weekly-review responses | 2785 |
+| sunday-sitting total | 9532 |
+| weekly-review responses | 2582 |
 | weekly-review push events | 0 |
-| weekly-review total | 2785 |
+| weekly-review total | 2582 |
 
 ## tools/list
 
@@ -113,7 +113,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.week.list_for_block` | 396 | 171 |
 | `plan.week.skip` | 1394 | 474 |
 | `plan.week.update` | 519 | 227 |
-| `profile.get_body_metrics` | 1557 | 480 |
+| `profile.get_body_metrics` | 1568 | 483 |
 | `profile.get_onboarding_gaps` | 1343 | 404 |
 | `profile.get_starting_prescription` | 1338 | 404 |
 | `profile.get_tier_signal` | 1096 | 338 |
@@ -124,6 +124,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.respond_recomp_advisory` | 1523 | 474 |
 | `profile.set_diet_phase` | 2189 | 758 |
 | `profile.set_training_background` | 3895 | 1446 |
+| `profile.set_weight_milestones` | 1367 | 607 |
 | `progression.get_for_exercise` | 4072 | 1214 |
 | `report.session_results` | 930 | 312 |
 | `report.weekly` | 2808 | 834 |
@@ -206,7 +207,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.block.planning_brief` | 1 | 5106 | 2201 | 2201 |
 | `plan.current_block` | 1 | 1702 | 826 | 826 |
 | `plan.next_workout` | 1 | 501 | 196 | 196 |
-| `profile.get_body_metrics` | 1 | 2370 | 1247 | 1247 |
+| `profile.get_body_metrics` | 1 | 2392 | 1259 | 1259 |
 | `profile.get_onboarding_gaps` | 1 | 357 | 188 | 188 |
 | `profile.get_tier_signal` | 1 | 422 | 222 | 222 |
 | `profile.get_training_background` | 1 | 16 | 8 | 8 |
@@ -225,11 +226,11 @@ grows more than 5% over this table, or when a row is new.
 
 | Call | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
-| `goal.weekly_review` | 1 | 1564 | 720 | 720 |
+| `goal.weekly_review` | 1 | 1026 | 518 | 518 |
 | `plan.current_block` | 1 | 1702 | 826 | 826 |
 | `profile.log_bodyweight` | 1 | 132 | 69 | 69 |
 | `profile.log_weekly_checkin` | 1 | 92 | 48 | 48 |
-| `report.weekly` | 1 | 1707 | 458 | 458 |
+| `report.weekly` | 1 | 1704 | 457 | 457 |
 | `server.health` | 1 | 478 | 252 | 252 |
 | `session.review_list` | 1 | 812 | 412 | 412 |
 

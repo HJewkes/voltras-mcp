@@ -2,7 +2,7 @@
 
 # `profile.*`
 
-11 tools in the `profile` namespace.
+12 tools in the `profile` namespace.
 
 ## `profile.set_training_background`
 
@@ -100,6 +100,16 @@ sinceDays defaults to 90; pass more only when the question needs older readings.
 **Parameters**
 
 - `sinceDays` — `integer`, optional.
+
+## `profile.set_weight_milestones`
+
+Replace the lifter's weight milestones with this list and return each one's state.
+
+Kinds: trend_at_or_below (the 7-day trend at or below the value), reading_below (one reading under it), held_below (every reading in windowDays under it, with at least minReadings; 28 and 16 when omitted). Only readings from startsOn count, and a reached date is kept if the weight rises again. Use values the lifter gave; never suggest one.
+
+**Parameters**
+
+- `milestones` — `object[]`, **required**.
 
 ## `profile.log_weekly_checkin`
 
