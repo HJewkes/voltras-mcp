@@ -114,7 +114,7 @@ import {
   VELOCITY_LOSS_NO_THRESHOLD_MESSAGE,
 } from '../state/velocity-loss-intent.js';
 import { fence, type LeaseFence } from '../state/lease-fence.js';
-import { checkMountLoad } from '../state/mount-load-gate.js';
+import { checkMountLoad, modeMountLoadWarning } from '../state/mount-load-gate.js';
 import type { ClientId } from '../client-connection.js';
 import { wrapHandler, type ToolResult } from './helpers.js';
 import {
@@ -163,6 +163,7 @@ import {
   assertOutsideReEntryWindow,
   cableLifter,
   RE_ENTRY_GUARD_DESCRIPTION,
+  type GuardedWork,
 } from './re-entry-guard.js';
 import { refuseUnclearedGuidedLoad } from './return-hold.js';
 
@@ -259,6 +260,39 @@ function weightTrainingName(): string {
  * be true; understating it as 0 would let a real risk pass unchecked.
  */
 const UNKNOWN_CONCENTRIC_WEIGHT_LBS = 200;
+
+const ISOKINETIC_MODE = 'Isokinetic';
+
+/**
+ * Isokinetic work is effort at a set speed with no weight to cap it, so the return window holds
+ * every isokinetic write back like a max test (VW-1002); a positive overload keeps its own wording.
+ */
+async function assertIsokineticAllowed(
+  state: ServerState,
+  slot: SlotState,
+  overloadLbs = 0,
+): Promise<void> {
+  const work: GuardedWork = overloadLbs > 0 ? 'eccentric_overload' : 'max_test';
+  await assertOutsideReEntryWindow(state.store, work, cableLifter(slot.live));
+}
+
+/** Every target slot is checked before any write, so a refusal leaves both sides untouched. */
+async function assertCascadeOutsideWindow(
+  state: ServerState,
+  plan: CascadePlan,
+  slotIds: readonly string[],
+): Promise<void> {
+  const work = cascadeGuardedWork(plan);
+  if (work === null) return;
+  for (const slotId of slotIds) {
+    await assertOutsideReEntryWindow(state.store, work, cableLifter(getSlot(state, slotId).live));
+  }
+}
+
+function cascadeGuardedWork(plan: CascadePlan): GuardedWork | null {
+  if (plan.mode === TrainingMode.Isokinetic) return 'max_test';
+  return (plan.eccentricPercent ?? 0) > 0 ? 'eccentric_overload' : null;
+}
 
 /**
  * Refuse or warn before writing an eccentric overload that adds load above
@@ -368,7 +402,7 @@ const BILATERAL_CASCADE_DESCRIPTION =
   'Each `results[i]` reports `modeEcho`: `confirmed` (with `echoedAfterMs`), `skipped` (mode unchanged, nothing to wait for), or `timeout`. On `timeout` the slot FAILS and its other setters are never issued — re-issue `device.set_mode` for that slot and read `device.get_state` before retrying. ' +
   'When `abortOnFirstFailure: true`, setters within each slot run sequentially and the first rejection on any slot prevents subsequent setters from firing. ' +
   'Defaults `slots` to every currently-connected slot. Returns one `results[i]` entry per requested slot, with an `applied.<setter>` outcome for each of the four setters. ' +
-  'Eccentric param: `eccentricOverloadLbs` is the preferred name (pounds added on the eccentric phase, -195..+195). The legacy alias `eccentricPercent` is accepted with a deprecation warning logged on use and will be removed in the next release. A positive eccentric overload is guarded: ' +
+  'Eccentric param: `eccentricOverloadLbs` is the preferred name (pounds added on the eccentric phase, -195..+195). The legacy alias `eccentricPercent` is accepted with a deprecation warning logged on use and will be removed in the next release. Isokinetic or Isometric adds `mountLoadWarning`. Isokinetic and a positive eccentric overload are guarded, both sides checked before any write: ' +
   RE_ENTRY_GUARD_DESCRIPTION;
 
 // `slot.swap` accepts no arguments — there are exactly two slot positions
@@ -411,7 +445,8 @@ const BAND_MAX_FORCE_DESCRIPTION =
 // of the single `device.configure_isokinetic` tool. They stay registered for
 // one release so existing callers keep working; the deprecation prefix steers
 // the model toward the combined tool (one description, one call per slot).
-const ISOKINETIC_DEPRECATION = '@deprecated — prefer device.configure_isokinetic. ';
+const ISOKINETIC_DEPRECATION =
+  '@deprecated — prefer device.configure_isokinetic. Refused as RE_ENTRY_WINDOW in a return window, like it. ';
 
 const ISOKINETIC_TARGET_SPEED_DESCRIPTION =
   ISOKINETIC_DEPRECATION +
@@ -431,8 +466,7 @@ const ISOKINETIC_ECC_CONST_WEIGHT_DESCRIPTION =
 
 const ISOKINETIC_ECC_OVERLOAD_WEIGHT_DESCRIPTION =
   ISOKINETIC_DEPRECATION +
-  'Set the isokinetic eccentric overload weight (0-200 lbs). Pounds. Note: the device emits an audible beep when this is set on a connected device — possibly a safety/range cue from the firmware; the command itself succeeds. Settings persist globally across mode switches. Validated on-device 2026-05-06. ' +
-  RE_ENTRY_GUARD_DESCRIPTION;
+  'Set the isokinetic eccentric overload weight (0-200 lbs). Pounds. Note: the device emits an audible beep when this is set on a connected device — possibly a safety/range cue from the firmware; the command itself succeeds. Settings persist globally across mode switches. Validated on-device 2026-05-06.';
 
 const CONFIGURE_ISOKINETIC_DESCRIPTION =
   'Configure isokinetic mode in one call (VMCP-02.16) — replaces the five per-field device.set_isokinetic_* setters. ' +
@@ -441,6 +475,8 @@ const CONFIGURE_ISOKINETIC_DESCRIPTION =
   'Use `eccConstWeightLbs` with `eccMode: "constant"` and `eccOverloadWeightLbs` with the overload variant. Speeds are mm/s (UI shows m/s = input ÷ 1000); weights are pounds. ' +
   'Caveats (apply to every field): settings persist globally across mode switches and the firmware emits no modeConfirmation echo, so coercion checks expire silently. ' +
   'Setting either eccentric weight makes the device emit an audible beep — a firmware safety/range cue; the command still succeeds. Validated on-device 2026-05-06. ' +
+  '`mountLoadWarning` names the anchor peak when no rating covers it; a warning, never a refusal. ' +
+  'Isokinetic work counts as a max test (VW-1002). ' +
   RE_ENTRY_GUARD_DESCRIPTION;
 
 const START_GUIDED_LOAD_DESCRIPTION =
@@ -490,7 +526,9 @@ const SET_WEIGHT_DESCRIPTION =
   'SETTINGS layer (see docs/vocabulary.md): set the base training weight for one slot (5-200 lbs, integer). This is a SETTING, not a load engagement: the firmware holds the previously-engaged load until the cable goes slack, so a change made under tension does not apply to the rep in progress or to the remainder of the current set (VW-170). When the change is made under tension — a set is active, or `load_state` reads `loaded` or `unknown` — the result carries a `weightChangeWarning` sentence saying so; the write still goes through and this is never an error. `weightChangeWarning` is null otherwise. The value is snapshotted into the set header at set.start, so set the weight BEFORE set.start or the recorded set carries the old number (VW-165). A device-side coercion (the firmware landing somewhere other than the requested value) surfaces asynchronously as a `setting_coerced` channel event, never as an error here — confirm with device.get_state.';
 
 const SET_MODE_DESCRIPTION =
-  'TRAINING MODE layer (see docs/vocabulary.md): set the training mode on ONE slot. `mode` is a TrainingMode name; `Idle` is not selectable and is rejected with INVALID_INPUT. For Isokinetic and every other non-WeightTraining mode, set the mode HERE per slot FIRST and then cascade the remaining settings — a bilateral.cascade carrying a non-WeightTraining mode silently reverts both units (VW-162). Rowing routes through the SDK rowing entry automatically; use device.enter_row_mode + device.start_row when a distance preset is needed. The call resolves on BLE-write completion, not on a device acknowledgement, so read device.get_state and compare `requested_mode` against `active_mode` before starting a set.';
+  'TRAINING MODE layer (see docs/vocabulary.md): set the training mode on ONE slot. `mode` is a TrainingMode name; `Idle` is not selectable and is rejected with INVALID_INPUT. For Isokinetic and every other non-WeightTraining mode, set the mode HERE per slot FIRST and then cascade the remaining settings — a bilateral.cascade carrying a non-WeightTraining mode silently reverts both units (VW-162). Rowing routes through the SDK rowing entry automatically; use device.enter_row_mode + device.start_row when a distance preset is needed. The call resolves on BLE-write completion, not on a device acknowledgement, so read device.get_state and compare `requested_mode` against `active_mode` before starting a set. ' +
+  'Isokinetic or Isometric: `mountLoadWarning` names the anchor peak when no rating covers it, never a refusal. Isokinetic counts as a max test (VW-1002); leaving it is never held. ' +
+  RE_ENTRY_GUARD_DESCRIPTION;
 
 const SET_CHAINS_DESCRIPTION =
   'Set the chains contribution for one slot (0-100 lbs, integer). Chains are a MODIFIER layered on the base weight, not a mode of their own. The firmware caps chains at the current base weight, so a request above it comes back as a `setting_coerced` channel event at the capped value rather than as an error here. The ramp DIRECTION across the rep is contested (open in workout-analytics KNOWN-ISSUES) — do not tell the user which end of the range is heavier. Confirm the applied value with device.get_state (`chainSettingLbs`).';
@@ -823,13 +861,15 @@ export function registerDeviceTools(
     wrapHandler(DeviceSetModeInput, async (input) => {
       const value = (TrainingMode as unknown as Record<string, number>)[input.mode];
       const slot = getSlot(state, input.slot);
+      if (input.mode === ISOKINETIC_MODE) await assertIsokineticAllowed(state, slot);
+      const mountLoadWarning = modeMountLoadWarning(state.config.mountRatingLbs, input.mode);
       await slot.client.setMode(value as TrainingMode);
       // VW-163: an explicit mode write is a user request, so the guard must
       // watch it. Without this the guard never learned about the recovery
       // cascade and a latched revert survived every `device.set_mode`,
       // blocking set.start until the session was cycled.
       slot.modeRevertGuard.arm(value as TrainingMode);
-      return { ok: true };
+      return mountLoadWarning === null ? { ok: true } : { ok: true, mountLoadWarning };
     }),
     SET_MODE_DESCRIPTION,
   );
@@ -1004,6 +1044,7 @@ export function registerDeviceTools(
     DeviceSetIsokineticTargetSpeedInput,
     wrapHandler(DeviceSetIsokineticTargetSpeedInput, async (input) => {
       const slot = getSlot(state, input.slot);
+      await assertIsokineticAllowed(state, slot);
       await trackedSetterCall(
         slot.coercionWatch,
         'device.set_isokinetic_target_speed',
@@ -1025,6 +1066,7 @@ export function registerDeviceTools(
       // 1 = 'constant'. Device doesn't echo this today; the check
       // silently expires.
       const slot = getSlot(state, input.slot);
+      await assertIsokineticAllowed(state, slot);
       const requested = input.mode === 'constant' ? 1 : 0;
       await trackedSetterCall(
         slot.coercionWatch,
@@ -1043,6 +1085,7 @@ export function registerDeviceTools(
     DeviceSetIsokineticEccSpeedLimitInput,
     wrapHandler(DeviceSetIsokineticEccSpeedLimitInput, async (input) => {
       const slot = getSlot(state, input.slot);
+      await assertIsokineticAllowed(state, slot);
       await trackedSetterCall(
         slot.coercionWatch,
         'device.set_isokinetic_ecc_speed_limit',
@@ -1060,6 +1103,7 @@ export function registerDeviceTools(
     DeviceSetIsokineticEccConstWeightInput,
     wrapHandler(DeviceSetIsokineticEccConstWeightInput, async (input) => {
       const slot = getSlot(state, input.slot);
+      await assertIsokineticAllowed(state, slot);
       await trackedSetterCall(
         slot.coercionWatch,
         'device.set_isokinetic_ecc_const_weight',
@@ -1077,9 +1121,7 @@ export function registerDeviceTools(
     DeviceSetIsokineticEccOverloadWeightInput,
     wrapHandler(DeviceSetIsokineticEccOverloadWeightInput, async (input) => {
       const slot = getSlot(state, input.slot);
-      if (input.lbs > 0) {
-        await assertOutsideReEntryWindow(state.store, 'eccentric_overload', cableLifter(slot.live));
-      }
+      await assertIsokineticAllowed(state, slot, input.lbs);
       await trackedSetterCall(
         slot.coercionWatch,
         'device.set_isokinetic_ecc_overload_weight',
@@ -1103,9 +1145,8 @@ export function registerDeviceTools(
     DeviceConfigureIsokineticInput,
     wrapHandler(DeviceConfigureIsokineticInput, async (input) => {
       const slot = getSlot(state, input.slot);
-      if ((input.eccOverloadWeightLbs ?? 0) > 0) {
-        await assertOutsideReEntryWindow(state.store, 'eccentric_overload', cableLifter(slot.live));
-      }
+      await assertIsokineticAllowed(state, slot, input.eccOverloadWeightLbs);
+      const mountLoadWarning = modeMountLoadWarning(state.config.mountRatingLbs, 'Isokinetic');
       // Ecc mode is an enum string; the CoercionWatch compares numeric device
       // values, so fingerprint it (0 = 'isokinetic', 1 = 'constant') exactly
       // as device.set_isokinetic_ecc_mode does.
@@ -1160,7 +1201,7 @@ export function registerDeviceTools(
           }
         },
       );
-      return { ok: true };
+      return { ok: true, mountLoadWarning };
     }),
     CONFIGURE_ISOKINETIC_DESCRIPTION,
   );
@@ -1518,12 +1559,7 @@ export function registerDeviceTools(
     wrapHandler(BilateralCascadeInput, async (input) => {
       const targetSlotIds = resolveCascadeSlotIds(state, input.slots);
       const plan = buildCascadePlan(input);
-      if ((plan.eccentricPercent ?? 0) > 0) {
-        for (const slotId of targetSlotIds) {
-          const lifter = cableLifter(getSlot(state, slotId).live);
-          await assertOutsideReEntryWindow(state.store, 'eccentric_overload', lifter);
-        }
-      }
+      await assertCascadeOutsideWindow(state, plan, targetSlotIds);
       const targets = targetSlotIds.map((slotId) => {
         const slot = getSlot(state, slotId);
         return {
@@ -1541,6 +1577,8 @@ export function registerDeviceTools(
         fence: fence(state, 'bilateral.cascade'),
       });
       const out: Record<string, unknown> = { ok: cascadeAllOk(results), results };
+      const mountLoadWarning = modeMountLoadWarning(state.config.mountRatingLbs, input.mode ?? '');
+      if (mountLoadWarning !== null) out.mountLoadWarning = mountLoadWarning;
       // VMCP-02.32: drain any delayed disconnect advisory for each target slot
       // (a slot that dropped mid-lull and reconnected still carries an
       // un-delivered notice while channels are off). Keyed by slot id, present

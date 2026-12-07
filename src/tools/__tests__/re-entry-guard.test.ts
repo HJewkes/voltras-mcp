@@ -1,5 +1,6 @@
-// The return-window guard refuses max tests and eccentric overload in the first weeks back after
-// a medium break, and names the window's last day rather than a day count (VW-978).
+// The return-window guard refuses max tests, isokinetic work (VW-1002) and eccentric overload in
+// the first weeks back after a medium break, and names the window's last day rather than a day
+// count (VW-978).
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -35,11 +36,28 @@ const { CORE_TOOL_NAMES } = await import('../../tool-registry.js');
 
 type Callback = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
 
+type Spy = ReturnType<typeof vi.fn>;
+
 interface FakeClient {
   isConnected: boolean;
-  setEccentric: ReturnType<typeof vi.fn>;
-  setIsokineticEccOverloadWeight: ReturnType<typeof vi.fn>;
+  setEccentric: Spy;
+  setIsokineticEccOverloadWeight: Spy;
+  setMode: Spy;
+  [write: string]: Spy | boolean;
 }
+
+/** Every device write a refusal must leave untouched. */
+const CLIENT_WRITES = [
+  'setMode',
+  'setWeight',
+  'setEccentric',
+  'setChains',
+  'setIsokineticTargetSpeed',
+  'setIsokineticEccMode',
+  'setIsokineticEccSpeedLimit',
+  'setIsokineticEccConstWeight',
+  'setIsokineticEccOverloadWeight',
+] as const;
 
 const WINDOW_ENDS_ON = '2026-10-13';
 const GUEST = 'Jordan';
@@ -60,6 +78,18 @@ const GUARDED_TOOLS: ReadonlyArray<readonly [string, unknown]> = [
     { targetSpeedMmPerSec: 500, eccMode: 'isokinetic', eccOverloadWeightLbs: 20 },
   ],
 ];
+const ISOKINETIC_CASCADE_ARGS = { ...CASCADE_ARGS, mode: 'Isokinetic', eccentricOverloadLbs: 0 };
+/** Every route into isokinetic work, with no overload, so only the max-test guard can refuse. */
+const ISOKINETIC_TOOLS: ReadonlyArray<readonly [string, unknown]> = [
+  ['device.set_mode', { mode: 'Isokinetic' }],
+  ['device.configure_isokinetic', { targetSpeedMmPerSec: 500, eccMode: 'isokinetic' }],
+  ['device.set_isokinetic_target_speed', { mmPerSec: 500 }],
+  ['device.set_isokinetic_ecc_mode', { mode: 'constant' }],
+  ['device.set_isokinetic_ecc_speed_limit', { mmPerSec: 0 }],
+  ['device.set_isokinetic_ecc_const_weight', { lbs: 10 }],
+  ['device.set_isokinetic_ecc_overload_weight', { lbs: 0 }],
+  ['bilateral.cascade', ISOKINETIC_CASCADE_ARGS],
+];
 
 let store: SessionStore;
 let client: FakeClient;
@@ -70,12 +100,23 @@ interface FakeLive {
   session?: { sessionId: string; lifter?: string };
   set?: { lifter?: string };
   snapshotDevice: () => { weightLbs: number };
+  takePendingDisconnectNotice: () => undefined;
 }
 
 function fakeSlot(slotId: string, slotClient: FakeClient): object {
-  const live: FakeLive = { snapshotDevice: () => ({ weightLbs: 50 }) };
+  const live: FakeLive = {
+    snapshotDevice: () => ({ weightLbs: 50 }),
+    takePendingDisconnectNotice: () => undefined,
+  };
   lives.set(slotId, live);
-  return { slotId, client: slotClient, live };
+  let echoed: number | undefined;
+  const modeRevertGuard = { arm: (mode: number) => (echoed = mode), echoedMode: () => echoed };
+  return { slotId, client: slotClient, live, modeRevertGuard };
+}
+
+/** The writes on either side: both slots share the same spies, so one call on either shows. */
+function deviceWrites(): string[] {
+  return CLIENT_WRITES.filter((write) => (client[write] as Spy).mock.calls.length > 0);
 }
 
 /** Opens a session on one slot for `lifter`; `undefined` is the owner. */
@@ -91,13 +132,13 @@ function openSessions(lifter: string | undefined): void {
 function registerTools(): void {
   client = {
     isConnected: true,
-    setEccentric: vi.fn(async () => undefined),
-    setIsokineticEccOverloadWeight: vi.fn(async () => undefined),
-  };
+    ...Object.fromEntries(CLIENT_WRITES.map((write) => [write, vi.fn(async () => undefined)])),
+  } as FakeClient;
   lives = new Map();
   const state = {
     config: { adapter: 'mock', mountRatingLbs: undefined },
     store,
+    lease: { generation: () => 0, isTransferring: () => false },
     slots: new Map([
       ['primary', fakeSlot('primary', client)],
       ['secondary', fakeSlot('secondary', { ...client })],
@@ -337,18 +378,74 @@ async function expectAllowed(): Promise<void> {
   await expectOverloadWritten();
 }
 
+describe('isokinetic work in the return window (VW-1002)', () => {
+  it.each(ISOKINETIC_TOOLS)('%s refuses before any device write', async (name, args) => {
+    await seedMediumReturn();
+
+    const result = await call(name, args);
+
+    expect(result.code).toBe('RE_ENTRY_WINDOW');
+    expect(result.message).toContain(WINDOW_ENDS_ON);
+    expect(deviceWrites()).toEqual([]);
+  });
+
+  it('refuses a cascade into Isokinetic with neither side written', async () => {
+    await seedMediumReturn();
+    openSessions(undefined);
+
+    const result = await call('bilateral.cascade', {
+      ...ISOKINETIC_CASCADE_ARGS,
+      slots: ['primary', 'secondary'],
+    });
+
+    expect(result.code).toBe('RE_ENTRY_WINDOW');
+    expect(deviceWrites()).toEqual([]);
+  });
+
+  it('lets the lifter leave Isokinetic inside the window', async () => {
+    await seedMediumReturn();
+
+    const result = await call('device.set_mode', { mode: 'WeightTraining' });
+
+    expect(result.isError).toBeUndefined();
+    expect(client.setMode).toHaveBeenCalledWith(1);
+  });
+
+  it.each(ISOKINETIC_TOOLS)('%s is written outside a window', async (name, args) => {
+    await seedSteadyTraining();
+
+    const result = await call(name, args);
+
+    expect(result.isError).toBeUndefined();
+    expect(deviceWrites()).not.toEqual([]);
+  });
+
+  it('warns about the mount load on configure_isokinetic with no rating set', async () => {
+    await seedSteadyTraining();
+
+    const result = await call('device.configure_isokinetic', {
+      targetSpeedMmPerSec: 500,
+      eccMode: 'isokinetic',
+    });
+
+    expect(result.mountLoadWarning).toContain('VMCP_MOUNT_RATING_LBS');
+  });
+
+  it('warns about the mount load on a change into Isokinetic', async () => {
+    await seedSteadyTraining();
+
+    const result = await call('device.set_mode', { mode: 'Isokinetic' });
+
+    expect(result.mountLoadWarning).toContain('VMCP_MOUNT_RATING_LBS');
+  });
+});
+
 // Every guarded tool calls the guard in its own handler, so a new route to an eccentric overload
 // write would slip past it. Pin the writers: a new call site fails here until it is guarded and
 // listed, alongside a refusal case above.
 describe('the eccentric overload writers', () => {
   it('are only the guarded handlers', () => {
-    const srcRoot = fileURLToPath(new URL('../../', import.meta.url));
-    const writers = sourceFiles(srcRoot).flatMap((file) => {
-      const count = codeLines(readFileSync(file, 'utf8')).match(OVERLOAD_WRITE)?.length ?? 0;
-      return count === 0 ? [] : [`${relative(srcRoot, file)} x${count}`];
-    });
-
-    expect(writers.sort()).toEqual([
+    expect(writersOf(OVERLOAD_WRITE)).toEqual([
       // bilateral.cascade's eccentric step
       'state/bilateral-cascade.ts x1',
       // device.set_eccentric, set_isokinetic_ecc_overload_weight, configure_isokinetic
@@ -357,7 +454,40 @@ describe('the eccentric overload writers', () => {
   });
 });
 
+// The same pin for isokinetic work (VW-1002): a new isokinetic setter or mode write fails here
+// until it is guarded, or shown to never enter Isokinetic, and listed.
+describe('the isokinetic writers', () => {
+  it('are only the guarded handlers', () => {
+    expect(writersOf(ISOKINETIC_WRITE)).toEqual([
+      // the five device.set_isokinetic_* setters, and configure_isokinetic's five writes
+      'tools/device-tools.ts x10',
+    ]);
+  });
+
+  it('write a mode only where it is guarded or cannot be Isokinetic', () => {
+    expect(writersOf(MODE_WRITE)).toEqual([
+      // bilateral.cascade's mode step, guarded in its handler before any slot runs
+      'state/bilateral-cascade.ts x1',
+      // device.set_mode (guarded), disconnect to Idle, guided load to WeightTraining x2
+      'tools/device-tools.ts x4',
+      // slot.identify: Damper, then back to the mode the unit was already in
+      'tools/slot-tools.ts x2',
+    ]);
+  });
+});
+
 const OVERLOAD_WRITE = /\.(?:setEccentric|setIsokineticEccOverloadWeight)\(/g;
+const ISOKINETIC_WRITE = /\.setIsokinetic\w*\(/g;
+const MODE_WRITE = /\.setMode\(/g;
+
+function writersOf(pattern: RegExp): string[] {
+  const srcRoot = fileURLToPath(new URL('../../', import.meta.url));
+  const writers = sourceFiles(srcRoot).flatMap((file) => {
+    const count = codeLines(readFileSync(file, 'utf8')).match(pattern)?.length ?? 0;
+    return count === 0 ? [] : [`${relative(srcRoot, file)} x${count}`];
+  });
+  return writers.sort();
+}
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

@@ -2082,7 +2082,10 @@ describe('registerDeviceTools', () => {
         eccMode: 'isokinetic',
       });
       expect(isError).toBeUndefined();
-      expect(payload).toEqual({ ok: true });
+      expect(payload).toMatchObject({
+        ok: true,
+        mountLoadWarning: expect.stringContaining('UNKNOWN'),
+      });
       const client = primaryClient(state);
       expect(client.setIsokineticTargetSpeed).toHaveBeenCalledWith(800);
       expect(client.setIsokineticEccMode).toHaveBeenCalledWith('isokinetic');
@@ -2101,7 +2104,10 @@ describe('registerDeviceTools', () => {
         eccOverloadWeightLbs: 25,
       });
       expect(isError).toBeUndefined();
-      expect(payload).toEqual({ ok: true });
+      expect(payload).toMatchObject({
+        ok: true,
+        mountLoadWarning: expect.stringContaining('UNKNOWN'),
+      });
       const client = primaryClient(state);
       expect(client.setIsokineticTargetSpeed).toHaveBeenCalledWith(1200);
       expect(client.setIsokineticEccMode).toHaveBeenCalledWith('constant');

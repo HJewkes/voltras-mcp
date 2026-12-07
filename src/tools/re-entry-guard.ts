@@ -1,5 +1,5 @@
-// The return-window guard (VW-978): no max tests and no eccentric overload in the first weeks back
-// after a break of the medium band or wider.
+// The return-window guard (VW-978): no max tests, no isokinetic work (VW-1002) and no eccentric
+// overload in the first weeks back after a break of the medium band or wider.
 //
 // It follows the mount-load gate's shape (VW-274): the handler calls it before any device write or
 // lease, so a refusal leaves the device untouched. It applies the same re-entry rule as
@@ -35,7 +35,7 @@ export const RE_ENTRY_GUARD_DESCRIPTION =
 export type GuardedWork = 'max_test' | 'eccentric_overload';
 
 const WORK_WORDING: Readonly<Record<GuardedWork, string>> = {
-  max_test: 'Max-effort tests are',
+  max_test: 'Max-effort tests and isokinetic work are',
   eccentric_overload: 'Eccentric overload is',
 };
 
