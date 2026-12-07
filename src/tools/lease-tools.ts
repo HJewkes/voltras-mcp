@@ -102,7 +102,9 @@ async function acquire(
     };
   }
 
-  // Every connected slot refused to unload: the cable may still be live. Do NOT
+  // No slot that may hold a load was confirmed released — a connected slot
+  // refused to unload, or an offline one may still hold its load (VW-1025):
+  // the cable may still be live. Do NOT
   // assume it isn't. Refusing outright would be worse — if the old session is
   // genuinely gone and the radio is wedged, that strands the user with a loaded
   // cable and nobody able to command it — so allow an explicit second
@@ -115,7 +117,7 @@ async function acquire(
       forced: true,
       surrender: surrender.slots,
       warning:
-        'Could not unload any connected slot, so THE CABLE MAY STILL BE LOADED. ' +
+        'Could not confirm any slot unloaded, so THE CABLE MAY STILL BE LOADED. ' +
         'The lease was NOT transferred. If the device is unattended and you accept ' +
         'that risk, retry with force: true and acceptLoadedDevice: true.',
     };
@@ -130,7 +132,11 @@ async function acquire(
     takenFrom: stolen.stolen ? decision.holder.clientId : null,
     surrender: surrender.slots,
     ...(surrender.anyUnloadFailed
-      ? { warning: 'At least one slot could not be unloaded — the cable may still be loaded.' }
+      ? {
+          warning:
+            'At least one slot could not be confirmed unloaded — the cable may still be ' +
+            "loaded. Each slot's error says how to release it.",
+        }
       : {}),
   };
 }

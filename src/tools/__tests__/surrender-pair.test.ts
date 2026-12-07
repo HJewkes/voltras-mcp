@@ -281,3 +281,48 @@ describe('surrender on an unpaired slot', () => {
     expect(result.slots[0]).toMatchObject({ finalizedSetId: null, unloaded: false });
   });
 });
+
+// VW-1025: an offline unit gets no unload write, so it is reported released
+// only when its link dropped with nothing on the cable.
+describe('surrender with an offline unit', () => {
+  it('reports a unit that dropped while it may be loaded as still loaded', async () => {
+    const rig = makeRig({ primary: { connected: false, uncertain: true } });
+
+    const result = await surrender(rig);
+
+    expect(rig.slot('primary').client.unloadDevice).not.toHaveBeenCalled();
+    expect(result.slots[0]).toMatchObject({ slotId: 'primary', unloaded: false });
+    expect(result.slots[0]!.error).toMatch(/may still hold the load.*unit's own controls/);
+    expect(result.anyUnloadFailed).toBe(true);
+    expect(result.allUnloadsFailed).toBe(true);
+  });
+
+  it('neither blocks nor warns for a unit that held nothing', async () => {
+    const rig = makeRig({ primary: { connected: false } });
+
+    const result = await surrender(rig);
+
+    expect(result).toEqual({
+      slots: [{ slotId: 'primary', finalizedSetId: null, unloaded: true }],
+      setStartsSettled: true,
+      anyUnloadFailed: false,
+      allUnloadsFailed: false,
+    });
+  });
+
+  it('releases the connected side at once while the offline side reports its load', async () => {
+    const rig = makeRig(withSides({ right: { connected: false, uncertain: true } }));
+
+    const result = await surrender(rig);
+
+    expect(rig.events.slice(0, 3)).toEqual(['finalize:left', 'finalize:right', 'write:left']);
+    expect(writesBeforeFirstRead(rig.events)).toEqual(['write:left']);
+    const [left, right] = result.slots;
+    expect(left).toEqual({ slotId: 'left', finalizedSetId: 'set-left', unloaded: true });
+    expect(right).toMatchObject({ finalizedSetId: 'set-right', unloaded: false });
+    expect(right!.error).toMatch(/unit's own controls/);
+    expect(rig.slot('right').loadUncertainty).toBeDefined();
+    expect(result.anyUnloadFailed).toBe(true);
+    expect(result.allUnloadsFailed).toBe(false);
+  });
+});

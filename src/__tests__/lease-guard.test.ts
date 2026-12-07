@@ -435,6 +435,49 @@ describe('surrendering the device on transfer', () => {
     expect(String(primary.error)).toContain('unload');
   });
 
+  it('REFUSES a forced steal when the only unit dropped offline while it may be loaded', async () => {
+    await call(a, 'timer.start', { durationMs: 60000, label: 'rest' });
+    const slot = state.slots.get('primary')!;
+    fakeClientState(slot, { connected: false, guidedLoadPhase: 'idle' });
+    slot.loadUncertainty = { reason: 'disconnect', since: 0, motorStateAtTimeout: 'unknown' };
+
+    const result = await call(b, 'system.lease_acquire', { force: true });
+
+    expect(result.payload.acquired).toBe(false);
+    expect(state.lease.isHeldBy('client-a')).toBe(true);
+    expect(String(result.payload.warning)).toContain('MAY STILL BE LOADED');
+    const slots = result.payload.surrender as Array<Record<string, unknown>>;
+    expect(slots[0]).toMatchObject({ slotId: 'primary', unloaded: false });
+    expect(String(slots[0]!.error)).toContain("unit's own controls");
+  });
+
+  it('tells the new holder about a possibly loaded offline unit once accepted', async () => {
+    await call(a, 'timer.start', { durationMs: 60000, label: 'rest' });
+    const slot = state.slots.get('primary')!;
+    fakeClientState(slot, { connected: false, guidedLoadPhase: 'idle' });
+    slot.loadUncertainty = { reason: 'disconnect', since: 0, motorStateAtTimeout: 'unknown' };
+
+    const result = await call(b, 'system.lease_acquire', {
+      force: true,
+      acceptLoadedDevice: true,
+    });
+
+    expect(result.payload.acquired).toBe(true);
+    expect(String(result.payload.warning)).toContain('may still be loaded');
+  });
+
+  it('transfers a forced steal without a warning when an offline unit held nothing', async () => {
+    await call(a, 'timer.start', { durationMs: 60000, label: 'rest' });
+    fakeClientState(state.slots.get('primary')!, { connected: false, guidedLoadPhase: 'idle' });
+
+    const result = await call(b, 'system.lease_acquire', { force: true });
+
+    expect(result.payload.acquired).toBe(true);
+    expect(result.payload.warning).toBeUndefined();
+    const slots = result.payload.surrender as Array<Record<string, unknown>>;
+    expect(slots[0]).toEqual({ slotId: 'primary', finalizedSetId: null, unloaded: true });
+  });
+
   it('does not touch the device when releasing an idle lease', async () => {
     await call(a, 'timer.start', { durationMs: 60000, label: 'rest' });
 
