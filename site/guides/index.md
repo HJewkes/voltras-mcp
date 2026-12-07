@@ -44,6 +44,8 @@ Each guide below is a set of steps toward one goal. For every tool a guide names
   blocking protocols, trial validity, and the calibration caveat on the force figures.
 - [TrueCoach import and write-back](/guides/truecoach): the read-only pull, the coach-results
   outbox, the separate gated write-back tool, and the terms-of-service position of each.
+- [Import bodyweight from a scale](/guides/import-weight): bring a scale's CSV export into
+  the training store with a dry run, one transaction, a backup and an undo.
 
 ## Planning
 
