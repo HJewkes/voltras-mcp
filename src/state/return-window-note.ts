@@ -5,7 +5,7 @@
 // when the server learns of it, so it is recorded as usual and never blocked or dropped. This
 // subscriber tells the coach once, through the slot's channel, so the next set can be steered.
 
-import { isMaxTestMode, openReEntryWindowEnd } from '../tools/re-entry-guard.js';
+import { isMaxTestMode, openReEntryWindowEnd } from '../analytics/re-entry-window.js';
 import { buildReturnWindowSetPayload } from './channel-payloads.js';
 import { getSlot } from './server-state.js';
 import type { SetStartSubscriber } from './set-start-seam.js';

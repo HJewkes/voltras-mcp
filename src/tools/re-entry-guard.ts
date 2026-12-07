@@ -1,5 +1,6 @@
-// The return-window guard (VW-978): no max tests, no isokinetic work (VW-1002) and no eccentric
-// overload in the first weeks back after a break of the medium band or wider.
+// The return-window guard (VW-978): no max tests, no isokinetic or isometric work (VW-1002,
+// VW-1024) and no eccentric overload in the first weeks back after a break of the medium band or
+// wider. Whether a window is open is read in `analytics/re-entry-window.ts`.
 //
 // It follows the mount-load gate's shape (VW-274): the handler calls it before any device write or
 // lease, so a refusal leaves the device untouched. It applies the same re-entry rule as
@@ -11,21 +12,11 @@
 // The refusal names the window's last day, never a day count: the return path never tells the
 // lifter how long they were away.
 
-import { selectReEntry, type BreakBand } from '../analytics/re-entry.js';
-import {
-  readTrainingDaysMatching,
-  todayLocal,
-  type TrainingDayStore,
-} from '../analytics/training-days.js';
+import { openReEntryWindowEnd, type ReEntryWindowStore } from '../analytics/re-entry-window.js';
 import { UserFacingError } from '../errors.js';
 import type { LiveState } from '../state/live-state.js';
-import { LOCAL_USER_ID, type SessionStore } from '../store/types.js';
-import { briefReEntry, profileBreakDays, type ReEntryResult } from './re-entry-read.js';
 
 export const RE_ENTRY_WINDOW_CODE = 'RE_ENTRY_WINDOW';
-
-/** The bands whose window holds back maximal and overloaded work; `short` only trims the load. */
-const GUARDED_BANDS: ReadonlySet<BreakBand> = new Set(['medium', 'long']);
 
 /** The sentence every guarded tool's description carries. */
 export const RE_ENTRY_GUARD_DESCRIPTION =
@@ -47,13 +38,6 @@ class ReEntryWindowError extends UserFacingError {
   }
 }
 
-/** The last day of an open guarded window, or `null` when none is open today. */
-export function guardedWindowEnd(reEntry: ReEntryResult, today: string): string | null {
-  if (!('band' in reEntry) || !GUARDED_BANDS.has(reEntry.band)) return null;
-  const { windowEndsOn } = reEntry;
-  return windowEndsOn !== null && today <= windowEndsOn ? windowEndsOn : null;
-}
-
 export function reEntryRefusal(work: GuardedWork, windowEndsOn: string): string {
   return (
     `${WORK_WORDING[work]} held back through ${windowEndsOn}, the end of the return window ` +
@@ -69,44 +53,15 @@ export function cableLifter(live: Pick<LiveState, 'session' | 'set'>): string | 
   return live.set !== undefined ? live.set.lifter : live.session?.lifter;
 }
 
-/** The last day of the guarded window open today for `lifter`, or `null`; `undefined` is the owner. */
-export async function openReEntryWindowEnd(
-  store: TrainingDayStore & Pick<SessionStore, 'getTrainingProfile'>,
-  lifter: string | undefined,
-): Promise<string | null> {
-  const today = todayLocal();
-  const trainingDays = await readTrainingDaysMatching(store, {
-    to: new Date().toISOString(),
-    ...(lifter !== undefined ? { lifter } : {}),
-  });
-  const declaredBreakDays =
-    lifter === undefined
-      ? profileBreakDays(await store.getTrainingProfile(LOCAL_USER_ID))
-      : undefined;
-  const reEntry = briefReEntry(selectReEntry({ trainingDays, today, declaredBreakDays }));
-  return guardedWindowEnd(reEntry, today);
-}
-
 /**
  * Throws a `RE_ENTRY_WINDOW` tool error while a guarded window is open for `lifter`; `undefined`
  * is the owner.
  */
 export async function assertOutsideReEntryWindow(
-  store: TrainingDayStore & Pick<SessionStore, 'getTrainingProfile'>,
+  store: ReEntryWindowStore,
   work: GuardedWork,
   lifter: string | undefined,
 ): Promise<void> {
   const windowEndsOn = await openReEntryWindowEnd(store, lifter);
   if (windowEndsOn !== null) throw new ReEntryWindowError(reEntryRefusal(work, windowEndsOn));
-}
-
-/**
- * The modes whose work is held back like a max test (VW-1024): isokinetic effort has no weight to
- * cap it, and an isometric hold is the same pull `isometric.measure_max` runs.
- */
-const MAX_TEST_MODES: ReadonlySet<string> = new Set(['Isokinetic', 'Isometric']);
-
-/** True for a mode name whose work the return window holds back. An unknown mode is not. */
-export function isMaxTestMode(modeName: string | undefined): boolean {
-  return modeName !== undefined && MAX_TEST_MODES.has(modeName);
 }

@@ -157,12 +157,12 @@ import {
 // callers need not import the whole tool surface. Re-exported here because
 // every existing call site imports it from this module.
 export { unloadSlot } from '../state/device-exit.js';
+import { isMaxTestMode } from '../analytics/re-entry-window.js';
 import { log } from '../logger.js';
 import { isDebugGatedTool } from '../tool-registry.js';
 import {
   assertOutsideReEntryWindow,
   cableLifter,
-  isMaxTestMode,
   RE_ENTRY_GUARD_DESCRIPTION,
   type GuardedWork,
 } from './re-entry-guard.js';

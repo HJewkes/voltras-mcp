@@ -50,6 +50,8 @@ const NOT_FIELDS = new Set([
   // `set.start` watch arguments.
   'velocity_loss_exceeded',
   'pct',
+  // The push event for a set the server did not start inside the window (VW-1024).
+  'return_window_set',
 ]);
 
 const fields = new Set<string>();
