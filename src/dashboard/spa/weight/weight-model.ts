@@ -1,39 +1,46 @@
 /**
- * The `#/weight` page's words (VW-1010, V1). Pure: the read model carries every number, and
- * this only says it.
+ * The `#/weight` page's labels and numbers (VW-1010). Pure: the read model carries every
+ * number, and this only formats it.
  *
- * The rules the page keeps (plan §2.5): a gain and a loss read in the same words and the same
- * colour; no streak, no "you missed", no verdict, no target rate, no projected date, and no
- * claim about what a change is made of. After a gap the page leads with the reading, then says
- * what a trend needs.
+ * The rules the page keeps (plan §2.5, as amended by the owner): a gain and a loss read in
+ * the same words and the same colour; no streak, no "you missed", no verdict on a rate, and
+ * no claim about what a change is made of. A projected date is always a range. After a gap
+ * the page leads with the reading, then says what a trend needs.
  */
 import type {
-  WeightChange,
+  ProjectedCrossing,
   WeightMilestoneView,
   WeightOverview,
-  WeightRateWeeks,
 } from '../../read-models/weight-overview.js';
 import { convertMass, type MassUnit } from '../live-page/mass.js';
 
 /** The line after a gap, and wherever there is no trend to show. */
-export const TREND_NEEDS_LINE = 'A trend needs 3 weigh-ins in a week.';
+export const TREND_NEEDS_LINE = 'A trend needs 3 weigh-ins in a week';
 export const NOT_ENOUGH_WEIGH_INS = 'Not enough weigh-ins';
-
-const DAY_MS = 86_400_000;
-
-/**
- * The one text colour every change uses, whichever way it went. A Typography colour role,
- * deliberately not `success` or `error`.
- */
-export const CHANGE_COLOR = 'primary' as const;
 
 export function unitLabel(unit: MassUnit): string {
   return unit === 'kg' ? 'kg' : 'lb';
 }
 
-/** A weight in the display unit, one decimal like a bathroom scale. */
+/** A weight in the display unit, one decimal like a bathroom scale, without the unit. */
+export function massNumber(lbs: number, unit: MassUnit): string {
+  return convertMass(lbs, unit).toFixed(1);
+}
+
+/** A weight in the display unit with its unit. */
 export function massText(lbs: number, unit: MassUnit): string {
-  return `${convertMass(lbs, unit).toFixed(1)} ${unitLabel(unit)}`;
+  return `${massNumber(lbs, unit)} ${unitLabel(unit)}`;
+}
+
+/** A change with its sign, the same shape either way: "-0.8", "+0.4", "0.0". */
+export function signedNumber(value: number, digits = 1): string {
+  const shown = value.toFixed(digits);
+  if (Number(shown) === 0) return (0).toFixed(digits);
+  return value > 0 ? `+${shown}` : shown;
+}
+
+export function signedMass(lbs: number, unit: MassUnit): string {
+  return signedNumber(convertMass(lbs, unit));
 }
 
 /** 'YYYY-MM-DD' as "Dec 5", with the year only when it is not the current one. */
@@ -43,124 +50,54 @@ export function dayText(day: string, today: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', options);
 }
 
-/** "today", "yesterday" or the date. */
-export function whenText(day: string, today: string): string {
-  if (day === today) return 'today';
-  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - DAY_MS).toISOString();
-  if (day === yesterday.slice(0, 10)) return 'yesterday';
-  return dayText(day, today);
+/** A projected crossing as a span, never one day: "Jan 25 – Mar 3", or "Jan 25 – Mar 3+". */
+export function crossingText(crossing: ProjectedCrossing, horizonOn: string): string {
+  const from = monthDay(crossing.earliestOn);
+  if (crossing.latestOn === null) return `${from} – ${monthDay(horizonOn)}+`;
+  return `${from} – ${monthDay(crossing.latestOn)}`;
 }
 
-/** "Up 4.2 lb", "Down 4.2 lb" or "No change": the same shape either way. */
-function movedText(changeLbs: number, unit: MassUnit): string {
-  const shown = convertMass(Math.abs(changeLbs), unit).toFixed(1);
-  if (Number(shown) === 0) return 'No change';
-  return `${changeLbs > 0 ? 'Up' : 'Down'} ${shown} ${unitLabel(unit)}`;
+/** "Jan 7": a projected day is at most 12 weeks out, and the chart's axis names the year. */
+function monthDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
 }
 
-/** "Up 4.2 lb over 4 weeks", or "Not enough weigh-ins". */
-export function rateHeadline(change: WeightChange, weeks: WeightRateWeeks, unit: MassUnit): string {
-  if (change.kind === 'not_enough_weigh_ins') return NOT_ENOUGH_WEIGH_INS;
-  return `${movedText(change.changeLbs, unit)} over ${String(weeks)} weeks`;
-}
-
-/** "1.1 lb a week, 0.5% a week", or `null` when there is no change to state. */
-export function rateDetail(change: WeightChange, unit: MassUnit): string | null {
-  if (change.kind === 'not_enough_weigh_ins') return null;
-  const perWeek = convertMass(Math.abs(change.lbsPerWeek), unit).toFixed(1);
-  const pct = Math.abs(change.pctPerWeek).toFixed(1);
-  return `${perWeek} ${unitLabel(unit)} a week, ${pct}% a week`;
-}
-
-/** "Down 3.0 lb since Nov 16", or "Not enough weigh-ins". */
-export function sinceHeadline(change: WeightChange, unit: MassUnit, today: string): string {
-  if (change.kind === 'not_enough_weigh_ins') return NOT_ENOUGH_WEIGH_INS;
-  return `${movedText(change.changeLbs, unit)} since ${dayText(change.fromOn, today)}`;
-}
-
-const PHASE_NAMES: Record<string, string> = {
-  'fat-loss': 'Fat loss',
-  gain: 'Gain',
-  maintenance: 'Maintenance',
-  recomposition: 'Recomposition',
-};
-
-export function phaseName(phase: string): string {
-  return PHASE_NAMES[phase] ?? phase;
-}
-
-/** "Fat loss phase, 3 weeks in": named as a phase, so the change under it reads as the scale's. */
-export function phaseLabel(phase: string, weeksIn: number): string {
-  return `${phaseName(phase)} phase, ${weeksInText(weeksIn)}`;
-}
-
-export function weeksInText(weeks: number): string {
-  if (weeks === 0) return 'under a week in';
-  return `${String(weeks)} ${weeks === 1 ? 'week' : 'weeks'} in`;
-}
-
-export function weighInsText(count: number): string {
-  return `${String(count)} ${count === 1 ? 'weigh-in' : 'weigh-ins'}`;
-}
-
-/** What the milestone asks for, in the lifter's terms. */
-export function milestoneTitle(m: WeightMilestoneView, unit: MassUnit): string {
-  const value = massText(m.valueLbs, unit);
+/** The milestone as a chart label: what it asks for, in a few words. */
+export function milestoneLabel(m: WeightMilestoneView, unit: MassUnit): string {
+  const value = massNumber(m.valueLbs, unit);
   switch (m.kind) {
     case 'trend_at_or_below':
-      return `Trend at or below ${value}`;
+      return `Trend ${value}`;
     case 'reading_below':
       return `A reading under ${value}`;
     case 'held_below':
-      return `Every reading under ${value} for ${String(m.windowDays ?? 0)} days`;
+      return `Every reading under ${value}, ${String(m.windowDays ?? 28)} days`;
   }
 }
 
-/** Where it stands today: the facts of its own rule, never a streak. */
-export function milestoneCurrent(m: WeightMilestoneView, unit: MassUnit, today: string): string {
-  const { current } = m.state;
+/** The same milestone in as few words as a narrow chart has room for. */
+export function milestoneShortLabel(m: WeightMilestoneView, unit: MassUnit): string {
+  const value = massNumber(m.valueLbs, unit);
   switch (m.kind) {
     case 'trend_at_or_below':
-      return current.trendLbs == null
-        ? `Trend now: none. ${TREND_NEEDS_LINE}`
-        : `Trend now ${massText(current.trendLbs, unit)}`;
+      return `Trend ${value}`;
     case 'reading_below':
-      return current.latestReading == null
-        ? `No reading since ${dayText(m.startsOn, today)}`
-        : `Latest reading ${massText(current.latestReading.lbs, unit)}, ${whenText(current.latestReading.on, today)}`;
+      return `Reading ${value}`;
     case 'held_below':
-      return heldCurrent(m, unit, today);
+      return `Held ${value}`;
   }
 }
 
-/**
- * The window the held rule counts. Until a whole window has passed since the start it holds
- * fewer days than its name, so it says where the count begins instead.
- */
-function heldWindowText(m: WeightMilestoneView, today: string): string {
-  const days = m.windowDays ?? 0;
-  const windowStart = new Date(Date.parse(`${today}T00:00:00Z`) - (days - 1) * DAY_MS)
-    .toISOString()
-    .slice(0, 10);
-  if (m.startsOn > windowStart) return `Since ${dayText(m.startsOn, today)}`;
-  return `Last ${String(days)} days`;
+/** "Reached Nov 20", or `null` while it is not. */
+export function reachedText(m: WeightMilestoneView, today: string): string | null {
+  return m.state.reachedOn === null ? null : `Reached ${dayText(m.state.reachedOn, today)}`;
 }
 
-function heldCurrent(m: WeightMilestoneView, unit: MassUnit, today: string): string {
-  const window = m.state.current.window ?? { readingCount: 0, highestLbs: null };
-  const head = `${heldWindowText(m, today)}: ${weighInsText(window.readingCount)}`;
-  const floor = `, at least ${String(m.minReadings ?? 0)} needed`;
-  if (window.highestLbs === null) return `${head}${floor}`;
-  return `${head}, highest ${massText(window.highestLbs, unit)}${floor}`;
-}
-
-export function milestoneReached(m: WeightMilestoneView, today: string): string {
-  return m.state.reachedOn === null
-    ? 'Not reached'
-    : `Reached ${dayText(m.state.reachedOn, today)}`;
-}
-
-/** The page's top line: the trend, or after a gap the reading itself. */
+/** The top-left figure: the trend, or after a gap the reading itself. */
 export type WeightLead =
   | { kind: 'empty' }
   | { kind: 'trend'; trendLbs: number }
@@ -170,4 +107,29 @@ export function weightLead(overview: WeightOverview): WeightLead {
   if (overview.trend !== null) return { kind: 'trend', trendLbs: overview.trend.lbs };
   if (overview.lastReading !== null) return { kind: 'reading_only', ...overview.lastReading };
   return { kind: 'empty' };
+}
+
+/** The 4-week rate as a signed number a week, or `null` without one. */
+export function fourWeekRate(overview: WeightOverview, unit: MassUnit): string | null {
+  const four = overview.rates.find((r) => r.weeks === 4)?.change;
+  return four?.kind === 'change' ? signedMass(four.lbsPerWeek, unit) : null;
+}
+
+/** The change-each-week headline: since the phase began, else over 8 weeks. */
+export function weeklyHeadline(
+  overview: WeightOverview,
+  unit: MassUnit,
+): { value: string; label: string } | null {
+  const phase = overview.phase?.change;
+  if (phase?.kind === 'change') {
+    return { value: massChange(phase.changeLbs, unit), label: 'since phase start' };
+  }
+  const eight = overview.rates.find((r) => r.weeks === 8)?.change;
+  if (eight?.kind === 'change')
+    return { value: massChange(eight.changeLbs, unit), label: '8 weeks' };
+  return null;
+}
+
+function massChange(lbs: number, unit: MassUnit): string {
+  return `${signedMass(lbs, unit)} ${unitLabel(unit)}`;
 }

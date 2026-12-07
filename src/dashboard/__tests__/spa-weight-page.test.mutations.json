@@ -2,11 +2,18 @@
   "v": 1,
   "mutations": [
     {
-      "name": "colour a loss differently from a gain",
-      "file": "src/dashboard/spa/weight/WeightView.tsx",
-      "find": "<Typography variant=\"h4\" color={CHANGE_COLOR}>",
-      "replace": "<Typography variant=\"h4\" color={props.value.startsWith('Down') ? 'success' : CHANGE_COLOR}>",
-      "kills": ["draws a gain and a loss with the same colour token"]
+      "name": "colour a week's bar by its sign",
+      "file": "src/dashboard/spa/weight/SmallCharts.tsx",
+      "find": "              fill={C.series}\n              opacity={b.latest ? 1 : 0.6}",
+      "replace": "              fill={b.bar.label.text.startsWith('-') ? C.milestone : C.series}\n              opacity={b.latest ? 1 : 0.6}",
+      "kills": ["draws a gain and a loss in the same colour"]
+    },
+    {
+      "name": "fill a day without a weigh-in",
+      "file": "src/dashboard/spa/weight/HeldStrip.tsx",
+      "find": "    none: {},",
+      "replace": "    none: { backgroundColor: C.dot },",
+      "kills": ["shows a day without a weigh-in as a blank"]
     }
   ]
 }

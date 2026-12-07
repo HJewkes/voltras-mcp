@@ -1,27 +1,27 @@
 // @vitest-environment happy-dom
 //
-// The `#/weight` page (VW-1010, V1) rendered from read-model payloads. Every weight here is
-// invented.
+// The `#/weight` page (VW-1010) rendered from read-model payloads, each built by the read
+// model from invented readings.
 //
 // MUTATIONS (spa-weight-page.test.mutations.json):
-// - Colouring a loss `success` fails "draws a gain and a loss with the same colour token".
+// - Colouring a week's bar by its sign fails "draws a gain and a loss in the same colour".
+// - Filling a day without a weigh-in fails "shows a day without a weigh-in as a blank".
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { WeightChange, WeightOverview } from '../read-models/weight-overview.js';
-import { WeightView } from '../spa/weight/WeightView.js';
-import type { WeightMilestoneView } from '../read-models/weight-overview.js';
+import { addDays } from '../../plan/block-calendar.js';
 import {
-  milestoneCurrent,
-  NOT_ENOUGH_WEIGH_INS,
-  phaseLabel,
-  rateDetail,
-  rateHeadline,
-  TREND_NEEDS_LINE,
-} from '../spa/weight/weight-model.js';
+  buildWeightOverview,
+  type WeightOverview,
+  type WeightOverviewInput,
+} from '../read-models/weight-overview.js';
+import type { BodyRow } from '../read-models/weight-series.js';
+import type { StoredWeightMilestone } from '../../store/types.js';
+import { WeightView } from '../spa/weight/WeightView.js';
+import { TREND_NEEDS_LINE } from '../spa/weight/weight-model.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -40,46 +40,46 @@ vi.hoisted(() => {
 });
 
 const TODAY = '2026-03-30';
-const NOT_ENOUGH: WeightChange = { kind: 'not_enough_weigh_ins' };
+const WOBBLE = [0.5, -0.4, 0.8, -0.6, 0.1, -0.3, 0.4];
 
-function change(changeLbs: number): WeightChange {
-  return {
-    kind: 'change',
-    fromOn: '2026-03-02',
-    toOn: TODAY,
-    fromLbs: 170,
-    toLbs: 170 + changeLbs,
-    changeLbs,
-    lbsPerWeek: changeLbs / 4,
-    pctPerWeek: (changeLbs / 4 / 170) * 100,
-  };
+function reading(daysAgo: number, lbs: number, extra: Partial<BodyRow> = {}): BodyRow {
+  return { measuredAt: `${addDays(TODAY, -daysAgo)}T07:00:00.000Z`, bodyweightLbs: lbs, ...extra };
 }
 
-function page(fields: Partial<WeightOverview>): WeightOverview {
+function daily(from: number, to: number, lbsAt: (daysAgo: number) => number): BodyRow[] {
+  const rows: BodyRow[] = [];
+  for (let d = from; d >= to; d--) rows.push(reading(d, lbsAt(d) + WOBBLE[d % 7]));
+  return rows;
+}
+
+function milestone(fields: Partial<StoredWeightMilestone>): StoredWeightMilestone {
   return {
-    today: TODAY,
-    trend: { lbs: 171.2, readingCount: 6 },
-    lastReading: { on: TODAY, lbs: 171.6 },
-    rates: [
-      { weeks: 4, change: change(4) },
-      { weeks: 8, change: change(6) },
-    ],
-    weighInsLast28Days: 22,
-    phase: null,
-    milestones: [],
+    id: 'm1',
+    userId: 'local',
+    kind: 'trend_at_or_below',
+    valueLbs: 168,
+    startsOn: addDays(TODAY, -40),
+    declaredAt: `${addDays(TODAY, -40)}T12:00:00.000Z`,
     ...fields,
   };
 }
 
-function render(data: WeightOverview): string {
-  return renderToStaticMarkup(createElement(WeightView, { data, unit: 'lbs', narrow: false }));
+function page(input: Partial<WeightOverviewInput>): WeightOverview {
+  return buildWeightOverview({ readings: [], milestones: [], phases: [], today: TODAY, ...input });
 }
 
-function textOf(markup: string): string {
-  const host = document.createElement('div');
-  host.innerHTML = markup;
-  return host.textContent ?? '';
+function host(markup: string): HTMLElement {
+  const div = document.createElement('div');
+  div.innerHTML = markup;
+  return div;
 }
+
+function render(data: WeightOverview, narrow = false): HTMLElement {
+  return host(renderToStaticMarkup(createElement(WeightView, { data, unit: 'lbs', narrow })));
+}
+
+/** Up for five weeks, then down for five: both signs in the weekly bars. */
+const upThenDown = daily(70, 0, (d) => (d > 35 ? 170 - (d - 35) * 0.1 : 170 - (35 - d) * 0.1));
 
 let root: Root | null = null;
 
@@ -89,65 +89,116 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('the change wording', () => {
-  it('says a gain and a loss in the same words', () => {
-    expect(rateHeadline(change(4), 4, 'lbs')).toBe('Up 4.0 lb over 4 weeks');
-    expect(rateHeadline(change(-4), 4, 'lbs')).toBe('Down 4.0 lb over 4 weeks');
-    expect(rateDetail(change(-4), 'lbs')).toBe('1.0 lb a week, 0.6% a week');
-    expect(rateHeadline(change(0.02), 4, 'lbs')).toBe('No change over 4 weeks');
-    expect(rateHeadline(NOT_ENOUGH, 8, 'lbs')).toBe(NOT_ENOUGH_WEIGH_INS);
+describe('the colour of a change', () => {
+  it('draws a gain and a loss in the same colour', () => {
+    const view = render(page({ readings: upThenDown }));
+    const bars = [...view.querySelectorAll('[data-testid="weight-weekly-bar"] rect')];
+    const labels = bars.map((bar) => bar.parentElement?.textContent ?? '');
+
+    expect(labels.some((l) => l.startsWith('+'))).toBe(true);
+    expect(labels.some((l) => l.startsWith('-'))).toBe(true);
+    expect(new Set(bars.map((bar) => bar.getAttribute('fill'))).size).toBe(1);
   });
 
-  it('draws a gain and a loss with the same colour token', () => {
-    const up = render(page({ rates: [{ weeks: 4, change: change(4) }] }));
-    const down = render(page({ rates: [{ weeks: 4, change: change(-4) }] }));
+  it('carries no verdict, streak or claim about what the change is', () => {
+    const text = render(page({ readings: upThenDown })).textContent ?? '';
 
-    expect(up).toContain('Up 4.0 lb over 4 weeks');
-    expect(down).toContain('Down 4.0 lb over 4 weeks');
-    expect(down.replace('Down', 'Up')).toBe(up);
+    expect(text).not.toMatch(/streak|missed|great|good|bad|regain|on track|fat loss/i);
+  });
+});
+
+describe('the main chart', () => {
+  it('shows the trend, the distance to the next milestone and the 4-week rate', () => {
+    const view = render(
+      page({ readings: daily(70, 0, (d) => 168 + d * 0.1), milestones: [milestone({})] }),
+    );
+
+    expect(view.querySelector('[data-testid="weight-trend"]')?.textContent).toMatch(/^168\.\dlb$/);
+    expect(view.querySelector('[data-testid="weight-to-next"]')?.textContent).toMatch(
+      /^0\.\dlb to next milestone$/,
+    );
+    expect(view.querySelector('[data-testid="weight-rate"]')?.textContent).toBe(
+      '-0.7lb a week, last 4 weeks',
+    );
   });
 
-  it('carries no verdict, streak or projection anywhere on the page', () => {
-    const text = textOf(render(page({ rates: [{ weeks: 4, change: change(-4) }] })));
+  it('dates a milestone the projection reaches as a span of days', () => {
+    const view = render(
+      page({
+        readings: daily(70, 0, (d) => 170 + d * 0.1),
+        milestones: [milestone({ valueLbs: 168 })],
+      }),
+    );
 
-    expect(text).not.toMatch(/streak|missed|great|good|bad|regain|on track|projected|fat/i);
+    const crossing = view.querySelector('[data-testid="weight-chart-crossing"]')?.textContent;
+    expect(crossing).toMatch(/^[A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}\+?$/);
   });
 });
 
 describe('the page after a gap', () => {
-  it('leads with the reading, then says what a trend needs, and shows no rate', () => {
-    const data = page({
-      trend: null,
-      lastReading: { on: TODAY, lbs: 174.4 },
-      rates: [
-        { weeks: 4, change: NOT_ENOUGH },
-        { weeks: 8, change: NOT_ENOUGH },
-      ],
-      weighInsLast28Days: 1,
-    });
+  it('leads with the reading, then says what a trend needs, and projects nothing', () => {
+    const data = page({ readings: [...daily(70, 40, () => 175), reading(0, 174.4)] });
 
-    const text = textOf(render(data));
+    const view = render(data);
+    const text = view.textContent ?? '';
 
-    expect(text.indexOf('Today')).toBeLessThan(text.indexOf(TREND_NEEDS_LINE));
-    expect(text.indexOf('174.4 lb')).toBeLessThan(text.indexOf(TREND_NEEDS_LINE));
-    expect(text).not.toContain('Trend, 7 days');
-    expect(text).not.toMatch(/(Up|Down) [\d.]+ lb over/);
-    expect(text.split(NOT_ENOUGH_WEIGH_INS)).toHaveLength(3);
+    expect(text.indexOf('174.4')).toBeLessThan(text.indexOf(TREND_NEEDS_LINE));
+    expect(view.querySelector('[data-testid="weight-trend"]')).toBeNull();
+    expect(view.querySelector('[data-testid="weight-chart-projection"]')).toBeNull();
+    expect(view.querySelectorAll('[data-testid="weight-chart-trend"]').length).toBeLessThanOrEqual(
+      1,
+    );
+  });
+});
+
+describe('the held strip', () => {
+  it('shows a day without a weigh-in as a blank', () => {
+    const readings = daily(40, 0, () => 169).filter((_, i) => i % 4 !== 0);
+    const held = milestone({ id: 'h', kind: 'held_below', valueLbs: 170, windowDays: 28 });
+
+    const view = render(page({ readings, milestones: [held] }));
+    const blanks = [...view.querySelectorAll<HTMLElement>('[data-testid="held-day-none"]')];
+    const filled = view.querySelector<HTMLElement>('[data-testid="held-day-under"]');
+
+    expect(blanks.length).toBeGreaterThan(0);
+    for (const blank of blanks) {
+      expect(blank.style.backgroundColor).toBe('');
+      expect(blank.style.border).toBe('');
+    }
+    expect(filled?.style.backgroundColor).not.toBe('');
+  });
+
+  it('shows no projected date for a held milestone', () => {
+    const readings = daily(70, 0, (d) => 171 + d * 0.1);
+    const held = milestone({ id: 'h', kind: 'held_below', valueLbs: 169, windowDays: 28 });
+
+    const view = render(page({ readings, milestones: [held] }));
+
+    expect(view.querySelector('[data-testid="weight-chart-crossing"]')).toBeNull();
+  });
+});
+
+describe('the body-fat chart', () => {
+  it('draws each reading with its error, and joins readings of one source only', () => {
+    const readings = [
+      ...daily(70, 0, () => 172),
+      reading(60, 173, { bodyFatPct: 24.0, bodyFatSource: 'consumer_bia' }),
+      reading(45, 173, { bodyFatPct: 23.6, bodyFatSource: 'consumer_bia' }),
+      reading(30, 172, { bodyFatPct: 25.5, bodyFatSource: 'dexa' }),
+      reading(10, 172, { bodyFatPct: 23.0, bodyFatSource: 'navy_tape' }),
+    ];
+
+    const view = render(page({ readings }));
+
+    expect(view.querySelectorAll('[data-testid="weight-body-fat-dot"]')).toHaveLength(4);
+    expect(view.querySelectorAll('[data-testid="weight-body-fat-run"]')).toHaveLength(1);
+    expect(view.querySelectorAll('[data-testid="weight-body-fat-error"]')).toHaveLength(3);
   });
 });
 
 describe('the page on an empty store', () => {
-  it('mounts from an empty API answer and says there are no weigh-ins yet', async () => {
-    const empty = page({
-      trend: null,
-      lastReading: null,
-      rates: [
-        { weeks: 4, change: NOT_ENOUGH },
-        { weeks: 8, change: NOT_ENOUGH },
-      ],
-      weighInsLast28Days: 0,
-    });
-    vi.stubGlobal('fetch', async () => Response.json(empty));
+  it('mounts from an empty API answer with compact empty states and no empty chart', async () => {
+    vi.stubGlobal('fetch', async () => Response.json(page({})));
     const { WeightPage } = await import('../spa/weight/WeightPage.js');
     const container = document.createElement('div');
     document.body.append(container);
@@ -158,68 +209,8 @@ describe('the page on an empty store', () => {
     });
 
     await vi.waitFor(() => expect(container.textContent).toContain('No weigh-ins yet'));
-    expect(container.textContent).toContain('No milestones set.');
-  });
-});
-
-describe('a milestone', () => {
-  it('keeps its reached date beside the current state', () => {
-    const text = textOf(
-      render(
-        page({
-          milestones: [
-            {
-              id: 'm1',
-              kind: 'reading_below',
-              valueLbs: 170,
-              startsOn: '2026-03-01',
-              state: {
-                reachedOn: '2026-03-10',
-                current: { latestReading: { on: TODAY, lbs: 172.4 } },
-              },
-            },
-          ],
-        }),
-      ),
-    );
-
-    expect(text).toContain('A reading under 170.0 lb');
-    expect(text).toContain('Reached Mar 10');
-    expect(text).toContain('Latest reading 172.4 lb, today');
-  });
-});
-
-describe('the phase card', () => {
-  it('names the phase as a phase for every phase type', () => {
-    expect(phaseLabel('fat-loss', 3)).toBe('Fat loss phase, 3 weeks in');
-    expect(phaseLabel('gain', 1)).toBe('Gain phase, 1 week in');
-    expect(phaseLabel('maintenance', 0)).toBe('Maintenance phase, under a week in');
-    expect(phaseLabel('recomposition', 5)).toBe('Recomposition phase, 5 weeks in');
-  });
-});
-
-describe('a held milestone', () => {
-  function held(startsOn: string): WeightMilestoneView {
-    return {
-      id: 'm3',
-      kind: 'held_below',
-      valueLbs: 175,
-      startsOn,
-      windowDays: 28,
-      minReadings: 16,
-      state: { reachedOn: null, current: { window: { readingCount: 20, highestLbs: 174.6 } } },
-    };
-  }
-
-  it('says where the count begins while less than a whole window has passed since the start', () => {
-    expect(milestoneCurrent(held('2026-03-10'), 'lbs', TODAY)).toBe(
-      'Since Mar 10: 20 weigh-ins, highest 174.6 lb, at least 16 needed',
-    );
-  });
-
-  it('says "Last 28 days" once a whole window has passed since the start', () => {
-    expect(milestoneCurrent(held('2026-03-03'), 'lbs', TODAY)).toBe(
-      'Last 28 days: 20 weigh-ins, highest 174.6 lb, at least 16 needed',
-    );
+    expect(container.textContent).toContain('No waist readings');
+    expect(container.textContent).toContain('No body-fat readings');
+    expect(container.querySelector('svg')).toBeNull();
   });
 });

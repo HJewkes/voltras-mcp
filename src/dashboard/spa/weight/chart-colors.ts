@@ -1,0 +1,20 @@
+/**
+ * The `#/weight` charts' colours, all titan semantic tokens (VW-1010). One colour for the
+ * weight whichever way it moves: nothing here is green for down or red for up.
+ */
+import { resolveColor } from '@titan-design/react-ui';
+
+export const WEIGHT_CHART_COLORS = {
+  series: resolveColor('status-info'),
+  dot: resolveColor('text-tertiary'),
+  grid: resolveColor('hairline-default'),
+  milestone: resolveColor('brand-primary'),
+  milestoneText: resolveColor('text-brand'),
+  label: resolveColor('text-secondary'),
+  strong: resolveColor('text-primary'),
+  planned: resolveColor('text-secondary'),
+  plane: resolveColor('surface-raised'),
+} as const;
+
+/** The chart font, matching the page's body text. */
+export const CHART_FONT_PX = 12;
