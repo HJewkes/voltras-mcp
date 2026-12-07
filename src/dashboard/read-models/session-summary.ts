@@ -69,7 +69,7 @@ import {
   type StoredSet,
 } from '../../store/types.js';
 import { normaliseVelocityToMps } from '../../store/velocity-units.js';
-import { rowOrLoggedReps } from '../../store/rep-count.js';
+import { isLoggedSet, rowOrLoggedReps } from '../../store/rep-count.js';
 
 export type {
   SessionSummaryExercise,
@@ -326,7 +326,7 @@ function toSetView(
   index: number,
   expectedRangeFor: (set: StoredSet) => RepsToThresholdRange | null,
 ): SessionSummarySet {
-  const velocity = getSetVelocitySummary(toAnalyticsSet(set));
+  const velocity = setVelocity(set);
   return {
     id: set.id,
     index: set.setIndexInSession ?? index + 1,
@@ -342,6 +342,14 @@ function toSetView(
     side: set.side ?? null,
     bilateralGroupId: set.bilateralGroupId ?? null,
   };
+}
+
+/**
+ * A logged set carries no reps to measure, and the analytics summary reads an empty set as
+ * 0 loss at 0 m/s: absent is the honest answer, so both fields render as unknown.
+ */
+function setVelocity(set: StoredSet): { lossPct?: number; best?: number } {
+  return isLoggedSet(set) ? {} : getSetVelocitySummary(toAnalyticsSet(set));
 }
 
 /**
