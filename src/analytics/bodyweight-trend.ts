@@ -58,6 +58,7 @@ export type BodyweightSlopeClass = 'converging' | 'similar' | 'diverging';
 
 export interface BodyweightTrendResult {
   meanSeries: readonly BodyweightMeanPoint[];
+  /** `null` with no mean point 5 to 9 days before the latest one. */
   weeklyDeltaLbs: number | null;
   rateClass: BodyweightRateClass;
   slopeClass: BodyweightSlopeClass | null;
@@ -100,8 +101,10 @@ export const BODYWEIGHT_TREND_CONSTANTS = {
    */
   noiseFloorLbsPerWeek: 0.5,
   /**
-   * A single-day jump at or above this many lbs is scale opacity (salt,
-   * water, a phase transition), not tissue change.
+   * A jump between neighbouring readings at or above this many lbs is scale
+   * opacity (salt, water, a phase transition), not tissue change: the floor
+   * of the spike threshold, which `spikeThresholdPctOfTrend` raises for a
+   * heavier lifter.
    *
    * rp:rp-s12-scale-opacity-salt-and-water is the citation for the RULE — it
    * names the trigger as a "multi-pound" single-day swing, no numeric
@@ -110,6 +113,22 @@ export const BODYWEIGHT_TREND_CONSTANTS = {
    * exact lb value here is an ENGINEERING DEFAULT the note does not supply.
    */
   singleDaySpikeThresholdLbs: 2.5,
+  /**
+   * The spike threshold as a percent of the current trend, used when it is
+   * larger than `singleDaySpikeThresholdLbs`: 3 lb at 200 lb. A fixed lb
+   * threshold flags ordinary day-to-day water swings on a heavier lifter.
+   *
+   * ENGINEERING DEFAULT. The corpus gives no percent; the number is ours.
+   */
+  spikeThresholdPctOfTrend: 1.5,
+  /**
+   * Two readings further apart than this many days are never compared for a
+   * spike: a move spread over weeks is the trend itself, not a day's swing.
+   *
+   * ENGINEERING DEFAULT, from the rule's own "single-day" framing; 2 days
+   * lets a skipped weigh-in still pair the readings either side of it.
+   */
+  spikeMaxGapDays: 2,
   /**
    * How many days a flagged spike reading stays down-weighted.
    *
@@ -132,6 +151,17 @@ export const BODYWEIGHT_TREND_CONSTANTS = {
    * numeric width for the flat middle case.
    */
   slopeSimilarBandLbs: 0.2,
+  /**
+   * The prior point of a weekly change must sit this many days back, at
+   * least and at most; with none in that range there is no weekly change.
+   * Taking the nearest point however far off it is turned a change over a
+   * long gap between readings into one week's change.
+   *
+   * ENGINEERING DEFAULT: a week either side by two days, so one missed
+   * weigh-in day does not cost the rate.
+   */
+  priorWeekMinDaysBack: 5,
+  priorWeekMaxDaysBack: 9,
 } as const;
 
 /**
@@ -163,8 +193,43 @@ function daysBetween(fromIso: string, toIso: string): number {
 }
 
 /**
- * Which readings are flagged as a single-day spike, keyed by `measuredAt`,
- * paired with the adjustment record naming why.
+ * The trend a spike is measured against: the plain mean of the readings in
+ * the mean window ending at `endIndex`. Plain, not spike-weighted, because
+ * the weighting depends on which readings this check flags.
+ */
+function plainTrendAt(ascending: readonly BodyweightReading[], endIndex: number): number {
+  const endIso = ascending[endIndex].measuredAt;
+  let sum = 0;
+  let count = 0;
+  for (let j = endIndex; j >= 0; j--) {
+    if (daysBetween(ascending[j].measuredAt, endIso) >= BODYWEIGHT_TREND_CONSTANTS.meanWindowDays)
+      break;
+    sum += ascending[j].bodyweightLbs;
+    count++;
+  }
+  return sum / count;
+}
+
+/** The larger of the lb floor and the percent of the trend before the jump. */
+function spikeThresholdLbs(trendLbs: number): number {
+  const { singleDaySpikeThresholdLbs, spikeThresholdPctOfTrend } = BODYWEIGHT_TREND_CONSTANTS;
+  return Math.max(singleDaySpikeThresholdLbs, (trendLbs * spikeThresholdPctOfTrend) / 100);
+}
+
+function isSpike(ascending: readonly BodyweightReading[], i: number): boolean {
+  const prior = ascending[i - 1];
+  const current = ascending[i];
+  if (
+    daysBetween(prior.measuredAt, current.measuredAt) > BODYWEIGHT_TREND_CONSTANTS.spikeMaxGapDays
+  )
+    return false;
+  const deltaLbs = current.bodyweightLbs - prior.bodyweightLbs;
+  return Math.abs(deltaLbs) >= spikeThresholdLbs(plainTrendAt(ascending, i - 1));
+}
+
+/**
+ * Which readings are flagged as a spike, keyed by `measuredAt`, paired with
+ * the adjustment record naming why.
  */
 function detectSpikes(ascending: readonly BodyweightReading[]): {
   flagged: ReadonlySet<string>;
@@ -173,12 +238,11 @@ function detectSpikes(ascending: readonly BodyweightReading[]): {
   const flagged = new Set<string>();
   const adjustments: BodyweightSpikeAdjustment[] = [];
   for (let i = 1; i < ascending.length; i++) {
-    const deltaLbs = ascending[i].bodyweightLbs - ascending[i - 1].bodyweightLbs;
-    if (Math.abs(deltaLbs) < BODYWEIGHT_TREND_CONSTANTS.singleDaySpikeThresholdLbs) continue;
+    if (!isSpike(ascending, i)) continue;
     flagged.add(ascending[i].measuredAt);
     adjustments.push({
       measuredAt: ascending[i].measuredAt,
-      deltaLbs,
+      deltaLbs: ascending[i].bodyweightLbs - ascending[i - 1].bodyweightLbs,
       reason:
         'single-day jump treated as scale opacity (salt/water), down-weighted rather than tissue change',
     });
@@ -233,7 +297,11 @@ function buildMeanSeries(
   });
 }
 
-/** The series point nearest exactly one mean window back from `series` end. */
+/**
+ * The series point nearest exactly one mean window back from `endIso`, among
+ * those `priorWeekMinDaysBack` to `priorWeekMaxDaysBack` days back; `null`
+ * when none is, so a long gap between readings yields no weekly change.
+ */
 function priorWeekPoint(
   series: readonly BodyweightMeanPoint[],
   endIso: string,
@@ -243,7 +311,11 @@ function priorWeekPoint(
   let bestGap = Infinity;
   for (const point of series) {
     const daysBack = daysBetween(point.measuredAt, endIso);
-    if (daysBack <= 0) continue;
+    if (
+      daysBack < BODYWEIGHT_TREND_CONSTANTS.priorWeekMinDaysBack ||
+      daysBack > BODYWEIGHT_TREND_CONSTANTS.priorWeekMaxDaysBack
+    )
+      continue;
     const gap = Math.abs(daysBack - targetDaysBack);
     if (gap < bestGap) {
       best = point;
