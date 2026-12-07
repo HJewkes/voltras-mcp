@@ -8,6 +8,7 @@
 export {
   buildSnapshotView,
   recordWithEffort,
+  resolveCompletedSetName,
   resolveActiveExerciseMuscles,
   resolveSessionView,
   withEffort,

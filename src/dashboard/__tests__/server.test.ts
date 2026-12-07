@@ -22,7 +22,12 @@ import {
   type DashboardServerHandle,
   type DashboardServerState,
 } from '../server.js';
-import type { ActiveSession, ActiveSet, DeviceSnapshot } from '../../state/live-state.js';
+import type {
+  ActiveSession,
+  ActiveSet,
+  CompletedSetRecord,
+  DeviceSnapshot,
+} from '../../state/live-state.js';
 import type { StoredSession, StoredSet, StoredTrainingProfile } from '../../store/types.js';
 import { LOCAL_USER_ID } from '../../store/sqlite-store.js';
 import { LiveSignalHub } from '../../state/live-signal.js';
@@ -96,10 +101,7 @@ function oneRep(): ActiveSet['reps'][number] {
 }
 
 /** One finished set on the primary slot, in the shape the snapshot gathers (VW-290). */
-function completedRecord(
-  setId: string,
-  over: Partial<ActiveSet> = {},
-): { set: ActiveSet; device: DeviceSnapshot } {
+function completedRecord(setId: string, over: Partial<ActiveSet> = {}): CompletedSetRecord {
   return {
     set: {
       setId,
@@ -431,6 +433,26 @@ describe('GET /api/snapshot', () => {
     const res = await fetchPath(DEFAULT_DASHBOARD_HOST, handle.port, '/api/snapshot');
     const body = JSON.parse(res.body) as { sessionPace: { plannedSetsRemaining: number } | null };
     expect(body.sessionPace?.plannedSetsRemaining).toBe(6);
+  });
+
+  it('names each finished set from its own exercise, not the session one (VW-1030)', async () => {
+    const names: Record<string, string> = { bench: 'Bench Press', row: 'Cable Row' };
+    const handle = await startWithFake({
+      ...paceState([
+        { ...completedRecord('s1', { exerciseId: 'row' }), exerciseId: 'row' },
+        { ...completedRecord('s2'), exerciseId: 'bench', exerciseName: 'Kept Name' },
+      ]),
+      exercises: { getById: (id: string) => ({ name: names[id], muscleGroups: [] }) },
+    });
+    const res = await fetchPath(DEFAULT_DASHBOARD_HOST, handle.port, '/api/snapshot');
+    const body = JSON.parse(res.body) as {
+      sets: { completed: { exerciseId?: string; exerciseName?: string }[] };
+    };
+    expect(body.sets.completed.map((s) => [s.exerciseId, s.exerciseName])).toEqual([
+      ['row', 'Cable Row'],
+      ['bench', 'Kept Name'],
+    ]);
+    await handle.close();
   });
 
   it('counts only working sets with reps against the remaining planned sets', async () => {

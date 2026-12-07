@@ -100,13 +100,13 @@ With no rest length at all, a clock counts up from the end of the set instead
 The **pace footer** sits at the bottom of the rail. It shows **Left**, the planned sets still
 to do, **ETA**, the time the plan projects the session to end, and, once the first set starts,
 **Pace**: `on pace`, or how many minutes behind or ahead of the plan you are
-(`src/dashboard/spa/live-page/model.ts:938-966`<!-- anchor: export function derivePaceMetrics -->). When you are behind or ahead and the plan has
+(`src/dashboard/spa/live-page/model.ts:1025-1053`<!-- anchor: export function derivePaceMetrics -->). When you are behind or ahead and the plan has
 sets left to change, a sentence under the rail suggests sets to trim or add
 (`src/dashboard/spa/live-page/LivePage.tsx:225-227`<!-- anchor: derivePaceSuggestion(pace -->,
 `src/dashboard/read-models/session-pace.ts:281-296`<!-- anchor: export function suggestPaceAdjustment -->). The same estimate drives the clock and
 pace marker at the top of the rail (`src/dashboard/spa/live-page/LivePage.tsx:211-218`<!-- anchor: budgetMs: pace.plannedMinutes -->). Without
 an attached plan there is no footer at all, rather than a guessed finish time
-(`src/dashboard/spa/live-page/LivePage.tsx:181-189`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:943`<!-- anchor: if (pace === null) return [] -->).
+(`src/dashboard/spa/live-page/LivePage.tsx:181-189`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:1030`<!-- anchor: if (pace === null) return [] -->).
 The capture does not pin the ETA, because it is wall-clock time.
 
 ## 4. Left and right

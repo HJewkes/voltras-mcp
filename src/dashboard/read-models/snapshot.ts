@@ -192,6 +192,20 @@ export function resolveSessionView(
 }
 
 /**
+ * Pure: join the catalog's display name onto a finished set's own exercise (VW-1030), by
+ * the same rule {@link resolveSessionView} applies to the session: a name the set closed
+ * with is kept, an unresolvable id stays nameless. `exercise` is the catalog entry for
+ * `record.exerciseId`, never the session's current exercise.
+ */
+export function resolveCompletedSetName<T extends CompletedSetRecord>(
+  record: T,
+  exercise: ExerciseMeta | undefined,
+): T {
+  if (record.exerciseName !== undefined || exercise?.name === undefined) return record;
+  return { ...record, exerciseName: exercise.name };
+}
+
+/**
  * Pure: shape gathered device/session state into the `/api/snapshot` payload.
  * A missing session/set becomes an explicit `null` (the wire contract), and the
  * active exercise is joined to both its display name and its muscle groups.
