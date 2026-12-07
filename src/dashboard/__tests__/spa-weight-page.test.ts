@@ -13,8 +13,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WeightChange, WeightOverview } from '../read-models/weight-overview.js';
 import { WeightView } from '../spa/weight/WeightView.js';
+import type { WeightMilestoneView } from '../read-models/weight-overview.js';
 import {
+  milestoneCurrent,
   NOT_ENOUGH_WEIGH_INS,
+  phaseLabel,
   rateDetail,
   rateHeadline,
   TREND_NEEDS_LINE,
@@ -183,5 +186,40 @@ describe('a milestone', () => {
     expect(text).toContain('A reading under 170.0 lb');
     expect(text).toContain('Reached Mar 10');
     expect(text).toContain('Latest reading 172.4 lb, today');
+  });
+});
+
+describe('the phase card', () => {
+  it('names the phase as a phase for every phase type', () => {
+    expect(phaseLabel('fat-loss', 3)).toBe('Fat loss phase, 3 weeks in');
+    expect(phaseLabel('gain', 1)).toBe('Gain phase, 1 week in');
+    expect(phaseLabel('maintenance', 0)).toBe('Maintenance phase, under a week in');
+    expect(phaseLabel('recomposition', 5)).toBe('Recomposition phase, 5 weeks in');
+  });
+});
+
+describe('a held milestone', () => {
+  function held(startsOn: string): WeightMilestoneView {
+    return {
+      id: 'm3',
+      kind: 'held_below',
+      valueLbs: 175,
+      startsOn,
+      windowDays: 28,
+      minReadings: 16,
+      state: { reachedOn: null, current: { window: { readingCount: 20, highestLbs: 174.6 } } },
+    };
+  }
+
+  it('says where the count begins while less than a whole window has passed since the start', () => {
+    expect(milestoneCurrent(held('2026-03-10'), 'lbs', TODAY)).toBe(
+      'Since Mar 10: 20 weigh-ins, highest 174.6 lb, at least 16 needed',
+    );
+  });
+
+  it('says "Last 28 days" once a whole window has passed since the start', () => {
+    expect(milestoneCurrent(held('2026-03-03'), 'lbs', TODAY)).toBe(
+      'Last 28 days: 20 weigh-ins, highest 174.6 lb, at least 16 needed',
+    );
   });
 });

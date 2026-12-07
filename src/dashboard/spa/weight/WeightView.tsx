@@ -24,12 +24,11 @@ import {
   milestoneCurrent,
   milestoneReached,
   milestoneTitle,
-  phaseName,
+  phaseLabel,
   rateDetail,
   rateHeadline,
   sinceHeadline,
   TREND_NEEDS_LINE,
-  weeksInText,
   weighInsText,
   weightLead,
   whenText,
@@ -138,7 +137,7 @@ function PhaseCard(props: { phase: WeightPhaseView; unit: MassUnit; today: strin
   return (
     <Fact
       testID="weight-phase"
-      label={`${phaseName(phase.phase)}, ${weeksInText(phase.weeksIn)}`}
+      label={phaseLabel(phase.phase, phase.weeksIn)}
       value={sinceHeadline(phase.change, props.unit, props.today)}
     />
   );

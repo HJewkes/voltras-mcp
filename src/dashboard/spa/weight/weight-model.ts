@@ -19,6 +19,8 @@ import { convertMass, type MassUnit } from '../live-page/mass.js';
 export const TREND_NEEDS_LINE = 'A trend needs 3 weigh-ins in a week.';
 export const NOT_ENOUGH_WEIGH_INS = 'Not enough weigh-ins';
 
+const DAY_MS = 86_400_000;
+
 /**
  * The one text colour every change uses, whichever way it went. A Typography colour role,
  * deliberately not `success` or `error`.
@@ -44,7 +46,7 @@ export function dayText(day: string, today: string): string {
 /** "today", "yesterday" or the date. */
 export function whenText(day: string, today: string): string {
   if (day === today) return 'today';
-  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - 86_400_000).toISOString();
+  const yesterday = new Date(Date.parse(`${today}T00:00:00Z`) - DAY_MS).toISOString();
   if (day === yesterday.slice(0, 10)) return 'yesterday';
   return dayText(day, today);
 }
@@ -87,8 +89,13 @@ export function phaseName(phase: string): string {
   return PHASE_NAMES[phase] ?? phase;
 }
 
+/** "Fat loss phase, 3 weeks in": named as a phase, so the change under it reads as the scale's. */
+export function phaseLabel(phase: string, weeksIn: number): string {
+  return `${phaseName(phase)} phase, ${weeksInText(weeksIn)}`;
+}
+
 export function weeksInText(weeks: number): string {
-  if (weeks === 0) return 'Under a week in';
+  if (weeks === 0) return 'under a week in';
   return `${String(weeks)} ${weeks === 1 ? 'week' : 'weeks'} in`;
 }
 
@@ -122,13 +129,26 @@ export function milestoneCurrent(m: WeightMilestoneView, unit: MassUnit, today: 
         ? `No reading since ${dayText(m.startsOn, today)}`
         : `Latest reading ${massText(current.latestReading.lbs, unit)}, ${whenText(current.latestReading.on, today)}`;
     case 'held_below':
-      return heldCurrent(m, unit);
+      return heldCurrent(m, unit, today);
   }
 }
 
-function heldCurrent(m: WeightMilestoneView, unit: MassUnit): string {
+/**
+ * The window the held rule counts. Until a whole window has passed since the start it holds
+ * fewer days than its name, so it says where the count begins instead.
+ */
+function heldWindowText(m: WeightMilestoneView, today: string): string {
+  const days = m.windowDays ?? 0;
+  const windowStart = new Date(Date.parse(`${today}T00:00:00Z`) - (days - 1) * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+  if (m.startsOn > windowStart) return `Since ${dayText(m.startsOn, today)}`;
+  return `Last ${String(days)} days`;
+}
+
+function heldCurrent(m: WeightMilestoneView, unit: MassUnit, today: string): string {
   const window = m.state.current.window ?? { readingCount: 0, highestLbs: null };
-  const head = `Last ${String(m.windowDays ?? 0)} days: ${weighInsText(window.readingCount)}`;
+  const head = `${heldWindowText(m, today)}: ${weighInsText(window.readingCount)}`;
   const floor = `, at least ${String(m.minReadings ?? 0)} needed`;
   if (window.highestLbs === null) return `${head}${floor}`;
   return `${head}, highest ${massText(window.highestLbs, unit)}${floor}`;
