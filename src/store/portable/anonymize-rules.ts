@@ -85,6 +85,10 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     body_fat_pct: keep,
     body_fat_source: keep,
     measurement_protocol: strip,
+    source: keep,
+    source_ref: strip,
+    batch_id: keep,
+    day_only: keep,
   },
   commitments: {
     id: keep,
@@ -230,6 +234,15 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     new_chapter_at: time,
   },
   idle_reps: 'drop',
+  import_batches: {
+    id: keep,
+    user_id: keep,
+    source: keep,
+    file_sha256: strip,
+    created_at: time,
+    counts_json: json,
+    undone_at: time,
+  },
   isometric_measurements: {
     id: keep,
     measured_at: time,
@@ -471,6 +484,16 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
   },
   ui_actions: 'drop',
   users: { id: keep, display_name: strip, created_at: time, is_default: keep },
+  weight_milestones: {
+    id: keep,
+    user_id: keep,
+    kind: keep,
+    value_lbs: keep,
+    window_days: keep,
+    min_readings: keep,
+    starts_on: time,
+    declared_at: time,
+  },
   workout_templates: {
     id: keep,
     week_id: keep,

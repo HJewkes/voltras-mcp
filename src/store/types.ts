@@ -22,6 +22,7 @@ import type { BaselineKey, Rep } from '@voltras/workout-analytics';
 import type { RirVelocityFit } from '../analytics/rir-velocity.js';
 import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import type { LeannessBand } from './leanness-band.js';
+import type { BodyMetricSource } from './body-metric-source.js';
 import type { RecompMode } from './diet-phase.js';
 import type { AccountabilityState } from '../accountability/types.js';
 import type { TrainingIntent } from '../schemas/set.js';
@@ -821,12 +822,25 @@ export interface StoredBodyMetric {
   bodyFatPct?: number;
   bodyFatSource?: BodyFatSource;
   measurementProtocol?: string;
+  /**
+   * Where the reading came from (v49, VW-1009). Absent means `manual`, a reading logged
+   * through the server, so a store holding only hand-logged rows reads exactly as it did
+   * before v49.
+   */
+  source?: Exclude<BodyMetricSource, 'manual'>;
+  /** The source's own key for this reading, such as the date in a scale export. */
+  sourceRef?: string;
+  /** The `import_batches` row that wrote this reading. */
+  batchId?: string;
+  /** Present only when the source gave a date and no time: `measuredAt` is then noon UTC. */
+  dayOnly?: true;
 }
 
 /**
  * Arguments to {@link SessionStore.putBodyMetric}. A re-put at an existing
- * `measuredAt` REPLACES every optional field, so a correcting call must
- * restate the whole reading.
+ * `measuredAt` and `source` REPLACES every optional field, so a correcting call
+ * must restate the whole reading. A reading from another source at the same
+ * instant is a separate row and is never touched.
  */
 export interface PutBodyMetricInput {
   userId: string;
@@ -838,6 +852,11 @@ export interface PutBodyMetricInput {
   bodyFatPct?: number;
   bodyFatSource?: BodyFatSource;
   measurementProtocol?: string;
+  /** Absent writes `manual`. */
+  source?: BodyMetricSource;
+  sourceRef?: string;
+  batchId?: string;
+  dayOnly?: boolean;
 }
 
 /** Filter for {@link SessionStore.listBodyMetrics}. Absent `sinceDays` returns the whole series. */

@@ -50,6 +50,12 @@ import { BODY_FAT_SOURCES, isBodyFatSource } from '../analytics/body-fat-sources
 import { BUSY_TIMEOUT_MS } from './busy-timeout.js';
 import { inMigrationTransaction } from './migration-transaction.js';
 import { isLeannessBand, LEANNESS_BANDS } from './leanness-band.js';
+import {
+  BODY_METRIC_SOURCES,
+  IMPORTED_BODY_METRIC_SOURCES,
+  isBodyMetricSource,
+  WEIGHT_MILESTONE_KINDS,
+} from './body-metric-source.js';
 import { isReturnClearanceAnswer } from '../profile/return-clearance.js';
 import { isRecompMode, RECOMP_MODES } from './diet-phase.js';
 import { ASYMMETRY_EQUATION } from '../state/isometric-protocol.js';
@@ -191,7 +197,7 @@ import {
   type LoggedSetRemoval,
 } from './types.js';
 
-export const SCHEMA_VERSION = 48;
+export const SCHEMA_VERSION = 49;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -663,6 +669,45 @@ const SET_CAPTURE_DDL = `TEXT CHECK (capture IN ('logged'))`;
 const SET_LOGGED_REPS_DDL = `INTEGER CHECK (logged_reps >= 0)`;
 const SET_STATED_RIR_DDL = `INTEGER CHECK (stated_rir >= 0)`;
 const SET_LOAD_BASIS_DDL = `TEXT CHECK (load_basis IN ('bar_and_plates','dumbbell_each','machine_plates','stack'))`;
+
+/**
+ * v49 (VW-1009): where each `body_metrics` reading came from. Shared by `SCHEMA_SQL` and the
+ * v49 migration so a fresh store and a migrated one carry the same CHECKs. Every row written
+ * before v49 was hand-logged, so the source defaults to `manual` and `day_only` to 0.
+ */
+const BODY_METRIC_SOURCE_DDL = `TEXT NOT NULL DEFAULT 'manual' CHECK (source IN (${sqlList(BODY_METRIC_SOURCES)}))`;
+const BODY_METRIC_BATCH_DDL = 'TEXT REFERENCES import_batches(id) ON DELETE SET NULL';
+const BODY_METRIC_DAY_ONLY_DDL = 'INTEGER NOT NULL DEFAULT 0 CHECK (day_only IN (0,1))';
+
+const IMPORT_BATCHES_DDL = `
+  -- v49 (VW-1009): one row per import run. The rows it wrote carry its id, so an undo can
+  -- remove exactly them and stamp undone_at; the batch row itself is kept as the record.
+  CREATE TABLE IF NOT EXISTS import_batches (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK (source IN (${sqlList(IMPORTED_BODY_METRIC_SOURCES)})),
+    file_sha256 TEXT,
+    created_at TEXT NOT NULL,
+    counts_json TEXT NOT NULL CHECK (json_valid(counts_json)),
+    undone_at TEXT
+  );
+`;
+
+const WEIGHT_MILESTONES_DDL = `
+  -- v49 (VW-1009): the lifter's own weight milestones. The values are personal, so they
+  -- live here and never in code. window_days and min_readings apply to held_below only.
+  CREATE TABLE IF NOT EXISTS weight_milestones (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN (${sqlList(WEIGHT_MILESTONE_KINDS)})),
+    value_lbs REAL NOT NULL CHECK (value_lbs > 0),
+    window_days INTEGER CHECK (window_days IS NULL OR window_days > 0),
+    min_readings INTEGER CHECK (min_readings IS NULL OR min_readings > 0),
+    starts_on TEXT NOT NULL,
+    declared_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_weight_milestones_user ON weight_milestones(user_id, starts_on);
+`;
 
 /**
  * v38 (VW-445 s.3.2): one learned rest per lifter, exercise, intent and superset context.
@@ -1386,6 +1431,8 @@ ${COMMITMENTS_DDL}
   -- measurement_protocol is FREE TEXT on purpose: at extreme height every
   -- scan is a two-scan or stitched protocol, and modelling that as an enum
   -- would invent a taxonomy the literature does not agree on (VW-370 §11.2).
+${IMPORT_BATCHES_DDL}
+
   CREATE TABLE IF NOT EXISTS body_metrics (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1404,8 +1451,18 @@ ${COMMITMENTS_DDL}
                                  'hydrostatic_predicted_rv','mf_bia','consumer_bia',
                                  'skinfold_7site','skinfold_3_4_site','navy_tape',
                                  'scan_3d','ultrasound','other')),
-    measurement_protocol TEXT
+    measurement_protocol TEXT,
+    -- v49 (VW-1009): where the reading came from. The unique index over
+    -- (user_id, recorded_at, source) is created by the v49 migration. source_ref
+    -- is the source's own key for the reading, batch_id the import that wrote it,
+    -- and day_only is 1 when the source gave a date but no time.
+    source ${BODY_METRIC_SOURCE_DDL},
+    source_ref TEXT,
+    batch_id ${BODY_METRIC_BATCH_DDL},
+    day_only ${BODY_METRIC_DAY_ONLY_DDL}
   );
+
+${WEIGHT_MILESTONES_DDL}
 
   -- The cardiovascular hard-gate is a fixed rule in code, never a model
   -- decision, and is never softened by anything in this table.
@@ -2440,6 +2497,35 @@ function migrateV47ToV48(db: DatabaseSync): void {
   });
 }
 
+/**
+ * v48 -> v49: provenance on every `body_metrics` reading (VW-1009). Adds `import_batches`,
+ * `weight_milestones` and four `body_metrics` columns. Every existing row was logged by hand,
+ * so the column defaults mark it `manual` and nothing else is back-filled.
+ *
+ * The unique index moves from (user_id, recorded_at) to (user_id, recorded_at, source): a
+ * date-only import lands at noon, and under the old index it would overwrite a hand-logged
+ * reading at the same instant. The partial index on `source_ref` is what makes a re-import of
+ * the same file write nothing.
+ */
+function migrateV48ToV49(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    db.exec(IMPORT_BATCHES_DDL);
+    db.exec(WEIGHT_MILESTONES_DDL);
+    addColumnIfMissing(db, 'body_metrics', 'source', BODY_METRIC_SOURCE_DDL);
+    addColumnIfMissing(db, 'body_metrics', 'source_ref', 'TEXT');
+    addColumnIfMissing(db, 'body_metrics', 'batch_id', BODY_METRIC_BATCH_DDL);
+    addColumnIfMissing(db, 'body_metrics', 'day_only', BODY_METRIC_DAY_ONLY_DDL);
+    db.exec(`
+      DROP INDEX IF EXISTS idx_body_metrics_user_recorded;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_body_metrics_user_recorded_source
+        ON body_metrics(user_id, recorded_at, source);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_body_metrics_source_ref
+        ON body_metrics(user_id, source, source_ref) WHERE source_ref IS NOT NULL;
+    `);
+    db.exec('PRAGMA user_version = 49');
+  });
+}
+
 function uiActionsNeedsRebuild(db: DatabaseSync): boolean {
   const row = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ui_actions'`)
@@ -2837,6 +2923,10 @@ interface BodyMetricRow {
   body_fat_pct: number | null;
   body_fat_source: string | null;
   measurement_protocol: string | null;
+  source: string;
+  source_ref: string | null;
+  batch_id: string | null;
+  day_only: number;
 }
 
 interface AdvisoryDecisionRow {
@@ -5539,7 +5629,7 @@ export class SqliteSessionStore implements SessionStore {
   // --- Body metrics (VW-327) ---
 
   /**
-   * `ON CONFLICT(user_id, recorded_at) DO UPDATE`, never `INSERT OR REPLACE`
+   * `ON CONFLICT(user_id, recorded_at, source) DO UPDATE`, never `INSERT OR REPLACE`
    * (see `putSet` #79). `id` is excluded from the UPDATE SET, so a correcting
    * call on an existing instant keeps the original row's id — the same shape
    * as `putFailureAnchor`. EVERY WRITTEN COLUMN MUST APPEAR IN BOTH LISTS.
@@ -5552,20 +5642,24 @@ export class SqliteSessionStore implements SessionStore {
    * read-modify-write, and this table's writer is a weigh-in, not a form.
    */
   async putBodyMetric(input: PutBodyMetricInput): Promise<StoredBodyMetric> {
+    const source = input.source ?? 'manual';
     this.db
       .prepare(
         `INSERT INTO body_metrics (id, user_id, recorded_at, bodyweight_lbs, notes,
                                    leanness_band, waist_in, body_fat_pct, body_fat_source,
-                                   measurement_protocol)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(user_id, recorded_at) DO UPDATE SET
+                                   measurement_protocol, source, source_ref, batch_id, day_only)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, recorded_at, source) DO UPDATE SET
            bodyweight_lbs = excluded.bodyweight_lbs,
            notes = excluded.notes,
            leanness_band = excluded.leanness_band,
            waist_in = excluded.waist_in,
            body_fat_pct = excluded.body_fat_pct,
            body_fat_source = excluded.body_fat_source,
-           measurement_protocol = excluded.measurement_protocol`,
+           measurement_protocol = excluded.measurement_protocol,
+           source_ref = excluded.source_ref,
+           batch_id = excluded.batch_id,
+           day_only = excluded.day_only`,
       )
       .run(
         randomUUID(),
@@ -5578,10 +5672,14 @@ export class SqliteSessionStore implements SessionStore {
         input.bodyFatPct ?? null,
         input.bodyFatSource ?? null,
         input.measurementProtocol ?? null,
+        source,
+        input.sourceRef ?? null,
+        input.batchId ?? null,
+        input.dayOnly === true ? 1 : 0,
       );
     const row = this.db
-      .prepare(`SELECT * FROM body_metrics WHERE user_id = ? AND recorded_at = ?`)
-      .get(input.userId, input.measuredAt) as unknown as BodyMetricRow;
+      .prepare(`SELECT * FROM body_metrics WHERE user_id = ? AND recorded_at = ? AND source = ?`)
+      .get(input.userId, input.measuredAt, source) as unknown as BodyMetricRow;
     return Promise.resolve(rowToBodyMetric(row));
   }
 
@@ -7000,6 +7098,9 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 47) {
     migrateV47ToV48(db);
   }
+  if (current <= 48) {
+    migrateV48ToV49(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7203,6 +7304,10 @@ function rowToBodyMetric(row: BodyMetricRow): StoredBodyMetric {
     out.bodyFatSource = row.body_fat_source;
   }
   if (row.measurement_protocol !== null) out.measurementProtocol = row.measurement_protocol;
+  if (isBodyMetricSource(row.source) && row.source !== 'manual') out.source = row.source;
+  if (row.source_ref !== null) out.sourceRef = row.source_ref;
+  if (row.batch_id !== null) out.batchId = row.batch_id;
+  if (row.day_only === 1) out.dayOnly = true;
   return out;
 }
 
