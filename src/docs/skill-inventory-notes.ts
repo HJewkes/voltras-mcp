@@ -256,6 +256,11 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'Two units on one bar: stop or release both',
     rule: 'Read `warning` out to the lifter at once when present. Each `sides[i].verdict` other than `confirmed` means that cable may still be loaded',
   },
+  'bilateral.start_guided_load': {
+    job: 'load',
+    when: 'Guided load on two units sharing one bar; never two single-slot calls',
+    rule: 'On `ok: false` read `warning` to the lifter at once; a side whose `load_state` is `unknown` may still be loaded. Do not retry until both read released',
+  },
   'device.start_guided_load': {
     job: 'load',
     when: 'Starting from a contracted position only. Experimental',

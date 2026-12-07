@@ -140,6 +140,11 @@ import {
   unloadBar,
   type BarUnloadReport,
 } from './bar-unload.js';
+import {
+  BILATERAL_START_GUIDED_LOAD_DESCRIPTION,
+  BilateralStartGuidedLoadInput,
+  startPairedGuidedLoad,
+} from './bilateral-guided-load.js';
 import { describeMotorRelease, readMotorRelease } from '../state/motor-release.js';
 import {
   readBackGuidedLoadExit,
@@ -1232,159 +1237,13 @@ export function registerDeviceTools(
     'device.start_guided_load',
     DeviceStartGuidedLoadInput,
     wrapHandler(DeviceStartGuidedLoadInput, async (input) => {
-      const opts: {
-        targetWeightLbs: number;
-        pollIntervalMs?: number;
-        pollDurationMs?: number;
-      } = { targetWeightLbs: input.targetWeightLbs };
-      if (typeof input.pollIntervalMs === 'number') {
-        opts.pollIntervalMs = input.pollIntervalMs;
-      }
-      if (typeof input.pollDurationMs === 'number') {
-        opts.pollDurationMs = input.pollDurationMs;
-      }
       const slot = getSlot(state, input.slot);
       // Taken before this handler's first await, so a steal during any of them is seen.
       const guidedFence = fence(state, 'device.start_guided_load');
       const guidedSlotId = input.slot ?? PRIMARY_SLOT;
-      // VW-984, VW-989: the return hold covers the session this load joins or the one the
-      // bridge opens when the flow arms, so it applies before any stash or device write.
-      await refuseUnclearedGuidedLoad(state, slot.live.session);
-      // VMCP-02.15: stash the requested inactivity timeout on the slot so
-      // the bridge's auto-create path can pick it up when it mints the
-      // guided-load set on the `armed` phase. Defaults to 30s — short
-      // enough to reap a failed engagement quickly, long enough to cover
-      // the firmware's 10-15s armed → countdown → engaging → active
-      // ceremony. Cleared by the bridge once consumed (single-shot).
-      slot.pendingGuidedLoadInactivityMs =
-        typeof input.inactivityTimeoutSeconds === 'number'
-          ? input.inactivityTimeoutSeconds * 1000
-          : GUIDED_LOAD_DEFAULT_INACTIVITY_MS;
-      // VMCP-02.13: stash the exercise identity so the bridge's auto-create
-      // path names the session something filterable instead of the generic
-      // "Guided Load (auto)". Single-shot — the bridge clears these once
-      // consumed. Only takes effect when the bridge mints a NEW session; a
-      // reused explicit session keeps its own name. Reset on every call
-      // (deleting when absent) so a stale stash from a prior trigger that
-      // never armed doesn't leak into this one.
-      if (input.exerciseName !== undefined) {
-        slot.pendingGuidedLoadExerciseName = input.exerciseName;
-      } else {
-        delete slot.pendingGuidedLoadExerciseName;
-      }
-      if (input.exerciseId !== undefined) {
-        slot.pendingGuidedLoadExerciseId = input.exerciseId;
-      } else {
-        delete slot.pendingGuidedLoadExerciseId;
-      }
-      // VW-168a: same single-shot stash for the set-level intent. The bridge
-      // mints the set on `armed`, before any `set.start` could attach these.
-      if (input.isWarmup === true) {
-        slot.pendingGuidedLoadIsWarmup = true;
-      } else {
-        delete slot.pendingGuidedLoadIsWarmup;
-      }
-      // VW-266: pin the velocity-loss thresholds here, at the tool boundary,
-      // rather than in the bridge that mints the set — the bridge runs inside a
-      // device event handler with no place to report a refusal. No plan intent
-      // is available on this path: the session is auto-created on `armed`, after
-      // this call, so a spec here must carry its own `pct` or `intent`.
-      if (input.watch !== undefined) {
-        slot.pendingGuidedLoadWatch = resolveGuidedLoadWatch(input.watch);
-      } else {
-        delete slot.pendingGuidedLoadWatch;
-      }
-      // VMCP-02.03: stash the requested target so the bridge can surface
-      // `requested_target_lbs` on the first-class guided_load_state channel
-      // event. NOT single-shot — the bridge reads it on every phase
-      // transition and clears it on the terminal phase (exited/timeout).
-      slot.pendingGuidedLoadTargetLbs = input.targetWeightLbs;
-      // VMCP-02.45: from a cold Idle/no-mode start the firmware suppresses its
-      // state dump AND the auto-unload (Workout.STOP) does not
-      // establish a training mode — so the target weight and the trigger land
-      // on a device that falls straight back to Idle and never engages (the
-      // user sees inactivity_timeout, 0 reps, and a silent channel). When the
-      // device is in Idle, drive it into WeightTraining first so telemetry
-      // resumes and the trigger sticks, and skip the Workout.STOP unload (the
-      // cable is already slack in Idle, and STOP can knock the freshly-set
-      // mode back to Idle). Mirrors the hardware-validated
-      // set_mode(WeightTraining) → start_guided_load(skipUnload) recovery. A
-      // failed setMode propagates as a structured error rather than the
-      // silent inactivity_timeout the bug produced.
-      //
-      // `trainingMode` is the REQUESTED mode carried on the settings-update
-      // echo, and is `undefined` until the first echo fires. On a fresh boot/wake
-      // — the exact cold-start this preflight targets — no requested mode has
-      // been observed yet, so treat that unknown/absent requested mode the same
-      // as explicit Idle: drive WeightTraining and skip the unload. (Requested
-      // intent only; do NOT consult the applied-mode `trainingModeRaw` here.)
-      // VMCP-01.65: the preflight below is a full BLE round-trip, and the
-      // trigger that follows it starts the firmware's engagement ceremony —
-      // the worst write to issue on a device another session just took. Fence
-      // before the preflight and again before the trigger. The SDK's own
-      // guided-load poll runs past this handler and is fenced separately —
-      // see `fenceGuidedLoadPoll` (VW-200).
+      const trigger = await prepareGuidedLoad(state, input, guidedFence);
       guidedFence.check(guidedSlotId);
-      const requestedMode = slot.live.snapshotDevice().trainingMode;
-      if (shouldPreflightWeightTraining(requestedMode)) {
-        await slot.client.setMode(TrainingMode.WeightTraining);
-      } else {
-        // VMCP-02.90: every other non-WeightTraining mode is a refusal (or an
-        // opted-in switch) before anything is written — see the helper.
-        if (requestedMode !== undefined && requestedMode !== weightTrainingName()) {
-          await enterWeightTrainingForGuidedLoad(slot, {
-            requestedMode,
-            autoSwitch: input.autoSwitchMode === true,
-            fence: guidedFence,
-            slotId: guidedSlotId,
-          });
-        }
-        if (input.skipUnload !== true) {
-          // VMCP-02.06: drive the cable to a mechanically-unloaded state before
-          // the trigger so the firmware emits the countdown ceremony. Caller
-          // can opt out via `skipUnload` for diagnostic flows. Still runs after
-          // an auto-switch: the memory rule is Damper → WeightTraining → guided
-          // load FROM AN UNLOADED STATE, and the mode write alone leaves any
-          // residual cable tension in place.
-          await slot.client.unloadDevice();
-          noteMotorCommandResult(slot);
-        }
-      }
-      // F3 coercion correlation: guided-load runs a firmware safety
-      // sequence that can silently floor chains + eccentric to safe
-      // minimums on a low target weight (e.g. 5 lb target → chains
-      // capped at 2 lb, ecc capped at 8%). The setter writes the target
-      // weight directly, so the chains/ecc "requested" values are
-      // whatever the user had previously configured — read from the
-      // live snapshot at call time. Fields with no prior configured
-      // value are skipped (the bridge has no requested-baseline to
-      // compare against).
-      const preDevice = slot.live.snapshotDevice();
-      // baseWeight uses 'exact' mode: the user's explicit target is the new
-      // value the firmware should converge on. chains uses 'guard' mode: the
-      // user's PRIOR setting is the baseline they expect to persist across
-      // the guided-load entry, and the firmware ramping it to a safe minimum
-      // (chains 100→20 at low targets — hardware capture 2026-05-11) is the
-      // coercion we want to surface. The longer GUIDED_LOAD window
-      // accommodates the firmware's ~10s internal safety-ramp settle.
-      //
-      // VMCP-02.40: baseWeight + chains source from the settings-update echo
-      // (whole lbs, refreshed per-write). The earlier fields taken off the
-      // state dump (`weightLbsTenths` / `chainTargetForceTenths`) are
-      // lazily-updated firmware-internal effective-force values and
-      // false-positive on the Damper→WeightTraining mode-bounce transient.
-      // Eccentric still reads off the state dump, with its existing 2-of-2
-      // stability defense against the documented transient burst, until a
-      // separate pass moves it onto the echo too.
-      const fields = buildGuidedLoadTrackedFields(input.targetWeightLbs, preDevice);
-      guidedFence.check(guidedSlotId);
-      await trackedSetterCall(
-        slot.coercionWatch,
-        'device.start_guided_load',
-        fields,
-        () => slot.client.startGuidedLoad(opts),
-        { windowMs: COERCION_WINDOW_MS_GUIDED_LOAD },
-      );
+      await trigger();
       await fenceGuidedLoadPoll(state, guidedSlotId, guidedFence);
       // VMCP-02.88: the trigger is written; now look. `ok` alone only ever
       // said the write did not throw, which on a load-applying device is not
@@ -1400,6 +1259,20 @@ export function registerDeviceTools(
       };
     }),
     START_GUIDED_LOAD_DESCRIPTION,
+  );
+
+  // bilateral.start_guided_load (VW-1005) — both units of one bar, triggered together.
+  install(
+    placeholders,
+    'bilateral.start_guided_load',
+    BilateralStartGuidedLoadInput,
+    wrapHandler(BilateralStartGuidedLoadInput, (input) =>
+      startPairedGuidedLoad(state, input, {
+        prepare: (slotInput, guidedFence) => prepareGuidedLoad(state, slotInput, guidedFence),
+        fencePoll: (slotId, guidedFence) => fenceGuidedLoadPoll(state, slotId, guidedFence),
+      }),
+    ),
+    BILATERAL_START_GUIDED_LOAD_DESCRIPTION,
   );
 
   // device.exit_guided_load (Phase 1g, @experimental) — wraps the SDK's
@@ -2123,6 +1996,172 @@ function fenceHolderOnly(
 ): LeaseFence | undefined {
   if (self === undefined || !state.lease.isHeldBy(self)) return undefined;
   return fence(state, tool);
+}
+
+/**
+ * Everything `device.start_guided_load` does before the trigger write: the
+ * return hold, the stashes the bridge reads when the flow arms, the mode
+ * preflight and the pre-unload. Resolves with the trigger itself, which issues
+ * its write before it first yields, so `bilateral.start_guided_load` can fire
+ * two of them in the same tick (VW-1005).
+ */
+export async function prepareGuidedLoad(
+  state: ServerState,
+  input: z.infer<typeof DeviceStartGuidedLoadInput>,
+  guidedFence: LeaseFence,
+): Promise<() => Promise<void>> {
+  const slot = getSlot(state, input.slot);
+  const guidedSlotId = input.slot ?? PRIMARY_SLOT;
+  const opts: {
+    targetWeightLbs: number;
+    pollIntervalMs?: number;
+    pollDurationMs?: number;
+  } = { targetWeightLbs: input.targetWeightLbs };
+  if (typeof input.pollIntervalMs === 'number') {
+    opts.pollIntervalMs = input.pollIntervalMs;
+  }
+  if (typeof input.pollDurationMs === 'number') {
+    opts.pollDurationMs = input.pollDurationMs;
+  }
+  // VW-984, VW-989: the return hold covers the session this load joins or the one the
+  // bridge opens when the flow arms, so it applies before any stash or device write.
+  await refuseUnclearedGuidedLoad(state, slot.live.session);
+  // VMCP-02.15: stash the requested inactivity timeout on the slot so
+  // the bridge's auto-create path can pick it up when it mints the
+  // guided-load set on the `armed` phase. Defaults to 30s — short
+  // enough to reap a failed engagement quickly, long enough to cover
+  // the firmware's 10-15s armed → countdown → engaging → active
+  // ceremony. Cleared by the bridge once consumed (single-shot).
+  slot.pendingGuidedLoadInactivityMs =
+    typeof input.inactivityTimeoutSeconds === 'number'
+      ? input.inactivityTimeoutSeconds * 1000
+      : GUIDED_LOAD_DEFAULT_INACTIVITY_MS;
+  // VMCP-02.13: stash the exercise identity so the bridge's auto-create
+  // path names the session something filterable instead of the generic
+  // "Guided Load (auto)". Single-shot — the bridge clears these once
+  // consumed. Only takes effect when the bridge mints a NEW session; a
+  // reused explicit session keeps its own name. Reset on every call
+  // (deleting when absent) so a stale stash from a prior trigger that
+  // never armed doesn't leak into this one.
+  if (input.exerciseName !== undefined) {
+    slot.pendingGuidedLoadExerciseName = input.exerciseName;
+  } else {
+    delete slot.pendingGuidedLoadExerciseName;
+  }
+  if (input.exerciseId !== undefined) {
+    slot.pendingGuidedLoadExerciseId = input.exerciseId;
+  } else {
+    delete slot.pendingGuidedLoadExerciseId;
+  }
+  // VW-168a: same single-shot stash for the set-level intent. The bridge
+  // mints the set on `armed`, before any `set.start` could attach these.
+  if (input.isWarmup === true) {
+    slot.pendingGuidedLoadIsWarmup = true;
+  } else {
+    delete slot.pendingGuidedLoadIsWarmup;
+  }
+  // VW-266: pin the velocity-loss thresholds here, at the tool boundary,
+  // rather than in the bridge that mints the set — the bridge runs inside a
+  // device event handler with no place to report a refusal. No plan intent
+  // is available on this path: the session is auto-created on `armed`, after
+  // this call, so a spec here must carry its own `pct` or `intent`.
+  if (input.watch !== undefined) {
+    slot.pendingGuidedLoadWatch = resolveGuidedLoadWatch(input.watch);
+  } else {
+    delete slot.pendingGuidedLoadWatch;
+  }
+  // VMCP-02.03: stash the requested target so the bridge can surface
+  // `requested_target_lbs` on the first-class guided_load_state channel
+  // event. NOT single-shot — the bridge reads it on every phase
+  // transition and clears it on the terminal phase (exited/timeout).
+  slot.pendingGuidedLoadTargetLbs = input.targetWeightLbs;
+  // VMCP-02.45: from a cold Idle/no-mode start the firmware suppresses its
+  // state dump AND the auto-unload (Workout.STOP) does not
+  // establish a training mode — so the target weight and the trigger land
+  // on a device that falls straight back to Idle and never engages (the
+  // user sees inactivity_timeout, 0 reps, and a silent channel). When the
+  // device is in Idle, drive it into WeightTraining first so telemetry
+  // resumes and the trigger sticks, and skip the Workout.STOP unload (the
+  // cable is already slack in Idle, and STOP can knock the freshly-set
+  // mode back to Idle). Mirrors the hardware-validated
+  // set_mode(WeightTraining) → start_guided_load(skipUnload) recovery. A
+  // failed setMode propagates as a structured error rather than the
+  // silent inactivity_timeout the bug produced.
+  //
+  // `trainingMode` is the REQUESTED mode carried on the settings-update
+  // echo, and is `undefined` until the first echo fires. On a fresh boot/wake
+  // — the exact cold-start this preflight targets — no requested mode has
+  // been observed yet, so treat that unknown/absent requested mode the same
+  // as explicit Idle: drive WeightTraining and skip the unload. (Requested
+  // intent only; do NOT consult the applied-mode `trainingModeRaw` here.)
+  // VMCP-01.65: the preflight below is a full BLE round-trip, and the
+  // trigger that follows it starts the firmware's engagement ceremony —
+  // the worst write to issue on a device another session just took. Fence
+  // before the preflight and again before the trigger. The SDK's own
+  // guided-load poll runs past this handler and is fenced separately —
+  // see `fenceGuidedLoadPoll` (VW-200).
+  guidedFence.check(guidedSlotId);
+  const requestedMode = slot.live.snapshotDevice().trainingMode;
+  if (shouldPreflightWeightTraining(requestedMode)) {
+    await slot.client.setMode(TrainingMode.WeightTraining);
+  } else {
+    // VMCP-02.90: every other non-WeightTraining mode is a refusal (or an
+    // opted-in switch) before anything is written — see the helper.
+    if (requestedMode !== undefined && requestedMode !== weightTrainingName()) {
+      await enterWeightTrainingForGuidedLoad(slot, {
+        requestedMode,
+        autoSwitch: input.autoSwitchMode === true,
+        fence: guidedFence,
+        slotId: guidedSlotId,
+      });
+    }
+    if (input.skipUnload !== true) {
+      // VMCP-02.06: drive the cable to a mechanically-unloaded state before
+      // the trigger so the firmware emits the countdown ceremony. Caller
+      // can opt out via `skipUnload` for diagnostic flows. Still runs after
+      // an auto-switch: the memory rule is Damper → WeightTraining → guided
+      // load FROM AN UNLOADED STATE, and the mode write alone leaves any
+      // residual cable tension in place.
+      await slot.client.unloadDevice();
+      noteMotorCommandResult(slot);
+    }
+  }
+  // F3 coercion correlation: guided-load runs a firmware safety
+  // sequence that can silently floor chains + eccentric to safe
+  // minimums on a low target weight (e.g. 5 lb target → chains
+  // capped at 2 lb, ecc capped at 8%). The setter writes the target
+  // weight directly, so the chains/ecc "requested" values are
+  // whatever the user had previously configured — read from the
+  // live snapshot at call time. Fields with no prior configured
+  // value are skipped (the bridge has no requested-baseline to
+  // compare against).
+  const preDevice = slot.live.snapshotDevice();
+  // baseWeight uses 'exact' mode: the user's explicit target is the new
+  // value the firmware should converge on. chains uses 'guard' mode: the
+  // user's PRIOR setting is the baseline they expect to persist across
+  // the guided-load entry, and the firmware ramping it to a safe minimum
+  // (chains 100→20 at low targets — hardware capture 2026-05-11) is the
+  // coercion we want to surface. The longer GUIDED_LOAD window
+  // accommodates the firmware's ~10s internal safety-ramp settle.
+  //
+  // VMCP-02.40: baseWeight + chains source from the settings-update echo
+  // (whole lbs, refreshed per-write). The earlier fields taken off the
+  // state dump (`weightLbsTenths` / `chainTargetForceTenths`) are
+  // lazily-updated firmware-internal effective-force values and
+  // false-positive on the Damper→WeightTraining mode-bounce transient.
+  // Eccentric still reads off the state dump, with its existing 2-of-2
+  // stability defense against the documented transient burst, until a
+  // separate pass moves it onto the echo too.
+  const fields = buildGuidedLoadTrackedFields(input.targetWeightLbs, preDevice);
+  return async () => {
+    await trackedSetterCall(
+      slot.coercionWatch,
+      'device.start_guided_load',
+      fields,
+      () => slot.client.startGuidedLoad(opts),
+      { windowMs: COERCION_WINDOW_MS_GUIDED_LOAD },
+    );
+  };
 }
 
 /**

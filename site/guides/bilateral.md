@@ -26,7 +26,7 @@ sourced: 2026-09-30
 
 A bilateral rig is two Voltras, one per side, tracked as independent
 [slots](/reference/slot): `left` and `right`, instead of the single `primary` slot a
-one-device session uses (`src/tools/device-tools.ts:182-186`<!-- anchor: default: 'primary' -->). Everything downstream — telemetry, sets,
+one-device session uses (`src/tools/device-tools.ts:187-191`<!-- anchor: default: 'primary' -->). Everything downstream — telemetry, sets,
 push events, the dashboard — keys off which slot a rep came from, so the two sides never
 get mixed into one stream.
 
@@ -37,7 +37,7 @@ session is the same `session.*`/`set.*` lifecycle running twice, once per slot.
 
 [`device.connect`](/reference/device) binds a device to a slot the same way it does for
 one unit — call it twice, once with `slot: 'left'` and once with `slot: 'right'`
-(`src/tools/device-tools.ts:182-186`<!-- anchor: which slot the device binds to -->).
+(`src/tools/device-tools.ts:187-191`<!-- anchor: which slot the device binds to -->).
 
 Two Voltras look identical on the table, so [`slot.identify`](/reference/slot) exists to
 answer "which one is which": it briefly switches the named slot's device into Damper mode
@@ -52,7 +52,7 @@ Once you've confirmed a side, [`slot.bind`](/reference/slot) persists the device
 without repeating the identify ritual. [`slot.bindings_list`](/reference/slot) shows what's
 persisted, and [`slot.unbind`](/reference/slot) removes an entry. [`slot.swap`](/reference/slot)
 swaps the two connected slots' bindings in place with no BLE traffic at all
-(`src/tools/device-tools.ts:1682-1695`<!-- anchor: 'slot.swap' -->).
+(`src/tools/device-tools.ts:1555-1568`<!-- anchor: 'slot.swap' -->).
 
 ## Setting both units at once: `bilateral.cascade`
 
@@ -61,7 +61,7 @@ chains across one or more bound slots in a single call. It's a full-settings con
 a partial patch: every call must supply all four fields, or the tool rejects it with
 `INVALID_INPUT` naming what's missing — a partial cascade would leave the omitted settings
 at their prior firmware value, which is exactly the kind of stale state this tool exists to
-avoid (`src/tools/device-tools.ts:357-364`<!-- anchor: Full-settings contract -->).
+avoid (`src/tools/device-tools.ts:362-369`<!-- anchor: Full-settings contract -->).
 
 ### Why the mode write goes first
 
@@ -70,7 +70,7 @@ setters fired concurrently, and on 2026-09-07 that produced a real failure on ha
 requesting Isokinetic mode across two bound slots left one unit in Weight Training and the
 other in Idle, twice, while calling `device.set_mode` alone stuck every time. The weight,
 eccentric and chains writes racing the mode change were making the firmware fall back
-(`src/state/bilateral-cascade.ts:11-21`<!-- anchor: the MODE write is never part of the fan-out -->, `src/tools/device-tools.ts:361`<!-- anchor: a partial cascade would leave the unset settings -->, VW-162).
+(`src/state/bilateral-cascade.ts:11-21`<!-- anchor: the MODE write is never part of the fan-out -->, `src/tools/device-tools.ts:366`<!-- anchor: a partial cascade would leave the unset settings -->, VW-162).
 
 The fix: when the requested mode differs from what the device currently echoes, the mode
 write goes out alone first, and the cascade waits for the device's mode echo before firing
@@ -82,7 +82,7 @@ its `modeEcho` field:
   for.
 - `timeout` — the echo didn't arrive in time. The slot's other setters are **not** issued;
   re-issue `device.set_mode` for that slot and check `device.get_state` before retrying
-  (`src/tools/device-tools.ts:362`<!-- anchor: the mode write goes FIRST and alone -->).
+  (`src/tools/device-tools.ts:367`<!-- anchor: the mode write goes FIRST and alone -->).
 
 The wait is bounded by `MODE_REVERT_WINDOW_MS` — 2000ms — the same window the mode-revert
 guard itself uses to keep evaluating divergence, so a longer wait would report a
@@ -98,7 +98,7 @@ was a hardware observation, and the fix itself is confirmed in tests, not on a b
 Slots still run concurrently with each other, so a failure or a timeout on one slot doesn't
 block the other. With `abortOnFirstFailure: true`, setters within a slot run sequentially
 instead, and the first rejection anywhere stops every setter not yet issued
-(`src/tools/device-tools.ts:363`<!-- anchor: On `timeout` the slot FAILS -->, `src/state/bilateral-cascade.ts:28-36`<!-- anchor: abortOnFirstFailure: true -->).
+(`src/tools/device-tools.ts:368`<!-- anchor: On `timeout` the slot FAILS -->, `src/state/bilateral-cascade.ts:28-36`<!-- anchor: abortOnFirstFailure: true -->).
 
 ## Unloading a shared bar: `bilateral.unload`
 
@@ -114,6 +114,18 @@ sides. Two slots count as a pair when their sets started together, inside the sa
 the set reconciler uses, or while a between-sets release is still pending for both
 (`src/state/slot-pair.ts:50`<!-- anchor: export function barPartners -->). Any other slot
 unloads on its own, as before. This is confirmed in tests, not yet on a bench.
+
+## Starting a guided load on a shared bar: `bilateral.start_guided_load`
+
+Two single-slot guided loads start seconds apart. [`bilateral.start_guided_load`](/reference/bilateral)
+prepares both units, sends both triggers at once, and watches both until each reports
+`active` (`src/tools/bilateral-guided-load.ts:77`<!-- anchor: export async function startPairedGuidedLoad( -->).
+If a trigger fails, a side stops without engaging, or one side engages and the other has
+not within the skew limit, both are unloaded together, their flows are ended, and the
+result says why. The skew limit is timed from the first side's engagement, not from the
+trigger, because engagement waits for the lifter's pull and the unit's own countdown
+(`src/state/pair-engagement.ts:18`<!-- anchor: export const PAIR_ENGAGE_SKEW_MS -->). A side
+whose release was not confirmed reads `unknown` until the device reports it released.
 
 ## Reading per-slot events
 
