@@ -33,7 +33,7 @@ npm run build && npm run build:dashboard
 ```
 
 `npm run build` alone gives you a working server whose `/app` page shows only a "SPA not
-built" placeholder (`src/dashboard/server.ts:2226-2229`<!-- anchor: SPA_NOT_BUILT_HTML -->). The plugin
+built" placeholder (`src/dashboard/server.ts:2227-2230`<!-- anchor: SPA_NOT_BUILT_HTML -->). The plugin
 launcher runs `npm run build:dashboard` for you when the built dashboard is missing or older
 than its source (`plugins/voltras-channel/bin/voltras-mcp-launch.sh:80-87`<!-- anchor: npm run build:dashboard -->).
 
@@ -108,7 +108,7 @@ server logs the reason to stderr and keeps running without a dashboard
 ### The page says "SPA not built"
 
 The server is built but the dashboard is not. Run `npm run build:dashboard` and reload the
-page (`src/dashboard/server.ts:2226-2229`<!-- anchor: SPA_NOT_BUILT_HTML -->).
+page (`src/dashboard/server.ts:2227-2230`<!-- anchor: SPA_NOT_BUILT_HTML -->).
 
 ### The page shows a different session
 
