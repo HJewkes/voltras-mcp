@@ -6,22 +6,22 @@ The MCP's set lifecycle is **label the session → start → reps arrive as chan
 
 ## Tool inventory
 
-| Tool                                                                                            | What it does                                                                                                                                                                                          |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `session.start {exerciseId \| exerciseName, slot, lifter?, preSessionCarbs?, verboseIdleReps?}` | Open a session on a slot, pinned to an exercise. Returns `{sessionId}`. `SESSION_ALREADY_ACTIVE` if one is open on that slot; `EXERCISE_NOT_FOUND` for a bad id. Resets the mode-revert latch         |
-| `session.set_exercise {exerciseId \| exerciseName, slot}`                                       | Repoint the active session's exercise. Only sets started **after** this call inherit it. Publishes `session_exercise_changed`                                                                         |
-| `session.set_lifter {slot, lifter}`                                                             | Name who is on the cable for the sets that follow. `{lifter: null}` when the owner is back                                                                                                            |
-| `session.checkin {answers, notes?, slot?, sessionId?, preSessionCarbs?}`                        | Record a check-in against a session. Cadence and gating below                                                                                                                                         |
-| `session.end {slot, checkin?}`                                                                  | Close the session; force-ends an open set, disengages the motor, clears the mode-revert latch. Takes the same `checkin` block                                                                         |
-| `set.start {slot, setPurpose?, watch?, lifter?}`                                                | Engage the motor from slack and start recording, or UPGRADE an auto-armed set in place. Returns `{setId}`, plus `upgraded: true` and `adoptedReps` on an upgrade                                      |
-| `set.end {slot}`                                                                                | Finalize, persist, disengage, recalc the baseline. Returns `reps`, `device_reps` (null when the device sent none), `closed_by`, `repCountDisagreement` on a split. `NO_ACTIVE_SET` if nothing is open |
-| `set.live_metrics {slot}`                                                                       | The active set's rolling snapshot, or `{active: false}`                                                                                                                                               |
-| `set.get {setId}`                                                                               | Summary of a persisted set: `rep_count`, `device_reps`, a `rep_table` row per rep, `repCountDisagreement` when counts differ. Raw samples only with `include: 'samples'` (large; not mid-workout)     |
-| `set.update {setId, lifter}`                                                                    | Relabel a stored set's lifter. Only the label is editable                                                                                                                                             |
-| `set.log {exerciseId, weightLbs, reps, rir?, loadBasis?, setPurpose?, lifter?}`                 | Store a free-weight set the lifter reports, with no device. Returns `readBack`. See the section below                                                                                                 |
-| `set.log_undo {lifter?}`                                                                        | Remove today's last logged set. Never a device set                                                                                                                                                    |
-| `isometric.measure_hold` / `measure_max` / `measure_imbalance`                                  | Isometric assessments. See the section below and its mount warning                                                                                                                                    |
-| `debug.compare_rep_streams {slot}`                                                              | Analytics rep count vs the device's rep count on the active set. Use when the live count and the lifter disagree                                                                                      |
+| Tool                                                                                            | What it does                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `session.start {exerciseId \| exerciseName, slot, lifter?, preSessionCarbs?, verboseIdleReps?}` | Open a session on a slot, pinned to an exercise. Returns `{sessionId}`. `SESSION_ALREADY_ACTIVE` if one is open on that slot; `EXERCISE_NOT_FOUND` for a bad id. Resets the mode-revert latch                                                                                            |
+| `session.set_exercise {exerciseId \| exerciseName, slot}`                                       | Repoint the active session's exercise. Only sets started **after** this call inherit it. Publishes `session_exercise_changed`                                                                                                                                                            |
+| `session.set_lifter {slot, lifter}`                                                             | Name who is on the cable for the sets that follow. `{lifter: null}` when the owner is back                                                                                                                                                                                               |
+| `session.checkin {answers, notes?, slot?, sessionId?, preSessionCarbs?}`                        | Record a check-in against a session. Cadence and gating below                                                                                                                                                                                                                            |
+| `session.end {slot, checkin?}`                                                                  | Close the session; force-ends an open set, disengages the motor, clears the mode-revert latch. Takes the same `checkin` block                                                                                                                                                            |
+| `set.start {slot?, units?, setPurpose?, watch?, lifter?}`                                       | Engage the motor from slack and start recording, or UPGRADE an auto-armed set in place. Returns `{setId}`, plus `upgraded: true` and `adoptedReps` on an upgrade, and `units`: which units were armed and why. With no `slot`, arms the units the setup card names; `units: 2` arms both |
+| `set.end {slot}`                                                                                | Finalize, persist, disengage, recalc the baseline. Returns `reps`, `device_reps` (null when the device sent none), `closed_by`, `repCountDisagreement` on a split. `NO_ACTIVE_SET` if nothing is open                                                                                    |
+| `set.live_metrics {slot}`                                                                       | The active set's rolling snapshot, or `{active: false}`                                                                                                                                                                                                                                  |
+| `set.get {setId}`                                                                               | Summary of a persisted set: `rep_count`, `device_reps`, a `rep_table` row per rep, `repCountDisagreement` when counts differ. Raw samples only with `include: 'samples'` (large; not mid-workout)                                                                                        |
+| `set.update {setId, lifter}`                                                                    | Relabel a stored set's lifter. Only the label is editable                                                                                                                                                                                                                                |
+| `set.log {exerciseId, weightLbs, reps, rir?, loadBasis?, setPurpose?, lifter?}`                 | Store a free-weight set the lifter reports, with no device. Returns `readBack`. See the section below                                                                                                                                                                                    |
+| `set.log_undo {lifter?}`                                                                        | Remove today's last logged set. Never a device set                                                                                                                                                                                                                                       |
+| `isometric.measure_hold` / `measure_max` / `measure_imbalance`                                  | Isometric assessments. See the section below and its mount warning                                                                                                                                                                                                                       |
+| `debug.compare_rep_streams {slot}`                                                              | Analytics rep count vs the device's rep count on the active set. Use when the live count and the lifter disagree                                                                                                                                                                         |
 
 ## Label the session before you record
 
@@ -164,13 +164,23 @@ set.start {slot, setPurpose: "working", watch: {…}}   → {setId, upgraded: tr
 
 ```
 bilateral.cascade …; read results[i].readBack per slot
-set.start {slot: "left", setPurpose, watch}; set.start {slot: "right", setPurpose, watch}
+set.start {setPurpose, watch}                          # card says two units: arms both
+  (or set.start {units: 2, …} with no card; or one call per slot in one batch)
 ← rep_finalized meta.slot=left … meta.slot=right …
 ← set_ended slot=left; ← set_ended slot=right          (they close independently)
 ← bilateral_divergence if the rep counts differ
 ```
 
-Two `setId`s, two sessions. Metrics run per set.
+Two `setId`s, two sessions. Metrics run per set. A two-unit `set.start` returns `sets` (one per slot) and `units`. If one side fails to start, every unit is unloaded and the result carries `warning` and `failed`: read the warning, then `set.end` the side that opened.
+
+### Recipe — one unit on a two-unit rig
+
+```
+exercise.confirm_setup {setupId, label, card: {anchor, units: 1, unitSlot: "right"}}   # once, at set-up
+set.start {setPurpose, watch}       → units: {armed: ["right"], stated: 1, why: "setup_card"}
+```
+
+Only the right unit engages, and its close raises no `bilateral_divergence`. A `slot` you pass wins over the card, and `units.note` says when it disagrees. With no count on any card, `set.start` without a slot behaves as before (the default slot) and `units.stated` reads `not_stated`: ask the lifter and record it.
 
 ### Recipe — exercise change mid-session
 

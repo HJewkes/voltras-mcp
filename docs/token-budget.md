@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 76234 |
-| live-workout responses | 4105 |
+| tools/list | 76525 |
+| live-workout responses | 4179 |
 | live-workout push events | 8444 |
-| live-workout total | 12549 |
+| live-workout total | 12623 |
 | sunday-sitting responses | 9532 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9532 |
@@ -67,7 +67,7 @@ grows more than 5% over this table, or when a row is new.
 | `device.start_row` | 832 | 311 |
 | `device.unload` | 2751 | 791 |
 | `driftguard.check` | 1017 | 384 |
-| `exercise.confirm_setup` | 2072 | 722 |
+| `exercise.confirm_setup` | 2479 | 863 |
 | `exercise.get` | 382 | 162 |
 | `exercise.mark_new_chapter` | 1746 | 633 |
 | `exercise.retire_chapter` | 754 | 266 |
@@ -145,7 +145,7 @@ grows more than 5% over this table, or when a row is new.
 | `set.live_metrics` | 769 | 270 |
 | `set.log` | 1034 | 454 |
 | `set.log_undo` | 337 | 157 |
-| `set.start` | 4970 | 1592 |
+| `set.start` | 5507 | 1742 |
 | `set.update` | 707 | 273 |
 | `slot.bind` | 669 | 258 |
 | `slot.bindings_list` | 391 | 151 |
@@ -182,7 +182,7 @@ grows more than 5% over this table, or when a row is new.
 | `session.start` | 1 | 52 | 27 | 27 |
 | `set.end` | 2 | 606 | 218 | 109 |
 | `set.get` | 1 | 1675 | 877 | 877 |
-| `set.start` | 2 | 214 | 91 | 45 |
+| `set.start` | 2 | 356 | 165 | 83 |
 
 ## live-workout: push events
 

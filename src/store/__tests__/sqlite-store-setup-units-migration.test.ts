@@ -2,8 +2,9 @@
 // cards and all, read back exactly as before with no count stated; nothing is back-filled. Every
 // id, label and value here is invented.
 //
-// MUTATION CONTROL. Dropping the migration's `units` column fails every case; writing
-// `unit_slot` from `units` in `putExerciseSetup` fails "stores a one-unit card".
+// MUTATION CONTROL. A migration that skips the `units` column fails "stores a one-unit card" and
+// "refuses a unit count other than one or two"; a row mapping that drops `units` fails the first
+// of those and the portable round trip's card case.
 
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
