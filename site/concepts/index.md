@@ -11,6 +11,7 @@ sources:
   - site/concepts/technique-signals.md
   - site/concepts/how-coaching-works.md
   - site/concepts/privacy-and-local-data.md
+  - site/concepts/session-journal.md
 lastVerified: 2026-09-30
 sourced: 2026-09-30
 ---
@@ -36,3 +37,5 @@ every tool.
   stop.
 - [Privacy and local data](/concepts/privacy-and-local-data): where your record lives, who can
   reach the dashboard, what leaves your machine, and backups.
+- [The session journal](/concepts/session-journal): the private per-workout file kept for replay,
+  what it holds and leaves out, how long it is kept, and how to turn it off.

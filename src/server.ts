@@ -30,6 +30,7 @@ import { bootstrapState, type ServerState } from './state/server-state.js';
 import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
+import { startSessionJournal } from './state/journal-install.js';
 import { installCueLayer } from './voice/cue-delivery/install.js';
 import {
   createClientConnection,
@@ -141,6 +142,8 @@ export async function runServer(): Promise<void> {
     state.actionTools = captureActionHandlers(state);
     registerClient(state, connection);
     wireProcessState(state, connection);
+    // Before activation, so the first real tool call is journaled (VW-1059).
+    startSessionJournal(state, connection.channels);
     // Hot-swap real handlers into this connection's placeholders. (Resources
     // were pre-registered before connect; their callbacks now resolve against
     // the live state.)
