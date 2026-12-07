@@ -14,16 +14,16 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 75527 |
+| tools/list | 75627 |
 | live-workout responses | 4105 |
 | live-workout push events | 8444 |
 | live-workout total | 12549 |
 | sunday-sitting responses | 9520 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9520 |
-| weekly-review responses | 2785 |
+| weekly-review responses | 2582 |
 | weekly-review push events | 0 |
-| weekly-review total | 2785 |
+| weekly-review total | 2582 |
 
 ## tools/list
 
@@ -96,7 +96,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.block.update` | 1110 | 411 |
 | `plan.complete_workout` | 2900 | 846 |
 | `plan.current_block` | 1044 | 323 |
-| `plan.exercise.create` | 4694 | 1609 |
+| `plan.exercise.create` | 4749 | 1638 |
 | `plan.exercise.list_for_template` | 370 | 171 |
 | `plan.next_workout` | 2861 | 812 |
 | `plan.program.archive` | 322 | 148 |
@@ -104,7 +104,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.program.get` | 262 | 131 |
 | `plan.program.list` | 244 | 122 |
 | `plan.respond_deload_advisory` | 1013 | 339 |
-| `plan.suggest_progression` | 4233 | 1223 |
+| `plan.suggest_progression` | 4491 | 1291 |
 | `plan.template.create` | 964 | 377 |
 | `plan.template.get` | 272 | 134 |
 | `plan.template.list_for_week` | 321 | 152 |
@@ -113,7 +113,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.week.list_for_block` | 396 | 171 |
 | `plan.week.skip` | 1394 | 474 |
 | `plan.week.update` | 519 | 227 |
-| `profile.get_body_metrics` | 1557 | 480 |
+| `profile.get_body_metrics` | 1568 | 483 |
 | `profile.get_onboarding_gaps` | 1343 | 404 |
 | `profile.get_starting_prescription` | 1338 | 404 |
 | `profile.get_tier_signal` | 1096 | 338 |
@@ -225,11 +225,11 @@ grows more than 5% over this table, or when a row is new.
 
 | Call | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
-| `goal.weekly_review` | 1 | 1564 | 720 | 720 |
+| `goal.weekly_review` | 1 | 1026 | 518 | 518 |
 | `plan.current_block` | 1 | 1702 | 826 | 826 |
 | `profile.log_bodyweight` | 1 | 132 | 69 | 69 |
 | `profile.log_weekly_checkin` | 1 | 92 | 48 | 48 |
-| `report.weekly` | 1 | 1707 | 458 | 458 |
+| `report.weekly` | 1 | 1704 | 457 | 457 |
 | `server.health` | 1 | 478 | 252 | 252 |
 | `session.review_list` | 1 | 812 | 412 | 412 |
 
