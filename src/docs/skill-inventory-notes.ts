@@ -622,7 +622,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'profile.get_body_metrics': {
     job: 'profile',
     when: 'Read weigh-ins back',
-    rule: 'The 7-day mean needs 3 readings in 7 days. A body-fat number is display only. A change inside its band is "no measurable change"',
+    rule: 'Returns 90 days unless you pass `sinceDays`; ask for more only when the question needs it. The 7-day mean needs 3 readings in 7 days. A body-fat number is display only. A change inside its band is "no measurable change"',
   },
   'profile.set_diet_phase': {
     job: 'profile',

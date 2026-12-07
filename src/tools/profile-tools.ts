@@ -193,8 +193,8 @@ const LOG_BODYWEIGHT_DESCRIPTION =
   'never propose a schedule for doing so: log what they volunteer and nothing more.';
 
 const GET_BODY_METRICS_DESCRIPTION =
-  'Read back logged bodyweight readings, newest-first. sinceDays optionally limits how far ' +
-  'back the returned series goes; omitted returns the whole history. ' +
+  'Read back logged bodyweight readings, newest-first. sinceDays defaults to 90; pass more ' +
+  'only when the question needs older readings. Every series reads that window. ' +
   'sevenDayMeanBodyweightLbs is the mean of readings from the last 7 days, reported only when ' +
   'there are at least 3 such readings (null otherwise) — advisory context, never a rate-of-' +
   'change verdict. leannessSeries and waistSeries come back RAW, newest-first: a waist ' +
@@ -561,6 +561,13 @@ async function logBodyweight(
 }
 
 /**
+ * How far back `profile.get_body_metrics` reads when the caller names no window (VW-1009).
+ * An imported scale history can hold hundreds of rows, and a result that size stalls a
+ * session. ENGINEERING DEFAULT: about a quarter, which covers a 4- and 8-week rate.
+ */
+const BODY_METRICS_DEFAULT_SINCE_DAYS = 90;
+
+/**
  * Why a body-fat percentage never reads as a measurement here. One line,
  * returned beside every absolute value so the caveat cannot be separated from
  * the number it qualifies.
@@ -617,7 +624,7 @@ async function getBodyMetrics(
   bodyFatChanges: BodyFatChange[];
 }> {
   const series = await state.store.listBodyMetrics(LOCAL_USER_ID, {
-    ...(input.sinceDays !== undefined ? { sinceDays: input.sinceDays } : {}),
+    sinceDays: input.sinceDays ?? BODY_METRICS_DEFAULT_SINCE_DAYS,
   });
   const recent = await state.store.listBodyMetrics(LOCAL_USER_ID, {
     sinceDays: TREND_WEIGHT_WINDOW_DAYS + 1,

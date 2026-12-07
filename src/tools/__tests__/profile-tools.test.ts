@@ -82,6 +82,10 @@ interface Harness {
   ) => Promise<{ content: { text: string }[]; isError?: boolean }>;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** These cases log fixed dates that the 90-day default would fall past as the calendar moves. */
+const WHOLE_HISTORY = { sinceDays: 3650 };
+
 function setup(): Harness {
   const store = openTestStore();
   const state = { store } as unknown as ServerState;
@@ -729,7 +733,7 @@ describe('profile.log_bodyweight / profile.get_body_metrics (VW-327)', () => {
     });
     const { entry: second } = parseResult(r2) as LogBody;
 
-    const r3 = await h.invoke('profile.get_body_metrics', {});
+    const r3 = await h.invoke('profile.get_body_metrics', WHOLE_HISTORY);
     const { series } = parseResult(r3) as GetBody;
     expect(series).toHaveLength(1);
     expect(series[0]?.bodyweightLbs).toBe(181);
@@ -754,12 +758,45 @@ describe('profile.log_bodyweight / profile.get_body_metrics (VW-327)', () => {
       measuredAt: '2026-01-03T00:00:00.000Z',
     });
 
-    const r = await h.invoke('profile.get_body_metrics', {});
+    const r = await h.invoke('profile.get_body_metrics', WHOLE_HISTORY);
     const { series } = parseResult(r) as GetBody;
     expect(series.map((m) => m.measuredAt)).toEqual([
       '2026-01-03T00:00:00.000Z',
       '2026-01-01T00:00:00.000Z',
     ]);
+  });
+
+  it('returns at most 90 days from 600 daily readings when no window is given (VW-1009)', async () => {
+    const now = Date.now();
+    for (let n = 0; n < 600; n++) {
+      await h.store.putBodyMetric({
+        userId: LOCAL_USER_ID,
+        measuredAt: new Date(now - (n + 0.5) * DAY_MS).toISOString(),
+        bodyweightLbs: 190 + (n % 7) * 0.3,
+      });
+    }
+
+    const r = await h.invoke('profile.get_body_metrics', {});
+
+    const { series } = parseResult(r) as GetBody;
+    const oldest = Date.parse(series[series.length - 1]!.measuredAt);
+    expect(series).toHaveLength(90);
+    expect(now - oldest).toBeLessThanOrEqual(90 * DAY_MS);
+  });
+
+  it('returns older readings when sinceDays asks for them', async () => {
+    const now = Date.now();
+    for (const n of [10, 200, 400]) {
+      await h.store.putBodyMetric({
+        userId: LOCAL_USER_ID,
+        measuredAt: new Date(now - n * DAY_MS).toISOString(),
+        bodyweightLbs: 185,
+      });
+    }
+
+    const r = await h.invoke('profile.get_body_metrics', { sinceDays: 365 });
+
+    expect((parseResult(r) as GetBody).series).toHaveLength(2);
   });
 
   it('reports the 7-day mean once at least 3 readings fall in that window', async () => {
@@ -907,7 +944,7 @@ describe('profile leanness fields (VW-364)', () => {
       measurementProtocol: 'morning, fasted, same scale',
     });
 
-    const body = parseResult(await h.invoke('profile.get_body_metrics', {})) as LeanBody;
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as LeanBody;
     expect(body.series[0]).toMatchObject({
       leannessBand: 'high',
       waistIn: 48.5,
@@ -929,7 +966,7 @@ describe('profile leanness fields (VW-364)', () => {
       bodyFatSource: 'consumer_bia',
     });
 
-    const body = parseResult(await h.invoke('profile.get_body_metrics', {})) as LeanBody;
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as LeanBody;
     const [graded] = body.bodyFatReadings;
     expect(graded?.displayOnly).toBe(true);
     expect(graded?.displayOnlyReason.length).toBeGreaterThan(0);
@@ -952,7 +989,7 @@ describe('profile leanness fields (VW-364)', () => {
       bodyFatSource: 'consumer_bia',
     });
 
-    const body = parseResult(await h.invoke('profile.get_body_metrics', {})) as LeanBody;
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as LeanBody;
     expect(body.bodyFatChanges).toHaveLength(1);
     expect(body.bodyFatChanges[0]).toEqual({
       fromMeasuredAt: '2026-06-01T09:00:00.000Z',
@@ -978,7 +1015,7 @@ describe('profile leanness fields (VW-364)', () => {
       bodyFatSource: 'dexa',
     });
 
-    const body = parseResult(await h.invoke('profile.get_body_metrics', {})) as LeanBody;
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as LeanBody;
     expect(body.bodyFatChanges[0]?.delta).toBeNull();
     expect(body.bodyFatChanges[0]?.reason).toBe('different source');
   });
@@ -1009,7 +1046,7 @@ describe('profile leanness fields (VW-364)', () => {
     await log({ bodyweightLbs: 330, measuredAt: '2026-06-01T09:00:00.000Z', waistIn: 48.5 });
     await log({ bodyweightLbs: 326, measuredAt: '2026-07-01T09:00:00.000Z', waistIn: 47 });
 
-    const body = parseResult(await h.invoke('profile.get_body_metrics', {})) as LeanBody;
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as LeanBody;
     expect(body.waistSeries).toEqual([
       { measuredAt: '2026-07-01T09:00:00.000Z', waistIn: 47 },
       { measuredAt: '2026-06-01T09:00:00.000Z', waistIn: 48.5 },
