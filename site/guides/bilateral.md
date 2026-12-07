@@ -26,7 +26,7 @@ sourced: 2026-09-30
 
 A bilateral rig is two Voltras, one per side, tracked as independent
 [slots](/reference/slot): `left` and `right`, instead of the single `primary` slot a
-one-device session uses (`src/tools/device-tools.ts:188-192`<!-- anchor: default: 'primary' -->). Everything downstream — telemetry, sets,
+one-device session uses (`src/tools/device-tools.ts:189-193`<!-- anchor: default: 'primary' -->). Everything downstream — telemetry, sets,
 push events, the dashboard — keys off which slot a rep came from, so the two sides never
 get mixed into one stream.
 
@@ -37,7 +37,7 @@ session is the same `session.*`/`set.*` lifecycle running twice, once per slot.
 
 [`device.connect`](/reference/device) binds a device to a slot the same way it does for
 one unit — call it twice, once with `slot: 'left'` and once with `slot: 'right'`
-(`src/tools/device-tools.ts:188-192`<!-- anchor: which slot the device binds to -->).
+(`src/tools/device-tools.ts:189-193`<!-- anchor: which slot the device binds to -->).
 
 Two Voltras look identical on the table, so [`slot.identify`](/reference/slot) exists to
 answer "which one is which": it briefly switches the named slot's device into Damper mode
@@ -141,7 +141,7 @@ if you're filtering programmatically.
 
 If a cascade stops partway because another client took the write lease, the
 `lease_lost` event names both the tool and the slot it stopped on
-(`docs/push-events.md:659-683`<!-- anchor: `meta` carries `event_type: lease_lost` and `tool` -->).
+(`docs/push-events.md:660-684`<!-- anchor: `meta` carries `event_type: lease_lost` and `tool` -->).
 
 ## Watching it on the dashboard
 

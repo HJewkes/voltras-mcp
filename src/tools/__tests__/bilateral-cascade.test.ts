@@ -49,6 +49,7 @@ const FakeTrainingMode = {
 
 vi.mock('@voltras/node-sdk', () => ({
   TrainingMode: FakeTrainingMode,
+  TrainingModeNames: FakeTrainingMode,
   VoltraSDKError: FakeVoltraSDKError,
   VoltraClient: class {},
 }));

@@ -527,7 +527,7 @@ const SET_WEIGHT_DESCRIPTION =
 
 const SET_MODE_DESCRIPTION =
   'TRAINING MODE layer (see docs/vocabulary.md): set the training mode on ONE slot. `mode` is a TrainingMode name; `Idle` is not selectable and is rejected with INVALID_INPUT. For Isokinetic and every other non-WeightTraining mode, set the mode HERE per slot FIRST and then cascade the remaining settings — a bilateral.cascade carrying a non-WeightTraining mode silently reverts both units (VW-162). Rowing routes through the SDK rowing entry automatically; use device.enter_row_mode + device.start_row when a distance preset is needed. The call resolves on BLE-write completion, not on a device acknowledgement, so read device.get_state and compare `requested_mode` against `active_mode` before starting a set. ' +
-  'Isokinetic or Isometric: `mountLoadWarning` names the anchor peak when no rating covers it, never a refusal. Isokinetic and Isometric count as a max test (VW-1002, VW-1024); leaving them is never held. ' +
+  'Isokinetic or Isometric: `mountLoadWarning` names the anchor peak when no rating covers it, never a refusal. Isokinetic and Isometric count as a max test; leaving them is never held. ' +
   RE_ENTRY_GUARD_DESCRIPTION;
 
 const SET_CHAINS_DESCRIPTION =
