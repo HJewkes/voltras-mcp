@@ -46,9 +46,9 @@ per second. The fitted effort curve described below reads this number and no oth
 
 **Velocity loss** is how much slower your reps have become within one set. It is a percentage.
 The per-set summary in [`metrics.compute`](/reference/metrics) reports it on mean velocity
-(`src/tools/metrics-tools.ts:2527`<!-- anchor: single-set velocity summary -->, `src/tools/metrics-tools.ts:2361-2362`<!-- anchor: PEAK-BASED -->). Some internal readings compare peak speeds instead. Those
+(`src/tools/metrics-tools.ts:2529`<!-- anchor: single-set velocity summary -->, `src/tools/metrics-tools.ts:2353-2354`<!-- anchor: PEAK-BASED -->). Some internal readings compare peak speeds instead. Those
 give a different percentage for the same set, and both are correct for their own question
-(`src/tools/metrics-tools.ts:2361-2365`<!-- anchor: both correct for their own question -->).
+(`src/tools/metrics-tools.ts:2357-2361`<!-- anchor: both correct for their own question -->).
 
 ## Why slowing down tracks effort
 
@@ -74,7 +74,7 @@ described under [Where the curve comes from](#where-the-curve-comes-from).
 It is tempting to convert velocity loss straight into RIR with one formula for everyone. The
 server does not trust that. Its own tool description cites a 2023 study that found agreement
 between velocity loss and RIR "unacceptable at every load tested" for a general model
-(`src/tools/metrics-tools.ts:2540-2545`<!-- anchor: unacceptable at every load tested -->).
+(`src/tools/metrics-tools.ts:2547-2552`<!-- anchor: unacceptable at every load tested -->).
 
 What works better is a curve fitted to one lifter on one exercise. A 2024 study found individual
 curves predicted a later session within under two reps of error across 70% to 90% of 1RM. General
@@ -125,7 +125,7 @@ because lifters rate the same measured speed differently
 
 Today no tool records a per-set self-reported RIR. The reader exists, but nothing writes the value
 it reads (VW-499). The one place that writes an anchor row is the failure harvest, and it stores no
-self-report (`src/store/sqlite-store.ts:6370-6417`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:6431-6449`<!-- anchor: harvestFailureAnchor -->). So in
+self-report (`src/store/sqlite-store.ts:6429-6476`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:6490-6508`<!-- anchor: harvestFailureAnchor -->). So in
 practice every curve rests on failure anchors.
 
 ## When the server will state a number
@@ -135,7 +135,7 @@ handles effort in three layers, and each layer behaves differently.
 
 **The analytics compute an estimate.** The per-set RIR reading in
 [`metrics.compute`](/reference/metrics) returns a per-rep RIR for any recorded set with reps
-(`src/tools/metrics-tools.ts:317-322`<!-- anchor: case 'vbt.rir' -->). It always answers, and it says which curve answered. With
+(`src/tools/metrics-tools.ts:316-321`<!-- anchor: case 'vbt.rir' -->). It always answers, and it says which curve answered. With
 no fitted curve it uses a general formula, grades its model confidence low, and carries a caveat
 that the reading is not a proximity-to-failure claim (`src/tools/rir-velocity-tools.ts:216-240`<!-- anchor: export function estimateRepRir -->,
 `src/tools/metrics-tools.ts:2540-2553`<!-- anchor: NOT a proximity-to-failure claim -->). Read that as a rough direction, not a rep count.
