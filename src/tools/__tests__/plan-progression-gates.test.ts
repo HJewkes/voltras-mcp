@@ -184,6 +184,27 @@ describe('computeProgressionDelta — B24 rep-range routing', () => {
 // the only load-increment path today. `computePercentIncrement` tests below
 // use an illustrative percent to exercise the rounding/floor/cap arithmetic in
 // isolation — not a stand-in for a real cited value.
+describe('computeProgressionDelta — a set logged with no device (VW-1038)', () => {
+  it('counts a logged set of 8 in a 6-8 band as a hit, and reads its effort as unknown', () => {
+    // Arrange: three sets the lifter logged by hand: a stated count, no rep rows.
+    const sets = [1, 2, 3].map(
+      (n): StoredSet => ({
+        ...setWithReps(`l${String(n)}`, 0),
+        capture: 'logged',
+        loggedReps: 8,
+        statedRir: 2,
+      }),
+    );
+
+    // Act.
+    const suggestion = computeProgressionDelta(plannedBand(6, 8), sets, BASIS);
+
+    // Assert: topped out, so load goes up; nothing measured the effort.
+    expect(suggestion.delta).toBe(5);
+    expect(suggestion.gates.effort).toBe('unknown');
+  });
+});
+
 describe('computePercentIncrement — B23 arithmetic', () => {
   it('rounds a percent-of-load increment down to the device step', () => {
     // Arrange/Act: 200 lb top load at an illustrative 12%.

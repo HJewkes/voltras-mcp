@@ -66,6 +66,26 @@ const SET: StoredSet = {
   reps: [rep(0), rep(1), rep(2)],
 };
 
+/**
+ * A set logged with no device (v48): every column the device never writes is set. Its id
+ * sorts after the device set's, so a test reading the first `sets` row still reads that one.
+ */
+export const FIXTURE_LOGGED_SET: StoredSet = {
+  id: 'set-z-logged',
+  sessionId: FIXTURE_SESSION_ID,
+  startedAt: '2026-03-02T17:10:00.000Z',
+  endedAt: '2026-03-02T17:10:00.000Z',
+  partial: false,
+  weightLbs: 40,
+  setPurpose: 'working',
+  exerciseId: FIXTURE_EXERCISE_ID,
+  capture: 'logged',
+  loggedReps: 10,
+  statedRir: 3,
+  loadBasis: 'dumbbell_each',
+  reps: [],
+};
+
 /** Builds a store at `path` holding at least one row in every table, and closes it. */
 export async function seedEveryTable(path: string): Promise<void> {
   const store = openSqliteTestStore({ path });
@@ -83,6 +103,7 @@ export async function seedEveryTable(path: string): Promise<void> {
 async function seedTraining(store: SqliteSessionStore): Promise<void> {
   await store.putSession(SESSION);
   await store.putSet(SET);
+  await store.putSet(FIXTURE_LOGGED_SET);
   await store.putSelfReport({
     id: 'self-1',
     userId: LOCAL_USER_ID,

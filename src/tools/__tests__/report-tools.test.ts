@@ -101,6 +101,16 @@ describe('report.session_results', () => {
     );
   });
 
+  it('reports a set logged with no device at its stated count (VW-1038)', async () => {
+    const state = makeState({
+      sets: [makeSet({ id: 'l1', weightLbs: 95, capture: 'logged', loggedReps: 8, statedRir: 2 })],
+    });
+
+    const results = await buildSessionResults(state, SESSION_ID);
+
+    expect(results.exercises[0]?.result).toBe('95 lb x 8');
+  });
+
   // VMCP-02.84 — the ramp now labels its rungs `setPurpose: 'warmup'`; the
   // count the coach reads must not change.
   it("counts setPurpose 'warmup' rows as warm-ups, and excludes a probe from both", async () => {

@@ -341,6 +341,27 @@ describe('metrics.compute — history.weekly_volume', () => {
     expect(body.weekly[0]?.totalVolumeLbs).toBe(200);
   });
 
+  it('counts a set logged with no device as one chest set (VW-1038)', async () => {
+    const logged = makeSet('s-logged', {
+      exerciseId: 'bench-press',
+      weightLbs: 95,
+      reps: [],
+      capture: 'logged',
+      loggedReps: 8,
+    });
+    const session = makeSession('sess-s-logged', weekStart(0), 'bench-press');
+    const state = makeState([session], new Map([['sess-s-logged', [logged]]]), {
+      catalog: { 'bench-press': { muscleGroups: ['chest'] } },
+    });
+    const { server, tools } = makeFakeServer();
+    registerMetricsTools(server, state, makePlaceholders(server));
+
+    const result = await callTool(tools, { pipeline: 'history.weekly_volume' });
+
+    const body = parsePayload(result) as WeeklyVolumeBody;
+    expect(body.setsByMuscle).toEqual({ chest: 1 });
+  });
+
   it('splits a multi-exercise session across muscle groups by set, not by session', async () => {
     // One physical session, two exercises — chest press then rows, e.g. a
     // real upper-body day. weekly_volume must not attribute the rows' volume

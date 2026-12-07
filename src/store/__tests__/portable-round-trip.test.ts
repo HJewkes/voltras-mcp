@@ -41,7 +41,8 @@ import { exportStore } from '../portable/export.js';
 import { importStore } from '../portable/import.js';
 import { MANIFEST_FILE } from '../portable/manifest.js';
 import { verifyStore } from '../portable/verify.js';
-import { seedEveryTable } from './fixtures/every-table-store.js';
+import { FIXTURE_LOGGED_SET, seedEveryTable } from './fixtures/every-table-store.js';
+import { openTestStore } from './open-test-store.js';
 
 let dir: string;
 let source: string;
@@ -90,6 +91,25 @@ describe('store export, import and verify', () => {
     expect(verifyStore(source, outDir)).toEqual({ equal: true, differences: [] });
     expect(verifyStore(source, restored)).toEqual({ equal: true, differences: [] });
     expect(manifest.totals.rows).toBeGreaterThan(manifest.totals.tables);
+  });
+
+  it('restores a set logged with no device with its stated count, reserve and load basis', async () => {
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const sets = await store.getSetsForSession(FIXTURE_LOGGED_SET.sessionId);
+    await store.close();
+
+    expect(sets.find((set) => set.id === FIXTURE_LOGGED_SET.id)).toMatchObject({
+      capture: 'logged',
+      loggedReps: 10,
+      statedRir: 3,
+      loadBasis: 'dumbbell_each',
+      reps: [],
+    });
   });
 
   it('fails, naming the table, when one row of the restored store differs', async () => {
