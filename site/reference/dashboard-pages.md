@@ -47,6 +47,7 @@ that says what does not work.
 | [Coming soon](/coming-soon/goals-page) | `#/goals`   | **goals** in the nav rail.                                                              | `/api/goals`, `/api/goal-progress`                                                     |
 | Available                              | `#/checkin` | **check-in** in the nav rail.                                                           | none; each step posts to `/api/actions/:name`                                          |
 | [Coming soon](/coming-soon/body-map)   | `#/body`    | **body** in the nav rail.                                                               | `/api/muscle-week`, `/api/muscle-strength`, `/api/muscle-plan`, `/api/muscle-recovery` |
+| Available                              | `#/weight`  | The link under the bodyweight card on `#/goals`; not in the rail.                       | `/api/weight`                                                                          |
 
 ## What each page shows
 
@@ -82,6 +83,15 @@ side sheet whose "Last trained" line says when it was last worked. It has only b
 seeded data so far. The landmarks are population defaults, not values fitted to you. Sets
 recorded against the mock adapter never count on this page.
 
+**Weight (`#/weight`).** The 7-day trend (the mean of the counted readings, shown with 3 or
+more in the week), the last reading and its date, and the change over 4 and 8 weeks per week in
+pounds and percent. Below that, the weigh-ins in the last 28 days, the declared phase with the
+weeks since it began and the change since then, and each milestone with the day it was reached
+and where it stands now. A gain and a loss read in the same words and the same colour. After a
+gap the page leads with the reading, then says a trend needs 3 weigh-ins in a week. A change
+whose span holds more than 14 days without a reading reads "Not enough weigh-ins". The page is
+not in the rail, and the wall never opens it by itself.
+
 ## Capability to screen
 
 Each row names the tools whose calls put something on a screen. The status word is the same
@@ -97,6 +107,7 @@ one the table above gives for that route.
 | Check-in           | `#/checkin` | Available                              | Your bodyweight, three ratings for the week and the weekly bodyweight review, one step at a time                                          | The page's own taps, through `profile.log_bodyweight`, `profile.log_weekly_checkin` and `goal.weekly_review`; the review reads a bodyweight goal set with `goal.accept_target`                                             |
 | Goals              | `#/goals`   | [Coming soon](/coming-soon/goals-page) | Priorities with committed and stretch bands, the weekly trajectory, and bodyweight and attendance cards                                   | `goal.declare_priorities`, `goal.propose_targets`, `goal.accept_target`, `set.end`, `profile.log_bodyweight`, `profile.set_diet_phase`                                                                                     |
 | Body               | `#/body`    | [Coming soon](/coming-soon/body-map)   | Weekly sets per muscle, a strength trend per muscle, planned against done this week, and a per-muscle sheet with when it was last trained | `set.end` on a real device, `session.set_exercise` to name the lift, `plan.exercise.create` for the week's planned sets, `profile.set_diet_phase`                                                                          |
+| Weight             | `#/weight`  | Available                              | The trend, the last reading, the 4- and 8-week change, weigh-ins in 28 days, the phase and each milestone with its state                  | `profile.log_bodyweight` or the check-in for readings, `profile.set_diet_phase` for the phase, `profile.set_weight_milestones` for the milestones                                                                          |
 
 The `goal.*` tools are available today. The Coming soon label on the Goals row is about the
 page, not the tools.
