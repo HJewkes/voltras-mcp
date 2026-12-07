@@ -99,6 +99,7 @@ import {
 import { publishVelocityLossSuppression } from '../state/velocity-loss-gate.js';
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import { describeStallCoverage } from '../state/stall-release.js';
+import { planSetStart, startOnSlots, statedUnitsFor } from './set-start-units.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import type { PhysicalSide } from '../state/slot-bindings.js';
@@ -263,18 +264,7 @@ export function registerSetTools(
     placeholders,
     'set.start',
     SetStartInput,
-    wrapHandler(SetStartInput, async (input) => {
-      const started = await startSet(
-        state,
-        input.watch,
-        input.slot,
-        resolveSetPurpose(input),
-        input.lifter,
-      );
-      // VW-1004: never silently off. The coach reads this to tell the lifter.
-      const exerciseId = getSlot(state, input.slot).live.set?.exerciseId;
-      return { ...started, stall_release: describeStallCoverage(exerciseId) };
-    }),
+    wrapHandler(SetStartInput, (input) => startSetTool(state, input)),
     SET_START_DESCRIPTION,
   );
   install(
@@ -305,6 +295,39 @@ export function registerSetTools(
     wrapHandler(SetGetInput, (input) => getStoredSet(state, input.setId, input.include)),
     SET_GET_DESCRIPTION,
   );
+}
+
+/**
+ * `set.start`: arm the units the request and the setup card name (VW-1054),
+ * then report which were armed and why as `units`.
+ */
+async function startSetTool(
+  state: ServerState,
+  input: z.infer<typeof SetStartInput>,
+): Promise<Record<string, unknown>> {
+  const plan = await planSetStart(state, input);
+  const startOne = (slotId: string): Promise<{ setId: string } | UpgradedSet> =>
+    startSet(state, input.watch, slotId, resolveSetPurpose(input), input.lifter);
+  const [only] = plan.armed;
+  if (plan.armed.length === 1 && only !== undefined) {
+    const started = await startOne(only);
+    return { ...started, units: plan, stall_release: stallCoverageFor(state, only) };
+  }
+  const pair = await startOnSlots(state, plan.armed, startOne);
+  const armed = pair.sets.map((s) => s.slot);
+  return {
+    ...pair,
+    units: { ...plan, armed },
+    stall_release: stallCoverageFor(state, armed[0] ?? PRIMARY_SLOT),
+  };
+}
+
+/** VW-1004: never silently off. The coach reads this to tell the lifter. */
+function stallCoverageFor(
+  state: ServerState,
+  slotId: string,
+): ReturnType<typeof describeStallCoverage> {
+  return describeStallCoverage(getSlot(state, slotId).live.set?.exerciseId);
 }
 
 /**
@@ -1217,7 +1240,11 @@ export async function finalizeSet(
   // Schema v7 grouping: reconcile BEFORE the first write so this side's row
   // carries its `bilateralGroupId` from the outset. The partner's row was
   // written during its own close, so it takes a column patch (below).
-  const match = state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));
+  // VW-1054: a one-unit lift has no second side, so its close never pairs or diverges.
+  const oneUnit = (await statedUnitsFor(state, unGrouped.exerciseId))?.units === 1;
+  const match = oneUnit
+    ? undefined
+    : state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));
   const stored: StoredSet =
     match !== undefined
       ? { ...unGrouped, bilateralGroupId: match.groupId, groupSource: 'live' }

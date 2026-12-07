@@ -174,6 +174,8 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     mount_hole: keep,
     cable_length_setting_json: json,
     mode: keep,
+    units: keep,
+    unit_slot: keep,
   },
   exercise_substitutions: {
     id: keep,
