@@ -23,6 +23,7 @@ import { RestView } from '../spa/live-page/RestView.js';
 import {
   activeCompletedSets,
   completedSetVerdict,
+  deriveRailExercises,
   type DashboardModel,
 } from '../spa/live-page/model.js';
 import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
@@ -87,7 +88,7 @@ function snapshotOn(sessionExercise: string, completed: SnapshotCompletedSet[]):
   };
 }
 
-function wallModel(snapshot: Snapshot, prescription: PrescriptionView): DashboardModel {
+function wallModel(snapshot: Snapshot, prescription: PrescriptionView | null): DashboardModel {
   const accumulator = reduceSnapshot(initialAccumulatorState(), snapshot, 0);
   const model = mapStoreToDashboardModel({ snapshot, accumulator, live: null, prescription });
   if (model === null) throw new Error('no model');
@@ -162,6 +163,20 @@ describe('the wall after the session changes exercise (VW-1030)', () => {
       'Cable Row',
     ]);
     expect(recapHeading(model)).toMatch(/^Cable Row /);
+  });
+});
+
+describe('the rail with no plan after an exercise change (VW-1030)', () => {
+  it('keeps a done row for the exercise just left, ahead of the current one', () => {
+    const model = wallModel(snapshotOn('Cable Row', threeSquats), null);
+
+    const rows = deriveRailExercises(model);
+
+    expect(rows.map((row) => [row.name, row.setStates.length])).toEqual([
+      ['Squat', 3],
+      ['Cable Row', 0],
+    ]);
+    expect(rows[0].summary).toMatchObject({ sets: 3, reps: 6 });
   });
 });
 

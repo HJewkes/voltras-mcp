@@ -884,7 +884,9 @@ export function deriveRailExercises(
   ) {
     return [];
   }
-  if (session.plannedExercises.length === 0) return [buildActiveRow(model, displayUnit)];
+  if (session.plannedExercises.length === 0) {
+    return [...leftExerciseRows(session, displayUnit), buildActiveRow(model, displayUnit)];
+  }
 
   const activeIndex = session.plannedExercises.findIndex((e) => e.active);
   return session.plannedExercises.map((planned, i) => {
@@ -892,6 +894,46 @@ export function deriveRailExercises(
     if (activeIndex === -1 || i > activeIndex) return buildUpcomingRow(planned, displayUnit);
     return buildDoneRow(planned, session, displayUnit);
   });
+}
+
+/**
+ * With no plan, a DONE row per exercise the session has already left (VW-1030), in the order
+ * each was first logged. Without these, a `session.set_exercise` took the earlier exercise's
+ * sets off the rail entirely, and the header total stopped counting them.
+ */
+function leftExerciseRows(session: SessionModel, displayUnit: MassUnit): SessionRailExercise[] {
+  const names = new Set<string>();
+  for (const set of session.completedSets) {
+    if (set.exerciseName !== null && set.exerciseName !== session.exerciseName) {
+      names.add(set.exerciseName);
+    }
+  }
+  return [...names].map((name) =>
+    buildLoggedRow(
+      name,
+      session.completedSets.filter((s) => s.exerciseName === name),
+      displayUnit,
+    ),
+  );
+}
+
+/** A done row from what was logged alone: its set count, best reps and last load. */
+function buildLoggedRow(
+  name: string,
+  logged: CompletedSet[],
+  displayUnit: MassUnit,
+): SessionRailExercise {
+  return {
+    name,
+    plannedSets: logged.length,
+    summary: {
+      sets: logged.length,
+      reps: Math.max(...logged.map((set) => set.repCount)),
+      ...summaryLoad(logged[logged.length - 1].weightLbs, displayUnit),
+    },
+    indicator: 'velocity-loss',
+    setStates: logged.map((set) => ({ status: 'done', velocities: velocityRatios(set.reps) })),
+  };
 }
 
 /** Format a prescribed rep range for a rail summary cell: `"8–10"`, `8`, or the em-dash. */
