@@ -2,7 +2,7 @@
 
 # `bilateral.*`
 
-1 tool in the `bilateral` namespace.
+2 tools in the `bilateral` namespace.
 
 ## `bilateral.cascade`
 
@@ -19,3 +19,13 @@ Full-settings contract: every call MUST supply `mode`, `weightLbs`, `eccentricOv
 - `eccentricPercent` — `integer` (-195–195), optional.
 - `chainsLbs` — `integer` (0–100), optional.
 - `abortOnFirstFailure` — `boolean`, optional.
+
+## `bilateral.unload`
+
+Unload the units on one bar together: every write goes out at once, before any read-back, and a failed or offline side never holds up the other.
+
+Omit `slots` for every bound slot. `sides` gives one `verdict` per slot, any not `confirmed` first; then read `warning` to the lifter at once. Not lease-gated.
+
+**Parameters**
+
+- `slots` — `string[]`, optional.

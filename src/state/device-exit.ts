@@ -12,14 +12,83 @@ import { log } from '../logger.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
 import { noteMotorCommandResult } from './load-state.js';
 import { getSlot, type ServerState } from './server-state.js';
+import { barPartners } from './slot-pair.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
 export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engaging', 'active']);
 
 /**
- * Reusable unload for a slot — single source of truth shared by the
- * `device.unload` tool AND the VMCP-02.78 voice safety fast-path (which must
- * unload WITHOUT the MCP/LLM round-trip, so it cannot go through the tool).
+ * Unload the named slot and, when it shares a bar with a live partner
+ * (`barPartners`), the partner too (VW-1005): an emergency must never leave
+ * one side loaded and the other slack. Both writes go out in the same tick,
+ * before either read-back, and the partner's outcome never delays or fails
+ * the named slot's. An unpaired slot behaves exactly as {@link unloadSingleSlot}.
+ *
+ * Resolves with the named slot's release, without waiting on a partner, whose
+ * outcome is logged; rejects when the named slot's write fails.
+ */
+export function unloadSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
+  const bar = startBarUnload(state, slotId);
+  void bar.partners.then(logPartnerSides);
+  return bar.named;
+}
+
+/** One side of a bar unload. `offline` sides get no write: the link is down. */
+export interface SideUnload {
+  slotId: string;
+  outcome: MotorRelease | 'failed' | 'offline';
+  error?: unknown;
+}
+
+export interface BarUnload {
+  partnerIds: string[];
+  named: Promise<MotorRelease>;
+  /** Never rejects: each partner's failure is reported in its own entry. */
+  partners: Promise<SideUnload[]>;
+}
+
+/**
+ * Issue the named slot's unload write, then every bar partner's, all before
+ * the first await. Partners are resolved first because the unload clears the
+ * pending release that may be the only record of the pair.
+ */
+export function startBarUnload(state: ServerState, slotId: string): BarUnload {
+  const partnerIds = barPartners(state, slotId);
+  const named = unloadSingleSlot(state, slotId);
+  const partners = Promise.all(partnerIds.map((id) => settleSideUnload(state, id)));
+  return { partnerIds, named, partners };
+}
+
+/** Unload one side for a pair, reporting instead of throwing. The write is issued synchronously. */
+export function settleSideUnload(state: ServerState, slotId: string): Promise<SideUnload> {
+  const slot = getSlot(state, slotId);
+  if (!slot.client.isConnected) {
+    delete slot.motorRelease;
+    return Promise.resolve({ slotId, outcome: 'offline' });
+  }
+  return settleRelease(slotId, unloadSingleSlot(state, slotId));
+}
+
+/** A side's release as a report: a rejected write becomes `failed`, never a throw. */
+export function settleRelease(slotId: string, release: Promise<MotorRelease>): Promise<SideUnload> {
+  return release.then(
+    (outcome): SideUnload => ({ slotId, outcome }),
+    (error: unknown): SideUnload => ({ slotId, outcome: 'failed', error }),
+  );
+}
+
+function logPartnerSides(sides: SideUnload[]): void {
+  for (const side of sides) {
+    const line = `bar partner ${side.slotId} unloaded with its pair: ${side.outcome}`;
+    if (side.outcome === 'confirmed') log.info(line);
+    else log.warn(line, ...(side.error === undefined ? [] : [side.error]));
+  }
+}
+
+/**
+ * Reusable unload for ONE slot, with no pairing — the primitive behind
+ * {@link unloadSlot}, and what callers that already sweep every slot use
+ * (the voice stop, the lease surrender, an aborted isometric assessment).
  *
  * VMCP-02.41: capture whether we are tearing down an active guided-load flow
  * BEFORE the unload. `unloadDevice()` never touches the SDK's guided-load
@@ -39,10 +108,10 @@ export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engagin
  * A reported release also settles a timed-out guided load's `unknown` load
  * state (VW-998); an unconfirmed one leaves it standing.
  *
- * Resolves with whether the device reported the release. Rejects when the
- * unload write itself fails.
+ * The unload write is issued before this function first yields. Resolves with
+ * whether the device reported the release; rejects when the write fails.
  */
-export async function unloadSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
+export async function unloadSingleSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
   const slot = getSlot(state, slotId);
   // Unload acts now; a between-sets release still waiting on the lifter is moot (VW-1001).
   delete slot.motorRelease;

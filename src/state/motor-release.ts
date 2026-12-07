@@ -13,7 +13,6 @@
 // unload or the device closing its own set clears it, and the fire itself
 // re-checks that no set has started since.
 
-import { BILATERAL_PAIR_WINDOW_MS } from './bilateral-reconciler.js';
 import {
   CABLE_STILL_HOLD_MS,
   isCableAtRest,
@@ -24,6 +23,7 @@ import {
 import { stopMotorForRest, type SetStopOutcome } from './device-exit.js';
 import { noteSetStopResult } from './load-state.js';
 import type { ServerState, SlotState } from './server-state.js';
+import { findPartnerSet } from './slot-pair.js';
 import { log } from '../logger.js';
 
 /**
@@ -180,23 +180,6 @@ function settleFiredRecord(
   if (slot.motorRelease !== record) return;
   if (result === 'failed' || result === 'unconfirmed') record.status = result;
   else delete slot.motorRelease;
-}
-
-/** The same start-time pairing the bilateral reconciler uses for set closes. */
-function findPartnerSet(
-  state: ServerState,
-  slotId: string,
-  startedAt: string,
-): { slotId: string; setId: string } | undefined {
-  const startedAtMs = Date.parse(startedAt);
-  for (const other of state.slots.values()) {
-    const set = other.live.set;
-    if (other.slotId === slotId || set === undefined) continue;
-    if (Math.abs(Date.parse(set.startedAt) - startedAtMs) <= BILATERAL_PAIR_WINDOW_MS) {
-      return { slotId: other.slotId, setId: set.setId };
-    }
-  }
-  return undefined;
 }
 
 const HOLD_SECONDS = CABLE_STILL_HOLD_MS / 1000;

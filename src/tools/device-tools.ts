@@ -124,7 +124,22 @@ import {
 } from './device-handler-helpers.js';
 import { waitForModeEcho } from '../state/mode-echo.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
-import { GUIDED_LOAD_ACTIVE_PHASES, stopGuidedLoadPoll, unloadSlot } from '../state/device-exit.js';
+import {
+  GUIDED_LOAD_ACTIVE_PHASES,
+  settleRelease,
+  startBarUnload,
+  stopGuidedLoadPoll,
+  unloadSlot,
+  type BarUnload,
+} from '../state/device-exit.js';
+import {
+  BILATERAL_UNLOAD_DESCRIPTION,
+  BilateralUnloadInput,
+  reportBar,
+  resolveBarSlots,
+  unloadBar,
+  type BarUnloadReport,
+} from './bar-unload.js';
 import { describeMotorRelease, readMotorRelease } from '../state/motor-release.js';
 import {
   readBackGuidedLoadExit,
@@ -441,8 +456,8 @@ const SET_ECCENTRIC_DESCRIPTION =
 const UNLOAD_DESCRIPTION =
   'Drive the device into a fully-unloaded mechanical state by issuing a mode-bounce (Damper → WeightTraining). ' +
   "This is the prerequisite for `device.start_guided_load`'s visible countdown ceremony — a cable still under tension at trigger time makes `start_guided_load` short-circuit to `phase: active` with no countdown and no assisted-eccentric ramp. " +
-  'Mechanism: two back-to-back mode writes (Damper, then WeightTraining). The Damper write drives the firmware through its internal idle/unload transition and physically slackens the cable; the WeightTraining write returns the device to the normal strength-training screen. Validated on hardware 2026-05-12. ' +
-  "The alternative — the single write rowing's `exitWorkout()` exits through — was considered but not chosen: it has not been verified to physically unload the cable for non-rowing modes. " +
+  'Mechanism: a Damper write slackens the cable, then a WeightTraining write returns the unit to the strength screen. ' +
+  'SHARED BAR (VW-1005): when the slot shares a bar with a live partner (sets started together, or releases pending for both), both units are unloaded in the same call, written together, and the result adds `sides`, one verdict per side with any side not confirmed first, and a `warning` to read to the lifter at once. ' +
   'Idempotent — safe to call on an already-unloaded device. Note: `device.start_guided_load` auto-invokes unload before triggering the direct-load flow, so explicit `device.unload` is only needed for callers driving custom flows that bypass `start_guided_load`. ' +
   'After a guided-load timeout, or a reconnect from a drop while the cable may have been loaded, `load_state` reads `unknown` until the device reports a release; a confirmed unload here is that report (VW-998, VW-1012). ' +
   'When called while a guided-load flow is active (phase armed/countdown/engaging/active), this also drives `exitGuidedLoad` and reaps the auto-created session/set, so `device.get_state` reports `load_state: unloaded` / `guided_load.phase: exited` and a terminal `guided_load_state` channel event (outcome: ended) is published — no separate `device.exit_guided_load` call is needed (VMCP-02.41). ' +
@@ -1164,7 +1179,9 @@ export function registerDeviceTools(
       // UNLOAD_UNCONFIRMED that reads as a device fault and invites a retry
       // against a device another session now owns.
       const unloadFence = fenceHolderOnly(state, 'device.unload', self);
-      const release = await unloadSlot(state, slotId);
+      const bar = startBarUnload(state, slotId);
+      if (bar.partnerIds.length > 0) return reportPairedUnload(state, slotId, bar, unloadFence);
+      const [release] = await Promise.all([bar.named, bar.partners]);
       unloadFence?.check(slotId);
       return {
         ok: true,
@@ -1178,6 +1195,22 @@ export function registerDeviceTools(
       };
     }),
     UNLOAD_DESCRIPTION,
+  );
+
+  // bilateral.unload (VW-1005) — both units on one bar, written together.
+  // Load-reducing, so lease-exempt like device.unload.
+  install(
+    placeholders,
+    'bilateral.unload',
+    BilateralUnloadInput,
+    wrapHandler(BilateralUnloadInput, async (input) => {
+      const unloadFence = fenceHolderOnly(state, 'bilateral.unload', self);
+      const slotIds = resolveBarSlots(state, input.slots);
+      const report = await unloadBar(state, slotIds);
+      for (const slotId of slotIds) unloadFence?.check(slotId);
+      return report;
+    }),
+    BILATERAL_UNLOAD_DESCRIPTION,
   );
 
   // device.start_guided_load (Phase 1g, @experimental) — wraps the SDK's
@@ -2148,6 +2181,22 @@ async function fenceGuidedLoadPoll(
   unsubscribe = slot.client.onGuidedLoadState((gls) => {
     if (!GUIDED_LOAD_ACTIVE_PHASES.has(gls.phase)) stopWatching();
   });
+}
+
+/**
+ * `device.unload` on one slot of a live pair (VW-1005): both sides were written
+ * together; report each, the named side's verdict doubling as `read_back`.
+ */
+async function reportPairedUnload(
+  state: ServerState,
+  slotId: string,
+  bar: BarUnload,
+  unloadFence: LeaseFence | undefined,
+): Promise<BarUnloadReport & { read_back?: unknown }> {
+  const sides = [await settleRelease(slotId, bar.named), ...(await bar.partners)];
+  for (const side of sides) unloadFence?.check(side.slotId);
+  const report = reportBar(state, sides);
+  return { ...report, read_back: report.sides.find((side) => side.slot === slotId) };
 }
 
 /**
