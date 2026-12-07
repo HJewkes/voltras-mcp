@@ -10,6 +10,7 @@
 // a single SQL query.
 
 import type { StoredSession, StoredSet } from '../store/types.js';
+import { rowOrLoggedReps } from '../store/rep-count.js';
 
 /**
  * Aggregate view of a single session, returned by `session.list` with the
@@ -57,7 +58,7 @@ export function aggregateSession(
   sets: StoredSet[],
 ): SessionListEntrySummary {
   const setCount = sets.length;
-  const totalReps = sets.reduce((acc, s) => acc + s.reps.length, 0);
+  const totalReps = sets.reduce((acc, s) => acc + rowOrLoggedReps(s), 0);
 
   // Only sets that actually recorded a weight. `topWeightLbs` was already
   // nullable, so a session of entirely weightless sets now reports null rather

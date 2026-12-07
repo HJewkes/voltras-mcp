@@ -13,6 +13,7 @@
 // from `@voltras/workout-analytics` carries no per-rep completion status.
 
 import type { StoredSession, StoredSet } from '../store/types.js';
+import { rowOrLoggedReps } from '../store/rep-count.js';
 
 /** Per-session aggregate returned by the tool. Sorted oldest → newest. */
 export interface ProgressionSessionSummary {
@@ -103,9 +104,9 @@ function summariseSession(
       if (set.weightLbs > topWeightLbs) {
         topWeightLbs = set.weightLbs;
       }
-      estimatedTotalVolumeLbs += set.weightLbs * set.reps.length;
+      estimatedTotalVolumeLbs += set.weightLbs * rowOrLoggedReps(set);
     }
-    const repCount = set.reps.length;
+    const repCount = rowOrLoggedReps(set);
     totalReps += repCount;
     // "completed" = reps from a set the user explicitly ended (not partial).
     if (!set.partial) {

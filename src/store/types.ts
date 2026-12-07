@@ -418,7 +418,33 @@ export interface StoredSet {
   /** What the effort cue decided at set end (v40, VW-539). Nothing writes it yet. */
   cueRecord?: JsonObject;
 
+  /**
+   * `'logged'` for a set the lifter reported with no device (v48, VW-1038). Absent means a
+   * device recorded it. A logged set has no rep rows and no device count: read its reps
+   * through `countedReps` (`rep-count.ts`), never `reps.length`.
+   */
+  capture?: SetCapture;
+  /** The rep count the lifter stated for a logged set. */
+  loggedReps?: number;
+  /** The reps in reserve the lifter stated for a logged set. */
+  statedRir?: number;
+  /**
+   * What `weightLbs` measures on a logged set. `'dumbbell_each'` is the load in one hand,
+   * so a pair is never read as one load on a bar. Absent on device sets.
+   */
+  loadBasis?: LoadBasis;
+
   reps: StoredRep[];
+}
+
+export type SetCapture = 'logged';
+
+export const LOAD_BASES = ['bar_and_plates', 'dumbbell_each', 'machine_plates', 'stack'] as const;
+export type LoadBasis = (typeof LOAD_BASES)[number];
+
+/** Narrow a `sets.load_basis` value read back from SQLite. */
+export function isLoadBasis(value: string): value is LoadBasis {
+  return (LOAD_BASES as readonly string[]).includes(value);
 }
 
 /** A value `JSON.stringify` then `JSON.parse` returns unchanged. */

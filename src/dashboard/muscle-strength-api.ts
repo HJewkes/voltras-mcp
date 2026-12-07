@@ -44,6 +44,7 @@ import {
   type StoredSide,
   type StoredTrainingProfile,
 } from '../store/types.js';
+import { countedReps } from '../store/rep-count.js';
 
 /** The lookback the body-map page reads, matching `history.trend`'s own default. */
 export const MUSCLE_STRENGTH_WEEKS = 12;
@@ -87,7 +88,7 @@ function toSetRow(set: StoredSet): MuscleStrengthSetRow {
     startedAt: set.startedAt,
     side: set.side ?? null,
     weightLbs: Number.isFinite(set.weightLbs) ? (set.weightLbs as number) : null,
-    repCount: set.firmwareRepCount ?? set.reps.length,
+    repCount: countedReps(set),
   };
 }
 

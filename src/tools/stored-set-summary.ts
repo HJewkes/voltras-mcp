@@ -6,6 +6,7 @@
 
 import { serializeRepForPayload } from '../state/channel-payloads.js';
 import type { StoredRep, StoredRepVbt, StoredSet } from '../store/types.js';
+import { rowOrLoggedReps } from '../store/rep-count.js';
 
 /** Column order of `rep_table.rows` on a `set.get` summary. */
 export const STORED_REP_TABLE_COLUMNS = [
@@ -66,7 +67,7 @@ export function summarizeStoredSet(stored: StoredSet): StoredSetSummary {
   const { reps, firmwareRepsJson: _firmwareRepsJson, ...setFields } = stored;
   return {
     ...setFields,
-    rep_count: reps.length,
+    rep_count: rowOrLoggedReps(stored),
     rep_table: { columns: STORED_REP_TABLE_COLUMNS, rows: reps.map(repTableRow) },
   };
 }

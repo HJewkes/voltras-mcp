@@ -209,6 +209,7 @@ import { normalisePositionsToMetres } from '../store/position-units.js';
 import { normaliseVelocityToMps } from '../store/velocity-units.js';
 import { e1rmBand, type E1RMBand } from './e1rm-band.js';
 import { errorResult, textResult, wrapHandler, type ToolResult } from './helpers.js';
+import { countedReps } from '../store/rep-count.js';
 
 type MetricsComputeInputType = z.infer<typeof MetricsComputeInput>;
 
@@ -1006,9 +1007,9 @@ interface HistoryWeeklyVolumeResult {
  */
 const HISTORY_WEEKLY_VOLUME_SESSION_LIMIT = 500;
 
-/** The device counts; the derived rep array is the fallback when it did not. */
+/** The device counts; a logged set's stated count, then the derived rep array, are the fallbacks. */
 function weeklyVolumeRepCount(set: StoredSet): number {
-  return set.firmwareRepCount ?? set.reps.length;
+  return countedReps(set);
 }
 
 /**

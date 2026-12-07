@@ -13,6 +13,7 @@ import {
 } from '@voltras/workout-analytics';
 import { setPurposeOf } from './set-purpose.js';
 import type { StoredSet } from './types.js';
+import { countedReps } from './rep-count.js';
 
 /** The session-level fields the mapper needs — a subset of `StoredSession`. */
 export interface ProcessedSessionSource {
@@ -23,7 +24,7 @@ export interface ProcessedSessionSource {
 
 /** The device counts; the derived rep array is the fallback when it did not. */
 function repCountOf(set: StoredSet): number {
-  return set.firmwareRepCount ?? set.reps.length;
+  return countedReps(set);
 }
 
 /**

@@ -185,9 +185,10 @@ import {
   type StoredWorkoutTemplate,
   SESSION_CLOSERS,
   type SessionCloser,
+  isLoadBasis,
 } from './types.js';
 
-export const SCHEMA_VERSION = 47;
+export const SCHEMA_VERSION = 48;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -655,6 +656,10 @@ const PLANNED_GOAL_KIND_DDL = `TEXT CHECK (goal_kind IS NULL OR goal_kind IN (${
  */
 const SET_EFFORT_CONTEXT_DDL = `TEXT CHECK (effort_context_json IS NULL OR json_valid(effort_context_json))`;
 const SET_CUE_RECORD_DDL = `TEXT CHECK (cue_record_json IS NULL OR json_valid(cue_record_json))`;
+const SET_CAPTURE_DDL = `TEXT CHECK (capture IN ('logged'))`;
+const SET_LOGGED_REPS_DDL = `INTEGER CHECK (logged_reps >= 0)`;
+const SET_STATED_RIR_DDL = `INTEGER CHECK (stated_rir >= 0)`;
+const SET_LOAD_BASIS_DDL = `TEXT CHECK (load_basis IN ('bar_and_plates','dumbbell_each','machine_plates','stack'))`;
 
 /**
  * v38 (VW-445 s.3.2): one learned rest per lifter, exercise, intent and superset context.
@@ -887,7 +892,15 @@ const SCHEMA_SQL = `
     -- v40 (VW-539): the effort context pinned at set start and the cue record
     -- written at set end. NULL = not recorded. Every pre-v40 set reads NULL.
     effort_context_json ${SET_EFFORT_CONTEXT_DDL},
-    cue_record_json ${SET_CUE_RECORD_DDL}
+    cue_record_json ${SET_CUE_RECORD_DDL},
+
+    -- v48 (VW-1038): a set the lifter logged with no device. NULL capture = recorded by a
+    -- device. logged_reps is the count the lifter stated, stated_rir the reps in reserve
+    -- they stated, load_basis what weight_lbs measures (a dumbbell load is per hand).
+    capture ${SET_CAPTURE_DDL},
+    logged_reps ${SET_LOGGED_REPS_DDL},
+    stated_rir ${SET_STATED_RIR_DDL},
+    load_basis ${SET_LOAD_BASIS_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_sets_session_id ON sets(session_id, started_at);
   -- The four v7 sets indexes are created by the rebuild in migrateV6ToV7, for
@@ -2409,6 +2422,21 @@ function migrateV46ToV47(db: DatabaseSync): void {
   });
 }
 
+/**
+ * v47 -> v48: four nullable `sets` columns for a set logged with no device (VW-1038).
+ * Additive and back-fills nothing: every existing set was recorded by a device, which is
+ * what a NULL `capture` means.
+ */
+function migrateV47ToV48(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'sets', 'capture', SET_CAPTURE_DDL);
+    addColumnIfMissing(db, 'sets', 'logged_reps', SET_LOGGED_REPS_DDL);
+    addColumnIfMissing(db, 'sets', 'stated_rir', SET_STATED_RIR_DDL);
+    addColumnIfMissing(db, 'sets', 'load_basis', SET_LOAD_BASIS_DDL);
+    db.exec('PRAGMA user_version = 48');
+  });
+}
+
 function uiActionsNeedsRebuild(db: DatabaseSync): boolean {
   const row = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ui_actions'`)
@@ -3072,6 +3100,10 @@ interface SetRow {
   settings_hash: string | null;
   effort_context_json: string | null;
   cue_record_json: string | null;
+  capture: string | null;
+  logged_reps: number | null;
+  stated_rir: number | null;
+  load_basis: string | null;
 }
 
 interface RepRow {
@@ -3702,9 +3734,11 @@ export class SqliteSessionStore implements SessionStore {
           firmware_peak_force_lbs, firmware_peak_power, firmware_reps_json,
           bilateral_group_id, group_source,
           chains_lbs, damper_level, eccentric_pct, inverse_chains_lbs, assist_mode,
-          settings_json, settings_hash, effort_context_json, cue_record_json)
+          settings_json, settings_hash, effort_context_json, cue_record_json,
+          capture, logged_reps, stated_rir, load_basis)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+               ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          session_id = excluded.session_id,
          user_id = excluded.user_id,
@@ -3745,7 +3779,11 @@ export class SqliteSessionStore implements SessionStore {
          settings_json = excluded.settings_json,
          settings_hash = excluded.settings_hash,
          effort_context_json = excluded.effort_context_json,
-         cue_record_json = excluded.cue_record_json`,
+         cue_record_json = excluded.cue_record_json,
+         capture = excluded.capture,
+         logged_reps = excluded.logged_reps,
+         stated_rir = excluded.stated_rir,
+         load_basis = excluded.load_basis`,
     );
     const deleteReps = this.db.prepare(`DELETE FROM reps WHERE set_id = ?`);
     const insertRep = this.db.prepare(
@@ -3801,6 +3839,10 @@ export class SqliteSessionStore implements SessionStore {
         s.settingsHash ?? null,
         s.effortContext === undefined ? null : JSON.stringify(s.effortContext),
         s.cueRecord === undefined ? null : JSON.stringify(s.cueRecord),
+        s.capture ?? null,
+        s.loggedReps ?? null,
+        s.statedRir ?? null,
+        s.loadBasis ?? null,
       );
       deleteReps.run(s.id);
       for (const rep of s.reps) {
@@ -6895,6 +6937,9 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 46) {
     migrateV46ToV47(db);
   }
+  if (current <= 47) {
+    migrateV47ToV48(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7462,7 +7507,16 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   if (effortContext !== undefined) out.effortContext = effortContext;
   const cueRecord = parseJsonObject(row.cue_record_json);
   if (cueRecord !== undefined) out.cueRecord = cueRecord;
+  applyLoggedCapture(row, out);
   return out;
+}
+
+/** v48 (VW-1038): absent on every device set; each value is narrowed rather than cast. */
+function applyLoggedCapture(row: SetRow, out: StoredSet): void {
+  if (row.capture === 'logged') out.capture = 'logged';
+  if (row.logged_reps !== null) out.loggedReps = row.logged_reps;
+  if (row.stated_rir !== null) out.statedRir = row.stated_rir;
+  if (row.load_basis !== null && isLoadBasis(row.load_basis)) out.loadBasis = row.load_basis;
 }
 
 /** The CHECK admits any valid JSON; only an object is a context or a record. */
