@@ -245,7 +245,13 @@ function fakeBootstrapResult(): unknown {
   };
   slots.set('primary', { slotId: 'primary', client, live, modeRevertGuard });
   return {
-    config: { adapter: 'node', dbPath: ':memory:', logLevel: 'info' },
+    config: {
+      adapter: 'node',
+      dbPath: ':memory:',
+      logLevel: 'info',
+      // Off, so a node-adapter stub never writes the real journal (VW-1059).
+      journal: { enabled: false, dir: '', retentionDays: 90 },
+    },
     slots,
     // VMCP-01.60: `runServer` registers its connection here. The real
     // `bootstrapState` seeds an empty map, so this stub must too — otherwise
