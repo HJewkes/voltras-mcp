@@ -86,6 +86,11 @@ describe('v27 -> v28 migration', () => {
           'body_fat_pct',
           'body_fat_source',
           'measurement_protocol',
+          // v49 (VW-1009): where the reading came from.
+          'source',
+          'source_ref',
+          'batch_id',
+          'day_only',
         ]);
       } finally {
         db.close();
@@ -196,7 +201,7 @@ describe('v27 -> v28 migration', () => {
         const version = db.prepare('PRAGMA user_version').get() as unknown as {
           user_version: number;
         };
-        expect(version.user_version).toBe(48);
+        expect(version.user_version).toBe(49);
       } finally {
         db.close();
       }

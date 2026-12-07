@@ -41,7 +41,12 @@ import { exportStore } from '../portable/export.js';
 import { importStore } from '../portable/import.js';
 import { MANIFEST_FILE } from '../portable/manifest.js';
 import { verifyStore } from '../portable/verify.js';
-import { FIXTURE_LOGGED_SET, seedEveryTable } from './fixtures/every-table-store.js';
+import { LOCAL_USER_ID } from '../sqlite-store.js';
+import {
+  FIXTURE_IMPORT_BATCH_ID,
+  FIXTURE_LOGGED_SET,
+  seedEveryTable,
+} from './fixtures/every-table-store.js';
 import { openTestStore } from './open-test-store.js';
 
 let dir: string;
@@ -91,6 +96,26 @@ describe('store export, import and verify', () => {
     expect(verifyStore(source, outDir)).toEqual({ equal: true, differences: [] });
     expect(verifyStore(source, restored)).toEqual({ equal: true, differences: [] });
     expect(manifest.totals.rows).toBeGreaterThan(manifest.totals.tables);
+  });
+
+  it('restores a scale reading beside the hand-logged one at its instant, with its source', async () => {
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const readings = await store.listBodyMetrics(LOCAL_USER_ID);
+    await store.close();
+
+    expect(readings).toHaveLength(2);
+    expect(readings.find((m) => m.source === undefined)).toMatchObject({ bodyweightLbs: 183.4 });
+    expect(readings.find((m) => m.source === 'scale_export')).toMatchObject({
+      bodyweightLbs: 183.9,
+      sourceRef: '2026-03-02',
+      batchId: FIXTURE_IMPORT_BATCH_ID,
+      dayOnly: true,
+    });
   });
 
   it('restores a set logged with no device with its stated count, reserve and load basis', async () => {
