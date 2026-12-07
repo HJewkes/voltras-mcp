@@ -205,13 +205,19 @@ export const SetLiveMetricsInput = z.object({
 });
 
 /**
- * Input for `set.get` — fetches a completed set from the store, including
- * every persisted rep with full per-phase telemetry. Returns `SET_NOT_FOUND`
- * when the id has no row in the store. NOTE: read-only over the store, not
- * slot-bound — sets are looked up by `setId`.
+ * Input for `set.get` — fetches a completed set from the store. By default it
+ * returns a summary: both rep counts and one row of plain numbers per rep
+ * (VW-1022). `include: 'samples'` returns every persisted rep with its full
+ * per-phase telemetry. Returns `SET_NOT_FOUND` when the id has no row in the
+ * store. NOTE: read-only over the store, not slot-bound — sets are looked up
+ * by `setId`.
  */
 export const SetGetInput = z.object({
   setId: z.string().min(1),
+  include: z
+    .enum(['samples'])
+    .optional()
+    .describe("'samples' returns every rep's raw telemetry; omit it for the summary."),
 });
 
 /**

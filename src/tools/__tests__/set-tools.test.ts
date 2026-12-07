@@ -26,6 +26,7 @@ import type { ServerState, SlotState } from '../../state/server-state.js';
 import { feedFrames, feedStillCable } from '../../state/__tests__/fixtures/cable-frames.js';
 import type { RepSource } from '../../config.js';
 import type { SessionStore, StoredSet } from '../../store/types.js';
+import { sampledStoredSet } from './fixtures/sampled-set.js';
 
 vi.mock('@voltras/node-sdk', () => {
   class FakeVoltraSDKError extends Error {
@@ -2482,7 +2483,7 @@ describe('set.get', () => {
     h = setup();
   });
 
-  it('returns the stored set including reps when one exists', async () => {
+  it('returns the stored set including reps when samples are asked for', async () => {
     const stored: StoredSet = {
       id: 'set-XYZ',
       sessionId: 'sess-A',
@@ -2498,7 +2499,7 @@ describe('set.get', () => {
     };
     h.store.getSet.mockResolvedValueOnce(stored);
 
-    const r = await h.invoke('set.get', { setId: 'set-XYZ' });
+    const r = await h.invoke('set.get', { setId: 'set-XYZ', include: 'samples' });
     expect(r.isError).toBeUndefined();
     const body = parseResult(r) as StoredSet;
     expect(body.id).toBe('set-XYZ');
@@ -2522,6 +2523,57 @@ describe('set.get', () => {
   });
 });
 
+describe('set.get — summary by default, samples on request (VW-1022)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = setup();
+  });
+
+  async function readText(args: Record<string, unknown>): Promise<string> {
+    h.store.getSet.mockResolvedValueOnce(sampledStoredSet(12));
+    const r = await h.invoke('set.get', { setId: 'set-sampled', ...args });
+    expect(r.isError).toBeUndefined();
+    return r.content[0]!.text;
+  }
+
+  it('returns a 12-rep sampled set in under 8 KB with no sample arrays', async () => {
+    const text = await readText({});
+    const body = JSON.parse(text) as Record<string, unknown>;
+
+    expect(Buffer.byteLength(text, 'utf8')).toBeLessThan(8 * 1024);
+    expect(text).not.toContain('"samples"');
+    expect(body).not.toHaveProperty('reps');
+    expect(body).not.toHaveProperty('firmwareRepsJson');
+    expect(body).toMatchObject({
+      id: 'set-sampled',
+      weightLbs: 60,
+      rep_count: 12,
+      device_reps: 12,
+    });
+    const table = body.rep_table as { columns: string[]; rows: unknown[][] };
+    expect(table.rows).toHaveLength(12);
+    expect(table.rows.every((row) => row.length === table.columns.length)).toBe(true);
+    expect(table.rows.flat().every((cell) => cell === null || typeof cell === 'number')).toBe(true);
+  });
+
+  it('returns every rep with its samples when asked for them', async () => {
+    const body = JSON.parse(await readText({ include: 'samples' })) as StoredSet & {
+      device_reps: number | null;
+    };
+
+    expect(body.reps).toHaveLength(12);
+    expect(body.reps[0]!.concentric.samples.length).toBeGreaterThan(10);
+    expect(body.firmwareRepsJson).toBeDefined();
+    expect(body.device_reps).toBe(12);
+  });
+
+  it('refuses an include value it does not know', async () => {
+    const r = await h.invoke('set.get', { setId: 'set-sampled', include: 'frames' });
+    expect(r.isError).toBe(true);
+    expect((parseResult(r) as { code: string }).code).toBe('INVALID_INPUT');
+  });
+});
+
 describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
   let h: Harness;
   beforeEach(() => {
@@ -2529,6 +2581,7 @@ describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
   });
 
   interface ReadSet extends StoredSet {
+    rep_count: number;
     repCountDisagreement?: {
       counts: Array<{ source: string; count: number; provenance: string }>;
       deltas: Array<{ between: [string, string]; difference: number }>;
@@ -2581,7 +2634,7 @@ describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
     const before = structuredClone(stored);
     const body = await read(stored);
     expect(stored).toEqual(before);
-    expect(body.reps).toHaveLength(13);
+    expect(body.rep_count).toBe(13);
     expect(body.firmwareRepCount).toBe(14);
     expect(h.store.putSet).not.toHaveBeenCalled();
   });
@@ -2592,7 +2645,7 @@ describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
     // round: 14 derived reps against a device count of 13. Both must survive
     // the read exactly as written.
     const body = await read(storedWith(14, 13));
-    expect(body.reps).toHaveLength(14);
+    expect(body.rep_count).toBe(14);
     expect(body.firmwareRepCount).toBe(13);
     expect(body.repCountDisagreement?.counts.map((c) => [c.source, c.count])).toEqual([
       ['analytics_reps', 14],
@@ -2639,7 +2692,7 @@ describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
   it('treats an unreadable device list as absent rather than 0, and still returns the set', async () => {
     for (const bad of ['{not json', '{"a":1}', 'null']) {
       const body = await read(withDeviceList(storedWith(14), bad));
-      expect(body.reps).toHaveLength(14);
+      expect(body.rep_count).toBe(14);
       expect(body).not.toHaveProperty('repCountDisagreement');
     }
   });

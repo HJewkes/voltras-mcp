@@ -105,6 +105,7 @@ import { cueRecordFor } from '../state/effort-cue.js';
 import { markSettingChange, repinEffortContext } from '../state/effort-pin.js';
 import { onSetStarted } from '../state/set-start-seam.js';
 import { wrapHandler } from './helpers.js';
+import { summarizeStoredSet, type StoredSetSummary } from './stored-set-summary.js';
 import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
 import type { SetStopOutcome } from '../state/device-exit.js';
 import { loadUnknownNote, readSlotLoadState } from '../state/load-state.js';
@@ -238,8 +239,10 @@ const SET_UPDATE_DESCRIPTION =
   'about a closed set is a matter of intent.';
 
 const SET_GET_DESCRIPTION =
-  'Fetch one completed, persisted set by id, including its reps. Read-only and unaffected by ' +
-  'live device state — use `set.live_metrics` for an in-progress set instead. When the ' +
+  'Fetch one completed, persisted set by id. Returns a summary: `rep_count`, `device_reps` ' +
+  "(null when the device sent none) and a `rep_table` of plain numbers per rep. `include: 'samples'` " +
+  'returns every rep with raw telemetry; it is large, so use it only for analysis that needs ' +
+  'the curves. Read-only; use `set.live_metrics` for an in-progress set. When the ' +
   "set's rep counts disagree, a `repCountDisagreement` block names each count, says where it " +
   'came from, and reports the gaps. It deliberately does NOT say which count is correct: the ' +
   'device counts reps and this server only enriches them, so report the split rather than ' +
@@ -284,7 +287,7 @@ export function registerSetTools(
     placeholders,
     'set.get',
     SetGetInput,
-    wrapHandler(SetGetInput, (input) => getStoredSet(state, input.setId)),
+    wrapHandler(SetGetInput, (input) => getStoredSet(state, input.setId, input.include)),
     SET_GET_DESCRIPTION,
   );
 }
@@ -1569,9 +1572,7 @@ async function resyncOwnerBaseline(state: ServerState, updated: StoredSet): Prom
  * The stored row plus the read-time additions `set.get` enriches it with.
  * Nothing here is persisted, and nothing here rewrites a stored value.
  */
-type ReadStoredSet = StoredSet & {
-  repCountDisagreement?: RepCountDisagreement;
-};
+type ReadStoredSet = StoredSet & StoredRepCounts;
 
 /**
  * VMCP-02.59: the two counts a persisted set carries — the derived rep array
@@ -1584,17 +1585,42 @@ type ReadStoredSet = StoredSet & {
  * are not persisted, so they are absent here and present on `set_ended`; an
  * absent count is omitted from the report, never filled in with a zero.
  */
-async function getStoredSet(state: ServerState, setId: string): Promise<ReadStoredSet> {
+async function getStoredSet(
+  state: ServerState,
+  setId: string,
+  include: 'samples' | undefined,
+): Promise<ReadStoredSet | (StoredSetSummary & StoredRepCounts)> {
   const stored = await state.store.getSet(setId);
   if (stored === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(setId)}.`);
   }
+  const counts = storedRepCounts(stored);
+  if (include === 'samples') return { ...stored, ...counts };
+  return { ...summarizeStoredSet(stored), ...counts };
+}
+
+interface StoredRepCounts {
+  /** The device's own count for the set, or `null` when it reported none — never 0, never ours. */
+  device_reps: number | null;
+  repCountDisagreement?: RepCountDisagreement;
+}
+
+/**
+ * The device's count and the disagreement report for a persisted set, from the
+ * stored fields alone. `device_reps` prefers the device's running total and
+ * falls back to the length of its per-rep list; the report lists both.
+ */
+function storedRepCounts(stored: StoredSet): StoredRepCounts {
+  const deviceRepList = countDeviceRepList(stored.firmwareRepsJson);
   const repCountDisagreement = deriveRepCountDisagreement({
     analytics_reps: stored.reps.length,
     device_total: stored.firmwareRepCount,
-    device_rep_list: countDeviceRepList(stored.firmwareRepsJson),
+    device_rep_list: deviceRepList,
   });
-  return repCountDisagreement === undefined ? stored : { ...stored, repCountDisagreement };
+  return {
+    device_reps: stored.firmwareRepCount ?? deviceRepList ?? null,
+    ...(repCountDisagreement !== undefined ? { repCountDisagreement } : {}),
+  };
 }
 
 /**
