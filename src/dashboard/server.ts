@@ -261,6 +261,7 @@ import { localDate, todayLocal } from '../analytics/training-days.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { fetchMesocycle, type MesocycleStore } from './read-models/mesocycle.js';
 import { readTopBanner, type BannerStore } from './read-models/banners.js';
+import { readWeightOverview, type WeightOverviewStore } from './read-models/weight-overview.js';
 import { parseActivityQuery, readActivity } from './activity.js';
 import { parseSessionReviewQuery, readSessionReview } from './session-review-api.js';
 
@@ -360,7 +361,8 @@ export interface DashboardServerState {
     listActivity?: SessionStore['listActivity'];
   } & Partial<DashboardPlanStore> &
     Partial<DashboardSessionStore> &
-    Partial<GoalProgressStore>;
+    Partial<GoalProgressStore> &
+    Partial<WeightOverviewStore>;
   /**
    * Exercise catalog lookup, used to join the active session's `exerciseId` to
    * its display name and its target muscle groups for the dashboard BodyMap
@@ -705,6 +707,10 @@ async function handleRequest(
   }
   if (pathname === '/api/goal-progress') {
     await serveGoalProgress(res, state, url);
+    return;
+  }
+  if (pathname === '/api/weight') {
+    await serveWeight(res, state);
     return;
   }
   if (pathname === '/api/banners') {
@@ -1161,6 +1167,29 @@ function hasBannerStore(
  * A store without the planning reads has nothing to raise, which is an answer
  * rather than a failure, so this 200s with `null` instead of 501ing.
  */
+/**
+ * `GET /api/weight` (VW-1010, V1): the `#/weight` page's read model. A store without the
+ * body-metric reads answers 501, as the plan routes do: an empty payload would claim no
+ * weigh-in was ever logged.
+ */
+async function serveWeight(res: ServerResponse, state: DashboardServerState): Promise<void> {
+  if (!hasWeightStore(state.store)) {
+    sendJson(res, 501, { error: 'weight_store_unavailable' });
+    return;
+  }
+  sendJson(res, 200, await readWeightOverview(state.store, new Date()));
+}
+
+function hasWeightStore(
+  store: DashboardServerState['store'],
+): store is DashboardServerState['store'] & WeightOverviewStore {
+  return (
+    typeof store.listBodyMetrics === 'function' &&
+    typeof store.listWeightMilestones === 'function' &&
+    typeof store.listDietPhases === 'function'
+  );
+}
+
 async function serveBanners(res: ServerResponse, state: DashboardServerState): Promise<void> {
   if (!hasBannerStore(state.store)) {
     sendJson(res, 200, { banner: null });

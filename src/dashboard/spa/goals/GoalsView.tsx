@@ -101,6 +101,22 @@ export function GoalsView(props: {
 }
 
 const DAYS_HASH = routeHash({ name: 'days' });
+const WEIGHT_HASH = routeHash({ name: 'weight' });
+
+/** The way from the bodyweight card to the weight page (VW-1010): trend, change and milestones. */
+function WeightPageLink(): React.JSX.Element {
+  return (
+    <Link
+      color="primary"
+      testID="goals-weight-link"
+      onPress={() => {
+        window.location.hash = WEIGHT_HASH;
+      }}
+    >
+      Weight trend and milestones
+    </Link>
+  );
+}
 
 /**
  * The one line saying how many days the counts below leave out (VW-514), and the way to
@@ -284,7 +300,10 @@ function WholeBodySection(props: {
     <PageSection title="Whole body">
       <div style={cardGridStyle(props.narrow)}>
         {cards.bodyweight !== null && (
-          <BodyweightGoalCard goal={cards.bodyweight} style={{ height: '100%' }} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: SPACE.xs }}>
+            <BodyweightGoalCard goal={cards.bodyweight} style={{ flex: 1 }} />
+            <WeightPageLink />
+          </div>
         )}
         {cards.sessions !== null && (
           <SessionsGoalCard goal={cards.sessions} style={{ height: '100%' }} />
