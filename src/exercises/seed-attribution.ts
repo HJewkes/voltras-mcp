@@ -99,17 +99,20 @@ const CALF: Row[] = [target('calves')];
 /**
  * The history catalog's rows (VW-558), copied from the owner-ruled `muscles` arrays
  * of the retro exercise map. Each barbell, dumbbell and machine lift has its own
- * id, so none shares a row with a cable lift.
+ * id, so none shares a row with a cable lift. The lifts VW-1040 added reuse the row
+ * of their nearest neighbour: a barbell or dumbbell press is a press, any squat a squat.
  */
 export const HISTORY_ATTRIBUTION: Readonly<Record<string, readonly Row[]>> = {
   'barbell-overhead-press': OVERHEAD_PRESS,
   'barbell-bench-press': PRESS,
   'barbell-close-grip-bench-press': CLOSE_GRIP_PRESS,
   'barbell-pin-bench-press': PRESS,
+  'barbell-incline-bench-press': PRESS,
   'barbell-row': ROW,
   'barbell-back-squat': SQUAT,
   'barbell-box-squat': SQUAT,
   'barbell-front-squat': SQUAT,
+  'safety-squat-bar-squat': SQUAT,
   'barbell-deadlift': [target('hamstrings'), half('glutes'), ...HINGE_BACK_HALF, half('quads')],
   'barbell-stiff-legged-deadlift': [target('hamstrings'), half('glutes'), ...HINGE_BACK_NONE],
   'barbell-romanian-deadlift': [target('hamstrings'), half('glutes'), ...HINGE_BACK_NONE],
@@ -131,6 +134,14 @@ export const HISTORY_ATTRIBUTION: Readonly<Record<string, readonly Row[]>> = {
   'barbell-overhead-triceps-extension': [target('triceps')],
   'barbell-lying-triceps-extension': [target('triceps')],
   'dumbbell-shoulder-press': OVERHEAD_PRESS,
+  'dumbbell-bench-press': PRESS,
+  'dumbbell-incline-bench-press': PRESS,
+  'dumbbell-fly': FLY,
+  'dumbbell-chest-supported-row': ROW,
+  'dumbbell-hammer-curl': CURL_WITH_FOREARMS,
+  'dumbbell-romanian-deadlift': [target('hamstrings'), half('glutes'), ...HINGE_BACK_NONE],
+  'dumbbell-goblet-squat': SQUAT,
+  'dumbbell-bulgarian-split-squat': SQUAT,
   'dumbbell-curl': CURL_WITH_FOREARMS,
   'dumbbell-incline-curl': CURL_WITH_FOREARMS,
   'dumbbell-incline-fly': FLY,

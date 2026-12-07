@@ -11,9 +11,14 @@
 import { z } from 'zod';
 import { IdSchema } from './common.js';
 
-/** Input for `exercise.search` — non-empty free-text query. */
+/**
+ * Input for `exercise.search` — non-empty free-text query. `equipment` picks the
+ * side of the catalog: the device's lifts by default, or the free-weight and
+ * machine lifts with `free_weight` (VW-1040).
+ */
 export const ExerciseSearchInput = z.object({
   query: z.string().min(1),
+  equipment: z.enum(['cable', 'free_weight']).default('cable'),
 });
 
 /** Input for `exercise.get` — catalog id. */
