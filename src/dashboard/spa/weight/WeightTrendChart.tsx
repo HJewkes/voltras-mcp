@@ -1,0 +1,208 @@
+/**
+ * The main `#/weight` chart (VW-1010): readings as dots, the 7-day trend as lines broken at
+ * gaps, today, the dashed projection inside its widening band, the milestone lines, and the
+ * planned rate when an accepted goal has one. Draws `buildTrendChart`'s model and nothing
+ * else.
+ *
+ * SPA-local because titan's `LineChart` draws no band and no free-standing dots; a promotion
+ * candidate once a second page wants a forecast band.
+ */
+import React from 'react';
+
+import { CHART_FONT_PX, WEIGHT_CHART_COLORS as C } from './chart-colors.js';
+import type { MilestoneMark, PlacedText, TrendChartModel } from './trend-chart-model.js';
+
+/** A label with a halo in the card's colour, so it stays legible where it crosses the data. */
+function Label(props: { at: PlacedText; fill?: string; bold?: boolean }): React.JSX.Element {
+  return (
+    <text
+      x={props.at.x}
+      y={props.at.y}
+      textAnchor={props.at.anchor}
+      fill={props.fill ?? C.label}
+      fontSize={CHART_FONT_PX}
+      fontWeight={props.bold === true ? 700 : 400}
+      stroke={C.plane}
+      strokeWidth={4}
+      strokeLinejoin="round"
+      paintOrder="stroke"
+    >
+      {props.at.text}
+    </text>
+  );
+}
+
+function Axes(props: { model: TrendChartModel }): React.JSX.Element {
+  const { plot, yTicks, xTicks, height } = props.model;
+  return (
+    <g data-testid="weight-chart-axes">
+      {yTicks.map((t) => (
+        <line
+          key={`y${t.label.text}`}
+          x1={plot.left}
+          x2={plot.right}
+          y1={t.y}
+          y2={t.y}
+          stroke={C.grid}
+        />
+      ))}
+      {xTicks.map((t) => (
+        <text
+          key={`x${String(t.x)}`}
+          x={t.x}
+          y={height - 6}
+          textAnchor="middle"
+          fill={C.label}
+          fontSize={CHART_FONT_PX}
+        >
+          {t.label}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+function Milestone(props: { mark: MilestoneMark; plot: TrendChartModel['plot'] }) {
+  const { mark, plot } = props;
+  return (
+    <g data-testid={`weight-chart-milestone-${mark.id}`}>
+      <line
+        x1={plot.left}
+        x2={plot.right}
+        y1={mark.y}
+        y2={mark.y}
+        stroke={C.milestone}
+        strokeWidth={1.5}
+      />
+      {mark.label !== null && <Label at={mark.label} fill={C.milestoneText} bold />}
+      {mark.crossing !== null && (
+        <g data-testid="weight-chart-crossing">
+          <circle
+            cx={mark.crossing.x}
+            cy={mark.crossing.y}
+            r={6}
+            fill={C.plane}
+            stroke={C.series}
+            strokeWidth={2.5}
+          />
+          {mark.crossing.label !== null && <Label at={mark.crossing.label} fill={C.strong} bold />}
+        </g>
+      )}
+    </g>
+  );
+}
+
+function Projection(props: { model: TrendChartModel }): React.JSX.Element | null {
+  const { projection } = props.model;
+  if (projection === null) return null;
+  return (
+    <g data-testid="weight-chart-projection">
+      <path d={projection.band} fill={C.series} opacity={0.18} data-testid="weight-chart-band" />
+      <path
+        d={projection.centre}
+        fill="none"
+        stroke={C.series}
+        strokeWidth={2.5}
+        strokeDasharray="7 6"
+      />
+    </g>
+  );
+}
+
+function Today(props: { model: TrendChartModel }): React.JSX.Element {
+  const { today, plot } = props.model;
+  return (
+    <g data-testid="weight-chart-today">
+      <line
+        x1={today.x}
+        x2={today.x}
+        y1={plot.top}
+        y2={plot.bottom}
+        stroke={C.dot}
+        strokeDasharray="3 4"
+      />
+      <Label at={today.label} />
+    </g>
+  );
+}
+
+function Readings(props: { model: TrendChartModel }): React.JSX.Element {
+  const { dots, dotRadius, trendPaths } = props.model;
+  return (
+    <g>
+      {dots.map((d, i) => (
+        <circle
+          key={i}
+          cx={d.x}
+          cy={d.y}
+          r={dotRadius}
+          fill={C.dot}
+          opacity={0.8}
+          data-testid="weight-chart-dot"
+        />
+      ))}
+      {trendPaths.map((d, i) => (
+        <path
+          key={i}
+          d={d}
+          fill="none"
+          stroke={C.series}
+          strokeWidth={3}
+          strokeLinejoin="round"
+          data-testid="weight-chart-trend"
+        />
+      ))}
+    </g>
+  );
+}
+
+export function WeightTrendChart(props: { model: TrendChartModel; label: string }) {
+  const { model } = props;
+  const clipId = 'weight-chart-plot';
+  const { plot } = model;
+  return (
+    <svg
+      role="img"
+      aria-label={props.label}
+      width={model.width}
+      height={model.height}
+      viewBox={`0 0 ${String(model.width)} ${String(model.height)}`}
+      style={{ display: 'block', overflow: 'visible' }}
+      data-testid="weight-trend-chart"
+    >
+      <defs>
+        <clipPath id={clipId}>
+          <rect
+            x={plot.left}
+            y={plot.top}
+            width={plot.right - plot.left}
+            height={plot.bottom - plot.top}
+          />
+        </clipPath>
+      </defs>
+      <Axes model={model} />
+      <g clipPath={`url(#${clipId})`}>
+        <Projection model={model} />
+        {model.planned !== null && (
+          <path
+            d={model.planned}
+            fill="none"
+            stroke={C.planned}
+            strokeWidth={1}
+            data-testid="weight-chart-planned"
+          />
+        )}
+        <Readings model={model} />
+      </g>
+      <Today model={model} />
+      <g data-testid="weight-chart-value-ticks">
+        {model.yTicks.map((t) => (
+          <Label key={t.label.text} at={t.label} />
+        ))}
+      </g>
+      {model.milestones.map((m) => (
+        <Milestone key={m.id} mark={m} plot={plot} />
+      ))}
+    </svg>
+  );
+}

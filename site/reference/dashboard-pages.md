@@ -47,6 +47,7 @@ that says what does not work.
 | [Coming soon](/coming-soon/goals-page) | `#/goals`   | **goals** in the nav rail.                                                              | `/api/goals`, `/api/goal-progress`                                                     |
 | Available                              | `#/checkin` | **check-in** in the nav rail.                                                           | none; each step posts to `/api/actions/:name`                                          |
 | [Coming soon](/coming-soon/body-map)   | `#/body`    | **body** in the nav rail.                                                               | `/api/muscle-week`, `/api/muscle-strength`, `/api/muscle-plan`, `/api/muscle-recovery` |
+| Available                              | `#/weight`  | The link under the bodyweight card on `#/goals`; not in the rail.                       | `/api/weight`                                                                          |
 
 ## What each page shows
 
@@ -82,6 +83,27 @@ side sheet whose "Last trained" line says when it was last worked. It has only b
 seeded data so far. The landmarks are population defaults, not values fitted to you. Sets
 recorded against the mock adapter never count on this page.
 
+**Weight (`#/weight`).** One chart of the bodyweight over 3 months, a year or all of it: each
+counted reading as a dot and the 7-day trend as a line (the mean of the counted readings, drawn
+with 3 or more in the week). The line breaks where more than 14 days pass between trend values,
+and nothing is drawn inside the gap. Past today a dashed line carries the trend on at the rate
+of the last 4 weeks, inside a band that widens with time and is drawn from how much your own
+readings and rate vary; it stops at 12 weeks, and with no 4-week rate there is none. Each
+milestone is a line. Where the projection meets one inside those 12 weeks the line carries a span
+of dates, never one day; a reached milestone carries the day it was reached, and one the trend is
+not heading towards carries no date. An accepted bodyweight goal adds its planned rate as a thin
+line. Above the chart sit the trend, the distance to the next milestone and the rate over the
+last 4 weeks. A held milestone ("every reading under a weight for 28 days") shows its window as one
+mark a day: filled for a reading under, outlined for one at or over, and blank for a day without a
+weigh-in. Below come three small charts: the change in the trend each week, the waist, and body
+fat with each reading's measurement error, never joined across sources. A gain and a loss use the
+same colour. After a gap the page leads with the reading, then says a trend needs 3 weigh-ins in a
+week. The latest waist and body-fat readings show their date, and are muted once older than 60
+days; a small chart's dates carry the year when its readings reach outside this year. A small
+chart with no readings is one short row. On a phone the chart runs the card's full width, looks 6
+weeks past today, and marks each milestone by its value at the right edge, with the names and
+dates listed under it. The page is not in the rail, and the wall never opens it by itself.
+
 ## Capability to screen
 
 Each row names the tools whose calls put something on a screen. The status word is the same
@@ -97,6 +119,7 @@ one the table above gives for that route.
 | Check-in           | `#/checkin` | Available                              | Your bodyweight, three ratings for the week and the weekly bodyweight review, one step at a time                                          | The page's own taps, through `profile.log_bodyweight`, `profile.log_weekly_checkin` and `goal.weekly_review`; the review reads a bodyweight goal set with `goal.accept_target`                                             |
 | Goals              | `#/goals`   | [Coming soon](/coming-soon/goals-page) | Priorities with committed and stretch bands, the weekly trajectory, and bodyweight and attendance cards                                   | `goal.declare_priorities`, `goal.propose_targets`, `goal.accept_target`, `set.end`, `profile.log_bodyweight`, `profile.set_diet_phase`                                                                                     |
 | Body               | `#/body`    | [Coming soon](/coming-soon/body-map)   | Weekly sets per muscle, a strength trend per muscle, planned against done this week, and a per-muscle sheet with when it was last trained | `set.end` on a real device, `session.set_exercise` to name the lift, `plan.exercise.create` for the week's planned sets, `profile.set_diet_phase`                                                                          |
+| Weight             | `#/weight`  | Available                              | The trend chart with its projection and milestones, the held window, the change each week, waist and body fat                             | `profile.log_bodyweight` or the check-in for readings, `profile.set_diet_phase` for the phase, `profile.set_weight_milestones` for the milestones                                                                          |
 
 The `goal.*` tools are available today. The Coming soon label on the Goals row is about the
 page, not the tools.
