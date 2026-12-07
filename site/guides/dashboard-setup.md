@@ -42,7 +42,7 @@ than its source (`plugins/voltras-channel/bin/voltras-mcp-launch.sh:80-87`<!-- a
 Whether the dashboard starts depends on how you launch the server:
 
 - **Registered with `claude mcp add`.** The dashboard is on. The server starts it unless
-  `VMCP_DASHBOARD_PORT` is `off` or `0` (`src/server.ts:57-60`<!-- anchor: raw === 'off' || raw === '0' -->).
+  `VMCP_DASHBOARD_PORT` is `off` or `0` (`src/server.ts:58-61`<!-- anchor: raw === 'off' || raw === '0' -->).
 - **`scripts/voltra-pt`.** The dashboard is on. In its default plugin mode the script sets `VOLTRA_PT=1`, which tells
   the plugin launcher to leave the dashboard at its default port (`scripts/voltra-pt:95-97`).
 - **Any other plugin launch.** The dashboard is off. The plugin launcher sets
@@ -65,13 +65,13 @@ answer the question:
 - `dashboardUrl` is the full address to open. It ends in `/app` and names the port this
   session actually bound (`src/tools/server-tools.ts:257`<!-- anchor: names the port THIS -->).
 - `dashboardDisabledReason` is `"disabled"` when `VMCP_DASHBOARD_PORT` set to `off` or `0`
-  turned the dashboard off, and `null` otherwise (`src/server.ts:60`<!-- anchor: raw === 'off' || raw === '0' -->, `src/server.ts:186`<!-- anchor: disabledReason -->).
+  turned the dashboard off, and `null` otherwise (`src/server.ts:61`<!-- anchor: raw === 'off' || raw === '0' -->, `src/server.ts:188`<!-- anchor: disabledReason -->).
 
 The default port is `7723` (`src/dashboard/server.ts:268`<!-- anchor: DEFAULT_DASHBOARD_PORT = 7723 -->). When another process already
 holds it, for example a second Claude Code session, the dashboard binds a port the operating
-system picks instead of failing (`src/server.ts:149-158`<!-- anchor: Fall back -->, `src/dashboard/server.ts:442-445`<!-- anchor: listenOnPort(EPHEMERAL_PORT -->). So read `dashboardUrl` rather than
+system picks instead of failing (`src/server.ts:151-160`<!-- anchor: Fall back -->, `src/dashboard/server.ts:442-445`<!-- anchor: listenOnPort(EPHEMERAL_PORT -->). So read `dashboardUrl` rather than
 typing `7723`. The server also writes the address it bound to stderr, as an `info` log
-line (`src/server.ts:163`<!-- anchor: dashboard sidecar listening at -->).
+line (`src/server.ts:165`<!-- anchor: dashboard sidecar listening at -->).
 
 ## 4. Open it
 
@@ -103,7 +103,7 @@ Read `dashboardDisabledReason`. If it is `"disabled"`, `VMCP_DASHBOARD_PORT` is 
 dashboard failed to start. Either the port was held and the fallback port the operating
 system picked failed too, or the bind failed for another reason, which gets no fallback. The
 server logs the reason to stderr and keeps running without a dashboard
-(`src/server.ts:159-171`<!-- anchor: isAddressInUse(err) -->, `src/dashboard/server.ts:442-444`<!-- anchor: if (!retryable) throw err -->).
+(`src/server.ts:161-173`<!-- anchor: isAddressInUse(err) -->, `src/dashboard/server.ts:442-444`<!-- anchor: if (!retryable) throw err -->).
 
 ### The page says "SPA not built"
 
