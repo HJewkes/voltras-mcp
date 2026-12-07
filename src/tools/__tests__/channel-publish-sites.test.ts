@@ -162,6 +162,14 @@ const SITES: Record<string, Site[]> = {
       count: 1,
     },
   ],
+  'state/return-window-note.ts': [
+    {
+      event: 'return_window_set',
+      category: 'forSlot',
+      pattern: /state\.channels\s*\.forSlot\(event\.slotId\)\s*\.publish\(/g,
+      count: 1,
+    },
+  ],
   'state/rest-timer.ts': [
     {
       event: "RestTimer's private publish method",

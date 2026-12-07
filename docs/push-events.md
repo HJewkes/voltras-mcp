@@ -102,6 +102,7 @@ Three events also carry `slot_id`, and all three carry `slot` too. Filter on `sl
 | `isometric_result`               | An isometric assessment finished computing its answer. See [the isometric result](#the-isometric-result).                                                                                       | —                      |
 | `lease_lost`                     | A multi-step device write stopped partway because another client took the lease. See [below](#lease_lost).                                                                                      | —                      |
 | `coach_line`                     | A coaching line was spoken aloud, by `system.speak` or by a deterministic cue. See [the coach line](#the-coach-line).                                                                           | —                      |
+| `return_window_set`              | A set the server did not start (auto-arm, guided load) opened in Isokinetic or Isometric inside a return window. Recorded as usual; the coach is told once.                                     | —                      |
 
 This table covers the events a coaching flow is built around; it is not guaranteed
 exhaustive. The authoritative inventory is `src/tools/__tests__/channel-publish-sites.test.ts`,

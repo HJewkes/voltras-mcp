@@ -69,15 +69,11 @@ export function cableLifter(live: Pick<LiveState, 'session' | 'set'>): string | 
   return live.set !== undefined ? live.set.lifter : live.session?.lifter;
 }
 
-/**
- * Throws a `RE_ENTRY_WINDOW` tool error while a guarded window is open for `lifter`; `undefined`
- * is the owner.
- */
-export async function assertOutsideReEntryWindow(
+/** The last day of the guarded window open today for `lifter`, or `null`; `undefined` is the owner. */
+export async function openReEntryWindowEnd(
   store: TrainingDayStore & Pick<SessionStore, 'getTrainingProfile'>,
-  work: GuardedWork,
   lifter: string | undefined,
-): Promise<void> {
+): Promise<string | null> {
   const today = todayLocal();
   const trainingDays = await readTrainingDaysMatching(store, {
     to: new Date().toISOString(),
@@ -88,6 +84,29 @@ export async function assertOutsideReEntryWindow(
       ? profileBreakDays(await store.getTrainingProfile(LOCAL_USER_ID))
       : undefined;
   const reEntry = briefReEntry(selectReEntry({ trainingDays, today, declaredBreakDays }));
-  const windowEndsOn = guardedWindowEnd(reEntry, today);
+  return guardedWindowEnd(reEntry, today);
+}
+
+/**
+ * Throws a `RE_ENTRY_WINDOW` tool error while a guarded window is open for `lifter`; `undefined`
+ * is the owner.
+ */
+export async function assertOutsideReEntryWindow(
+  store: TrainingDayStore & Pick<SessionStore, 'getTrainingProfile'>,
+  work: GuardedWork,
+  lifter: string | undefined,
+): Promise<void> {
+  const windowEndsOn = await openReEntryWindowEnd(store, lifter);
   if (windowEndsOn !== null) throw new ReEntryWindowError(reEntryRefusal(work, windowEndsOn));
+}
+
+/**
+ * The modes whose work is held back like a max test (VW-1024): isokinetic effort has no weight to
+ * cap it, and an isometric hold is the same pull `isometric.measure_max` runs.
+ */
+const MAX_TEST_MODES: ReadonlySet<string> = new Set(['Isokinetic', 'Isometric']);
+
+/** True for a mode name whose work the return window holds back. An unknown mode is not. */
+export function isMaxTestMode(modeName: string | undefined): boolean {
+  return modeName !== undefined && MAX_TEST_MODES.has(modeName);
 }

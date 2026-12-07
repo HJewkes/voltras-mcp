@@ -2707,3 +2707,38 @@ export function buildLeaseLostPayload(input: { tool: string; slot: string }): {
   });
   return { meta, content };
 }
+
+export interface ReturnWindowSetPayloadInput {
+  setId: string;
+  /** The live mode the set opened in. */
+  mode: string;
+  /** The last day of the open return window. */
+  windowEndsOn: string;
+}
+
+/**
+ * Build the meta + content for a `return_window_set` channel event (VW-1024).
+ *
+ * Fired once when a set the server did not start (auto-arm, guided load) opens in a mode the
+ * return window holds back. The set is recorded as usual: the lifter is already pulling, so
+ * nothing is refused or dropped. This is how the coach hears about it.
+ */
+export function buildReturnWindowSetPayload(input: ReturnWindowSetPayloadInput): {
+  meta: Record<string, string>;
+  content: string;
+} {
+  const meta: Record<string, string> = {
+    source: 'voltras',
+    event_type: 'return_window_set',
+    set_id: input.setId,
+  };
+  const content = JSON.stringify({
+    summary:
+      `A set opened in ${input.mode} on the lifter's own start, inside the return window that ` +
+      `ends ${input.windowEndsOn}. It is being recorded. Steer back to the return-window load.`,
+    set_id: input.setId,
+    mode: input.mode,
+    window_ends_on: input.windowEndsOn,
+  });
+  return { meta, content };
+}
