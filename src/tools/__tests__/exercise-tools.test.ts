@@ -141,7 +141,7 @@ describe('registerExerciseTools', () => {
       const result = await harness.invoke('exercise.search', { query: 'bench' });
 
       expect(harness.search).toHaveBeenCalledTimes(1);
-      expect(harness.search).toHaveBeenCalledWith('bench');
+      expect(harness.search).toHaveBeenCalledWith('bench', 'cable');
       expect(result.isError).toBeUndefined();
       expect(JSON.parse(result.content[0].text)).toEqual(expected);
     });
@@ -151,7 +151,7 @@ describe('registerExerciseTools', () => {
 
       await harness.invoke('exercise.search', { query: '  Bench Press  ' });
 
-      expect(harness.search).toHaveBeenCalledWith('  Bench Press  ');
+      expect(harness.search).toHaveBeenCalledWith('  Bench Press  ', 'cable');
     });
 
     it('returns an empty array (not an error) when search has no matches', async () => {

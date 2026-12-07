@@ -2,13 +2,18 @@
 //
 // The cable seed catalog cannot hold them: a barbell squat is not a cable squat, and
 // pooling their loads under one id would corrupt every strength series. Each lift here
-// has its own slug, is `cableEquivalent: false`, and never appears in `exercise.search`
-// or the plan-builder list (`ExerciseService` hides it), so a live session cannot pick
-// one. `getById` still resolves it, which is what history reads and the retro map need.
+// has its own slug, is `cableEquivalent: false`, and never appears in the default
+// `exercise.search` or the plan-builder list (`ExerciseService` hides it), so a live
+// session cannot pick one. `getById` still resolves it, which is what history reads and
+// the retro map need, and `exercise.search` with `equipment: 'free_weight'` finds it by
+// name (VW-1040), which is how the coach names a set done without the device.
+//
+// VW-1040 also added the common rack, bench, dumbbell and safety-squat-bar lifts the
+// history never named, so a set with free weights has a lift to belong to.
 
 import type { Exercise, MuscleGroupId } from '@voltras/workout-analytics';
 
-type Equipment = 'barbell' | 'dumbbell' | 'machine';
+type Equipment = 'barbell' | 'safety_squat_bar' | 'dumbbell' | 'machine';
 type Pattern = 'push' | 'pull' | 'squat' | 'hinge' | 'isolation';
 
 interface Lift {
@@ -22,10 +27,13 @@ interface Lift {
   secondaryMuscleGroups?: MuscleGroupId[];
 }
 
-const EQUIPMENT_NAME: Record<Equipment, string> = {
-  barbell: 'Barbell',
-  dumbbell: 'Dumbbell',
-  machine: 'Machine',
+// A safety squat bar is a barbell to the catalog's equipment vocabulary, but its
+// lifts keep their own ids: its loads are not back-squat loads.
+const EQUIPMENT: Record<Equipment, Exercise['equipment'][number]> = {
+  barbell: { name: 'Barbell', category: 'barbell' },
+  safety_squat_bar: { name: 'Safety Squat Bar', category: 'barbell' },
+  dumbbell: { name: 'Dumbbell', category: 'dumbbell' },
+  machine: { name: 'Machine', category: 'machine' },
 };
 
 function toExercise(lift: Lift): Exercise {
@@ -39,7 +47,7 @@ function toExercise(lift: Lift): Exercise {
       : { secondaryMuscleGroups: lift.secondaryMuscleGroups }),
     movementPattern: lift.pattern,
     exerciseType: lift.compound ? 'compound' : 'isolation',
-    equipment: [{ name: EQUIPMENT_NAME[lift.equipment], category: lift.equipment }],
+    equipment: [EQUIPMENT[lift.equipment]],
     cableEquivalent: false,
     qualityScore: 50,
   };
@@ -87,6 +95,16 @@ const LIFTS: Lift[] = [
     muscleGroups: ['chest'],
     secondaryMuscleGroups: ['shoulders', 'triceps'],
   },
+  {
+    id: 'barbell-incline-bench-press',
+    name: 'Barbell Incline Bench Press',
+    aliases: ['Incline Bench Press', 'Incline Barbell Bench Press'],
+    equipment: 'barbell',
+    pattern: 'push',
+    compound: true,
+    muscleGroups: ['chest'],
+    secondaryMuscleGroups: ['shoulders', 'triceps'],
+  },
   // Barbell, pull
   {
     id: 'barbell-row',
@@ -124,6 +142,16 @@ const LIFTS: Lift[] = [
     name: 'Barbell Front Squat',
     aliases: ['Front Squat'],
     equipment: 'barbell',
+    pattern: 'squat',
+    compound: true,
+    muscleGroups: ['quads'],
+    secondaryMuscleGroups: ['glutes'],
+  },
+  {
+    id: 'safety-squat-bar-squat',
+    name: 'Safety Squat Bar Squat',
+    aliases: ['Safety Bar Squat', 'SSB Squat'],
+    equipment: 'safety_squat_bar',
     pattern: 'squat',
     compound: true,
     muscleGroups: ['quads'],
@@ -237,6 +265,86 @@ const LIFTS: Lift[] = [
     compound: true,
     muscleGroups: ['shoulders'],
     secondaryMuscleGroups: ['triceps'],
+  },
+  {
+    id: 'dumbbell-bench-press',
+    name: 'Dumbbell Bench Press',
+    aliases: ['Flat Dumbbell Bench Press', 'Flat Dumbbell Press'],
+    equipment: 'dumbbell',
+    pattern: 'push',
+    compound: true,
+    muscleGroups: ['chest'],
+    secondaryMuscleGroups: ['shoulders', 'triceps'],
+  },
+  {
+    id: 'dumbbell-incline-bench-press',
+    name: 'Incline Dumbbell Bench Press',
+    aliases: ['Incline Dumbbell Press'],
+    equipment: 'dumbbell',
+    pattern: 'push',
+    compound: true,
+    muscleGroups: ['chest'],
+    secondaryMuscleGroups: ['shoulders', 'triceps'],
+  },
+  {
+    id: 'dumbbell-fly',
+    name: 'Dumbbell Fly',
+    aliases: ['Flat Dumbbell Fly'],
+    equipment: 'dumbbell',
+    pattern: 'isolation',
+    compound: false,
+    muscleGroups: ['chest'],
+    secondaryMuscleGroups: ['shoulders'],
+  },
+  {
+    id: 'dumbbell-chest-supported-row',
+    name: 'Chest-Supported Dumbbell Row',
+    aliases: ['Incline Dumbbell Row'],
+    equipment: 'dumbbell',
+    pattern: 'pull',
+    compound: true,
+    muscleGroups: ['back'],
+    secondaryMuscleGroups: ['biceps', 'shoulders'],
+  },
+  {
+    id: 'dumbbell-hammer-curl',
+    name: 'Dumbbell Hammer Curl',
+    aliases: ['Hammer Curl'],
+    equipment: 'dumbbell',
+    pattern: 'isolation',
+    compound: false,
+    muscleGroups: ['biceps'],
+    secondaryMuscleGroups: ['forearms'],
+  },
+  {
+    id: 'dumbbell-romanian-deadlift',
+    name: 'Dumbbell Romanian Deadlift',
+    aliases: ['Dumbbell RDL'],
+    equipment: 'dumbbell',
+    pattern: 'hinge',
+    compound: true,
+    muscleGroups: ['hamstrings'],
+    secondaryMuscleGroups: ['glutes'],
+  },
+  {
+    id: 'dumbbell-goblet-squat',
+    name: 'Goblet Squat',
+    aliases: ['Dumbbell Goblet Squat'],
+    equipment: 'dumbbell',
+    pattern: 'squat',
+    compound: true,
+    muscleGroups: ['quads'],
+    secondaryMuscleGroups: ['glutes'],
+  },
+  {
+    id: 'dumbbell-bulgarian-split-squat',
+    name: 'Dumbbell Bulgarian Split Squat',
+    aliases: ['Bulgarian Split Squat', 'Rear-Foot-Elevated Split Squat'],
+    equipment: 'dumbbell',
+    pattern: 'squat',
+    compound: true,
+    muscleGroups: ['quads'],
+    secondaryMuscleGroups: ['glutes'],
   },
   {
     id: 'dumbbell-curl',

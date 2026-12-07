@@ -117,6 +117,12 @@ describe('ExerciseService', () => {
       expect(new ExerciseService().search('squat')).toEqual([benchPress]);
     });
 
+    it('returns only the non-cable entries under the free_weight scope', () => {
+      searchExercisesSpy.mockReturnValue([barbellSquat, benchPress]);
+
+      expect(new ExerciseService().search('squat', 'free_weight')).toEqual([barbellSquat]);
+    });
+
     it('leaves a non-cable entry out of list', () => {
       getAllExercisesSpy.mockReturnValue([barbellSquat, benchPress, inclineBench]);
 
