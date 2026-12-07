@@ -638,6 +638,56 @@ describe('recomposition mode reaches the bodyweight band (VW-378)', () => {
   });
 });
 
+describe('a bodyweight band starts from the 7-day trend (VW-1009)', () => {
+  let harness: Harness;
+  beforeEach(() => {
+    harness = setup();
+  });
+
+  async function proposeHoldBand(): Promise<ProposedBodyweightShape> {
+    await harness.store.declareDietPhase({
+      userId: LOCAL_USER_ID,
+      phase: 'maintenance',
+      startedAt: daysAgo(40),
+      declaredAt: daysAgo(40),
+    });
+    const declared = await harness.invoke('goal.declare_priorities', {
+      items: [{ kind: 'muscle', ref: 'bodyweight', level: 'specialize' }],
+      horizonWeeks: 6,
+    });
+    const proposed = await harness.invoke('goal.propose_targets', {
+      priorityId: (declared.priorities as { id: string }[])[0].id,
+    });
+    return (proposed.targets as ProposedBodyweightShape[])[0];
+  }
+
+  async function logLoss(days: number): Promise<void> {
+    for (let n = 0; n < days; n++) {
+      await harness.store.putBodyMetric({
+        userId: LOCAL_USER_ID,
+        measuredAt: daysAgo(n + 0.25),
+        bodyweightLbs: 200 + 0.2 * n,
+      });
+    }
+  }
+
+  it('starts a lifter losing 0.2 lb a day at the week’s trend, not the 30-day mean', async () => {
+    await logLoss(30);
+
+    const target = await proposeHoldBand();
+
+    expect(target.startValue).toBeCloseTo(200.6, 6);
+  });
+
+  it('falls back to the mean of the counted readings with too few for a trend', async () => {
+    await logLoss(2);
+
+    const target = await proposeHoldBand();
+
+    expect(target.startValue).toBeCloseTo(200.1, 6);
+  });
+});
+
 describe('goal.accept_target', () => {
   let harness: Harness;
   let target: ProposedTargetShape;

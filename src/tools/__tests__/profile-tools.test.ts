@@ -778,6 +778,35 @@ describe('profile.log_bodyweight / profile.get_body_metrics (VW-327)', () => {
     expect((parseResult(after3) as GetBody).sevenDayMeanBodyweightLbs).toBe(181);
   });
 
+  it('counts a scale reading and a hand entry on one day once in the 7-day mean (VW-1009)', async () => {
+    const now = Date.now();
+    const daysAgo = (n: number): string => new Date(now - n * 24 * 60 * 60 * 1000).toISOString();
+    for (const [lbs, ago] of [
+      [180, 1],
+      [182, 3],
+    ] as const) {
+      await h.invoke('profile.log_bodyweight', { bodyweightLbs: lbs, measuredAt: daysAgo(ago) });
+    }
+    const scaleDay = new Date(now - 5 * 24 * 60 * 60 * 1000);
+    scaleDay.setHours(12, 0, 0, 0);
+    await h.store.putBodyMetric({
+      userId: LOCAL_USER_ID,
+      measuredAt: scaleDay.toISOString(),
+      bodyweightLbs: 181,
+      source: 'scale_export',
+    });
+    await h.invoke('profile.log_bodyweight', {
+      bodyweightLbs: 191,
+      measuredAt: new Date(scaleDay.getTime() - 60_000).toISOString(),
+    });
+
+    const r = await h.invoke('profile.get_body_metrics', {});
+
+    const { series, sevenDayMeanBodyweightLbs } = parseResult(r) as GetBody;
+    expect(series).toHaveLength(4);
+    expect(sevenDayMeanBodyweightLbs).toBe(181);
+  });
+
   it('excludes a reading older than 7 days from the mean', async () => {
     const now = Date.now();
     const daysAgo = (n: number): string => new Date(now - n * 24 * 60 * 60 * 1000).toISOString();
