@@ -1,4 +1,4 @@
-// What `npm run dashboard:preview -- weight --state <name>` shows (VW-1010, V1). The seed
+// What `npm run dashboard:preview -- weight --state <name>` shows (VW-1010). The seed
 // writes readings, a phase and milestones only, so each state is run into a real store and
 // read back through the page's own read model.
 
@@ -30,10 +30,22 @@ describe('weight preview seed', () => {
     expect(view.trend).not.toBeNull();
     expect(view.rates.map((rate) => rate.change.kind)).toEqual(['change', 'change']);
     expect(view.phase).toMatchObject({ phase: 'fat-loss', weeksIn: 3 });
-    expect(view.milestones).toHaveLength(3);
+    expect(view.milestones).toHaveLength(4);
     const reached = view.milestones.map((m) => m.state.reachedOn !== null);
     expect(reached).toContain(true);
     expect(reached).toContain(false);
+  });
+
+  it('normal: a projection with a dated milestone, a broken trend line, waist and body fat', async () => {
+    const view = await seeded('normal');
+
+    expect(view.chart.projection).not.toBeNull();
+    expect(view.milestones.some((m) => m.projected !== null)).toBe(true);
+    expect(view.chart.trendSegments.length).toBe(2);
+    expect(view.waist.length).toBeGreaterThan(6);
+    expect(new Set(view.bodyFat.flat().map((p) => p.source))).toEqual(
+      new Set(['consumer_bia', 'dexa']),
+    );
   });
 
   it('gap: today’s reading and no trend or rate', async () => {
@@ -42,6 +54,7 @@ describe('weight preview seed', () => {
     expect(view.trend).toBeNull();
     expect(view.lastReading?.on).toBe(view.today);
     expect(view.rates.every((rate) => rate.change.kind === 'not_enough_weigh_ins')).toBe(true);
+    expect(view.chart.projection).toBeNull();
   });
 
   it('empty: nothing at all', async () => {
