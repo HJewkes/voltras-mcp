@@ -182,6 +182,7 @@ import { autoArmSet } from './auto-arm.js';
 import { endStaleLiveSession, noteLiveRep } from './idle-session-close.js';
 import { LOCAL_USER_ID } from '../store/sqlite-store.js';
 import { clearMotorRelease, noteCableFrame } from './motor-release.js';
+import { noteStallFrame } from './stall-release.js';
 import { setPurposeFields } from '../store/set-purpose.js';
 import type { StoredIdleRep } from '../store/types.js';
 import { log } from '../logger.js';
@@ -677,6 +678,16 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
         noteCableFrame(state, slot, {
           phaseKnown: phase !== SDK_PHASE_UNKNOWN,
           velocityMps: mmsToMps(frame.velocity),
+        }),
+      );
+      // VW-1004: the same frame feeds the stall watch, which releases a lifter
+      // stuck under a loaded bar without waiting for an agent turn.
+      frameStep('stall_release', () =>
+        noteStallFrame(state, slot, {
+          phaseKnown: phase !== SDK_PHASE_UNKNOWN,
+          velocityMps: mmsToMps(frame.velocity),
+          positionM: mmToM(frame.position),
+          forceLbs: frame.force / FRAME_FORCE_TENTHS_PER_LB,
         }),
       );
       if (phase === SDK_PHASE_UNKNOWN) return;

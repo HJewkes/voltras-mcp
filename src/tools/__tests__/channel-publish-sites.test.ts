@@ -109,6 +109,14 @@ const SITES: Record<string, Site[]> = {
       count: 1,
     },
   ],
+  'state/stall-release.ts': [
+    {
+      event: 'stall_released',
+      category: 'forSlot',
+      pattern: /state\.channels\.forSlot\(slotId\)\.publish\(payload\)/g,
+      count: 1,
+    },
+  ],
   'state/channel-publisher.ts': [
     {
       event: 'any (slotScopedPublisher)',

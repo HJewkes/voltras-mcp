@@ -36,14 +36,23 @@ export function makeVoiceSafety(state: ServerState): VoiceSafetyContext {
     // Single-sided: the stop already cuts every connected slot in one tick.
     unload: (slotId) => unloadSingleSlot(state, slotId),
     speakAck: (text) => {
-      const deps: SpeakDeps = {
-        platform: process.platform,
-        spawn: spawn as SpeakDeps['spawn'],
-        voiceListenerRef: state.voice,
-      };
-      void speak({ text, interrupt: true, blocking: false }, deps).catch(() => {
+      void makeSafetySpeaker(state)(text).catch(() => {
         // Best-effort ack — never let a failed cue affect the unload.
       });
     },
   };
+}
+
+/**
+ * Speak one safety line now, cutting whatever is playing. Shares the state's
+ * voice-listener ref so the line ducks the mic. Used by the voice stop's ack
+ * and, through `state.safetySpeak`, by the stall release (VW-1004).
+ */
+export function makeSafetySpeaker(state: ServerState): (text: string) => Promise<unknown> {
+  const deps: SpeakDeps = {
+    platform: process.platform,
+    spawn: spawn as SpeakDeps['spawn'],
+    voiceListenerRef: state.voice,
+  };
+  return (text) => speak({ text, interrupt: true, blocking: false }, deps);
 }

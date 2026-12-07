@@ -27,6 +27,7 @@ A press or squat on a Voltra-loaded bar is the one place a lifter can be trapped
 4. **Warn before every release**: "Rack it, releasing." Wait for "racked", then release. A lifter stuck under the bar is the exception: release first, talk after. No call releases two units at once today, so on a shared bar send `device.unload` for both slots in one batch, never one after the other's read-back. Repeat any side that comes back `unconfirmed` before anyone moves.
 5. **After a guided-load `timeout`, treat the cable as loaded** until `device.unload` reads back `confirmed`.
 6. **Settings change only with hands off**, on every lift (fact 2 below).
+7. **The stall release is a backstop, not a safety.** On bench, squat and overhead press, from rep 2 on, a lifter stuck under load short of lockout for 7 s is released on every unit on the bar by the server, with no turn of yours; it says "Released." and pushes `stall_released`. It does not replace the rack's safety stops, and it does not cover rep 1, rows, RDLs or any cable exercise. `set.start` returns `stall_release`: when it reads `off`, tell the lifter. `released: unconfirmed` means the cable may still be loaded: tell the lifter to use the unit's own controls, then `bilateral.unload`.
 
 ## How to use this skill
 
@@ -215,6 +216,6 @@ Sets carry a `lifter` label (absent = owner). Before a guest lifts on a slot: `s
 
 ## Channel events
 
-Push events arrive between turns as `<channel>` tags, but only when Claude Code was launched with `--channels plugin:voltras-channel@voltras-local`. Any other launch degrades to polling with no error. Every event carries `meta.slot`. Always surface: `set_target_reached`, `velocity_loss_exceeded`, `setting_coerced`, `weight_implied_mismatch`, `bilateral_divergence`, `connection_changed`, `set_aborted_by_mode_revert`, `idle_timeout`, `lease_lost`, `deterministic_stop_triggered`, `deterministic_stop_unavailable`, `voice_command_applied`, `voice_command_rejected`.
+Push events arrive between turns as `<channel>` tags, but only when Claude Code was launched with `--channels plugin:voltras-channel@voltras-local`. Any other launch degrades to polling with no error. Every event carries `meta.slot`. Always surface: `stall_released`, `set_target_reached`, `velocity_loss_exceeded`, `setting_coerced`, `weight_implied_mismatch`, `bilateral_divergence`, `connection_changed`, `set_aborted_by_mode_revert`, `idle_timeout`, `lease_lost`, `deterministic_stop_triggered`, `deterministic_stop_unavailable`, `voice_command_applied`, `voice_command_rejected`.
 
 Depth: **`references/08-channel-events-reference.md`**.

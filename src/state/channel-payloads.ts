@@ -2432,6 +2432,48 @@ export function buildDeterministicStopTriggeredPayload(args: {
   return { meta, content };
 }
 
+/** One unit's part in a stall release: confirmed, unconfirmed, a failed write, or offline. */
+export interface StallReleaseSide {
+  slot: string;
+  outcome: 'confirmed' | 'unconfirmed' | 'failed' | 'offline';
+}
+
+/**
+ * Build the meta + content for a `stall_released` channel event (VW-1004).
+ * Fired once the server has unloaded a lifter stuck under a loaded bar, after
+ * every unit on the bar has answered. `released` is `true` only when every
+ * unit confirmed; anything else is said loudly, with the unit's own controls
+ * named as the way out.
+ */
+export function buildStallReleasedPayload(args: {
+  setId: string;
+  stalledMs: number;
+  sides: StallReleaseSide[];
+}): { meta: Record<string, string>; content: string } {
+  const { setId, stalledMs, sides } = args;
+  const released = sides.every((side) => side.outcome === 'confirmed');
+  const unconfirmed = sides.filter((side) => side.outcome !== 'confirmed').map((s) => s.slot);
+  const seconds = (stalledMs / 1000).toFixed(1);
+  const summary = released
+    ? `Stall release: the lifter was stuck under the bar for ${seconds} s; every unit on the bar released.`
+    : `Stall release NOT confirmed on ${unconfirmed.join(', ')}: the cable may still be loaded. ` +
+      "Tell the lifter to use the unit's own controls now, then call bilateral.unload or device.unload.";
+  const meta: Record<string, string> = {
+    source: 'voltras',
+    event_type: 'stall_released',
+    set_id: setId,
+    released: released ? 'true' : 'unconfirmed',
+  };
+  const content = JSON.stringify({
+    summary,
+    set_id: setId,
+    stalled_ms: stalledMs,
+    released,
+    sides,
+  });
+  return { meta, content };
+}
+
 /** Why a matched safety phrase cut nothing. */
 export type StopUnavailableReason =
   | 'no_safety_context'

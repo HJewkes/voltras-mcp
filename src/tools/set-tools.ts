@@ -98,6 +98,7 @@ import {
 } from '../state/rep-count-disagreement.js';
 import { publishVelocityLossSuppression } from '../state/velocity-loss-gate.js';
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
+import { describeStallCoverage } from '../state/stall-release.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import type { PhysicalSide } from '../state/slot-bindings.js';
@@ -185,7 +186,9 @@ const SET_START_DESCRIPTION =
   'set — a second call is a request for a new set and is refused. Pass `setPurpose` BEFORE the ' +
   'lifter moves whenever you can: the auto-armed set is a working set until you say ' +
   'otherwise. A unit already in Isokinetic or Isometric is refused as RE_ENTRY_WINDOW, naming ' +
-  'the end date, while a return window is open. `watch` (notifyOn[], ' +
+  'the end date, while a return window is open. The result carries `stall_release`: whether ' +
+  'the server releases a lifter stuck under this bar on its own (bench, squat and overhead ' +
+  'press, from rep 2), or why not; tell the lifter when it reads `off`. `watch` (notifyOn[], ' +
   'optional inactivityTimeoutMs) subscribes the channel event stream to specific mid-set ' +
   'signals (e.g. velocity-loss thresholds) as they fire, rather than requiring you to poll ' +
   '`set.live_metrics`. On a `pull` exercise the velocity-loss watch is suppressed — peak ' +
@@ -260,9 +263,18 @@ export function registerSetTools(
     placeholders,
     'set.start',
     SetStartInput,
-    wrapHandler(SetStartInput, (input) =>
-      startSet(state, input.watch, input.slot, resolveSetPurpose(input), input.lifter),
-    ),
+    wrapHandler(SetStartInput, async (input) => {
+      const started = await startSet(
+        state,
+        input.watch,
+        input.slot,
+        resolveSetPurpose(input),
+        input.lifter,
+      );
+      // VW-1004: never silently off. The coach reads this to tell the lifter.
+      const exerciseId = getSlot(state, input.slot).live.set?.exerciseId;
+      return { ...started, stall_release: describeStallCoverage(exerciseId) };
+    }),
     SET_START_DESCRIPTION,
   );
   install(

@@ -945,6 +945,17 @@ describe('set.start — upgrading an auto-armed set (VW-180)', () => {
     return slot.client.startRecording;
   }
 
+  it('says the stall release is armed when the set is a bar lift over the lifter', async () => {
+    autoArm();
+    h.live.set!.exerciseId = 'vts-bench-press';
+
+    const r = await h.invoke('set.start', {});
+
+    expect(parseResult(r)).toMatchObject({
+      stall_release: expect.stringMatching(/^armed from rep 2/),
+    });
+  });
+
   it('applies isWarmup and the watch, and keeps the reps already performed', async () => {
     autoArm();
 
@@ -954,7 +965,12 @@ describe('set.start — upgrading an auto-armed set (VW-180)', () => {
     });
 
     expect(r.isError).toBeUndefined();
-    expect(parseResult(r)).toEqual({ setId: 'set-armed', upgraded: true, adoptedReps: 2 });
+    expect(parseResult(r)).toEqual({
+      setId: 'set-armed',
+      upgraded: true,
+      adoptedReps: 2,
+      stall_release: 'off: no exercise is set',
+    });
     expect(h.live.set?.isWarmup).toBe(true);
     expect(h.live.set?.watch?.notifyOn).toEqual([
       { type: 'velocity_loss_exceeded', pct: 25, thresholdSource: 'explicit' },

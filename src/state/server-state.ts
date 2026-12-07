@@ -65,6 +65,7 @@ import { BilateralReconciler } from './bilateral-reconciler.js';
 import { RestTimerRegistry } from './rest-timer.js';
 import type { CableRestTracker } from './cable-rest.js';
 import type { MotorReleaseRecord } from './motor-release.js';
+import type { StallWatch } from './stall-watch.js';
 import { createPassiveScanState, type PassiveScanState } from './passive-scanner.js';
 import { SlotBindingsStore } from './slot-bindings.js';
 import type { PushTimer } from '../tools/timer-tools.js';
@@ -175,6 +176,8 @@ export interface SlotState {
   motorRelease?: MotorReleaseRecord;
   /** The deferred release's stop write while it is on the wire. */
   releaseInFlight?: Promise<void>;
+  /** The open set's watch for a lifter stuck under the bar (VW-1004). See `stall-release.ts`. */
+  stallWatch?: StallWatch;
   /**
    * Re-entrancy latch for `set.start` (VMCP-02.52). The `SET_ALREADY_ACTIVE`
    * guard reads `live.set`, but the set isn't installed until AFTER the
@@ -371,6 +374,12 @@ export interface ServerState {
    * arms it. See `tools/voice-tools.ts` for the start/stop wiring.
    */
   voice: VoiceListenerHolder;
+  /**
+   * Speaks one safety line, interrupting whatever is playing (VW-1004). Wired by
+   * `runServer` from the tools layer, so state never imports the speech path;
+   * unset in partial test states, where a safety action simply says nothing.
+   */
+  safetySpeak?: (text: string) => Promise<unknown>;
   /**
    * Live on/off switches for the deterministic cue emitter (VMCP-02.85).
    * Seeded from `VMCP_CUES` / `VMCP_CUES_MIDSET` at bootstrap, then mutated in
