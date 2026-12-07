@@ -12,9 +12,9 @@
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { z } from 'zod';
 
-import { isDeviceEngaged, type ServerState } from '../state/server-state.js';
+import type { ServerState } from '../state/server-state.js';
 import { LeaseAcquireInput, LeaseReleaseInput, LeaseStatusInput } from '../schemas/lease.js';
-import { surrenderDevice } from './device-surrender.js';
+import { needsSurrender, surrenderDevice } from './device-surrender.js';
 import { log } from '../logger.js';
 import { wrapHandler } from './helpers.js';
 import type { ClientId } from '../client-connection.js';
@@ -43,6 +43,10 @@ function leaseView(state: ServerState, self: ClientId): unknown {
           },
   };
 }
+
+const UNLOAD_UNCONFIRMED_WARNING =
+  'At least one slot could not be confirmed unloaded — the cable may still be ' +
+  "loaded. Each slot's error says how to release it.";
 
 async function acquire(
   state: ServerState,
@@ -131,13 +135,7 @@ async function acquire(
     forced: true,
     takenFrom: stolen.stolen ? decision.holder.clientId : null,
     surrender: surrender.slots,
-    ...(surrender.anyUnloadFailed
-      ? {
-          warning:
-            'At least one slot could not be confirmed unloaded — the cable may still be ' +
-            "loaded. Each slot's error says how to release it.",
-        }
-      : {}),
+    ...(surrender.anyUnloadFailed ? { warning: UNLOAD_UNCONFIRMED_WARNING } : {}),
   };
 }
 
@@ -152,7 +150,7 @@ async function release(state: ServerState, self: ClientId): Promise<unknown> {
   if (!state.lease.isHeldBy(self)) {
     return { released: false, ...(leaseView(state, self) as object) };
   }
-  if (!isDeviceEngaged(state)) {
+  if (!needsSurrender(state)) {
     return { released: state.lease.release(self), ...(leaseView(state, self) as object) };
   }
   // Same freeze as a forced steal: while we are unloading, this client must not
@@ -165,6 +163,7 @@ async function release(state: ServerState, self: ClientId): Promise<unknown> {
       released: state.lease.release(self),
       ...(leaseView(state, self) as object),
       surrender: surrender.slots,
+      ...(surrender.anyUnloadFailed ? { warning: UNLOAD_UNCONFIRMED_WARNING } : {}),
     };
   } catch (err) {
     state.lease.abortTransfer();

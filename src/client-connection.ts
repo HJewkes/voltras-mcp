@@ -26,7 +26,7 @@ import { publishCoachLine } from './state/event-bridge.js';
 import { errorResult, type ToolResult } from './tools/helpers.js';
 import { CORE_TOOL_NAMES, DEBUG_GATED_TOOL_NAMES, MOCK_TOOL_NAMES } from './tool-registry.js';
 import type { DebugToolsMode } from './config.js';
-import { isDeviceEngaged, type ServerState } from './state/server-state.js';
+import type { ServerState } from './state/server-state.js';
 
 import { registerDeviceTools } from './tools/device-tools.js';
 import { registerSessionTools } from './tools/session-tools.js';
@@ -61,7 +61,7 @@ import { registerProfileTools } from './tools/profile-tools.js';
 import { registerLeaseTools } from './tools/lease-tools.js';
 import { applyMcpAudit } from './actions/mcp-audit.js';
 import { applyLeaseGuard } from './lease-guard.js';
-import { surrenderDevice } from './tools/device-surrender.js';
+import { logUnreleasedSlots, needsSurrender, surrenderDevice } from './tools/device-surrender.js';
 import { log } from './logger.js';
 import { registerDeviceResource } from './resources/device-resource.js';
 import { registerSessionResource } from './resources/session-resource.js';
@@ -359,7 +359,7 @@ export function createClientConnection(
       // abandoning the pipe on reconnect rather than closing it. So this is the
       // ordinary path, not an exotic one, and surrendering also PERSISTS the
       // in-flight set that would otherwise be lost.
-      if (state.lease.isHeldBy(clientId) && isDeviceEngaged(state)) {
+      if (state.lease.isHeldBy(clientId) && needsSurrender(state)) {
         // Freeze first, as the steal and release paths do: a departing client
         // can still have an in-flight write tool that would re-engage the motor
         // while we are unloading.
@@ -377,7 +377,10 @@ export function createClientConnection(
         }
         if (frozenByUs) {
           try {
-            await surrenderDevice(state);
+            // Nobody is left to read the result, so a slot that may still be
+            // loaded is logged. The next holder sees it too: the slot keeps its
+            // load-uncertainty mark, which device.get_state reports (VW-1027).
+            logUnreleasedSlots(await surrenderDevice(state), 'surrender on client disconnect');
           } catch (err) {
             log.error('failed to surrender the device on client disconnect', err);
           } finally {
