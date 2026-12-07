@@ -15,6 +15,7 @@
 
 import { buildLiftSeries, slopeStandardError } from '@voltras/workout-analytics';
 
+import { dailyWeights, trendWeight, type TrendWeight } from '../analytics/daily-weight.js';
 import { bucketStartIso } from '../analytics/goal-block-weeks.js';
 import { deriveGoalBand, type GoalBand, type GoalBandInput } from '../analytics/goal-band.js';
 import { laterBlockRateOf } from '../analytics/goal-class-rate.js';
@@ -34,6 +35,7 @@ import { setPurposeOf } from '../store/set-purpose.js';
 import {
   LOCAL_USER_ID,
   type BaselineState,
+  type StoredBodyMetric,
   type SessionStore,
   type StoredGoalTarget,
   type StoredPriority,
@@ -291,8 +293,8 @@ async function deriveBodyweight(
   context: GoalDerivationContext,
   selection: GoalGainMetric,
 ): Promise<DerivedTarget | SkippedMetric> {
-  const recent = await state.store.listBodyMetrics(LOCAL_USER_ID, { sinceDays: 30 });
-  const newest = recent[0];
+  const recent = dailyWeights(await state.store.listBodyMetrics(LOCAL_USER_ID, { sinceDays: 30 }));
+  const newest = recent[recent.length - 1];
   if (newest === undefined) {
     return {
       metric: selection.metric,
@@ -302,13 +304,25 @@ async function deriveBodyweight(
         'again: a bodyweight band starts from a measurement, never from an estimate.',
     };
   }
-  const mean = recent.reduce((sum, entry) => sum + entry.bodyweightLbs, 0) / recent.length;
+  const start = bodyweightStart(recent, context.derivedAt);
   return bandFor(context, selection, {
-    startValue: recent.length > 1 ? mean : newest.bodyweightLbs,
+    startValue: start.lbs,
     startMeasuredAt: newest.measuredAt,
-    matchedSessionCount: recent.length,
+    matchedSessionCount: start.readingCount,
     baselineState: 'CALIBRATED',
   });
+}
+
+/**
+ * Where a bodyweight band starts: the 7-day trend, so a 30-day mean lagging a loss
+ * does not put the line below the lifter on day one. With too few readings for a
+ * trend, the mean of the counted readings in the last 30 days, or the one reading.
+ */
+function bodyweightStart(counted: readonly StoredBodyMetric[], derivedAt: string): TrendWeight {
+  const trend = trendWeight(counted, derivedAt);
+  if (trend !== null) return trend;
+  const total = counted.reduce((sum, entry) => sum + entry.bodyweightLbs, 0);
+  return { lbs: total / counted.length, readingCount: counted.length };
 }
 
 async function deriveSessionCount(

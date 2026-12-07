@@ -23,6 +23,7 @@
 // §4; plan v2 §1.7, B55).
 
 import { UserFacingError } from '../errors.js';
+import { dailyWeights } from '../analytics/daily-weight.js';
 import { todayLocal } from '../analytics/training-days.js';
 import { resolveCurrentBlock, type PlanningRead } from '../plan/current-block.js';
 import type { z } from 'zod';
@@ -211,7 +212,7 @@ async function readContext(
     phase: diet.phase,
     recompMode: diet.recompMode ?? null,
     phaseStartedAt: diet.startedAt,
-    readings: readingsAsOf(metrics, reviewedAt).map((row) => ({
+    readings: dailyWeights(readingsAsOf(metrics, reviewedAt)).map((row) => ({
       measuredAt: row.measuredAt,
       bodyweightLbs: row.bodyweightLbs,
     })),

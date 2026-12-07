@@ -28,6 +28,7 @@ import {
   type BodyFatTier,
   type SameDeviceDelta,
 } from '../analytics/body-fat-sources.js';
+import { TREND_WEIGHT_WINDOW_DAYS, trendWeight } from '../analytics/daily-weight.js';
 import { localDate } from '../analytics/training-days.js';
 import { onboardingGaps, type OnboardingGaps } from '../profile/onboarding-gaps.js';
 import { latestReturnClearance } from '../profile/return-clearance.js';
@@ -565,10 +566,6 @@ async function logBodyweight(
  * session. ENGINEERING DEFAULT: about a quarter, which covers a 4- and 8-week rate.
  */
 const BODY_METRICS_DEFAULT_SINCE_DAYS = 90;
-/** Days a reading must fall within to count toward the 7-day mean. */
-const SEVEN_DAY_MEAN_WINDOW_DAYS = 7;
-/** Minimum reading count before the 7-day mean is reported at all. */
-const SEVEN_DAY_MEAN_MIN_READINGS = 3;
 
 /**
  * Why a body-fat percentage never reads as a measurement here. One line,
@@ -604,7 +601,7 @@ interface BodyFatChange {
 
 /**
  * `profile.get_body_metrics` (VW-327, extended by VW-364) — read-only.
- * `sevenDayMeanBodyweightLbs` is computed over the trailing 7 days regardless
+ * `sevenDayMeanBodyweightLbs` is the trend weight over the trailing 7 days regardless
  * of `sinceDays`, so a caller asking for a longer series still gets a
  * meaningful recent mean.
  *
@@ -630,12 +627,9 @@ async function getBodyMetrics(
     sinceDays: input.sinceDays ?? BODY_METRICS_DEFAULT_SINCE_DAYS,
   });
   const recent = await state.store.listBodyMetrics(LOCAL_USER_ID, {
-    sinceDays: SEVEN_DAY_MEAN_WINDOW_DAYS,
+    sinceDays: TREND_WEIGHT_WINDOW_DAYS + 1,
   });
-  const sevenDayMeanBodyweightLbs =
-    recent.length >= SEVEN_DAY_MEAN_MIN_READINGS
-      ? recent.reduce((sum, m) => sum + m.bodyweightLbs, 0) / recent.length
-      : null;
+  const sevenDayMeanBodyweightLbs = trendWeight(recent, new Date().toISOString())?.lbs ?? null;
   return {
     series,
     sevenDayMeanBodyweightLbs,
