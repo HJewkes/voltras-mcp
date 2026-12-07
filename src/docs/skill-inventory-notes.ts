@@ -310,7 +310,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'set.get': {
     job: 'record',
     when: 'Inspect one stored set',
-    rule: 'If rep counts disagree it reports the split. Do not pick a winner',
+    rule: "Summary by default; include: 'samples' only for curve analysis. If counts disagree it reports the split",
   },
   'set.update': {
     job: 'record',

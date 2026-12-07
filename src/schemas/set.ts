@@ -214,10 +214,7 @@ export const SetLiveMetricsInput = z.object({
  */
 export const SetGetInput = z.object({
   setId: z.string().min(1),
-  include: z
-    .enum(['samples'])
-    .optional()
-    .describe("'samples' returns every rep's raw telemetry; omit it for the summary."),
+  include: z.enum(['samples']).optional().describe("'samples' adds raw per-rep telemetry."),
 });
 
 /**

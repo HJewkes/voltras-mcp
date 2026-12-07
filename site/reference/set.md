@@ -51,10 +51,11 @@ The fix for a set that ran under the wrong label: `{ setId, lifter: 'Jordan' }` 
 
 ## `set.get`
 
-Fetch one completed, persisted set by id, including its reps.
+Fetch one completed set by id: `rep_count`, `device_reps` (null when the device sent none) and a `rep_table` of plain numbers per rep.
 
-Read-only and unaffected by live device state — use `set.live_metrics` for an in-progress set instead. When the set's rep counts disagree, a `repCountDisagreement` block names each count, says where it came from, and reports the gaps. It deliberately does NOT say which count is correct: the device counts reps and this server only enriches them, so report the split rather than resolving it.
+`include: 'samples'` adds every rep's raw telemetry; it is large, so use it only to analyse the curves. When the counts disagree, `repCountDisagreement` names each count and its source but never which is right: report the split. Use `set.live_metrics` for an in-progress set.
 
 **Parameters**
 
 - `setId` — `string`, **required**.
+- `include` — `samples`, optional. 'samples' adds raw per-rep telemetry.

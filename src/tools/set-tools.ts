@@ -239,14 +239,11 @@ const SET_UPDATE_DESCRIPTION =
   'about a closed set is a matter of intent.';
 
 const SET_GET_DESCRIPTION =
-  'Fetch one completed, persisted set by id. Returns a summary: `rep_count`, `device_reps` ' +
-  "(null when the device sent none) and a `rep_table` of plain numbers per rep. `include: 'samples'` " +
-  'returns every rep with raw telemetry; it is large, so use it only for analysis that needs ' +
-  'the curves. Read-only; use `set.live_metrics` for an in-progress set. When the ' +
-  "set's rep counts disagree, a `repCountDisagreement` block names each count, says where it " +
-  'came from, and reports the gaps. It deliberately does NOT say which count is correct: the ' +
-  'device counts reps and this server only enriches them, so report the split rather than ' +
-  'resolving it.';
+  'Fetch one completed set by id: `rep_count`, `device_reps` (null when the device sent none) ' +
+  "and a `rep_table` of plain numbers per rep. `include: 'samples'` adds every rep's raw " +
+  'telemetry; it is large, so use it only to analyse the curves. When the counts disagree, ' +
+  '`repCountDisagreement` names each count and its source but never which is right: report ' +
+  'the split. Use `set.live_metrics` for an in-progress set.';
 
 export function registerSetTools(
   _server: McpServer,

@@ -136,6 +136,9 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'dashboardUrl',
   // VW-505: when the lifter declared the commitment `accountability.state` reports.
   'declaredAt',
+  // VW-1022: the counts and rep table `set.get` returns.
+  'device_reps',
+  'rep_table',
   'disconnect_notice',
   'diveBomb',
   'diveBombCount',
