@@ -61,7 +61,7 @@ Three more things can leave the page empty after real training:
   (`src/dashboard/read-models/muscle-set-scope.ts:81-89`<!-- anchor: export function titanMusclesFor -->). Name the exercise with
   `session.set_exercise` before you lift.
 - The page always shows the current week (`src/dashboard/spa/body/body-client.ts:31-33`<!-- anchor: json('/api/muscle-week') -->,
-  `src/dashboard/server.ts:945-948`<!-- anchor: if (raw === null || raw === '') return new Date() -->). If you have not trained this week, the figure is blank.
+  `src/dashboard/server.ts:946-949`<!-- anchor: if (raw === null || raw === '') return new Date() -->). If you have not trained this week, the figure is blank.
 - Next up is empty unless a program week is active today
   (`src/dashboard/server.ts:891-894`<!-- anchor: findActiveWeek -->, `src/dashboard/spa/body/body-client.ts:44-47`<!-- anchor: no training week is active -->).
 
