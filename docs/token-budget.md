@@ -14,7 +14,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 74538 |
+| tools/list | 74688 |
 | live-workout responses | 4079 |
 | live-workout push events | 8444 |
 | live-workout total | 12523 |
@@ -34,7 +34,7 @@ grows more than 5% over this table, or when a row is new.
 | `accountability.state` | 1363 | 417 |
 | `baselines.get` | 3314 | 962 |
 | `baselines.recalc` | 3276 | 969 |
-| `bilateral.cascade` | 2971 | 961 |
+| `bilateral.cascade` | 3516 | 1105 |
 | `bilateral.start_guided_load` | 1323 | 551 |
 | `bilateral.unload` | 565 | 217 |
 | `coaching.explain` | 2956 | 1062 |
@@ -48,7 +48,7 @@ grows more than 5% over this table, or when a row is new.
 | `device.disconnect` | 1289 | 407 |
 | `device.enter_row_mode` | 726 | 260 |
 | `device.exit_guided_load` | 1650 | 504 |
-| `device.get_state` | 2338 | 683 |
+| `device.get_state` | 2359 | 689 |
 | `device.scan` | 683 | 249 |
 | `device.set_assist_mode` | 834 | 306 |
 | `device.set_band_max_force` | 813 | 303 |
