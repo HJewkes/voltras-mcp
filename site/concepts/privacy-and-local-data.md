@@ -11,6 +11,8 @@ sources:
   - src/dashboard/write-guard.ts
   - src/logger.ts
   - src/state/session-recorder.ts
+  - src/state/session-journal.ts
+  - src/state/journal-config.ts
   - src/state/debug-buffer.ts
   - src/tools/device-tools.ts
   - src/tools/voice-tools.ts
@@ -22,7 +24,7 @@ sources:
   - CLAUDE.md
   - src/store/types.ts
   - src/actions/execute.ts
-lastVerified: 2026-10-15
+lastVerified: 2026-12-07
 sourced: 2026-09-30
 ---
 
@@ -39,9 +41,16 @@ module, so there is no database server and no account (`src/store/sqlite-store.t
 
 The same folder can hold a few other files. The device slot assignments sit there
 (`src/config.ts:6`<!-- anchor: slot-bindings.json -->). A TrueCoach login token, cache and outbox appear there only if you use those
-features (`src/config.ts:21`<!-- anchor: truecoach-outbox -->, `src/config.ts:284-285`<!-- anchor: truecoach-cache -->). An opt-in debugging recorder,
+features (`src/config.ts:21`<!-- anchor: truecoach-outbox -->, `src/config.ts:288-289`<!-- anchor: truecoach-cache -->). An opt-in debugging recorder,
 `VMCP_RECORD_SESSION=1`, writes device captures under `~/.voltras/captures`
 (`src/state/session-recorder.ts:1-20`<!-- anchor: VMCP_RECORD_SESSION=1 -->).
+
+The server also keeps a [session journal](/concepts/session-journal) under `~/.voltras/journal`: one
+file per server process with the live cable signal in fitness units, the updates sent to Claude, and
+each tool call, so a workout can be replayed later. It is on by default, readable by your user only,
+and files older than 90 days are deleted when the server starts. It keeps no tool results, replaces
+free text in tool inputs with `[omitted]`, and does not write what you said aloud. Turn it off with
+`VMCP_JOURNAL=off`, or delete the folder to remove it (`src/state/journal-config.ts`).
 
 The database also keeps a command trail: one row for each write, whether Claude made it
 through a tool or you made it with a tap on the dashboard. A row records the tool, when, in

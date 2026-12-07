@@ -50,6 +50,7 @@ import {
 import type { ServerState } from '../state/server-state.js';
 import { LOCAL_USER_ID, type SetupCard, type StoredExerciseSetup } from '../store/types.js';
 import { errorResult, textResult, wrapHandler, type ToolResult } from './helpers.js';
+import { noteValidatedInput } from './tool-call-scope.js';
 
 /**
  * Swap real handlers for `exercise.search` and `exercise.get` into their
@@ -169,6 +170,7 @@ function makeGetCallback(
     if (!parsed.success) {
       return errorResult({ code: 'INVALID_INPUT', message: parsed.error.message });
     }
+    noteValidatedInput(parsed.data);
     try {
       const exercise = state.exercises.getById(parsed.data.id);
       if (exercise === undefined) {
@@ -202,6 +204,7 @@ function makeConfirmSetupCallback(
     if (!parsed.success) {
       return errorResult({ code: 'INVALID_INPUT', message: parsed.error.message });
     }
+    noteValidatedInput(parsed.data);
     try {
       return textResult(await confirmSetup(state, parsed.data));
     } catch (err) {
@@ -248,6 +251,7 @@ function makeRetireChapterCallback(
     if (!parsed.success) {
       return errorResult({ code: 'INVALID_INPUT', message: parsed.error.message });
     }
+    noteValidatedInput(parsed.data);
     try {
       const retired = await state.store.retireExerciseChapter(
         parsed.data.chapterId,

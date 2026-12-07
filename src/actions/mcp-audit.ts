@@ -26,40 +26,13 @@ import { log } from '../logger.js';
 import type { ServerState } from '../state/server-state.js';
 import { isUiActionDeviceId } from '../store/ui-action-device-id.js';
 import { toolAccess } from '../tool-registry.js';
-import type { ToolResult } from '../tools/helpers.js';
+import { HANDLER_THREW, outcomeOf, type ToolOutcome, type ToolResult } from '../tools/helpers.js';
 import { summariseCommand, type WriteToolName } from './command-summary.js';
 
 type ToolHandler = (args: unknown, extra?: unknown) => Promise<ToolResult> | ToolResult;
 
 /** Stored on every MCP row in place of a hash of the arguments. */
 export const MCP_INPUT_HASH = createHash('sha256').update('mcp-call').digest('hex');
-
-/** The code a row carries when the handler threw instead of answering. */
-export const HANDLER_THREW = 'HANDLER_THREW';
-
-interface Outcome {
-  resultStatus: 'ok' | 'error';
-  resultCode?: string;
-}
-
-function errorCodeOf(result: ToolResult): string | undefined {
-  const text = result.content[0]?.text;
-  if (text === undefined) return undefined;
-  try {
-    const code: unknown = (JSON.parse(text) as { code?: unknown }).code;
-    return typeof code === 'string' ? code : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function outcomeOf(result: ToolResult): Outcome {
-  if (result.isError !== true) return { resultStatus: 'ok' };
-  const code = errorCodeOf(result);
-  return code === undefined
-    ? { resultStatus: 'error' }
-    : { resultStatus: 'error', resultCode: code };
-}
 
 function liveSessionId(state: ServerState): string | undefined {
   for (const slot of state.slots.values()) {
@@ -97,7 +70,7 @@ async function claim(
   }
 }
 
-async function complete(state: ServerState, actionId: string, outcome: Outcome): Promise<void> {
+async function complete(state: ServerState, actionId: string, outcome: ToolOutcome): Promise<void> {
   try {
     await state.store.completeUiAction({
       actionId,

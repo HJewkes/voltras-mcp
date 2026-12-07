@@ -38,6 +38,7 @@ describe('loadConfig', () => {
         tokenPath: '/home/test/.voltras/truecoach-token.json',
         cacheDir: '/home/test/.voltras/truecoach-cache',
       },
+      journal: expect.objectContaining({ enabled: false, retentionDays: 90 }),
     });
     expect(Object.isFrozen(cfg)).toBe(true);
   });

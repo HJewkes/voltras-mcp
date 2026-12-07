@@ -22,6 +22,7 @@
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpChannelPublisher, noopChannelPublisher } from './state/channel-publisher.js';
+import { applyToolCallJournal } from './tools/tool-call-journal.js';
 import { publishCoachLine } from './state/event-bridge.js';
 import { errorResult, type ToolResult } from './tools/helpers.js';
 import { CORE_TOOL_NAMES, DEBUG_GATED_TOOL_NAMES, MOCK_TOOL_NAMES } from './tool-registry.js';
@@ -239,6 +240,8 @@ function registerRealTools(
   applyLeaseGuard(placeholders, state, self);
   // Outermost, so a lease refusal is recorded too (VW-892).
   applyMcpAudit(placeholders, state, self);
+  // The session journal's line covers the guard and the audit too (VW-1059).
+  applyToolCallJournal(placeholders, state);
 }
 
 // Server-level onboarding text handed to every connecting client (VW-126).

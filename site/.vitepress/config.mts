@@ -97,6 +97,7 @@ export default defineConfig({
           { text: 'Technique signals', link: '/concepts/technique-signals' },
           { text: 'How coaching works', link: '/concepts/how-coaching-works' },
           { text: 'Privacy and local data', link: '/concepts/privacy-and-local-data' },
+          { text: 'The session journal', link: '/concepts/session-journal' },
         ],
       },
       {
