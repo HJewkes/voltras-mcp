@@ -65,4 +65,46 @@ describe('exercise tools with the history catalog loaded', () => {
       cableEquivalent: false,
     });
   });
+
+  it("finds the incline barbell bench under equipment 'free_weight', and no cable lift", async () => {
+    const result = await tools['exercise.search']({ query: 'incline', equipment: 'free_weight' });
+
+    const found = JSON.parse(result.content[0]!.text) as Array<{
+      id: string;
+      cableEquivalent: boolean;
+    }>;
+    expect(found.map((e) => e.id)).toContain('barbell-incline-bench-press');
+    expect(found.every((e) => !e.cableEquivalent)).toBe(true);
+  });
+
+  it('finds a free-weight lift by an alias', async () => {
+    const result = await tools['exercise.search']({ query: 'ssb', equipment: 'free_weight' });
+
+    const ids = (JSON.parse(result.content[0]!.text) as Array<{ id: string }>).map((e) => e.id);
+    expect(ids).toEqual(['safety-squat-bar-squat']);
+  });
+
+  it('leaves the incline barbell bench out of the default search', async () => {
+    const result = await tools['exercise.search']({ query: 'incline' });
+
+    const ids = (JSON.parse(result.content[0]!.text) as Array<{ id: string }>).map((e) => e.id);
+    expect(ids).toContain('cable-incline-chest-press');
+    expect(ids).not.toContain('barbell-incline-bench-press');
+  });
+
+  it('keeps the plan-builder list to the 35 cable lifts', () => {
+    const ids = new ExerciseService().list().map((e) => e.id);
+
+    expect(ids).toHaveLength(35);
+    expect(ids.sort()).toEqual(SEED_CABLE_EXERCISES.map((e) => e.id).sort());
+  });
+
+  it('resolves the safety-bar squat and the back squat to different ids', async () => {
+    const result = await tools['exercise.search']({ query: 'squat', equipment: 'free_weight' });
+
+    const found = JSON.parse(result.content[0]!.text) as Array<{ id: string; name: string }>;
+    const idOf = (name: string): string | undefined => found.find((e) => e.name === name)?.id;
+    expect(idOf('Safety Squat Bar Squat')).toBe('safety-squat-bar-squat');
+    expect(idOf('Barbell Back Squat')).toBe('barbell-back-squat');
+  });
 });

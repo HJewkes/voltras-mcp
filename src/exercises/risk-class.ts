@@ -24,6 +24,7 @@ const LOADED_COMPOUND_PROMOTIONS: Readonly<Record<string, PromotionReason>> = {
   'barbell-bench-press': 'free_bar',
   'barbell-close-grip-bench-press': 'free_bar',
   'barbell-pin-bench-press': 'free_bar',
+  'barbell-incline-bench-press': 'free_bar',
   'barbell-row': 'free_bar',
 };
 

@@ -62,8 +62,8 @@ export function registerExerciseTools(
   state: ServerState,
   placeholders: Map<string, RegisteredTool>,
 ): void {
-  const search = wrapHandler(ExerciseSearchInput, async ({ query }) => {
-    return state.exercises.search(query);
+  const search = wrapHandler(ExerciseSearchInput, async ({ query, equipment }) => {
+    return state.exercises.search(query, equipment);
   });
   placeholders.get('exercise.search')?.update({
     paramsSchema: ExerciseSearchInput.shape,
@@ -72,7 +72,10 @@ export function registerExerciseTools(
       'Search the exercise catalog by free-text query (name/aliases). Returns matching ' +
       'exercises with their catalog ids — use the returned `id` for `exercise.get` or any ' +
       'other tool that takes an `exerciseId`. Empty query behavior depends on the catalog ' +
-      'service; pass a specific term rather than relying on it to list everything.',
+      'service; pass a specific term rather than relying on it to list everything. By default ' +
+      "it searches only the device's lifts. Pass `equipment: 'free_weight'` to search the " +
+      'barbell, dumbbell, safety squat bar and machine lifts instead, for naming a set done ' +
+      'without the device; never arm a set or start a slot with one of those ids.',
   } as never);
 
   placeholders.get('exercise.get')?.update({
