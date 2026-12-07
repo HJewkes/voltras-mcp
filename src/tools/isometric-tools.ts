@@ -102,7 +102,7 @@ import { buildIsometricPhasePayload, type IsometricPhase } from '../state/channe
 import { publishImbalanceResult, publishMaxResult } from './isometric-result-emit.js';
 import { fence, waitFenced, LeaseLostError, type LeaseFence } from '../state/lease-fence.js';
 import { checkMountLoad, ISOMETRIC_MAX_PEAK_LBS_PER_UNIT } from '../state/mount-load-gate.js';
-import { unloadSlot } from '../state/device-exit.js';
+import { unloadSingleSlot } from '../state/device-exit.js';
 import { wrapHandler } from './helpers.js';
 import { assertOutsideReEntryWindow, RE_ENTRY_GUARD_DESCRIPTION } from './re-entry-guard.js';
 
@@ -1341,7 +1341,7 @@ async function runSideProtocol(
  * publishing `isometric_phase` cues at an athlete whose device another session
  * now owned. The fence turns every wait inside into an abortable one.
  *
- * On an abort the device is left UNLOADED through `unloadSlot`, the same exit
+ * On an abort the device is left UNLOADED through `unloadSingleSlot`, the same exit
  * path `surrenderDevice` and the voice stop-phrase use. The caller was told to
  * pre-configure the cable for the hold, so the athlete may be pulling against
  * real resistance at the moment the lease goes; dropping that load is the one
@@ -1368,15 +1368,16 @@ async function withLeaseFence<T>(
   }
 }
 
+/** Every assessed slot at once, so a two-sided hold never leaves one cable loaded. */
 async function unloadAfterAbort(state: ServerState, slotIds: readonly string[]): Promise<void> {
-  for (const slotId of slotIds) {
-    if (!getSlot(state, slotId).client.isConnected) continue;
-    try {
-      await unloadSlot(state, slotId);
-    } catch (err) {
-      log.warn(`isometric: could not unload slot ${slotId} after a lease steal`, err);
-    }
-  }
+  const connected = slotIds.filter((slotId) => getSlot(state, slotId).client.isConnected);
+  await Promise.all(
+    connected.map((slotId) =>
+      unloadSingleSlot(state, slotId).catch((err: unknown) => {
+        log.warn(`isometric: could not unload slot ${slotId} after a lease steal`, err);
+      }),
+    ),
+  );
 }
 
 /**

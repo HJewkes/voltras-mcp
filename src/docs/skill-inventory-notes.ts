@@ -251,6 +251,11 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'Stop the load; recover from anything uncertain',
     rule: 'Read `read_back.verdict`. `unconfirmed` means the cable is unverified: call again and confirm by eye. `load_state: unloaded` also appears during ordinary reps, so it proves nothing',
   },
+  'bilateral.unload': {
+    job: 'load',
+    when: 'Two units on one bar: stop or release both',
+    rule: 'Read `warning` out to the lifter at once when present. Each `sides[i].verdict` other than `confirmed` means that cable may still be loaded',
+  },
   'device.start_guided_load': {
     job: 'load',
     when: 'Starting from a contracted position only. Experimental',
