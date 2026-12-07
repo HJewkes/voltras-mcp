@@ -1,4 +1,9 @@
 // The `#/weight` read model (VW-1010, V1). Every weight here is invented.
+//
+// MUTATIONS (weight-overview-read-model.test.mutations.json):
+// - Dropping the 14-day gap check fails "reads no rate across more than 14 days without a
+//   reading, though both trends exist".
+// - Taking the earlier trend on the exact day only fails "takes the trend a day either side".
 
 import { describe, expect, it } from 'vitest';
 

@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "colour a loss differently from a gain",
+      "file": "src/dashboard/spa/weight/WeightView.tsx",
+      "find": "<Typography variant=\"h4\" color={CHANGE_COLOR}>",
+      "replace": "<Typography variant=\"h4\" color={props.value.startsWith('Down') ? 'success' : CHANGE_COLOR}>",
+      "kills": ["draws a gain and a loss with the same colour token"]
+    }
+  ]
+}

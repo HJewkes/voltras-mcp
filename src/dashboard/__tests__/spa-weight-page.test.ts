@@ -2,6 +2,9 @@
 //
 // The `#/weight` page (VW-1010, V1) rendered from read-model payloads. Every weight here is
 // invented.
+//
+// MUTATIONS (spa-weight-page.test.mutations.json):
+// - Colouring a loss `success` fails "draws a gain and a loss with the same colour token".
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

@@ -67,7 +67,7 @@ import { rep } from './personas/rep.js';
 import { SUMMARY_PREVIEW_SESSION_ID } from './summary-preview-seed.js';
 
 /** The pages `npm run dashboard:preview -- <page>` can open. */
-export type PreviewPageName = 'goals' | 'body' | 'plan' | 'summary';
+export type PreviewPageName = 'goals' | 'body' | 'plan' | 'summary' | 'weight';
 
 export interface PreviewPage {
   readonly name: PreviewPageName;
@@ -75,8 +75,8 @@ export interface PreviewPage {
   readonly route: string;
   /**
    * The capture scenario whose driver and args this page reuses, or `null` for
-   * `#/goals` and `#/summary`, which seed the store themselves (see this file's
-   * header and `summary-preview-seed.ts`).
+   * `#/goals`, `#/summary` and `#/weight`, which seed the store themselves (see this
+   * file's header, `summary-preview-seed.ts` and `weight-preview-seed.ts`).
    */
   readonly captureScenario: CaptureScenarioName | null;
   readonly summary: string;
@@ -106,6 +106,12 @@ export const PREVIEW_PAGES: readonly PreviewPage[] = [
     route: `/app#/summary/${SUMMARY_PREVIEW_SESSION_ID}`,
     captureScenario: null,
     summary: 'The session-complete page over an ended four-exercise session.',
+  },
+  {
+    name: 'weight',
+    route: '/app#/weight',
+    captureScenario: null,
+    summary: 'The weight page: trend, 4- and 8-week change, the phase and three milestones.',
   },
 ];
 
