@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 
 const { startPairedGuidedLoad } = await import('../bilateral-guided-load.js');
+const { noteSlotDisconnect, readSlotLoadState } = await import('../../state/load-state.js');
 
 interface FakeClient {
   isConnected: boolean;
@@ -19,7 +20,9 @@ interface FakeClient {
 interface Step {
   atMs: number;
   slot: string;
-  phase: string;
+  phase?: string;
+  /** The link drops; the SDK keeps whatever phase it last read. */
+  drop?: true;
 }
 
 interface SideSpec {
@@ -52,9 +55,17 @@ function makeRig(sides: Record<string, SideSpec>, timeline: Step[]) {
     slots.set(slotId, { slotId, client: makeClient(spec), live: { set: undefined } });
   }
   const client = (slotId: string): FakeClient => slots.get(slotId)!.client as FakeClient;
+  // What the event bridge does on a drop (VW-1012): mark the slot uncertain while it may hold load.
+  const dropLink = (slotId: string): void => {
+    const slot = slots.get(slotId)!;
+    noteSlotDisconnect(slot as never, true, clock);
+    client(slotId).isConnected = false;
+  };
   const apply = (): void => {
     for (const step of timeline) {
-      if (step.atMs <= clock) client(step.slot).guidedLoadState.phase = step.phase;
+      if (step.atMs > clock) continue;
+      if (step.phase !== undefined) client(step.slot).guidedLoadState.phase = step.phase;
+      if (step.drop === true && client(step.slot).isConnected) dropLink(step.slot);
     }
   };
   const state = {
@@ -227,6 +238,30 @@ describe('bilateral.start_guided_load', () => {
       release: 'failed',
       load_state: 'unknown',
     });
+  });
+
+  it('aborts the other side when one drops mid-load, and the dropped side reads unknown after reconnect', async () => {
+    const rig = makeRig(BOTH, [
+      { atMs: 1000, slot: 'left', phase: 'countdown' },
+      { atMs: 1000, slot: 'right', phase: 'countdown' },
+      { atMs: 2000, slot: 'right', drop: true },
+    ]);
+
+    const report = (await rig.run()) as Report;
+
+    expect(report.reason).toBe('flow_ended');
+    expect(rig.client('left').unloadDevice).toHaveBeenCalledTimes(1);
+    expect(report.sides[0]).toMatchObject({
+      slot: 'right',
+      release: 'offline',
+      load_state: 'unknown',
+    });
+    const right = rig.state.slots.get('right') as { loadUncertainty?: { reason: string } };
+    expect(right.loadUncertainty?.reason).toBe('disconnect');
+
+    rig.client('right').isConnected = true;
+    rig.client('right').motorState = 'unknown';
+    expect(readSlotLoadState(right as never)).toBe('unknown');
   });
 
   it('refuses a single connected slot before preparing anything', async () => {

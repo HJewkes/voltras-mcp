@@ -159,7 +159,11 @@ async function abortPair(
   const releases = await Promise.all(slotIds.map((slotId) => settleSideUnload(state, slotId)));
   await Promise.all(slotIds.map((slotId) => endFlow(state, slotId)));
   for (const side of releases) {
-    if (side.outcome !== 'confirmed') markGuidedLoadTimeout(getSlot(state, side.slotId));
+    const slot = getSlot(state, side.slotId);
+    // A mark already standing (a drop mid-load, VW-1012) keeps its own reason.
+    if (side.outcome !== 'confirmed' && slot.loadUncertainty === undefined) {
+      markGuidedLoadTimeout(slot);
+    }
   }
   const sides = releases
     .map((side) => abortedSide(side, watch))
@@ -268,8 +272,10 @@ function isConnected(state: ServerState, slotId: string): boolean {
   return state.slots.get(slotId)?.client.isConnected === true;
 }
 
+/** A side whose link dropped has no running flow, whatever phase the SDK left behind. */
 function phaseOf(state: ServerState, slotId: string): string {
-  return getSlot(state, slotId).client.guidedLoadState.phase;
+  const client = getSlot(state, slotId).client;
+  return client.isConnected ? client.guidedLoadState.phase : 'disconnected';
 }
 
 function firstEngagement(watch: Watch): number | undefined {
