@@ -13,13 +13,34 @@
 //   - Worst: the previous holder is now lease-denied on `set.end`, so its reps
 //     are never written. Silent data loss.
 //
-// So surrender = FINALIZE the set (which persists it) and THEN unload. Order
-// matters: `finalizeSet` reads live device state to stamp the stored row.
+// So surrender = FINALIZE the set (which persists it) and unload. Order
+// matters: `finalizeSet` reads live device state to stamp the stored row, so
+// that read must come before the unload changes it. It also must come before
+// the unload's guided-load teardown, which would otherwise reap the set itself
+// as a partial.
+//
+// Both hold without making a release wait on a save (VW-1018). Called without
+// a motor stop, `finalizeSet` takes everything it reads from the device before
+// its first await: the set is closed, its row built and handed to the store in
+// that synchronous prefix. So every held slot's finalize is started first, and
+// then every unload write goes out in the same tick, before any read-back and
+// before any save settles. Two units on one bar release together, and a slow,
+// failing or offline side never delays the other's release. The between-sets
+// stop the finalize would have sent is the same motor command the unload
+// sends, so dropping it loses nothing.
+//
+// An offline slot gets no unload write, so it is released only if it held
+// nothing (VW-1025). A slot whose link dropped while it may have been loaded
+// carries the load-uncertainty mark (VW-1012), and the unit can hold the load
+// with no link: that slot reports `unloaded: false` and counts as a failed
+// unload, exactly like an unconfirmed release. The mark is read before any
+// finalize starts, so nothing this surrender does can change the answer.
 
 import { finalizeSet } from './set-tools.js';
 import { setTimeout as delay } from 'node:timers/promises';
-import { unloadSingleSlot } from '../state/device-exit.js';
-import { getSlot, type ServerState } from '../state/server-state.js';
+import { settleSideUnload, type SideUnload } from '../state/device-exit.js';
+import type { StoredSet } from '../store/types.js';
+import type { ServerState } from '../state/server-state.js';
 import { log } from '../logger.js';
 import { mapSdkError } from '../errors.js';
 
@@ -75,9 +96,13 @@ export interface SurrenderResult {
    * orphan this module exists to prevent.
    */
   setStartsSettled: boolean;
-  /** True when at least one connected slot could not be unloaded. */
+  /**
+   * True when at least one slot may still be loaded: a connected slot whose
+   * unload failed or went unconfirmed, or an offline slot that may have held a
+   * load when its link dropped. An offline slot that held nothing never counts.
+   */
   anyUnloadFailed: boolean;
-  /** True when NO connected slot could be unloaded — the dangerous case. */
+  /** True when every slot that may hold a load still may — the dangerous case. */
   allUnloadsFailed: boolean;
 }
 
@@ -98,53 +123,84 @@ export async function surrenderDevice(state: ServerState): Promise<SurrenderResu
   // owns — re-orphaning exactly what surrender exists to prevent.
   const setStartsSettled = await waitForSetStartsToSettle(state);
 
-  const slots: SlotSurrender[] = [];
-  let connectedCount = 0;
-  let unloadFailures = 0;
+  // Every finalize first, then every unload write in this same tick: see the
+  // header for why neither loop may await.
+  const slotIds = [...state.slots.keys()];
+  const heldOffline = new Set(slotIds.filter((slotId) => mayHoldLoadOffline(state, slotId)));
+  const saves = slotIds.map((slotId) => startFinalize(state, slotId));
+  const sides = slotIds.map((slotId) => settleSideUnload(state, slotId));
+  const [saved, released] = await Promise.all([Promise.all(saves), Promise.all(sides)]);
 
-  for (const slotId of state.slots.keys()) {
-    const slot = getSlot(state, slotId);
-    const outcome: SlotSurrender = { slotId, finalizedSetId: null, unloaded: false };
-
-    // Finalize BEFORE unloading so the stored row reflects the configuration
-    // that was actually being lifted against.
-    try {
-      const stored = await finalizeSet(state, slotId, { cause: 'tool', disengageMotor: true });
-      outcome.finalizedSetId = stored?.id ?? null;
-    } catch (err) {
-      appendError(outcome, `failed to finalize the active set: ${mapSdkError(err).message}`);
-      log.error(`surrender: could not finalize set on slot ${slotId}`, err);
-    }
-
-    if (!slot.client.isConnected) {
-      // Nothing to unload; not counted as a failure.
-      outcome.unloaded = true;
-      slots.push(outcome);
-      continue;
-    }
-
-    connectedCount += 1;
-    try {
-      // Single-sided: this loop reaches every slot, and a partner's set must be
-      // finalized before its cable is touched.
-      const release = await unloadSingleSlot(state, slotId);
-      outcome.unloaded = release === 'confirmed';
-      if (release === 'unconfirmed') {
-        unloadFailures += 1;
-        appendError(outcome, 'the unload was sent but the device did not confirm the release');
-      }
-    } catch (err) {
-      unloadFailures += 1;
-      appendError(outcome, `failed to unload: ${mapSdkError(err).message}`);
-      log.error(`surrender: could not unload slot ${slotId}`, err);
-    }
-    slots.push(outcome);
-  }
-
+  const slots = released.map((side, i) => toSlotSurrender(saved[i]!, side, heldOffline));
+  const unloadFailures = slots.filter((slot) => !slot.unloaded).length;
+  const mayHoldLoad = released.filter((side) => isReleaseOutstanding(side, heldOffline)).length;
   return {
     slots,
     setStartsSettled,
     anyUnloadFailed: unloadFailures > 0,
-    allUnloadsFailed: connectedCount > 0 && unloadFailures === connectedCount,
+    allUnloadsFailed: mayHoldLoad > 0 && unloadFailures === mayHoldLoad,
   };
+}
+
+/** An offline slot whose link dropped while it may have been loaded (VW-1012). */
+function mayHoldLoadOffline(state: ServerState, slotId: string): boolean {
+  const slot = state.slots.get(slotId);
+  return slot !== undefined && !slot.client.isConnected && slot.loadUncertainty !== undefined;
+}
+
+/** Whether the side needed a release: every connected side, and an offline one that may be loaded. */
+function isReleaseOutstanding(side: SideUnload, heldOffline: ReadonlySet<string>): boolean {
+  return side.outcome !== 'offline' || heldOffline.has(side.slotId);
+}
+
+const OFFLINE_MAY_BE_LOADED =
+  'the unit is offline and its connection dropped while the cable may have been loaded, ' +
+  "so it may still hold the load; release it with the unit's own controls before lifting";
+
+/** One slot's save: the finalized set's id, or why it could not be saved. */
+type SaveOutcome = { setId: string | null } | { error: unknown };
+
+/**
+ * Start the slot's finalize without a motor stop, so its synchronous prefix
+ * reads the device before any unload is written. Never rejects or throws: a
+ * save that fails must not stop the unload writes that follow it.
+ */
+function startFinalize(state: ServerState, slotId: string): Promise<SaveOutcome> {
+  const onError = (error: unknown): SaveOutcome => {
+    log.error(`surrender: could not finalize set on slot ${slotId}`, error);
+    return { error };
+  };
+  try {
+    return finalizeSet(state, slotId, { cause: 'tool', disengageMotor: false }).then(
+      (stored: StoredSet | undefined): SaveOutcome => ({ setId: stored?.id ?? null }),
+      onError,
+    );
+  } catch (error) {
+    return Promise.resolve(onError(error));
+  }
+}
+
+/** Fold one slot's save and release into its report, the save's error first. */
+function toSlotSurrender(
+  save: SaveOutcome,
+  side: SideUnload,
+  heldOffline: ReadonlySet<string>,
+): SlotSurrender {
+  const outcome: SlotSurrender = {
+    slotId: side.slotId,
+    finalizedSetId: 'setId' in save ? save.setId : null,
+    unloaded: side.outcome === 'confirmed' || !isReleaseOutstanding(side, heldOffline),
+  };
+  if ('error' in save) {
+    appendError(outcome, `failed to finalize the active set: ${mapSdkError(save.error).message}`);
+  }
+  if (side.outcome === 'unconfirmed') {
+    appendError(outcome, 'the unload was sent but the device did not confirm the release');
+  } else if (side.outcome === 'offline' && heldOffline.has(side.slotId)) {
+    appendError(outcome, OFFLINE_MAY_BE_LOADED);
+  } else if (side.outcome === 'failed') {
+    appendError(outcome, `failed to unload: ${mapSdkError(side.error).message}`);
+    log.error(`surrender: could not unload slot ${side.slotId}`, side.error);
+  }
+  return outcome;
 }

@@ -61,7 +61,7 @@ This is a SETTING, not a load engagement: the firmware holds the previously-enga
 
 TRAINING MODE layer (see docs/vocabulary.md): set the training mode on ONE slot.
 
-`mode` is a TrainingMode name; `Idle` is not selectable and is rejected with INVALID_INPUT. For Isokinetic and every other non-WeightTraining mode, set the mode HERE per slot FIRST and then cascade the remaining settings — a bilateral.cascade carrying a non-WeightTraining mode silently reverts both units (VW-162). Rowing routes through the SDK rowing entry automatically; use device.enter_row_mode + device.start_row when a distance preset is needed. The call resolves on BLE-write completion, not on a device acknowledgement, so read device.get_state and compare `requested_mode` against `active_mode` before starting a set.
+`mode` is a TrainingMode name; `Idle` is not selectable and is rejected with INVALID_INPUT. For Isokinetic and every other non-WeightTraining mode, set the mode HERE per slot FIRST and then cascade the remaining settings — a bilateral.cascade carrying a non-WeightTraining mode silently reverts both units (VW-162). Rowing routes through the SDK rowing entry automatically; use device.enter_row_mode + device.start_row when a distance preset is needed. The call resolves on BLE-write completion, not on a device acknowledgement, so read device.get_state and compare `requested_mode` against `active_mode` before starting a set. Isokinetic or Isometric: `mountLoadWarning` names the anchor peak when no rating covers it, never a refusal. Isokinetic counts as a max test (VW-1002); leaving it is never held. RETURN WINDOW (VW-978): refused as RE_ENTRY_WINDOW, naming the end date, while the window after a medium or longer break is open. No override.
 
 **Parameters**
 
@@ -130,7 +130,7 @@ Pounds. Settings persist globally across mode switches; no modeConfirmation is e
 
 Prefer device.configure_isokinetic.
 
-Set the isokinetic target speed (0-2000 mm/s, step 10). Input is millimeters/second; the device UI displays the value in meters/second (input ÷ 1000). Settings persist globally across mode switches; no modeConfirmation is emitted by the device. Validated on-device 2026-05-06.
+Refused as RE_ENTRY_WINDOW in a return window, like it. Set the isokinetic target speed (0-2000 mm/s, step 10). Input is millimeters/second; the device UI displays the value in meters/second (input ÷ 1000). Settings persist globally across mode switches; no modeConfirmation is emitted by the device. Validated on-device 2026-05-06.
 
 **Parameters**
 
@@ -143,7 +143,7 @@ Set the isokinetic target speed (0-2000 mm/s, step 10). Input is millimeters/sec
 
 Prefer device.configure_isokinetic.
 
-Set the isokinetic eccentric mode ("isokinetic" or "constant"). Settings persist globally across mode switches; no modeConfirmation is emitted by the device. Validated on-device 2026-05-06.
+Refused as RE_ENTRY_WINDOW in a return window, like it. Set the isokinetic eccentric mode ("isokinetic" or "constant"). Settings persist globally across mode switches; no modeConfirmation is emitted by the device. Validated on-device 2026-05-06.
 
 **Parameters**
 
@@ -156,7 +156,7 @@ Set the isokinetic eccentric mode ("isokinetic" or "constant"). Settings persist
 
 Prefer device.configure_isokinetic.
 
-Set the isokinetic eccentric speed limit (0-2000 mm/s, step 10). 0 = auto. Settings persist globally across mode switches; no modeConfirmation is emitted by the device. Validated on-device 2026-05-06.
+Refused as RE_ENTRY_WINDOW in a return window, like it. Set the isokinetic eccentric speed limit (0-2000 mm/s, step 10). 0 = auto. Settings persist globally across mode switches; no modeConfirmation is emitted by the device. Validated on-device 2026-05-06.
 
 **Parameters**
 
@@ -169,7 +169,7 @@ Set the isokinetic eccentric speed limit (0-2000 mm/s, step 10). 0 = auto. Setti
 
 Prefer device.configure_isokinetic.
 
-Set the isokinetic eccentric constant weight (0-200 lbs). Pounds. Note: the device emits an audible beep when this is set on a connected device — possibly a safety/range cue from the firmware; the command itself succeeds. Settings persist globally across mode switches. Validated on-device 2026-05-06.
+Refused as RE_ENTRY_WINDOW in a return window, like it. Set the isokinetic eccentric constant weight (0-200 lbs). Pounds. Note: the device emits an audible beep when this is set on a connected device — possibly a safety/range cue from the firmware; the command itself succeeds. Settings persist globally across mode switches. Validated on-device 2026-05-06.
 
 **Parameters**
 
@@ -182,7 +182,7 @@ Set the isokinetic eccentric constant weight (0-200 lbs). Pounds. Note: the devi
 
 Prefer device.configure_isokinetic.
 
-Set the isokinetic eccentric overload weight (0-200 lbs). Pounds. Note: the device emits an audible beep when this is set on a connected device — possibly a safety/range cue from the firmware; the command itself succeeds. Settings persist globally across mode switches. Validated on-device 2026-05-06. RETURN WINDOW (VW-978): refused as RE_ENTRY_WINDOW, naming the end date, while the window after a medium or longer break is open. No override.
+Refused as RE_ENTRY_WINDOW in a return window, like it. Set the isokinetic eccentric overload weight (0-200 lbs). Pounds. Note: the device emits an audible beep when this is set on a connected device — possibly a safety/range cue from the firmware; the command itself succeeds. Settings persist globally across mode switches. Validated on-device 2026-05-06.
 
 **Parameters**
 
@@ -193,7 +193,7 @@ Set the isokinetic eccentric overload weight (0-200 lbs). Pounds. Note: the devi
 
 Configure isokinetic mode in one call (VMCP-02.16) — replaces the five per-field device.set*isokinetic*\* setters.
 
-`targetSpeedMmPerSec` (0-2000, step 10) and `eccMode` ("isokinetic" | "constant") are required; `eccSpeedLimitMmPerSec` (0-2000, 0 = auto), `eccConstWeightLbs` (0-200), and `eccOverloadWeightLbs` (0-200) are optional and only written when supplied. Use `eccConstWeightLbs` with `eccMode: "constant"` and `eccOverloadWeightLbs` with the overload variant. Speeds are mm/s (UI shows m/s = input ÷ 1000); weights are pounds. Caveats (apply to every field): settings persist globally across mode switches and the firmware emits no modeConfirmation echo, so coercion checks expire silently. Setting either eccentric weight makes the device emit an audible beep — a firmware safety/range cue; the command still succeeds. Validated on-device 2026-05-06. RETURN WINDOW (VW-978): refused as RE_ENTRY_WINDOW, naming the end date, while the window after a medium or longer break is open. No override.
+`targetSpeedMmPerSec` (0-2000, step 10) and `eccMode` ("isokinetic" | "constant") are required; `eccSpeedLimitMmPerSec` (0-2000, 0 = auto), `eccConstWeightLbs` (0-200), and `eccOverloadWeightLbs` (0-200) are optional and only written when supplied. Use `eccConstWeightLbs` with `eccMode: "constant"` and `eccOverloadWeightLbs` with the overload variant. Speeds are mm/s (UI shows m/s = input ÷ 1000); weights are pounds. Caveats (apply to every field): settings persist globally across mode switches and the firmware emits no modeConfirmation echo, so coercion checks expire silently. Setting either eccentric weight makes the device emit an audible beep — a firmware safety/range cue; the command still succeeds. Validated on-device 2026-05-06. `mountLoadWarning` names the anchor peak when no rating covers it; a warning, never a refusal. Isokinetic work counts as a max test (VW-1002). RETURN WINDOW (VW-978): refused as RE_ENTRY_WINDOW, naming the end date, while the window after a medium or longer break is open. No override.
 
 **Parameters**
 

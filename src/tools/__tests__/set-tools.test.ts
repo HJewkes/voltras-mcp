@@ -1765,6 +1765,58 @@ describe('set.end', () => {
     expect(body).not.toHaveProperty('motor_stop');
   });
 
+  describe('device rep count (VW-1022)', () => {
+    function listedFirmwareRep(repNumber: number): FirmwareRep {
+      return {
+        ts: repNumber,
+        repNumber,
+        setCounter: 1,
+        frameCounter: repNumber,
+        targetWeightTenths: 0,
+      };
+    }
+
+    async function endWith(
+      serverReps: number,
+      listedDeviceReps: number,
+    ): Promise<Record<string, unknown>> {
+      startSession(h.live);
+      h.live.applySettings({ connected: true, weightLbs: 60, trainingMode: 'WeightTraining' });
+      await h.invoke('set.start', {});
+      for (let n = 1; n <= serverReps; n += 1) h.live.appendRep(makeRep(n));
+      for (let n = 1; n <= listedDeviceReps; n += 1) h.live.appendFirmwareRep(listedFirmwareRep(n));
+      const r = await h.invoke('set.end', {});
+      expect(r.isError).toBeUndefined();
+      return parseResult(r) as Record<string, unknown>;
+    }
+
+    it('returns 14 server reps, 12 listed device reps and the disagreement between them', async () => {
+      const body = await endWith(14, 12);
+      expect(body).toMatchObject({ ok: true, reps: 14, device_reps: 12, closed_by: 'tool' });
+      expect(body.repCountDisagreement).toMatchObject({
+        counts: [
+          { source: 'analytics_reps', count: 14 },
+          { source: 'device_rep_list', count: 12 },
+        ],
+        deltas: [{ between: ['analytics_reps', 'device_rep_list'], difference: 2 }],
+        verdict: null,
+      });
+    });
+
+    it('returns a null device count, not 0 or the server count, when the device reported none', async () => {
+      const body = await endWith(14, 0);
+      expect(body.reps).toBe(14);
+      expect(body.device_reps).toBeNull();
+      expect(body).not.toHaveProperty('repCountDisagreement');
+    });
+
+    it('omits the disagreement when the device count matches', async () => {
+      const body = await endWith(12, 12);
+      expect(body).toMatchObject({ reps: 12, device_reps: 12 });
+      expect(body).not.toHaveProperty('repCountDisagreement');
+    });
+  });
+
   it('gives a chains set and an inverse-chains set different settings hashes', async () => {
     // THE point of capturing inverse chains. The two modes are mechanical
     // opposites — chains add resistance through the concentric, inverse chains

@@ -127,6 +127,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'cardioLimitation',
   'chainSettingLbs',
   'channelsLastConfirmedAt',
+  // VW-1022: the counts and close cause `set.end` returns.
+  'closed_by',
   'comparedTo',
   'connection_state_change',
   'cuesMidSet',

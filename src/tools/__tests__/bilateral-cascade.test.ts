@@ -216,6 +216,8 @@ interface State {
   // VMCP-01.65: the cascade takes a lease fence, which reads both.
   lease: FakeLease;
   channels: RecordingChannels;
+  // VW-1002: a cascade into Isokinetic or Isometric reads the mount rating for its warning.
+  config: { mountRatingLbs: number | undefined };
   // VW-978: the return-window guard reads training days; none, so no window is open.
   store: { listTrainingDayInstants: () => Promise<[]>; getTrainingProfile: () => Promise<null> };
 }
@@ -232,6 +234,7 @@ function makeState(slots: Array<[string, FakeSlot]>): State {
     slots: new Map(slots),
     lease: makeFakeLease(),
     channels: makeRecordingChannels(),
+    config: { mountRatingLbs: undefined },
     store: { listTrainingDayInstants: async () => [], getTrainingProfile: async () => null },
   };
 }

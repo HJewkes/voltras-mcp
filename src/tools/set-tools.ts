@@ -84,8 +84,10 @@ import {
   buildSetStartedPayload,
   buildSetUpdatedPayload,
   buildWeightImpliedMismatchPayload,
+  closedByFor,
   serializeRepForPayload,
   summarizePreviousSet,
+  type SetClosedBy,
   type SetEndedCause,
 } from '../state/channel-payloads.js';
 import { finalizeReps } from '../state/rep-finalize.js';
@@ -214,8 +216,9 @@ const SET_START_DESCRIPTION =
   'focus rather than generic "warming up" copy.';
 
 const SET_END_DESCRIPTION =
-  'Finalize the active set on a slot and return the closed set record (persisted reps + ' +
-  'summary). Also fires as an automatic finalize path when the user presses Stop on the ' +
+  'Finalize the active set on a slot. Returns `reps` (server count), `device_reps` (the ' +
+  "device's count, null when it sent none), `closed_by`, and `repCountDisagreement` when the " +
+  'counts split, so no set.get is needed to compare them. Also fires as an automatic finalize path when the user presses Stop on the ' +
   'physical device — an explicit call here and a device-initiated end converge on the same ' +
   'closed-set shape. The set is saved at once, but the motor release follows the lifter: it ' +
   'is sent only once live frames show the cable still for 2 s, never mid-rep. Until then the ' +
@@ -919,10 +922,18 @@ async function fetchPreviousSetSummary(
   }
 }
 
+interface SetEndResult extends StoredRepCounts {
+  ok: true;
+  reps: number;
+  closed_by: SetClosedBy;
+  motor_stop?: SetEndRelease;
+  motor_stop_note?: string;
+}
+
 async function endSetTool(
   state: ServerState,
   slotIdInput: string | undefined,
-): Promise<{ ok: true; reps: number; motor_stop?: SetEndRelease; motor_stop_note?: string }> {
+): Promise<SetEndResult> {
   const slotId = slotIdInput ?? PRIMARY_SLOT;
   if (getSlot(state, slotId).live.set === undefined) {
     throw new ToolError('NO_ACTIVE_SET', 'No set is active. Call set.start first.');
@@ -943,7 +954,13 @@ async function endSetTool(
   if (stored === undefined) {
     throw new ToolError('NO_ACTIVE_SET', 'No set is active.');
   }
-  return { ok: true, reps: stored.reps.length, ...motorStopReport(state, slotId, motorStop) };
+  return {
+    ok: true,
+    reps: stored.reps.length,
+    ...storedRepCounts(stored),
+    closed_by: closedByFor('tool', stored.partialReason),
+    ...motorStopReport(state, slotId, motorStop),
+  };
 }
 
 const MOTOR_STOP_NOTES: Partial<Record<SetStopOutcome, string>> = {

@@ -174,7 +174,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'device.set_mode': {
     job: 'load',
     when: 'Every non-WeightTraining mode, per slot, FIRST',
-    rule: 'Then compare `requested_mode` with `active_mode` in `get_state` before anything else. `Idle` is not selectable',
+    rule: 'Then compare `requested_mode` with `active_mode` in `get_state` before anything else. `Idle` is not selectable. Isokinetic and Isometric carry a `mountLoadWarning` to read out. Isokinetic is refused with `RE_ENTRY_WINDOW` in a return window',
   },
   'device.set_weight': {
     job: 'load',
@@ -209,7 +209,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'device.configure_isokinetic': {
     job: 'load',
     when: 'Isokinetic mode, after `set_mode`',
-    rule: 'One call for all isokinetic fields. Speeds are mm/s; the screen shows m/s. Setting an eccentric weight makes the unit beep; the write still succeeds. A positive `eccOverloadWeightLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; say the date it names and train at the window load. No override',
+    rule: 'One call for all isokinetic fields. Speeds are mm/s; the screen shows m/s. Setting an eccentric weight makes the unit beep; the write still succeeds. Read `mountLoadWarning` out. Isokinetic work is a max test: refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; say the date it names and train in Weight Training. No override',
   },
   'device.set_isokinetic_target_speed': {
     job: 'load',

@@ -218,10 +218,11 @@ export async function runServer(): Promise<void> {
  * Bound on the shutdown sequence.
  *
  * Raised from 2s (VMCP-01.61): the connection close now surrenders the device —
- * finalize the set (BLE `endSet` + a store write) then unload (another BLE
- * write) — for up to two slots. Two seconds is under that budget, so the old
- * bound would routinely cut the surrender off and lose the very set it exists
- * to persist. Still bounded, because a wedged radio must not keep the process
+ * finalize the set (a store write) and unload (a BLE write) on every slot.
+ * Since VW-1018 every slot's unload goes out together before any save settles,
+ * so the bound can cut off a slow save but not a release. Two seconds would
+ * still routinely cut the saves off and lose the very sets the surrender
+ * exists to persist. Still bounded, because a wedged radio must not keep the process
  * alive (VMCP-01.25 / F11).
  */
 export const SHUTDOWN_HARD_TIMEOUT_MS = 6000;
