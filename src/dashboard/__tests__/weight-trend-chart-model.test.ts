@@ -1,0 +1,271 @@
+// The main `#/weight` chart as positions (VW-1010): ranges, labels that stay inside the box
+// and clear of each other, and the band drawn wider further out. Every number is invented.
+
+import { describe, expect, it } from 'vitest';
+
+import { addDays } from '../../plan/block-calendar.js';
+import { buildWeightOverview } from '../read-models/weight-overview.js';
+import type { BodyRow } from '../read-models/weight-series.js';
+import type { StoredWeightMilestone } from '../../store/types.js';
+import { labelWidth, spreadLabels } from '../spa/weight/chart-geometry.js';
+import {
+  buildWaist,
+  buildWeeklyBars,
+  SMALL_CHART_HEIGHT,
+} from '../spa/weight/small-chart-model.js';
+import { buildTrendChart, type PlacedText } from '../spa/weight/trend-chart-model.js';
+
+const TODAY = '2026-09-01';
+const WOBBLE = [0.5, -0.4, 0.8, -0.6, 0.1, -0.3, 0.4];
+
+function daily(from: number, to: number, lbsAt: (daysAgo: number) => number): BodyRow[] {
+  const rows: BodyRow[] = [];
+  for (let d = from; d >= to; d--) {
+    rows.push({
+      measuredAt: `${addDays(TODAY, -d)}T07:00:00.000Z`,
+      bodyweightLbs: lbsAt(d) + WOBBLE[d % 7],
+    });
+  }
+  return rows;
+}
+
+function milestone(id: string, kind: StoredWeightMilestone['kind'], valueLbs: number) {
+  return {
+    id,
+    userId: 'local',
+    kind,
+    valueLbs,
+    startsOn: addDays(TODAY, -30),
+    declaredAt: `${addDays(TODAY, -30)}T12:00:00.000Z`,
+    ...(kind === 'held_below' ? { windowDays: 28, minReadings: 16 } : {}),
+  } satisfies StoredWeightMilestone;
+}
+
+/** A year of loss at 0.5 lb a week and four milestones close together. */
+const data = buildWeightOverview({
+  readings: daily(400, 0, (d) => 180 + (d / 7) * 0.5),
+  milestones: [
+    milestone('a', 'trend_at_or_below', 179),
+    milestone('b', 'trend_at_or_below', 178.5),
+    milestone('c', 'reading_below', 178),
+    milestone('d', 'held_below', 181),
+  ],
+  phases: [],
+  today: TODAY,
+});
+
+function labelsOf(model: ReturnType<typeof buildTrendChart>): PlacedText[] {
+  return model.milestones
+    .flatMap((m) => [m.label, m.crossing?.label ?? null])
+    .filter((label): label is PlacedText => label !== null);
+}
+
+function horizontalExtent(label: PlacedText): [number, number] {
+  const w = labelWidth(label.text);
+  if (label.anchor === 'start') return [label.x, label.x + w];
+  if (label.anchor === 'end') return [label.x - w, label.x];
+  return [label.x - w / 2, label.x + w / 2];
+}
+
+describe('the main chart', () => {
+  for (const width of [330, 960, 1400]) {
+    it(`keeps every label inside the box at ${String(width)} px`, () => {
+      const model = buildTrendChart(data, 'lbs', '3M', { width, height: 360 });
+
+      for (const label of [...labelsOf(model), model.today.label]) {
+        const [left, right] = horizontalExtent(label);
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(right).toBeLessThanOrEqual(width);
+        expect(label.y).toBeGreaterThanOrEqual(model.plot.top);
+        expect(label.y).toBeLessThanOrEqual(model.plot.bottom);
+      }
+    });
+  }
+
+  it('shortens a long reached label rather than run it off a phone-width chart', () => {
+    const reachedLastYear = {
+      ...data,
+      milestones: data.milestones.map((m) => ({
+        ...m,
+        state: { ...m.state, reachedOn: '2025-08-05' },
+        projected: null,
+      })),
+    };
+
+    const model = buildTrendChart(reachedLastYear, 'lbs', '3M', { width: 318, height: 320 });
+
+    for (const m of model.milestones) {
+      expect(m.label?.text).toMatch(/Reached Aug 5, 2025$/);
+      expect(horizontalExtent(m.label!)[1]).toBeLessThanOrEqual(318);
+    }
+  });
+
+  it('keeps milestone labels apart even when the lines are close', () => {
+    const model = buildTrendChart(data, 'lbs', '3M', { width: 960, height: 360 });
+    const ys = model.milestones.map((m) => m.label!.y).sort((a, b) => a - b);
+
+    ys.slice(1).forEach((y, i) => expect(y - ys[i]).toBeGreaterThanOrEqual(17));
+  });
+
+  it('draws more of the history as the range grows', () => {
+    const box = { width: 960, height: 360 };
+    const dots = (range: '3M' | '1Y' | 'All') =>
+      buildTrendChart(data, 'lbs', range, box).dots.length;
+
+    expect(dots('3M')).toBeLessThan(dots('1Y'));
+    expect(dots('1Y')).toBeLessThan(dots('All'));
+  });
+
+  it('names a year where it starts on a long range', () => {
+    const model = buildTrendChart(data, 'lbs', 'All', { width: 960, height: 360 });
+
+    expect(model.xTicks.map((t) => t.label)).toContain('2026');
+  });
+
+  it('draws the planned rate only when the read model has one', () => {
+    const model = buildTrendChart(data, 'lbs', '3M', { width: 960, height: 360 });
+    const planned = {
+      ...data,
+      chart: { ...data.chart, plannedRate: { startOn: TODAY, startLbs: 180, lbsPerWeek: -1 } },
+    };
+
+    expect(model.planned).toBeNull();
+    expect(buildTrendChart(planned, 'lbs', '3M', { width: 960, height: 360 }).planned).toMatch(
+      /^M/,
+    );
+  });
+});
+
+describe('the compact chart', () => {
+  const compact = (width: number, source = data) =>
+    buildTrendChart(source, 'lbs', '3M', { width, height: 300, compact: true });
+
+  for (const width of [296, 318, 366]) {
+    it(`keeps every label inside the box at ${String(width)} px`, () => {
+      const model = compact(width);
+      const labels = [...labelsOf(model), model.today.label, ...model.yTicks.map((t) => t.label)];
+
+      for (const label of labels) {
+        const [left, right] = horizontalExtent(label);
+        expect(left).toBeGreaterThanOrEqual(0);
+        expect(right).toBeLessThanOrEqual(width);
+      }
+    });
+  }
+
+  it('runs the plot edge to edge with the value ticks inside it', () => {
+    const model = compact(318);
+
+    expect(model.plot.left).toBe(0);
+    for (const t of model.yTicks) expect(t.label.x).toBeGreaterThanOrEqual(model.plot.left);
+  });
+
+  it('shows 6 weeks past today and marks only the crossings in view, unlabelled', () => {
+    const nearAndFar = buildWeightOverview({
+      readings: daily(400, 0, (d) => 180 + (d / 7) * 0.5),
+      milestones: [
+        milestone('near', 'trend_at_or_below', 179),
+        milestone('far', 'trend_at_or_below', 176),
+      ],
+      phases: [],
+      today: TODAY,
+    });
+    const edge = addDays(TODAY, 42);
+    const [near, far] = nearAndFar.milestones;
+    expect(near.projected!.centreOn <= edge).toBe(true);
+    expect(far.projected!.centreOn > edge).toBe(true);
+
+    const [nearMark, farMark] = compact(318, nearAndFar).milestones;
+
+    expect(nearMark.crossing).not.toBeNull();
+    expect(nearMark.crossing?.label).toBeNull();
+    expect(farMark.crossing).toBeNull();
+  });
+
+  it('labels each value once, in the gutter at the right, when two milestones share it', () => {
+    const shared = buildWeightOverview({
+      readings: daily(120, 0, (d) => 180 + (d / 7) * 0.5),
+      milestones: [
+        milestone('a', 'trend_at_or_below', 170),
+        milestone('b', 'reading_below', 170),
+        milestone('c', 'trend_at_or_below', 168),
+      ],
+      phases: [],
+      today: TODAY,
+    });
+
+    const model = compact(318, shared);
+    const labels = model.milestones.map((m) => m.label);
+
+    expect(labels.map((l) => l?.text ?? null)).toEqual(['170.0', null, '168.0']);
+    for (const l of labels) if (l !== null) expect(l.x).toBeGreaterThan(model.plot.right);
+    expect(Math.abs(labels[0]!.y - labels[2]!.y)).toBeGreaterThanOrEqual(17);
+  });
+});
+
+describe('spreading labels', () => {
+  it('moves crowded labels apart and keeps them inside the bounds', () => {
+    const placed = spreadLabels([100, 102, 104, 300], 15, 0, 310);
+
+    expect(placed[1] - placed[0]).toBeGreaterThanOrEqual(15);
+    expect(placed[2] - placed[1]).toBeGreaterThanOrEqual(15);
+    expect(placed[3]).toBeLessThanOrEqual(310);
+  });
+});
+
+describe('the weekly bars', () => {
+  const weeks = data.weeklyChanges;
+
+  it('labels every bar when there is room', () => {
+    const bars = buildWeeklyBars(weeks, 'lbs', 420).bars;
+
+    expect(bars.every((b) => b.bar?.label != null)).toBe(true);
+  });
+
+  it('labels every other bar, always the latest, on a narrow card', () => {
+    const bars = buildWeeklyBars(weeks, 'lbs', 280).bars;
+
+    expect(bars.at(-1)?.bar?.label).not.toBeNull();
+    expect(bars.at(-2)?.bar?.label).toBeNull();
+  });
+});
+
+describe('the phase start on the weekly bars', () => {
+  const weeks = data.weeklyChanges;
+  const width = 480;
+  const slot = width / weeks.length;
+
+  it('dims exactly the weeks that ended by the phase start, and marks it inside its week', () => {
+    const phaseStartOn = addDays(TODAY, -24);
+
+    const model = buildWeeklyBars(weeks, 'lbs', width, phaseStartOn);
+
+    weeks.forEach((w, i) => expect(model.bars[i].beforePhase).toBe(w.endsOn <= phaseStartOn));
+    const holding = weeks.findIndex((w) => w.endsOn > phaseStartOn);
+    expect(model.phaseStart?.x).toBeGreaterThan(holding * slot);
+    expect(model.phaseStart?.x).toBeLessThan((holding + 1) * slot);
+  });
+
+  it('marks nothing when the phase began before the first bar', () => {
+    const model = buildWeeklyBars(weeks, 'lbs', width, addDays(TODAY, -200));
+
+    expect(model.phaseStart).toBeNull();
+    expect(model.bars.every((b) => !b.beforePhase)).toBe(true);
+  });
+});
+
+describe('the waist chart model', () => {
+  const readings = [40.2, 39.8, 39.1, 38.7, 38.5, 38.0].map((inches, i) => ({
+    on: addDays(TODAY, -30 * (5 - i)),
+    inches,
+  }));
+
+  it('labels the first and last reading and leaves headroom above the highest', () => {
+    const model = buildWaist(readings, 320, TODAY);
+
+    expect(model.valueLabels.map((l) => l.text)).toEqual(['40.2', '38.0']);
+    for (const l of model.valueLabels) expect(l.y).toBeGreaterThan(12);
+    expect(Math.min(...model.dots.map((d) => d.y))).toBeGreaterThan(26);
+    expect(Math.max(...model.dots.map((d) => d.y))).toBeLessThan(SMALL_CHART_HEIGHT - 24);
+  });
+});

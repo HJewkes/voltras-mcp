@@ -288,6 +288,18 @@ route above (`src/dashboard/session-review-api.ts`).
   passed with no training recorded in it. No page shows the banner yet
   (`src/dashboard/read-models/banners.ts`).
 
+- **`GET /api/weight`** answers the [weight page](/reference/dashboard-pages)'s read model:
+  `trend` (today's 7-day mean, or `null` with fewer than 3 counted readings in the week),
+  `lastReading`, `rates` (4 and 8 weeks, each a change per week in pounds and percent or
+  `not_enough_weigh_ins`), `weighInsLast28Days`, `phase` (the open declared phase with
+  `weeksIn` and the change since it began, or `null`), `milestones` (each with its `state` as
+  `profile.get_body_metrics` reports it, a `projected` span of days or `null`, and for a held
+  milestone `heldDays`, one mark a day), `toNextMilestoneLbs`, and the chart series: `chart`
+  (`readings`, `trendSegments` broken after more than 14 days without a value, `projection`
+  from the 4-week rate or `null`, and `plannedRate` from an accepted bodyweight goal or
+  `null`), `weeklyChanges`, `waist` and `bodyFat` (runs of one source each). An empty store
+  answers every field empty, never an error (`src/dashboard/read-models/weight-overview.ts`).
+
 ## Action route (`POST /api/actions/:name`)
 
 The [check-in page](/reference/dashboard-pages) writes through one route that runs an MCP

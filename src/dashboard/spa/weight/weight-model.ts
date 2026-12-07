@@ -1,0 +1,179 @@
+/**
+ * The `#/weight` page's labels and numbers (VW-1010). Pure: the read model carries every
+ * number, and this only formats it.
+ *
+ * The rules the page keeps (plan §2.5, as amended by the owner): a gain and a loss read in
+ * the same words and the same colour; no streak, no "you missed", no verdict on a rate, and
+ * no claim about what a change is made of. A projected date is always a range. After a gap
+ * the page leads with the reading, then says what a trend needs.
+ */
+import type {
+  ProjectedCrossing,
+  WeightMilestoneView,
+  WeightOverview,
+} from '../../read-models/weight-overview.js';
+import { convertMass, type MassUnit } from '../live-page/mass.js';
+
+/** The line after a gap, and wherever there is no trend to show. */
+export const TREND_NEEDS_LINE = 'A trend needs 3 weigh-ins in a week';
+export const NOT_ENOUGH_WEIGH_INS = 'Not enough weigh-ins';
+
+export function unitLabel(unit: MassUnit): string {
+  return unit === 'kg' ? 'kg' : 'lb';
+}
+
+/** A weight in the display unit, one decimal like a bathroom scale, without the unit. */
+export function massNumber(lbs: number, unit: MassUnit): string {
+  return convertMass(lbs, unit).toFixed(1);
+}
+
+/** A weight in the display unit with its unit. */
+export function massText(lbs: number, unit: MassUnit): string {
+  return `${massNumber(lbs, unit)} ${unitLabel(unit)}`;
+}
+
+/** A change with its sign, the same shape either way: "-0.8", "+0.4", "0.0". */
+export function signedNumber(value: number, digits = 1): string {
+  const shown = value.toFixed(digits);
+  if (Number(shown) === 0) return (0).toFixed(digits);
+  return value > 0 ? `+${shown}` : shown;
+}
+
+export function signedMass(lbs: number, unit: MassUnit): string {
+  return signedNumber(convertMass(lbs, unit));
+}
+
+/** 'YYYY-MM-DD' as "Dec 5", with the year only when it is not the current one. */
+export function dayText(day: string, today: string): string {
+  const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', timeZone: 'UTC' };
+  if (day.slice(0, 4) !== today.slice(0, 4)) options.year = 'numeric';
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', options);
+}
+
+/**
+ * A day on a series' axis: with the year whenever the series reaches outside the current
+ * year, so "Aug 14" under a chart that starts two years back cannot be read as this August.
+ */
+export function seriesDayText(day: string, seriesStart: string, today: string): string {
+  const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', timeZone: 'UTC' };
+  const thisYear = today.slice(0, 4);
+  if (seriesStart.slice(0, 4) !== thisYear || day.slice(0, 4) !== thisYear) {
+    options.year = 'numeric';
+  }
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', options);
+}
+
+/** Past this many days a small card's latest reading is shown muted: it is not "now". */
+export const STALE_READING_DAYS = 60;
+
+export function isStaleReading(day: string, today: string): boolean {
+  const days = (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000;
+  return days > STALE_READING_DAYS;
+}
+
+/** A projected crossing as a span, never one day: "Jan 25 – Mar 3", or "Jan 25 – Mar 3+". */
+export function crossingText(crossing: ProjectedCrossing, horizonOn: string): string {
+  const from = monthDay(crossing.earliestOn);
+  if (crossing.latestOn === null) return `${from} – ${monthDay(horizonOn)}+`;
+  return `${from} – ${monthDay(crossing.latestOn)}`;
+}
+
+/** "Jan 7": a projected day is at most 12 weeks out, and the chart's axis names the year. */
+function monthDay(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/** The milestone as a chart label: what it asks for, in a few words. */
+export function milestoneLabel(m: WeightMilestoneView, unit: MassUnit): string {
+  const value = massNumber(m.valueLbs, unit);
+  switch (m.kind) {
+    case 'trend_at_or_below':
+      return `Trend ${value}`;
+    case 'reading_below':
+      return `A reading under ${value}`;
+    case 'held_below':
+      return `Every reading under ${value}, ${String(m.windowDays ?? 28)} days`;
+  }
+}
+
+/** The same milestone in as few words as a narrow chart has room for. */
+export function milestoneShortLabel(m: WeightMilestoneView, unit: MassUnit): string {
+  const value = massNumber(m.valueLbs, unit);
+  switch (m.kind) {
+    case 'trend_at_or_below':
+      return `Trend ${value}`;
+    case 'reading_below':
+      return `Reading ${value}`;
+    case 'held_below':
+      return `Held ${value}`;
+  }
+}
+
+/** "Reached Nov 20", or `null` while it is not. */
+export function reachedText(m: WeightMilestoneView, today: string): string | null {
+  return m.state.reachedOn === null ? null : `Reached ${dayText(m.state.reachedOn, today)}`;
+}
+
+/** One row of the phone's milestone list: the name, and its reached date or projected span. */
+export interface MilestoneRow {
+  id: string;
+  name: string;
+  detail: string | null;
+}
+
+/**
+ * The milestones a compact chart marks by value alone, named in full. A held milestone has its
+ * own strip, so it is left out here.
+ */
+export function milestoneRows(overview: WeightOverview, unit: MassUnit): MilestoneRow[] {
+  const horizonOn = overview.chart.projection?.horizonOn ?? null;
+  return overview.milestones
+    .filter((m) => m.kind !== 'held_below')
+    .map((m) => {
+      const reached = reachedText(m, overview.today);
+      const span =
+        m.projected === null || horizonOn === null ? null : crossingText(m.projected, horizonOn);
+      return { id: m.id, name: milestoneShortLabel(m, unit), detail: reached ?? span };
+    });
+}
+
+/** The top-left figure: the trend, or after a gap the reading itself. */
+export type WeightLead =
+  | { kind: 'empty' }
+  | { kind: 'trend'; trendLbs: number }
+  | { kind: 'reading_only'; on: string; lbs: number };
+
+export function weightLead(overview: WeightOverview): WeightLead {
+  if (overview.trend !== null) return { kind: 'trend', trendLbs: overview.trend.lbs };
+  if (overview.lastReading !== null) return { kind: 'reading_only', ...overview.lastReading };
+  return { kind: 'empty' };
+}
+
+/** The 4-week rate as a signed number a week, or `null` without one. */
+export function fourWeekRate(overview: WeightOverview, unit: MassUnit): string | null {
+  const four = overview.rates.find((r) => r.weeks === 4)?.change;
+  return four?.kind === 'change' ? signedMass(four.lbsPerWeek, unit) : null;
+}
+
+/** The change-each-week headline: since the phase began, else over 8 weeks. */
+export function weeklyHeadline(
+  overview: WeightOverview,
+  unit: MassUnit,
+): { value: string; label: string } | null {
+  const phase = overview.phase?.change;
+  if (phase?.kind === 'change') {
+    return { value: massChange(phase.changeLbs, unit), label: 'since phase start' };
+  }
+  const eight = overview.rates.find((r) => r.weeks === 8)?.change;
+  if (eight?.kind === 'change')
+    return { value: massChange(eight.changeLbs, unit), label: '8 weeks' };
+  return null;
+}
+
+function massChange(lbs: number, unit: MassUnit): string {
+  return `${signedMass(lbs, unit)} ${unitLabel(unit)}`;
+}

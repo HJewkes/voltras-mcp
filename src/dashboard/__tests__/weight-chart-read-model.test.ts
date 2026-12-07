@@ -1,0 +1,257 @@
+// The `#/weight` chart series in the read model (VW-1010): the trend broken at gaps, the
+// projection and its milestone dates, the held strip, the body-fat runs and the planned rate.
+// Every number here is invented.
+//
+// MUTATIONS (weight-chart-read-model.test.mutations.json):
+// - Never breaking the trend line fails "breaks the trend line after more than 14 days and
+//   draws nothing inside the gap".
+// - Joining body-fat readings across sources fails "never joins body-fat readings from two
+//   sources".
+
+import { describe, expect, it } from 'vitest';
+
+import { addDays } from '../../plan/block-calendar.js';
+import { buildWeightOverview, type WeightOverviewInput } from '../read-models/weight-overview.js';
+import type { BodyRow } from '../read-models/weight-series.js';
+import type { StoredGoalTarget, StoredWeightMilestone } from '../../store/types.js';
+
+const TODAY = '2026-06-15';
+const WOBBLE = [0.5, -0.4, 0.8, -0.6, 0.1, -0.3, 0.4];
+
+function reading(daysAgo: number, lbs: number, extra: Partial<BodyRow> = {}): BodyRow {
+  return { measuredAt: `${addDays(TODAY, -daysAgo)}T07:00:00.000Z`, bodyweightLbs: lbs, ...extra };
+}
+
+/** A reading every day from `from` to `to` days ago, along `lbsAt` plus a small wobble. */
+function daily(from: number, to: number, lbsAt: (daysAgo: number) => number): BodyRow[] {
+  const rows: BodyRow[] = [];
+  for (let d = from; d >= to; d--) rows.push(reading(d, lbsAt(d) + WOBBLE[d % 7]));
+  return rows;
+}
+
+function overview(input: Partial<WeightOverviewInput>) {
+  return buildWeightOverview({ readings: [], milestones: [], phases: [], today: TODAY, ...input });
+}
+
+function milestone(fields: Partial<StoredWeightMilestone>): StoredWeightMilestone {
+  return {
+    id: 'm1',
+    userId: 'local',
+    kind: 'trend_at_or_below',
+    valueLbs: 170,
+    startsOn: addDays(TODAY, -60),
+    declaredAt: `${addDays(TODAY, -60)}T12:00:00.000Z`,
+    ...fields,
+  };
+}
+
+/** Losing 0.1 lb a day: 0.7 a week, from 178 seventy days ago. */
+const losing = daily(70, 0, (d) => 171 + d * 0.1);
+
+describe('the trend line', () => {
+  it('breaks the trend line after more than 14 days and draws nothing inside the gap', () => {
+    const readings = [...daily(80, 40, () => 175), ...daily(20, 0, () => 172)];
+
+    const { chart } = overview({ readings });
+
+    expect(chart.trendSegments).toHaveLength(2);
+    const [before, after] = chart.trendSegments;
+    // The 7-day mean lasts while 3 readings stay in its week: to 36 days ago, then from 18.
+    expect(before.at(-1)?.on).toBe(addDays(TODAY, -36));
+    expect(after[0].on).toBe(addDays(TODAY, -18));
+    const inGap = (on: string) => on > addDays(TODAY, -40) && on < addDays(TODAY, -20);
+    expect(chart.readings.some((r) => inGap(r.on))).toBe(false);
+  });
+
+  it('keeps one line through a gap of 14 days or less', () => {
+    const readings = [...daily(60, 30, () => 175), ...daily(19, 0, () => 174)];
+
+    expect(overview({ readings }).chart.trendSegments).toHaveLength(1);
+  });
+});
+
+describe('the projection', () => {
+  it('projects from the 4-week rate when there is one', () => {
+    const view = overview({ readings: losing });
+
+    expect(view.chart.projection?.ratePerWeekLbs).toBeCloseTo(-0.7, 5);
+  });
+
+  it('projects nothing without a 4-week rate', () => {
+    const view = overview({ readings: daily(20, 0, () => 172) });
+
+    expect(view.rates[0].change.kind).toBe('not_enough_weigh_ins');
+    expect(view.chart.projection).toBeNull();
+  });
+
+  it('projects nothing across a gap of more than 14 days inside the 4 weeks', () => {
+    const readings = [...daily(60, 26, (d) => 171 + d * 0.1), ...daily(8, 0, (d) => 171 + d * 0.1)];
+
+    const view = overview({ readings, milestones: [milestone({ valueLbs: 168 })] });
+
+    expect(view.trend).not.toBeNull();
+    expect(view.chart.projection).toBeNull();
+    expect(view.milestones[0].projected).toBeNull();
+  });
+
+  it('dates a lower milestone the projection reaches, as a span', () => {
+    const view = overview({ readings: losing, milestones: [milestone({ valueLbs: 169 })] });
+
+    const projected = view.milestones[0].projected!;
+    expect(projected.earliestOn <= projected.centreOn).toBe(true);
+    expect(projected.latestOn === null || projected.centreOn <= projected.latestOn).toBe(true);
+  });
+
+  it('gives no date for a lower milestone while the trend is going up', () => {
+    const rising = daily(70, 0, (d) => 178 - d * 0.1);
+
+    const view = overview({ readings: rising, milestones: [milestone({ valueLbs: 170 })] });
+
+    expect(view.chart.projection).not.toBeNull();
+    expect(view.milestones[0].projected).toBeNull();
+  });
+
+  it('gives a reached milestone its date and no projection', () => {
+    const view = overview({
+      readings: losing,
+      milestones: [milestone({ kind: 'reading_below', valueLbs: 174 })],
+    });
+
+    expect(view.milestones[0].state.reachedOn).not.toBeNull();
+    expect(view.milestones[0].projected).toBeNull();
+  });
+
+  it('gives a held milestone no projected date', () => {
+    const view = overview({
+      readings: losing,
+      milestones: [
+        milestone({ kind: 'held_below', valueLbs: 169, windowDays: 28, minReadings: 16 }),
+      ],
+    });
+
+    expect(view.milestones[0].projected).toBeNull();
+  });
+
+  it('measures the distance down to the nearest milestone not yet reached', () => {
+    const view = overview({
+      readings: losing,
+      milestones: [
+        milestone({ id: 'a', valueLbs: 168 }),
+        milestone({ id: 'b', kind: 'reading_below', valueLbs: 174 }),
+        milestone({ id: 'c', kind: 'held_below', valueLbs: 172, windowDays: 90, minReadings: 80 }),
+      ],
+    });
+
+    expect(view.milestones[2].state.reachedOn).toBeNull();
+
+    expect(view.toNextMilestoneLbs).toBeCloseTo(view.trend!.lbs - 168, 9);
+  });
+});
+
+describe('the held strip', () => {
+  it('marks each day under, at or over, or blank when there was no weigh-in', () => {
+    const readings = [reading(3, 169.0), reading(2, 171.0), reading(0, 170.0)];
+    const held = milestone({
+      kind: 'held_below',
+      valueLbs: 170,
+      windowDays: 5,
+      minReadings: 3,
+      startsOn: addDays(TODAY, -3),
+    });
+
+    const [view] = overview({ readings, milestones: [held] }).milestones;
+
+    expect(view.heldDays?.map((d) => d.mark)).toEqual([
+      'before_start',
+      'under',
+      'at_or_over',
+      'none',
+      'at_or_over',
+    ]);
+  });
+});
+
+describe('waist and body fat', () => {
+  it('lists each day’s waist, oldest first', () => {
+    const readings = [
+      reading(40, 175, { waistIn: 38.2 }),
+      reading(10, 173, { waistIn: 37.6 }),
+      reading(5, 172),
+    ];
+
+    expect(overview({ readings }).waist).toEqual([
+      { on: addDays(TODAY, -40), inches: 38.2 },
+      { on: addDays(TODAY, -10), inches: 37.6 },
+    ]);
+  });
+
+  it('never joins body-fat readings from two sources', () => {
+    const readings = [
+      reading(90, 176, { bodyFatPct: 24.0, bodyFatSource: 'consumer_bia' }),
+      reading(60, 175, { bodyFatPct: 23.5, bodyFatSource: 'consumer_bia' }),
+      reading(45, 174, { bodyFatPct: 26.0, bodyFatSource: 'dexa' }),
+      reading(30, 173, { bodyFatPct: 23.0, bodyFatSource: 'consumer_bia' }),
+    ];
+
+    const runs = overview({ readings }).bodyFat;
+
+    expect(runs.map((run) => run.map((p) => p.source))).toEqual([
+      ['consumer_bia', 'consumer_bia'],
+      ['dexa'],
+      ['consumer_bia'],
+    ]);
+  });
+
+  it('carries each source’s error on one reading, and none where none is published', () => {
+    const readings = [
+      reading(30, 173, { bodyFatPct: 23.0, bodyFatSource: 'dexa' }),
+      reading(20, 172, { bodyFatPct: 22.0, bodyFatSource: 'navy_tape' }),
+    ];
+
+    const errors = overview({ readings })
+      .bodyFat.flat()
+      .map((p) => p.errorPctPoints);
+
+    expect(errors).toEqual([4.5, null]);
+  });
+});
+
+describe('the planned rate', () => {
+  function target(fields: Partial<StoredGoalTarget>): StoredGoalTarget {
+    return {
+      metric: 'bodyweight',
+      startValue: 180,
+      startMeasuredAt: `${addDays(TODAY, -42)}T07:00:00.000Z`,
+      bandLowPctPerWeek: -0.5,
+      acceptedBy: 'user',
+      ...fields,
+    } as StoredGoalTarget;
+  }
+
+  it('draws the accepted bodyweight target’s committed rate', () => {
+    const view = overview({ readings: losing, goalTargets: [target({})] });
+
+    expect(view.chart.plannedRate).toEqual({
+      startOn: addDays(TODAY, -42),
+      startLbs: 180,
+      lbsPerWeek: -0.9,
+    });
+  });
+
+  it('leaves it out for a proposal nobody accepted, or a retired target', () => {
+    const proposals = [target({ acceptedBy: undefined }), target({ retiredAt: TODAY })];
+
+    expect(overview({ readings: losing, goalTargets: proposals }).chart.plannedRate).toBeNull();
+  });
+});
+
+describe('the change each week', () => {
+  it('reads the trend a week apart, with a blank week where either end has none', () => {
+    const readings = [...daily(40, 22, () => 175), ...daily(13, 0, () => 173)];
+
+    const weeks = overview({ readings }).weeklyChanges;
+
+    expect(weeks.at(-1)?.changeLbs).toBeCloseTo(0, 9);
+    expect(weeks.some((w) => w.changeLbs === null)).toBe(true);
+  });
+});

@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "drop the rate term from the band",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "(spread.rateSdLbsPerWeek * weeks) ** 2",
+      "replace": "0",
+      "kills": ["widens the band with every week ahead"]
+    },
+    {
+      "name": "date the crossing from the near band edge",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "const centreOn = first((p) => p.centreLbs);",
+      "replace": "const centreOn = first((p) => (below ? p.lowLbs : p.highLbs));",
+      "kills": ["gives no date when only the band reaches the value"]
+    }
+  ]
+}
