@@ -15,9 +15,9 @@ grows more than 5% over this table, or when a row is new.
 | Budget | Tokens |
 | --- | --: |
 | tools/list | 76539 |
-| live-workout responses | 4105 |
+| live-workout responses | 4175 |
 | live-workout push events | 8444 |
-| live-workout total | 12549 |
+| live-workout total | 12619 |
 | sunday-sitting responses | 9532 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9532 |
@@ -180,7 +180,7 @@ grows more than 5% over this table, or when a row is new.
 | `server.health` | 1 | 478 | 252 | 252 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
-| `set.end` | 2 | 606 | 218 | 109 |
+| `set.end` | 2 | 870 | 288 | 144 |
 | `set.get` | 1 | 1675 | 877 | 877 |
 | `set.start` | 2 | 214 | 91 | 45 |
 
