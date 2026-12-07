@@ -106,7 +106,7 @@ recommendation counted. A chip with an arrow up reached the top of the range; an
 fell short of it.
 
 The step comes from the same rule that [`plan.suggest_progression`](/reference/plan) runs
-(`src/tools/plan-tools.ts:2067-2073`<!-- anchor: session-completion screen computes its -->, `src/dashboard/read-models/session-summary.ts:422`<!-- anchor: computeProgressionDelta(planned, args.sets, args.sessionId) -->).
+(`src/tools/plan-tools.ts:2067-2073`<!-- anchor: session-completion screen computes its -->, `src/dashboard/read-models/session-summary.ts:431`<!-- anchor: computeProgressionDelta(planned, args.sets, args.sessionId) -->).
 The page runs that rule with a default intermediate tier and no diet phase. The tool reads
 your own tier and declared diet phase, so the two can disagree
 (`src/tools/plan-tools.ts:1211-1214`<!-- anchor: tier: 'intermediate' -->, `src/tools/plan-tools.ts:1824-1829`<!-- anchor: readDietPhaseState(state) -->). By default the

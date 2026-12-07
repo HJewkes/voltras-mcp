@@ -209,6 +209,7 @@ import { normalisePositionsToMetres } from '../store/position-units.js';
 import { normaliseVelocityToMps } from '../store/velocity-units.js';
 import { e1rmBand, type E1RMBand } from './e1rm-band.js';
 import { errorResult, textResult, wrapHandler, type ToolResult } from './helpers.js';
+import { countedReps, isLoggedSet } from '../store/rep-count.js';
 
 type MetricsComputeInputType = z.infer<typeof MetricsComputeInput>;
 
@@ -278,8 +279,7 @@ async function setsForSessionExercise(state: ServerState, sessionId: string): Pr
 async function compute(state: ServerState, input: MetricsComputeInputType): Promise<unknown> {
   switch (input.pipeline) {
     case 'vbt.set': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       return getSetVelocitySummary(toAnalyticsSet(set));
     }
 
@@ -293,7 +293,7 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
       // load to regress on — including it as 0 would corrupt the load-velocity fit,
       // so it drops out of the profile input rather than being coerced.
       const points: LoadVelocityDataPoint[] = (sets as StoredSet[])
-        .filter((s) => Number.isFinite(s.weightLbs))
+        .filter((s) => Number.isFinite(s.weightLbs) && !isLoggedSet(s))
         .map((s) => ({
           load: s.weightLbs as number,
           velocity: getSetMeanVelocity(toAnalyticsSet(s)),
@@ -304,20 +304,17 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
     }
 
     case 'fatigue.set': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       return getSetFatigueIndex(toAnalyticsSet(set));
     }
 
     case 'fatigue.verdict': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       return getSetFatigueVerdict(toAnalyticsSet(set));
     }
 
     case 'vbt.rir': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       if (set.reps.length === 0) throw notFound(`set '${input.setId}' has no reps`);
       return rirForSet(state, set, input.targetReps);
     }
@@ -377,10 +374,8 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
     }
 
     case 'quality.rep': {
-      const target = await state.store.getSet(input.setId);
-      if (!target) throw notFound(`set '${input.setId}' not found`);
-      const baseline = await state.store.getSet(input.baselineSetId);
-      if (!baseline) throw notFound(`baseline set '${input.baselineSetId}' not found`);
+      const target = await measuredSet(state, input.setId);
+      const baseline = await measuredSet(state, input.baselineSetId, 'baseline set');
       if (baseline.reps.length === 0) {
         throw notFound(`baseline set '${input.baselineSetId}' has no reps`);
       }
@@ -488,8 +483,7 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
     }
 
     case 'quality.hesitation': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       // `reps` degrades to `any[]` through the package's .d.ts here (see
       // `rirForSet`'s note on the same pattern), so the element type is
       // annotated explicitly rather than inferred.
@@ -498,8 +492,7 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
     }
 
     case 'quality.bounce': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       // See `quality.hesitation`'s note above: `reps` degrades to `any[]`
       // through the package's .d.ts here, so the element type is annotated
       // explicitly rather than inferred.
@@ -508,8 +501,7 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
     }
 
     case 'quality.rom': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       return romIntegrityForSet(state, set);
     }
 
@@ -1006,9 +998,9 @@ interface HistoryWeeklyVolumeResult {
  */
 const HISTORY_WEEKLY_VOLUME_SESSION_LIMIT = 500;
 
-/** The device counts; the derived rep array is the fallback when it did not. */
+/** The device counts; a logged set's stated count, then the derived rep array, are the fallbacks. */
 function weeklyVolumeRepCount(set: StoredSet): number {
-  return set.firmwareRepCount ?? set.reps.length;
+  return countedReps(set);
 }
 
 /**
@@ -2514,6 +2506,16 @@ class CodedError extends UserFacingError {
   }
 }
 const notFound = (msg: string): CodedError => new CodedError('NOT_FOUND', msg);
+
+/** One stored set a telemetry pipeline can measure; a set logged with no device has none. */
+async function measuredSet(state: ServerState, setId: string, label = 'set'): Promise<StoredSet> {
+  const set = await state.store.getSet(setId);
+  if (!set) throw notFound(`${label} '${setId}' not found`);
+  if (isLoggedSet(set)) {
+    throw notFound(`${label} '${setId}' was logged with no device, so it has no telemetry`);
+  }
+  return set;
+}
 
 /**
  * Hot-swap the placeholder `metrics.compute` callback installed at server

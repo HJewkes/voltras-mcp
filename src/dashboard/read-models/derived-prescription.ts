@@ -12,10 +12,12 @@ import { classifyBreak, daysBetween } from '../../analytics/re-entry.js';
 import { localDate } from '../../analytics/training-days.js';
 import type { SetPurpose, StoredSide } from '../../store/types.js';
 import type { ExerciseCatalogLookup, PrescriptionView } from './session-plan.js';
+import { rowOrLoggedReps } from '../../store/rep-count.js';
 
 /** The slice of a stored set the derivation reads. */
 export interface DerivableSet {
   reps: readonly unknown[];
+  loggedReps?: number;
   setPurpose?: SetPurpose;
   side?: StoredSide;
   weightLbs?: number;
@@ -31,7 +33,7 @@ export interface DerivedTargets {
 
 /** A working set with at least one rep: the rule the rail and the pace read already use. */
 function isWorkingSet(set: DerivableSet): boolean {
-  return set.reps.length > 0 && (set.setPurpose === undefined || set.setPurpose === 'working');
+  return rowOrLoggedReps(set) > 0 && (set.setPurpose === undefined || set.setPurpose === 'working');
 }
 
 /** The largest per-side count, with side-unknown sets as their own group, so "3 per side" is not 6. */
@@ -45,7 +47,7 @@ function perSideSetCount(sets: readonly DerivableSet[]): number {
 export function deriveExerciseTargets(sets: readonly DerivableSet[]): DerivedTargets | null {
   const working = sets.filter(isWorkingSet);
   if (working.length === 0) return null;
-  const repCounts = working.map((set) => set.reps.length);
+  const repCounts = working.map(rowOrLoggedReps);
   const repsLow = Math.min(...repCounts);
   const repsHigh = Math.max(...repCounts);
   const loads = working.flatMap((set) => (set.weightLbs === undefined ? [] : [set.weightLbs]));

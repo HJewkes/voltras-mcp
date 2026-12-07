@@ -133,6 +133,7 @@ import { buildPlanningBrief } from './plan-planning-brief.js';
 import { getTierSignal, type Tier, type TierConfidence, type TierSource } from './tier-signal.js';
 import { lintTemplateBlockRotation, type RotationWrite } from './plan-rotation-lint.js';
 import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
+import { rowOrLoggedReps } from '../store/rep-count.js';
 
 class ToolError extends UserFacingError {
   readonly code: string;
@@ -2223,7 +2224,7 @@ function tallyRepBand(
   let inBand = 0;
   let missed = 0;
   for (const set of workingSets) {
-    const band = classifyRepsAgainstBand(set.reps.length, targetRepsLow, repsHigh);
+    const band = classifyRepsAgainstBand(rowOrLoggedReps(set), targetRepsLow, repsHigh);
     if (band === 'over') hitHigh += 1;
     else if (band === 'in') inBand += 1;
     else missed += 1;
@@ -2248,7 +2249,7 @@ function tallyRepBand(
 function bandDeviationPct(workingSets: StoredSet[], repsLow: number, repsHigh: number): number {
   if (workingSets.length === 0) return 0;
   const total = workingSets.reduce((sum, set) => {
-    const count = set.reps.length;
+    const count = rowOrLoggedReps(set);
     if (count > repsHigh) return sum + (count - repsHigh) / repsHigh;
     if (count < repsLow) return sum + (count - repsLow) / repsLow;
     return sum;

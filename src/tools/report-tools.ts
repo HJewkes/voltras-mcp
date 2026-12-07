@@ -53,6 +53,7 @@ import {
   type ProgressionSuggestion,
 } from './plan-tools.js';
 import { getTierSignal, type Tier } from './tier-signal.js';
+import { countedReps } from '../store/rep-count.js';
 
 export const REPORT_SESSION_RESULTS_DESCRIPTION =
   'Render one completed session as a per-exercise result string in the free-text idiom a coach ' +
@@ -160,9 +161,9 @@ function reportableSets(sets: StoredSet[], adapter: string): StoredSet[] {
   );
 }
 
-/** The device counts; the derived array is the fallback when it did not. */
+/** The device counts; a logged set's stated count, then the derived array, are the fallbacks. */
 function repCount(set: StoredSet): number {
-  return set.firmwareRepCount ?? set.reps.length;
+  return countedReps(set);
 }
 
 /**

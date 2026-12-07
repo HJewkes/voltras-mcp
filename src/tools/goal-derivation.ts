@@ -45,6 +45,7 @@ import { computeHistoryTrend } from './metrics-tools.js';
 import { getTierSignal, type Tier } from './tier-signal.js';
 import { rampClassForExerciseId } from '../exercises/ramp-class.js';
 import { blockCalendar } from '../plan/block-calendar.js';
+import { rowOrLoggedReps } from '../store/rep-count.js';
 
 /**
  * The store slice this module reads. Declared narrow (rather than
@@ -654,6 +655,6 @@ function repCountedSets(sets: readonly StoredSet[]): RepCountedSet[] {
       sessionId: set.sessionId,
       endedAt: set.endedAt,
       weightLbs: set.weightLbs ?? 0,
-      repCount: set.reps.length,
+      repCount: rowOrLoggedReps(set),
     }));
 }

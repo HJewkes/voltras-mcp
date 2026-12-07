@@ -69,6 +69,7 @@ import {
   type StoredSet,
 } from '../../store/types.js';
 import { normaliseVelocityToMps } from '../../store/velocity-units.js';
+import { isLoggedSet, rowOrLoggedReps } from '../../store/rep-count.js';
 
 export type {
   SessionSummaryExercise,
@@ -243,7 +244,7 @@ async function buildExerciseSummary(
     name: exerciseId === null ? UNATTRIBUTED_LABEL : (deps.nameOf(exerciseId) ?? exerciseId),
     setCount: sets.length,
     workingSetCount: scored.working.length,
-    totalReps: sets.reduce((sum, s) => sum + s.reps.length, 0),
+    totalReps: sets.reduce((sum, s) => sum + rowOrLoggedReps(s), 0),
     // Null, not 0, when NO set recorded a load: tonnage is unknowable then, and
     // `0 lb` on the card reads like a measured value (the exact sentinel schema
     // v6 removed from `StoredSet.weightLbs`). Sets that individually lack a
@@ -251,7 +252,7 @@ async function buildExerciseSummary(
     volumeLbs:
       weights.length === 0
         ? null
-        : sets.reduce((sum, s) => sum + (s.weightLbs ?? 0) * s.reps.length, 0),
+        : sets.reduce((sum, s) => sum + (s.weightLbs ?? 0) * rowOrLoggedReps(s), 0),
     topWeightLbs: weights.length > 0 ? Math.max(...weights) : null,
     bestRepVelocity: bestVelocities.length > 0 ? Math.max(...bestVelocities) : null,
     maxVelocityLossPct: scored.maxVelocityLossPct,
@@ -325,7 +326,7 @@ function toSetView(
   index: number,
   expectedRangeFor: (set: StoredSet) => RepsToThresholdRange | null,
 ): SessionSummarySet {
-  const velocity = getSetVelocitySummary(toAnalyticsSet(set));
+  const velocity = setVelocity(set);
   return {
     id: set.id,
     index: set.setIndexInSession ?? index + 1,
@@ -333,7 +334,7 @@ function toSetView(
     endedAt: set.endedAt,
     weightLbs: set.weightLbs ?? null,
     loadLabel: describeLoad(set),
-    repCount: set.reps.length,
+    repCount: rowOrLoggedReps(set),
     setPurpose: setPurposeOf(set),
     velocityLossPct: velocity.lossPct ?? null,
     bestRepVelocity: velocity.best ?? null,
@@ -341,6 +342,14 @@ function toSetView(
     side: set.side ?? null,
     bilateralGroupId: set.bilateralGroupId ?? null,
   };
+}
+
+/**
+ * A logged set carries no reps to measure, and the analytics summary reads an empty set as
+ * 0 loss at 0 m/s: absent is the honest answer, so both fields render as unknown.
+ */
+function setVelocity(set: StoredSet): { lossPct?: number; best?: number } {
+  return isLoggedSet(set) ? {} : getSetVelocitySummary(toAnalyticsSet(set));
 }
 
 /**

@@ -264,7 +264,7 @@ describe('file-backed database', () => {
 
     const after = readUserVersion(path);
     expect(after).toBe(before);
-    expect(after).toBe(47);
+    expect(after).toBe(48);
   });
 
   it('falls back to the stamp when no range covers the session any more', async () => {

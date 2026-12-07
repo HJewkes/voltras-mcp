@@ -46,6 +46,7 @@ import {
   titanMusclesFor,
   type MuscleCatalogLookup,
 } from './muscle-set-scope.js';
+import { countedReps } from '../../store/rep-count.js';
 
 /** The VW-306 entry-depression axis, narrowed to what a body-map row renders. */
 export interface MuscleRecoveryEntryDepression {
@@ -126,7 +127,7 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000;
 type RecoverySubject = StoredSet & Pick<ComparabilitySubject, 'phase'>;
 
 function repCountOf(set: StoredSet): number {
-  return set.firmwareRepCount ?? set.reps.length;
+  return countedReps(set);
 }
 
 /** The benchmark quantity: load times reps (`rp-s2-recovery-check-performance-benchmark`). */

@@ -145,6 +145,7 @@ async function seedLiftHistory(
     weightLbs: number;
     reps: number;
     withBaseline?: boolean;
+    logged?: boolean;
   },
 ): Promise<void> {
   const exerciseId = options.exerciseId ?? 'bench-press';
@@ -172,7 +173,8 @@ async function seedLiftHistory(
         weightLbs: options.weightLbs,
         trainingMode: 'Weight Training',
         setPurpose: 'working',
-        reps: makeReps(lastSetId, options.reps),
+        reps: options.logged === true ? [] : makeReps(lastSetId, options.reps),
+        ...(options.logged === true && { capture: 'logged', loggedReps: options.reps }),
       };
       await store.putSet(set);
     }
@@ -431,6 +433,14 @@ describe('goal.propose_targets', () => {
     expect(target.stretchValue).toBeGreaterThan(target.committedValue);
     expect(target.committedValue).toBeGreaterThan(135);
     expect(target.rpIds).toContain('rp:rp-s10-underpromise-overdeliver-goal-setting');
+  });
+
+  it('reads a start value from sets logged with no device (VW-1038)', async () => {
+    await seedLiftHistory(harness.store, { sessionCount: 2, weightLbs: 95, reps: 8, logged: true });
+
+    const target = await proposeFirstTarget(harness, await declareLift(harness));
+
+    expect(target).toMatchObject({ metric: 'top_load_at_reps', startValue: 95 });
   });
 
   it('ramps a lift at its own catalog class, so a light isolation lift gets the isolation step (VW-482)', async () => {

@@ -360,6 +360,25 @@ describe('metrics.compute — vbt.set', () => {
   });
 });
 
+describe('metrics.compute — a set logged with no device (VW-1038)', () => {
+  it.each(['vbt.set', 'fatigue.set', 'fatigue.verdict', 'quality.rom'])(
+    '%s refuses it as unmeasured instead of reading zeros',
+    async (pipeline) => {
+      const logged = { ...makeSet('set-logged'), reps: [], capture: 'logged', loggedReps: 8 };
+      const state = makeStateWithStore({ getSet: vi.fn(async () => logged) });
+      const { server, tools } = makeFakeServer();
+      registerMetricsTools(server, state, makePlaceholders(server));
+
+      const result = await callTool(tools, { pipeline, setId: 'set-logged' });
+
+      expect(result.isError).toBe(true);
+      expect((parsePayload(result) as { message: string }).message).toMatch(
+        /logged with no device/,
+      );
+    },
+  );
+});
+
 describe('metrics.compute — vbt.profile', () => {
   let buildSpy: ReturnType<typeof vi.spyOn>;
   let velSpy: ReturnType<typeof vi.spyOn>;
