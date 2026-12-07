@@ -106,12 +106,13 @@ import { markSettingChange, repinEffortContext } from '../state/effort-pin.js';
 import { onSetStarted } from '../state/set-start-seam.js';
 import { wrapHandler } from './helpers.js';
 import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
-import { stopMotorForRest, type SetStopOutcome } from '../state/device-exit.js';
+import type { SetStopOutcome } from '../state/device-exit.js';
 import { loadUnknownNote, readSlotLoadState } from '../state/load-state.js';
 import {
   describeMotorRelease,
   requestReleaseWhenStill,
   settleMotorRelease,
+  stopSlotMotorForRest,
   type SetEndRelease,
 } from '../state/motor-release.js';
 
@@ -1096,7 +1097,7 @@ export async function finalizeSet(
     // open so a subsequent set.start can re-engage without re-arming. The
     // tool path and auto-stop path both run this; the device-signal path
     // skips it because the device already de-engaged on its own.
-    const outcome = await stopMotorForRest(slot.client);
+    const outcome = await stopSlotMotorForRest(slot);
     opts.onMotorStop?.(outcome);
   }
 

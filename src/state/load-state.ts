@@ -156,6 +156,15 @@ export function noteMotorCommandResult(slot: LoadStateSlot): void {
 }
 
 /**
+ * Settle the load after a between-sets stop. Only a release the device
+ * confirmed after a stop that was actually sent counts: a stop that sent
+ * nothing, failed or went unconfirmed leaves the uncertainty standing.
+ */
+export function noteSetStopResult(slot: LoadStateSlot, releaseConfirmed: boolean): void {
+  if (releaseConfirmed) delete slot.loadUncertainty;
+}
+
+/**
  * Whether the client's own reading says the cable may be under load. Read
  * before a drop: the SDK resets these fields when the link goes, so the
  * bridge samples them while the link is up.

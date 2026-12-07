@@ -22,6 +22,7 @@ import {
   type CableSample,
 } from './cable-rest.js';
 import { stopMotorForRest, type SetStopOutcome } from './device-exit.js';
+import { noteSetStopResult } from './load-state.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { log } from '../logger.js';
 
@@ -99,7 +100,7 @@ export function requestReleaseWhenStill(
   nowMs: number = Date.now(),
 ): Promise<SetEndRelease> {
   if (!slot.client.isConnected || !slot.client.isRecording) {
-    return stopMotorForRest(slot.client);
+    return stopSlotMotorForRest(slot);
   }
   const partner = findPartnerSet(state, slot.slotId, endedSet.startedAt);
   slot.motorRelease = {
@@ -147,7 +148,7 @@ function fireRelease(slot: SlotState): Promise<SetStopOutcome> {
   const record = slot.motorRelease;
   if (record === undefined) return Promise.resolve('not_recording');
   record.status = 'sending';
-  const outcome = stopMotorForRest(slot.client).then((result) => {
+  const outcome = stopSlotMotorForRest(slot).then((result) => {
     settleFiredRecord(slot, record, result);
     return result;
   });
@@ -156,6 +157,16 @@ function fireRelease(slot: SlotState): Promise<SetStopOutcome> {
   void inFlight.then(() => {
     if (slot.releaseInFlight === inFlight) delete slot.releaseInFlight;
   });
+  return outcome;
+}
+
+/**
+ * The between-sets stop for a slot. A release the device confirms after it
+ * also settles an uncertain load (VW-998, VW-1012).
+ */
+export async function stopSlotMotorForRest(slot: SlotState): Promise<SetStopOutcome> {
+  const outcome = await stopMotorForRest(slot.client);
+  noteSetStopResult(slot, outcome === 'confirmed');
   return outcome;
 }
 
