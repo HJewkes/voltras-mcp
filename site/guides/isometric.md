@@ -81,12 +81,13 @@ angle sensor on the rig — so the gate is a comparison the CALLER feeds it: pas
 and `setupAngleDeg` (the angle the current setup implies, however the coach or lifter
 arrived at it) and the tool checks `setupAngleDeg` against a small static table of known
 peak-force angles, keyed by the catalog's own exercise ids
-(`EXERCISE_PEAK_ANGLES`, `src/state/isometric-protocol.ts:720-726`<!-- anchor: EXERCISE_PEAK_ANGLES -->). Deliberately sparse:
-today it holds one entry, the squat's 90 degrees from the citation above, and a made-up
+(`EXERCISE_PEAK_ANGLES`, `src/state/isometric-protocol.ts:720-731`<!-- anchor: EXERCISE_PEAK_ANGLES -->). Deliberately sparse:
+today it holds the squat's 90 degrees from the citation above, for the cable squat and the
+VTS squat alike, and a made-up
 angle for an exercise nobody has sourced is worse than an honest gap.
 
 `jointAngleGate` on the result reports one of three verdicts
-(`src/state/isometric-protocol.ts:743-829`<!-- anchor: JointAngleComparability -->):
+(`src/state/isometric-protocol.ts:748-834`<!-- anchor: JointAngleComparability -->):
 
 - `comparable` — `setupAngleDeg` sits within `JOINT_ANGLE_MISMATCH_THRESHOLD_DEG` (15
   degrees) of the exercise's known peak angle.
@@ -100,7 +101,7 @@ angle for an exercise nobody has sourced is worse than an honest gap.
 The 15-degree threshold is a heuristic, not a value the citation states directly — Lum et al.
 compared exactly two angles, 90 and 120 degrees apart, and the threshold sits inside that gap
 pending a study with more than two angles to interpolate between
-(`src/state/isometric-protocol.ts:728-741`<!-- anchor: heuristic pending -->). Nothing here is persisted: `setupAngleDeg` is a
+(`src/state/isometric-protocol.ts:733-746`<!-- anchor: heuristic pending -->). Nothing here is persisted: `setupAngleDeg` is a
 per-call input, pairing in spirit with the human-declared setup card
 ([`exercise.confirm_setup`](/reference/exercise), VW-275) rather than living in its storage —
 no schema migration backs it.

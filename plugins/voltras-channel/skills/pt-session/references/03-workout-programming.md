@@ -168,6 +168,8 @@ Attachment is per session, at template or planned-exercise granularity. There is
 - **`attach_to_session` is XOR.** One of `plannedExerciseId` / `workoutTemplateId`, never both or neither.
 - **`complete_workout` on a bilateral rig with two sessions throws `AMBIGUOUS_SESSION`.** Pass `sessionId`.
 - **`exerciseId` is the catalog id.** Look it up. `exerciseName` on `session.start` is the free-text escape hatch, but a name-only `session.set_exercise` into a session that already has an id-attributed exercise is rejected (`AMBIGUOUS_EXERCISE_SWITCH`) unless the name matches the catalog exactly.
+- **A lift on the VTS bar has its own id.** `vts-bench-press`, `vts-overhead-press`, `vts-row`, `vts-squat` and `vts-romanian-deadlift` are the bar on the rack; the `cable-*` lifts of the same name are handles. They are separate strength series. Label a set on the bar with the `vts-*` id even when the template row says `cable-*`. Sets recorded before these ids existed keep their cable id; never relabel them.
+- **Switching a template row from a cable id to a VTS id.** No tool changes a planned exercise's `exerciseId`. Add the VTS row with `plan.exercise.create` at the same `orderIndex` with the same targets, then ask the lifter to remove the cable row in the dashboard plan builder. Until they do, the template lists both.
 - **Don't auto-create programs or blocks.** Confirm first.
 - **`progression.get_for_exercise` does not validate `exerciseId`.** A typo returns an empty history, not an error.
 - **Relaying a bare "+5".** Relay the reasoning, and the diet-phase clause when there is one.

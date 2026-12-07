@@ -452,7 +452,7 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
     waitFor: { kind: 'plan-seeded', minExercises: 3 },
     expectText: ['Push A — planned exercises', 'Cable Incline Chest Press', 'Save targets'],
     expectValues: [
-      '30 exercises',
+      '35 exercises',
       'Push A Block 1 · Week 1 · 3 exercises completed',
       '1. Cable Chest Press 3 × 8-10 · @ 140 lb · 90s rest',
       '2. Cable Incline Chest Press 3 × 10 · @ 95 lb · 75s rest',

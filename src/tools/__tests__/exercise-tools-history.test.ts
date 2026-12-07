@@ -49,11 +49,11 @@ describe('exercise tools with the history catalog loaded', () => {
     tools = registerHandlers();
   });
 
-  it('searches "deadlift" to the cable Romanian deadlift alone', async () => {
+  it('searches "deadlift" to the live Romanian deadlifts and no history lift', async () => {
     const result = await tools['exercise.search']({ query: 'deadlift' });
 
     const ids = (JSON.parse(result.content[0]!.text) as Array<{ id: string }>).map((e) => e.id);
-    expect(ids).toEqual(['cable-romanian-deadlift']);
+    expect(ids).toEqual(['cable-romanian-deadlift', 'vts-romanian-deadlift']);
   });
 
   it('gets a history lift by its id', async () => {
