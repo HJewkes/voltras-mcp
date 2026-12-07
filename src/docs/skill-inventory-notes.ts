@@ -117,8 +117,8 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   },
   'device.get_state': {
     job: 'connect',
-    when: 'After EVERY setter and every cascade',
-    rule: 'Setters resolve on write, not on agreement. This is the only proof a request landed. Fields are flat',
+    when: 'After EVERY setter, and after a cascade whose `readBack` says `unconfirmed`',
+    rule: 'Setters resolve on write, not on agreement. This is the only proof a single setter landed. Fields are flat',
   },
   'slot.bindings_list': {
     job: 'connect',
@@ -169,7 +169,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'bilateral.cascade': {
     job: 'load',
     when: 'Weight Training, one or both units',
-    rule: 'All four are required: `mode`, `weightLbs`, `eccentricOverloadLbs`, `chainsLbs`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. Do not send a non-WeightTraining mode through it (VW-162, open). A positive `eccentricOverloadLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; send 0 or less until the date it names',
+    rule: 'All four are required: `mode`, `weightLbs`, `eccentricOverloadLbs`, `chainsLbs`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. Read `results[i].readBack` and clear anything in `leftover` before the lifter lifts. Do not send a non-WeightTraining mode through it (VW-162, open). A positive `eccentricOverloadLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; send 0 or less until the date it names',
   },
   'device.set_mode': {
     job: 'load',
