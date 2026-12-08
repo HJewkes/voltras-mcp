@@ -10,8 +10,8 @@ sources:
   - src/store/readings-csv.ts
   - src/store/readings-report.ts
   - src/analytics/daily-weight.ts
-lastVerified: 2026-12-07
-sourced: 2026-12-07
+lastVerified: 2026-12-08
+sourced: 2026-12-08
 ---
 
 # Import bodyweight from a scale export
@@ -34,7 +34,16 @@ A plain CSV with a header row:
 | `weight_kg`   | the weight in kilograms, converted to pounds on import                                |
 | `weight`      | a weight with no unit in its name; pass `--unit lb` or `--unit kg`                    |
 
-Only the date and the weight are read. Every other column, body fat included, is ignored.
+Three more columns are optional:
+
+| column                            | what it holds                                                                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `source`                          | the row's source. A run reads only the rows of its `--source` (or with this column empty) and counts the rest as left for another run                        |
+| `date_precision`                  | `day` (the default) or `month`. A `month` row keeps the date the file gives, and the page shows it as known only to its month. It needs a `date`, not a time |
+| `body_fat_pct`, `body_fat_source` | read only on a `lab` row, and only together. `body_fat_source` is the method, such as `bodpod`                                                               |
+
+On any row that is not `lab`, body fat is ignored, so a scale export with a body-fat column
+imports only its weights:
 
 ```
 date,weight_lb,body_fat_pct
@@ -44,8 +53,23 @@ date,weight_lb,body_fat_pct
 
 The import refuses a row it cannot trust and never repairs one. It refuses a row with no
 date or weight, a date that is not a real calendar day, a date in the future, a weight
-outside 50 to 1,000 lb, or a second row for the same date. Each refusal names its line, and
-the rest of the file is still read. Fix doubtful values in the file before you import.
+outside 50 to 1,000 lb, or a second row at the same time. It also refuses a row whose time
+already holds a reading from the same source under another key, such as a dated row at noon
+against a stored reading timed at noon UTC. Each refusal names its line, and the rest of the
+file is still read. Fix doubtful values in the file before you import.
+
+## Sources
+
+| source           | what it is                                                                                      | counts for the day |
+| ---------------- | ----------------------------------------------------------------------------------------------- | ------------------ |
+| `scale_export`   | a home scale's own export                                                                       | first              |
+| `personal_log`   | your own written log of home weigh-ins, such as a spreadsheet                                   | after a hand entry |
+| `checkin_report` | a weight reported to a coach                                                                    | last               |
+| `clinic_scale`   | a clinic's scale. It reads apart from a home scale, so the page draws it as its own grey series | never              |
+| `lab`            | the weight taken at a body-composition test                                                     | never              |
+
+A reading that never counts is kept and shown, but no trend, rate, projection or milestone
+reads it.
 
 ## 1. Stop the server
 
@@ -72,6 +96,8 @@ It prints counts, dates and line numbers, and never a weight, so it is safe to p
 - `duplicates`: rows already stored from this source with the same weight.
 - `changed`: rows already stored from this source with another weight. The stored one is kept.
 - `refused`, then one line per refused row with its line number and reason.
+- `other sources`: rows the `source` column gives to another source.
+- `month only` and `body fat`: how many new readings have a month-only date or a body fat.
 - `date range` of the new readings.
 - `hand entries`: how many of those days also hold a reading you logged by hand. Both are
   kept, and the scale's reading is the one that counts for that day.

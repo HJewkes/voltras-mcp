@@ -330,3 +330,140 @@ describe('readings import: undo', () => {
     expect(rows()).toHaveLength(4);
   });
 });
+
+/** One file holding three sources, the shape an import of old weights takes (VW-1101). */
+const MIXED_FILE = [
+  'date,weight_lb,source,date_precision,body_fat_pct,body_fat_source',
+  '2025-11-03,212.6,clinic_scale,,,',
+  '2025-11-17,210.9,clinic_scale,,31.0,consumer_bia',
+  '2025-11-10,204.2,personal_log,,,',
+  '2025-11-19,205.0,lab,,26.4,bodpod',
+  '2026-01-31,201.8,lab,month,25.1,bodpod',
+].join('\n');
+
+interface SourcedRow {
+  recorded_at: string;
+  source: string;
+  date_precision: string;
+  body_fat_pct: number | null;
+  body_fat_source: string | null;
+}
+
+function sourcedRows(): SourcedRow[] {
+  const db = new DatabaseSync(storePath, { readOnly: true });
+  try {
+    return db
+      .prepare(
+        `SELECT recorded_at, source, date_precision, body_fat_pct, body_fat_source
+           FROM body_metrics ORDER BY recorded_at`,
+      )
+      .all() as unknown as SourcedRow[];
+  } finally {
+    db.close();
+  }
+}
+
+describe('readings import: sources and dates for old weights (VW-1101)', () => {
+  it('reads only the rows of its own source and leaves the rest for their run', () => {
+    writeCsv(MIXED_FILE);
+
+    const result = applyReadingsImport(storePath, csvPath, { source: 'clinic_scale', now: NOW });
+
+    expect(result.plan).toMatchObject({ rowsRead: 5, otherSource: 3, refused: [] });
+    expect(sourcedRows().map((row) => row.source)).toEqual(['clinic_scale', 'clinic_scale']);
+    expect(listImportBatches(storePath)).toEqual([
+      expect.objectContaining({ source: 'clinic_scale', added: 2 }),
+    ]);
+  });
+
+  it('reads body fat only on a lab row, and keeps a month-only date as the file gives it', () => {
+    writeCsv(MIXED_FILE);
+
+    applyReadingsImport(storePath, csvPath, { source: 'clinic_scale', now: NOW });
+    const lab = applyReadingsImport(storePath, csvPath, { source: 'lab', now: NOW });
+
+    expect(lab.plan).toMatchObject({ monthOnly: 1, withBodyFat: 2 });
+    expect(sourcedRows()).toEqual([
+      expect.objectContaining({ source: 'clinic_scale', body_fat_pct: null }),
+      expect.objectContaining({ source: 'clinic_scale', body_fat_pct: null }),
+      {
+        recorded_at: '2025-11-19T12:00:00.000Z',
+        source: 'lab',
+        date_precision: 'day',
+        body_fat_pct: 26.4,
+        body_fat_source: 'bodpod',
+      },
+      {
+        recorded_at: '2026-01-31T12:00:00.000Z',
+        source: 'lab',
+        date_precision: 'month',
+        body_fat_pct: 25.1,
+        body_fat_source: 'bodpod',
+      },
+    ]);
+  });
+
+  it('undoes a lab import whole: its own body fat is not an edit', () => {
+    writeCsv(MIXED_FILE);
+    const { batchId } = applyReadingsImport(storePath, csvPath, { source: 'lab', now: NOW });
+
+    const report = undoReadingsImport(storePath, batchId!, { apply: true, now: NOW });
+
+    expect(report).toMatchObject({ removable: 2, keptEditedDays: [] });
+    expect(sourcedRows()).toEqual([]);
+  });
+
+  it('refuses an unknown source, a bad precision, half a body fat and a month-only time', () => {
+    writeCsv(
+      [
+        'date,measured_at,weight_lb,source,date_precision,body_fat_pct,body_fat_source',
+        '2025-11-03,,212.6,manual,,,',
+        '2025-11-04,,212.4,lab,week,,',
+        '2025-11-05,,212.2,lab,,24.0,',
+        ',2025-11-06T08:00:00Z,212.0,lab,month,,',
+        '2025-11-07,,211.8,lab,,24.0,calipers',
+        '2025-11-08,,211.6,lab,,,',
+      ].join('\n'),
+    );
+
+    const plan = dryRunReadingsImport(storePath, csvPath, { source: 'lab', now: NOW });
+
+    expect(plan.refused).toEqual([
+      { line: 2, reason: 'the source is not one an import may carry' },
+      { line: 3, reason: 'date_precision is not day or month' },
+      { line: 4, reason: 'body fat needs both body_fat_pct and body_fat_source' },
+      { line: 5, reason: 'a month-only reading takes a date, not a time' },
+      { line: 6, reason: 'body_fat_source is not a known method' },
+    ]);
+    expect(plan.toAdd.map((reading) => reading.line)).toEqual([7]);
+  });
+});
+
+describe('readings import: colliding times (VW-1046)', () => {
+  it('refuses a date-only row whose noon already holds a reading from this source', () => {
+    writeCsv(['measured_at,weight_lb', '2026-03-02T12:00:00Z,200.8'].join('\n'));
+    applyReadingsImport(storePath, csvPath, SCALE);
+    writeCsv(['date,weight_lb', '2026-03-01,201.4', '2026-03-02,200.6'].join('\n'));
+
+    const result = applyReadingsImport(storePath, csvPath, SCALE);
+
+    expect(result.plan.refused).toEqual([
+      { line: 3, reason: 'another reading from this source is stored at that time' },
+    ]);
+    expect(rows().map((row) => row.recorded_at)).toEqual([
+      '2026-03-01T12:00:00.000Z',
+      '2026-03-02T12:00:00.000Z',
+    ]);
+  });
+
+  it('refuses a second row in the file at the same instant under another key', () => {
+    writeCsv(
+      ['date,measured_at,weight_lb', '2026-03-02,,200.8', ',2026-03-02T12:00:00Z,200.6'].join('\n'),
+    );
+
+    const result = applyReadingsImport(storePath, csvPath, SCALE);
+
+    expect(result.plan.refused).toEqual([{ line: 3, reason: 'repeats the reading on line 2' }]);
+    expect(rows()).toHaveLength(1);
+  });
+});
