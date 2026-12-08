@@ -59,6 +59,17 @@ describe('weight preview seed', () => {
     expect(view.chart.projection).toBeNull();
   });
 
+  it('weekly: no trend, a weekly line broken once, and rates from it', async () => {
+    const view = await seeded('weekly');
+
+    expect(view.trend).toBeNull();
+    expect(view.chart.weeklyLine).toHaveLength(2);
+    expect(view.rates.map((rate) => rate.change)).toMatchObject([
+      { kind: 'change', basis: 'weekly' },
+      { kind: 'change', basis: 'weekly' },
+    ]);
+  });
+
   it('settling: a trend, both rates held, no projection, and the window marked', async () => {
     const view = await seeded('settling');
 

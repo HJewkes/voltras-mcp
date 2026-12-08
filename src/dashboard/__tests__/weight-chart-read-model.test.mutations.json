@@ -16,6 +16,41 @@
       "kills": ["breaks the waist’s 4-week mean after more than 21 days without a reading"]
     },
     {
+      "name": "join weigh-ins up to 21 days apart",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "export const WEEKLY_LINE_MAX_GAP_DAYS = 16;",
+      "replace": "export const WEEKLY_LINE_MAX_GAP_DAYS = 21;",
+      "kills": ["joins weigh-ins 16 days apart and breaks at 17"]
+    },
+    {
+      "name": "join weigh-ins only under 16 days apart",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "daysBetween(before.on, reading.on) <= WEEKLY_LINE_MAX_GAP_DAYS;",
+      "replace": "daysBetween(before.on, reading.on) < WEEKLY_LINE_MAX_GAP_DAYS;",
+      "kills": ["joins weigh-ins 16 days apart and breaks at 17"]
+    },
+    {
+      "name": "join two scale families",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "      before.family === reading.family &&\n",
+      "replace": "",
+      "kills": ["never joins weigh-ins from two scale families"]
+    },
+    {
+      "name": "draw weekly points on trend days",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "      !hasTrend.has(reading.on) &&\n",
+      "replace": "",
+      "kills": ["draws no weekly point on a day with a 7-day trend"]
+    },
+    {
+      "name": "read a weekly rate from 3 points",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "export const WEEKLY_RATE_MIN_POINTS = 4;",
+      "replace": "export const WEEKLY_RATE_MIN_POINTS = 3;",
+      "kills": ["reads a 4-week rate from 4 weekly points and says so, and none from 3"]
+    },
+    {
       "name": "settle only after 7 days between readings",
       "file": "src/dashboard/read-models/weight-series.ts",
       "find": "export const SETTLING_GAP_DAYS = 5;",

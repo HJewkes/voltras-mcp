@@ -37,6 +37,7 @@ import { WeightTrendChart } from './WeightTrendChart.js';
 import {
   chartLegend,
   fourWeekRate,
+  FROM_WEEKLY,
   heldRateText,
   isStaleReading,
   type FourWeekRate,
@@ -125,6 +126,13 @@ function LeadStat(props: { data: WeightOverview; unit: MassUnit }): React.JSX.El
   );
 }
 
+/** The rate's words; a phone has room only for "weekly" after a rate from weekly weigh-ins. */
+function rateLabel(unit: string, narrow: boolean, weekly: boolean): string {
+  if (narrow) return weekly ? `${unit}/wk, 4 weeks, weekly` : `${unit}/wk, 4 weeks`;
+  const label = `${unit} a week, last 4 weeks`;
+  return weekly ? `${label}, ${FROM_WEEKLY}` : label;
+}
+
 /** The 4-week slot without a number: held while readings settle, or not enough weigh-ins. */
 function noRateLine(rate: FourWeekRate, today: string, narrow: boolean): string {
   if (rate.kind === 'held') return heldRateText(rate.resumesOn, today, narrow);
@@ -146,7 +154,7 @@ function RateStat(props: { data: WeightOverview; unit: MassUnit; narrow: boolean
       testID="weight-rate"
       small={props.narrow}
       value={rate.value}
-      label={props.narrow ? `${unit}/wk, 4 weeks` : `${unit} a week, last 4 weeks`}
+      label={rateLabel(unit, props.narrow, rate.weekly)}
     />
   );
 }

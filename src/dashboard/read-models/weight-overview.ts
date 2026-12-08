@@ -6,6 +6,10 @@
  * past misses), the change each week, the waist with its 4-week mean, and body-scan tests as fat and lean
  * mass.
  *
+ * Where there is no 7-day trend, weekly weigh-ins get a line of their own: each the mean of it
+ * and the one before, at most 16 days apart on one scale family. With 4 of its points in the
+ * span, a rate is read from it and says so; a daily rate always wins where there is one.
+ *
  * After 5 or more days between weigh-ins, the first readings back often sit well off the
  * trend and mostly settle within weeks, so for 14 days from the first one back the rates and
  * the projection are held: a rate says so instead of giving a number, and the chart marks the
@@ -57,6 +61,8 @@ import {
   waistMeanSegments,
   waistReadings,
   weeklyChanges,
+  weeklyLine,
+  weeklyLineChange,
   type BodyRow,
   type HeldDay,
   type SettlingWindow,
@@ -96,6 +102,8 @@ export type WeightChange =
       changeLbs: number;
       lbsPerWeek: number;
       pctPerWeek: number;
+      /** `weekly` when read from the line through weekly weigh-ins, not the 7-day trend. */
+      basis: 'daily' | 'weekly';
     }
   | { kind: 'not_enough_weigh_ins' };
 
@@ -157,6 +165,8 @@ export interface WeightChart {
   readings: DayValue[];
   /** The 7-day trend, broken where more than 14 days pass between values. */
   trendSegments: DayValue[][];
+  /** Where there is no trend: the line through weekly weigh-ins, in unbroken runs. */
+  weeklyLine: DayValue[][];
   /**
    * `null` without a trend today or 60 past 4-week windows to draw the band from, and while
    * readings settle after a break.
@@ -250,18 +260,26 @@ function changeSince(ctx: ChangeContext, target: string): WeightChange {
   if (earlier === null) return { kind: 'not_enough_weigh_ins' };
   const windowStart = addDays(earlier.on, 1 - TREND_WEIGHT_WINDOW_DAYS);
   if (hasGap(ctx.countedDays, windowStart, ctx.today)) return { kind: 'not_enough_weigh_ins' };
-  const changeLbs = ctx.now.lbs - earlier.trend.lbs;
-  const lbsPerWeek = changeLbs / (daysBetween(earlier.on, ctx.today) / 7);
-  return {
-    kind: 'change',
-    fromOn: earlier.on,
-    toOn: ctx.today,
-    fromLbs: earlier.trend.lbs,
-    toLbs: ctx.now.lbs,
-    changeLbs,
-    lbsPerWeek,
-    pctPerWeek: (lbsPerWeek / earlier.trend.lbs) * 100,
-  };
+  const span = { fromOn: earlier.on, toOn: ctx.today, fromLbs: earlier.trend.lbs };
+  return changeOver({ ...span, toLbs: ctx.now.lbs }, 'daily');
+}
+
+function changeOver(
+  span: { fromOn: string; toOn: string; fromLbs: number; toLbs: number },
+  basis: 'daily' | 'weekly',
+): WeightChange {
+  const changeLbs = span.toLbs - span.fromLbs;
+  const lbsPerWeek = changeLbs / (daysBetween(span.fromOn, span.toOn) / 7);
+  const pctPerWeek = (lbsPerWeek / span.fromLbs) * 100;
+  return { kind: 'change', ...span, changeLbs, lbsPerWeek, pctPerWeek, basis };
+}
+
+/** The daily rate over `weeks`, or with none, the weekly line's. */
+function rateOver(ctx: ChangeContext, weekly: readonly DayValue[][], weeks: number): WeightChange {
+  const daily = changeSince(ctx, addDays(ctx.today, -7 * weeks));
+  if (daily.kind === 'change') return daily;
+  const span = weeklyLineChange(weekly, ctx.today, 7 * weeks);
+  return span === null ? daily : changeOver(span, 'weekly');
 }
 
 function openPhase(phases: readonly StoredDietPhase[], today: string): StoredDietPhase | null {
@@ -355,10 +373,10 @@ function heldOr(change: WeightChange, settling: SettlingWindow | null): WeightCh
 
 function chartFor(
   input: WeightOverviewInput,
-  counted: DayValue[],
-  trends: DayValue[],
+  series: { counted: DayValue[]; trends: DayValue[]; weekly: DayValue[][] },
   settling: SettlingWindow | null,
 ): WeightChart {
+  const { counted, trends } = series;
   const phase = phaseStartOn(input.phases, input.today);
   const countedDays = counted.map((r) => r.on);
   const projection =
@@ -368,6 +386,7 @@ function chartFor(
   return {
     readings: counted,
     trendSegments: trendSegments(trends),
+    weeklyLine: series.weekly,
     projection,
     plannedRate: plannedRateLine(input.goalTargets ?? []),
     dailySpreadLbs: dailySpread(counted, trends, input.today),
@@ -378,8 +397,10 @@ function chartFor(
 
 /** The page's whole payload from the stored rows. */
 export function buildWeightOverview(input: WeightOverviewInput): WeightOverview {
-  const counted = countedReadings(input.readings, input.today);
+  const withFamily = countedReadings(input.readings, input.today);
+  const counted = withFamily.map(({ on, lbs }) => ({ on, lbs }));
   const trends = dailyTrends(counted, input.today);
+  const weekly = weeklyLine(withFamily, trends);
   const countedDays = counted.map((r) => r.on);
   const ctx: ChangeContext = {
     readings: input.readings,
@@ -390,9 +411,9 @@ export function buildWeightOverview(input: WeightOverviewInput): WeightOverview 
   const settling = settlingWindow(counted, trends, input.today);
   const rates = WEIGHT_RATE_WEEKS.map((weeks) => ({
     weeks,
-    change: heldOr(changeSince(ctx, addDays(input.today, -7 * weeks)), settling),
+    change: heldOr(rateOver(ctx, weekly, weeks), settling),
   }));
-  const chart = chartFor(input, counted, trends, settling);
+  const chart = chartFor(input, { counted, trends, weekly }, settling);
   const { projection } = chart;
   const milestones = input.milestones.map((m) => milestoneView(m, input, { counted, projection }));
   const countFrom = addDays(input.today, 1 - WEIGH_IN_COUNT_DAYS);
