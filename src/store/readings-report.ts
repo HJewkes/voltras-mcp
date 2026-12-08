@@ -19,6 +19,7 @@ export function renderImportPlan(plan: ImportPlan): string[] {
     `  other sources ${plan.otherSource} rows left for another source's run`,
     `  month only    ${plan.monthOnly} of the new readings have a date known only to its month`,
     `  body fat      ${plan.withBodyFat} of the new readings carry a body-fat reading`,
+    `  machine       ${plan.withMachine} of the new readings name a machine or place`,
     `  date range    ${plan.firstDay === null ? 'none' : `${plan.firstDay} to ${plan.lastDay}`}`,
     `  hand entries  ${plan.handEntryDays} of those days also have a hand-logged reading`,
   ];

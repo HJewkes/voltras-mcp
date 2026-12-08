@@ -65,6 +65,8 @@ export interface ImportPlan {
   readonly monthOnly: number;
   /** Rows to add that carry a body-fat reading. */
   readonly withBodyFat: number;
+  /** Rows to add that name the machine or place of the test. */
+  readonly withMachine: number;
   /** First and last local day among the rows that would be added. */
   readonly firstDay: string | null;
   readonly lastDay: string | null;
@@ -206,6 +208,7 @@ function planImport(db: DatabaseSync, bytes: Buffer, options: ImportOptions): Im
     otherSource: parsed.otherSource,
     monthOnly: toAdd.filter((reading) => reading.datePrecision === 'month').length,
     withBodyFat: toAdd.filter((reading) => reading.bodyFat !== undefined).length,
+    withMachine: toAdd.filter((reading) => reading.measurementProtocol !== undefined).length,
     firstDay: days[0] ?? null,
     lastDay: days[days.length - 1] ?? null,
     handEntryDays: new Set(days.filter((day) => handDays.has(day))).size,
@@ -258,8 +261,9 @@ function writeImport(
   );
   const insert = db.prepare(
     `INSERT INTO body_metrics (id, user_id, recorded_at, bodyweight_lbs, source, source_ref,
-                               batch_id, day_only, date_precision, body_fat_pct, body_fat_source)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                               batch_id, day_only, date_precision, body_fat_pct, body_fat_source,
+                               measurement_protocol)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   for (const reading of plan.toAdd) {
     insert.run(
@@ -274,6 +278,7 @@ function writeImport(
       reading.datePrecision,
       reading.bodyFat?.pct ?? null,
       reading.bodyFat?.source ?? null,
+      reading.measurementProtocol ?? null,
     );
   }
   return { plan, batchId };
@@ -325,17 +330,18 @@ function writeUndo(db: DatabaseSync, batchId: string, now: Date, backupPath: str
 }
 
 /**
- * An import writes the weight, and on a lab row its body fat; any other field filled in means
- * someone edited the row.
+ * An import writes the weight, and on a lab row its body fat and its machine or place; any other
+ * field filled in means someone edited the row.
  */
 function linkedRows(db: DatabaseSync, batchId: string): LinkedRow[] {
   return db
     .prepare(
       `SELECT id, recorded_at,
               (notes IS NOT NULL OR height_in IS NOT NULL OR leanness_band IS NOT NULL
-               OR waist_in IS NOT NULL OR measurement_protocol IS NOT NULL
+               OR waist_in IS NOT NULL
                OR (source <> 'lab'
-                   AND (body_fat_pct IS NOT NULL OR body_fat_source IS NOT NULL))) AS edited
+                   AND (body_fat_pct IS NOT NULL OR body_fat_source IS NOT NULL
+                        OR measurement_protocol IS NOT NULL))) AS edited
          FROM body_metrics WHERE batch_id = ? AND user_id = ? ORDER BY recorded_at`,
     )
     .all(batchId, LOCAL_USER_ID) as unknown as LinkedRow[];

@@ -34,13 +34,14 @@ A plain CSV with a header row:
 | `weight_kg`   | the weight in kilograms, converted to pounds on import                                |
 | `weight`      | a weight with no unit in its name; pass `--unit lb` or `--unit kg`                    |
 
-Three more columns are optional:
+Four more columns are optional:
 
 | column                            | what it holds                                                                                                                                                |
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `source`                          | the row's source. A run reads only the rows of its `--source` (or with this column empty) and counts the rest as left for another run                        |
 | `date_precision`                  | `day` (the default) or `month`. A `month` row keeps the date the file gives, and the page shows it as known only to its month. It needs a `date`, not a time |
 | `body_fat_pct`, `body_fat_source` | read only on a `lab` row, and only together. `body_fat_source` is the method, such as `bodpod`                                                               |
+| `measurement_protocol`            | read only on a `lab` row: the machine or place of the test, up to 120 characters. Two tests that name the same one are read as one machine                   |
 
 On any row that is not `lab`, body fat is ignored, so a scale export with a body-fat column
 imports only its weights:
@@ -97,7 +98,8 @@ It prints counts, dates and line numbers, and never a weight, so it is safe to p
 - `changed`: rows already stored from this source with another weight. The stored one is kept.
 - `refused`, then one line per refused row with its line number and reason.
 - `other sources`: rows the `source` column gives to another source.
-- `month only` and `body fat`: how many new readings have a month-only date or a body fat.
+- `month only`, `body fat` and `machine`: how many new readings have a month-only date, a body
+  fat, or a machine or place.
 - `date range` of the new readings.
 - `hand entries`: how many of those days also hold a reading you logged by hand. Both are
   kept, and the scale's reading is the one that counts for that day.

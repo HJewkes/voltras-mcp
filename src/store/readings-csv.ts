@@ -6,11 +6,13 @@
 // number and a reason that never repeats the value, so the report is safe to paste; the rest of
 // the file still reads.
 //
-// Three columns are optional (VW-1101). `source` lets one file hold readings from several
+// Four columns are optional (VW-1101). `source` lets one file hold readings from several
 // sources: a run reads the rows of its own source and leaves the others for another run.
 // `date_precision` is `day` or `month`; a month-only row keeps the date the file gives. Body
 // fat is read only on a `lab` row that names its method in `body_fat_source`; on any other row
-// `body_fat_pct` is ignored, as before. Every other column is ignored.
+// `body_fat_pct` is ignored, as before. `measurement_protocol` is read on a `lab` row only: the
+// machine or place of the test, which the page reads to tell whether two tests share a machine.
+// Every other column is ignored.
 
 import { isBodyFatSource, type BodyFatSource } from '../analytics/body-fat-sources.js';
 import { localDate } from '../analytics/training-days.js';
@@ -32,6 +34,9 @@ export const MAX_IMPORT_WEIGHT_LBS = 1000;
 /** A body-fat percentage outside this is refused, never clamped. */
 const MAX_IMPORT_BODY_FAT_PCT = 75;
 
+/** A machine or place longer than this is refused: it is a label, not a note. */
+const MAX_PROTOCOL_CHARS = 120;
+
 const LBS_PER_KG = 2.2046226218;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const ZONED_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
@@ -47,6 +52,8 @@ export interface CsvReading {
   readonly bodyweightLbs: number;
   /** Only on a `lab` row that names its method. */
   readonly bodyFat?: { readonly pct: number; readonly source: BodyFatSource };
+  /** Only on a `lab` row: the test's machine or place, as written. */
+  readonly measurementProtocol?: string;
 }
 
 export interface RefusedRow {
@@ -81,6 +88,7 @@ interface Columns {
   readonly datePrecision: number;
   readonly bodyFatPct: number;
   readonly bodyFatSource: number;
+  readonly measurementProtocol: number;
 }
 
 interface RowContext {
@@ -140,6 +148,7 @@ function findColumns(header: readonly string[], unitFlag: WeightUnit | undefined
     datePrecision: names.indexOf('dateprecision'),
     bodyFatPct: names.indexOf('bodyfatpct'),
     bodyFatSource: names.indexOf('bodyfatsource'),
+    measurementProtocol: names.indexOf('measurementprotocol'),
   };
 }
 
@@ -188,12 +197,17 @@ function readRow(fields: readonly string[], ctx: RowContext): RowResult {
   const weight = readWeightLbs(fields[columns.weight], columns.unit);
   if (typeof weight === 'string') return { refused: weight };
   const bodyFat = ctx.source === 'lab' ? readBodyFat(fields, columns) : undefined;
+  const protocol = ctx.source === 'lab' ? field(fields, columns.measurementProtocol) : '';
+  if (protocol.length > MAX_PROTOCOL_CHARS) {
+    return { refused: `measurement_protocol is longer than ${MAX_PROTOCOL_CHARS} characters` };
+  }
   if (typeof bodyFat === 'string') return { refused: bodyFat };
   return {
     ...when,
     datePrecision: precision,
     bodyweightLbs: weight,
     ...(bodyFat === undefined ? {} : { bodyFat }),
+    ...(protocol === '' ? {} : { measurementProtocol: protocol }),
   };
 }
 
