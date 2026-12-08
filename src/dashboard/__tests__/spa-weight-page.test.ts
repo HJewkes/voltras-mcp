@@ -190,6 +190,9 @@ describe('weekly weigh-ins (VW-1099)', () => {
     expect(view.querySelector('[data-testid="weight-chart-legend"]')?.textContent).toContain(
       'a finely dashed line joins each to the one before',
     );
+    expect(
+      render(page({ readings }), true).querySelector('[data-testid="weight-rate"]')?.textContent,
+    ).toBe('-0.5lb/wk, 4 weeks, weekly');
   });
 });
 

@@ -120,8 +120,10 @@ function LeadStat(props: { data: WeightOverview; unit: MassUnit }): React.JSX.El
   );
 }
 
+/** The rate's words; a phone has room only for "weekly" after a rate from weekly weigh-ins. */
 function rateLabel(unit: string, narrow: boolean, weekly: boolean): string {
-  const label = narrow ? `${unit}/wk, 4 weeks` : `${unit} a week, last 4 weeks`;
+  if (narrow) return weekly ? `${unit}/wk, 4 weeks, weekly` : `${unit}/wk, 4 weeks`;
+  const label = `${unit} a week, last 4 weeks`;
   return weekly ? `${label}, ${FROM_WEEKLY}` : label;
 }
 
