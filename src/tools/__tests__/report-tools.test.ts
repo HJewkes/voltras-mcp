@@ -166,6 +166,79 @@ describe('report.session_results', () => {
     expect(results.exercises[0]?.result).toBe('170 lb x 12\n170 lb x 10');
   });
 
+  // VW-1053: the owner's rule is that a report lists every set the lifter
+  // named a working set; only progress is judged on the heaviest.
+  it('lists every set stated as working, lighter loads included', async () => {
+    const stated = { purposeStated: true };
+    const state = makeState({
+      sets: [
+        workingSet('s1', 70, 10, stated),
+        workingSet('s2', 100, 8, stated),
+        workingSet('s3', 120, 6, stated),
+      ],
+    });
+
+    const results = await buildSessionResults(state, SESSION_ID);
+
+    expect(results.exercises[0]?.result).toBe('70 lb x 10\n100 lb x 8\n120 lb x 6');
+  });
+
+  it('lists only the top load when no purpose was stated', async () => {
+    const state = makeState({
+      sets: [workingSet('s1', 32, 10), workingSet('s2', 48, 8), workingSet('s3', 120, 6)],
+    });
+
+    const results = await buildSessionResults(state, SESSION_ID);
+
+    expect(results.exercises[0]?.result).toBe('120 lb x 6');
+  });
+
+  it('keeps a stated warm-up a warm-up and an unstated ramp-up out of the list', async () => {
+    const state = makeState({
+      sets: [
+        workingSet('w1', 32, 10, { setPurpose: 'warmup', isWarmup: true, purposeStated: true }),
+        workingSet('w2', 48, 8),
+        workingSet('s1', 100, 8, { purposeStated: true }),
+        workingSet('s2', 120, 6, { purposeStated: true }),
+      ],
+    });
+
+    const results = await buildSessionResults(state, SESSION_ID);
+
+    expect(results.exercises[0]?.result).toBe('100 lb x 8\n120 lb x 6\nwarm-up: 1 set');
+  });
+
+  it('counts missed sets on the top load alone when lighter stated sets are listed', async () => {
+    const stated = { purposeStated: true };
+    const state = makeState({
+      sets: [
+        workingSet('s1', 70, 5, stated),
+        workingSet('s2', 120, 9, stated),
+        workingSet('s3', 120, 6, stated),
+      ],
+      assignments: [
+        { id: 'a1', sessionId: SESSION_ID, workoutTemplateId: 'tpl-1', assignedAt: ENDED_AT },
+      ],
+      planned: [
+        {
+          id: 'pe-1',
+          workoutTemplateId: 'tpl-1',
+          exerciseId: ROW_ID,
+          orderIndex: 0,
+          targetSets: 3,
+          targetRepsLow: 8,
+          targetRepsHigh: 12,
+        },
+      ],
+    });
+
+    const results = await buildSessionResults(state, SESSION_ID);
+
+    expect(results.exercises[0]?.result).toBe(
+      '70 lb x 5\n120 lb x 9\n120 lb x 6\nmissed: 1 of 2 sets below 8 reps',
+    );
+  });
+
   it("omits a guest lifter's sets from the owner's result", async () => {
     // Arrange: the owner's 170s plus a guest's heavier set on the same session.
     const state = makeState({
