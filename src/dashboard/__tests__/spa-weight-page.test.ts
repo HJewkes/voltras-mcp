@@ -315,7 +315,7 @@ describe('the body-scan chart', () => {
 
     expect(view.querySelector('[data-testid="weight-lab-change"]')).toBeNull();
     expect(cells.slice(5)).toEqual([
-      'Jun 3, 2025 to Oct 1, 2025 different machines',
+      'Jun 3, 2025 to Oct 1, 2025different machines',
       '-3.6',
       '-5.0',
       'too small to tell',

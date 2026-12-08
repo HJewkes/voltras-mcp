@@ -67,10 +67,10 @@ function MassPoint(props: { x: number; mark: MassMark; colour: string; hollow: b
       <circle
         cx={x}
         cy={mark.y}
-        r={3.5}
+        r={2.5}
         fill={props.hollow ? C.plane : colour}
         stroke={props.hollow ? colour : C.plane}
-        strokeWidth={1.5}
+        strokeWidth={1}
       />
       <Text at={mark.label} fill={colour} />
     </g>
@@ -110,7 +110,7 @@ function MassBandView(props: { band: MassBand; left: number; right: number }) {
       {band.rows.map((row, i) => (
         <g key={i} data-testid="weight-lab-mass-row">
           <Grid lines={row.grid} left={props.left} right={props.right} />
-          <Text at={row.name} />
+          {row.name !== null && <Text at={row.name} />}
         </g>
       ))}
       {band.tests.map((t, i) => (

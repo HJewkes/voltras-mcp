@@ -77,6 +77,22 @@ describe('weight preview seed', () => {
     expect(view).toMatchObject({ waist: [], lab: { tests: [], changes: [] } });
   });
 
+  it('long-loss: five scans, the first on another machine, changes both seen and too small', async () => {
+    const view = await seeded('long-loss');
+
+    expect(view.phase).toBeNull();
+    expect(view.lab.tests).toHaveLength(5);
+    expect(view.lab.changes.map((c) => c.machine)).toEqual(['different', 'same', 'same', 'same']);
+    expect(view.lab.changes.map((c) => c.lean.verdict)).toEqual([
+      'gain',
+      'too_small_to_tell',
+      'gain',
+      'too_small_to_tell',
+    ]);
+    expect(view.lab.changes.every((c) => c.fat.verdict === 'loss')).toBe(true);
+    expect(view.waistMean.filter((run) => run.length > 1)).toHaveLength(2);
+  });
+
   it('empty: nothing at all', async () => {
     const view = await seeded('empty');
 

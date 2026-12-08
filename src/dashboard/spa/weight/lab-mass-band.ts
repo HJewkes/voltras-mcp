@@ -33,7 +33,8 @@ export interface MassRow {
   top: number;
   bottom: number;
   grid: GridLine[];
-  name: PlacedText;
+  /** Which mass a row holds, when lean and fat have a row each. */
+  name: PlacedText | null;
 }
 
 export interface MassMark {
@@ -145,10 +146,16 @@ function massMark(value: number, t: Shown, y: (v: number) => number): MassMark {
   };
 }
 
-function row(domain: Domain, top: number, height: number, name: string) {
+function row(domain: Domain, top: number, height: number, name: string | null) {
   const { y, grid } = valueAxis(domain, top, top + height);
-  const label: PlacedText = { x: LAB_INSET.left + 4, y: top + 11, text: name, anchor: 'start' };
+  const label: PlacedText | null =
+    name === null ? null : { x: LAB_INSET.left + 4, y: top + 11, text: name, anchor: 'start' };
   return { y, row: { top, bottom: top + height, grid, name: label } };
+}
+
+interface Reach {
+  fat: number[];
+  lean: number[];
 }
 
 /** Lean above fat at one scale, with the changes between them. */
@@ -159,21 +166,27 @@ function splitRows(domains: Domain[], top: number, frame: Frame, strip: number) 
   return { leanY: lean.y, fatY: fat.y, rows: [lean.row, fat.row], stripTop: top + height };
 }
 
-/** One row for both, the changes above it. */
-function singleRow(domain: Domain, top: number, frame: Frame, strip: number) {
-  const both = row(domain, top + strip, rowHeight(frame) * 2, 'fat and lean mass');
-  return { leanY: both.y, fatY: both.y, rows: [both.row], stripTop: top };
+/** One row for both: the changes in the gap between lean and fat if they fit, else above. */
+function singleRow(domain: Domain, top: number, frame: Frame, strip: number, reach: Reach) {
+  const height = rowHeight(frame) * 2 + ROW_GAP * 3;
+  const inRow = row(domain, top, height, null);
+  const gapTop = inRow.y(Math.min(...reach.lean));
+  const gapBottom = inRow.y(Math.max(...reach.fat));
+  const both = gapBottom - gapTop >= strip + 8 ? inRow : row(domain, top + strip, height, null);
+  const stripTop = both === inRow ? (gapTop + gapBottom - strip) / 2 : top;
+  return { leanY: both.y, fatY: both.y, rows: [both.row], stripTop };
 }
 
 export function buildMassBand(lab: LabMasses, unit: MassUnit, frame: Frame, top: number): MassBand {
   const tests = shownTests(lab, unit, frame);
-  const domains = massDomains(reach(tests, 'fat'), reach(tests, 'lean'));
+  const masses = { fat: reach(tests, 'fat'), lean: reach(tests, 'lean') };
+  const domains = massDomains(masses.fat, masses.lean);
   const labels = changeLabels(lab, tests, unit, frame);
   const strip = stripHeight(labels);
   const layout =
     domains.length === 2
       ? splitRows(domains, top + TITLE_ROOM, frame, strip)
-      : singleRow(domains[0], top + TITLE_ROOM, frame, strip);
+      : singleRow(domains[0], top + TITLE_ROOM, frame, strip, masses);
   return {
     title: bandTitle(`Fat and lean mass (${unitLabel(unit)})`, top),
     top,

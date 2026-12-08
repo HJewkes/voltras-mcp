@@ -101,11 +101,13 @@ line. Above the chart sit the trend, the distance to the next milestone and the 
 last 4 weeks. A held milestone ("every reading under a weight for 28 days") shows its window as one
 mark a day: filled for a reading under, outlined for one at or over, and blank for a day without a
 weigh-in. Below come two small charts: the change in the trend each week, and the waist under its
-4-week mean, broken after more than 21 days without a reading. Then body scans: weight, fat and
-lean mass, and waist on one time axis from the first test. Each test is a point with two bars, one
-test's error and the smallest change a repeat test can see; nothing is drawn between tests. Under
-the chart each pair of tests gets the weight change beside the fat and lean change, and a change no
-larger than a repeat test can see reads "too small to tell". A gain and a loss use the
+4-week mean, broken after more than 21 days without a reading. Then body scans: three titled bands, weight,
+fat and lean mass, and waist, on one time axis from the first test. Each test is a point with a
+wide pale bar (one test's error) and a narrow solid bar (the smallest change a repeat test can see);
+nothing is drawn between tests. When fat and lean sit far apart they get a row each at the same
+pounds per pixel. Between each pair of tests the chart prints the weight change beside the fat and
+lean change; on a phone, or when two tests sit too close, a small table holds them instead. A change
+no larger than a repeat test can see reads "too small to tell". A gain and a loss use the
 same colour. After a gap the page leads with the reading, then says a trend needs 3 weigh-ins in a
 week. The latest waist reading and body-scan test show their date, and are muted once older than 60
 days; a small chart's dates carry the year when its readings reach outside this year. A small
