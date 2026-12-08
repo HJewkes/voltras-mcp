@@ -14,7 +14,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 78083 |
+| tools/list | 78114 |
 | live-workout responses | 4206 |
 | live-workout push events | 8468 |
 | live-workout total | 12674 |
@@ -113,7 +113,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.week.list_for_block` | 396 | 171 |
 | `plan.week.skip` | 1394 | 474 |
 | `plan.week.update` | 519 | 227 |
-| `profile.get_body_metrics` | 1568 | 483 |
+| `profile.get_body_metrics` | 1687 | 514 |
 | `profile.get_onboarding_gaps` | 1343 | 404 |
 | `profile.get_starting_prescription` | 1338 | 404 |
 | `profile.get_tier_signal` | 1096 | 338 |
