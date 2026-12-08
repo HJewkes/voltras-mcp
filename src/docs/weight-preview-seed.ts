@@ -26,7 +26,8 @@
 // - `empty`: nothing at all.
 // - `clinic`: the `normal` history, with a clinic scale's weekly readings for four months
 //   before the home scale began and a few weeks into it, reading a little over it, with a month
-//   off in the middle and one reading known only to its month (VW-1101).
+//   off in the middle and one reading known only to its month (VW-1101), and one more lab scan
+//   known only to its month.
 //
 // Only readings, the phase and the milestones are written. Every trend, rate, projection and
 // milestone state on the page is the server's own, derived at read time.
@@ -73,6 +74,8 @@ export const CLINIC_PREVIEW = {
   monthOnlyDaysAgo: 465,
   /** How far the clinic scale reads over the home scale's drift. */
   overLbs: 2.5,
+  /** One more lab scan, known only to its month: days ago and body fat. */
+  monthOnlyScan: [110, 27.2],
 } as const;
 
 /** `new-phase`: the second lifter. */
@@ -270,6 +273,16 @@ async function seedClinicReadings(store: WeightPreviewStore, now: Date): Promise
       ...(daysAgo === monthOnlyDaysAgo ? { datePrecision: 'month' as const } : {}),
     });
   }
+  const [scanDaysAgo, scanPct] = CLINIC_PREVIEW.monthOnlyScan;
+  await store.putBodyMetric({
+    userId: LOCAL_USER_ID,
+    measuredAt: new Date(now.getTime() - scanDaysAgo * DAY_MS).toISOString(),
+    bodyweightLbs: weightPreviewLbs(scanDaysAgo),
+    bodyFatPct: scanPct,
+    bodyFatSource: 'bodpod',
+    source: 'lab',
+    datePrecision: 'month',
+  });
   return days.length;
 }
 

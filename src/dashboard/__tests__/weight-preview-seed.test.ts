@@ -119,6 +119,7 @@ describe('weight preview seed', () => {
 
     expect(view.chart.clinic.length).toBe(3);
     expect(view.chart.clinic.flat().filter((p) => p.monthOnly)).toHaveLength(1);
+    expect(view.lab.tests.filter((t) => t.datePrecision === 'month')).toHaveLength(1);
     expect(view.chart.readings).toEqual(normal.chart.readings);
     expect(view.rates).toEqual(normal.rates);
   });
