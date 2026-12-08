@@ -64,6 +64,7 @@ const SET: StoredSet = {
   setIndexInSession: 1,
   effortContext: { goal: { kind: 'rep_range', low: 5, high: 8 }, guard: null },
   cueRecord: { fired: false },
+  coupling: 'rigid',
   reps: [rep(0), rep(1), rep(2)],
 };
 
@@ -179,6 +180,16 @@ async function seedTraining(store: SqliteSessionStore): Promise<void> {
     confirmedAt: AT,
     clusterVersion: 'setup@1',
     card: { anchor: 'mid', units: 1, unitSlot: 'right' },
+  });
+  await store.putExerciseSetup({
+    id: 'setup-2',
+    userId: LOCAL_USER_ID,
+    exerciseId: FIXTURE_EXERCISE_ID,
+    label: 'Setup 2',
+    detectedAt: AT,
+    confirmedAt: AT,
+    clusterVersion: 'setup@1',
+    card: { anchor: 'high', units: 2, coupling: 'independent' },
   });
   await store.markExerciseChapter({
     userId: LOCAL_USER_ID,

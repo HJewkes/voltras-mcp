@@ -1,7 +1,8 @@
 /**
  * The series the `#/weight` charts draw (VW-1010): one counted reading a day, the 7-day trend
- * broken at gaps, the line through weekly weigh-ins where there is no trend, the change each
- * week, the days of a held milestone's window, and the waist and body-fat readings.
+ * broken at gaps, the days settling after a break, the line through weekly weigh-ins where
+ * there is no trend, the change each week, the days of a held milestone's window, and the
+ * waist and body-fat readings.
  *
  * Nothing is filled in. A day without a reading has no dot, a day without 3 readings in its
  * week has no trend, and more than 14 days between two trend values ends one line and starts
@@ -189,6 +190,49 @@ export function weeklyLineChange(
   const points = run.filter((p) => p.on >= fromOn).length;
   if (fromLbs === null || points < WEEKLY_RATE_MIN_POINTS) return null;
   return { fromOn, toOn: end.on, fromLbs, toLbs: end.lbs };
+}
+
+/** This many days or more between two counted readings, and the readings after need to settle. */
+export const SETTLING_GAP_DAYS = 5;
+
+/** How long the projection and the rates are held after the first reading back. */
+export const SETTLING_DAYS = 14;
+
+/**
+ * The days after a break in weigh-ins while the readings settle: the first reading back
+ * often sits well off the trend before the break, and most of that is gone within weeks.
+ */
+export interface SettlingWindow {
+  /** The last counted reading before the break. */
+  afterOn: string;
+  /** The first counted reading back, the window's first day. */
+  fromOn: string;
+  /** The window's last day, inclusive. */
+  toOn: string;
+}
+
+/**
+ * The settling window `today` falls in, or `null`: 14 days from the latest first reading
+ * back after 5 or more days between counted readings. A later break starts a new window.
+ * Only a break in a stretch with a 7-day trend counts: for someone who weighs in once a week,
+ * 7 days between readings is the routine, not a break.
+ */
+export function settlingWindow(
+  counted: readonly DayValue[],
+  trends: readonly DayValue[],
+  today: string,
+): SettlingWindow | null {
+  const hadTrend = new Set(trends.map((t) => t.on));
+  for (let i = counted.length - 1; i > 0; i--) {
+    const fromOn = counted[i].on;
+    if (fromOn > today) continue;
+    if (daysBetween(fromOn, today) >= SETTLING_DAYS) return null;
+    const afterOn = counted[i - 1].on;
+    if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {
+      return { afterOn, fromOn, toOn: addDays(fromOn, SETTLING_DAYS - 1) };
+    }
+  }
+  return null;
 }
 
 /** One week's change in the trend, or `null` when either end has none. */

@@ -2,8 +2,8 @@
  * The main `#/weight` chart (VW-1010, VW-1090): readings as dots, the 7-day trend as lines
  * broken at gaps inside a faint band of a typical day's spread, today, the dashed projection
  * inside its band, weekly weigh-ins joined by a finely dashed line, the first two weeks of a
- * new phase hatched, the milestone lines, and the
- * planned rate when an accepted goal has one. Draws `buildTrendChart`'s model and nothing
+ * new phase hatched, the 2 weeks settling after a break in weigh-ins, the milestone lines, and
+ * the planned rate when an accepted goal has one. Draws `buildTrendChart`'s model and nothing
  * else.
  *
  * SPA-local because titan's `LineChart` draws no band and no free-standing dots; a promotion
@@ -128,6 +128,27 @@ function Water(props: { model: TrendChartModel; patternId: string }) {
   );
 }
 
+function Settling(props: { model: TrendChartModel }) {
+  const { settling, plot } = props.model;
+  if (settling === null) return null;
+  return (
+    <g data-testid="weight-chart-settling">
+      <rect
+        x={settling.x}
+        y={plot.top}
+        width={settling.width}
+        height={plot.bottom - plot.top}
+        fill={C.series}
+        fillOpacity={0.06}
+        stroke={C.series}
+        strokeOpacity={0.3}
+        strokeDasharray="3 3"
+      />
+      <Label at={settling.label} />
+    </g>
+  );
+}
+
 function DailySpread(props: { model: TrendChartModel }): React.JSX.Element {
   return (
     <g>
@@ -234,6 +255,7 @@ export function WeightTrendChart(props: { model: TrendChartModel; label: string 
       <Axes model={model} />
       <g clipPath={`url(#${clipId})`}>
         <Water model={model} patternId={hatchId} />
+        <Settling model={model} />
         <DailySpread model={model} />
         <Projection model={model} />
         {model.planned !== null && (

@@ -45,6 +45,63 @@
       "kills": [
         "set.start arms the units the setup card names (VW-1054) unloads both units when one side of a two-unit start fails"
       ]
+    },
+    {
+      "name": "no catalog default at close",
+      "file": "src/tools/set-coupling.ts",
+      "find": "  return barLiftKind(exerciseId) === null ? undefined : 'rigid';",
+      "replace": "  return undefined;",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) arms both units of a catalog bar lift with no card, and stores both sets as rigid",
+        "couplingAtClose keeps rigid for a catalog bar lift when no card states a coupling"
+      ]
+    },
+    {
+      "name": "the card's coupling is never read at close",
+      "file": "src/tools/set-tools.ts",
+      "find": "  const stated = oneUnit ? undefined : await statedCouplingFor(state, set.exerciseId);",
+      "replace": "  const stated = undefined;",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) stores independent when the card says the units are on their own handles"
+      ]
+    },
+    {
+      "name": "coupling is not frozen at close",
+      "file": "src/tools/set-tools.ts",
+      "find": "  return coupling === undefined ? set : { ...set, coupling };",
+      "replace": "  return coupling === undefined ? set : set;",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) arms both units of a catalog bar lift with no card, and stores both sets as rigid",
+        "a finished set keeps how its two units were joined (VW-1097) keeps a finished set's coupling when the card changes afterwards"
+      ]
+    },
+    {
+      "name": "a catalog bar lift with no count arms one unit",
+      "file": "src/tools/set-start-units.ts",
+      "find": "  if (stated === undefined && barLiftKind(exerciseId) !== null) {",
+      "replace": "  if (stated === undefined && barLiftKind(exerciseId) === 'never') {",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) arms both units of a catalog bar lift with no card, and stores both sets as rigid",
+        "planArmedSlots arms both units for a catalog bar lift with no stated count"
+      ]
+    },
+    {
+      "name": "bilateral.unload reaches only one unit",
+      "file": "src/tools/bar-unload.ts",
+      "find": "  if (slots === undefined) return [...state.slots.keys()];",
+      "replace": "  if (slots === undefined) return [...state.slots.keys()].slice(0, 1);",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) lets bilateral.unload, the voice stop and the stall release ignore an independent card"
+      ]
+    },
+    {
+      "name": "the stall release covers any two-unit lift",
+      "file": "src/state/stall-release.ts",
+      "find": "  if (kind === 'over_lifter') return { covered: true };",
+      "replace": "  if (kind === 'over_lifter' || exerciseId !== undefined) return { covered: true };",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) adds no stall release for a rigid card on a lift outside the catalog"
+      ]
     }
   ]
 }

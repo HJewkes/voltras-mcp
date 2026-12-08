@@ -45,6 +45,7 @@ import { LOCAL_USER_ID } from '../sqlite-store.js';
 import {
   FIXTURE_IMPORT_BATCH_ID,
   FIXTURE_LOGGED_SET,
+  FIXTURE_SET_ID,
   seedEveryTable,
 } from './fixtures/every-table-store.js';
 import { openTestStore } from './open-test-store.js';
@@ -148,6 +149,21 @@ describe('store export, import and verify', () => {
     await store.close();
 
     expect(setup?.card).toEqual({ anchor: 'mid', units: 1, unitSlot: 'right' });
+  });
+
+  it("restores a card's coupling and the coupling a set kept (VW-1097)", async () => {
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const setup = await store.getExerciseSetup('setup-2');
+    const set = await store.getSet(FIXTURE_SET_ID);
+    await store.close();
+
+    expect(setup?.card).toEqual({ anchor: 'high', units: 2, coupling: 'independent' });
+    expect(set?.coupling).toBe('rigid');
   });
 
   it('fails, naming the table, when one row of the restored store differs', async () => {

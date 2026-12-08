@@ -13,6 +13,9 @@
 // - `weekly`: a third lifter who weighs in once a week for ten months, losing about half a
 //   pound a week, with one fortnight between two weigh-ins and one break of three weeks. No
 //   day has a 7-day trend, so the weekly line carries the chart and the rates.
+// - `settling`: the same history with a week off ending six days ago. The first readings back
+//   sit about 4 lb over the trend before the break and ease back down, so the rates and the
+//   projection are held and the chart marks the 2 weeks settling.
 // - `new-phase`: a different lifter. Four months of uneven weigh-ins about every other day,
 //   level until five weeks ago and rising since; a fat-loss phase declared yesterday; four
 //   milestones 10 to 15% under today's weight, two of them at the same value; no waist and
@@ -26,7 +29,14 @@ import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import { localDate } from '../analytics/training-days.js';
 import { LOCAL_USER_ID, type NewWeightMilestone, type SessionStore } from '../store/types.js';
 
-export const WEIGHT_PREVIEW_STATES = ['normal', 'gap', 'weekly', 'new-phase', 'empty'] as const;
+export const WEIGHT_PREVIEW_STATES = [
+  'normal',
+  'gap',
+  'settling',
+  'weekly',
+  'new-phase',
+  'empty',
+] as const;
 export type WeightPreviewState = (typeof WEIGHT_PREVIEW_STATES)[number];
 
 /** The invented lifter. */
@@ -38,6 +48,11 @@ export const WEIGHT_PREVIEW = {
   phaseDaysAgo: 24,
   /** `gap`: the last reading before the gap, in days ago. */
   gapEndsDaysAgo: 35,
+  /** `settling`: no reading from `breakFrom` to `breakTo` days ago. */
+  breakFrom: 13,
+  breakTo: 7,
+  /** `settling`: how far the first reading back sits over the drift, easing to 1 lb today. */
+  backOverLbs: 4,
 } as const;
 
 /** `new-phase`: the second lifter. */
@@ -144,6 +159,11 @@ export function weeklyLbs(daysAgo: number): number {
   return Math.round((lbs + UNEVEN[(daysAgo / 7) % UNEVEN.length]) * 10) / 10;
 }
 
+function inBreak(state: WeightPreviewState, daysAgo: number): boolean {
+  const { breakFrom, breakTo } = WEIGHT_PREVIEW;
+  return state === 'settling' && daysAgo <= breakFrom && daysAgo >= breakTo;
+}
+
 function readingDays(state: WeightPreviewState): number[] {
   if (state === 'empty') return [];
   if (state === 'weekly') return weeklyDays();
@@ -151,10 +171,17 @@ function readingDays(state: WeightPreviewState): number[] {
   const days: number[] = [];
   const last = state === 'gap' ? WEIGHT_PREVIEW.gapEndsDaysAgo : 0;
   for (let daysAgo = WEIGHT_PREVIEW.historyDays; daysAgo >= last; daysAgo--) {
-    if (weighsIn(daysAgo)) days.push(daysAgo);
+    if (weighsIn(daysAgo) && !inBreak(state, daysAgo)) days.push(daysAgo);
   }
   if (state === 'gap') days.push(0);
   return days;
+}
+
+/** `settling`: the lift over the drift after the break, easing from 4 lb to 1 lb today. */
+function settlingOverLbs(state: WeightPreviewState, daysAgo: number): number {
+  const backOn = WEIGHT_PREVIEW.breakTo - 1;
+  if (state !== 'settling' || daysAgo > backOn) return 0;
+  return 1 + ((WEIGHT_PREVIEW.backOverLbs - 1) * daysAgo) / backOn;
 }
 
 /** The waist taken that day, if one was: down about two inches over the loss. */
@@ -187,11 +214,12 @@ function normalMilestones(startsOn: string): NewWeightMilestone[] {
   ];
 }
 
-/** A `normal` or `gap` row: the weight, and a waist or body fat on the days they were taken. */
-function normalRow(daysAgo: number) {
+/** A `normal`, `gap` or `settling` row: the weight, and a waist or body fat when taken. */
+function normalRow(state: WeightPreviewState, daysAgo: number) {
   const waistIn = waistOn(daysAgo);
+  const lbs = weightPreviewLbs(daysAgo) + settlingOverLbs(state, daysAgo);
   return {
-    bodyweightLbs: weightPreviewLbs(daysAgo),
+    bodyweightLbs: Math.round(lbs * 10) / 10,
     ...(waistIn === undefined ? {} : { waistIn }),
     ...bodyFatOn(daysAgo),
   };
@@ -200,7 +228,7 @@ function normalRow(daysAgo: number) {
 function rowFor(state: WeightPreviewState, daysAgo: number) {
   if (state === 'new-phase') return { bodyweightLbs: newPhaseLbs(daysAgo) };
   if (state === 'weekly') return { bodyweightLbs: weeklyLbs(daysAgo) };
-  return normalRow(daysAgo);
+  return normalRow(state, daysAgo);
 }
 
 async function seedPhaseAndMilestones(

@@ -82,15 +82,18 @@ export const SPREAD_LEGEND = "The faint band around the line is a typical day's 
 export const PHASE_START_LEGEND = "In a phase's first 4 weeks the dashed line is held flat.";
 export const WEEKLY_LEGEND =
   'Where weigh-ins are weekly, a finely dashed line joins each to the one before, at most 16 days apart.';
+export const SETTLING_LEGEND =
+  'After 5 or more days between weigh-ins, the rates and the projection wait 2 weeks while readings settle.';
 
 /** The lines under the main chart saying what its shapes mean; only those drawn. */
 export function chartLegend(overview: WeightOverview): string[] {
-  const { projection, dailySpreadLbs, waterWeeks, weeklyLine } = overview.chart;
+  const { projection, dailySpreadLbs, waterWeeks, settling, weeklyLine } = overview.chart;
   return [
     ...(weeklyLine.length === 0 ? [] : [WEEKLY_LEGEND]),
     ...(projection === null ? [] : [BAND_LEGEND]),
     ...(dailySpreadLbs === null ? [] : [SPREAD_LEGEND]),
     ...(projection === null || waterWeeks === null ? [] : [PHASE_START_LEGEND]),
+    ...(settling === null ? [] : [SETTLING_LEGEND]),
   ];
 }
 
@@ -167,24 +170,41 @@ export function weightLead(overview: WeightOverview): WeightLead {
   return { kind: 'empty' };
 }
 
-/** The 4-week rate as a signed number a week, and whether weekly weigh-ins gave it; or `null`. */
-export function fourWeekRate(
-  overview: WeightOverview,
-  unit: MassUnit,
-): { value: string; weekly: boolean } | null {
+/** The 4-week rate: a signed number a week and whether weekly weigh-ins gave it, held while
+ * readings settle, or none. */
+export type FourWeekRate =
+  | { kind: 'rate'; value: string; weekly: boolean }
+  | { kind: 'held'; resumesOn: string }
+  | { kind: 'none' };
+
+export function fourWeekRate(overview: WeightOverview, unit: MassUnit): FourWeekRate {
   const four = overview.rates.find((r) => r.weeks === 4)?.change;
-  if (four?.kind !== 'change') return null;
-  return { value: signedMass(four.lbsPerWeek, unit), weekly: four.basis === 'weekly' };
+  if (four?.kind === 'change') {
+    return {
+      kind: 'rate',
+      value: signedMass(four.lbsPerWeek, unit),
+      weekly: four.basis === 'weekly',
+    };
+  }
+  if (four?.kind === 'held') return { kind: 'held', resumesOn: four.resumesOn };
+  return { kind: 'none' };
 }
 
 /** Said after a rate read from the line through weekly weigh-ins. */
 export const FROM_WEEKLY = 'from weekly weigh-ins';
+/** A held rate's line: when it is read again, and why, in as few words as the card has room. */
+export function heldRateText(resumesOn: string, today: string, narrow: boolean): string {
+  const until = dayText(resumesOn, today);
+  return narrow
+    ? `4 weeks: held until ${until}`
+    : `Last 4 weeks: held until ${until} while readings settle after a break`;
+}
 
-/** The change-each-week headline: since the phase began, else over 8 weeks. */
+/** The change-each-week headline: since the phase began, else over 8 weeks, or that it is held. */
 export function weeklyHeadline(
   overview: WeightOverview,
   unit: MassUnit,
-): { value: string; label: string } | null {
+): { value: string | null; label: string } | null {
   const phase = overview.phase?.change;
   if (phase?.kind === 'change') {
     return { value: massChange(phase.changeLbs, unit), label: 'since phase start' };
@@ -193,6 +213,12 @@ export function weeklyHeadline(
   if (eight?.kind === 'change') {
     const label = eight.basis === 'weekly' ? `8 weeks, ${FROM_WEEKLY}` : '8 weeks';
     return { value: massChange(eight.changeLbs, unit), label };
+  }
+  if (eight?.kind === 'held') {
+    return {
+      value: null,
+      label: `8 weeks: held until ${dayText(eight.resumesOn, overview.today)}`,
+    };
   }
   return null;
 }

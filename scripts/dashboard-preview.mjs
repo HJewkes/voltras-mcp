@@ -37,7 +37,7 @@
 // `calibrating`, are in `src/docs/preview-seeds.ts`; the statuses they reach are
 // pinned by `src/dashboard/__tests__/preview-seeds.test.ts`.
 //
-// `#/weight` takes `--state normal|gap|weekly|new-phase|empty` (default `normal`), seeded by
+// `#/weight` takes `--state normal|gap|settling|weekly|new-phase|empty` (default `normal`), seeded by
 // `src/docs/weight-preview-seed.ts`.
 //
 // `--unreviewed <n>` adds n past days of sessions nobody has marked training or

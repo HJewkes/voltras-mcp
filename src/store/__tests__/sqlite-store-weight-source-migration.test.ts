@@ -127,7 +127,7 @@ describe('v48 -> v49 migration', () => {
       expect.objectContaining({ recorded_at: NOON, source: 'manual', day_only: 0 }),
     ]);
     expect(rawRows().every((row) => row.source_ref === null && row.batch_id === null)).toBe(true);
-    expect(userVersion()).toBe(52);
+    expect(userVersion()).toBe(53);
   });
 
   it('keeps a scale reading and a hand-logged one at the same noon', async () => {

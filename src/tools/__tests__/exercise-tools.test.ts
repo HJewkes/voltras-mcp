@@ -362,11 +362,26 @@ describe('registerExerciseTools', () => {
       expect(written.card).toEqual({ anchor: 'low', units: 1, unitSlot: 'right' });
     });
 
+    it('records how two units are joined (VW-1097)', async () => {
+      harness.getExerciseSetup.mockResolvedValue(detected);
+
+      await harness.invoke('exercise.confirm_setup', {
+        setupId: detected.id,
+        label: 'two handles',
+        card: { anchor: 'low', units: 2, coupling: 'independent' },
+      });
+
+      const written = harness.putExerciseSetup.mock.calls[0][0] as StoredExerciseSetup;
+      expect(written.card).toEqual({ anchor: 'low', units: 2, coupling: 'independent' });
+    });
+
     it.each([
       ['one unit with no slot', { anchor: 'low', units: 1 }],
       ['two units with a slot', { anchor: 'low', units: 2, unitSlot: 'left' }],
       ['a slot with no count', { anchor: 'low', unitSlot: 'left' }],
       ['three units', { anchor: 'low', units: 3 }],
+      ['a coupling on one unit', { anchor: 'low', units: 1, unitSlot: 'left', coupling: 'rigid' }],
+      ['an unknown coupling', { anchor: 'low', units: 2, coupling: 'loose' }],
     ])('returns INVALID_INPUT for a card with %s', async (_name, card) => {
       const result = await harness.invoke('exercise.confirm_setup', {
         setupId: detected.id,

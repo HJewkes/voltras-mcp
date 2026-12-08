@@ -35,6 +35,15 @@
       "find": "    weeklyPaths: weeklyPaths(data, f),",
       "replace": "    weeklyPaths: [],",
       "kills": ["joins them with a dashed line and says the rate is from weekly weigh-ins"]
+    },
+    {
+      "name": "read a held rate as no rate",
+      "file": "src/dashboard/spa/weight/weight-model.ts",
+      "find": "  if (four?.kind === 'held') return { kind: 'held', resumesOn: four.resumesOn };\n",
+      "replace": "",
+      "kills": [
+        "says the rate is held and until when, and marks the window instead of a projection"
+      ]
     }
   ]
 }

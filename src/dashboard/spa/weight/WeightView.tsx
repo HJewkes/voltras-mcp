@@ -34,7 +34,9 @@ import {
   chartLegend,
   fourWeekRate,
   FROM_WEEKLY,
+  heldRateText,
   isStaleReading,
+  type FourWeekRate,
   massNumber,
   milestoneRows,
   seriesDayText,
@@ -127,13 +129,19 @@ function rateLabel(unit: string, narrow: boolean, weekly: boolean): string {
   return weekly ? `${label}, ${FROM_WEEKLY}` : label;
 }
 
+/** The 4-week slot without a number: held while readings settle, or not enough weigh-ins. */
+function noRateLine(rate: FourWeekRate, today: string, narrow: boolean): string {
+  if (rate.kind === 'held') return heldRateText(rate.resumesOn, today, narrow);
+  return `${narrow ? '4 weeks' : 'Last 4 weeks'}: ${NOT_ENOUGH_WEIGH_INS.toLowerCase()}`;
+}
+
 function RateStat(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
   const rate = fourWeekRate(props.data, props.unit);
   const unit = unitLabel(props.unit);
-  if (rate === null) {
+  if (rate.kind !== 'rate') {
     return (
       <Typography testID="weight-rate" variant="body2" color="secondary">
-        {`${props.narrow ? '4 weeks' : 'Last 4 weeks'}: ${NOT_ENOUGH_WEIGH_INS.toLowerCase()}`}
+        {noRateLine(rate, props.data.today, props.narrow)}
       </Typography>
     );
   }

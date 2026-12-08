@@ -9,6 +9,8 @@
 // - Leaving the weekly basis off the rate fails "joins them with a dashed line and says the
 //   rate is from weekly weigh-ins".
 // - Drawing no weekly line fails the same test.
+// - Reading a held rate as no rate fails "says the rate is held and until when, and marks the
+//   window instead of a projection".
 // - Dimming no week fails "marks the phase start and dims the weeks before it, the headline
 //   unchanged".
 
@@ -193,6 +195,36 @@ describe('weekly weigh-ins (VW-1099)', () => {
     expect(
       render(page({ readings }), true).querySelector('[data-testid="weight-rate"]')?.textContent,
     ).toBe('-0.5lb/wk, 4 weeks, weekly');
+  });
+});
+
+describe('settling after a break in weigh-ins (VW-1099)', () => {
+  // A year of daily readings, 6 days without one, then 6 days back, 6 lb up.
+  const readings = [...daily(400, 11, () => 170), ...daily(5, 0, () => 176)];
+
+  it('says the rate is held and until when, and marks the window instead of a projection', () => {
+    const view = render(page({ readings }));
+
+    expect(view.querySelector('[data-testid="weight-rate"]')?.textContent).toBe(
+      'Last 4 weeks: held until Apr 8 while readings settle after a break',
+    );
+    expect(view.querySelector('[data-testid="weight-chart-settling"]')?.textContent).toBe(
+      'settling',
+    );
+    expect(view.querySelector('[data-testid="weight-chart-projection"]')).toBeNull();
+    expect(view.querySelectorAll('[data-testid="weight-chart-dot"]').length).toBeGreaterThan(0);
+    expect(view.querySelector('[data-testid="weight-chart-legend"]')?.textContent).toContain(
+      'After 5 or more days between weigh-ins, the rates and the projection wait 2 weeks',
+    );
+  });
+
+  it('keeps the phone line short and blames no one', () => {
+    const phone = render(page({ readings }), true);
+
+    expect(phone.querySelector('[data-testid="weight-rate"]')?.textContent).toBe(
+      '4 weeks: held until Apr 8',
+    );
+    expect(phone.textContent).not.toMatch(/missed|streak|skipped|gained|regain|fault/i);
   });
 });
 

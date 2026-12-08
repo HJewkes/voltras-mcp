@@ -84,7 +84,7 @@ describe('v49 -> v50 migration', () => {
     });
     await store.close();
 
-    expect(userVersion()).toBe(52);
+    expect(userVersion()).toBe(53);
     expect(rows).toEqual(SETUPS);
   });
 
