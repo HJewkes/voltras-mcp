@@ -190,6 +190,11 @@ export const SetStartInput = z.object({
    * about reps that were already happening.
    */
   lifter: LifterLabel.optional(),
+  /**
+   * VW-1054. `2` arms both connected units with no slot named, whatever the
+   * setup card says. Refused beside a `slot`.
+   */
+  units: z.literal(2).optional(),
 });
 
 /** Input for `set.end` — operates on the active set in the slot's `live.set`. */

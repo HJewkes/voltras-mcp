@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "v50 migration skips units column",
+      "file": "src/store/sqlite-store.ts",
+      "find": "    addColumnIfMissing(db, 'exercise_setups', 'units', SETUP_UNITS_DDL);\n",
+      "replace": "",
+      "kills": [
+        "v49 -> v50 migration stores a one-unit card with its slot, and a two-unit card without one",
+        "v49 -> v50 migration refuses a unit count other than one or two"
+      ]
+    },
+    {
+      "name": "row mapping drops units",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  if (row.units !== null) card.units = row.units;\n",
+      "replace": "",
+      "kills": [
+        "v49 -> v50 migration stores a one-unit card with its slot, and a two-unit card without one"
+      ]
+    }
+  ]
+}

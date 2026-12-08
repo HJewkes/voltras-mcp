@@ -178,6 +178,7 @@ async function seedTraining(store: SqliteSessionStore): Promise<void> {
     detectedAt: AT,
     confirmedAt: AT,
     clusterVersion: 'setup@1',
+    card: { anchor: 'mid', units: 1, unitSlot: 'right' },
   });
   await store.markExerciseChapter({
     userId: LOCAL_USER_ID,

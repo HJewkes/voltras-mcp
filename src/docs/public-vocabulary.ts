@@ -403,6 +403,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'cableLengthSetting',
   'setup_card_mismatch',
   'setup_card_unverified',
+  // VW-1054: `set.start`'s `units.stated` when no setup card states a unit count.
+  'not_stated',
   // VW-304: which metric a per-side comparison actually used, and why.
   'comparisonMetric',
   'comparisonBasis',

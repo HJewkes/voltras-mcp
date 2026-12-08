@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest';
 import {
   compareSetupCards,
   getReferenceSetupCard,
+  getStatedUnits,
   seededReferenceCard,
   type ReferenceSetupCardCatalog,
   type ReferenceSetupCardStore,
@@ -147,5 +148,31 @@ describe('getReferenceSetupCard', () => {
     const catalog: ReferenceSetupCardCatalog = { getById: () => undefined };
 
     await expect(getReferenceSetupCard(store, catalog, key)).resolves.toBeUndefined();
+  });
+});
+
+describe('getStatedUnits (VW-1054)', () => {
+  const key = { userId: 'u', exerciseId: 'e' };
+  const storeOf = (rows: StoredExerciseSetup[]): ReferenceSetupCardStore => ({
+    listExerciseSetups: async () => rows,
+  });
+
+  it('reads the most recently confirmed card that states a count', async () => {
+    const store = storeOf([
+      setupRow({ confirmedAt: '2026-01-01T00:00:00.000Z', card: card({ units: 2 }) }),
+      setupRow({
+        confirmedAt: '2026-02-01T00:00:00.000Z',
+        card: card({ units: 1, unitSlot: 'left' }),
+      }),
+      setupRow({ confirmedAt: '2026-03-01T00:00:00.000Z', card: card() }),
+    ]);
+
+    await expect(getStatedUnits(store, key)).resolves.toEqual({ units: 1, unitSlot: 'left' });
+  });
+
+  it('is undefined when no card states a count, and ignores unconfirmed rows', async () => {
+    const store = storeOf([setupRow({ card: card({ units: 2 }) }), setupRow({ card: card() })]);
+
+    await expect(getStatedUnits(store, key)).resolves.toBeUndefined();
   });
 });

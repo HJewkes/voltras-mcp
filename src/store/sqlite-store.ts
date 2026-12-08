@@ -200,7 +200,7 @@ import {
   type LoggedSetRemoval,
 } from './types.js';
 
-export const SCHEMA_VERSION = 49;
+export const SCHEMA_VERSION = 50;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -1218,6 +1218,8 @@ const SCHEMA_SQL = `
   -- the DECLARED setup card, written only by exercise.confirm_setup, same as
   -- label/confirmed_at. setup_anchor is named for the mount landmark, not the
   -- unrelated failure-anchor concept in exercise_baselines below.
+  -- units/unit_slot (v50, VW-1054) are the card's unit count and, for one
+  -- unit, its slot. NULL units means the count was never stated.
   CREATE TABLE IF NOT EXISTS exercise_setups (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1230,7 +1232,9 @@ const SCHEMA_SQL = `
     setup_anchor TEXT CHECK (setup_anchor IN ('low','mid','chest','high')),
     mount_hole INTEGER,
     cable_length_setting_json TEXT,
-    mode TEXT
+    mode TEXT,
+    units INTEGER CHECK (units IN (1, 2)),
+    unit_slot TEXT CHECK (unit_slot IN ('left', 'right'))
   );
   CREATE INDEX IF NOT EXISTS idx_exercise_setups_user_exercise
     ON exercise_setups(user_id, exercise_id);
@@ -2529,6 +2533,22 @@ function migrateV48ToV49(db: DatabaseSync): void {
   });
 }
 
+const SETUP_UNITS_DDL = 'INTEGER CHECK (units IN (1, 2))';
+const SETUP_UNIT_SLOT_DDL = "TEXT CHECK (unit_slot IN ('left', 'right'))";
+
+/**
+ * v49 -> v50: the setup card's unit count and slot (VW-1054). Every existing card reads as
+ * count not stated, which is what it is: nothing asked before. Nothing is back-filled, and
+ * the count is never derived from the exercise name.
+ */
+function migrateV49ToV50(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'exercise_setups', 'units', SETUP_UNITS_DDL);
+    addColumnIfMissing(db, 'exercise_setups', 'unit_slot', SETUP_UNIT_SLOT_DDL);
+    db.exec('PRAGMA user_version = 50');
+  });
+}
+
 function uiActionsNeedsRebuild(db: DatabaseSync): boolean {
   const row = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ui_actions'`)
@@ -3333,6 +3353,8 @@ interface ExerciseSetupRow {
   mount_hole: number | null;
   cable_length_setting_json: string | null;
   mode: string | null;
+  units: 1 | 2 | null;
+  unit_slot: StoredSide | null;
 }
 
 interface ExerciseBaselineRow {
@@ -6315,8 +6337,8 @@ export class SqliteSessionStore implements SessionStore {
         `INSERT INTO exercise_setups
            (id, user_id, exercise_id, label, detected_at, confirmed_at,
             cluster_version, retired_at, setup_anchor, mount_hole,
-            cable_length_setting_json, mode)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            cable_length_setting_json, mode, units, unit_slot)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            user_id = excluded.user_id,
            exercise_id = excluded.exercise_id,
@@ -6328,7 +6350,9 @@ export class SqliteSessionStore implements SessionStore {
            setup_anchor = excluded.setup_anchor,
            mount_hole = excluded.mount_hole,
            cable_length_setting_json = excluded.cable_length_setting_json,
-           mode = excluded.mode`,
+           mode = excluded.mode,
+           units = excluded.units,
+           unit_slot = excluded.unit_slot`,
       )
       .run(
         setup.id,
@@ -6345,6 +6369,8 @@ export class SqliteSessionStore implements SessionStore {
           ? JSON.stringify(setup.card.cableLengthSetting)
           : null,
         setup.card?.mode ?? null,
+        setup.card?.units ?? null,
+        setup.card?.unitSlot ?? null,
       );
     return Promise.resolve();
   }
@@ -7158,6 +7184,9 @@ function applyMigrations(db: DatabaseSync): void {
   }
   if (current <= 48) {
     migrateV48ToV49(db);
+  }
+  if (current <= 49) {
+    migrateV49ToV50(db);
   }
 }
 
@@ -8068,6 +8097,8 @@ function rowToSetupCard(row: ExerciseSetupRow): SetupCard | undefined {
     card.cableLengthSetting = JSON.parse(row.cable_length_setting_json) as string | number;
   }
   if (row.mode !== null) card.mode = row.mode;
+  if (row.units !== null) card.units = row.units;
+  if (row.unit_slot !== null) card.unitSlot = row.unit_slot;
   return card;
 }
 

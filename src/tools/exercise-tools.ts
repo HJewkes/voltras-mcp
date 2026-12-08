@@ -153,7 +153,11 @@ const CONFIRM_SETUP_DESCRIPTION =
   'published for the device), `mountHole` (the rack hole index, when the mount indexes to one), ' +
   "`cableLengthSetting` (the device's Settings > Cable length value, exactly as shown on its " +
   'screen), and `mode` (the resistance mode by its on-device menu name). Same rule as `label`: ' +
-  'these are the answers the lifter gives, never a guess offered for confirmation. The wall ' +
+  'these are the answers the lifter gives, never a guess offered for confirmation. `units` ' +
+  '(1 or 2) is how many Voltra units the exercise uses, and `unitSlot` (left/right) which one ' +
+  'when it is 1; ask during set-up. `set.start` without a slot arms only that unit, and a ' +
+  'one-unit set raises no left/right divergence. Never infer the count from the exercise ' +
+  'name. The wall ' +
   "shows this exercise's most recently confirmed card at exercise start, and a later session " +
   'whose own card disagrees with it is flagged rather than silently compared.';
 
@@ -285,5 +289,7 @@ function cleanSetupCard(
       ? { cableLengthSetting: card.cableLengthSetting }
       : {}),
     ...(card.mode !== undefined ? { mode: card.mode } : {}),
+    ...(card.units !== undefined ? { units: card.units } : {}),
+    ...(card.unitSlot !== undefined ? { unitSlot: card.unitSlot } : {}),
   };
 }

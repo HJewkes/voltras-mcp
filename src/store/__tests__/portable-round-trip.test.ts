@@ -137,6 +137,19 @@ describe('store export, import and verify', () => {
     });
   });
 
+  it("restores a setup card's unit count and slot", async () => {
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const setup = await store.getExerciseSetup('setup-1');
+    await store.close();
+
+    expect(setup?.card).toEqual({ anchor: 'mid', units: 1, unitSlot: 'right' });
+  });
+
   it('fails, naming the table, when one row of the restored store differs', async () => {
     const outDir = join(dir, 'out');
     exportStore(source, outDir);

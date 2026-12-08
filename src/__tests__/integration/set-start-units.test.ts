@@ -1,0 +1,581 @@
+// Integration test: which units `set.start` arms from the setup card (VW-1054).
+//
+// Same in-process harness as `bilateral-mock-flow.test.ts`: two fake units
+// bound to the `left` and `right` slots, a real SQLite store, and a recording
+// channel publisher. Each fake unit counts its start and unload writes, so a
+// test can see which units were armed and which were released. All ids,
+// names and numbers are synthetic.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+class FakeVoltraSDKError extends Error {
+  readonly code: string;
+  constructor(message: string, code: string) {
+    super(message);
+    this.name = 'VoltraSDKError';
+    this.code = code;
+  }
+}
+
+class FakeVoltraClient {
+  isConnected = false;
+  connectionState: 'disconnected' | 'connecting' | 'authenticating' | 'connected' = 'disconnected';
+  connectedDeviceId: string | null = null;
+  settings: Record<string, unknown> | undefined = undefined;
+
+  onPerRep(_cb: (event: unknown) => void): () => void {
+    return () => undefined;
+  }
+  onInProgress(_cb: (event: unknown) => void): () => void {
+    return () => undefined;
+  }
+  onSummary(_cb: (event: unknown) => void): () => void {
+    return () => undefined;
+  }
+  onSetSummary(_cb: (event: unknown) => void): () => void {
+    return () => undefined;
+  }
+  onSettingsUpdate(_cb: (s: unknown) => void): () => void {
+    return () => undefined;
+  }
+  onConnectionStateChange(_cb: (s: unknown) => void): () => void {
+    return () => undefined;
+  }
+  onFrame(_cb: (frame: unknown) => void): () => void {
+    return () => undefined;
+  }
+  setWeight(_lbs: number): Promise<void> {
+    return Promise.resolve();
+  }
+  setMode(_mode: number): Promise<void> {
+    return Promise.resolve();
+  }
+  setChains(_lbs: number): Promise<void> {
+    return Promise.resolve();
+  }
+  setEccentric(_pct: number): Promise<void> {
+    return Promise.resolve();
+  }
+  starts = 0;
+  unloads = 0;
+  failStart = false;
+  motorState = 'unknown';
+  isRecording = false;
+  isRowingActive = false;
+  guidedLoadState = { phase: 'idle', countdownRemainingMs: null };
+  startRecording(): Promise<void> {
+    if (this.failStart) return Promise.reject(new Error('start write failed'));
+    this.starts += 1;
+    this.motorState = 'loaded';
+    return Promise.resolve();
+  }
+  unloadDevice(): Promise<void> {
+    this.unloads += 1;
+    this.motorState = 'unloaded';
+    return Promise.resolve();
+  }
+  exitGuidedLoad(): Promise<void> {
+    return Promise.resolve();
+  }
+  endSet(): Promise<void> {
+    return Promise.resolve();
+  }
+  async connect(device: { id: string }): Promise<void> {
+    this.isConnected = true;
+    this.connectionState = 'connected';
+    this.connectedDeviceId = device.id;
+  }
+  async disconnect(): Promise<void> {
+    this.isConnected = false;
+    this.connectionState = 'disconnected';
+    this.connectedDeviceId = null;
+  }
+  // Slot-routing fix (2026-05-08): defensive teardown calls these on the
+  // slot's client. Real `VoltraClient` exposes them; the fake needs to
+  // satisfy the structural surface so tool-layer paths don't TypeError.
+  getAdapter(): null {
+    return null;
+  }
+  dispose(): void {
+    // No-op fake — real `VoltraClient.dispose()` clears listeners + sets a
+    // disposed flag. Tests in this file don't exercise post-dispose use.
+  }
+}
+
+class FakeVoltraManager {
+  // Two devices so `device.scan` + two `device.connect(slot=...)` calls
+  // succeed against distinct deviceIds — the bilateral lift's left/right
+  // arms run on physically separate Voltras.
+  readonly devices = [
+    { id: 'mock-voltra-LEFT', name: 'VTR-Left', rssi: -50 },
+    { id: 'mock-voltra-RIGHT', name: 'VTR-Right', rssi: -52 },
+  ];
+  readonly clients = new Map<string, FakeVoltraClient>();
+
+  static forMock(): FakeVoltraManager {
+    return new FakeVoltraManager();
+  }
+  static forNode(): FakeVoltraManager {
+    return new FakeVoltraManager();
+  }
+  scan(): Promise<typeof this.devices> {
+    return Promise.resolve(this.devices);
+  }
+  async connect(device: { id: string }): Promise<FakeVoltraClient> {
+    const c = new FakeVoltraClient();
+    await c.connect(device);
+    this.clients.set(device.id, c);
+    return c;
+  }
+  async disconnect(deviceId: string): Promise<void> {
+    await this.clients.get(deviceId)?.disconnect();
+    this.clients.delete(deviceId);
+  }
+  isConnected(deviceId: string): boolean {
+    return this.clients.has(deviceId);
+  }
+  getClient(deviceId: string): FakeVoltraClient | undefined {
+    return this.clients.get(deviceId);
+  }
+  dispose(): void {
+    this.clients.clear();
+  }
+}
+
+vi.mock('@voltras/node-sdk', () => ({
+  VoltraSDKError: FakeVoltraSDKError,
+  VoltraClient: FakeVoltraClient,
+  VoltraManager: FakeVoltraManager,
+  TrainingMode: {
+    Idle: 0,
+    WeightTraining: 1,
+    ResistanceBand: 2,
+    Rowing: 3,
+    Damper: 4,
+    CustomCurves: 6,
+    Isokinetic: 7,
+    Isometric: 8,
+    0: 'Idle',
+    1: 'WeightTraining',
+    2: 'ResistanceBand',
+    3: 'Rowing',
+    4: 'Damper',
+    6: 'CustomCurves',
+    7: 'Isokinetic',
+    8: 'Isometric',
+  },
+  TrainingModeNames: {
+    0: 'Idle',
+    1: 'WeightTraining',
+    2: 'ResistanceBand',
+    3: 'Rowing',
+    4: 'Damper',
+    6: 'CustomCurves',
+    7: 'Isokinetic',
+    8: 'Isometric',
+  },
+}));
+
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { Rep } from '@voltras/workout-analytics';
+import { z } from 'zod';
+
+const { bootstrapState, getSlot } = await import('../../state/server-state.js');
+const { wireEventBridge } = await import('../../state/event-bridge.js');
+const { errorResult } = await import('../../tools/helpers.js');
+const { registerDeviceTools } = await import('../../tools/device-tools.js');
+const { registerSessionTools } = await import('../../tools/session-tools.js');
+const { registerSetTools } = await import('../../tools/set-tools.js');
+const { registerMockTools } = await import('../../tools/mock-tools.js');
+const { registerDeviceResource } = await import('../../resources/device-resource.js');
+const { registerSessionResource } = await import('../../resources/session-resource.js');
+const { registerSetResource } = await import('../../resources/set-resource.js');
+const { makeVoiceSafety } = await import('../../tools/voice-safety.js');
+const { LOCAL_USER_ID } = await import('../../store/types.js');
+
+import type { ServerState } from '../../state/server-state.js';
+import type { ChannelEvent, ChannelPublisher } from '../../state/channel-publisher.js';
+import type { ToolResult } from '../../tools/helpers.js';
+
+const CORE_TOOL_NAMES = [
+  'device.scan',
+  'device.connect',
+  'device.disconnect',
+  'device.set_weight',
+  'device.set_mode',
+  'device.set_chains',
+  'device.set_eccentric',
+  'device.get_state',
+  'session.start',
+  'session.end',
+  'session.checkin',
+  'session.set_exercise',
+  'session.set_lifter',
+  'session.list',
+  'session.get',
+  'session.mark_kind',
+  'session.review_list',
+  'set.start',
+  'set.end',
+  'set.live_metrics',
+  'set.update',
+  'set.get',
+  'metrics.compute',
+  'exercise.search',
+  'exercise.get',
+  'server.health',
+  'debug.recent_frames',
+  'debug.recent_events',
+  'debug.push_test_channel',
+  'device.unload',
+  'bilateral.unload',
+] as const;
+const MOCK_TOOL_NAMES = ['mock.configure', 'mock.inject_error'] as const;
+
+interface RecordedChannelEvent extends ChannelEvent {
+  // Convenience alias: `meta.slot` is the load-bearing field for the
+  // bilateral assertions, so test bodies read `event.slot` instead of
+  // peeling it off `event.meta.slot` every time.
+  slot: string | undefined;
+}
+
+interface Harness {
+  client: Client;
+  state: ServerState;
+  events: RecordedChannelEvent[];
+  cleanup: () => Promise<void>;
+}
+
+/**
+ * Build an in-process VMCP harness wired through `InMemoryTransport`.
+ * Mirrors the `full-mock-flow.test.ts` bootstrap order but installs a
+ * recording channel publisher so the test can inspect every push event
+ * — the bilateral assertions are entirely about which slot tag rides
+ * along with each event.
+ */
+async function buildHarness(): Promise<Harness> {
+  const dbDir = mkdtempSync(join(tmpdir(), 'vmcp-units-it-'));
+  const dbPath = join(dbDir, 'integration.sqlite');
+
+  const server = new McpServer(
+    { name: 'voltras-mcp', version: '0.1.0' },
+    { capabilities: { tools: {}, resources: { subscribe: true } } },
+  );
+
+  const startingResult = (): ToolResult =>
+    errorResult({ code: 'STARTING', message: 'Server is initializing — try again in a moment.' });
+  const placeholders = new Map<string, RegisteredTool>();
+  for (const name of [...CORE_TOOL_NAMES, ...MOCK_TOOL_NAMES]) {
+    placeholders.set(
+      name,
+      server.registerTool(name, { inputSchema: z.object({}).passthrough() }, () =>
+        startingResult(),
+      ),
+    );
+  }
+
+  const stateBox: { value?: ServerState } = {};
+  const lazyState = {
+    liveForSlot: (slotId: string) => stateBox.value?.slots.get(slotId)?.live,
+    slotIds: () => (stateBox.value ? [...stateBox.value.slots.keys()] : []),
+    repSource: () => stateBox.value?.config.repSource ?? 'analytics',
+  };
+  registerDeviceResource(server, lazyState);
+  registerSessionResource(server, lazyState);
+  registerSetResource(server, lazyState);
+
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client(
+    { name: 'voltras-mcp-units-it', version: '0.0.1' },
+    { capabilities: {} },
+  );
+  await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
+
+  const state = await bootstrapState({ adapter: 'mock', dbPath, logLevel: 'error' });
+  stateBox.value = state;
+
+  // Recording channel publisher: every event published — directly or via
+  // a slot-scoped wrapper — appends to `events` for inspection. Slot meta
+  // tagging is handled by the production `slotScopedPublisher` shape;
+  // `recordingPublisher` mirrors that, so events surface with
+  // `meta.slot` already merged in regardless of which entry point published.
+  const events: RecordedChannelEvent[] = [];
+  const recordingPublisher: ChannelPublisher = {
+    publish: (event) => {
+      events.push({ ...event, slot: event.meta.slot });
+    },
+    forSlot: (slotId: string) => ({
+      publish: (event) => {
+        events.push({
+          content: event.content,
+          meta: { slot: slotId, ...event.meta },
+          slot: slotId,
+        });
+      },
+      forSlot: () => recordingPublisher,
+    }),
+  };
+  state.channels = recordingPublisher;
+  state.server = server;
+  wireEventBridge(state);
+
+  registerDeviceTools(server, state, placeholders);
+  registerSessionTools(server, state, placeholders);
+  registerSetTools(server, state, placeholders);
+  registerMockTools(server, state, placeholders);
+
+  const cleanup = async (): Promise<void> => {
+    await client.close();
+    await server.close();
+    state.manager.dispose();
+    await state.store.close();
+    rmSync(dbDir, { recursive: true, force: true });
+  };
+
+  return { client, state, events, cleanup };
+}
+
+interface ToolCallEnvelope {
+  isError?: boolean;
+  payload: Record<string, unknown>;
+}
+
+async function call(
+  client: Client,
+  name: string,
+  args: Record<string, unknown> = {},
+): Promise<ToolCallEnvelope> {
+  const result = (await client.callTool({ name, arguments: args })) as {
+    isError?: boolean;
+    content: Array<{ type: string; text: string }>;
+  };
+  return {
+    isError: result.isError,
+    payload: JSON.parse(result.content[0]?.text ?? '{}') as Record<string, unknown>,
+  };
+}
+
+/**
+ * Build a structurally-valid `Rep` matching the upstream `Rep` shape from
+ * `@voltras/workout-analytics`. Identical to full-mock-flow's helper —
+ * duplicated here because TypeScript's import-from-test-file pattern would
+ * fight vitest's per-file vi.mock hoisting.
+ */
+function syntheticRep(repNumber: number, peakBoost = 0): Rep {
+  const emptyPhase = {
+    samples: [],
+    startTime: 0,
+    endTime: 0,
+    startPosition: 0,
+    endPosition: 0,
+    _totalVelocity: 0,
+    _totalForce: 0,
+    _totalLoad: 0,
+    _movementSampleCount: 0,
+    _totalHoldDuration: 0,
+    peakVelocity: 0.5 + repNumber * 0.01 + peakBoost,
+    peakForce: 100,
+    peakLoad: 100,
+  };
+  return {
+    repNumber,
+    concentric: { ...emptyPhase },
+    eccentric: { ...emptyPhase, peakVelocity: 0.3 + repNumber * 0.01 + peakBoost },
+  };
+}
+
+const EXERCISE = 'cable-single-arm-row';
+
+type Card = { units?: 1 | 2; unitSlot?: 'left' | 'right' };
+
+/** Bind both units, open a session for the exercise on each, and file a confirmed card. */
+async function rigWithCard(h: Harness, card: Card | undefined): Promise<void> {
+  for (const [deviceId, slot] of [
+    ['mock-voltra-LEFT', 'left'],
+    ['mock-voltra-RIGHT', 'right'],
+  ] as const) {
+    expect((await call(h.client, 'device.connect', { deviceId, slot })).isError).toBeUndefined();
+    getSlot(h.state, slot).live.applySettings({
+      connected: true,
+      weightLbs: 20,
+      trainingMode: 'WeightTraining',
+    });
+    const session = await call(h.client, 'session.start', { exerciseId: EXERCISE, slot });
+    expect(session.isError).toBeUndefined();
+  }
+  if (card === undefined) return;
+  await h.state.store.putExerciseSetup({
+    id: 'synthetic-setup-1',
+    userId: LOCAL_USER_ID,
+    exerciseId: EXERCISE,
+    label: 'synthetic bench',
+    detectedAt: '2026-01-05T10:00:00.000Z',
+    confirmedAt: '2026-01-05T10:05:00.000Z',
+    card: { anchor: 'low', ...card },
+  });
+}
+
+function unit(h: Harness, slot: string): FakeVoltraClient {
+  return getSlot(h.state, slot).client as unknown as FakeVoltraClient;
+}
+
+function divergences(h: Harness): RecordedChannelEvent[] {
+  return h.events.filter((e) => e.meta.event_type === 'bilateral_divergence');
+}
+
+/** Ten reps on the held side, none on the other, then close both in turn. */
+async function closeLopsided(h: Harness): Promise<void> {
+  for (let i = 1; i <= 10; i += 1) getSlot(h.state, 'right').live.appendRep(syntheticRep(i));
+  expect((await call(h.client, 'set.end', { slot: 'right' })).isError).toBeUndefined();
+  expect((await call(h.client, 'set.end', { slot: 'left' })).isError).toBeUndefined();
+}
+
+describe('set.start arms the units the setup card names (VW-1054)', () => {
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await buildHarness();
+  });
+
+  afterEach(async () => {
+    await h.cleanup();
+  });
+
+  it('arms only the card slot for a one-unit exercise and raises no divergence', async () => {
+    await rigWithCard(h, { units: 1, unitSlot: 'right' });
+
+    const started = await call(h.client, 'set.start', {});
+    for (let i = 1; i <= 10; i += 1) getSlot(h.state, 'right').live.appendRep(syntheticRep(i));
+    await call(h.client, 'set.end', { slot: 'right' });
+
+    expect(started.isError).toBeUndefined();
+    expect(started.payload.units).toEqual({ armed: ['right'], stated: 1, why: 'setup_card' });
+    expect(unit(h, 'right').starts).toBe(1);
+    expect(unit(h, 'left').starts).toBe(0);
+    expect(getSlot(h.state, 'left').live.snapshotSet()).toBeUndefined();
+    expect(divergences(h)).toHaveLength(0);
+  });
+
+  it('raises no divergence on a one-unit exercise even when both units were armed by hand', async () => {
+    await rigWithCard(h, { units: 1, unitSlot: 'right' });
+    await call(h.client, 'set.start', { slot: 'right' });
+    await call(h.client, 'set.start', { slot: 'left' });
+
+    await closeLopsided(h);
+
+    expect(divergences(h)).toHaveLength(0);
+  });
+
+  it('still raises the divergence when no card states a count', async () => {
+    await rigWithCard(h, {});
+    await call(h.client, 'set.start', { slot: 'right' });
+    await call(h.client, 'set.start', { slot: 'left' });
+
+    await closeLopsided(h);
+
+    expect(divergences(h)).toHaveLength(1);
+  });
+
+  it('arms both units for a two-unit card', async () => {
+    await rigWithCard(h, { units: 2 });
+
+    const started = await call(h.client, 'set.start', {});
+
+    expect(started.isError).toBeUndefined();
+    expect(started.payload.units).toEqual({
+      armed: ['left', 'right'],
+      stated: 2,
+      why: 'setup_card',
+    });
+    expect((started.payload.sets as { slot: string }[]).map((s) => s.slot)).toEqual([
+      'left',
+      'right',
+    ]);
+    expect(unit(h, 'left').starts).toBe(1);
+    expect(unit(h, 'right').starts).toBe(1);
+  });
+
+  it('lets an explicit slot win over the card, and says what the card says', async () => {
+    await rigWithCard(h, { units: 1, unitSlot: 'right' });
+
+    const started = await call(h.client, 'set.start', { slot: 'left' });
+
+    expect(started.isError).toBeUndefined();
+    expect(unit(h, 'left').starts).toBe(1);
+    expect(unit(h, 'right').starts).toBe(0);
+    const units = started.payload.units as { why: string; stated: number; note: string };
+    expect(units.why).toBe('explicit_slot');
+    expect(units.stated).toBe(1);
+    expect(units.note).toContain('only the right unit');
+  });
+
+  it('lets an explicit two-unit request win over a one-unit card', async () => {
+    await rigWithCard(h, { units: 1, unitSlot: 'right' });
+
+    const started = await call(h.client, 'set.start', { units: 2 });
+
+    expect(started.isError).toBeUndefined();
+    expect((started.payload.units as { why: string }).why).toBe('caller_two_units');
+    expect(unit(h, 'left').starts).toBe(1);
+    expect(unit(h, 'right').starts).toBe(1);
+  });
+
+  it('behaves as before when the card states no count, and says the count is not stated', async () => {
+    await rigWithCard(h, {});
+
+    const noSlot = await call(h.client, 'set.start', {});
+    const named = await call(h.client, 'set.start', { slot: 'right' });
+
+    expect(noSlot.isError).toBe(true);
+    expect(noSlot.payload.code).toBe('NO_ACTIVE_SESSION');
+    expect(noSlot.payload.message).toContain('one unit or two');
+    expect(unit(h, 'left').starts + unit(h, 'right').starts).toBe(1);
+    expect(named.payload.units).toEqual({
+      armed: ['right'],
+      stated: 'not_stated',
+      why: 'explicit_slot',
+    });
+  });
+
+  it('refuses a two-unit card with one unit connected, arming nothing', async () => {
+    await rigWithCard(h, { units: 2 });
+    await call(h.client, 'device.disconnect', { slot: 'left' });
+
+    const started = await call(h.client, 'set.start', {});
+
+    expect(started.isError).toBe(true);
+    expect(started.payload.code).toBe('UNITS_NOT_CONNECTED');
+    expect(unit(h, 'right').starts).toBe(0);
+  });
+
+  it('unloads both units when one side of a two-unit start fails', async () => {
+    await rigWithCard(h, { units: 2 });
+    unit(h, 'left').failStart = true;
+
+    const started = await call(h.client, 'set.start', {});
+
+    expect(started.isError).toBeUndefined();
+    expect(started.payload.warning).toContain('every unit was unloaded');
+    expect(unit(h, 'right').starts).toBe(1);
+    expect(unit(h, 'left').unloads).toBe(1);
+    expect(unit(h, 'right').unloads).toBe(1);
+  });
+
+  it('lets bilateral.unload and the voice stop reach both units under a one-unit card', async () => {
+    await rigWithCard(h, { units: 1, unitSlot: 'right' });
+    await call(h.client, 'set.start', {});
+
+    const unload = await call(h.client, 'bilateral.unload', {});
+    const voiceSlots = makeVoiceSafety(h.state).connectedSlots();
+
+    expect(unload.isError).toBeUndefined();
+    expect(unit(h, 'left').unloads).toBe(1);
+    expect(unit(h, 'right').unloads).toBe(1);
+    expect(voiceSlots).toEqual(['left', 'right']);
+  });
+});

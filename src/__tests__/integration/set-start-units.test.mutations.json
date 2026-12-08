@@ -1,0 +1,50 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "one-unit card arms both units",
+      "file": "src/tools/set-start-units.ts",
+      "find": "  return { armed: [oneUnitSlot(stated.unitSlot, connected)], stated: 1, why: 'setup_card' };",
+      "replace": "  return pairPlan('setup_card', connected);",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) arms only the card slot for a one-unit exercise and raises no divergence"
+      ]
+    },
+    {
+      "name": "finalizeSet pairs one-unit closes",
+      "file": "src/tools/set-tools.ts",
+      "find": "  const oneUnit = (await statedUnitsFor(state, unGrouped.exerciseId))?.units === 1;",
+      "replace": "  const oneUnit = false;",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) raises no divergence on a one-unit exercise even when both units were armed by hand"
+      ]
+    },
+    {
+      "name": "card wins over explicit slot",
+      "file": "src/tools/set-start-units.ts",
+      "find": "  if (request.slot !== undefined) return explicitSlotPlan(request.slot, stated);\n",
+      "replace": "",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) lets an explicit slot win over the card, and says what the card says"
+      ]
+    },
+    {
+      "name": "bilateral.unload defaults to armed slots only",
+      "file": "src/tools/bar-unload.ts",
+      "find": "  if (slots === undefined) return [...state.slots.keys()];",
+      "replace": "  if (slots === undefined) return [...state.slots.values()].filter((s) => s.live.set !== undefined).map((s) => s.slotId);",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) lets bilateral.unload and the voice stop reach both units under a one-unit card"
+      ]
+    },
+    {
+      "name": "half-start leaves the started side loaded",
+      "file": "src/tools/set-start-units.ts",
+      "find": "  const unload = await unloadBar(state, slots);",
+      "replace": "  const unload = await unloadBar(state, []);",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) unloads both units when one side of a two-unit start fails"
+      ]
+    }
+  ]
+}

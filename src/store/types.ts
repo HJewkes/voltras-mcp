@@ -1877,6 +1877,14 @@ export interface SetupCard {
   cableLengthSetting?: string | number;
   /** Resistance mode by its on-device menu name (e.g. "Normal", "Isokinetic"). */
   mode?: string;
+  /**
+   * How many Voltra units the exercise uses (VW-1054). Absent means nobody has
+   * said, which is not the same as one: `set.start` never guesses it from the
+   * exercise name.
+   */
+  units?: 1 | 2;
+  /** The slot of the one unit, present only when `units` is 1. */
+  unitSlot?: StoredSide;
 }
 
 /**
