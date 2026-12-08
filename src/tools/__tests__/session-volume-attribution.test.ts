@@ -153,8 +153,8 @@ describe('session.volume for a set done on two units (VW-1091)', () => {
 
   it('counts a pair once when one of its rows is a warm-up', async () => {
     const volume = await sessionVolumeOf([
-      side('a', { side: 'left', bilateralGroupId: 'g1' }),
-      side('b', { side: 'right', bilateralGroupId: 'g1', setPurpose: 'warmup' }),
+      side('a', { side: 'left', bilateralGroupId: 'g1', setPurpose: 'warmup' }),
+      side('b', { side: 'right', bilateralGroupId: 'g1' }),
     ]);
 
     expect(volume.setsByMuscle).toEqual({ chest: 1 });

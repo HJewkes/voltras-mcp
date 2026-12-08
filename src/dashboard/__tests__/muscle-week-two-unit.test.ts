@@ -35,10 +35,10 @@ function row(id: string, overrides: Partial<StoredSet> = {}): StoredSet {
 }
 
 /** The two rows one two-unit set is stored as. */
-function pair(groupId: string, right: Partial<StoredSet> = {}): StoredSet[] {
+function pair(groupId: string, left: Partial<StoredSet> = {}): StoredSet[] {
   return [
-    row(`${groupId}-left`, { side: 'left', bilateralGroupId: groupId }),
-    row(`${groupId}-right`, { side: 'right', bilateralGroupId: groupId, ...right }),
+    row(`${groupId}-left`, { side: 'left', bilateralGroupId: groupId, ...left }),
+    row(`${groupId}-right`, { side: 'right', bilateralGroupId: groupId }),
   ];
 }
 
