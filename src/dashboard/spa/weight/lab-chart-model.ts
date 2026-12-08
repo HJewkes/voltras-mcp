@@ -1,199 +1,109 @@
 /**
- * The `#/weight` body-scan chart as positions (VW-1100): three panels on one time axis, from
- * the first test to today. On top the weight trend with each test's own weight; in the middle
- * each test's fat and lean mass, with a wide faint bar for one test's error and a short thick
- * one for the smallest change a repeat test can see; below the waist with its 4-week mean.
- * Nothing is drawn between two tests, since nothing was measured there. Pure.
+ * The `#/weight` body-scan chart as positions (VW-1100): three titled bands on one time axis,
+ * from the first test to today. Weight: the trend with each test's own scale weight. Fat and
+ * lean mass: see `lab-mass-band.ts`. Waist: each reading under its 4-week mean. Each band
+ * carries its unit in its title and at least three labelled grid lines. Nothing is drawn
+ * between two tests, since nothing was measured there. Pure.
  */
-import type { LabMasses, LabTest } from '../../read-models/lab-masses.js';
 import type { WaistReading, WeightOverview } from '../../read-models/weight-overview.js';
 import { convertMass, type MassUnit } from '../live-page/mass.js';
+import { dayMs, linePath, scale, timeTicks } from './chart-geometry.js';
 import {
-  dayMs,
-  linePath,
-  paddedDomain,
-  scale,
-  timeTicks,
-  valueTicks,
-  type Domain,
-} from './chart-geometry.js';
+  bandTitle,
+  inDomain,
+  LAB_INSET,
+  timeDomain,
+  valueAxis,
+  valueDomain,
+  type Band,
+  type Frame,
+} from './lab-chart-axes.js';
+import { buildMassBand, type MassBand } from './lab-mass-band.js';
 import type { PlacedText } from './trend-chart-model.js';
-import { massNumber, seriesDayText, signedMass, unitLabel } from './weight-model.js';
-
-const DAY_MS = 86_400_000;
+import { unitLabel } from './weight-model.js';
 
 /** What the bars mean, under the chart. */
 export const LAB_LEGEND =
-  'Each test: the wide bar is how far one test can be off, the thick bar the smallest change a repeat test can see. Nothing was measured between tests.';
-const INSET = { left: 40, right: 14 };
-const PANEL_GAP = 18;
-const AXIS_ROOM = 20;
-/** The shortest span the axis covers, so a test from last week still has room around it. */
-const MIN_SPAN_DAYS = 56;
+  'Each test: the wide pale bar is how far one test can be off; the narrow solid bar is the smallest change a repeat test can see. Nothing was measured between tests.';
 
-export const LAB_PANEL_HEIGHTS = { weight: 110, mass: 220, waist: 110 } as const;
+/** Narrower than this and the changes between tests go in a table under the chart. */
+export const LAB_COMPACT_BELOW_PX = 560;
 
-export interface Panel {
-  top: number;
-  bottom: number;
-  ticks: PlacedText[];
-}
+const TITLE_ROOM = 22;
+const BAND_GAP = 18;
+const AXIS_ROOM = 22;
 
-export interface MassMark {
-  y: number;
-  accuracy: { top: number; bottom: number };
-  repeat: { top: number; bottom: number };
-  label: PlacedText;
-}
-
-export interface LabMark {
-  x: number;
-  /** A date known only to the month is drawn hollow. */
-  hollow: boolean;
-  weightY: number;
-  fat: MassMark;
-  lean: MassMark;
-}
+export type WeightBand = Band & { trendPaths: string[]; scaleWeights: { x: number; y: number }[] };
+export type WaistBand = Band & { dots: { x: number; y: number }[]; meanPaths: string[] };
 
 export interface LabChartModel {
   width: number;
   height: number;
-  /** Where each test sits, as a faint line through every panel. */
+  plotLeft: number;
+  plotRight: number;
+  /** Where each test sits, as a faint line through every band. */
   testLines: { x: number; top: number; bottom: number }[];
-  weightPanel: Panel & { trendPaths: string[] };
-  massPanel: Panel & { tests: LabMark[]; fatLabel: PlacedText; leanLabel: PlacedText };
+  weightBand: WeightBand;
+  massBand: MassBand;
   /** `null` without a waist reading in view. */
-  waistPanel: (Panel & { dots: { x: number; y: number }[]; meanPaths: string[] }) | null;
+  waistBand: WaistBand | null;
   xLabels: PlacedText[];
 }
 
-function timeDomain(tests: readonly LabTest[], today: string): Domain {
-  const first = dayMs(tests[0].on);
-  const end = Math.max(dayMs(today), dayMs(tests[tests.length - 1].on));
-  const start = Math.min(first, end - MIN_SPAN_DAYS * DAY_MS);
-  const pad = Math.max(10 * DAY_MS, (end - start) * 0.04);
-  return { min: start - pad, max: end + pad };
+function plotHeight(frame: Frame): number {
+  return frame.compact ? 76 : 100;
 }
 
-function inDomain(domain: Domain, on: string): boolean {
-  const ms = dayMs(on);
-  return ms >= domain.min && ms <= domain.max;
-}
-
-function valueAxis(values: readonly number[], top: number, bottom: number) {
-  const raw = paddedDomain(values, 0)!;
-  const pad = Math.max(1, (raw.max - raw.min) * 0.08);
-  const domain = { min: raw.min - pad, max: raw.max + pad };
-  const y = scale(domain, bottom, top);
-  const ticks = valueTicks(domain, 3).map(
-    (v): PlacedText => ({ x: INSET.left - 6, y: y(v) + 4, text: String(v), anchor: 'end' }),
-  );
-  return { y, panel: { top, bottom, ticks } };
-}
-
-function weightPanel(
-  data: WeightOverview,
-  unit: MassUnit,
-  x: (ms: number) => number,
-  domain: Domain,
-  top: number,
-): LabChartModel['weightPanel'] & { yOf: (lbs: number) => number } {
-  const bottom = top + LAB_PANEL_HEIGHTS.weight;
+function weightBand(data: WeightOverview, unit: MassUnit, frame: Frame, top: number): WeightBand {
+  const plotTop = top + TITLE_ROOM;
+  const bottom = plotTop + plotHeight(frame);
   const segments = data.chart.trendSegments
-    .map((s) => s.filter((p) => inDomain(domain, p.on)))
+    .map((s) => s.filter((p) => inDomain(frame.domain, p.on)))
     .filter((s) => s.length > 1);
+  const shown = (lbs: number) => convertMass(lbs, unit);
   const values = [...segments.flat().map((p) => p.lbs), ...data.lab.tests.map((t) => t.weightLbs)];
-  const axis = valueAxis(
-    values.map((v) => convertMass(v, unit)),
+  const { y, grid } = valueAxis(valueDomain(values.map(shown), 4), plotTop, bottom);
+  const at = (on: string, lbs: number) => ({ x: frame.x(dayMs(on)), y: y(shown(lbs)) });
+  return {
+    title: bandTitle(`Weight (${unitLabel(unit)})`, top),
     top,
     bottom,
-  );
-  const yOf = (lbs: number) => axis.y(convertMass(lbs, unit));
-  return {
-    ...axis.panel,
-    yOf,
-    trendPaths: segments.map((s) => linePath(s.map((p) => ({ x: x(dayMs(p.on)), y: yOf(p.lbs) })))),
+    grid,
+    trendPaths: segments.map((s) => linePath(s.map((p) => at(p.on, p.lbs)))),
+    scaleWeights: data.lab.tests.map((t) => at(t.on, t.weightLbs)),
   };
 }
 
-function massMark(
-  massLbs: number,
-  test: LabTest,
-  yOf: (lbs: number) => number,
-  labelBelow: boolean,
-  x: number,
-  unit: MassUnit,
-): MassMark {
-  const y = yOf(massLbs);
-  const bar = (half: number) => ({ top: yOf(massLbs + half), bottom: yOf(massLbs - half) });
-  const accuracy = bar(test.accuracyLbs);
-  const text = convertMass(massLbs, unit).toFixed(0);
-  const labelY = labelBelow ? accuracy.bottom + 13 : accuracy.top - 5;
-  return {
-    y,
-    accuracy,
-    repeat: bar(test.repeatLbs),
-    label: { x, y: labelY, text, anchor: 'middle' },
-  };
-}
-
-function massPanel(
-  lab: LabMasses,
-  unit: MassUnit,
-  x: (ms: number) => number,
-  top: number,
-): Omit<LabChartModel['massPanel'], 'tests'> & {
-  marks: (weightY: (t: LabTest) => number) => LabMark[];
-} {
-  const bottom = top + LAB_PANEL_HEIGHTS.mass;
-  const values = lab.tests.flatMap((t) => [
-    t.fatLbs - t.accuracyLbs - 0.03 * t.weightLbs,
-    t.leanLbs + t.accuracyLbs + 0.03 * t.weightLbs,
-  ]);
-  const axis = valueAxis(
-    values.map((v) => convertMass(v, unit)),
-    top,
-    bottom,
-  );
-  const yOf = (lbs: number) => axis.y(convertMass(lbs, unit));
-  const at = (t: LabTest) => x(dayMs(t.on));
-  return {
-    ...axis.panel,
-    leanLabel: { x: INSET.left + 4, y: top + 10, text: 'lean mass', anchor: 'start' },
-    fatLabel: { x: INSET.left + 4, y: bottom - 2, text: 'fat mass', anchor: 'start' },
-    marks: (weightY) =>
-      lab.tests.map((t) => ({
-        x: at(t),
-        hollow: t.datePrecision !== 'day',
-        weightY: weightY(t),
-        fat: massMark(t.fatLbs, t, yOf, true, at(t), unit),
-        lean: massMark(t.leanLbs, t, yOf, false, at(t), unit),
-      })),
-  };
-}
-
-function waistPanel(
-  data: WeightOverview,
-  x: (ms: number) => number,
-  domain: Domain,
-  top: number,
-): LabChartModel['waistPanel'] {
-  const readings = data.waist.filter((r) => inDomain(domain, r.on));
+function waistBand(data: WeightOverview, frame: Frame, top: number): WaistBand | null {
+  const readings = data.waist.filter((r) => inDomain(frame.domain, r.on));
   if (readings.length === 0) return null;
-  const bottom = top + LAB_PANEL_HEIGHTS.waist;
-  const axis = valueAxis(
+  const plotTop = top + TITLE_ROOM;
+  const bottom = plotTop + plotHeight(frame);
+  const domain = valueDomain(
     readings.map((r) => r.inches),
-    top,
-    bottom,
+    2,
   );
-  const point = (r: WaistReading) => ({ x: x(dayMs(r.on)), y: axis.y(r.inches) });
+  const { y, grid } = valueAxis(domain, plotTop, bottom);
+  const point = (r: WaistReading) => ({ x: frame.x(dayMs(r.on)), y: y(r.inches) });
   const means = data.waistMean
-    .map((s) => s.filter((r) => inDomain(domain, r.on)))
+    .map((s) => s.filter((r) => inDomain(frame.domain, r.on)))
     .filter((s) => s.length > 1);
   return {
-    ...axis.panel,
+    title: bandTitle('Waist (in)', top),
+    top,
+    bottom,
+    grid,
     dots: readings.map(point),
     meanPaths: means.map((s) => linePath(s.map(point))),
+  };
+}
+
+function frameFor(data: WeightOverview, width: number): Frame {
+  const domain = timeDomain(data.lab.tests, data.today);
+  return {
+    domain,
+    x: scale(domain, LAB_INSET.left, width - LAB_INSET.right),
+    compact: width < LAB_COMPACT_BELOW_PX,
   };
 }
 
@@ -203,56 +113,27 @@ export function buildLabChart(
   unit: MassUnit,
   width: number,
 ): LabChartModel | null {
-  const { tests } = data.lab;
-  if (tests.length === 0) return null;
-  const domain = timeDomain(tests, data.today);
-  const x = scale(domain, INSET.left, width - INSET.right);
-  const weight = weightPanel(data, unit, x, domain, 4);
-  const mass = massPanel(data.lab, unit, x, weight.bottom + PANEL_GAP);
-  const waist = waistPanel(data, x, domain, mass.bottom + PANEL_GAP);
+  if (data.lab.tests.length === 0) return null;
+  const frame = frameFor(data, width);
+  const weight = weightBand(data, unit, frame, 0);
+  const mass = buildMassBand(data.lab, unit, frame, weight.bottom + BAND_GAP);
+  const waist = waistBand(data, frame, mass.bottom + BAND_GAP);
   const plotBottom = waist?.bottom ?? mass.bottom;
-  const { yOf, ...weightOnly } = weight;
-  const { marks, ...massOnly } = mass;
+  const plotTop = weight.top + TITLE_ROOM;
   return {
     width,
     height: plotBottom + AXIS_ROOM,
-    testLines: tests.map((t) => ({ x: x(dayMs(t.on)), top: weight.top, bottom: plotBottom })),
-    weightPanel: weightOnly,
-    massPanel: { ...massOnly, tests: marks((t) => yOf(t.weightLbs)) },
-    waistPanel: waist,
-    xLabels: timeTicks(domain, width - INSET.left - INSET.right).map((tick) => ({
-      x: x(tick.ms),
-      y: plotBottom + 15,
+    plotLeft: LAB_INSET.left,
+    plotRight: width - LAB_INSET.right,
+    testLines: mass.tests.map((t) => ({ x: t.x, top: plotTop, bottom: plotBottom })),
+    weightBand: weight,
+    massBand: mass,
+    waistBand: waist,
+    xLabels: timeTicks(frame.domain, width - LAB_INSET.left - LAB_INSET.right).map((tick) => ({
+      x: frame.x(tick.ms),
+      y: plotBottom + 16,
       text: tick.label,
       anchor: 'middle',
     })),
   };
-}
-
-/** A mass change as the page says it: signed, or "too small to tell" when a test cannot see it. */
-function massChangeText(change: LabMasses['changes'][number]['fat'], unit: MassUnit): string {
-  if (change.verdict === 'too_small_to_tell') return 'too small to tell';
-  return `${signedMass(change.lbs, unit)} ${unitLabel(unit)}`;
-}
-
-const MACHINE_NOTE: Record<LabMasses['changes'][number]['machine'], string> = {
-  same: '',
-  different: '; different machines',
-  not_stated: '; machine not stated',
-};
-
-/**
- * One line per pair of tests: the scale's change beside the fat and lean change, and the
- * smallest change a repeat test sees. Never a word for better or worse.
- */
-export function labChangeLines(lab: LabMasses, unit: MassUnit, today: string): string[] {
-  const first = lab.tests[0]?.on ?? today;
-  const u = unitLabel(unit);
-  const day = (on: string) => seriesDayText(on, first, today);
-  return lab.changes.map((c) => {
-    const weight = `weight ${signedMass(c.weightLbs, unit)} ${u}`;
-    const masses = `fat ${massChangeText(c.fat, unit)}, lean ${massChangeText(c.lean, unit)}`;
-    const floor = `a repeat test sees ±${massNumber(c.smallestLbs, unit)} ${u}`;
-    return `${day(c.fromOn)} to ${day(c.toOn)}: ${weight}, ${masses} (${floor}${MACHINE_NOTE[c.machine]})`;
-  });
 }

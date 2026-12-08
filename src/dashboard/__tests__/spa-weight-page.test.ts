@@ -282,29 +282,60 @@ describe('the body-scan chart', () => {
     it(`draws each test as fat and lean, each with two bars, and joins none (${narrow ? 'phone' : 'wall'})`, () => {
       const view = render(page({ readings: scans }), narrow);
       const chart = view.querySelector('[data-testid="weight-lab-chart"]');
-      const masses = chart?.querySelector('[data-testid="weight-lab-mass-panel"]');
+      const masses = chart?.querySelector('[data-testid="weight-lab-mass-band"]');
 
       expect(chart?.querySelectorAll('[data-testid="weight-lab-test"]')).toHaveLength(3);
       expect(chart?.querySelectorAll('[data-testid="weight-lab-accuracy"]')).toHaveLength(6);
       expect(chart?.querySelectorAll('[data-testid="weight-lab-repeat"]')).toHaveLength(6);
       expect(chart?.querySelectorAll('[data-testid="weight-lab-scale-weight"]')).toHaveLength(3);
-      const joins = masses?.querySelectorAll(
-        'path:not([data-testid="weight-lab-repeat"]), polyline',
-      );
-      expect(joins).toHaveLength(0);
+      expect(masses?.querySelectorAll('path, polyline')).toHaveLength(0);
       expect(view.querySelector('[data-testid="weight-body-fat-chart"]')).toBeNull();
     });
   }
 
   it('prints the weight change beside the fat and lean change, too small to tell as such', () => {
-    const lines = render(page({ readings: scans })).querySelector(
-      '[data-testid="weight-lab-changes"]',
+    const chart = render(page({ readings: scans })).querySelector(
+      '[data-testid="weight-lab-chart"]',
     );
+    const changes = [...(chart?.querySelectorAll('[data-testid="weight-lab-change"]') ?? [])];
 
-    expect(lines?.textContent).toBe(
-      'Jun 3, 2025 to Oct 1, 2025: weight -3.6 lb, fat -5.0 lb, lean too small to tell (a repeat test sees ±3.2 lb)' +
-        'Oct 1, 2025 to Feb 28, 2026: weight -4.5 lb, fat too small to tell, lean too small to tell (a repeat test sees ±3.1 lb)',
+    expect(changes.map((c) => [...c.querySelectorAll('text')].map((t) => t.textContent))).toEqual([
+      ['weight -3.6', 'fat -5.0', 'lean too small to tell', 'a repeat test sees ±3.2'],
+      ['weight -4.5', 'fat too small to tell', 'lean too small to tell', 'a repeat test sees ±3.1'],
+    ]);
+  });
+
+  it('puts the changes in a table on a phone, and says when the machines differ', () => {
+    const readings = scans.map((r) =>
+      r.measuredAt.startsWith(addDays(TODAY, -300)) ? { ...r, measurementProtocol: 'lab B' } : r,
     );
+    const view = render(page({ readings }), true);
+    const table = view.querySelector('[data-testid="weight-lab-change-table"]');
+    const cells = [...(table?.children ?? [])].map((c) => c.textContent);
+
+    expect(view.querySelector('[data-testid="weight-lab-change"]')).toBeNull();
+    expect(cells.slice(5)).toEqual([
+      'Jun 3, 2025 to Oct 1, 2025 different machines',
+      '-3.6',
+      '-5.0',
+      'too small to tell',
+      '±3.2',
+      'Oct 1, 2025 to Feb 28, 2026',
+      '-4.5',
+      'too small to tell',
+      'too small to tell',
+      '±3.1',
+    ]);
+  });
+
+  it('titles each band with its unit', () => {
+    const readings = [...scans, reading(180, 195.5, { waistIn: 38 })];
+    const chart = render(page({ readings })).querySelector('[data-testid="weight-lab-chart"]');
+    const text = chart?.textContent ?? '';
+
+    for (const title of ['Weight (lb)', 'Fat and lean mass (lb)', 'Waist (in)']) {
+      expect(text).toContain(title);
+    }
   });
 
   it('names no gain or loss and never asks for a test', () => {
@@ -325,7 +356,7 @@ describe('the body-scan chart', () => {
     const x = (el: Element | null | undefined, attr: string) => Number(el?.getAttribute(attr));
 
     const test = chart?.querySelectorAll('[data-testid="weight-lab-mass"] circle')[2];
-    const waist = chart?.querySelector('[data-testid="weight-lab-waist-panel"] circle');
+    const waist = chart?.querySelector('[data-testid="weight-lab-waist-band"] circle');
 
     expect(x(waist, 'cx')).toBeCloseTo(x(test, 'cx'));
   });

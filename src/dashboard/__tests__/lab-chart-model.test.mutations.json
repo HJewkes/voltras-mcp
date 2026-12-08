@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "each mass row on its own scale",
+      "file": "src/dashboard/spa/weight/lab-mass-band.ts",
+      "find": "  return [centredDomain(lean, width), centredDomain(fat, width)];",
+      "replace": "  return [valueDomain(lean, MIN_ROW_SPAN), valueDomain(fat, MIN_ROW_SPAN)];",
+      "kills": ["puts far-apart fat and lean on two rows at one scale, so equal changes look equal"]
+    },
+    {
+      "name": "fit check dropped",
+      "file": "src/dashboard/spa/weight/lab-mass-band.ts",
+      "find": "    return fits ? { lines: placed } : null;",
+      "replace": "    return { lines: placed };",
+      "kills": ["leaves the changes to a table when two tests are too close to print between"]
+    },
+    {
+      "name": "one grid line is enough",
+      "file": "src/dashboard/spa/weight/lab-chart-axes.ts",
+      "find": "    if (inside(target).length >= 3) return inside(target);",
+      "replace": "    if (inside(target).length >= 1) return inside(target);",
+      "kills": ["gives every band a unit and at least three labelled grid lines"]
+    }
+  ]
+}

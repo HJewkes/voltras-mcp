@@ -28,7 +28,8 @@ import { routeHash } from '../routing.js';
 import { HeldStrip } from './HeldStrip.js';
 import { MilestoneList } from './MilestoneList.js';
 import { RangeToggle } from './RangeToggle.js';
-import { buildLabChart, LAB_LEGEND, labChangeLines } from './lab-chart-model.js';
+import { buildLabChart, LAB_LEGEND } from './lab-chart-model.js';
+import { LabChangeTable } from './LabChangeTable.js';
 import { LabChart } from './LabChart.js';
 import { WaistChart, WeeklyChangeChart } from './SmallCharts.js';
 import { buildTrendChart, type WeightRange } from './trend-chart-model.js';
@@ -392,19 +393,6 @@ function latestMasses(data: WeightOverview, unit: MassUnit): LatestReading | nul
   return { text: `${masses} ${unitLabel(unit)}`, on: last.on };
 }
 
-function LabChanges(props: { lines: string[] }): React.JSX.Element | null {
-  if (props.lines.length === 0) return null;
-  return (
-    <View testID="weight-lab-changes" style={{ gap: SPACE.xxs }}>
-      {props.lines.map((line, i) => (
-        <Typography key={i} variant="body2" color="secondary">
-          {line}
-        </Typography>
-      ))}
-    </View>
-  );
-}
-
 function LabCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
   const { data, unit } = props;
   return (
@@ -426,7 +414,9 @@ function LabCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolean 
             <Typography variant="caption" color="secondary">
               {LAB_LEGEND}
             </Typography>
-            <LabChanges lines={labChangeLines(data.lab, unit, data.today)} />
+            {model?.massBand.changes === null && (
+              <LabChangeTable changes={data.lab.changes} unit={unit} today={data.today} />
+            )}
           </View>
         );
       }}

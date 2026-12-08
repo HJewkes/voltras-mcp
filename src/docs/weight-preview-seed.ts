@@ -15,15 +15,18 @@
 //   level until five weeks ago and rising since; a fat-loss phase declared yesterday; four
 //   milestones 10 to 15% under today's weight, two of them at the same value; no waist and
 //   no body fat.
+// - `long-loss`: a third lifter, twenty months of loss with five body scans and a weekly
+//   waist (`weight-preview-long-loss.ts`). No phase and no milestones.
 // - `empty`: nothing at all.
 //
 // Only readings, the phase and the milestones are written. Every trend, rate, projection and
 // milestone state on the page is the server's own, derived at read time.
 
 import { localDate } from '../analytics/training-days.js';
+import { longLossDays, longLossRow } from './weight-preview-long-loss.js';
 import { LOCAL_USER_ID, type NewWeightMilestone, type SessionStore } from '../store/types.js';
 
-export const WEIGHT_PREVIEW_STATES = ['normal', 'gap', 'new-phase', 'empty'] as const;
+export const WEIGHT_PREVIEW_STATES = ['normal', 'gap', 'new-phase', 'long-loss', 'empty'] as const;
 export type WeightPreviewState = (typeof WEIGHT_PREVIEW_STATES)[number];
 
 /** The invented lifter. */
@@ -116,6 +119,7 @@ function newPhaseDays(): number[] {
 function readingDays(state: WeightPreviewState): number[] {
   if (state === 'empty') return [];
   if (state === 'new-phase') return newPhaseDays();
+  if (state === 'long-loss') return longLossDays();
   const days: number[] = [];
   const last = state === 'gap' ? WEIGHT_PREVIEW.gapEndsDaysAgo : 0;
   for (let daysAgo = WEIGHT_PREVIEW.historyDays; daysAgo >= last; daysAgo--) {
@@ -196,6 +200,11 @@ async function seedPhaseAndMilestones(
   );
 }
 
+function rowFor(state: WeightPreviewState, daysAgo: number) {
+  if (state === 'new-phase') return { bodyweightLbs: newPhaseLbs(daysAgo) };
+  return state === 'long-loss' ? longLossRow(daysAgo) : normalRow(daysAgo);
+}
+
 /** Seed one state into a fresh store. Returns how many weigh-ins it wrote. */
 export async function seedWeightPreview(
   store: WeightPreviewStore,
@@ -208,9 +217,9 @@ export async function seedWeightPreview(
     await store.putBodyMetric({
       userId: LOCAL_USER_ID,
       measuredAt: new Date(now.getTime() - daysAgo * DAY_MS).toISOString(),
-      ...(state === 'new-phase' ? { bodyweightLbs: newPhaseLbs(daysAgo) } : normalRow(daysAgo)),
+      ...rowFor(state, daysAgo),
     });
   }
-  await seedPhaseAndMilestones(store, state, now);
+  if (state !== 'long-loss') await seedPhaseAndMilestones(store, state, now);
   return { weighIns: days.length };
 }
