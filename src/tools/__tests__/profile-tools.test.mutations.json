@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a month-only body-fat reading is not marked",
+      "file": "src/tools/profile-tools.ts",
+      "find": "...(monthOnly.has(reading.measuredAt) ? { datePrecision: 'month' as const } : {}),",
+      "replace": "...({}),",
+      "kills": [
+        "profile leanness fields (VW-364) marks a body-fat reading whose date is known only to its month (VW-1101)"
+      ]
+    }
+  ]
+}

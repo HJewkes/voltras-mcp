@@ -74,8 +74,8 @@ export const CLINIC_PREVIEW = {
   monthOnlyDaysAgo: 465,
   /** How far the clinic scale reads over the home scale's drift. */
   overLbs: 2.5,
-  /** One more lab scan, known only to its month: days ago and body fat. */
-  monthOnlyScan: [110, 27.2],
+  /** The newest lab scan, known only to its month and naming no machine: days ago and body fat. */
+  monthOnlyScan: [30, 23.6],
 } as const;
 
 /** `new-phase`: the second lifter. */

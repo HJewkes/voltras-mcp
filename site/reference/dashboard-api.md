@@ -313,7 +313,8 @@ route above (`src/dashboard/session-review-api.ts`).
   counted)), `weeklyChanges`, `waist`, `waistMean` (its 4-week mean, broken after more than 21 days
   without a reading) and `lab` (air-displacement body scans as fat and lean mass, each with one
   test's error and the smallest change a repeat test can see, and the change from each test to the
-  next, judged too small to tell at or under that figure). An empty store
+  next, judged too small to tell at or under that figure; each change names how much of each
+  end's date is known, `fromDatePrecision` and `toDatePrecision`). An empty store
   answers every field empty, never an error (`src/dashboard/read-models/weight-overview.ts`).
 
 ## Action route (`POST /api/actions/:name`)

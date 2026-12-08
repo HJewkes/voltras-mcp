@@ -209,7 +209,9 @@ const GET_BODY_METRICS_DESCRIPTION =
   'measurement is a trend leg and has no percentage conversion anywhere in this server. ' +
   'bodyFatReadings grades each body-fat reading by its source — tier (reference/high/moderate/' +
   'low), absoluteSeePctPoints, citationIds and sourceNote — and every entry carries ' +
-  'displayOnly: true with displayOnlyReason. Read the absolute number out as a display value ' +
+  'displayOnly: true with displayOnlyReason. A reading whose date is known only to its month carries ' +
+  'a month date precision: say the month and year, never the day. ' +
+  'Read the absolute number out as a display value ' +
   'only, never as a measurement and never as evidence for a training decision. ' +
   'bodyFatChanges holds one entry per consecutive pair of body-fat readings: a pair from the ' +
   'SAME source gets delta with deltaPctPoints, bandPctPoints (the change-error band for that ' +
@@ -655,6 +657,8 @@ interface GradedBodyFatReading {
   sourceNote: string;
   displayOnly: true;
   displayOnlyReason: string;
+  /** Present only when the date is known to its month and not its day (VW-1101). */
+  datePrecision?: 'month';
 }
 
 /** One consecutive pair of body-fat readings, banded or refused with a reason. */
@@ -731,6 +735,9 @@ function bodyFatReadingsAscending(series: readonly StoredBodyMetric[]): BodyFatR
 }
 
 function gradedBodyFatReadings(series: readonly StoredBodyMetric[]): GradedBodyFatReading[] {
+  const monthOnly = new Set(
+    series.filter((m) => m.datePrecision === 'month').map((m) => m.measuredAt),
+  );
   return bodyFatReadingsAscending(series).map((reading) => {
     const row = BODY_FAT_SOURCE_TIERS[reading.source];
     return {
@@ -743,6 +750,7 @@ function gradedBodyFatReadings(series: readonly StoredBodyMetric[]): GradedBodyF
       sourceNote: row.note,
       displayOnly: true,
       displayOnlyReason: BODY_FAT_DISPLAY_ONLY_REASON,
+      ...(monthOnly.has(reading.measuredAt) ? { datePrecision: 'month' as const } : {}),
     };
   });
 }

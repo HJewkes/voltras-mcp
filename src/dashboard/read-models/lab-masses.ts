@@ -57,6 +57,9 @@ export interface MassChange {
 export interface LabChange {
   fromOn: string;
   toOn: string;
+  /** How much of each end's date is known (VW-1101); a month-only end never prints a day. */
+  fromDatePrecision: LabDatePrecision;
+  toDatePrecision: LabDatePrecision;
   weightLbs: number;
   fat: MassChange;
   lean: MassChange;
@@ -143,6 +146,8 @@ function changeBetween(earlier: ScanRow, later: ScanRow): LabChange {
   return {
     fromOn: a.on,
     toOn: b.on,
+    fromDatePrecision: a.datePrecision,
+    toDatePrecision: b.datePrecision,
     weightLbs: b.weightLbs - a.weightLbs,
     fat: massChange(b.fatLbs - a.fatLbs, smallestLbs),
     lean: massChange(b.leanLbs - a.leanLbs, smallestLbs),

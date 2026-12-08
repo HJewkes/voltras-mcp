@@ -123,7 +123,10 @@ lean change; on a phone, or when two tests sit too close, a small table holds th
 no larger than a repeat test can see reads "too small to tell". A gain and a loss use the
 same colour. After a gap the page leads with the reading, then says a trend needs 3 weigh-ins in a
 week. The latest waist reading and body-scan test show their date, and are muted once older than 60
-days; a small chart's dates carry the year when its readings reach outside this year. A small
+days; a small chart's dates carry the year when its readings reach outside this year. A test
+whose date is known only to its month shows the month and year, as "Jan 2025", in the card and
+the change table, never a day. Two tests that name the same machine or place are read as one
+machine; when either names none the change says "machine not stated". A small
 chart with no readings is one short row. On a phone the chart runs the card's full width, looks 6
 weeks past today, and marks each milestone by its value at the right edge, with the names and
 dates listed under it. The page is not in the rail, and the wall never opens it by itself.
