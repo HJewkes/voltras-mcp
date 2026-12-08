@@ -67,7 +67,7 @@ the 20% warning mark and short of the 30% alarm. [The fatigue verdict](/concepts
 lists all four words and what triggers each.
 
 This set has not reached its stop line. The driver starts the set with no velocity-loss watch
-(`scripts/dashboard-plan-drive.mjs:316`<!-- anchor: callTool('set.start', {}) -->), so the line comes from the planned exercise's
+(`scripts/dashboard-plan-drive.mjs:318`<!-- anchor: callTool('set.start', {}) -->), so the line comes from the planned exercise's
 training intent or, failing that, the hypertrophy default. The seeded exercise states no
 intent (`scripts/dashboard-plan-drive.mjs:115-126`<!-- anchor: const PLANNED -->), so the default applies, and it is 30%
 (`src/state/velocity-loss-intent.ts:45-49`<!-- anchor: hypertrophy: 30 -->, `src/state/velocity-loss-intent.ts:113`<!-- anchor: DEFAULT_STOP_INTENT -->). The block's "Hypertrophy" focus does not set it.

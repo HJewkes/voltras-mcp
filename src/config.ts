@@ -23,13 +23,15 @@
 //   - VMCP_TRUECOACH_*                 — read-only TrueCoach pull, see TrueCoachConfig.
 //   - VMCP_MOUNT_RATING_LBS            — the anchor's pull-out load rating, in
 //     pounds; unset (default) means the rating is UNKNOWN, not unlimited (VW-274).
+//   - VMCP_LOAD_LIMIT_LBS              — the lifter's load limit in pounds; unset
+//     (default) means no limit (VW-1052). Read here only, so no tool can raise it.
 //   - VMCP_JOURNAL, VMCP_JOURNAL_DIR, VMCP_JOURNAL_RETENTION_DAYS — the session
 //     journal, see `state/journal-config.ts` (VW-1059).
 //
 // `loadConfig()` is a pure function: it neither logs nor touches disk. It
 // throws synchronously when VOLTRA_ADAPTER, VMCP_REP_SOURCE, VMCP_REST_TIMER,
 // VMCP_REP_CORRECTIONS, VMCP_REP_UNRACK_DROP, VMCP_REP_ECC_TRUNCATE,
-// VMCP_AUTO_ARM, VMCP_CUE_DELIVERY, VOLTRAS_EFFORT_CUE, VMCP_PUSH_DETAIL or VMCP_MOUNT_RATING_LBS is set to an unrecognized value so the
+// VMCP_AUTO_ARM, VMCP_CUE_DELIVERY, VOLTRAS_EFFORT_CUE, VMCP_PUSH_DETAIL, VMCP_MOUNT_RATING_LBS or VMCP_LOAD_LIMIT_LBS is set to an unrecognized value so the
 // failure surfaces before bootstrapState begins. VMCP_TRUECOACH_OUTBOX throws
 // on the same terms.
 
@@ -276,6 +278,12 @@ export interface Config {
    * gating on it must say the envelope is unknown, not treat the load as safe.
    */
   readonly mountRatingLbs: number | undefined;
+  /**
+   * The most load, in pounds, any device write may set (VW-1052). Unset
+   * means no limit; an invalid value stops startup rather than turning the
+   * limit off.
+   */
+  readonly loadLimitLbs: number | undefined;
   readonly journal: JournalConfig;
 }
 
@@ -349,6 +357,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new Error(`Invalid VMCP_PUSH_DETAIL="${pushDetail}". Must be "compact" or "full".`);
   }
   const mountRatingLbs = parseMountRatingLbs(env.VMCP_MOUNT_RATING_LBS);
+  const loadLimitLbs = parseLoadLimitLbs(env.VMCP_LOAD_LIMIT_LBS);
   // HOME is normally set on every supported platform but is typed as
   // possibly-undefined; fall back to os.homedir() when absent.
   const home = env.HOME ?? homedir();
@@ -373,6 +382,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trueCoachSubmitOnEnd,
     trueCoach: loadTrueCoachConfig(env, home),
     mountRatingLbs,
+    loadLimitLbs,
     journal: loadJournalConfig(env, raw, home),
   }) satisfies Config;
 }
@@ -383,6 +393,16 @@ function parseMountRatingLbs(raw: string | undefined): number | undefined {
   const value = Number(raw);
   if (!Number.isFinite(value) || value <= 0) {
     throw new Error(`Invalid VMCP_MOUNT_RATING_LBS="${raw}". Must be a positive number.`);
+  }
+  return value;
+}
+
+/** `undefined` (no limit) when unset; throws on anything that is not a positive finite number. */
+function parseLoadLimitLbs(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  if (raw.trim() === '' || !Number.isFinite(value) || value <= 0) {
+    throw new Error(`Invalid VMCP_LOAD_LIMIT_LBS="${raw}". Must be a positive number of pounds.`);
   }
   return value;
 }

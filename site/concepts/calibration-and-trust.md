@@ -38,9 +38,9 @@ speed and range of motion are the closest thing to a measurement the server has.
 
 Almost everything else is derived. Velocity loss, the fatigue verdict, estimated 1RM (e1RM),
 readiness and reps in reserve are all calculations over recorded reps
-([`metrics.compute`](/reference/metrics): `src/tools/metrics-tools.ts:279-322`<!-- anchor: case 'vbt.set' --> for velocity loss,
-the fatigue verdict and RIR; `src/tools/metrics-tools.ts:523-524`<!-- anchor: case 'strength.e1rm' --> for e1RM;
-`src/tools/metrics-tools.ts:420`<!-- anchor: case 'session.readiness' --> for readiness). A derived number can be no
+([`metrics.compute`](/reference/metrics): `src/tools/metrics-tools.ts:281-324`<!-- anchor: case 'vbt.set' --> for velocity loss,
+the fatigue verdict and RIR; `src/tools/metrics-tools.ts:525-526`<!-- anchor: case 'strength.e1rm' --> for e1RM;
+`src/tools/metrics-tools.ts:422`<!-- anchor: case 'session.readiness' --> for readiness). A derived number can be no
 better than its inputs, and it adds its own error on top.
 
 Some derived numbers say how rough they are. Every e1RM travels with an error band. That band
@@ -81,7 +81,7 @@ figures.
 ## Volume landmarks are not yours
 
 The body page counts your weekly working sets per muscle. It compares each count with three volume
-landmarks (`src/dashboard/read-models/muscle-week.ts:1-5`<!-- anchor: population volume landmarks -->, `src/dashboard/read-models/muscle-week.ts:40-48`<!-- anchor: export interface VolumeLandmarks -->):
+landmarks (`src/dashboard/read-models/muscle-week.ts:1-5`<!-- anchor: population volume landmarks -->, `src/dashboard/read-models/muscle-week.ts:44-52`<!-- anchor: export interface VolumeLandmarks -->):
 
 - **MEV**, minimum effective volume.
 - **MAV**, maximum adaptive volume.
@@ -90,14 +90,14 @@ landmarks (`src/dashboard/read-models/muscle-week.ts:1-5`<!-- anchor: population
 
 The landmarks the server uses are population defaults. They are copied from a shared design
 library's default table, not learned from your training
-(`src/dashboard/read-models/muscle-week.ts:17-21`<!-- anchor: LANDMARKS ARE POPULATION DEFAULTS -->, `src/dashboard/read-models/muscle-week.ts:50-61`<!-- anchor: DEFAULT_VOLUME_LANDMARKS -->).
+(`src/dashboard/read-models/muscle-week.ts:20-24`<!-- anchor: LANDMARKS ARE POPULATION DEFAULTS -->, `src/dashboard/read-models/muscle-week.ts:54-65`<!-- anchor: DEFAULT_VOLUME_LANDMARKS -->).
 Their basis is fixed as `population-default`, and the page prints that basis under the panel
-(`src/dashboard/read-models/muscle-week.ts:147`<!-- anchor: looked up, never discovered -->, `src/dashboard/spa/body/BodyView.tsx:337-341`<!-- anchor: landmarkBasis -->).
+(`src/dashboard/read-models/muscle-week.ts:151`<!-- anchor: looked up, never discovered -->, `src/dashboard/spa/body/BodyView.tsx:337-341`<!-- anchor: landmarkBasis -->).
 
 Your own landmarks may sit well away from the defaults. Finding them from your set history is
 tracked as VW-146. Until then, `history.weekly_volume` in [`metrics.compute`](/reference/metrics)
 leaves its verdict empty rather than judge your volume against someone else's numbers
-(`src/dashboard/read-models/muscle-week.ts:19-21`<!-- anchor: `verdict: null` -->).
+(`src/dashboard/read-models/muscle-week.ts:22-24`<!-- anchor: `verdict: null` -->).
 
 ## Baselines and drift
 

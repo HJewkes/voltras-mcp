@@ -52,7 +52,9 @@ type SlotInput = z.infer<typeof DeviceStartGuidedLoadInput>;
 export const BILATERAL_START_GUIDED_LOAD_DESCRIPTION =
   'Guided load on the two units of one bar. Both are prepared as `device.start_guided_load` ' +
   'prepares one, then both triggers go out at once and both are watched together until each ' +
-  'reports `active`. If a trigger fails, a side stops without engaging, or one side engages and ' +
+  'reports `active`. Both sides pass the load limit (as `device.start_guided_load`) before ' +
+  'either is prepared, so an over-limit target writes nothing on either side. ' +
+  'If a trigger fails, a side stops without engaging, or one side engages and ' +
   'the other has not within `engageSkewMs` (default 2000) of it, both are unloaded together and ' +
   'the result gives `reason`, `warning` first, and a `load_state` per side: `unknown` unless the ' +
   'release was confirmed. Omit `slots` for the two connected slots. Waits up to `pollDurationMs`.';
@@ -60,6 +62,8 @@ export const BILATERAL_START_GUIDED_LOAD_DESCRIPTION =
 export interface PairedGuidedLoadDeps {
   /** `prepareGuidedLoad`: resolves with a trigger that writes before it first yields. */
   prepare: (input: SlotInput, guidedFence: LeaseFence) => Promise<() => Promise<void>>;
+  /** Throws when one side's target would put it over the load limit (VW-1052). */
+  checkLoadLimit: (input: SlotInput) => void;
   /** `fenceGuidedLoadPoll`: keeps the lease fence on the SDK's poll. */
   fencePoll: (slotId: string, guidedFence: LeaseFence) => Promise<void>;
   now?: () => number;
@@ -81,6 +85,8 @@ export async function startPairedGuidedLoad(
 ): Promise<Record<string, unknown>> {
   const now = deps.now ?? Date.now;
   const slotIds = resolvePairSlots(state, input.slots);
+  // VW-1052: both sides pass the load limit before either side's preparation writes.
+  for (const slotId of slotIds) deps.checkLoadLimit(slotInput(input, slotId));
   // One fence per side: the poll fence is disposed when that side's flow ends.
   const fences = slotIds.map(() => fence(state, 'bilateral.start_guided_load'));
   const triggers = await Promise.all(

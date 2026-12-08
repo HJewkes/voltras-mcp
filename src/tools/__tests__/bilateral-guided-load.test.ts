@@ -93,12 +93,13 @@ function makeRig(sides: Record<string, SideSpec>, timeline: Step[]) {
       };
     }),
     fencePoll: vi.fn(async () => undefined),
+    checkLoadLimit: vi.fn((_input: { slot?: string }) => undefined),
     now: () => clock,
     sleep,
   };
   const run = (extra: Record<string, unknown> = {}) =>
     startPairedGuidedLoad(state as never, { targetWeightLbs: 20, ...extra } as never, deps);
-  return { run, client, writes, sleep, state, clock: () => clock };
+  return { run, client, writes, sleep, state, deps, clock: () => clock };
 }
 
 const BOTH = { left: {}, right: {} };

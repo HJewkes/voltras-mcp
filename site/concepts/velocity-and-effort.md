@@ -46,9 +46,9 @@ per second. The fitted effort curve described below reads this number and no oth
 
 **Velocity loss** is how much slower your reps have become within one set. It is a percentage.
 The per-set summary in [`metrics.compute`](/reference/metrics) reports it on mean velocity
-(`src/tools/metrics-tools.ts:2546`<!-- anchor: single-set velocity summary -->, `src/tools/metrics-tools.ts:2370-2371`<!-- anchor: PEAK-BASED -->). Some internal readings compare peak speeds instead. Those
+(`src/tools/metrics-tools.ts:2559`<!-- anchor: single-set velocity summary -->, `src/tools/metrics-tools.ts:2383-2384`<!-- anchor: PEAK-BASED -->). Some internal readings compare peak speeds instead. Those
 give a different percentage for the same set, and both are correct for their own question
-(`src/tools/metrics-tools.ts:2372-2376`<!-- anchor: both correct for their own question -->).
+(`src/tools/metrics-tools.ts:2385-2389`<!-- anchor: both correct for their own question -->).
 
 ## Why slowing down tracks effort
 
@@ -74,7 +74,7 @@ described under [Where the curve comes from](#where-the-curve-comes-from).
 It is tempting to convert velocity loss straight into RIR with one formula for everyone. The
 server does not trust that. Its own tool description cites a 2023 study that found agreement
 between velocity loss and RIR "unacceptable at every load tested" for a general model
-(`src/tools/metrics-tools.ts:2562-2567`<!-- anchor: unacceptable at every load tested -->).
+(`src/tools/metrics-tools.ts:2575-2580`<!-- anchor: unacceptable at every load tested -->).
 
 What works better is a curve fitted to one lifter on one exercise. A 2024 study found individual
 curves predicted a later session within under two reps of error across 70% to 90% of 1RM. General
@@ -135,10 +135,10 @@ handles effort in three layers, and each layer behaves differently.
 
 **The analytics compute an estimate.** The per-set RIR reading in
 [`metrics.compute`](/reference/metrics) returns a per-rep RIR for any recorded set with reps
-(`src/tools/metrics-tools.ts:331-336`<!-- anchor: case 'vbt.rir' -->). It always answers, and it says which curve answered. With
+(`src/tools/metrics-tools.ts:333-338`<!-- anchor: case 'vbt.rir' -->). It always answers, and it says which curve answered. With
 no fitted curve it uses a general formula, grades its model confidence low, and carries a caveat
 that the reading is not a proximity-to-failure claim (`src/tools/rir-velocity-tools.ts:216-240`<!-- anchor: export function estimateRepRir -->,
-`src/tools/metrics-tools.ts:2555-2568`<!-- anchor: NOT a proximity-to-failure claim -->). Read that as a rough direction, not a rep count.
+`src/tools/metrics-tools.ts:2568-2581`<!-- anchor: NOT a proximity-to-failure claim -->). Read that as a rough direction, not a rep count.
 
 [`report.weekly`](/reference/report) includes a final-rep RIR line only when the RIR feature's
 baseline gate allows it. The line names its basis, for example "general model, not a
@@ -160,7 +160,7 @@ until then.
 The optional effort cue asks for more. It uses a curve only if it also has a failure anchor,
 predicted a held-out set within 1.5 reps, was fitted in the last 42 days, and came from
 constant-load sets (`src/analytics/rir-velocity.ts:108-124`<!-- anchor: firstFailedTrustGate -->, `src/state/effort-context.ts:253-265`<!-- anchor: export function profileToPin -->).
-That cue is off by default (`src/config.ts:346`<!-- anchor: 'VOLTRAS_EFFORT_CUE', 'off' -->).
+That cue is off by default (`src/config.ts:354`<!-- anchor: 'VOLTRAS_EFFORT_CUE', 'off' -->).
 
 ## What the dashboard shows today
 
@@ -168,7 +168,7 @@ The live fatigue card shows velocity loss against your set's stop threshold
 (`src/dashboard/spa/panels/fatigue-view.ts:491-492`<!-- anchor: getSetVelocityLossPct -->, `src/dashboard/spa/live-page/fatigue-state.ts:1-10`<!-- anchor: velocity_loss_exceeded -->).
 It also shows a verdict word: good, slowing, grinding or form breakdown. That verdict comes from
 velocity loss, range of motion and tempo, not from an RIR estimate
-(`src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: velocity/ROM/tempo -->, `src/tools/metrics-tools.ts:2547-2553`<!-- anchor: fatigue.verdict -->).
+(`src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: velocity/ROM/tempo -->, `src/tools/metrics-tools.ts:2560-2566`<!-- anchor: fatigue.verdict -->).
 
 It shows no RPE or RIR number yet. The card has a place for an RPE number, but the dashboard
 passes it no value, so it shows a dash. The RPE and RIR values are withheld until a trusted fitted profile reaches the wall (VW-485)

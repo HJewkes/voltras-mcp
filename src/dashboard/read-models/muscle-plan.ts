@@ -31,6 +31,7 @@ import { localDate } from '../../analytics/training-days.js';
 import type { SlugAttribution } from '../../exercises/muscle-attribution.js';
 import { plannedWeeklyFrequency, weeklyFrequency } from '../../plan/muscle-frequency.js';
 import type { StoredPlannedExercise, StoredSet, StoredTrainingWeek } from '../../store/types.js';
+import { effortKeyOf } from '../../store/effort-count.js';
 import {
   attributionFor,
   endOfCalendarWeekIso,
@@ -135,7 +136,7 @@ function accumulatePlanned(
   return { plannedSets, plannedRemaining };
 }
 
-/** Done sets this week per muscle, from the eligible subset of `completedSets`. */
+/** Done sets this week per muscle, from the eligible subset of `completedSets`; a two-unit set counts once. */
 function accumulateDone(
   completedSets: readonly StoredSet[],
   weekStart: string,
@@ -143,8 +144,12 @@ function accumulateDone(
   catalog: MuscleCatalogLookup,
 ): Map<TitanMuscleGroup, number> {
   const doneSets = new Map<TitanMuscleGroup, number>();
+  const counted = new Set<string>();
   for (const set of completedSets) {
     if (set.exerciseId === undefined || !isEligibleWorkingSet(set, weekStart, weekEnd)) continue;
+    const effort = effortKeyOf(set);
+    if (counted.has(effort)) continue;
+    counted.add(effort);
     for (const muscle of titanMusclesFor(set.exerciseId, catalog)) {
       doneSets.set(muscle, (doneSets.get(muscle) ?? 0) + 1);
     }

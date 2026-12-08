@@ -317,6 +317,8 @@ const child = spawn(
     env: {
       ...process.env,
       VOLTRA_ADAPTER: 'mock',
+      // Synthetic loads go past the default load limit (VW-1052).
+      VMCP_LOAD_LIMIT_LBS: '200',
       VOLTRA_LOG_LEVEL: 'warn',
       VMCP_DASHBOARD_PORT: String(PORT),
       VMCP_DB_PATH: DB_PATH,

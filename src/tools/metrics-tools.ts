@@ -193,9 +193,11 @@ import { estimateRepRir, type RirEstimateBasis } from './rir-velocity-tools.js';
 import { selectEligibleReps } from '../state/rep-eligibility.js';
 import {
   groupBySessionId,
+  processedSetSources,
   toProcessedSessions,
   type ProcessedSessionSource,
 } from '../store/processed-session-mapper.js';
+import { countEfforts } from '../store/effort-count.js';
 import { scopeSessionSetsToExerciseId } from '../store/set-scope.js';
 import {
   LOCAL_USER_ID,
@@ -538,9 +540,10 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
  */
 const HISTORY_DEFAULT_WEEKS = 12;
 
-/** `2026-09-08` -> `2026-06-16`-style cutoff, `weeks` weeks before now. */
-function weeksAgoIso(weeks: number): string {
-  return new Date(Date.now() - weeks * 7 * 24 * 60 * 60 * 1000).toISOString();
+/** `2026-09-08` -> `2026-06-16`-style cutoff, `weeks` weeks before `asOf` (default now). */
+function weeksAgoIso(weeks: number, asOf?: string): string {
+  const endMs = asOf === undefined ? Date.now() : Date.parse(asOf);
+  return new Date(endMs - weeks * 7 * 24 * 60 * 60 * 1000).toISOString();
 }
 
 type HistoryTrendInput = Extract<MetricsComputeInputType, { pipeline: 'history.trend' }>;
@@ -798,13 +801,14 @@ function latestPoint(series: TimeSeries): { ts: string; value: number } {
 async function historyTrendSessions(
   state: HistoryTrendState,
   exerciseId: string,
-  fromIso: string,
+  range: { from: string; to?: string | undefined },
   side?: StoredSide,
 ): Promise<ProcessedSession[]> {
   const sets = await state.store.getSetsForExercise({
     userId: LOCAL_USER_ID,
     exerciseId,
-    from: fromIso,
+    from: range.from,
+    ...(range.to !== undefined ? { to: range.to } : {}),
     ...(side !== undefined ? { side } : {}),
   });
   const bySession = groupBySessionId(sets);
@@ -866,6 +870,11 @@ export interface HistoryTrendOptions {
   weeks?: number | undefined;
   thresholdPct?: number | undefined;
   minDays?: number | undefined;
+  /**
+   * The instant the window ends at, for a read as of an earlier date (VW-1093). Absent means
+   * now. Both window ends follow it, so a past week reads the sets it had, not today's.
+   */
+  asOf?: string | undefined;
 }
 
 /**
@@ -887,8 +896,9 @@ export async function computeHistoryTrend(
 ): Promise<HistoryTrendResult> {
   const weeks = input.weeks ?? HISTORY_DEFAULT_WEEKS;
   const chapterStartedAt = await state.store.chapterStartedAt(LOCAL_USER_ID, input.exerciseId);
-  const fromIso = clampToChapter(weeksAgoIso(weeks), chapterStartedAt);
-  const sessions = await historyTrendSessions(state, input.exerciseId, fromIso, side);
+  const fromIso = clampToChapter(weeksAgoIso(weeks, input.asOf), chapterStartedAt);
+  const range = { from: fromIso, to: input.asOf };
+  const sessions = await historyTrendSessions(state, input.exerciseId, range, side);
   if (sessions.length === 0) {
     if (chapterStartedAt !== null) return emptyChapterTrend(chapterStartedAt);
     throw notFound(`exercise '${input.exerciseId}' has no working sets in the last ${weeks} weeks`);
@@ -1159,7 +1169,7 @@ async function computeHistoryWeeklyVolume(
     },
     period,
   );
-  const counts = setsInPeriodByAttribution(state, muscleSessions, period);
+  const counts = setsInPeriodByAttribution(state, muscleSessions, exerciseGroupSets, period);
 
   // THRESHOLDS LEAVE NULL — see the schema's `history.weekly_volume` comment.
   return {
@@ -1174,11 +1184,13 @@ async function computeHistoryWeeklyVolume(
 
 /**
  * Both set reads over the per-exercise sessions `getVolumeByMuscleGroup` sums,
- * inside the same inclusive bounds it applies to a session's start.
+ * inside the same inclusive bounds it applies to a session's start. The count
+ * reads the stored rows behind each session, so a two-unit set counts once (VW-1091).
  */
 function setsInPeriodByAttribution(
   state: ServerState,
   sessions: readonly ProcessedSession[],
+  storedBySession: ReadonlyMap<string, readonly StoredSet[]>,
   period: { from: string; to: string },
 ): AttributedSetCounts {
   return countSetsByAttribution(
@@ -1186,7 +1198,7 @@ function setsInPeriodByAttribution(
       .filter((s) => s.startedAt >= period.from && s.startedAt <= period.to)
       .map((s) => ({
         rows: s.exerciseId === undefined ? [] : attributionOf(state, s.exerciseId),
-        sets: s.sets.length,
+        sets: countEfforts(processedSetSources(storedBySession.get(s.id) ?? [])),
       })),
   );
 }
@@ -1576,7 +1588,7 @@ async function priorBestE1RM(state: ServerState, exerciseId: string): Promise<nu
     weeksAgoIso(HISTORY_DEFAULT_WEEKS),
     await state.store.chapterStartedAt(LOCAL_USER_ID, exerciseId),
   );
-  const sessions = await historyTrendSessions(state, exerciseId, fromIso);
+  const sessions = await historyTrendSessions(state, exerciseId, { from: fromIso });
   if (sessions.length === 0) return null;
   const built = buildTimeSeries(sessions, {
     metric: 'estimated_1rm',
@@ -1639,12 +1651,13 @@ interface SessionVolumeResult {
  * callers read it as "what got moved in this room". A set COUNT is a training
  * dose for one lifter, so it takes the owner's working sets only: a guest's
  * set (VW-169) is not the owner's volume and a warm-up is not a working set.
+ * A set done on two units at once counts once (VW-1091); tonnage keeps both rows.
  */
 function setsByAttribution(state: ServerState, sets: readonly StoredSet[]): AttributedSetCounts {
   return countSetsByAttribution(
     [...workingSetsByExercise(sets, undefined)].map(([exerciseId, working]) => ({
       rows: attributionOf(state, exerciseId),
-      sets: working.length,
+      sets: countEfforts(working),
     })),
   );
 }
@@ -2580,7 +2593,8 @@ const METRICS_COMPUTE_DESCRIPTION =
   'the dose read: a set adds each muscle its weight (1 or 0.5), so the chest press also adds ' +
   '0.5 to `front_delts` and `triceps`. Compare only `setsByMuscle` with a volume landmark; ' +
   'show the dose read labelled as dose. `muscleMapVersion` stamps the weight table used. An ' +
-  'exercise the catalog does not know counts under `unknown` in `setsByMuscle` only. ' +
+  'exercise the catalog does not know counts under `unknown` in `setsByMuscle` only. A set ' +
+  'done on two units at once is stored as two rows and counts once in both reads. ' +
   "`session.fatigue` (sessionId) — cross-set fatigue decay for the session's own exercise, " +
   'folded with within-set fatigue so a single hard set still reads as fatigued, plus ' +
   '`fatigueAxes` (see `session.perturbation`). ' +

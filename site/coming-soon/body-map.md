@@ -103,8 +103,8 @@ never count on this page, so a mock-adapter workout leaves it empty
 The landmarks on this page are weekly set counts: the fewest sets that still help a muscle
 grow, the range that helps most, and the most you can recover from. They are the same numbers
 for everyone. They are copied reference values, not numbers
-learned from your training (`src/dashboard/read-models/muscle-week.ts:17-21`<!-- anchor: LANDMARKS ARE POPULATION DEFAULTS -->,
-`src/dashboard/read-models/muscle-week.ts:61-78`<!-- anchor: POPULATION_VOLUME_LANDMARKS -->). The page says so under This week
+learned from your training (`src/dashboard/read-models/muscle-week.ts:20-24`<!-- anchor: LANDMARKS ARE POPULATION DEFAULTS -->,
+`src/dashboard/read-models/muscle-week.ts:65-82`<!-- anchor: POPULATION_VOLUME_LANDMARKS -->). The page says so under This week
 (`src/dashboard/spa/body/BodyView.tsx:337-341`<!-- anchor: landmarkBasis -->). Read a muscle's colour as "how this week compares
 to a typical lifter," not as "how this week compares to what you can recover from."
 

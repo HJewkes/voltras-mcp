@@ -14,16 +14,16 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 77142 |
-| live-workout responses | 4196 |
+| tools/list | 77913 |
+| live-workout responses | 4206 |
 | live-workout push events | 8468 |
-| live-workout total | 12664 |
-| sunday-sitting responses | 9532 |
+| live-workout total | 12674 |
+| sunday-sitting responses | 9542 |
 | sunday-sitting push events | 0 |
-| sunday-sitting total | 9532 |
-| weekly-review responses | 2582 |
+| sunday-sitting total | 9542 |
+| weekly-review responses | 2592 |
 | weekly-review push events | 0 |
-| weekly-review total | 2582 |
+| weekly-review total | 2592 |
 
 ## tools/list
 
@@ -34,8 +34,8 @@ grows more than 5% over this table, or when a row is new.
 | `accountability.state` | 1363 | 417 |
 | `baselines.get` | 3314 | 962 |
 | `baselines.recalc` | 3276 | 969 |
-| `bilateral.cascade` | 3516 | 1105 |
-| `bilateral.start_guided_load` | 1323 | 551 |
+| `bilateral.cascade` | 3877 | 1200 |
+| `bilateral.start_guided_load` | 1468 | 589 |
 | `bilateral.unload` | 565 | 217 |
 | `coaching.explain` | 2956 | 1062 |
 | `debug.compare_rep_streams` | 820 | 281 |
@@ -43,7 +43,7 @@ grows more than 5% over this table, or when a row is new.
 | `debug.push_test_channel` | 1146 | 408 |
 | `debug.recent_events` | 1383 | 457 |
 | `debug.recording_status` | 512 | 184 |
-| `device.configure_isokinetic` | 2119 | 736 |
+| `device.configure_isokinetic` | 2375 | 803 |
 | `device.connect` | 1413 | 457 |
 | `device.disconnect` | 1289 | 407 |
 | `device.enter_row_mode` | 726 | 260 |
@@ -51,19 +51,19 @@ grows more than 5% over this table, or when a row is new.
 | `device.get_state` | 2359 | 689 |
 | `device.scan` | 683 | 249 |
 | `device.set_assist_mode` | 834 | 306 |
-| `device.set_band_max_force` | 813 | 303 |
-| `device.set_chains` | 1144 | 388 |
+| `device.set_band_max_force` | 1024 | 358 |
+| `device.set_chains` | 1505 | 483 |
 | `device.set_damper_level` | 833 | 308 |
-| `device.set_eccentric` | 3015 | 894 |
-| `device.set_isokinetic_ecc_const_weight` | 1047 | 368 |
+| `device.set_eccentric` | 3376 | 989 |
+| `device.set_isokinetic_ecc_const_weight` | 1258 | 423 |
 | `device.set_isokinetic_ecc_mode` | 939 | 339 |
-| `device.set_isokinetic_ecc_overload_weight` | 1050 | 369 |
+| `device.set_isokinetic_ecc_overload_weight` | 1261 | 425 |
 | `device.set_isokinetic_ecc_speed_limit` | 972 | 355 |
 | `device.set_isokinetic_target_speed` | 1045 | 373 |
 | `device.set_mode` | 1727 | 561 |
 | `device.set_passive_scan` | 824 | 297 |
-| `device.set_weight` | 1574 | 501 |
-| `device.start_guided_load` | 6116 | 1991 |
+| `device.set_weight` | 1935 | 596 |
+| `device.start_guided_load` | 6417 | 2070 |
 | `device.start_row` | 832 | 311 |
 | `device.unload` | 2751 | 791 |
 | `driftguard.check` | 1017 | 384 |
@@ -130,7 +130,7 @@ grows more than 5% over this table, or when a row is new.
 | `report.weekly` | 2808 | 834 |
 | `rir_velocity.fit` | 1415 | 439 |
 | `rir_velocity.target` | 1250 | 411 |
-| `server.health` | 2054 | 588 |
+| `server.health` | 2211 | 629 |
 | `session.checkin` | 2843 | 972 |
 | `session.end` | 1409 | 542 |
 | `session.get` | 1135 | 359 |
@@ -177,7 +177,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.next_workout` | 1 | 501 | 196 | 196 |
 | `progression.get_for_exercise` | 1 | 2615 | 1080 | 1080 |
 | `report.session_results` | 1 | 215 | 105 | 105 |
-| `server.health` | 1 | 479 | 252 | 252 |
+| `server.health` | 1 | 498 | 262 | 262 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
 | `set.end` | 2 | 638 | 235 | 118 |
@@ -213,7 +213,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.get_training_background` | 1 | 16 | 8 | 8 |
 | `profile.log_bodyweight` | 1 | 132 | 69 | 69 |
 | `profile.log_weekly_checkin` | 1 | 92 | 48 | 48 |
-| `server.health` | 1 | 479 | 252 | 252 |
+| `server.health` | 1 | 498 | 262 | 262 |
 | `session.mark_kind` | 1 | 413 | 217 | 217 |
 | `session.review_list` | 1 | 812 | 412 | 412 |
 
@@ -231,7 +231,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.log_bodyweight` | 1 | 132 | 69 | 69 |
 | `profile.log_weekly_checkin` | 1 | 92 | 48 | 48 |
 | `report.weekly` | 1 | 1704 | 457 | 457 |
-| `server.health` | 1 | 479 | 252 | 252 |
+| `server.health` | 1 | 498 | 262 | 262 |
 | `session.review_list` | 1 | 812 | 412 | 412 |
 
 ## weekly-review: push events
