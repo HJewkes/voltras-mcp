@@ -36,15 +36,15 @@ describe('weight preview seed', () => {
     expect(reached).toContain(false);
   });
 
-  it('normal: a 4-week projection, a broken trend line, a broken waist mean, four scans', async () => {
+  it('normal: a 4-week projection, a broken trend line, a broken waist mean, three scans', async () => {
     const view = await seeded('normal');
 
     expect(view.chart.projection?.points).toHaveLength(29);
     expect(view.chart.trendSegments.length).toBe(2);
     expect(view.waist.length).toBeGreaterThan(6);
     expect(view.waistMean.filter((run) => run.length > 1).length).toBeGreaterThanOrEqual(2);
-    expect(view.lab.tests).toHaveLength(4);
-    expect(view.lab.changes.map((c) => c.machine)).toEqual(['different', 'same', 'same']);
+    expect(view.lab.tests).toHaveLength(3);
+    expect(view.lab.changes.map((c) => c.machine)).toEqual(['same', 'same']);
     const verdicts = view.lab.changes.flatMap((c) => [c.fat.verdict, c.lean.verdict]);
     expect(verdicts).toContain('too_small_to_tell');
     expect(verdicts.some((v) => v !== 'too_small_to_tell')).toBe(true);
@@ -77,19 +77,19 @@ describe('weight preview seed', () => {
     expect(view).toMatchObject({ waist: [], lab: { tests: [], changes: [] } });
   });
 
-  it('long-loss: five scans, the first on another machine, changes both seen and too small', async () => {
-    const view = await seeded('long-loss');
+  it('steady-loss: four scans, about 35 lb of fat at the end, changes both seen and too small', async () => {
+    const view = await seeded('steady-loss');
 
     expect(view.phase).toBeNull();
-    expect(view.lab.tests).toHaveLength(5);
-    expect(view.lab.changes.map((c) => c.machine)).toEqual(['different', 'same', 'same', 'same']);
+    expect(view.lab.tests).toHaveLength(4);
+    expect(view.lab.tests.at(-1)?.fatLbs).toBeGreaterThan(32);
+    expect(view.lab.tests.at(-1)?.fatLbs).toBeLessThan(38);
+    expect(view.lab.changes.map((c) => c.machine)).toEqual(['same', 'same', 'not_stated']);
     expect(view.lab.changes.map((c) => c.lean.verdict)).toEqual([
       'gain',
       'too_small_to_tell',
-      'gain',
-      'too_small_to_tell',
+      'loss',
     ]);
-    expect(view.lab.changes.every((c) => c.fat.verdict === 'loss')).toBe(true);
     expect(view.waistMean.filter((run) => run.length > 1)).toHaveLength(2);
   });
 

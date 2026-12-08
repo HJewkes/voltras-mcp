@@ -10,6 +10,8 @@
 //   unchanged".
 // - Printing a change too small to tell as a number fails "prints the weight change beside
 //   the fat and lean change, too small to tell as such".
+// - Printing it as a number in the table fails "puts the changes in a table on a phone, and
+//   says when the machines differ".
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -315,17 +317,32 @@ describe('the body-scan chart', () => {
 
     expect(view.querySelector('[data-testid="weight-lab-change"]')).toBeNull();
     expect(cells.slice(5)).toEqual([
-      'Jun 3, 2025 to Oct 1, 2025different machines',
+      'Jun 3, 2025 to Oct 1different machines',
       '-3.6',
       '-5.0',
-      'too small to tell',
+      'too small',
       '±3.2',
-      'Oct 1, 2025 to Feb 28, 2026',
+      'Oct 1 to Feb 28, 2026',
       '-4.5',
-      'too small to tell',
-      'too small to tell',
+      'too small',
+      'too small',
       '±3.1',
     ]);
+    expect(table?.parentElement?.textContent).toContain(
+      '"too small" means too small for the test to tell.',
+    );
+  });
+
+  it('leads with the latest masses, one line each on a phone', () => {
+    const latest = (narrow: boolean) =>
+      render(page({ readings: scans }), narrow).querySelector(
+        '[data-testid="weight-lab-card-latest"]',
+      );
+
+    expect(latest(false)?.firstElementChild?.children).toHaveLength(1);
+    expect(
+      [...(latest(true)?.firstElementChild?.children ?? [])].map((c) => c.textContent),
+    ).toEqual(['fat 52.1 lb', 'lean 138.9 lb']);
   });
 
   it('titles each band with its unit', () => {
@@ -411,7 +428,7 @@ describe('the latest waist reading and body-scan test', () => {
     expect(waist?.textContent).toBe('38.2 inMar 20');
     expect(fat?.textContent).toBe('fat 43.5 · lean 130.5 lbDec 30, 2025');
     const colour = (el: Element | null | undefined) =>
-      el?.firstElementChild?.getAttribute('class') ?? '';
+      el?.firstElementChild?.firstElementChild?.getAttribute('class') ?? '';
     expect(colour(fat)).not.toBe(colour(waist));
   });
 

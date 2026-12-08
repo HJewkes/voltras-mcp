@@ -236,7 +236,8 @@ function TrendCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolea
 
 /** The latest reading a small card leads with, and the day it was taken. */
 interface LatestReading {
-  text: string;
+  /** One line, or several stacked, each kept whole. */
+  text: string | readonly string[];
   on: string;
 }
 
@@ -302,9 +303,15 @@ function LatestValue(props: { latest: LatestReading; today: string; testID: stri
         columnGap: SPACE.xs,
       }}
     >
-      <Typography variant="h4" color={stale ? 'secondary' : 'primary'}>
-        {props.latest.text}
-      </Typography>
+      <View>
+        {(typeof props.latest.text === 'string' ? [props.latest.text] : props.latest.text).map(
+          (line) => (
+            <Typography key={line} variant="h4" color={stale ? 'secondary' : 'primary'}>
+              {line}
+            </Typography>
+          ),
+        )}
+      </View>
       <Typography variant="body2" color="secondary">
         {seriesDayText(props.latest.on, props.latest.on, props.today)}
       </Typography>
@@ -385,12 +392,14 @@ function WaistCard(props: { data: WeightOverview; narrow: boolean }) {
   );
 }
 
-/** The latest test's masses, as the card leads with them. */
-function latestMasses(data: WeightOverview, unit: MassUnit): LatestReading | null {
+/** The latest test's masses: one line on the wall, one line each on a phone. */
+function latestMasses(data: WeightOverview, unit: MassUnit, narrow: boolean): LatestReading | null {
   const last = data.lab.tests.at(-1);
   if (last === undefined) return null;
-  const masses = `fat ${massNumber(last.fatLbs, unit)} · lean ${massNumber(last.leanLbs, unit)}`;
-  return { text: `${masses} ${unitLabel(unit)}`, on: last.on };
+  const u = unitLabel(unit);
+  const fat = `fat ${massNumber(last.fatLbs, unit)}`;
+  const lean = `lean ${massNumber(last.leanLbs, unit)}`;
+  return { text: narrow ? [`${fat} ${u}`, `${lean} ${u}`] : `${fat} · ${lean} ${u}`, on: last.on };
 }
 
 function LabCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
@@ -400,7 +409,7 @@ function LabCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolean 
       testID="weight-lab-card"
       title="Body scans: fat and lean mass"
       value={null}
-      latest={latestMasses(data, unit)}
+      latest={latestMasses(data, unit, props.narrow)}
       today={data.today}
       note={null}
       empty={data.lab.tests.length === 0 ? 'No body-scan tests' : null}

@@ -12,7 +12,6 @@ import { dayMs, labelWidth, type Domain } from './chart-geometry.js';
 import {
   bandTitle,
   centredDomain,
-  LAB_INSET,
   valueAxis,
   valueDomain,
   type Frame,
@@ -33,8 +32,6 @@ export interface MassRow {
   top: number;
   bottom: number;
   grid: GridLine[];
-  /** Which mass a row holds, when lean and fat have a row each. */
-  name: PlacedText | null;
 }
 
 export interface MassMark {
@@ -135,9 +132,15 @@ function shifted(labels: { lines: PlacedText[] }[] | null, by: number) {
   return labels?.map((l) => ({ lines: l.lines.map((t) => ({ ...t, y: t.y + by })) })) ?? null;
 }
 
-function massMark(value: number, t: Shown, y: (v: number) => number): MassMark {
+/** `name` goes before the value on the first test only, which says which colour is which. */
+function massMark(
+  value: number,
+  t: Shown,
+  y: (v: number) => number,
+  name: string | null,
+): MassMark {
   const bar = (half: number) => ({ top: y(value + half), bottom: y(value - half) });
-  const text = value.toFixed(0);
+  const text = name === null ? value.toFixed(0) : `${name} ${value.toFixed(0)}`;
   return {
     y: y(value),
     accuracy: bar(t.accuracy),
@@ -146,11 +149,9 @@ function massMark(value: number, t: Shown, y: (v: number) => number): MassMark {
   };
 }
 
-function row(domain: Domain, top: number, height: number, name: string | null) {
+function row(domain: Domain, top: number, height: number) {
   const { y, grid } = valueAxis(domain, top, top + height);
-  const label: PlacedText | null =
-    name === null ? null : { x: LAB_INSET.left + 4, y: top + 11, text: name, anchor: 'start' };
-  return { y, row: { top, bottom: top + height, grid, name: label } };
+  return { y, row: { top, bottom: top + height, grid } };
 }
 
 interface Reach {
@@ -161,18 +162,18 @@ interface Reach {
 /** Lean above fat at one scale, with the changes between them. */
 function splitRows(domains: Domain[], top: number, frame: Frame, strip: number) {
   const height = rowHeight(frame);
-  const lean = row(domains[0], top, height, 'lean mass');
-  const fat = row(domains[1], top + height + strip, height, 'fat mass');
+  const lean = row(domains[0], top, height);
+  const fat = row(domains[1], top + height + strip, height);
   return { leanY: lean.y, fatY: fat.y, rows: [lean.row, fat.row], stripTop: top + height };
 }
 
 /** One row for both: the changes in the gap between lean and fat if they fit, else above. */
 function singleRow(domain: Domain, top: number, frame: Frame, strip: number, reach: Reach) {
   const height = rowHeight(frame) * 2 + ROW_GAP * 3;
-  const inRow = row(domain, top, height, null);
+  const inRow = row(domain, top, height);
   const gapTop = inRow.y(Math.min(...reach.lean));
   const gapBottom = inRow.y(Math.max(...reach.fat));
-  const both = gapBottom - gapTop >= strip + 8 ? inRow : row(domain, top + strip, height, null);
+  const both = gapBottom - gapTop >= strip + 8 ? inRow : row(domain, top + strip, height);
   const stripTop = both === inRow ? (gapTop + gapBottom - strip) / 2 : top;
   return { leanY: both.y, fatY: both.y, rows: [both.row], stripTop };
 }
@@ -192,11 +193,11 @@ export function buildMassBand(lab: LabMasses, unit: MassUnit, frame: Frame, top:
     top,
     bottom: layout.rows[layout.rows.length - 1].bottom,
     rows: layout.rows,
-    tests: tests.map((t) => ({
+    tests: tests.map((t, i) => ({
       x: t.x,
       hollow: t.hollow,
-      fat: massMark(t.fat, t, layout.fatY),
-      lean: massMark(t.lean, t, layout.leanY),
+      fat: massMark(t.fat, t, layout.fatY, i === 0 ? 'fat' : null),
+      lean: massMark(t.lean, t, layout.leanY, i === 0 ? 'lean' : null),
     })),
     changes: shifted(labels, layout.stripTop),
   };

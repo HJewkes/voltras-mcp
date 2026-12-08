@@ -5,7 +5,7 @@
  */
 import type { LabChange, MachineMatch, MassChange } from '../../read-models/lab-masses.js';
 import type { MassUnit } from '../live-page/mass.js';
-import { massNumber, seriesDayText, signedMass } from './weight-model.js';
+import { massNumber, signedMass } from './weight-model.js';
 
 export const TOO_SMALL_TO_TELL = 'too small to tell';
 
@@ -41,6 +41,10 @@ export function changeLines(change: LabChange, unit: MassUnit): string[] {
   ];
 }
 
+/** The table's short form of "too small to tell"; {@link TOO_SMALL_NOTE} says what it means. */
+export const TOO_SMALL = 'too small';
+export const TOO_SMALL_NOTE = '"too small" means too small for the test to tell.';
+
 export interface LabChangeRow {
   from: string;
   to: string;
@@ -51,21 +55,44 @@ export interface LabChangeRow {
   repeat: string;
 }
 
+function shortDay(on: string, withYear: boolean): string {
+  const options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', timeZone: 'UTC' };
+  if (withYear) options.year = 'numeric';
+  return new Date(`${on}T00:00:00Z`).toLocaleDateString('en-US', options);
+}
+
+/**
+ * Each pair of tests as "May 5" and "Oct 14", read top to bottom: a date carries its year
+ * only where the year changes from the date before it, and the first only outside this year.
+ */
+function shortSpans(changes: readonly LabChange[], today: string): [string, string][] {
+  let year = today.slice(0, 4);
+  const day = (on: string) => {
+    const text = shortDay(on, on.slice(0, 4) !== year);
+    year = on.slice(0, 4);
+    return text;
+  };
+  return changes.map((c) => [day(c.fromOn), day(c.toOn)]);
+}
+
+function tableMass(change: MassChange, unit: MassUnit): string {
+  return change.verdict === 'too_small_to_tell' ? TOO_SMALL : signedMass(change.lbs, unit);
+}
+
 /** One table row per pair of tests, oldest first. */
 export function labChangeRows(
   changes: readonly LabChange[],
   unit: MassUnit,
   today: string,
 ): LabChangeRow[] {
-  const first = changes[0]?.fromOn ?? today;
-  const day = (on: string) => seriesDayText(on, first, today);
-  return changes.map((c) => ({
-    from: day(c.fromOn),
-    to: day(c.toOn),
+  const spans = shortSpans(changes, today);
+  return changes.map((c, i) => ({
+    from: spans[i][0],
+    to: spans[i][1],
     note: machineNote(c),
     weight: signedMass(c.weightLbs, unit),
-    fat: massChangeText(c.fat, unit),
-    lean: massChangeText(c.lean, unit),
+    fat: tableMass(c.fat, unit),
+    lean: tableMass(c.lean, unit),
     repeat: repeatText(c, unit),
   }));
 }

@@ -21,6 +21,13 @@
       "find": "    if (inside(target).length >= 3) return inside(target);",
       "replace": "    if (inside(target).length >= 1) return inside(target);",
       "kills": ["gives every band a unit and at least three labelled grid lines"]
+    },
+    {
+      "name": "no words beside the first test",
+      "file": "src/dashboard/spa/weight/lab-mass-band.ts",
+      "find": "lean: massMark(t.lean, t, layout.leanY, i === 0 ? 'lean' : null),",
+      "replace": "lean: massMark(t.lean, t, layout.leanY, null),",
+      "kills": ["names fat and lean in words beside the first test only"]
     }
   ]
 }

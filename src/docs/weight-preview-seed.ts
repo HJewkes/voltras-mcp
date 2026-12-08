@@ -4,10 +4,10 @@
 // days. The first stretch drifts slowly up, then three weeks pass with no weigh-in, then the
 // weight comes down for six months. A fat-loss phase was declared three and a half weeks ago
 // and four milestones count from it. A waist measurement comes every ten days, apart from six
-// weeks without one, and four air-displacement body scans: the first on another machine, and
-// one an estimate that is not a test.
+// weeks without one, and three air-displacement body scans on one machine, plus a row that is
+// an estimate and not a test.
 //
-// Four states, picked with `--state`:
+// Five states, picked with `--state`:
 // - `normal`: the history above, weighed up to today.
 // - `gap`: the same history stopping five weeks ago, then one reading today. The page leads
 //   with that reading and says what a trend needs.
@@ -15,18 +15,24 @@
 //   level until five weeks ago and rising since; a fat-loss phase declared yesterday; four
 //   milestones 10 to 15% under today's weight, two of them at the same value; no waist and
 //   no body fat.
-// - `long-loss`: a third lifter, twenty months of loss with five body scans and a weekly
-//   waist (`weight-preview-long-loss.ts`). No phase and no milestones.
+// - `steady-loss`: a third lifter, fourteen months of loss with four body scans and a waist
+//   every five days (`weight-preview-steady-loss.ts`). No phase and no milestones.
 // - `empty`: nothing at all.
 //
 // Only readings, the phase and the milestones are written. Every trend, rate, projection and
 // milestone state on the page is the server's own, derived at read time.
 
 import { localDate } from '../analytics/training-days.js';
-import { longLossDays, longLossRow } from './weight-preview-long-loss.js';
+import { steadyLossDays, steadyLossRow } from './weight-preview-steady-loss.js';
 import { LOCAL_USER_ID, type NewWeightMilestone, type SessionStore } from '../store/types.js';
 
-export const WEIGHT_PREVIEW_STATES = ['normal', 'gap', 'new-phase', 'long-loss', 'empty'] as const;
+export const WEIGHT_PREVIEW_STATES = [
+  'normal',
+  'gap',
+  'new-phase',
+  'steady-loss',
+  'empty',
+] as const;
 export type WeightPreviewState = (typeof WEIGHT_PREVIEW_STATES)[number];
 
 /** The invented lifter. */
@@ -61,11 +67,10 @@ const NO_WAIST_DAYS = { from: 130, to: 90 } as const;
 
 /** Body scans: days ago, percent, the machine as written, and the odd note. */
 const BODY_SCANS: readonly [number, number, string, string?][] = [
-  [380, 27.0, 'Bod Pod, north clinic'],
-  [270, 27.6, 'Bod Pod, south clinic'],
-  [240, 26.0, 'Bod Pod, south clinic', 'estimated from a home scale'],
-  [150, 25.2, 'Bod Pod, south clinic'],
-  [40, 22.4, 'Bod Pod, south clinic'],
+  [350, 27.4, 'Bod Pod, city gym'],
+  [250, 26.2, 'Bod Pod, city gym', 'estimated from a home scale'],
+  [160, 27.0, 'Bod Pod, city gym'],
+  [60, 24.1, 'Bod Pod, city gym'],
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -119,7 +124,7 @@ function newPhaseDays(): number[] {
 function readingDays(state: WeightPreviewState): number[] {
   if (state === 'empty') return [];
   if (state === 'new-phase') return newPhaseDays();
-  if (state === 'long-loss') return longLossDays();
+  if (state === 'steady-loss') return steadyLossDays();
   const days: number[] = [];
   const last = state === 'gap' ? WEIGHT_PREVIEW.gapEndsDaysAgo : 0;
   for (let daysAgo = WEIGHT_PREVIEW.historyDays; daysAgo >= last; daysAgo--) {
@@ -202,7 +207,7 @@ async function seedPhaseAndMilestones(
 
 function rowFor(state: WeightPreviewState, daysAgo: number) {
   if (state === 'new-phase') return { bodyweightLbs: newPhaseLbs(daysAgo) };
-  return state === 'long-loss' ? longLossRow(daysAgo) : normalRow(daysAgo);
+  return state === 'steady-loss' ? steadyLossRow(daysAgo) : normalRow(daysAgo);
 }
 
 /** Seed one state into a fresh store. Returns how many weigh-ins it wrote. */
@@ -220,6 +225,6 @@ export async function seedWeightPreview(
       ...rowFor(state, daysAgo),
     });
   }
-  if (state !== 'long-loss') await seedPhaseAndMilestones(store, state, now);
+  if (state !== 'steady-loss') await seedPhaseAndMilestones(store, state, now);
   return { weighIns: days.length };
 }

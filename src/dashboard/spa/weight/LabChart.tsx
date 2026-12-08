@@ -110,7 +110,6 @@ function MassBandView(props: { band: MassBand; left: number; right: number }) {
       {band.rows.map((row, i) => (
         <g key={i} data-testid="weight-lab-mass-row">
           <Grid lines={row.grid} left={props.left} right={props.right} />
-          {row.name !== null && <Text at={row.name} />}
         </g>
       ))}
       {band.tests.map((t, i) => (
