@@ -10,9 +10,10 @@
 
 import { classifyBreak, daysBetween } from '../../analytics/re-entry.js';
 import { localDate } from '../../analytics/training-days.js';
-import type { SetPurpose, StoredSide } from '../../store/types.js';
+import type { SetPurpose, StoredLimb, StoredSide } from '../../store/types.js';
 import type { ExerciseCatalogLookup, PrescriptionView } from './session-plan.js';
 import { rowOrLoggedReps } from '../../store/rep-count.js';
+import { bodySideOf } from '../../store/body-side.js';
 
 /** The slice of a stored set the derivation reads. */
 export interface DerivableSet {
@@ -20,6 +21,7 @@ export interface DerivableSet {
   loggedReps?: number;
   setPurpose?: SetPurpose;
   side?: StoredSide;
+  limb?: StoredLimb;
   weightLbs?: number;
 }
 
@@ -39,7 +41,10 @@ function isWorkingSet(set: DerivableSet): boolean {
 /** The largest per-side count, with side-unknown sets as their own group, so "3 per side" is not 6. */
 function perSideSetCount(sets: readonly DerivableSet[]): number {
   const counts = new Map<StoredSide | undefined, number>();
-  for (const set of sets) counts.set(set.side, (counts.get(set.side) ?? 0) + 1);
+  for (const set of sets) {
+    const side = bodySideOf(set);
+    counts.set(side, (counts.get(side) ?? 0) + 1);
+  }
   return Math.max(...counts.values());
 }
 

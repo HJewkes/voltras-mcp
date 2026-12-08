@@ -42,7 +42,13 @@ import type { ResolvedWatchConfig } from '../schemas/set.js';
 import type { ArmDefaults, ArmDefaultsSource } from './arm-defaults.js';
 import { deviceRepCount } from './device-rep-count.js';
 import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
-import type { JsonObject, SetPurpose, StoredPreSessionCarbs, StoredSide } from '../store/types.js';
+import type {
+  JsonObject,
+  SetPurpose,
+  StoredLimb,
+  StoredPreSessionCarbs,
+  StoredSide,
+} from '../store/types.js';
 
 /** Latest known device-level state. All fields are best-effort snapshots. */
 export interface DeviceSnapshot {
@@ -315,6 +321,8 @@ export interface ActiveSet {
   isWarmup?: boolean;
   /** A caller stated {@link setPurpose}, even as `'working'` (VW-1053). */
   purposeStated?: true;
+  /** The arm or leg `set.start` named for one-limb work (VW-1055); not the unit's side. */
+  limb?: StoredLimb;
   /**
    * Exercise attribution SNAPSHOTTED from the session's current exercise
    * pointer at `set.start` time (VMCP-01.72b). A session's exercise can now
@@ -607,7 +615,7 @@ export interface CompletedSetRecord {
    * known once its second side finishes.
    */
   bilateralGroupId?: string;
-  /** The limb, when the slot's device was bound to one at close. */
+  /** The body side: a stated limb, else the bound side of the unit (VW-1055). */
   side?: StoredSide;
   /**
    * The exercise the set was done in (VW-1030): the set's own snapshotted id, taken at
@@ -879,6 +887,7 @@ export class LiveState {
     exerciseId?: string;
     movementClass?: MovementClass;
     lifter?: string;
+    limb?: StoredLimb;
     upgradedAt: string;
   }): ActiveSet | undefined {
     if (this.set === undefined) {
@@ -896,6 +905,7 @@ export class LiveState {
       // about a set the server auto-armed, so a lifter here REWRITES the
       // label rather than deferring to the one auto-arm inherited.
       ...(patch.lifter !== undefined ? { lifter: patch.lifter } : {}),
+      ...(patch.limb !== undefined ? { limb: patch.limb } : {}),
       ...(patch.watch !== undefined
         ? { watch: patch.watch, firedTriggers: new Set<string>() }
         : {}),

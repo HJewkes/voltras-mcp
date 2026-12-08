@@ -53,13 +53,17 @@ import {
 } from '../analytics/load-drift.js';
 import { inferExerciseSetups } from '../store/exercise-setups.js';
 import { purposeStatedFields, setPurposeFields, setPurposeOf } from '../store/set-purpose.js';
+import { bodySideField, bodySideOf } from '../store/body-side.js';
 import {
   LOCAL_USER_ID,
   type JsonObject,
   type SetPurpose,
   type StoredRep,
   type StoredSet,
+  type StoredLimb,
+  type StoredSide,
 } from '../store/types.js';
+import { assertLimbCorrectable, assertLimbOnOneUnit } from './set-limb.js';
 import { CURRENT_VELOCITY_UNITS } from '../store/velocity-units.js';
 
 import { deviceRepCount } from '../state/device-rep-count.js';
@@ -218,7 +222,12 @@ const SET_START_DESCRIPTION =
   'scoring, so 3 reps at top load never reads as a missed 5-10 rep band and never drives a ' +
   'deload; `technique` is a light practice rung, likewise excluded. `isWarmup: true` is the ' +
   'deprecated alias for `setPurpose: "warmup"` — still accepted, but passing both with ' +
-  'different meanings is refused as INVALID_INPUT. Coaching around this specific set is ' +
+  'different meanings is refused as INVALID_INPUT. For one-arm or one-leg work pass `limb`, ' +
+  'the arm or leg doing the set: per-side volume and asymmetry read it before the side of the ' +
+  'unit, since both arms can work one unit. `limb: "both"` is one unit worked by both limbs ' +
+  'together (a two-hand row): left/right comparisons leave it out and per-side volume counts ' +
+  'half of it on each side. It is refused when two units are armed, where ' +
+  'each unit is already its own side. Coaching around this specific set is ' +
   'budgeted: spend ' +
   'at most 1–2 cues per interval — one or two before the set, at most 1–2 reminders of THE SAME ' +
   'cue during it (never new information mid-set), and 1–2 points in the post-set debrief. ' +
@@ -252,11 +261,14 @@ const SET_LIVE_METRICS_DESCRIPTION =
   'events instead of polling this in a tight loop.';
 
 const SET_UPDATE_DESCRIPTION =
-  'Retro-tag a stored set with the lifter who actually performed it, and re-derive the ' +
+  'Correct who or what did a stored set, and re-derive the ' +
   "owner's baseline for that exercise. The fix for a set that ran under the wrong label: " +
   "`{ setId, lifter: 'Jordan' }` moves a guest's set out of the owner's history; " +
-  '`{ setId, lifter: null }` moves one back in. Only the label is editable — nothing else ' +
-  'about a closed set is a matter of intent.';
+  "`{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or " +
+  "leg did it, so its volume moves to that side; `'both'` says both did it together; " +
+  '`limb: null` clears it. `limb` is refused on ' +
+  'one side of a two-unit pair. Pass at least one of the two. Only the lifter and limb are ' +
+  'editable — nothing else about a closed set is a matter of intent.';
 
 const SET_GET_DESCRIPTION =
   'Fetch one completed set by id: `rep_count`, `device_reps` (null when the device sent none) ' +
@@ -315,10 +327,15 @@ async function startSetTool(
   state: ServerState,
   input: z.infer<typeof SetStartInput>,
 ): Promise<Record<string, unknown>> {
-  const setPurpose = resolveSetPurpose(input);
+  const intent: SetIntent = {
+    setPurpose: resolveSetPurpose(input),
+    lifter: input.lifter,
+    limb: input.limb,
+  };
   const plan = await planSetStart(state, input);
+  assertLimbOnOneUnit(input.limb, plan.armed.length);
   const startOne = (slotId: string): Promise<{ setId: string } | UpgradedSet> =>
-    startSet(state, input.watch, slotId, setPurpose, input.lifter);
+    startSet(state, input.watch, slotId, intent);
   const [only] = plan.armed;
   if (plan.armed.length === 1 && only !== undefined) {
     const started = await startOne(only).catch((err: unknown) => {
@@ -564,11 +581,7 @@ interface UpgradedSet {
 function upgradeAutoArmedSet(
   state: ServerState,
   slotId: string,
-  opts: {
-    watch: ResolvedWatchConfig | undefined;
-    setPurpose: SetPurpose | undefined;
-    lifter: string | undefined;
-  },
+  opts: SetIntent & { watch: ResolvedWatchConfig | undefined },
 ): UpgradedSet {
   const slot = getSlot(state, slotId);
   const sessionExerciseId = slot.live.session?.exerciseId;
@@ -581,6 +594,7 @@ function upgradeAutoArmedSet(
     // over the one auto-arm inherited — the reps happened before anyone could
     // say whose they were, and this call is when the operator says it.
     ...(opts.lifter !== undefined ? { lifter: opts.lifter } : {}),
+    ...(opts.limb !== undefined ? { limb: opts.limb } : {}),
     // The session may have gained an exercise pointer between the arm and this
     // call; a set that already carries one keeps it (VMCP-01.72b).
     ...(existing?.exerciseId === undefined && sessionExerciseId !== undefined
@@ -640,13 +654,20 @@ async function resolveWatchThresholds(
   };
 }
 
+/** What a `set.start` caller says about the set, applied to each slot it arms. */
+interface SetIntent {
+  setPurpose: SetPurpose | undefined;
+  lifter: string | undefined;
+  limb: StoredLimb | undefined;
+}
+
 async function startSet(
   state: ServerState,
   watch: WatchConfig | undefined,
   slotIdInput: string | undefined,
-  setPurpose: SetPurpose | undefined,
-  lifter: string | undefined,
+  intent: SetIntent,
 ): Promise<{ setId: string } | UpgradedSet> {
+  const { setPurpose, lifter } = intent;
   const slotId = slotIdInput ?? PRIMARY_SLOT;
   const slot = getSlot(state, slotId);
   const session = slot.live.session;
@@ -663,9 +684,8 @@ async function startSet(
     if (active.autoCreatedBy === 'idle_rep' && active.upgradedAt === undefined) {
       assertEngageAllowed(state, slot, slotId, session.sessionId);
       const upgraded = upgradeAutoArmedSet(state, slotId, {
+        ...intent,
         watch: await resolveWatchThresholds(state, session, watch),
-        setPurpose,
-        lifter,
       });
       // The upgrade can change the watch, exercise or lifter the context was pinned from.
       await repinEffortContext(state, slot.live, upgraded.setId);
@@ -737,6 +757,7 @@ async function startSet(
       // VW-169: this call's own lifter wins; otherwise the set inherits the
       // session default, which is normally absent (= the owner).
       ...(setLifter !== undefined ? { lifter: setLifter } : {}),
+      ...(intent.limb !== undefined ? { limb: intent.limb } : {}),
     });
   } finally {
     slot.setStartInFlight = false;
@@ -1264,7 +1285,10 @@ export async function finalizeSet(
   // carries its `bilateralGroupId` from the outset. The partner's row was
   // written during its own close, so it takes a column patch (below).
   // VW-1054: a one-unit lift has no second side, so its close never pairs or diverges.
-  const oneUnit = (await statedUnitsFor(state, unGrouped.exerciseId))?.units === 1;
+  // VW-1055: nor does a set whose one working limb was stated.
+  const oneUnit =
+    unGrouped.limb !== undefined ||
+    (await statedUnitsFor(state, unGrouped.exerciseId))?.units === 1;
   const match = oneUnit
     ? undefined
     : state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));
@@ -1485,8 +1509,9 @@ function annotateLiveCompletedSets(
   stored: StoredSet,
   match: BilateralMatch | undefined,
 ): void {
+  const side = bodySideOf(stored);
   live.annotateCompletedSet(stored.id, {
-    ...(stored.side !== undefined ? { side: stored.side } : {}),
+    ...(side !== undefined ? { side } : {}),
     ...(match !== undefined ? { bilateralGroupId: match.groupId } : {}),
   });
   if (match === undefined) return;
@@ -1530,7 +1555,7 @@ async function recalcBaselineForSet(state: ServerState, stored: StoredSet): Prom
     await state.store.recalcBaseline({
       userId: stored.userId,
       exerciseId: stored.exerciseId,
-      ...(stored.side !== undefined ? { side: stored.side } : {}),
+      ...bodySideField(stored),
     });
   } catch (err) {
     log.warn(`baseline harvest/recalc failed for exercise ${stored.exerciseId}`, err);
@@ -1623,33 +1648,51 @@ async function liveMetrics(
  * error to the MCP client.
  */
 /**
- * Retro-tag a stored set with the lifter who performed it (VW-169) and put the
- * owner's derived state back in agreement with the corrected history.
+ * Correct a stored set's lifter (VW-169) or limb (VW-1055) and put the owner's derived
+ * state back in agreement with the corrected history.
  *
  * The relabel alone is not enough. A set harvested as the owner's already has
- * a `failure_anchors` row carrying no label, and `selectAnchors` would keep
- * counting it after the set moved to a guest — so the anchor is re-harvested
- * (an upsert on the same set + filter version) to carry the new label, and the
- * owner's baseline is then re-derived from what is left.
+ * a `failure_anchors` row carrying the old label and side, and `selectAnchors` would keep
+ * counting it where it was — so the anchor is re-harvested (an upsert on the same set +
+ * filter version) to carry the new ones, and every baseline the set left or joined is
+ * then re-derived.
  */
 async function updateStoredSet(
   state: ServerState,
   input: z.infer<typeof SetUpdateInput>,
-): Promise<{ setId: string; lifter: string | null; exerciseId: string | null }> {
-  const updated = await state.store.patchSetLifter(input.setId, input.lifter);
+): Promise<{
+  setId: string;
+  lifter: string | null;
+  limb: StoredLimb | null;
+  exerciseId: string | null;
+}> {
+  if (input.lifter === undefined && input.limb === undefined) {
+    throw new ToolError('INVALID_INPUT', 'Pass lifter, limb or both: there is nothing to change.');
+  }
+  const before = await state.store.getSet(input.setId);
+  if (before === undefined) {
+    throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(input.setId)}.`);
+  }
+  if (input.limb !== undefined && input.limb !== null) assertLimbCorrectable(before);
+  let updated: StoredSet | undefined = before;
+  if (input.limb !== undefined) updated = await state.store.patchSetLimb(before.id, input.limb);
+  if (input.lifter !== undefined)
+    updated = await state.store.patchSetLifter(before.id, input.lifter);
   if (updated === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(input.setId)}.`);
   }
-  await resyncOwnerBaseline(state, updated);
+  await resyncOwnerBaseline(state, updated, bodySideOf(before));
   return {
     setId: updated.id,
-    lifter: input.lifter,
+    lifter: updated.lifter ?? null,
+    limb: updated.limb ?? null,
     exerciseId: updated.exerciseId ?? null,
   };
 }
 
 /**
- * Re-derive the OWNER's baseline for a relabelled set's exercise.
+ * Re-derive the OWNER's baseline for a corrected set's exercise, on the side it now
+ * reads as and, when a limb correction moved it, the side it left.
  *
  * Runs whichever direction the set moved, because both change what the owner's
  * key contains: a set leaving takes its evidence with it, and a set arriving
@@ -1657,17 +1700,26 @@ async function updateStoredSet(
  * `recalcBaselineForSet` is — the durable record is the set row, and every
  * derived value here is re-derivable via `baselines.recalc`.
  */
-async function resyncOwnerBaseline(state: ServerState, updated: StoredSet): Promise<void> {
-  if (updated.exerciseId === undefined || updated.userId === undefined) return;
+async function resyncOwnerBaseline(
+  state: ServerState,
+  updated: StoredSet,
+  sideBefore: StoredSide | undefined,
+): Promise<void> {
+  const { exerciseId, userId } = updated;
+  if (exerciseId === undefined || userId === undefined) return;
+  const sideNow = bodySideOf(updated);
+  const sides = sideBefore === sideNow ? [sideNow] : [sideBefore, sideNow];
   try {
     await state.store.harvestFailureAnchor(updated);
-    await state.store.recalcBaseline({
-      userId: updated.userId,
-      exerciseId: updated.exerciseId,
-      ...(updated.side !== undefined ? { side: updated.side } : {}),
-    });
+    for (const side of sides) {
+      await state.store.recalcBaseline({
+        userId,
+        exerciseId,
+        ...(side !== undefined ? { side } : {}),
+      });
+    }
   } catch (err) {
-    log.warn(`baseline resync failed after relabelling set ${updated.id}`, err);
+    log.warn(`baseline resync failed after correcting set ${updated.id}`, err);
   }
 }
 
@@ -1793,6 +1845,7 @@ function toStoredSet(
     slot: identity.slotId,
     ...(typeof identity.deviceId === 'string' ? { deviceId: identity.deviceId } : {}),
     ...(identity.side !== null ? { side: identity.side } : {}),
+    ...(active.limb !== undefined ? { limb: active.limb } : {}),
     ...(identity.capture ?? {}),
     reps,
   };
