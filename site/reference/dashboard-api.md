@@ -290,13 +290,16 @@ route above (`src/dashboard/session-review-api.ts`).
 
 - **`GET /api/weight`** answers the [weight page](/reference/dashboard-pages)'s read model:
   `trend` (today's 7-day mean, or `null` with fewer than 3 counted readings in the week),
-  `lastReading`, `rates` (4 and 8 weeks, each a change per week in pounds and percent,
-  `not_enough_weigh_ins`, or `held` with the day it `resumesOn` while readings settle after a
-  break of 5 or more days), `weighInsLast28Days`, `phase` (the open declared phase with
+  `lastReading`, `rates` (4 and 8 weeks, each a change per week in pounds and percent with its
+  `basis`, `daily` from the trend or `weekly` from the weekly line, `not_enough_weigh_ins`, or
+  `held` with the day it `resumesOn` while readings settle after a break of 5 or more days),
+  `weighInsLast28Days`, `phase` (the open declared phase with
   `weeksIn` and the change since it began, or `null`), `milestones` (each with its `state` as
   `profile.get_body_metrics` reports it, a `projected` span of days or `null`, and for a held
   milestone `heldDays`, one mark a day), `toNextMilestoneLbs`, and the chart series: `chart`
-  (`readings`, `trendSegments` broken after more than 14 days without a value, `projection`
+  (`readings`, `trendSegments` broken after more than 14 days without a value, `weeklyLine`
+  (where there is no trend, runs through weekly weigh-ins at most 16 days apart on one scale
+  family), `projection`
   4 weeks out at half the 8-week rate with a band from its own past misses, or `null` with
   fewer than 60 past 4-week windows or while readings settle, and flat in a phase's first 4
   weeks, `dailySpreadLbs`
@@ -307,7 +310,10 @@ route above (`src/dashboard/session-review-api.ts`).
   today is inside them, or `null`), `plannedRate` from an accepted bodyweight goal or
   `null`, `clinic` (a clinic scale's readings in runs at most 16 days apart, each point with
   `monthOnly`; never counted) and `monthOnly` (home readings with a month-only date; never
-  counted)), `weeklyChanges`, `waist` and `bodyFat` (runs of one source each). An empty store
+  counted)), `weeklyChanges`, `waist`, `waistMean` (its 4-week mean, broken after more than 21 days
+  without a reading) and `lab` (air-displacement body scans as fat and lean mass, each with one
+  test's error and the smallest change a repeat test can see, and the change from each test to the
+  next, judged too small to tell at or under that figure). An empty store
   answers every field empty, never an error (`src/dashboard/read-models/weight-overview.ts`).
 
 ## Action route (`POST /api/actions/:name`)

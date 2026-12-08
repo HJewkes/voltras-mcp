@@ -23,6 +23,36 @@
       "kills": ["marks the phase start and dims the weeks before it, the headline unchanged"]
     },
     {
+      "name": "print a change too small to tell as a number",
+      "file": "src/dashboard/spa/weight/lab-change-text.ts",
+      "find": "  return change.verdict === 'too_small_to_tell' ? TOO_SMALL_TO_TELL : signedMass(change.lbs, unit);",
+      "replace": "  return signedMass(change.lbs, unit);",
+      "kills": [
+        "prints the weight change beside the fat and lean change, too small to tell as such"
+      ]
+    },
+    {
+      "name": "print a change too small to tell as a number in the table",
+      "file": "src/dashboard/spa/weight/lab-change-text.ts",
+      "find": "  return change.verdict === 'too_small_to_tell' ? TOO_SMALL : signedMass(change.lbs, unit);",
+      "replace": "  return signedMass(change.lbs, unit);",
+      "kills": ["puts the changes in a table on a phone, and says when the machines differ"]
+    },
+    {
+      "name": "leave the weekly basis off the rate",
+      "file": "src/dashboard/spa/weight/WeightView.tsx",
+      "find": "  return weekly ? `${label}, ${FROM_WEEKLY}` : label;",
+      "replace": "  return weekly ? label : label;",
+      "kills": ["joins them with a dashed line and says the rate is from weekly weigh-ins"]
+    },
+    {
+      "name": "draw no weekly line",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": "    weeklyPaths: weeklyPaths(data, f),",
+      "replace": "    weeklyPaths: [],",
+      "kills": ["joins them with a dashed line and says the rate is from weekly weigh-ins"]
+    },
+    {
       "name": "read a held rate as no rate",
       "file": "src/dashboard/spa/weight/weight-model.ts",
       "find": "  if (four?.kind === 'held') return { kind: 'held', resumesOn: four.resumesOn };\n",

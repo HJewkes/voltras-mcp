@@ -36,15 +36,18 @@ describe('weight preview seed', () => {
     expect(reached).toContain(false);
   });
 
-  it('normal: a 4-week projection, a broken trend line, waist and body fat', async () => {
+  it('normal: a 4-week projection, a broken trend line, a broken waist mean, three scans', async () => {
     const view = await seeded('normal');
 
     expect(view.chart.projection?.points).toHaveLength(29);
     expect(view.chart.trendSegments.length).toBe(2);
     expect(view.waist.length).toBeGreaterThan(6);
-    expect(new Set(view.bodyFat.flat().map((p) => p.source))).toEqual(
-      new Set(['consumer_bia', 'dexa']),
-    );
+    expect(view.waistMean.filter((run) => run.length > 1).length).toBeGreaterThanOrEqual(2);
+    expect(view.lab.tests).toHaveLength(3);
+    expect(view.lab.changes.map((c) => c.machine)).toEqual(['same', 'same']);
+    const verdicts = view.lab.changes.flatMap((c) => [c.fat.verdict, c.lean.verdict]);
+    expect(verdicts).toContain('too_small_to_tell');
+    expect(verdicts.some((v) => v !== 'too_small_to_tell')).toBe(true);
   });
 
   it('gap: today’s reading and no trend or rate', async () => {
@@ -54,6 +57,17 @@ describe('weight preview seed', () => {
     expect(view.lastReading?.on).toBe(view.today);
     expect(view.rates.every((rate) => rate.change.kind === 'not_enough_weigh_ins')).toBe(true);
     expect(view.chart.projection).toBeNull();
+  });
+
+  it('weekly: no trend, a weekly line broken once, and rates from it', async () => {
+    const view = await seeded('weekly');
+
+    expect(view.trend).toBeNull();
+    expect(view.chart.weeklyLine).toHaveLength(2);
+    expect(view.rates.map((rate) => rate.change)).toMatchObject([
+      { kind: 'change', basis: 'weekly' },
+      { kind: 'change', basis: 'weekly' },
+    ]);
   });
 
   it('settling: a trend, both rates held, no projection, and the window marked', async () => {
@@ -80,7 +94,23 @@ describe('weight preview seed', () => {
       expect(v / view.trend!.lbs).toBeLessThanOrEqual(0.9);
     }
     expect(view.milestones.every((m) => m.projected === null)).toBe(true);
-    expect(view).toMatchObject({ waist: [], bodyFat: [] });
+    expect(view).toMatchObject({ waist: [], lab: { tests: [], changes: [] } });
+  });
+
+  it('steady-loss: four scans, about 35 lb of fat at the end, changes both seen and too small', async () => {
+    const view = await seeded('steady-loss');
+
+    expect(view.phase).toBeNull();
+    expect(view.lab.tests).toHaveLength(4);
+    expect(view.lab.tests.at(-1)?.fatLbs).toBeGreaterThan(32);
+    expect(view.lab.tests.at(-1)?.fatLbs).toBeLessThan(38);
+    expect(view.lab.changes.map((c) => c.machine)).toEqual(['same', 'same', 'not_stated']);
+    expect(view.lab.changes.map((c) => c.lean.verdict)).toEqual([
+      'gain',
+      'too_small_to_tell',
+      'loss',
+    ]);
+    expect(view.waistMean.filter((run) => run.length > 1)).toHaveLength(2);
   });
 
   it('clinic: grey runs apart from the home series, one hollow, and the same rates', async () => {

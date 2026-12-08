@@ -7,10 +7,11 @@
  * The future always runs 4 weeks past today, the projection's horizon, with or without a
  * projection, so the history keeps the same width from day to day. A faint band of one typical
  * day's spread sits around the trend, in the first 4 weeks of a phase its weeks 1 and 2
- * are hatched as including water, and the 2 weeks after a break in weigh-ins are marked as
- * settling (the projection is held then, so none is drawn). A clinic scale's readings are a
- * grey line of their own that never meets the home readings, and a reading whose date is known
- * only to its month is drawn hollow (VW-1101).
+ * are hatched as including water, the 2 weeks after a break in weigh-ins are marked as
+ * settling (the projection is held then, so none is drawn), and where there is no trend a
+ * finely dashed line joins weekly weigh-ins. A clinic scale's readings are a grey line of
+ * their own that never meets the home readings, and a reading whose date is known only to its
+ * month is drawn hollow (VW-1101).
  *
  * A compact box (the phone) gives the history most of the width: the plot runs edge to edge
  * with its value ticks inside it, and each milestone carries just its value in a gutter at the
@@ -81,6 +82,8 @@ export interface TrendChartModel {
   dots: { x: number; y: number }[];
   dotRadius: number;
   trendPaths: string[];
+  /** The line through weekly weigh-ins, one path per unbroken run in view. */
+  weeklyPaths: string[];
   today: { x: number; label: PlacedText };
   projection: { centre: string; band: string } | null;
   /** One closed path per trend line: the trend plus and minus a typical day's spread. */
@@ -127,7 +130,7 @@ function yDomain(data: WeightOverview, x: Domain): Domain {
     ...drawnReadings(data)
       .filter(inRange)
       .map((p) => p.lbs),
-    ...data.chart.trendSegments
+    ...[...data.chart.trendSegments, ...data.chart.weeklyLine]
       .flat()
       .filter(inRange)
       .map((p) => p.lbs),
@@ -169,9 +172,19 @@ function trendPaths(data: WeightOverview, f: Frame): string[] {
 }
 
 function trendInView(data: WeightOverview, f: Frame): DayValue[][] {
-  return data.chart.trendSegments
+  return inView(data.chart.trendSegments, f);
+}
+
+function inView(runs: readonly DayValue[][], f: Frame): DayValue[][] {
+  return runs
     .map((seg) => seg.filter((p) => dayMs(p.on) >= f.domain.x.min))
     .filter((seg) => seg.length > 1);
+}
+
+function weeklyPaths(data: WeightOverview, f: Frame): string[] {
+  return inView(data.chart.weeklyLine, f).map((run) =>
+    linePath(run.map((p) => ({ x: f.x(dayMs(p.on)), y: f.y(p.lbs) }))),
+  );
 }
 
 function dailySpreadPaths(data: WeightOverview, f: Frame): string[] {
@@ -375,6 +388,7 @@ function inUnit(data: WeightOverview, toUnit: (lbs: number) => number): WeightOv
       clinic: data.chart.clinic.map((run) => run.map((p) => ({ ...p, lbs: toUnit(p.lbs) }))),
       monthOnly: data.chart.monthOnly.map(day),
       trendSegments: data.chart.trendSegments.map((seg) => seg.map(day)),
+      weeklyLine: data.chart.weeklyLine.map((run) => run.map(day)),
       projection: projection && {
         ...projection,
         points: projection.points.map((p) => ({
@@ -427,6 +441,7 @@ export function buildTrendChart(
     dots: shown.map((p) => ({ x: f.x(dayMs(p.on)), y: f.y(p.lbs) })),
     dotRadius: shown.length > 200 || box.width < 500 ? 1.6 : 2.5,
     trendPaths: trendPaths(data, f),
+    weeklyPaths: weeklyPaths(data, f),
     today: todayMark(data, f),
     projection: projectionPaths(data, f),
     dailySpread: dailySpreadPaths(data, f),

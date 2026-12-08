@@ -3,13 +3,17 @@
 // One synthetic lifter, every number invented: fourteen months of morning weigh-ins on most
 // days. The first stretch drifts slowly up, then three weeks pass with no weigh-in, then the
 // weight comes down for six months. A fat-loss phase was declared three and a half weeks ago
-// and four milestones count from it. A waist measurement comes about once a month, and body
-// fat from two sources: a home bioimpedance scale every six weeks or so and two lab scans.
+// and four milestones count from it. A waist measurement comes every ten days, apart from six
+// weeks without one, and three air-displacement body scans on one machine, plus a row that is
+// an estimate and not a test.
 //
-// Four states, picked with `--state`:
+// Seven states, picked with `--state`:
 // - `normal`: the history above, weighed up to today.
 // - `gap`: the same history stopping five weeks ago, then one reading today. The page leads
 //   with that reading and says what a trend needs.
+// - `weekly`: a third lifter who weighs in once a week for ten months, losing about half a
+//   pound a week, with one fortnight between two weigh-ins and one break of three weeks. No
+//   day has a 7-day trend, so the weekly line carries the chart and the rates.
 // - `settling`: the same history with a week off ending six days ago. The first readings back
 //   sit about 4 lb over the trend before the break and ease back down, so the rates and the
 //   projection are held and the chart marks the 2 weeks settling.
@@ -17,6 +21,8 @@
 //   level until five weeks ago and rising since; a fat-loss phase declared yesterday; four
 //   milestones 10 to 15% under today's weight, two of them at the same value; no waist and
 //   no body fat.
+// - `steady-loss`: a fourth lifter, fourteen months of loss with four body scans and a waist
+//   every five days (`weight-preview-steady-loss.ts`). No phase and no milestones.
 // - `empty`: nothing at all.
 // - `clinic`: the `normal` history, with a clinic scale's weekly readings for four months
 //   before the home scale began and a few weeks into it, reading a little over it, with a month
@@ -25,15 +31,17 @@
 // Only readings, the phase and the milestones are written. Every trend, rate, projection and
 // milestone state on the page is the server's own, derived at read time.
 
-import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import { localDate } from '../analytics/training-days.js';
+import { steadyLossDays, steadyLossRow } from './weight-preview-steady-loss.js';
 import { LOCAL_USER_ID, type NewWeightMilestone, type SessionStore } from '../store/types.js';
 
 export const WEIGHT_PREVIEW_STATES = [
   'normal',
   'gap',
   'settling',
+  'weekly',
   'new-phase',
+  'steady-loss',
   'empty',
   'clinic',
 ] as const;
@@ -76,26 +84,31 @@ export const NEW_PHASE_PREVIEW = {
   phaseDaysAgo: 1,
 } as const;
 
+/** `weekly`: the third lifter. */
+export const WEEKLY_PREVIEW = {
+  historyDays: 301,
+  startLbs: 197,
+  lbsPerWeek: 0.5,
+  /** Weigh-ins skipped, in days ago: one week, then two in a row. */
+  skipped: [154, 84, 77],
+} as const;
+
 /** A larger, lumpier wobble for the second lifter. */
 const UNEVEN = [1.4, -0.9, 2.1, -1.6, 0.3, 1.1, -2.0, 0.6, -0.4, 1.8, -1.2, 0.2, -0.7];
 
 /** A wobble of up to about a pound, the same every run. */
 const WOBBLE = [0.4, -0.3, 0.8, -0.6, 0.1, 0.5, -0.9, 0.2, -0.2, 0.7, -0.4];
 
-/** Waist every 30 days, in inches. */
-const WAIST_EVERY_DAYS = 30;
+/** Waist every 10 days, in inches, apart from a six-week stretch without one. */
+const WAIST_EVERY_DAYS = 10;
+const NO_WAIST_DAYS = { from: 130, to: 90 } as const;
 
-/** Body fat: days ago, percent, source. */
-const BODY_FAT: readonly [number, number, BodyFatSource][] = [
-  [300, 27.9, 'consumer_bia'],
-  [255, 28.3, 'consumer_bia'],
-  [240, 29.4, 'dexa'],
-  [210, 28.0, 'consumer_bia'],
-  [165, 27.6, 'consumer_bia'],
-  [120, 26.8, 'consumer_bia'],
-  [75, 26.1, 'consumer_bia'],
-  [60, 27.2, 'dexa'],
-  [30, 25.4, 'consumer_bia'],
+/** Body scans: days ago, percent, the machine as written, and the odd note. */
+const BODY_SCANS: readonly [number, number, string, string?][] = [
+  [350, 27.4, 'Bod Pod, city gym'],
+  [250, 26.2, 'Bod Pod, city gym', 'estimated from a home scale'],
+  [160, 27.0, 'Bod Pod, city gym'],
+  [60, 24.1, 'Bod Pod, city gym'],
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -146,6 +159,22 @@ function newPhaseDays(): number[] {
   return days;
 }
 
+/** `weekly`: one weigh-in every 7 days, bar the skipped ones. */
+function weeklyDays(): number[] {
+  const days: number[] = [];
+  for (let daysAgo = WEEKLY_PREVIEW.historyDays; daysAgo >= 0; daysAgo -= 7) {
+    if (!(WEEKLY_PREVIEW.skipped as readonly number[]).includes(daysAgo)) days.push(daysAgo);
+  }
+  return days;
+}
+
+/** `weekly`: losing steadily, with the uneven wobble. */
+export function weeklyLbs(daysAgo: number): number {
+  const { historyDays, startLbs, lbsPerWeek } = WEEKLY_PREVIEW;
+  const lbs = startLbs - ((historyDays - daysAgo) / 7) * lbsPerWeek;
+  return Math.round((lbs + UNEVEN[(daysAgo / 7) % UNEVEN.length]) * 10) / 10;
+}
+
 function inBreak(state: WeightPreviewState, daysAgo: number): boolean {
   const { breakFrom, breakTo } = WEIGHT_PREVIEW;
   return state === 'settling' && daysAgo <= breakFrom && daysAgo >= breakTo;
@@ -153,7 +182,9 @@ function inBreak(state: WeightPreviewState, daysAgo: number): boolean {
 
 function readingDays(state: WeightPreviewState): number[] {
   if (state === 'empty') return [];
+  if (state === 'weekly') return weeklyDays();
   if (state === 'new-phase') return newPhaseDays();
+  if (state === 'steady-loss') return steadyLossDays();
   const days: number[] = [];
   const last = state === 'gap' ? WEIGHT_PREVIEW.gapEndsDaysAgo : 0;
   for (let daysAgo = WEIGHT_PREVIEW.historyDays; daysAgo >= last; daysAgo--) {
@@ -170,15 +201,24 @@ function settlingOverLbs(state: WeightPreviewState, daysAgo: number): number {
   return 1 + ((WEIGHT_PREVIEW.backOverLbs - 1) * daysAgo) / backOn;
 }
 
-/** The waist taken that day, if one was: down about two inches over the loss. */
+/** The waist taken that day, if one was: down about two inches over the loss, tape wobble on top. */
 function waistOn(daysAgo: number): number | undefined {
   if (daysAgo % WAIST_EVERY_DAYS !== 0 || daysAgo > 360) return undefined;
-  return Math.round((38.4 + Math.min(daysAgo, 180) / 90) * 10) / 10;
+  if (daysAgo > NO_WAIST_DAYS.to && daysAgo < NO_WAIST_DAYS.from) return undefined;
+  const tape = WOBBLE[(daysAgo / WAIST_EVERY_DAYS) % WOBBLE.length] * 0.6;
+  return Math.round((38.4 + Math.min(daysAgo, 180) / 90 + tape) * 10) / 10;
 }
 
-function bodyFatOn(daysAgo: number) {
-  const found = BODY_FAT.find(([day]) => day === daysAgo);
-  return found === undefined ? {} : { bodyFatPct: found[1], bodyFatSource: found[2] };
+function bodyScanOn(daysAgo: number) {
+  const found = BODY_SCANS.find(([day]) => day === daysAgo);
+  if (found === undefined) return {};
+  const [, bodyFatPct, measurementProtocol, note] = found;
+  return {
+    bodyFatPct,
+    bodyFatSource: 'bodpod' as const,
+    measurementProtocol,
+    ...(note === undefined ? {} : { note }),
+  };
 }
 
 /** `new-phase`: 10 to 15% under today's level, two at one value. */
@@ -200,14 +240,14 @@ function normalMilestones(startsOn: string): NewWeightMilestone[] {
   ];
 }
 
-/** A `normal`, `gap` or `settling` row: the weight, and a waist or body fat when taken. */
+/** A `normal`, `gap` or `settling` row: the weight, and a waist or body scan when taken. */
 function normalRow(state: WeightPreviewState, daysAgo: number) {
   const waistIn = waistOn(daysAgo);
   const lbs = weightPreviewLbs(daysAgo) + settlingOverLbs(state, daysAgo);
   return {
     bodyweightLbs: Math.round(lbs * 10) / 10,
     ...(waistIn === undefined ? {} : { waistIn }),
-    ...bodyFatOn(daysAgo),
+    ...bodyScanOn(daysAgo),
   };
 }
 
@@ -231,6 +271,12 @@ async function seedClinicReadings(store: WeightPreviewStore, now: Date): Promise
     });
   }
   return days.length;
+}
+
+function rowFor(state: WeightPreviewState, daysAgo: number) {
+  if (state === 'new-phase') return { bodyweightLbs: newPhaseLbs(daysAgo) };
+  if (state === 'weekly') return { bodyweightLbs: weeklyLbs(daysAgo) };
+  return state === 'steady-loss' ? steadyLossRow(daysAgo) : normalRow(state, daysAgo);
 }
 
 async function seedPhaseAndMilestones(
@@ -267,12 +313,10 @@ export async function seedWeightPreview(
     await store.putBodyMetric({
       userId: LOCAL_USER_ID,
       measuredAt: new Date(now.getTime() - daysAgo * DAY_MS).toISOString(),
-      ...(state === 'new-phase'
-        ? { bodyweightLbs: newPhaseLbs(daysAgo) }
-        : normalRow(state, daysAgo)),
+      ...rowFor(state, daysAgo),
     });
   }
-  await seedPhaseAndMilestones(store, state, now);
+  if (state !== 'steady-loss') await seedPhaseAndMilestones(store, state, now);
   if (state === 'clinic') await seedClinicReadings(store, now);
   return { weighIns: days.length };
 }

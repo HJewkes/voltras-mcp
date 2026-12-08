@@ -1,14 +1,9 @@
 /**
- * The three small `#/weight` charts as positions (VW-1010): the change each week as bars
- * from a zero line with the phase start marked, the waist as labelled dots on a line, and the
- * body-fat readings as dots with their measurement error, joined only within one source's run.
- * Pure.
+ * The two small `#/weight` charts as positions (VW-1010): the change each week as bars
+ * from a zero line with the phase start marked, and the waist as labelled dots under its
+ * 4-week mean, broken where the readings are more than 21 days apart. Pure.
  */
-import type {
-  BodyFatPoint,
-  WaistReading,
-  WeeklyChange,
-} from '../../read-models/weight-overview.js';
+import type { WaistReading, WeeklyChange } from '../../read-models/weight-overview.js';
 import { convertMass, type MassUnit } from '../live-page/mass.js';
 import {
   clampLabelX,
@@ -115,7 +110,8 @@ export function buildWeeklyBars(
 }
 
 export interface WaistModel {
-  path: string | null;
+  /** One path per unbroken run of the 4-week mean with two or more points. */
+  meanPaths: string[];
   dots: { x: number; y: number }[];
   /** The value over the first and last reading, and over every one when there are few. */
   valueLabels: PlacedText[];
@@ -125,7 +121,12 @@ export interface WaistModel {
 const WAIST_INSET = { left: 18, right: 18, top: 26, bottom: 24 };
 const MAX_LABELLED_WAIST = 5;
 
-export function buildWaist(readings: readonly WaistReading[], width: number, today: string) {
+export function buildWaist(
+  readings: readonly WaistReading[],
+  mean: readonly WaistReading[][],
+  width: number,
+  today: string,
+) {
   const xs = readings.map((r) => dayMs(r.on));
   const left = WAIST_INSET.left;
   const right = width - WAIST_INSET.right;
@@ -141,12 +142,13 @@ export function buildWaist(readings: readonly WaistReading[], width: number, tod
     SMALL_CHART_HEIGHT - WAIST_INSET.bottom,
     WAIST_INSET.top,
   );
-  const dots = readings.map((r) => ({ x: x(dayMs(r.on)), y: y(r.inches) }));
+  const at = (r: WaistReading) => ({ x: x(dayMs(r.on)), y: y(r.inches) });
+  const dots = readings.map(at);
   const last = readings.length - 1;
   const labelled = (i: number) => readings.length <= MAX_LABELLED_WAIST || i === 0 || i === last;
   const ends = last > 0 ? [0, last] : [0];
   return {
-    path: readings.length > 1 ? linePath(dots) : null,
+    meanPaths: mean.filter((run) => run.length > 1).map((run) => linePath(run.map(at))),
     dots,
     valueLabels: readings.flatMap((r, i) => {
       if (!labelled(i)) return [];
@@ -170,72 +172,4 @@ export function buildWaist(readings: readonly WaistReading[], width: number, tod
       };
     }),
   } satisfies WaistModel;
-}
-
-export interface BodyFatDot {
-  x: number;
-  y: number;
-  error: { top: number; bottom: number } | null;
-  /** Only the latest reading is labelled once there are more than a few. */
-  label: PlacedText | null;
-}
-
-export interface BodyFatModel {
-  dots: BodyFatDot[];
-  /** One path per run of two or more same-source readings. */
-  runPaths: string[];
-  xLabels: PlacedText[];
-}
-
-const MAX_LABELLED_DOTS = 5;
-const BF_INSET = { left: 16, right: 52, top: 10, bottom: 22 };
-
-function bodyFatDomain(points: readonly BodyFatPoint[]): Domain {
-  const values = points.flatMap((p) => [
-    p.pct - (p.errorPctPoints ?? 0),
-    p.pct + (p.errorPctPoints ?? 0),
-  ]);
-  return paddedDomain(values, 0.5) ?? { min: 0, max: 1 };
-}
-
-export function buildBodyFat(
-  runs: readonly BodyFatPoint[][],
-  width: number,
-  today: string,
-): BodyFatModel {
-  const all = runs.flat();
-  const xs = all.map((p) => dayMs(p.on));
-  const xDomain = { min: Math.min(...xs), max: Math.max(...xs) };
-  const left = BF_INSET.left;
-  const right = width - BF_INSET.right;
-  const x = xDomain.min === xDomain.max ? () => (left + right) / 2 : scale(xDomain, left, right);
-  const y = scale(bodyFatDomain(all), SMALL_CHART_HEIGHT - BF_INSET.bottom, BF_INSET.top);
-  const at = (p: BodyFatPoint) => ({ x: x(dayMs(p.on)), y: y(p.pct) });
-  const labelled = (i: number) => all.length <= MAX_LABELLED_DOTS || i === all.length - 1;
-  const dots = all.map((p, i): BodyFatDot => {
-    const { x: px, y: py } = at(p);
-    const e = p.errorPctPoints;
-    return {
-      x: px,
-      y: py,
-      error: e === null ? null : { top: y(p.pct + e), bottom: y(p.pct - e) },
-      label: labelled(i)
-        ? { x: px + 10, y: py + 4, text: `${p.pct.toFixed(1)}%`, anchor: 'start' }
-        : null,
-    };
-  });
-  const ends = all.length > 1 ? [all[0], all[all.length - 1]] : all;
-  return {
-    dots,
-    runPaths: runs.filter((r) => r.length > 1).map((r) => linePath(r.map(at))),
-    xLabels: ends.map((p) => {
-      const text = seriesDayText(p.on, all[0].on, today);
-      return {
-        x: clampLabelX(at(p).x, text, 0, width),
-        y: SMALL_CHART_HEIGHT - 4,
-        text,
-        anchor: 'middle',
-      };
-    }),
-  };
 }

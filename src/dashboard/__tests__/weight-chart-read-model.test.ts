@@ -1,13 +1,20 @@
 // The `#/weight` chart series in the read model (VW-1010): the trend broken at gaps, the
-// projection and its milestone dates, the settling after a break, the held strip, the body-fat
-// runs and the planned rate.
+// projection and its milestone dates, the settling after a break, the line through weekly
+// weigh-ins, the held strip, the waist's mean and the planned rate.
 // Every number here is invented.
 //
 // MUTATIONS (weight-chart-read-model.test.mutations.json):
 // - Never breaking the trend line fails "breaks the trend line after more than 14 days and
 //   draws nothing inside the gap".
-// - Joining body-fat readings across sources fails "never joins body-fat readings from two
-//   sources".
+// - Breaking the waist's mean only after 28 days fails "breaks the waist's 4-week mean after
+//   more than 21 days without a reading".
+// - Joining weigh-ins up to 21 days apart, or only under 16, fails "joins weigh-ins 16 days
+//   apart and breaks at 17".
+// - Dropping the scale-family check fails "never joins weigh-ins from two scale families".
+// - Drawing weekly points on trend days fails "draws no weekly point on a day with a 7-day
+//   trend".
+// - Reading a weekly rate from 3 points fails "reads a 4-week rate from 4 weekly points and
+//   says so, and none from 3".
 // - Settling only after 7 days between readings fails "holds the projection and both rates for
 //   14 days from a reading 6 days after the last".
 // - Settling at more than 5 days, not 5 or more, fails "settles after 5 days between readings,
@@ -22,7 +29,7 @@ import { describe, expect, it } from 'vitest';
 
 import { addDays } from '../../plan/block-calendar.js';
 import { buildWeightOverview, type WeightOverviewInput } from '../read-models/weight-overview.js';
-import type { BodyRow } from '../read-models/weight-series.js';
+import { weeklyLine, type BodyRow, type ScaleFamily } from '../read-models/weight-series.js';
 import type { StoredGoalTarget, StoredWeightMilestone } from '../../store/types.js';
 
 const TODAY = '2026-06-15';
@@ -190,7 +197,7 @@ describe('the held strip', () => {
   });
 });
 
-describe('waist and body fat', () => {
+describe('the waist', () => {
   it('lists each day’s waist, oldest first', () => {
     const readings = [
       reading(40, 175, { waistIn: 38.2 }),
@@ -204,34 +211,34 @@ describe('waist and body fat', () => {
     ]);
   });
 
-  it('never joins body-fat readings from two sources', () => {
+  it('breaks the waist’s 4-week mean after more than 21 days without a reading', () => {
     const readings = [
-      reading(90, 176, { bodyFatPct: 24.0, bodyFatSource: 'consumer_bia' }),
-      reading(60, 175, { bodyFatPct: 23.5, bodyFatSource: 'consumer_bia' }),
-      reading(45, 174, { bodyFatPct: 26.0, bodyFatSource: 'dexa' }),
-      reading(30, 173, { bodyFatPct: 23.0, bodyFatSource: 'consumer_bia' }),
+      reading(100, 175, { waistIn: 39.0 }),
+      reading(79, 175, { waistIn: 38.6 }),
+      reading(57, 174, { waistIn: 38.4 }),
+      reading(50, 174, { waistIn: 38.0 }),
     ];
 
-    const runs = overview({ readings }).bodyFat;
+    const runs = overview({ readings }).waistMean.map((run) => run.map((r) => r.on));
 
-    expect(runs.map((run) => run.map((p) => p.source))).toEqual([
-      ['consumer_bia', 'consumer_bia'],
-      ['dexa'],
-      ['consumer_bia'],
+    expect(runs).toEqual([
+      [addDays(TODAY, -100), addDays(TODAY, -79)],
+      [addDays(TODAY, -57), addDays(TODAY, -50)],
     ]);
   });
 
-  it('carries each source’s error on one reading, and none where none is published', () => {
+  it('means the readings of the 28 days ending each day, never across a break', () => {
     const readings = [
-      reading(30, 173, { bodyFatPct: 23.0, bodyFatSource: 'dexa' }),
-      reading(20, 172, { bodyFatPct: 22.0, bodyFatSource: 'navy_tape' }),
+      reading(80, 176, { waistIn: 40.0 }),
+      reading(50, 175, { waistIn: 39.0 }),
+      reading(40, 175, { waistIn: 38.0 }),
+      reading(20, 174, { waistIn: 37.0 }),
     ];
 
-    const errors = overview({ readings })
-      .bodyFat.flat()
-      .map((p) => p.errorPctPoints);
+    const [early, late] = overview({ readings }).waistMean;
 
-    expect(errors).toEqual([4.5, null]);
+    expect(early).toEqual([{ on: addDays(TODAY, -80), inches: 40.0 }]);
+    expect(late.map((r) => r.inches)).toEqual([39.0, 38.5, 37.5]);
   });
 });
 
@@ -272,6 +279,65 @@ describe('the change each week', () => {
 
     expect(weeks.at(-1)?.changeLbs).toBeCloseTo(0, 9);
     expect(weeks.some((w) => w.changeLbs === null)).toBe(true);
+  });
+});
+
+describe('the line through weekly weigh-ins (VW-1099)', () => {
+  /** One reading on each of these days ago, 0.5 lb lower each week. */
+  const weekly = (daysAgo: number[]) => daysAgo.map((d) => reading(d, 180 + d / 14));
+  const family = (on: number, f: ScaleFamily) => ({ on: addDays(TODAY, -on), lbs: 180, family: f });
+
+  it('joins weigh-ins 7 days apart, each point the mean of it and the one before', () => {
+    const view = overview({ readings: weekly([21, 14, 7, 0]) });
+
+    expect(view.trend).toBeNull();
+    expect(view.chart.weeklyLine).toEqual([
+      [
+        { on: addDays(TODAY, -14), lbs: 180 + (21 + 14) / 28 },
+        { on: addDays(TODAY, -7), lbs: 180 + (14 + 7) / 28 },
+        { on: TODAY, lbs: 180 + 7 / 28 },
+      ],
+    ]);
+  });
+
+  it('joins weigh-ins 16 days apart and breaks at 17', () => {
+    const runs = overview({ readings: weekly([56, 49, 33, 26, 9, 2]) }).chart.weeklyLine;
+
+    // 9 days ago follows 17 days on: a break, and the one point after it is no line.
+    expect(runs.map((run) => run.map((p) => p.on))).toEqual([
+      [addDays(TODAY, -49), addDays(TODAY, -33), addDays(TODAY, -26)],
+    ]);
+  });
+
+  it('never joins weigh-ins from two scale families', () => {
+    const runs = weeklyLine(
+      [family(21, 'home'), family(14, 'home'), family(7, 'lab'), family(0, 'lab')],
+      [],
+    );
+
+    expect(runs.map((run) => run.map((p) => p.on))).toEqual([]);
+  });
+
+  it('draws no weekly point on a day with a 7-day trend', () => {
+    const readings = [...weekly([35, 28, 21]), ...daily(6, 0, () => 179)];
+
+    const view = overview({ readings });
+
+    // The trend starts 4 days ago, the third day of daily weigh-ins.
+    expect(view.chart.trendSegments.flat()[0].on).toBe(addDays(TODAY, -4));
+    expect(view.chart.weeklyLine.map((run) => run.map((p) => p.on))).toEqual([
+      [28, 21, 6, 5].map((d) => addDays(TODAY, -d)),
+    ]);
+  });
+
+  it('reads a 4-week rate from 4 weekly points and says so, and none from 3', () => {
+    const four = overview({ readings: weekly([35, 28, 21, 14, 7, 0]) }).rates[0].change;
+    // Fortnightly: the line reaches back 4 weeks with only 3 points in them.
+    const three = overview({ readings: weekly([42, 28, 14, 0]) }).rates[0].change;
+
+    expect(four).toMatchObject({ kind: 'change', basis: 'weekly', fromOn: addDays(TODAY, -28) });
+    expect(four.kind === 'change' && four.lbsPerWeek).toBeCloseTo(-0.5, 9);
+    expect(three.kind).toBe('not_enough_weigh_ins');
   });
 });
 

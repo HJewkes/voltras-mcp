@@ -189,6 +189,7 @@ describe('an empty store', () => {
       chart: {
         readings: [],
         trendSegments: [],
+        weeklyLine: [],
         projection: null,
         plannedRate: null,
         dailySpreadLbs: null,
@@ -199,7 +200,8 @@ describe('an empty store', () => {
       },
       weeklyChanges: [],
       waist: [],
-      bodyFat: [],
+      waistMean: [],
+      lab: { tests: [], changes: [] },
     });
   });
 });
