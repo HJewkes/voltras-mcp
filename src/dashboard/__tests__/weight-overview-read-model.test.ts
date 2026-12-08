@@ -194,6 +194,8 @@ describe('an empty store', () => {
         dailySpreadLbs: null,
         waterWeeks: null,
         settling: null,
+        clinic: [],
+        monthOnly: [],
       },
       weeklyChanges: [],
       waist: [],

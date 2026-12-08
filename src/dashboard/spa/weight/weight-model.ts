@@ -13,6 +13,7 @@ import type {
   WeightOverview,
 } from '../../read-models/weight-overview.js';
 import { convertMass, type MassUnit } from '../live-page/mass.js';
+import type { TrendChartModel } from './trend-chart-model.js';
 
 /** The line after a gap, and wherever there is no trend to show. */
 export const TREND_NEEDS_LINE = 'A trend needs 3 weigh-ins in a week';
@@ -82,6 +83,9 @@ export const SPREAD_LEGEND = "The faint band around the line is a typical day's 
 export const PHASE_START_LEGEND = "In a phase's first 4 weeks the dashed line is held flat.";
 export const SETTLING_LEGEND =
   'After 5 or more days between weigh-ins, the rates and the projection wait 2 weeks while readings settle.';
+export const CLINIC_LEGEND =
+  'Grey is a clinic scale. It reads differently from the home scale, so it is drawn on its own and no trend, rate or projection uses it.';
+export const MONTH_ONLY_LEGEND = 'A hollow point has a date known only to its month.';
 
 /** The lines under the main chart saying what its shapes mean; only those drawn. */
 export function chartLegend(overview: WeightOverview): string[] {
@@ -91,6 +95,18 @@ export function chartLegend(overview: WeightOverview): string[] {
     ...(dailySpreadLbs === null ? [] : [SPREAD_LEGEND]),
     ...(projection === null || waterWeeks === null ? [] : [PHASE_START_LEGEND]),
     ...(settling === null ? [] : [SETTLING_LEGEND]),
+  ];
+}
+
+/**
+ * The legend lines for readings that never count, from what the chart draws in its range, so a
+ * clinic reading outside the range claims nothing (VW-1101).
+ */
+export function sourceLegend(model: Pick<TrendChartModel, 'clinic' | 'monthOnlyDots'>): string[] {
+  const hollow = model.monthOnlyDots.length > 0 || model.clinic.points.some((p) => p.hollow);
+  return [
+    ...(model.clinic.points.length === 0 ? [] : [CLINIC_LEGEND]),
+    ...(hollow ? [MONTH_ONLY_LEGEND] : []),
   ];
 }
 

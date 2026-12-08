@@ -2,8 +2,9 @@
  * The main `#/weight` chart (VW-1010, VW-1090): readings as dots, the 7-day trend as lines
  * broken at gaps inside a faint band of a typical day's spread, today, the dashed projection
  * inside its band, the first two weeks of a new phase hatched, the 2 weeks settling after a
- * break in weigh-ins, the milestone lines, and the planned rate when an accepted goal has one. Draws `buildTrendChart`'s model and nothing
- * else.
+ * break in weigh-ins, the milestone lines, the planned rate when an accepted goal has one, a
+ * clinic scale's readings as their own grey line, and month-only dates as hollow points. Draws
+ * `buildTrendChart`'s model and nothing else.
  *
  * SPA-local because titan's `LineChart` draws no band and no free-standing dots; a promotion
  * candidate once a second page wants a forecast band.
@@ -205,6 +206,57 @@ function Readings(props: { model: TrendChartModel }): React.JSX.Element {
   );
 }
 
+/** A clinic scale's own grey line and rings; it never meets the home series. */
+function Clinic(props: { model: TrendChartModel }): React.JSX.Element {
+  const { paths, points } = props.model.clinic;
+  return (
+    <g data-testid="weight-chart-clinic">
+      {paths.map((d, i) => (
+        <path
+          key={i}
+          d={d}
+          fill="none"
+          stroke={C.clinic}
+          strokeWidth={1.5}
+          data-testid="weight-chart-clinic-line"
+        />
+      ))}
+      {points.map((p, i) => (
+        <circle
+          key={i}
+          cx={p.x}
+          cy={p.y}
+          r={3.5}
+          fill={p.hollow ? C.plane : C.clinic}
+          stroke={C.clinic}
+          strokeWidth={1.5}
+          data-testid={p.hollow ? 'weight-chart-month-only' : 'weight-chart-clinic-point'}
+        />
+      ))}
+    </g>
+  );
+}
+
+/** Home readings with a month-only date: hollow, since their day is not known. */
+function MonthOnly(props: { model: TrendChartModel }): React.JSX.Element {
+  return (
+    <g>
+      {props.model.monthOnlyDots.map((d, i) => (
+        <circle
+          key={i}
+          cx={d.x}
+          cy={d.y}
+          r={3.5}
+          fill={C.plane}
+          stroke={C.dot}
+          strokeWidth={1.5}
+          data-testid="weight-chart-month-only"
+        />
+      ))}
+    </g>
+  );
+}
+
 export function WeightTrendChart(props: { model: TrendChartModel; label: string }) {
   const { model } = props;
   const clipId = 'weight-chart-plot';
@@ -254,7 +306,9 @@ export function WeightTrendChart(props: { model: TrendChartModel; label: string 
             data-testid="weight-chart-planned"
           />
         )}
+        <Clinic model={model} />
         <Readings model={model} />
+        <MonthOnly model={model} />
       </g>
       <Today model={model} />
       <g data-testid="weight-chart-value-ticks">

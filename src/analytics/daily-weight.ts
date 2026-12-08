@@ -6,14 +6,18 @@
 // PURE. No store, no clock: `nowIso` is an input. Days are the lifter's LOCAL
 // calendar days (`localDate`), so a 23:30 weigh-in stays on the day it was taken.
 
-import type { BodyMetricSource } from '../store/body-metric-source.js';
+import type { BodyMetricDatePrecision, BodyMetricSource } from '../store/body-metric-source.js';
 import { localDate } from './training-days.js';
 
-/** A stored reading as this module needs it. An absent `source` is a hand-logged one. */
+/**
+ * A stored reading as this module needs it. An absent `source` is a hand-logged one, and an
+ * absent `datePrecision` an exact day.
+ */
 export interface SourcedWeightReading {
   measuredAt: string;
   bodyweightLbs: number;
   source?: BodyMetricSource;
+  datePrecision?: BodyMetricDatePrecision;
 }
 
 /**
@@ -40,7 +44,9 @@ export const TREND_WEIGHT_MIN_READINGS = 3;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** -1 for a reading that never counts: one from an uncounted source, or one without a day. */
 function rankOf(reading: SourcedWeightReading): number {
+  if (reading.datePrecision === 'month') return -1;
   return COUNTED_SOURCE_RANK.indexOf(reading.source ?? 'manual');
 }
 
@@ -52,7 +58,8 @@ function beats(candidate: SourcedWeightReading, incumbent: SourcedWeightReading)
 
 /**
  * The counted reading of each local day, oldest first: the best source that day, and
- * within it the earliest reading. Lab and clinic weights never count.
+ * within it the earliest reading. Lab and clinic weights never count, nor does a reading
+ * whose date is known only to its month: its day is not known.
  */
 export function dailyWeights<T extends SourcedWeightReading>(rows: readonly T[]): T[] {
   const byDay = new Map<string, T>();

@@ -32,6 +32,7 @@ import { buildTrendChart, type WeightRange } from './trend-chart-model.js';
 import { WeightTrendChart } from './WeightTrendChart.js';
 import {
   chartLegend,
+  sourceLegend,
   fourWeekRate,
   heldRateText,
   isStaleReading,
@@ -229,7 +230,7 @@ function TrendCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolea
       <View onLayout={box.onLayout} style={{ width: '100%' }}>
         <WeightTrendChart model={model} label={chartLabel(data, unit)} />
       </View>
-      <ChartLegend lines={chartLegend(data)} />
+      <ChartLegend lines={[...chartLegend(data), ...sourceLegend(model)]} />
       {narrow && <MilestoneList rows={milestoneRows(data, unit)} />}
       {held.map((m) => (
         <HeldStrip key={m.id} m={m} unit={unit} today={data.today} />

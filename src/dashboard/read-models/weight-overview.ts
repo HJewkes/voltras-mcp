@@ -47,16 +47,19 @@ import {
 } from '../../store/types.js';
 import {
   bodyFatRuns,
+  clinicRuns,
   countedReadings,
   dailySpread,
   dailyTrends,
   heldWindowDays,
+  monthOnlyReadings,
   settlingWindow,
   trendSegments,
   waistReadings,
   weeklyChanges,
   type BodyFatPoint,
   type BodyRow,
+  type ClinicPoint,
   type HeldDay,
   type SettlingWindow,
   type WaistReading,
@@ -64,7 +67,7 @@ import {
 } from './weight-series.js';
 
 export type { DayValue, ProjectedCrossing, WeightProjection };
-export type { BodyFatPoint, HeldDay, SettlingWindow, WaistReading, WeeklyChange };
+export type { BodyFatPoint, ClinicPoint, HeldDay, SettlingWindow, WaistReading, WeeklyChange };
 
 /** The two spans a rate is read over. Nothing shorter: a 1-week rate swings too much day to day. */
 export const WEIGHT_RATE_WEEKS = [4, 8] as const;
@@ -169,6 +172,13 @@ export interface WeightChart {
   waterWeeks: WaterWeeks | null;
   /** The 14 days after a break of 5 or more days that today falls in; otherwise `null`. */
   settling: SettlingWindow | null;
+  /**
+   * A clinic scale's readings, in runs at most 16 days apart: their own grey series, never
+   * joined to a home reading and never read by the trend, a rate, the projection or a milestone.
+   */
+  clinic: ClinicPoint[][];
+  /** Home readings with a month-only date, drawn hollow; they never count. */
+  monthOnly: DayValue[];
 }
 
 export interface WeightOverview {
@@ -370,6 +380,8 @@ function chartFor(
     dailySpreadLbs: dailySpread(counted, trends, input.today),
     waterWeeks: waterWeeks(phase, input.today),
     settling,
+    clinic: clinicRuns(input.readings, input.today),
+    monthOnly: monthOnlyReadings(input.readings, input.today),
   };
 }
 

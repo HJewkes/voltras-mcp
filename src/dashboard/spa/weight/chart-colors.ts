@@ -14,6 +14,8 @@ export const WEIGHT_CHART_COLORS = {
   strong: resolveColor('text-primary'),
   planned: resolveColor('text-secondary'),
   plane: resolveColor('surface-raised'),
+  /** A clinic scale's readings: grey, apart from the home series (VW-1101). */
+  clinic: resolveColor('text-tertiary'),
 } as const;
 
 /** The chart font, matching the page's body text. */
