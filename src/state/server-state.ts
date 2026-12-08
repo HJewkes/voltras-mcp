@@ -57,6 +57,7 @@ import { SEED_CABLE_EXERCISES } from '../exercises/seed-catalog.js';
 import { selectAdapter } from '../adapter/select.js';
 import { noopChannelPublisher, type ChannelPublisher } from './channel-publisher.js';
 import { LiveSignalHub } from './live-signal.js';
+import type { SessionJournal } from './session-journal.js';
 import { ChannelDeliveryTracker } from './channel-delivery.js';
 import { SetWatchdog } from './set-watchdog.js';
 import { ModeRevertGuard } from './mode-revert-guard.js';
@@ -427,6 +428,12 @@ export interface ServerState {
    * Fitness-units only; no protocol data crosses this hub (NF-07).
    */
   liveSignals?: LiveSignalHub;
+  /**
+   * The session journal (VW-1059), set by `runServer` when the journal is on and
+   * its directory was accepted. Absent in tests and whenever the journal is off;
+   * every tee reads it at call time and does nothing without it.
+   */
+  journal?: SessionJournal;
   /**
    * Result of the dashboard sidecar's one bind attempt (VW-127/VW-128).
    * `undefined` until `runServer`'s bootstrap resolves it — which happens

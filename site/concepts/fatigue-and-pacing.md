@@ -171,7 +171,7 @@ length, and its result says where the length came from (`src/tools/timer-tools.t
 ### The server's rest status messages
 
 Separately, the server can send Claude a `rest_status` push event while you rest. This is off by
-default and turned on with `VMCP_REST_TIMER=on` (`src/config.ts:298-300`<!-- anchor: VMCP_REST_TIMER ?? 'off' -->,
+default and turned on with `VMCP_REST_TIMER=on` (`src/config.ts:302-304`<!-- anchor: VMCP_REST_TIMER ?? 'off' -->,
 `src/tools/set-tools.ts:1346-1355`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
 seconds, and stops at five minutes with a final message (`src/state/rest-timer.ts:9-12`<!-- anchor: `final: true` -->,
 `src/state/rest-timer.ts:45`<!-- anchor: REST_STATUS_INTERVAL_MS = 15_000 -->, `src/state/rest-timer.ts:55`<!-- anchor: REST_STATUS_CAP_MS = 300_000 -->). Starting the next set cancels it

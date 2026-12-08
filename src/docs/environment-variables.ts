@@ -21,6 +21,7 @@ export interface EnvironmentVariable {
 }
 
 const CONFIG = 'src/config.ts';
+const JOURNAL_CONFIG = 'src/state/journal-config.ts';
 const ON_OFF = '`off` \\| `on`';
 
 export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
@@ -141,6 +142,35 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     purpose:
       'Reps during an open session with no open set open a set and count into it. `off` reports those reps as idle reps only.',
     source: CONFIG,
+  },
+  {
+    name: 'VMCP_JOURNAL',
+    section: 'Recording',
+    defaultValue: '`on`',
+    accepts: ON_OFF,
+    onInvalid: 'stops startup',
+    purpose:
+      'Writes the [session journal](/concepts/session-journal): one private file per server process recording the live signal, every push and every tool call. Under the mock adapter it runs only when `VMCP_JOURNAL_DIR` is set.',
+    source: JOURNAL_CONFIG,
+  },
+  {
+    name: 'VMCP_JOURNAL_DIR',
+    section: 'Recording',
+    defaultValue: '`~/.voltras/journal`',
+    accepts: 'directory path',
+    onInvalid: 'not checked',
+    purpose:
+      'Where journal files go. Created for your user only; a directory inside a git working tree is refused and the journal does not start.',
+    source: JOURNAL_CONFIG,
+  },
+  {
+    name: 'VMCP_JOURNAL_RETENTION_DAYS',
+    section: 'Recording',
+    defaultValue: '`90`',
+    accepts: 'whole number, 1 or more',
+    onInvalid: 'stops startup',
+    purpose: 'Journal files last written longer ago than this are removed when the server starts.',
+    source: JOURNAL_CONFIG,
   },
   {
     name: 'VMCP_PUSH_DETAIL',

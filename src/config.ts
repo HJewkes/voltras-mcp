@@ -23,6 +23,8 @@
 //   - VMCP_TRUECOACH_*                 — read-only TrueCoach pull, see TrueCoachConfig.
 //   - VMCP_MOUNT_RATING_LBS            — the anchor's pull-out load rating, in
 //     pounds; unset (default) means the rating is UNKNOWN, not unlimited (VW-274).
+//   - VMCP_JOURNAL, VMCP_JOURNAL_DIR, VMCP_JOURNAL_RETENTION_DAYS — the session
+//     journal, see `state/journal-config.ts` (VW-1059).
 //
 // `loadConfig()` is a pure function: it neither logs nor touches disk. It
 // throws synchronously when VOLTRA_ADAPTER, VMCP_REP_SOURCE, VMCP_REST_TIMER,
@@ -32,6 +34,7 @@
 // on the same terms.
 
 import { homedir } from 'node:os';
+import { loadJournalConfig, type JournalConfig } from './state/journal-config.js';
 
 export type AdapterKind = 'mock' | 'node';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -273,6 +276,7 @@ export interface Config {
    * gating on it must say the envelope is unknown, not treat the load as safe.
    */
   readonly mountRatingLbs: number | undefined;
+  readonly journal: JournalConfig;
 }
 
 function loadTrueCoachConfig(env: NodeJS.ProcessEnv, home: string): TrueCoachConfig {
@@ -369,6 +373,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trueCoachSubmitOnEnd,
     trueCoach: loadTrueCoachConfig(env, home),
     mountRatingLbs,
+    journal: loadJournalConfig(env, raw, home),
   }) satisfies Config;
 }
 
