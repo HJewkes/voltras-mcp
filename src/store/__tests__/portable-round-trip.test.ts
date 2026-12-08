@@ -99,7 +99,7 @@ describe('store export, import and verify', () => {
     expect(manifest.totals.rows).toBeGreaterThan(manifest.totals.tables);
   });
 
-  it('restores a scale reading beside the hand-logged one at its instant, with its source', async () => {
+  it('restores a scale reading beside the hand-logged one at its instant, with its source, and a month-only clinic reading', async () => {
     const outDir = join(dir, 'out');
     exportStore(source, outDir);
     const restored = join(dir, 'restored.sqlite');
@@ -109,8 +109,12 @@ describe('store export, import and verify', () => {
     const readings = await store.listBodyMetrics(LOCAL_USER_ID);
     await store.close();
 
-    expect(readings).toHaveLength(2);
+    expect(readings).toHaveLength(3);
     expect(readings.find((m) => m.source === undefined)).toMatchObject({ bodyweightLbs: 183.4 });
+    expect(readings.find((m) => m.source === 'clinic_scale')).toMatchObject({
+      bodyweightLbs: 191.2,
+      datePrecision: 'month',
+    });
     expect(readings.find((m) => m.source === 'scale_export')).toMatchObject({
       bodyweightLbs: 183.9,
       sourceRef: '2026-03-02',

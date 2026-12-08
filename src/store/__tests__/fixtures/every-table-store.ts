@@ -449,7 +449,8 @@ function seedDerivedRows(db: DatabaseSync): void {
 
 /**
  * An import batch, the scale reading it wrote beside the hand-logged one at the same instant,
- * and a weight milestone (v49). The reading is a direct insert because its batch is.
+ * and a weight milestone (v49); a clinic reading known only to its month (v54). The readings
+ * are direct inserts because the batch is.
  */
 function seedWeightRows(db: DatabaseSync): void {
   db.prepare(
@@ -470,6 +471,11 @@ function seedWeightRows(db: DatabaseSync): void {
     FIXTURE_IMPORT_BATCH_ID,
     1,
   );
+  db.prepare(
+    `INSERT INTO body_metrics
+       (id, user_id, recorded_at, bodyweight_lbs, source, day_only, date_precision)
+     VALUES (?, ?, ?, ?, 'clinic_scale', 1, 'month')`,
+  ).run('bm-clinic-1', LOCAL_USER_ID, '2025-11-28T12:00:00.000Z', 191.2);
   db.prepare(
     `INSERT INTO weight_milestones
        (id, user_id, kind, value_lbs, window_days, min_readings, starts_on, declared_at)

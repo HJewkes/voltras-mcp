@@ -91,6 +91,8 @@ describe('v27 -> v28 migration', () => {
           'source_ref',
           'batch_id',
           'day_only',
+          // v54 (VW-1101): how much of the date is known.
+          'date_precision',
         ]);
       } finally {
         db.close();
@@ -201,7 +203,7 @@ describe('v27 -> v28 migration', () => {
         const version = db.prepare('PRAGMA user_version').get() as unknown as {
           user_version: number;
         };
-        expect(version.user_version).toBe(53);
+        expect(version.user_version).toBe(54);
       } finally {
         db.close();
       }

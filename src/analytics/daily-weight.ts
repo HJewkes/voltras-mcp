@@ -17,12 +17,16 @@ export interface SourcedWeightReading {
 }
 
 /**
- * Which source wins a day, best first. A `lab` weight is absent on purpose: it comes
- * from a different scale under different conditions, so it never counts.
+ * Which source wins a day, best first. A `lab` or `clinic_scale` weight is absent on
+ * purpose: each comes from a different scale under different conditions, so it never
+ * counts, and no trend, rate, projection or milestone reads it. The page draws clinic
+ * readings as their own series (VW-1101). A `personal_log` weight is the lifter's own
+ * written copy of a home reading, so it counts below a hand entry made through the server.
  */
 const COUNTED_SOURCE_RANK: readonly BodyMetricSource[] = [
   'scale_export',
   'manual',
+  'personal_log',
   'checkin_report',
 ];
 
@@ -48,7 +52,7 @@ function beats(candidate: SourcedWeightReading, incumbent: SourcedWeightReading)
 
 /**
  * The counted reading of each local day, oldest first: the best source that day, and
- * within it the earliest reading. Lab weights never count.
+ * within it the earliest reading. Lab and clinic weights never count.
  */
 export function dailyWeights<T extends SourcedWeightReading>(rows: readonly T[]): T[] {
   const byDay = new Map<string, T>();

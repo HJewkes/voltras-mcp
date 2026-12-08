@@ -4,8 +4,19 @@
  * import: a scale's own export, a coach check-in, or a lab measurement. The source is part of
  * the row's identity, so an imported reading and a hand-logged one at the same instant are two
  * rows, and neither overwrites the other.
+ *
+ * v54 (VW-1101) adds two for old weights: `clinic_scale`, a clinic's scale, which reads apart
+ * from the home scale and is kept as its own series, and `personal_log`, the lifter's own
+ * written log of home weigh-ins.
  */
-export const BODY_METRIC_SOURCES = ['scale_export', 'manual', 'checkin_report', 'lab'] as const;
+export const BODY_METRIC_SOURCES = [
+  'scale_export',
+  'manual',
+  'checkin_report',
+  'lab',
+  'clinic_scale',
+  'personal_log',
+] as const;
 
 export type BodyMetricSource = (typeof BODY_METRIC_SOURCES)[number];
 
@@ -13,6 +24,19 @@ export type BodyMetricSource = (typeof BODY_METRIC_SOURCES)[number];
 export const IMPORTED_BODY_METRIC_SOURCES = BODY_METRIC_SOURCES.filter(
   (source): source is Exclude<BodyMetricSource, 'manual'> => source !== 'manual',
 );
+
+/**
+ * How much of a reading's date is known (v54, VW-1101). `day` is every reading before v54 and
+ * every reading logged through the server. `month` is a date the source gave only to within its
+ * month: the stored day is the one the source wrote, and nothing may read it as exact.
+ */
+export const BODY_METRIC_DATE_PRECISIONS = ['day', 'month'] as const;
+
+export type BodyMetricDatePrecision = (typeof BODY_METRIC_DATE_PRECISIONS)[number];
+
+export function isBodyMetricDatePrecision(value: string): value is BodyMetricDatePrecision {
+  return (BODY_METRIC_DATE_PRECISIONS as readonly string[]).includes(value);
+}
 
 export function isBodyMetricSource(value: string): value is BodyMetricSource {
   return (BODY_METRIC_SOURCES as readonly string[]).includes(value);

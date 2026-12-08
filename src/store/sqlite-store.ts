@@ -51,8 +51,10 @@ import { BUSY_TIMEOUT_MS } from './busy-timeout.js';
 import { inMigrationTransaction } from './migration-transaction.js';
 import { isLeannessBand, LEANNESS_BANDS } from './leanness-band.js';
 import {
+  BODY_METRIC_DATE_PRECISIONS,
   BODY_METRIC_SOURCES,
   IMPORTED_BODY_METRIC_SOURCES,
+  isBodyMetricDatePrecision,
   isBodyMetricSource,
   WEIGHT_MILESTONE_KINDS,
   type WeightMilestoneKind,
@@ -203,7 +205,7 @@ import {
   type LoggedSetRemoval,
 } from './types.js';
 
-export const SCHEMA_VERSION = 53;
+export const SCHEMA_VERSION = 54;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -687,11 +689,13 @@ const COUPLING_DDL = `TEXT CHECK (coupling IN ('rigid','independent'))`;
 const BODY_METRIC_SOURCE_DDL = `TEXT NOT NULL DEFAULT 'manual' CHECK (source IN (${sqlList(BODY_METRIC_SOURCES)}))`;
 const BODY_METRIC_BATCH_DDL = 'TEXT REFERENCES import_batches(id) ON DELETE SET NULL';
 const BODY_METRIC_DAY_ONLY_DDL = 'INTEGER NOT NULL DEFAULT 0 CHECK (day_only IN (0,1))';
+/** v54 (VW-1101): every row before v54 has an exact day, so the default is `day`. */
+const BODY_METRIC_DATE_PRECISION_DDL = `TEXT NOT NULL DEFAULT 'day' CHECK (date_precision IN (${sqlList(BODY_METRIC_DATE_PRECISIONS)}))`;
 
-const IMPORT_BATCHES_DDL = `
+const importBatchesTableSql = (name: string): string => `
   -- v49 (VW-1009): one row per import run. The rows it wrote carry its id, so an undo can
   -- remove exactly them and stamp undone_at; the batch row itself is kept as the record.
-  CREATE TABLE IF NOT EXISTS import_batches (
+  CREATE TABLE IF NOT EXISTS ${name} (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     source TEXT NOT NULL CHECK (source IN (${sqlList(IMPORTED_BODY_METRIC_SOURCES)})),
@@ -699,6 +703,41 @@ const IMPORT_BATCHES_DDL = `
     created_at TEXT NOT NULL,
     counts_json TEXT NOT NULL CHECK (json_valid(counts_json)),
     undone_at TEXT
+  );
+`;
+const IMPORT_BATCHES_DDL = importBatchesTableSql('import_batches');
+
+/** Shared by SCHEMA_SQL and the v54 rebuild, so a fresh store and a migrated one match. */
+const bodyMetricsTableSql = (name: string): string => `
+  CREATE TABLE IF NOT EXISTS ${name} (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recorded_at TEXT NOT NULL,
+    bodyweight_lbs REAL,
+    height_in REAL,
+    notes TEXT,
+    leanness_band TEXT
+      CHECK (leanness_band IS NULL OR
+             leanness_band IN ('high','moderate','lean','very-lean')),
+    waist_in REAL,
+    body_fat_pct REAL,
+    body_fat_source TEXT
+      CHECK (body_fat_source IS NULL OR
+             body_fat_source IN ('mri','ct','dexa','bodpod','hydrostatic_measured_rv',
+                                 'hydrostatic_predicted_rv','mf_bia','consumer_bia',
+                                 'skinfold_7site','skinfold_3_4_site','navy_tape',
+                                 'scan_3d','ultrasound','other')),
+    measurement_protocol TEXT,
+    -- v49 (VW-1009): where the reading came from. The unique index over
+    -- (user_id, recorded_at, source) is created by the v49 migration. source_ref
+    -- is the source's own key for the reading, batch_id the import that wrote it,
+    -- and day_only is 1 when the source gave a date but no time.
+    -- v54 (VW-1101): date_precision is month when the source knew only the month.
+    source ${BODY_METRIC_SOURCE_DDL},
+    source_ref TEXT,
+    batch_id ${BODY_METRIC_BATCH_DDL},
+    day_only ${BODY_METRIC_DAY_ONLY_DDL},
+    date_precision ${BODY_METRIC_DATE_PRECISION_DDL}
   );
 `;
 
@@ -1460,35 +1499,7 @@ ${COMMITMENTS_DDL}
   -- would invent a taxonomy the literature does not agree on (VW-370 §11.2).
 ${IMPORT_BATCHES_DDL}
 
-  CREATE TABLE IF NOT EXISTS body_metrics (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    recorded_at TEXT NOT NULL,
-    bodyweight_lbs REAL,
-    height_in REAL,
-    notes TEXT,
-    leanness_band TEXT
-      CHECK (leanness_band IS NULL OR
-             leanness_band IN ('high','moderate','lean','very-lean')),
-    waist_in REAL,
-    body_fat_pct REAL,
-    body_fat_source TEXT
-      CHECK (body_fat_source IS NULL OR
-             body_fat_source IN ('mri','ct','dexa','bodpod','hydrostatic_measured_rv',
-                                 'hydrostatic_predicted_rv','mf_bia','consumer_bia',
-                                 'skinfold_7site','skinfold_3_4_site','navy_tape',
-                                 'scan_3d','ultrasound','other')),
-    measurement_protocol TEXT,
-    -- v49 (VW-1009): where the reading came from. The unique index over
-    -- (user_id, recorded_at, source) is created by the v49 migration. source_ref
-    -- is the source's own key for the reading, batch_id the import that wrote it,
-    -- and day_only is 1 when the source gave a date but no time.
-    source ${BODY_METRIC_SOURCE_DDL},
-    source_ref TEXT,
-    batch_id ${BODY_METRIC_BATCH_DDL},
-    day_only ${BODY_METRIC_DAY_ONLY_DDL}
-  );
-
+${bodyMetricsTableSql('body_metrics')}
 ${WEIGHT_MILESTONES_DDL}
 
   -- The cardiovascular hard-gate is a fixed rule in code, never a model
@@ -2542,16 +2553,19 @@ function migrateV48ToV49(db: DatabaseSync): void {
     addColumnIfMissing(db, 'body_metrics', 'source_ref', 'TEXT');
     addColumnIfMissing(db, 'body_metrics', 'batch_id', BODY_METRIC_BATCH_DDL);
     addColumnIfMissing(db, 'body_metrics', 'day_only', BODY_METRIC_DAY_ONLY_DDL);
-    db.exec(`
-      DROP INDEX IF EXISTS idx_body_metrics_user_recorded;
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_body_metrics_user_recorded_source
-        ON body_metrics(user_id, recorded_at, source);
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_body_metrics_source_ref
-        ON body_metrics(user_id, source, source_ref) WHERE source_ref IS NOT NULL;
-    `);
+    db.exec('DROP INDEX IF EXISTS idx_body_metrics_user_recorded');
+    db.exec(BODY_METRICS_INDEXES_SQL);
     db.exec('PRAGMA user_version = 49');
   });
 }
+
+/** The v49 indexes on `body_metrics`, recreated after the v54 rebuild drops them. */
+const BODY_METRICS_INDEXES_SQL = `
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_body_metrics_user_recorded_source
+    ON body_metrics(user_id, recorded_at, source);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_body_metrics_source_ref
+    ON body_metrics(user_id, source, source_ref) WHERE source_ref IS NOT NULL;
+`;
 
 const SETUP_UNITS_DDL = 'INTEGER CHECK (units IN (1, 2))';
 const SETUP_UNIT_SLOT_DDL = "TEXT CHECK (unit_slot IN ('left', 'right'))";
@@ -2602,6 +2616,85 @@ function migrateV52ToV53(db: DatabaseSync): void {
     addColumnIfMissing(db, 'sets', 'coupling', COUPLING_DDL);
     db.exec('PRAGMA user_version = 53');
   });
+}
+
+/** The v53 columns of each table the v54 rebuild copies, named so their order does not matter. */
+const IMPORT_BATCHES_V53_COLUMNS =
+  'id, user_id, source, file_sha256, created_at, counts_json, undone_at';
+const BODY_METRICS_V53_COLUMNS =
+  'id, user_id, recorded_at, bodyweight_lbs, height_in, notes, leanness_band, waist_in, ' +
+  'body_fat_pct, body_fat_source, measurement_protocol, source, source_ref, batch_id, day_only';
+
+/** True while a table's CHECK still lacks the v54 sources. */
+function lacksV54Sources(db: DatabaseSync, table: string): boolean {
+  const row = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`)
+    .get(table) as { sql: string } | undefined;
+  return row !== undefined && !row.sql.includes("'clinic_scale'");
+}
+
+/** Copies `table` into a new one built by `ddl`, then swaps it in; refuses a short copy. */
+function rebuildTable(
+  db: DatabaseSync,
+  table: string,
+  ddl: (name: string) => string,
+  columns: string,
+) {
+  const next = `${table}_v54`;
+  db.exec(ddl(next));
+  db.exec(`INSERT INTO ${next} (${columns}) SELECT ${columns} FROM ${table}`);
+  const count = (name: string): number =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get() as { n: number }).n;
+  if (count(next) !== count(table)) {
+    throw new Error(`${table} v54 rebuild: copied row count differs from the source`);
+  }
+  db.exec(`DROP TABLE ${table}`);
+  db.exec(`ALTER TABLE ${next} RENAME TO ${table}`);
+}
+
+/**
+ * v53 -> v54: sources for old weights (VW-1101). The source CHECK on `body_metrics` and
+ * `import_batches` gains `clinic_scale` and `personal_log`, and `body_metrics` gains
+ * `date_precision`. A CHECK is part of its column, so a table whose CHECK lacks the new
+ * sources is rebuilt and every row copied as it is: each keeps its source, and reads as an
+ * exact day. A fresh store has the v54 shape from `SCHEMA_SQL`, and a store that reached v49
+ * through this build got the wider CHECK from `addColumnIfMissing`, so neither is rebuilt.
+ */
+function migrateV53ToV54(db: DatabaseSync): void {
+  const stale = ['import_batches', 'body_metrics'].filter((table) => lacksV54Sources(db, table));
+  if (stale.length > 0) rebuildForV54(db, new Set(stale));
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'body_metrics', 'date_precision', BODY_METRIC_DATE_PRECISION_DDL);
+    db.exec('PRAGMA user_version = 54');
+  });
+}
+
+/**
+ * Foreign keys are off for the swap, or dropping `import_batches` would clear every reading's
+ * batch id through ON DELETE SET NULL. `PRAGMA foreign_keys` is a no-op inside a transaction,
+ * so the toggle sits outside it, and `foreign_key_check` runs before the commit.
+ */
+function rebuildForV54(db: DatabaseSync, stale: ReadonlySet<string>): void {
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    inMigrationTransaction(db, () => {
+      if (stale.has('import_batches')) {
+        rebuildTable(db, 'import_batches', importBatchesTableSql, IMPORT_BATCHES_V53_COLUMNS);
+      }
+      if (stale.has('body_metrics')) {
+        rebuildTable(db, 'body_metrics', bodyMetricsTableSql, BODY_METRICS_V53_COLUMNS);
+        db.exec(BODY_METRICS_INDEXES_SQL);
+      }
+      const violations = db.prepare('PRAGMA foreign_key_check').all();
+      if (violations.length > 0) {
+        throw new Error(
+          `v54 rebuild left ${String(violations.length)} foreign-key violation(s); rolled back`,
+        );
+      }
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
 }
 
 function uiActionsNeedsRebuild(db: DatabaseSync): boolean {
@@ -3016,6 +3109,7 @@ interface BodyMetricRow {
   source_ref: string | null;
   batch_id: string | null;
   day_only: number;
+  date_precision: string;
 }
 
 interface AdvisoryDecisionRow {
@@ -5809,8 +5903,9 @@ export class SqliteSessionStore implements SessionStore {
       .prepare(
         `INSERT INTO body_metrics (id, user_id, recorded_at, bodyweight_lbs, notes,
                                    leanness_band, waist_in, body_fat_pct, body_fat_source,
-                                   measurement_protocol, source, source_ref, batch_id, day_only)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   measurement_protocol, source, source_ref, batch_id, day_only,
+                                   date_precision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id, recorded_at, source) DO UPDATE SET
            bodyweight_lbs = excluded.bodyweight_lbs,
            notes = excluded.notes,
@@ -5821,7 +5916,8 @@ export class SqliteSessionStore implements SessionStore {
            measurement_protocol = excluded.measurement_protocol,
            source_ref = excluded.source_ref,
            batch_id = excluded.batch_id,
-           day_only = excluded.day_only`,
+           day_only = excluded.day_only,
+           date_precision = excluded.date_precision`,
       )
       .run(
         randomUUID(),
@@ -5838,6 +5934,7 @@ export class SqliteSessionStore implements SessionStore {
         input.sourceRef ?? null,
         input.batchId ?? null,
         input.dayOnly === true ? 1 : 0,
+        input.datePrecision ?? 'day',
       );
     const row = this.db
       .prepare(`SELECT * FROM body_metrics WHERE user_id = ? AND recorded_at = ? AND source = ?`)
@@ -7281,6 +7378,9 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 52) {
     migrateV52ToV53(db);
   }
+  if (current <= 53) {
+    migrateV53ToV54(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7502,6 +7602,9 @@ function rowToBodyMetric(row: BodyMetricRow): StoredBodyMetric {
   if (row.source_ref !== null) out.sourceRef = row.source_ref;
   if (row.batch_id !== null) out.batchId = row.batch_id;
   if (row.day_only === 1) out.dayOnly = true;
+  if (isBodyMetricDatePrecision(row.date_precision) && row.date_precision !== 'day') {
+    out.datePrecision = row.date_precision;
+  }
   return out;
 }
 
