@@ -704,6 +704,31 @@ describe('set.start', () => {
     expect(stored.isWarmup).toBe(true);
   });
 
+  // ── VW-1053 — a stated 'working' is told apart from the default ─────────
+  it("marks a set.start that states 'working' as stated, on the live set and the row", async () => {
+    startSession(h.live);
+    h.live.applySettings({ connected: true, weightLbs: 70, trainingMode: 'WeightTraining' });
+
+    await h.invoke('set.start', { setPurpose: 'working' });
+    expect(h.live.set?.purposeStated).toBe(true);
+    await h.invoke('set.end', {});
+
+    const stored = h.store.putSet.mock.calls[0][0] as StoredSet;
+    expect(stored.purposeStated).toBe(true);
+    expect(stored).not.toHaveProperty('setPurpose');
+  });
+
+  it('leaves a set.start with no purpose unstated', async () => {
+    startSession(h.live);
+    h.live.applySettings({ connected: true, weightLbs: 70, trainingMode: 'WeightTraining' });
+
+    await h.invoke('set.start', {});
+    await h.invoke('set.end', {});
+
+    const stored = h.store.putSet.mock.calls[0][0] as StoredSet;
+    expect(stored).not.toHaveProperty('purposeStated');
+  });
+
   // ── VW-540 — the effort context pinned at set start ─────────────────────
   it('pins the effort context on the live set and carries it onto the persisted row', async () => {
     startSession(h.live);
@@ -1090,6 +1115,18 @@ describe('set.start — upgrading an auto-armed set (VW-180)', () => {
     expect(stored.autoCreatedBy).toBe('idle_rep');
     expect(stored).not.toHaveProperty('upgraded');
     expect(stored).not.toHaveProperty('isWarmup');
+    expect(stored).not.toHaveProperty('purposeStated');
+  });
+
+  it("marks an auto-armed set stated once set.start names it 'working' (VW-1053)", async () => {
+    autoArm();
+
+    await h.invoke('set.start', { setPurpose: 'working' });
+    await h.invoke('set.end', {});
+
+    const stored = h.store.putSet.mock.calls[0][0] as StoredSet;
+    expect(stored.upgraded).toBe(true);
+    expect(stored.purposeStated).toBe(true);
   });
 });
 

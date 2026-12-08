@@ -40,7 +40,7 @@ import type { MovementClass } from '../exercises/movement-class.js';
 import type { TrainingModeName } from '../schemas/common.js';
 import type { ResolvedWatchConfig } from '../schemas/set.js';
 import type { ArmDefaults, ArmDefaultsSource } from './arm-defaults.js';
-import { setPurposeFields } from '../store/set-purpose.js';
+import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
 import type { JsonObject, SetPurpose, StoredPreSessionCarbs, StoredSide } from '../store/types.js';
 
 /** Latest known device-level state. All fields are best-effort snapshots. */
@@ -312,6 +312,8 @@ export interface ActiveSet {
    * reading the boolean they always read.
    */
   isWarmup?: boolean;
+  /** A caller stated {@link setPurpose}, even as `'working'` (VW-1053). */
+  purposeStated?: true;
   /**
    * Exercise attribution SNAPSHOTTED from the session's current exercise
    * pointer at `set.start` time (VMCP-01.72b). A session's exercise can now
@@ -879,6 +881,7 @@ export class LiveState {
       ...current,
       upgradedAt: patch.upgradedAt,
       ...setPurposeFields(patch.setPurpose),
+      ...purposeStatedFields(patch.setPurpose),
       ...(patch.exerciseId !== undefined ? { exerciseId: patch.exerciseId } : {}),
       ...(patch.movementClass !== undefined ? { movementClass: patch.movementClass } : {}),
       // VW-169: the upgrade is the operator's chance to say "that was Jordan"

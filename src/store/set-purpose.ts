@@ -54,3 +54,13 @@ export function setPurposeFields(purpose: SetPurpose | undefined): {
   if (purpose === 'warmup') return { setPurpose: 'warmup', isWarmup: true };
   return { setPurpose: purpose };
 }
+
+/**
+ * The flag to spread beside {@link setPurposeFields} wherever a caller STATES a
+ * purpose (VW-1053). A stated `'working'` writes no purpose field, so without
+ * this it reads back exactly like a set nobody described, and the report could
+ * not tell a lighter working set the lifter named from an unflagged warm-up.
+ */
+export function purposeStatedFields(purpose: SetPurpose | undefined): { purposeStated?: true } {
+  return purpose === undefined ? {} : { purposeStated: true };
+}

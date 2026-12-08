@@ -196,8 +196,8 @@ describe('the v44 step, from a store created at v43', () => {
 
     await openSqliteTestStore({ path }).close();
 
-    expect(SCHEMA_VERSION).toBe(50);
-    expect(userVersion(path)).toBe(50);
+    expect(SCHEMA_VERSION).toBe(51);
+    expect(userVersion(path)).toBe(51);
     expect(indexNames(path)).toContain(INDEX);
     expect(rows(path)).toEqual(before);
   });

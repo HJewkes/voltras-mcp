@@ -168,6 +168,14 @@ export interface StoredSet {
    */
   isWarmup?: boolean;
   /**
+   * The purpose was STATED by a caller rather than defaulted (v51, VW-1053):
+   * by `set.start`, the `set.start` that upgrades an auto-armed set, a guided
+   * load's warm-up flag, or `set.log`. Absent on every set stored before v51.
+   * The report lists every stated working set; an unstated one still has to
+   * win the top-load rank, as does every set when progress is judged.
+   */
+  purposeStated?: boolean;
+  /**
    * Which server path opened this set, when no `set.start` call did (VW-180).
    * `'guided_load'` is the Phase 1g bootstrap's set; `'idle_rep'` is the
    * VW-164 auto-arm, opened because the lifter started working with a session
