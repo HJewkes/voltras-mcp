@@ -1,7 +1,7 @@
 // `report.weekly` goal lines (VW-358, plan G11'): one line per accepted target, built from the
 // GoalProgressView read model, plus a rollup line per muscle priority. Synthetic lifts only.
 
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { baselineKeyId, EMPTY_PHASE } from '@voltras/workout-analytics';
 import { loadSeedCatalog } from '../../exercises/__tests__/load-seed-catalog.js';
@@ -118,6 +118,7 @@ describe('report.weekly goal lines', () => {
   });
 
   afterEach(async () => {
+    vi.useRealTimers();
     await store.close();
   });
 
@@ -175,6 +176,33 @@ describe('report.weekly goal lines', () => {
     const rollup = goals.find((line) => line.targetId === undefined);
     expect(goals.filter((line) => line.targetId !== undefined)).toHaveLength(2);
     expect(rollup?.text).toMatch(/^goal: arms, 1 of 2 primary lifts on track/);
+  });
+
+  it('words a past week the same however long after it the report is read (VW-1093)', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-09-29T12:00:00.000Z'));
+    await seedHistory(store, 'cable-row', [170, 172, 174, 176]);
+    await seedHistory(store, 'cable-chest-press', [120, 110, 100, 90]);
+    await store.putPriority(priority({ id: 'p-arms', kind: 'muscle', ref: 'arms' }));
+    await store.putGoalTarget(target({ id: 'ta', priorityId: 'p-arms' }));
+    await store.putGoalTarget(
+      target({
+        id: 'tb',
+        priorityId: 'p-arms',
+        exerciseId: 'cable-chest-press',
+        startValue: 120,
+        committedValue: 130,
+      }),
+    );
+
+    const { goals } = await buildWeeklyReport(makeState(store), { to: TO });
+
+    expect(goals.find((line) => line.targetId === 'ta')?.text).toMatch(
+      /^goal: seated row 190x8 by Oct 25, (on track|ahead)/,
+    );
+    expect(goals.find((line) => line.targetId === undefined)?.text).toMatch(
+      /^goal: arms, 1 of 2 primary lifts on track/,
+    );
   });
 
   it('omits the goals for a named lifter even when the owner has accepted targets', async () => {
