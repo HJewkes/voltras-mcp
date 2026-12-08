@@ -12,6 +12,8 @@
 //   14 days from a reading 6 days after the last".
 // - Settling at more than 5 days, not 5 or more, fails "settles after 5 days between readings,
 //   not after 4".
+// - Settling after any break, trend or not, fails "never settles weekly weigh-ins that had no
+//   7-day trend".
 // - A hold that never ends fails "reads the projection and the rates again on day 14".
 // - Holding a rate with no number fails "says not enough weigh-ins, not held, for a rate with
 //   no number after a long break".
@@ -345,6 +347,12 @@ describe('settling after a break in weigh-ins (VW-1099)', () => {
     expect(settling.chart.projection).toBeNull();
     expect(settling.chart.waterWeeks).not.toBeNull();
     expect(settled.chart.projection?.ratePerWeekLbs).toBe(0);
+  });
+
+  it('never settles weekly weigh-ins that had no 7-day trend', () => {
+    const weekly = [0, 7, 14, 21, 28, 35].map((d) => reading(d, 172));
+
+    expect(overview({ readings: weekly }).chart.settling).toBeNull();
   });
 
   it('says not enough weigh-ins, not held, for a rate with no number after a long break', () => {

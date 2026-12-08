@@ -384,7 +384,7 @@ export function buildWeightOverview(input: WeightOverviewInput): WeightOverview 
     today: input.today,
     now: trendOnDay(input.readings, input.today),
   };
-  const settling = settlingWindow(counted, input.today);
+  const settling = settlingWindow(counted, trends, input.today);
   const rates = WEIGHT_RATE_WEEKS.map((weeks) => ({
     weeks,
     change: heldOr(changeSince(ctx, addDays(input.today, -7 * weeks)), settling),

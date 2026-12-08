@@ -27,8 +27,8 @@
     {
       "name": "settle at more than 5 days, not 5 or more",
       "file": "src/dashboard/read-models/weight-series.ts",
-      "find": "if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS) {",
-      "replace": "if (daysBetween(afterOn, fromOn) > SETTLING_GAP_DAYS) {",
+      "find": "if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {",
+      "replace": "if (daysBetween(afterOn, fromOn) > SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {",
       "kills": ["settles after 5 days between readings, not after 4"]
     },
     {
@@ -44,6 +44,13 @@
       "find": "if (settling === null || change.kind !== 'change') return change;",
       "replace": "if (settling === null) return change;",
       "kills": ["says not enough weigh-ins, not held, for a rate with no number after a long break"]
+    },
+    {
+      "name": "settle after any break, trend or not",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {",
+      "replace": "if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS) {",
+      "kills": ["never settles weekly weigh-ins that had no 7-day trend"]
     }
   ]
 }

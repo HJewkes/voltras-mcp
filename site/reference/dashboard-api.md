@@ -302,7 +302,8 @@ route above (`src/dashboard/session-review-api.ts`).
   weeks, `dailySpreadLbs`
   (a typical reading's distance from the trend over the last year, or `null`), `waterWeeks`
   (the open phase's first two weeks while it is under 4 weeks old, or `null`), `settling` (the
-  14 days from the first reading back after 5 or more days between counted readings, while
+  14 days from the first reading back after 5 or more days between counted readings in a
+  stretch with a trend, while
   today is inside them, or `null`), and `plannedRate` from an accepted bodyweight goal or
   `null`), `weeklyChanges`, `waist` and `bodyFat` (runs of one source each). An empty store
   answers every field empty, never an error (`src/dashboard/read-models/weight-overview.ts`).

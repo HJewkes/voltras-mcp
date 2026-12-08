@@ -128,14 +128,21 @@ export interface SettlingWindow {
 /**
  * The settling window `today` falls in, or `null`: 14 days from the latest first reading
  * back after 5 or more days between counted readings. A later break starts a new window.
+ * Only a break in a stretch with a 7-day trend counts: for someone who weighs in once a week,
+ * 7 days between readings is the routine, not a break.
  */
-export function settlingWindow(counted: readonly DayValue[], today: string): SettlingWindow | null {
+export function settlingWindow(
+  counted: readonly DayValue[],
+  trends: readonly DayValue[],
+  today: string,
+): SettlingWindow | null {
+  const hadTrend = new Set(trends.map((t) => t.on));
   for (let i = counted.length - 1; i > 0; i--) {
     const fromOn = counted[i].on;
     if (fromOn > today) continue;
     if (daysBetween(fromOn, today) >= SETTLING_DAYS) return null;
     const afterOn = counted[i - 1].on;
-    if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS) {
+    if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {
       return { afterOn, fromOn, toOn: addDays(fromOn, SETTLING_DAYS - 1) };
     }
   }

@@ -94,7 +94,8 @@ The chart always looks 4 weeks past today, and a line under it says the band's c
 of one typical day's spread sits around the trend line, so a run of readings above or below it is
 easy to see. For the first 4 weeks of a declared phase the dashed line is held flat, and the
 phase's first two weeks are hatched "includes water"; from day 28 the rate is read over 8 weeks or
-since the phase began, whichever is shorter. After 5 or more days between weigh-ins the first
+since the phase began, whichever is shorter. After 5 or more days between weigh-ins in a stretch
+that had a trend, the first
 readings back often sit well off the trend and mostly settle within weeks, so for 14 days from
 the first one back the projection is not drawn, the 4- and 8-week rates say they are held and
 until when, and the chart marks those days "settling"; the dots and the trend line are drawn as
