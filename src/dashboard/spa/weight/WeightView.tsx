@@ -188,16 +188,13 @@ function chartLabel(data: WeightOverview, unit: MassUnit): string {
   return `Bodyweight trend ${massNumber(lead.trendLbs, unit)} ${unitLabel(unit)}`;
 }
 
+/** The legend's sentences as one line of small text, wrapping only when the card is narrow. */
 function ChartLegend(props: { lines: string[] }): React.JSX.Element | null {
   if (props.lines.length === 0) return null;
   return (
-    <View testID="weight-chart-legend" style={{ gap: SPACE.xxs }}>
-      {props.lines.map((line) => (
-        <Typography key={line} variant="caption" color="secondary">
-          {line}
-        </Typography>
-      ))}
-    </View>
+    <Typography testID="weight-chart-legend" variant="caption" color="secondary">
+      {props.lines.join(' ')}
+    </Typography>
   );
 }
 

@@ -142,7 +142,7 @@ describe('the legend under the chart (VW-1090)', () => {
     const view = render(page({ readings: levelThenLosing }));
 
     expect(view.querySelector('[data-testid="weight-chart-legend"]')?.textContent).toBe(
-      '8 in 10 of your past 4-week projections landed inside the shaded band.' +
+      '8 in 10 of your past 4-week projections landed inside the shaded band. ' +
         "The faint band around the line is a typical day's spread.",
     );
   });
