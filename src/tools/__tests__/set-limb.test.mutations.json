@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "per-side reads use the unit's side alone",
+      "file": "src/store/body-side.ts",
+      "find": "  return set.limb ?? set.side;\n",
+      "replace": "  return set.side;\n",
+      "kills": [
+        "the limb on a set (VW-1055) splits per-side volume one and one for two curls on the right unit, one tagged left",
+        "the limb on a set (VW-1055) counts the stated limb in the side split of the unfiltered read",
+        "the limb on a set (VW-1055) moves a stored set’s volume to the side set.update names",
+        "the limb on a set (VW-1055) names the arm in the report only when it was stated"
+      ]
+    },
+    {
+      "name": "the store's side filter reads the unit's side alone",
+      "file": "src/store/sqlite-store.ts",
+      "find": "      where.push('coalesce(limb, side) = ?');\n",
+      "replace": "      where.push('side = ?');\n",
+      "kills": [
+        "the limb on a set (VW-1055) splits per-side volume one and one for two curls on the right unit, one tagged left",
+        "the limb on a set (VW-1055) moves a stored set’s volume to the side set.update names"
+      ]
+    },
+    {
+      "name": "a both-limbs set counts whole on each side",
+      "file": "src/store/body-side.ts",
+      "find": "  return side !== undefined && set.limb === 'both' ? 0.5 : 1;\n",
+      "replace": "  return 1;\n",
+      "kills": [
+        "a two-hand row on one unit, limb both (VW-1055) credits half its volume to each side, and none of its load to a side’s top weight"
+      ]
+    }
+  ]
+}

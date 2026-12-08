@@ -211,6 +211,7 @@ import { e1rmBand, type E1RMBand } from './e1rm-band.js';
 import { errorResult, textResult, wrapHandler, type ToolResult } from './helpers.js';
 import { countedReps, isLoggedSet, rowOrLoggedReps } from '../store/rep-count.js';
 import { tonnageLoadLbs } from '../store/tonnage.js';
+import { bodySideField, bodySideOf } from '../store/body-side.js';
 
 type MetricsComputeInputType = z.infer<typeof MetricsComputeInput>;
 
@@ -1321,7 +1322,7 @@ async function romBaseline(state: ServerState, set: StoredSet): Promise<RomBasel
   const key: BaselineKey = {
     userId: LOCAL_USER_ID,
     exerciseId,
-    ...(set.side !== undefined ? { side: set.side } : {}),
+    ...bodySideField(set),
   };
   const reference = await referenceSessionFor(state, set, key);
   if (reference === undefined) {
@@ -2237,12 +2238,13 @@ function comparabilitySubjectFetchers(state: ServerState): ComparabilitySubjectF
 function resolveKeySide(sets: readonly StoredSet[]): StoredSide | undefined {
   let seen: StoredSide | undefined;
   for (const set of sets) {
-    if (set.side === undefined) return undefined;
+    const side = bodySideOf(set);
+    if (side === undefined) return undefined;
     if (seen === undefined) {
-      seen = set.side;
+      seen = side;
       continue;
     }
-    if (set.side !== seen) return undefined;
+    if (side !== seen) return undefined;
   }
   return seen;
 }
@@ -2479,7 +2481,7 @@ async function rirGate(state: ServerState, set: StoredSet): Promise<FeatureGateV
     {
       userId: LOCAL_USER_ID,
       exerciseId: set.exerciseId,
-      ...(set.side !== undefined ? { side: set.side } : {}),
+      ...bodySideField(set),
     },
     'rir-estimate',
   );

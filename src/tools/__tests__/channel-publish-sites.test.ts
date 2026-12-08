@@ -381,6 +381,21 @@ function eventBridgeSites(): Site[] {
       ],
     },
     {
+      // VW-1084: the rep target on the unit's own rep count.
+      event: 'set_target_reached (unit rep count)',
+      category: 'scoped-param',
+      pattern: bare(
+        '\\.publish\\(buildSetTargetReachedPayload\\(set, device, spec\\.value, count\\)\\)',
+      ),
+      count: 1,
+      helpers: [
+        {
+          name: 'evaluateDeviceRepTarget',
+          callers: [{ file, pattern: /evaluateDeviceRepTarget\(live, slotChannels,/g, count: 2 }],
+        },
+      ],
+    },
+    {
       event: 'settings_update (state dump and settings echo)',
       category: 'scoped-param',
       pattern: bare('\\.publish\\(buildSettingsUpdatePayload\\(field, current, all\\)\\)'),

@@ -17,6 +17,8 @@ export interface WorkingSetCandidate extends PurposeBearing {
   weightLbs?: number | null;
   /** Shared by the two sides of one live-paired bilateral effort. */
   bilateralGroupId?: string | null;
+  /** A caller stated the purpose (VW-1053); only {@link selectReportedWorkingSets} reads it. */
+  purposeStated?: boolean | undefined;
 }
 
 /**
@@ -45,6 +47,10 @@ export interface WorkingSetCandidate extends PurposeBearing {
  * single high-velocity-loss warmup can suppress a legit +5. Observed top load
  * (not `targetWeightLbs`) tracks the load actually lifted, even after the
  * plan's original target has been outgrown.
+ *
+ * This is the JUDGING rule: progression, records, verdicts and fatigue read it,
+ * so a lighter set never moves a progress call even when the lifter named it a
+ * working set. What the report LISTS is {@link selectReportedWorkingSets}.
  */
 export function selectWorkingSets<T extends WorkingSetCandidate>(sets: readonly T[]): T[] {
   const working = sets.filter((set) => setPurposeOf(set) === 'working');
@@ -57,6 +63,22 @@ export function selectWorkingSets<T extends WorkingSetCandidate>(sets: readonly 
   if (loads.length === 0) return working;
   const topLoad = Math.max(...loads);
   return working.filter((set) => (loadOf(set) ?? -Infinity) >= topLoad);
+}
+
+/**
+ * The working sets a report lists (VW-1053): every set a caller stated as
+ * `'working'`, whatever its load, plus the sets {@link selectWorkingSets} keeps.
+ * A set with no stated purpose — every set stored before v51 among them — still
+ * has to win the top-load rank, so an unflagged ramp-up stays out of the list.
+ * Order follows `sets`. Same scoping rule: one exercise at a time.
+ */
+export function selectReportedWorkingSets<T extends WorkingSetCandidate>(sets: readonly T[]): T[] {
+  const topLoad = new Set(selectWorkingSets(sets));
+  return sets.filter((set) => topLoad.has(set) || isStatedWorkingSet(set));
+}
+
+function isStatedWorkingSet(set: WorkingSetCandidate): boolean {
+  return set.purposeStated === true && setPurposeOf(set) === 'working';
 }
 
 /** A set's own load, or for one side of a bilateral pair, the heavier side's. */

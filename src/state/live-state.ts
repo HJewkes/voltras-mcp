@@ -40,8 +40,15 @@ import type { MovementClass } from '../exercises/movement-class.js';
 import type { TrainingModeName } from '../schemas/common.js';
 import type { ResolvedWatchConfig } from '../schemas/set.js';
 import type { ArmDefaults, ArmDefaultsSource } from './arm-defaults.js';
-import { setPurposeFields } from '../store/set-purpose.js';
-import type { JsonObject, SetPurpose, StoredPreSessionCarbs, StoredSide } from '../store/types.js';
+import { deviceRepCount } from './device-rep-count.js';
+import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
+import type {
+  JsonObject,
+  SetPurpose,
+  StoredLimb,
+  StoredPreSessionCarbs,
+  StoredSide,
+} from '../store/types.js';
 
 /** Latest known device-level state. All fields are best-effort snapshots. */
 export interface DeviceSnapshot {
@@ -312,6 +319,10 @@ export interface ActiveSet {
    * reading the boolean they always read.
    */
   isWarmup?: boolean;
+  /** A caller stated {@link setPurpose}, even as `'working'` (VW-1053). */
+  purposeStated?: true;
+  /** The arm or leg `set.start` named for one-limb work (VW-1055); not the unit's side. */
+  limb?: StoredLimb;
   /**
    * Exercise attribution SNAPSHOTTED from the session's current exercise
    * pointer at `set.start` time (VMCP-01.72b). A session's exercise can now
@@ -604,7 +615,7 @@ export interface CompletedSetRecord {
    * known once its second side finishes.
    */
   bilateralGroupId?: string;
-  /** The limb, when the slot's device was bound to one at close. */
+  /** The body side: a stated limb, else the bound side of the unit (VW-1055). */
   side?: StoredSide;
   /**
    * The exercise the set was done in (VW-1030): the set's own snapshotted id, taken at
@@ -694,6 +705,13 @@ export class LiveState {
    * `clearIdleReps()`.
    */
   private _idleAnalyticsSet: AnalyticsSet | undefined = undefined;
+  /**
+   * Training modes in which this unit has reported its own reps during this run
+   * (VW-1084). A set in one of them counts on the unit from its first frame, so the
+   * count holds at 0 through the settling movement instead of counting it and then
+   * stepping back when the unit's first rep arrives.
+   */
+  private deviceCountedModes = new Set<string>();
 
   /**
    * Merge partial device fields. Coerces `batteryPercent: null` to absent so
@@ -869,6 +887,7 @@ export class LiveState {
     exerciseId?: string;
     movementClass?: MovementClass;
     lifter?: string;
+    limb?: StoredLimb;
     upgradedAt: string;
   }): ActiveSet | undefined {
     if (this.set === undefined) {
@@ -879,12 +898,14 @@ export class LiveState {
       ...current,
       upgradedAt: patch.upgradedAt,
       ...setPurposeFields(patch.setPurpose),
+      ...purposeStatedFields(patch.setPurpose),
       ...(patch.exerciseId !== undefined ? { exerciseId: patch.exerciseId } : {}),
       ...(patch.movementClass !== undefined ? { movementClass: patch.movementClass } : {}),
       // VW-169: the upgrade is the operator's chance to say "that was Jordan"
       // about a set the server auto-armed, so a lifter here REWRITES the
       // label rather than deferring to the one auto-arm inherited.
       ...(patch.lifter !== undefined ? { lifter: patch.lifter } : {}),
+      ...(patch.limb !== undefined ? { limb: patch.limb } : {}),
       ...(patch.watch !== undefined
         ? { watch: patch.watch, firedTriggers: new Set<string>() }
         : {}),
@@ -1068,6 +1089,27 @@ export class LiveState {
     }
     const existing = this.set.firmwareReps ?? [];
     this.set = { ...this.set, firmwareReps: [...existing, rep] };
+    this.deviceCountedModes.add(modeKey(this.device));
+  }
+
+  /**
+   * True when the open set counts on the unit's reps: the unit reported a rep in it, or
+   * has reported reps in this training mode before (VW-1084). False with no open set.
+   */
+  countsDeviceReps(): boolean {
+    if (this.set === undefined) return false;
+    return (
+      deviceRepCount(this.set) !== undefined || this.deviceCountedModes.has(modeKey(this.device))
+    );
+  }
+
+  /**
+   * The open set's headline rep count (VW-1084): the unit's count, 0 while a set that
+   * counts on the unit waits for its first rep, else the server's count as before.
+   */
+  liveRepCount(): number | undefined {
+    if (this.set === undefined) return undefined;
+    return deviceRepCount(this.set) ?? (this.countsDeviceReps() ? 0 : this.set.reps.length);
   }
 
   /**
@@ -1660,4 +1702,8 @@ function withoutStaleArmDefaults(
   delete stripped.watch;
   delete stripped.firedTriggers;
   return stripped;
+}
+
+function modeKey(device: DeviceSnapshot): string {
+  return device.trainingMode ?? 'unknown';
 }

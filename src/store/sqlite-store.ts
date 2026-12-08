@@ -61,6 +61,7 @@ import { isReturnClearanceAnswer } from '../profile/return-clearance.js';
 import { isRecompMode, RECOMP_MODES } from './diet-phase.js';
 import { ASYMMETRY_EQUATION } from '../state/isometric-protocol.js';
 import { isSetPurpose, setPurposeOf } from './set-purpose.js';
+import { bodySideOf } from './body-side.js';
 import {
   isSessionKind,
   sessionKindPredicate,
@@ -185,6 +186,7 @@ import {
   type StoredSession,
   type StoredSet,
   type StoredSide,
+  type StoredLimb,
   type StoredTrainingBlock,
   type EffortTolerance,
   type StoredInjury,
@@ -200,7 +202,7 @@ import {
   type LoggedSetRemoval,
 } from './types.js';
 
-export const SCHEMA_VERSION = 50;
+export const SCHEMA_VERSION = 52;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -672,6 +674,8 @@ const SET_CAPTURE_DDL = `TEXT CHECK (capture IN ('logged'))`;
 const SET_LOGGED_REPS_DDL = `INTEGER CHECK (logged_reps >= 0)`;
 const SET_STATED_RIR_DDL = `INTEGER CHECK (stated_rir >= 0)`;
 const SET_LOAD_BASIS_DDL = `TEXT CHECK (load_basis IN ('bar_and_plates','dumbbell_each','machine_plates','stack'))`;
+const SET_PURPOSE_STATED_DDL = 'INTEGER CHECK (purpose_stated = 1)';
+const SET_LIMB_DDL = `TEXT CHECK (limb IN ('left','right','both'))`;
 
 /**
  * v49 (VW-1009): where each `body_metrics` reading came from. Shared by `SCHEMA_SQL` and the
@@ -951,7 +955,16 @@ const SCHEMA_SQL = `
     capture ${SET_CAPTURE_DDL},
     logged_reps ${SET_LOGGED_REPS_DDL},
     stated_rir ${SET_STATED_RIR_DDL},
-    load_basis ${SET_LOAD_BASIS_DDL}
+    load_basis ${SET_LOAD_BASIS_DDL},
+
+    -- v51 (VW-1053): 1 when a caller stated set_purpose and NULL when it is the default.
+    -- A stated working set is listed in the report even below the top load.
+    purpose_stated ${SET_PURPOSE_STATED_DDL},
+
+    -- v52 (VW-1055): the arm or leg that did the set, when a caller stated it; both means
+    -- both limbs together on one unit. NULL means not stated; per-side reads then fall back
+    -- to side, the side of the unit.
+    limb ${SET_LIMB_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_sets_session_id ON sets(session_id, started_at);
   -- The four v7 sets indexes are created by the rebuild in migrateV6ToV7, for
@@ -2549,6 +2562,29 @@ function migrateV49ToV50(db: DatabaseSync): void {
   });
 }
 
+/**
+ * v50 -> v51: whether a set's purpose was stated (VW-1053). Every existing set reads as not
+ * stated, so its report keeps the top-load rule it was rendered under. Nothing is back-filled:
+ * a stored 'working' cannot say whether anyone named it.
+ */
+function migrateV50ToV51(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'sets', 'purpose_stated', SET_PURPOSE_STATED_DDL);
+    db.exec('PRAGMA user_version = 51');
+  });
+}
+
+/**
+ * v51 -> v52: the limb that did a set (VW-1055), apart from the unit it ran on. Nothing is
+ * back-filled: every existing set reads as not stated, so its per-side reads stay on `side`.
+ */
+function migrateV51ToV52(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'sets', 'limb', SET_LIMB_DDL);
+    db.exec('PRAGMA user_version = 52');
+  });
+}
+
 function uiActionsNeedsRebuild(db: DatabaseSync): boolean {
   const row = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ui_actions'`)
@@ -3231,6 +3267,8 @@ interface SetRow {
   logged_reps: number | null;
   stated_rir: number | null;
   load_basis: string | null;
+  purpose_stated: number | null;
+  limb: string | null;
 }
 
 interface RepRow {
@@ -3850,8 +3888,8 @@ export class SqliteSessionStore implements SessionStore {
     // which is invisible until a force-end/re-end retry writes the wrong value.
     // `is_warmup` is absent by design — it is a generated column as of v6 and
     // SQLite rejects writes to it; `set_purpose` is the stored value.
-    // Two deliberate exceptions (VW-583): `lifter` is written on insert only,
-    // because `patchSetLifter` owns a stored set's label, and a re-put carrying
+    // Two deliberate exceptions (VW-583): `lifter` and `limb` (VW-1055) are written on
+    // insert only, because `patchSetLifter` and `patchSetLimb` own them, and a re-put carrying
     // no group keeps the one `patchSetBilateralGroup` stamped. A re-put comes
     // from a live snapshot that sees neither write.
     const upsertSet = this.db.prepare(
@@ -3866,10 +3904,10 @@ export class SqliteSessionStore implements SessionStore {
           bilateral_group_id, group_source,
           chains_lbs, damper_level, eccentric_pct, inverse_chains_lbs, assist_mode,
           settings_json, settings_hash, effort_context_json, cue_record_json,
-          capture, logged_reps, stated_rir, load_basis)
+          capture, logged_reps, stated_rir, load_basis, purpose_stated, limb)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-               ?, ?, ?, ?)
+               ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          session_id = excluded.session_id,
          user_id = excluded.user_id,
@@ -3914,7 +3952,8 @@ export class SqliteSessionStore implements SessionStore {
          capture = excluded.capture,
          logged_reps = excluded.logged_reps,
          stated_rir = excluded.stated_rir,
-         load_basis = excluded.load_basis`,
+         load_basis = excluded.load_basis,
+         purpose_stated = excluded.purpose_stated`,
     );
     const deleteReps = this.db.prepare(`DELETE FROM reps WHERE set_id = ?`);
     const insertRep = this.db.prepare(
@@ -3974,6 +4013,8 @@ export class SqliteSessionStore implements SessionStore {
         s.loggedReps ?? null,
         s.statedRir ?? null,
         s.loadBasis ?? null,
+        s.purposeStated === true ? 1 : null,
+        s.limb ?? null,
       );
       deleteReps.run(s.id);
       for (const rep of s.reps) {
@@ -4009,6 +4050,18 @@ export class SqliteSessionStore implements SessionStore {
         const row = this.db
           .prepare(`UPDATE sets SET lifter = ? WHERE id = ? RETURNING *`)
           .get(lifter, setId) as SetRow | undefined;
+        return row === undefined ? undefined : rowToSet(row, this.loadRepsForSet(row.id));
+      }),
+    );
+  }
+
+  async patchSetLimb(setId: string, limb: StoredLimb | null): Promise<StoredSet | undefined> {
+    // One column, never a `putSet` round-trip, for the reason `patchSetLifter` gives.
+    return Promise.resolve(
+      this.atomically(() => {
+        const row = this.db
+          .prepare(`UPDATE sets SET limb = ? WHERE id = ? RETURNING *`)
+          .get(limb, setId) as SetRow | undefined;
         return row === undefined ? undefined : rowToSet(row, this.loadRepsForSet(row.id));
       }),
     );
@@ -4343,9 +4396,14 @@ export class SqliteSessionStore implements SessionStore {
       where.push('setup_id = ?');
       params.push(filter.setupId);
     }
-    // `side`, never `slot` — see the ExerciseSetsFilter doc comment.
+    // The body side, never `slot` — see the ExerciseSetsFilter doc comment. A stated limb
+    // wins over the unit's side (VW-1055), as `bodySideOf` reads it.
     if (filter.side !== undefined) {
-      where.push('side = ?');
+      where.push(
+        filter.includeBothLimbs === true
+          ? `(coalesce(limb, side) = ? OR limb = 'both')`
+          : 'coalesce(limb, side) = ?',
+      );
       params.push(filter.side);
     }
     if (filter.settingsHash !== undefined) {
@@ -7188,6 +7246,12 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 49) {
     migrateV49ToV50(db);
   }
+  if (current <= 50) {
+    migrateV50ToV51(db);
+  }
+  if (current <= 51) {
+    migrateV51ToV52(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7713,6 +7777,7 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
     out.setPurpose = row.set_purpose;
   }
   if (row.is_warmup !== 0) out.isWarmup = true;
+  if (row.purpose_stated === 1) out.purposeStated = true;
   // Absent (not null / not `'primary'`) on pre-v5 rows: unknown slot is not
   // the same claim as "the primary slot did it".
   if (row.slot !== null) out.slot = row.slot;
@@ -7721,6 +7786,7 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   // than casting, so a row carrying anything other than the two legal values
   // reads back as side-unknown instead of as a bogus side.
   if (row.side === 'left' || row.side === 'right') out.side = row.side;
+  if (row.limb === 'left' || row.limb === 'right' || row.limb === 'both') out.limb = row.limb;
 
   // v7 capture columns. Absent stays absent throughout — every one of these is
   // unrecoverable if it was not captured, so a NULL is a real gap and must not
@@ -8027,7 +8093,8 @@ function toFailureAnchor(
     filterVersion: evaluation.filterVersion,
   };
   if (origin.setupId !== undefined) out.setupId = origin.setupId;
-  if (set.side !== undefined) out.side = set.side;
+  const side = bodySideOf(set);
+  if (side !== undefined) out.side = side;
   if (set.lifter !== undefined) out.lifter = set.lifter;
   if (set.weightLbs !== undefined) out.loadLbs = set.weightLbs;
   if (evaluation.terminalVelocityMps !== undefined) {

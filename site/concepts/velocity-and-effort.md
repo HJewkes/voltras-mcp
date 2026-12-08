@@ -46,7 +46,7 @@ per second. The fitted effort curve described below reads this number and no oth
 
 **Velocity loss** is how much slower your reps have become within one set. It is a percentage.
 The per-set summary in [`metrics.compute`](/reference/metrics) reports it on mean velocity
-(`src/tools/metrics-tools.ts:2544`<!-- anchor: single-set velocity summary -->, `src/tools/metrics-tools.ts:2368-2369`<!-- anchor: PEAK-BASED -->). Some internal readings compare peak speeds instead. Those
+(`src/tools/metrics-tools.ts:2546`<!-- anchor: single-set velocity summary -->, `src/tools/metrics-tools.ts:2370-2371`<!-- anchor: PEAK-BASED -->). Some internal readings compare peak speeds instead. Those
 give a different percentage for the same set, and both are correct for their own question
 (`src/tools/metrics-tools.ts:2372-2376`<!-- anchor: both correct for their own question -->).
 
@@ -125,7 +125,7 @@ because lifters rate the same measured speed differently
 
 Today no tool records a per-set self-reported RIR. The reader exists, but nothing writes the value
 it reads (VW-499). The one place that writes an anchor row is the failure harvest, and it stores no
-self-report (`src/store/sqlite-store.ts:6666-6713`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:6727-6745`<!-- anchor: harvestFailureAnchor -->). So in
+self-report (`src/store/sqlite-store.ts:6698-6745`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:6784-6802`<!-- anchor: harvestFailureAnchor -->). So in
 practice every curve rests on failure anchors.
 
 ## When the server will state a number

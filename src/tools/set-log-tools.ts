@@ -23,6 +23,7 @@ import { isLoggedLift } from '../exercises/logged-lift.js';
 import { MUSCLE_MAP_VERSION } from '../exercises/muscle-map.js';
 import { SetLogInput, SetLogUndoInput } from '../schemas/set.js';
 import type { ServerState } from '../state/server-state.js';
+import { purposeStatedFields } from '../store/set-purpose.js';
 import {
   LOCAL_USER_ID,
   LOGGED_DAY_SESSION_NAME,
@@ -255,6 +256,7 @@ function loggedSet(
     partial: false,
     weightLbs: input.weightLbs,
     setPurpose: input.setPurpose ?? 'working',
+    ...purposeStatedFields(input.setPurpose),
     userId: LOCAL_USER_ID,
     exerciseId: input.exerciseId,
     source: 'local',

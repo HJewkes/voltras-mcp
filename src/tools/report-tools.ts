@@ -11,7 +11,10 @@
 // the owner's sets only (VW-169 — a guest working in is not the owner's
 // result), real sets only (a mock-adapter row is left out unless the server
 // itself runs on the mock adapter), and the working sets picked by the shared
-// `selectWorkingSets` rule so a ramp-up does not read as a light top set.
+// `selectReportedWorkingSets` rule: every set the lifter stated was a working
+// set, and otherwise the top-load sets, so a ramp-up does not read as a light
+// top set (VW-1053). The missed tally and the RIR line judge the work, so they
+// keep the top-load `selectWorkingSets` rule progression uses.
 
 import { UserFacingError } from '../errors.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
@@ -43,7 +46,11 @@ import {
   type StoredTrainingProgram,
 } from '../store/types.js';
 import { normaliseVelocityToMps } from '../store/velocity-units.js';
-import { isWarmupSet, selectWorkingSets } from '../store/working-sets.js';
+import {
+  isWarmupSet,
+  selectReportedWorkingSets,
+  selectWorkingSets,
+} from '../store/working-sets.js';
 import { wrapHandler } from './helpers.js';
 import { estimateRepRir } from './rir-velocity-tools.js';
 import {
@@ -54,13 +61,16 @@ import {
 } from './plan-tools.js';
 import { getTierSignal, type Tier } from './tier-signal.js';
 import { countedReps } from '../store/rep-count.js';
+import { bodySideField, bodySideOf } from '../store/body-side.js';
 
 export const REPORT_SESSION_RESULTS_DESCRIPTION =
   'Render one completed session as a per-exercise result string in the free-text idiom a coach ' +
   'reads (`170 lb x 12` per working set, `L 30 lb x 13` / `R 30 lb x 12` for a bilateral pair, ' +
   'plus a `warm-up: 3 sets` count and a `missed: 1 of 3 sets below 8 reps` line when a planned ' +
-  'rep band was attached). Working sets only, by the same warm-up-then-top-load rule ' +
-  "`plan.suggest_progression` uses; a guest lifter's sets and zero-rep sets are excluded, " +
+  'rep band was attached). Lists every set stated as working through `setPurpose`, at any ' +
+  'load; a set with no stated purpose is listed only at the top load, the rule ' +
+  '`plan.suggest_progression` uses, and the missed line counts the top-load sets alone. ' +
+  "A guest lifter's sets and zero-rep sets are excluded, " +
   'as are mock-adapter sets unless the server itself runs on the mock adapter, ' +
   'and an exercise with no working set is omitted. Read-only and local: it queries ' +
   'the store and makes no network call. The session must already be ended.';
@@ -193,7 +203,7 @@ function renderExercise(
 ): ExerciseResult | undefined {
   const working = selectWorkingSets(sets);
   if (working.length === 0) return undefined;
-  const lines = renderWorkingSetLines(working);
+  const lines = renderWorkingSetLines(selectReportedWorkingSets(sets));
   const warmups = sets.filter(isWarmupSet).length;
   if (warmups > 0) lines.push(`warm-up: ${warmups} ${pluralSets(warmups)}`);
   const missed = renderMissedLine(working, planned);
@@ -215,7 +225,8 @@ function renderWorkingSetLines(working: StoredSet[]): string[] {
   for (const set of working) {
     const groupId = set.bilateralGroupId;
     if (groupId === undefined) {
-      lines.push(renderLoadAndReps(set));
+      // VW-1055: a stated limb names the arm; an unpaired set with none reads as it always did.
+      lines.push(set.limb !== undefined ? renderSidedLine(set) : renderLoadAndReps(set));
       continue;
     }
     if (done.has(groupId)) continue;
@@ -228,13 +239,22 @@ function renderWorkingSetLines(working: StoredSet[]): string[] {
 
 /** Left before right; a side-unknown row of the pair sorts last. */
 function orderBySide(pair: StoredSet[]): StoredSet[] {
-  const rank = (set: StoredSet): number => (set.side === 'left' ? 0 : set.side === 'right' ? 1 : 2);
+  const rank = (set: StoredSet): number => {
+    const side = bodySideOf(set);
+    return side === 'left' ? 0 : side === 'right' ? 1 : 2;
+  };
   return [...pair].sort((a, b) => rank(a) - rank(b));
 }
 
 function renderSidedLine(set: StoredSet): string {
-  const label = set.side === 'left' ? 'L ' : set.side === 'right' ? 'R ' : '';
-  return `${label}${renderLoadAndReps(set)}`;
+  return `${sideLabel(set)}${renderLoadAndReps(set)}`;
+}
+
+/** `L ` / `R ` by body side, `L+R ` for both limbs together (VW-1055), else nothing. */
+function sideLabel(set: StoredSet): string {
+  if (set.limb === 'both') return 'L+R ';
+  const side = bodySideOf(set);
+  return side === 'left' ? 'L ' : side === 'right' ? 'R ' : '';
 }
 
 /**
@@ -579,7 +599,7 @@ async function rirLineForExercise(state: ServerState, sets: StoredSet[]): Promis
     {
       userId: LOCAL_USER_ID,
       exerciseId: set.exerciseId,
-      ...(set.side !== undefined ? { side: set.side } : {}),
+      ...bodySideField(set),
     },
     'rir-estimate',
   );

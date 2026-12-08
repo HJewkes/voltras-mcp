@@ -432,6 +432,8 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     logged_reps: keep,
     stated_rir: keep,
     load_basis: keep,
+    purpose_stated: keep,
+    limb: keep,
   },
   training_blocks: {
     id: keep,

@@ -71,6 +71,7 @@ import {
 import { normaliseVelocityToMps } from '../../store/velocity-units.js';
 import { isLoggedSet, rowOrLoggedReps } from '../../store/rep-count.js';
 import { tonnageLoadLbs } from '../../store/tonnage.js';
+import { bodySideOf } from '../../store/body-side.js';
 
 export type {
   SessionSummaryExercise,
@@ -340,7 +341,7 @@ function toSetView(
     velocityLossPct: velocity.lossPct ?? null,
     bestRepVelocity: velocity.best ?? null,
     expectedRepRange: expectedRangeFor(set),
-    side: set.side ?? null,
+    side: bodySideOf(set) ?? null,
     bilateralGroupId: set.bilateralGroupId ?? null,
   };
 }

@@ -1844,6 +1844,100 @@ describe('wireEventBridge', () => {
       return undefined;
     }
 
+    describe('the unit counts the reps (VW-1084)', () => {
+      const targetEvents = (): Array<{ meta: Record<string, string> }> =>
+        channels.publish.mock.calls
+          .map((c) => c[0])
+          .filter((ev) => ev.meta.event_type === 'set_target_reached');
+
+      const deviceRep = (repCount: number): void =>
+        client.fire.perRep(makePerRepEvent({ phase: 'return', repCount }));
+
+      it('a settle, 12 unit reps and a rack read 12 and fire a target of 12 once, on rep 12', async () => {
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 12 }] });
+        driveRep(1, 0.4); // the settling movement: the server counts it, the unit does not
+        for (let rep = 1; rep <= 12; rep++) {
+          driveRep(rep + 1, 0.6);
+          await flushMicrotasks();
+          // The server has finalized 12 reps once real rep 12 begins; the unit has not
+          // counted rep 12 yet, so a server-count target would already have fired here.
+          if (rep === 12) expect(targetEvents()).toHaveLength(0);
+          deviceRep(rep);
+        }
+        await flushMicrotasks();
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta).toMatchObject({
+          target_rep_count: '12',
+          actual_rep_count: '12',
+        });
+        driveRep(14, 0.3); // the rack
+        startNextRep(15, 0.3);
+        await flushMicrotasks();
+
+        expect(targetEvents()).toHaveLength(1);
+        expect(live.liveRepCount()).toBe(12);
+        expect(live.snapshotSet()?.reps.length).toBe(15);
+      });
+
+      it('a set with no unit rep events keeps the server count and target', async () => {
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 2 }] });
+        driveRep(1, 0.6);
+        driveRep(2, 0.6);
+        startNextRep(3, 0.6);
+        await flushMicrotasks();
+
+        expect(live.liveRepCount()).toBe(3);
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta.actual_rep_count).toBe('2');
+      });
+
+      it('a repeated rep event neither raises the count nor fires the target twice', async () => {
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 3 }] });
+        for (const rep of [1, 2, 3, 2, 3]) deviceRep(rep);
+        await flushMicrotasks();
+
+        expect(live.liveRepCount()).toBe(3);
+        expect(targetEvents()).toHaveLength(1);
+      });
+
+      it('a skipped rep number is followed, and a target it jumps past fires once', async () => {
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 3 }] });
+        for (const rep of [1, 2, 4, 5]) deviceRep(rep);
+        await flushMicrotasks();
+
+        expect(live.liveRepCount()).toBe(5);
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta.actual_rep_count).toBe('4');
+      });
+
+      it('a last rep the unit counted only in its set total still reaches the target', async () => {
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 3 }] });
+        deviceRep(1);
+        deviceRep(2);
+        client.fire.setSummary(makeSetSummaryEvent({ repCount: 3 }));
+        await flushMicrotasks();
+
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta.actual_rep_count).toBe('3');
+      });
+
+      it('the next set in a mode the unit counts holds at 0 until its first unit rep', async () => {
+        startWatchedSet();
+        deviceRep(1);
+        live.endSet();
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 1 }] });
+        driveRep(1, 0.4); // the settle: the server counts it
+        driveRep(2, 0.6);
+        await flushMicrotasks();
+
+        expect(live.liveRepCount()).toBe(0);
+        expect(targetEvents()).toHaveLength(0);
+        client.fire.perRep(makePerRepEvent({ phase: 'return', setCounter: 2, repCount: 1 }));
+        expect(live.liveRepCount()).toBe(1);
+        expect(targetEvents()).toHaveLength(1);
+      });
+    });
+
     describe('rep_count_reached', () => {
       it('notifyOn fires set_target_reached when N reps finalize but does not auto-stop', async () => {
         startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 2 }] });

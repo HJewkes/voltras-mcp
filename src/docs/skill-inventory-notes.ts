@@ -329,8 +329,8 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   },
   'set.update': {
     job: 'record',
-    when: 'A set ran under the wrong lifter label',
-    rule: "Only the label is editable. It re-derives the owner's baseline",
+    when: 'A set ran under the wrong lifter label, or with the wrong or no limb',
+    rule: "Only the lifter and limb are editable. It re-derives the owner's baseline",
   },
   'session.checkin': {
     job: 'record',
@@ -658,7 +658,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'report.session_results': {
     job: 'readBack',
     when: 'After `session.end`',
-    rule: 'Working sets only. The session must be ended',
+    rule: 'Every stated working set; unstated sets at the top load only. The session must be ended',
   },
   'report.weekly': {
     job: 'readBack',

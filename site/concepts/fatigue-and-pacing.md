@@ -43,7 +43,7 @@ A few terms first.
 The server sums up a set in one word: **good**, **slowing**, **grinding** or **form breakdown**.
 You can ask for it with the `fatigue.verdict` pipeline of [`metrics.compute`](/reference/metrics).
 It returns the same verdict the live fatigue card on the dashboard shows
-(`src/tools/metrics-tools.ts:2547-2550`<!-- anchor: the same multi-dimension fatigue verdict -->, `src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: getSetFatigueVerdict -->).
+(`src/tools/metrics-tools.ts:2549-2552`<!-- anchor: the same multi-dimension fatigue verdict -->, `src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: getSetFatigueVerdict -->).
 
 The verdict looks at three things: velocity loss, ROM and tempo. Each one gets its own grade of
 ok, warn or alarm, and the response lists all three (`src/tools/metrics-tools.ts:2551-2553`<!-- anchor: three per-dimension tones -->).
@@ -71,7 +71,7 @@ What counts as an alarm, in that library's defaults:
   30%. That is separate from your set's own stop threshold, described in the next section.
 
 With fewer than two reps there is nothing to compare against, so the verdict is empty. The card
-shows "warming up" instead of a guess (`src/tools/metrics-tools.ts:2555`<!-- anchor: `null` below 2 reps -->,
+shows "warming up" instead of a guess (`src/tools/metrics-tools.ts:2557`<!-- anchor: `null` below 2 reps -->,
 `src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: warming up -->).
 
 ## When the live card says stop
@@ -105,23 +105,23 @@ asked ([push events](/reference/push-events)). Two of them matter for stopping.
 
 Neither one ends the set. They are advisory cues: the event goes out, and the set keeps running
 until you finish or ask Claude to end it (`site/reference/push-events.md:22-23`<!-- anchor: No — advisory cue only -->,
-`docs/push-events.md:433-437`<!-- anchor: advisory cues only -->). A set can still close without you, for example on the device's
+`docs/push-events.md:439-443`<!-- anchor: advisory cues only -->). A set can still close without you, for example on the device's
 own end-of-set signal or after the inactivity timeout, for when you have walked away
-(`docs/push-events.md:436-440`<!-- anchor: the one remaining -->, `src/state/rest-timer.ts:3-4`<!-- anchor: the inactivity watchdog -->).
+(`docs/push-events.md:441-445`<!-- anchor: the one remaining -->, `src/state/rest-timer.ts:3-4`<!-- anchor: the inactivity watchdog -->).
 
 A few details shape when `velocity_loss_exceeded` fires.
 
 - It measures loss on each rep's peak lifting speed, against the fastest eligible rep in the set.
   A rep far off the set's typical range or speed is not eligible, so a positioning pull or a
-  half rep cannot set the baseline (`docs/push-events.md:568-572`<!-- anchor: ELIGIBLE reps -->).
+  half rep cannot set the baseline (`docs/push-events.md:574-578`<!-- anchor: ELIGIBLE reps -->).
 - With the lowering phase loaded heavier than the lift, the first two reps are left out. They
-  are fast for mechanical reasons, not because you are fresh (`docs/push-events.md:580-585`<!-- anchor: first two reps -->).
+  are fast for mechanical reasons, not because you are fresh (`docs/push-events.md:586-591`<!-- anchor: first two reps -->).
 - On a pulling movement it does not fire at all. Peak speed on a fast pull does not drop with
   fatigue, so the server says at the start that the watch is off
-  (`docs/push-events.md:621-625`<!-- anchor: trigger does not fire -->).
+  (`docs/push-events.md:626-630`<!-- anchor: trigger does not fire -->).
 - The server warns that velocity loss is a volume dial and a poor measure of how close you are
   to failure. Reps completed to a fixed threshold vary by about five either way between sessions
-  (`docs/push-events.md:492-495`<!-- anchor: volume-dial caveat -->).
+  (`docs/push-events.md:497-500`<!-- anchor: volume-dial caveat -->).
 
 ## Pacing each rep
 
@@ -171,8 +171,8 @@ length, and its result says where the length came from (`src/tools/timer-tools.t
 ### The server's rest status messages
 
 Separately, the server can send Claude a `rest_status` push event while you rest. This is off by
-default and turned on with `VMCP_REST_TIMER=on` (`src/config.ts:311-313`<!-- anchor: VMCP_REST_TIMER ?? 'off' -->,
-`src/tools/set-tools.ts:1346-1355`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
+default and turned on with `VMCP_REST_TIMER=on` (`src/config.ts:302-304`<!-- anchor: VMCP_REST_TIMER ?? 'off' -->,
+`src/tools/set-tools.ts:1376-1385`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
 seconds, and stops at five minutes with a final message (`src/state/rest-timer.ts:9-12`<!-- anchor: `final: true` -->,
 `src/state/rest-timer.ts:45`<!-- anchor: REST_STATUS_INTERVAL_MS = 15_000 -->, `src/state/rest-timer.ts:55`<!-- anchor: REST_STATUS_CAP_MS = 300_000 -->). Starting the next set cancels it
 (`src/state/rest-timer.ts:19-21`<!-- anchor: next set began -->).

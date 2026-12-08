@@ -33,7 +33,7 @@ npm run build && npm run build:dashboard
 ```
 
 `npm run build` alone gives you a working server whose `/app` page shows only a "SPA not
-built" placeholder (`src/dashboard/server.ts:2227-2230`<!-- anchor: SPA_NOT_BUILT_HTML -->). The plugin
+built" placeholder (`src/dashboard/server.ts:2230-2233`<!-- anchor: SPA_NOT_BUILT_HTML -->). The plugin
 launcher runs `npm run build:dashboard` for you when the built dashboard is missing or older
 than its source (`plugins/voltras-channel/bin/voltras-mcp-launch.sh:80-87`<!-- anchor: npm run build:dashboard -->).
 
@@ -69,7 +69,7 @@ answer the question:
 
 The default port is `7723` (`src/dashboard/server.ts:269`<!-- anchor: DEFAULT_DASHBOARD_PORT = 7723 -->). When another process already
 holds it, for example a second Claude Code session, the dashboard binds a port the operating
-system picks instead of failing (`src/server.ts:154-163`<!-- anchor: Fall back -->, `src/dashboard/server.ts:446-449`<!-- anchor: listenOnPort(EPHEMERAL_PORT -->). So read `dashboardUrl` rather than
+system picks instead of failing (`src/server.ts:154-163`<!-- anchor: Fall back -->, `src/dashboard/server.ts:449-452`<!-- anchor: listenOnPort(EPHEMERAL_PORT -->). So read `dashboardUrl` rather than
 typing `7723`. The server also writes the address it bound to stderr, as an `info` log
 line (`src/server.ts:168`<!-- anchor: dashboard sidecar listening at -->).
 
@@ -81,8 +81,8 @@ so another computer or a phone on your network cannot reach it
 
 You can open it at any point in a session. While a session is open, the server sends that
 session's finished sets with every update, so a page opened or reloaded mid-session shows
-the sets already done (`src/state/live-state.ts:1378-1389`<!-- anchor: snapshotCompletedSets -->,
-`src/dashboard/spa/adapter.ts:790-800`<!-- anchor: function summariseCompletedEntry -->). When the session ends, the live page clears its set
+the sets already done (`src/state/live-state.ts:1417-1428`<!-- anchor: snapshotCompletedSets -->,
+`src/dashboard/spa/adapter.ts:802-812`<!-- anchor: function summariseCompletedEntry -->). When the session ends, the live page clears its set
 log; the **review** screen shows the finished session.
 
 Before a Voltra connects, the live page says so instead of showing empty panels:
@@ -103,12 +103,12 @@ Read `dashboardDisabledReason`. If it is `"disabled"`, `VMCP_DASHBOARD_PORT` is 
 dashboard failed to start. Either the port was held and the fallback port the operating
 system picked failed too, or the bind failed for another reason, which gets no fallback. The
 server logs the reason to stderr and keeps running without a dashboard
-(`src/server.ts:164-176`<!-- anchor: isAddressInUse(err) -->, `src/dashboard/server.ts:446-448`<!-- anchor: if (!retryable) throw err -->).
+(`src/server.ts:164-176`<!-- anchor: isAddressInUse(err) -->, `src/dashboard/server.ts:449-451`<!-- anchor: if (!retryable) throw err -->).
 
 ### The page says "SPA not built"
 
 The server is built but the dashboard is not. Run `npm run build:dashboard` and reload the
-page (`src/dashboard/server.ts:2227-2230`<!-- anchor: SPA_NOT_BUILT_HTML -->).
+page (`src/dashboard/server.ts:2230-2233`<!-- anchor: SPA_NOT_BUILT_HTML -->).
 
 ### The page shows a different session
 

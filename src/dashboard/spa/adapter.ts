@@ -228,6 +228,12 @@ export interface SnapshotActiveSet {
   /** Already on the wire with the whole `ActiveSet`; tells a pair's two sides apart (VW-956). */
   setId?: string;
   reps?: Rep[];
+  /**
+   * The count the lifter sees (VW-1084): the unit's own count where it reports reps,
+   * which can be lower than `reps.length` when the server's detector counted the settling
+   * movement or the rack. Absent from an older server; read it through {@link repCountOf}.
+   */
+  repCount?: number;
   /** Trigger DSL registered at set.start — carries the configured rep target. */
   watch?: { notifyOn?: SnapshotWatchTrigger[] };
   /** Who is performing this set, when it is not the owner (VW-169). */
@@ -461,6 +467,12 @@ function resolveWeightLbs(device: SnapshotDevice | null): number | null {
   return device?.weightLbs ?? null;
 }
 
+/** A set's headline rep count: the server's `repCount`, else its rep rows (VW-1084). */
+export function repCountOf(set: SnapshotActiveSet): number {
+  if (typeof set.repCount === 'number') return set.repCount;
+  return Array.isArray(set.reps) ? set.reps.length : 0;
+}
+
 export function buildCurrentSet(snapshot: Snapshot, displayUnit: MassUnit = 'lbs'): CurrentSetView {
   const set = snapshot.sets.active;
   if (!set) {
@@ -501,9 +513,9 @@ export function buildCurrentSet(snapshot: Snapshot, displayUnit: MassUnit = 'lbs
     active: true,
     weight: fmtWeight(resolveWeightLbs(device), displayUnit),
     mode: fmtMode(device?.trainingMode),
-    reps: reps.length,
+    reps: repCountOf(set),
     repTarget,
-    repsLabel: fmtRepsLabel(reps.length, repTarget),
+    repsLabel: fmtRepsLabel(repCountOf(set), repTarget),
     velocityLoss: fmtVelocityLoss(settled),
     velocityLossPct: computeVelocityLossPct(settled),
     latestPeakVelocity: fmtVelocity(latest ? repPeakVelocityMps(latest) : null),
@@ -762,7 +774,7 @@ function summariseClosedSet(
   return {
     weightLbs,
     mode: device?.trainingMode ?? null,
-    repCount: reps.length,
+    repCount: repCountOf(set),
     exerciseName,
     bestPeakVelocityMps: bestPeak,
     peakForceLbs: peakForce,
