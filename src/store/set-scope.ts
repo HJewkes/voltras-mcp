@@ -167,9 +167,10 @@ export function scopeSetsToLifter<T extends { lifter?: string | undefined }>(
  * comparing either against a working set measures the intent, not the drift.
  */
 export function isEligibleForComparison(
-  set: PurposeBearing & { side?: string | undefined },
+  set: PurposeBearing & { side?: string | undefined; limb?: string | undefined },
   key: { side?: string | undefined },
 ): boolean {
   if (setPurposeOf(set) !== 'working') return false;
-  return key.side === undefined || set.side === key.side;
+  // The body side (VW-1055): a stated limb before the unit's side, as `bodySideOf` reads it.
+  return key.side === undefined || (set.limb ?? set.side) === key.side;
 }

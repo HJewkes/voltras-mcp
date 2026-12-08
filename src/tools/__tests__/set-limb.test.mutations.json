@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "per-side reads use the unit's side alone",
+      "file": "src/store/body-side.ts",
+      "find": "  return set.limb ?? set.side;\n",
+      "replace": "  return set.side;\n",
+      "kills": [
+        "the limb on a set (VW-1055) splits per-side volume one and one for two curls on the right unit, one tagged left",
+        "the limb on a set (VW-1055) counts the stated limb in the side split of the unfiltered read",
+        "the limb on a set (VW-1055) moves a stored set’s volume to the side set.update names",
+        "the limb on a set (VW-1055) names the arm in the report only when it was stated"
+      ]
+    },
+    {
+      "name": "the store's side filter reads the unit's side alone",
+      "file": "src/store/sqlite-store.ts",
+      "find": "      where.push('coalesce(limb, side) = ?');\n",
+      "replace": "      where.push('side = ?');\n",
+      "kills": [
+        "the limb on a set (VW-1055) splits per-side volume one and one for two curls on the right unit, one tagged left",
+        "the limb on a set (VW-1055) moves a stored set’s volume to the side set.update names"
+      ]
+    }
+  ]
+}

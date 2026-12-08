@@ -188,6 +188,8 @@ export interface ComparabilitySubject extends PurposeBearing {
   trainingMode?: string | undefined;
   settingsHash?: string | undefined;
   side?: string | undefined;
+  /** A stated limb (VW-1055), read before {@link side}: the body side, not the unit's. */
+  limb?: string | undefined;
   weightLbs?: number | undefined;
   startedAt?: string | undefined;
   /** Inferred physical configuration (VW-119). Absent ⇒ not clustered yet. */
@@ -334,7 +336,7 @@ const CLAUSES: readonly Clause[] = [
   },
   {
     name: 'side',
-    evaluate: (a, b) => matchOrExplain(a.side, b.side, 'side'),
+    evaluate: (a, b) => matchOrExplain(a.limb ?? a.side, b.limb ?? b.side, 'side'),
   },
   { name: 'load', evaluate: (a, b) => loadClause(a, b) },
   { name: 'phase', evaluate: (a, b) => phaseClause(a, b) },

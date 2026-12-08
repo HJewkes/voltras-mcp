@@ -62,6 +62,7 @@ import {
 } from '../store/types.js';
 import { wrapHandler } from './helpers.js';
 import { targetMusclesOf } from './metrics-tools.js';
+import { bodySideOf } from '../store/body-side.js';
 
 const DEFAULT_LOOKBACK_WEEKS = 8;
 const DEFAULT_LIMIT = 20;
@@ -393,7 +394,7 @@ function filterSetsBySide(
   side: StoredSide,
 ): Map<string, StoredSet[]> {
   return new Map(
-    [...setsBySessionId].map(([id, sets]) => [id, sets.filter((s) => s.side === side)]),
+    [...setsBySessionId].map(([id, sets]) => [id, sets.filter((s) => bodySideOf(s) === side)]),
   );
 }
 
@@ -443,7 +444,7 @@ function computeSideSplit(
   setsBySessionId: Map<string, StoredSet[]>,
 ): SideSplitReport | undefined {
   const allSets = limitedSessionIds.flatMap((id) => setsBySessionId.get(id) ?? []);
-  if (!allSets.some((s) => s.side !== undefined)) return undefined;
+  if (!allSets.some((s) => bodySideOf(s) !== undefined)) return undefined;
 
   const lastSessionSets =
     setsBySessionId.get(limitedSessionIds[limitedSessionIds.length - 1]) ?? [];
@@ -481,7 +482,7 @@ function computeSideSplit(
  * first — the travel median still describes the window either way.
  */
 function storedSetupSignature(sets: readonly StoredSet[], side: StoredSide): SetupSignature {
-  const own = sets.filter((set) => set.side === side);
+  const own = sets.filter((set) => bodySideOf(set) === side);
   const medianRomM = medianRomMetres(
     own.map((set) => setMedianRomM(set)).filter((rom): rom is number => rom !== undefined),
   );
@@ -498,7 +499,7 @@ function sideSplitSummary(
   lastSessionSets: StoredSet[],
   side: StoredSide,
 ): SideSplitSummary {
-  const sideLastSessionSets = lastSessionSets.filter((s) => s.side === side);
+  const sideLastSessionSets = lastSessionSets.filter((s) => bodySideOf(s) === side);
   const lastSessionTopWeightLbs = sideLastSessionSets.reduce(
     (max, s) => (s.weightLbs !== undefined && s.weightLbs > max ? s.weightLbs : max),
     0,
@@ -508,7 +509,7 @@ function sideSplitSummary(
     .filter((v): v is number => v !== undefined);
   const lastSessionPeakForceLbs = peakForces.length > 0 ? Math.max(...peakForces) : undefined;
   return {
-    setCount: allSets.filter((s) => s.side === side).length,
+    setCount: allSets.filter((s) => bodySideOf(s) === side).length,
     lastSessionTopWeightLbs,
     ...(lastSessionPeakForceLbs !== undefined ? { lastSessionPeakForceLbs } : {}),
   };
