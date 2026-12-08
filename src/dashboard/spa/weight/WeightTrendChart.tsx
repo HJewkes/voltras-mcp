@@ -226,10 +226,10 @@ function Clinic(props: { model: TrendChartModel }): React.JSX.Element {
           key={i}
           cx={p.x}
           cy={p.y}
-          r={3.5}
+          r={props.model.ringRadius}
           fill={p.hollow ? C.plane : C.clinic}
           stroke={C.clinic}
-          strokeWidth={1.5}
+          strokeWidth={1.2}
           data-testid={p.hollow ? 'weight-chart-month-only' : 'weight-chart-clinic-point'}
         />
       ))}
@@ -246,7 +246,7 @@ function MonthOnly(props: { model: TrendChartModel }): React.JSX.Element {
           key={i}
           cx={d.x}
           cy={d.y}
-          r={3.5}
+          r={props.model.ringRadius}
           fill={C.plane}
           stroke={C.dot}
           strokeWidth={1.5}

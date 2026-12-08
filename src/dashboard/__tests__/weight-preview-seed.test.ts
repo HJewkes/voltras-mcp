@@ -83,6 +83,16 @@ describe('weight preview seed', () => {
     expect(view).toMatchObject({ waist: [], bodyFat: [] });
   });
 
+  it('clinic: grey runs apart from the home series, one hollow, and the same rates', async () => {
+    const view = await seeded('clinic');
+    const normal = await seeded('normal');
+
+    expect(view.chart.clinic.length).toBe(3);
+    expect(view.chart.clinic.flat().filter((p) => p.monthOnly)).toHaveLength(1);
+    expect(view.chart.readings).toEqual(normal.chart.readings);
+    expect(view.rates).toEqual(normal.rates);
+  });
+
   it('empty: nothing at all', async () => {
     const view = await seeded('empty');
 

@@ -95,6 +95,8 @@ export interface TrendChartModel {
   clinic: { paths: string[]; points: { x: number; y: number; hollow: boolean }[] };
   /** Home readings with a month-only date, drawn hollow. */
   monthOnlyDots: { x: number; y: number }[];
+  /** The clinic rings and month-only points: smaller on a phone, where they would crowd. */
+  ringRadius: number;
 }
 
 interface Frame {
@@ -434,5 +436,6 @@ export function buildTrendChart(
     milestones: milestoneMarks(source, unit, f, toUnit),
     clinic: clinicMarks(data, f),
     monthOnlyDots: monthOnlyDots(data, f),
+    ringRadius: f.compact ? 2.2 : 3.5,
   };
 }
