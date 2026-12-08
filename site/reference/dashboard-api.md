@@ -307,8 +307,10 @@ route above (`src/dashboard/session-review-api.ts`).
   (the open phase's first two weeks while it is under 4 weeks old, or `null`), `settling` (the
   14 days from the first reading back after 5 or more days between counted readings in a
   stretch with a trend, while
-  today is inside them, or `null`), and `plannedRate` from an accepted bodyweight goal or
-  `null`), `weeklyChanges`, `waist`, `waistMean` (its 4-week mean, broken after more than 21 days
+  today is inside them, or `null`), `plannedRate` from an accepted bodyweight goal or
+  `null`, `clinic` (a clinic scale's readings in runs at most 16 days apart, each point with
+  `monthOnly`; never counted) and `monthOnly` (home readings with a month-only date; never
+  counted)), `weeklyChanges`, `waist`, `waistMean` (its 4-week mean, broken after more than 21 days
   without a reading) and `lab` (air-displacement body scans as fat and lean mass, each with one
   test's error and the smallest change a repeat test can see, and the change from each test to the
   next, judged too small to tell at or under that figure). An empty store
@@ -344,7 +346,7 @@ same `SessionStore` methods the `plan.*` MCP tools call, not a reimplementation
 (`src/dashboard/README.md`). That surface also includes `DELETE /api/plan/exercises/:id`,
 which unplans one exercise and closes the gap it leaves in the template's order
 (`src/dashboard/server.ts:93`<!-- anchor: DELETE /api/plan/exercises/:id -->, `SessionStore.deletePlannedExercise`,
-`src/store/sqlite-store.ts:5232`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
+`src/store/sqlite-store.ts:5326`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
 session that was actually trained against it: the assignment linking a past session to that
 plan entry falls back to unlinked rather than disappearing. So: the live view is read-only;
 the plan builder and the check-in page are not.

@@ -34,6 +34,34 @@
         "trendWeight never lets a lab weight into the trend",
         "trendWeight reports no trend when a lab weight would have been the third reading"
       ]
+    },
+    {
+      "name": "clinic scale ranked first (rank order swapped)",
+      "file": "src/analytics/daily-weight.ts",
+      "find": "const COUNTED_SOURCE_RANK: readonly BodyMetricSource[] = [\n  'scale_export',\n",
+      "replace": "const COUNTED_SOURCE_RANK: readonly BodyMetricSource[] = [\n  'clinic_scale',\n  'scale_export',\n",
+      "kills": [
+        "dailyWeights counts the home scale over a clinic scale on the same day (VW-1101)",
+        "dailyWeights never counts a clinic weight, even on a day with nothing else (VW-1101)"
+      ]
+    },
+    {
+      "name": "clinic scale counted last",
+      "file": "src/analytics/daily-weight.ts",
+      "find": "  'checkin_report',\n];",
+      "replace": "  'checkin_report',\n  'clinic_scale',\n];",
+      "kills": [
+        "dailyWeights never counts a clinic weight, even on a day with nothing else (VW-1101)"
+      ]
+    },
+    {
+      "name": "personal log ranked below a check-in",
+      "file": "src/analytics/daily-weight.ts",
+      "find": "  'personal_log',\n  'checkin_report',\n];",
+      "replace": "  'checkin_report',\n  'personal_log',\n];",
+      "kills": [
+        "dailyWeights counts a personal-log weight over a check-in, and below a hand entry (VW-1101)"
+      ]
     }
   ]
 }

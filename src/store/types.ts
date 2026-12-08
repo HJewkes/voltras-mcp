@@ -22,7 +22,11 @@ import type { BaselineKey, Rep } from '@voltras/workout-analytics';
 import type { RirVelocityFit } from '../analytics/rir-velocity.js';
 import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import type { LeannessBand } from './leanness-band.js';
-import type { BodyMetricSource, WeightMilestoneKind } from './body-metric-source.js';
+import type {
+  BodyMetricDatePrecision,
+  BodyMetricSource,
+  WeightMilestoneKind,
+} from './body-metric-source.js';
 import type { RecompMode } from './diet-phase.js';
 import type { AccountabilityState } from '../accountability/types.js';
 import type { TrainingIntent } from '../schemas/set.js';
@@ -900,6 +904,11 @@ export interface StoredBodyMetric {
   batchId?: string;
   /** Present only when the source gave a date and no time: `measuredAt` is then noon UTC. */
   dayOnly?: true;
+  /**
+   * Present only when the source knew the month and not the day (v54, VW-1101): the stored
+   * day is the one it wrote, and no reader may treat it as exact. Absent is an exact day.
+   */
+  datePrecision?: Exclude<BodyMetricDatePrecision, 'day'>;
 }
 
 /**
@@ -923,6 +932,8 @@ export interface PutBodyMetricInput {
   sourceRef?: string;
   batchId?: string;
   dayOnly?: boolean;
+  /** Absent writes `day`. */
+  datePrecision?: BodyMetricDatePrecision;
 }
 
 /** Filter for {@link SessionStore.listBodyMetrics}. Absent `sinceDays` returns the whole series. */

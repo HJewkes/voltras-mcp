@@ -107,7 +107,10 @@ always. When this meets a new phase, settling holds the projection for its 14 da
 phase's flat line applies. Each milestone is a line. Where the band's far edge meets one inside those 4 weeks the line
 carries a span of dates, never one day; a reached milestone carries the day it was reached, and
 one the band does not wholly reach in 4 weeks carries no date. An accepted bodyweight goal adds its planned rate as a thin
-line. Above the chart sit the trend, the distance to the next milestone and the rate over the
+line. A clinic scale's readings are a grey line of their own, joined at most 16 days apart and
+never to a home reading, and no trend, rate, projection or milestone reads them; a reading whose
+date is known only to its month is drawn hollow, and the legend says both when the range shows
+one. Above the chart sit the trend, the distance to the next milestone and the rate over the
 last 4 weeks. A held milestone ("every reading under a weight for 28 days") shows its window as one
 mark a day: filled for a reading under, outlined for one at or over, and blank for a day without a
 weigh-in. Below come two small charts: the change in the trend each week, and the waist under its

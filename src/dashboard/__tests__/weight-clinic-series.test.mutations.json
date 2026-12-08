@@ -1,0 +1,84 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "home readings join the clinic series",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": ".filter((row) => row.source === 'clinic_scale' && localDate(row.measuredAt) <= today)",
+      "replace": ".filter((row) => localDate(row.measuredAt) <= today)",
+      "kills": [
+        "a clinic scale on the weight page (VW-1101) is never joined to, averaged with or counted beside a home reading"
+      ]
+    },
+    {
+      "name": "the clinic line joins readings 21 days apart",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "      daysBetween(last.on, point.on) <= CLINIC_LINE_MAX_GAP_DAYS;",
+      "replace": "      daysBetween(last.on, point.on) <= 21;",
+      "kills": [
+        "a clinic scale on the weight page (VW-1101) joins clinic readings at most 16 days apart and breaks the line past that"
+      ]
+    },
+    {
+      "name": "the clinic line never breaks",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "      daysBetween(last.on, point.on) <= CLINIC_LINE_MAX_GAP_DAYS;",
+      "replace": "      true;",
+      "kills": [
+        "a clinic scale on the weight page (VW-1101) joins clinic readings at most 16 days apart and breaks the line past that"
+      ]
+    },
+    {
+      "name": "a month-only clinic reading is joined",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "      !last.monthOnly &&\n      !point.monthOnly &&\n",
+      "replace": "",
+      "kills": [
+        "a clinic scale on the weight page (VW-1101) draws a month-only clinic reading alone and hollow"
+      ]
+    },
+    {
+      "name": "a month-only reading counts",
+      "file": "src/analytics/daily-weight.ts",
+      "find": "  if (reading.datePrecision === 'month') return -1;\n",
+      "replace": "",
+      "kills": ["a home reading with a month-only date (VW-1101) is drawn hollow and never counted"]
+    },
+    {
+      "name": "the All range ignores clinic readings",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": "  const firstMs = Math.min(today, ...drawnReadings(data).map((p) => dayMs(p.on)));",
+      "replace": "  const firstMs = Math.min(today, ...data.chart.readings.map((p) => dayMs(p.on)));",
+      "kills": [
+        "a clinic scale on the weight page (VW-1101) starts the All range at a clinic reading older than every home reading"
+      ]
+    },
+    {
+      "name": "a month-only clinic reading is drawn filled",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": "hollow: p.monthOnly })",
+      "replace": "hollow: false })",
+      "kills": [
+        "the legend for readings that never count (VW-1101) says the grey line is a different scale, and what a hollow point means"
+      ]
+    },
+    {
+      "name": "the clinic legend shows whatever the range",
+      "file": "src/dashboard/spa/weight/weight-model.ts",
+      "find": "    ...(model.clinic.points.length === 0 ? [] : [CLINIC_LEGEND]),",
+      "replace": "    ...[CLINIC_LEGEND],",
+      "kills": [
+        "the legend for readings that never count (VW-1101) claims nothing for a clinic reading outside the range shown"
+      ]
+    },
+    {
+      "name": "the body-scan test drops its date precision",
+      "file": "src/dashboard/read-models/lab-masses.ts",
+      "find": "    datePrecision: row.datePrecision,\n",
+      "replace": "    datePrecision: 'day',\n",
+      "kills": [
+        "a body-scan test with a month-only date (VW-1101) carries its precision to the test, and the card says what a hollow test means"
+      ]
+    }
+  ]
+}

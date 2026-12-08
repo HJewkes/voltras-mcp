@@ -89,6 +89,7 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     source_ref: strip,
     batch_id: keep,
     day_only: keep,
+    date_precision: keep,
   },
   commitments: {
     id: keep,

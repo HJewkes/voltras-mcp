@@ -1,8 +1,9 @@
 /**
  * The series the `#/weight` charts draw (VW-1010): one counted reading a day, the 7-day trend
  * broken at gaps, the days settling after a break, the line through weekly weigh-ins where
- * there is no trend, the change each week, the days of a held milestone's window, and the
- * waist with its 4-week mean.
+ * there is no trend, the change each week, the days of a held milestone's window, the waist
+ * with its 4-week mean, and the readings that never count: a clinic scale's, and those with a
+ * month-only date (VW-1101).
  *
  * Nothing is filled in. A day without a reading has no dot, a day without 3 readings in its
  * week has no trend, and more than 14 days between two trend values ends one line and starts
@@ -30,6 +31,9 @@ export interface BodyRow extends SourcedWeightReading {
   measurementProtocol?: string;
   note?: string;
 }
+
+/** More days than this between two clinic readings and their line breaks: a missed week and a day. */
+export const CLINIC_LINE_MAX_GAP_DAYS = 16;
 
 /** More days than this between two trend values and the line breaks. */
 export const TREND_LINE_MAX_GAP_DAYS = 14;
@@ -107,16 +111,19 @@ export interface FamilyReading extends DayValue {
 
 /**
  * Which scale a source weighs on. Readings from two families sit apart by the scales' own
- * difference, so a line never joins them. Every counted source today is a home scale or a
- * number copied from one; a lab weight never counts, so it never reaches a line.
+ * difference, so a line never joins them. Every counted source is a home scale or a number
+ * copied from one; a lab or clinic weight never counts, so it never reaches the weekly line. A
+ * clinic scale's readings are drawn as their own series instead (VW-1101).
  */
-export type ScaleFamily = 'home' | 'lab';
+export type ScaleFamily = 'home' | 'lab' | 'clinic';
 
 const SCALE_FAMILY: Record<BodyMetricSource, ScaleFamily> = {
   scale_export: 'home',
   manual: 'home',
   checkin_report: 'home',
+  personal_log: 'home',
   lab: 'lab',
+  clinic_scale: 'clinic',
 };
 
 /** More days than this between two weigh-ins and the weekly line breaks: a missed week and a day. */
@@ -326,6 +333,59 @@ function waistRuns(readings: readonly WaistReading[]): WaistReading[][] {
     else run.push(reading);
   }
   return runs;
+}
+
+export interface ClinicPoint {
+  on: string;
+  lbs: number;
+  /** The date is known only to its month: drawn hollow and never joined. */
+  monthOnly: boolean;
+}
+
+/**
+ * A clinic scale's readings as their own series (VW-1101). A clinic scale reads apart from the
+ * home scale, so these never count toward a day: nothing here joins, averages or compares them
+ * with a home reading. A run joins clinic readings at most 16 days apart; a month-only reading
+ * stands alone, since its place on the line is not known.
+ */
+export function clinicRuns(rows: readonly BodyRow[], today: string): ClinicPoint[][] {
+  const points = rows
+    .filter((row) => row.source === 'clinic_scale' && localDate(row.measuredAt) <= today)
+    .sort((a, b) => a.measuredAt.localeCompare(b.measuredAt))
+    .map((row) => ({
+      on: localDate(row.measuredAt),
+      lbs: row.bodyweightLbs,
+      monthOnly: row.datePrecision === 'month',
+    }));
+  const runs: ClinicPoint[][] = [];
+  for (const point of points) {
+    const last = runs.at(-1)?.at(-1);
+    const joins =
+      last !== undefined &&
+      !last.monthOnly &&
+      !point.monthOnly &&
+      daysBetween(last.on, point.on) <= CLINIC_LINE_MAX_GAP_DAYS;
+    if (joins) runs.at(-1)!.push(point);
+    else runs.push([point]);
+  }
+  return runs;
+}
+
+/**
+ * Home readings whose date is known only to its month (VW-1101). They never count, so no
+ * trend or rate reads them; the chart draws each hollow on the day the source wrote.
+ */
+export function monthOnlyReadings(rows: readonly BodyRow[], today: string): DayValue[] {
+  return rows
+    .filter((row) => row.datePrecision === 'month' && isHomeScale(row.source))
+    .map((row) => ({ on: localDate(row.measuredAt), lbs: row.bodyweightLbs }))
+    .filter((point) => point.on <= today)
+    .sort((a, b) => a.on.localeCompare(b.on));
+}
+
+/** A home scale's reading, however it reached the store. */
+function isHomeScale(source: BodyRow['source']): boolean {
+  return SCALE_FAMILY[source ?? 'manual'] === 'home';
 }
 
 /**

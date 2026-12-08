@@ -9,7 +9,9 @@
  * day's spread sits around the trend, in the first 4 weeks of a phase its weeks 1 and 2
  * are hatched as including water, the 2 weeks after a break in weigh-ins are marked as
  * settling (the projection is held then, so none is drawn), and where there is no trend a
- * finely dashed line joins weekly weigh-ins.
+ * finely dashed line joins weekly weigh-ins. A clinic scale's readings are a grey line of
+ * their own that never meets the home readings, and a reading whose date is known only to its
+ * month is drawn hollow (VW-1101).
  *
  * A compact box (the phone) gives the history most of the width: the plot runs edge to edge
  * with its value ticks inside it, and each milestone carries just its value in a gutter at the
@@ -18,6 +20,7 @@
  */
 import { PROJECTION_HORIZON_DAYS } from '../../../analytics/weight-projection.js';
 import type {
+  ClinicPoint,
   DayValue,
   WeightMilestoneView,
   WeightOverview,
@@ -91,6 +94,12 @@ export interface TrendChartModel {
   settling: { x: number; width: number; label: PlacedText } | null;
   planned: string | null;
   milestones: MilestoneMark[];
+  /** A clinic scale's readings: a grey line per run, and a ring per reading. */
+  clinic: { paths: string[]; points: { x: number; y: number; hollow: boolean }[] };
+  /** Home readings with a month-only date, drawn hollow. */
+  monthOnlyDots: { x: number; y: number }[];
+  /** The clinic rings and month-only points: smaller on a phone, where they would crowd. */
+  ringRadius: number;
 }
 
 interface Frame {
@@ -102,20 +111,25 @@ interface Frame {
   width: number;
 }
 
+/** Every reading the chart draws as a point, counted or not. */
+function drawnReadings(data: WeightOverview): DayValue[] {
+  return [...data.chart.readings, ...data.chart.clinic.flat(), ...data.chart.monthOnly];
+}
+
 function xDomain(data: WeightOverview, range: WeightRange): Domain {
   const today = dayMs(data.today);
-  const first = data.chart.readings[0];
+  const firstMs = Math.min(today, ...drawnReadings(data).map((p) => dayMs(p.on)));
   const start =
-    range === 'All'
-      ? Math.min(first === undefined ? today : dayMs(first.on), today - 28 * DAY_MS)
-      : today - RANGE_DAYS[range] * DAY_MS;
+    range === 'All' ? Math.min(firstMs, today - 28 * DAY_MS) : today - RANGE_DAYS[range] * DAY_MS;
   return { min: start, max: today + PROJECTION_HORIZON_DAYS * DAY_MS };
 }
 
 function yDomain(data: WeightOverview, x: Domain): Domain {
   const inRange = (p: DayValue) => dayMs(p.on) >= x.min;
   const values = [
-    ...data.chart.readings.filter(inRange).map((p) => p.lbs),
+    ...drawnReadings(data)
+      .filter(inRange)
+      .map((p) => p.lbs),
     ...[...data.chart.trendSegments, ...data.chart.weeklyLine]
       .flat()
       .filter(inRange)
@@ -217,6 +231,23 @@ function projectionPaths(data: WeightOverview, f: Frame): TrendChartModel['proje
     centre: linePath(points.map((p) => at(p, p.centreLbs))),
     band: `${linePath([...upper, ...lower])}Z`,
   };
+}
+
+function clinicMarks(data: WeightOverview, f: Frame): TrendChartModel['clinic'] {
+  const at = (p: ClinicPoint) => ({ x: f.x(dayMs(p.on)), y: f.y(p.lbs) });
+  const runs = data.chart.clinic
+    .map((run) => run.filter((p) => dayMs(p.on) >= f.domain.x.min))
+    .filter((run) => run.length > 0);
+  return {
+    paths: runs.filter((run) => run.length > 1).map((run) => linePath(run.map(at))),
+    points: runs.flat().map((p) => ({ ...at(p), hollow: p.monthOnly })),
+  };
+}
+
+function monthOnlyDots(data: WeightOverview, f: Frame): TrendChartModel['monthOnlyDots'] {
+  return data.chart.monthOnly
+    .filter((p) => dayMs(p.on) >= f.domain.x.min)
+    .map((p) => ({ x: f.x(dayMs(p.on)), y: f.y(p.lbs) }));
 }
 
 function plannedPath(data: WeightOverview, f: Frame): string | null {
@@ -354,6 +385,8 @@ function inUnit(data: WeightOverview, toUnit: (lbs: number) => number): WeightOv
     chart: {
       ...data.chart,
       readings: data.chart.readings.map(day),
+      clinic: data.chart.clinic.map((run) => run.map((p) => ({ ...p, lbs: toUnit(p.lbs) }))),
+      monthOnly: data.chart.monthOnly.map(day),
       trendSegments: data.chart.trendSegments.map((seg) => seg.map(day)),
       weeklyLine: data.chart.weeklyLine.map((run) => run.map(day)),
       projection: projection && {
@@ -416,5 +449,8 @@ export function buildTrendChart(
     settling: settlingMark(data, f),
     planned: plannedPath(data, f),
     milestones: milestoneMarks(source, unit, f, toUnit),
+    clinic: clinicMarks(data, f),
+    monthOnlyDots: monthOnlyDots(data, f),
+    ringRadius: f.compact ? 2.2 : 3.5,
   };
 }

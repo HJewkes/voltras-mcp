@@ -161,7 +161,7 @@ function shapeOf(db: DatabaseSync): Shape {
 }
 
 const MIGRATED: Shape = {
-  version: 53,
+  version: 54,
   scheduleRows: 0,
   boundTargets: 0,
   trigger: true,

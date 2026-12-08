@@ -24,6 +24,10 @@
 // - `steady-loss`: a fourth lifter, fourteen months of loss with four body scans and a waist
 //   every five days (`weight-preview-steady-loss.ts`). No phase and no milestones.
 // - `empty`: nothing at all.
+// - `clinic`: the `normal` history, with a clinic scale's weekly readings for four months
+//   before the home scale began and a few weeks into it, reading a little over it, with a month
+//   off in the middle and one reading known only to its month (VW-1101), and one more lab scan
+//   known only to its month.
 //
 // Only readings, the phase and the milestones are written. Every trend, rate, projection and
 // milestone state on the page is the server's own, derived at read time.
@@ -40,6 +44,7 @@ export const WEIGHT_PREVIEW_STATES = [
   'new-phase',
   'steady-loss',
   'empty',
+  'clinic',
 ] as const;
 export type WeightPreviewState = (typeof WEIGHT_PREVIEW_STATES)[number];
 
@@ -57,6 +62,20 @@ export const WEIGHT_PREVIEW = {
   breakTo: 7,
   /** `settling`: how far the first reading back sits over the drift, easing to 1 lb today. */
   backOverLbs: 4,
+} as const;
+
+/** `clinic`: a clinic scale's weekly readings, in days ago, and the one with a month-only date. */
+export const CLINIC_PREVIEW = {
+  firstDaysAgo: 540,
+  lastDaysAgo: 400,
+  /** No clinic visit from `breakFrom` to `breakTo` days ago. */
+  breakFrom: 480,
+  breakTo: 450,
+  monthOnlyDaysAgo: 465,
+  /** How far the clinic scale reads over the home scale's drift. */
+  overLbs: 2.5,
+  /** One more lab scan, known only to its month: days ago and body fat. */
+  monthOnlyScan: [110, 27.2],
 } as const;
 
 /** `new-phase`: the second lifter. */
@@ -235,6 +254,38 @@ function normalRow(state: WeightPreviewState, daysAgo: number) {
   };
 }
 
+/** `clinic`: the clinic scale's weekly readings, before and into the home history. */
+async function seedClinicReadings(store: WeightPreviewStore, now: Date): Promise<number> {
+  const { firstDaysAgo, lastDaysAgo, breakFrom, breakTo, monthOnlyDaysAgo, overLbs } =
+    CLINIC_PREVIEW;
+  const days: number[] = [];
+  for (let daysAgo = firstDaysAgo; daysAgo >= lastDaysAgo; daysAgo -= 7) {
+    if (daysAgo > breakFrom || daysAgo < breakTo) days.push(daysAgo);
+  }
+  days.push(monthOnlyDaysAgo);
+  for (const daysAgo of days) {
+    const earlier = 196 + ((420 - daysAgo) / 7) * 0.12;
+    await store.putBodyMetric({
+      userId: LOCAL_USER_ID,
+      measuredAt: new Date(now.getTime() - daysAgo * DAY_MS).toISOString(),
+      bodyweightLbs: Math.round((earlier + overLbs + WOBBLE[daysAgo % WOBBLE.length]) * 10) / 10,
+      source: 'clinic_scale',
+      ...(daysAgo === monthOnlyDaysAgo ? { datePrecision: 'month' as const } : {}),
+    });
+  }
+  const [scanDaysAgo, scanPct] = CLINIC_PREVIEW.monthOnlyScan;
+  await store.putBodyMetric({
+    userId: LOCAL_USER_ID,
+    measuredAt: new Date(now.getTime() - scanDaysAgo * DAY_MS).toISOString(),
+    bodyweightLbs: weightPreviewLbs(scanDaysAgo),
+    bodyFatPct: scanPct,
+    bodyFatSource: 'bodpod',
+    source: 'lab',
+    datePrecision: 'month',
+  });
+  return days.length;
+}
+
 function rowFor(state: WeightPreviewState, daysAgo: number) {
   if (state === 'new-phase') return { bodyweightLbs: newPhaseLbs(daysAgo) };
   if (state === 'weekly') return { bodyweightLbs: weeklyLbs(daysAgo) };
@@ -279,5 +330,6 @@ export async function seedWeightPreview(
     });
   }
   if (state !== 'steady-loss') await seedPhaseAndMilestones(store, state, now);
+  if (state === 'clinic') await seedClinicReadings(store, now);
   return { weighIns: days.length };
 }

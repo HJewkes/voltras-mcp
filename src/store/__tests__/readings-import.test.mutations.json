@@ -21,6 +21,69 @@
       "find": "    inMigrationTransaction(db, () => writeImport(db, bytes, options)),\n",
       "replace": "    writeImport(db, bytes, options),\n",
       "kills": ["readings import: apply a failure part way leaves no rows and no batch"]
+    },
+    {
+      "name": "a stored reading at the same instant is not checked",
+      "file": "src/store/readings-import.ts",
+      "find": "    } else if (stored.instants.has(reading.recordedAt)) {",
+      "replace": "    } else if (stored.instants.has('never')) {",
+      "kills": [
+        "readings import: colliding times (VW-1046) refuses a date-only row whose noon already holds a reading from this source"
+      ]
+    },
+    {
+      "name": "the file's own repeats are keyed on the source key, not the instant",
+      "file": "src/store/readings-csv.ts",
+      "find": "      const seen = firstLineOf.get(result.recordedAt);\n      if (seen === undefined) {\n        firstLineOf.set(result.recordedAt, line);",
+      "replace": "      const seen = firstLineOf.get(result.sourceRef);\n      if (seen === undefined) {\n        firstLineOf.set(result.sourceRef, line);",
+      "kills": [
+        "readings import: colliding times (VW-1046) refuses a second row in the file at the same instant under another key"
+      ]
+    },
+    {
+      "name": "body fat read on every source",
+      "file": "src/store/readings-csv.ts",
+      "find": "  const bodyFat = ctx.source === 'lab' ? readBodyFat(fields, columns) : undefined;",
+      "replace": "  const bodyFat = readBodyFat(fields, columns);",
+      "kills": [
+        "readings import: sources and dates for old weights (VW-1101) reads body fat only on a lab row, and keeps a month-only date as the file gives it"
+      ]
+    },
+    {
+      "name": "a lab row's own body fat counts as an edit",
+      "file": "src/store/readings-import.ts",
+      "find": "               OR (source <> 'lab'\n",
+      "replace": "               OR (source <> 'none'\n",
+      "kills": [
+        "readings import: sources and dates for old weights (VW-1101) undoes a lab import whole: its own body fat is not an edit"
+      ]
+    },
+    {
+      "name": "the date precision is not written",
+      "file": "src/store/readings-import.ts",
+      "find": "      reading.datePrecision,\n",
+      "replace": "      'day',\n",
+      "kills": [
+        "readings import: sources and dates for old weights (VW-1101) reads body fat only on a lab row, and keeps a month-only date as the file gives it"
+      ]
+    },
+    {
+      "name": "the source column is ignored",
+      "file": "src/store/readings-csv.ts",
+      "find": "  if (stated === '' || stated === runSource) return null;",
+      "replace": "  if (stated !== 'manual') return null;",
+      "kills": [
+        "readings import: sources and dates for old weights (VW-1101) reads only the rows of its own source and leaves the rest for their run"
+      ]
+    },
+    {
+      "name": "a store at v53 is accepted",
+      "file": "src/store/readings-import.ts",
+      "find": "const FIRST_IMPORTABLE_SCHEMA = 54;",
+      "replace": "const FIRST_IMPORTABLE_SCHEMA = 49;",
+      "kills": [
+        "readings import: the store it reads refuses a store not yet migrated to the schema that holds date precision"
+      ]
     }
   ]
 }

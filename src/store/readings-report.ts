@@ -16,6 +16,9 @@ export function renderImportPlan(plan: ImportPlan): string[] {
     `  changed       ${plan.changed} already stored with another weight; the stored one is kept`,
     `  refused       ${plan.refused.length}`,
     ...plan.refused.map((row) => `    line ${row.line}: ${row.reason}`),
+    `  other sources ${plan.otherSource} rows left for another source's run`,
+    `  month only    ${plan.monthOnly} of the new readings have a date known only to its month`,
+    `  body fat      ${plan.withBodyFat} of the new readings carry a body-fat reading`,
     `  date range    ${plan.firstDay === null ? 'none' : `${plan.firstDay} to ${plan.lastDay}`}`,
     `  hand entries  ${plan.handEntryDays} of those days also have a hand-logged reading`,
   ];
