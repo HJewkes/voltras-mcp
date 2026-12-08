@@ -7,6 +7,8 @@
 // Types and defaults only for anything that touches the device session: the
 // capture variables name a path, never what a capture holds.
 
+import { DEFAULT_LOAD_LIMIT_LBS } from '../state/load-ceiling.js';
+
 export type OnInvalid = 'stops startup' | 'uses the default' | 'not checked';
 
 export interface EnvironmentVariable {
@@ -71,6 +73,16 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     onInvalid: 'stops startup',
     purpose:
       'The load rating of the anchor mount, in pounds. Isometric and eccentric-overload peaks above it are refused; unset means unknown, not unlimited, and those tools warn.',
+    source: CONFIG,
+  },
+  {
+    name: 'VMCP_LOAD_LIMIT_LBS',
+    section: 'Core',
+    defaultValue: `\`${DEFAULT_LOAD_LIMIT_LBS}\``,
+    accepts: 'positive number',
+    onInvalid: 'stops startup',
+    purpose:
+      'The most load, in pounds, the server will set on a unit. Weight, chains and eccentric overload are checked as one combined peak; band and isokinetic weights on their own. Over-limit requests are refused, never clamped. Only the environment sets it; `server.health` shows it.',
     source: CONFIG,
   },
   {

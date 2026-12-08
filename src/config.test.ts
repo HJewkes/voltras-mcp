@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { loadConfig, type Config } from './config.js';
+import { DEFAULT_LOAD_LIMIT_LBS } from './state/load-ceiling.js';
 
 describe('loadConfig', () => {
   it('returns a frozen Config with valid envs', () => {
@@ -38,6 +39,7 @@ describe('loadConfig', () => {
         tokenPath: '/home/test/.voltras/truecoach-token.json',
         cacheDir: '/home/test/.voltras/truecoach-cache',
       },
+      loadLimitLbs: 100,
       journal: expect.objectContaining({ enabled: false, retentionDays: 90 }),
     });
     expect(Object.isFrozen(cfg)).toBe(true);
@@ -278,6 +280,21 @@ describe('loadConfig', () => {
   it('throws on a non-numeric VMCP_MOUNT_RATING_LBS, naming the bad value', () => {
     expect(() => loadConfig({ VMCP_MOUNT_RATING_LBS: 'plenty' })).toThrow(/plenty/);
   });
+
+  it('applies the default load limit when VMCP_LOAD_LIMIT_LBS is unset (VW-1052)', () => {
+    expect(loadConfig({}).loadLimitLbs).toBe(DEFAULT_LOAD_LIMIT_LBS);
+  });
+
+  it('honors VMCP_LOAD_LIMIT_LBS when provided', () => {
+    expect(loadConfig({ VMCP_LOAD_LIMIT_LBS: '150' }).loadLimitLbs).toBe(150);
+  });
+
+  it.each(['', ' ', 'off', 'none', '0', '-20', 'Infinity', 'NaN'])(
+    'stops startup on VMCP_LOAD_LIMIT_LBS=%j rather than turning the limit off',
+    (raw) => {
+      expect(() => loadConfig({ VMCP_LOAD_LIMIT_LBS: raw })).toThrow(/VMCP_LOAD_LIMIT_LBS/);
+    },
+  );
 
   it('throws on a zero or negative VMCP_MOUNT_RATING_LBS', () => {
     expect(() => loadConfig({ VMCP_MOUNT_RATING_LBS: '0' })).toThrow(/0/);

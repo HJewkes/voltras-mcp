@@ -110,6 +110,20 @@ describe('server.health', () => {
     expect(body.debugTools).toBe('on');
   });
 
+  it('reports the load limit in force (VW-1052)', async () => {
+    const { placeholders, invoke } = makePlaceholders(['server.health']);
+    const state = {
+      lease: new WriteLease(),
+      cueSettings: { enabled: false, midSetEnabled: false, midSetMode: 'off' },
+      config: { adapter: 'node', dbPath: '/x', logLevel: 'info', loadLimitLbs: 135 },
+    } as never;
+    registerServerTools({} as never, state, placeholders as never);
+
+    const body = JSON.parse((await invoke('server.health', {})).content[0].text);
+
+    expect(body.loadLimitLbs).toBe(135);
+  });
+
   it('reports channelsWired when a real publisher is installed', async () => {
     const { placeholders, invoke } = makePlaceholders(['server.health']);
     const state = {

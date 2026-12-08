@@ -100,6 +100,8 @@ function serverEnv(scratchDir, controlPort) {
     TZ: 'UTC',
     VMCP_CLOCK_OFFSET_MS: process.env.VMCP_CLOCK_OFFSET_MS,
     VOLTRA_ADAPTER: 'mock',
+    // The workload steps the weight past the default load limit (VW-1052).
+    VMCP_LOAD_LIMIT_LBS: '200',
     VMCP_LOG_LEVEL: 'error',
     VMCP_DB_PATH: path.join(scratchDir, 'budget.sqlite'),
     VMCP_SLOT_BINDINGS_PATH: path.join(scratchDir, 'slot-bindings.json'),
