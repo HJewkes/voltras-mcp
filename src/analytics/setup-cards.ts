@@ -33,6 +33,7 @@ import type {
   SetupCardAnchor,
   StoredExerciseSetup,
   StoredSide,
+  UnitCoupling,
 } from '../store/types.js';
 
 /** What {@link compareSetupCards} may answer. Mirrors `SetupComparability`'s shape (VW-272). */
@@ -214,4 +215,21 @@ export async function getStatedUnits(
   if (card === undefined) return undefined;
   if (card.units === 2) return { units: 2 };
   return card.unitSlot === undefined ? undefined : { units: 1, unitSlot: card.unitSlot };
+}
+
+/**
+ * The coupling from the most recently confirmed card that states one (VW-1097), with the
+ * same rule as {@link getStatedUnits}: a later card that leaves it out does not erase an
+ * earlier answer. `undefined` when no card states it.
+ */
+export async function getStatedCoupling(
+  store: ReferenceSetupCardStore,
+  key: ExerciseSetupFilter,
+): Promise<UnitCoupling | undefined> {
+  return (await store.listExerciseSetups(key))
+    .filter(
+      (setup): setup is StoredExerciseSetup & { confirmedAt: string; card: SetupCard } =>
+        setup.confirmedAt !== undefined && setup.card?.coupling !== undefined,
+    )
+    .sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt))[0]?.card.coupling;
 }

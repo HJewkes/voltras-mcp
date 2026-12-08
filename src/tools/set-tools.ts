@@ -106,6 +106,7 @@ import { publishVelocityLossSuppression } from '../state/velocity-loss-gate.js';
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import { describeStallCoverage } from '../state/stall-release.js';
 import { type ArmPlan, planSetStart, startOnSlots, statedUnitsFor } from './set-start-units.js';
+import { couplingAtClose, statedCouplingFor } from './set-coupling.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import type { PhysicalSide } from '../state/slot-bindings.js';
@@ -1275,7 +1276,7 @@ export async function finalizeSet(
   // (`slot.bind`, `slot.swap`), so a read-time derivation would retroactively
   // change what a historical row means. Unresolvable ⇒ absent, never a
   // default; see `resolvePersistedSide`.
-  const unGrouped = toStoredSet(correctedForStore, device, {
+  const identified = toStoredSet(correctedForStore, device, {
     slotId,
     deviceId: slot.client.connectedDeviceId,
     side: resolvePersistedSide(state, slot.client.connectedDeviceId),
@@ -1287,8 +1288,9 @@ export async function finalizeSet(
   // VW-1054: a one-unit lift has no second side, so its close never pairs or diverges.
   // VW-1055: nor does a set whose one working limb was stated.
   const oneUnit =
-    unGrouped.limb !== undefined ||
-    (await statedUnitsFor(state, unGrouped.exerciseId))?.units === 1;
+    identified.limb !== undefined ||
+    (await statedUnitsFor(state, identified.exerciseId))?.units === 1;
+  const unGrouped = await withCouplingAtClose(state, identified, oneUnit);
   const match = oneUnit
     ? undefined
     : state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));
@@ -1791,6 +1793,17 @@ function storedRepCounts(stored: StoredSet): StoredRepCounts {
  * know", which is recoverable, while a guessed side is indistinguishable from a
  * measured one.
  */
+/** VW-1097: freeze how the units were joined, so a later card edit cannot change the past. */
+async function withCouplingAtClose(
+  state: ServerState,
+  set: StoredSet,
+  oneUnit: boolean,
+): Promise<StoredSet> {
+  const stated = oneUnit ? undefined : await statedCouplingFor(state, set.exerciseId);
+  const coupling = couplingAtClose(stated, set.exerciseId, oneUnit);
+  return coupling === undefined ? set : { ...set, coupling };
+}
+
 function resolvePersistedSide(state: ServerState, deviceId: string | null): PhysicalSide | null {
   if (deviceId === null) return null;
   return state.slotBindings.get(deviceId)?.physicalSide ?? null;
