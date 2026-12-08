@@ -247,9 +247,14 @@ function orderBySide(pair: StoredSet[]): StoredSet[] {
 }
 
 function renderSidedLine(set: StoredSet): string {
+  return `${sideLabel(set)}${renderLoadAndReps(set)}`;
+}
+
+/** `L ` / `R ` by body side, `L+R ` for both limbs together (VW-1055), else nothing. */
+function sideLabel(set: StoredSet): string {
+  if (set.limb === 'both') return 'L+R ';
   const side = bodySideOf(set);
-  const label = side === 'left' ? 'L ' : side === 'right' ? 'R ' : '';
-  return `${label}${renderLoadAndReps(set)}`;
+  return side === 'left' ? 'L ' : side === 'right' ? 'R ' : '';
 }
 
 /**

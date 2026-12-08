@@ -6,21 +6,39 @@
 // lifter's body (volume, asymmetry, per-side baselines and progression) goes through
 // here. Anything that controls, releases or identifies a device keeps reading `slot`,
 // `deviceId` or `side` and never `limb`.
+//
+// `limb: 'both'` is one set worked by both limbs together on one unit. It has no body
+// side, so every left/right comparison leaves it out, exactly like a set whose side is
+// unknown. Only a per-side VOLUME read counts it, at half its volume on each side, so
+// left plus right still adds up to the total.
 
-import type { StoredSide } from './types.js';
+import type { StoredLimb, StoredSide } from './types.js';
 
-export function bodySideOf(set: {
-  limb?: StoredSide | undefined;
+interface LimbBearing {
+  limb?: StoredLimb | undefined;
   side?: StoredSide | undefined;
-}): StoredSide | undefined {
+}
+
+export function bodySideOf(set: LimbBearing): StoredSide | undefined {
+  if (set.limb === 'both') return undefined;
   return set.limb ?? set.side;
 }
 
 /** `{ side }` for a per-side key (baseline, gate), or `{}` for the pooled key when unknown. */
-export function bodySideField(set: {
-  limb?: StoredSide | undefined;
-  side?: StoredSide | undefined;
-}): { side?: StoredSide } {
+export function bodySideField(set: LimbBearing): { side?: StoredSide } {
   const side = bodySideOf(set);
   return side === undefined ? {} : { side };
+}
+
+/** Whether a set counts toward one side's volume: its own side, or both limbs together. */
+export function countsTowardSideVolume(set: LimbBearing, side: StoredSide): boolean {
+  return set.limb === 'both' || bodySideOf(set) === side;
+}
+
+/**
+ * The share of a set's volume a read credits: half of a both-limbs set on a per-side
+ * read (`side` given), the whole of anything else.
+ */
+export function sideVolumeShare(set: LimbBearing, side: StoredSide | undefined): number {
+  return side !== undefined && set.limb === 'both' ? 0.5 : 1;
 }

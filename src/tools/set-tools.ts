@@ -60,6 +60,7 @@ import {
   type SetPurpose,
   type StoredRep,
   type StoredSet,
+  type StoredLimb,
   type StoredSide,
 } from '../store/types.js';
 import { assertLimbCorrectable, assertLimbOnOneUnit } from './set-limb.js';
@@ -221,7 +222,9 @@ const SET_START_DESCRIPTION =
   'deprecated alias for `setPurpose: "warmup"` — still accepted, but passing both with ' +
   'different meanings is refused as INVALID_INPUT. For one-arm or one-leg work pass `limb`, ' +
   'the arm or leg doing the set: per-side volume and asymmetry read it before the side of the ' +
-  'unit, since both arms can work one unit. It is refused when two units are armed, where ' +
+  'unit, since both arms can work one unit. `limb: "both"` is one unit worked by both limbs ' +
+  'together (a two-hand row): left/right comparisons leave it out and per-side volume counts ' +
+  'half of it on each side. It is refused when two units are armed, where ' +
   'each unit is already its own side. Coaching around this specific set is ' +
   'budgeted: spend ' +
   'at most 1–2 cues per interval — one or two before the set, at most 1–2 reminders of THE SAME ' +
@@ -258,7 +261,8 @@ const SET_UPDATE_DESCRIPTION =
   "owner's baseline for that exercise. The fix for a set that ran under the wrong label: " +
   "`{ setId, lifter: 'Jordan' }` moves a guest's set out of the owner's history; " +
   "`{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or " +
-  'leg did it, so its volume moves to that side; `limb: null` clears it. `limb` is refused on ' +
+  "leg did it, so its volume moves to that side; `'both'` says both did it together; " +
+  '`limb: null` clears it. `limb` is refused on ' +
   'one side of a two-unit pair. Pass at least one of the two. Only the lifter and limb are ' +
   'editable — nothing else about a closed set is a matter of intent.';
 
@@ -650,7 +654,7 @@ async function resolveWatchThresholds(
 interface SetIntent {
   setPurpose: SetPurpose | undefined;
   lifter: string | undefined;
-  limb: StoredSide | undefined;
+  limb: StoredLimb | undefined;
 }
 
 async function startSet(
@@ -1644,7 +1648,7 @@ async function updateStoredSet(
 ): Promise<{
   setId: string;
   lifter: string | null;
-  limb: StoredSide | null;
+  limb: StoredLimb | null;
   exerciseId: string | null;
 }> {
   if (input.lifter === undefined && input.limb === undefined) {

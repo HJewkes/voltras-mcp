@@ -4,7 +4,7 @@
 // already works its own side, so a single limb for the pair says nothing true about
 // either half: it is refused rather than stored on both.
 
-import type { StoredSet, StoredSide } from '../store/types.js';
+import type { StoredLimb, StoredSet } from '../store/types.js';
 import { UserFacingError } from '../errors.js';
 
 const PAIRED_LIMB_REFUSAL =
@@ -18,7 +18,7 @@ function invalidInput(message: string): UserFacingError {
 }
 
 /** `set.start`: a limb only for a set on one unit. */
-export function assertLimbOnOneUnit(limb: StoredSide | undefined, armedUnits: number): void {
+export function assertLimbOnOneUnit(limb: StoredLimb | undefined, armedUnits: number): void {
   if (limb === undefined || armedUnits <= 1) return;
   throw invalidInput(`limb was passed with two units armed: ${PAIRED_LIMB_REFUSAL}`);
 }

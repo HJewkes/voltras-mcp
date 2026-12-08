@@ -121,11 +121,34 @@ describe('v51 -> v52 migration', () => {
     expect(left).toEqual(['s1', 's3']);
   });
 
-  it('refuses a limb other than left or right', async () => {
+  it('keeps a both-limbs set out of either side, unless a volume read asks for it', async () => {
+    const store = openTestStore({ path });
+    await store.putSet({
+      ...oldSet('s3', 'right'),
+      startedAt: LATER,
+      endedAt: LATER,
+      limb: 'both',
+    });
+    const stored = await store.getSet('s3');
+    const right = await idsOnSide(store, 'right');
+    const forVolume = await store.getSetsForExercise({
+      userId: LOCAL_USER_ID,
+      exerciseId: EXERCISE_ID,
+      side: 'left',
+      includeBothLimbs: true,
+    });
+    await store.close();
+
+    expect(stored?.limb).toBe('both');
+    expect(right).toEqual(['s2']);
+    expect(forVolume.map((set) => set.id)).toEqual(['s1', 's3']);
+  });
+
+  it('refuses a limb other than left, right or both', async () => {
     await openTestStore({ path }).close();
     const db = new DatabaseSync(path);
 
-    expect(() => db.prepare(`UPDATE sets SET limb = 'both' WHERE id = 's1'`).run()).toThrow(
+    expect(() => db.prepare(`UPDATE sets SET limb = 'neither' WHERE id = 's1'`).run()).toThrow(
       /CHECK/,
     );
     db.close();

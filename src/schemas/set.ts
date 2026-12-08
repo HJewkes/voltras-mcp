@@ -176,9 +176,10 @@ export const SetPurposeSchema = z.enum(['working', 'warmup', 'probe', 'technique
 
 /**
  * VW-1055. The arm or leg that does the set, for one-arm or one-leg work. It can
- * differ from the unit's side: both arms can work one unit in turn.
+ * differ from the unit's side: both arms can work one unit in turn. `both` is one
+ * set on one unit worked by both limbs together (a two-hand row).
  */
-const LimbSchema = z.enum(['left', 'right']);
+const LimbSchema = z.enum(['left', 'right', 'both']);
 
 export const SetStartInput = z.object({
   watch: WatchConfig.optional(),

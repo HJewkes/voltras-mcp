@@ -10,7 +10,7 @@
 
 import { classifyBreak, daysBetween } from '../../analytics/re-entry.js';
 import { localDate } from '../../analytics/training-days.js';
-import type { SetPurpose, StoredSide } from '../../store/types.js';
+import type { SetPurpose, StoredLimb, StoredSide } from '../../store/types.js';
 import type { ExerciseCatalogLookup, PrescriptionView } from './session-plan.js';
 import { rowOrLoggedReps } from '../../store/rep-count.js';
 import { bodySideOf } from '../../store/body-side.js';
@@ -21,7 +21,7 @@ export interface DerivableSet {
   loggedReps?: number;
   setPurpose?: SetPurpose;
   side?: StoredSide;
-  limb?: StoredSide;
+  limb?: StoredLimb;
   weightLbs?: number;
 }
 

@@ -55,6 +55,12 @@ export const LOCAL_USER_ID = 'local';
 export type StoredSide = 'left' | 'right';
 
 /**
+ * The limb a caller stated for a set (VW-1055): one side, or `'both'` for one set on one unit
+ * worked by both limbs together (a two-hand row). `'both'` has no body side.
+ */
+export type StoredLimb = StoredSide | 'both';
+
+/**
  * Per-phase slice of the persisted derived VBT block. Velocities are m/s and
  * times are ms, and these read identically to the `set_ended` channel event.
  *
@@ -242,12 +248,15 @@ export interface StoredSet {
   /**
    * The arm or leg that did the set, when a caller stated it (v52, VW-1055):
    * `set.start` or a `set.update` correction. A lifter can work either arm on
-   * one unit, so this can differ from {@link side}. Absent on every set stored
-   * before v52 and whenever nobody stated it; per-side reads then fall back to
-   * `side`. Never on one side of a two-unit pair, where each unit is its own
-   * side. Nothing that controls or identifies a device reads it.
+   * one unit, so this can differ from {@link side}. `'both'` is one set on one
+   * unit worked by both limbs together: it has no body side, so left/right
+   * comparisons leave it out, and a per-side volume read credits half of it to
+   * each side. Absent on every set stored before v52 and whenever nobody stated
+   * it; per-side reads then fall back to `side`. Never on one side of a two-unit
+   * pair, where each unit is its own side. Nothing that controls or identifies
+   * a device reads it.
    */
-  limb?: StoredSide;
+  limb?: StoredLimb;
   /**
    * DIAGNOSTIC ONLY — never a join key, never the durable side identity.
    *
@@ -1554,6 +1563,11 @@ export interface ExerciseSetsFilter {
   setupId?: string;
   /** Body side: the stated `limb`, else the unit's `side` (VW-1055). Never `slot`. */
   side?: StoredSide;
+  /**
+   * With {@link side}: also return sets stated as worked by both limbs (VW-1055), for a
+   * per-side volume read that credits each side half. Never for a left/right comparison.
+   */
+  includeBothLimbs?: boolean;
   /** Versioned settings-context hash, `'v1:<hash>'`. */
   settingsHash?: string;
   /**
@@ -2194,7 +2208,7 @@ export interface SessionStore extends ExerciseSetupStore {
    * `undefined` when no row matches. Writes the `limb` column and nothing else, as
    * {@link patchSetLifter} does. `null` clears it, so the set reads its unit's side again.
    */
-  patchSetLimb(setId: string, limb: StoredSide | null): Promise<StoredSet | undefined>;
+  patchSetLimb(setId: string, limb: StoredLimb | null): Promise<StoredSet | undefined>;
 
   /**
    * Stamp one stored set's bilateral group and return it as it now stands, or `undefined` when

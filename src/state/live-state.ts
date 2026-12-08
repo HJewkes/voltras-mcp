@@ -41,7 +41,13 @@ import type { TrainingModeName } from '../schemas/common.js';
 import type { ResolvedWatchConfig } from '../schemas/set.js';
 import type { ArmDefaults, ArmDefaultsSource } from './arm-defaults.js';
 import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
-import type { JsonObject, SetPurpose, StoredPreSessionCarbs, StoredSide } from '../store/types.js';
+import type {
+  JsonObject,
+  SetPurpose,
+  StoredLimb,
+  StoredPreSessionCarbs,
+  StoredSide,
+} from '../store/types.js';
 
 /** Latest known device-level state. All fields are best-effort snapshots. */
 export interface DeviceSnapshot {
@@ -315,7 +321,7 @@ export interface ActiveSet {
   /** A caller stated {@link setPurpose}, even as `'working'` (VW-1053). */
   purposeStated?: true;
   /** The arm or leg `set.start` named for one-limb work (VW-1055); not the unit's side. */
-  limb?: StoredSide;
+  limb?: StoredLimb;
   /**
    * Exercise attribution SNAPSHOTTED from the session's current exercise
    * pointer at `set.start` time (VMCP-01.72b). A session's exercise can now
@@ -873,7 +879,7 @@ export class LiveState {
     exerciseId?: string;
     movementClass?: MovementClass;
     lifter?: string;
-    limb?: StoredSide;
+    limb?: StoredLimb;
     upgradedAt: string;
   }): ActiveSet | undefined {
     if (this.set === undefined) {

@@ -209,6 +209,7 @@ async function curlSet(h: Harness, args: Record<string, unknown> = {}): Promise<
 interface SideRead {
   totalReps: number;
   volume: number;
+  topWeightLbs: number;
 }
 
 async function readSide(h: Harness, side?: 'left' | 'right'): Promise<SideRead> {
@@ -217,9 +218,15 @@ async function readSide(h: Harness, side?: 'left' | 'right'): Promise<SideRead> 
       exerciseId: CURL.id,
       ...(side !== undefined ? { side } : {}),
     }),
-  ) as { sessions: { totalReps: number; estimatedTotalVolumeLbs: number }[] };
+  ) as {
+    sessions: { totalReps: number; estimatedTotalVolumeLbs: number; topWeightLbs: number }[];
+  };
   const [only] = r.sessions;
-  return { totalReps: only?.totalReps ?? 0, volume: only?.estimatedTotalVolumeLbs ?? 0 };
+  return {
+    totalReps: only?.totalReps ?? 0,
+    volume: only?.estimatedTotalVolumeLbs ?? 0,
+    topWeightLbs: only?.topWeightLbs ?? 0,
+  };
 }
 
 describe('the limb on a set (VW-1055)', () => {
@@ -318,9 +325,66 @@ describe('the limb on a set (VW-1055)', () => {
   });
 });
 
+describe('a two-hand row on one unit, limb both (VW-1055)', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = setup();
+    await h.invoke('session.start', { exerciseId: CURL.id });
+  });
+  afterEach(() => {
+    h.cleanup();
+  });
+
+  it('credits half its volume to each side, and none of its load to a side’s top weight', async () => {
+    h.live.applySettings({ weightLbs: 30 });
+    const bothId = await curlSet(h, { limb: 'both' });
+    h.live.applySettings({ weightLbs: 20 });
+    await curlSet(h);
+
+    const total = await readSide(h);
+    const left = await readSide(h, 'left');
+    const right = await readSide(h, 'right');
+
+    expect(await h.store.getSet(bothId)).toMatchObject({ side: 'right', limb: 'both' });
+    expect(total.volume).toBe(30 * 4 + 20 * 4);
+    expect(left.volume).toBe((30 * 4) / 2);
+    expect(right.volume).toBe(20 * 4 + (30 * 4) / 2);
+    expect(left.volume + right.volume).toBe(total.volume);
+    expect(left.totalReps).toBe(4);
+    expect(right.topWeightLbs).toBe(20);
+  });
+
+  it('is left out of the left/right side split and keyed to the pooled baseline', async () => {
+    const recalc = vi.spyOn(h.store, 'recalcBaseline');
+    await curlSet(h, { limb: 'both' });
+    const bothKeys = recalc.mock.calls.map(([key]) => key);
+    await curlSet(h);
+
+    const r = parse(await h.invoke('progression.get_for_exercise', { exerciseId: CURL.id })) as {
+      sideSplit: { left: { setCount: number }; right: { setCount: number } };
+    };
+
+    expect(bothKeys).toHaveLength(1);
+    expect(bothKeys[0]).not.toHaveProperty('side');
+    expect(r.sideSplit.left.setCount).toBe(0);
+    expect(r.sideSplit.right.setCount).toBe(1);
+  });
+
+  it('reads as L+R in the report', async () => {
+    await curlSet(h, { limb: 'both' });
+    const sessionId = h.live.session!.sessionId;
+    await h.invoke('session.end', {});
+
+    const results = await buildSessionResults(h.state, sessionId);
+
+    expect(results.exercises[0]?.result).toBe('L+R 20 lb x 4');
+  });
+});
+
 describe('a limb with two units armed (VW-1055)', () => {
   it('is refused, since each unit already works its own side', () => {
     expect(() => assertLimbOnOneUnit('left', 2)).toThrow(/two units armed/);
+    expect(() => assertLimbOnOneUnit('both', 2)).toThrow(/two units armed/);
   });
 
   it('is allowed on one unit, and nothing is checked when no limb is stated', () => {

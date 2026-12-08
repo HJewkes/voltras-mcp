@@ -186,6 +186,7 @@ import {
   type StoredSession,
   type StoredSet,
   type StoredSide,
+  type StoredLimb,
   type StoredTrainingBlock,
   type EffortTolerance,
   type StoredInjury,
@@ -674,7 +675,7 @@ const SET_LOGGED_REPS_DDL = `INTEGER CHECK (logged_reps >= 0)`;
 const SET_STATED_RIR_DDL = `INTEGER CHECK (stated_rir >= 0)`;
 const SET_LOAD_BASIS_DDL = `TEXT CHECK (load_basis IN ('bar_and_plates','dumbbell_each','machine_plates','stack'))`;
 const SET_PURPOSE_STATED_DDL = 'INTEGER CHECK (purpose_stated = 1)';
-const SET_LIMB_DDL = `TEXT CHECK (limb IN ('left','right'))`;
+const SET_LIMB_DDL = `TEXT CHECK (limb IN ('left','right','both'))`;
 
 /**
  * v49 (VW-1009): where each `body_metrics` reading came from. Shared by `SCHEMA_SQL` and the
@@ -960,8 +961,9 @@ const SCHEMA_SQL = `
     -- A stated working set is listed in the report even below the top load.
     purpose_stated ${SET_PURPOSE_STATED_DDL},
 
-    -- v52 (VW-1055): the arm or leg that did the set, when a caller stated it. NULL means
-    -- not stated; per-side reads then fall back to side, the side of the unit.
+    -- v52 (VW-1055): the arm or leg that did the set, when a caller stated it; both means
+    -- both limbs together on one unit. NULL means not stated; per-side reads then fall back
+    -- to side, the side of the unit.
     limb ${SET_LIMB_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_sets_session_id ON sets(session_id, started_at);
@@ -4053,7 +4055,7 @@ export class SqliteSessionStore implements SessionStore {
     );
   }
 
-  async patchSetLimb(setId: string, limb: StoredSide | null): Promise<StoredSet | undefined> {
+  async patchSetLimb(setId: string, limb: StoredLimb | null): Promise<StoredSet | undefined> {
     // One column, never a `putSet` round-trip, for the reason `patchSetLifter` gives.
     return Promise.resolve(
       this.atomically(() => {
@@ -4397,7 +4399,11 @@ export class SqliteSessionStore implements SessionStore {
     // The body side, never `slot` — see the ExerciseSetsFilter doc comment. A stated limb
     // wins over the unit's side (VW-1055), as `bodySideOf` reads it.
     if (filter.side !== undefined) {
-      where.push('coalesce(limb, side) = ?');
+      where.push(
+        filter.includeBothLimbs === true
+          ? `(coalesce(limb, side) = ? OR limb = 'both')`
+          : 'coalesce(limb, side) = ?',
+      );
       params.push(filter.side);
     }
     if (filter.settingsHash !== undefined) {
@@ -7780,7 +7786,7 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   // than casting, so a row carrying anything other than the two legal values
   // reads back as side-unknown instead of as a bogus side.
   if (row.side === 'left' || row.side === 'right') out.side = row.side;
-  if (row.limb === 'left' || row.limb === 'right') out.limb = row.limb;
+  if (row.limb === 'left' || row.limb === 'right' || row.limb === 'both') out.limb = row.limb;
 
   // v7 capture columns. Absent stays absent throughout — every one of these is
   // unrecoverable if it was not captured, so a NULL is a real gap and must not
