@@ -157,7 +157,10 @@ const CONFIRM_SETUP_DESCRIPTION =
   '(1 or 2) is how many Voltra units the exercise uses, and `unitSlot` (left/right) which one ' +
   'when it is 1; ask during set-up. `set.start` without a slot arms only that unit, and a ' +
   'one-unit set raises no left/right divergence. Never infer the count from the exercise ' +
-  'name. The wall ' +
+  'name; a catalog bar lift (vts ids) with no count arms both units. `coupling` says how two ' +
+  'units are joined: `rigid` when both cables share one bar or handle, `independent` when ' +
+  'each has its own; never with units 1. Each finished set keeps the coupling in force when it ' +
+  'closed, and a vts lift with none stated keeps `rigid`. The wall ' +
   "shows this exercise's most recently confirmed card at exercise start, and a later session " +
   'whose own card disagrees with it is flagged rather than silently compared.';
 
@@ -291,5 +294,6 @@ function cleanSetupCard(
     ...(card.mode !== undefined ? { mode: card.mode } : {}),
     ...(card.units !== undefined ? { units: card.units } : {}),
     ...(card.unitSlot !== undefined ? { unitSlot: card.unitSlot } : {}),
+    ...(card.coupling !== undefined ? { coupling: card.coupling } : {}),
   };
 }

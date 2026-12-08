@@ -1,4 +1,5 @@
-// Integration test: which units `set.start` arms from the setup card (VW-1054).
+// Integration test: which units `set.start` arms from the setup card (VW-1054),
+// and the coupling each finished set keeps (VW-1097).
 //
 // Same in-process harness as `bilateral-mock-flow.test.ts`: two fake units
 // bound to the `left` and `right` slots, a real SQLite store, and a recording
@@ -391,10 +392,18 @@ function syntheticRep(repNumber: number, peakBoost = 0): Rep {
 
 const EXERCISE = 'cable-single-arm-row';
 
-type Card = { units?: 1 | 2; unitSlot?: 'left' | 'right' };
+type Card = {
+  units?: 1 | 2;
+  unitSlot?: 'left' | 'right';
+  coupling?: 'rigid' | 'independent';
+};
 
 /** Bind both units, open a session for the exercise on each, and file a confirmed card. */
-async function rigWithCard(h: Harness, card: Card | undefined): Promise<void> {
+async function rigWithCard(
+  h: Harness,
+  card: Card | undefined,
+  exerciseId: string = EXERCISE,
+): Promise<void> {
   for (const [deviceId, slot] of [
     ['mock-voltra-LEFT', 'left'],
     ['mock-voltra-RIGHT', 'right'],
@@ -405,14 +414,19 @@ async function rigWithCard(h: Harness, card: Card | undefined): Promise<void> {
       weightLbs: 20,
       trainingMode: 'WeightTraining',
     });
-    const session = await call(h.client, 'session.start', { exerciseId: EXERCISE, slot });
+    const session = await call(h.client, 'session.start', { exerciseId, slot });
     expect(session.isError).toBeUndefined();
   }
   if (card === undefined) return;
+  await fileCard(h, card, exerciseId);
+}
+
+/** File a confirmed card under a fixed synthetic setup id. */
+async function fileCard(h: Harness, card: Card, exerciseId: string = EXERCISE): Promise<void> {
   await h.state.store.putExerciseSetup({
     id: 'synthetic-setup-1',
     userId: LOCAL_USER_ID,
-    exerciseId: EXERCISE,
+    exerciseId,
     label: 'synthetic bench',
     detectedAt: '2026-01-05T10:00:00.000Z',
     confirmedAt: '2026-01-05T10:05:00.000Z',
@@ -577,5 +591,112 @@ describe('set.start arms the units the setup card names (VW-1054)', () => {
     expect(unit(h, 'left').unloads).toBe(1);
     expect(unit(h, 'right').unloads).toBe(1);
     expect(voiceSlots).toEqual(['left', 'right']);
+  });
+});
+
+const BAR_LIFT = 'vts-squat';
+
+/**
+ * Eight reps on each unit, then close both in turn. Each close re-infers setups and retires
+ * any row the clustering did not derive, this test's hand-filed card included, so the card
+ * (when given) is filed again before each close, as a card on an inferred setup would stand.
+ */
+async function closeBoth(h: Harness, card?: Card, exerciseId?: string): Promise<void> {
+  for (const slot of ['left', 'right']) {
+    for (let i = 1; i <= 8; i += 1) getSlot(h.state, slot).live.appendRep(syntheticRep(i));
+  }
+  for (const slot of ['left', 'right']) {
+    if (card !== undefined) await fileCard(h, card, exerciseId);
+    expect((await call(h.client, 'set.end', { slot })).isError).toBeUndefined();
+  }
+}
+
+/** The coupling each unit's stored set kept, left then right. */
+async function storedCouplings(h: Harness): Promise<(string | undefined)[]> {
+  const out: (string | undefined)[] = [];
+  for (const slot of ['left', 'right']) {
+    const sessionId = getSlot(h.state, slot).live.session!.sessionId;
+    const sets = await h.state.store.getSetsForSession(sessionId);
+    expect(sets).toHaveLength(1);
+    out.push(sets[0]!.coupling);
+  }
+  return out;
+}
+
+describe('a finished set keeps how its two units were joined (VW-1097)', () => {
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await buildHarness();
+  });
+
+  afterEach(async () => {
+    await h.cleanup();
+  });
+
+  it('arms both units of a catalog bar lift with no card, and stores both sets as rigid', async () => {
+    await rigWithCard(h, undefined, BAR_LIFT);
+
+    const started = await call(h.client, 'set.start', {});
+    await closeBoth(h);
+
+    expect(started.payload.units).toEqual({
+      armed: ['left', 'right'],
+      stated: 'not_stated',
+      why: 'catalog_bar_lift',
+    });
+    expect(await storedCouplings(h)).toEqual(['rigid', 'rigid']);
+  });
+
+  it('stores independent when the card says the units are on their own handles', async () => {
+    const card: Card = { units: 2, coupling: 'independent' };
+    await rigWithCard(h, card, BAR_LIFT);
+
+    await call(h.client, 'set.start', {});
+    await closeBoth(h, card, BAR_LIFT);
+
+    expect(await storedCouplings(h)).toEqual(['independent', 'independent']);
+  });
+
+  it('stores no coupling on a lift outside the catalog when no card states one', async () => {
+    await rigWithCard(h, { units: 2 });
+
+    await call(h.client, 'set.start', {});
+    await closeBoth(h);
+
+    expect(await storedCouplings(h)).toEqual([undefined, undefined]);
+  });
+
+  it("keeps a finished set's coupling when the card changes afterwards", async () => {
+    const card: Card = { units: 2, coupling: 'rigid' };
+    await rigWithCard(h, card);
+    await call(h.client, 'set.start', {});
+    await closeBoth(h, card);
+
+    await fileCard(h, { units: 2, coupling: 'independent' });
+
+    expect(await storedCouplings(h)).toEqual(['rigid', 'rigid']);
+  });
+
+  it('lets bilateral.unload, the voice stop and the stall release ignore an independent card', async () => {
+    await rigWithCard(h, { units: 2, coupling: 'independent' }, BAR_LIFT);
+    const started = await call(h.client, 'set.start', {});
+
+    const unload = await call(h.client, 'bilateral.unload', {});
+    const voiceSlots = makeVoiceSafety(h.state).connectedSlots();
+
+    expect(started.payload.stall_release).toMatch(/^armed from rep 2/);
+    expect(unload.isError).toBeUndefined();
+    expect(unit(h, 'left').unloads).toBe(1);
+    expect(unit(h, 'right').unloads).toBe(1);
+    expect(voiceSlots).toEqual(['left', 'right']);
+  });
+
+  it('adds no stall release for a rigid card on a lift outside the catalog', async () => {
+    await rigWithCard(h, { units: 2, coupling: 'rigid' });
+
+    const started = await call(h.client, 'set.start', {});
+
+    expect(started.payload.stall_release).toMatch(/^off: /);
   });
 });

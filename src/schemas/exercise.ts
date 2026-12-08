@@ -32,7 +32,8 @@ export const ExerciseGetInput = z.object({
  * except `anchor` — a caller may know the mode but not the mount hole, and a
  * partial card is still worth recording rather than forcing an all-or-nothing
  * answer. `units` (VW-1054) is how many Voltra units the exercise uses, and
- * `unitSlot` which one when it is one.
+ * `unitSlot` which one when it is one. `coupling` (VW-1097) is how two units
+ * are joined, so it is refused with one unit.
  */
 const SetupCardInput = z
   .object({
@@ -42,11 +43,16 @@ const SetupCardInput = z
     mode: z.string().min(1).optional(),
     units: z.union([z.literal(1), z.literal(2)]).optional(),
     unitSlot: z.enum(['left', 'right']).optional(),
+    coupling: z.enum(['rigid', 'independent']).optional(),
   })
   .strict()
   .refine((card) => (card.units === 1) === (card.unitSlot !== undefined), {
     message: 'unitSlot names the one unit: give it with units 1, and only then',
     path: ['unitSlot'],
+  })
+  .refine((card) => card.units !== 1 || card.coupling === undefined, {
+    message: 'coupling says how two units are joined: leave it out with units 1',
+    path: ['coupling'],
   });
 
 /**

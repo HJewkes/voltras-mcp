@@ -176,6 +176,7 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     mode: keep,
     units: keep,
     unit_slot: keep,
+    coupling: keep,
   },
   exercise_substitutions: {
     id: keep,
@@ -434,6 +435,7 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     load_basis: keep,
     purpose_stated: keep,
     limb: keep,
+    coupling: keep,
   },
   training_blocks: {
     id: keep,

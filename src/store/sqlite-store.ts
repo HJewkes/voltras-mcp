@@ -187,6 +187,7 @@ import {
   type StoredSet,
   type StoredSide,
   type StoredLimb,
+  type UnitCoupling,
   type StoredTrainingBlock,
   type EffortTolerance,
   type StoredInjury,
@@ -202,7 +203,7 @@ import {
   type LoggedSetRemoval,
 } from './types.js';
 
-export const SCHEMA_VERSION = 52;
+export const SCHEMA_VERSION = 53;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -676,6 +677,7 @@ const SET_STATED_RIR_DDL = `INTEGER CHECK (stated_rir >= 0)`;
 const SET_LOAD_BASIS_DDL = `TEXT CHECK (load_basis IN ('bar_and_plates','dumbbell_each','machine_plates','stack'))`;
 const SET_PURPOSE_STATED_DDL = 'INTEGER CHECK (purpose_stated = 1)';
 const SET_LIMB_DDL = `TEXT CHECK (limb IN ('left','right','both'))`;
+const COUPLING_DDL = `TEXT CHECK (coupling IN ('rigid','independent'))`;
 
 /**
  * v49 (VW-1009): where each `body_metrics` reading came from. Shared by `SCHEMA_SQL` and the
@@ -964,7 +966,11 @@ const SCHEMA_SQL = `
     -- v52 (VW-1055): the arm or leg that did the set, when a caller stated it; both means
     -- both limbs together on one unit. NULL means not stated; per-side reads then fall back
     -- to side, the side of the unit.
-    limb ${SET_LIMB_DDL}
+    limb ${SET_LIMB_DDL},
+
+    -- v53 (VW-1097): how a two-unit set's units were joined, frozen at close: rigid on one
+    -- bar or handle, independent on their own handles. NULL means not recorded.
+    coupling ${COUPLING_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_sets_session_id ON sets(session_id, started_at);
   -- The four v7 sets indexes are created by the rebuild in migrateV6ToV7, for
@@ -1247,7 +1253,8 @@ const SCHEMA_SQL = `
     cable_length_setting_json TEXT,
     mode TEXT,
     units INTEGER CHECK (units IN (1, 2)),
-    unit_slot TEXT CHECK (unit_slot IN ('left', 'right'))
+    unit_slot TEXT CHECK (unit_slot IN ('left', 'right')),
+    coupling ${COUPLING_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_exercise_setups_user_exercise
     ON exercise_setups(user_id, exercise_id);
@@ -2585,6 +2592,18 @@ function migrateV51ToV52(db: DatabaseSync): void {
   });
 }
 
+/**
+ * v52 -> v53: how two units are joined (VW-1097), on the setup card and on each set. Nothing
+ * is back-filled: every existing card and set reads as not recorded, never as a guess.
+ */
+function migrateV52ToV53(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'exercise_setups', 'coupling', COUPLING_DDL);
+    addColumnIfMissing(db, 'sets', 'coupling', COUPLING_DDL);
+    db.exec('PRAGMA user_version = 53');
+  });
+}
+
 function uiActionsNeedsRebuild(db: DatabaseSync): boolean {
   const row = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ui_actions'`)
@@ -3269,6 +3288,7 @@ interface SetRow {
   load_basis: string | null;
   purpose_stated: number | null;
   limb: string | null;
+  coupling: string | null;
 }
 
 interface RepRow {
@@ -3393,6 +3413,7 @@ interface ExerciseSetupRow {
   mode: string | null;
   units: 1 | 2 | null;
   unit_slot: StoredSide | null;
+  coupling: UnitCoupling | null;
 }
 
 interface ExerciseBaselineRow {
@@ -3904,10 +3925,11 @@ export class SqliteSessionStore implements SessionStore {
           bilateral_group_id, group_source,
           chains_lbs, damper_level, eccentric_pct, inverse_chains_lbs, assist_mode,
           settings_json, settings_hash, effort_context_json, cue_record_json,
-          capture, logged_reps, stated_rir, load_basis, purpose_stated, limb)
+          capture, logged_reps, stated_rir, load_basis, purpose_stated, limb,
+          coupling)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-               ?, ?, ?, ?, ?, ?)
+               ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          session_id = excluded.session_id,
          user_id = excluded.user_id,
@@ -3953,7 +3975,8 @@ export class SqliteSessionStore implements SessionStore {
          logged_reps = excluded.logged_reps,
          stated_rir = excluded.stated_rir,
          load_basis = excluded.load_basis,
-         purpose_stated = excluded.purpose_stated`,
+         purpose_stated = excluded.purpose_stated,
+         coupling = coalesce(excluded.coupling, sets.coupling)`,
     );
     const deleteReps = this.db.prepare(`DELETE FROM reps WHERE set_id = ?`);
     const insertRep = this.db.prepare(
@@ -4015,6 +4038,7 @@ export class SqliteSessionStore implements SessionStore {
         s.loadBasis ?? null,
         s.purposeStated === true ? 1 : null,
         s.limb ?? null,
+        s.coupling ?? null,
       );
       deleteReps.run(s.id);
       for (const rep of s.reps) {
@@ -6395,8 +6419,8 @@ export class SqliteSessionStore implements SessionStore {
         `INSERT INTO exercise_setups
            (id, user_id, exercise_id, label, detected_at, confirmed_at,
             cluster_version, retired_at, setup_anchor, mount_hole,
-            cable_length_setting_json, mode, units, unit_slot)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            cable_length_setting_json, mode, units, unit_slot, coupling)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            user_id = excluded.user_id,
            exercise_id = excluded.exercise_id,
@@ -6410,7 +6434,8 @@ export class SqliteSessionStore implements SessionStore {
            cable_length_setting_json = excluded.cable_length_setting_json,
            mode = excluded.mode,
            units = excluded.units,
-           unit_slot = excluded.unit_slot`,
+           unit_slot = excluded.unit_slot,
+           coupling = excluded.coupling`,
       )
       .run(
         setup.id,
@@ -6429,6 +6454,7 @@ export class SqliteSessionStore implements SessionStore {
         setup.card?.mode ?? null,
         setup.card?.units ?? null,
         setup.card?.unitSlot ?? null,
+        setup.card?.coupling ?? null,
       );
     return Promise.resolve();
   }
@@ -7252,6 +7278,9 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 51) {
     migrateV51ToV52(db);
   }
+  if (current <= 52) {
+    migrateV52ToV53(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7787,6 +7816,7 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   // reads back as side-unknown instead of as a bogus side.
   if (row.side === 'left' || row.side === 'right') out.side = row.side;
   if (row.limb === 'left' || row.limb === 'right' || row.limb === 'both') out.limb = row.limb;
+  if (row.coupling === 'rigid' || row.coupling === 'independent') out.coupling = row.coupling;
 
   // v7 capture columns. Absent stays absent throughout — every one of these is
   // unrecoverable if it was not captured, so a NULL is a real gap and must not
@@ -8166,6 +8196,7 @@ function rowToSetupCard(row: ExerciseSetupRow): SetupCard | undefined {
   if (row.mode !== null) card.mode = row.mode;
   if (row.units !== null) card.units = row.units;
   if (row.unit_slot !== null) card.unitSlot = row.unit_slot;
+  if (row.coupling !== null) card.coupling = row.coupling;
   return card;
 }
 

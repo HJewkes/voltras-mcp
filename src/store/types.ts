@@ -61,6 +61,13 @@ export type StoredSide = 'left' | 'right';
 export type StoredLimb = StoredSide | 'both';
 
 /**
+ * How the two units of a two-unit set were joined (VW-1097). `'rigid'`: both cables on one
+ * bar or one handle, so they move together and a gap between them is the rig, not the
+ * lifter. `'independent'`: each unit has its own handle or limb.
+ */
+export type UnitCoupling = 'rigid' | 'independent';
+
+/**
  * Per-phase slice of the persisted derived VBT block. Velocities are m/s and
  * times are ms, and these read identically to the `set_ended` channel event.
  *
@@ -257,6 +264,15 @@ export interface StoredSet {
    * a device reads it.
    */
   limb?: StoredLimb;
+  /**
+   * How this set's two units were joined, frozen at close (v53, VW-1097), for the reason
+   * {@link side} is: a later card edit must not change what a past set meant. Written from
+   * the setup card's stated `coupling`, else `'rigid'` for a catalog bar lift (`vts-*`).
+   * Absent on every set stored before v53, on a one-unit set, and wherever nobody stated it
+   * and the lift is not a catalog bar lift. Absent is its own state: never guessed on read.
+   * Nothing that arms, releases or unloads a unit reads it.
+   */
+  coupling?: UnitCoupling;
   /**
    * DIAGNOSTIC ONLY — never a join key, never the durable side identity.
    *
@@ -1916,11 +1932,18 @@ export interface SetupCard {
   /**
    * How many Voltra units the exercise uses (VW-1054). Absent means nobody has
    * said, which is not the same as one: `set.start` never guesses it from the
-   * exercise name.
+   * exercise name. A catalog bar lift (`vts-*`) with no count arms both units
+   * (VW-1097), because the catalog says it is two units on one bar.
    */
   units?: 1 | 2;
   /** The slot of the one unit, present only when `units` is 1. */
   unitSlot?: StoredSide;
+  /**
+   * How the two units are joined (VW-1097): `'rigid'` on one bar or handle, `'independent'`
+   * on their own handles. Never with `units: 1`. Absent means not stated; each set's close
+   * then stores `'rigid'` for a catalog bar lift and nothing otherwise.
+   */
+  coupling?: UnitCoupling;
 }
 
 /**

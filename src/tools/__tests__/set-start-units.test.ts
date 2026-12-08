@@ -60,4 +60,22 @@ describe('planArmedSlots', () => {
 
     expect(plan.note).toContain('two units; only left was armed');
   });
+
+  it('arms both units for a catalog bar lift with no stated count', () => {
+    const plan = planArmedSlots({}, undefined, BOTH, 'vts-squat');
+
+    expect(plan).toEqual({ armed: BOTH, stated: 'not_stated', why: 'catalog_bar_lift' });
+  });
+
+  it('arms neither unit for a catalog bar lift with one unit connected', () => {
+    expect(() => planArmedSlots({}, undefined, ['primary'], 'vts-squat')).toThrow(
+      /two units on one bar and 1 is connected/,
+    );
+  });
+
+  it("lets a bar lift's stated one-unit card win over the catalog", () => {
+    const plan = planArmedSlots({}, { units: 1, unitSlot: 'left' }, BOTH, 'vts-row');
+
+    expect(plan).toEqual({ armed: ['left'], stated: 1, why: 'setup_card' });
+  });
 });
