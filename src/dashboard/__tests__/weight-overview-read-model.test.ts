@@ -198,7 +198,8 @@ describe('an empty store', () => {
       },
       weeklyChanges: [],
       waist: [],
-      bodyFat: [],
+      waistMean: [],
+      lab: { tests: [], changes: [] },
     });
   });
 });

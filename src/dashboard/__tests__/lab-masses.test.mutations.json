@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "lean from the percentage alone",
+      "file": "src/dashboard/read-models/lab-masses.ts",
+      "find": "    leanLbs: row.weightLbs - fatLbs,",
+      "replace": "    leanLbs: 100 - row.fatPct,",
+      "kills": ["splits each test's weight into fat mass and lean mass"]
+    },
+    {
+      "name": "every pair on one machine",
+      "file": "src/dashboard/read-models/lab-masses.ts",
+      "find": "  return a === b ? 'same' : 'different';",
+      "replace": "  return 'same';",
+      "kills": ["says whether two tests share a machine"]
+    },
+    {
+      "name": "threshold compared with the signed change",
+      "file": "src/dashboard/read-models/lab-masses.ts",
+      "find": "  if (Math.abs(lbs) <= smallestLbs) return",
+      "replace": "  if (lbs <= smallestLbs) return",
+      "kills": ["calls a change no larger than a repeat test can see too small to tell, either way"]
+    },
+    {
+      "name": "threshold from one test's error",
+      "file": "src/dashboard/read-models/lab-masses.ts",
+      "find": "  const smallestLbs = Math.max(a.repeatLbs, b.repeatLbs);",
+      "replace": "  const smallestLbs = Math.max(a.accuracyLbs, b.accuracyLbs);",
+      "kills": ["reads a change past the repeat figure, even inside one test’s error"]
+    },
+    {
+      "name": "estimate filter dropped",
+      "file": "src/dashboard/read-models/lab-masses.ts",
+      "find": "    .filter((row) => !isEstimate(row) && localDate(row.measuredAt) <= today)",
+      "replace": "    .filter((row) => localDate(row.measuredAt) <= today)",
+      "kills": ["leaves out an estimate and every other kind of scan"]
+    }
+  ]
+}

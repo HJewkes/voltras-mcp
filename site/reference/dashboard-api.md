@@ -308,7 +308,10 @@ route above (`src/dashboard/session-review-api.ts`).
   14 days from the first reading back after 5 or more days between counted readings in a
   stretch with a trend, while
   today is inside them, or `null`), and `plannedRate` from an accepted bodyweight goal or
-  `null`), `weeklyChanges`, `waist` and `bodyFat` (runs of one source each). An empty store
+  `null`), `weeklyChanges`, `waist`, `waistMean` (its 4-week mean, broken after more than 21 days
+  without a reading) and `lab` (air-displacement body scans as fat and lean mass, each with one
+  test's error and the smallest change a repeat test can see, and the change from each test to the
+  next, judged too small to tell at or under that figure). An empty store
   answers every field empty, never an error (`src/dashboard/read-models/weight-overview.ts`).
 
 ## Action route (`POST /api/actions/:name`)

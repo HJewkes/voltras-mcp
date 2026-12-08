@@ -112,7 +112,7 @@ export const PREVIEW_PAGES: readonly PreviewPage[] = [
     route: '/app#/weight',
     captureScenario: null,
     summary:
-      'The weight page: trend chart with projection and milestones, weekly change, waist, body fat.',
+      'The weight page: trend chart with projection and milestones, weekly change, waist, body scans.',
   },
 ];
 

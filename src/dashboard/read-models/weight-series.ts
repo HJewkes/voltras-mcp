@@ -2,7 +2,7 @@
  * The series the `#/weight` charts draw (VW-1010): one counted reading a day, the 7-day trend
  * broken at gaps, the days settling after a break, the line through weekly weigh-ins where
  * there is no trend, the change each week, the days of a held milestone's window, and the
- * waist and body-fat readings.
+ * waist with its 4-week mean.
  *
  * Nothing is filled in. A day without a reading has no dot, a day without 3 readings in its
  * week has no trend, and more than 14 days between two trend values ends one line and starts
@@ -10,7 +10,7 @@
  *
  * PURE. Days are LOCAL calendar days ('YYYY-MM-DD').
  */
-import { BODY_FAT_SOURCE_TIERS, type BodyFatSource } from '../../analytics/body-fat-sources.js';
+import type { BodyFatSource } from '../../analytics/body-fat-sources.js';
 import {
   dailyWeights,
   TREND_WEIGHT_MIN_READINGS,
@@ -22,11 +22,13 @@ import type { BodyMetricSource } from '../../store/body-metric-source.js';
 import type { DayValue } from '../../analytics/weight-projection.js';
 import { addDays } from '../../plan/block-calendar.js';
 
-/** A stored reading as these series need it: a weight, and a waist or body fat if taken. */
+/** A stored reading as these series need it: a weight, and a waist or body scan if taken. */
 export interface BodyRow extends SourcedWeightReading {
   waistIn?: number;
   bodyFatPct?: number;
   bodyFatSource?: BodyFatSource;
+  measurementProtocol?: string;
+  note?: string;
 }
 
 /** More days than this between two trend values and the line breaks. */
@@ -307,36 +309,36 @@ export function waistReadings(rows: readonly BodyRow[], today: string): WaistRea
     .map(([on, { inches }]) => ({ on, inches }));
 }
 
-export interface BodyFatPoint {
-  on: string;
-  pct: number;
-  source: BodyFatSource;
-  /** The source's error on one reading, in points, or `null` where none is published. */
-  errorPctPoints: number | null;
+/** Days of waist readings each point of the mean line averages, ending on its own day. */
+export const WAIST_MEAN_DAYS = 28;
+
+/** More days than this between two waist readings and the mean line breaks. */
+export const WAIST_LINE_MAX_GAP_DAYS = 21;
+
+/** Readings as unbroken runs: a new run starts after more than 21 days without one. */
+function waistRuns(readings: readonly WaistReading[]): WaistReading[][] {
+  const runs: WaistReading[][] = [];
+  for (const reading of readings) {
+    const run = runs.at(-1);
+    const last = run?.at(-1);
+    if (run === undefined || last === undefined) runs.push([reading]);
+    else if (daysBetween(last.on, reading.on) > WAIST_LINE_MAX_GAP_DAYS) runs.push([reading]);
+    else run.push(reading);
+  }
+  return runs;
 }
 
 /**
- * Body-fat readings as runs: each run holds consecutive readings from one source, so a line
- * may join readings inside a run and never two runs. A reading with no source is `other`.
+ * The waist's 4-week mean as unbroken lines: at each reading, the mean of the readings in its
+ * run over the 28 days ending that day. A mean never reaches across a break.
  */
-export function bodyFatRuns(rows: readonly BodyRow[], today: string): BodyFatPoint[][] {
-  const points = rows
-    .filter((row) => row.bodyFatPct !== undefined && localDate(row.measuredAt) <= today)
-    .sort((a, b) => a.measuredAt.localeCompare(b.measuredAt))
-    .map((row): BodyFatPoint => {
-      const source = row.bodyFatSource ?? 'other';
-      return {
-        on: localDate(row.measuredAt),
-        pct: row.bodyFatPct!,
-        source,
-        errorPctPoints: BODY_FAT_SOURCE_TIERS[source].absoluteSeePctPoints,
-      };
-    });
-  const runs: BodyFatPoint[][] = [];
-  for (const point of points) {
-    const run = runs.at(-1);
-    if (run !== undefined && run[0].source === point.source) run.push(point);
-    else runs.push([point]);
-  }
-  return runs;
+export function waistMeanSegments(readings: readonly WaistReading[]): WaistReading[][] {
+  return waistRuns(readings).map((run) =>
+    run.map((reading) => {
+      const from = addDays(reading.on, 1 - WAIST_MEAN_DAYS);
+      const window = run.filter((r) => r.on >= from && r.on <= reading.on);
+      const inches = window.reduce((sum, r) => sum + r.inches, 0) / window.length;
+      return { on: reading.on, inches };
+    }),
+  );
 }
