@@ -36,8 +36,8 @@ import { LOCAL_USER_ID } from './types.js';
 
 export type ImportedSource = Exclude<BodyMetricSource, 'manual'>;
 
-/** v49 added the columns an import writes. */
-const FIRST_IMPORTABLE_SCHEMA = 49;
+/** v54 added `date_precision`, the last column an import writes (VW-1101). */
+const FIRST_IMPORTABLE_SCHEMA = 54;
 /** Two weights this close are the same reading. */
 const SAME_WEIGHT_LBS = 0.005;
 

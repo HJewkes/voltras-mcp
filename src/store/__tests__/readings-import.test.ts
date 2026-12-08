@@ -467,3 +467,14 @@ describe('readings import: colliding times (VW-1046)', () => {
     expect(rows()).toHaveLength(1);
   });
 });
+
+describe('readings import: the store it reads', () => {
+  it('refuses a store not yet migrated to the schema that holds date precision', () => {
+    sql('PRAGMA user_version = 53');
+    writeCsv(LB_FILE);
+
+    expect(() => dryRunReadingsImport(storePath, csvPath, SCALE)).toThrow(
+      /schema 53; start the server on it once/,
+    );
+  });
+});

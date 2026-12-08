@@ -75,6 +75,15 @@
       "kills": [
         "readings import: sources and dates for old weights (VW-1101) reads only the rows of its own source and leaves the rest for their run"
       ]
+    },
+    {
+      "name": "a store at v53 is accepted",
+      "file": "src/store/readings-import.ts",
+      "find": "const FIRST_IMPORTABLE_SCHEMA = 54;",
+      "replace": "const FIRST_IMPORTABLE_SCHEMA = 49;",
+      "kills": [
+        "readings import: the store it reads refuses a store not yet migrated to the schema that holds date precision"
+      ]
     }
   ]
 }
