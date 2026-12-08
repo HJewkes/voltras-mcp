@@ -239,6 +239,9 @@ function makeSlot(slotId: string, connected = true): FakeSlot {
   };
 }
 
+/** VW-1052: these tests are about other behaviour, so the lifter's load limit sits out of reach. */
+const HIGH_TEST_LOAD_LIMIT_LBS = 1000;
+
 interface State {
   manager: { devices: unknown[]; scan: Mock; connect: Mock; disconnect: Mock; isConnected: Mock };
   slots: Map<string, FakeSlot>;
@@ -246,7 +249,7 @@ interface State {
   lease: FakeLease;
   channels: RecordingChannels;
   // VW-1002: a cascade into Isokinetic or Isometric reads the mount rating for its warning.
-  config: { mountRatingLbs: number | undefined };
+  config: { mountRatingLbs: number | undefined; loadLimitLbs: number };
   // VW-978: the return-window guard reads training days; none, so no window is open.
   store: { listTrainingDayInstants: () => Promise<[]>; getTrainingProfile: () => Promise<null> };
 }
@@ -263,7 +266,7 @@ function makeState(slots: Array<[string, FakeSlot]>): State {
     slots: new Map(slots),
     lease: makeFakeLease(),
     channels: makeRecordingChannels(),
-    config: { mountRatingLbs: undefined },
+    config: { mountRatingLbs: undefined, loadLimitLbs: HIGH_TEST_LOAD_LIMIT_LBS },
     store: { listTrainingDayInstants: async () => [], getTrainingProfile: async () => null },
   };
 }

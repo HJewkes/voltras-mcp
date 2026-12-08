@@ -41,7 +41,7 @@ module, so there is no database server and no account (`src/store/sqlite-store.t
 
 The same folder can hold a few other files. The device slot assignments sit there
 (`src/config.ts:6`<!-- anchor: slot-bindings.json -->). A TrueCoach login token, cache and outbox appear there only if you use those
-features (`src/config.ts:21`<!-- anchor: truecoach-outbox -->, `src/config.ts:288-289`<!-- anchor: truecoach-cache -->). An opt-in debugging recorder,
+features (`src/config.ts:21`<!-- anchor: truecoach-outbox -->, `src/config.ts:297-298`<!-- anchor: truecoach-cache -->). An opt-in debugging recorder,
 `VMCP_RECORD_SESSION=1`, writes device captures under `~/.voltras/captures`
 (`src/state/session-recorder.ts:1-20`<!-- anchor: VMCP_RECORD_SESSION=1 -->).
 
@@ -132,7 +132,7 @@ No raw device messages, byte values or device command codes appear in a log line
 documentation page or a commit. The everyday tools pass Claude only plain values such as
 weights, speeds and counts.
 The exceptions are diagnostic tools for hardware debugging: `device.send_raw` takes and returns
-raw bytes, and `debug.recent_events` can return them (`src/tools/device-tools.ts:1384-1406`<!-- anchor: DeviceSendRawInput -->,
+raw bytes, and `debug.recent_events` can return them (`src/tools/device-tools.ts:1472-1494`<!-- anchor: DeviceSendRawInput -->,
 `src/state/debug-buffer.ts:44-62`<!-- anchor: bytesHex -->). `device.send_raw` and `debug.recent_frames` are not
 registered at all unless the server runs with `VMCP_DEBUG_TOOLS=on`
 ([environment variables](/reference/environment-variables)), so a default session cannot call them. A lint rule checks the source

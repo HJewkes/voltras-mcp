@@ -407,6 +407,9 @@ interface FakeSlotBindings {
 /** The client these tools are registered for, and the lease holder by default. */
 const SELF = 'client-under-test';
 
+/** VW-1052: these tests are about other behaviour, so the lifter's load limit sits out of reach. */
+const HIGH_TEST_LOAD_LIMIT_LBS = 1000;
+
 interface State {
   manager: FakeManager;
   slots: Map<string, FakeSlot>;
@@ -416,7 +419,7 @@ interface State {
   channels: RecordingChannels;
   // VW-274: mutable so a test can set `state.config.mountRatingLbs` before
   // invoking; unconfigured (the default) exercises the warning-only path.
-  config: { mountRatingLbs: number | undefined };
+  config: { mountRatingLbs: number | undefined; loadLimitLbs: number };
   // VW-978: the return-window guard reads training days; none, so no window is open.
   store: { listTrainingDayInstants: () => Promise<[]>; getTrainingProfile: () => Promise<null> };
 }
@@ -457,7 +460,7 @@ function makeState(): State {
     slotBindings: makeFakeSlotBindings(),
     lease: makeFakeLease(SELF),
     channels: makeRecordingChannels(),
-    config: { mountRatingLbs: undefined },
+    config: { mountRatingLbs: undefined, loadLimitLbs: HIGH_TEST_LOAD_LIMIT_LBS },
     store: { listTrainingDayInstants: async () => [], getTrainingProfile: async () => null },
   };
 }

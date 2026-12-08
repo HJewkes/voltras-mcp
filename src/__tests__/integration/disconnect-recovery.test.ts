@@ -521,7 +521,7 @@ describe('VMCP-02.32 delayed disconnect notice on tool return', () => {
 
     const cascade = await call(h.client, 'bilateral.cascade', {
       mode: 'WeightTraining',
-      weightLbs: 120,
+      weightLbs: 90,
       eccentricOverloadLbs: 0,
       chainsLbs: 0,
     });
@@ -537,7 +537,7 @@ describe('VMCP-02.32 delayed disconnect notice on tool return', () => {
     // Drain-once: a follow-up cascade omits the field entirely.
     const again = await call(h.client, 'bilateral.cascade', {
       mode: 'WeightTraining',
-      weightLbs: 120,
+      weightLbs: 90,
       eccentricOverloadLbs: 0,
       chainsLbs: 0,
     });

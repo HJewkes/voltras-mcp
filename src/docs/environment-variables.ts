@@ -74,6 +74,16 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     source: CONFIG,
   },
   {
+    name: 'VMCP_LOAD_LIMIT_LBS',
+    section: 'Core',
+    defaultValue: '_unset_',
+    accepts: 'positive number',
+    onInvalid: 'stops startup',
+    purpose:
+      'The most load, in pounds, the server will set on one unit; unset means no limit. Per unit, so two units on one bar can total twice it. Weight, chains and eccentric overload are checked as one combined peak; band and isokinetic weights on their own. A change that raises a setting past it is refused, never clamped; one that only lowers settings always goes through, and guided load is refused whenever it would end over. It does not limit isometric or isokinetic effort, which follows how hard the lifter pulls (up to 400 lb per unit in isometric). Only the environment sets it; `server.health` shows it.',
+    source: CONFIG,
+  },
+  {
     name: 'VMCP_DASHBOARD_PORT',
     section: 'Dashboard and voice',
     defaultValue: '`7723`',
