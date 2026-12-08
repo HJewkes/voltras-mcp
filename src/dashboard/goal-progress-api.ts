@@ -268,7 +268,7 @@ async function readActuals(
   try {
     const trend = await computeHistoryTrend(
       { store },
-      { exerciseId: target.exerciseId, metric: historyMetric },
+      { exerciseId: target.exerciseId, metric: historyMetric, asOf: now.toISOString() },
     );
     // `TimeSeries` degrades to `any[]` through the analytics package's .d.ts
     // under NodeNext resolution (the same note `metrics-tools.ts` carries), so
