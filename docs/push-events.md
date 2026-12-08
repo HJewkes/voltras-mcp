@@ -204,13 +204,17 @@ whenever two of the counts it knows about differ:
 
 The four sources, and where each number already appears on the payload:
 
-| `source`             | Is                                                              | Also visible as                         |
-| -------------------- | --------------------------------------------------------------- | --------------------------------------- |
-| `analytics_reps`     | Reps this server segmented out of the telemetry stream          | `meta.rep_count`, `content.reps.length` |
-| `device_total`       | The device's own running rep total, verbatim                    | `meta.device_rep_count`                 |
-| `device_rep_list`    | How many reps the device's own per-rep list holds, verbatim     | none                                    |
-| `device_set_summary` | The count on the device's end-of-set summary, as it arrived     | `content.device_set_summary.rep_count`  |
-| `device_summary`     | The count on the device's end-of-workout summary, as it arrived | `content.device_summary.rep_count`      |
+| `source`             | Is                                                              | Also visible as                                |
+| -------------------- | --------------------------------------------------------------- | ---------------------------------------------- |
+| `analytics_reps`     | Reps this server segmented out of the telemetry stream          | `meta.server_rep_count`, `content.reps.length` |
+| `device_total`       | The device's own running rep total, verbatim                    | `meta.device_rep_count`, `meta.rep_count`      |
+| `device_rep_list`    | How many reps the device's own per-rep list holds, verbatim     | none                                           |
+| `device_set_summary` | The count on the device's end-of-set summary, as it arrived     | `content.device_set_summary.rep_count`         |
+| `device_summary`     | The count on the device's end-of-workout summary, as it arrived | `content.device_summary.rep_count`             |
+
+`meta.rep_count` is the device's count when it reported one and this server's count
+otherwise (VW-1084). A set closed before the device's end-of-set summary arrived stores
+the highest rep number the device reported as its `device_total`.
 
 Read it as a signal, not an error. The device counts reps and this server only
 enriches them, so a split means something about the derivation or the capture
