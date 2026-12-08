@@ -84,8 +84,9 @@ describe('the weight overview after a gap', () => {
   });
 
   it('reads no rate across more than 14 days without a reading, though both trends exist', () => {
-    // Trends exist 28 days ago and today; nothing between 24 and 6 days ago.
-    const readings = [...daily(30, 24, () => 170), ...daily(6, 0, () => 174)];
+    // Trends exist 28 days ago and today; nothing between 29 and 14 days ago, and the
+    // readings back have had their 2 weeks to settle.
+    const readings = [...daily(34, 29, () => 170), ...daily(14, 0, () => 174)];
 
     const view = overview({ readings });
 
@@ -94,7 +95,7 @@ describe('the weight overview after a gap', () => {
   });
 
   it('still reads a rate across exactly 14 days without a reading', () => {
-    const readings = [...daily(30, 20, () => 170), ...daily(6, 0, () => 174)];
+    const readings = [...daily(34, 28, () => 170), ...daily(14, 0, () => 174)];
 
     const view = overview({ readings });
 
@@ -192,6 +193,7 @@ describe('an empty store', () => {
         plannedRate: null,
         dailySpreadLbs: null,
         waterWeeks: null,
+        settling: null,
       },
       weeklyChanges: [],
       waist: [],

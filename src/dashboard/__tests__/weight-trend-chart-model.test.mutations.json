@@ -16,6 +16,15 @@
       "kills": [
         "hatches the first two weeks of a phase declared 3 days ago, and none after 4 weeks"
       ]
+    },
+    {
+      "name": "mark the settling window from the last reading before the break",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": "return window === null ? null : daySpan(window, 'settling', f.plot.top + 28, f);",
+      "replace": "return window === null ? null : daySpan({ fromOn: window.afterOn, toOn: window.toOn }, 'settling', f.plot.top + 28, f);",
+      "kills": [
+        "marks the 2 weeks from the first reading back after a break, and draws no projection"
+      ]
     }
   ]
 }

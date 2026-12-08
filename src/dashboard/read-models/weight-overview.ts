@@ -5,6 +5,11 @@
  * broken at gaps, the projection (half the 8-week rate, inside a band from the lifter's own
  * past misses), the change each week, the waist and the body fat.
  *
+ * After 5 or more days between weigh-ins, the first readings back often sit well off the
+ * trend and mostly settle within weeks, so for 14 days from the first one back the rates and
+ * the projection are held: a rate says so instead of giving a number, and the chart marks the
+ * window. The dots and the trend are drawn as always.
+ *
  * Nothing here judges a reading. The trend is `daily-weight.ts`'s 7-day mean and the
  * milestones are `weight-milestones.ts`'s rules; this module only asks them about given days.
  * A change carries no direction word and no verdict: the page says "up" or "down" in the
@@ -46,18 +51,20 @@ import {
   dailySpread,
   dailyTrends,
   heldWindowDays,
+  settlingWindow,
   trendSegments,
   waistReadings,
   weeklyChanges,
   type BodyFatPoint,
   type BodyRow,
   type HeldDay,
+  type SettlingWindow,
   type WaistReading,
   type WeeklyChange,
 } from './weight-series.js';
 
 export type { DayValue, ProjectedCrossing, WeightProjection };
-export type { BodyFatPoint, HeldDay, WaistReading, WeeklyChange };
+export type { BodyFatPoint, HeldDay, SettlingWindow, WaistReading, WeeklyChange };
 
 /** The two spans a rate is read over. Nothing shorter: a 1-week rate swings too much day to day. */
 export const WEIGHT_RATE_WEEKS = [4, 8] as const;
@@ -91,9 +98,16 @@ export type WeightChange =
     }
   | { kind: 'not_enough_weigh_ins' };
 
+/** A rate there is a number for, held back while readings settle after a break. */
+export interface HeldChange {
+  kind: 'held';
+  /** The day the rate is read again. */
+  resumesOn: string;
+}
+
 export interface WeightRate {
   weeks: WeightRateWeeks;
-  change: WeightChange;
+  change: WeightChange | HeldChange;
 }
 
 export interface WeightPhaseView {
@@ -142,7 +156,10 @@ export interface WeightChart {
   readings: DayValue[];
   /** The 7-day trend, broken where more than 14 days pass between values. */
   trendSegments: DayValue[][];
-  /** `null` without a trend today or 60 past 4-week windows to draw the band from. */
+  /**
+   * `null` without a trend today or 60 past 4-week windows to draw the band from, and while
+   * readings settle after a break.
+   */
   projection: WeightProjection | null;
   /** Present only with an accepted, live bodyweight target. */
   plannedRate: PlannedRateLine | null;
@@ -150,6 +167,8 @@ export interface WeightChart {
   dailySpreadLbs: number | null;
   /** Weeks 1 and 2 of the open phase, while it is in its first 4 weeks; otherwise `null`. */
   waterWeeks: WaterWeeks | null;
+  /** The 14 days after a break of 5 or more days that today falls in; otherwise `null`. */
+  settling: SettlingWindow | null;
 }
 
 export interface WeightOverview {
@@ -322,20 +341,35 @@ function plannedRateLine(targets: readonly StoredGoalTarget[]): PlannedRateLine 
   };
 }
 
+/**
+ * The rate, or while readings settle the fact that it is held. A rate there is no number for
+ * says so either way.
+ */
+function heldOr(change: WeightChange, settling: SettlingWindow | null): WeightChange | HeldChange {
+  if (settling === null || change.kind !== 'change') return change;
+  return { kind: 'held', resumesOn: addDays(settling.toOn, 1) };
+}
+
 function chartFor(
   input: WeightOverviewInput,
   counted: DayValue[],
   trends: DayValue[],
+  settling: SettlingWindow | null,
 ): WeightChart {
   const phase = phaseStartOn(input.phases, input.today);
   const countedDays = counted.map((r) => r.on);
+  const projection =
+    settling === null
+      ? weightProjection({ today: input.today, trends, countedDays, phaseStartOn: phase })
+      : null;
   return {
     readings: counted,
     trendSegments: trendSegments(trends),
-    projection: weightProjection({ today: input.today, trends, countedDays, phaseStartOn: phase }),
+    projection,
     plannedRate: plannedRateLine(input.goalTargets ?? []),
     dailySpreadLbs: dailySpread(counted, trends, input.today),
     waterWeeks: waterWeeks(phase, input.today),
+    settling,
   };
 }
 
@@ -350,11 +384,12 @@ export function buildWeightOverview(input: WeightOverviewInput): WeightOverview 
     today: input.today,
     now: trendOnDay(input.readings, input.today),
   };
+  const settling = settlingWindow(counted, trends, input.today);
   const rates = WEIGHT_RATE_WEEKS.map((weeks) => ({
     weeks,
-    change: changeSince(ctx, addDays(input.today, -7 * weeks)),
+    change: heldOr(changeSince(ctx, addDays(input.today, -7 * weeks)), settling),
   }));
-  const chart = chartFor(input, counted, trends);
+  const chart = chartFor(input, counted, trends, settling);
   const { projection } = chart;
   const milestones = input.milestones.map((m) => milestoneView(m, input, { counted, projection }));
   const countFrom = addDays(input.today, 1 - WEIGH_IN_COUNT_DAYS);

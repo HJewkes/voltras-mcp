@@ -1,5 +1,6 @@
 // The `#/weight` chart series in the read model (VW-1010): the trend broken at gaps, the
-// projection and its milestone dates, the held strip, the body-fat runs and the planned rate.
+// projection and its milestone dates, the settling after a break, the held strip, the body-fat
+// runs and the planned rate.
 // Every number here is invented.
 //
 // MUTATIONS (weight-chart-read-model.test.mutations.json):
@@ -7,6 +8,15 @@
 //   draws nothing inside the gap".
 // - Joining body-fat readings across sources fails "never joins body-fat readings from two
 //   sources".
+// - Settling only after 7 days between readings fails "holds the projection and both rates for
+//   14 days from a reading 6 days after the last".
+// - Settling at more than 5 days, not 5 or more, fails "settles after 5 days between readings,
+//   not after 4".
+// - Settling after any break, trend or not, fails "never settles weekly weigh-ins that had no
+//   7-day trend".
+// - A hold that never ends fails "reads the projection and the rates again on day 14".
+// - Holding a rate with no number fails "says not enough weigh-ins, not held, for a rate with
+//   no number after a long break".
 
 import { describe, expect, it } from 'vitest';
 
@@ -88,7 +98,7 @@ describe('the projection', () => {
   });
 
   it('holds the centre flat across a gap of more than 14 days inside the 8 weeks', () => {
-    const readings = [...daily(400, 30, (d) => 171 + d * 0.01), ...daily(12, 0, () => 171)];
+    const readings = [...daily(400, 30, (d) => 171 + d * 0.01), ...daily(14, 0, () => 171)];
 
     const view = overview({ readings, milestones: [milestone({ valueLbs: 168 })] });
 
@@ -262,5 +272,101 @@ describe('the change each week', () => {
 
     expect(weeks.at(-1)?.changeLbs).toBeCloseTo(0, 9);
     expect(weeks.some((w) => w.changeLbs === null)).toBe(true);
+  });
+});
+
+describe('settling after a break in weigh-ins (VW-1099)', () => {
+  /** Losing 0.1 lb a day for a year up to `gapDays` before `backOn`, then daily from it. */
+  function brokenAt(backOn: string, gapDays: number): BodyRow[] {
+    const daysAgo = (on: string) => Math.round((Date.parse(TODAY) - Date.parse(on)) / 86_400_000);
+    const back = daysAgo(backOn);
+    return [
+      ...daily(back + 400, back + gapDays, (d) => 171 + d * 0.01),
+      ...daily(back, -20, () => 175),
+    ];
+  }
+  const backOn = addDays(TODAY, -13);
+  const readings = brokenAt(backOn, 6);
+  const on = (today: string) =>
+    buildWeightOverview({ readings, milestones: [], phases: [], today });
+
+  it('holds the projection and both rates for 14 days from a reading 6 days after the last', () => {
+    for (const today of [addDays(backOn, 2), addDays(backOn, 13)]) {
+      const view = on(today);
+
+      expect(view.chart.settling).toEqual({
+        afterOn: addDays(backOn, -6),
+        fromOn: backOn,
+        toOn: addDays(backOn, 13),
+      });
+      expect(view.chart.projection).toBeNull();
+      expect(view.rates.map((r) => r.change)).toEqual([
+        { kind: 'held', resumesOn: addDays(backOn, 14) },
+        { kind: 'held', resumesOn: addDays(backOn, 14) },
+      ]);
+      expect(view.trend).not.toBeNull();
+      expect(view.chart.readings.at(-1)?.on).toBe(today);
+    }
+  });
+
+  it('reads the projection and the rates again on day 14', () => {
+    const view = on(addDays(backOn, 14));
+
+    expect(view.chart.settling).toBeNull();
+    expect(view.chart.projection).not.toBeNull();
+    expect(view.rates.map((r) => r.change.kind)).toEqual(['change', 'change']);
+  });
+
+  it('settles after 5 days between readings, not after 4', () => {
+    const settles = (gapDays: number) =>
+      buildWeightOverview({
+        readings: brokenAt(TODAY, gapDays),
+        milestones: [],
+        phases: [],
+        today: TODAY,
+      }).chart.settling;
+
+    expect(settles(5)).not.toBeNull();
+    expect(settles(4)).toBeNull();
+  });
+
+  it('holds a new phase’s projection while settling, then holds its centre flat', () => {
+    const phase = {
+      id: 'p',
+      userId: 'local',
+      phase: 'fat-loss',
+      startedAt: `${addDays(backOn, 3)}T12:00:00.000Z`,
+      declaredAt: `${addDays(backOn, 3)}T12:00:00.000Z`,
+    };
+    const inPhase = (today: string) =>
+      buildWeightOverview({ readings, milestones: [], phases: [phase], today });
+
+    const settling = inPhase(addDays(backOn, 5));
+    const settled = inPhase(addDays(backOn, 14));
+
+    expect(settling.chart.projection).toBeNull();
+    expect(settling.chart.waterWeeks).not.toBeNull();
+    expect(settled.chart.projection?.ratePerWeekLbs).toBe(0);
+  });
+
+  it('never settles weekly weigh-ins that had no 7-day trend', () => {
+    const weekly = [0, 7, 14, 21, 28, 35].map((d) => reading(d, 172));
+
+    expect(overview({ readings: weekly }).chart.settling).toBeNull();
+  });
+
+  it('says not enough weigh-ins, not held, for a rate with no number after a long break', () => {
+    const view = buildWeightOverview({
+      readings: brokenAt(addDays(TODAY, -5), 40),
+      milestones: [],
+      phases: [],
+      today: TODAY,
+    });
+
+    expect(view.chart.settling).not.toBeNull();
+    expect(view.rates.map((r) => r.change.kind)).toEqual([
+      'not_enough_weigh_ins',
+      'not_enough_weigh_ins',
+    ]);
   });
 });
