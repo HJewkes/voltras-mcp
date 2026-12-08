@@ -223,9 +223,9 @@ export interface StoredSet {
    */
   deviceId?: string;
   /**
-   * Physical limb the set was performed with, RESOLVED AT WRITE TIME from the
-   * persisted `deviceId → physicalSide` binding. This is what per-side
-   * analytics reads — never `slot`.
+   * The side of the UNIT the set ran on, RESOLVED AT WRITE TIME from the
+   * persisted `deviceId → physicalSide` binding. Per-side analytics reads it
+   * through `bodySideOf`, which prefers a stated {@link limb} — never `slot`.
    *
    * Resolved once, at write, and frozen: the binding is mutable (`slot.bind`
    * can be re-run) and slot assignment is mutable (`slot.swap`), so a side
@@ -239,6 +239,15 @@ export interface StoredSet {
    * gap is detectable downstream, a plausible wrong value is not.
    */
   side?: StoredSide;
+  /**
+   * The arm or leg that did the set, when a caller stated it (v52, VW-1055):
+   * `set.start` or a `set.update` correction. A lifter can work either arm on
+   * one unit, so this can differ from {@link side}. Absent on every set stored
+   * before v52 and whenever nobody stated it; per-side reads then fall back to
+   * `side`. Never on one side of a two-unit pair, where each unit is its own
+   * side. Nothing that controls or identifies a device reads it.
+   */
+  limb?: StoredSide;
   /**
    * DIAGNOSTIC ONLY — never a join key, never the durable side identity.
    *
@@ -1543,7 +1552,7 @@ export interface ExerciseSetsFilter {
   exerciseId: string;
   /** Inferred physical configuration (bench height, attachment, stance). */
   setupId?: string;
-  /** Physical limb, as resolved at write time. Never `slot`. */
+  /** Body side: the stated `limb`, else the unit's `side` (VW-1055). Never `slot`. */
   side?: StoredSide;
   /** Versioned settings-context hash, `'v1:<hash>'`. */
   settingsHash?: string;
@@ -2156,7 +2165,8 @@ export interface SessionStore extends ExerciseSetupStore {
    * re-end), and a delete-then-insert would take the set's `reps` with it on
    * any schema where that edge is declared. Upsert in place.
    *
-   * A re-put never changes an existing row's `lifter` ({@link patchSetLifter} owns it), and
+   * A re-put never changes an existing row's `lifter` or `limb` ({@link patchSetLifter} and
+   * {@link patchSetLimb} own them), and
    * one that carries no bilateral group keeps the group already stamped (VW-583).
    */
   putSet(s: StoredSet): Promise<void>;
@@ -2178,6 +2188,13 @@ export interface SessionStore extends ExerciseSetupStore {
    * (VW-536). `null` hands the set back to the owner.
    */
   patchSetLifter(setId: string, lifter: string | null): Promise<StoredSet | undefined>;
+
+  /**
+   * Correct one stored set's stated limb (VW-1055) and return it as it now stands, or
+   * `undefined` when no row matches. Writes the `limb` column and nothing else, as
+   * {@link patchSetLifter} does. `null` clears it, so the set reads its unit's side again.
+   */
+  patchSetLimb(setId: string, limb: StoredSide | null): Promise<StoredSet | undefined>;
 
   /**
    * Stamp one stored set's bilateral group and return it as it now stands, or `undefined` when

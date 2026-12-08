@@ -174,6 +174,12 @@ export interface ResolvedWatchConfig extends Omit<WatchConfig, 'notifyOn'> {
  */
 export const SetPurposeSchema = z.enum(['working', 'warmup', 'probe', 'technique']);
 
+/**
+ * VW-1055. The arm or leg that does the set, for one-arm or one-leg work. It can
+ * differ from the unit's side: both arms can work one unit in turn.
+ */
+const LimbSchema = z.enum(['left', 'right']);
+
 export const SetStartInput = z.object({
   watch: WatchConfig.optional(),
   slot: SlotIdSchema,
@@ -195,6 +201,8 @@ export const SetStartInput = z.object({
    * setup card says. Refused beside a `slot`.
    */
   units: z.literal(2).optional(),
+  /** VW-1055. One-arm or one-leg work only; refused when two units are armed. */
+  limb: LimbSchema.optional(),
 });
 
 /** Input for `set.end` — operates on the active set in the slot's `live.set`. */
@@ -224,18 +232,21 @@ export const SetGetInput = z.object({
 });
 
 /**
- * Input for `set.update` (VW-169) — retro-tag a STORED set with the lifter who
- * actually performed it, and re-derive the owner's baseline for its exercise.
+ * Input for `set.update` (VW-169, VW-1055) — correct the intent on a STORED set:
+ * the lifter who performed it, the limb that did it, or both. At least one is
+ * required. Re-derives the owner's baseline for its exercise.
  *
  * The recovery path for a set that ran under the wrong label: a guest's set
- * recorded as the owner's (`lifter: 'Jordan'`), or the owner's recorded as a
- * guest's (`lifter: null`). Only the label is editable — nothing else about a
- * closed set is a matter of intent, and a tool that could rewrite reps or
- * weights would make stored history unfalsifiable.
+ * recorded as the owner's (`lifter: 'Jordan'`), the owner's recorded as a
+ * guest's (`lifter: null`), or a left-arm set stored on the right unit
+ * (`limb: 'left'`). `limb: null` clears a stated limb. Only intent is editable —
+ * a tool that could rewrite reps or weights would make stored history
+ * unfalsifiable.
  */
 export const SetUpdateInput = z.object({
   setId: z.string().min(1),
-  lifter: LifterLabel.nullable(),
+  lifter: LifterLabel.nullable().optional(),
+  limb: LimbSchema.nullable().optional(),
 });
 
 /**
