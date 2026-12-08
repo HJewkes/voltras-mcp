@@ -122,6 +122,7 @@ import {
 import { randomUUID } from 'node:crypto';
 
 import { selectSetReps } from './live-state.js';
+import { deviceRepCount } from './device-rep-count.js';
 import type {
   LiveState,
   DeviceSnapshot,
@@ -976,6 +977,16 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           firmwareRepsSoFar: live.snapshotSet()?.firmwareReps?.length ?? 0,
         },
       });
+      // VW-1084: the unit's rep is the lifter's rep, so the rep target fires on it. The
+      // effort cue keeps its own decision on the server's reps.
+      if (state.config?.effortCue !== 'on') {
+        guardStep('per_rep', slot, 'rep_target', () =>
+          evaluateDeviceRepTarget(live, slotChannels, live.snapshotDevice()),
+        );
+      }
+      guardStep('per_rep', slot, 'notify', () =>
+        notifySlot(server, slotId, SET_URI, setUriForSlot),
+      );
     }),
   );
 
@@ -1064,6 +1075,12 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       setSummaryStep('firmware_reps', () =>
         finalizeFirmwareRepsOnClose(live, set, sampleRing, priorBoundaryTs, payload),
       );
+      // VW-1084: a last rep the unit counted only in its set total still reaches the target.
+      if (state.config?.effortCue !== 'on') {
+        setSummaryStep('rep_target', () =>
+          evaluateDeviceRepTarget(live, slotChannels, live.snapshotDevice()),
+        );
+      }
       // Poke the set resource so polling clients refresh on the device close
       // (independent of the channel event; `finalizeSet` does not notify).
       setSummaryStep('notify', () => notifySlot(server, slotId, SET_URI, setUriForSlot));
@@ -1610,6 +1627,8 @@ function evaluateRepTriggers(
     const key = triggerDedupeKey(spec);
 
     if (spec.type === 'rep_count_reached') {
+      // VW-1084: a set that counts on the unit fires its target from the unit's rep events.
+      if (live.countsDeviceReps()) continue;
       if (actualReps !== spec.value) continue;
       if (!live.tryFireTrigger(key)) continue;
       const payload = buildSetTargetReachedPayload(set, device, spec.value, actualReps);
@@ -1647,6 +1666,27 @@ function evaluateRepTriggers(
       channels.publish(payload);
       continue;
     }
+  }
+}
+
+/**
+ * Fire `rep_count_reached` on the unit's own rep count (VW-1084). Called on each rep the
+ * unit reports, so a target of N fires on the unit's rep N, including the last rep of a
+ * set of exactly N. A skipped rep number that jumps past N still fires, once: the dedupe
+ * ledger is shared with the server-count path, which stands down for such a set.
+ */
+function evaluateDeviceRepTarget(
+  live: LiveState,
+  channels: ChannelPublisher,
+  device: DeviceSnapshot,
+): void {
+  const set = live.snapshotSet();
+  const count = set === undefined ? undefined : deviceRepCount(set);
+  if (set === undefined || set.watch === undefined || count === undefined) return;
+  for (const spec of set.watch.notifyOn) {
+    if (spec.type !== 'rep_count_reached' || count < spec.value) continue;
+    if (!live.tryFireTrigger(triggerDedupeKey(spec))) continue;
+    channels.publish(buildSetTargetReachedPayload(set, device, spec.value, count));
   }
 }
 

@@ -67,6 +67,12 @@ export interface LiveModel {
   lastRep: RepModel | null;
   /** Per-rep velocities logged so far this set (m/s). */
   repVelocities: number[];
+  /**
+   * The set's rep count as the lifter sees it (VW-1084): the unit's own count where it
+   * reports reps, so it can be lower than `repVelocities.length`. Absent on an older
+   * fixture; read it through {@link liveRepCount}.
+   */
+  repCount?: number;
   /** Velocity loss vs the set's best rep (%). Null until 2 reps land. */
   velocityLossPct: number | null;
   /** Peak concentric force this set (lbs); the store folds a running set-level max (VW-45). */
@@ -473,9 +479,14 @@ export function velocityLossPct(reps: number[]): number | null {
  * the summary shows an honest `—` rather than a fabricated 0. On real hardware completed sets
  * carry no per-set reps until VW-70, so this reads from the live overlay's landed reps too.
  */
+/** The live set's headline count, else one per velocity bar (VW-1084). */
+export function liveRepCount(live: LiveModel): number {
+  return live.repCount ?? live.repVelocities.length;
+}
+
 function bestRepsSoFar(done: CompletedSet[], live: LiveModel | null): number | null {
   const counts = done.map((s) => s.repCount);
-  if (live) counts.push(live.repVelocities.length);
+  if (live) counts.push(liveRepCount(live));
   const best = counts.length > 0 ? Math.max(...counts) : 0;
   return best > 0 ? best : null;
 }

@@ -19,6 +19,7 @@ import {
   derivePaceSuggestion,
   deriveRailExercises,
   deriveRailMetrics,
+  liveRepCount,
   stageIsEmpty,
   stageIsEnded,
   workingCompletedSets,
@@ -322,5 +323,5 @@ function PaceSuggestionCaption({ sentence }: { sentence: string | null }) {
 function liveSetProgress(model: DashboardModel): number {
   const { live, session } = model;
   if (!live || session.targetReps === null || session.targetReps === 0) return 0;
-  return Math.min(live.repVelocities.length / session.targetReps, 1);
+  return Math.min(liveRepCount(live) / session.targetReps, 1);
 }

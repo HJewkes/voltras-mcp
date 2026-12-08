@@ -24,6 +24,7 @@ import type { SetEffort } from '@voltras/workout-analytics';
 import { effortForSet } from '../../analytics/effort-for-set.js';
 import type { ResolvedRest } from '../../analytics/rest-defaults.js';
 import { log } from '../../logger.js';
+import { headlineRepCount } from '../../state/device-rep-count.js';
 import { exerciseFatigueStop, type FatigueStop } from '../../state/velocity-loss-intent.js';
 import type { SetupCard } from '../../store/types.js';
 import type { SessionPaceView } from './session-pace.js';
@@ -32,24 +33,38 @@ import type { SessionPaceView } from './session-pace.js';
  * A set as the snapshot sends it: the live set plus its resolved effort (VW-543). `null`
  * only when the resolver failed on it. Nothing in the SPA reads `effort` yet.
  */
-export type SnapshotSet = ActiveSet & { effort: SetEffort | null };
+export type SnapshotSet = ActiveSet & { effort: SetEffort | null; repCount?: number };
 
-/** A finished set as the snapshot sends it, with its effort resolved at its close snapshot. */
-export type SnapshotCompletedSet = CompletedSetRecord & { effort: SetEffort | null };
+/**
+ * A finished set as the snapshot sends it, with its effort resolved at its close snapshot
+ * and its headline rep count on the set (VW-1084).
+ */
+export type SnapshotCompletedSet = Omit<CompletedSetRecord, 'set'> & {
+  set: ActiveSet & { repCount?: number };
+  effort: SetEffort | null;
+};
 
-/** Attach the resolved effort to a set, read against `device`. */
-export function withEffort(set: ActiveSet, device: DeviceSnapshot): SnapshotSet {
+/**
+ * Attach the resolved effort to a set, read against `device`, and the count the lifter
+ * sees when the caller knows it (VW-1084): the unit's count, not the length of `reps`.
+ */
+export function withEffort(set: ActiveSet, device: DeviceSnapshot, repCount?: number): SnapshotSet {
+  const counted = repCount === undefined ? {} : { repCount };
   try {
-    return { ...set, effort: effortForSet(set, device) };
+    return { ...set, ...counted, effort: effortForSet(set, device) };
   } catch (err) {
     log.warn('snapshot: effort could not be resolved for a set', err);
-    return { ...set, effort: null };
+    return { ...set, ...counted, effort: null };
   }
 }
 
-/** Attach the resolved effort to a finished set, read against the snapshot it closed with. */
+/** Attach the resolved effort and the headline rep count to a finished set. */
 export function recordWithEffort(record: CompletedSetRecord): SnapshotCompletedSet {
-  return { ...record, effort: withEffort(record.set, record.device).effort };
+  return {
+    ...record,
+    set: { ...record.set, repCount: headlineRepCount(record.set) },
+    effort: withEffort(record.set, record.device).effort,
+  };
 }
 
 /** One slot's device snapshot, tagged with its slot id. */

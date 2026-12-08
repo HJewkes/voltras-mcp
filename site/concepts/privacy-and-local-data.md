@@ -73,7 +73,7 @@ would let another website read its data (`src/dashboard/server.ts:14-17`<!-- anc
 Most of its routes only read: the live view, your history, your plan, and your goals
 (`src/dashboard/server.ts:28-85`<!-- anchor: GET /api/snapshot -->). A small set of routes can change things: six routes that edit
 your training plan, and an action route that runs only tools on a fixed list
-(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1311-1319`<!-- anchor: allowlist -->).
+(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1313-1321`<!-- anchor: allowlist -->).
 
 Every change request passes a guard before anything else happens
 (`src/dashboard/server.ts:587-603`<!-- anchor: checkWriteRequest -->). The guard requires all of these

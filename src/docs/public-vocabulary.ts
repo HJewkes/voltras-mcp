@@ -141,6 +141,10 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // VW-1022: the counts and rep table `set.get` returns.
   'device_reps',
   'rep_table',
+  // VW-1084: the server's own count, beside the device's headline count on `set.end`
+  // and `set.live_metrics`.
+  'server_reps',
+  'serverRepCount',
   'disconnect_notice',
   'diveBomb',
   'diveBombCount',

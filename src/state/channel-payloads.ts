@@ -46,6 +46,7 @@ import type { PendingCoercionCheck } from './coercion-watch.js';
 import { selectEligibleReps, type VelocityLossExclusion } from './rep-eligibility.js';
 import type { WeightImpliedResult } from './weight-implied-watch.js';
 import type { BilateralDivergence } from './bilateral-reconciler.js';
+import { countedReps } from '../store/rep-count.js';
 
 /**
  * Round an m/s velocity to three decimal places for serialization.
@@ -621,7 +622,9 @@ export function buildSetEndedPayload(
     event_type: 'set_ended',
     set_id: stored.id,
     session_id: stored.sessionId,
-    rep_count: String(stored.reps.length),
+    // VW-1084: the device's count when it sent one; the server's own beside it.
+    rep_count: String(countedReps(stored)),
+    server_rep_count: String(stored.reps.length),
     duration_ms: String(safeDurationMs),
     closed_by: closedBy,
   };
@@ -677,7 +680,7 @@ export function buildSetEndedPayload(
   const reps = stored.reps.map(serializeRepForPayload);
   const vbt = computeVbtSummary(stored.reps);
   const summary = buildSetEndedSummary(
-    stored.reps.length,
+    countedReps(stored),
     safeDurationMs,
     vbt.velocity_loss_pct,
     cause,

@@ -40,6 +40,7 @@ import type { MovementClass } from '../exercises/movement-class.js';
 import type { TrainingModeName } from '../schemas/common.js';
 import type { ResolvedWatchConfig } from '../schemas/set.js';
 import type { ArmDefaults, ArmDefaultsSource } from './arm-defaults.js';
+import { deviceRepCount } from './device-rep-count.js';
 import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
 import type {
   JsonObject,
@@ -704,6 +705,13 @@ export class LiveState {
    * `clearIdleReps()`.
    */
   private _idleAnalyticsSet: AnalyticsSet | undefined = undefined;
+  /**
+   * Training modes in which this unit has reported its own reps during this run
+   * (VW-1084). A set in one of them counts on the unit from its first frame, so the
+   * count holds at 0 through the settling movement instead of counting it and then
+   * stepping back when the unit's first rep arrives.
+   */
+  private deviceCountedModes = new Set<string>();
 
   /**
    * Merge partial device fields. Coerces `batteryPercent: null` to absent so
@@ -1081,6 +1089,27 @@ export class LiveState {
     }
     const existing = this.set.firmwareReps ?? [];
     this.set = { ...this.set, firmwareReps: [...existing, rep] };
+    this.deviceCountedModes.add(modeKey(this.device));
+  }
+
+  /**
+   * True when the open set counts on the unit's reps: the unit reported a rep in it, or
+   * has reported reps in this training mode before (VW-1084). False with no open set.
+   */
+  countsDeviceReps(): boolean {
+    if (this.set === undefined) return false;
+    return (
+      deviceRepCount(this.set) !== undefined || this.deviceCountedModes.has(modeKey(this.device))
+    );
+  }
+
+  /**
+   * The open set's headline rep count (VW-1084): the unit's count, 0 while a set that
+   * counts on the unit waits for its first rep, else the server's count as before.
+   */
+  liveRepCount(): number | undefined {
+    if (this.set === undefined) return undefined;
+    return deviceRepCount(this.set) ?? (this.countsDeviceReps() ? 0 : this.set.reps.length);
   }
 
   /**
@@ -1673,4 +1702,8 @@ function withoutStaleArmDefaults(
   delete stripped.watch;
   delete stripped.firedTriggers;
   return stripped;
+}
+
+function modeKey(device: DeviceSnapshot): string {
+  return device.trainingMode ?? 'unknown';
 }

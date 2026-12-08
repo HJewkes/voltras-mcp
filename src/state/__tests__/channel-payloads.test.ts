@@ -1418,7 +1418,9 @@ describe('buildSetEndedPayload — rep_count_disagreement (VMCP-02.59)', () => {
       { repCount: 12, totalPullMovingTimeMs: 5765, targetWeightTenths: 200, schemaVersion: 1 },
       14,
     );
-    expect(meta.rep_count).toBe('13');
+    // VW-1084: `rep_count` heads with the device's stored count; the server's stays beside it.
+    expect(meta.rep_count).toBe('14');
+    expect(meta.server_rep_count).toBe('13');
     expect(meta.device_rep_count).toBe('14');
     const parsed = JSON.parse(content) as {
       reps: unknown[];
