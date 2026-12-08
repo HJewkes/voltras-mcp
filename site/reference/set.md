@@ -33,7 +33,7 @@ Returns `reps` (the device's count when it sent one, else the server's), `server
 
 Poll rolling metrics for the in-progress set on a slot (reps so far, current velocity/ROM trend).
 
-`repCount` is the device's count when it reports reps, else the server's; `serverRepCount` is the server's own count, and the per-rep rows follow the server's reps. Prefer subscribing via `set.start`'s `watch` option for threshold-triggered events instead of polling this in a tight loop.
+`repCount` is the device's count when it has one; `serverRepCount` is ours. Prefer subscribing via `set.start`'s `watch` option for threshold-triggered events instead of polling this in a tight loop.
 
 **Parameters**
 

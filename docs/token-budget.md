@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 76865 |
-| live-workout responses | 4179 |
-| live-workout push events | 8444 |
-| live-workout total | 12623 |
+| tools/list | 76906 |
+| live-workout responses | 4196 |
+| live-workout push events | 8468 |
+| live-workout total | 12664 |
 | sunday-sitting responses | 9532 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9532 |
@@ -140,9 +140,9 @@ grows more than 5% over this table, or when a row is new.
 | `session.set_exercise` | 949 | 336 |
 | `session.set_lifter` | 1190 | 409 |
 | `session.start` | 2677 | 877 |
-| `set.end` | 1646 | 499 |
+| `set.end` | 1728 | 520 |
 | `set.get` | 746 | 274 |
-| `set.live_metrics` | 769 | 270 |
+| `set.live_metrics` | 845 | 290 |
 | `set.log` | 1034 | 454 |
 | `set.log_undo` | 337 | 157 |
 | `set.start` | 5507 | 1742 |
@@ -180,7 +180,7 @@ grows more than 5% over this table, or when a row is new.
 | `server.health` | 1 | 479 | 252 | 252 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
-| `set.end` | 2 | 606 | 218 | 109 |
+| `set.end` | 2 | 638 | 235 | 118 |
 | `set.get` | 1 | 1675 | 877 | 877 |
 | `set.start` | 2 | 356 | 165 | 83 |
 
@@ -189,7 +189,7 @@ grows more than 5% over this table, or when a row is new.
 | Event | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
 | `rep_finalized` | 16 | 5133 | 2546 | 159 |
-| `set_ended` | 2 | 2086 | 1056 | 528 |
+| `set_ended` | 2 | 2132 | 1080 | 540 |
 | `set_started` | 2 | 1807 | 867 | 462 |
 | `set_target_reached` | 2 | 2250 | 1144 | 572 |
 | `settings_update` | 2 | 1064 | 537 | 268 |
