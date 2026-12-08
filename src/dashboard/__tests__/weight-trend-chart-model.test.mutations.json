@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the old 84-day future",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": "max: today + PROJECTION_HORIZON_DAYS * DAY_MS",
+      "replace": "max: today + 84 * DAY_MS",
+      "kills": ["ends the future 28 days after today, with or without a projection"]
+    },
+    {
+      "name": "hatch through day 28",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "if (daysBetween(phaseStartOn, today) >= PHASE_FLAT_DAYS) return null;",
+      "replace": "if (daysBetween(phaseStartOn, today) > PHASE_FLAT_DAYS) return null;",
+      "kills": [
+        "hatches the first two weeks of a phase declared 3 days ago, and none after 4 weeks"
+      ]
+    }
+  ]
+}

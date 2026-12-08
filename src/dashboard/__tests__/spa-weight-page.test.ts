@@ -137,6 +137,26 @@ describe('the main chart', () => {
   });
 });
 
+describe('the legend under the chart (VW-1090)', () => {
+  it('says what the band claims, and the spread around the line', () => {
+    const view = render(page({ readings: levelThenLosing }));
+
+    expect(view.querySelector('[data-testid="weight-chart-legend"]')?.textContent).toBe(
+      '8 in 10 of your past 4-week projections landed inside the shaded band. ' +
+        "The faint band around the line is a typical day's spread.",
+    );
+  });
+
+  it('claims nothing for a band that is not drawn', () => {
+    const view = render(page({ readings: daily(40, 0, () => 172) }));
+
+    expect(view.querySelector('[data-testid="weight-chart-band"]')).toBeNull();
+    expect(view.querySelector('[data-testid="weight-chart-legend"]')?.textContent).not.toMatch(
+      /8 in 10/,
+    );
+  });
+});
+
 describe('the page after a gap', () => {
   it('leads with the reading, then says what a trend needs, and projects nothing', () => {
     const data = page({ readings: [...daily(70, 40, () => 175), reading(0, 174.4)] });

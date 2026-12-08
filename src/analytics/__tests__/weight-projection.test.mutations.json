@@ -49,6 +49,27 @@
       "find": "export const CENTRE_RATE_DAYS = 56;",
       "replace": "export const CENTRE_RATE_DAYS = 28;",
       "kills": ["leans the centre at half the 8-week rate"]
+    },
+    {
+      "name": "carry the pre-phase rate in the first 4 weeks",
+      "file": "src/analytics/projection-misses.ts",
+      "find": "  if (daysIn < PHASE_FLAT_DAYS) return 0;\n",
+      "replace": "",
+      "kills": ["holds the centre flat when a phase was declared 3 days ago after a 4-week gain"]
+    },
+    {
+      "name": "read the full 8 weeks across the phase start",
+      "file": "src/analytics/projection-misses.ts",
+      "find": "trendRate(series, on, Math.min(CENTRE_RATE_DAYS, daysIn), phaseStartOn)",
+      "replace": "trendRate(series, on, CENTRE_RATE_DAYS)",
+      "kills": ["on day 28 reads the rate from the phase start, not across it"]
+    },
+    {
+      "name": "let the slack day reach before the phase",
+      "file": "src/analytics/projection-misses.ts",
+      "find": "on < before && on >= notBefore ?",
+      "replace": "on < before ?",
+      "kills": ["never takes the earlier trend from the day before the phase began"]
     }
   ]
 }
