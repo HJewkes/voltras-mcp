@@ -120,6 +120,7 @@ import {
   assertEngagedLoadWithinLimit,
   assertLoadChangeWithinLimit,
   assertSettingWithinLimit,
+  loadCeilingLbs,
   type LoadSettings,
 } from '../state/load-ceiling.js';
 import type { ClientId } from '../client-connection.js';
@@ -301,6 +302,11 @@ function cascadeGuardedWork(plan: CascadePlan): GuardedWork | null {
   return (plan.eccentricPercent ?? 0) > 0 ? 'eccentric_overload' : null;
 }
 
+/** VW-1052: the load ceiling in force, or undefined when no limit is set. */
+function loadCeiling(state: ServerState): number | undefined {
+  return loadCeilingLbs({ lifterLimitLbs: state.config.loadLimitLbs });
+}
+
 /**
  * VW-1052: refuse, before any write, a change that raises weight, chains or
  * eccentric and would put the slot's combined peak over the lifter's load
@@ -311,12 +317,12 @@ function assertSlotLoadWithinLimit(
   slot: SlotState,
   change: LoadSettings,
 ): void {
-  assertLoadChangeWithinLimit(state.config.loadLimitLbs, slot.live.snapshotDevice(), change);
+  assertLoadChangeWithinLimit(loadCeiling(state), slot.live.snapshotDevice(), change);
 }
 
 /** VW-1052: guided load engages the cable, so its resulting peak must be under the limit. */
 function assertGuidedLoadWithinLimit(state: ServerState, slot: SlotState, targetLbs: number): void {
-  assertEngagedLoadWithinLimit(state.config.loadLimitLbs, slot.live.snapshotDevice(), {
+  assertEngagedLoadWithinLimit(loadCeiling(state), slot.live.snapshotDevice(), {
     weightLbs: targetLbs,
   });
 }
@@ -326,7 +332,7 @@ function assertIsokineticWeightsWithinLimit(
   state: ServerState,
   weights: { eccConstWeightLbs?: number | undefined; eccOverloadWeightLbs?: number | undefined },
 ): void {
-  const limit = state.config.loadLimitLbs;
+  const limit = loadCeiling(state);
   if (weights.eccConstWeightLbs !== undefined) {
     assertSettingWithinLimit(limit, weights.eccConstWeightLbs, 'isokinetic eccentric weight');
   }
@@ -452,15 +458,15 @@ const BilateralCascadeInput = z
       'bilateral.cascade accepts `eccentricOverloadLbs` (preferred) OR `eccentricPercent` (deprecated), not both.',
   });
 
-// VW-1052: the lifter's load limit, from VMCP_LOAD_LIMIT_LBS at startup only.
+// VW-1052: the lifter's load limit, from VMCP_LOAD_LIMIT_LBS at startup only; unset means none.
 const COMBINED_LOAD_LIMIT_DESCRIPTION =
-  ' LOAD LIMIT (VW-1052): per unit. A change that raises weight, chains or eccentric is refused as LOAD_LIMIT_EXCEEDED, before anything is written, when weight + chains + any positive eccentric overload would exceed `loadLimitLbs` (see `server.health`); a change that only lowers settings is never refused. Never clamped; no tool can raise it.';
+  ' LOAD LIMIT (VW-1052): per unit, only when `loadLimitLbs` is set (see `server.health`). A change that raises weight, chains or eccentric is refused as LOAD_LIMIT_EXCEEDED, before anything is written, when weight + chains + any positive eccentric overload would exceed it; a change that only lowers settings is never refused. Never clamped; no tool can raise it.';
 
 const GUIDED_LOAD_LIMIT_DESCRIPTION =
-  ' LOAD LIMIT (VW-1052): per unit. Refused as LOAD_LIMIT_EXCEEDED, before anything is written, when the target + held chains + any positive eccentric overload would exceed `loadLimitLbs` (see `server.health`), even if the unit already held more. Never clamped; no tool can raise it.';
+  ' LOAD LIMIT (VW-1052): per unit, only when `loadLimitLbs` is set (see `server.health`). Refused as LOAD_LIMIT_EXCEEDED, before anything is written, when the target + held chains + any positive eccentric overload would exceed it, even if the unit already held more. Never clamped; no tool can raise it.';
 
 const SETTING_LOAD_LIMIT_DESCRIPTION =
-  ' LOAD LIMIT (VW-1052): per unit. Refused as LOAD_LIMIT_EXCEEDED, before anything is written, when the value exceeds `loadLimitLbs` (see `server.health`). Never clamped; no tool can raise it.';
+  ' LOAD LIMIT (VW-1052): per unit, only when `loadLimitLbs` is set (see `server.health`). Refused as LOAD_LIMIT_EXCEEDED, before anything is written, when the value exceeds it. Never clamped; no tool can raise it.';
 
 const BILATERAL_CASCADE_DESCRIPTION =
   'Apply all four device setters (mode, weight, eccentric, chains) across one or more bound slots in a single call. ' +
@@ -1107,7 +1113,7 @@ export function registerDeviceTools(
     DeviceSetBandMaxForceInput,
     wrapHandler(DeviceSetBandMaxForceInput, async (input) => {
       const slot = getSlot(state, input.slot);
-      assertSettingWithinLimit(state.config.loadLimitLbs, input.lbs, 'band max force');
+      assertSettingWithinLimit(loadCeiling(state), input.lbs, 'band max force');
       await trackedSetterCall(
         slot.coercionWatch,
         'device.set_band_max_force',

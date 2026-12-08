@@ -7,8 +7,6 @@
 // Types and defaults only for anything that touches the device session: the
 // capture variables name a path, never what a capture holds.
 
-import { DEFAULT_LOAD_LIMIT_LBS } from '../state/load-ceiling.js';
-
 export type OnInvalid = 'stops startup' | 'uses the default' | 'not checked';
 
 export interface EnvironmentVariable {
@@ -78,11 +76,11 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
   {
     name: 'VMCP_LOAD_LIMIT_LBS',
     section: 'Core',
-    defaultValue: `\`${DEFAULT_LOAD_LIMIT_LBS}\``,
+    defaultValue: '_unset_',
     accepts: 'positive number',
     onInvalid: 'stops startup',
     purpose:
-      'The most load, in pounds, the server will set on one unit, so two units on one bar can total twice it. Weight, chains and eccentric overload are checked as one combined peak; band and isokinetic weights on their own. A change that raises a setting past it is refused, never clamped; one that only lowers settings always goes through, and guided load is refused whenever it would end over. It does not limit isometric or isokinetic effort, which follows how hard the lifter pulls (up to 400 lb per unit in isometric). Only the environment sets it; `server.health` shows it.',
+      'The most load, in pounds, the server will set on one unit; unset means no limit. Per unit, so two units on one bar can total twice it. Weight, chains and eccentric overload are checked as one combined peak; band and isokinetic weights on their own. A change that raises a setting past it is refused, never clamped; one that only lowers settings always goes through, and guided load is refused whenever it would end over. It does not limit isometric or isokinetic effort, which follows how hard the lifter pulls (up to 400 lb per unit in isometric). Only the environment sets it; `server.health` shows it.',
     source: CONFIG,
   },
   {

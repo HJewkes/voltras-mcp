@@ -59,6 +59,9 @@ const { makeFakeLease, makeRecordingChannels } =
 
 const LIMIT = 100;
 
+/** Passed as the limit to run with no limit set, as when VMCP_LOAD_LIMIT_LBS is unset. */
+const NO_LIMIT = null;
+
 /** Every client method that writes to the unit; a refusal must leave all of them uncalled. */
 const WRITE_METHODS = [
   'setMode',
@@ -120,7 +123,7 @@ function makeSlot(slotId: string, device: DeviceSettings) {
 
 type FakeSlot = ReturnType<typeof makeSlot>;
 
-function makeHarness(slots: Record<string, DeviceSettings>, limit = LIMIT) {
+function makeHarness(slots: Record<string, DeviceSettings>, limit: number | null = LIMIT) {
   const slotMap = new Map<string, FakeSlot>(
     Object.entries(slots).map(([id, device]) => [id, makeSlot(id, device)]),
   );
@@ -129,7 +132,7 @@ function makeHarness(slots: Record<string, DeviceSettings>, limit = LIMIT) {
     manager: { devices: [], scan: vi.fn(), connect: vi.fn(), disconnect: vi.fn() },
     lease: makeFakeLease(),
     channels: makeRecordingChannels(),
-    config: { mountRatingLbs: undefined, loadLimitLbs: limit },
+    config: { mountRatingLbs: undefined, loadLimitLbs: limit ?? undefined },
     store: { listTrainingDayInstants: async () => [], getTrainingProfile: async () => null },
     lastSetEndedAtMs: new Map<string, number>(),
   };
@@ -181,7 +184,7 @@ const TOOL_NAMES = [
 ] as const;
 
 interface Outcome {
-  limit: number;
+  limit: number | null;
   code?: string;
   message?: string;
   clients: FakeClient[];
@@ -191,7 +194,7 @@ async function callTool(
   tool: string,
   args: unknown,
   slots: Record<string, DeviceSettings>,
-  limit = LIMIT,
+  limit: number | null = LIMIT,
 ): Promise<Outcome> {
   const h = makeHarness(slots, limit);
   const result = (await h.placeholders.get(tool)!.callback(args)) as {
@@ -457,6 +460,33 @@ describe('lowering a load that is already over the limit (VW-1052)', () => {
   });
 });
 
+describe('with no load limit set (VW-1052)', () => {
+  it('writes a load the device accepts, whatever its size', async () => {
+    const outcome = await callTool('device.set_weight', { lbs: 200 }, { primary: OVER }, NO_LIMIT);
+    expectNotRefusedByLimit(outcome, 'setWeight');
+  });
+
+  it('starts guided load at any target', async () => {
+    const outcome = await callTool(
+      'device.start_guided_load',
+      { targetWeightLbs: 200 },
+      { primary: OVER },
+      NO_LIMIT,
+    );
+    expect(outcome.code).not.toBe('LOAD_LIMIT_EXCEEDED');
+  });
+
+  it('writes an isokinetic eccentric weight with no limit to check it against', async () => {
+    const outcome = await callTool(
+      'device.set_isokinetic_ecc_const_weight',
+      { lbs: 150 },
+      { primary: BARE },
+      NO_LIMIT,
+    );
+    expectNotRefusedByLimit(outcome, 'setIsokineticEccConstWeight');
+  });
+});
+
 describe('release paths never meet the load limit (VW-1052)', () => {
   it('unloads a unit held far over the limit', async () => {
     const outcome = await callTool('device.unload', {}, { primary: OVER }, 1);
@@ -464,17 +494,13 @@ describe('release paths never meet the load limit (VW-1052)', () => {
     expect(outcome.clients[0].unloadDevice).toHaveBeenCalled();
   });
 
-  it('is imported only by the config and the load-writing tools', () => {
+  it('is imported only by the load-writing tools', () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
     const importers = listSourceFiles(root)
       .filter((file) => readFileSync(file, 'utf8').includes("/load-ceiling.js'"))
       .map((file) => relative(root, file))
       .sort();
-    expect(importers).toEqual([
-      'config.ts',
-      'docs/environment-variables.ts',
-      'tools/device-tools.ts',
-    ]);
+    expect(importers).toEqual(['tools/device-tools.ts']);
   });
 });
 

@@ -91,7 +91,7 @@ server runs, with no restart (`src/voice/cue-settings.ts:1-12`<!-- anchor: `syst
 ## The effort cue
 
 There is a third, separate switch: `VOLTRAS_EFFORT_CUE`, off by default (`src/config.ts:17`<!-- anchor: VOLTRAS_EFFORT_CUE -->,
-`src/config.ts:355`<!-- anchor: env.VOLTRAS_EFFORT_CUE -->). When on, an effort rule decides the one ending cue for a set. It picks at
+`src/config.ts:354`<!-- anchor: env.VOLTRAS_EFFORT_CUE -->). When on, an effort rule decides the one ending cue for a set. It picks at
 most one of: target reps reached, velocity loss exceeded, or an effort target reached, and it stores
 a record of the cue with the set. It stays off by default until it has been tested on the device
 (`src/config.ts:175-182`<!-- anchor: Turned on by default only after the bench -->). [Velocity and effort](/concepts/velocity-and-effort#when-the-server-will-state-a-number)

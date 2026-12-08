@@ -23,8 +23,8 @@
 //   - VMCP_TRUECOACH_*                 — read-only TrueCoach pull, see TrueCoachConfig.
 //   - VMCP_MOUNT_RATING_LBS            — the anchor's pull-out load rating, in
 //     pounds; unset (default) means the rating is UNKNOWN, not unlimited (VW-274).
-//   - VMCP_LOAD_LIMIT_LBS              — the lifter's load limit in pounds, default
-//     `DEFAULT_LOAD_LIMIT_LBS` (VW-1052). Read here only, so no tool can raise it.
+//   - VMCP_LOAD_LIMIT_LBS              — the lifter's load limit in pounds; unset
+//     (default) means no limit (VW-1052). Read here only, so no tool can raise it.
 //   - VMCP_JOURNAL, VMCP_JOURNAL_DIR, VMCP_JOURNAL_RETENTION_DAYS — the session
 //     journal, see `state/journal-config.ts` (VW-1059).
 //
@@ -37,7 +37,6 @@
 
 import { homedir } from 'node:os';
 import { loadJournalConfig, type JournalConfig } from './state/journal-config.js';
-import { DEFAULT_LOAD_LIMIT_LBS } from './state/load-ceiling.js';
 
 export type AdapterKind = 'mock' | 'node';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -280,11 +279,11 @@ export interface Config {
    */
   readonly mountRatingLbs: number | undefined;
   /**
-   * The most load, in pounds, any device write may set (VW-1052). Always a
-   * number: unset means the default, and an invalid value stops startup
-   * rather than turning the limit off.
+   * The most load, in pounds, any device write may set (VW-1052). Unset
+   * means no limit; an invalid value stops startup rather than turning the
+   * limit off.
    */
-  readonly loadLimitLbs: number;
+  readonly loadLimitLbs: number | undefined;
   readonly journal: JournalConfig;
 }
 
@@ -398,9 +397,9 @@ function parseMountRatingLbs(raw: string | undefined): number | undefined {
   return value;
 }
 
-/** The default when unset; throws on anything that is not a positive finite number. */
-function parseLoadLimitLbs(raw: string | undefined): number {
-  if (raw === undefined) return DEFAULT_LOAD_LIMIT_LBS;
+/** `undefined` (no limit) when unset; throws on anything that is not a positive finite number. */
+function parseLoadLimitLbs(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
   const value = Number(raw);
   if (raw.trim() === '' || !Number.isFinite(value) || value <= 0) {
     throw new Error(`Invalid VMCP_LOAD_LIMIT_LBS="${raw}". Must be a positive number of pounds.`);

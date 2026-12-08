@@ -4,8 +4,8 @@
 // Weight is accepted anywhere in the device's 5 to 200 lb range, so a misheard
 // or invented number would otherwise reach a motor someone is holding. The
 // limit comes only from `VMCP_LOAD_LIMIT_LBS`, read once at startup
-// (`config.ts`): no tool, voice command or dashboard action can change it. An
-// over-limit request is refused before anything is written, never clamped. A
+// (`config.ts`): no tool, voice command or dashboard action can change it.
+// Unset, there is no limit and nothing here refuses. An over-limit request is refused before anything is written, never clamped. A
 // settings write that only lowers load is never refused, so a lifter can always
 // lighten a load that is already over; guided load, which engages the cable,
 // always is. The limit is per unit: two units on one bar can total twice it.
@@ -22,13 +22,6 @@
 
 import type { DeviceSnapshot } from './live-state.js';
 import { UserFacingError } from '../user-facing-error.js';
-
-/**
- * The limit when `VMCP_LOAD_LIMIT_LBS` is unset. Not yet chosen by the owner
- * (VW-1052): 100 lb is the recommended starting point, kept here so changing
- * it is one line.
- */
-export const DEFAULT_LOAD_LIMIT_LBS = 100;
 
 export const LOAD_LIMIT_ENV = 'VMCP_LOAD_LIMIT_LBS';
 
@@ -82,13 +75,24 @@ export function combinedPeak(settings: LoadSettings): LoadPeak {
   return { peakLbs, description: `a combined peak of ${peakLbs} lb (${parts.join(' + ')})` };
 }
 
+/** Where a load ceiling can come from. Each source is optional; unset means it sets none. */
+export interface LoadCeilingSources {
+  /** `VMCP_LOAD_LIMIT_LBS`, the lifter's own limit. */
+  readonly lifterLimitLbs: number | undefined;
+}
+
 /**
- * The refusal for a load over the limit, or null. A missing limit is read as
- * the default, so a config built without one still refuses.
+ * The ceiling every load check uses: the lowest of the sources that are set,
+ * or undefined (no limit) when none is. The one place a further source joins.
  */
-export function loadLimitRefusal(limitLbs: number | undefined, peak: LoadPeak): string | null {
-  const limit = limitLbs ?? DEFAULT_LOAD_LIMIT_LBS;
-  if (peak.peakLbs <= limit) return null;
+export function loadCeilingLbs(sources: LoadCeilingSources): number | undefined {
+  const set = [sources.lifterLimitLbs].filter((lbs): lbs is number => lbs !== undefined);
+  return set.length === 0 ? undefined : Math.min(...set);
+}
+
+/** The refusal for a load over the limit, or null. No limit refuses nothing. */
+export function loadLimitRefusal(limit: number | undefined, peak: LoadPeak): string | null {
+  if (limit === undefined || peak.peakLbs <= limit) return null;
   return (
     `Refused: ${peak.description} is over the load limit of ${limit} lb. Nothing was ` +
     `written. The lifter sets the limit with ${LOAD_LIMIT_ENV} when the server starts, ` +

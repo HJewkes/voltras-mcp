@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { loadConfig } from '../../config.js';
 import {
-  DEFAULT_LOAD_LIMIT_LBS,
   combinedPeak,
+  loadCeilingLbs,
   loadLimitRefusal,
   settingsFromSnapshot,
 } from '../load-ceiling.js';
@@ -48,8 +48,8 @@ describe('loadLimitRefusal', () => {
     expect(loadLimitRefusal(120, peak(121))).toContain('over the load limit of 120 lb');
   });
 
-  it('applies the default when no limit reaches it, rather than no limit', () => {
-    expect(loadLimitRefusal(undefined, peak(DEFAULT_LOAD_LIMIT_LBS + 1))).not.toBeNull();
+  it('refuses nothing when no limit is set', () => {
+    expect(loadLimitRefusal(undefined, peak(400))).toBeNull();
   });
 
   it('tells the coach the limit is not something a tool can raise', () => {
@@ -58,6 +58,15 @@ describe('loadLimitRefusal', () => {
 });
 
 describe('where the limit comes from', () => {
+  it('is the lifter limit when set, and none when not', () => {
+    expect(loadCeilingLbs({ lifterLimitLbs: 120 })).toBe(120);
+    expect(loadCeilingLbs({ lifterLimitLbs: undefined })).toBeUndefined();
+  });
+
+  it('is no limit when VMCP_LOAD_LIMIT_LBS is unset', () => {
+    expect(loadConfig({}).loadLimitLbs).toBeUndefined();
+  });
+
   it('is fixed once the config is loaded', () => {
     const config = loadConfig({ VMCP_LOAD_LIMIT_LBS: '120' });
     expect(() => {
