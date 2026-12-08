@@ -30,7 +30,7 @@ export const LAB_REPEAT_PCT_POINTS = 1.6;
 
 const ESTIMATED = /\bestimat/i;
 
-/** How much of a test's date is known. Every date is a whole day until VW-1101. */
+/** How much of a test's date is known: the stored reading's `date_precision` (VW-1101). */
 export type LabDatePrecision = 'day' | 'month';
 
 export interface LabTest {
@@ -82,6 +82,7 @@ interface ScanRow {
   machine: string | null;
   weightLbs: number;
   fatPct: number;
+  datePrecision: LabDatePrecision;
 }
 
 function machineOf(row: BodyRow): string | null {
@@ -104,6 +105,7 @@ function scanRows(rows: readonly BodyRow[], today: string): ScanRow[] {
       machine: machineOf(row),
       weightLbs: row.bodyweightLbs,
       fatPct: row.bodyFatPct!,
+      datePrecision: row.datePrecision ?? 'day',
     }));
 }
 
@@ -115,7 +117,7 @@ function testOf(row: ScanRow): LabTest {
   const fatLbs = pointsToLbs(row.fatPct, row.weightLbs);
   return {
     on: row.on,
-    datePrecision: 'day',
+    datePrecision: row.datePrecision,
     weightLbs: row.weightLbs,
     fatPct: row.fatPct,
     fatLbs,

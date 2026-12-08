@@ -94,6 +94,17 @@ describe('a clinic scale on the weight page (VW-1101)', () => {
     );
   });
 
+  it('never joins the line through weekly home weigh-ins', () => {
+    const weeklyHome = [70, 63, 56, 49, 42].map((d) => reading(d, 200 - d * 0.05));
+    const between = [66, 59, 52, 45].map((d) => clinic(d, 204));
+
+    const withClinic = page({ readings: [...weeklyHome, ...between] });
+    const without = page({ readings: weeklyHome });
+
+    expect(without.chart.weeklyLine).not.toEqual([]);
+    expect(withClinic.chart.weeklyLine).toEqual(without.chart.weeklyLine);
+  });
+
   it('feeds no trend, rate, projection or milestone', () => {
     const milestones = [milestone({})];
     const withClinic = page({ readings: [...home(90, 0), ...clinicWeekly], milestones });
@@ -183,5 +194,27 @@ describe('the legend for readings that never count (VW-1101)', () => {
 
     expect(legend).not.toContain(CLINIC_LEGEND);
     expect(view.querySelector('[data-testid="weight-chart-clinic-point"]')).toBeNull();
+  });
+});
+
+describe('a body-scan test with a month-only date (VW-1101)', () => {
+  const scan = (daysAgo: number, lbs: number, pct: number, extra: Partial<BodyRow> = {}) =>
+    reading(daysAgo, lbs, { source: 'lab', bodyFatPct: pct, bodyFatSource: 'bodpod', ...extra });
+
+  it('carries its precision to the test, and the card says what a hollow test means', () => {
+    const data = page({
+      readings: [...home(60, 0), scan(200, 207, 29), scan(40, 199, 27, { datePrecision: 'month' })],
+    });
+    const lab = render(data).querySelector('[data-testid="weight-lab-card"]')?.textContent ?? '';
+
+    expect(data.lab.tests.map((t) => t.datePrecision)).toEqual(['day', 'month']);
+    expect(lab).toContain(MONTH_ONLY_LEGEND);
+  });
+
+  it('says nothing of hollow tests when every date is a whole day', () => {
+    const data = page({ readings: [...home(60, 0), scan(200, 207, 29), scan(40, 199, 27)] });
+    const lab = render(data).querySelector('[data-testid="weight-lab-card"]')?.textContent ?? '';
+
+    expect(lab).not.toContain(MONTH_ONLY_LEGEND);
   });
 });

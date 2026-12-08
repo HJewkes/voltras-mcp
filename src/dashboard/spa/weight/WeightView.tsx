@@ -44,6 +44,7 @@ import {
   type FourWeekRate,
   massNumber,
   milestoneRows,
+  MONTH_ONLY_LEGEND,
   seriesDayText,
   NOT_ENOUGH_WEIGH_INS,
   signedNumber,
@@ -419,6 +420,12 @@ function latestMasses(data: WeightOverview, unit: MassUnit, narrow: boolean): La
   return { text: narrow ? [`${fat} ${u}`, `${lean} ${u}`] : `${fat} · ${lean} ${u}`, on: last.on };
 }
 
+/** The body-scan legend, and what a hollow test means when one is drawn (VW-1101). */
+function labLegend(data: WeightOverview): string {
+  const monthOnly = data.lab.tests.some((t) => t.datePrecision === 'month');
+  return monthOnly ? `${LAB_LEGEND} ${MONTH_ONLY_LEGEND}` : LAB_LEGEND;
+}
+
 function LabCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
   const { data, unit } = props;
   return (
@@ -438,7 +445,7 @@ function LabCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolean 
           <View style={{ gap: SPACE.xs }}>
             {model !== null && <LabChart model={model} />}
             <Typography variant="caption" color="secondary">
-              {LAB_LEGEND}
+              {labLegend(data)}
             </Typography>
             {model?.massBand.changes === null && (
               <LabChangeTable changes={data.lab.changes} unit={unit} today={data.today} />

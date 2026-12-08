@@ -70,6 +70,15 @@
       "kills": [
         "the legend for readings that never count (VW-1101) claims nothing for a clinic reading outside the range shown"
       ]
+    },
+    {
+      "name": "the body-scan test drops its date precision",
+      "file": "src/dashboard/read-models/lab-masses.ts",
+      "find": "    datePrecision: row.datePrecision,\n",
+      "replace": "    datePrecision: 'day',\n",
+      "kills": [
+        "a body-scan test with a month-only date (VW-1101) carries its precision to the test, and the card says what a hollow test means"
+      ]
     }
   ]
 }
