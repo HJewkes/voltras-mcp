@@ -329,8 +329,8 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   },
   'set.update': {
     job: 'record',
-    when: 'A set ran under the wrong lifter label',
-    rule: "Only the label is editable. It re-derives the owner's baseline",
+    when: 'A set ran under the wrong lifter label, or with the wrong or no limb',
+    rule: "Only the lifter and limb are editable. It re-derives the owner's baseline",
   },
   'session.checkin': {
     job: 'record',

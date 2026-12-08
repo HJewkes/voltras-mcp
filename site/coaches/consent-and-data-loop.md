@@ -62,7 +62,7 @@ control it.
 
 Some sets never appear in a report. A guest lifter's sets and zero-rep sets are left out, and
 an exercise with no working set is omitted. Mock-adapter sets are left out too, unless the
-server itself runs on the mock adapter (`src/tools/report-tools.ts:159-169`<!-- anchor: set.source !== 'mock' -->). A guest is whoever the lifter names with `session.set_lifter`
+server itself runs on the mock adapter (`src/tools/report-tools.ts:160-170`<!-- anchor: set.source !== 'mock' -->). A guest is whoever the lifter names with `session.set_lifter`
 before the guest's sets; the owner's baselines, progression and history then stay clean
 (`src/tools/session-tools.ts`).
 

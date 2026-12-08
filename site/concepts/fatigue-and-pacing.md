@@ -43,7 +43,7 @@ A few terms first.
 The server sums up a set in one word: **good**, **slowing**, **grinding** or **form breakdown**.
 You can ask for it with the `fatigue.verdict` pipeline of [`metrics.compute`](/reference/metrics).
 It returns the same verdict the live fatigue card on the dashboard shows
-(`src/tools/metrics-tools.ts:2547-2550`<!-- anchor: the same multi-dimension fatigue verdict -->, `src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: getSetFatigueVerdict -->).
+(`src/tools/metrics-tools.ts:2549-2552`<!-- anchor: the same multi-dimension fatigue verdict -->, `src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: getSetFatigueVerdict -->).
 
 The verdict looks at three things: velocity loss, ROM and tempo. Each one gets its own grade of
 ok, warn or alarm, and the response lists all three (`src/tools/metrics-tools.ts:2551-2553`<!-- anchor: three per-dimension tones -->).
@@ -71,7 +71,7 @@ What counts as an alarm, in that library's defaults:
   30%. That is separate from your set's own stop threshold, described in the next section.
 
 With fewer than two reps there is nothing to compare against, so the verdict is empty. The card
-shows "warming up" instead of a guess (`src/tools/metrics-tools.ts:2555`<!-- anchor: `null` below 2 reps -->,
+shows "warming up" instead of a guess (`src/tools/metrics-tools.ts:2557`<!-- anchor: `null` below 2 reps -->,
 `src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: warming up -->).
 
 ## When the live card says stop
@@ -172,7 +172,7 @@ length, and its result says where the length came from (`src/tools/timer-tools.t
 
 Separately, the server can send Claude a `rest_status` push event while you rest. This is off by
 default and turned on with `VMCP_REST_TIMER=on` (`src/config.ts:302-304`<!-- anchor: VMCP_REST_TIMER ?? 'off' -->,
-`src/tools/set-tools.ts:1346-1355`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
+`src/tools/set-tools.ts:1366-1375`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
 seconds, and stops at five minutes with a final message (`src/state/rest-timer.ts:9-12`<!-- anchor: `final: true` -->,
 `src/state/rest-timer.ts:45`<!-- anchor: REST_STATUS_INTERVAL_MS = 15_000 -->, `src/state/rest-timer.ts:55`<!-- anchor: REST_STATUS_CAP_MS = 300_000 -->). Starting the next set cancels it
 (`src/state/rest-timer.ts:19-21`<!-- anchor: next set began -->).
