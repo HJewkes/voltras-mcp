@@ -36,11 +36,10 @@ describe('weight preview seed', () => {
     expect(reached).toContain(false);
   });
 
-  it('normal: a projection with a dated milestone, a broken trend line, waist and body fat', async () => {
+  it('normal: a 4-week projection, a broken trend line, waist and body fat', async () => {
     const view = await seeded('normal');
 
-    expect(view.chart.projection).not.toBeNull();
-    expect(view.milestones.some((m) => m.projected !== null)).toBe(true);
+    expect(view.chart.projection?.points).toHaveLength(29);
     expect(view.chart.trendSegments.length).toBe(2);
     expect(view.waist.length).toBeGreaterThan(6);
     expect(new Set(view.bodyFat.flat().map((p) => p.source))).toEqual(

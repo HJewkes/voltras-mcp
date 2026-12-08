@@ -86,12 +86,13 @@ recorded against the mock adapter never count on this page.
 **Weight (`#/weight`).** One chart of the bodyweight over 3 months, a year or all of it: each
 counted reading as a dot and the 7-day trend as a line (the mean of the counted readings, drawn
 with 3 or more in the week). The line breaks where more than 14 days pass between trend values,
-and nothing is drawn inside the gap. Past today a dashed line carries the trend on at the rate
-of the last 4 weeks, inside a band that widens with time and is drawn from how much your own
-readings and rate vary; it stops at 12 weeks, and with no 4-week rate there is none. Each
-milestone is a line. Where the projection meets one inside those 12 weeks the line carries a span
-of dates, never one day; a reached milestone carries the day it was reached, and one the trend is
-not heading towards carries no date. An accepted bodyweight goal adds its planned rate as a thin
+and nothing is drawn inside the gap. Past today a dashed line carries the trend on for 4 weeks
+at half the rate of the last 8 weeks, or flat with no 8-week rate, inside a band as wide as 8 in
+10 of the same projection's own past misses were, read from every earlier day up to the end of
+the last whole week. With fewer than 60 past 4-week windows to learn from there is no projection.
+Each milestone is a line. Where the band's far edge meets one inside those 4 weeks the line
+carries a span of dates, never one day; a reached milestone carries the day it was reached, and
+one the band does not wholly reach in 4 weeks carries no date. An accepted bodyweight goal adds its planned rate as a thin
 line. Above the chart sit the trend, the distance to the next milestone and the rate over the
 last 4 weeks. A held milestone ("every reading under a weight for 28 days") shows its window as one
 mark a day: filled for a reading under, outlined for one at or over, and blank for a day without a

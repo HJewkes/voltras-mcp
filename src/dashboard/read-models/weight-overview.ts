@@ -2,8 +2,8 @@
  * The `#/weight` page's read model (VW-1010): where the weight is, which way it has moved
  * over 4 and 8 weeks, how many weigh-ins the last 28 days hold, the declared phase, each
  * milestone with its state, and the series the charts draw: the counted readings, the trend
- * broken at gaps, the projection from the 4-week rate, the change each week, the waist and
- * the body fat.
+ * broken at gaps, the projection (half the 8-week rate, inside a band from the lifter's own
+ * past misses), the change each week, the waist and the body fat.
  *
  * Nothing here judges a reading. The trend is `daily-weight.ts`'s 7-day mean and the
  * milestones are `weight-milestones.ts`'s rules; this module only asks them about given days.
@@ -130,7 +130,7 @@ export interface WeightChart {
   readings: DayValue[];
   /** The 7-day trend, broken where more than 14 days pass between values. */
   trendSegments: DayValue[][];
-  /** From the 4-week rate; `null` without one. */
+  /** `null` without a trend today or 60 past 4-week windows to draw the band from. */
   projection: WeightProjection | null;
   /** Present only with an accepted, live bodyweight target. */
   plannedRate: PlannedRateLine | null;
@@ -295,23 +295,6 @@ function plannedRateLine(targets: readonly StoredGoalTarget[]): PlannedRateLine 
   };
 }
 
-function projectionFor(
-  input: WeightOverviewInput,
-  now: TrendWeight | null,
-  fourWeek: WeightChange,
-  series: { counted: DayValue[]; trends: DayValue[] },
-): WeightProjection | null {
-  if (now === null || fourWeek.kind !== 'change') return null;
-  return weightProjection({
-    today: input.today,
-    trendLbs: now.lbs,
-    trendReadingCount: now.readingCount,
-    ratePerWeekLbs: fourWeek.lbsPerWeek,
-    readings: series.counted,
-    trends: series.trends,
-  });
-}
-
 /** The page's whole payload from the stored rows. */
 export function buildWeightOverview(input: WeightOverviewInput): WeightOverview {
   const counted = countedReadings(input.readings, input.today);
@@ -327,7 +310,7 @@ export function buildWeightOverview(input: WeightOverviewInput): WeightOverview 
     weeks,
     change: changeSince(ctx, addDays(input.today, -7 * weeks)),
   }));
-  const projection = projectionFor(input, ctx.now, rates[0].change, { counted, trends });
+  const projection = weightProjection({ today: input.today, trends, countedDays });
   const milestones = input.milestones.map((m) => milestoneView(m, input, { counted, projection }));
   const countFrom = addDays(input.today, 1 - WEIGH_IN_COUNT_DAYS);
   return {
