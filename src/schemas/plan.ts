@@ -342,6 +342,9 @@ export const PlanSuggestProgressionInput = z
  *
  * `slot` picks whose active session decides whether the muscle is already
  * warm; omitted, any slot holding a session counts.
+ *
+ * `feeler` is the light test set the lifter has just done (VW-1056). In a
+ * return window, or for a lift with no logged load, the ramp scales from it.
  */
 export const PlanWarmupRampInput = z
   .object({
@@ -349,5 +352,14 @@ export const PlanWarmupRampInput = z
     /** The load the working sets will be performed at. */
     workingWeightLbs: z.number().positive(),
     slot: SlotIdSchema,
+    feeler: z
+      .object({
+        weightLbs: z.number().positive(),
+        reps: z.number().int().min(1).max(12),
+        /** Reps the lifter says were left in reserve. */
+        rir: z.number().int().min(0).max(10),
+      })
+      .strict()
+      .optional(),
   })
   .strict();

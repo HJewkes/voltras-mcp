@@ -12,6 +12,7 @@
 
 import { getStatedUnits, type StatedUnits } from '../analytics/setup-cards.js';
 import { mapSdkError, UserFacingError } from '../errors.js';
+import { log } from '../logger.js';
 import { PRIMARY_SLOT, type ServerState } from '../state/server-state.js';
 import { LOCAL_USER_ID } from '../store/types.js';
 import { unloadBar, type BarUnloadReport } from './bar-unload.js';
@@ -130,13 +131,22 @@ export function sessionExercise(state: ServerState, slot: string | undefined): s
   return ids.size === 1 ? [...ids][0] : undefined;
 }
 
-/** The stated unit count for an exercise, or `undefined` when none is known. */
+/**
+ * The stated unit count for an exercise, or `undefined` when none is known.
+ * A failed read is logged and reads as not stated: it must never stop a set
+ * closing, and with no count every caller keeps its old behaviour.
+ */
 export async function statedUnitsFor(
   state: ServerState,
   exerciseId: string | undefined,
 ): Promise<StatedUnits | undefined> {
   if (exerciseId === undefined) return undefined;
-  return getStatedUnits(state.store, { userId: LOCAL_USER_ID, exerciseId });
+  try {
+    return await getStatedUnits(state.store, { userId: LOCAL_USER_ID, exerciseId });
+  } catch (err) {
+    log.warn('setup card unit count could not be read; treating it as not stated', err);
+    return undefined;
+  }
 }
 
 /** Plan a `set.start` from the request, the card and the connected units. */

@@ -51,7 +51,11 @@ export async function readReturnLoad(
   const trainingDays = await readTrainingDaysMatching(store, { to: nowIso });
   const closed = lastClosedBreak(trainingDays);
   if (closed === null) return null;
-  const preBreakLoadLbs = await readPreBreakLoad(store, exerciseId, closed.endsOn);
+  const preBreakLoadLbs = await readTopWorkingLoadBefore(
+    store,
+    exerciseId,
+    localMidnightIso(closed.endsOn),
+  );
   if (preBreakLoadLbs === undefined) return null;
   const read = selectReEntry({ trainingDays, today });
   if (read.phase === 'returning' && (read.band === 'short' || read.band === 'medium')) {
@@ -98,16 +102,16 @@ function withAnswer(rating: ReturnSessionRating, report: StoredSelfReport): Retu
   return rating;
 }
 
-/** The top working load of the lift's last owner session before the first day back. */
-async function readPreBreakLoad(
-  store: ReturnLoadStore,
+/** The top working load of the lift's last owner session started before `beforeIso`. */
+export async function readTopWorkingLoadBefore(
+  store: Pick<SessionStore, 'getMostRecentSessionIdForExercise' | 'getSetsForSession'>,
   exerciseId: string,
-  firstDayBack: string,
+  beforeIso: string,
 ): Promise<number | undefined> {
   const sessionId = await store.getMostRecentSessionIdForExercise({
     userId: LOCAL_USER_ID,
     exerciseId,
-    startedBefore: localMidnightIso(firstDayBack),
+    startedBefore: beforeIso,
   });
   if (sessionId === null) return undefined;
   const ownerSets = scopeSetsToLifter(await store.getSetsForSession(sessionId), undefined);

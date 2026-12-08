@@ -970,6 +970,7 @@ describe('set.start — upgrading an auto-armed set (VW-180)', () => {
       upgraded: true,
       adoptedReps: 2,
       stall_release: 'off: no exercise is set',
+      units: { armed: ['primary'], stated: 'not_stated', why: 'not_stated' },
     });
     expect(h.live.set?.isWarmup).toBe(true);
     expect(h.live.set?.watch?.notifyOn).toEqual([
@@ -3246,7 +3247,11 @@ describe('bilateral group id at finalize', () => {
       status: 'active',
     });
     partnerLive.endSet();
-    h.state.slots.set('secondary', { slotId: 'secondary', live: partnerLive } as never);
+    h.state.slots.set('secondary', {
+      slotId: 'secondary',
+      live: partnerLive,
+      client: { isConnected: false },
+    } as never);
 
     await closePairedSet(h, 11, 12);
 

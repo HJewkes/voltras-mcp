@@ -539,7 +539,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'plan.warmup_ramp': {
     job: 'planSuggest',
     when: 'Before the first working set of a lift',
-    rule: 'A population estimate, not personal. Start each rung yourself as `warmup`. Run the last rung',
+    rule: 'A population estimate, not personal. Start each rung yourself as `warmup`. Run the last rung. When it asks for a feeler, run that one row, ask reps in reserve, and call again with `feeler`; never warm up from the template load instead. Rest each rung as returned',
   },
   'progression.get_for_exercise': {
     job: 'planSuggest',
