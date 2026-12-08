@@ -14,6 +14,43 @@
       "find": "export const WAIST_LINE_MAX_GAP_DAYS = 21;",
       "replace": "export const WAIST_LINE_MAX_GAP_DAYS = 28;",
       "kills": ["breaks the waist’s 4-week mean after more than 21 days without a reading"]
+    },
+    {
+      "name": "settle only after 7 days between readings",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "export const SETTLING_GAP_DAYS = 5;",
+      "replace": "export const SETTLING_GAP_DAYS = 7;",
+      "kills": [
+        "holds the projection and both rates for 14 days from a reading 6 days after the last"
+      ]
+    },
+    {
+      "name": "settle at more than 5 days, not 5 or more",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {",
+      "replace": "if (daysBetween(afterOn, fromOn) > SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {",
+      "kills": ["settles after 5 days between readings, not after 4"]
+    },
+    {
+      "name": "hold never ends",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "    if (daysBetween(fromOn, today) >= SETTLING_DAYS) return null;\n",
+      "replace": "",
+      "kills": ["reads the projection and the rates again on day 14"]
+    },
+    {
+      "name": "hold a rate with no number",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "if (settling === null || change.kind !== 'change') return change;",
+      "replace": "if (settling === null) return change;",
+      "kills": ["says not enough weigh-ins, not held, for a rate with no number after a long break"]
+    },
+    {
+      "name": "settle after any break, trend or not",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {",
+      "replace": "if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS) {",
+      "kills": ["never settles weekly weigh-ins that had no 7-day trend"]
     }
   ]
 }

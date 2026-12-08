@@ -7,10 +7,13 @@
 // weeks without one, and three air-displacement body scans on one machine, plus a row that is
 // an estimate and not a test.
 //
-// Five states, picked with `--state`:
+// Six states, picked with `--state`:
 // - `normal`: the history above, weighed up to today.
 // - `gap`: the same history stopping five weeks ago, then one reading today. The page leads
 //   with that reading and says what a trend needs.
+// - `settling`: the same history with a week off ending six days ago. The first readings back
+//   sit about 4 lb over the trend before the break and ease back down, so the rates and the
+//   projection are held and the chart marks the 2 weeks settling.
 // - `new-phase`: a different lifter. Four months of uneven weigh-ins about every other day,
 //   level until five weeks ago and rising since; a fat-loss phase declared yesterday; four
 //   milestones 10 to 15% under today's weight, two of them at the same value; no waist and
@@ -29,6 +32,7 @@ import { LOCAL_USER_ID, type NewWeightMilestone, type SessionStore } from '../st
 export const WEIGHT_PREVIEW_STATES = [
   'normal',
   'gap',
+  'settling',
   'new-phase',
   'steady-loss',
   'empty',
@@ -44,6 +48,11 @@ export const WEIGHT_PREVIEW = {
   phaseDaysAgo: 24,
   /** `gap`: the last reading before the gap, in days ago. */
   gapEndsDaysAgo: 35,
+  /** `settling`: no reading from `breakFrom` to `breakTo` days ago. */
+  breakFrom: 13,
+  breakTo: 7,
+  /** `settling`: how far the first reading back sits over the drift, easing to 1 lb today. */
+  backOverLbs: 4,
 } as const;
 
 /** `new-phase`: the second lifter. */
@@ -121,6 +130,11 @@ function newPhaseDays(): number[] {
   return days;
 }
 
+function inBreak(state: WeightPreviewState, daysAgo: number): boolean {
+  const { breakFrom, breakTo } = WEIGHT_PREVIEW;
+  return state === 'settling' && daysAgo <= breakFrom && daysAgo >= breakTo;
+}
+
 function readingDays(state: WeightPreviewState): number[] {
   if (state === 'empty') return [];
   if (state === 'new-phase') return newPhaseDays();
@@ -128,10 +142,17 @@ function readingDays(state: WeightPreviewState): number[] {
   const days: number[] = [];
   const last = state === 'gap' ? WEIGHT_PREVIEW.gapEndsDaysAgo : 0;
   for (let daysAgo = WEIGHT_PREVIEW.historyDays; daysAgo >= last; daysAgo--) {
-    if (weighsIn(daysAgo)) days.push(daysAgo);
+    if (weighsIn(daysAgo) && !inBreak(state, daysAgo)) days.push(daysAgo);
   }
   if (state === 'gap') days.push(0);
   return days;
+}
+
+/** `settling`: the lift over the drift after the break, easing from 4 lb to 1 lb today. */
+function settlingOverLbs(state: WeightPreviewState, daysAgo: number): number {
+  const backOn = WEIGHT_PREVIEW.breakTo - 1;
+  if (state !== 'settling' || daysAgo > backOn) return 0;
+  return 1 + ((WEIGHT_PREVIEW.backOverLbs - 1) * daysAgo) / backOn;
 }
 
 /** The waist taken that day, if one was: down about two inches over the loss, tape wobble on top. */
@@ -173,11 +194,12 @@ function normalMilestones(startsOn: string): NewWeightMilestone[] {
   ];
 }
 
-/** A `normal` or `gap` row: the weight, and a waist or body scan on the days they were taken. */
-function normalRow(daysAgo: number) {
+/** A `normal`, `gap` or `settling` row: the weight, and a waist or body scan when taken. */
+function normalRow(state: WeightPreviewState, daysAgo: number) {
   const waistIn = waistOn(daysAgo);
+  const lbs = weightPreviewLbs(daysAgo) + settlingOverLbs(state, daysAgo);
   return {
-    bodyweightLbs: weightPreviewLbs(daysAgo),
+    bodyweightLbs: Math.round(lbs * 10) / 10,
     ...(waistIn === undefined ? {} : { waistIn }),
     ...bodyScanOn(daysAgo),
   };
@@ -207,7 +229,7 @@ async function seedPhaseAndMilestones(
 
 function rowFor(state: WeightPreviewState, daysAgo: number) {
   if (state === 'new-phase') return { bodyweightLbs: newPhaseLbs(daysAgo) };
-  return state === 'steady-loss' ? steadyLossRow(daysAgo) : normalRow(daysAgo);
+  return state === 'steady-loss' ? steadyLossRow(daysAgo) : normalRow(state, daysAgo);
 }
 
 /** Seed one state into a fresh store. Returns how many weigh-ins it wrote. */

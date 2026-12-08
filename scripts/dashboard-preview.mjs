@@ -37,8 +37,8 @@
 // `calibrating`, are in `src/docs/preview-seeds.ts`; the statuses they reach are
 // pinned by `src/dashboard/__tests__/preview-seeds.test.ts`.
 //
-// `#/weight` takes `--state normal|gap|new-phase|steady-loss|empty` (default `normal`), seeded by
-// `src/docs/weight-preview-seed.ts`.
+// `#/weight` takes `--state normal|gap|settling|new-phase|steady-loss|empty` (default
+// `normal`), seeded by `src/docs/weight-preview-seed.ts`.
 //
 // `--unreviewed <n>` adds n past days of sessions nobody has marked training or
 // test, which is what makes the page say its counts leave them out (VW-514).

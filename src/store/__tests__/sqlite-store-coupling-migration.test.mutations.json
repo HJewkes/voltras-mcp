@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "v53 back-fills rigid on old bar-lift sets",
+      "file": "src/store/sqlite-store.ts",
+      "find": "    addColumnIfMissing(db, 'sets', 'coupling', COUPLING_DDL);\n",
+      "replace": "    addColumnIfMissing(db, 'sets', 'coupling', COUPLING_DDL);\n    db.exec(\"UPDATE sets SET coupling = 'rigid' WHERE exercise_id LIKE 'vts-%'\");\n",
+      "kills": [
+        "v52 -> v53 migration keeps old sets and cards with no coupling, even on a catalog bar lift"
+      ]
+    },
+    {
+      "name": "set row mapping drops coupling",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  if (row.coupling === 'rigid' || row.coupling === 'independent') out.coupling = row.coupling;\n",
+      "replace": "",
+      "kills": [
+        "v52 -> v53 migration stores and reads back a coupling on a set and on a card",
+        "store export, import and verify restores a card's coupling and the coupling a set kept (VW-1097)"
+      ]
+    },
+    {
+      "name": "card row mapping drops coupling",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  if (row.coupling !== null) card.coupling = row.coupling;\n",
+      "replace": "",
+      "kills": [
+        "v52 -> v53 migration stores and reads back a coupling on a set and on a card",
+        "store export, import and verify restores a card's coupling and the coupling a set kept (VW-1097)"
+      ]
+    },
+    {
+      "name": "a re-put overwrites the frozen coupling",
+      "file": "src/store/sqlite-store.ts",
+      "find": "         coupling = coalesce(excluded.coupling, sets.coupling)`,",
+      "replace": "         coupling = excluded.coupling`,",
+      "kills": ["v52 -> v53 migration keeps a set's coupling through a re-put that carries none"]
+    }
+  ]
+}

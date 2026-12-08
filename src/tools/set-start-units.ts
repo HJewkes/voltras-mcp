@@ -6,11 +6,14 @@
 // `set.start` without a slot arms exactly that. An explicit slot, or an
 // explicit request for two units, still wins. With no count stated nothing is
 // guessed: the call behaves as it always has and says the count is unknown.
+// The one exception is a catalog bar lift (VW-1097): the catalog says it is two
+// units on one bar, so it arms both or, with one connected, neither.
 //
 // Only arming reads the card. Every release, unload and stop path ignores it,
 // so a stop still reaches every unit whatever the card says.
 
 import { getStatedUnits, type StatedUnits } from '../analytics/setup-cards.js';
+import { barLiftKind } from '../exercises/bar-lift.js';
 import { mapSdkError, UserFacingError } from '../errors.js';
 import { log } from '../logger.js';
 import { PRIMARY_SLOT, type ServerState } from '../state/server-state.js';
@@ -18,7 +21,12 @@ import { LOCAL_USER_ID } from '../store/types.js';
 import { unloadBar, type BarUnloadReport } from './bar-unload.js';
 
 /** Why these units were armed. */
-export type ArmReason = 'explicit_slot' | 'caller_two_units' | 'setup_card' | 'not_stated';
+export type ArmReason =
+  | 'explicit_slot'
+  | 'caller_two_units'
+  | 'setup_card'
+  | 'catalog_bar_lift'
+  | 'not_stated';
 
 /** What `set.start` arms, and why; returned to the caller as `units`. */
 export interface ArmPlan {
@@ -40,19 +48,23 @@ export const UNITS_NOT_STATED_NOTE =
 
 /**
  * The units to arm. Pure: `stated` is the card's count, `connected` the slots
- * with a live unit. Throws when the request cannot be met without arming a
- * unit other than the one asked for.
+ * with a live unit, `exerciseId` the lift they are armed for. Throws when the
+ * request cannot be met without arming a unit other than the one asked for.
  */
 export function planArmedSlots(
   request: ArmRequest,
   stated: StatedUnits | undefined,
   connected: readonly string[],
+  exerciseId?: string,
 ): ArmPlan {
   if (request.slot !== undefined && request.units === 2) {
     throw refusal('INVALID_INPUT', 'Pass a slot or units: 2, not both.');
   }
   if (request.slot !== undefined) return explicitSlotPlan(request.slot, stated);
   if (request.units === 2) return pairPlan('caller_two_units', connected);
+  if (stated === undefined && barLiftKind(exerciseId) !== null) {
+    return { ...pairPlan('catalog_bar_lift', connected), stated: 'not_stated' };
+  }
   if (stated === undefined) return notStatedPlan(connected);
   if (stated.units === 2) return pairPlan('setup_card', connected);
   return { armed: [oneUnitSlot(stated.unitSlot, connected)], stated: 1, why: 'setup_card' };
@@ -78,12 +90,19 @@ function explicitSlotNote(slot: string, stated: StatedUnits | undefined): string
     : `The setup card says this exercise uses only the ${stated.unitSlot} unit; ${slot} was armed as asked.`;
 }
 
-function pairPlan(why: 'caller_two_units' | 'setup_card', connected: readonly string[]): ArmPlan {
+type PairReason = 'caller_two_units' | 'setup_card' | 'catalog_bar_lift';
+
+const PAIR_ASK: Record<PairReason, string> = {
+  caller_two_units: 'The call asks for two units',
+  setup_card: 'The setup card asks for two units',
+  catalog_bar_lift: 'This bar lift uses two units on one bar',
+};
+
+function pairPlan(why: PairReason, connected: readonly string[]): ArmPlan {
   if (connected.length !== 2) {
-    const asker = why === 'setup_card' ? 'The setup card asks' : 'The call asks';
     throw refusal(
       'UNITS_NOT_CONNECTED',
-      `${asker} for two units and ${String(connected.length)} is connected. Nothing was armed.`,
+      `${PAIR_ASK[why]} and ${String(connected.length)} is connected. Nothing was armed.`,
     );
   }
   return { armed: [...connected], stated: 2, why };
@@ -151,8 +170,9 @@ export async function statedUnitsFor(
 
 /** Plan a `set.start` from the request, the card and the connected units. */
 export async function planSetStart(state: ServerState, request: ArmRequest): Promise<ArmPlan> {
-  const stated = await statedUnitsFor(state, sessionExercise(state, request.slot));
-  return planArmedSlots(request, stated, connectedSlots(state));
+  const exerciseId = sessionExercise(state, request.slot);
+  const stated = await statedUnitsFor(state, exerciseId);
+  return planArmedSlots(request, stated, connectedSlots(state), exerciseId);
 }
 
 export interface PairStartResult<T> {

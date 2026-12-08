@@ -37,6 +37,15 @@
       "find": "  return change.verdict === 'too_small_to_tell' ? TOO_SMALL : signedMass(change.lbs, unit);",
       "replace": "  return signedMass(change.lbs, unit);",
       "kills": ["puts the changes in a table on a phone, and says when the machines differ"]
+    },
+    {
+      "name": "read a held rate as no rate",
+      "file": "src/dashboard/spa/weight/weight-model.ts",
+      "find": "  if (four?.kind === 'held') return { kind: 'held', resumesOn: four.resumesOn };\n",
+      "replace": "",
+      "kills": [
+        "says the rate is held and until when, and marks the window instead of a projection"
+      ]
     }
   ]
 }

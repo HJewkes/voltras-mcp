@@ -15,7 +15,7 @@ import { verifyStore } from '../portable/verify.js';
 import { LEGACY_IDLE_CLOSE_NOTE, SCHEMA_VERSION } from '../sqlite-store.js';
 import { openSqliteTestStore } from './open-test-store.js';
 
-const CURRENT_VERSION = 52;
+const CURRENT_VERSION = 53;
 const PRIOR_VERSION = 44;
 const STARTED = '2026-10-01T09:00:00.000Z';
 const ENDED = '2026-10-01T10:00:00.000Z';

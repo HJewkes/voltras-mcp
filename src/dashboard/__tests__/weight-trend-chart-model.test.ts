@@ -5,6 +5,8 @@
 // MUTATIONS (weight-trend-chart-model.test.mutations.json):
 // - The old 84-day future fails "ends the future 28 days after today, with or without a
 //   projection".
+// - Marking the settling window from the last reading before the break fails "marks the 2
+//   weeks from the first reading back after a break, and draws no projection".
 // - Hatching through day 28 fails "hatches the first two weeks of a phase declared 3 days ago,
 //   and none after 4 weeks".
 
@@ -262,6 +264,25 @@ describe('the future and the shapes around the trend (VW-1090)', () => {
     expect(model.water!.width).toBeGreaterThan(0);
     expect(phaseAt(27).chart.waterWeeks).not.toBeNull();
     expect(phaseAt(28).chart.waterWeeks).toBeNull();
+  });
+});
+
+describe('the settling window (VW-1099)', () => {
+  it('marks the 2 weeks from the first reading back after a break, and draws no projection', () => {
+    const back = buildWeightOverview({
+      readings: [...daily(400, 10, (d) => 180 + (d / 7) * 0.5), ...daily(3, 0, () => 181)],
+      milestones: [],
+      phases: [],
+      today: TODAY,
+    });
+    const model = buildTrendChart(back, 'lbs', '3M', { width: 960, height: 360 });
+    const dayWidth = (model.plot.right - model.plot.left) / (91 + 28);
+
+    expect(model.projection).toBeNull();
+    expect(model.settling?.label.text).toBe('settling');
+    expect(model.settling!.x).toBeCloseTo(model.today.x - 3 * dayWidth, 6);
+    expect(model.settling!.width).toBeCloseTo(14 * dayWidth, 6);
+    expect(model.settling!.label.y).toBeGreaterThan(model.today.label.y + 12);
   });
 });
 
