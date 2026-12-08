@@ -19,6 +19,7 @@ import {
   listImportBatches,
   undoReadingsImport,
 } from '../readings-import.js';
+import { readWeightOverview } from '../../dashboard/read-models/weight-overview.js';
 import { renderDryRun } from '../readings-report.js';
 import { LOCAL_USER_ID } from '../types.js';
 import { openTestStore } from './open-test-store.js';
@@ -333,12 +334,12 @@ describe('readings import: undo', () => {
 
 /** One file holding three sources, the shape an import of old weights takes (VW-1101). */
 const MIXED_FILE = [
-  'date,weight_lb,source,date_precision,body_fat_pct,body_fat_source',
-  '2025-11-03,212.6,clinic_scale,,,',
-  '2025-11-17,210.9,clinic_scale,,31.0,consumer_bia',
-  '2025-11-10,204.2,personal_log,,,',
-  '2025-11-19,205.0,lab,,26.4,bodpod',
-  '2026-01-31,201.8,lab,month,25.1,bodpod',
+  'date,weight_lb,source,date_precision,body_fat_pct,body_fat_source,measurement_protocol',
+  '2025-11-03,212.6,clinic_scale,,,,Harbor Row Clinic',
+  '2025-11-17,210.9,clinic_scale,,31.0,consumer_bia,',
+  '2025-11-10,204.2,personal_log,,,,',
+  '2025-11-19,205.0,lab,,26.4,bodpod,Elmstead Lab',
+  '2026-01-31,201.8,lab,month,25.1,bodpod,',
 ].join('\n');
 
 interface SourcedRow {
@@ -358,6 +359,18 @@ function sourcedRows(): SourcedRow[] {
            FROM body_metrics ORDER BY recorded_at`,
       )
       .all() as unknown as SourcedRow[];
+  } finally {
+    db.close();
+  }
+}
+
+function protocols(): (string | null)[] {
+  const db = new DatabaseSync(storePath, { readOnly: true });
+  try {
+    const rows = db
+      .prepare('SELECT measurement_protocol FROM body_metrics ORDER BY recorded_at')
+      .all() as unknown as { measurement_protocol: string | null }[];
+    return rows.map((row) => row.measurement_protocol);
   } finally {
     db.close();
   }
@@ -403,7 +416,55 @@ describe('readings import: sources and dates for old weights (VW-1101)', () => {
     ]);
   });
 
-  it('undoes a lab import whole: its own body fat is not an edit', () => {
+  it("keeps a lab test's machine or place, and reads it on no other source", () => {
+    writeCsv(MIXED_FILE);
+
+    applyReadingsImport(storePath, csvPath, { source: 'clinic_scale', now: NOW });
+    const lab = applyReadingsImport(storePath, csvPath, { source: 'lab', now: NOW });
+
+    expect(lab.plan).toMatchObject({ withMachine: 1 });
+    expect(renderDryRun(lab.plan).join('\n')).toContain(
+      '1 of the new readings name a machine or place',
+    );
+    expect(protocols()).toEqual([null, null, 'Elmstead Lab', null]);
+  });
+
+  it('lets the page read two tests at one place as one machine, and a blank as not stated', async () => {
+    writeCsv(
+      [
+        'date,weight_lb,source,date_precision,body_fat_pct,body_fat_source,measurement_protocol',
+        '2025-06-02,209.0,lab,,30.0,bodpod,Elmstead Lab',
+        '2025-09-15,206.0,lab,,29.0,bodpod,elmstead  lab',
+        '2026-01-31,201.8,lab,month,27.0,bodpod,',
+      ].join('\n'),
+    );
+    applyReadingsImport(storePath, csvPath, { source: 'lab', now: NOW });
+
+    const store = openTestStore({ path: storePath });
+    const page = await readWeightOverview(store, NOW);
+    await store.close();
+
+    expect(page.lab.changes.map((change) => change.machine)).toEqual(['same', 'not_stated']);
+  });
+
+  it('refuses a machine or place too long to be a label', () => {
+    writeCsv(
+      [
+        'date,weight_lb,source,body_fat_pct,body_fat_source,measurement_protocol',
+        `2025-11-19,205.0,lab,26.4,bodpod,${'x'.repeat(121)}`,
+        `2025-11-20,205.0,lab,26.4,bodpod,${'x'.repeat(120)}`,
+      ].join('\n'),
+    );
+
+    const result = applyReadingsImport(storePath, csvPath, { source: 'lab', now: NOW });
+
+    expect(result.plan.refused).toEqual([
+      { line: 2, reason: 'measurement_protocol is longer than 120 characters' },
+    ]);
+    expect(result.plan.withMachine).toBe(1);
+  });
+
+  it('undoes a lab import whole: its own body fat and machine are not edits', () => {
     writeCsv(MIXED_FILE);
     const { batchId } = applyReadingsImport(storePath, csvPath, { source: 'lab', now: NOW });
 

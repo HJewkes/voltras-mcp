@@ -52,6 +52,18 @@ export function dayText(day: string, today: string): string {
 }
 
 /**
+ * A date known only to its month, as "Jan 2025": always with its year, and never a day, since
+ * the day the source wrote is not known (VW-1101).
+ */
+export function monthText(day: string): string {
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
+
+/**
  * A day on a series' axis: with the year whenever the series reaches outside the current
  * year, so "Aug 14" under a chart that starts two years back cannot be read as this August.
  */

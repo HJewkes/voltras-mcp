@@ -79,6 +79,34 @@
       "kills": [
         "a body-scan test with a month-only date (VW-1101) carries its precision to the test, and the card says what a hollow test means"
       ]
+    },
+    {
+      "name": "the change table prints a month-only test's stored day",
+      "file": "src/dashboard/spa/weight/lab-change-text.ts",
+      "find": "precision === 'month' ? monthText(on)",
+      "replace": "precision === 'never' ? monthText(on)",
+      "kills": [
+        "a month-only body-scan date in words (VW-1101) prints the month and year in the change table, and the exact days as days"
+      ]
+    },
+    {
+      "name": "the card headline prints a month-only test's stored day",
+      "file": "src/dashboard/spa/weight/WeightView.tsx",
+      "find": "    monthOnly: last.datePrecision === 'month',",
+      "replace": "    monthOnly: false,",
+      "kills": [
+        "a month-only body-scan date in words (VW-1101) prints the month and year, never a day, in the card headline"
+      ]
+    },
+    {
+      "name": "a month-only date prints a day after all",
+      "file": "src/dashboard/spa/weight/weight-model.ts",
+      "find": "    month: 'short',\n    year: 'numeric',\n    timeZone: 'UTC',\n  });",
+      "replace": "    month: 'short',\n    day: 'numeric',\n    year: 'numeric',\n    timeZone: 'UTC',\n  });",
+      "kills": [
+        "a month-only body-scan date in words (VW-1101) prints the month and year, never a day, in the card headline",
+        "a month-only body-scan date in words (VW-1101) prints the month and year in the change table, and the exact days as days"
+      ]
     }
   ]
 }

@@ -84,6 +84,53 @@
       "kills": [
         "readings import: the store it reads refuses a store not yet migrated to the schema that holds date precision"
       ]
+    },
+    {
+      "name": "the import drops a lab test's machine or place",
+      "file": "src/store/readings-import.ts",
+      "find": "      reading.measurementProtocol ?? null,\n",
+      "replace": "      null,\n",
+      "kills": [
+        "readings import: sources and dates for old weights (VW-1101) keeps a lab test's machine or place, and reads it on no other source",
+        "readings import: sources and dates for old weights (VW-1101) lets the page read two tests at one place as one machine, and a blank as not stated"
+      ]
+    },
+    {
+      "name": "a clinic row's place is stored too",
+      "file": "src/store/readings-csv.ts",
+      "find": "const protocol = ctx.source === 'lab' ? field(fields, columns.measurementProtocol) : '';",
+      "replace": "const protocol = field(fields, columns.measurementProtocol);",
+      "kills": [
+        "readings import: sources and dates for old weights (VW-1101) keeps a lab test's machine or place, and reads it on no other source"
+      ]
+    },
+    {
+      "name": "an overlong machine or place is let through",
+      "file": "src/store/readings-csv.ts",
+      "find": "if (protocol.length > MAX_PROTOCOL_CHARS) {",
+      "replace": "if (protocol.length > MAX_PROTOCOL_CHARS + 1) {",
+      "kills": [
+        "readings import: sources and dates for old weights (VW-1101) refuses a machine or place too long to be a label"
+      ]
+    },
+    {
+      "name": "an imported machine counts as an edit at undo",
+      "file": "src/store/readings-import.ts",
+      "find": "               OR waist_in IS NOT NULL\n",
+      "replace": "               OR waist_in IS NOT NULL OR measurement_protocol IS NOT NULL\n",
+      "kills": [
+        "readings import: sources and dates for old weights (VW-1101) undoes a lab import whole: its own body fat and machine are not edits"
+      ]
+    },
+    {
+      "name": "the dry run does not count readings with a machine",
+      "file": "src/store/readings-import.ts",
+      "find": "    withMachine: toAdd.filter((reading) => reading.measurementProtocol !== undefined).length,",
+      "replace": "    withMachine: 0,",
+      "kills": [
+        "readings import: sources and dates for old weights (VW-1101) keeps a lab test's machine or place, and reads it on no other source",
+        "readings import: sources and dates for old weights (VW-1101) refuses a machine or place too long to be a label"
+      ]
     }
   ]
 }

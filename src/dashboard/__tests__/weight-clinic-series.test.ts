@@ -21,6 +21,7 @@ import type { BodyRow } from '../read-models/weight-series.js';
 import type { StoredWeightMilestone } from '../../store/types.js';
 import { buildTrendChart } from '../spa/weight/trend-chart-model.js';
 import { CLINIC_LEGEND, MONTH_ONLY_LEGEND } from '../spa/weight/weight-model.js';
+import { labChangeRows } from '../spa/weight/lab-change-text.js';
 import { WeightView } from '../spa/weight/WeightView.js';
 
 // Node 25 ships its own global `localStorage`, unusable without a file flag, and it shadows
@@ -216,5 +217,36 @@ describe('a body-scan test with a month-only date (VW-1101)', () => {
     const lab = render(data).querySelector('[data-testid="weight-lab-card"]')?.textContent ?? '';
 
     expect(lab).not.toContain(MONTH_ONLY_LEGEND);
+  });
+});
+
+describe('a month-only body-scan date in words (VW-1101)', () => {
+  const scan = (daysAgo: number, lbs: number, pct: number, extra: Partial<BodyRow> = {}) =>
+    reading(daysAgo, lbs, { source: 'lab', bodyFatPct: pct, bodyFatSource: 'bodpod', ...extra });
+  /** The newest test is the month-only one, 40 days back: in April 2026. */
+  const tests = [
+    scan(300, 209, 30),
+    scan(200, 207, 29),
+    scan(40, 199, 27, { datePrecision: 'month' }),
+  ];
+
+  it('prints the month and year, never a day, in the card headline', () => {
+    const card = render(page({ readings: [...home(60, 0), ...tests] })).querySelector(
+      '[data-testid="weight-lab-card-latest"]',
+    );
+
+    expect(card?.textContent).toContain('Apr 2026');
+    expect(card?.textContent).not.toMatch(/Apr \d{1,2}\b(?!\d)/);
+  });
+
+  it('prints the month and year in the change table, and the exact days as days', () => {
+    const data = page({ readings: [...home(60, 0), ...tests] });
+
+    const rows = labChangeRows(data.lab.changes, 'lbs', TODAY);
+
+    expect(rows.map((r) => [r.from, r.to])).toEqual([
+      ['Jul 24, 2025', 'Nov 1'],
+      ['Nov 1', 'Apr 2026'],
+    ]);
   });
 });

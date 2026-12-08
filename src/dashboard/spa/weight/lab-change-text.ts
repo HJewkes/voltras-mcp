@@ -3,9 +3,14 @@
  * table the page falls back to. A mass change is signed, or "too small to tell" when it is no
  * larger than a repeat test can see; nothing says better or worse. Pure.
  */
-import type { LabChange, MachineMatch, MassChange } from '../../read-models/lab-masses.js';
+import type {
+  LabChange,
+  LabDatePrecision,
+  MachineMatch,
+  MassChange,
+} from '../../read-models/lab-masses.js';
 import type { MassUnit } from '../live-page/mass.js';
-import { massNumber, signedMass } from './weight-model.js';
+import { massNumber, monthText, signedMass } from './weight-model.js';
 
 export const TOO_SMALL_TO_TELL = 'too small to tell';
 
@@ -64,15 +69,16 @@ function shortDay(on: string, withYear: boolean): string {
 /**
  * Each pair of tests as "May 5" and "Oct 14", read top to bottom: a date carries its year
  * only where the year changes from the date before it, and the first only outside this year.
+ * A date known only to its month is "Jan 2025", always with its year (VW-1101).
  */
 function shortSpans(changes: readonly LabChange[], today: string): [string, string][] {
   let year = today.slice(0, 4);
-  const day = (on: string) => {
-    const text = shortDay(on, on.slice(0, 4) !== year);
+  const day = (on: string, precision: LabDatePrecision) => {
+    const text = precision === 'month' ? monthText(on) : shortDay(on, on.slice(0, 4) !== year);
     year = on.slice(0, 4);
     return text;
   };
-  return changes.map((c) => [day(c.fromOn), day(c.toOn)]);
+  return changes.map((c) => [day(c.fromOn, c.fromDatePrecision), day(c.toOn, c.toDatePrecision)]);
 }
 
 function tableMass(change: MassChange, unit: MassUnit): string {

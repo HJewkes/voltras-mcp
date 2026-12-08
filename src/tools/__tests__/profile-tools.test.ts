@@ -976,6 +976,29 @@ describe('profile leanness fields (VW-364)', () => {
     expect(graded?.citationIds).toEqual(['C42']);
   });
 
+  it('marks a body-fat reading whose date is known only to its month (VW-1101)', async () => {
+    await log({
+      bodyweightLbs: 204,
+      measuredAt: '2026-06-01T09:00:00.000Z',
+      bodyFatPct: 28,
+      bodyFatSource: 'bodpod',
+    });
+    await h.store.putBodyMetric({
+      userId: LOCAL_USER_ID,
+      measuredAt: '2026-08-31T12:00:00.000Z',
+      bodyweightLbs: 199,
+      bodyFatPct: 26,
+      bodyFatSource: 'bodpod',
+      source: 'lab',
+      datePrecision: 'month',
+    });
+
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as {
+      bodyFatReadings: { datePrecision?: string }[];
+    };
+    expect(body.bodyFatReadings.map((r) => r.datePrecision)).toEqual([undefined, 'month']);
+  });
+
   it('bands a same-source pair and never names a direction inside the band', async () => {
     await log({
       bodyweightLbs: 330,

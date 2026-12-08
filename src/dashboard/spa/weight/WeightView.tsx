@@ -45,6 +45,7 @@ import {
   massNumber,
   milestoneRows,
   MONTH_ONLY_LEGEND,
+  monthText,
   seriesDayText,
   NOT_ENOUGH_WEIGH_INS,
   signedNumber,
@@ -257,6 +258,8 @@ interface LatestReading {
   /** One line, or several stacked, each kept whole. */
   text: string | readonly string[];
   on: string;
+  /** The date is known only to its month: it prints as "Jan 2025", never as a day. */
+  monthOnly?: boolean;
 }
 
 function SmallCard(props: {
@@ -331,7 +334,9 @@ function LatestValue(props: { latest: LatestReading; today: string; testID: stri
         )}
       </View>
       <Typography variant="body2" color="secondary">
-        {seriesDayText(props.latest.on, props.latest.on, props.today)}
+        {props.latest.monthOnly === true
+          ? monthText(props.latest.on)
+          : seriesDayText(props.latest.on, props.latest.on, props.today)}
       </Typography>
     </View>
   );
@@ -417,7 +422,11 @@ function latestMasses(data: WeightOverview, unit: MassUnit, narrow: boolean): La
   const u = unitLabel(unit);
   const fat = `fat ${massNumber(last.fatLbs, unit)}`;
   const lean = `lean ${massNumber(last.leanLbs, unit)}`;
-  return { text: narrow ? [`${fat} ${u}`, `${lean} ${u}`] : `${fat} · ${lean} ${u}`, on: last.on };
+  return {
+    text: narrow ? [`${fat} ${u}`, `${lean} ${u}`] : `${fat} · ${lean} ${u}`,
+    on: last.on,
+    monthOnly: last.datePrecision === 'month',
+  };
 }
 
 /** The body-scan legend, and what a hollow test means when one is drawn (VW-1101). */
