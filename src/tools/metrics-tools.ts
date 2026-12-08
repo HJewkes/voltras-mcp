@@ -193,9 +193,11 @@ import { estimateRepRir, type RirEstimateBasis } from './rir-velocity-tools.js';
 import { selectEligibleReps } from '../state/rep-eligibility.js';
 import {
   groupBySessionId,
+  processedSetSources,
   toProcessedSessions,
   type ProcessedSessionSource,
 } from '../store/processed-session-mapper.js';
+import { countEfforts } from '../store/effort-count.js';
 import { scopeSessionSetsToExerciseId } from '../store/set-scope.js';
 import {
   LOCAL_USER_ID,
@@ -1167,7 +1169,7 @@ async function computeHistoryWeeklyVolume(
     },
     period,
   );
-  const counts = setsInPeriodByAttribution(state, muscleSessions, period);
+  const counts = setsInPeriodByAttribution(state, muscleSessions, exerciseGroupSets, period);
 
   // THRESHOLDS LEAVE NULL — see the schema's `history.weekly_volume` comment.
   return {
@@ -1182,11 +1184,13 @@ async function computeHistoryWeeklyVolume(
 
 /**
  * Both set reads over the per-exercise sessions `getVolumeByMuscleGroup` sums,
- * inside the same inclusive bounds it applies to a session's start.
+ * inside the same inclusive bounds it applies to a session's start. The count
+ * reads the stored rows behind each session, so a two-unit set counts once (VW-1091).
  */
 function setsInPeriodByAttribution(
   state: ServerState,
   sessions: readonly ProcessedSession[],
+  storedBySession: ReadonlyMap<string, readonly StoredSet[]>,
   period: { from: string; to: string },
 ): AttributedSetCounts {
   return countSetsByAttribution(
@@ -1194,7 +1198,7 @@ function setsInPeriodByAttribution(
       .filter((s) => s.startedAt >= period.from && s.startedAt <= period.to)
       .map((s) => ({
         rows: s.exerciseId === undefined ? [] : attributionOf(state, s.exerciseId),
-        sets: s.sets.length,
+        sets: countEfforts(processedSetSources(storedBySession.get(s.id) ?? [])),
       })),
   );
 }
@@ -1647,12 +1651,13 @@ interface SessionVolumeResult {
  * callers read it as "what got moved in this room". A set COUNT is a training
  * dose for one lifter, so it takes the owner's working sets only: a guest's
  * set (VW-169) is not the owner's volume and a warm-up is not a working set.
+ * A set done on two units at once counts once (VW-1091); tonnage keeps both rows.
  */
 function setsByAttribution(state: ServerState, sets: readonly StoredSet[]): AttributedSetCounts {
   return countSetsByAttribution(
     [...workingSetsByExercise(sets, undefined)].map(([exerciseId, working]) => ({
       rows: attributionOf(state, exerciseId),
-      sets: working.length,
+      sets: countEfforts(working),
     })),
   );
 }
@@ -2588,7 +2593,8 @@ const METRICS_COMPUTE_DESCRIPTION =
   'the dose read: a set adds each muscle its weight (1 or 0.5), so the chest press also adds ' +
   '0.5 to `front_delts` and `triceps`. Compare only `setsByMuscle` with a volume landmark; ' +
   'show the dose read labelled as dose. `muscleMapVersion` stamps the weight table used. An ' +
-  'exercise the catalog does not know counts under `unknown` in `setsByMuscle` only. ' +
+  'exercise the catalog does not know counts under `unknown` in `setsByMuscle` only. A set ' +
+  'done on two units at once is stored as two rows and counts once in both reads. ' +
   "`session.fatigue` (sessionId) — cross-set fatigue decay for the session's own exercise, " +
   'folded with within-set fatigue so a single hard set still reads as fatigued, plus ' +
   '`fatigueAxes` (see `session.perturbation`). ' +
