@@ -189,7 +189,9 @@ const SET_START_DESCRIPTION =
   "RECORDING LIFECYCLE layer (see docs/vocabulary.md). Start recording a new set on the given slot's active session. " +
   'WHICH UNITS: a `slot` arms that unit. With no `slot`, the setup card decides: one unit ' +
   'arms only its `unitSlot`, two arms both (result `sets`, one per slot); `units: 2` arms both ' +
-  'whatever the card says. With no count stated the default slot is used as before. The result ' +
+  'whatever the card says. With no count stated the default slot is used as before, except on a ' +
+  'catalog bar lift (vts ids), which arms both units or, with one connected, neither (why: ' +
+  "'catalog_bar_lift'). The result " +
   "carries `units` {armed, stated, why, note?}; `stated: 'not_stated'` means ask the lifter " +
   'and record it with `exercise.confirm_setup`. If one side of a two-unit start fails, every ' +
   'unit is unloaded and the result carries `warning`. If the lifter already ' +

@@ -171,7 +171,7 @@ set.start {setPurpose, watch}                          # card says two units: ar
 ← bilateral_divergence if the rep counts differ
 ```
 
-Two `setId`s, two sessions. Metrics run per set. A two-unit `set.start` returns `sets` (one per slot) and `units`. If one side fails to start, every unit is unloaded and the result carries `warning` and `failed`: read the warning, then `set.end` the side that opened.
+Two `setId`s, two sessions. Metrics run per set. Record how the two units are joined on the card: `card: {anchor, units: 2, coupling: "independent"}` for two handles, `"rigid"` for one bar or handle. Each finished set keeps the coupling in force when it closed; a `vts-*` lift with none stated keeps `rigid`, and with no count stated arms both units (`units.why: "catalog_bar_lift"`) or, with one connected, neither. A two-unit `set.start` returns `sets` (one per slot) and `units`. If one side fails to start, every unit is unloaded and the result carries `warning` and `failed`: read the warning, then `set.end` the side that opened.
 
 ### Recipe — one unit on a two-unit rig
 

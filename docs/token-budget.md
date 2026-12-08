@@ -14,7 +14,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 77913 |
+| tools/list | 78083 |
 | live-workout responses | 4206 |
 | live-workout push events | 8468 |
 | live-workout total | 12674 |
@@ -67,7 +67,7 @@ grows more than 5% over this table, or when a row is new.
 | `device.start_row` | 832 | 311 |
 | `device.unload` | 2751 | 791 |
 | `driftguard.check` | 1017 | 384 |
-| `exercise.confirm_setup` | 2479 | 863 |
+| `exercise.confirm_setup` | 2857 | 978 |
 | `exercise.get` | 382 | 162 |
 | `exercise.mark_new_chapter` | 1746 | 633 |
 | `exercise.retire_chapter` | 754 | 266 |
@@ -82,7 +82,7 @@ grows more than 5% over this table, or when a row is new.
 | `isometric.measure_hold` | 3392 | 1044 |
 | `isometric.measure_imbalance` | 6645 | 1986 |
 | `isometric.measure_max` | 6475 | 1842 |
-| `metrics.compute` | 19430 | 5290 |
+| `metrics.compute` | 19515 | 5313 |
 | `mock.configure` | 1225 | 501 |
 | `mock.inject_error` | 906 | 333 |
 | `mrvguard.check` | 1138 | 424 |
@@ -145,7 +145,7 @@ grows more than 5% over this table, or when a row is new.
 | `set.live_metrics` | 845 | 290 |
 | `set.log` | 1034 | 454 |
 | `set.log_undo` | 337 | 157 |
-| `set.start` | 5982 | 1882 |
+| `set.start` | 6103 | 1914 |
 | `set.update` | 998 | 369 |
 | `slot.bind` | 669 | 258 |
 | `slot.bindings_list` | 391 | 151 |
