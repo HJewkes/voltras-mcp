@@ -86,7 +86,11 @@ recorded against the mock adapter never count on this page.
 **Weight (`#/weight`).** One chart of the bodyweight over 3 months, a year or all of it: each
 counted reading as a dot and the 7-day trend as a line (the mean of the counted readings, drawn
 with 3 or more in the week). The line breaks where more than 14 days pass between trend values,
-and nothing is drawn inside the gap. Past today a dashed line carries the trend on for 4 weeks
+and nothing is drawn inside the gap. Where there is no trend, weekly weigh-ins get a finely
+dashed line of their own: each point is the mean of a weigh-in and the one before, when the two
+are at most 16 days apart and from the same kind of scale; a day with a trend never gets one.
+With 4 of its points in the span, the 4- and 8-week rates are read from that line and say
+"from weekly weigh-ins". Past today a dashed line carries the trend on for 4 weeks
 at half the rate of the last 8 weeks, or flat with no 8-week rate, inside a band as wide as 8 in
 10 of the same projection's own past misses were, read from every earlier day up to the end of
 the last whole week. With fewer than 60 past 4-week windows to learn from there is no projection.

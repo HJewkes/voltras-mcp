@@ -80,11 +80,14 @@ export function crossingText(crossing: ProjectedCrossing): string {
 export const BAND_LEGEND = '8 in 10 of your past 4-week projections landed inside the shaded band.';
 export const SPREAD_LEGEND = "The faint band around the line is a typical day's spread.";
 export const PHASE_START_LEGEND = "In a phase's first 4 weeks the dashed line is held flat.";
+export const WEEKLY_LEGEND =
+  'Where weigh-ins are weekly, a finely dashed line joins each to the one before, at most 16 days apart.';
 
 /** The lines under the main chart saying what its shapes mean; only those drawn. */
 export function chartLegend(overview: WeightOverview): string[] {
-  const { projection, dailySpreadLbs, waterWeeks } = overview.chart;
+  const { projection, dailySpreadLbs, waterWeeks, weeklyLine } = overview.chart;
   return [
+    ...(weeklyLine.length === 0 ? [] : [WEEKLY_LEGEND]),
     ...(projection === null ? [] : [BAND_LEGEND]),
     ...(dailySpreadLbs === null ? [] : [SPREAD_LEGEND]),
     ...(projection === null || waterWeeks === null ? [] : [PHASE_START_LEGEND]),
@@ -164,11 +167,18 @@ export function weightLead(overview: WeightOverview): WeightLead {
   return { kind: 'empty' };
 }
 
-/** The 4-week rate as a signed number a week, or `null` without one. */
-export function fourWeekRate(overview: WeightOverview, unit: MassUnit): string | null {
+/** The 4-week rate as a signed number a week, and whether weekly weigh-ins gave it; or `null`. */
+export function fourWeekRate(
+  overview: WeightOverview,
+  unit: MassUnit,
+): { value: string; weekly: boolean } | null {
   const four = overview.rates.find((r) => r.weeks === 4)?.change;
-  return four?.kind === 'change' ? signedMass(four.lbsPerWeek, unit) : null;
+  if (four?.kind !== 'change') return null;
+  return { value: signedMass(four.lbsPerWeek, unit), weekly: four.basis === 'weekly' };
 }
+
+/** Said after a rate read from the line through weekly weigh-ins. */
+export const FROM_WEEKLY = 'from weekly weigh-ins';
 
 /** The change-each-week headline: since the phase began, else over 8 weeks. */
 export function weeklyHeadline(
@@ -180,8 +190,10 @@ export function weeklyHeadline(
     return { value: massChange(phase.changeLbs, unit), label: 'since phase start' };
   }
   const eight = overview.rates.find((r) => r.weeks === 8)?.change;
-  if (eight?.kind === 'change')
-    return { value: massChange(eight.changeLbs, unit), label: '8 weeks' };
+  if (eight?.kind === 'change') {
+    const label = eight.basis === 'weekly' ? `8 weeks, ${FROM_WEEKLY}` : '8 weeks';
+    return { value: massChange(eight.changeLbs, unit), label };
+  }
   return null;
 }
 

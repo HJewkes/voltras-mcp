@@ -33,6 +33,7 @@ import { WeightTrendChart } from './WeightTrendChart.js';
 import {
   chartLegend,
   fourWeekRate,
+  FROM_WEEKLY,
   isStaleReading,
   massNumber,
   milestoneRows,
@@ -119,6 +120,11 @@ function LeadStat(props: { data: WeightOverview; unit: MassUnit }): React.JSX.El
   );
 }
 
+function rateLabel(unit: string, narrow: boolean, weekly: boolean): string {
+  const label = narrow ? `${unit}/wk, 4 weeks` : `${unit} a week, last 4 weeks`;
+  return weekly ? `${label}, ${FROM_WEEKLY}` : label;
+}
+
 function RateStat(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
   const rate = fourWeekRate(props.data, props.unit);
   const unit = unitLabel(props.unit);
@@ -133,8 +139,8 @@ function RateStat(props: { data: WeightOverview; unit: MassUnit; narrow: boolean
     <Stat
       testID="weight-rate"
       small={props.narrow}
-      value={rate}
-      label={props.narrow ? `${unit}/wk, 4 weeks` : `${unit} a week, last 4 weeks`}
+      value={rate.value}
+      label={rateLabel(unit, props.narrow, rate.weekly)}
     />
   );
 }

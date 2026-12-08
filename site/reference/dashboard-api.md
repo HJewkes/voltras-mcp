@@ -290,12 +290,14 @@ route above (`src/dashboard/session-review-api.ts`).
 
 - **`GET /api/weight`** answers the [weight page](/reference/dashboard-pages)'s read model:
   `trend` (today's 7-day mean, or `null` with fewer than 3 counted readings in the week),
-  `lastReading`, `rates` (4 and 8 weeks, each a change per week in pounds and percent or
-  `not_enough_weigh_ins`), `weighInsLast28Days`, `phase` (the open declared phase with
+  `lastReading`, `rates` (4 and 8 weeks, each a change per week in pounds and percent with its
+  `basis`, `daily` from the trend or `weekly` from the weekly line, or `not_enough_weigh_ins`), `weighInsLast28Days`, `phase` (the open declared phase with
   `weeksIn` and the change since it began, or `null`), `milestones` (each with its `state` as
   `profile.get_body_metrics` reports it, a `projected` span of days or `null`, and for a held
   milestone `heldDays`, one mark a day), `toNextMilestoneLbs`, and the chart series: `chart`
-  (`readings`, `trendSegments` broken after more than 14 days without a value, `projection`
+  (`readings`, `trendSegments` broken after more than 14 days without a value, `weeklyLine`
+  (where there is no trend, runs through weekly weigh-ins at most 16 days apart on one scale
+  family), `projection`
   4 weeks out at half the 8-week rate with a band from its own past misses, or `null` with
   fewer than 60 past 4-week windows and flat in a phase's first 4 weeks, `dailySpreadLbs`
   (a typical reading's distance from the trend over the last year, or `null`), `waterWeeks`

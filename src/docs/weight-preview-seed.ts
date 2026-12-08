@@ -10,6 +10,9 @@
 // - `normal`: the history above, weighed up to today.
 // - `gap`: the same history stopping five weeks ago, then one reading today. The page leads
 //   with that reading and says what a trend needs.
+// - `weekly`: a third lifter who weighs in once a week for ten months, losing about half a
+//   pound a week, with one fortnight between two weigh-ins and one break of three weeks. No
+//   day has a 7-day trend, so the weekly line carries the chart and the rates.
 // - `new-phase`: a different lifter. Four months of uneven weigh-ins about every other day,
 //   level until five weeks ago and rising since; a fat-loss phase declared yesterday; four
 //   milestones 10 to 15% under today's weight, two of them at the same value; no waist and
@@ -23,7 +26,7 @@ import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import { localDate } from '../analytics/training-days.js';
 import { LOCAL_USER_ID, type NewWeightMilestone, type SessionStore } from '../store/types.js';
 
-export const WEIGHT_PREVIEW_STATES = ['normal', 'gap', 'new-phase', 'empty'] as const;
+export const WEIGHT_PREVIEW_STATES = ['normal', 'gap', 'weekly', 'new-phase', 'empty'] as const;
 export type WeightPreviewState = (typeof WEIGHT_PREVIEW_STATES)[number];
 
 /** The invented lifter. */
@@ -44,6 +47,15 @@ export const NEW_PHASE_PREVIEW = {
   levelLbs: 204,
   riseLbs: 6,
   phaseDaysAgo: 1,
+} as const;
+
+/** `weekly`: the third lifter. */
+export const WEEKLY_PREVIEW = {
+  historyDays: 301,
+  startLbs: 197,
+  lbsPerWeek: 0.5,
+  /** Weigh-ins skipped, in days ago: one week, then two in a row. */
+  skipped: [154, 84, 77],
 } as const;
 
 /** A larger, lumpier wobble for the second lifter. */
@@ -116,8 +128,25 @@ function newPhaseDays(): number[] {
   return days;
 }
 
+/** `weekly`: one weigh-in every 7 days, bar the skipped ones. */
+function weeklyDays(): number[] {
+  const days: number[] = [];
+  for (let daysAgo = WEEKLY_PREVIEW.historyDays; daysAgo >= 0; daysAgo -= 7) {
+    if (!(WEEKLY_PREVIEW.skipped as readonly number[]).includes(daysAgo)) days.push(daysAgo);
+  }
+  return days;
+}
+
+/** `weekly`: losing steadily, with the uneven wobble. */
+export function weeklyLbs(daysAgo: number): number {
+  const { historyDays, startLbs, lbsPerWeek } = WEEKLY_PREVIEW;
+  const lbs = startLbs - ((historyDays - daysAgo) / 7) * lbsPerWeek;
+  return Math.round((lbs + UNEVEN[(daysAgo / 7) % UNEVEN.length]) * 10) / 10;
+}
+
 function readingDays(state: WeightPreviewState): number[] {
   if (state === 'empty') return [];
+  if (state === 'weekly') return weeklyDays();
   if (state === 'new-phase') return newPhaseDays();
   const days: number[] = [];
   const last = state === 'gap' ? WEIGHT_PREVIEW.gapEndsDaysAgo : 0;
@@ -168,6 +197,12 @@ function normalRow(daysAgo: number) {
   };
 }
 
+function rowFor(state: WeightPreviewState, daysAgo: number) {
+  if (state === 'new-phase') return { bodyweightLbs: newPhaseLbs(daysAgo) };
+  if (state === 'weekly') return { bodyweightLbs: weeklyLbs(daysAgo) };
+  return normalRow(daysAgo);
+}
+
 async function seedPhaseAndMilestones(
   store: WeightPreviewStore,
   state: WeightPreviewState,
@@ -202,7 +237,7 @@ export async function seedWeightPreview(
     await store.putBodyMetric({
       userId: LOCAL_USER_ID,
       measuredAt: new Date(now.getTime() - daysAgo * DAY_MS).toISOString(),
-      ...(state === 'new-phase' ? { bodyweightLbs: newPhaseLbs(daysAgo) } : normalRow(daysAgo)),
+      ...rowFor(state, daysAgo),
     });
   }
   await seedPhaseAndMilestones(store, state, now);

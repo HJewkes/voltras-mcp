@@ -188,6 +188,7 @@ describe('an empty store', () => {
       chart: {
         readings: [],
         trendSegments: [],
+        weeklyLine: [],
         projection: null,
         plannedRate: null,
         dailySpreadLbs: null,
