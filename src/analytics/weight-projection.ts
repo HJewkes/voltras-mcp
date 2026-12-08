@@ -5,7 +5,11 @@
 // THE CENTRE. The trend today plus half the 8-week rate times the weeks ahead, or flat with
 // no 8-week rate. Half, because rates in a weight history mostly do not hold: a replay over
 // real daily scale data missed least with half the 8-week rate among the leaning rules, and
-// the full 4-week rate missed most. No target, planned rate or phase bends it.
+// the full 4-week rate missed most. No target or planned rate bends it.
+//
+// A PHASE. For the first 4 weeks of a declared phase the centre is flat: neither the rate
+// before it nor the early weeks' water-heavy rate says where the phase goes. From day 28
+// the rate is read over 8 weeks or since the phase began, whichever is shorter.
 //
 // THE BAND. Its half-width `d` days out is the 80th percentile of how far the same rule
 // missed `d` days out from every earlier day with a trend (`projection-misses.ts`). It reads
@@ -21,6 +25,7 @@ import { addDays, mondayOf } from '../plan/block-calendar.js';
 import {
   centreSlope,
   nearestRank,
+  phaseCentreSlope,
   pastMisses,
   projectionOrigins,
   type TrendSeries,
@@ -66,6 +71,8 @@ export interface WeightProjectionInput {
   trends: readonly DayValue[];
   /** The days with a counted reading, oldest first. */
   countedDays: readonly string[];
+  /** The day the open declared phase began, if there is one. */
+  phaseStartOn?: string | undefined;
 }
 
 /** Where a projection meets a weight, as a span of days inside the horizon. */
@@ -107,7 +114,10 @@ export function weightProjection(input: WeightProjectionInput): WeightProjection
   if (trendLbs === undefined) return null;
   const band = bandHalfWidths(series, input.today);
   if (band === null) return null;
-  const rate = centreSlope(series, input.today);
+  const rate =
+    input.phaseStartOn === undefined
+      ? centreSlope(series, input.today)
+      : phaseCentreSlope(series, input.today, input.phaseStartOn);
   const points = band.halfWidths.map((half, day) => {
     const centreLbs = trendLbs + rate * (day / 7);
     return {

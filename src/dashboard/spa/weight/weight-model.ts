@@ -76,6 +76,21 @@ export function crossingText(crossing: ProjectedCrossing): string {
   return `${monthDay(crossing.earliestOn)} – ${monthDay(crossing.latestOn)}`;
 }
 
+/** The band's claim, in the words of the replay it rests on. */
+export const BAND_LEGEND = '8 in 10 of your past 4-week projections landed inside the shaded band.';
+export const SPREAD_LEGEND = "The faint band around the line is a typical day's spread.";
+export const PHASE_START_LEGEND = "In a phase's first 4 weeks the dashed line is held flat.";
+
+/** The lines under the main chart saying what its shapes mean; only those drawn. */
+export function chartLegend(overview: WeightOverview): string[] {
+  const { projection, dailySpreadLbs, waterWeeks } = overview.chart;
+  return [
+    ...(projection === null ? [] : [BAND_LEGEND]),
+    ...(dailySpreadLbs === null ? [] : [SPREAD_LEGEND]),
+    ...(projection === null || waterWeeks === null ? [] : [PHASE_START_LEGEND]),
+  ];
+}
+
 /** "Jan 7": a projected day is at most 4 weeks out, and the chart's axis names the year. */
 function monthDay(day: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {

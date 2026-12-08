@@ -90,7 +90,11 @@ and nothing is drawn inside the gap. Past today a dashed line carries the trend 
 at half the rate of the last 8 weeks, or flat with no 8-week rate, inside a band as wide as 8 in
 10 of the same projection's own past misses were, read from every earlier day up to the end of
 the last whole week. With fewer than 60 past 4-week windows to learn from there is no projection.
-Each milestone is a line. Where the band's far edge meets one inside those 4 weeks the line
+The chart always looks 4 weeks past today, and a line under it says the band's claim. A faint band
+of one typical day's spread sits around the trend line, so a run of readings above or below it is
+easy to see. For the first 4 weeks of a declared phase the dashed line is held flat, and the
+phase's first two weeks are hatched "includes water"; from day 28 the rate is read over 8 weeks or
+since the phase began, whichever is shorter. Each milestone is a line. Where the band's far edge meets one inside those 4 weeks the line
 carries a span of dates, never one day; a reached milestone carries the day it was reached, and
 one the band does not wholly reach in 4 weeks carries no date. An accepted bodyweight goal adds its planned rate as a thin
 line. Above the chart sit the trend, the distance to the next milestone and the rate over the

@@ -11,6 +11,10 @@
 //   dropping the far-edge check fails "gives no date when the far edge gets there only after
 //   4 weeks".
 // - Leaning on the 4-week rate fails "leans the centre at half the 8-week rate".
+// - Carrying the pre-phase rate fails "holds the centre flat when a phase was declared 3 days
+//   ago after a 4-week gain"; reading 8 weeks across the phase start fails "on day 28 reads
+//   the rate from the phase start, not across it"; letting the slack day reach before the
+//   phase fails "never takes the earlier trend from the day before the phase began".
 
 import { describe, expect, it } from 'vitest';
 
@@ -162,5 +166,66 @@ describe('where the projection meets a milestone', () => {
     const crossing = projectedCrossing(up, up.points[28].lowLbs);
 
     expect(crossing?.latestOn).toBe(addDays(TODAY, 28));
+  });
+});
+
+describe('the first weeks of a phase', () => {
+  /** Level for most of a year, down 0.3 lb a day for 4 weeks to 22 days ago, then level. */
+  const dropThenLevel = (d: number) => 200 - 0.3 * Math.min(28, Math.max(0, 50 - d));
+  /** Level for most of a year, then up 0.25 lb a day for the last 4 weeks. */
+  const gaining = (d: number) => 200 + 0.25 * Math.max(0, 28 - d);
+
+  it('holds the centre flat when a phase was declared 3 days ago after a 4-week gain', () => {
+    const series = trends(400, gaining);
+
+    const projection = weightProjection({
+      today: TODAY,
+      trends: series,
+      countedDays: series.map((t) => t.on),
+      phaseStartOn: addDays(TODAY, -3),
+    })!;
+
+    expect(project(series)!.ratePerWeekLbs).toBeGreaterThan(0.4);
+    expect(projection.ratePerWeekLbs).toBe(0);
+    expect(projection.points[28].centreLbs).toBe(projection.points[0].centreLbs);
+  });
+
+  it('on day 28 reads the rate from the phase start, not across it', () => {
+    // A 4-week drop ends 22 days ago; the phase began 28 days ago, inside the drop.
+    const series = trends(400, (d) =>
+      d <= 28 ? dropThenLevel(d) + 0.1 * (28 - d) : dropThenLevel(d),
+    );
+    const startOn = addDays(TODAY, -28);
+    const byDay = new Map(series.map((t) => [t.on, t.lbs]));
+
+    const projection = weightProjection({
+      today: TODAY,
+      trends: series,
+      countedDays: series.map((t) => t.on),
+      phaseStartOn: startOn,
+    })!;
+
+    const sincePhase = (byDay.get(TODAY)! - byDay.get(startOn)!) / 4;
+    expect(projection.ratePerWeekLbs).toBeCloseTo(sincePhase / 2, 9);
+  });
+
+  it('never takes the earlier trend from the day before the phase began', () => {
+    const series = trends(400, (d) =>
+      d <= 30 ? dropThenLevel(d) + 0.1 * (30 - d) : dropThenLevel(d),
+    );
+    const startOn = addDays(TODAY, -30);
+    const withoutStartDay = series.filter((t) => t.on !== startOn);
+    const byDay = new Map(series.map((t) => [t.on, t.lbs]));
+
+    const projection = weightProjection({
+      today: TODAY,
+      trends: withoutStartDay,
+      countedDays: series.map((t) => t.on),
+      phaseStartOn: startOn,
+    })!;
+
+    const dayAfter = addDays(startOn, 1);
+    const fromDayAfter = (byDay.get(TODAY)! - byDay.get(dayAfter)!) / (29 / 7);
+    expect(projection.ratePerWeekLbs).toBeCloseTo(fromDayAfter / 2, 9);
   });
 });

@@ -1,6 +1,7 @@
 /**
- * The main `#/weight` chart (VW-1010): readings as dots, the 7-day trend as lines broken at
- * gaps, today, the dashed projection inside its widening band, the milestone lines, and the
+ * The main `#/weight` chart (VW-1010, VW-1090): readings as dots, the 7-day trend as lines
+ * broken at gaps inside a faint band of a typical day's spread, today, the dashed projection
+ * inside its band, the first two weeks of a new phase hatched, the milestone lines, and the
  * planned rate when an accepted goal has one. Draws `buildTrendChart`'s model and nothing
  * else.
  *
@@ -109,6 +110,33 @@ function Projection(props: { model: TrendChartModel }): React.JSX.Element | null
   );
 }
 
+function Water(props: { model: TrendChartModel; patternId: string }) {
+  const { water, plot } = props.model;
+  if (water === null) return null;
+  return (
+    <g data-testid="weight-chart-water">
+      <rect
+        x={water.x}
+        y={plot.top}
+        width={water.width}
+        height={plot.bottom - plot.top}
+        fill={`url(#${props.patternId})`}
+      />
+      <Label at={water.label} />
+    </g>
+  );
+}
+
+function DailySpread(props: { model: TrendChartModel }): React.JSX.Element {
+  return (
+    <g>
+      {props.model.dailySpread.map((d, i) => (
+        <path key={i} d={d} fill={C.series} opacity={0.08} data-testid="weight-chart-spread" />
+      ))}
+    </g>
+  );
+}
+
 function Today(props: { model: TrendChartModel }): React.JSX.Element {
   const { today, plot } = props.model;
   return (
@@ -159,6 +187,7 @@ function Readings(props: { model: TrendChartModel }): React.JSX.Element {
 export function WeightTrendChart(props: { model: TrendChartModel; label: string }) {
   const { model } = props;
   const clipId = 'weight-chart-plot';
+  const hatchId = 'weight-chart-hatch';
   const { plot } = model;
   return (
     <svg
@@ -179,9 +208,20 @@ export function WeightTrendChart(props: { model: TrendChartModel; label: string 
             height={plot.bottom - plot.top}
           />
         </clipPath>
+        <pattern
+          id={hatchId}
+          width={8}
+          height={8}
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <line x1={0} y1={0} x2={0} y2={8} stroke={C.dot} strokeWidth={1} opacity={0.35} />
+        </pattern>
       </defs>
       <Axes model={model} />
       <g clipPath={`url(#${clipId})`}>
+        <Water model={model} patternId={hatchId} />
+        <DailySpread model={model} />
         <Projection model={model} />
         {model.planned !== null && (
           <path
