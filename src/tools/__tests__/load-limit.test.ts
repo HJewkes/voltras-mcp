@@ -6,6 +6,10 @@
 // as one combined peak against what the slot already holds; band and the
 // isokinetic eccentric weights are checked on their own.
 
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 
@@ -370,3 +374,114 @@ describe('the load limit on every load-writing path (VW-1052)', () => {
     expect(outcome.clients[0].setWeight).not.toHaveBeenCalledWith(LIMIT);
   });
 });
+
+/** Holds 150 lb with 50 lb chains: a 200 lb peak, already over the limit (set on the unit itself). */
+const OVER: DeviceSettings = { weightLbs: 150, chainSettingLbs: 50, eccentricPercentTenths: 0 };
+
+const cascadeTo = (weightLbs: number, chainsLbs: number, eccentricOverloadLbs = 0) => ({
+  mode: 'WeightTraining',
+  weightLbs,
+  eccentricOverloadLbs,
+  chainsLbs,
+});
+
+describe('lowering a load that is already over the limit (VW-1052)', () => {
+  it('lets the weight come down even while the unit stays over', async () => {
+    const outcome = await callTool('device.set_weight', { lbs: 120 }, { primary: OVER });
+    expectNotRefusedByLimit(outcome, 'setWeight');
+  });
+
+  it('lets chains go to zero when the weight has not been reported', async () => {
+    const outcome = await callTool('device.set_chains', { lbs: 0 }, { primary: {} });
+    expectNotRefusedByLimit(outcome, 'setChains');
+  });
+
+  it('lets an eccentric overload go to zero or assisted when nothing has been reported', async () => {
+    expectNotRefusedByLimit(
+      await callTool('device.set_eccentric', { overloadLbs: 0 }, { primary: {} }),
+      'setEccentric',
+    );
+    expectNotRefusedByLimit(
+      await callTool('device.set_eccentric', { overloadLbs: -20 }, { primary: {} }),
+      'setEccentric',
+    );
+  });
+
+  it('lets a cascade lower every setting on both sides while both stay over', async () => {
+    const outcome = await callTool('bilateral.cascade', cascadeTo(120, 0), {
+      left: OVER,
+      right: OVER,
+    });
+    expectNotRefusedByLimit(outcome, 'setWeight');
+  });
+
+  it('refuses trading chains for weight at the same over-limit peak', async () => {
+    const outcome = await callTool('bilateral.cascade', cascadeTo(200, 0), {
+      left: OVER,
+      right: OVER,
+    });
+    expectRefused(outcome);
+  });
+
+  it('refuses a cascade whose writes could pass through a higher peak on the way down', async () => {
+    // 40 + 40 chains now, 80 + 0 after: both 80 lb, but 80 + 40 chains in between.
+    const before: DeviceSettings = {
+      weightLbs: 40,
+      chainSettingLbs: 40,
+      eccentricPercentTenths: 0,
+    };
+    const outcome = await callTool('bilateral.cascade', cascadeTo(80, 0), {
+      left: before,
+      right: before,
+    });
+    expectRefused(outcome);
+  });
+
+  it('writes neither side when one side only lowers and the other raises past the limit', async () => {
+    const outcome = await callTool('bilateral.cascade', cascadeTo(120, 0), {
+      left: OVER,
+      right: BARE,
+    });
+    expectRefused(outcome);
+  });
+
+  it('still refuses a guided load over the limit when the unit already held more', async () => {
+    const outcome = await callTool(
+      'device.start_guided_load',
+      { targetWeightLbs: 120 },
+      {
+        primary: OVER,
+      },
+    );
+    expectRefused(outcome);
+  });
+});
+
+describe('release paths never meet the load limit (VW-1052)', () => {
+  it('unloads a unit held far over the limit', async () => {
+    const outcome = await callTool('device.unload', {}, { primary: OVER }, 1);
+    expect(outcome.code).not.toBe('LOAD_LIMIT_EXCEEDED');
+    expect(outcome.clients[0].unloadDevice).toHaveBeenCalled();
+  });
+
+  it('is imported only by the config and the load-writing tools', () => {
+    const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+    const importers = listSourceFiles(root)
+      .filter((file) => readFileSync(file, 'utf8').includes("/load-ceiling.js'"))
+      .map((file) => relative(root, file))
+      .sort();
+    expect(importers).toEqual([
+      'config.ts',
+      'docs/environment-variables.ts',
+      'tools/device-tools.ts',
+    ]);
+  });
+});
+
+function listSourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === '__tests__' ? [] : listSourceFiles(path);
+    return entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') ? [path] : [];
+  });
+}

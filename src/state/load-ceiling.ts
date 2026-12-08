@@ -5,7 +5,12 @@
 // or invented number would otherwise reach a motor someone is holding. The
 // limit comes only from `VMCP_LOAD_LIMIT_LBS`, read once at startup
 // (`config.ts`): no tool, voice command or dashboard action can change it. An
-// over-limit request is refused before anything is written, never clamped.
+// over-limit request is refused before anything is written, never clamped. A
+// settings write that only lowers load is never refused, so a lifter can always
+// lighten a load that is already over; guided load, which engages the cable,
+// always is. The limit is per unit: two units on one bar can total twice it.
+// It does not cover isometric or isokinetic effort, which follows how hard the
+// lifter pulls rather than any setting here (up to 400 lb per unit isometric).
 //
 // Which number is checked: the combined peak. Chains and eccentric overload are
 // modifiers layered on the base weight, and the direction of the chains ramp is
@@ -100,8 +105,33 @@ export function assertWithinLoadLimit(limitLbs: number | undefined, peak: LoadPe
   throw err;
 }
 
-/** Check a write that changes weight, chains or eccentric against what the device holds now. */
-export function assertCombinedLoadWithinLimit(
+/**
+ * Check a settings write (weight, chains, eccentric; one setter or a cascade)
+ * against what the unit holds now.
+ *
+ * A write that raises none of the three is never refused, even when the unit
+ * still ends over the limit: refusing it would block the lifter lightening a
+ * load set on the unit itself. A write that raises any one is checked at its
+ * worst point on the way: each setting at the higher of its current and
+ * requested value, because a cascade writes its settings concurrently and can
+ * pass through that mix before it settles. Comparing settings one by one, not
+ * peaks, keeps a swap of chains for weight at the same over-limit peak refused.
+ */
+export function assertLoadChangeWithinLimit(
+  limitLbs: number | undefined,
+  device: LoadFields,
+  change: LoadSettings,
+): void {
+  const current = settingsFromSnapshot(device);
+  if (!raisesAnySetting(current, change)) return;
+  assertWithinLoadLimit(limitLbs, combinedPeak(worstOnTheWay(current, change)));
+}
+
+/**
+ * Check a write that engages load on the cable (guided load): the resulting
+ * peak must be at or under the limit, whatever the unit held before.
+ */
+export function assertEngagedLoadWithinLimit(
   limitLbs: number | undefined,
   device: LoadFields,
   change: LoadSettings,
@@ -115,7 +145,45 @@ export function assertCombinedLoadWithinLimit(
   assertWithinLoadLimit(limitLbs, combinedPeak(next));
 }
 
-/** Check a setting that is the whole load of its mode, such as band max force. */
+/**
+ * True when the write asks for more of any setting than the unit holds. An
+ * unreported weight counts as raised, since nothing shows the request is
+ * lower; unreported chains or eccentric count as none, so only a positive
+ * request raises them. An assisted (negative) eccentric never adds load.
+ */
+function raisesAnySetting(current: LoadSettings, change: LoadSettings): boolean {
+  const weightRaised =
+    change.weightLbs !== undefined &&
+    (current.weightLbs === undefined || change.weightLbs > current.weightLbs);
+  const chainsRaised =
+    change.chainsLbs !== undefined && change.chainsLbs > (current.chainsLbs ?? 0);
+  const eccentricRaised =
+    change.eccentricLbs !== undefined &&
+    Math.max(change.eccentricLbs, 0) > Math.max(current.eccentricLbs ?? 0, 0);
+  return weightRaised || chainsRaised || eccentricRaised;
+}
+
+/**
+ * Each setting at the higher of its current and requested value. A written
+ * setting whose current value is unreported takes the requested one; an
+ * unwritten one keeps its current value, so an unreported weight still counts
+ * as the device maximum.
+ */
+function worstOnTheWay(current: LoadSettings, change: LoadSettings): LoadSettings {
+  const higher = (now: number | undefined, requested: number | undefined) =>
+    requested === undefined ? now : Math.max(now ?? requested, requested);
+  return {
+    weightLbs: higher(current.weightLbs, change.weightLbs),
+    chainsLbs: higher(current.chainsLbs, change.chainsLbs),
+    eccentricLbs: higher(current.eccentricLbs, change.eccentricLbs),
+  };
+}
+
+/**
+ * Check a setting that is the whole load of its mode, such as band max force.
+ * The unit does not report these settings back, so a lower request cannot be
+ * told from a higher one and every request over the limit is refused.
+ */
 export function assertSettingWithinLimit(
   limitLbs: number | undefined,
   lbs: number,

@@ -117,7 +117,8 @@ import {
 import { fence, type LeaseFence } from '../state/lease-fence.js';
 import { checkMountLoad, modeMountLoadWarning } from '../state/mount-load-gate.js';
 import {
-  assertCombinedLoadWithinLimit,
+  assertEngagedLoadWithinLimit,
+  assertLoadChangeWithinLimit,
   assertSettingWithinLimit,
   type LoadSettings,
 } from '../state/load-ceiling.js';
@@ -301,15 +302,23 @@ function cascadeGuardedWork(plan: CascadePlan): GuardedWork | null {
 }
 
 /**
- * VW-1052: refuse, before any write, a change that would put the slot's
- * combined weight + chains + eccentric peak over the lifter's load limit.
+ * VW-1052: refuse, before any write, a change that raises weight, chains or
+ * eccentric and would put the slot's combined peak over the lifter's load
+ * limit. A change that only lowers settings always goes through.
  */
-export function assertSlotLoadWithinLimit(
+function assertSlotLoadWithinLimit(
   state: ServerState,
   slot: SlotState,
   change: LoadSettings,
 ): void {
-  assertCombinedLoadWithinLimit(state.config.loadLimitLbs, slot.live.snapshotDevice(), change);
+  assertLoadChangeWithinLimit(state.config.loadLimitLbs, slot.live.snapshotDevice(), change);
+}
+
+/** VW-1052: guided load engages the cable, so its resulting peak must be under the limit. */
+function assertGuidedLoadWithinLimit(state: ServerState, slot: SlotState, targetLbs: number): void {
+  assertEngagedLoadWithinLimit(state.config.loadLimitLbs, slot.live.snapshotDevice(), {
+    weightLbs: targetLbs,
+  });
 }
 
 /** Each isokinetic eccentric weight is checked on its own: the mode has no base weight. */
@@ -445,10 +454,13 @@ const BilateralCascadeInput = z
 
 // VW-1052: the lifter's load limit, from VMCP_LOAD_LIMIT_LBS at startup only.
 const COMBINED_LOAD_LIMIT_DESCRIPTION =
-  ' LOAD LIMIT (VW-1052): refused as LOAD_LIMIT_EXCEEDED, before anything is written, when weight + chains + any positive eccentric overload would exceed `loadLimitLbs` (see `server.health`). Never clamped; no tool can raise it.';
+  ' LOAD LIMIT (VW-1052): per unit. A change that raises weight, chains or eccentric is refused as LOAD_LIMIT_EXCEEDED, before anything is written, when weight + chains + any positive eccentric overload would exceed `loadLimitLbs` (see `server.health`); a change that only lowers settings is never refused. Never clamped; no tool can raise it.';
+
+const GUIDED_LOAD_LIMIT_DESCRIPTION =
+  ' LOAD LIMIT (VW-1052): per unit. Refused as LOAD_LIMIT_EXCEEDED, before anything is written, when the target + held chains + any positive eccentric overload would exceed `loadLimitLbs` (see `server.health`), even if the unit already held more. Never clamped; no tool can raise it.';
 
 const SETTING_LOAD_LIMIT_DESCRIPTION =
-  ' LOAD LIMIT (VW-1052): refused as LOAD_LIMIT_EXCEEDED, before anything is written, when the value exceeds `loadLimitLbs` (see `server.health`). Never clamped; no tool can raise it.';
+  ' LOAD LIMIT (VW-1052): per unit. Refused as LOAD_LIMIT_EXCEEDED, before anything is written, when the value exceeds `loadLimitLbs` (see `server.health`). Never clamped; no tool can raise it.';
 
 const BILATERAL_CASCADE_DESCRIPTION =
   'Apply all four device setters (mode, weight, eccentric, chains) across one or more bound slots in a single call. ' +
@@ -543,7 +555,7 @@ const CONFIGURE_ISOKINETIC_DESCRIPTION =
 
 const START_GUIDED_LOAD_DESCRIPTION =
   'ENGAGEMENT / LOAD STATE layer (see docs/vocabulary.md). @experimental — Trigger the firmware "direct-load" flow at the supplied target weight (5-200 lbs). The SDK sets the target weight, triggers the flow, then polls device status every 500ms for 18s post-trigger; transitions (armed → countdown → engaging → active) are surfaced via the bridge. The bridge also auto-creates a session+set on entry so subsequent rep_boundary / set_boundary events are properly attributed (closes Bugs 28/29). Polling intervals can be overridden for diagnostics but rarely need adjustment.\n\n**Auto-unload (VMCP-02.06):** Before the direct-load trigger fires, this tool invokes the unload primitive (mode-bounce: Damper → WeightTraining) on the target slot. The firmware\'s direct-load flow only emits the visible countdown ceremony when the cable is fully unloaded at trigger time; pre-unloading is idempotent and ensures the ceremony fires regardless of the slot\'s prior state. To skip auto-unload (e.g., for diagnostics), pass `skipUnload: true`.\n\n**Weight Training gate (VMCP-02.90):** this is the ENGAGEMENT / LOAD STATE layer\'s engagement ceremony, and it requires the Weight Training mode — guided load is confirmed to enter from Weight Training and NOT from Damper, where the ceremony holds at `armed` for the full 18s poll window, times out, and leaves a junk auto-created set behind. From any other selectable mode the tool refuses with `GUIDED_LOAD_MODE_MISMATCH` naming the current mode, before anything is written; no other mode has been tested, so the allowlist is exactly one mode wide. Pass `autoSwitchMode: true` to have the tool switch to Weight Training as part of engaging: it waits for the device to echo the new mode (a `MODE_ECHO_TIMEOUT` error and no trigger if the echo never lands) and still runs the pre-trigger unload, so the ceremony starts from a slack cable. Default is `false` on purpose — a lifter who selected Damper on the unit chose it.\n\n**Idle preflight (VMCP-02.45):** if the device is in `Idle` (e.g. fresh boot/wake), this tool first issues `set_mode(WeightTraining)` and skips the unload — the firmware suppresses telemetry in Idle and the Workout.STOP unload does not establish a mode, so without this the trigger lands on a device that falls back to Idle and never engages (silent inactivity_timeout). A failed mode-set surfaces as a structured error instead.\n\nFailure detection: if `guided_load_state` emits `phase: active` immediately (no prior `countdown` or `engaging` event), the device skipped the ceremony despite the unload — call `device.unload` explicitly and re-trigger.\n\n**Read-back (VMCP-02.88):** `ok: true` reports only that the write completed; `read_back` reports what was observed afterwards. The tool waits up to the mode-echo window for the device to report a phase, then returns `verdict` (`confirmed` / `unconfirmed`), `source` (`device` / `server`), `observed_phase` and `waited_ms`. Only `countdown`, `engaging` and `active` are device-sourced — `armed` is reported identically whether the device answered or the SDK synthesised it on the trigger write, so it confirms nothing and comes back as `unconfirmed` with the reason spelled out. `ceremony_skipped: true` marks the device reporting engagement with no countdown observed first. A phase outside the active set after the trigger is a `GUIDED_LOAD_NOT_ARMED` error, not a success. The window bounds "did the device answer", NOT "did the load engage" — engagement waits on a person pulling the cable and is confirmed by the `guided_load_state` channel event.\n\n**Exercise attribution (VMCP-02.13):** pass `exerciseName` (and optionally `exerciseId`) so the auto-created session is filterable by exercise post-hoc instead of the generic "Guided Load (auto)". Ignored when an explicit `session.start` is already active on the slot — that session is reused as-is.\n\n**Set-level intent (VW-168a):** the set is created for you on `armed`, before any `set.start` could run, so pass `isWarmup: true` for a guided-load warm-up and `watch` (the same shape `set.start` takes) for mid-set notifications. Without them the set records as a working set with no watch, and a warm-up ramp done this way pollutes progression scoring. A `watch.inactivityTimeoutMs` replaces `inactivityTimeoutSeconds` for this set. Both are ignored when a set is already recording on the slot.' +
-  COMBINED_LOAD_LIMIT_DESCRIPTION;
+  GUIDED_LOAD_LIMIT_DESCRIPTION;
 
 const EXIT_GUIDED_LOAD_DESCRIPTION =
   '@experimental — Exit the firmware "direct-load" flow. Writes the exit command and stops the SDK polling loop. The bridge will emit a `guided_load_state` event with `phase: "exited"`. Returns NOT_IN_GUIDED_LOAD if the slot is not in an active guided-load phase (armed/countdown/engaging/active) and has not timed out. After a timeout (VW-998) the unit may have engaged once the poll window closed, so the call unloads first, then writes the exit and reaps the auto-created set: `read_back` is then the unload read-back, `confirmed` only when the device reported the release. ' +
@@ -1383,9 +1395,11 @@ export function registerDeviceTools(
       startPairedGuidedLoad(state, input, {
         prepare: (slotInput, guidedFence) => prepareGuidedLoad(state, slotInput, guidedFence),
         checkLoadLimit: (slotInput) =>
-          assertSlotLoadWithinLimit(state, getSlot(state, slotInput.slot), {
-            weightLbs: slotInput.targetWeightLbs,
-          }),
+          assertGuidedLoadWithinLimit(
+            state,
+            getSlot(state, slotInput.slot),
+            slotInput.targetWeightLbs,
+          ),
         fencePoll: (slotId, guidedFence) => fenceGuidedLoadPoll(state, slotId, guidedFence),
       }),
     ),
@@ -2129,7 +2143,7 @@ export async function prepareGuidedLoad(
   guidedFence: LeaseFence,
 ): Promise<() => Promise<void>> {
   const slot = getSlot(state, input.slot);
-  assertSlotLoadWithinLimit(state, slot, { weightLbs: input.targetWeightLbs });
+  assertGuidedLoadWithinLimit(state, slot, input.targetWeightLbs);
   const guidedSlotId = input.slot ?? PRIMARY_SLOT;
   const opts: {
     targetWeightLbs: number;
