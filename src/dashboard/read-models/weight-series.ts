@@ -67,6 +67,32 @@ export function dailyTrends(counted: readonly DayValue[], today: string): DayVal
   return trends;
 }
 
+/** Readings a typical day's spread is read from: the last year's. */
+export const DAILY_SPREAD_DAYS = 365;
+
+/** Fewer readings than this beside a trend and no spread is given. */
+export const DAILY_SPREAD_MIN_READINGS = 14;
+
+/**
+ * How far a typical morning sits from the trend that day: the standard deviation of each
+ * counted reading less the trend on its day, over the last year. `null` with too few.
+ */
+export function dailySpread(
+  counted: readonly DayValue[],
+  trends: readonly DayValue[],
+  today: string,
+): number | null {
+  const trendOn = new Map(trends.map((t) => [t.on, t.lbs]));
+  const from = addDays(today, 1 - DAILY_SPREAD_DAYS);
+  const residuals = counted
+    .filter((r) => r.on >= from && trendOn.has(r.on))
+    .map((r) => r.lbs - trendOn.get(r.on)!);
+  if (residuals.length < DAILY_SPREAD_MIN_READINGS) return null;
+  const mean = residuals.reduce((sum, v) => sum + v, 0) / residuals.length;
+  const variance = residuals.reduce((sum, v) => sum + (v - mean) ** 2, 0) / (residuals.length - 1);
+  return Math.sqrt(variance);
+}
+
 /** The trend as unbroken lines: a new one starts after more than 14 days without a value. */
 export function trendSegments(trends: readonly DayValue[]): DayValue[][] {
   const segments: DayValue[][] = [];

@@ -4,12 +4,17 @@
  * milestone lines with their labels and projected spans, and the planned rate when there is
  * one. Pure over the read model, the display unit, the range and the box.
  *
+ * The future always runs 4 weeks past today, the projection's horizon, with or without a
+ * projection, so the history keeps the same width from day to day. A faint band of one typical
+ * day's spread sits around the trend, and in the first 4 weeks of a phase its weeks 1 and 2
+ * are hatched as including water.
+ *
  * A compact box (the phone) gives the history most of the width: the plot runs edge to edge
- * with its value ticks inside it, only the first 6 weeks past today are in view, and each
- * milestone carries just its value in a gutter at the right. The names and projected spans
- * go in a list under the chart instead (`milestoneRows` in `weight-model.ts`). The
- * projection itself is unchanged; the box only shows less of it.
+ * with its value ticks inside it, and each milestone carries just its value in a gutter at the
+ * right. The names and projected spans go in a list under the chart instead (`milestoneRows`
+ * in `weight-model.ts`).
  */
+import { PROJECTION_HORIZON_DAYS } from '../../../analytics/weight-projection.js';
 import type {
   DayValue,
   WeightMilestoneView,
@@ -34,12 +39,8 @@ export const WEIGHT_RANGES = ['3M', '1Y', 'All'] as const;
 export type WeightRange = (typeof WEIGHT_RANGES)[number];
 
 const RANGE_DAYS: Record<Exclude<WeightRange, 'All'>, number> = { '3M': 91, '1Y': 365 };
-/** Room past today when there is no projection to fill it. */
-const FUTURE_PAD_DAYS = 7;
 const LABEL_GAP_PX = 17;
 const DAY_MS = 86_400_000;
-/** How far past today a compact chart shows. */
-export const COMPACT_FUTURE_DAYS = 42;
 
 export const TREND_CHART_INSET = { left: 40, right: 12, top: 18, bottom: 24 } as const;
 /** No left gutter: the value ticks sit inside the plot. The right gutter holds milestone values. */
@@ -78,6 +79,10 @@ export interface TrendChartModel {
   trendPaths: string[];
   today: { x: number; label: PlacedText };
   projection: { centre: string; band: string } | null;
+  /** One closed path per trend line: the trend plus and minus a typical day's spread. */
+  dailySpread: string[];
+  /** Weeks 1 and 2 of a new phase, hatched, with their label. */
+  water: { x: number; width: number; label: PlacedText } | null;
   planned: string | null;
   milestones: MilestoneMark[];
 }
@@ -91,18 +96,14 @@ interface Frame {
   width: number;
 }
 
-function xDomain(data: WeightOverview, range: WeightRange, compact: boolean): Domain {
+function xDomain(data: WeightOverview, range: WeightRange): Domain {
   const today = dayMs(data.today);
   const first = data.chart.readings[0];
   const start =
     range === 'All'
       ? Math.min(first === undefined ? today : dayMs(first.on), today - 28 * DAY_MS)
       : today - RANGE_DAYS[range] * DAY_MS;
-  const horizon = data.chart.projection
-    ? dayMs(data.chart.projection.horizonOn)
-    : today + FUTURE_PAD_DAYS * DAY_MS;
-  const end = compact ? Math.min(horizon, today + COMPACT_FUTURE_DAYS * DAY_MS) : horizon;
-  return { min: start, max: end };
+  return { min: start, max: today + PROJECTION_HORIZON_DAYS * DAY_MS };
 }
 
 function yDomain(data: WeightOverview, x: Domain): Domain {
@@ -132,7 +133,7 @@ function frameFor(data: WeightOverview, range: WeightRange, box: TrendChartBox):
     top: inset.top,
     bottom: box.height - inset.bottom,
   };
-  const x = xDomain(data, range, compact);
+  const x = xDomain(data, range);
   const domain = { x, y: yDomain(data, x) };
   return {
     plot,
@@ -145,10 +146,40 @@ function frameFor(data: WeightOverview, range: WeightRange, box: TrendChartBox):
 }
 
 function trendPaths(data: WeightOverview, f: Frame): string[] {
+  return trendInView(data, f).map((seg) =>
+    linePath(seg.map((p) => ({ x: f.x(dayMs(p.on)), y: f.y(p.lbs) }))),
+  );
+}
+
+function trendInView(data: WeightOverview, f: Frame): DayValue[][] {
   return data.chart.trendSegments
     .map((seg) => seg.filter((p) => dayMs(p.on) >= f.domain.x.min))
-    .filter((seg) => seg.length > 1)
-    .map((seg) => linePath(seg.map((p) => ({ x: f.x(dayMs(p.on)), y: f.y(p.lbs) }))));
+    .filter((seg) => seg.length > 1);
+}
+
+function dailySpreadPaths(data: WeightOverview, f: Frame): string[] {
+  const spread = data.chart.dailySpreadLbs;
+  if (spread === null) return [];
+  return trendInView(data, f).map((seg) => {
+    const at = (p: DayValue, lbs: number) => ({ x: f.x(dayMs(p.on)), y: f.y(lbs) });
+    const upper = seg.map((p) => at(p, p.lbs + spread));
+    const lower = seg.map((p) => at(p, p.lbs - spread)).reverse();
+    return `${linePath([...upper, ...lower])}Z`;
+  });
+}
+
+function waterMark(data: WeightOverview, f: Frame): TrendChartModel['water'] {
+  const weeks = data.chart.waterWeeks;
+  if (weeks === null) return null;
+  const left = Math.max(f.x(dayMs(weeks.fromOn)), f.plot.left);
+  const right = Math.min(f.x(dayMs(weeks.toOn) + DAY_MS), f.plot.right);
+  const text = 'includes water';
+  const x = clampLabelX((left + right) / 2, text, f.plot.left, f.plot.right);
+  return {
+    x: left,
+    width: Math.max(0, right - left),
+    label: { x, y: f.plot.bottom - 6, text, anchor: 'middle' },
+  };
 }
 
 function projectionPaths(data: WeightOverview, f: Frame): TrendChartModel['projection'] {
@@ -216,8 +247,8 @@ function milestoneMarks(
 }
 
 /**
- * A compact milestone is its value in the right gutter, once per value, and a crossing marker
- * only where the crossing is in view.
+ * A compact milestone is its value in the right gutter, once per value, and an unlabelled
+ * crossing marker.
  */
 function compactMarks(
   data: WeightOverview,
@@ -230,8 +261,6 @@ function compactMarks(
   const labelled = data.milestones.map((_, i) => (firstOfValue(i) ? ys[i] + 4 : null));
   const labelYs = spreadOver(labelled, (y) => y, f);
   return data.milestones.map((m, i) => {
-    const centreX = m.projected === null ? null : f.x(dayMs(m.projected.centreOn));
-    const inView = centreX !== null && centreX <= f.plot.right;
     return {
       id: m.id,
       y: ys[i],
@@ -243,7 +272,10 @@ function compactMarks(
             anchor: 'end' as const,
           }
         : null,
-      crossing: inView ? { x: centreX, y: ys[i], label: null } : null,
+      crossing:
+        m.projected === null
+          ? null
+          : { x: f.x(dayMs(m.projected.centreOn)), y: ys[i], label: null },
     };
   });
 }
@@ -291,9 +323,11 @@ function inUnit(data: WeightOverview, toUnit: (lbs: number) => number): WeightOv
   const day = (p: DayValue) => ({ on: p.on, lbs: toUnit(p.lbs) });
   const projection = data.chart.projection;
   const planned = data.chart.plannedRate;
+  const spread = data.chart.dailySpreadLbs;
   return {
     ...data,
     chart: {
+      ...data.chart,
       readings: data.chart.readings.map(day),
       trendSegments: data.chart.trendSegments.map((seg) => seg.map(day)),
       projection: projection && {
@@ -305,6 +339,7 @@ function inUnit(data: WeightOverview, toUnit: (lbs: number) => number): WeightOv
           highLbs: toUnit(p.highLbs),
         })),
       },
+      dailySpreadLbs: spread === null ? null : toUnit(spread),
       plannedRate: planned && {
         ...planned,
         startLbs: toUnit(planned.startLbs),
@@ -349,6 +384,8 @@ export function buildTrendChart(
     trendPaths: trendPaths(data, f),
     today: todayMark(data, f),
     projection: projectionPaths(data, f),
+    dailySpread: dailySpreadPaths(data, f),
+    water: waterMark(data, f),
     planned: plannedPath(data, f),
     milestones: milestoneMarks(source, unit, f, toUnit),
   };

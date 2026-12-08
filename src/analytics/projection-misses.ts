@@ -18,6 +18,9 @@ export const CENTRE_RATE_DAYS = 56;
 /** The share of that rate the centre leans at. */
 export const CENTRE_RATE_SHARE = 0.5;
 
+/** The first days of a phase, through which the centre is held flat. */
+export const PHASE_FLAT_DAYS = 28;
+
 /** How far either side of the exact day a rate or a check may take its trend. */
 const SLACK_DAYS = 1;
 
@@ -53,15 +56,19 @@ function hasGap(countedDays: readonly string[], from: string, to: string): boole
   );
 }
 
-/** The trend on `target`, or a day either side, exact day first, never on or after `before`. */
+/**
+ * The trend on `target`, or a day either side, exact day first, never on or after `before`
+ * and never before `notBefore`.
+ */
 function trendNear(
   trendOn: ReadonlyMap<string, number>,
   target: string,
   before: string,
+  notBefore = '',
 ): { on: string; lbs: number } | null {
   for (const offset of [0, -SLACK_DAYS, SLACK_DAYS]) {
     const on = addDays(target, offset);
-    const lbs = on < before ? trendOn.get(on) : undefined;
+    const lbs = on < before && on >= notBefore ? trendOn.get(on) : undefined;
     if (lbs !== undefined) return { on, lbs };
   }
   return null;
@@ -69,11 +76,17 @@ function trendNear(
 
 /**
  * The trend's rate in pounds a week over the `days` ending `on`, read the way the page reads
- * its 4- and 8-week change, or `null` without one.
+ * its 4- and 8-week change, or `null` without one. The earlier trend is never taken before
+ * `notBefore`.
  */
-export function trendRate(series: TrendSeries, on: string, days: number): number | null {
+export function trendRate(
+  series: TrendSeries,
+  on: string,
+  days: number,
+  notBefore = '',
+): number | null {
   const now = series.trendOn.get(on);
-  const earlier = trendNear(series.trendOn, addDays(on, -days), on);
+  const earlier = trendNear(series.trendOn, addDays(on, -days), on, notBefore);
   if (now === undefined || earlier === null) return null;
   const windowStart = addDays(earlier.on, 1 - TREND_WINDOW_DAYS);
   if (hasGap(series.countedDays, windowStart, on)) return null;
@@ -83,6 +96,19 @@ export function trendRate(series: TrendSeries, on: string, days: number): number
 /** The centre's slope from `on`: half the 8-week rate, or flat without one. */
 export function centreSlope(series: TrendSeries, on: string): number {
   const rate = trendRate(series, on, CENTRE_RATE_DAYS);
+  return rate === null ? 0 : rate * CENTRE_RATE_SHARE;
+}
+
+/**
+ * The centre's slope from `on` inside a phase begun on `phaseStartOn`. For its first 4 weeks
+ * the centre is flat: the rate before the phase says nothing about the phase, and the first
+ * weeks' own rate is mostly water. From day 28 it is half the rate over the last 8 weeks or
+ * since the phase began, whichever is shorter, never reaching back before the phase.
+ */
+export function phaseCentreSlope(series: TrendSeries, on: string, phaseStartOn: string): number {
+  const daysIn = daysBetween(phaseStartOn, on);
+  if (daysIn < PHASE_FLAT_DAYS) return 0;
+  const rate = trendRate(series, on, Math.min(CENTRE_RATE_DAYS, daysIn), phaseStartOn);
   return rate === null ? 0 : rate * CENTRE_RATE_SHARE;
 }
 

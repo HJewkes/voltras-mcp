@@ -31,6 +31,7 @@ import { BodyFatChart, WaistChart, WeeklyChangeChart } from './SmallCharts.js';
 import { buildTrendChart, type WeightRange } from './trend-chart-model.js';
 import { WeightTrendChart } from './WeightTrendChart.js';
 import {
+  chartLegend,
   fourWeekRate,
   isStaleReading,
   massNumber,
@@ -187,6 +188,16 @@ function chartLabel(data: WeightOverview, unit: MassUnit): string {
   return `Bodyweight trend ${massNumber(lead.trendLbs, unit)} ${unitLabel(unit)}`;
 }
 
+/** The legend's sentences as one line of small text, wrapping only when the card is narrow. */
+function ChartLegend(props: { lines: string[] }): React.JSX.Element | null {
+  if (props.lines.length === 0) return null;
+  return (
+    <Typography testID="weight-chart-legend" variant="caption" color="secondary">
+      {props.lines.join(' ')}
+    </Typography>
+  );
+}
+
 function TrendCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
   const { data, unit, narrow } = props;
   const [range, setRange] = useState<WeightRange>('3M');
@@ -210,6 +221,7 @@ function TrendCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolea
       <View onLayout={box.onLayout} style={{ width: '100%' }}>
         <WeightTrendChart model={model} label={chartLabel(data, unit)} />
       </View>
+      <ChartLegend lines={chartLegend(data)} />
       {narrow && <MilestoneList rows={milestoneRows(data, unit)} />}
       {held.map((m) => (
         <HeldStrip key={m.id} m={m} unit={unit} today={data.today} />

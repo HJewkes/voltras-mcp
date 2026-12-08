@@ -1,5 +1,12 @@
-// The main `#/weight` chart as positions (VW-1010): ranges, labels that stay inside the box
-// and clear of each other, and the band drawn wider further out. Every number is invented.
+// The main `#/weight` chart as positions (VW-1010, VW-1090): ranges, labels that stay inside
+// the box and clear of each other, the 4-week future, the daily-spread band and the hatched
+// first weeks of a phase. Every number is invented.
+//
+// MUTATIONS (weight-trend-chart-model.test.mutations.json):
+// - The old 84-day future fails "ends the future 28 days after today, with or without a
+//   projection".
+// - Hatching through day 28 fails "hatches the first two weeks of a phase declared 3 days ago,
+//   and none after 4 weeks".
 
 import { describe, expect, it } from 'vitest';
 
@@ -193,6 +200,68 @@ describe('the compact chart', () => {
     expect(labels.map((l) => l?.text ?? null)).toEqual(['170.0', null, '168.0']);
     for (const l of labels) if (l !== null) expect(l.x).toBeGreaterThan(model.plot.right);
     expect(Math.abs(labels[0]!.y - labels[2]!.y)).toBeGreaterThanOrEqual(17);
+  });
+});
+
+describe('the future and the shapes around the trend (VW-1090)', () => {
+  const box = { width: 960, height: 360 };
+  /** Where today sits across the plot when 3 months of history and `futureDays` share it. */
+  const todayShare = (model: ReturnType<typeof buildTrendChart>) =>
+    (model.today.x - model.plot.left) / (model.plot.right - model.plot.left);
+
+  it('ends the future 28 days after today, with or without a projection', () => {
+    const short = buildWeightOverview({
+      readings: daily(20, 0, () => 180),
+      milestones: [],
+      phases: [],
+      today: TODAY,
+    });
+    expect(short.chart.projection).toBeNull();
+    expect(data.chart.projection).not.toBeNull();
+
+    for (const source of [data, short]) {
+      for (const compact of [false, true]) {
+        const model = buildTrendChart(source, 'lbs', '3M', { ...box, compact });
+        expect(todayShare(model)).toBeCloseTo(91 / (91 + 28), 9);
+      }
+    }
+  });
+
+  it('draws one faint spread band per trend line', () => {
+    const model = buildTrendChart(data, 'lbs', '3M', box);
+
+    expect(data.chart.dailySpreadLbs).toBeGreaterThan(0);
+    expect(model.dailySpread).toHaveLength(model.trendPaths.length);
+  });
+
+  it('hatches the first two weeks of a phase declared 3 days ago, and none after 4 weeks', () => {
+    const phaseAt = (daysAgo: number) =>
+      buildWeightOverview({
+        readings: daily(400, 0, (d) => 180 + (d / 7) * 0.5),
+        milestones: [],
+        phases: [
+          {
+            id: 'p',
+            userId: 'local',
+            phase: 'fat-loss',
+            startedAt: `${addDays(TODAY, -daysAgo)}T12:00:00.000Z`,
+            declaredAt: `${addDays(TODAY, -daysAgo)}T12:00:00.000Z`,
+          },
+        ],
+        today: TODAY,
+      });
+
+    const fresh = phaseAt(3);
+    const model = buildTrendChart(fresh, 'lbs', '3M', box);
+
+    expect(fresh.chart.waterWeeks).toEqual({
+      fromOn: addDays(TODAY, -3),
+      toOn: addDays(TODAY, 10),
+    });
+    expect(model.water?.label.text).toBe('includes water');
+    expect(model.water!.width).toBeGreaterThan(0);
+    expect(phaseAt(27).chart.waterWeeks).not.toBeNull();
+    expect(phaseAt(28).chart.waterWeeks).toBeNull();
   });
 });
 

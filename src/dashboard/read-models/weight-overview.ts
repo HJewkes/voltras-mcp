@@ -31,6 +31,7 @@ import {
   type ProjectedCrossing,
   type WeightProjection,
 } from '../../analytics/weight-projection.js';
+import { PHASE_FLAT_DAYS } from '../../analytics/projection-misses.js';
 import { addDays } from '../../plan/block-calendar.js';
 import {
   LOCAL_USER_ID,
@@ -42,6 +43,7 @@ import {
 import {
   bodyFatRuns,
   countedReadings,
+  dailySpread,
   dailyTrends,
   heldWindowDays,
   trendSegments,
@@ -66,6 +68,9 @@ export const WEIGH_IN_COUNT_DAYS = 28;
 
 /** More days than this between two counted readings and no change is read across them. */
 export const MAX_DAYS_WITHOUT_READING = 14;
+
+/** The first weeks of a phase marked as including water. */
+export const WATER_WEEKS_DAYS = 14;
 
 /** How far either side of the exact earlier day a change may take its earlier trend. */
 const EARLIER_POINT_SLACK_DAYS = 1;
@@ -124,6 +129,13 @@ export interface PlannedRateLine {
   lbsPerWeek: number;
 }
 
+/** The first two weeks of a phase, whose readings carry water as well as tissue. */
+export interface WaterWeeks {
+  fromOn: string;
+  /** The last day, inclusive. */
+  toOn: string;
+}
+
 /** What the main chart draws. */
 export interface WeightChart {
   /** One counted reading a day, oldest first. */
@@ -134,6 +146,10 @@ export interface WeightChart {
   projection: WeightProjection | null;
   /** Present only with an accepted, live bodyweight target. */
   plannedRate: PlannedRateLine | null;
+  /** A typical morning's distance from the trend (SD, lb), drawn as a faint band around it. */
+  dailySpreadLbs: number | null;
+  /** Weeks 1 and 2 of the open phase, while it is in its first 4 weeks; otherwise `null`. */
+  waterWeeks: WaterWeeks | null;
 }
 
 export interface WeightOverview {
@@ -231,6 +247,17 @@ function openPhase(phases: readonly StoredDietPhase[], today: string): StoredDie
   return open.at(-1) ?? null;
 }
 
+function phaseStartOn(phases: readonly StoredDietPhase[], today: string): string | undefined {
+  const phase = openPhase(phases, today);
+  return phase === null ? undefined : localDate(phase.startedAt);
+}
+
+function waterWeeks(phaseStartOn: string | undefined, today: string): WaterWeeks | null {
+  if (phaseStartOn === undefined) return null;
+  if (daysBetween(phaseStartOn, today) >= PHASE_FLAT_DAYS) return null;
+  return { fromOn: phaseStartOn, toOn: addDays(phaseStartOn, WATER_WEEKS_DAYS - 1) };
+}
+
 function phaseView(ctx: ChangeContext, phases: readonly StoredDietPhase[]): WeightPhaseView | null {
   const phase = openPhase(phases, ctx.today);
   if (phase === null) return null;
@@ -295,6 +322,23 @@ function plannedRateLine(targets: readonly StoredGoalTarget[]): PlannedRateLine 
   };
 }
 
+function chartFor(
+  input: WeightOverviewInput,
+  counted: DayValue[],
+  trends: DayValue[],
+): WeightChart {
+  const phase = phaseStartOn(input.phases, input.today);
+  const countedDays = counted.map((r) => r.on);
+  return {
+    readings: counted,
+    trendSegments: trendSegments(trends),
+    projection: weightProjection({ today: input.today, trends, countedDays, phaseStartOn: phase }),
+    plannedRate: plannedRateLine(input.goalTargets ?? []),
+    dailySpreadLbs: dailySpread(counted, trends, input.today),
+    waterWeeks: waterWeeks(phase, input.today),
+  };
+}
+
 /** The page's whole payload from the stored rows. */
 export function buildWeightOverview(input: WeightOverviewInput): WeightOverview {
   const counted = countedReadings(input.readings, input.today);
@@ -310,7 +354,8 @@ export function buildWeightOverview(input: WeightOverviewInput): WeightOverview 
     weeks,
     change: changeSince(ctx, addDays(input.today, -7 * weeks)),
   }));
-  const projection = weightProjection({ today: input.today, trends, countedDays });
+  const chart = chartFor(input, counted, trends);
+  const { projection } = chart;
   const milestones = input.milestones.map((m) => milestoneView(m, input, { counted, projection }));
   const countFrom = addDays(input.today, 1 - WEIGH_IN_COUNT_DAYS);
   return {
@@ -322,12 +367,7 @@ export function buildWeightOverview(input: WeightOverviewInput): WeightOverview 
     phase: phaseView(ctx, input.phases),
     milestones,
     toNextMilestoneLbs: nearestUnreached(milestones, ctx.now),
-    chart: {
-      readings: counted,
-      trendSegments: trendSegments(trends),
-      projection,
-      plannedRate: plannedRateLine(input.goalTargets ?? []),
-    },
+    chart,
     weeklyChanges: weeklyChanges(trends, input.today),
     waist: waistReadings(input.readings, input.today),
     bodyFat: bodyFatRuns(input.readings, input.today),
