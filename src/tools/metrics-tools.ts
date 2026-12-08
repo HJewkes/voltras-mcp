@@ -540,9 +540,10 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
  */
 const HISTORY_DEFAULT_WEEKS = 12;
 
-/** `2026-09-08` -> `2026-06-16`-style cutoff, `weeks` weeks before now. */
-function weeksAgoIso(weeks: number): string {
-  return new Date(Date.now() - weeks * 7 * 24 * 60 * 60 * 1000).toISOString();
+/** `2026-09-08` -> `2026-06-16`-style cutoff, `weeks` weeks before `asOf` (default now). */
+function weeksAgoIso(weeks: number, asOf?: string): string {
+  const endMs = asOf === undefined ? Date.now() : Date.parse(asOf);
+  return new Date(endMs - weeks * 7 * 24 * 60 * 60 * 1000).toISOString();
 }
 
 type HistoryTrendInput = Extract<MetricsComputeInputType, { pipeline: 'history.trend' }>;
@@ -800,13 +801,14 @@ function latestPoint(series: TimeSeries): { ts: string; value: number } {
 async function historyTrendSessions(
   state: HistoryTrendState,
   exerciseId: string,
-  fromIso: string,
+  range: { from: string; to?: string | undefined },
   side?: StoredSide,
 ): Promise<ProcessedSession[]> {
   const sets = await state.store.getSetsForExercise({
     userId: LOCAL_USER_ID,
     exerciseId,
-    from: fromIso,
+    from: range.from,
+    ...(range.to !== undefined ? { to: range.to } : {}),
     ...(side !== undefined ? { side } : {}),
   });
   const bySession = groupBySessionId(sets);
@@ -868,6 +870,11 @@ export interface HistoryTrendOptions {
   weeks?: number | undefined;
   thresholdPct?: number | undefined;
   minDays?: number | undefined;
+  /**
+   * The instant the window ends at, for a read as of an earlier date (VW-1093). Absent means
+   * now. Both window ends follow it, so a past week reads the sets it had, not today's.
+   */
+  asOf?: string | undefined;
 }
 
 /**
@@ -889,8 +896,9 @@ export async function computeHistoryTrend(
 ): Promise<HistoryTrendResult> {
   const weeks = input.weeks ?? HISTORY_DEFAULT_WEEKS;
   const chapterStartedAt = await state.store.chapterStartedAt(LOCAL_USER_ID, input.exerciseId);
-  const fromIso = clampToChapter(weeksAgoIso(weeks), chapterStartedAt);
-  const sessions = await historyTrendSessions(state, input.exerciseId, fromIso, side);
+  const fromIso = clampToChapter(weeksAgoIso(weeks, input.asOf), chapterStartedAt);
+  const range = { from: fromIso, to: input.asOf };
+  const sessions = await historyTrendSessions(state, input.exerciseId, range, side);
   if (sessions.length === 0) {
     if (chapterStartedAt !== null) return emptyChapterTrend(chapterStartedAt);
     throw notFound(`exercise '${input.exerciseId}' has no working sets in the last ${weeks} weeks`);
@@ -1580,7 +1588,7 @@ async function priorBestE1RM(state: ServerState, exerciseId: string): Promise<nu
     weeksAgoIso(HISTORY_DEFAULT_WEEKS),
     await state.store.chapterStartedAt(LOCAL_USER_ID, exerciseId),
   );
-  const sessions = await historyTrendSessions(state, exerciseId, fromIso);
+  const sessions = await historyTrendSessions(state, exerciseId, { from: fromIso });
   if (sessions.length === 0) return null;
   const built = buildTimeSeries(sessions, {
     metric: 'estimated_1rm',
