@@ -1,7 +1,8 @@
 /**
  * The series the `#/weight` charts draw (VW-1010): one counted reading a day, the 7-day trend
- * broken at gaps, the days settling after a break, the change each week, the days of a held
- * milestone's window, and the waist and body-fat readings.
+ * broken at gaps, the days settling after a break, the line through weekly weigh-ins where
+ * there is no trend, the change each week, the days of a held milestone's window, and the
+ * waist and body-fat readings.
  *
  * Nothing is filled in. A day without a reading has no dot, a day without 3 readings in its
  * week has no trend, and more than 14 days between two trend values ends one line and starts
@@ -17,6 +18,7 @@ import {
   type SourcedWeightReading,
 } from '../../analytics/daily-weight.js';
 import { localDate } from '../../analytics/training-days.js';
+import type { BodyMetricSource } from '../../store/body-metric-source.js';
 import type { DayValue } from '../../analytics/weight-projection.js';
 import { addDays } from '../../plan/block-calendar.js';
 
@@ -37,16 +39,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 function daysBetween(from: string, to: string): number {
   return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
-}
-
-/** The counted reading of each local day up to `today`, oldest first. */
-export function countedReadings(
-  readings: readonly SourcedWeightReading[],
-  today: string,
-): DayValue[] {
-  return dailyWeights(readings)
-    .map((r) => ({ on: localDate(r.measuredAt), lbs: r.bodyweightLbs }))
-    .filter((r) => r.on <= today);
 }
 
 /** The 7-day trend on every day it exists, from the first reading to `today`. */
@@ -104,6 +96,100 @@ export function trendSegments(trends: readonly DayValue[]): DayValue[][] {
     else current.push(point);
   }
   return segments;
+}
+
+/** A counted reading with the scale family it was weighed on. */
+export interface FamilyReading extends DayValue {
+  family: ScaleFamily;
+}
+
+/**
+ * Which scale a source weighs on. Readings from two families sit apart by the scales' own
+ * difference, so a line never joins them. Every counted source today is a home scale or a
+ * number copied from one; a lab weight never counts, so it never reaches a line.
+ */
+export type ScaleFamily = 'home' | 'lab';
+
+const SCALE_FAMILY: Record<BodyMetricSource, ScaleFamily> = {
+  scale_export: 'home',
+  manual: 'home',
+  checkin_report: 'home',
+  lab: 'lab',
+};
+
+/** More days than this between two weigh-ins and the weekly line breaks: a missed week and a day. */
+export const WEEKLY_LINE_MAX_GAP_DAYS = 16;
+
+/** The counted reading of each local day up to `today` with its scale family, oldest first. */
+export function countedReadings(
+  readings: readonly SourcedWeightReading[],
+  today: string,
+): FamilyReading[] {
+  return dailyWeights(readings)
+    .map((r) => ({
+      on: localDate(r.measuredAt),
+      lbs: r.bodyweightLbs,
+      family: SCALE_FAMILY[r.source ?? 'manual'],
+    }))
+    .filter((r) => r.on <= today);
+}
+
+/**
+ * The line through weekly weigh-ins, as unbroken runs of two points or more. On a day with no
+ * 7-day trend, a weigh-in gives the mean of it and the weigh-in before, when the two are at most
+ * 16 days apart on one scale family. A day with a trend gives none: the daily line wins there.
+ */
+export function weeklyLine(
+  counted: readonly FamilyReading[],
+  trends: readonly DayValue[],
+): DayValue[][] {
+  const hasTrend = new Set(trends.map((t) => t.on));
+  const runs: DayValue[][] = [[]];
+  counted.forEach((reading, i) => {
+    const before = counted[i - 1];
+    const joins =
+      before !== undefined &&
+      !hasTrend.has(reading.on) &&
+      before.family === reading.family &&
+      daysBetween(before.on, reading.on) <= WEEKLY_LINE_MAX_GAP_DAYS;
+    if (joins) runs.at(-1)!.push({ on: reading.on, lbs: (reading.lbs + before.lbs) / 2 });
+    else if (runs.at(-1)!.length > 0) runs.push([]);
+  });
+  return runs.filter((run) => run.length > 1);
+}
+
+/** Points a weekly line needs inside a span before a rate is read from it. */
+export const WEEKLY_RATE_MIN_POINTS = 4;
+
+/** The weekly line's value on `day`, between two of its points, or `null` outside it. */
+function lineValueOn(run: readonly DayValue[], day: string): number | null {
+  const after = run.findIndex((p) => p.on >= day);
+  if (after < 0) return null;
+  if (run[after].on === day) return run[after].lbs;
+  if (after === 0) return null;
+  const a = run[after - 1];
+  const b = run[after];
+  return a.lbs + ((b.lbs - a.lbs) * daysBetween(a.on, day)) / daysBetween(a.on, b.on);
+}
+
+/**
+ * The weekly line's change over the `days` ending at its last point, or `null`: the line must
+ * still run within 16 days of today, reach back the whole span, and hold 4 points in it.
+ */
+export function weeklyLineChange(
+  runs: readonly DayValue[][],
+  today: string,
+  days: number,
+): { fromOn: string; toOn: string; fromLbs: number; toLbs: number } | null {
+  const run = runs.at(-1);
+  const end = run?.at(-1);
+  if (run === undefined || end === undefined) return null;
+  if (daysBetween(end.on, today) > WEEKLY_LINE_MAX_GAP_DAYS) return null;
+  const fromOn = addDays(end.on, -days);
+  const fromLbs = lineValueOn(run, fromOn);
+  const points = run.filter((p) => p.on >= fromOn).length;
+  if (fromLbs === null || points < WEEKLY_RATE_MIN_POINTS) return null;
+  return { fromOn, toOn: end.on, fromLbs, toLbs: end.lbs };
 }
 
 /** This many days or more between two counted readings, and the readings after need to settle. */

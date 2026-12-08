@@ -1,8 +1,9 @@
 /**
  * The main `#/weight` chart (VW-1010, VW-1090): readings as dots, the 7-day trend as lines
  * broken at gaps inside a faint band of a typical day's spread, today, the dashed projection
- * inside its band, the first two weeks of a new phase hatched, the 2 weeks settling after a
- * break in weigh-ins, the milestone lines, and the planned rate when an accepted goal has one. Draws `buildTrendChart`'s model and nothing
+ * inside its band, weekly weigh-ins joined by a finely dashed line, the first two weeks of a
+ * new phase hatched, the 2 weeks settling after a break in weigh-ins, the milestone lines, and
+ * the planned rate when an accepted goal has one. Draws `buildTrendChart`'s model and nothing
  * else.
  *
  * SPA-local because titan's `LineChart` draws no band and no free-standing dots; a promotion
@@ -176,7 +177,7 @@ function Today(props: { model: TrendChartModel }): React.JSX.Element {
 }
 
 function Readings(props: { model: TrendChartModel }): React.JSX.Element {
-  const { dots, dotRadius, trendPaths } = props.model;
+  const { dots, dotRadius, trendPaths, weeklyPaths } = props.model;
   return (
     <g>
       {dots.map((d, i) => (
@@ -188,6 +189,18 @@ function Readings(props: { model: TrendChartModel }): React.JSX.Element {
           fill={C.dot}
           opacity={0.8}
           data-testid="weight-chart-dot"
+        />
+      ))}
+      {weeklyPaths.map((d, i) => (
+        <path
+          key={`w${String(i)}`}
+          d={d}
+          fill="none"
+          stroke={C.series}
+          strokeWidth={2}
+          strokeDasharray="2 4"
+          strokeLinecap="round"
+          data-testid="weight-chart-weekly"
         />
       ))}
       {trendPaths.map((d, i) => (

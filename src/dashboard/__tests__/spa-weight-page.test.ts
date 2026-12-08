@@ -6,6 +6,9 @@
 // MUTATIONS (spa-weight-page.test.mutations.json):
 // - Colouring a week's bar by its sign fails "draws a gain and a loss in the same colour".
 // - Filling a day without a weigh-in fails "shows a day without a weigh-in as a blank".
+// - Leaving the weekly basis off the rate fails "joins them with a dashed line and says the
+//   rate is from weekly weigh-ins".
+// - Drawing no weekly line fails the same test.
 // - Reading a held rate as no rate fails "says the rate is held and until when, and marks the
 //   window instead of a projection".
 // - Dimming no week fails "marks the phase start and dims the weeks before it, the headline
@@ -172,6 +175,26 @@ describe('the page after a gap', () => {
     expect(view.querySelectorAll('[data-testid="weight-chart-trend"]').length).toBeLessThanOrEqual(
       1,
     );
+  });
+});
+
+describe('weekly weigh-ins (VW-1099)', () => {
+  // Weekly for 10 weeks, 0.5 lb lower each week.
+  const readings = [70, 63, 56, 49, 42, 35, 28, 21, 14, 7, 0].map((d) => reading(d, 175 + d / 14));
+
+  it('joins them with a dashed line and says the rate is from weekly weigh-ins', () => {
+    const view = render(page({ readings }));
+
+    expect(view.querySelectorAll('[data-testid="weight-chart-weekly"]')).toHaveLength(1);
+    expect(view.querySelector('[data-testid="weight-rate"]')?.textContent).toBe(
+      '-0.5lb a week, last 4 weeks, from weekly weigh-ins',
+    );
+    expect(view.querySelector('[data-testid="weight-chart-legend"]')?.textContent).toContain(
+      'a finely dashed line joins each to the one before',
+    );
+    expect(
+      render(page({ readings }), true).querySelector('[data-testid="weight-rate"]')?.textContent,
+    ).toBe('-0.5lb/wk, 4 weeks, weekly');
   });
 });
 
