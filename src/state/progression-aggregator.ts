@@ -12,9 +12,10 @@
 // is the most meaningful distinction available in the store — the `Rep` type
 // from `@voltras/workout-analytics` carries no per-rep completion status.
 
-import type { StoredSession, StoredSet } from '../store/types.js';
+import type { StoredSession, StoredSet, StoredSide } from '../store/types.js';
 import { rowOrLoggedReps } from '../store/rep-count.js';
 import { tonnageFactor } from '../store/tonnage.js';
+import { sideVolumeShare } from '../store/body-side.js';
 
 /** Per-session aggregate returned by the tool. Sorted oldest → newest. */
 export interface ProgressionSessionSummary {
@@ -67,13 +68,14 @@ export function aggregateProgression(
   windowEndedAt: string,
   sessions: StoredSession[],
   setsBySessionId: Map<string, StoredSet[]>,
+  side?: StoredSide,
 ): ProgressionResponse {
   // Sort oldest → newest for the output array and trend computation.
   const sorted = [...sessions].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
 
   const summaries: ProgressionSessionSummary[] = sorted.map((session) => {
     const sets = setsBySessionId.get(session.id) ?? [];
-    return summariseSession(session.id, session.startedAt, sets);
+    return summariseSession(session.id, session.startedAt, sets, side);
   });
 
   return {
@@ -90,6 +92,7 @@ function summariseSession(
   sessionId: string,
   startedAt: string,
   sets: StoredSet[],
+  side: StoredSide | undefined,
 ): ProgressionSessionSummary {
   let topWeightLbs = 0;
   let totalReps = 0;
@@ -101,11 +104,14 @@ function summariseSession(
     // `0` sentinel) contributes to neither the top weight nor the volume
     // estimate. Behaviour is unchanged for pre-v6 rows, whose sentinel `0`
     // already contributed zero volume and never won the max.
+    // VW-1055: on a per-side read a both-limbs set carries half its volume, and its load
+    // was never one limb's, so it cannot set that side's top weight.
+    const share = sideVolumeShare(set, side);
     if (set.weightLbs !== undefined) {
-      if (set.weightLbs > topWeightLbs) {
+      if (share === 1 && set.weightLbs > topWeightLbs) {
         topWeightLbs = set.weightLbs;
       }
-      estimatedTotalVolumeLbs += set.weightLbs * tonnageFactor(set) * rowOrLoggedReps(set);
+      estimatedTotalVolumeLbs += set.weightLbs * tonnageFactor(set) * rowOrLoggedReps(set) * share;
     }
     const repCount = rowOrLoggedReps(set);
     totalReps += repCount;

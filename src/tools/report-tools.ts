@@ -61,6 +61,7 @@ import {
 } from './plan-tools.js';
 import { getTierSignal, type Tier } from './tier-signal.js';
 import { countedReps } from '../store/rep-count.js';
+import { bodySideField, bodySideOf } from '../store/body-side.js';
 
 export const REPORT_SESSION_RESULTS_DESCRIPTION =
   'Render one completed session as a per-exercise result string in the free-text idiom a coach ' +
@@ -224,7 +225,8 @@ function renderWorkingSetLines(working: StoredSet[]): string[] {
   for (const set of working) {
     const groupId = set.bilateralGroupId;
     if (groupId === undefined) {
-      lines.push(renderLoadAndReps(set));
+      // VW-1055: a stated limb names the arm; an unpaired set with none reads as it always did.
+      lines.push(set.limb !== undefined ? renderSidedLine(set) : renderLoadAndReps(set));
       continue;
     }
     if (done.has(groupId)) continue;
@@ -237,13 +239,22 @@ function renderWorkingSetLines(working: StoredSet[]): string[] {
 
 /** Left before right; a side-unknown row of the pair sorts last. */
 function orderBySide(pair: StoredSet[]): StoredSet[] {
-  const rank = (set: StoredSet): number => (set.side === 'left' ? 0 : set.side === 'right' ? 1 : 2);
+  const rank = (set: StoredSet): number => {
+    const side = bodySideOf(set);
+    return side === 'left' ? 0 : side === 'right' ? 1 : 2;
+  };
   return [...pair].sort((a, b) => rank(a) - rank(b));
 }
 
 function renderSidedLine(set: StoredSet): string {
-  const label = set.side === 'left' ? 'L ' : set.side === 'right' ? 'R ' : '';
-  return `${label}${renderLoadAndReps(set)}`;
+  return `${sideLabel(set)}${renderLoadAndReps(set)}`;
+}
+
+/** `L ` / `R ` by body side, `L+R ` for both limbs together (VW-1055), else nothing. */
+function sideLabel(set: StoredSet): string {
+  if (set.limb === 'both') return 'L+R ';
+  const side = bodySideOf(set);
+  return side === 'left' ? 'L ' : side === 'right' ? 'R ' : '';
 }
 
 /**
@@ -588,7 +599,7 @@ async function rirLineForExercise(state: ServerState, sets: StoredSet[]): Promis
     {
       userId: LOCAL_USER_ID,
       exerciseId: set.exerciseId,
-      ...(set.side !== undefined ? { side: set.side } : {}),
+      ...bodySideField(set),
     },
     'rir-estimate',
   );
