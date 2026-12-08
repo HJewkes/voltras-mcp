@@ -658,7 +658,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'report.session_results': {
     job: 'readBack',
     when: 'After `session.end`',
-    rule: 'Working sets only. The session must be ended',
+    rule: 'Every stated working set; unstated sets at the top load only. The session must be ended',
   },
   'report.weekly': {
     job: 'readBack',

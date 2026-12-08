@@ -47,7 +47,7 @@ sets flagged as a warm-up, probe or technique set are excluded, then the sets at
 are kept (`src/store/working-sets.ts:20-58`<!-- anchor: heaviest load -->). A guest lifter's sets (`session.set_lifter`) and
 zero-rep sets never appear, and an exercise with no working set is omitted rather than
 reported empty. Mock-adapter sets are left out too, unless the server itself runs on the mock
-adapter (`src/tools/report-tools.ts:151-161`<!-- anchor: set.source !== 'mock' -->).
+adapter (`src/tools/report-tools.ts:159-169`<!-- anchor: set.source !== 'mock' -->).
 
 ## Load labels on non-weight modes
 

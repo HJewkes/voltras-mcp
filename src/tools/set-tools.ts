@@ -52,7 +52,7 @@ import {
   type LoadDriftFlag,
 } from '../analytics/load-drift.js';
 import { inferExerciseSetups } from '../store/exercise-setups.js';
-import { setPurposeFields, setPurposeOf } from '../store/set-purpose.js';
+import { purposeStatedFields, setPurposeFields, setPurposeOf } from '../store/set-purpose.js';
 import {
   LOCAL_USER_ID,
   type JsonObject,
@@ -721,6 +721,7 @@ async function startSet(
       reps: [],
       status: 'active',
       ...setPurposeFields(setPurpose),
+      ...purposeStatedFields(setPurpose),
       ...(resolvedWatch !== undefined ? { watch: resolvedWatch } : {}),
       // VMCP-01.72b: snapshot the session's CURRENT exercise pointer now, not
       // at close. A `session.set_exercise` call after this point (mid-set)
@@ -1769,6 +1770,7 @@ function toStoredSet(
     ...(device.trainingMode !== undefined ? { trainingMode: device.trainingMode } : {}),
     ...(device.weightLbs !== undefined ? { weightLbs: device.weightLbs } : {}),
     ...setPurposeFields(setPurposeOf(active)),
+    ...(active.purposeStated === true ? { purposeStated: true } : {}),
     // VW-180: how the set came to exist, and whether a `set.start` later
     // claimed it. Both change how the row's stated intent should be read.
     ...(active.autoCreatedBy !== undefined ? { autoCreatedBy: active.autoCreatedBy } : {}),

@@ -200,7 +200,7 @@ import {
   type LoggedSetRemoval,
 } from './types.js';
 
-export const SCHEMA_VERSION = 50;
+export const SCHEMA_VERSION = 51;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -672,6 +672,7 @@ const SET_CAPTURE_DDL = `TEXT CHECK (capture IN ('logged'))`;
 const SET_LOGGED_REPS_DDL = `INTEGER CHECK (logged_reps >= 0)`;
 const SET_STATED_RIR_DDL = `INTEGER CHECK (stated_rir >= 0)`;
 const SET_LOAD_BASIS_DDL = `TEXT CHECK (load_basis IN ('bar_and_plates','dumbbell_each','machine_plates','stack'))`;
+const SET_PURPOSE_STATED_DDL = 'INTEGER CHECK (purpose_stated = 1)';
 
 /**
  * v49 (VW-1009): where each `body_metrics` reading came from. Shared by `SCHEMA_SQL` and the
@@ -951,7 +952,11 @@ const SCHEMA_SQL = `
     capture ${SET_CAPTURE_DDL},
     logged_reps ${SET_LOGGED_REPS_DDL},
     stated_rir ${SET_STATED_RIR_DDL},
-    load_basis ${SET_LOAD_BASIS_DDL}
+    load_basis ${SET_LOAD_BASIS_DDL},
+
+    -- v51 (VW-1053): 1 when a caller stated set_purpose and NULL when it is the default.
+    -- A stated working set is listed in the report even below the top load.
+    purpose_stated ${SET_PURPOSE_STATED_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_sets_session_id ON sets(session_id, started_at);
   -- The four v7 sets indexes are created by the rebuild in migrateV6ToV7, for
@@ -2549,6 +2554,18 @@ function migrateV49ToV50(db: DatabaseSync): void {
   });
 }
 
+/**
+ * v50 -> v51: whether a set's purpose was stated (VW-1053). Every existing set reads as not
+ * stated, so its report keeps the top-load rule it was rendered under. Nothing is back-filled:
+ * a stored 'working' cannot say whether anyone named it.
+ */
+function migrateV50ToV51(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'sets', 'purpose_stated', SET_PURPOSE_STATED_DDL);
+    db.exec('PRAGMA user_version = 51');
+  });
+}
+
 function uiActionsNeedsRebuild(db: DatabaseSync): boolean {
   const row = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ui_actions'`)
@@ -3231,6 +3248,7 @@ interface SetRow {
   logged_reps: number | null;
   stated_rir: number | null;
   load_basis: string | null;
+  purpose_stated: number | null;
 }
 
 interface RepRow {
@@ -3866,10 +3884,10 @@ export class SqliteSessionStore implements SessionStore {
           bilateral_group_id, group_source,
           chains_lbs, damper_level, eccentric_pct, inverse_chains_lbs, assist_mode,
           settings_json, settings_hash, effort_context_json, cue_record_json,
-          capture, logged_reps, stated_rir, load_basis)
+          capture, logged_reps, stated_rir, load_basis, purpose_stated)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-               ?, ?, ?, ?)
+               ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          session_id = excluded.session_id,
          user_id = excluded.user_id,
@@ -3914,7 +3932,8 @@ export class SqliteSessionStore implements SessionStore {
          capture = excluded.capture,
          logged_reps = excluded.logged_reps,
          stated_rir = excluded.stated_rir,
-         load_basis = excluded.load_basis`,
+         load_basis = excluded.load_basis,
+         purpose_stated = excluded.purpose_stated`,
     );
     const deleteReps = this.db.prepare(`DELETE FROM reps WHERE set_id = ?`);
     const insertRep = this.db.prepare(
@@ -3974,6 +3993,7 @@ export class SqliteSessionStore implements SessionStore {
         s.loggedReps ?? null,
         s.statedRir ?? null,
         s.loadBasis ?? null,
+        s.purposeStated === true ? 1 : null,
       );
       deleteReps.run(s.id);
       for (const rep of s.reps) {
@@ -7188,6 +7208,9 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 49) {
     migrateV49ToV50(db);
   }
+  if (current <= 50) {
+    migrateV50ToV51(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7713,6 +7736,7 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
     out.setPurpose = row.set_purpose;
   }
   if (row.is_warmup !== 0) out.isWarmup = true;
+  if (row.purpose_stated === 1) out.purposeStated = true;
   // Absent (not null / not `'primary'`) on pre-v5 rows: unknown slot is not
   // the same claim as "the primary slot did it".
   if (row.slot !== null) out.slot = row.slot;
