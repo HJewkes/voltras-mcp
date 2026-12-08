@@ -292,7 +292,14 @@ function LatestValue(props: { latest: LatestReading; today: string; testID: stri
   return (
     <View
       testID={`${props.testID}-latest`}
-      style={{ flexDirection: 'row', alignItems: 'baseline', gap: SPACE.xs }}
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        flexShrink: 1,
+        minWidth: 0,
+        alignItems: 'baseline',
+        columnGap: SPACE.xs,
+      }}
     >
       <Typography variant="h4" color={stale ? 'secondary' : 'primary'}>
         {props.latest.text}

@@ -41,30 +41,28 @@ function MassPoint(props: { x: number; mark: MassMark; colour: string; hollow: b
   return (
     <g data-testid="weight-lab-mass">
       <rect
-        x={x - 6}
+        x={x - 8}
         y={mark.accuracy.top}
-        width={12}
+        width={16}
         height={mark.accuracy.bottom - mark.accuracy.top}
+        rx={2}
         fill={colour}
-        opacity={0.2}
+        opacity={0.3}
         data-testid="weight-lab-accuracy"
       />
-      <line
-        x1={x}
-        x2={x}
-        y1={mark.repeat.top}
-        y2={mark.repeat.bottom}
+      <path
+        d={`M${String(x - 6)} ${String(mark.repeat.top)}h12M${String(x)} ${String(mark.repeat.top)}V${String(mark.repeat.bottom)}M${String(x - 6)} ${String(mark.repeat.bottom)}h12`}
         stroke={colour}
-        strokeWidth={3}
+        strokeWidth={2.5}
         data-testid="weight-lab-repeat"
       />
       <circle
         cx={x}
         cy={mark.y}
-        r={5}
+        r={3}
         fill={props.hollow ? C.plane : colour}
         stroke={colour}
-        strokeWidth={2}
+        strokeWidth={1.5}
       />
       <Text at={mark.label} fill={colour} />
     </g>

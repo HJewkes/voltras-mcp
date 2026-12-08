@@ -8,6 +8,8 @@
 // - Filling a day without a weigh-in fails "shows a day without a weigh-in as a blank".
 // - Dimming no week fails "marks the phase start and dims the weeks before it, the headline
 //   unchanged".
+// - Printing a change too small to tell as a number fails "prints the weight change beside
+//   the fat and lean change, too small to tell as such".
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -286,7 +288,10 @@ describe('the body-scan chart', () => {
       expect(chart?.querySelectorAll('[data-testid="weight-lab-accuracy"]')).toHaveLength(6);
       expect(chart?.querySelectorAll('[data-testid="weight-lab-repeat"]')).toHaveLength(6);
       expect(chart?.querySelectorAll('[data-testid="weight-lab-scale-weight"]')).toHaveLength(3);
-      expect(masses?.querySelector('path, polyline')).toBeNull();
+      const joins = masses?.querySelectorAll(
+        'path:not([data-testid="weight-lab-repeat"]), polyline',
+      );
+      expect(joins).toHaveLength(0);
       expect(view.querySelector('[data-testid="weight-body-fat-chart"]')).toBeNull();
     });
   }

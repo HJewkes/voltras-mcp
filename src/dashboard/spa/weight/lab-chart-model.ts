@@ -31,7 +31,7 @@ const AXIS_ROOM = 20;
 /** The shortest span the axis covers, so a test from last week still has room around it. */
 const MIN_SPAN_DAYS = 56;
 
-export const LAB_PANEL_HEIGHTS = { weight: 110, mass: 180, waist: 110 } as const;
+export const LAB_PANEL_HEIGHTS = { weight: 110, mass: 220, waist: 110 } as const;
 
 export interface Panel {
   top: number;
@@ -147,8 +147,8 @@ function massPanel(
 } {
   const bottom = top + LAB_PANEL_HEIGHTS.mass;
   const values = lab.tests.flatMap((t) => [
-    t.fatLbs - t.accuracyLbs - 0.06 * t.weightLbs,
-    t.leanLbs + t.accuracyLbs + 0.06 * t.weightLbs,
+    t.fatLbs - t.accuracyLbs - 0.03 * t.weightLbs,
+    t.leanLbs + t.accuracyLbs + 0.03 * t.weightLbs,
   ]);
   const axis = valueAxis(
     values.map((v) => convertMass(v, unit)),

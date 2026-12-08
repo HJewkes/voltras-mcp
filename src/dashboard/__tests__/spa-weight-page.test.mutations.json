@@ -21,6 +21,15 @@
       "find": "const beforePhase = (i: number) => phaseStartOn !== null && weeks[i].endsOn <= phaseStartOn;",
       "replace": "const beforePhase = (_i: number) => false;",
       "kills": ["marks the phase start and dims the weeks before it, the headline unchanged"]
+    },
+    {
+      "name": "print a change too small to tell as a number",
+      "file": "src/dashboard/spa/weight/lab-chart-model.ts",
+      "find": "  if (change.verdict === 'too_small_to_tell') return 'too small to tell';\n",
+      "replace": "",
+      "kills": [
+        "prints the weight change beside the fat and lean change, too small to tell as such"
+      ]
     }
   ]
 }
