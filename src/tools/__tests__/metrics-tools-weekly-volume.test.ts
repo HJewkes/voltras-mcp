@@ -237,6 +237,25 @@ describe('metrics.compute — history.weekly_volume', () => {
     expect(Object.keys(volumeBody.setsByMuscle)).toEqual(['chest']);
   });
 
+  it('counts a set done on two units once in the set reads, and both rows in tonnage (VW-1091)', async () => {
+    const left = makeSet('l1', { sessionId: 'sess-a', side: 'left', bilateralGroupId: 'g1' });
+    const right = makeSet('r1', { sessionId: 'sess-a', side: 'right', bilateralGroupId: 'g1' });
+    const solo = makeSet('s1', { sessionId: 'sess-a' });
+    const session = makeSession('sess-a', weekStart(0), 'back-squat');
+    const state = makeState([session], new Map([['sess-a', [left, right, solo]]]), {
+      catalog: { 'back-squat': { muscleGroups: ['quads'] } },
+    });
+    const { server, tools } = makeFakeServer();
+    registerMetricsTools(server, state, makePlaceholders(server));
+
+    const body = parsePayload(
+      await callTool(tools, { pipeline: 'history.weekly_volume' }),
+    ) as WeeklyVolumeBody;
+
+    expect(body.setsByMuscle).toEqual({ quads: 2 });
+    expect(body.byMuscleGroup.totalVolumeLbs).toBe(600);
+  });
+
   it('sums two same-muscle exercises within one session without double-counting or inflating sessionCount', async () => {
     // ONE physical session training two DIFFERENT exercises whose primary
     // muscle is the SAME — guards the per-(session, exercise) split from

@@ -48,6 +48,16 @@ function toProcessedSet(set: StoredSet): ProcessedSet | undefined {
   };
 }
 
+/** The raw sets `toProcessedSession` keeps: the owner's working sets with a finite load. */
+export function processedSetSources(rawSets: readonly StoredSet[]): StoredSet[] {
+  return rawSets.filter(
+    (set) =>
+      set.lifter === undefined &&
+      setPurposeOf(set) === 'working' &&
+      toProcessedSet(set) !== undefined,
+  );
+}
+
 /**
  * One session's raw sets to a `ProcessedSession`, or `undefined` when nothing
  * survives filtering (an all-warmup session, an all-guest session, or one
@@ -64,20 +74,14 @@ function toProcessedSet(set: StoredSet): ProcessedSet | undefined {
  *   3. Weightless sets (see `toProcessedSet`).
  *
  * Bilateral L/R rows are NOT collapsed: each row maps to its own `ProcessedSet`
- * one-for-one, exactly how `session.volume`'s `computeVolume` sums every row
- * it is given rather than merging a pair first.
+ * one-for-one, so tonnage sums every cable's work. A SET COUNT reads
+ * `processedSetSources` instead and counts a pair once (VW-1091).
  */
 export function toProcessedSession(
   session: ProcessedSessionSource,
   rawSets: readonly StoredSet[],
 ): ProcessedSession | undefined {
-  const sets: ProcessedSet[] = [];
-  for (const set of rawSets) {
-    if (set.lifter !== undefined) continue;
-    if (setPurposeOf(set) !== 'working') continue;
-    const processed = toProcessedSet(set);
-    if (processed !== undefined) sets.push(processed);
-  }
+  const sets = processedSetSources(rawSets).flatMap((set) => toProcessedSet(set) ?? []);
   if (sets.length === 0) return undefined;
   return {
     id: session.id,
