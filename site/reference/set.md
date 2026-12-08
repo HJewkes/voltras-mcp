@@ -23,7 +23,7 @@ Start recording a new set on the given slot's active session. WHICH UNITS: a `sl
 
 Finalize the active set on a slot.
 
-Returns `reps` (server count), `device_reps` (the device's count, null when it sent none), `closed_by`, and `repCountDisagreement` when the counts split, so no set.get is needed to compare them. Also fires as an automatic finalize path when the user presses Stop on the physical device — an explicit call here and a device-initiated end converge on the same closed-set shape. The set is saved at once, but the motor release follows the lifter: it is sent only once live frames show the cable still for 2 s, never mid-rep. Until then the result reads `motor_stop: "pending_until_still"` with a note, `device.get_state` shows `motor_release`, and the cable stays loaded; a stalled frame stream never counts as still. Sides whose sets started together release together, once all are still. To drop the load now, call device.unload or use the unit's own controls; a spoken stop also unloads. After a reconnect mid-set the server cannot release a set it is no longer recording: `motor_stop_note` says the cable may still be loaded until device.unload or the unit releases it.
+Returns `reps` (the device's count when it sent one, else the server's), `server_reps` (the server's own count), `device_reps` (the device's count, null when it sent none), `closed_by`, and `repCountDisagreement` when the counts split, so no set.get is needed to compare them. Also fires as an automatic finalize path when the user presses Stop on the physical device — an explicit call here and a device-initiated end converge on the same closed-set shape. The set is saved at once, but the motor release follows the lifter: it is sent only once live frames show the cable still for 2 s, never mid-rep. Until then the result reads `motor_stop: "pending_until_still"` with a note, `device.get_state` shows `motor_release`, and the cable stays loaded; a stalled frame stream never counts as still. Sides whose sets started together release together, once all are still. To drop the load now, call device.unload or use the unit's own controls; a spoken stop also unloads. After a reconnect mid-set the server cannot release a set it is no longer recording: `motor_stop_note` says the cable may still be loaded until device.unload or the unit releases it.
 
 **Parameters**
 
@@ -33,7 +33,7 @@ Returns `reps` (server count), `device_reps` (the device's count, null when it s
 
 Poll rolling metrics for the in-progress set on a slot (reps so far, current velocity/ROM trend).
 
-Prefer subscribing via `set.start`'s `watch` option for threshold-triggered events instead of polling this in a tight loop.
+`repCount` is the device's count when it reports reps, else the server's; `serverRepCount` is the server's own count, and the per-rep rows follow the server's reps. Prefer subscribing via `set.start`'s `watch` option for threshold-triggered events instead of polling this in a tight loop.
 
 **Parameters**
 

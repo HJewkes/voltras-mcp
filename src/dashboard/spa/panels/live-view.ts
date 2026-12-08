@@ -198,8 +198,10 @@ function mapLive(
   autoCreatedBy: 'guided_load' | 'idle_rep' | null,
   fatigueStop: FatigueStop,
   armSource: string | null,
+  repCount: number,
 ): LiveModel {
   return {
+    repCount,
     velocity: live.velocity,
     force: live.force,
     phase: mapPhase(live.phase),
@@ -393,6 +395,7 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
           currentSet.autoCreatedBy,
           fatigueStopForSet(snapshot.sets.active?.watch, exerciseStopOf(snapshot)),
           snapshot.sets.active ? armSourceLabel(snapshot.sets.active) : null,
+          currentSet.reps,
         )
       : null,
     restElapsedMs,

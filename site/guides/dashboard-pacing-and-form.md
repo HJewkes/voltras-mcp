@@ -106,7 +106,7 @@ sets left to change, a sentence under the rail suggests sets to trim or add
 `src/dashboard/read-models/session-pace.ts:281-296`<!-- anchor: export function suggestPaceAdjustment -->). The same estimate drives the clock and
 pace marker at the top of the rail (`src/dashboard/spa/live-page/LivePage.tsx:211-218`<!-- anchor: budgetMs: pace.plannedMinutes -->). Without
 an attached plan there is no footer at all, rather than a guessed finish time
-(`src/dashboard/spa/live-page/LivePage.tsx:181-189`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:1030`<!-- anchor: if (pace === null) return [] -->).
+(`src/dashboard/spa/live-page/LivePage.tsx:181-189`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:1041`<!-- anchor: if (pace === null) return [] -->).
 The capture does not pin the ETA, because it is wall-clock time.
 
 ## 4. Left and right

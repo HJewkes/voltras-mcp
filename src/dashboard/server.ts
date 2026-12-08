@@ -310,6 +310,8 @@ export interface DashboardServerState {
         snapshotSet(): ActiveSet | undefined;
         /** VW-70 completed-set read. Optional so pre-VW-70 test fakes stay minimal. */
         snapshotCompletedSets?(): CompletedSetRecord[];
+        /** The open set's headline rep count (VW-1084). Optional so test fakes stay minimal. */
+        liveRepCount?(): number | undefined;
       };
     }
   >;
@@ -1787,7 +1789,8 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
     // top-level `sets` below still reports the primary slot's for the single view.
     const device = slot.live.snapshotDevice();
     const liveSet = slot.live.snapshotSet();
-    const slotActive = liveSet === undefined ? undefined : withEffort(liveSet, device);
+    const slotActive =
+      liveSet === undefined ? undefined : withEffort(liveSet, device, slot.live.liveRepCount?.());
     const slotCompleted = (slot.live.snapshotCompletedSets?.() ?? []).map((record) =>
       resolveCompletedSetName(recordWithEffort(record), catalogEntry(state, record.exerciseId)),
     );

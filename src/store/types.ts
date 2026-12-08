@@ -338,6 +338,11 @@ export interface StoredSet {
    * Device rep count as the firmware reported it, VERBATIM. Canonical for
    * counting — never reconciled against the derived rep array length, and
    * never `max()`'d with it. The device counts; we only enrich.
+   *
+   * Normally the set total from the device's set-close frame. From VW-1084 on, a set
+   * closed before that frame arrived stores the highest rep number the device reported
+   * instead, so every reader of the device count sees it; rows written earlier keep what
+   * they hold. `firmwareSummaryDurationMs` is present only when the close frame arrived.
    */
   firmwareRepCount?: number;
   /**

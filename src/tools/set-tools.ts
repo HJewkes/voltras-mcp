@@ -62,6 +62,8 @@ import {
 } from '../store/types.js';
 import { CURRENT_VELOCITY_UNITS } from '../store/velocity-units.js';
 
+import { deviceRepCount } from '../state/device-rep-count.js';
+import { countedReps } from '../store/rep-count.js';
 import {
   selectSetReps,
   type ActiveSet,
@@ -229,7 +231,8 @@ const SET_START_DESCRIPTION =
   'focus rather than generic "warming up" copy.';
 
 const SET_END_DESCRIPTION =
-  'Finalize the active set on a slot. Returns `reps` (server count), `device_reps` (the ' +
+  "Finalize the active set on a slot. Returns `reps` (the device's count when it sent one, " +
+  "else the server's), `server_reps` (the server's own count), `device_reps` (the " +
   "device's count, null when it sent none), `closed_by`, and `repCountDisagreement` when the " +
   'counts split, so no set.get is needed to compare them. Also fires as an automatic finalize path when the user presses Stop on the ' +
   'physical device — an explicit call here and a device-initiated end converge on the same ' +
@@ -244,7 +247,9 @@ const SET_END_DESCRIPTION =
 
 const SET_LIVE_METRICS_DESCRIPTION =
   'Poll rolling metrics for the in-progress set on a slot (reps so far, current velocity/ROM ' +
-  "trend). Prefer subscribing via `set.start`'s `watch` option for threshold-triggered " +
+  "trend). `repCount` is the device's count when it reports reps, else the server's; " +
+  "`serverRepCount` is the server's own count, and the per-rep rows follow the server's reps. " +
+  "Prefer subscribing via `set.start`'s `watch` option for threshold-triggered " +
   'events instead of polling this in a tight loop.';
 
 const SET_UPDATE_DESCRIPTION =
@@ -995,6 +1000,7 @@ async function fetchPreviousSetSummary(
 interface SetEndResult extends StoredRepCounts {
   ok: true;
   reps: number;
+  server_reps: number;
   closed_by: SetClosedBy;
   motor_stop?: SetEndRelease;
   motor_stop_note?: string;
@@ -1026,7 +1032,8 @@ async function endSetTool(
   }
   return {
     ok: true,
-    reps: stored.reps.length,
+    reps: countedReps(stored),
+    server_reps: stored.reps.length,
     ...storedRepCounts(stored),
     closed_by: closedByFor('tool', stored.partialReason),
     ...motorStopReport(state, slotId, motorStop),
@@ -1587,18 +1594,27 @@ async function inferSetupForSet(state: ServerState, stored: StoredSet): Promise<
   }
 }
 
+type LiveMetrics = ActiveSet & { repCount: number; serverRepCount: number };
+
 async function liveMetrics(
   state: ServerState,
   slotIdInput: string | undefined,
-): Promise<{ active: false } | ActiveSet> {
+): Promise<{ active: false } | LiveMetrics> {
   const slotId = slotIdInput ?? PRIMARY_SLOT;
-  const snapshot = getSlot(state, slotId).live.snapshotSet();
+  const live = getSlot(state, slotId).live;
+  const snapshot = live.snapshotSet();
   if (snapshot === undefined) {
     return Promise.resolve({ active: false });
   }
   // VMCP-02.29 PR5: project the live rep buffer onto the configured rep
   // source. Default `'analytics'` returns the snapshot unchanged.
-  return Promise.resolve(selectSetReps(snapshot, state.config?.repSource));
+  const projected = selectSetReps(snapshot, state.config?.repSource);
+  return Promise.resolve({
+    ...projected,
+    // VW-1084: the unit's count heads the result; the server's stays beside it.
+    repCount: live.liveRepCount() ?? projected.reps.length,
+    serverRepCount: snapshot.reps.length,
+  });
 }
 
 /**
@@ -1837,10 +1853,11 @@ function buildSetCapture(
     ...(device.batteryPercent !== undefined ? { batteryPct: device.batteryPercent } : {}),
     ...(sampleRateHz !== undefined ? { sampleRateHz } : {}),
     // VERBATIM, never max()'d against the derived array length. The device
-    // counts reps; our side only enriches them.
-    ...(active.firmwareTotalRepCount !== undefined
-      ? { firmwareRepCount: active.firmwareTotalRepCount }
-      : {}),
+    // counts reps; our side only enriches them. VW-1084: when the set closed
+    // before the unit's set total arrived, its count is the highest rep number
+    // it reported, so every reader of the device count sees it. Rows stored
+    // before this change keep what they hold.
+    ...optionalCount(deviceRepCount(active)),
     ...(active.firmwareReps !== undefined && active.firmwareReps.length > 0
       ? { firmwareRepsJson: JSON.stringify(active.firmwareReps) }
       : {}),
@@ -1867,6 +1884,10 @@ function buildSetCapture(
     // VW-544: only the effort cue writes a record; with the flag off the stored set is unchanged.
     ...(state.config?.effortCue === 'on' ? { cueRecord: cueRecordFor(active, device) } : {}),
   };
+}
+
+function optionalCount(count: number | undefined): { firmwareRepCount?: number } {
+  return count === undefined ? {} : { firmwareRepCount: count };
 }
 
 /** The pinned context as stored: the set's first changed-setting rep rides inside it. */

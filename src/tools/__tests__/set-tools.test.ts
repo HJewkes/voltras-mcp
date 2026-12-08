@@ -1848,13 +1848,22 @@ describe('set.end', () => {
 
     it('returns 14 server reps, 12 listed device reps and the disagreement between them', async () => {
       const body = await endWith(14, 12);
-      expect(body).toMatchObject({ ok: true, reps: 14, device_reps: 12, closed_by: 'tool' });
+      // VW-1084: the unit's count heads the result; the server's stays beside it.
+      expect(body).toMatchObject({
+        ok: true,
+        reps: 12,
+        server_reps: 14,
+        device_reps: 12,
+        closed_by: 'tool',
+      });
+      // VW-1084: a set closed before the unit's total stores the list's count as the
+      // device count, so the report names it under both device sources.
       expect(body.repCountDisagreement).toMatchObject({
         counts: [
           { source: 'analytics_reps', count: 14 },
+          { source: 'device_total', count: 12 },
           { source: 'device_rep_list', count: 12 },
         ],
-        deltas: [{ between: ['analytics_reps', 'device_rep_list'], difference: 2 }],
         verdict: null,
       });
     });
@@ -2018,6 +2027,62 @@ describe('set.end', () => {
     const stored = h.store.putSet.mock.calls[0][0] as StoredSet;
     expect(stored.firmwareRepCount).toBe(2);
     expect(stored.reps.length).toBe(3);
+  });
+
+  describe('the unit counts the reps (VW-1084)', () => {
+    /** A settle, 12 unit reps and a rack: 14 server reps, 12 reps on the unit. */
+    async function settleTwelveAndRack(): Promise<void> {
+      startSession(h.live);
+      h.live.applySettings({ connected: true, weightLbs: 20, trainingMode: 'WeightTraining' });
+      await h.invoke('set.start', {});
+      for (let rep = 1; rep <= 14; rep++) h.live.appendRep(makeRep(rep));
+      for (let rep = 1; rep <= 12; rep++) {
+        h.live.appendFirmwareRep({
+          ts: rep,
+          repNumber: rep,
+          setCounter: 1,
+          frameCounter: rep,
+          targetWeightTenths: 200,
+        });
+      }
+    }
+
+    it('set.end before the unit sends its set total reads and stores the unit count', async () => {
+      await settleTwelveAndRack();
+
+      const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+
+      expect(body).toMatchObject({ reps: 12, server_reps: 14, device_reps: 12 });
+      const stored = h.store.putSet.mock.calls[0][0] as StoredSet;
+      expect(stored.firmwareRepCount).toBe(12);
+      expect(stored.reps).toHaveLength(14);
+      const ended = firstEventOfType(h, 'set_ended');
+      expect(ended.meta).toMatchObject({ rep_count: '12', server_rep_count: '14' });
+      expect(JSON.parse(ended.content).summary).toContain('12 reps');
+    });
+
+    it('set.live_metrics heads with the unit count and keeps the server count beside it', async () => {
+      await settleTwelveAndRack();
+
+      const body = parseResult(await h.invoke('set.live_metrics', {})) as Record<string, unknown>;
+
+      expect(body).toMatchObject({ repCount: 12, serverRepCount: 14 });
+    });
+
+    it('a set with no unit rep events reads and stores the server count, as before', async () => {
+      startSession(h.live);
+      h.live.applySettings({ connected: true, weightLbs: 20, trainingMode: 'WeightTraining' });
+      await h.invoke('set.start', {});
+      for (let rep = 1; rep <= 3; rep++) h.live.appendRep(makeRep(rep));
+
+      const live = parseResult(await h.invoke('set.live_metrics', {})) as Record<string, unknown>;
+      const ended = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+
+      expect(live).toMatchObject({ repCount: 3, serverRepCount: 3 });
+      expect(ended).toMatchObject({ reps: 3, server_reps: 3, device_reps: null });
+      expect(h.store.putSet.mock.calls[0][0] as StoredSet).not.toHaveProperty('firmwareRepCount');
+      expect(firstEventOfType(h, 'set_ended').meta.rep_count).toBe('3');
+    });
   });
 
   it('persists with partial=false and reps from live state', async () => {
@@ -3108,7 +3173,9 @@ describe('set consumers — REP_SOURCE switch (VMCP-02.29 PR5)', () => {
       const stored = h.store.putSet.mock.calls[0][0] as { reps: Array<{ repNumber: number }> };
       expect(stored.reps.map((r) => r.repNumber)).toEqual([1, 2, 3]);
       const { meta, reps } = setEndedPayload(h);
-      expect(meta.rep_count).toBe('3');
+      // VW-1084: the headline is the unit's total; the server's three reps stay beside it.
+      expect(meta.rep_count).toBe('2');
+      expect(meta.server_rep_count).toBe('3');
       expect(reps.map((r) => r.rep_number)).toEqual([1, 2, 3]);
     });
   });
