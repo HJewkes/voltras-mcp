@@ -1,10 +1,11 @@
 /**
  * `#/weight` (VW-1010): one full-width chart of the bodyweight trend with its projection and
- * milestones, then three small charts: the change each week, the waist and the body fat.
+ * milestones, two small charts (the change each week, the waist), then body-scan tests as fat
+ * and lean mass on one time axis with the weight and the waist.
  * Words are labels and numbers only. Pure over the read model and the display unit, apart
  * from the chosen range; `WeightPage` owns the fetch.
  *
- * Wall (768 px and up): the small charts sit three across. Phone: one column, the two
+ * Wall (768 px and up): the small charts sit two across. Phone: one column, the two
  * smaller figures on one row, a compact chart the card's full width (see `trend-chart-model`)
  * and the milestones listed by name under it. An empty small card is one short row.
  */
@@ -27,7 +28,9 @@ import { routeHash } from '../routing.js';
 import { HeldStrip } from './HeldStrip.js';
 import { MilestoneList } from './MilestoneList.js';
 import { RangeToggle } from './RangeToggle.js';
-import { BodyFatChart, WaistChart, WeeklyChangeChart } from './SmallCharts.js';
+import { buildLabChart, LAB_LEGEND, labChangeLines } from './lab-chart-model.js';
+import { LabChart } from './LabChart.js';
+import { WaistChart, WeeklyChangeChart } from './SmallCharts.js';
 import { buildTrendChart, type WeightRange } from './trend-chart-model.js';
 import { WeightTrendChart } from './WeightTrendChart.js';
 import {
@@ -367,26 +370,59 @@ function WaistCard(props: { data: WeightOverview; narrow: boolean }) {
       empty={waist.length === 0 ? 'No waist readings' : null}
       narrow={props.narrow}
     >
-      {(width) => <WaistChart readings={waist} width={width} today={today} />}
+      {(width) => (
+        <WaistChart readings={waist} mean={props.data.waistMean} width={width} today={today} />
+      )}
     </SmallCard>
   );
 }
 
-function BodyFatCard(props: { data: WeightOverview; narrow: boolean }) {
-  const { bodyFat, today } = props.data;
-  const last = bodyFat.at(-1)?.at(-1);
+/** The latest test's masses, as the card leads with them. */
+function latestMasses(data: WeightOverview, unit: MassUnit): LatestReading | null {
+  const last = data.lab.tests.at(-1);
+  if (last === undefined) return null;
+  const masses = `fat ${massNumber(last.fatLbs, unit)} · lean ${massNumber(last.leanLbs, unit)}`;
+  return { text: `${masses} ${unitLabel(unit)}`, on: last.on };
+}
+
+function LabChanges(props: { lines: string[] }): React.JSX.Element | null {
+  if (props.lines.length === 0) return null;
+  return (
+    <View testID="weight-lab-changes" style={{ gap: SPACE.xxs }}>
+      {props.lines.map((line, i) => (
+        <Typography key={i} variant="body2" color="secondary">
+          {line}
+        </Typography>
+      ))}
+    </View>
+  );
+}
+
+function LabCard(props: { data: WeightOverview; unit: MassUnit; narrow: boolean }) {
+  const { data, unit } = props;
   return (
     <SmallCard
-      testID="weight-body-fat-card"
-      title="Body fat"
+      testID="weight-lab-card"
+      title="Body scans: fat and lean mass"
       value={null}
-      latest={last === undefined ? null : { text: `${last.pct.toFixed(1)}%`, on: last.on }}
-      today={today}
-      note="bar = measurement error"
-      empty={last === undefined ? 'No body-fat readings' : null}
+      latest={latestMasses(data, unit)}
+      today={data.today}
+      note={null}
+      empty={data.lab.tests.length === 0 ? 'No body-scan tests' : null}
       narrow={props.narrow}
     >
-      {(width) => <BodyFatChart runs={bodyFat} width={width} today={today} />}
+      {(width) => {
+        const model = buildLabChart(data, unit, width);
+        return (
+          <View style={{ gap: SPACE.xs }}>
+            {model !== null && <LabChart model={model} />}
+            <Typography variant="caption" color="secondary">
+              {LAB_LEGEND}
+            </Typography>
+            <LabChanges lines={labChangeLines(data.lab, unit, data.today)} />
+          </View>
+        );
+      }}
     </SmallCard>
   );
 }
@@ -410,7 +446,7 @@ function Header(): React.JSX.Element {
 function smallGrid(narrow: boolean): React.CSSProperties {
   return {
     display: 'grid',
-    gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(3, minmax(0, 1fr))',
+    gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
     gap: narrow ? SPACE.sm : SPACE.md,
   };
 }
@@ -443,8 +479,8 @@ export function WeightView(props: {
       <div style={smallGrid(props.narrow)}>
         <WeeklyCard {...props} />
         <WaistCard data={props.data} narrow={props.narrow} />
-        <BodyFatCard data={props.data} narrow={props.narrow} />
       </div>
+      <LabCard {...props} />
     </Surface>
   );
 }

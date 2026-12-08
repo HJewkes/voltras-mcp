@@ -1,12 +1,12 @@
 // The `#/weight` chart series in the read model (VW-1010): the trend broken at gaps, the
-// projection and its milestone dates, the held strip, the body-fat runs and the planned rate.
+// projection and its milestone dates, the held strip, the waist's mean and the planned rate.
 // Every number here is invented.
 //
 // MUTATIONS (weight-chart-read-model.test.mutations.json):
 // - Never breaking the trend line fails "breaks the trend line after more than 14 days and
 //   draws nothing inside the gap".
-// - Joining body-fat readings across sources fails "never joins body-fat readings from two
-//   sources".
+// - Breaking the waist's mean only after 28 days fails "breaks the waist's 4-week mean after
+//   more than 21 days without a reading".
 
 import { describe, expect, it } from 'vitest';
 
@@ -180,7 +180,7 @@ describe('the held strip', () => {
   });
 });
 
-describe('waist and body fat', () => {
+describe('the waist', () => {
   it('lists each day’s waist, oldest first', () => {
     const readings = [
       reading(40, 175, { waistIn: 38.2 }),
@@ -194,34 +194,34 @@ describe('waist and body fat', () => {
     ]);
   });
 
-  it('never joins body-fat readings from two sources', () => {
+  it('breaks the waist’s 4-week mean after more than 21 days without a reading', () => {
     const readings = [
-      reading(90, 176, { bodyFatPct: 24.0, bodyFatSource: 'consumer_bia' }),
-      reading(60, 175, { bodyFatPct: 23.5, bodyFatSource: 'consumer_bia' }),
-      reading(45, 174, { bodyFatPct: 26.0, bodyFatSource: 'dexa' }),
-      reading(30, 173, { bodyFatPct: 23.0, bodyFatSource: 'consumer_bia' }),
+      reading(100, 175, { waistIn: 39.0 }),
+      reading(79, 175, { waistIn: 38.6 }),
+      reading(57, 174, { waistIn: 38.4 }),
+      reading(50, 174, { waistIn: 38.0 }),
     ];
 
-    const runs = overview({ readings }).bodyFat;
+    const runs = overview({ readings }).waistMean.map((run) => run.map((r) => r.on));
 
-    expect(runs.map((run) => run.map((p) => p.source))).toEqual([
-      ['consumer_bia', 'consumer_bia'],
-      ['dexa'],
-      ['consumer_bia'],
+    expect(runs).toEqual([
+      [addDays(TODAY, -100), addDays(TODAY, -79)],
+      [addDays(TODAY, -57), addDays(TODAY, -50)],
     ]);
   });
 
-  it('carries each source’s error on one reading, and none where none is published', () => {
+  it('means the readings of the 28 days ending each day, never across a break', () => {
     const readings = [
-      reading(30, 173, { bodyFatPct: 23.0, bodyFatSource: 'dexa' }),
-      reading(20, 172, { bodyFatPct: 22.0, bodyFatSource: 'navy_tape' }),
+      reading(80, 176, { waistIn: 40.0 }),
+      reading(50, 175, { waistIn: 39.0 }),
+      reading(40, 175, { waistIn: 38.0 }),
+      reading(20, 174, { waistIn: 37.0 }),
     ];
 
-    const errors = overview({ readings })
-      .bodyFat.flat()
-      .map((p) => p.errorPctPoints);
+    const [early, late] = overview({ readings }).waistMean;
 
-    expect(errors).toEqual([4.5, null]);
+    expect(early).toEqual([{ on: addDays(TODAY, -80), inches: 40.0 }]);
+    expect(late.map((r) => r.inches)).toEqual([39.0, 38.5, 37.5]);
   });
 });
 

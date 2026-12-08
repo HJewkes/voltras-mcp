@@ -323,7 +323,7 @@ describe('the waist chart model', () => {
   }));
 
   it('labels the first and last reading and leaves headroom above the highest', () => {
-    const model = buildWaist(readings, 320, TODAY);
+    const model = buildWaist(readings, [], 320, TODAY);
 
     expect(model.valueLabels.map((l) => l.text)).toEqual(['40.2', '38.0']);
     for (const l of model.valueLabels) expect(l.y).toBeGreaterThan(12);

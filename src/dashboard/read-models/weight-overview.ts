@@ -3,7 +3,8 @@
  * over 4 and 8 weeks, how many weigh-ins the last 28 days hold, the declared phase, each
  * milestone with its state, and the series the charts draw: the counted readings, the trend
  * broken at gaps, the projection (half the 8-week rate, inside a band from the lifter's own
- * past misses), the change each week, the waist and the body fat.
+ * past misses), the change each week, the waist with its 4-week mean, and body-scan tests as fat and lean
+ * mass.
  *
  * Nothing here judges a reading. The trend is `daily-weight.ts`'s 7-day mean and the
  * milestones are `weight-milestones.ts`'s rules; this module only asks them about given days.
@@ -40,16 +41,16 @@ import {
   type StoredGoalTarget,
   type StoredWeightMilestone,
 } from '../../store/types.js';
+import { labMasses, type LabMasses } from './lab-masses.js';
 import {
-  bodyFatRuns,
   countedReadings,
   dailySpread,
   dailyTrends,
   heldWindowDays,
   trendSegments,
+  waistMeanSegments,
   waistReadings,
   weeklyChanges,
-  type BodyFatPoint,
   type BodyRow,
   type HeldDay,
   type WaistReading,
@@ -57,7 +58,7 @@ import {
 } from './weight-series.js';
 
 export type { DayValue, ProjectedCrossing, WeightProjection };
-export type { BodyFatPoint, HeldDay, WaistReading, WeeklyChange };
+export type { HeldDay, LabMasses, WaistReading, WeeklyChange };
 
 /** The two spans a rate is read over. Nothing shorter: a 1-week rate swings too much day to day. */
 export const WEIGHT_RATE_WEEKS = [4, 8] as const;
@@ -168,8 +169,10 @@ export interface WeightOverview {
   chart: WeightChart;
   weeklyChanges: WeeklyChange[];
   waist: WaistReading[];
-  /** Body-fat readings in runs of one source; a line never joins two runs. */
-  bodyFat: BodyFatPoint[][];
+  /** The waist's 4-week mean, broken where more than 21 days pass between readings. */
+  waistMean: WaistReading[][];
+  /** Body-scan tests as fat and lean mass, and the change from each test to the next. */
+  lab: LabMasses;
 }
 
 export interface WeightOverviewInput {
@@ -358,6 +361,7 @@ export function buildWeightOverview(input: WeightOverviewInput): WeightOverview 
   const { projection } = chart;
   const milestones = input.milestones.map((m) => milestoneView(m, input, { counted, projection }));
   const countFrom = addDays(input.today, 1 - WEIGH_IN_COUNT_DAYS);
+  const waist = waistReadings(input.readings, input.today);
   return {
     today: input.today,
     trend: ctx.now,
@@ -369,8 +373,9 @@ export function buildWeightOverview(input: WeightOverviewInput): WeightOverview 
     toNextMilestoneLbs: nearestUnreached(milestones, ctx.now),
     chart,
     weeklyChanges: weeklyChanges(trends, input.today),
-    waist: waistReadings(input.readings, input.today),
-    bodyFat: bodyFatRuns(input.readings, input.today),
+    waist,
+    waistMean: waistMeanSegments(waist),
+    lab: labMasses(input.readings, input.today),
   };
 }
 

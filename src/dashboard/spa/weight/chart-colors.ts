@@ -18,3 +18,9 @@ export const WEIGHT_CHART_COLORS = {
 
 /** The chart font, matching the page's body text. */
 export const CHART_FONT_PX = 12;
+
+/** The body-scan masses: one colour each, the same whichever way a mass moved. */
+export const LAB_COLORS = {
+  fat: resolveColor('data-10'),
+  lean: resolveColor('data-2'),
+} as const;

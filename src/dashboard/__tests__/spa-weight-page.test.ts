@@ -238,7 +238,7 @@ describe('the change each week', () => {
   });
 });
 
-describe('the waist chart', () => {
+describe('the waist labels', () => {
   it('labels the first and last reading', () => {
     const readings = [
       ...daily(70, 0, () => 172),
@@ -254,21 +254,75 @@ describe('the waist chart', () => {
   });
 });
 
-describe('the body-fat chart', () => {
-  it('draws each reading with its error, and joins readings of one source only', () => {
+describe('the waist chart', () => {
+  it('draws the 4-week mean and breaks it after more than 21 days', () => {
     const readings = [
       ...daily(70, 0, () => 172),
-      reading(60, 173, { bodyFatPct: 24.0, bodyFatSource: 'consumer_bia' }),
-      reading(45, 173, { bodyFatPct: 23.6, bodyFatSource: 'consumer_bia' }),
-      reading(30, 172, { bodyFatPct: 25.5, bodyFatSource: 'dexa' }),
-      reading(10, 172, { bodyFatPct: 23.0, bodyFatSource: 'navy_tape' }),
+      ...[70, 63, 56, 28, 21, 14].map((d) => reading(d, 172, { waistIn: 38 })),
     ];
 
-    const view = render(page({ readings }));
+    const chart = render(page({ readings })).querySelector('[data-testid="weight-waist-chart"]');
 
-    expect(view.querySelectorAll('[data-testid="weight-body-fat-dot"]')).toHaveLength(4);
-    expect(view.querySelectorAll('[data-testid="weight-body-fat-run"]')).toHaveLength(1);
-    expect(view.querySelectorAll('[data-testid="weight-body-fat-error"]')).toHaveLength(3);
+    expect(chart?.querySelectorAll('[data-testid="weight-waist-mean"]')).toHaveLength(2);
+  });
+});
+
+/** Three invented scans on one machine, and the weight around them. */
+const scans = [
+  ...daily(330, 0, (d) => 200 - (330 - d) * 0.03),
+  reading(300, 199.1, { bodyFatPct: 30, bodyFatSource: 'bodpod', measurementProtocol: 'lab A' }),
+  reading(180, 195.5, { bodyFatPct: 28, bodyFatSource: 'bodpod', measurementProtocol: 'lab A' }),
+  reading(30, 191, { bodyFatPct: 27.3, bodyFatSource: 'bodpod', measurementProtocol: 'lab A' }),
+];
+
+describe('the body-scan chart', () => {
+  for (const narrow of [false, true]) {
+    it(`draws each test as fat and lean, each with two bars, and joins none (${narrow ? 'phone' : 'wall'})`, () => {
+      const view = render(page({ readings: scans }), narrow);
+      const chart = view.querySelector('[data-testid="weight-lab-chart"]');
+      const masses = chart?.querySelector('[data-testid="weight-lab-mass-panel"]');
+
+      expect(chart?.querySelectorAll('[data-testid="weight-lab-test"]')).toHaveLength(3);
+      expect(chart?.querySelectorAll('[data-testid="weight-lab-accuracy"]')).toHaveLength(6);
+      expect(chart?.querySelectorAll('[data-testid="weight-lab-repeat"]')).toHaveLength(6);
+      expect(chart?.querySelectorAll('[data-testid="weight-lab-scale-weight"]')).toHaveLength(3);
+      expect(masses?.querySelector('path, polyline')).toBeNull();
+      expect(view.querySelector('[data-testid="weight-body-fat-chart"]')).toBeNull();
+    });
+  }
+
+  it('prints the weight change beside the fat and lean change, too small to tell as such', () => {
+    const lines = render(page({ readings: scans })).querySelector(
+      '[data-testid="weight-lab-changes"]',
+    );
+
+    expect(lines?.textContent).toBe(
+      'Jun 3, 2025 to Oct 1, 2025: weight -3.6 lb, fat -5.0 lb, lean too small to tell (a repeat test sees ±3.2 lb)' +
+        'Oct 1, 2025 to Feb 28, 2026: weight -4.5 lb, fat too small to tell, lean too small to tell (a repeat test sees ±3.1 lb)',
+    );
+  });
+
+  it('names no gain or loss and never asks for a test', () => {
+    const card = render(page({ readings: scans })).querySelector('[data-testid="weight-lab-card"]');
+
+    expect(card?.textContent).not.toMatch(
+      /gain|loss|lost|better|worse|book|schedule|next test|get (measured|tested|scanned)/i,
+    );
+  });
+
+  it('puts a test, its scale weight and a waist on that day on one time line', () => {
+    const readings = [
+      ...scans,
+      reading(180, 195.5, { waistIn: 38 }),
+      reading(170, 195, { waistIn: 38 }),
+    ];
+    const chart = render(page({ readings })).querySelector('[data-testid="weight-lab-chart"]');
+    const x = (el: Element | null | undefined, attr: string) => Number(el?.getAttribute(attr));
+
+    const test = chart?.querySelectorAll('[data-testid="weight-lab-mass"] circle')[2];
+    const waist = chart?.querySelector('[data-testid="weight-lab-waist-panel"] circle');
+
+    expect(x(waist, 'cx')).toBeCloseTo(x(test, 'cx'));
   });
 });
 
@@ -304,22 +358,22 @@ describe('the phone layout', () => {
   });
 });
 
-describe('the latest waist and body-fat reading', () => {
+describe('the latest waist reading and body-scan test', () => {
   it('carries its date, and is muted once it is older than 60 days', () => {
     const readings = [
       ...daily(30, 0, () => 172),
       reading(400, 176, { waistIn: 39.0 }),
       reading(10, 172, { waistIn: 38.2 }),
-      reading(500, 177, { bodyFatPct: 26.0, bodyFatSource: 'dexa' }),
-      reading(90, 174, { bodyFatPct: 25.1, bodyFatSource: 'dexa' }),
+      reading(500, 177, { bodyFatPct: 26.0, bodyFatSource: 'bodpod' }),
+      reading(90, 174, { bodyFatPct: 25.0, bodyFatSource: 'bodpod' }),
     ];
 
     const view = render(page({ readings }));
     const waist = view.querySelector('[data-testid="weight-waist-card-latest"]');
-    const fat = view.querySelector('[data-testid="weight-body-fat-card-latest"]');
+    const fat = view.querySelector('[data-testid="weight-lab-card-latest"]');
 
     expect(waist?.textContent).toBe('38.2 inMar 20');
-    expect(fat?.textContent).toBe('25.1%Dec 30, 2025');
+    expect(fat?.textContent).toBe('fat 43.5 · lean 130.5 lbDec 30, 2025');
     const colour = (el: Element | null | undefined) =>
       el?.firstElementChild?.getAttribute('class') ?? '';
     expect(colour(fat)).not.toBe(colour(waist));
@@ -344,7 +398,7 @@ describe('an empty small card', () => {
     it(`is one short row and draws no chart (${narrow ? 'phone' : 'wall'})`, () => {
       const view = render(page({ readings: daily(30, 0, () => 172) }), narrow);
 
-      for (const id of ['weight-waist-card', 'weight-body-fat-card']) {
+      for (const id of ['weight-waist-card', 'weight-lab-card']) {
         const card = view.querySelector<HTMLElement>(`[data-testid="${id}"]`);
         expect(card?.querySelector('svg')).toBeNull();
         expect(card?.style.flexDirection).toBe('row');
@@ -368,7 +422,7 @@ describe('the page on an empty store', () => {
 
     await vi.waitFor(() => expect(container.textContent).toContain('No weigh-ins yet'));
     expect(container.textContent).toContain('No waist readings');
-    expect(container.textContent).toContain('No body-fat readings');
+    expect(container.textContent).toContain('No body-scan tests');
     expect(container.querySelector('svg')).toBeNull();
   });
 });

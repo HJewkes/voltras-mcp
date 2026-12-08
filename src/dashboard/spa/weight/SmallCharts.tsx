@@ -1,24 +1,15 @@
 /**
- * The three small `#/weight` charts (VW-1010): the change each week, the waist and the body
- * fat, all SPA-local. `SparkBars` scales bars by size alone and tints them by sign, where this
- * page needs a zero line and one colour; titan's `Sparkline` puts no value on a point, so its
- * scale could not be read; and nothing in titan draws a dot with its own error bar.
+ * The two small `#/weight` charts (VW-1010): the change each week and the waist, both
+ * SPA-local. `SparkBars` scales bars by size alone and tints them by sign, where this page
+ * needs a zero line and one colour; titan's `Sparkline` puts no value on a point, so its
+ * scale could not be read.
  */
 import React from 'react';
 
-import type {
-  BodyFatPoint,
-  WaistReading,
-  WeeklyChange,
-} from '../../read-models/weight-overview.js';
+import type { WaistReading, WeeklyChange } from '../../read-models/weight-overview.js';
 import type { MassUnit } from '../live-page/mass.js';
 import { WEIGHT_CHART_COLORS as C } from './chart-colors.js';
-import {
-  buildBodyFat,
-  buildWaist,
-  buildWeeklyBars,
-  SMALL_CHART_HEIGHT,
-} from './small-chart-model.js';
+import { buildWaist, buildWeeklyBars, SMALL_CHART_HEIGHT } from './small-chart-model.js';
 import type { PlacedText } from './trend-chart-model.js';
 
 const BAR_FONT_PX = 10;
@@ -105,15 +96,23 @@ export function WeeklyChangeChart(props: {
 
 export function WaistChart(props: {
   readings: readonly WaistReading[];
+  mean: readonly WaistReading[][];
   width: number;
   today: string;
 }): React.JSX.Element {
-  const model = buildWaist(props.readings, props.width, props.today);
+  const model = buildWaist(props.readings, props.mean, props.width, props.today);
   return (
     <svg {...svgFrame(props.width, 'Waist readings', 'weight-waist-chart')}>
-      {model.path !== null && (
-        <path d={model.path} fill="none" stroke={C.series} strokeWidth={2.5} />
-      )}
+      {model.meanPaths.map((d, i) => (
+        <path
+          key={i}
+          d={d}
+          fill="none"
+          stroke={C.series}
+          strokeWidth={2.5}
+          data-testid="weight-waist-mean"
+        />
+      ))}
       {model.dots.map((d, i) => (
         <circle key={i} cx={d.x} cy={d.y} r={4} fill={C.series} data-testid="weight-waist-dot" />
       ))}
@@ -122,57 +121,6 @@ export function WaistChart(props: {
       ))}
       {model.xLabels.map((l, i) => (
         <SmallText key={`x${String(i)}`} at={l} />
-      ))}
-    </svg>
-  );
-}
-
-export function BodyFatChart(props: {
-  runs: readonly BodyFatPoint[][];
-  width: number;
-  today: string;
-}): React.JSX.Element {
-  const model = buildBodyFat(props.runs, props.width, props.today);
-  return (
-    <svg
-      {...svgFrame(
-        props.width,
-        'Body fat readings with measurement error',
-        'weight-body-fat-chart',
-      )}
-    >
-      {model.runPaths.map((d, i) => (
-        <path
-          key={i}
-          d={d}
-          fill="none"
-          stroke={C.series}
-          strokeWidth={1.5}
-          opacity={0.6}
-          data-testid="weight-body-fat-run"
-        />
-      ))}
-      {model.dots.map((dot, i) => (
-        <g key={i} data-testid="weight-body-fat-dot">
-          {dot.error !== null && (
-            <line
-              x1={dot.x}
-              x2={dot.x}
-              y1={dot.error.top}
-              y2={dot.error.bottom}
-              stroke={C.series}
-              strokeWidth={8}
-              strokeLinecap="round"
-              opacity={0.25}
-              data-testid="weight-body-fat-error"
-            />
-          )}
-          <circle cx={dot.x} cy={dot.y} r={4.5} fill={C.series} />
-          {dot.label !== null && <SmallText at={dot.label} fill={C.strong} />}
-        </g>
-      ))}
-      {model.xLabels.map((l, i) => (
-        <SmallText key={i} at={l} />
       ))}
     </svg>
   );

@@ -3,8 +3,9 @@
 // One synthetic lifter, every number invented: fourteen months of morning weigh-ins on most
 // days. The first stretch drifts slowly up, then three weeks pass with no weigh-in, then the
 // weight comes down for six months. A fat-loss phase was declared three and a half weeks ago
-// and four milestones count from it. A waist measurement comes about once a month, and body
-// fat from two sources: a home bioimpedance scale every six weeks or so and two lab scans.
+// and four milestones count from it. A waist measurement comes every ten days, apart from six
+// weeks without one, and four air-displacement body scans: the first on another machine, and
+// one an estimate that is not a test.
 //
 // Four states, picked with `--state`:
 // - `normal`: the history above, weighed up to today.
@@ -19,7 +20,6 @@
 // Only readings, the phase and the milestones are written. Every trend, rate, projection and
 // milestone state on the page is the server's own, derived at read time.
 
-import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import { localDate } from '../analytics/training-days.js';
 import { LOCAL_USER_ID, type NewWeightMilestone, type SessionStore } from '../store/types.js';
 
@@ -52,20 +52,17 @@ const UNEVEN = [1.4, -0.9, 2.1, -1.6, 0.3, 1.1, -2.0, 0.6, -0.4, 1.8, -1.2, 0.2,
 /** A wobble of up to about a pound, the same every run. */
 const WOBBLE = [0.4, -0.3, 0.8, -0.6, 0.1, 0.5, -0.9, 0.2, -0.2, 0.7, -0.4];
 
-/** Waist every 30 days, in inches. */
-const WAIST_EVERY_DAYS = 30;
+/** Waist every 10 days, in inches, apart from a six-week stretch without one. */
+const WAIST_EVERY_DAYS = 10;
+const NO_WAIST_DAYS = { from: 130, to: 90 } as const;
 
-/** Body fat: days ago, percent, source. */
-const BODY_FAT: readonly [number, number, BodyFatSource][] = [
-  [300, 27.9, 'consumer_bia'],
-  [255, 28.3, 'consumer_bia'],
-  [240, 29.4, 'dexa'],
-  [210, 28.0, 'consumer_bia'],
-  [165, 27.6, 'consumer_bia'],
-  [120, 26.8, 'consumer_bia'],
-  [75, 26.1, 'consumer_bia'],
-  [60, 27.2, 'dexa'],
-  [30, 25.4, 'consumer_bia'],
+/** Body scans: days ago, percent, the machine as written, and the odd note. */
+const BODY_SCANS: readonly [number, number, string, string?][] = [
+  [380, 27.0, 'Bod Pod, north clinic'],
+  [270, 27.6, 'Bod Pod, south clinic'],
+  [240, 26.0, 'Bod Pod, south clinic', 'estimated from a home scale'],
+  [150, 25.2, 'Bod Pod, south clinic'],
+  [40, 22.4, 'Bod Pod, south clinic'],
 ];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -128,15 +125,24 @@ function readingDays(state: WeightPreviewState): number[] {
   return days;
 }
 
-/** The waist taken that day, if one was: down about two inches over the loss. */
+/** The waist taken that day, if one was: down about two inches over the loss, tape wobble on top. */
 function waistOn(daysAgo: number): number | undefined {
   if (daysAgo % WAIST_EVERY_DAYS !== 0 || daysAgo > 360) return undefined;
-  return Math.round((38.4 + Math.min(daysAgo, 180) / 90) * 10) / 10;
+  if (daysAgo > NO_WAIST_DAYS.to && daysAgo < NO_WAIST_DAYS.from) return undefined;
+  const tape = WOBBLE[(daysAgo / WAIST_EVERY_DAYS) % WOBBLE.length] * 0.6;
+  return Math.round((38.4 + Math.min(daysAgo, 180) / 90 + tape) * 10) / 10;
 }
 
-function bodyFatOn(daysAgo: number) {
-  const found = BODY_FAT.find(([day]) => day === daysAgo);
-  return found === undefined ? {} : { bodyFatPct: found[1], bodyFatSource: found[2] };
+function bodyScanOn(daysAgo: number) {
+  const found = BODY_SCANS.find(([day]) => day === daysAgo);
+  if (found === undefined) return {};
+  const [, bodyFatPct, measurementProtocol, note] = found;
+  return {
+    bodyFatPct,
+    bodyFatSource: 'bodpod' as const,
+    measurementProtocol,
+    ...(note === undefined ? {} : { note }),
+  };
 }
 
 /** `new-phase`: 10 to 15% under today's level, two at one value. */
@@ -158,13 +164,13 @@ function normalMilestones(startsOn: string): NewWeightMilestone[] {
   ];
 }
 
-/** A `normal` or `gap` row: the weight, and a waist or body fat on the days they were taken. */
+/** A `normal` or `gap` row: the weight, and a waist or body scan on the days they were taken. */
 function normalRow(daysAgo: number) {
   const waistIn = waistOn(daysAgo);
   return {
     bodyweightLbs: weightPreviewLbs(daysAgo),
     ...(waistIn === undefined ? {} : { waistIn }),
-    ...bodyFatOn(daysAgo),
+    ...bodyScanOn(daysAgo),
   };
 }
 
