@@ -160,26 +160,19 @@ describe('the compact chart', () => {
     for (const t of model.yTicks) expect(t.label.x).toBeGreaterThanOrEqual(model.plot.left);
   });
 
-  it('shows 6 weeks past today and marks only the crossings in view, unlabelled', () => {
-    const nearAndFar = buildWeightOverview({
-      readings: daily(400, 0, (d) => 180 + (d / 7) * 0.5),
-      milestones: [
-        milestone('near', 'trend_at_or_below', 179),
-        milestone('far', 'trend_at_or_below', 176),
-      ],
+  it('marks a crossing in view without a label', () => {
+    const dated = buildWeightOverview({
+      readings: daily(400, 0, (d) => 180 + 0.2 * Math.min(70, d)),
+      milestones: [milestone('near', 'trend_at_or_below', 179)],
       phases: [],
       today: TODAY,
     });
-    const edge = addDays(TODAY, 42);
-    const [near, far] = nearAndFar.milestones;
-    expect(near.projected!.centreOn <= edge).toBe(true);
-    expect(far.projected!.centreOn > edge).toBe(true);
+    expect(dated.milestones[0].projected).not.toBeNull();
 
-    const [nearMark, farMark] = compact(318, nearAndFar).milestones;
+    const [mark] = compact(318, dated).milestones;
 
-    expect(nearMark.crossing).not.toBeNull();
-    expect(nearMark.crossing?.label).toBeNull();
-    expect(farMark.crossing).toBeNull();
+    expect(mark.crossing).not.toBeNull();
+    expect(mark.crossing?.label).toBeNull();
   });
 
   it('labels each value once, in the gutter at the right, when two milestones share it', () => {

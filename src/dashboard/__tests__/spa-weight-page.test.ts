@@ -54,6 +54,9 @@ function daily(from: number, to: number, lbsAt: (daysAgo: number) => number): Bo
   return rows;
 }
 
+/** Level for a year, then losing 0.2 lb a day for 10 weeks down to about 169. */
+const levelThenLosing = daily(400, 0, (d) => 169 + 0.2 * Math.min(70, d));
+
 function milestone(fields: Partial<StoredWeightMilestone>): StoredWeightMilestone {
   return {
     id: 'm1',
@@ -126,14 +129,11 @@ describe('the main chart', () => {
 
   it('dates a milestone the projection reaches as a span of days', () => {
     const view = render(
-      page({
-        readings: daily(70, 0, (d) => 170 + d * 0.1),
-        milestones: [milestone({ valueLbs: 168 })],
-      }),
+      page({ readings: levelThenLosing, milestones: [milestone({ valueLbs: 168 })] }),
     );
 
     const crossing = view.querySelector('[data-testid="weight-chart-crossing"]')?.textContent;
-    expect(crossing).toMatch(/^[A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}\+?$/);
+    expect(crossing).toMatch(/^[A-Z][a-z]{2} \d{1,2} – [A-Z][a-z]{2} \d{1,2}$/);
   });
 });
 
@@ -253,7 +253,7 @@ describe('the body-fat chart', () => {
 });
 
 describe('the phone layout', () => {
-  const readings = daily(70, 0, (d) => 170 + d * 0.1);
+  const readings = levelThenLosing;
   const milestones = [
     milestone({ id: 'a', valueLbs: 168 }),
     milestone({ id: 'b', kind: 'reading_below', valueLbs: 168 }),
@@ -279,7 +279,7 @@ describe('the phone layout', () => {
 
     expect(row?.querySelector('[data-testid="weight-to-next"]')).not.toBeNull();
     expect(row?.querySelector('[data-testid="weight-rate"]')?.textContent).toBe(
-      '-0.7lb/wk, 4 weeks',
+      '-1.4lb/wk, 4 weeks',
     );
   });
 });

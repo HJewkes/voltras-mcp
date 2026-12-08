@@ -71,39 +71,48 @@ describe('the trend line', () => {
 });
 
 describe('the projection', () => {
-  it('projects from the 4-week rate when there is one', () => {
-    const view = overview({ readings: losing });
+  /** Level at 172 for most of a year, then losing 0.2 lb a day for the last 10 weeks. */
+  const levelThenLosing = daily(400, 0, (d) => 172 - 0.2 * Math.max(0, 70 - d));
+
+  it('leans at half the 8-week rate', () => {
+    const view = overview({ readings: levelThenLosing });
 
     expect(view.chart.projection?.ratePerWeekLbs).toBeCloseTo(-0.7, 5);
   });
 
-  it('projects nothing without a 4-week rate', () => {
-    const view = overview({ readings: daily(20, 0, () => 172) });
+  it('projects nothing with fewer than 60 past 4-week windows', () => {
+    const view = overview({ readings: losing });
 
-    expect(view.rates[0].change.kind).toBe('not_enough_weigh_ins');
+    expect(view.rates[0].change.kind).toBe('change');
     expect(view.chart.projection).toBeNull();
   });
 
-  it('projects nothing across a gap of more than 14 days inside the 4 weeks', () => {
-    const readings = [...daily(60, 26, (d) => 171 + d * 0.1), ...daily(8, 0, (d) => 171 + d * 0.1)];
+  it('holds the centre flat across a gap of more than 14 days inside the 8 weeks', () => {
+    const readings = [...daily(400, 30, (d) => 171 + d * 0.01), ...daily(12, 0, () => 171)];
 
     const view = overview({ readings, milestones: [milestone({ valueLbs: 168 })] });
 
-    expect(view.trend).not.toBeNull();
-    expect(view.chart.projection).toBeNull();
+    expect(view.rates[1].change.kind).toBe('not_enough_weigh_ins');
+    expect(view.chart.projection?.ratePerWeekLbs).toBe(0);
     expect(view.milestones[0].projected).toBeNull();
   });
 
   it('dates a lower milestone the projection reaches, as a span', () => {
-    const view = overview({ readings: losing, milestones: [milestone({ valueLbs: 169 })] });
+    const trend = overview({ readings: levelThenLosing }).trend!.lbs;
+
+    const view = overview({
+      readings: levelThenLosing,
+      milestones: [milestone({ valueLbs: trend - 1 })],
+    });
 
     const projected = view.milestones[0].projected!;
     expect(projected.earliestOn <= projected.centreOn).toBe(true);
-    expect(projected.latestOn === null || projected.centreOn <= projected.latestOn).toBe(true);
+    expect(projected.centreOn <= projected.latestOn).toBe(true);
+    expect(projected.latestOn <= addDays(TODAY, 28)).toBe(true);
   });
 
   it('gives no date for a lower milestone while the trend is going up', () => {
-    const rising = daily(70, 0, (d) => 178 - d * 0.1);
+    const rising = daily(400, 0, (d) => 172 + 0.2 * Math.max(0, 70 - d));
 
     const view = overview({ readings: rising, milestones: [milestone({ valueLbs: 170 })] });
 

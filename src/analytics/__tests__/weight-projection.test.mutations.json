@@ -2,18 +2,53 @@
   "v": 1,
   "mutations": [
     {
-      "name": "drop the rate term from the band",
+      "name": "band from the misses' spread under a normal multiplier",
       "file": "src/analytics/weight-projection.ts",
-      "find": "(spread.rateSdLbsPerWeek * weeks) ** 2",
-      "replace": "0",
-      "kills": ["widens the band with every week ahead"]
+      "find": "halfWidths.push(nearestRank(misses, PROJECTION_BAND_SHARE) ?? 0);",
+      "replace": "halfWidths.push(1.28 * Math.sqrt(misses.reduce((s, m) => s + m * m, 0) / misses.length));",
+      "kills": ["makes the band at 4 weeks the 80th percentile of the rule's own past misses"]
     },
     {
-      "name": "date the crossing from the near band edge",
+      "name": "window floor off by one",
       "file": "src/analytics/weight-projection.ts",
-      "find": "const centreOn = first((p) => p.centreLbs);",
-      "replace": "const centreOn = first((p) => (below ? p.lowLbs : p.highLbs));",
-      "kills": ["gives no date when only the band reaches the value"]
+      "find": "if (windowCount < PROJECTION_MIN_WINDOWS) return null;",
+      "replace": "if (windowCount <= PROJECTION_MIN_WINDOWS) return null;",
+      "kills": ["draws nothing with 59 past windows and a projection with 60"]
+    },
+    {
+      "name": "no window floor",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "if (windowCount < PROJECTION_MIN_WINDOWS) return null;",
+      "replace": "if (windowCount < 1) return null;",
+      "kills": ["draws nothing with 59 past windows and a projection with 60"]
+    },
+    {
+      "name": "read windows through today",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "const through = bandThroughOn(today);",
+      "replace": "const through = today;",
+      "kills": ["learns the band only from windows that ended by the last whole week"]
+    },
+    {
+      "name": "points stop a day short of the horizon",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "for (let day = 1; day <= PROJECTION_HORIZON_DAYS; day++) {",
+      "replace": "for (let day = 1; day < PROJECTION_HORIZON_DAYS; day++) {",
+      "kills": ["dates a milestone the far edge reaches on day 28"]
+    },
+    {
+      "name": "date a crossing the far edge does not reach",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "  if (latestOn === null) return null;\n  const centreOn = first((p) => p.centreLbs)!;",
+      "replace": "  const centreOn = first((p) => p.centreLbs)!;\n  if (centreOn === null) return null;",
+      "kills": ["gives no date when the far edge gets there only after 4 weeks"]
+    },
+    {
+      "name": "lean on the 4-week rate",
+      "file": "src/analytics/projection-misses.ts",
+      "find": "export const CENTRE_RATE_DAYS = 56;",
+      "replace": "export const CENTRE_RATE_DAYS = 28;",
+      "kills": ["leans the centre at half the 8-week rate"]
     }
   ]
 }

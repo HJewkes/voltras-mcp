@@ -71,14 +71,12 @@ export function isStaleReading(day: string, today: string): boolean {
   return days > STALE_READING_DAYS;
 }
 
-/** A projected crossing as a span, never one day: "Jan 25 – Mar 3", or "Jan 25 – Mar 3+". */
-export function crossingText(crossing: ProjectedCrossing, horizonOn: string): string {
-  const from = monthDay(crossing.earliestOn);
-  if (crossing.latestOn === null) return `${from} – ${monthDay(horizonOn)}+`;
-  return `${from} – ${monthDay(crossing.latestOn)}`;
+/** A projected crossing as a span, never one day: "Jan 25 – Feb 3". */
+export function crossingText(crossing: ProjectedCrossing): string {
+  return `${monthDay(crossing.earliestOn)} – ${monthDay(crossing.latestOn)}`;
 }
 
-/** "Jan 7": a projected day is at most 12 weeks out, and the chart's axis names the year. */
+/** "Jan 7": a projected day is at most 4 weeks out, and the chart's axis names the year. */
 function monthDay(day: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
     month: 'short',
@@ -130,13 +128,11 @@ export interface MilestoneRow {
  * own strip, so it is left out here.
  */
 export function milestoneRows(overview: WeightOverview, unit: MassUnit): MilestoneRow[] {
-  const horizonOn = overview.chart.projection?.horizonOn ?? null;
   return overview.milestones
     .filter((m) => m.kind !== 'held_below')
     .map((m) => {
       const reached = reachedText(m, overview.today);
-      const span =
-        m.projected === null || horizonOn === null ? null : crossingText(m.projected, horizonOn);
+      const span = m.projected === null ? null : crossingText(m.projected);
       return { id: m.id, name: milestoneShortLabel(m, unit), detail: reached ?? span };
     });
 }

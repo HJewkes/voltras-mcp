@@ -200,7 +200,7 @@ function milestoneMarks(
     f.plot.bottom - 4,
   );
   if (f.compact) return compactMarks(data, ys, f, toUnit);
-  const crossings = data.milestones.map((m, i) => crossingMark(data, m, ys[i], f));
+  const crossings = data.milestones.map((m, i) => crossingMark(m, ys[i], f));
   const crossingYs = spreadOver(crossings, (c) => c.y + 20, f);
   return data.milestones.map((m, i) => ({
     id: m.id,
@@ -270,10 +270,9 @@ function titleOf(m: WeightMilestoneView, unit: MassUnit, today: string, room: nu
   return labelWidth(full) <= room ? full : withReached(milestoneShortLabel(m, unit));
 }
 
-function crossingMark(data: WeightOverview, m: WeightMilestoneView, y: number, f: Frame) {
-  const projection = data.chart.projection;
-  if (m.projected === null || projection === null) return null;
-  const text = crossingText(m.projected, projection.horizonOn);
+function crossingMark(m: WeightMilestoneView, y: number, f: Frame) {
+  if (m.projected === null) return null;
+  const text = crossingText(m.projected);
   return { x: f.x(dayMs(m.projected.centreOn)), y, text };
 }
 

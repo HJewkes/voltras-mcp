@@ -1,152 +1,166 @@
-// The weight projection and its band (VW-1010). Every weight here is invented.
+// The weight projection and its band (VW-1010, VW-1090). Every weight here is invented.
 //
 // MUTATIONS (weight-projection.test.mutations.json):
-// - Dropping the rate term from the band fails "widens the band with every week ahead".
-// - Taking the crossing from the near edge instead of the centre fails "gives no date when
-//   only the band reaches the value".
+// - A band from the misses' root-mean-square times 1.28 fails "makes the band at 4 weeks the
+//   80th percentile of the rule's own past misses".
+// - A floor of `<=` 60, or none, fails "draws nothing with 59 past windows and a projection
+//   with 60".
+// - Reading windows through today fails "learns the band only from windows that ended by the
+//   last whole week".
+// - Stopping the points a day short fails "dates a milestone the far edge reaches on day 28";
+//   dropping the far-edge check fails "gives no date when the far edge gets there only after
+//   4 weeks".
+// - Leaning on the 4-week rate fails "leans the centre at half the 8-week rate".
 
 import { describe, expect, it } from 'vitest';
 
 import { addDays } from '../../plan/block-calendar.js';
+import { nearestRank } from '../projection-misses.js';
 import {
-  bandHalfWidth,
+  bandThroughOn,
   PROJECTION_HORIZON_DAYS,
   projectedCrossing,
-  projectionSpread,
   weightProjection,
   type DayValue,
-  type WeightProjectionInput,
 } from '../weight-projection.js';
 
-const TODAY = '2026-05-04';
-const WOBBLE = [0.6, -0.4, 0.9, -0.7, 0.2, -0.5, 0.3];
+/** A Wednesday: the band reads windows through the Sunday three days earlier. */
+const TODAY = '2026-05-06';
+const THROUGH = bandThroughOn(TODAY);
 
-/** Daily readings for `days` days ending today, along `lbsAt(daysAgo)` plus a fixed wobble. */
-function history(days: number, lbsAt: (daysAgo: number) => number, wobble = 1): DayValue[] {
-  const rows: DayValue[] = [];
+/** A trend every day for `days` days ending today, at `lbsAt(daysAgo)`. */
+function trends(days: number, lbsAt: (daysAgo: number) => number): DayValue[] {
+  const out: DayValue[] = [];
   for (let daysAgo = days - 1; daysAgo >= 0; daysAgo--) {
-    rows.push({ on: addDays(TODAY, -daysAgo), lbs: lbsAt(daysAgo) + wobble * WOBBLE[daysAgo % 7] });
+    out.push({ on: addDays(TODAY, -daysAgo), lbs: lbsAt(daysAgo) });
   }
-  return rows;
+  return out;
 }
 
-/** The plain 7-day mean on each day with a full week behind it. */
-function trendsOf(readings: readonly DayValue[]): DayValue[] {
-  return readings.slice(6).map((r, i) => ({
-    on: r.on,
-    lbs: readings.slice(i, i + 7).reduce((sum, x) => sum + x.lbs, 0) / 7,
-  }));
+function project(series: DayValue[], countedDays = series.map((t) => t.on)) {
+  return weightProjection({ today: TODAY, trends: series, countedDays });
 }
 
-function input(rate: number | null, readings = history(70, (d) => 180 + d * 0.1)) {
-  const trends = trendsOf(readings);
-  return {
-    today: TODAY,
-    trendLbs: trends[trends.length - 1].lbs,
-    trendReadingCount: 7,
-    ratePerWeekLbs: rate,
-    readings,
-    trends,
-  } satisfies WeightProjectionInput;
-}
+const halfWidths = (series: DayValue[]) =>
+  project(series)!.points.map((p) => p.highLbs - p.centreLbs);
+
+/** Four weeks up 0.25 lb a day, four weeks down: the 8-week rate is always nothing. */
+const zigzag = (daysAgo: number) => {
+  const phase = daysAgo % 56;
+  return 180 + 0.25 * (phase < 28 ? phase : 56 - phase);
+};
 
 describe('the weight projection', () => {
-  it('draws nothing without a 4-week rate', () => {
-    expect(weightProjection(input(null))).toBeNull();
+  it('draws nothing without a trend today', () => {
+    const series = trends(200, () => 180).slice(0, -1);
+
+    expect(project(series)).toBeNull();
   });
 
-  it('runs from the trend today along the rate, about 12 weeks out', () => {
-    const projection = weightProjection(input(-0.7))!;
+  it('runs 4 weeks from the trend today', () => {
+    const projection = project(trends(200, zigzag))!;
 
     expect(projection.points).toHaveLength(PROJECTION_HORIZON_DAYS + 1);
-    expect(projection.horizonOn).toBe(addDays(TODAY, 84));
-    expect(projection.points[0].centreLbs).toBeCloseTo(input(-0.7).trendLbs, 9);
-    expect(projection.points[14].centreLbs - projection.points[0].centreLbs).toBeCloseTo(-1.4, 9);
+    expect(projection.horizonOn).toBe(addDays(TODAY, 28));
+    expect(projection.points[0]).toMatchObject({ on: TODAY, centreLbs: zigzag(0) });
   });
 
-  it('widens the band with every week ahead', () => {
-    const { points } = weightProjection(input(-0.7))!;
-    const widths = points.map((p) => p.highLbs - p.lowLbs);
+  it("makes the band at 4 weeks the 80th percentile of the rule's own past misses", () => {
+    const series = trends(200, zigzag);
+    const byDay = new Map(series.map((t) => [t.on, t.lbs]));
+    const misses = series
+      .filter((t) => t.on <= addDays(THROUGH, -27))
+      .map((t) => {
+        const check = addDays(t.on, 28) <= THROUGH ? addDays(t.on, 28) : addDays(t.on, 27);
+        return Math.abs(byDay.get(check)! - t.lbs);
+      });
 
-    widths.slice(1).forEach((width, i) => expect(width).toBeGreaterThan(widths[i]));
-    expect(widths[84]).toBeGreaterThan(widths[7] * 3);
+    const band = halfWidths(series);
+
+    expect(new Set(misses).size).toBeGreaterThan(10);
+    expect(band[28]).toBeCloseTo(nearestRank(misses, 0.8)!, 9);
   });
 
-  it('draws a wider band for noisier readings', () => {
-    const calm = projectionSpread(
-      input(
-        -0.7,
-        history(70, (d) => 180 + d * 0.1, 0.5),
-      ),
-    );
-    const noisy = projectionSpread(
-      input(
-        -0.7,
-        history(70, (d) => 180 + d * 0.1, 2),
-      ),
-    );
+  it('draws nothing with 59 past windows and a projection with 60', () => {
+    // Each day with a trend from the first to 27 days before the band's last day is a window.
+    const firstFor = (windows: number) => addDays(THROUGH, -27 - (windows - 1));
+    const since = (first: string) => trends(200, zigzag).filter((t) => t.on >= first);
 
-    expect(bandHalfWidth(noisy, 6)).toBeGreaterThan(bandHalfWidth(calm, 6));
+    expect(project(since(firstFor(59)))).toBeNull();
+    expect(project(since(firstFor(60)))?.windowCount).toBe(60);
   });
 
-  it('draws a wider band when the rate has wandered', () => {
-    const steady = history(70, (d) => 180 + d * 0.1);
-    const wandering = history(70, (d) => 180 + d * 0.1 + (d < 14 ? (14 - d) * 0.15 : 0));
+  it('learns the band only from windows that ended by the last whole week', () => {
+    const wavy = (daysAgo: number) => 180 + 3 * Math.sin(daysAgo / 9) + 0.01 * daysAgo;
+    const calm = trends(200, wavy);
+    const jumpAfterThrough = trends(200, (d) => wavy(d) + (addDays(TODAY, -d) > THROUGH ? 20 : 0));
 
-    expect(projectionSpread(input(-0.7, wandering)).rateSdLbsPerWeek).toBeGreaterThan(
-      projectionSpread(input(-0.7, steady)).rateSdLbsPerWeek,
-    );
+    expect(halfWidths(jumpAfterThrough)).toEqual(halfWidths(calm));
+  });
+
+  it('leans the centre at half the 8-week rate', () => {
+    // Level until 28 days ago, then up 0.2 lb a day: the 8-week rate is 0.7, the 4-week 1.4.
+    const series = trends(200, (d) => 180 + 0.2 * Math.max(0, 28 - d));
+
+    const projection = project(series)!;
+
+    expect(projection.ratePerWeekLbs).toBeCloseTo(0.35, 9);
+    expect(projection.points[14].centreLbs - projection.points[0].centreLbs).toBeCloseTo(0.7, 9);
+  });
+
+  it('holds the centre flat without an 8-week rate', () => {
+    // Up 0.2 lb a day, with no weigh-in from 50 to 30 days ago.
+    const series = trends(200, (d) => 180 + 0.2 * (200 - d)).filter((t) => {
+      const daysAgo = (Date.parse(TODAY) - Date.parse(t.on)) / 86_400_000;
+      return daysAgo > 50 || daysAgo < 30;
+    });
+
+    const projection = project(series)!;
+
+    expect(projection.ratePerWeekLbs).toBe(0);
+    expect(projection.points.at(-1)!.centreLbs).toBe(projection.points[0].centreLbs);
   });
 });
 
 describe('where the projection meets a milestone', () => {
-  it('gives a span of days that holds the centre crossing', () => {
-    const projection = weightProjection(input(-0.7))!;
-    const value = projection.points[0].centreLbs - 3;
+  // Drifting slowly within half a pound for a year, then down 0.2 lb a day for 10 weeks: a
+  // narrow band, and a centre falling faster than it widens.
+  const level = (d: number) => 200 + 0.5 * Math.sin(d / 40);
+  const series = trends(420, (d) => (d >= 70 ? level(d) : level(70) - 0.2 * (70 - d)));
+  const projection = project(series)!;
+  const farEdge = projection.points.map((p) => p.highLbs);
 
-    const crossing = projectedCrossing(projection, value)!;
-
-    expect(crossing.centreOn).toBe(addDays(TODAY, 30));
-    expect(crossing.earliestOn < crossing.centreOn).toBe(true);
-    expect(crossing.latestOn).not.toBeNull();
-    expect(crossing.centreOn < crossing.latestOn!).toBe(true);
+  it('falls faster than its band widens, so the far edge goes down every day', () => {
+    farEdge.slice(1).forEach((lbs, i) => expect(lbs).toBeLessThan(farEdge[i]));
   });
 
-  it('leaves the far end open when the far edge does not get there inside the horizon', () => {
-    const projection = weightProjection(input(-0.7))!;
-    const value = projection.points[0].centreLbs - 0.7 * 11;
+  it('dates a milestone the far edge reaches on day 28', () => {
+    const crossing = projectedCrossing(projection, farEdge[28]);
 
-    const crossing = projectedCrossing(projection, value)!;
-
-    expect(crossing.centreOn <= projection.horizonOn).toBe(true);
-    expect(crossing.latestOn).toBeNull();
+    expect(crossing?.latestOn).toBe(addDays(TODAY, 28));
+    expect(crossing!.earliestOn <= crossing!.centreOn).toBe(true);
+    expect(crossing!.centreOn <= crossing!.latestOn).toBe(true);
   });
 
-  it('gives no date for a lower milestone when the trend is flat', () => {
-    const projection = weightProjection(input(0))!;
+  it('gives no date when the far edge gets there only after 4 weeks', () => {
+    const value = farEdge[28] - 0.01;
 
-    expect(projectedCrossing(projection, projection.points[0].centreLbs - 2)).toBeNull();
-  });
-
-  it('gives no date for a lower milestone when the trend is going up', () => {
-    const projection = weightProjection(input(0.5))!;
-
-    expect(projectedCrossing(projection, projection.points[0].centreLbs - 2)).toBeNull();
-  });
-
-  it('gives no date when only the band reaches the value', () => {
-    const projection = weightProjection(input(-0.1))!;
-    const value = projection.points[0].centreLbs - 2;
-
-    expect(projection.points.at(-1)!.lowLbs).toBeLessThan(value);
+    expect(projection.points[28].centreLbs).toBeLessThan(value);
     expect(projectedCrossing(projection, value)).toBeNull();
   });
 
+  it('gives no date for a lower milestone when the centre is flat', () => {
+    const flat = project(trends(200, zigzag))!;
+
+    expect(projectedCrossing(flat, flat.points[0].centreLbs - 2)).toBeNull();
+  });
+
   it('dates a milestone above the trend when the trend is going up', () => {
-    const projection = weightProjection(input(0.5))!;
+    const rising = trends(420, (d) => (d >= 70 ? level(d) : level(70) + 0.2 * (70 - d)));
+    const up = project(rising)!;
 
-    const crossing = projectedCrossing(projection, projection.points[0].centreLbs + 2);
+    const crossing = projectedCrossing(up, up.points[28].lowLbs);
 
-    expect(crossing?.centreOn).toBe(addDays(TODAY, 28));
+    expect(crossing?.latestOn).toBe(addDays(TODAY, 28));
   });
 });

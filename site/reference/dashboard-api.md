@@ -296,7 +296,8 @@ route above (`src/dashboard/session-review-api.ts`).
   `profile.get_body_metrics` reports it, a `projected` span of days or `null`, and for a held
   milestone `heldDays`, one mark a day), `toNextMilestoneLbs`, and the chart series: `chart`
   (`readings`, `trendSegments` broken after more than 14 days without a value, `projection`
-  from the 4-week rate or `null`, and `plannedRate` from an accepted bodyweight goal or
+  4 weeks out at half the 8-week rate with a band from its own past misses, or `null` with
+  fewer than 60 past 4-week windows, and `plannedRate` from an accepted bodyweight goal or
   `null`), `weeklyChanges`, `waist` and `bodyFat` (runs of one source each). An empty store
   answers every field empty, never an error (`src/dashboard/read-models/weight-overview.ts`).
 

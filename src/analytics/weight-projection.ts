@@ -1,55 +1,43 @@
-// VW-1010: where the 7-day trend weight goes if the last 4 weeks' rate holds, and how
-// unsure that is. The `#/weight` chart draws the centre as a dashed line inside the band.
+// VW-1010, VW-1090: where the 7-day trend weight may go over the next 4 weeks, and how sure
+// this lifter's own history says that can be. The `#/weight` chart draws the centre as a
+// dashed line inside the band.
 //
-// THE CENTRE. The trend today plus the 4-week rate times the weeks ahead. Nothing else
-// bends it: no target, no planned rate, no phase.
+// THE CENTRE. The trend today plus half the 8-week rate times the weeks ahead, or flat with
+// no 8-week rate. Half, because rates in a weight history mostly do not hold: a replay over
+// real daily scale data missed least with half the 8-week rate among the leaning rules, and
+// the full 4-week rate missed most. No target, planned rate or phase bends it.
 //
-// THE BAND. Its half-width after `w` weeks is
+// THE BAND. Its half-width `d` days out is the 80th percentile of how far the same rule
+// missed `d` days out from every earlier day with a trend (`projection-misses.ts`). It reads
+// only windows that ended by the last whole week, so it changes once a week, not every
+// morning, and never sees a day it is drawn over. With fewer than 60 past 4-week windows
+// there is nothing to learn from: no band, and no centre either.
 //
-//     halfWidth(w) = Z * sqrt(levelSe^2 + (rateSd * w)^2)
-//
-// where, from the lifter's own last 28 days:
-//
-// - `readingSd` is the standard deviation of each counted reading less the trend on its
-//   day: how far one morning sits from the week around it.
-// - `levelSe = readingSd / sqrt(n)`, with `n` the readings behind today's trend: how
-//   unsure today's trend itself is.
-// - `rateSd = sqrt(observedRateSd^2 + rateNoiseSe^2)`. `observedRateSd` is the standard
-//   deviation of the 4-week rate taken on each of the last 28 days: how much the rate has
-//   wandered. `rateNoiseSe = sqrt(2) * levelSe / 4` is the error a 4-week rate carries
-//   from the two trend values it subtracts, so the band still widens when the rate has
-//   held perfectly still.
-// - `Z = 1.28`, the half-width of a central 80% interval if the errors were normal. They
-//   are not quite, so the band is a picture of the spread, not a promise.
-//
-// The rate term grows with `w`, so the band widens with time. The horizon is 12 weeks:
-// past that a 4-week rate says too little to draw.
+// THE HORIZON is 4 weeks. Past that, the band the history allows says nothing useful.
 //
 // PURE. No store, no clock. Days are LOCAL calendar days ('YYYY-MM-DD').
 
-import { addDays } from '../plan/block-calendar.js';
+import { addDays, mondayOf } from '../plan/block-calendar.js';
+import {
+  centreSlope,
+  nearestRank,
+  pastMisses,
+  projectionOrigins,
+  type TrendSeries,
+} from './projection-misses.js';
 
-/** How far ahead the projection runs. ENGINEERING DEFAULT, ours. */
-export const PROJECTION_HORIZON_DAYS = 84;
+/** How far ahead the projection runs. */
+export const PROJECTION_HORIZON_DAYS = 28;
 
-/** The band's multiplier on the standard error: a central 80% interval under normal errors. */
-export const PROJECTION_BAND_Z = 1.28;
+/** The share of past misses the band holds. */
+export const PROJECTION_BAND_SHARE = 0.8;
 
-/** The span the rate is read over, and the span its spread is read from. */
-export const PROJECTION_RATE_DAYS = 28;
+/** Past 4-week windows needed before a projection is drawn. */
+export const PROJECTION_MIN_WINDOWS = 60;
 
 export interface DayValue {
   on: string;
   lbs: number;
-}
-
-export interface ProjectionSpread {
-  /** How far one counted reading sits from the trend on its day (SD, lb). */
-  readingSdLbs: number;
-  /** How unsure today's trend is (SE, lb). */
-  levelSeLbs: number;
-  /** How unsure the weekly rate is (SD, lb a week). */
-  rateSdLbsPerWeek: number;
 }
 
 export interface ProjectionPoint {
@@ -62,113 +50,87 @@ export interface ProjectionPoint {
 export interface WeightProjection {
   fromOn: string;
   horizonOn: string;
+  /** The centre's slope: half the 8-week rate, or 0 without one. */
   ratePerWeekLbs: number;
-  spread: ProjectionSpread;
+  /** The last day a window feeding the band could end on. */
+  bandThroughOn: string;
+  /** Past 4-week windows behind the band. */
+  windowCount: number;
   /** One point a day, today first. */
   points: ProjectionPoint[];
 }
 
 export interface WeightProjectionInput {
   today: string;
-  /** Today's 7-day trend. */
-  trendLbs: number;
-  /** Readings behind today's trend. */
-  trendReadingCount: number;
-  /** The 4-week rate, lb a week. `null` when there is none: then there is no projection. */
-  ratePerWeekLbs: number | null;
-  /** One counted reading per day, oldest first. */
-  readings: readonly DayValue[];
   /** The trend on each day it exists, oldest first. */
   trends: readonly DayValue[];
+  /** The days with a counted reading, oldest first. */
+  countedDays: readonly string[];
 }
 
-/** Where a projection meets a weight, as a span of days. */
+/** Where a projection meets a weight, as a span of days inside the horizon. */
 export interface ProjectedCrossing {
   /** The first day the near band edge reaches the value. */
   earliestOn: string;
   /** The first day the centre reaches it. */
   centreOn: string;
-  /** The first day the far band edge reaches it, or `null` when that is past the horizon. */
-  latestOn: string | null;
+  /** The first day the far band edge reaches it. */
+  latestOn: string;
 }
 
-function sd(values: readonly number[]): number {
-  if (values.length < 2) return 0;
-  const mean = values.reduce((sum, v) => sum + v, 0) / values.length;
-  const variance = values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / (values.length - 1);
-  return Math.sqrt(variance);
+/** The last day of the last whole local week before `today`. */
+export function bandThroughOn(today: string): string {
+  return addDays(mondayOf(today), -1);
 }
 
-function recentResiduals(input: WeightProjectionInput, trendOn: Map<string, number>): number[] {
-  const from = addDays(input.today, 1 - PROJECTION_RATE_DAYS);
-  return input.readings
-    .filter((r) => r.on >= from && r.on <= input.today && trendOn.has(r.on))
-    .map((r) => r.lbs - trendOn.get(r.on)!);
-}
-
-function recentRates(input: WeightProjectionInput, trendOn: Map<string, number>): number[] {
-  const rates: number[] = [];
-  const weeks = PROJECTION_RATE_DAYS / 7;
-  for (let back = 0; back < PROJECTION_RATE_DAYS; back++) {
-    const day = addDays(input.today, -back);
-    const now = trendOn.get(day);
-    const then = trendOn.get(addDays(day, -PROJECTION_RATE_DAYS));
-    if (now !== undefined && then !== undefined) rates.push((now - then) / weeks);
+/** The band's half-width each day from 0 to the horizon, or `null` below the window floor. */
+function bandHalfWidths(series: TrendSeries, today: string) {
+  const through = bandThroughOn(today);
+  const origins = projectionOrigins(series, through);
+  const windowCount = pastMisses(series, origins, PROJECTION_HORIZON_DAYS, through).length;
+  if (windowCount < PROJECTION_MIN_WINDOWS) return null;
+  const halfWidths = [0];
+  for (let day = 1; day <= PROJECTION_HORIZON_DAYS; day++) {
+    const misses = pastMisses(series, origins, day, through);
+    halfWidths.push(nearestRank(misses, PROJECTION_BAND_SHARE) ?? 0);
   }
-  return rates;
+  return { through, windowCount, halfWidths };
 }
 
-/** How much the lifter's own readings and rate vary: the inputs to the band. */
-export function projectionSpread(input: WeightProjectionInput): ProjectionSpread {
-  const trendOn = new Map(input.trends.map((t) => [t.on, t.lbs]));
-  const readingSdLbs = sd(recentResiduals(input, trendOn));
-  const levelSeLbs = readingSdLbs / Math.sqrt(Math.max(1, input.trendReadingCount));
-  const rateNoiseSe = (Math.SQRT2 * levelSeLbs) / (PROJECTION_RATE_DAYS / 7);
-  const observedRateSd = sd(recentRates(input, trendOn));
-  return {
-    readingSdLbs,
-    levelSeLbs,
-    rateSdLbsPerWeek: Math.sqrt(observedRateSd ** 2 + rateNoiseSe ** 2),
-  };
-}
-
-/** The band's half-width `weeks` ahead. */
-export function bandHalfWidth(spread: ProjectionSpread, weeks: number): number {
-  return (
-    PROJECTION_BAND_Z * Math.sqrt(spread.levelSeLbs ** 2 + (spread.rateSdLbsPerWeek * weeks) ** 2)
-  );
-}
-
-/** The projection from today to the horizon, or `null` without a 4-week rate. */
+/** The projection from today to the horizon, or `null` without a trend today or enough past. */
 export function weightProjection(input: WeightProjectionInput): WeightProjection | null {
-  const rate = input.ratePerWeekLbs;
-  if (rate === null || !Number.isFinite(rate)) return null;
-  const spread = projectionSpread(input);
-  const points: ProjectionPoint[] = [];
-  for (let day = 0; day <= PROJECTION_HORIZON_DAYS; day++) {
-    const weeks = day / 7;
-    const centreLbs = input.trendLbs + rate * weeks;
-    const half = bandHalfWidth(spread, weeks);
-    points.push({
+  const series: TrendSeries = {
+    trendOn: new Map(input.trends.map((t) => [t.on, t.lbs])),
+    countedDays: input.countedDays,
+  };
+  const trendLbs = series.trendOn.get(input.today);
+  if (trendLbs === undefined) return null;
+  const band = bandHalfWidths(series, input.today);
+  if (band === null) return null;
+  const rate = centreSlope(series, input.today);
+  const points = band.halfWidths.map((half, day) => {
+    const centreLbs = trendLbs + rate * (day / 7);
+    return {
       on: addDays(input.today, day),
       centreLbs,
       lowLbs: centreLbs - half,
       highLbs: centreLbs + half,
-    });
-  }
+    };
+  });
   return {
     fromOn: input.today,
     horizonOn: addDays(input.today, PROJECTION_HORIZON_DAYS),
     ratePerWeekLbs: rate,
-    spread,
+    bandThroughOn: band.through,
+    windowCount: band.windowCount,
     points,
   };
 }
 
 /**
- * The days the projection meets `valueLbs`, or `null` when its centre does not reach it
- * within the horizon: a flat rate, a rate moving away, or a crossing past the horizon all
- * give no date. Which edge is "near" follows the side the value is on.
+ * The days the projection meets `valueLbs`, or `null` unless the band's far edge reaches it
+ * within the horizon (the centre and the near edge then have too). A flat centre, one moving
+ * away, or a far edge that gets there only later all give no date. Which edge is "near" follows the side the value is on.
  */
 export function projectedCrossing(
   projection: WeightProjection,
@@ -179,9 +141,9 @@ export function projectedCrossing(
   const reaches = (lbs: number): boolean => (below ? lbs <= valueLbs : lbs >= valueLbs);
   const first = (pick: (p: ProjectionPoint) => number): string | null =>
     projection.points.find((p) => reaches(pick(p)))?.on ?? null;
-  const centreOn = first((p) => p.centreLbs);
-  if (centreOn === null) return null;
-  const earliestOn = first((p) => (below ? p.lowLbs : p.highLbs))!;
   const latestOn = first((p) => (below ? p.highLbs : p.lowLbs));
+  if (latestOn === null) return null;
+  const centreOn = first((p) => p.centreLbs)!;
+  const earliestOn = first((p) => (below ? p.lowLbs : p.highLbs))!;
   return { earliestOn, centreOn, latestOn };
 }
