@@ -160,7 +160,7 @@ until then.
 The optional effort cue asks for more. It uses a curve only if it also has a failure anchor,
 predicted a held-out set within 1.5 reps, was fitted in the last 42 days, and came from
 constant-load sets (`src/analytics/rir-velocity.ts:108-124`<!-- anchor: firstFailedTrustGate -->, `src/state/effort-context.ts:253-265`<!-- anchor: export function profileToPin -->).
-That cue is off by default (`src/config.ts:346`<!-- anchor: 'VOLTRAS_EFFORT_CUE', 'off' -->).
+That cue is off by default (`src/config.ts:355`<!-- anchor: 'VOLTRAS_EFFORT_CUE', 'off' -->).
 
 ## What the dashboard shows today
 

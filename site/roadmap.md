@@ -39,10 +39,10 @@ Dashboard screens that are built but not yet usable end to end have their own pa
 
 - **`VMCP_REP_SOURCE=firmware`.** Switches which pipeline reps are read from. It exists in
   code but hasn't been validated against hardware, so the default stays `analytics` until that
-  happens (`src/config.ts:298`<!-- anchor: VMCP_REP_SOURCE ?? 'analytics' -->).
+  happens (`src/config.ts:307`<!-- anchor: VMCP_REP_SOURCE ?? 'analytics' -->).
 - **`VMCP_REP_UNRACK_DROP=on`.** Drops the un-rack artifact rep when a set closes. It hasn't
   been checked across every movement type; turning it on for an unvalidated movement can drop a
-  valid rep, so it defaults off (`src/config.ts:313-317`<!-- anchor: bothHalves ?? 'off' -->). The older `VMCP_REP_CORRECTIONS`
+  valid rep, so it defaults off (`src/config.ts:322-326`<!-- anchor: bothHalves ?? 'off' -->). The older `VMCP_REP_CORRECTIONS`
   switch moves it and its companion correction together when set.
 - **`VMCP_CUE_DELIVERY=on`.** Speaks the automatic cues through the newer cue-delivery layer
   instead of the original rule. Off by default ([How coaching works](/concepts/how-coaching-works#automatic-spoken-cues),

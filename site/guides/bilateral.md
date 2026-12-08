@@ -26,7 +26,7 @@ sourced: 2026-09-30
 
 A bilateral rig is two Voltras, one per side, tracked as independent
 [slots](/reference/slot): `left` and `right`, instead of the single `primary` slot a
-one-device session uses (`src/tools/device-tools.ts:190-194`<!-- anchor: default: 'primary' -->). Everything downstream — telemetry, sets,
+one-device session uses (`src/tools/device-tools.ts:195-199`<!-- anchor: default: 'primary' -->). Everything downstream — telemetry, sets,
 push events, the dashboard — keys off which slot a rep came from, so the two sides never
 get mixed into one stream.
 
@@ -37,7 +37,7 @@ session is the same `session.*`/`set.*` lifecycle running twice, once per slot.
 
 [`device.connect`](/reference/device) binds a device to a slot the same way it does for
 one unit — call it twice, once with `slot: 'left'` and once with `slot: 'right'`
-(`src/tools/device-tools.ts:190-194`<!-- anchor: which slot the device binds to -->).
+(`src/tools/device-tools.ts:195-199`<!-- anchor: which slot the device binds to -->).
 
 Two Voltras look identical on the table, so [`slot.identify`](/reference/slot) exists to
 answer "which one is which": it briefly switches the named slot's device into Damper mode
@@ -47,12 +47,12 @@ know which slot it's bound to.
 
 Once you've confirmed a side, [`slot.bind`](/reference/slot) persists the deviceId ↔
 `left`/`right` mapping to `~/.voltras/slot-bindings.json`
-(`VMCP_SLOT_BINDINGS_PATH`, `src/tools/slot-tools.ts:103-108`<!-- anchor: ~/.voltras/slot-bindings.json -->, `src/config.ts:358`<!-- anchor: env.VMCP_SLOT_BINDINGS_PATH -->), so a later
+(`VMCP_SLOT_BINDINGS_PATH`, `src/tools/slot-tools.ts:103-108`<!-- anchor: ~/.voltras/slot-bindings.json -->, `src/config.ts:368`<!-- anchor: env.VMCP_SLOT_BINDINGS_PATH -->), so a later
 `device.connect {slot: 'auto'}` against the same device routes it to the same side
 without repeating the identify ritual. [`slot.bindings_list`](/reference/slot) shows what's
 persisted, and [`slot.unbind`](/reference/slot) removes an entry. [`slot.swap`](/reference/slot)
 swaps the two connected slots' bindings in place with no BLE traffic at all
-(`src/tools/device-tools.ts:1595-1608`<!-- anchor: 'slot.swap' -->).
+(`src/tools/device-tools.ts:1670-1683`<!-- anchor: 'slot.swap' -->).
 
 ## Setting both units at once: `bilateral.cascade`
 
@@ -61,7 +61,7 @@ chains across one or more bound slots in a single call. It's a full-settings con
 a partial patch: every call must supply all four fields, or the tool rejects it with
 `INVALID_INPUT` naming what's missing — a partial cascade would leave the omitted settings
 at their prior firmware value, which is exactly the kind of stale state this tool exists to
-avoid (`src/tools/device-tools.ts:397-405`<!-- anchor: Full-settings contract -->).
+avoid (`src/tools/device-tools.ts:451-459`<!-- anchor: Full-settings contract -->).
 
 ### Why the mode write goes first
 
@@ -70,7 +70,7 @@ setters fired concurrently, and on 2026-09-07 that produced a real failure on ha
 requesting Isokinetic mode across two bound slots left one unit in Weight Training and the
 other in Idle, twice, while calling `device.set_mode` alone stuck every time. The weight,
 eccentric and chains writes racing the mode change were making the firmware fall back
-(`src/state/bilateral-cascade.ts:11-21`<!-- anchor: the MODE write is never part of the fan-out -->, `src/tools/device-tools.ts:401`<!-- anchor: a partial cascade would leave the unset settings -->, VW-162).
+(`src/state/bilateral-cascade.ts:11-21`<!-- anchor: the MODE write is never part of the fan-out -->, `src/tools/device-tools.ts:455`<!-- anchor: a partial cascade would leave the unset settings -->, VW-162).
 
 The fix: when the requested mode differs from what the device currently echoes, the mode
 write goes out alone first, and the cascade waits for the device's mode echo before firing
@@ -82,7 +82,7 @@ its `modeEcho` field:
   for.
 - `timeout` — the echo didn't arrive in time. The slot's other setters are **not** issued;
   re-issue `device.set_mode` for that slot and check `device.get_state` before retrying
-  (`src/tools/device-tools.ts:402`<!-- anchor: the mode write goes FIRST and alone -->).
+  (`src/tools/device-tools.ts:456`<!-- anchor: the mode write goes FIRST and alone -->).
 
 The wait is bounded by `MODE_REVERT_WINDOW_MS` — 2000ms — the same window the mode-revert
 guard itself uses to keep evaluating divergence, so a longer wait would report a
@@ -90,7 +90,7 @@ confirmation the safety guard no longer stands behind
 (`src/state/mode-revert-guard.ts:40`<!-- anchor: MODE_REVERT_WINDOW_MS = 2000 -->, `src/state/bilateral-cascade.ts:70-77`<!-- anchor: modeEchoTimeoutMs -->).
 
 **Where this stands:** the reordering is merged and covered by tests, including one that
-exercises the echo wait directly (`src/tools/__tests__/bilateral-cascade.test.ts:612`<!-- anchor: VW-162: waits on the slot mode-revert guard -->,
+exercises the echo wait directly (`src/tools/__tests__/bilateral-cascade.test.ts:615`<!-- anchor: VW-162: waits on the slot mode-revert guard -->,
 `VW-162: waits on the slot mode-revert guard and reports the echo`). No re-run against two
 physical units is recorded in this repository: the original failure that motivated the fix
 was a hardware observation, and the fix itself is confirmed in tests, not on a bench.
@@ -98,7 +98,7 @@ was a hardware observation, and the fix itself is confirmed in tests, not on a b
 Slots still run concurrently with each other, so a failure or a timeout on one slot doesn't
 block the other. With `abortOnFirstFailure: true`, setters within a slot run sequentially
 instead, and the first rejection anywhere stops every setter not yet issued
-(`src/tools/device-tools.ts:403`<!-- anchor: On `timeout` the slot FAILS -->, `src/state/bilateral-cascade.ts:28-36`<!-- anchor: abortOnFirstFailure: true -->).
+(`src/tools/device-tools.ts:457`<!-- anchor: On `timeout` the slot FAILS -->, `src/state/bilateral-cascade.ts:28-36`<!-- anchor: abortOnFirstFailure: true -->).
 
 ## Unloading a shared bar: `bilateral.unload`
 
@@ -119,7 +119,7 @@ unloads on its own, as before. This is confirmed in tests, not yet on a bench.
 
 Two single-slot guided loads start seconds apart. [`bilateral.start_guided_load`](/reference/bilateral)
 prepares both units, sends both triggers at once, and watches both until each reports
-`active` (`src/tools/bilateral-guided-load.ts:77`<!-- anchor: export async function startPairedGuidedLoad( -->).
+`active` (`src/tools/bilateral-guided-load.ts:81`<!-- anchor: export async function startPairedGuidedLoad( -->).
 If a trigger fails, a side stops without engaging, or one side engages and the other has
 not within the skew limit, both are unloaded together, their flows are ended, and the
 result says why. The skew limit is timed from the first side's engagement, not from the

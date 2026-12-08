@@ -49,11 +49,11 @@ A **cue** is a short spoken line, such as a set intro or a note that you are slo
 can come from two places.
 
 - **Claude speaks** through [`system.speak`](/reference/system). This is the default. With
-  automatic cues off, Claude drives all speech (`src/config.ts:109-116`<!-- anchor: the model drives all TTS -->).
+  automatic cues off, Claude drives all speech (`src/config.ts:112-119`<!-- anchor: the model drives all TTS -->).
 - **The server speaks on its own**, the instant an event fires. This avoids the delay of waiting
   for Claude, which once made a rep count arrive after the set had ended
   (`src/voice/cue-emitter.ts:1-5`<!-- anchor: no LLM round-trip -->). It works on macOS only, through the built-in `say` voice
-  (`src/config.ts:120-122`<!-- anchor: non-macOS hosts -->).
+  (`src/config.ts:123-125`<!-- anchor: non-macOS hosts -->).
 
 When the server speaks on its own, a fixed rule called `decideCue` picks the line. It maps four
 events to four kinds of cue and ignores every other event (`src/voice/cue-policy.ts:29-46`<!-- anchor: export function decideCue -->):
@@ -72,7 +72,7 @@ The rule has no memory: the same event always gives the same decision
 
 Two switches control whether cues play, and both are off by default:
 
-- `VMCP_CUES` turns automatic cues on at all (`src/config.ts:13`<!-- anchor: VMCP_CUES -->, `src/config.ts:106-117`<!-- anchor: no automatic spoken cues -->).
+- `VMCP_CUES` turns automatic cues on at all (`src/config.ts:13`<!-- anchor: VMCP_CUES -->, `src/config.ts:109-120`<!-- anchor: no automatic spoken cues -->).
 - `VMCP_CUES_MIDSET` also allows the two mid-set cues. They are off by default because every cue
   mutes the microphone while it plays, which matters for the spoken stop described below
   (`src/config.ts:14`<!-- anchor: VMCP_CUES_MIDSET -->, `src/config.ts:122-141`<!-- anchor: Gating mid-set cues off by -->). Its third value, `risk`, lets mid-set lines speak
@@ -91,10 +91,10 @@ server runs, with no restart (`src/voice/cue-settings.ts:1-12`<!-- anchor: `syst
 ## The effort cue
 
 There is a third, separate switch: `VOLTRAS_EFFORT_CUE`, off by default (`src/config.ts:17`<!-- anchor: VOLTRAS_EFFORT_CUE -->,
-`src/config.ts:346`<!-- anchor: env.VOLTRAS_EFFORT_CUE -->). When on, an effort rule decides the one ending cue for a set. It picks at
+`src/config.ts:355`<!-- anchor: env.VOLTRAS_EFFORT_CUE -->). When on, an effort rule decides the one ending cue for a set. It picks at
 most one of: target reps reached, velocity loss exceeded, or an effort target reached, and it stores
 a record of the cue with the set. It stays off by default until it has been tested on the device
-(`src/config.ts:172-179`<!-- anchor: Turned on by default only after the bench -->). [Velocity and effort](/concepts/velocity-and-effort#when-the-server-will-state-a-number)
+(`src/config.ts:175-182`<!-- anchor: Turned on by default only after the bench -->). [Velocity and effort](/concepts/velocity-and-effort#when-the-server-will-state-a-number)
 explains the strict conditions it puts on your effort curve.
 
 ## Your experience tier
@@ -161,6 +161,6 @@ seconds (`src/tools/tts-tools.ts:120-129`<!-- anchor: MUTE_FAILSAFE_MS = 8000 --
 yet.
 :::
 
-That is why the mid-set cues are off by default (`src/config.ts:126-134`<!-- anchor: Gating mid-set cues off by -->). It is also why the
+That is why the mid-set cues are off by default (`src/config.ts:129-137`<!-- anchor: Gating mid-set cues off by -->). It is also why the
 skill tells Claude to keep lines short and stay silent during a heavy set, and to have you keep a
 hand near the device's own stop (`plugins/voltras-channel/skills/pt-session/SKILL.md:182`<!-- anchor: keep a hand near the stop -->).
