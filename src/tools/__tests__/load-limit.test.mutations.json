@@ -34,8 +34,8 @@
     {
       "name": "guided load given the lowering exception",
       "file": "src/tools/device-tools.ts",
-      "find": "  assertEngagedLoadWithinLimit(state.config.loadLimitLbs, slot.live.snapshotDevice(), {",
-      "replace": "  assertLoadChangeWithinLimit(state.config.loadLimitLbs, slot.live.snapshotDevice(), {",
+      "find": "  assertEngagedLoadWithinLimit(loadCeiling(state), slot.live.snapshotDevice(), {",
+      "replace": "  assertLoadChangeWithinLimit(loadCeiling(state), slot.live.snapshotDevice(), {",
       "kills": [
         "lowering a load that is already over the limit (VW-1052) still refuses a guided load over the limit when the unit already held more"
       ]
