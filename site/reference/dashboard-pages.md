@@ -94,7 +94,12 @@ The chart always looks 4 weeks past today, and a line under it says the band's c
 of one typical day's spread sits around the trend line, so a run of readings above or below it is
 easy to see. For the first 4 weeks of a declared phase the dashed line is held flat, and the
 phase's first two weeks are hatched "includes water"; from day 28 the rate is read over 8 weeks or
-since the phase began, whichever is shorter. Each milestone is a line. Where the band's far edge meets one inside those 4 weeks the line
+since the phase began, whichever is shorter. After 5 or more days between weigh-ins the first
+readings back often sit well off the trend and mostly settle within weeks, so for 14 days from
+the first one back the projection is not drawn, the 4- and 8-week rates say they are held and
+until when, and the chart marks those days "settling"; the dots and the trend line are drawn as
+always. When this meets a new phase, settling holds the projection for its 14 days, then the
+phase's flat line applies. Each milestone is a line. Where the band's far edge meets one inside those 4 weeks the line
 carries a span of dates, never one day; a reached milestone carries the day it was reached, and
 one the band does not wholly reach in 4 weeks carries no date. An accepted bodyweight goal adds its planned rate as a thin
 line. Above the chart sit the trend, the distance to the next milestone and the rate over the

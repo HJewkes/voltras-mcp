@@ -21,6 +21,15 @@
       "find": "const beforePhase = (i: number) => phaseStartOn !== null && weeks[i].endsOn <= phaseStartOn;",
       "replace": "const beforePhase = (_i: number) => false;",
       "kills": ["marks the phase start and dims the weeks before it, the headline unchanged"]
+    },
+    {
+      "name": "read a held rate as no rate",
+      "file": "src/dashboard/spa/weight/weight-model.ts",
+      "find": "  if (four?.kind === 'held') return { kind: 'held', resumesOn: four.resumesOn };\n",
+      "replace": "",
+      "kills": [
+        "says the rate is held and until when, and marks the window instead of a projection"
+      ]
     }
   ]
 }

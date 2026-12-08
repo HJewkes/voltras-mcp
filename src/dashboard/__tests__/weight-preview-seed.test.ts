@@ -56,6 +56,15 @@ describe('weight preview seed', () => {
     expect(view.chart.projection).toBeNull();
   });
 
+  it('settling: a trend, both rates held, no projection, and the window marked', async () => {
+    const view = await seeded('settling');
+
+    expect(view.trend).not.toBeNull();
+    expect(view.rates.map((rate) => rate.change.kind)).toEqual(['held', 'held']);
+    expect(view.chart.projection).toBeNull();
+    expect(view.chart.settling).not.toBeNull();
+  });
+
   it('new-phase: a rising trend, a phase from yesterday, sparse weigh-ins, no dates', async () => {
     const view = await seeded('new-phase');
 

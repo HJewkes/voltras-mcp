@@ -6,8 +6,9 @@
  *
  * The future always runs 4 weeks past today, the projection's horizon, with or without a
  * projection, so the history keeps the same width from day to day. A faint band of one typical
- * day's spread sits around the trend, and in the first 4 weeks of a phase its weeks 1 and 2
- * are hatched as including water.
+ * day's spread sits around the trend, in the first 4 weeks of a phase its weeks 1 and 2
+ * are hatched as including water, and the 2 weeks after a break in weigh-ins are marked as
+ * settling (the projection is held then, so none is drawn).
  *
  * A compact box (the phone) gives the history most of the width: the plot runs edge to edge
  * with its value ticks inside it, and each milestone carries just its value in a gutter at the
@@ -83,6 +84,8 @@ export interface TrendChartModel {
   dailySpread: string[];
   /** Weeks 1 and 2 of a new phase, hatched, with their label. */
   water: { x: number; width: number; label: PlacedText } | null;
+  /** The 2 weeks after a break in weigh-ins, while the projection and rates are held. */
+  settling: { x: number; width: number; label: PlacedText } | null;
   planned: string | null;
   milestones: MilestoneMark[];
 }
@@ -168,18 +171,27 @@ function dailySpreadPaths(data: WeightOverview, f: Frame): string[] {
   });
 }
 
-function waterMark(data: WeightOverview, f: Frame): TrendChartModel['water'] {
-  const weeks = data.chart.waterWeeks;
-  if (weeks === null) return null;
-  const left = Math.max(f.x(dayMs(weeks.fromOn)), f.plot.left);
-  const right = Math.min(f.x(dayMs(weeks.toOn) + DAY_MS), f.plot.right);
-  const text = 'includes water';
+/** A span of whole days across the plot, clipped to it, with a label centred over it. */
+function daySpan(span: { fromOn: string; toOn: string }, text: string, y: number, f: Frame) {
+  const left = Math.max(f.x(dayMs(span.fromOn)), f.plot.left);
+  const right = Math.min(f.x(dayMs(span.toOn) + DAY_MS), f.plot.right);
   const x = clampLabelX((left + right) / 2, text, f.plot.left, f.plot.right);
   return {
     x: left,
     width: Math.max(0, right - left),
-    label: { x, y: f.plot.bottom - 6, text, anchor: 'middle' },
+    label: { x, y, text, anchor: 'middle' as const },
   };
+}
+
+function waterMark(data: WeightOverview, f: Frame): TrendChartModel['water'] {
+  const weeks = data.chart.waterWeeks;
+  return weeks === null ? null : daySpan(weeks, 'includes water', f.plot.bottom - 6, f);
+}
+
+/** Under the today label, so the two never meet when today is inside the window. */
+function settlingMark(data: WeightOverview, f: Frame): TrendChartModel['settling'] {
+  const window = data.chart.settling;
+  return window === null ? null : daySpan(window, 'settling', f.plot.top + 28, f);
 }
 
 function projectionPaths(data: WeightOverview, f: Frame): TrendChartModel['projection'] {
@@ -386,6 +398,7 @@ export function buildTrendChart(
     projection: projectionPaths(data, f),
     dailySpread: dailySpreadPaths(data, f),
     water: waterMark(data, f),
+    settling: settlingMark(data, f),
     planned: plannedPath(data, f),
     milestones: milestoneMarks(source, unit, f, toUnit),
   };
