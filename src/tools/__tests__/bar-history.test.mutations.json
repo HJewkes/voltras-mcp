@@ -1,0 +1,52 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "history reads each unit's row",
+      "file": "src/tools/metrics-tools.ts",
+      "find": "      : (await getEffortSetsForExercise(state.store, filter)).sets;",
+      "replace": "      : await state.store.getSetsForExercise(filter);",
+      "kills": [
+        "history of a shared bar (VW-1106) reads one point per week at the total, old pairs and rigid ones alike",
+        "history of a shared bar (VW-1106) adds two unequal settings rather than doubling one",
+        "history of a shared bar (VW-1106) announces no new best when the same bar load is lifted again"
+      ]
+    },
+    {
+      "name": "the per-unit history is never read",
+      "file": "src/tools/metrics-tools.ts",
+      "find": "    read.perUnit === true",
+      "replace": "    false",
+      "kills": [
+        "history of a shared bar (VW-1106) reads the per-unit history only when a caller asks for it"
+      ]
+    },
+    {
+      "name": "the muscle page reads each unit's row",
+      "file": "src/dashboard/muscle-strength-api.ts",
+      "find": "asBarEfforts(rows, card).sets.map(toSetRow)",
+      "replace": "rows.map(toSetRow)",
+      "kills": [
+        "history of a shared bar (VW-1106) shows the bar on the muscle page as one unsided lift at the total"
+      ]
+    },
+    {
+      "name": "progression reads the bar as efforts",
+      "file": "src/tools/progression-tools.ts",
+      "find": "      scopeSessionSetsToExerciseId(allSetsInSession, input.exerciseId),\n",
+      "replace": "      (await import('../store/bar-efforts.js')).asBarEfforts(scopeSessionSetsToExerciseId(allSetsInSession, input.exerciseId), undefined).sets,\n",
+      "kills": [
+        "what a unit is set to stays per unit on a shared bar (VW-1106) reports the last top weight as one unit load in progression"
+      ]
+    },
+    {
+      "name": "relative intensity reads the bar's total as its reference",
+      "file": "src/state/relative-intensity.ts",
+      "find": "  const sets = await store.getSetsForExercise({\n    userId: LOCAL_USER_ID,\n    exerciseId,\n    purpose: ['working'],\n  });",
+      "replace": "  const { sets } = await (await import('../store/bar-efforts.js')).getEffortSetsForExercise(store, {\n    userId: LOCAL_USER_ID,\n    exerciseId,\n    purpose: ['working'],\n  });",
+      "kills": [
+        "what a unit is set to stays per unit on a shared bar (VW-1106) reads a unit setting against a per-unit reference for relative intensity"
+      ]
+    }
+  ]
+}

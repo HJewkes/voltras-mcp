@@ -195,7 +195,7 @@ describe('a bar set read back from the store (VW-1102)', () => {
     const results = await buildSessionResults(state, left.sessionId);
 
     expect(results.exercises[0]?.result).toBe(
-      '2 × 40 lb x 8 · units 8/9, counted 8 (left unit 8, right unit 9) · note: "rack bumped"',
+      '80 lb x 8 (2 × 40 lb) · units 8/9, counted 8 (left unit 8, right unit 9) · note: "rack bumped"',
     );
   });
 

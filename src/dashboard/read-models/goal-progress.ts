@@ -316,6 +316,11 @@ export interface GoalProgressInput {
   weekOneAt?: string;
   /** The block's local start date while it has not started: no verdict until then. */
   startsOn?: string;
+  /**
+   * The target was set before a shared bar read as both cables together, and its scale
+   * cannot be told (VW-1106): shown as recorded, never met, missed or a best.
+   */
+  scaleUnresolved?: boolean;
 }
 
 export interface GoalMesoWeek {
@@ -467,6 +472,7 @@ export function buildGoalProgressView(given: GoalProgressInput): GoalProgressVie
       readings: reading.inBlock,
       now: input.now,
       reach: reading.reach,
+      ...(input.scaleUnresolved === true ? { unresolved: true } : {}),
     }),
     weekOutcomes: weekOutcomesOf(input.target, input.band, input.weeks, reading.inBlock),
     ...(input.e1rm === undefined ? {} : { e1rmContext: e1rmContextOf(input.e1rm) }),
@@ -583,6 +589,17 @@ function notStartedRead(reading: Reading): StatusRead | undefined {
   };
 }
 
+export const BAR_SCALE_UNRESOLVED_BASIS =
+  'Set before two units on one bar were read as both cables together, and its start set no ' +
+  'longer shows which load it was set at. Shown as recorded, with no verdict; the lifts did ' +
+  'not change.';
+
+/** A target whose load scale cannot be told has no verdict (VW-1106). */
+function unresolvedScaleRead(reading: Reading): StatusRead | undefined {
+  if (reading.input.scaleUnresolved !== true) return undefined;
+  return { status: 'calibrating', statusBasis: BAR_SCALE_UNRESOLVED_BASIS };
+}
+
 /** Which week of the horizon `atIso` falls in, 0-based and clamped to the horizon's ends. */
 function positionAt(fromIso: string, atIso: string, weekCount: number): number {
   const week = blockWeekAt(fromIso, atIso);
@@ -661,6 +678,7 @@ function mesoWeekOf(weeks: readonly GoalBandWeek[], position: number): GoalMesoW
 /** First rule that fires wins; the chain is the precedence, top to bottom. */
 function resolveStatus(reading: Reading): StatusRead {
   return (
+    unresolvedScaleRead(reading) ??
     notStartedRead(reading) ??
     reachRead(reading) ??
     deloadRead(reading) ??

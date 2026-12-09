@@ -211,14 +211,14 @@ function renderExercise(
   exerciseId: string,
   sets: StoredSet[],
   planned: StoredPlannedExercise | undefined,
-  bars: ReadonlyMap<string, string>,
+  bars: ReadonlyMap<string, BarReportLine>,
 ): ExerciseResult | undefined {
   const working = selectWorkingSets(sets);
   if (working.length === 0) return undefined;
   const lines = renderWorkingSetLines(selectReportedWorkingSets(sets), bars);
   const warmups = sets.filter(isWarmupSet).length;
   if (warmups > 0) lines.push(`warm-up: ${warmups} ${pluralSets(warmups)}`);
-  const missed = renderMissedLine(working, planned);
+  const missed = renderMissedLine(working, planned, bars);
   if (missed !== undefined) lines.push(missed);
   return {
     exerciseId,
@@ -232,12 +232,15 @@ function renderExercise(
  * render as an `L` / `R` pair at the position of whichever side came first, and a
  * bar the two units share renders as its one line (VW-1102).
  */
-function renderWorkingSetLines(working: StoredSet[], bars: ReadonlyMap<string, string>): string[] {
+function renderWorkingSetLines(
+  working: StoredSet[],
+  bars: ReadonlyMap<string, BarReportLine>,
+): string[] {
   const lines: string[] = [];
   const done = new Set<string>();
   for (const set of working) {
     const groupId = set.bilateralGroupId;
-    const barLine = groupId === undefined ? undefined : bars.get(groupId);
+    const barLine = groupId === undefined ? undefined : bars.get(groupId)?.line;
     if (barLine !== undefined && groupId !== undefined) {
       if (!done.has(groupId)) lines.push(barLine);
       done.add(groupId);
@@ -260,29 +263,61 @@ function renderWorkingSetLines(working: StoredSet[], bars: ReadonlyMap<string, s
  * The one line for each bar effort in `sets` (VW-1102), keyed by group id. A bar pair is
  * two unit sessions, so the other unit's row is read from its own session.
  */
-async function loadBarLines(state: ServerState, sets: StoredSet[]): Promise<Map<string, string>> {
-  const lines = new Map<string, string>();
+async function loadBarLines(
+  state: ServerState,
+  sets: StoredSet[],
+): Promise<Map<string, BarReportLine>> {
+  const lines = new Map<string, BarReportLine>();
   for (const set of sets) {
     const groupId = set.bilateralGroupId;
     if (groupId === undefined || lines.has(groupId)) continue;
     const pair = await barCountForSet(state.store, set);
     if (pair === undefined) continue;
-    lines.set(groupId, renderBarLine(pair, await notesForSets(state.store, pair.rows)));
+    const line = renderBarLine(pair, await notesForSets(state.store, pair.rows));
+    lines.set(groupId, { line, count: pair.bar.count });
   }
   return lines;
 }
 
+/** A bar effort's report line, and the one count its rep band is judged on (VW-1106). */
+interface BarReportLine {
+  line: string;
+  count: number;
+}
+
 /**
- * `2 × 40 lb x 8`, then the units' note when they disagree and any note kept on the set:
- * `2 × 40 lb x 8 · units 8/9, counted 8 (left unit 8, right unit 9) · note: "…"`.
+ * `80 lb x 8 (2 × 40 lb)`: the total on the bar first, then what each unit was set to
+ * (VW-1106), then the units' note when they disagree and any note kept on the set:
+ * `80 lb x 8 (2 × 40 lb) · units 8/9, counted 8 (left unit 8, right unit 9) · note: "…"`.
  */
 function renderBarLine({ bar, rows }: BarPair, notes: readonly SetNote[]): string {
-  const [loadA, loadB] = rows.map((row) => describeLoad(row));
-  const load = loadA === loadB ? `2 × ${loadA}` : `${loadA} + ${loadB}`;
-  const parts = [loadA === '—' && loadB === '—' ? `${bar.count} reps` : `${load} x ${bar.count}`];
+  const parts = [`${barLoadText(rows, bar.count)}`];
   if (bar.unitsDisagree) parts.push(describeBarCount(bar));
   parts.push(...notes.map((note) => `note: ${JSON.stringify(note.text)}`));
   return parts.join(' · ');
+}
+
+/**
+ * The bar's load and count. Two plain weights read as their total with the units' sum
+ * after it; anything else (chains, a mode with no weight) keeps the units' own loads.
+ */
+function barLoadText(rows: readonly [StoredSet, StoredSet], count: number): string {
+  const [loadA, loadB] = rows.map((row) => describeLoad(row));
+  if (loadA === '—' && loadB === '—') return `${count} reps`;
+  const sum = loadA === loadB ? `2 × ${loadA}` : `${loadA} + ${loadB}`;
+  const [a, b] = rows;
+  if (!isPlainWeight(a) || !isPlainWeight(b)) return `${sum} x ${count}`;
+  const total = describeLoad({ ...a, weightLbs: a.weightLbs + b.weightLbs });
+  return `${total} x ${count} (${sum})`;
+}
+
+/** A load that reads as a bare weight, `40 lb`: no chains, and a mode that shows the weight. */
+function isPlainWeight(set: StoredSet): set is StoredSet & { weightLbs: number } {
+  return (
+    Number.isFinite(set.weightLbs) &&
+    set.chainsLbs === undefined &&
+    describeLoad(set).endsWith(' lb')
+  );
 }
 
 /** Left before right; a side-unknown row of the pair sorts last. */
@@ -322,11 +357,31 @@ function renderLoadAndReps(set: StoredSet): string {
 function renderMissedLine(
   working: StoredSet[],
   planned: StoredPlannedExercise | undefined,
+  bars: ReadonlyMap<string, BarReportLine>,
 ): string | undefined {
   const low = planned?.targetRepsLow;
-  const missed = countMissed(working.map(repCount), low);
+  const efforts = oneRowPerBar(working, bars);
+  const reps = efforts.map((set) => barCountOf(set, bars) ?? repCount(set));
+  const missed = countMissed(reps, low);
   if (missed === undefined || missed === 0) return undefined;
-  return `missed: ${missed} of ${working.length} ${pluralSets(working.length)} below ${low} reps`;
+  return `missed: ${missed} of ${efforts.length} ${pluralSets(efforts.length)} below ${low} reps`;
+}
+
+/** The rows with a bar's second unit dropped, so a bar is judged once. */
+function oneRowPerBar(sets: StoredSet[], bars: ReadonlyMap<string, BarReportLine>): StoredSet[] {
+  const seen = new Set<string>();
+  return sets.filter((set) => {
+    const groupId = set.bilateralGroupId;
+    if (groupId === undefined || !bars.has(groupId)) return true;
+    if (seen.has(groupId)) return false;
+    seen.add(groupId);
+    return true;
+  });
+}
+
+/** A bar unit's row is judged on the bar's one count, not its own unit's. */
+function barCountOf(set: StoredSet, bars: ReadonlyMap<string, BarReportLine>): number | undefined {
+  return set.bilateralGroupId === undefined ? undefined : bars.get(set.bilateralGroupId)?.count;
 }
 
 /**
