@@ -94,7 +94,7 @@ describe('v52 -> v53 migration', () => {
     const setup = await store.getExerciseSetup(OLD_SETUP.id);
     await store.close();
 
-    expect(userVersion()).toBe(54);
+    expect(userVersion()).toBe(55);
     expect(sets.map((set) => set.id).sort()).toEqual(['synthetic-set-l', 'synthetic-set-r']);
     expect(sets.every((set) => !('coupling' in set))).toBe(true);
     expect(setup).toEqual(OLD_SETUP);

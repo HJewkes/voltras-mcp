@@ -203,6 +203,7 @@ export const COMMAND_SUMMARIES: Readonly<Record<WriteToolName, Summariser | type
   'exercise.confirm_setup': NAME_ONLY,
   'exercise.mark_new_chapter': NAME_ONLY,
   'exercise.retire_chapter': NAME_ONLY,
+  'exercise.record_rig': NAME_ONLY,
   'baselines.recalc': NAME_ONLY,
   'rir_velocity.fit': NAME_ONLY,
 

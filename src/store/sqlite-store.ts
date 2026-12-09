@@ -186,6 +186,7 @@ import {
   type StoredRirVelocityModel,
   type StoredSelfReport,
   type StoredSession,
+  type StoredRig,
   type StoredSet,
   type StoredSide,
   type StoredLimb,
@@ -205,7 +206,7 @@ import {
   type LoggedSetRemoval,
 } from './types.js';
 
-export const SCHEMA_VERSION = 54;
+export const SCHEMA_VERSION = 55;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -680,6 +681,33 @@ const SET_LOAD_BASIS_DDL = `TEXT CHECK (load_basis IN ('bar_and_plates','dumbbel
 const SET_PURPOSE_STATED_DDL = 'INTEGER CHECK (purpose_stated = 1)';
 const SET_LIMB_DDL = `TEXT CHECK (limb IN ('left','right','both'))`;
 const COUPLING_DDL = `TEXT CHECK (coupling IN ('rigid','independent'))`;
+/**
+ * v55 (VW-1107): the rig a card names and a set was done on. Unknown is NULL. No FK: rigs are
+ * never deleted, and `exercise.confirm_setup` refuses an id `rigs` does not hold.
+ */
+const RIG_ID_DDL = 'TEXT';
+
+/**
+ * v55 (VW-1107): `rigs`, a bar and its fittings and what they add to the load. An unweighed
+ * rig holds no number at all: a mass, its method and when it was found come together, and
+ * friction and uncertainty only with a mass. Shared by `SCHEMA_SQL` and `migrateV54ToV55`.
+ */
+const RIGS_DDL = `
+  CREATE TABLE IF NOT EXISTS rigs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    moving_mass_lbs REAL,
+    friction_lbs REAL,
+    uncertainty_lbs REAL CHECK (uncertainty_lbs >= 0),
+    method TEXT CHECK (method IN ('bar_lift_test','stated','maker')),
+    measured_at TEXT,
+    created_at TEXT NOT NULL,
+    CHECK ((moving_mass_lbs IS NULL) = (method IS NULL)),
+    CHECK ((moving_mass_lbs IS NULL) = (measured_at IS NULL)),
+    CHECK (moving_mass_lbs IS NOT NULL OR (friction_lbs IS NULL AND uncertainty_lbs IS NULL))
+  );
+`;
 
 /**
  * v49 (VW-1009): where each `body_metrics` reading came from. Shared by `SCHEMA_SQL` and the
@@ -1009,7 +1037,11 @@ const SCHEMA_SQL = `
 
     -- v53 (VW-1097): how a two-unit set's units were joined, frozen at close: rigid on one
     -- bar or handle, independent on their own handles. NULL means not recorded.
-    coupling ${COUPLING_DDL}
+    coupling ${COUPLING_DDL},
+
+    -- v55 (VW-1107): the rig the set was done on, frozen at close from the card. The rig row
+    -- holds the weight, so re-measuring it restates this set. NULL means unknown, never 0.
+    rig_id ${RIG_ID_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_sets_session_id ON sets(session_id, started_at);
   -- The four v7 sets indexes are created by the rebuild in migrateV6ToV7, for
@@ -1293,7 +1325,8 @@ const SCHEMA_SQL = `
     mode TEXT,
     units INTEGER CHECK (units IN (1, 2)),
     unit_slot TEXT CHECK (unit_slot IN ('left', 'right')),
-    coupling ${COUPLING_DDL}
+    coupling ${COUPLING_DDL},
+    rig_id ${RIG_ID_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_exercise_setups_user_exercise
     ON exercise_setups(user_id, exercise_id);
@@ -1547,6 +1580,7 @@ ${RIR_VELOCITY_MODELS_DDL}
 ${PRIORITIES_DDL}
 ${GOAL_TARGETS_DDL}
 ${EXERCISE_CHAPTERS_DDL}
+${RIGS_DDL}
 ${BLOCK_SCHEDULES_DDL}
 ${UI_ACTIONS_DDL}
 ${LEARNED_REST_DDL}`;
@@ -2618,6 +2652,20 @@ function migrateV52ToV53(db: DatabaseSync): void {
   });
 }
 
+/**
+ * v54 -> v55: rigs and equipment weight (VW-1107). `rigs` is new (created by `SCHEMA_SQL`,
+ * re-stated here), and setup cards and sets gain `rig_id`. Nothing is back-filled: every card
+ * and set stored before v55 names no rig, so its bar weight reads as unknown, never as 0.
+ */
+function migrateV54ToV55(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    db.exec(RIGS_DDL);
+    addColumnIfMissing(db, 'exercise_setups', 'rig_id', RIG_ID_DDL);
+    addColumnIfMissing(db, 'sets', 'rig_id', RIG_ID_DDL);
+    db.exec('PRAGMA user_version = 55');
+  });
+}
+
 /** The v53 columns of each table the v54 rebuild copies, named so their order does not matter. */
 const IMPORT_BATCHES_V53_COLUMNS =
   'id, user_id, source, file_sha256, created_at, counts_json, undone_at';
@@ -3383,6 +3431,7 @@ interface SetRow {
   purpose_stated: number | null;
   limb: string | null;
   coupling: string | null;
+  rig_id: string | null;
 }
 
 interface RepRow {
@@ -3508,6 +3557,7 @@ interface ExerciseSetupRow {
   units: 1 | 2 | null;
   unit_slot: StoredSide | null;
   coupling: UnitCoupling | null;
+  rig_id: string | null;
 }
 
 interface ExerciseBaselineRow {
@@ -4020,10 +4070,10 @@ export class SqliteSessionStore implements SessionStore {
           chains_lbs, damper_level, eccentric_pct, inverse_chains_lbs, assist_mode,
           settings_json, settings_hash, effort_context_json, cue_record_json,
           capture, logged_reps, stated_rir, load_basis, purpose_stated, limb,
-          coupling)
+          coupling, rig_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-               ?, ?, ?, ?, ?, ?, ?)
+               ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          session_id = excluded.session_id,
          user_id = excluded.user_id,
@@ -4070,7 +4120,8 @@ export class SqliteSessionStore implements SessionStore {
          stated_rir = excluded.stated_rir,
          load_basis = excluded.load_basis,
          purpose_stated = excluded.purpose_stated,
-         coupling = coalesce(excluded.coupling, sets.coupling)`,
+         coupling = coalesce(excluded.coupling, sets.coupling),
+         rig_id = coalesce(excluded.rig_id, sets.rig_id)`,
     );
     const deleteReps = this.db.prepare(`DELETE FROM reps WHERE set_id = ?`);
     const insertRep = this.db.prepare(
@@ -4133,6 +4184,7 @@ export class SqliteSessionStore implements SessionStore {
         s.purposeStated === true ? 1 : null,
         s.limb ?? null,
         s.coupling ?? null,
+        s.rigId ?? null,
       );
       deleteReps.run(s.id);
       for (const rep of s.reps) {
@@ -5906,6 +5958,55 @@ export class SqliteSessionStore implements SessionStore {
     return row === undefined ? undefined : rowToExerciseChapter(row);
   }
 
+  // --- Rigs (VW-1107) ---
+
+  /**
+   * `ON CONFLICT DO UPDATE`, never `INSERT OR REPLACE`, so `created_at` is kept on update.
+   * Sets and cards hold only the id, so an update restates every set on the rig.
+   * EVERY WRITTEN COLUMN MUST APPEAR IN BOTH LISTS.
+   */
+  putRig(rig: StoredRig): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO rigs
+           (id, user_id, name, moving_mass_lbs, friction_lbs, uncertainty_lbs, method,
+            measured_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           user_id = excluded.user_id,
+           name = excluded.name,
+           moving_mass_lbs = excluded.moving_mass_lbs,
+           friction_lbs = excluded.friction_lbs,
+           uncertainty_lbs = excluded.uncertainty_lbs,
+           method = excluded.method,
+           measured_at = excluded.measured_at`,
+      )
+      .run(
+        rig.id,
+        rig.userId,
+        rig.name,
+        rig.movingMassLbs ?? null,
+        rig.frictionLbs ?? null,
+        rig.uncertaintyLbs ?? null,
+        rig.method ?? null,
+        rig.measuredAt ?? null,
+        rig.createdAt,
+      );
+    return Promise.resolve();
+  }
+
+  getRig(id: string): Promise<StoredRig | undefined> {
+    const row = this.db.prepare(`SELECT * FROM rigs WHERE id = ?`).get(id) as RigRow | undefined;
+    return Promise.resolve(row === undefined ? undefined : rowToRig(row));
+  }
+
+  listRigs(userId: string): Promise<StoredRig[]> {
+    const rows = this.db
+      .prepare(`SELECT * FROM rigs WHERE user_id = ? ORDER BY created_at ASC, id ASC`)
+      .all(userId) as unknown as RigRow[];
+    return Promise.resolve(rows.map(rowToRig));
+  }
+
   // --- Body metrics (VW-327) ---
 
   /**
@@ -6540,8 +6641,8 @@ export class SqliteSessionStore implements SessionStore {
         `INSERT INTO exercise_setups
            (id, user_id, exercise_id, label, detected_at, confirmed_at,
             cluster_version, retired_at, setup_anchor, mount_hole,
-            cable_length_setting_json, mode, units, unit_slot, coupling)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            cable_length_setting_json, mode, units, unit_slot, coupling, rig_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            user_id = excluded.user_id,
            exercise_id = excluded.exercise_id,
@@ -6556,7 +6657,8 @@ export class SqliteSessionStore implements SessionStore {
            mode = excluded.mode,
            units = excluded.units,
            unit_slot = excluded.unit_slot,
-           coupling = excluded.coupling`,
+           coupling = excluded.coupling,
+           rig_id = excluded.rig_id`,
       )
       .run(
         setup.id,
@@ -6576,6 +6678,7 @@ export class SqliteSessionStore implements SessionStore {
         setup.card?.units ?? null,
         setup.card?.unitSlot ?? null,
         setup.card?.coupling ?? null,
+        setup.card?.rigId ?? null,
       );
     return Promise.resolve();
   }
@@ -7405,6 +7508,9 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 53) {
     migrateV53ToV54(db);
   }
+  if (current <= 54) {
+    migrateV54ToV55(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7944,6 +8050,7 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   if (row.side === 'left' || row.side === 'right') out.side = row.side;
   if (row.limb === 'left' || row.limb === 'right' || row.limb === 'both') out.limb = row.limb;
   if (row.coupling === 'rigid' || row.coupling === 'independent') out.coupling = row.coupling;
+  if (row.rig_id !== null) out.rigId = row.rig_id;
 
   // v7 capture columns. Absent stays absent throughout — every one of these is
   // unrecoverable if it was not captured, so a NULL is a real gap and must not
@@ -8324,7 +8431,37 @@ function rowToSetupCard(row: ExerciseSetupRow): SetupCard | undefined {
   if (row.units !== null) card.units = row.units;
   if (row.unit_slot !== null) card.unitSlot = row.unit_slot;
   if (row.coupling !== null) card.coupling = row.coupling;
+  if (row.rig_id !== null) card.rigId = row.rig_id;
   return card;
+}
+
+interface RigRow {
+  id: string;
+  user_id: string;
+  name: string;
+  moving_mass_lbs: number | null;
+  friction_lbs: number | null;
+  uncertainty_lbs: number | null;
+  method: string | null;
+  measured_at: string | null;
+  created_at: string;
+}
+
+function rowToRig(row: RigRow): StoredRig {
+  const rig: StoredRig = {
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    createdAt: row.created_at,
+  };
+  if (row.moving_mass_lbs !== null) rig.movingMassLbs = row.moving_mass_lbs;
+  if (row.friction_lbs !== null) rig.frictionLbs = row.friction_lbs;
+  if (row.uncertainty_lbs !== null) rig.uncertaintyLbs = row.uncertainty_lbs;
+  if (row.method === 'bar_lift_test' || row.method === 'stated' || row.method === 'maker') {
+    rig.method = row.method;
+  }
+  if (row.measured_at !== null) rig.measuredAt = row.measured_at;
+  return rig;
 }
 
 function rowToTrainingBlock(row: TrainingBlockRow): StoredTrainingBlock {

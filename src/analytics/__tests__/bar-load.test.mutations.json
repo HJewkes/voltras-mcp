@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an unweighed rig reads as 0",
+      "file": "src/analytics/bar-load.ts",
+      "find": "  if (rig.movingMassLbs === undefined || rig.method === undefined) {\n    return unknown('rig_not_weighed');\n  }\n",
+      "replace": "  if (rig.movingMassLbs === undefined || rig.method === undefined) {\n    return known(2 * (set.weightLbs ?? 0), rig, 0, 'stated');\n  }\n",
+      "kills": ["estimatedBarLoad never gives a number for a rig nobody weighed"]
+    },
+    {
+      "name": "friction is added into the load",
+      "file": "src/analytics/bar-load.ts",
+      "find": "  const total = cableLbs + mass;",
+      "replace": "  const total = cableLbs + mass + (rig.frictionLbs ?? 0);",
+      "kills": ["estimatedBarLoad reports friction beside the load and never adds it in"]
+    },
+    {
+      "name": "a stated weight is marked measured",
+      "file": "src/analytics/bar-load.ts",
+      "find": "    measured: method === 'bar_lift_test',",
+      "replace": "    measured: true,",
+      "kills": ["estimatedBarLoad marks a stated weight as stated, not measured"]
+    },
+    {
+      "name": "a range at any uncertainty",
+      "file": "src/analytics/bar-load.ts",
+      "find": "uncertainty > BAR_LOAD_RANGE_ABOVE_LBS",
+      "replace": "uncertainty >= 0",
+      "kills": ["estimatedBarLoad gives one number at an uncertainty of 2 lb or less"]
+    },
+    {
+      "name": "another rig's weight is read onto the set",
+      "file": "src/analytics/bar-load.ts",
+      "find": "if (rig === undefined || rig.id !== set.rigId) return",
+      "replace": "if (rig === undefined) return",
+      "kills": ["estimatedBarLoad never reads another rig's weight onto a set"]
+    },
+    {
+      "name": "a set with no coupling is read as a bar",
+      "file": "src/analytics/bar-load.ts",
+      "find": "  if (set.coupling !== 'rigid') return",
+      "replace": "  if (set.coupling === 'independent') return",
+      "kills": ["estimatedBarLoad makes no estimate for a set that is not on a bar"]
+    }
+  ]
+}

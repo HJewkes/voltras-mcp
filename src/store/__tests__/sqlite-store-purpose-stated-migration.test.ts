@@ -84,7 +84,7 @@ describe('v50 -> v51 migration', () => {
     const results = await buildSessionResults(reportState(store), SESSION_ID);
     await store.close();
 
-    expect(userVersion()).toBe(54);
+    expect(userVersion()).toBe(55);
     expect(sets.map((set) => set.purposeStated)).toEqual([undefined, undefined, undefined]);
     expect(results.exercises[0]?.result).toBe('120 lb x 6');
   });

@@ -739,6 +739,11 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'Undo a chapter',
     rule: 'By the `chapterId` the declaration returned',
   },
+  'exercise.record_rig': {
+    job: 'setups',
+    when: 'The lifter weighs the bar, or names a new bar or carriage',
+    rule: 'Only their numbers. Unweighed stays unknown, never 0. A new bar is a new rig',
+  },
   'driftguard.check': {
     job: 'setups',
     when: 'A human asks why a comparison was refused',

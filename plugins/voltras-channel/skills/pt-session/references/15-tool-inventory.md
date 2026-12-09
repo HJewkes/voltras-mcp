@@ -4,7 +4,7 @@
 
 **When to read this.** You need a tool and do not know its name; OR you are unsure whether a tool exists on this server; OR you want the one rule that matters most for a tool before you call it.
 
-Every tool the server registers with the real adapter: **135 tools in 24 namespaces**, generated from the registry of the server this skill ships beside. Verified 2026-09-19 against voltras-mcp main (#479, store schema 35). The generated reference on the docs site carries the full descriptions. If a name here is missing from the harness, the live server is older than this skill; see the preflight in `14-sittings.md`. `mock.*` (2 tools) exists only under the mock adapter and is not listed.
+Every tool the server registers with the real adapter: **136 tools in 24 namespaces**, generated from the registry of the server this skill ships beside. Verified 2026-09-19 against voltras-mcp main (#479, store schema 35). The generated reference on the docs site carries the full descriptions. If a name here is missing from the harness, the live server is older than this skill; see the preflight in `14-sittings.md`. `mock.*` (2 tools) exists only under the mock adapter and is not listed.
 
 Names use dots here (`plan.block.schedule`). The harness shows underscores (`plan_block_schedule`).
 
@@ -190,15 +190,16 @@ Do not plan any of these while the mount rating is unknown (VW-274, open). Isome
 
 ## 12. Setups and chapters
 
-| Tool                        |     | When                                      | The rule that matters                                                                                                     |
-| --------------------------- | --- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `baselines.get`             | D   | "How much do we know about this lift?"    | A confidence state, not a value. Below CALIBRATED, treat derived numbers as provisional. Say `pooledFallback` when true   |
-| `baselines.recalc`          | W D | Old history, or a forced re-derive        | `reharvest` labels failures that already happened. Never praise one or ask for more. `inferSetups` returns neutral labels |
-| `exercise.confirm_setup`    | W   | The lifter names a setup                  | The label and the card are THEIR answer. Never offer a guess to confirm                                                   |
-| `exercise.mark_new_chapter` | W   | The lifter says the movement changed      | Manual only. Never because a number dropped                                                                               |
-| `exercise.retire_chapter`   | W   | Undo a chapter                            | By the `chapterId` the declaration returned                                                                               |
-| `driftguard.check`          | D   | A human asks why a comparison was refused | Not a step in a coaching decision                                                                                         |
-| `mrvguard.check`            | D   | A human asks about a deload signal        | Needs three session ids, oldest first                                                                                     |
+| Tool                        |     | When                                                      | The rule that matters                                                                                                     |
+| --------------------------- | --- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `baselines.get`             | D   | "How much do we know about this lift?"                    | A confidence state, not a value. Below CALIBRATED, treat derived numbers as provisional. Say `pooledFallback` when true   |
+| `baselines.recalc`          | W D | Old history, or a forced re-derive                        | `reharvest` labels failures that already happened. Never praise one or ask for more. `inferSetups` returns neutral labels |
+| `exercise.confirm_setup`    | W   | The lifter names a setup                                  | The label and the card are THEIR answer. Never offer a guess to confirm                                                   |
+| `exercise.mark_new_chapter` | W   | The lifter says the movement changed                      | Manual only. Never because a number dropped                                                                               |
+| `exercise.retire_chapter`   | W   | Undo a chapter                                            | By the `chapterId` the declaration returned                                                                               |
+| `exercise.record_rig`       | W   | The lifter weighs the bar, or names a new bar or carriage | Only their numbers. Unweighed stays unknown, never 0. A new bar is a new rig                                              |
+| `driftguard.check`          | D   | A human asks why a comparison was refused                 | Not a step in a coaching decision                                                                                         |
+| `mrvguard.check`            | D   | A human asks about a deload signal                        | Needs three session ids, oldest first                                                                                     |
 
 ## 13. Debug (on an explicit request only)
 

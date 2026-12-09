@@ -72,6 +72,38 @@ export type StoredLimb = StoredSide | 'both';
 export type UnitCoupling = 'rigid' | 'independent';
 
 /**
+ * How a rig's weight was found (VW-1107): `'bar_lift_test'` measured at the rack by raising
+ * and lowering the unit settings until the bar moved; `'stated'` someone's own figure, not
+ * measured; `'maker'` the maker's published figure.
+ */
+export type RigMethod = 'bar_lift_test' | 'stated' | 'maker';
+
+/**
+ * One row of `rigs` (v55, VW-1107): a bar and its fittings that two units pull on, with what
+ * it adds to the load. A new bar or carriage is a new row; re-measuring the same hardware
+ * updates its row, so every set already on it is restated.
+ *
+ * UNKNOWN IS ABSENT, NEVER 0. `movingMassLbs` absent means the rig has not been weighed, and
+ * no estimate is made from it. A counterweighted carriage may weigh less than nothing.
+ */
+export interface StoredRig {
+  id: string;
+  userId: string;
+  name: string;
+  /** Bar plus carriage, in lb, as it acts on the bar. Absent until weighed. */
+  movingMassLbs?: number;
+  /** Carriage friction in lb: lifting is about this much heavier than lowering. */
+  frictionLbs?: number;
+  /** Plus or minus, in lb, on the mass. */
+  uncertaintyLbs?: number;
+  /** Present exactly when a mass is. */
+  method?: RigMethod;
+  /** When the mass was found. Present exactly when a mass is. */
+  measuredAt?: string;
+  createdAt: string;
+}
+
+/**
  * Per-phase slice of the persisted derived VBT block. Velocities are m/s and
  * times are ms, and these read identically to the `set_ended` channel event.
  *
@@ -277,6 +309,13 @@ export interface StoredSet {
    * Nothing that arms, releases or unloads a unit reads it.
    */
   coupling?: UnitCoupling;
+  /**
+   * The rig (bar and carriage) the set was done on, frozen at close from the setup card (v55,
+   * VW-1107). The rig row, not the set, holds the weight, so re-measuring that rig restates
+   * this set and a new rig leaves it alone. Absent when no card named a rig: the bar weight is
+   * then unknown, never 0. Nothing that arms, releases, unloads or sets a load reads it.
+   */
+  rigId?: string;
   /**
    * DIAGNOSTIC ONLY — never a join key, never the durable side identity.
    *
@@ -1955,6 +1994,11 @@ export interface SetupCard {
    * then stores `'rigid'` for a catalog bar lift and nothing otherwise.
    */
   coupling?: UnitCoupling;
+  /**
+   * The rig this exercise is done on (VW-1107), a `rigs` id. Each set's close keeps the rig
+   * of the most recently confirmed card that names one. Absent means not named.
+   */
+  rigId?: string;
 }
 
 /**
@@ -2785,6 +2829,20 @@ export interface SessionStore extends ExerciseSetupStore {
    * declared anything.
    */
   getSessionDietPhase(sessionId: string): Promise<string | undefined>;
+
+  // --- Rigs (VW-1107) ---
+
+  /**
+   * Insert a rig, or update the one with this id. An update restates every set on that rig,
+   * because sets hold only the rig's id.
+   */
+  putRig(rig: StoredRig): Promise<void>;
+
+  /** One rig, or `undefined`. */
+  getRig(id: string): Promise<StoredRig | undefined>;
+
+  /** A user's rigs, oldest first. */
+  listRigs(userId: string): Promise<StoredRig[]>;
 
   // --- Exercise chapters (VW-361) ---
 
