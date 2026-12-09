@@ -40,3 +40,24 @@ export async function statedCouplingFor(
     return undefined;
   }
 }
+
+/**
+ * VW-1106: the note `set.start` adds when the card says the units share one bar but the
+ * lift is not a catalog bar lift. The stall release is keyed by the catalog id, so such a
+ * set has none; the note only says so and names the ids that do. `undefined` otherwise.
+ */
+export function mislabelledBarNote(
+  stated: UnitCoupling | undefined,
+  exerciseId: string | undefined,
+): string | undefined {
+  if (stated !== 'rigid' || exerciseId === undefined || barLiftKind(exerciseId) !== null) {
+    return undefined;
+  }
+  return (
+    `The setup card says both units share one bar, but ${exerciseId} is not one of the ` +
+    'catalog bar lifts, so the automatic stall release does not cover this set: it only ' +
+    'knows the vts lifts by their ids. If this is the VTS bar, relabel the exercise: ' +
+    'vts-bench-press, vts-squat or vts-overhead-press are covered, as the bar travels over ' +
+    'the lifter; vts-row and vts-romanian-deadlift are not, as the lifter can let go.'
+  );
+}

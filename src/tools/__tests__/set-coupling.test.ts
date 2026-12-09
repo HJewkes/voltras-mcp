@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { couplingAtClose } from '../set-coupling.js';
+import { couplingAtClose, mislabelledBarNote } from '../set-coupling.js';
 
 describe('couplingAtClose', () => {
   it('keeps rigid for a catalog bar lift when no card states a coupling', () => {
@@ -25,5 +25,26 @@ describe('couplingAtClose', () => {
 
   it('keeps none on a one-unit set, which has no partner', () => {
     expect(couplingAtClose('rigid', 'vts-squat', true)).toBeUndefined();
+  });
+});
+
+describe('mislabelledBarNote (VW-1106)', () => {
+  it('says the stall release does not cover a rigid card on a lift outside the catalog', () => {
+    const note = mislabelledBarNote('rigid', 'synthetic-cable-press');
+
+    expect(note).toContain('synthetic-cable-press is not one of the catalog bar lifts');
+    expect(note).toContain('stall release does not cover this set');
+    expect(note).toContain('vts-bench-press, vts-squat or vts-overhead-press');
+  });
+
+  it('says nothing for a catalog bar lift, even one the stall release does not cover', () => {
+    expect(mislabelledBarNote('rigid', 'vts-squat')).toBeUndefined();
+    expect(mislabelledBarNote('rigid', 'vts-row')).toBeUndefined();
+  });
+
+  it('says nothing when the card does not put the units on one bar', () => {
+    expect(mislabelledBarNote('independent', 'synthetic-cable-press')).toBeUndefined();
+    expect(mislabelledBarNote(undefined, 'synthetic-cable-press')).toBeUndefined();
+    expect(mislabelledBarNote('rigid', undefined)).toBeUndefined();
   });
 });

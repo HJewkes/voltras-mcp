@@ -106,7 +106,7 @@ import { publishVelocityLossSuppression } from '../state/velocity-loss-gate.js';
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import { describeStallCoverage } from '../state/stall-release.js';
 import { type ArmPlan, planSetStart, startOnSlots, statedUnitsFor } from './set-start-units.js';
-import { couplingAtClose, statedCouplingFor } from './set-coupling.js';
+import { couplingAtClose, mislabelledBarNote, statedCouplingFor } from './set-coupling.js';
 import { withRigAtClose } from './set-rig.js';
 import { barCountOfStoredPair, isRigidPair, type BarCount } from '../state/bar-count.js';
 import {
@@ -213,7 +213,9 @@ const SET_START_DESCRIPTION =
   'otherwise. A unit already in Isokinetic or Isometric is refused as RE_ENTRY_WINDOW, naming ' +
   'the end date, while a return window is open. The result carries `stall_release`: whether ' +
   'the server releases a lifter stuck under this bar on its own (bench, squat and overhead ' +
-  'press, from rep 2), or why not; tell the lifter when it reads `off`. `watch` (notifyOn[], ' +
+  'press, from rep 2), or why not; tell the lifter when it reads `off`. `stall_release_note` ' +
+  'appears when the card puts both units on one bar but the lift is not a vts id: no stall ' +
+  'release covers it, so offer to relabel it to the matching vts lift. `watch` (notifyOn[], ' +
   'optional inactivityTimeoutMs) subscribes the channel event stream to specific mid-set ' +
   'signals (e.g. velocity-loss thresholds) as they fire, rather than requiring you to poll ' +
   '`set.live_metrics`. On a `pull` exercise the velocity-loss watch is suppressed — peak ' +
@@ -356,7 +358,12 @@ async function startSetTool(
     const started = await startOne(only).catch((err: unknown) => {
       throw withUnitsNote(err, plan);
     });
-    return { ...started, units: plan, stall_release: stallCoverageFor(state, only) };
+    return {
+      ...started,
+      units: plan,
+      stall_release: stallCoverageFor(state, only),
+      ...(await stallReleaseNote(state, only)),
+    };
   }
   const pair = await startOnSlots(state, plan.armed, startOne);
   const armed = pair.sets.map((s) => s.slot);
@@ -364,7 +371,21 @@ async function startSetTool(
     ...pair,
     units: { ...plan, armed },
     stall_release: stallCoverageFor(state, armed[0] ?? PRIMARY_SLOT),
+    ...(await stallReleaseNote(state, armed[0] ?? PRIMARY_SLOT)),
   };
+}
+
+/**
+ * VW-1106: a card that puts the units on one bar under a lift the stall release does not
+ * know. Informs only: nothing is refused and no release path reads it.
+ */
+async function stallReleaseNote(
+  state: ServerState,
+  slotId: string,
+): Promise<{ stall_release_note?: string }> {
+  const exerciseId = getSlot(state, slotId).live.set?.exerciseId;
+  const note = mislabelledBarNote(await statedCouplingFor(state, exerciseId), exerciseId);
+  return note === undefined ? {} : { stall_release_note: note };
 }
 
 /** A refusal on the default slot also says the unit count was never stated, so the coach asks. */
