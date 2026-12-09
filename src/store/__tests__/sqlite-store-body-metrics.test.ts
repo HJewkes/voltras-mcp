@@ -147,7 +147,7 @@ describe('migrateV25ToV26', () => {
     const db = new DatabaseSync(path);
     try {
       const row = db.prepare('PRAGMA user_version').get() as { user_version: number };
-      expect(row.user_version).toBe(54);
+      expect(row.user_version).toBe(55);
       expect(() =>
         db
           .prepare(

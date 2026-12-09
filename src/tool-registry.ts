@@ -75,6 +75,7 @@ export const CORE_TOOL_NAMES = [
   // ONLY — there is no detector, by design. See src/tools/exercise-tools.ts.
   'exercise.mark_new_chapter',
   'exercise.retire_chapter',
+  'exercise.record_rig',
   'timer.wait',
   'timer.start',
   'timer.cancel',
@@ -362,6 +363,7 @@ export const TOOL_ACCESS = {
   // reform leave two boundaries.
   'exercise.mark_new_chapter': 'write',
   'exercise.retire_chapter': 'write',
+  'exercise.record_rig': 'write',
 
   // POLICY. `timer.wait` mutates no state — its in-flight flag is a bare
   // module-level `let` in timer-tools.ts:67, shared process-wide with no slot

@@ -233,3 +233,20 @@ export async function getStatedCoupling(
     )
     .sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt))[0]?.card.coupling;
 }
+
+/**
+ * The rig id from the most recently confirmed card that names one (VW-1107), with the same
+ * rule as {@link getStatedCoupling}. `undefined` when no card names a rig: the bar weight is
+ * then unknown, and nothing picks a rig for the lifter.
+ */
+export async function getStatedRigId(
+  store: ReferenceSetupCardStore,
+  key: ExerciseSetupFilter,
+): Promise<string | undefined> {
+  return (await store.listExerciseSetups(key))
+    .filter(
+      (setup): setup is StoredExerciseSetup & { confirmedAt: string; card: SetupCard } =>
+        setup.confirmedAt !== undefined && setup.card?.rigId !== undefined,
+    )
+    .sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt))[0]?.card.rigId;
+}

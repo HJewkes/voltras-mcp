@@ -147,7 +147,7 @@ describe('v53 -> v54 migration (VW-1101)', () => {
       { date_precision: 'day' },
     ]);
     expect(query('SELECT id FROM import_batches')).toEqual([{ id: BATCH_ID }]);
-    expect(query<{ user_version: number }>('PRAGMA user_version')[0].user_version).toBe(54);
+    expect(query<{ user_version: number }>('PRAGMA user_version')[0].user_version).toBe(55);
   });
 
   it('keeps both unique indexes on readings', async () => {

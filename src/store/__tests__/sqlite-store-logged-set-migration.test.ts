@@ -77,7 +77,7 @@ describe('v47 -> v48 migration', () => {
       stated_rir: null,
       load_basis: null,
     });
-    expect(userVersion()).toBe(54);
+    expect(userVersion()).toBe(55);
   });
 
   it('stores a logged set on the migrated store and reads it back across a re-open', async () => {

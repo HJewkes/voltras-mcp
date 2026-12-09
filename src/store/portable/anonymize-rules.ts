@@ -178,6 +178,7 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     units: keep,
     unit_slot: keep,
     coupling: keep,
+    rig_id: keep,
   },
   exercise_substitutions: {
     id: keep,
@@ -347,6 +348,17 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     assigned_at: time,
   },
   reps: { id: keep, set_id: keep, rep_index: keep, payload: repPayload },
+  rigs: {
+    id: keep,
+    user_id: keep,
+    name: numbered('Rig'),
+    moving_mass_lbs: load,
+    friction_lbs: load,
+    uncertainty_lbs: load,
+    method: keep,
+    measured_at: time,
+    created_at: time,
+  },
   rir_velocity_models: {
     user_id: keep,
     exercise_id: exercise,
@@ -437,6 +449,7 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     purpose_stated: keep,
     limb: keep,
     coupling: keep,
+    rig_id: keep,
   },
   training_blocks: {
     id: keep,

@@ -1,5 +1,5 @@
 // Integration test: which units `set.start` arms from the setup card (VW-1054),
-// and the coupling each finished set keeps (VW-1097).
+// the coupling each finished set keeps (VW-1097), and the rig it keeps (VW-1107).
 //
 // Same in-process harness as `bilateral-mock-flow.test.ts`: two fake units
 // bound to the `left` and `right` slots, a real SQLite store, and a recording
@@ -48,16 +48,20 @@ class FakeVoltraClient {
   onFrame(_cb: (frame: unknown) => void): () => void {
     return () => undefined;
   }
+  loadWrites = 0;
   setWeight(_lbs: number): Promise<void> {
+    this.loadWrites += 1;
     return Promise.resolve();
   }
   setMode(_mode: number): Promise<void> {
     return Promise.resolve();
   }
   setChains(_lbs: number): Promise<void> {
+    this.loadWrites += 1;
     return Promise.resolve();
   }
   setEccentric(_pct: number): Promise<void> {
+    this.loadWrites += 1;
     return Promise.resolve();
   }
   starts = 0;
@@ -198,10 +202,13 @@ const { registerSessionResource } = await import('../../resources/session-resour
 const { registerSetResource } = await import('../../resources/set-resource.js');
 const { makeVoiceSafety } = await import('../../tools/voice-safety.js');
 const { LOCAL_USER_ID } = await import('../../store/types.js');
+const { recordRig } = await import('../../tools/rig-tools.js');
+const { estimatedBarLoad } = await import('../../analytics/bar-load.js');
 
 import type { ServerState } from '../../state/server-state.js';
 import type { ChannelEvent, ChannelPublisher } from '../../state/channel-publisher.js';
 import type { ToolResult } from '../../tools/helpers.js';
+import type { StoredSet } from '../../store/types.js';
 
 const CORE_TOOL_NAMES = [
   'device.scan',
@@ -396,6 +403,7 @@ type Card = {
   units?: 1 | 2;
   unitSlot?: 'left' | 'right';
   coupling?: 'rigid' | 'independent';
+  rigId?: string;
 };
 
 /** Bind both units, open a session for the exercise on each, and file a confirmed card. */
@@ -966,5 +974,109 @@ describe('an independent pair keeps its per-unit behaviour (VW-1102)', () => {
     expect(second.payload.bar_count).toBeUndefined();
     expect(eventsOf(h, 'bilateral_divergence')).toHaveLength(1);
     expect(eventsOf(h, 'bar_units_disagree')).toHaveLength(0);
+  });
+});
+
+// ── The rig each set keeps (VW-1107) ────────────────────────────────────────
+
+/** Each unit's stored set, left then right. */
+async function storedSets(h: Harness): Promise<StoredSet[]> {
+  const out: StoredSet[] = [];
+  for (const slot of ['left', 'right']) {
+    const sessionId = getSlot(h.state, slot).live.session!.sessionId;
+    const sets = await h.state.store.getSetsForSession(sessionId);
+    expect(sets).toHaveLength(1);
+    out.push(sets[0]!);
+  }
+  return out;
+}
+
+async function barLoadsOf(h: Harness): Promise<unknown[]> {
+  const out: unknown[] = [];
+  for (const set of await storedSets(h)) {
+    const rig = set.rigId === undefined ? undefined : await h.state.store.getRig(set.rigId);
+    out.push(estimatedBarLoad(set, rig));
+  }
+  return out;
+}
+
+describe('a finished set keeps the rig its card names (VW-1107)', () => {
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await buildHarness();
+  });
+
+  afterEach(async () => {
+    await h.cleanup();
+  });
+
+  it("stores the rig on both units' sets, and reads the bar weight as unknown until weighed", async () => {
+    const { rig } = await recordRig(h.state, { name: 'synthetic bar' });
+    const card: Card = { units: 2, rigId: rig.id };
+    await rigWithCard(h, card, BAR_LIFT);
+
+    await call(h.client, 'set.start', {});
+    await closeBoth(h, card, BAR_LIFT);
+
+    expect((await storedSets(h)).map((set) => set.rigId)).toEqual([rig.id, rig.id]);
+    expect(await barLoadsOf(h)).toEqual([
+      { kind: 'unknown', reason: 'rig_not_weighed' },
+      { kind: 'unknown', reason: 'rig_not_weighed' },
+    ]);
+  });
+
+  it('restates a past set when its rig is weighed, and not when a new rig is named', async () => {
+    const { rig } = await recordRig(h.state, { name: 'synthetic bar' });
+    const card: Card = { units: 2, rigId: rig.id };
+    await rigWithCard(h, card, BAR_LIFT);
+    await call(h.client, 'set.start', {});
+    await closeBoth(h, card, BAR_LIFT);
+
+    await recordRig(h.state, { rigId: rig.id, movingMassLbs: 10, method: 'stated' });
+    const weighed = await barLoadsOf(h);
+    const next = await recordRig(h.state, {
+      name: 'synthetic new bar',
+      movingMassLbs: 30,
+      method: 'stated',
+    });
+    await fileCard(h, { units: 2, rigId: next.rig.id }, BAR_LIFT);
+
+    expect(weighed).toEqual([
+      expect.objectContaining({ barLbs: 50, measured: false }),
+      expect.objectContaining({ barLbs: 50, measured: false }),
+    ]);
+    expect(await barLoadsOf(h)).toEqual(weighed);
+    expect((await storedSets(h)).map((set) => set.rigId)).toEqual([rig.id, rig.id]);
+  });
+
+  it('stores no rig when no card names one', async () => {
+    await rigWithCard(h, { units: 2 }, BAR_LIFT);
+
+    await call(h.client, 'set.start', {});
+    await closeBoth(h, { units: 2 }, BAR_LIFT);
+
+    expect((await storedSets(h)).map((set) => set.rigId)).toEqual([undefined, undefined]);
+    expect(await barLoadsOf(h)).toEqual([
+      { kind: 'unknown', reason: 'no_rig' },
+      { kind: 'unknown', reason: 'no_rig' },
+    ]);
+  });
+
+  it('writes no load to either unit when a rig is recorded, weighed or re-weighed', async () => {
+    await rigWithCard(h, { units: 2, coupling: 'rigid' }, BAR_LIFT);
+    const before = [unit(h, 'left').loadWrites, unit(h, 'right').loadWrites];
+
+    const { rig } = await recordRig(h.state, { name: 'synthetic bar', exerciseIds: [BAR_LIFT] });
+    await recordRig(h.state, {
+      rigId: rig.id,
+      movingMassLbs: 12,
+      uncertaintyLbs: 1,
+      method: 'bar_lift_test',
+    });
+    await recordRig(h.state, { rigId: rig.id, movingMassLbs: -40, method: 'stated' });
+
+    expect([unit(h, 'left').loadWrites, unit(h, 'right').loadWrites]).toEqual(before);
+    expect([unit(h, 'left').starts, unit(h, 'right').starts]).toEqual([0, 0]);
   });
 });

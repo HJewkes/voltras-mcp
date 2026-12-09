@@ -87,10 +87,15 @@ function buildHarness(): {
   exercises.getById = getById as unknown as ExerciseService['getById'];
   const getExerciseSetup = vi.fn(async () => undefined);
   const putExerciseSetup = vi.fn(async () => undefined);
+  const getRig = vi.fn(async (id: string) =>
+    id === 'synthetic-rig'
+      ? { id, userId: 'local', name: 'synthetic bar', createdAt: '2026-09-01T00:00:00.000Z' }
+      : undefined,
+  );
 
   const state = {
     exercises,
-    store: { getExerciseSetup, putExerciseSetup },
+    store: { getExerciseSetup, putExerciseSetup, getRig },
   } as unknown as ServerState;
   const placeholders = new Map<string, FakePlaceholder>();
   for (const name of ['exercise.search', 'exercise.get', 'exercise.confirm_setup']) {
@@ -292,6 +297,28 @@ describe('registerExerciseTools', () => {
       const parsed = JSON.parse(result.content[0].text) as { code: string; message: string };
       expect(parsed.code).toBe('NOT_FOUND');
       expect(parsed.message).toContain('invented');
+    });
+
+    it('keeps the rig a card names, and refuses a rig nobody recorded (VW-1107)', async () => {
+      harness.getExerciseSetup.mockResolvedValue(detected);
+
+      const kept = await harness.invoke('exercise.confirm_setup', {
+        setupId: detected.id,
+        label: 'bar on the carriage',
+        card: { anchor: 'high', units: 2, rigId: 'synthetic-rig' },
+      });
+      const refused = await harness.invoke('exercise.confirm_setup', {
+        setupId: detected.id,
+        label: 'bar on the carriage',
+        card: { anchor: 'high', units: 2, rigId: 'synthetic-missing' },
+      });
+
+      expect(kept.isError).toBeUndefined();
+      expect(harness.putExerciseSetup).toHaveBeenCalledTimes(1);
+      const written = harness.putExerciseSetup.mock.calls[0][0] as StoredExerciseSetup;
+      expect(written.card).toEqual({ anchor: 'high', units: 2, rigId: 'synthetic-rig' });
+      expect(refused.isError).toBe(true);
+      expect(JSON.parse(refused.content[0].text)).toMatchObject({ code: 'NOT_FOUND' });
     });
 
     it('returns INVALID_INPUT for an empty label', async () => {

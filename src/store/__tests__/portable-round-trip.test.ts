@@ -45,6 +45,7 @@ import { LOCAL_USER_ID } from '../sqlite-store.js';
 import {
   FIXTURE_IMPORT_BATCH_ID,
   FIXTURE_LOGGED_SET,
+  FIXTURE_RIGS,
   FIXTURE_SET_ID,
   seedEveryTable,
 } from './fixtures/every-table-store.js';
@@ -166,8 +167,29 @@ describe('store export, import and verify', () => {
     const set = await store.getSet(FIXTURE_SET_ID);
     await store.close();
 
-    expect(setup?.card).toEqual({ anchor: 'high', units: 2, coupling: 'independent' });
+    expect(setup?.card).toEqual({
+      anchor: 'high',
+      units: 2,
+      coupling: 'independent',
+      rigId: 'rig-unweighed',
+    });
     expect(set?.coupling).toBe('rigid');
+  });
+
+  it('restores a weighed and an unweighed rig and the rig a set kept (VW-1107)', async () => {
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const rigs = await store.listRigs(LOCAL_USER_ID);
+    const set = await store.getSet(FIXTURE_SET_ID);
+    await store.close();
+
+    expect(rigs).toEqual([...FIXTURE_RIGS].sort((a, b) => a.id.localeCompare(b.id)));
+    expect(rigs.find((rig) => rig.id === 'rig-unweighed')).not.toHaveProperty('movingMassLbs');
+    expect(set?.rigId).toBe('rig-weighed');
   });
 
   it('fails, naming the table, when one row of the restored store differs', async () => {
