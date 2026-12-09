@@ -22,6 +22,7 @@ import { PROJECTION_HORIZON_DAYS } from '../../../analytics/weight-projection.js
 import type {
   ClinicPoint,
   DayValue,
+  PlannedRateLine,
   WeightMilestoneView,
   WeightOverview,
 } from '../../read-models/weight-overview.js';
@@ -138,6 +139,9 @@ function yDomain(data: WeightOverview, x: Domain): Domain {
       .filter((p) => dayMs(p.on) <= x.max)
       .flatMap((p) => [p.lowLbs, p.highLbs]) ?? []),
     ...data.milestones.map((m) => m.valueLbs),
+    ...(data.chart.plannedRate === null
+      ? []
+      : plannedPoints(data.chart.plannedRate, x).map((p) => p.lbs)),
   ];
   const raw = paddedDomain(values, 0) ?? { min: 0, max: 1 };
   const pad = Math.max(0.5, (raw.max - raw.min) * 0.06);
@@ -250,13 +254,27 @@ function monthOnlyDots(data: WeightOverview, f: Frame): TrendChartModel['monthOn
     .map((p) => ({ x: f.x(dayMs(p.on)), y: f.y(p.lbs) }));
 }
 
+const WEEK_MS = 7 * DAY_MS;
+
+/**
+ * The planned line's days in the range, a point at each whole week from its start, and its
+ * value on each: the weekly rate compounding from the start weight.
+ */
+function plannedPoints(line: PlannedRateLine, x: Domain): { ms: number; lbs: number }[] {
+  const startMs = dayMs(line.startOn);
+  const fromMs = Math.max(startMs, x.min);
+  const at: number[] = [fromMs];
+  const firstWeek = Math.floor((fromMs - startMs) / WEEK_MS) + 1;
+  for (let k = firstWeek; startMs + k * WEEK_MS < x.max; k++) at.push(startMs + k * WEEK_MS);
+  at.push(x.max);
+  const factor = 1 + line.pctPerWeek / 100;
+  return at.map((ms) => ({ ms, lbs: line.startLbs * factor ** ((ms - startMs) / WEEK_MS) }));
+}
+
 function plannedPath(data: WeightOverview, f: Frame): string | null {
   const line = data.chart.plannedRate;
   if (line === null) return null;
-  const fromMs = Math.max(dayMs(line.startOn), f.domain.x.min);
-  const lbsAt = (ms: number) =>
-    line.startLbs + (line.lbsPerWeek * (ms - dayMs(line.startOn))) / (7 * DAY_MS);
-  return linePath([fromMs, f.domain.x.max].map((ms) => ({ x: f.x(ms), y: f.y(lbsAt(ms)) })));
+  return linePath(plannedPoints(line, f.domain.x).map((p) => ({ x: f.x(p.ms), y: f.y(p.lbs) })));
 }
 
 function todayMark(data: WeightOverview, f: Frame): TrendChartModel['today'] {
@@ -399,11 +417,7 @@ function inUnit(data: WeightOverview, toUnit: (lbs: number) => number): WeightOv
         })),
       },
       dailySpreadLbs: spread === null ? null : toUnit(spread),
-      plannedRate: planned && {
-        ...planned,
-        startLbs: toUnit(planned.startLbs),
-        lbsPerWeek: toUnit(planned.lbsPerWeek),
-      },
+      plannedRate: planned && { ...planned, startLbs: toUnit(planned.startLbs) },
     },
     milestones: data.milestones.map((m) => ({ ...m, valueLbs: toUnit(m.valueLbs) })),
   };

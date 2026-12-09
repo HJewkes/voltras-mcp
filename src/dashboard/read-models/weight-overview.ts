@@ -148,11 +148,17 @@ export interface WeightMilestoneView {
   heldDays?: HeldDay[];
 }
 
-/** The accepted bodyweight goal's planned line: from its start weight at its weekly rate. */
+/**
+ * The owner's planned rate, a reference line and never a forecast: from the trend when the open
+ * phase began (or, with no trend there, the accepted goal's own start), compounding weekly.
+ */
 export interface PlannedRateLine {
   startOn: string;
   startLbs: number;
-  lbsPerWeek: number;
+  /** Signed: below zero is a loss. Never zero; a corridor with no rate draws no line. */
+  pctPerWeek: number;
+  /** Where the line starts: the open phase's first day, or the accepted goal's start. */
+  from: 'phase' | 'goal';
 }
 
 /** The first two weeks of a phase, whose readings carry water as well as tissue. */
@@ -175,7 +181,10 @@ export interface WeightChart {
    * readings settle after a break.
    */
   projection: WeightProjection | null;
-  /** Present only with an accepted, live bodyweight target. */
+  /**
+   * Present only with an accepted, live bodyweight target that has a weekly rate. Never read by
+   * the trend, a rate, the projection or a milestone, and kept while readings settle.
+   */
   plannedRate: PlannedRateLine | null;
   /** A typical morning's distance from the trend (SD, lb), drawn as a faint band around it. */
   dailySpreadLbs: number | null;
@@ -357,19 +366,25 @@ function nearestUnreached(milestones: readonly WeightMilestoneView[], trend: Tre
 }
 
 /**
- * The accepted, live bodyweight target's planned line, read the way the weekly review reads
- * it: the start value and the committed edge, converted from percent to pounds a week.
+ * The accepted, live bodyweight target's planned line. The rate is its committed edge, as the
+ * weekly review reads it; a corridor (no rate) draws nothing. It starts from the trend when the
+ * open phase began, so a pre-phase weight never sets where a plan begins.
  */
-function plannedRateLine(targets: readonly StoredGoalTarget[]): PlannedRateLine | null {
-  const target = targets.find(
+function plannedRateLine(
+  input: WeightOverviewInput,
+  phaseStartOn: string | undefined,
+): PlannedRateLine | null {
+  const target = (input.goalTargets ?? []).find(
     (t) => t.metric === 'bodyweight' && t.acceptedBy !== undefined && t.retiredAt === undefined,
   );
-  if (target === undefined) return null;
-  return {
-    startOn: localDate(target.startMeasuredAt),
-    startLbs: target.startValue,
-    lbsPerWeek: (target.startValue * target.bandLowPctPerWeek) / 100,
-  };
+  if (target === undefined || target.bandLowPctPerWeek === 0) return null;
+  const pctPerWeek = target.bandLowPctPerWeek;
+  const atPhaseStart = phaseStartOn === undefined ? null : trendOnDay(input.readings, phaseStartOn);
+  if (phaseStartOn !== undefined && atPhaseStart !== null) {
+    return { startOn: phaseStartOn, startLbs: atPhaseStart.lbs, pctPerWeek, from: 'phase' };
+  }
+  const startOn = localDate(target.startMeasuredAt);
+  return { startOn, startLbs: target.startValue, pctPerWeek, from: 'goal' };
 }
 
 /**
@@ -398,7 +413,7 @@ function chartFor(
     trendSegments: trendSegments(trends),
     weeklyLine: series.weekly,
     projection,
-    plannedRate: plannedRateLine(input.goalTargets ?? []),
+    plannedRate: plannedRateLine(input, phase),
     dailySpreadLbs: dailySpread(counted, trends, input.today),
     waterWeeks: waterWeeks(phase, input.today),
     settling,

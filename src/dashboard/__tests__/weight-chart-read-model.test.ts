@@ -24,13 +24,25 @@
 // - A hold that never ends fails "reads the projection and the rates again on day 14".
 // - Holding a rate with no number fails "says not enough weigh-ins, not held, for a rate with
 //   no number after a long break".
+// - Starting the planned line at the goal's start inside a phase fails "starts from the trend on
+//   the day the phase began, not from the goal’s own start".
+// - Drawing a corridor as a flat planned line fails "draws no line for a corridor with no weekly
+//   rate".
+// - Hiding the planned line while readings settle fails "keeps the line while readings settle
+//   after a break, since it is a plan".
+// - Treating an accepted plan as a phase start fails "never moves the trend, the rates, the
+//   projection or a milestone".
 
 import { describe, expect, it } from 'vitest';
 
 import { addDays } from '../../plan/block-calendar.js';
 import { buildWeightOverview, type WeightOverviewInput } from '../read-models/weight-overview.js';
 import { weeklyLine, type BodyRow, type ScaleFamily } from '../read-models/weight-series.js';
-import type { StoredGoalTarget, StoredWeightMilestone } from '../../store/types.js';
+import type {
+  StoredDietPhase,
+  StoredGoalTarget,
+  StoredWeightMilestone,
+} from '../../store/types.js';
 
 const TODAY = '2026-06-15';
 const WOBBLE = [0.5, -0.4, 0.8, -0.6, 0.1, -0.3, 0.4];
@@ -242,32 +254,92 @@ describe('the waist', () => {
   });
 });
 
-describe('the planned rate', () => {
+describe('the planned rate (VW-1103)', () => {
   function target(fields: Partial<StoredGoalTarget>): StoredGoalTarget {
     return {
       metric: 'bodyweight',
-      startValue: 180,
+      startValue: 204,
       startMeasuredAt: `${addDays(TODAY, -42)}T07:00:00.000Z`,
       bandLowPctPerWeek: -0.5,
       acceptedBy: 'user',
       ...fields,
     } as StoredGoalTarget;
   }
+  function phase(startedOn: string): StoredDietPhase {
+    return {
+      id: 'p',
+      userId: 'local',
+      phase: 'fat-loss',
+      startedAt: `${startedOn}T12:00:00.000Z`,
+      declaredAt: `${startedOn}T12:00:00.000Z`,
+    };
+  }
+  /** An invented lifter losing 0.1 lb a day: 203 seventy days ago, 196 today. */
+  const cutting = daily(70, 0, (d) => 196 + d * 0.1);
+  const phaseOn = addDays(TODAY, -21);
 
-  it('draws the accepted bodyweight target’s committed rate', () => {
-    const view = overview({ readings: losing, goalTargets: [target({})] });
+  it('starts from the trend on the day the phase began, not from the goal’s own start', () => {
+    const view = overview({
+      readings: cutting,
+      phases: [phase(phaseOn)],
+      goalTargets: [target({})],
+    });
+    const trendThen = overview({ readings: cutting, today: phaseOn }).trend;
+
+    expect(view.chart.plannedRate).toEqual({
+      startOn: phaseOn,
+      startLbs: trendThen?.lbs,
+      pctPerWeek: -0.5,
+      from: 'phase',
+    });
+  });
+
+  it('starts from the accepted goal’s start without an open phase', () => {
+    const view = overview({ readings: cutting, goalTargets: [target({})] });
 
     expect(view.chart.plannedRate).toEqual({
       startOn: addDays(TODAY, -42),
-      startLbs: 180,
-      lbsPerWeek: -0.9,
+      startLbs: 204,
+      pctPerWeek: -0.5,
+      from: 'goal',
     });
+  });
+
+  it('draws no line for a corridor with no weekly rate', () => {
+    const corridor = target({ bandLowPctPerWeek: 0 });
+
+    expect(overview({ readings: cutting, goalTargets: [corridor] }).chart.plannedRate).toBeNull();
   });
 
   it('leaves it out for a proposal nobody accepted, or a retired target', () => {
     const proposals = [target({ acceptedBy: undefined }), target({ retiredAt: TODAY })];
 
-    expect(overview({ readings: losing, goalTargets: proposals }).chart.plannedRate).toBeNull();
+    expect(overview({ readings: cutting, goalTargets: proposals }).chart.plannedRate).toBeNull();
+  });
+
+  it('keeps the line while readings settle after a break, since it is a plan', () => {
+    const backOn = addDays(TODAY, -3);
+    const readings = [...daily(90, 10, (d) => 196 + d * 0.1), ...daily(3, 0, () => 197)];
+
+    const view = overview({ readings, phases: [phase(backOn)], goalTargets: [target({})] });
+
+    expect(view.chart.settling).not.toBeNull();
+    expect(view.chart.plannedRate?.pctPerWeek).toBe(-0.5);
+  });
+
+  it('never moves the trend, the rates, the projection or a milestone', () => {
+    const input = {
+      readings: daily(400, 0, (d) => 196 + d * 0.1),
+      phases: [phase(addDays(TODAY, -40))],
+      milestones: [milestone({ valueLbs: 195 })],
+    };
+
+    const without = overview(input);
+    const withPlan = overview({ ...input, goalTargets: [target({ bandLowPctPerWeek: -1 })] });
+
+    expect(without.chart.projection).not.toBeNull();
+    expect(withPlan.chart.plannedRate).not.toBeNull();
+    expect({ ...withPlan, chart: { ...withPlan.chart, plannedRate: null } }).toEqual(without);
   });
 });
 
