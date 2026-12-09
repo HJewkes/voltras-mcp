@@ -163,7 +163,7 @@ cables' total, with their sum in small text under it (`40 + 40 lbs · cables onl
 weighed`). The bar's own weight is not measured yet, so the total never includes it. A
 "Units agree" chip replaces the left/right callout and turns amber when the units disagree
 on speed or cable travel over three reps
-(`src/dashboard/spa/bar-lane.ts:143`<!-- anchor: export function barChip( -->). If either unit stops
+(`src/dashboard/spa/bar-lane.ts:146`<!-- anchor: export function barChip( -->). If either unit stops
 reporting, the chip and the load both say to treat the bar as loaded: the wall never falls
 back to the reporting unit's lighter number.
 

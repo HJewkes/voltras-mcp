@@ -102,9 +102,9 @@ to do, **ETA**, the time the plan projects the session to end, and, once the fir
 **Pace**: `on pace`, or how many minutes behind or ahead of the plan you are
 (`src/dashboard/spa/live-page/model.ts:1053-1081`<!-- anchor: export function derivePaceMetrics -->). When you are behind or ahead and the plan has
 sets left to change, a sentence under the rail suggests sets to trim or add
-(`src/dashboard/spa/live-page/LivePage.tsx:248-250`<!-- anchor: derivePaceSuggestion(pace -->,
+(`src/dashboard/spa/live-page/LivePage.tsx:254-256`<!-- anchor: derivePaceSuggestion(pace -->,
 `src/dashboard/read-models/session-pace.ts:281-296`<!-- anchor: export function suggestPaceAdjustment -->). The same estimate drives the clock and
-pace marker at the top of the rail (`src/dashboard/spa/live-page/LivePage.tsx:234-241`<!-- anchor: budgetMs: pace.plannedMinutes -->). Without
+pace marker at the top of the rail (`src/dashboard/spa/live-page/LivePage.tsx:240-247`<!-- anchor: budgetMs: pace.plannedMinutes -->). Without
 an attached plan there is no footer at all, rather than a guessed finish time
 (`src/dashboard/spa/live-page/LivePage.tsx:204-212`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:1074`<!-- anchor: if (pace === null) return [] -->).
 The capture does not pin the ETA, because it is wall-clock time.
