@@ -20,12 +20,9 @@ const DAY_MS = 86_400_000;
 const DEFAULT_DAYS = 90;
 
 const SET_BAR_DISAGREEMENTS_DESCRIPTION =
-  'List the bar sets, over the last `days` (default 90), where the two units sharing one ' +
-  'bar or handle counted differently or one sent no count. Each entry has when it started, ' +
-  "the count kept, each unit's own count (`unit` is where the unit stood, never the " +
-  "lifter's side), the note and any notes kept on the set. `higher_unit` counts how often " +
-  'each unit read higher, so a unit that keeps reading high shows. An instrument note about ' +
-  'the units, never about the lifter.';
+  'Bar sets from the last `days` (default 90) where the two units on one bar counted ' +
+  "differently: when, the count kept, each unit's count and notes. `higher_unit` tallies " +
+  'which unit read higher. A note about the units, never the lifter.';
 
 export function registerBarDisagreementTools(
   _server: McpServer,
