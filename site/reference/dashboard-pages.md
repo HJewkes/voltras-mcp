@@ -106,8 +106,11 @@ until when, and the chart marks those days "settling"; the dots and the trend li
 always. When this meets a new phase, settling holds the projection for its 14 days, then the
 phase's flat line applies. Each milestone is a line. Where the band's far edge meets one inside those 4 weeks the line
 carries a span of dates, never one day; a reached milestone carries the day it was reached, and
-one the band does not wholly reach in 4 weeks carries no date. An accepted bodyweight goal adds its planned rate as a thin
-line. A clinic scale's readings are a grey line of their own, joined at most 16 days apart and
+one the band does not wholly reach in 4 weeks carries no date. An accepted bodyweight goal with a weekly rate adds it as a thin
+solid line from the trend when the phase began, compounding each week, and the legend names it
+("planned: 0.5% a week down"). It is a plan, not a forecast: no trend, rate, projection or
+milestone reads it, it stays while readings settle, and nothing on the page says the trend is
+over or under it. A clinic scale's readings are a grey line of their own, joined at most 16 days apart and
 never to a home reading, and no trend, rate, projection or milestone reads them; a reading whose
 date is known only to its month is drawn hollow, and the legend says both when the range shows
 one. Above the chart sit the trend, the distance to the next milestone and the rate over the
