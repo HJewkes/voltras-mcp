@@ -39,6 +39,15 @@ import {
 import { getTierSignal, type Tier } from './tier-signal.js';
 import { wrapHandler } from './helpers.js';
 import { readLoadUnknown, type LoadUnknown } from './warmup-load-unknown.js';
+import type { UnitLadder } from '../analytics/bar-target.js';
+import {
+  barRungSettings,
+  onBarLbs,
+  warmupBarFor,
+  warmupBarNote,
+  weighedMassLbs,
+  type WarmupBar,
+} from './warmup-bar.js';
 
 /**
  * The device takes integer pounds — `device.set_weight` is
@@ -50,6 +59,15 @@ export const DEVICE_LOAD_STEP_LBS = 1;
 
 /** `device.set_weight`'s own floor. A rung below it is not settable. */
 const DEVICE_MIN_LOAD_LBS = 5;
+
+/** `device.set_weight`'s own ceiling. A rung converted from a bar load never passes it. */
+const DEVICE_MAX_LOAD_LBS = 200;
+
+const UNIT_LADDER: UnitLadder = {
+  stepLbs: DEVICE_LOAD_STEP_LBS,
+  minLbs: DEVICE_MIN_LOAD_LBS,
+  maxLbs: DEVICE_MAX_LOAD_LBS,
+};
 
 const CABLE_LADDER: LoadLadder = { stepLbs: DEVICE_LOAD_STEP_LBS, minLbs: DEVICE_MIN_LOAD_LBS };
 
@@ -72,6 +90,8 @@ export interface WarmupRampRow {
   focus: string;
   /** Rest before this row; set only on a ramp built from a feeler. */
   restSecBefore?: number;
+  /** On a weighed shared bar (VW-1112): about what the lifter moves, both cables and the bar. */
+  onBarLbs?: number;
 }
 
 /** The set the feeler ramp climbs to, and where its load comes from. */
@@ -80,6 +100,7 @@ export interface WarmupTopSet {
   weightLbs: number;
   restSecBefore: number;
   source: string;
+  onBarLbs?: number;
 }
 
 /**
@@ -94,6 +115,8 @@ export interface WarmupRamp {
   basis: WarmupBasis;
   reason: string;
   topSet?: WarmupTopSet;
+  /** On a shared bar (VW-1112): how the rungs relate to the load on the bar. */
+  barNote?: string;
 }
 
 class ToolError extends UserFacingError {
@@ -145,7 +168,12 @@ export const PLAN_WARMUP_RAMP_DESCRIPTION =
   '{weightLbs, reps, rir}. With it, `basis: "feeler"`: 5-rep rungs with `restSecBefore`, then ' +
   "`topSet` at what the feeler supports at the window's reps-in-reserve floor, 180 s rest " +
   'before it. Stop climbing at 3-4 in reserve or when rep 1 slows. Otherwise the loads are ' +
-  'unchanged and `feeler` is ignored.';
+  'unchanged and `feeler` is ignored. ' +
+  'SHARED BAR (VW-1112): `workingWeightLbs` is the unit setting. On a weighed bar each rung of ' +
+  'the full ramp is a share of the load on the bar and each unit is set to (rung - bar) / 2, ' +
+  'rounded down, never under 5 or over 200 lb and never above the cable-only rung; rows carry ' +
+  '`onBarLbs`. With the bar weight not measured the rungs are the cable ones. `barNote` says ' +
+  'which. Say the unit setting first, the total only with "on the bar".';
 
 export function registerWarmupRampTools(
   _server: McpServer,
@@ -254,6 +282,40 @@ export function rampRows(workingWeightLbs: number, tier: Tier): WarmupRampRow[] 
   }));
 }
 
+/**
+ * The rungs on a bar two units share (VW-1112). With a weighed bar each rung is a share of the
+ * load on the bar, converted to a unit setting and never above the cable-only rung; with the
+ * bar weight unknown, the cable rungs unchanged.
+ */
+export function barRampRows(workingWeightLbs: number, tier: Tier, bar: WarmupBar): WarmupRampRow[] {
+  const cable = rampRows(workingWeightLbs, tier);
+  if (bar.rig === undefined || weighedMassLbs(bar) === undefined) return cable;
+  const e1rm = estimateE1RMFromReps(workingWeightLbs, WORKING_LOAD_ASSUMED_RM).e1RM;
+  const settings = barRungSettings({
+    workingWeightLbs,
+    shares: rungsForTier(tier).map((rung) => loadForReps(e1rm, rung.anchorRm) / workingWeightLbs),
+    cableRungsLbs: cable.map((row) => row.weightLbs),
+    rig: bar.rig,
+    ladder: UNIT_LADDER,
+  });
+  return cable.map((row, index) => ({ ...row, weightLbs: settings[index]! }));
+}
+
+/** A ramp with what a shared bar adds: the note, and the load on a weighed bar per row. */
+function withBar(ramp: WarmupRamp, bar: WarmupBar | undefined): WarmupRamp {
+  if (bar === undefined) return ramp;
+  const mass = weighedMassLbs(bar);
+  const onBar = <T extends { weightLbs: number }>(row: T): T =>
+    mass === undefined ? row : { ...row, onBarLbs: onBarLbs(row.weightLbs, mass) };
+  const rebuilt = ramp.basis === 'template' && !ramp.feelSetOnly;
+  return {
+    ...ramp,
+    rows: ramp.rows.map(onBar),
+    ...(ramp.topSet !== undefined ? { topSet: onBar(ramp.topSet) } : {}),
+    barNote: warmupBarNote(bar, rebuilt ? 'shares' : 'settings'),
+  };
+}
+
 function feelSetRows(workingWeightLbs: number): WarmupRampRow[] {
   return [
     {
@@ -275,6 +337,17 @@ export async function buildWarmupRamp(
   if (exercise === undefined) {
     throw new ToolError('NOT_FOUND', `No exercise with id "${input.exerciseId}" exists.`);
   }
+  const bar = await warmupBarFor(state, input.exerciseId);
+  return withBar(await buildRamp(state, input, exercise, bar), bar);
+}
+
+/** The ramp for a known exercise; on a shared bar the full ramp's rungs follow the bar load. */
+async function buildRamp(
+  state: ServerState,
+  input: z.infer<typeof PlanWarmupRampInput>,
+  exercise: { muscleGroups: string[] },
+  bar: WarmupBar | undefined,
+): Promise<WarmupRamp> {
   const nowIso = new Date().toISOString();
   const unknown = await readLoadUnknown(state.store, input.exerciseId, todayLocal(), nowIso);
   if (unknown !== null) {
@@ -292,7 +365,10 @@ export async function buildWarmupRamp(
     };
   }
   const { tier } = await getTierSignal(state);
-  const rows = rampRows(input.workingWeightLbs, tier);
+  const rows =
+    bar === undefined
+      ? rampRows(input.workingWeightLbs, tier)
+      : barRampRows(input.workingWeightLbs, tier, bar);
   return {
     rows,
     feelSetOnly: false,
