@@ -25,7 +25,7 @@
       "find": "  if (barLoad !== undefined) parts.push(barLoad);",
       "replace": "",
       "kills": [
-        "says the unit setting first, then the estimate on a weighed bar",
+        "adds the estimate on a weighed bar after the cables",
         "never gives a bar number for a rig nobody weighed, or a bar that names none"
       ]
     },
@@ -34,7 +34,7 @@
       "file": "src/tools/bar-load-read.ts",
       "find": "a.weightLbs === undefined || b.weightLbs === undefined ? null : a.weightLbs + b.weightLbs;",
       "replace": "a.weightLbs === undefined || b.weightLbs === undefined ? null : a.weightLbs;",
-      "kills": ["says the unit setting first, then the estimate on a weighed bar"]
+      "kills": ["adds the estimate on a weighed bar after the cables"]
     }
   ]
 }

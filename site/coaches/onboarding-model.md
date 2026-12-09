@@ -74,7 +74,7 @@ You:
 
 - Decide progression. Every progression line in the weekly report is labelled "suggestion
   for the coach, not applied", and nothing in the report changes a prescription
-  (`src/tools/report-tools.ts:728-739`<!-- anchor: function formatProgressionLine -->).
+  (`src/tools/report-tools.ts:782-793`<!-- anchor: function formatProgressionLine -->).
 
 ## The data loop
 

@@ -196,7 +196,7 @@ describe('a bar set read back from the store (VW-1102)', () => {
     const results = await buildSessionResults(state, left.sessionId);
 
     expect(results.exercises[0]?.result).toBe(
-      '2 × 40 lb x 8 · bar weight not measured · units 8/9, counted 8 (left unit 8, right unit 9) · note: "rack bumped"',
+      '80 lb x 8 (2 × 40 lb) · bar weight not measured · units 8/9, counted 8 (left unit 8, right unit 9) · note: "rack bumped"',
     );
   });
 
@@ -246,7 +246,7 @@ describe('the load on the bar in the session report (VW-1112)', () => {
     return results.exercises[0]?.result ?? '';
   }
 
-  it('says the unit setting first, then the estimate on a weighed bar', async () => {
+  it('adds the estimate on a weighed bar after the cables', async () => {
     const line = await reportLineOnRig({
       movingMassLbs: 14,
       uncertaintyLbs: 2,
@@ -254,7 +254,7 @@ describe('the load on the bar in the session report (VW-1112)', () => {
       measuredAt: AT,
     });
 
-    expect(line).toBe('2 × 40 lb x 8 · ≈ 94 lb on the bar');
+    expect(line).toBe('80 lb x 8 (2 × 40 lb) · ≈ 94 lb on the bar');
   });
 
   it('gives a range when the weigh-in is less sure than 2 lb', async () => {
@@ -265,20 +265,20 @@ describe('the load on the bar in the session report (VW-1112)', () => {
       measuredAt: AT,
     });
 
-    expect(line).toBe('2 × 40 lb x 8 · ≈ 91-97 lb on the bar');
+    expect(line).toBe('80 lb x 8 (2 × 40 lb) · ≈ 91-97 lb on the bar');
   });
 
   it('marks a weight someone stated as stated', async () => {
     const line = await reportLineOnRig({ movingMassLbs: 14, method: 'stated', measuredAt: AT });
 
-    expect(line).toBe('2 × 40 lb x 8 · ≈ 94 lb on the bar (stated)');
+    expect(line).toBe('80 lb x 8 (2 × 40 lb) · ≈ 94 lb on the bar (stated)');
   });
 
   it('never gives a bar number for a rig nobody weighed, or a bar that names none', async () => {
     const unweighed = await reportLineOnRig({});
     const noRig = await reportLineOnRig(undefined);
 
-    expect(unweighed).toBe('2 × 40 lb x 8 · bar weight not measured');
-    expect(noRig).toBe('2 × 40 lb x 8 · bar weight not measured');
+    expect(unweighed).toBe('80 lb x 8 (2 × 40 lb) · bar weight not measured');
+    expect(noRig).toBe('80 lb x 8 (2 × 40 lb) · bar weight not measured');
   });
 });
