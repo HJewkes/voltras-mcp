@@ -42,7 +42,7 @@ export async function recordRig(
   const existing = await existingRig(state, input);
   const rig = existing === undefined ? newRig(input, now) : remeasured(existing, input, now);
   const recorded = recordKind(existing, input);
-  if (recorded !== 'unchanged') await state.store.putRig(rig);
+  await state.store.putRig(rig);
   const { attached, unattached } = await attachRig(state, rig.id, input.exerciseIds ?? []);
   return { rig, recorded, attached, unattached, note: recordNote(rig, recorded, existing) };
 }
