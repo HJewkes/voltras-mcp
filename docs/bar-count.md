@@ -28,7 +28,7 @@ both units' per-rep lists nothing can be checked, so the lower count stands.
   the body. `rep_count` stays that unit's own count. The first unit to close cannot know
   the bar count yet.
 - `set.end` (second unit) and `set.get` (either unit): `bar_count`.
-- `report.session_results`: one line for the bar, `2 × 40 lb x 8`, with the note and any
+- `report.session_results`: one line for the bar, total first: `80 lb x 8 (2 × 40 lb)`, with the note and any
   kept notes after it.
 - The wall: the set's rep count is the bar's, and the rest recap lists
   `Set 2 · units 8/9, counted 8 (left unit 8, right unit 9)` under the set table.
@@ -60,3 +60,20 @@ often each unit read higher, so a unit that keeps reading high shows.
 Paired release, the voice stop, the stall release and unloading read neither the count
 nor the coupling. The count is read after the release was requested, and a failed read
 leaves the count out without failing the close.
+
+## History, bests and goals (VW-1106)
+
+History reads a bar as one set at the total of both settings, with the bar's one count:
+`history.trend`, `strength.e1rm` and its best, the muscle strength page and new goal
+targets. Two unequal settings total their sum. Sets stored before the coupling was recorded
+read the same way on a catalog bar lift, unless the setup card says the units are on their
+own handles; nothing stored changes. A bar row whose partner row is missing is left out of
+the series, never doubled. A rigid set's baseline has no side.
+
+What a unit is set to stays per unit: `progression.get_for_exercise`,
+`plan.suggest_progression`, warm-up ramps, relative intensity and load drift read each
+unit's own row.
+
+A goal target set before this reads one unit's load. Its own start set decides its scale
+(`src/analytics/bar-goal-scale.ts`): one unit's load reads its progress at one unit's load;
+a start that fits neither, or whose set is gone or alone, shows as recorded with no verdict.

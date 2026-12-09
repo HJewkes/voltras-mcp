@@ -39,8 +39,8 @@ speed and range of motion are the closest thing to a measurement the server has.
 Almost everything else is derived. Velocity loss, the fatigue verdict, estimated 1RM (e1RM),
 readiness and reps in reserve are all calculations over recorded reps
 ([`metrics.compute`](/reference/metrics): `src/tools/metrics-tools.ts:281-324`<!-- anchor: case 'vbt.set' --> for velocity loss,
-the fatigue verdict and RIR; `src/tools/metrics-tools.ts:525-526`<!-- anchor: case 'strength.e1rm' --> for e1RM;
-`src/tools/metrics-tools.ts:422`<!-- anchor: case 'session.readiness' --> for readiness). A derived number can be no
+the fatigue verdict and RIR; `src/tools/metrics-tools.ts:526-527`<!-- anchor: case 'strength.e1rm' --> for e1RM;
+`src/tools/metrics-tools.ts:423`<!-- anchor: case 'session.readiness' --> for readiness). A derived number can be no
 better than its inputs, and it adds its own error on top.
 
 Some derived numbers say how rough they are. Every e1RM travels with an error band. That band

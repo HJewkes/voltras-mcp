@@ -122,7 +122,7 @@ tree — is a different, already-read-only tool: see
 [`report.weekly`](/reference/report) rolls per-session results like the ones above up over
 a date range — training days, a rolling 28-day count of training days, adherence and its trend,
 schedule changes, progression suggestions, flags, a check-in section and goal lines
-(`src/tools/report-tools.ts:511-521`<!-- anchor: export interface WeeklyReport -->). See the
+(`src/tools/report-tools.ts:476-486`<!-- anchor: export interface WeeklyReport -->). See the
 [weekly report guide](/coaches/read-the-weekly-report) for what each part means and how to call it.
 
 ## What to read next

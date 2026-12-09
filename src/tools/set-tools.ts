@@ -53,7 +53,7 @@ import {
 } from '../analytics/load-drift.js';
 import { inferExerciseSetups } from '../store/exercise-setups.js';
 import { purposeStatedFields, setPurposeFields, setPurposeOf } from '../store/set-purpose.js';
-import { bodySideField, bodySideOf } from '../store/body-side.js';
+import { baselineSideOf, bodySideField, bodySideOf } from '../store/body-side.js';
 import {
   LOCAL_USER_ID,
   type JsonObject,
@@ -1756,7 +1756,7 @@ async function updateStoredSet(
   }
   if (input.note !== undefined) await addSetNote(state.store, updated, input.note);
   if (input.lifter !== undefined || input.limb !== undefined) {
-    await resyncOwnerBaseline(state, updated, bodySideOf(before));
+    await resyncOwnerBaseline(state, updated, baselineSideOf(before));
   }
   return {
     setId: updated.id,
@@ -1784,7 +1784,7 @@ async function resyncOwnerBaseline(
 ): Promise<void> {
   const { exerciseId, userId } = updated;
   if (exerciseId === undefined || userId === undefined) return;
-  const sideNow = bodySideOf(updated);
+  const sideNow = baselineSideOf(updated);
   const sides = sideBefore === sideNow ? [sideNow] : [sideBefore, sideNow];
   try {
     await state.store.harvestFailureAnchor(updated);

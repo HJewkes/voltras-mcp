@@ -191,6 +191,7 @@ import {
 } from '../analytics/rir-velocity.js';
 import { estimateRepRir, type RirEstimateBasis } from './rir-velocity-tools.js';
 import { selectEligibleReps } from '../state/rep-eligibility.js';
+import { getEffortSetsForExercise } from '../store/bar-efforts.js';
 import {
   groupBySessionId,
   processedSetSources,
@@ -213,7 +214,7 @@ import { e1rmBand, type E1RMBand } from './e1rm-band.js';
 import { errorResult, textResult, wrapHandler, type ToolResult } from './helpers.js';
 import { countedReps, isLoggedSet, rowOrLoggedReps } from '../store/rep-count.js';
 import { tonnageLoadLbs } from '../store/tonnage.js';
-import { bodySideField, bodySideOf } from '../store/body-side.js';
+import { baselineSideOf, bodySideField } from '../store/body-side.js';
 
 type MetricsComputeInputType = z.infer<typeof MetricsComputeInput>;
 
@@ -802,15 +803,21 @@ async function historyTrendSessions(
   state: HistoryTrendState,
   exerciseId: string,
   range: { from: string; to?: string | undefined },
-  side?: StoredSide,
+  read: { side?: StoredSide | undefined; perUnit?: boolean | undefined } = {},
 ): Promise<ProcessedSession[]> {
-  const sets = await state.store.getSetsForExercise({
+  const filter = {
     userId: LOCAL_USER_ID,
     exerciseId,
     from: range.from,
     ...(range.to !== undefined ? { to: range.to } : {}),
-    ...(side !== undefined ? { side } : {}),
-  });
+    ...(read.side !== undefined ? { side: read.side } : {}),
+  };
+  // VW-1106: a bar two units share is one effort at the total; `perUnit` is the reading
+  // before that, kept only for a goal target that was set at one unit's load.
+  const sets =
+    read.perUnit === true
+      ? await state.store.getSetsForExercise(filter)
+      : (await getEffortSetsForExercise(state.store, filter)).sets;
   const bySession = groupBySessionId(sets);
   // Local wall clock, so workout-analytics' UTC ISO-week buckets are local weeks (VW-477).
   const sources: ProcessedSessionSource[] = [...bySession.entries()].map(([id, group]) => ({
@@ -856,7 +863,8 @@ function trendReadout(
  * structurally, so the MCP tool path is unchanged.
  */
 export interface HistoryTrendState extends DietPhaseReadState {
-  store: Pick<SessionStore, 'getSetsForExercise' | 'getDietPhaseCovering' | 'chapterStartedAt'>;
+  store: Pick<SessionStore, 'getSetsForExercise' | 'getDietPhaseCovering' | 'chapterStartedAt'> &
+    Partial<Pick<SessionStore, 'listExerciseSetups'>>;
 }
 
 /**
@@ -875,6 +883,11 @@ export interface HistoryTrendOptions {
    * now. Both window ends follow it, so a past week reads the sets it had, not today's.
    */
   asOf?: string | undefined;
+  /**
+   * Read each unit of a shared bar at its own load, as every read did before VW-1106. Only a
+   * goal target set at that scale asks for it (`analytics/bar-goal-scale.ts`).
+   */
+  perUnit?: boolean | undefined;
 }
 
 /**
@@ -898,7 +911,10 @@ export async function computeHistoryTrend(
   const chapterStartedAt = await state.store.chapterStartedAt(LOCAL_USER_ID, input.exerciseId);
   const fromIso = clampToChapter(weeksAgoIso(weeks, input.asOf), chapterStartedAt);
   const range = { from: fromIso, to: input.asOf };
-  const sessions = await historyTrendSessions(state, input.exerciseId, range, side);
+  const sessions = await historyTrendSessions(state, input.exerciseId, range, {
+    side,
+    perUnit: input.perUnit,
+  });
   if (sessions.length === 0) {
     if (chapterStartedAt !== null) return emptyChapterTrend(chapterStartedAt);
     throw notFound(`exercise '${input.exerciseId}' has no working sets in the last ${weeks} weeks`);
@@ -1492,7 +1508,9 @@ async function profileE1RM(
   state: ServerState,
   exerciseId: string,
 ): Promise<{ profile: LoadVelocityProfile; gate: FeatureGateVerdict; mvt: MvtChoice }> {
-  const sets = await state.store.getSetsForExercise({
+  // VW-1106: at the same scale as `priorBestE1RM`, so a bar's estimate is compared with
+  // bests at its total and never with one unit's load.
+  const { sets } = await getEffortSetsForExercise(state.store, {
     userId: LOCAL_USER_ID,
     exerciseId,
     purpose: ['working'],
@@ -2251,7 +2269,7 @@ function comparabilitySubjectFetchers(state: ServerState): ComparabilitySubjectF
 function resolveKeySide(sets: readonly StoredSet[]): StoredSide | undefined {
   let seen: StoredSide | undefined;
   for (const set of sets) {
-    const side = bodySideOf(set);
+    const side = baselineSideOf(set);
     if (side === undefined) return undefined;
     if (seen === undefined) {
       seen = side;
@@ -2670,7 +2688,9 @@ const METRICS_COMPUTE_DESCRIPTION =
   "`{ exerciseId }` (fits a load-velocity profile over that exercise's own working sets the " +
   'same way `vbt.profile` does, then solves for the load at MVT — gated on `relative-signal`, ' +
   'the same gate `session.perturbation`/`session.junk_volume` use), or both (hybrid — a ' +
-  'confidence-weighted combination of the two). A lone `load` or a lone `reps`, or neither ' +
+  'confidence-weighted combination of the two). On two units sharing one bar, history and ' +
+  'bests are the total of both settings, so pass `load` as that total. A lone `load` or a ' +
+  'lone `reps`, or neither ' +
   "field, is refused with INVALID_INPUT. The response echoes WA's own `E1RMEstimate` verbatim " +
   'as `estimate` (`e1RM`, `confidence`, `method`) alongside the top-level `method` and `gate`; ' +
   '`estimate` is null only when a `profile`/`hybrid` read is gated `withheld` — `gate` still ' +
@@ -2708,7 +2728,9 @@ const METRICS_COMPUTE_DESCRIPTION =
   '`history.trend` (VW-144/VW-145) (exerciseId, optional weeks [default 12], metric ' +
   "[`topLoad`|`e1rm`|`volume`, default `topLoad`], thresholdPct, minDays) — this exercise's " +
   'own working, owner-only sets over the lookback window, bucketed by ISO week: `{ series, ' +
-  "trend, plateau, band }`. `trend`/`plateau` are WA's own `analyzeTrend`/`detectPlateau`; " +
+  'trend, plateau, band }`. Two units on one bar read as one set at the total of both ' +
+  'settings, older bar sets included; a bar row with no partner row is left out. ' +
+  "`trend`/`plateau` are WA's own `analyzeTrend`/`detectPlateau`; " +
   'omitted ' +
   "`thresholdPct`/`minDays` use WA's OWN defaults (5%, 14 days — never redeclared here), not " +
   "this server's. The trend's `direction` is ALWAYS null (VW-230) — every metric here is a " +

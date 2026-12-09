@@ -110,6 +110,7 @@ import {
   type ProposedStartingRamp,
   type StartingRampNotice,
 } from './goal-starting-ramp.js';
+import { barTotalNoteFor } from '../analytics/bar-goal-scale.js';
 
 /** Weeks a horizon falls back to. rp:rp-s10-three-month-planning-horizon */
 const DEFAULT_HORIZON_WEEKS = 12;
@@ -514,7 +515,7 @@ async function addPreviewLeg(
     preview.skipped.push(derived);
     return;
   }
-  const entry = previewEntry(derived, preview.derivation);
+  const entry = await withBarTotalNote(state, previewEntry(derived, preview.derivation));
   if (selection.role === 'context') {
     preview.contextTargets.push(entry);
     return;
@@ -634,6 +635,15 @@ function reusableId(
 
 function sameLeg(row: StoredGoalTarget, selection: GoalGainMetric): boolean {
   return row.metric === selection.metric && (row.exerciseId ?? null) === selection.exerciseId;
+}
+
+/** A lift on a shared bar says its loads are the bar's total, not a unit's (VW-1106). */
+async function withBarTotalNote(
+  state: ServerState,
+  entry: PreviewedTarget,
+): Promise<PreviewedTarget> {
+  const note = await barTotalNoteFor(state.store, entry.metric, entry.exerciseId);
+  return note === undefined ? entry : { ...entry, notes: [...entry.notes, note] };
 }
 
 function previewEntry(derived: DerivedTarget, context: GoalDerivationContext): PreviewedTarget {

@@ -44,6 +44,8 @@ import {
 } from '../store/types.js';
 import { readDietPhaseState } from './diet-phase-state.js';
 import { computeHistoryTrend } from './metrics-tools.js';
+import { goalTargetScaleFor } from '../analytics/bar-goal-scale.js';
+import { getEffortSetsForExercise } from '../store/bar-efforts.js';
 import { getTierSignal, type Tier } from './tier-signal.js';
 import { rampClassForExerciseId } from '../exercises/ramp-class.js';
 import { blockCalendar } from '../plan/block-calendar.js';
@@ -489,8 +491,9 @@ async function readOwnSlope(
   state: GoalDerivationState,
   exerciseId: string,
   startValue: number,
+  perUnit = false,
 ): Promise<{ ownSlope?: GoalBandInput['ownSlope'] }> {
-  const trend = await tryHistoryTrend(state, exerciseId);
+  const trend = await tryHistoryTrend(state, exerciseId, 'topLoad', perUnit);
   if (trend === null) return {};
   const se = slopeStandardError(trend.trend.slope, trend.trend.rSquared, trend.series.length);
   if (se === null) return {};
@@ -514,9 +517,10 @@ async function tryHistoryTrend(
   state: GoalDerivationState,
   exerciseId: string,
   metric: 'topLoad' | 'e1rm' = 'topLoad',
+  perUnit = false,
 ): Promise<FittedHistoryTrend | null> {
   try {
-    const result = await computeHistoryTrend(state, { exerciseId, metric });
+    const result = await computeHistoryTrend(state, { exerciseId, metric, perUnit });
     return result.trend === null ? null : { series: result.series, trend: result.trend };
   } catch {
     // A lift with no working sets in the window throws NOT_FOUND; that is an
@@ -578,9 +582,14 @@ export async function deriveTargetInFrame(
   if (!('band' in today) || !FRAMED_METRICS.includes(frame.metric)) return today;
   if (frame.startValue <= 0) return today;
   const anchorReps = frame.anchorReps ?? today.anchorReps;
+  // VW-1106: the frame's own numbers are read at the scale they were set at.
+  const scale = await goalTargetScaleFor(state.store, frame);
+  const perUnit = scale === 'per_unit';
   const slope =
-    frame.exerciseId !== undefined && SLOPED_METRICS.includes(frame.metric)
-      ? await readOwnSlope(state, frame.exerciseId, frame.startValue)
+    frame.exerciseId !== undefined &&
+    SLOPED_METRICS.includes(frame.metric) &&
+    scale !== 'unresolved'
+      ? await readOwnSlope(state, frame.exerciseId, frame.startValue, perUnit)
       : {};
   const laterRate =
     frame.exerciseId === undefined
@@ -589,7 +598,7 @@ export async function deriveTargetInFrame(
           state,
           context,
           selection,
-          await liftSets(state, frame.exerciseId),
+          await liftSets(state, frame.exerciseId, perUnit),
         );
   return bandFor(context, selection, {
     startValue: frame.startValue,
@@ -602,9 +611,20 @@ export async function deriveTargetInFrame(
   });
 }
 
-async function liftSets(state: GoalDerivationState, exerciseId: string): Promise<RepCountedSet[]> {
+/**
+ * The lift's sets as the matched-reps reads take them: a shared bar as one effort at its
+ * total (VW-1106), or each unit's row for a target set at one unit's load.
+ */
+async function liftSets(
+  state: GoalDerivationState,
+  exerciseId: string,
+  perUnit = false,
+): Promise<RepCountedSet[]> {
+  const filter = { userId: LOCAL_USER_ID, exerciseId };
   return repCountedSets(
-    await state.store.getSetsForExercise({ userId: LOCAL_USER_ID, exerciseId }),
+    perUnit
+      ? await state.store.getSetsForExercise(filter)
+      : (await getEffortSetsForExercise(state.store, filter)).sets,
   );
 }
 

@@ -14,7 +14,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 79282 |
+| tools/list | 79393 |
 | live-workout responses | 4206 |
 | live-workout push events | 8468 |
 | live-workout total | 12674 |
@@ -83,7 +83,7 @@ grows more than 5% over this table, or when a row is new.
 | `isometric.measure_hold` | 3392 | 1044 |
 | `isometric.measure_imbalance` | 6645 | 1986 |
 | `isometric.measure_max` | 6475 | 1842 |
-| `metrics.compute` | 19515 | 5313 |
+| `metrics.compute` | 19761 | 5377 |
 | `mock.configure` | 1225 | 501 |
 | `mock.inject_error` | 906 | 333 |
 | `mrvguard.check` | 1138 | 424 |
@@ -147,7 +147,7 @@ grows more than 5% over this table, or when a row is new.
 | `set.live_metrics` | 845 | 290 |
 | `set.log` | 1034 | 454 |
 | `set.log_undo` | 337 | 157 |
-| `set.start` | 6103 | 1914 |
+| `set.start` | 6280 | 1961 |
 | `set.update` | 1203 | 441 |
 | `slot.bind` | 669 | 258 |
 | `slot.bindings_list` | 391 | 151 |

@@ -12,11 +12,15 @@
 // unknown. Only a per-side VOLUME read counts it, at half its volume on each side, so
 // left plus right still adds up to the total.
 
-import type { StoredLimb, StoredSide } from './types.js';
+import type { StoredLimb, StoredSide, UnitCoupling } from './types.js';
 
 interface LimbBearing {
   limb?: StoredLimb | undefined;
   side?: StoredSide | undefined;
+}
+
+interface BaselineKeyBearing extends LimbBearing {
+  coupling?: UnitCoupling | undefined;
 }
 
 export function bodySideOf(set: LimbBearing): StoredSide | undefined {
@@ -24,9 +28,17 @@ export function bodySideOf(set: LimbBearing): StoredSide | undefined {
   return set.limb ?? set.side;
 }
 
+/**
+ * The side a baseline or gate is keyed on. A unit of a rigid bar has none (VW-1106): both
+ * cables move together, so its two rows feed one pooled baseline, never a left and a right.
+ */
+export function baselineSideOf(set: BaselineKeyBearing): StoredSide | undefined {
+  return set.coupling === 'rigid' ? undefined : bodySideOf(set);
+}
+
 /** `{ side }` for a per-side key (baseline, gate), or `{}` for the pooled key when unknown. */
-export function bodySideField(set: LimbBearing): { side?: StoredSide } {
-  const side = bodySideOf(set);
+export function bodySideField(set: BaselineKeyBearing): { side?: StoredSide } {
+  const side = baselineSideOf(set);
   return side === undefined ? {} : { side };
 }
 

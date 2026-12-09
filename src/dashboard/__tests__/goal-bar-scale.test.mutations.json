@@ -1,0 +1,68 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a per-unit target's progress is read at the total",
+      "file": "src/dashboard/goal-progress-api.ts",
+      "find": "read.now, scale === 'per_unit')",
+      "replace": "read.now, false)",
+      "kills": [
+        "a goal set at one unit load on a shared bar (VW-1106) keeps its verdict and reads its progress at one unit load"
+      ]
+    },
+    {
+      "name": "an unresolved target is read like any other",
+      "file": "src/dashboard/goal-progress-api.ts",
+      "find": "    scale === 'unresolved'\n      ? { actuals: [], plateauVerdict: undefined }",
+      "replace": "    false\n      ? { actuals: [], plateauVerdict: undefined }",
+      "kills": [
+        "a goal set at one unit load on a shared bar (VW-1106) gives no verdict, no best and no miss when the start set no longer shows its scale"
+      ]
+    },
+    {
+      "name": "the unresolved status read is skipped",
+      "file": "src/dashboard/read-models/goal-progress.ts",
+      "find": "    unresolvedScaleRead(reading) ??\n",
+      "replace": "",
+      "kills": [
+        "a goal set at one unit load on a shared bar (VW-1106) gives no verdict, no best and no miss when the start set no longer shows its scale"
+      ]
+    },
+    {
+      "name": "an unresolved milestone can be missed",
+      "file": "src/dashboard/read-models/goal-milestone.ts",
+      "find": "  if (input.unresolved === true) return 'upcoming';\n",
+      "replace": "",
+      "kills": [
+        "mesoMilestone is neither missed nor hit when the target scale cannot be told (VW-1106)"
+      ]
+    },
+    {
+      "name": "a new target reads each unit's row",
+      "file": "src/tools/goal-derivation.ts",
+      "find": "      : (await getEffortSetsForExercise(state.store, filter)).sets,",
+      "replace": "      : await state.store.getSetsForExercise(filter),",
+      "kills": [
+        "a new goal on a shared bar (VW-1106) starts at the total on the bar and says the loads are totals"
+      ]
+    },
+    {
+      "name": "a proposal on a bar does not say its loads are totals",
+      "file": "src/tools/goal-tools.ts",
+      "find": "  const entry = await withBarTotalNote(state, previewEntry(derived, preview.derivation));",
+      "replace": "  const entry = previewEntry(derived, preview.derivation);",
+      "kills": [
+        "a new goal on a shared bar (VW-1106) starts at the total on the bar and says the loads are totals"
+      ]
+    },
+    {
+      "name": "a per-unit target's own slope is read at the total",
+      "file": "src/tools/goal-derivation.ts",
+      "find": "  const perUnit = scale === 'per_unit';",
+      "replace": "  const perUnit = false;",
+      "kills": [
+        "the band of a goal set at one unit load (VW-1106) keeps its own slope at one unit load once its sets become a shared bar"
+      ]
+    }
+  ]
+}
