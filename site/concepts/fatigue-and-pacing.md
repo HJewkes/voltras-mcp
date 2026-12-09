@@ -155,7 +155,7 @@ After a set closes, the dashboard counts down a rest length. It uses the rest fr
 there is one. Otherwise it uses a default for the exercise's training goal and labels it "Default
 rest", so it never reads as your coach's number (`src/dashboard/spa/live-page/RestView.tsx:62-64`<!-- anchor: captioned as a default -->,
 `src/coach-copy/dashboard.ts`). With no rest target at all, it counts up from
-the end of the set instead (`src/dashboard/spa/live-page/RestView.tsx:285-293`<!-- anchor: mode="up" -->).
+the end of the set instead (`src/dashboard/spa/live-page/RestView.tsx:300-308`<!-- anchor: mode="up" -->).
 
 The goal defaults are 150 seconds for strength, 105 seconds for hypertrophy, and 120 seconds for
 any other goal or when no goal is known (`src/analytics/rest-defaults.ts`). A default rest can grow. If your last
@@ -172,7 +172,7 @@ length, and its result says where the length came from (`src/tools/timer-tools.t
 
 Separately, the server can send Claude a `rest_status` push event while you rest. This is off by
 default and turned on with `VMCP_REST_TIMER=on` (`src/config.ts:310-312`<!-- anchor: VMCP_REST_TIMER ?? 'off' -->,
-`src/tools/set-tools.ts:1424-1433`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
+`src/tools/set-tools.ts:1429-1438`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
 seconds, and stops at five minutes with a final message (`src/state/rest-timer.ts:9-12`<!-- anchor: `final: true` -->,
 `src/state/rest-timer.ts:45`<!-- anchor: REST_STATUS_INTERVAL_MS = 15_000 -->, `src/state/rest-timer.ts:55`<!-- anchor: REST_STATUS_CAP_MS = 300_000 -->). Starting the next set cancels it
 (`src/state/rest-timer.ts:19-21`<!-- anchor: next set began -->).

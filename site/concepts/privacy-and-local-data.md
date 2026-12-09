@@ -67,16 +67,16 @@ their writes then fail.
 
 The server runs a small web dashboard next to itself. It listens on `127.0.0.1`, the address that
 only your own computer can reach, so a phone or another computer on your network cannot open it
-(`src/dashboard/server.ts:4-11`<!-- anchor: deliberate security posture -->, `src/dashboard/server.ts:272`<!-- anchor: loopback only -->). It sends no headers that
+(`src/dashboard/server.ts:4-11`<!-- anchor: deliberate security posture -->, `src/dashboard/server.ts:279`<!-- anchor: loopback only -->). It sends no headers that
 would let another website read its data (`src/dashboard/server.ts:14-17`<!-- anchor: CORS headers are intentionally absent -->).
 
 Most of its routes only read: the live view, your history, your plan, and your goals
 (`src/dashboard/server.ts:28-85`<!-- anchor: GET /api/snapshot -->). A small set of routes can change things: six routes that edit
 your training plan, and an action route that runs only tools on a fixed list
-(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1315-1323`<!-- anchor: allowlist -->).
+(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1324-1332`<!-- anchor: allowlist -->).
 
 Every change request passes a guard before anything else happens
-(`src/dashboard/server.ts:589-605`<!-- anchor: checkWriteRequest -->). The guard requires all of these
+(`src/dashboard/server.ts:598-614`<!-- anchor: checkWriteRequest -->). The guard requires all of these
 (`src/dashboard/write-guard.ts:12-32`<!-- anchor: Origin must be the sidecar's own origin -->):
 
 - the request is addressed to your own machine by name;
@@ -132,7 +132,7 @@ No raw device messages, byte values or device command codes appear in a log line
 documentation page or a commit. The everyday tools pass Claude only plain values such as
 weights, speeds and counts.
 The exceptions are diagnostic tools for hardware debugging: `device.send_raw` takes and returns
-raw bytes, and `debug.recent_events` can return them (`src/tools/device-tools.ts:1472-1494`<!-- anchor: DeviceSendRawInput -->,
+raw bytes, and `debug.recent_events` can return them (`src/tools/device-tools.ts:1479-1501`<!-- anchor: DeviceSendRawInput -->,
 `src/state/debug-buffer.ts:44-62`<!-- anchor: bytesHex -->). `device.send_raw` and `debug.recent_frames` are not
 registered at all unless the server runs with `VMCP_DEBUG_TOOLS=on`
 ([environment variables](/reference/environment-variables)), so a default session cannot call them. A lint rule checks the source

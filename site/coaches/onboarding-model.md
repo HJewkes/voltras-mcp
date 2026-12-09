@@ -47,7 +47,7 @@ the device or to the lifter's records. The server talks to Claude over standard 
 output, and its dashboard binds `127.0.0.1` only, so only a browser on the lifter's own
 machine can reach it. Its live-view routes are reads. Its write routes, which edit plans or
 run a short allowlist of store-only actions such as logging bodyweight, are further gated by
-the per-boot write guard (`src/dashboard/server.ts:587-610`<!-- anchor: checkWriteRequest -->, `src/actions/allowlist.ts`,
+the per-boot write guard (`src/dashboard/server.ts:596-619`<!-- anchor: checkWriteRequest -->, `src/actions/allowlist.ts`,
 `src/dashboard/write-guard.ts:85-95`<!-- anchor: export function checkWriteRequest -->).
 
 ## Responsibilities
@@ -74,7 +74,7 @@ You:
 
 - Decide progression. Every progression line in the weekly report is labelled "suggestion
   for the coach, not applied", and nothing in the report changes a prescription
-  (`src/tools/report-tools.ts:717-728`<!-- anchor: function formatProgressionLine -->).
+  (`src/tools/report-tools.ts:728-739`<!-- anchor: function formatProgressionLine -->).
 
 ## The data loop
 

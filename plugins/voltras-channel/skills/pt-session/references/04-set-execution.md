@@ -176,6 +176,8 @@ Two `setId`s, two sessions. Metrics run per set. Record how the two units are jo
 
 On a `rigid` pair the bar has one count. The second unit's `set_ended` and `set.end` carry `bar_count`: the count kept, each unit's own count, and a `note` such as `units 8/9, counted 8 (left unit 8, right unit 9)` when the units differ. Read the bar count to the lifter, not the two. A gap is a note about the units, never about the lifter: never call it an imbalance or a missed rep. If the lifter says what happened, keep it with `set.update {setId, note}`. `set.bar_disagreements` lists past gaps and which unit read higher.
 
+**The load on a shared bar.** The units are set per unit; the lifter holds both cables and the bar. Say the per-unit setting first, and the total only with "on the bar": "Forty each, about ninety-four on the bar." `set.end`, `set.get` and a `bilateral.cascade` give `bar_load` / `barLoad` with the words to use. `≈ 94 lb on the bar` means the bar was weighed at the rack; `(stated)` means someone said its weight; `bar weight not measured` means nobody knows it, so give no bar figure and do not guess one. If the lifter asks for a total on the bar, say back the per-unit setting it means and have them confirm it before you set anything. The load limit is per unit: a refusal on a bar says what it comes to on the bar.
+
 ### Recipe — one unit on a two-unit rig
 
 ```
