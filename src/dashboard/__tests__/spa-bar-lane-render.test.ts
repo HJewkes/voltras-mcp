@@ -17,7 +17,7 @@ import type { LiveModel as StoreLiveModel } from '../spa/live-stream.js';
 import { LivePage } from '../spa/live-page/LivePage.js';
 import { deriveLivePageProps } from '../spa/panels/LivePagePanel.js';
 import type { LiveViewSources } from '../spa/panels/live-view.js';
-import { repsAt, snapshotOf, unit } from './fixtures/bar-snapshot.js';
+import { repsAt, snapshotOf, unit } from '../spa/live-page/__tests__/bar-snapshot-fixture.js';
 
 const LIVE: StoreLiveModel = {
   connected: true,
@@ -63,6 +63,15 @@ describe('the wall on a bar two units share (VW-1105)', () => {
     expect(text).toContain('Units disagree: check the rig');
     expect(text).toContain('40 + 40 lbs · cables only, bar not weighed');
     expect(text).not.toMatch(LEFT_RIGHT_WORDING);
+  });
+
+  it('shows the cables total in the header when no plan carries a load', () => {
+    const snapshot = snapshotOf([unit('left', LEFT), unit('right', RIGHT)]);
+    const props = deriveLivePageProps({ ...sources(snapshot), prescription: null }, null)!;
+
+    const text = renderToStaticMarkup(createElement(LivePage, props)).replace(/<[^>]*>/g, ' ');
+
+    expect(text).toMatch(/80 lbs\s+40 \+ 40 lbs · cables only, bar not weighed/);
   });
 
   it('keeps left/right figures off a bar even on the pinned two-sided stage', () => {

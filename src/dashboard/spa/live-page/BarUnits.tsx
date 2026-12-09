@@ -3,7 +3,7 @@
 import { type ReactElement } from 'react';
 import { Text, View } from 'react-native';
 import { getSemanticColors, useOnSurfaceColor } from '@titan-design/react-ui';
-import { barChipText, type BarChip } from '../bar-lane';
+import { barChipText, type BarChip, type BarLoad } from '../bar-lane';
 
 const t = getSemanticColors('dark');
 
@@ -41,5 +41,30 @@ export function BarLoadCaption({ caption }: { caption: string }): ReactElement {
     <Text testID="bar-load-caption" style={{ color, fontSize: 13 }}>
       {caption}
     </Text>
+  );
+}
+
+/**
+ * The bar's load where no prescription lockup carries it: the cables' total large, or a
+ * dash while either unit's setting is unknown, with the small text under it.
+ */
+export function BarLoadLockup({
+  load,
+  fontSize,
+}: {
+  load: BarLoad;
+  fontSize: number;
+}): ReactElement {
+  const color = useOnSurfaceColor('primary');
+  const value = load.total === null ? '—' : `${load.total.value} ${load.total.unit}`;
+  return (
+    <View testID="bar-load-lockup" style={{ alignItems: 'flex-end', gap: 4 }}>
+      <Text
+        style={{ color, fontSize, fontFamily: '"Space Grotesk", sans-serif', fontWeight: '700' }}
+      >
+        {value}
+      </Text>
+      <BarLoadCaption caption={load.caption} />
+    </View>
   );
 }

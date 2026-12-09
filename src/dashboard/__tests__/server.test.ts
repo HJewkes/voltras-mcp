@@ -28,7 +28,12 @@ import type {
   CompletedSetRecord,
   DeviceSnapshot,
 } from '../../state/live-state.js';
-import type { StoredSession, StoredSet, StoredTrainingProfile } from '../../store/types.js';
+import type {
+  SetupCard,
+  StoredSession,
+  StoredSet,
+  StoredTrainingProfile,
+} from '../../store/types.js';
 import { LOCAL_USER_ID } from '../../store/sqlite-store.js';
 import { LiveSignalHub } from '../../state/live-signal.js';
 import { openTestStore } from '../../store/__tests__/open-test-store.js';
@@ -378,10 +383,7 @@ describe('GET /api/snapshot', () => {
   });
 
   describe('unitCoupling: how the active exercise joins two units (VW-1105)', () => {
-    async function couplingFor(
-      exerciseId: string,
-      card: Record<string, unknown> | null,
-    ): Promise<unknown> {
+    async function couplingFor(exerciseId: string, card: SetupCard | null): Promise<unknown> {
       const session: ActiveSession = {
         sessionId: 'sess-bar',
         startedAt: '2026-05-09T12:00:00.000Z',
@@ -414,11 +416,15 @@ describe('GET /api/snapshot', () => {
     });
 
     it("lets the card's stated coupling win over the catalog", async () => {
-      expect(await couplingFor('vts-squat', { coupling: 'independent' })).toBe('independent');
+      expect(await couplingFor('vts-squat', { anchor: 'low', coupling: 'independent' })).toBe(
+        'independent',
+      );
     });
 
     it('reads a card that states rigid on a cable exercise', async () => {
-      expect(await couplingFor('cable-chest-press', { coupling: 'rigid' })).toBe('rigid');
+      expect(await couplingFor('cable-chest-press', { anchor: 'mid', coupling: 'rigid' })).toBe(
+        'rigid',
+      );
     });
 
     it('is null for an exercise nothing joins', async () => {

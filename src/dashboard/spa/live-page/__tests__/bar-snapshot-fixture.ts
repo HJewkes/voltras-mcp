@@ -2,7 +2,7 @@
 
 import { MovementPhase, type Phase, type Rep } from '@voltras/workout-analytics';
 
-import type { Snapshot, SnapshotDevice, SnapshotDeviceEntry } from '../../spa/adapter.js';
+import type { Snapshot, SnapshotDevice, SnapshotDeviceEntry } from '../../adapter.js';
 
 const EMPTY: Phase = {
   samples: [],

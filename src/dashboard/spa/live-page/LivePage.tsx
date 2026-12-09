@@ -88,32 +88,36 @@ function SingleFatigueStage({
     stageH > 0 ? Math.max(0, stageH - FATIGUE_PANEL_CHROME) : FATIGUE_PANEL_FALLBACK_BODY;
   const { live, session } = model;
   return (
-    <View
-      style={{ flex: 1 }}
-      onLayout={(e: LayoutChangeEvent) => setStageH(e.nativeEvent.layout.height)}
-    >
+    // The chip sits OUTSIDE the measured view, so the panel's body is sized to what is left
+    // under it rather than overflowing the stage by the chip's height.
+    <View style={{ flex: 1 }}>
       {bar !== null && (
         <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
           <BarUnitsChip chip={bar.chip} />
         </View>
       )}
-      <LiveFatiguePanel
-        model={fatigue}
-        aura={setFatigueState({
-          lossPct: live.velocityLossPct,
-          stop: live.fatigueStop,
-          verdict: fatigue.verdict,
-        })}
-        // The hero's own source — per-rep MEAN concentric velocity, not on the fatigue
-        // model. `liveRepIndex` marks the latest settled rep (`settledReps`).
-        velocity={{
-          velocities: live.repVelocities,
-          targetReps: session.targetReps ?? undefined,
-          liveRepIndex: live.repVelocities.length - 1,
-          lossThresholds: live.fatigueStop.bands,
-        }}
-        bodyHeight={bodyHeight}
-      />
+      <View
+        style={{ flex: 1 }}
+        onLayout={(e: LayoutChangeEvent) => setStageH(e.nativeEvent.layout.height)}
+      >
+        <LiveFatiguePanel
+          model={fatigue}
+          aura={setFatigueState({
+            lossPct: live.velocityLossPct,
+            stop: live.fatigueStop,
+            verdict: fatigue.verdict,
+          })}
+          // The hero's own source — per-rep MEAN concentric velocity, not on the fatigue
+          // model. `liveRepIndex` marks the latest settled rep (`settledReps`).
+          velocity={{
+            velocities: live.repVelocities,
+            targetReps: session.targetReps ?? undefined,
+            liveRepIndex: live.repVelocities.length - 1,
+            lossThresholds: live.fatigueStop.bands,
+          }}
+          bodyHeight={bodyHeight}
+        />
+      </View>
     </View>
   );
 }

@@ -14,7 +14,7 @@ import {
   type BarUnits,
 } from '../spa/bar-lane.js';
 import { selectLiveVariant } from '../spa/live-page/stage-variant.js';
-import { repsAt, snapshotOf, unit } from './fixtures/bar-snapshot.js';
+import { repsAt, snapshotOf, unit } from '../spa/live-page/__tests__/bar-snapshot-fixture.js';
 
 const SPEEDS = [0.6, 0.58, 0.56, 0.54];
 

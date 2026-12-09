@@ -54,6 +54,15 @@
       "kills": [
         "the rest recap on a bar two units share (VW-1105) shows the set at the cables total, with the sum in small text"
       ]
+    },
+    {
+      "name": "a bar with no plan shows no load in the header",
+      "file": "src/dashboard/spa/live-page/ExerciseHeader.tsx",
+      "find": "        {!targets && barLoad !== null && session.hasSession && (",
+      "replace": "        {!targets && barLoad !== null && session.hasSession && false && (",
+      "kills": [
+        "the wall on a bar two units share (VW-1105) shows the cables total in the header when no plan carries a load"
+      ]
     }
   ]
 }

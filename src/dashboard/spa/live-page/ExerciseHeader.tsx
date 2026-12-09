@@ -18,7 +18,7 @@ import {
   type SessionModel,
 } from './model';
 import { type MassUnit } from './mass';
-import { BarLoadCaption } from './BarUnits';
+import { BarLoadCaption, BarLoadLockup } from './BarUnits';
 import { type BarLoad } from '../bar-lane';
 import { derivedTargetsCaption, effortAccessibleLabel, effortCaption } from './live-copy';
 
@@ -303,6 +303,10 @@ export function ExerciseHeader({
           >
             {session.lifter}
           </Text>
+        )}
+        {/* A bar with no prescription still shows its load (VW-1105): total big, sum small. */}
+        {!targets && barLoad !== null && session.hasSession && (
+          <BarLoadLockup load={barLoad} fontSize={targetSize} />
         )}
         {/* targets: pinned right when inline, tucked under the name (smaller) when wrapped. */}
         {targets && (
