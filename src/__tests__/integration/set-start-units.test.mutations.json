@@ -165,6 +165,23 @@
       "kills": [
         "an independent pair keeps its per-unit behaviour (VW-1102) raises bilateral_divergence and no bar count when two handles count differently"
       ]
+    },
+    {
+      "name": "set.end carries no bar load (VW-1112)",
+      "file": "src/tools/set-tools.ts",
+      "find": "    ...(await barCountField(state, stored)),\n    ...(await barLoadField(state.store, stored)),",
+      "replace": "    ...(await barCountField(state, stored)),",
+      "kills": [
+        "gives the estimate on a weighed bar, with the cables and the rig beside it",
+        "marks a stated weight as stated"
+      ]
+    },
+    {
+      "name": "a set off a shared bar gets a bar load (VW-1112)",
+      "file": "src/tools/bar-load-read.ts",
+      "find": "  if (set.coupling !== 'rigid') return { kind: 'not_a_bar' };\n  return estimatedBarLoad(set, await readRig(store, set.rigId));",
+      "replace": "  return estimatedBarLoad({ ...set, coupling: 'rigid' }, await readRig(store, set.rigId));",
+      "kills": ["adds no bar load to a set that is not on a shared bar"]
     }
   ]
 }

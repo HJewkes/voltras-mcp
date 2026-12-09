@@ -94,6 +94,27 @@
       "find": "  const waitFor = silentUnits(units).length === 0 ? 1 : 0;",
       "replace": "  const waitFor = 1;",
       "kills": ["the one lane stops waiting for a unit that is not reporting"]
+    },
+    {
+      "name": "the range is never drawn (VW-1112)",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  const range = estimate.range === undefined ? '' : `, ${approxBarFigure(estimate, figure)}`;",
+      "replace": "  const range = '';",
+      "kills": ["gives the range when the weigh-in is less sure than 2 lb"]
+    },
+    {
+      "name": "a counterweighted carriage reads as added weight (VW-1112)",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  return `${massLbs < 0 ? '−' : '+'} ${value} bar`;",
+      "replace": "  return `+ ${value} bar`;",
+      "kills": ["shows a counterweighted carriage as taking weight off"]
+    },
+    {
+      "name": "an unweighed rig reads as a bar of 0 lb on the wall (VW-1112)",
+      "file": "src/analytics/bar-load.ts",
+      "find": "  if (rig.movingMassLbs === undefined || rig.method === undefined) {\n    return unknown('rig_not_weighed');\n  }\n  if (cableLbs === null) return unknown('no_cable_load');",
+      "replace": "  if (cableLbs === null) return unknown('no_cable_load');\n  if (rig.movingMassLbs === undefined || rig.method === undefined) {\n    return known(cableLbs, rig, 0, 'stated');\n  }",
+      "kills": ["never gives a bar number for a rig nobody weighed"]
     }
   ]
 }

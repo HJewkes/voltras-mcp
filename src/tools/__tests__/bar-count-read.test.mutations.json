@@ -18,6 +18,23 @@
       "kills": [
         "a bar set read back from the store (VW-1102) reads no bar count when only one of the two rows says rigid"
       ]
+    },
+    {
+      "name": "the report line leaves out the load on the bar (VW-1112)",
+      "file": "src/tools/report-tools.ts",
+      "find": "  if (barLoad !== undefined) parts.push(barLoad);",
+      "replace": "",
+      "kills": [
+        "says the unit setting first, then the estimate on a weighed bar",
+        "never gives a bar number for a rig nobody weighed, or a bar that names none"
+      ]
+    },
+    {
+      "name": "the report reads one unit's setting as both cables (VW-1112)",
+      "file": "src/tools/bar-load-read.ts",
+      "find": "a.weightLbs === undefined || b.weightLbs === undefined ? null : a.weightLbs + b.weightLbs;",
+      "replace": "a.weightLbs === undefined || b.weightLbs === undefined ? null : a.weightLbs;",
+      "kills": ["says the unit setting first, then the estimate on a weighed bar"]
     }
   ]
 }
