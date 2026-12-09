@@ -1,0 +1,99 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a bar takes the two-sided stage",
+      "file": "src/dashboard/spa/live-page/stage-variant.ts",
+      "find": "  if (sharedBarUnits(snapshot) !== null) return 'live';\n",
+      "replace": "",
+      "kills": [
+        "which pairs are a shared bar reads a rigid pair with both unit slots as one bar on the single stage"
+      ]
+    },
+    {
+      "name": "every pair is a bar, whatever its coupling",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  if (snapshot?.unitCoupling !== 'rigid') return null;\n",
+      "replace": "  if (snapshot === null) return null;\n",
+      "kills": [
+        "which pairs are a shared bar leaves an independent pair on the two-sided stage, as before"
+      ]
+    },
+    {
+      "name": "plot one unit's speed instead of the mean",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  return (a + b) / 2;",
+      "replace": "  return a;",
+      "kills": ["the one lane plots each rep at the mean of the two units"]
+    },
+    {
+      "name": "plot a rep as soon as either unit reports it",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  const plotted = Math.max(both, ahead.length - waitFor);",
+      "replace": "  const plotted = ahead.length;",
+      "kills": [
+        "the one lane waits for the second unit before plotting a rep only one has reported"
+      ]
+    },
+    {
+      "name": "never plot a rep one unit missed",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  const plotted = Math.max(both, ahead.length - waitFor);",
+      "replace": "  const plotted = both;",
+      "kills": [
+        "the one lane plots a rep one unit missed once the other unit is a full rep past it"
+      ]
+    },
+    {
+      "name": "amber on two gapped reps",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "export const BAR_GAP_REPS = 3;",
+      "replace": "export const BAR_GAP_REPS = 2;",
+      "kills": ["the units agree chip stays calm on the same gap over only two reps"]
+    },
+    {
+      "name": "ignore the cable travel",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  return speed >= BAR_GAP_REPS || travel >= BAR_GAP_REPS",
+      "replace": "  return speed >= BAR_GAP_REPS || travel < 0",
+      "kills": [
+        "the units agree chip turns amber when the cable travel differs by more than 4 cm over three reps"
+      ]
+    },
+    {
+      "name": "a silent unit does not change the chip",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  if (sides.length > 0) return { state: 'silent', sides };\n",
+      "replace": "",
+      "kills": [
+        "the bar load, worst case first treats the bar as loaded when one unit is not reporting, and gives no total",
+        "the bar load, worst case first puts a silent unit ahead of a speed gap on the chip"
+      ]
+    },
+    {
+      "name": "a silent unit's last setting counts as its load",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  if (!unitReporting(device)) return null;\n",
+      "replace": "",
+      "kills": [
+        "the bar load, worst case first treats the bar as loaded when one unit is not reporting, and gives no total"
+      ]
+    },
+    {
+      "name": "an unknown setting reads as an empty cable",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "    ? device.weightLbs\n    : null;",
+      "replace": "    ? device.weightLbs\n    : 0;",
+      "kills": [
+        "the bar load, worst case first never reads an unknown setting on a reporting unit as an empty cable"
+      ]
+    },
+    {
+      "name": "keep waiting for a silent unit",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  const waitFor = silentUnits(units).length === 0 ? 1 : 0;",
+      "replace": "  const waitFor = 1;",
+      "kills": ["the one lane stops waiting for a unit that is not reporting"]
+    }
+  ]
+}

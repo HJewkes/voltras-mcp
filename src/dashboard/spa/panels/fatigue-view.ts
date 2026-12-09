@@ -60,6 +60,7 @@ import {
   type Snapshot,
   type SnapshotDeviceEntry,
 } from '../adapter';
+import { sharedBarUnits } from '../bar-lane';
 import { limbLabel, limbSide } from '../limb';
 import { type LiveViewSources } from './live-view';
 import {
@@ -433,8 +434,11 @@ export function mapStoreToFatigueModel(sources: LiveViewSources): LiveFatigueMod
   // tuple's index 2 — is the reference the per-rep tempo-deviation tint compares to.
   const targetConcSec = prescription?.tempo?.[2] ?? null;
   // VW-272: the geometry gate runs before the imbalance it governs, so the card
-  // carries both the verdict and the reason it was allowed or withheld.
-  const asymmetrySetup = buildAsymmetrySetup(limbs);
+  // carries both the verdict and the reason it was allowed or withheld. On a bar two
+  // units share (VW-1105) there is no left/right to compare: the cables move together, so
+  // a gap is the instrument and the agreement chip says so. Neither figure is drawn.
+  const onBar = sharedBarUnits(snapshot) !== null;
+  const asymmetrySetup = onBar ? null : buildAsymmetrySetup(limbs);
 
   return {
     // Withheld until a trusted fitted profile reaches the wall: a stated effort read off
@@ -460,7 +464,7 @@ export function mapStoreToFatigueModel(sources: LiveViewSources): LiveFatigueMod
     targetTempoSeconds: prescription?.tempo ?? null,
     contributingLimbCount: limbs.length,
     asymmetrySetup,
-    asymmetry: buildAsymmetry(limbs, asymmetrySetup),
+    asymmetry: onBar ? null : buildAsymmetry(limbs, asymmetrySetup),
   };
 }
 

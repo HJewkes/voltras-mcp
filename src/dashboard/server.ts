@@ -246,6 +246,7 @@ import {
   type StoredTrainingWeek,
   type SetupCard,
   type SessionStore,
+  type UnitCoupling,
 } from '../store/types.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
 import {
@@ -253,7 +254,8 @@ import {
   resolveRestLength,
   type ResolvedRest,
 } from '../analytics/rest-defaults.js';
-import { getReferenceSetupCard } from '../analytics/setup-cards.js';
+import { getReferenceSetupCard, getStatedCoupling } from '../analytics/setup-cards.js';
+import { couplingAtClose } from '../tools/set-coupling.js';
 import { exerciseFatigueStop, type FatigueStop } from '../state/velocity-loss-intent.js';
 import { findPlannedExerciseForSession } from '../store/planned-exercise-for-session.js';
 import type { SessionKindFilter } from '../store/session-kind.js';
@@ -1850,6 +1852,28 @@ async function resolveExpectedSetupCard(
 }
 
 /**
+ * How the active exercise's two units are joined (VW-1105), by the rule a closing set
+ * freezes: the card's stated coupling, else the catalog's bar default. The wall reads it to
+ * draw one lane for a shared bar; nothing that arms, loads or releases a unit reads it. A
+ * failed card read falls back to the catalog default rather than failing the snapshot.
+ */
+async function resolveUnitCoupling(
+  state: DashboardServerState,
+  exerciseId: string | undefined,
+): Promise<UnitCoupling | undefined> {
+  if (exerciseId === undefined) return undefined;
+  const listExerciseSetups = state.store.listExerciseSetups?.bind(state.store);
+  const stated =
+    listExerciseSetups === undefined
+      ? undefined
+      : await getStatedCoupling(
+          { listExerciseSetups },
+          { userId: LOCAL_USER_ID, exerciseId },
+        ).catch(() => undefined);
+  return couplingAtClose(stated, exerciseId, false);
+}
+
+/**
  * The session's pace against its attached plan (VW-290). `undefined` — and so a
  * null `sessionPace` and a hidden rail footer — whenever there is nothing to
  * estimate from: no session, no planning store wired, or no template attached.
@@ -1982,10 +2006,12 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   const expectedSetupCard = await resolveExpectedSetupCard(state, gathered.exerciseId);
   const sessionPace = await resolveSessionPace(state, gathered);
   const guidance = await resolveSetGuidance(state, gathered);
+  const unitCoupling = await resolveUnitCoupling(state, gathered.exerciseId);
   return {
     ...buildSnapshotView({
       ...gathered,
       ...guidance,
+      ...(unitCoupling !== undefined ? { unitCoupling } : {}),
       ...(expectedSetupCard !== undefined ? { expectedSetupCard } : {}),
       ...(sessionPace !== undefined ? { sessionPace } : {}),
     }),

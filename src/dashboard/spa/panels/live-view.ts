@@ -33,6 +33,7 @@ import {
   type PrescriptionView,
   type Snapshot,
 } from '../adapter';
+import { barTotalLbs, deriveBarLane } from '../bar-lane';
 import { type LiveModel as StoreLiveModel } from '../live-stream';
 import { armSourceLabel } from '../live-page/live-copy';
 import {
@@ -237,6 +238,7 @@ function mapCompletedSet(set: StoreCompletedSet, exerciseStop: FatigueStop): Com
     bilateralGroupId: set.bilateralGroupId ?? null,
     side: set.side ?? null,
     barNote: set.barNote ?? null,
+    coupling: set.coupling ?? null,
   };
 }
 
@@ -376,10 +378,15 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
 
   const currentSet = buildCurrentSet(snapshot, displayUnit);
   const device = pickRepresentativeDevice(snapshot);
-  const weightLbs = device?.weightLbs ?? null;
+  // On a bar two units share the session's load is the cables' total (VW-1105), or null
+  // while either unit's setting is unknown; never one cable's lighter number.
+  const barTotal = barTotalLbs(snapshot);
+  const weightLbs = barTotal === undefined ? (device?.weightLbs ?? null) : barTotal;
+  // A bar two units share draws ONE lane (VW-1105): both units' reps merged, one count.
+  const bar = deriveBarLane(snapshot);
   // The active set's per-rep velocities — the same array the existing hero's VelocityStrip
   // reads, so the two views cannot disagree about what landed.
-  const repVelocities = currentSet.active ? currentSet.velocitiesMps : [];
+  const repVelocities = bar?.velocitiesMps ?? (currentSet.active ? currentSet.velocitiesMps : []);
 
   // Elapsed rest = the client-tracked count-up the legacy RestTimerPanel uses (main.tsx):
   // null until a set has closed, then `nowMs − restStartMs`, clamped so a clock skew never
@@ -391,12 +398,12 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
     live: live
       ? mapLive(
           live,
-          currentSet.velocityLossPct,
+          bar === null ? currentSet.velocityLossPct : bar.velocityLossPct,
           repVelocities,
           currentSet.autoCreatedBy,
           fatigueStopForSet(snapshot.sets.active?.watch, exerciseStopOf(snapshot)),
           snapshot.sets.active ? armSourceLabel(snapshot.sets.active) : null,
-          currentSet.reps,
+          bar?.repCount ?? currentSet.reps,
         )
       : null,
     restElapsedMs,

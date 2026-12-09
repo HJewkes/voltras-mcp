@@ -22,6 +22,7 @@
  * Confidentiality: reads the `/api/snapshot` view model only — no protocol bytes.
  */
 import type { Snapshot, SnapshotDeviceEntry } from '../adapter';
+import { sharedBarUnits } from '../bar-lane';
 import { findLimbEntry, type LimbSide } from '../limb';
 import type { LivePageVariant } from './LivePage';
 
@@ -54,7 +55,8 @@ export function boundLimbSides(snapshot: Snapshot | null): LimbSide[] {
 
 /**
  * The stage the page should show. `override` (from the URL) wins when present; otherwise
- * both limbs bound ⇒ the diverging dual stage, anything else ⇒ single.
+ * both limbs bound ⇒ the diverging dual stage, anything else ⇒ single. Two units sharing
+ * one bar (VW-1105) are one lift, so they take the single stage with the bar's merged lane.
  *
  * Deliberately a pure function of the CURRENT snapshot with no memory of the last
  * variant: the transitions this exists to serve — a second Voltra joining mid-session, one
@@ -68,6 +70,7 @@ export function selectLiveVariant(
   override: LivePageVariant | null,
 ): LivePageVariant {
   if (override !== null) return override;
+  if (sharedBarUnits(snapshot) !== null) return 'live';
   return boundLimbSides(snapshot).length === LIMB_SIDES.length ? 'live-dual' : 'live';
 }
 

@@ -82,7 +82,7 @@ and it scores each rep against it (`src/tools/metrics-tools.ts:2622-2623`<!-- an
 
 **Tempo** is how long each part of a rep takes: lowering, pause at the bottom, lifting, pause at
 the top. The live card shows your set's tempo next to the target tempo when there is one
-(`src/dashboard/spa/panels/fatigue-view.ts:459-460`<!-- anchor: targetTempoSeconds -->).
+(`src/dashboard/spa/panels/fatigue-view.ts:463-464`<!-- anchor: targetTempoSeconds -->).
 
 The card also carries three lights under its fatigue verdict: velocity loss, form (ROM) and
 tempo (`src/dashboard/spa/live-page/fatigue-model.ts:105-107`<!-- anchor: three dimension lights -->,

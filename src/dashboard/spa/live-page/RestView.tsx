@@ -21,6 +21,8 @@ import {
   activeCompletedSets,
   AUTO_ARM_BADGE_TEXT,
   autoArmedBadge,
+  barSetPartsLbs,
+  barSetTotalLbs,
   completedSetVerdict,
   deriveRecapPrescription,
   recapCompletedSets,
@@ -116,13 +118,21 @@ function setRowType(set: CompletedSet): string | undefined {
   return setTypeLabel(set.setPurpose) ?? (autoArmedBadge(set) ? AUTO_ARM_BADGE_TEXT : undefined);
 }
 
+/**
+ * The load a finished set's row and verdict show, in lbs: a bar two units share shows the
+ * cables' total (VW-1105); any other set, or a bar whose partner setting is unknown, its own.
+ */
+function shownLoadLbs(set: CompletedSet, session: SessionModel): number | null {
+  return barSetTotalLbs(set, session) ?? set.weightLbs;
+}
+
 /** The recap card's rows — one `done` row per logged set of the just-finished set's exercise. */
 function recapRows(model: DashboardModel, displayUnit: MassUnit): DoneSetRow[] {
   const { session } = model;
   return recapCompletedSets(session).map((set, i) => {
     // SetRow needs a number; under the mock adapter no weight cascade arrives → 0, the same
     // fallback the rail uses (never a fabricated load). Converted to the display unit (VW-63).
-    const load = formatMass(set.weightLbs ?? 0, displayUnit);
+    const load = formatMass(shownLoadLbs(set, session) ?? 0, displayUnit);
     return {
       state: 'done',
       setNumber: i + 1,
@@ -157,13 +167,14 @@ function verdictMetrics(
       : setFatigueState({ lossPct: loss, stop: set.fatigueStop, verdict: set.fatigueVerdict });
   // The load's UNIT is its label (e.g. value "20", label "lbs"/"kg") — no separate "Load"
   // caption. Converted to the client display unit (VW-63); the store stays lbs.
-  const load = set.weightLbs !== null ? formatMass(set.weightLbs, displayUnit) : null;
+  const loadLbs = shownLoadLbs(set, session);
+  const load = loadLbs !== null ? formatMass(loadLbs, displayUnit) : null;
   // Same rule `report.session_results`' "missed: X of Y" line uses (VW-262);
   // `no-target` (no plan attached, or an untargeted exercise) hides the tile.
   const target = completedSetVerdict(set, session);
   return [
     { value: String(set.repCount), label: 'Reps' },
-    load !== null ? { value: String(load.value), label: load.unit } : null,
+    load !== null ? { value: String(load.value), label: loadLabel(set, session, load.unit) } : null,
     loss !== null ? { value: `${Math.round(loss)}%`, label: 'Vel loss', trend: 'down' } : null,
     verdict !== null
       ? {
@@ -176,6 +187,33 @@ function verdictMetrics(
       ? { value: target === 'miss' ? 'MISS' : 'HIT', label: 'Target', trend: 'neutral' }
       : null,
   ];
+}
+
+/**
+ * The verdict load's label: the unit, and on a bar two units share whose total is known the
+ * cables' sum in small text, `lbs · 40 + 40` (VW-1105). The total is the cables only.
+ */
+function loadLabel(set: CompletedSet, session: SessionModel, unit: MassUnit): string {
+  const parts = barSetPartsLbs(set, session);
+  if (parts === null || barSetTotalLbs(set, session) === null) return unit;
+  const sum = parts.map((lbs) => String(formatMass(lbs ?? 0, unit).value)).join(' + ');
+  return `${unit} · ${sum} cables`;
+}
+
+/**
+ * The recap heading on a bar two units share (VW-1105): the just-finished set's cables'
+ * total in place of one unit's load. Unchanged for any other set.
+ */
+function withBarTotal(
+  heading: PrescriptionCells,
+  set: CompletedSet | null,
+  session: SessionModel,
+  displayUnit: MassUnit,
+): PrescriptionCells {
+  const total = set === null ? null : barSetTotalLbs(set, session);
+  if (total === null) return heading;
+  const load = formatMass(total, displayUnit);
+  return { ...heading, load: load.value, unit: load.unit };
 }
 
 /** Chunk a flat list into fixed-size groups (the specimen's MetricGroup pairs). */
@@ -403,7 +441,12 @@ export function RestView({
         (m): m is NonNullable<MetricSpec> => m !== null,
       )
     : [];
-  const heading = deriveRecapPrescription(session, rows.length, displayUnit);
+  const heading = withBarTotal(
+    deriveRecapPrescription(session, rows.length, displayUnit),
+    set,
+    session,
+    displayUnit,
+  );
   const recapName = recapExerciseName(session);
   // The session's tempo is the current exercise's; a recap of the one just left omits it.
   const tempo = recapName === session.exerciseName ? session.tempo : null;

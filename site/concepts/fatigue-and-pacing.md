@@ -43,7 +43,7 @@ A few terms first.
 The server sums up a set in one word: **good**, **slowing**, **grinding** or **form breakdown**.
 You can ask for it with the `fatigue.verdict` pipeline of [`metrics.compute`](/reference/metrics).
 It returns the same verdict the live fatigue card on the dashboard shows
-(`src/tools/metrics-tools.ts:2580-2583`<!-- anchor: the same multi-dimension fatigue verdict -->, `src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: getSetFatigueVerdict -->).
+(`src/tools/metrics-tools.ts:2580-2583`<!-- anchor: the same multi-dimension fatigue verdict -->, `src/dashboard/spa/panels/fatigue-view.ts:448-451`<!-- anchor: getSetFatigueVerdict -->).
 
 The verdict looks at three things: velocity loss, ROM and tempo. Each one gets its own grade of
 ok, warn or alarm, and the response lists all three (`src/tools/metrics-tools.ts:2582-2584`<!-- anchor: three per-dimension tones -->).
@@ -64,7 +64,7 @@ What counts as an alarm, in that library's defaults:
 - **ROM.** Each rep is compared with the set's own working range, not with a population figure.
   A rep cut below 75% of that range is an alarm, and one below 90% is a warning. A rep longer than
   usual raises nothing. The live card draws the same 75% line on its ROM chart
-  (`src/dashboard/spa/panels/fatigue-view.ts:454-455`<!-- anchor: workingStandard * 0.75 -->).
+  (`src/dashboard/spa/panels/fatigue-view.ts:458-459`<!-- anchor: workingStandard * 0.75 -->).
 - **Tempo.** A lowering phase that speeds up sharply is a loss of control and can reach an alarm.
   A slow, effortful lift is a sign of tiredness, not bad form, so it can only reach a warning.
 - **Velocity loss.** The verdict grades loss on fixed bands: a warning from 20% and an alarm from
@@ -72,7 +72,7 @@ What counts as an alarm, in that library's defaults:
 
 With fewer than two reps there is nothing to compare against, so the verdict is empty. The card
 shows "warming up" instead of a guess (`src/tools/metrics-tools.ts:2588`<!-- anchor: `null` below 2 reps -->,
-`src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: warming up -->).
+`src/dashboard/spa/panels/fatigue-view.ts:448-451`<!-- anchor: warming up -->).
 
 ## When the live card says stop
 
@@ -153,9 +153,9 @@ drive the other.
 
 After a set closes, the dashboard counts down a rest length. It uses the rest from your plan when
 there is one. Otherwise it uses a default for the exercise's training goal and labels it "Default
-rest", so it never reads as your coach's number (`src/dashboard/spa/live-page/RestView.tsx:59-61`<!-- anchor: captioned as a default -->,
+rest", so it never reads as your coach's number (`src/dashboard/spa/live-page/RestView.tsx:62-64`<!-- anchor: captioned as a default -->,
 `src/coach-copy/dashboard.ts`). With no rest target at all, it counts up from
-the end of the set instead (`src/dashboard/spa/live-page/RestView.tsx:246-254`<!-- anchor: mode="up" -->).
+the end of the set instead (`src/dashboard/spa/live-page/RestView.tsx:285-293`<!-- anchor: mode="up" -->).
 
 The goal defaults are 150 seconds for strength, 105 seconds for hypertrophy, and 120 seconds for
 any other goal or when no goal is known (`src/analytics/rest-defaults.ts`). A default rest can grow. If your last
