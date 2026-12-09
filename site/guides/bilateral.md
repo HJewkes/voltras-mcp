@@ -156,6 +156,17 @@ otherwise draw an empty second column
 (`src/dashboard/spa/panels/LivePagePanel.tsx:5-12`<!-- anchor: `?variant=` survives as a manual stage pin -->). See the ["Two Voltras, one dashboard"](/guides/dashboard-tour#two-voltras-one-dashboard)
 capture in the walkthrough for what the diverging stage actually looks like mid-set.
 
+Two units sharing one rigid bar are one lift, so they take the single stage instead
+(`src/dashboard/spa/bar-lane.ts:44`<!-- anchor: export function sharedBarUnits( -->). The lane plots each rep at the mean of the
+two units' speeds, the count is the one the lane draws, and the load reads as the two
+cables' total, with their sum in small text under it (`40 + 40 lbs · cables only, bar not
+weighed`). The bar's own weight is not measured yet, so the total never includes it. A
+"Units agree" chip replaces the left/right callout and turns amber when the units disagree
+on speed or cable travel over three reps
+(`src/dashboard/spa/bar-lane.ts:143`<!-- anchor: export function barChip( -->). If either unit stops
+reporting, the chip and the load both say to treat the bar as loaded: the wall never falls
+back to the reporting unit's lighter number.
+
 Here it is moving. The right side starts late and finishes short, so the gap between the
 two columns opens while the set is still running, and each side closes on its own reps
 before the page falls through to rest. Recorded headlessly from two synthetic devices

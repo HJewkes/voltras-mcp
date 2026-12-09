@@ -40,14 +40,14 @@ reps of this set, the slowest rep is only a little under the fastest.
 />
 
 The card needs two reps before it can compare anything. Until then it shows "warming up"
-instead of a verdict (`src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: warming up -->).
+instead of a verdict (`src/dashboard/spa/panels/fatigue-view.ts:448-451`<!-- anchor: warming up -->).
 
 ## 2. Why the RPE slot shows a dash
 
 The label **RPE** sits next to the verdict with a dash under it. That is deliberate. The effort
 readout (RPE and reps in reserve) is coming soon: the dashboard withholds the number until a
 trusted fitted effort profile exists for the lifter (VW-485,
-`src/dashboard/spa/panels/fatigue-view.ts:440-442`<!-- anchor: rpe: null -->). Read the dash as "not shown yet", not as
+`src/dashboard/spa/panels/fatigue-view.ts:444-446`<!-- anchor: rpe: null -->). Read the dash as "not shown yet", not as
 zero. [Effort readout](/coming-soon/effort-readout) says what is missing.
 
 ## 3. The same card on a slowing set
