@@ -317,6 +317,11 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'Inspect one stored set',
     rule: "Summary by default; include: 'samples' only for curve analysis. If counts disagree it reports the split",
   },
+  'set.bar_disagreements': {
+    job: 'record',
+    when: 'Asked whether the two units on a bar keep counting differently, or which one',
+    rule: 'An instrument note about the units, never about the lifter. `higher_unit` shows a unit that reads high again and again',
+  },
   'set.log': {
     job: 'record',
     when: 'The lifter did a free-weight or machine set: "bench, 135 for 8, 3 in the tank"',
@@ -329,8 +334,8 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   },
   'set.update': {
     job: 'record',
-    when: 'A set ran under the wrong lifter label, or with the wrong or no limb',
-    rule: "Only the lifter and limb are editable. It re-derives the owner's baseline",
+    when: 'A set ran under the wrong lifter label, or with the wrong or no limb, or needs a note',
+    rule: "Only the lifter and limb are editable; `note` adds a note and never replaces one. A lifter or limb change re-derives the owner's baseline",
   },
   'session.checkin': {
     job: 'record',

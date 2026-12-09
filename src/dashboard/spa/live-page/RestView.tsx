@@ -358,6 +358,26 @@ function RecapCard({
 }
 
 /**
+ * The units' note under the recap (VW-1102): one line per recapped set where two units on
+ * one bar counted differently. An instrument note in small type, never a left/right finding;
+ * the set's row already shows the bar's one count. Nothing renders when every set agreed.
+ */
+export function BarUnitsNotes({ sets }: { sets: CompletedSet[] }): ReactElement | null {
+  const color = useOnSurfaceColor('tertiary');
+  const noted = sets.flatMap((set, i) => (set.barNote ? [{ n: i + 1, note: set.barNote }] : []));
+  if (noted.length === 0) return null;
+  return (
+    <View testID="bar-units-notes" style={{ gap: 2 }}>
+      {noted.map(({ n, note }) => (
+        <Text key={n} style={{ color, fontSize: 13 }}>
+          {`Set ${n} · ${note}`}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/**
  * Lab specimen PORT — the REST stage of the North Star wall dashboard, store-fed.
  *
  * A between-sets read-out: the rest countdown, a recap of the set just finished, and the
@@ -405,6 +425,7 @@ export function RestView({
               rows={rows}
               {...(tempo ? { tempo } : {})}
             />
+            <BarUnitsNotes sets={recapCompletedSets(session)} />
           </View>
         )}
       </View>

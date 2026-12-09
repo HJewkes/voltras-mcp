@@ -24,6 +24,7 @@ import type { SetEffort } from '@voltras/workout-analytics';
 import { effortForSet } from '../../analytics/effort-for-set.js';
 import type { ResolvedRest } from '../../analytics/rest-defaults.js';
 import { log } from '../../logger.js';
+import { describeBarCount } from '../../state/bar-count.js';
 import { headlineRepCount } from '../../state/device-rep-count.js';
 import { exerciseFatigueStop, type FatigueStop } from '../../state/velocity-loss-intent.js';
 import type { SetupCard } from '../../store/types.js';
@@ -39,9 +40,14 @@ export type SnapshotSet = ActiveSet & { effort: SetEffort | null; repCount?: num
  * A finished set as the snapshot sends it, with its effort resolved at its close snapshot
  * and its headline rep count on the set (VW-1084).
  */
-export type SnapshotCompletedSet = Omit<CompletedSetRecord, 'set'> & {
+export type SnapshotCompletedSet = Omit<CompletedSetRecord, 'set' | 'barCount'> & {
   set: ActiveSet & { repCount?: number };
   effort: SetEffort | null;
+  /**
+   * On one unit of a bar the two units share, when the units disagree (VW-1102):
+   * `units 8/9, counted 8 (left unit 8, right unit 9)`. The set's `repCount` is the bar's.
+   */
+  barNote?: string;
 };
 
 /**
@@ -58,12 +64,17 @@ export function withEffort(set: ActiveSet, device: DeviceSnapshot, repCount?: nu
   }
 }
 
-/** Attach the resolved effort and the headline rep count to a finished set. */
+/**
+ * Attach the resolved effort and the headline rep count to a finished set. One unit of a
+ * bar takes the bar's one count (VW-1102), with the units' note when they disagree.
+ */
 export function recordWithEffort(record: CompletedSetRecord): SnapshotCompletedSet {
+  const { barCount, ...rest } = record;
   return {
-    ...record,
-    set: { ...record.set, repCount: headlineRepCount(record.set) },
+    ...rest,
+    set: { ...record.set, repCount: barCount?.count ?? headlineRepCount(record.set) },
     effort: withEffort(record.set, record.device).effort,
+    ...(barCount?.unitsDisagree === true ? { barNote: describeBarCount(barCount) } : {}),
   };
 }
 

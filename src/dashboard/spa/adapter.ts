@@ -285,6 +285,8 @@ export interface SnapshotCompletedSet {
   exerciseId?: string;
   /** That exercise's display name, absent when the server could not name it. */
   exerciseName?: string;
+  /** The units' note on a bar they share, only when they disagree (VW-1102). */
+  barNote?: string;
 }
 
 /** One slot's device entry on the snapshot, with its OWN sets (VW-71). */
@@ -716,6 +718,11 @@ export interface CompletedSet {
   bilateralGroupId?: string | null;
   /** The limb, when the set is one bound side; null otherwise. */
   side?: 'left' | 'right' | null;
+  /**
+   * On a bar two units share, when they disagree (VW-1102): `units 8/9, counted 8 (…)`.
+   * An instrument note; `repCount` is already the bar's one count. Null otherwise.
+   */
+  barNote?: string | null;
 }
 
 export interface AccumulatorState {
@@ -808,6 +815,7 @@ function summariseCompletedEntry(
     ...summariseClosedSet(entry.set, entry.device, exerciseName),
     bilateralGroupId: entry.bilateralGroupId ?? null,
     side: entry.side ?? null,
+    barNote: entry.barNote ?? null,
   };
 }
 
