@@ -5,6 +5,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
+import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 import { BarUnitsNotes } from '../spa/live-page/RestView.js';
 import type { CompletedSet } from '../spa/live-page/model.js';
 
@@ -17,10 +18,10 @@ function set(barNote: string | null): CompletedSet {
     reps: [],
     peakForceLbs: null,
     setPurpose: 'working',
-    fatigueStop: { pct: 30, source: 'default' },
+    fatigueStop: exerciseFatigueStop(undefined),
     fatigueVerdict: null,
     barNote,
-  } as CompletedSet;
+  };
 }
 
 function render(sets: CompletedSet[]): string {
