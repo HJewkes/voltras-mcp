@@ -699,6 +699,44 @@ describe('a finished set keeps how its two units were joined (VW-1097)', () => {
 
     expect(started.payload.stall_release).toMatch(/^off: /);
   });
+
+  it('notes, without refusing, that a rigid card on a lift outside the catalog has no stall release (VW-1106)', async () => {
+    await rigWithCard(h, { units: 2, coupling: 'rigid' });
+
+    const started = await call(h.client, 'set.start', {});
+
+    expect(started.isError).toBeUndefined();
+    expect(unit(h, 'left').starts).toBe(1);
+    expect(unit(h, 'right').starts).toBe(1);
+    expect(started.payload.stall_release_note).toMatch(/stall release does not cover this set/);
+    expect(started.payload.stall_release_note).toMatch(/relabel the exercise/);
+  });
+
+  it('adds the note on one unit armed by hand under a rigid card (VW-1106)', async () => {
+    await rigWithCard(h, { units: 2, coupling: 'rigid' });
+
+    const started = await call(h.client, 'set.start', { slot: 'left' });
+
+    expect(started.payload.stall_release_note).toMatch(/stall release does not cover this set/);
+  });
+
+  it('adds no note for a rigid card on a catalog bar lift (VW-1106)', async () => {
+    await rigWithCard(h, { units: 2, coupling: 'rigid' }, BAR_LIFT);
+
+    const started = await call(h.client, 'set.start', {});
+
+    expect(started.isError).toBeUndefined();
+    expect(started.payload).not.toHaveProperty('stall_release_note');
+  });
+
+  it('adds no note when the card puts the units on their own handles (VW-1106)', async () => {
+    await rigWithCard(h, { units: 2, coupling: 'independent' });
+
+    const started = await call(h.client, 'set.start', {});
+
+    expect(started.isError).toBeUndefined();
+    expect(started.payload).not.toHaveProperty('stall_release_note');
+  });
 });
 
 // ── One count per bar (VW-1102) ─────────────────────────────────────────────

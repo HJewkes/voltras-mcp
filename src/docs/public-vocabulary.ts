@@ -411,6 +411,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'not_stated',
   // VW-1097: `set.start`'s `units.why` when a catalog bar lift arms both units.
   'catalog_bar_lift',
+  // VW-1106: `set.start`'s note when a card puts both units on one bar outside the catalog.
+  'stall_release_note',
   // VW-304: which metric a per-side comparison actually used, and why.
   'comparisonMetric',
   'comparisonBasis',
