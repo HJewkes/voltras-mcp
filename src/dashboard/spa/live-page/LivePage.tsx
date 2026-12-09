@@ -28,6 +28,8 @@ import {
 } from './model';
 import { FATIGUE_PANEL_CHROME, FATIGUE_PANEL_FALLBACK_BODY } from './panel-geometry';
 import type { DivergingHeroModel, LimbAsymmetry, LiveFatigueModel } from './fatigue-model';
+import { BarUnitsChip } from './BarUnits';
+import { type BarView } from '../bar-lane';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
 
@@ -74,9 +76,12 @@ const MS_PER_MINUTE = 60_000;
 function SingleFatigueStage({
   model,
   fatigue,
+  bar,
 }: {
   model: LiveDashboardModel;
   fatigue: LiveFatigueModel;
+  /** A bar two units share (VW-1105): its agreement chip sits above the one lane. */
+  bar: BarView | null;
 }) {
   const [stageH, setStageH] = useState(0);
   const bodyHeight =
@@ -87,6 +92,11 @@ function SingleFatigueStage({
       style={{ flex: 1 }}
       onLayout={(e: LayoutChangeEvent) => setStageH(e.nativeEvent.layout.height)}
     >
+      {bar !== null && (
+        <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+          <BarUnitsChip chip={bar.chip} />
+        </View>
+      )}
       <LiveFatiguePanel
         model={fatigue}
         aura={setFatigueState({
@@ -132,6 +142,12 @@ export interface LivePageProps {
    * already fallen through to rest/empty by then, so the panel never sees it.
    */
   fatigue?: LiveFatigueModel | null;
+  /**
+   * A bar two units share (VW-1105), off `deriveBarView`: one lane with the agreement chip,
+   * and the cables' total in place of one unit's load. Null for one unit or two handles,
+   * which render exactly as before.
+   */
+  bar?: BarView | null;
 }
 
 /**
@@ -155,7 +171,14 @@ export interface LivePageProps {
  * a clock against the planned budget. A session with no plan attached carries no
  * pace, and the footer stays as absent as it was before.
  */
-export function LivePage({ variant = 'live', model, hero, asymmetry, fatigue }: LivePageProps) {
+export function LivePage({
+  variant = 'live',
+  model,
+  hero,
+  asymmetry,
+  fatigue,
+  bar = null,
+}: LivePageProps) {
   // The wall's DISPLAY unit (VW-63) — a store slice so it persists across reloads
   // (`store.ts`'s `setDisplayUnit`); never mutates the model, only how it's read.
   const displayUnit = useStore(dashboardStore, (s) => s.displayUnit);
@@ -234,7 +257,7 @@ export function LivePage({ variant = 'live', model, hero, asymmetry, fatigue }: 
       <View style={{ flex: 1, minWidth: PANEL_MIN_WIDTH }}>
         {/* workout title + targets + the active exercise's set strip — page-level, always
             visible, independent of single/dual. */}
-        <ExerciseHeader model={model} displayUnit={displayUnit} />
+        <ExerciseHeader model={model} displayUnit={displayUnit} barLoad={bar?.load ?? null} />
         <View style={{ flex: 1 }}>
           {variant === 'live-dual' &&
           model.live !== null &&
@@ -270,11 +293,11 @@ export function LivePage({ variant = 'live', model, hero, asymmetry, fatigue }: 
             // readout and only drops the motion anchor (`live-stream.ts`, VW-57), so the
             // overlay stays non-null for the WHOLE rest period. Gating a "is a set
             // streaming" decision on it alone reads "streamed recently" as "streaming now".
-            <SingleFatigueStage model={model as LiveDashboardModel} fatigue={fatigue} />
+            <SingleFatigueStage model={model as LiveDashboardModel} fatigue={fatigue} bar={bar} />
           ) : stageIsEmpty(model) ? (
             // Nothing streaming, logged, or resting ⇒ the designed idle stage, not a blank
             // RestView (the barren no-session / pre-first-set view).
-            <EmptyLiveView model={model} />
+            <EmptyLiveView model={model} barLoad={bar?.load ?? null} />
           ) : stageIsEnded(model) ? (
             // The session that produced this recap has since ended (VW-261) ⇒ route to the
             // summary instead of leaving the rest recap on screen with no session behind it.

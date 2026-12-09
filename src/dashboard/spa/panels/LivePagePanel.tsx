@@ -25,6 +25,7 @@ import { ColdBootView } from '../live-page/ColdBootView';
 import { mapStoreToDashboardModel } from './live-view';
 import { mapStoreToDivergingHeroModel, mapStoreToFatigueModel } from './fatigue-view';
 import { selectLiveVariant } from '../live-page/stage-variant';
+import { deriveBarView } from '../bar-lane';
 
 /**
  * @param variantOverride the URL's manual stage pin, or `null` to select from state.
@@ -79,6 +80,8 @@ export function LivePagePanel({
   // only its `asymmetry`, which is the sole genuinely per-limb figure on it.
   const fatigue = mapStoreToFatigueModel(sources);
   const asymmetry = isDual ? (fatigue?.asymmetry ?? null) : null;
+  // Two units sharing one bar (VW-1105): one lane, its agreement chip, and the bar's load.
+  const bar = deriveBarView(snapshot, displayUnit);
 
   // The shell chrome (SideNav + TopBar, both store-fed) is shared with the planner
   // routes — see `DashboardChrome`. The wall gets `scroll` off: a wall dashboard is
@@ -99,6 +102,7 @@ export function LivePagePanel({
           hero={hero}
           asymmetry={asymmetry}
           fatigue={fatigue}
+          bar={bar}
         />
       )}
     </DashboardChrome>

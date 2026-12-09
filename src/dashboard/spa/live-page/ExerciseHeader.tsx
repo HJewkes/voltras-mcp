@@ -11,11 +11,15 @@ import {
   autoArmedTitle,
   deriveActiveSetStates,
   derivePrescription,
+  NO_VALUE,
   stageIsEnded,
   type EffortCell,
+  type PrescriptionCells,
   type SessionModel,
 } from './model';
 import { type MassUnit } from './mass';
+import { BarLoadCaption } from './BarUnits';
+import { type BarLoad } from '../bar-lane';
 import { derivedTargetsCaption, effortAccessibleLabel, effortCaption } from './live-copy';
 
 const t = getSemanticColors('dark');
@@ -150,6 +154,20 @@ function AutoArmBadge({
 }
 
 /**
+ * The lockup's load for a bar two units share (VW-1105): the cables' total, or a dash when
+ * either unit's setting is unknown, so the header never states a lighter bar than it holds.
+ */
+function withBarLoad(
+  targets: PrescriptionCells | null,
+  barLoad: BarLoad | null,
+): PrescriptionCells | null {
+  if (targets === null || barLoad === null) return targets;
+  return barLoad.total === null
+    ? { ...targets, load: NO_VALUE }
+    : { ...targets, load: barLoad.total.value, unit: barLoad.total.unit };
+}
+
+/**
  * The workout title + targets — the exercise being performed, independent of how many
  * voltras drive it, so it lives at the TOP OF THE PAGE (above the live stage) and stays
  * visible across single/dual. NOT a published component.
@@ -168,10 +186,16 @@ function AutoArmBadge({
 export function ExerciseHeader({
   model,
   displayUnit = 'lbs',
+  barLoad = null,
 }: {
   model: DashboardModel;
   /** Client DISPLAY unit for the load readout (VW-63). Store weight stays lbs. */
   displayUnit?: MassUnit;
+  /**
+   * The load of a bar two units share (VW-1105): its total replaces the per-unit load in the
+   * lockup, with the cables' sum in small text under it. Null for one unit or two handles.
+   */
+  barLoad?: BarLoad | null;
 }) {
   const [w, setW] = useState(0);
   // On-surface primary text from the Surface context — see the note at the heading below.
@@ -184,7 +208,7 @@ export function ExerciseHeader({
   // VW-265: the badge names the CURRENTLY ACTIVE set only — it disappears with the live
   // overlay once the set closes, same as the rest of this mid-set chrome.
   const autoArmSource = live ? autoArmedBadge(live) : null;
-  const targets = derivePrescription(session, displayUnit);
+  const targets = withBarLoad(derivePrescription(session, displayUnit), barLoad);
   const setStates = deriveActiveSetStates(model);
   const wrap = w > 0 && w < HEADER_WRAP;
   const targetSize = wrap
@@ -290,6 +314,7 @@ export function ExerciseHeader({
               unit={targets.unit}
               fontSize={targetSize}
             />
+            {barLoad !== null && <BarLoadCaption caption={barLoad.caption} />}
             <DerivedTargetsCaption session={session} />
             <EffortCaption effort={targets.effort} />
           </View>

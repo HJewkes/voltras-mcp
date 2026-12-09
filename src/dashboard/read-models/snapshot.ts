@@ -27,7 +27,7 @@ import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
 import { headlineRepCount } from '../../state/device-rep-count.js';
 import { exerciseFatigueStop, type FatigueStop } from '../../state/velocity-loss-intent.js';
-import type { SetupCard } from '../../store/types.js';
+import type { SetupCard, UnitCoupling } from '../../store/types.js';
 import type { SessionPaceView } from './session-pace.js';
 
 /**
@@ -48,6 +48,8 @@ export type SnapshotCompletedSet = Omit<CompletedSetRecord, 'set' | 'barCount'> 
    * `units 8/9, counted 8 (left unit 8, right unit 9)`. The set's `repCount` is the bar's.
    */
   barNote?: string;
+  /** `rigid` on one unit of a bar two units share (VW-1105); absent otherwise. */
+  coupling?: 'rigid';
 };
 
 /**
@@ -75,6 +77,7 @@ export function recordWithEffort(record: CompletedSetRecord): SnapshotCompletedS
     set: { ...record.set, repCount: barCount?.count ?? headlineRepCount(record.set) },
     effort: withEffort(record.set, record.device).effort,
     ...(barCount?.unitsDisagree === true ? { barNote: describeBarCount(barCount) } : {}),
+    ...(barCount !== undefined ? { coupling: 'rigid' as const } : {}),
   };
 }
 
@@ -139,6 +142,12 @@ export interface SnapshotResponse {
    * `timer.start` uses, with its provenance. Null with no session open.
    */
   rest: ResolvedRest | null;
+  /**
+   * How the active exercise's two units are joined (VW-1105): the card's stated coupling,
+   * else `rigid` for a catalog bar lift. `rigid` with two units bound draws one lane, one
+   * count and one load on the wall. Null with no active exercise or nothing stated.
+   */
+  unitCoupling: UnitCoupling | null;
 }
 
 /**
@@ -177,6 +186,8 @@ export interface SnapshotInput {
   fatigueStop?: FatigueStop;
   /** The resolved rest (VW-441), if a session is open. */
   rest?: ResolvedRest;
+  /** How the active exercise's two units are joined (VW-1105), if it resolves. */
+  unitCoupling?: UnitCoupling;
 }
 
 /**
@@ -246,5 +257,6 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     sessionPace: input.sessionPace ?? null,
     fatigueStop: input.fatigueStop ?? exerciseFatigueStop(undefined),
     rest: input.rest ?? null,
+    unitCoupling: input.unitCoupling ?? null,
   };
 }
