@@ -1,3 +1,9 @@
+// VW-1102: the one-count rule for a bar two units share, on synthetic readings.
+//
+// MUTATION CONTROL. Taking the higher count, crediting no extra rep, checking one cable,
+// keeping the closing order, and the server fallbacks each fail a test here; see the
+// sibling `.mutations.json`.
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -102,7 +108,7 @@ describe('one count for a bar that two units share', () => {
   });
 
   it('takes the one count when only one unit reported, and flags it', () => {
-    const left = unit('L', 'left', repTimes(8), cable(repTimes(8)));
+    const left = unit('L', 'left', repTimes(8), cable(repTimes(10)));
     const right = unit('R', 'right', undefined, cable(repTimes(10)));
 
     const bar = countBarReps(left, right);

@@ -1534,7 +1534,7 @@ async function barCountAtClose(
   stored: StoredSet,
   match: BilateralMatch | undefined,
 ): Promise<BarCount | undefined> {
-  if (match === undefined || stored.coupling !== 'rigid') return undefined;
+  if (match === undefined) return undefined;
   try {
     const partner = await state.store.getSet(match.b.setId);
     if (partner === undefined || !isRigidPair(stored, partner)) return undefined;

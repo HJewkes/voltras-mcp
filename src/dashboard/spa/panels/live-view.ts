@@ -236,6 +236,7 @@ function mapCompletedSet(set: StoreCompletedSet, exerciseStop: FatigueStop): Com
     fatigueVerdict: set.reps.length < 2 ? null : getSetFatigueVerdict({ reps: set.reps }),
     bilateralGroupId: set.bilateralGroupId ?? null,
     side: set.side ?? null,
+    barNote: set.barNote ?? null,
   };
 }
 
