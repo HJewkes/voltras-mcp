@@ -97,6 +97,13 @@ describe('weight preview seed', () => {
     expect(view).toMatchObject({ waist: [], lab: { tests: [], changes: [] } });
   });
 
+  it('planned: the new-phase lifter with the cut goal’s planned line from the phase start', async () => {
+    const view = await seeded('planned');
+
+    expect(view.chart.plannedRate).toMatchObject({ pctPerWeek: -0.5, from: 'phase' });
+    expect(view.chart.plannedRate?.startOn).toBe(view.phase?.startedOn);
+  });
+
   it('steady-loss: four scans, about 35 lb of fat at the end, changes both seen and too small', async () => {
     const view = await seeded('steady-loss');
 
