@@ -27,7 +27,7 @@ import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
 import { headlineRepCount } from '../../state/device-rep-count.js';
 import { exerciseFatigueStop, type FatigueStop } from '../../state/velocity-loss-intent.js';
-import type { SetupCard, UnitCoupling } from '../../store/types.js';
+import type { RigMethod, SetupCard, StoredRig, UnitCoupling } from '../../store/types.js';
 import type { SessionPaceView } from './session-pace.js';
 
 /**
@@ -148,6 +148,32 @@ export interface SnapshotResponse {
    * count and one load on the wall. Null with no active exercise or nothing stated.
    */
   unitCoupling: UnitCoupling | null;
+  /**
+   * The rig a shared bar names (VW-1112): its weight, how sure, and how it was found, for the
+   * load on the bar. Null off a bar, or on a bar that names no rig; a rig nobody weighed has no
+   * `movingMassLbs`. The wall never shows a bar number without one.
+   */
+  barRig: SnapshotBarRig | null;
+}
+
+/** The rig fields the wall reads (VW-1112). Absent fields are unknown, never 0. */
+export interface SnapshotBarRig {
+  id: string;
+  movingMassLbs?: number;
+  uncertaintyLbs?: number;
+  frictionLbs?: number;
+  method?: RigMethod;
+}
+
+/** The wall's copy of a stored rig: the weight fields only, never its name or dates. */
+export function toSnapshotBarRig(rig: StoredRig): SnapshotBarRig {
+  return {
+    id: rig.id,
+    ...(rig.movingMassLbs !== undefined ? { movingMassLbs: rig.movingMassLbs } : {}),
+    ...(rig.uncertaintyLbs !== undefined ? { uncertaintyLbs: rig.uncertaintyLbs } : {}),
+    ...(rig.frictionLbs !== undefined ? { frictionLbs: rig.frictionLbs } : {}),
+    ...(rig.method !== undefined ? { method: rig.method } : {}),
+  };
 }
 
 /**
@@ -188,6 +214,8 @@ export interface SnapshotInput {
   rest?: ResolvedRest;
   /** How the active exercise's two units are joined (VW-1105), if it resolves. */
   unitCoupling?: UnitCoupling;
+  /** The shared bar's rig (VW-1112); null on a bar naming none. */
+  barRig?: SnapshotBarRig | null;
 }
 
 /**
@@ -258,5 +286,6 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     fatigueStop: input.fatigueStop ?? exerciseFatigueStop(undefined),
     rest: input.rest ?? null,
     unitCoupling: input.unitCoupling ?? null,
+    barRig: input.barRig ?? null,
   };
 }

@@ -41,6 +41,7 @@ import { EffortCaption } from './ExerciseHeader';
 import { type MassUnit, formatMass } from './mass';
 import { deriveCoachLineCaption, type CoachLineCaption } from './coach-line-model';
 import { dashboardStore } from '../store';
+import { barLoadFrom, type BarLoad } from '../bar-lane';
 
 /*
  * ⚠ PORTING RULE (see LivePage.tsx): layout via `style`, colour via the on-surface context.
@@ -174,7 +175,7 @@ function verdictMetrics(
   const target = completedSetVerdict(set, session);
   return [
     { value: String(set.repCount), label: 'Reps' },
-    load !== null ? { value: String(load.value), label: loadLabel(set, session, load.unit) } : null,
+    load !== null ? verdictLoad(set, session, load) : null,
     loss !== null ? { value: `${Math.round(loss)}%`, label: 'Vel loss', trend: 'down' } : null,
     verdict !== null
       ? {
@@ -190,19 +191,34 @@ function verdictMetrics(
 }
 
 /**
- * The verdict load's label: the unit, and on a bar two units share whose total is known the
- * cables' sum in small text, `lbs · 40 + 40` (VW-1105). The total is the cables only.
+ * A finished bar set's load on the bar (VW-1112): the estimate on a weighed bar, else the
+ * cables with the bar weight not measured. Null off a bar, or when either setting is unknown.
  */
-function loadLabel(set: CompletedSet, session: SessionModel, unit: MassUnit): string {
+function barSetLoad(set: CompletedSet, session: SessionModel, unit: MassUnit): BarLoad | null {
   const parts = barSetPartsLbs(set, session);
-  if (parts === null || barSetTotalLbs(set, session) === null) return unit;
-  const sum = parts.map((lbs) => String(formatMass(lbs ?? 0, unit).value)).join(' + ');
-  return `${unit} · ${sum} cables`;
+  if (parts === null || parts[0] === null || parts[1] === null) return null;
+  return barLoadFrom(parts, [], unit, session.barRig ?? null);
 }
 
 /**
- * The recap heading on a bar two units share (VW-1105): the just-finished set's cables'
- * total in place of one unit's load. Unchanged for any other set.
+ * The verdict's load tile. On a bar two units share whose settings are known: the total on a
+ * weighed bar, `≈ 94` over `lbs on the bar · 40 + 40 lbs cables + 14 bar`, else the cables'
+ * total over `lbs · 40 + 40 lbs · cables only, bar weight not measured` (VW-1105, VW-1112).
+ */
+function verdictLoad(
+  set: CompletedSet,
+  session: SessionModel,
+  load: { value: number; unit: MassUnit },
+): NonNullable<MetricSpec> {
+  const bar = barSetLoad(set, session, load.unit);
+  if (bar === null || bar.total === null) return { value: String(load.value), label: load.unit };
+  return { value: String(bar.total.value), label: `${load.unit} · ${bar.caption}` };
+}
+
+/**
+ * The recap heading on a bar two units share (VW-1105, VW-1112): the just-finished set's load
+ * on the bar, or its cables' total while the bar weight is not measured, in place of one
+ * unit's load. Unchanged for any other set.
  */
 function withBarTotal(
   heading: PrescriptionCells,
@@ -210,10 +226,9 @@ function withBarTotal(
   session: SessionModel,
   displayUnit: MassUnit,
 ): PrescriptionCells {
-  const total = set === null ? null : barSetTotalLbs(set, session);
-  if (total === null) return heading;
-  const load = formatMass(total, displayUnit);
-  return { ...heading, load: load.value, unit: load.unit };
+  const total = set === null ? null : barSetLoad(set, session, displayUnit)?.total;
+  if (total === null || total === undefined) return heading;
+  return { ...heading, load: total.value, unit: total.unit };
 }
 
 /** Chunk a flat list into fixed-size groups (the specimen's MetricGroup pairs). */

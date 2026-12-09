@@ -37,7 +37,7 @@ With no extra settings, voltras-mcp sends nothing to anyone:
 - The dashboard binds `127.0.0.1` only, so no other machine can open it. Its live-view
   routes are reads. Its write routes edit plans or run a short allowlist of store-only
   actions, such as logging bodyweight or answering a weekly check-in, each behind the write
-  guard (`src/dashboard/server.ts:272`<!-- anchor: loopback only -->, `src/dashboard/server.ts:587-610`<!-- anchor: checkWriteRequest -->,
+  guard (`src/dashboard/server.ts:279`<!-- anchor: loopback only -->, `src/dashboard/server.ts:596-619`<!-- anchor: checkWriteRequest -->,
   `src/actions/allowlist.ts`, `src/dashboard/write-guard.ts:85-95`<!-- anchor: export function checkWriteRequest -->).
 - `report.session_results` and `report.weekly` read the store and make no network call
   (`src/tools/report-tools.ts`).
@@ -62,7 +62,7 @@ control it.
 
 Some sets never appear in a report. A guest lifter's sets and zero-rep sets are left out, and
 an exercise with no working set is omitted. Mock-adapter sets are left out too, unless the
-server itself runs on the mock adapter (`src/tools/report-tools.ts:171-181`<!-- anchor: set.source !== 'mock' -->). A guest is whoever the lifter names with `session.set_lifter`
+server itself runs on the mock adapter (`src/tools/report-tools.ts:173-183`<!-- anchor: set.source !== 'mock' -->). A guest is whoever the lifter names with `session.set_lifter`
 before the guest's sets; the owner's baselines, progression and history then stay clean
 (`src/tools/session-tools.ts`).
 

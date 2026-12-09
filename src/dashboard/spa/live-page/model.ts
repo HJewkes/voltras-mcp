@@ -34,6 +34,7 @@ import type { TierView } from '../../read-models/session-plan.js';
 import { effortTargetFor } from '../../../profile/effort-target.js';
 import type { FatigueStop } from './fatigue-state';
 import type { ResolvedRest } from '../../../analytics/rest-defaults.js';
+import type { SnapshotBarRig } from '../adapter';
 
 export type { SetPurpose, SetupCard, SessionPaceView };
 
@@ -224,6 +225,12 @@ export interface SessionModel {
    * the pair is already one row there. Absent on a single-slot session.
    */
   partnerSides?: CompletedSet[];
+  /**
+   * The rig of the bar the session's two units share (VW-1112), for the load on the bar in
+   * the rest recap. Null or absent when none is named: the recap then says the bar weight is
+   * not measured.
+   */
+  barRig?: SnapshotBarRig | null;
   /**
    * The session's FULL ordered planned-exercise list (VW-49), including the active
    * one (flagged). Empty when no plan is attached — the rail then shows only the

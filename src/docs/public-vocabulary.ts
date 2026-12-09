@@ -121,6 +121,9 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // VW-310: which curve answered a `vbt.rir` reading — the lifter's own
   // fitted RIR-velocity model (VW-298) or the general-profile fallback.
   'basis',
+  // VW-1112: the load on a bar two units share, on set.end / set.get and a cascade.
+  'bar_load',
+  'barLoad',
   'blockBoundary',
   'bounceCount',
   'byMuscleGroup',

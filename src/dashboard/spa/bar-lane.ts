@@ -17,9 +17,16 @@ import {
   repMeanVelocityMps,
   settledReps,
   type Snapshot,
+  type SnapshotBarRig,
   type SnapshotDevice,
   type SnapshotDeviceEntry,
 } from './adapter';
+import { estimateFromCables } from '../../analytics/bar-load.js';
+import {
+  approxBarFigure,
+  BAR_WEIGHT_NOT_MEASURED,
+  barSourceNote,
+} from '../../analytics/bar-load-text.js';
 import { findLimbEntry, type LimbSide } from './limb';
 import { formatMass, type MassUnit } from './live-page/mass';
 
@@ -166,13 +173,17 @@ export function barChipText(chip: BarChip): string {
 }
 
 /**
- * The bar's load: the total of the two cables large, the sum small under it. The bar's own
- * weight is not known, so the total is the cables only and the small text says so. With a
- * unit not reporting there is no total, and the small text says to treat the bar as loaded.
+ * The bar's load (VW-1105, VW-1112): the total large, the sum small under it. On a weighed bar
+ * the total is the estimate on the bar, marked `≈`; on a bar nobody weighed it is the cables
+ * only and the small text says the bar weight is not measured. With a unit not reporting
+ * there is no total, and the small text says to treat the bar as loaded.
  */
 export interface BarLoad {
-  /** The two cables' total in the display unit, or null when a unit's setting is unknown. */
-  total: { value: number; unit: MassUnit } | null;
+  /**
+   * The total in the display unit: the cables' sum, or `≈ 94` (or `≈ 92-96`) on a weighed bar.
+   * Null when a unit's setting is unknown.
+   */
+  total: { value: number | string; unit: MassUnit } | null;
   /** The small text under the total. */
   caption: string;
 }
@@ -189,24 +200,51 @@ function partsText(parts: readonly (number | null)[], unit: MassUnit): string {
   return parts.map((lbs) => (lbs === null ? '?' : String(formatMass(lbs, unit).value))).join(' + ');
 }
 
+/** `+ 14 bar`, or `− 3 bar` for a counterweighted carriage. */
+function rigMassText(massLbs: number, unit: MassUnit): string {
+  const value = formatMass(Math.abs(massLbs), unit).value;
+  return `${massLbs < 0 ? '−' : '+'} ${value} bar`;
+}
+
+/** Both settings known: the estimate on a weighed bar, else the cables with the bar unknown. */
+function knownBarLoad(
+  cableLbs: number,
+  sum: string,
+  unit: MassUnit,
+  rig: SnapshotBarRig | null,
+): BarLoad {
+  const estimate = estimateFromCables(cableLbs, rig ?? undefined);
+  if (estimate.kind !== 'estimate') {
+    return {
+      total: formatMass(cableLbs, unit),
+      caption: `${sum} · cables only, ${BAR_WEIGHT_NOT_MEASURED}`,
+    };
+  }
+  const figure = (lbs: number) => String(formatMass(lbs, unit).value);
+  const range = estimate.range === undefined ? '' : `, ${approxBarFigure(estimate, figure)}`;
+  return {
+    total: { value: `≈ ${figure(estimate.barLbs)}`, unit },
+    caption:
+      `on the bar${barSourceNote(estimate)}${range} · ` +
+      `${sum} cables ${rigMassText(estimate.rigMassLbs, unit)}`,
+  };
+}
+
 /**
  * The load readout from two per-unit settings in lbs (null = unknown or not reporting).
  * `silent` names the units not reporting; an unknown setting on a reporting unit is still
- * unknown, so it never reads as an unloaded cable.
+ * unknown, so it never reads as an unloaded cable. `rig` is the bar's rig, null when none is
+ * named; only a weighed rig adds a bar weight.
  */
 export function barLoadFrom(
   parts: readonly [number | null, number | null],
   silent: readonly LimbSide[],
   unit: MassUnit,
+  rig: SnapshotBarRig | null = null,
 ): BarLoad {
   const sum = `${partsText(parts, unit)} ${unit}`;
   const [left, right] = parts;
-  if (left !== null && right !== null) {
-    return {
-      total: formatMass(left + right, unit),
-      caption: `${sum} · cables only, bar not weighed`,
-    };
-  }
+  if (left !== null && right !== null) return knownBarLoad(left + right, sum, unit, rig);
   const why =
     silent.length > 0 ? `${unitNames(silent).toLowerCase()} not reporting` : 'unit setting unknown';
   return { total: null, caption: `${sum} · ${why}: treat the bar as loaded` };
@@ -226,11 +264,16 @@ export function barTotalLbs(snapshot: Snapshot | null): number | null | undefine
 }
 
 /** The live load of a bar from its two units' current settings. */
-export function barLoad(units: BarUnits, unit: MassUnit): BarLoad {
+export function barLoad(
+  units: BarUnits,
+  unit: MassUnit,
+  rig: SnapshotBarRig | null = null,
+): BarLoad {
   return barLoadFrom(
     [knownWeightLbs(units.left.device), knownWeightLbs(units.right.device)],
     silentUnits(units),
     unit,
+    rig,
   );
 }
 
@@ -243,7 +286,8 @@ export interface BarView {
 /** The bar's chip and load, or null when the snapshot is not a shared bar. */
 export function deriveBarView(snapshot: Snapshot | null, unit: MassUnit): BarView | null {
   const units = sharedBarUnits(snapshot);
-  return units === null ? null : { chip: barChip(units), load: barLoad(units, unit) };
+  if (units === null) return null;
+  return { chip: barChip(units), load: barLoad(units, unit, snapshot?.barRig ?? null) };
 }
 
 /** The bar's one live lane: per-rep speeds, the count they make, and the loss over them. */

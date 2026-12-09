@@ -67,11 +67,34 @@ export function estimatedBarLoad(set: BarLoadSet, rig: StoredRig | undefined): B
   return known(2 * set.weightLbs, rig, rig.movingMassLbs, rig.method);
 }
 
+/** The rig fields an estimate reads. */
+export type BarLoadRig = Pick<
+  StoredRig,
+  'id' | 'movingMassLbs' | 'frictionLbs' | 'uncertaintyLbs' | 'method'
+>;
+
+/**
+ * The estimate for a bar whose two cables hold `cableLbs` together, on `rig`. For a reader that
+ * has both units' settings rather than one set's row, such as the wall or a cascade read-back.
+ * `rig` undefined means the bar names no rig.
+ */
+export function estimateFromCables(
+  cableLbs: number | null,
+  rig: BarLoadRig | undefined,
+): BarLoadEstimate {
+  if (rig === undefined) return unknown('no_rig');
+  if (rig.movingMassLbs === undefined || rig.method === undefined) {
+    return unknown('rig_not_weighed');
+  }
+  if (cableLbs === null) return unknown('no_cable_load');
+  return known(cableLbs, rig, rig.movingMassLbs, rig.method);
+}
+
 function unknown(reason: BarLoadUnknownReason): BarLoadEstimate {
   return { kind: 'unknown', reason };
 }
 
-function known(cableLbs: number, rig: StoredRig, mass: number, method: RigMethod): BarLoadKnown {
+function known(cableLbs: number, rig: BarLoadRig, mass: number, method: RigMethod): BarLoadKnown {
   const total = cableLbs + mass;
   const uncertainty = rig.uncertaintyLbs;
   return {
