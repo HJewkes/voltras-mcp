@@ -1,0 +1,77 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "gate only the callout: the bar keeps its imbalance figures",
+      "file": "src/dashboard/spa/panels/fatigue-view.ts",
+      "find": "    asymmetry: onBar ? null : buildAsymmetry(limbs, asymmetrySetup),",
+      "replace": "    asymmetry: buildAsymmetry(limbs, asymmetrySetup),",
+      "kills": [
+        "the wall on a bar two units share (VW-1105) keeps left/right figures off a bar even on the pinned two-sided stage"
+      ]
+    },
+    {
+      "name": "the single stage reads one unit's lane",
+      "file": "src/dashboard/spa/panels/live-view.ts",
+      "find": "  const repVelocities = bar?.velocitiesMps ?? (currentSet.active ? currentSet.velocitiesMps : []);",
+      "replace": "  const repVelocities = currentSet.active ? currentSet.velocitiesMps : [];",
+      "kills": [
+        "the wall on a bar two units share (VW-1105) draws one lane with one count, the chip and no left/right text"
+      ]
+    },
+    {
+      "name": "fall back to the reporting unit's load",
+      "file": "src/dashboard/spa/panels/live-view.ts",
+      "find": "  const weightLbs = barTotal === undefined ? (device?.weightLbs ?? null) : barTotal;",
+      "replace": "  const weightLbs = barTotal ?? device?.weightLbs ?? null;",
+      "kills": [
+        "the wall on a bar two units share (VW-1105) never falls back to the reporting unit's lighter load while one is silent"
+      ]
+    },
+    {
+      "name": "hide the bar's loaded readout on a disconnect",
+      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "find": "                  {barLoad !== null ? (",
+      "replace": "                  {barLoad !== null && !disconnected ? (",
+      "kills": [
+        "the wall on a bar two units share (VW-1105) still shows the loaded readout when both units are silent"
+      ]
+    },
+    {
+      "name": "the rest recap shows one cable's load",
+      "file": "src/dashboard/spa/live-page/RestView.tsx",
+      "find": "  return barSetTotalLbs(set, session) ?? set.weightLbs;",
+      "replace": "  return set.weightLbs;",
+      "kills": [
+        "the rest recap on a bar two units share (VW-1105) shows the set at the cables total, with the sum in small text"
+      ]
+    },
+    {
+      "name": "the rail tonnage counts one cable",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "    loadLbs += (barSetTotalLbs(set, model.session) ?? set.weightLbs ?? 0) * set.repCount;",
+      "replace": "    loadLbs += (set.weightLbs ?? 0) * set.repCount;",
+      "kills": [
+        "the rest recap on a bar two units share (VW-1105) shows the set at the cables total, with the sum in small text"
+      ]
+    },
+    {
+      "name": "a bar with no plan shows no load in the header",
+      "file": "src/dashboard/spa/live-page/ExerciseHeader.tsx",
+      "find": "        {!targets && barLoad !== null && session.hasSession && (",
+      "replace": "        {!targets && barLoad !== null && session.hasSession && false && (",
+      "kills": [
+        "the wall on a bar two units share (VW-1105) shows the cables total in the header when no plan carries a load"
+      ]
+    },
+    {
+      "name": "a bar drops the exertion verdict chip",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "          <AlertCue\n            status={verdict}\n            message={exertionMessage(live.velocityLossPct, live.fatigueStop.pct)}\n            mode=\"full\"\n          />\n",
+      "replace": "",
+      "kills": [
+        "the wall on a bar two units share (VW-1105) keeps the set's exertion verdict beside the units chip"
+      ]
+    }
+  ]
+}

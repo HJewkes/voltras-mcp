@@ -90,7 +90,7 @@ function alertSurface(tone: string) {
  * `compact` drops the message to the tip; `icon` collapses to just the contextual glyph,
  * verdict + message on hover.
  */
-function AlertCue({
+export function AlertCue({
   status,
   message,
   mode,

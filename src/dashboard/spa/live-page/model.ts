@@ -158,6 +158,8 @@ export interface CompletedSet {
    * An instrument note in small type under the recap; `repCount` is already the bar's.
    */
   barNote?: string | null;
+  /** `rigid` when this set is one unit of a bar two units share (VW-1105). */
+  coupling?: 'rigid' | null;
 }
 
 /**
@@ -352,7 +354,7 @@ export function meanVelocity(reps: number[]): number {
 }
 
 /** Placeholder shown where the rail demands a value the store cannot supply yet. */
-const NO_VALUE = '—';
+export const NO_VALUE = '—';
 
 /**
  * Which auto-arm mechanism opened `set` (VW-265), or null for a lifter-started set. Shared
@@ -421,6 +423,31 @@ export function activeCompletedSets(session: SessionModel): CompletedSet[] {
 export function recapExerciseName(session: SessionModel): string {
   const last = session.completedSets[session.completedSets.length - 1];
   return last?.exerciseName ?? session.exerciseName;
+}
+
+/**
+ * A finished bar set's two cable settings in lbs, left unit first (VW-1105): this unit's and
+ * its partner's from the same pair. Null for any set that is not one unit of a shared bar.
+ * A partner the wall has not seen reads as null, never as an unloaded cable.
+ */
+export function barSetPartsLbs(
+  set: CompletedSet,
+  session: SessionModel,
+): [number | null, number | null] | null {
+  if (set.coupling !== 'rigid') return null;
+  const groupId = set.bilateralGroupId ?? null;
+  const partner = (session.partnerSides ?? []).find(
+    (other) => groupId !== null && other.bilateralGroupId === groupId,
+  );
+  const other = partner?.weightLbs ?? null;
+  return set.side === 'right' ? [other, set.weightLbs] : [set.weightLbs, other];
+}
+
+/** A finished bar set's cables' total in lbs, or null when either setting is unknown. */
+export function barSetTotalLbs(set: CompletedSet, session: SessionModel): number | null {
+  const parts = barSetPartsLbs(set, session);
+  if (parts === null || parts[0] === null || parts[1] === null) return null;
+  return parts[0] + parts[1];
 }
 
 /** The recapped exercise's completed sets, oldest-first. See {@link recapExerciseName}. */
@@ -991,7 +1018,8 @@ export function deriveRailMetrics(
   let loadLbs = 0;
   for (const set of sets) {
     reps += set.repCount;
-    loadLbs += (set.weightLbs ?? 0) * set.repCount;
+    // A bar two units share is one row at the cables' total (VW-1105), not one cable's.
+    loadLbs += (barSetTotalLbs(set, model.session) ?? set.weightLbs ?? 0) * set.repCount;
   }
   // Volume is a rep COUNT — unit-invariant, never converted. Tonnage is a mass total (lbs),
   // converted to the display unit and suffixed so the compact "k" value stays unambiguous

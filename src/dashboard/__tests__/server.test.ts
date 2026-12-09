@@ -28,7 +28,12 @@ import type {
   CompletedSetRecord,
   DeviceSnapshot,
 } from '../../state/live-state.js';
-import type { StoredSession, StoredSet, StoredTrainingProfile } from '../../store/types.js';
+import type {
+  SetupCard,
+  StoredSession,
+  StoredSet,
+  StoredTrainingProfile,
+} from '../../store/types.js';
 import { LOCAL_USER_ID } from '../../store/sqlite-store.js';
 import { LiveSignalHub } from '../../state/live-signal.js';
 import { openTestStore } from '../../store/__tests__/open-test-store.js';
@@ -375,6 +380,56 @@ describe('GET /api/snapshot', () => {
     const res = await fetchPath(DEFAULT_DASHBOARD_HOST, handle.port, '/api/snapshot');
     const body = JSON.parse(res.body) as { expectedSetupCard: unknown };
     expect(body.expectedSetupCard).toEqual({ anchor: 'high' });
+  });
+
+  describe('unitCoupling: how the active exercise joins two units (VW-1105)', () => {
+    async function couplingFor(exerciseId: string, card: SetupCard | null): Promise<unknown> {
+      const session: ActiveSession = {
+        sessionId: 'sess-bar',
+        startedAt: '2026-05-09T12:00:00.000Z',
+        exerciseId,
+        setIds: [],
+        status: 'active',
+      };
+      const base = makeFakeState({ primary: { session } });
+      const confirmed = {
+        id: `setup@1.0.0:local/${exerciseId}/both#0`,
+        userId: 'local',
+        exerciseId,
+        detectedAt: '2026-01-01T00:00:00.000Z',
+        confirmedAt: '2026-01-02T00:00:00.000Z',
+      };
+      const handle = await startWithFake({
+        ...base,
+        store: {
+          ...base.store,
+          listExerciseSetups: async () => (card === null ? [] : [{ ...confirmed, card }]),
+        },
+        exercises: { getById: () => ({ muscleGroups: ['quads'] }) },
+      });
+      const res = await fetchPath(DEFAULT_DASHBOARD_HOST, handle.port, '/api/snapshot');
+      return (JSON.parse(res.body) as { unitCoupling: unknown }).unitCoupling;
+    }
+
+    it('reads a catalog bar lift as rigid with no card', async () => {
+      expect(await couplingFor('vts-squat', null)).toBe('rigid');
+    });
+
+    it("lets the card's stated coupling win over the catalog", async () => {
+      expect(await couplingFor('vts-squat', { anchor: 'low', coupling: 'independent' })).toBe(
+        'independent',
+      );
+    });
+
+    it('reads a card that states rigid on a cable exercise', async () => {
+      expect(await couplingFor('cable-chest-press', { anchor: 'mid', coupling: 'rigid' })).toBe(
+        'rigid',
+      );
+    });
+
+    it('is null for an exercise nothing joins', async () => {
+      expect(await couplingFor('cable-chest-press', null)).toBeNull();
+    });
   });
 
   // Regression: calling `listExerciseSetups` off `state.store` via a destructured

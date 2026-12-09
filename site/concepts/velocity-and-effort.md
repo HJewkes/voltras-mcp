@@ -165,14 +165,14 @@ That cue is off by default (`src/config.ts:354`<!-- anchor: 'VOLTRAS_EFFORT_CUE'
 ## What the dashboard shows today
 
 The live fatigue card shows velocity loss against your set's stop threshold
-(`src/dashboard/spa/panels/fatigue-view.ts:491-492`<!-- anchor: getSetVelocityLossPct -->, `src/dashboard/spa/live-page/fatigue-state.ts:1-10`<!-- anchor: velocity_loss_exceeded -->).
+(`src/dashboard/spa/panels/fatigue-view.ts:495-496`<!-- anchor: getSetVelocityLossPct -->, `src/dashboard/spa/live-page/fatigue-state.ts:1-10`<!-- anchor: velocity_loss_exceeded -->).
 It also shows a verdict word: good, slowing, grinding or form breakdown. That verdict comes from
 velocity loss, range of motion and tempo, not from an RIR estimate
-(`src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: velocity/ROM/tempo -->, `src/tools/metrics-tools.ts:2560-2566`<!-- anchor: fatigue.verdict -->).
+(`src/dashboard/spa/panels/fatigue-view.ts:448-451`<!-- anchor: velocity/ROM/tempo -->, `src/tools/metrics-tools.ts:2560-2566`<!-- anchor: fatigue.verdict -->).
 
 It shows no RPE or RIR number yet. The card has a place for an RPE number, but the dashboard
 passes it no value, so it shows a dash. The RPE and RIR values are withheld until a trusted fitted profile reaches the wall (VW-485)
-(`src/dashboard/spa/panels/fatigue-view.ts:440-442`<!-- anchor: rpe: null -->). This is a deliberate hold, not a missing
+(`src/dashboard/spa/panels/fatigue-view.ts:444-446`<!-- anchor: rpe: null -->). This is a deliberate hold, not a missing
 calculation: the analytics above already compute an estimate.
 
 The session summary works the same way. It shows each exercise's fatigue verdict and velocity

@@ -287,6 +287,8 @@ export interface SnapshotCompletedSet {
   exerciseName?: string;
   /** The units' note on a bar they share, only when they disagree (VW-1102). */
   barNote?: string;
+  /** `rigid` on one unit of a bar two units share (VW-1105). */
+  coupling?: 'rigid';
 }
 
 /** One slot's device entry on the snapshot, with its OWN sets (VW-71). */
@@ -338,6 +340,12 @@ export interface Snapshot {
    * session open; absent on an older server or a hand-built test snapshot.
    */
   rest?: ResolvedRest | null;
+  /**
+   * How the active exercise's two units are joined (VW-1105). `rigid` with both units bound
+   * is a bar they share: the wall draws one lane, one count and one load. Absent on an
+   * older server or a hand-built test snapshot, which reads as not a bar.
+   */
+  unitCoupling?: 'rigid' | 'independent' | null;
   /**
    * Monotonic server send-order stamp (VMCP-03.04). Present on both the poll
    * response and the `snapshot` SSE push; the store applies a snapshot only when
@@ -723,6 +731,8 @@ export interface CompletedSet {
    * An instrument note; `repCount` is already the bar's one count. Null otherwise.
    */
   barNote?: string | null;
+  /** `rigid` when this set is one unit of a bar two units share (VW-1105); null otherwise. */
+  coupling?: 'rigid' | null;
 }
 
 export interface AccumulatorState {
@@ -816,6 +826,7 @@ function summariseCompletedEntry(
     bilateralGroupId: entry.bilateralGroupId ?? null,
     side: entry.side ?? null,
     barNote: entry.barNote ?? null,
+    coupling: entry.coupling ?? null,
   };
 }
 

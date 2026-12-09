@@ -18,6 +18,8 @@ import {
 import { LiveAuraFrame, PlaceholderStrip } from '@titan-design/react-ui/workout';
 import { type DashboardModel } from './model';
 import { formatMass } from './mass';
+import { BarLoadCaption } from './BarUnits';
+import { type BarLoad } from '../bar-lane';
 import { LATEST_SESSION, routeHash } from '../routing';
 import { panelBodyHeight } from './panel-geometry';
 
@@ -175,7 +177,35 @@ function idleCopy(model: DashboardModel, disconnected: boolean) {
 }
 
 /** The designed idle stage — replaces the blank `RestView` when `stageIsEmpty` (VW-68). */
-export function EmptyLiveView({ model }: { model: DashboardModel }): ReactElement {
+/**
+ * The "Loaded" echo for a bar two units share (VW-1105): the cables' total large, their sum
+ * small. Never hidden on a disconnect, because a silent unit may still hold its load: with
+ * either unit unknown the total is a dash and the small text says to treat the bar as loaded.
+ */
+function BarLoadedReadout({ load }: { load: BarLoad }): ReactElement {
+  return (
+    <View style={{ alignItems: 'center', gap: 4 }}>
+      <MetricGroup>
+        <Metric
+          size="md"
+          value={load.total === null ? '—' : String(load.total.value)}
+          {...(load.total !== null ? { unit: load.total.unit } : {})}
+          label="Loaded"
+        />
+      </MetricGroup>
+      <BarLoadCaption caption={load.caption} />
+    </View>
+  );
+}
+
+export function EmptyLiveView({
+  model,
+  barLoad = null,
+}: {
+  model: DashboardModel;
+  /** The load of a bar two units share (VW-1105); null for one unit or independent units. */
+  barLoad?: BarLoad | null;
+}): ReactElement {
   const { session, connection } = model;
   // A KNOWN disconnect (the mapper folded a real connection status that says so). Undefined
   // connection = unknown ⇒ do NOT claim disconnected; the shell owns the authoritative banner.
@@ -225,15 +255,20 @@ export function EmptyLiveView({ model }: { model: DashboardModel }): ReactElemen
                       Shown only when the settings cascade reported one; hidden under the mock
                       adapter, never a fabricated 0. Suppressed on a known disconnect (a stale
                       weight would mislead). */}
-                  {!disconnected && load !== null && (
-                    <MetricGroup>
-                      <Metric
-                        size="md"
-                        value={String(load.value)}
-                        unit={load.unit}
-                        label="Loaded"
-                      />
-                    </MetricGroup>
+                  {barLoad !== null ? (
+                    <BarLoadedReadout load={barLoad} />
+                  ) : (
+                    !disconnected &&
+                    load !== null && (
+                      <MetricGroup>
+                        <Metric
+                          size="md"
+                          value={String(load.value)}
+                          unit={load.unit}
+                          label="Loaded"
+                        />
+                      </MetricGroup>
+                    )
                   )}
                 </View>
                 {/* The hero's baseline, with the reps still to come sitting on it. Segmented
