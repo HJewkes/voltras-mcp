@@ -29,7 +29,7 @@
     {
       "name": "plot a rep as soon as either unit reports it",
       "file": "src/dashboard/spa/bar-lane.ts",
-      "find": "  const plotted = Math.max(both, ahead.length - 1);",
+      "find": "  const plotted = Math.max(both, ahead.length - waitFor);",
       "replace": "  const plotted = ahead.length;",
       "kills": [
         "the one lane waits for the second unit before plotting a rep only one has reported"
@@ -38,7 +38,7 @@
     {
       "name": "never plot a rep one unit missed",
       "file": "src/dashboard/spa/bar-lane.ts",
-      "find": "  const plotted = Math.max(both, ahead.length - 1);",
+      "find": "  const plotted = Math.max(both, ahead.length - waitFor);",
       "replace": "  const plotted = both;",
       "kills": [
         "the one lane plots a rep one unit missed once the other unit is a full rep past it"
@@ -87,6 +87,13 @@
       "kills": [
         "the bar load, worst case first never reads an unknown setting on a reporting unit as an empty cable"
       ]
+    },
+    {
+      "name": "keep waiting for a silent unit",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  const waitFor = silentUnits(units).length === 0 ? 1 : 0;",
+      "replace": "  const waitFor = 1;",
+      "kills": ["the one lane stops waiting for a unit that is not reporting"]
     }
   ]
 }

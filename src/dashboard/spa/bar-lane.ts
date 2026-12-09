@@ -76,14 +76,17 @@ function meanOf(a: number | null, b: number | null): number | null {
  * The bar's per-rep speed, m/s: for each rep, the mean of the two units' mean concentric
  * speeds. A rep only one unit has reported is plotted once that unit has settled the next
  * rep too, so a late event from the other unit does not draw a rep twice or hold the lane
- * back for a whole set. A rep with no speed on either unit draws at 0, as on one unit.
+ * back for a whole set; with the other unit not reporting, at once. A rep with no speed on
+ * either unit draws at 0, as on one unit.
  */
 export function mergeBarVelocities(units: BarUnits): number[] {
   const left = settledOf(units.left);
   const right = settledOf(units.right);
   const both = Math.min(left.length, right.length);
   const ahead = left.length >= right.length ? left : right;
-  const plotted = Math.max(both, ahead.length - 1);
+  // A unit that is not reporting will send nothing more, so the lane stops waiting for it.
+  const waitFor = silentUnits(units).length === 0 ? 1 : 0;
+  const plotted = Math.max(both, ahead.length - waitFor);
   const out: number[] = [];
   for (let i = 0; i < plotted; i += 1) {
     const l = left[i] === undefined ? null : repMeanVelocityMps(left[i]);

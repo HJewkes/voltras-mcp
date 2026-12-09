@@ -70,6 +70,17 @@ describe('the one lane', () => {
     expect(lane[2]).toBeCloseTo(0.56);
   });
 
+  it('stops waiting for a unit that is not reporting', () => {
+    const units = sharedBarUnits(
+      snapshotOf([
+        unit('left', repsAt([0.6, 0.58, 0.56])),
+        unit('right', repsAt([0.6, 0.58]), { connected: false }),
+      ]),
+    )!;
+
+    expect(mergeBarVelocities(units)).toHaveLength(3);
+  });
+
   it('gives the bar one count and one loss from the merged lane', () => {
     const snapshot = snapshotOf([
       unit('left', repsAt([0.6, 0.5])),
