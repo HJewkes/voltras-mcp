@@ -700,3 +700,233 @@ describe('a finished set keeps how its two units were joined (VW-1097)', () => {
     expect(started.payload.stall_release).toMatch(/^off: /);
   });
 });
+
+// ── One count per bar (VW-1102) ─────────────────────────────────────────────
+
+const BAR_T0_MS = Date.parse('2026-01-05T10:10:00.000Z');
+const BAR_REP_GAP_MS = 3000;
+const FULL_TRAVEL_M = 0.6;
+
+/** A rep whose lift ends at rep `n`'s moment and travels `travelM`. Synthetic. */
+function barRep(n: number, travelM = FULL_TRAVEL_M): Rep {
+  const base = syntheticRep(n);
+  const endTime = BAR_T0_MS + n * BAR_REP_GAP_MS;
+  return {
+    ...base,
+    concentric: {
+      ...base.concentric,
+      startTime: endTime - 1000,
+      endTime,
+      startPosition: 0,
+      endPosition: travelM,
+    },
+  };
+}
+
+interface UnitFeed {
+  /** Rep numbers the unit itself reported; undefined for a unit that reported none. */
+  device?: number[];
+  /** Rep numbers the cable really made, all full travel. */
+  cable: number[];
+}
+
+/** Feed one unit's open set with its own rep events and the cable's reps. */
+function feedUnit(h: Harness, slot: string, feed: UnitFeed, offsetMs: number): void {
+  const live = getSlot(h.state, slot).live;
+  for (const n of feed.cable) live.appendRep(barRep(n));
+  (feed.device ?? []).forEach((n, i) => {
+    live.appendFirmwareRep({
+      ts: BAR_T0_MS + n * BAR_REP_GAP_MS + offsetMs,
+      repNumber: i + 1,
+      setCounter: 1,
+      frameCounter: i,
+      targetWeightTenths: 200,
+    });
+  });
+}
+
+const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i + 1);
+
+/** Start a bar set on both units, feed them, and close left then right. Returns the second close. */
+async function barSet(
+  h: Harness,
+  left: UnitFeed,
+  right: UnitFeed,
+): Promise<Record<string, unknown>> {
+  await call(h.client, 'set.start', {});
+  feedUnit(h, 'left', left, 0);
+  feedUnit(h, 'right', right, 120);
+  expect((await call(h.client, 'set.end', { slot: 'left' })).isError).toBeUndefined();
+  const second = await call(h.client, 'set.end', { slot: 'right' });
+  expect(second.isError).toBeUndefined();
+  return second.payload;
+}
+
+function eventsOf(h: Harness, type: string): RecordedChannelEvent[] {
+  return h.events.filter((e) => e.meta.event_type === type);
+}
+
+interface BarCountPayload {
+  count: number;
+  basis: string;
+  units_disagree: boolean;
+  units: { count: number | null }[];
+  note?: string;
+}
+
+describe('one count per bar when two units share it (VW-1102)', () => {
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await buildHarness();
+    h.state.slotBindings.bind('mock-voltra-LEFT', 'left');
+    h.state.slotBindings.bind('mock-voltra-RIGHT', 'right');
+    await rigWithCard(h, undefined, BAR_LIFT);
+  });
+
+  afterEach(async () => {
+    await h.cleanup();
+  });
+
+  it('counts 8 and raises nothing when both units count 8', async () => {
+    const result = await barSet(
+      h,
+      { device: range(8), cable: range(8) },
+      {
+        device: range(8),
+        cable: range(8),
+      },
+    );
+
+    const bar = result.bar_count as BarCountPayload;
+    expect(bar).toMatchObject({ count: 8, basis: 'units_agree', units_disagree: false });
+    expect(bar.note).toBeUndefined();
+    expect(eventsOf(h, 'bar_units_disagree')).toHaveLength(0);
+    expect(eventsOf(h, 'bilateral_divergence')).toHaveLength(0);
+  });
+
+  it('counts 9 when one unit missed a rep both cables made, and keeps both raw counts', async () => {
+    const missedFifth = range(9).filter((n) => n !== 5);
+
+    const result = await barSet(
+      h,
+      { device: range(9), cable: range(9) },
+      {
+        device: missedFifth,
+        cable: range(9),
+      },
+    );
+
+    const bar = result.bar_count as BarCountPayload;
+    expect(bar).toMatchObject({ count: 9, basis: 'extra_rep_on_both_cables' });
+    expect(bar.units.map((u) => u.count)).toEqual([9, 8]);
+    expect(result.device_reps).toBe(8);
+    const [event] = eventsOf(h, 'bar_units_disagree');
+    expect(event?.meta.bar_rep_count).toBe('9');
+    expect(event?.meta.bar_unit_counts).toBe('9/8');
+  });
+
+  it('counts 8 when the ninth rep shows on one cable only, and names the note plainly', async () => {
+    const result = await barSet(
+      h,
+      { device: range(8), cable: range(8) },
+      {
+        device: range(9),
+        cable: range(9),
+      },
+    );
+
+    const bar = result.bar_count as BarCountPayload;
+    expect(bar).toMatchObject({ count: 8, basis: 'lower_unit', units_disagree: true });
+    expect(bar.note).toBe('units 8/9, counted 8 (left unit 8, right unit 9)');
+    expect(bar.note).not.toMatch(/imbalance|weak|stronger|leading/);
+    expect(eventsOf(h, 'bar_units_disagree')).toHaveLength(1);
+    expect(eventsOf(h, 'bilateral_divergence')).toHaveLength(0);
+  });
+
+  it("takes the one unit's count when the other unit reported none, and flags it", async () => {
+    const result = await barSet(h, { device: range(8), cable: range(10) }, { cable: range(10) });
+
+    const bar = result.bar_count as BarCountPayload;
+    expect(bar).toMatchObject({ count: 8, basis: 'one_unit_count', units_disagree: true });
+    expect(bar.units.map((u) => u.count)).toEqual([8, null]);
+  });
+
+  it('falls back to the lower server count when neither unit reported', async () => {
+    const result = await barSet(h, { cable: range(10) }, { cable: range(11) });
+
+    expect(result.bar_count).toMatchObject({ count: 10, basis: 'server_count' });
+  });
+
+  it('reads the same bar count and the note back from either set, on set.get', async () => {
+    await barSet(h, { device: range(8), cable: range(8) }, { device: range(9), cable: range(9) });
+    const leftSession = getSlot(h.state, 'left').live.session!.sessionId;
+    const [leftSet] = await h.state.store.getSetsForSession(leftSession);
+
+    await call(h.client, 'set.update', { setId: leftSet!.id, note: 'rack bumped on the last rep' });
+    const read = await call(h.client, 'set.get', { setId: leftSet!.id });
+
+    expect((read.payload.bar_count as BarCountPayload).count).toBe(8);
+    expect(read.payload.notes).toEqual([
+      expect.objectContaining({ set_id: leftSet!.id, text: 'rack bumped on the last rep' }),
+    ]);
+    expect(leftSet!.firmwareRepCount).toBe(8);
+  });
+
+  it('keeps the closing set_ended count as the unit own, with the bar count beside it', async () => {
+    await barSet(h, { device: range(8), cable: range(8) }, { device: range(9), cable: range(9) });
+
+    const ended = eventsOf(h, 'set_ended');
+    const last = ended[ended.length - 1];
+    expect(last?.meta.rep_count).toBe('9');
+    expect(last?.meta.bar_rep_count).toBe('8');
+    expect(JSON.parse(last?.content ?? '{}').summary).toContain('units 8/9, counted 8');
+  });
+
+  it('still closes and saves the set when the other unit cannot be read', async () => {
+    const getSet = vi
+      .spyOn(h.state.store, 'getSet')
+      .mockRejectedValue(new Error('synthetic read failure'));
+
+    const result = await barSet(
+      h,
+      { device: range(8), cable: range(8) },
+      {
+        device: range(9),
+        cable: range(9),
+      },
+    );
+
+    getSet.mockRestore();
+    expect(result.ok).toBe(true);
+    expect(eventsOf(h, 'set_ended')).toHaveLength(2);
+  });
+});
+
+describe('an independent pair keeps its per-unit behaviour (VW-1102)', () => {
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await buildHarness();
+  });
+
+  afterEach(async () => {
+    await h.cleanup();
+  });
+
+  it('raises bilateral_divergence and no bar count when two handles count differently', async () => {
+    const card: Card = { units: 2, coupling: 'independent' };
+    await rigWithCard(h, card, BAR_LIFT);
+    await call(h.client, 'set.start', {});
+    feedUnit(h, 'left', { device: range(8), cable: range(8) }, 0);
+    feedUnit(h, 'right', { device: range(9), cable: range(9) }, 120);
+    await fileCard(h, card, BAR_LIFT);
+    await call(h.client, 'set.end', { slot: 'left' });
+    await fileCard(h, card, BAR_LIFT);
+    const second = await call(h.client, 'set.end', { slot: 'right' });
+
+    expect(second.payload.bar_count).toBeUndefined();
+    expect(eventsOf(h, 'bilateral_divergence')).toHaveLength(1);
+    expect(eventsOf(h, 'bar_units_disagree')).toHaveLength(0);
+  });
+});

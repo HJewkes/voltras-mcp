@@ -487,6 +487,12 @@ function setToolsSites(): Site[] {
       count: 1,
     },
     {
+      event: 'bar_units_disagree',
+      category: 'forSlot',
+      pattern: /slotChannels\.publish\(buildBarUnitsDisagreePayload\(/g,
+      count: 1,
+    },
+    {
       event: 'rep_finalized (terminal rep)',
       category: 'scoped-param',
       pattern: bare('\\.publish\\(buildRepFinalizedPayload\\('),

@@ -72,11 +72,14 @@ which is worse than an absent one:
 - `coach_line` — a spoken line is addressed to the person, not to a device. Even a cue
   triggered by one slot's set is heard by the whole room.
 
-Three events also carry `slot_id`, and all three carry `slot` too. Filter on `slot`;
+Four events also carry `slot_id`, and all four carry `slot` too. Filter on `slot`;
 `slot_id` repeats it:
 
 - `bilateral_divergence` — `slot` and `slot_id` name the side whose close fired the
-  event; `partner_slot_id` names the other side.
+  event; `partner_slot_id` names the other side. Two units on their own handles only:
+  a pair whose units share one bar raises `bar_units_disagree` instead.
+- `bar_units_disagree` — `slot` and `slot_id` name the unit whose close completed the
+  bar set. See [bar-count.md](bar-count.md).
 - `weight_implied_mismatch` — `slot` and `slot_id` name the one slot involved.
 - `setting_coerced` — `slot` and `slot_id` name the slot whose setting was coerced.
 

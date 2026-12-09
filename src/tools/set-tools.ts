@@ -33,7 +33,6 @@ import { getPhaseMeanVelocity, getRepRangeOfMotion } from '@voltras/workout-anal
 import { type ServerState, PRIMARY_SLOT, getSlot } from '../state/server-state.js';
 import {
   SetEndInput,
-  SetBarDisagreementsInput,
   SetGetInput,
   SetLiveMetricsInput,
   SetStartInput,
@@ -115,13 +114,7 @@ import {
   withBarCount,
   type BarCountView,
 } from '../state/bar-count-payloads.js';
-import {
-  addSetNote,
-  barCountForSet,
-  listBarDisagreements,
-  notesForSets,
-  type SetNote,
-} from './bar-count-read.js';
+import { addSetNote, barCountForSet, notesForSets, type SetNote } from './bar-count-read.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import type { PhysicalSide } from '../state/slot-bindings.js';
@@ -292,14 +285,6 @@ const SET_UPDATE_DESCRIPTION =
   '`set.get` reads them back. Pass at least one of the three. Only the lifter and limb are ' +
   'editable — nothing else about a closed set is a matter of intent.';
 
-const SET_BAR_DISAGREEMENTS_DESCRIPTION =
-  'List the bar sets, over the last `days` (default 90), where the two units sharing one ' +
-  'bar or handle counted differently or one sent no count. Each entry has when it started, ' +
-  "the count kept, each unit's own count (`unit` is where the unit stood, never the " +
-  "lifter's side), the note and any notes kept on the set. `higher_unit` counts how often " +
-  'each unit read higher, so a unit that keeps reading high shows. An instrument note about ' +
-  'the units, never about the lifter.';
-
 const SET_GET_DESCRIPTION =
   'Fetch one completed set by id: `rep_count`, `device_reps` (null when the device sent none) ' +
   "and a `rep_table` of plain numbers per rep. `include: 'samples'` adds every rep's raw " +
@@ -350,29 +335,6 @@ export function registerSetTools(
     wrapHandler(SetGetInput, (input) => getStoredSet(state, input.setId, input.include)),
     SET_GET_DESCRIPTION,
   );
-  install(
-    placeholders,
-    'set.bar_disagreements',
-    SetBarDisagreementsInput,
-    wrapHandler(SetBarDisagreementsInput, (input) => barDisagreements(state, input)),
-    SET_BAR_DISAGREEMENTS_DESCRIPTION,
-  );
-}
-
-const DAY_MS = 86_400_000;
-
-/** `set.bar_disagreements` (VW-1102): the last `days` of bar sets whose units disagreed. */
-async function barDisagreements(
-  state: ServerState,
-  input: z.infer<typeof SetBarDisagreementsInput>,
-  now: Date = new Date(),
-): Promise<Record<string, unknown>> {
-  const from = new Date(now.getTime() - (input.days ?? 90) * DAY_MS).toISOString();
-  const found = await listBarDisagreements(state.store, {
-    from,
-    ...(input.exerciseId !== undefined ? { exerciseId: input.exerciseId } : {}),
-  });
-  return { from, ...found };
 }
 
 /**
@@ -1111,7 +1073,7 @@ async function endSetTool(
     reps: countedReps(stored),
     server_reps: stored.reps.length,
     ...storedRepCounts(stored),
-    ...(await barCountFields(state, stored)),
+    ...(await barCountField(state, stored)),
     closed_by: closedByFor('tool', stored.partialReason),
     ...motorStopReport(state, slotId, motorStop),
   };
@@ -1848,10 +1810,16 @@ async function getStoredSet(
   return { ...summarizeStoredSet(stored), ...counts };
 }
 
-/**
- * VW-1102: for one unit of a rigid pair, the bar's one count with each unit's own count,
- * and every note kept on either unit's set. Other sets get only their own notes.
- */
+/** VW-1102: for one unit of a rigid pair, the bar's one count with each unit's own count. */
+async function barCountField(
+  state: ServerState,
+  stored: StoredSet,
+): Promise<{ bar_count?: BarCountView }> {
+  const pair = await barCountForSet(state.store, stored);
+  return pair !== undefined ? { bar_count: barCountView(pair.bar) } : {};
+}
+
+/** The bar count, and every note kept on this set or, on a bar, on either unit's set. */
 async function barCountFields(
   state: ServerState,
   stored: StoredSet,

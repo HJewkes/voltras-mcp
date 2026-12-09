@@ -125,7 +125,7 @@ because lifters rate the same measured speed differently
 
 Today no tool records a per-set self-reported RIR. The reader exists, but nothing writes the value
 it reads (VW-499). The one place that writes an anchor row is the failure harvest, and it stores no
-self-report (`src/store/sqlite-store.ts:6821-6868`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:6907-6925`<!-- anchor: harvestFailureAnchor -->). So in
+self-report (`src/store/sqlite-store.ts:6845-6892`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:6931-6949`<!-- anchor: harvestFailureAnchor -->). So in
 practice every curve rests on failure anchors.
 
 ## When the server will state a number
@@ -142,7 +142,7 @@ that the reading is not a proximity-to-failure claim (`src/tools/rir-velocity-to
 
 [`report.weekly`](/reference/report) includes a final-rep RIR line only when the RIR feature's
 baseline gate allows it. The line names its basis, for example "general model, not a
-proximity-to-failure read" (`src/tools/report-tools.ts:558-608`<!-- anchor: NOT a proximity-to-failure claim -->).
+proximity-to-failure read" (`src/tools/report-tools.ts:606-656`<!-- anchor: NOT a proximity-to-failure claim -->).
 
 **The velocity target waits for a fitted curve.** [`rir_velocity.target`](/reference/rir_velocity)
 turns an RIR prescription into your own velocity target. With no fitted curve it returns no

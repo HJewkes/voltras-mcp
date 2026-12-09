@@ -70,7 +70,7 @@ export interface BarCount {
   basis: BarCountBasis;
   /** True when the two units' readings differ, including one unit reporting none. */
   unitsDisagree: boolean;
-  /** Left unit first, then right, then a unit of unknown position. */
+  /** Left unit first, then right, then a unit of unknown position; ties by set id. */
   units: [BarUnitCount, BarUnitCount];
   /** The set id of the unit that read higher, when one did. */
   higherSetId: string | null;
@@ -187,11 +187,16 @@ function unitCount(unit: BarUnitReading, count: number | undefined): BarUnitCoun
   };
 }
 
-/** Left unit first, then right, then unknown; a stable order so the note always reads alike. */
+/**
+ * Left unit first, then right, then unknown, ties by set id: whichever unit closed first,
+ * the note reads alike.
+ */
 function orderUnits(x: BarUnitReading, y: BarUnitReading): [BarUnitReading, BarUnitReading] {
   const rank = (unit: BarUnitReading): number =>
     unit.side === 'left' ? 0 : unit.side === 'right' ? 1 : 2;
-  return rank(y) < rank(x) ? [y, x] : [x, y];
+  const byRank = rank(x) - rank(y);
+  const swap = byRank > 0 || (byRank === 0 && y.setId < x.setId);
+  return swap ? [y, x] : [x, y];
 }
 
 /** `units 8/9, counted 8 (left unit 8, right unit 9)`: the instrument note, plain words. */

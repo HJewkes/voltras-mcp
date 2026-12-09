@@ -2,7 +2,7 @@
 
 # `set.*`
 
-7 tools in the `set` namespace.
+8 tools in the `set` namespace.
 
 ## `set.start`
 
@@ -24,7 +24,7 @@ Start recording a new set on the given slot's active session. WHICH UNITS: a `sl
 
 Finalize the active set on a slot.
 
-Returns `reps` (the device's count when it sent one, else the server's), `server_reps` (the server's own count), `device_reps` (the device's count, null when it sent none), `closed_by`, and `repCountDisagreement` when the counts split, so no set.get is needed to compare them. Also fires as an automatic finalize path when the user presses Stop on the physical device — an explicit call here and a device-initiated end converge on the same closed-set shape. The set is saved at once, but the motor release follows the lifter: it is sent only once live frames show the cable still for 2 s, never mid-rep. Until then the result reads `motor_stop: "pending_until_still"` with a note, `device.get_state` shows `motor_release`, and the cable stays loaded; a stalled frame stream never counts as still. Sides whose sets started together release together, once all are still. To drop the load now, call device.unload or use the unit's own controls; a spoken stop also unloads. After a reconnect mid-set the server cannot release a set it is no longer recording: `motor_stop_note` says the cable may still be loaded until device.unload or the unit releases it.
+Returns `reps` (the device's count when it sent one, else the server's), `server_reps` (the server's own count), `device_reps` (the device's count, null when it sent none), `closed_by`, and `repCountDisagreement` when the counts split, so no set.get is needed to compare them. When this close finishes a bar two units share, `bar_count` is the bar's one count; the first unit to close has none yet. Also fires as an automatic finalize path when the user presses Stop on the physical device — an explicit call here and a device-initiated end converge on the same closed-set shape. The set is saved at once, but the motor release follows the lifter: it is sent only once live frames show the cable still for 2 s, never mid-rep. Until then the result reads `motor_stop: "pending_until_still"` with a note, `device.get_state` shows `motor_release`, and the cable stays loaded; a stalled frame stream never counts as still. Sides whose sets started together release together, once all are still. To drop the load now, call device.unload or use the unit's own controls; a spoken stop also unloads. After a reconnect mid-set the server cannot release a set it is no longer recording: `motor_stop_note` says the cable may still be loaded until device.unload or the unit releases it.
 
 **Parameters**
 
@@ -42,26 +42,38 @@ Poll rolling metrics for the in-progress set on a slot (reps so far, current vel
 
 ## `set.update`
 
-Correct who or what did a stored set, and re-derive the owner's baseline for that exercise.
+Correct who or what did a stored set, or keep a note on it, and re-derive the owner's baseline for that exercise.
 
-The fix for a set that ran under the wrong label: `{ setId, lifter: 'Jordan' }` moves a guest's set out of the owner's history; `{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or leg did it, so its volume moves to that side; `'both'` says both did it together; `limb: null` clears it. `limb` is refused on one side of a two-unit pair. Pass at least one of the two. Only the lifter and limb are editable — nothing else about a closed set is a matter of intent.
+The fix for a set that ran under the wrong label: `{ setId, lifter: 'Jordan' }` moves a guest's set out of the owner's history; `{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or leg did it, so its volume moves to that side; `'both'` says both did it together; `limb: null` clears it. `limb` is refused on one side of a two-unit pair. `note` keeps a note with the set, such as what the lifter saw when the two units on a bar counted differently; each note adds to the earlier ones and `set.get` reads them back. Pass at least one of the three. Only the lifter and limb are editable — nothing else about a closed set is a matter of intent.
 
 **Parameters**
 
 - `setId` — `string`, **required**.
 - `lifter` — `any`, optional.
 - `limb` — `any`, optional.
+- `note` — `string`, optional. A note kept with the set (VW-1102). Adds to earlier notes; never replaces one.
 
 ## `set.get`
 
 Fetch one completed set by id: `rep_count`, `device_reps` (null when the device sent none) and a `rep_table` of plain numbers per rep.
 
-`include: 'samples'` adds every rep's raw telemetry; it is large, so use it only to analyse the curves. When the counts disagree, `repCountDisagreement` names each count and its source but never which is right: report the split. Use `set.live_metrics` for an in-progress set.
+`include: 'samples'` adds every rep's raw telemetry; it is large, so use it only to analyse the curves. When the counts disagree, `repCountDisagreement` names each count and its source but never which is right: report the split. On one unit of a bar two units share, `bar_count` is the bar's one count with each unit's own count and, when they differ, a `note` such as `units 8/9, counted 8`: an instrument note, never a left/right finding. `notes` lists notes kept with `set.update`. Use `set.live_metrics` for an in-progress set.
 
 **Parameters**
 
 - `setId` — `string`, **required**.
 - `include` — `samples`, optional. 'samples' adds raw per-rep telemetry.
+
+## `set.bar_disagreements`
+
+List the bar sets, over the last `days` (default 90), where the two units sharing one bar or handle counted differently or one sent no count.
+
+Each entry has when it started, the count kept, each unit's own count (`unit` is where the unit stood, never the lifter's side), the note and any notes kept on the set. `higher_unit` counts how often each unit read higher, so a unit that keeps reading high shows. An instrument note about the units, never about the lifter.
+
+**Parameters**
+
+- `days` — `integer` (1–3650), optional.
+- `exerciseId` — `string`, optional.
 
 ## `set.log`
 

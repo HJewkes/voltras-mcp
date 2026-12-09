@@ -112,7 +112,7 @@ turns the dashboard on, and how to find its address. In short: call
 
 You can open the page at any point in a session. While a session is open, the server sends
 its finished sets with every update, so a page opened or reloaded mid-session shows them
-(`src/dashboard/spa/adapter.ts:305-310`<!-- anchor: finished sets, oldest-first -->). When the session ends, the live page clears its
+(`src/dashboard/spa/adapter.ts:307-312`<!-- anchor: finished sets, oldest-first -->). When the session ends, the live page clears its
 set log; the session summary shows the finished session.
 
 ## How it stays current

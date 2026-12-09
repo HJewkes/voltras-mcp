@@ -135,13 +135,15 @@ two rep streams apart. Every event also carries an `at` meta key — an ISO-8601
 timestamp of when the server emitted the push
 (`docs/push-events.md:40-49`<!-- anchor: `at` meta key -->). A handful of events never carry `slot` at all (global things
 like `timer_complete`). `bilateral_divergence` carries `slot` for the side whose close
-fired it, plus `partner_slot_id` for the other side — see
+fired it, plus `partner_slot_id` for the other side. On a bar both units share, a
+count gap raises `bar_units_disagree` instead, a note about the units rather than the
+lifter — see
 [the full breakdown](https://github.com/HJewkes/voltras-mcp/blob/main/docs/push-events.md)
 if you're filtering programmatically.
 
 If a cascade stops partway because another client took the write lease, the
 `lease_lost` event names both the tool and the slot it stopped on
-(`docs/push-events.md:685-709`<!-- anchor: `meta` carries `event_type: lease_lost` and `tool` -->).
+(`docs/push-events.md:688-712`<!-- anchor: `meta` carries `event_type: lease_lost` and `tool` -->).
 
 ## Watching it on the dashboard
 

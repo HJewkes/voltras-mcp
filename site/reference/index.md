@@ -6,8 +6,8 @@ Everything on this page is generated from a running server: the generator boots
 voltras-mcp against the mock adapter and reads `tools/list`, so a description here
 is the description a client actually sees.
 
-**134 tools** are registered with the real adapter (`VOLTRA_ADAPTER=node`) and
-**136** in mock mode — the `mock.*` namespace is registered only when
+**135 tools** are registered with the real adapter (`VOLTRA_ADAPTER=node`) and
+**137** in mock mode — the `mock.*` namespace is registered only when
 `VOLTRA_ADAPTER=mock` and is stripped from `tools/list` otherwise.
 Those counts include `device.send_raw` and `debug.recent_frames`, which are registered only when `VMCP_DEBUG_TOOLS=on`.
 
@@ -27,7 +27,7 @@ whose status differs from its namespace is named in the same cell.
 | Namespace                    | Tools | Status               |
 | ---------------------------- | ----- | -------------------- |
 | [`session.*`](./session)     | 9     | available by default |
-| [`set.*`](./set)             | 7     | available by default |
+| [`set.*`](./set)             | 8     | available by default |
 | [`exercise.*`](./exercise)   | 5     | available by default |
 | [`timer.*`](./timer)         | 3     | available by default |
 | [`isometric.*`](./isometric) | 3     | available by default |
