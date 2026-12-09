@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "read the planned line from a metric no bodyweight goal stores",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "(t) => t.metric === 'bodyweight' && t.acceptedBy !== undefined && t.retiredAt === undefined,",
+      "replace": "(t) => t.metric === 'sessions_28d' && t.acceptedBy !== undefined && t.retiredAt === undefined,",
+      "kills": ["draws the coach default the lifter accepted, from the trend when the phase began"]
+    }
+  ]
+}

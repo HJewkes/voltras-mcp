@@ -14,6 +14,10 @@
 //   * the information level tracks the evidence (1 matched session is cold,
 //     2 earns the ramp);
 //   * an accepted target does not move, in either direction, ever.
+//
+// MUTATIONS (goal-tools.test.mutations.json):
+// - Reading the planned line from another metric fails "draws the coach default the lifter
+//   accepted, from the trend when the phase began".
 
 import * as analytics from '@voltras/workout-analytics';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -28,6 +32,7 @@ import type { StoredRep, StoredSet } from '../../store/types.js';
 import type { Tier } from '../tier-signal.js';
 import { deriveTargetInFrame, readDerivationContext } from '../goal-derivation.js';
 import { registerGoalTools } from '../goal-tools.js';
+import { readWeightOverview } from '../../dashboard/read-models/weight-overview.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 
 beforeAll(loadSeedCatalog);
@@ -1257,5 +1262,42 @@ describe('the recalibration offer (VW-444 part 2)', () => {
     const proposed = await harness.invoke('goal.propose_targets', { priorityId: ramp.priorityId });
 
     expect(proposed.targets).toHaveLength(1);
+  });
+});
+
+describe('the weight page’s planned line from an accepted cut goal (VW-1103)', () => {
+  let harness: Harness;
+  beforeEach(() => {
+    harness = setup();
+  });
+
+  it('draws the coach default the lifter accepted, from the trend when the phase began', async () => {
+    for (let n = 30; n >= 0; n--) {
+      await harness.store.putBodyMetric({
+        userId: LOCAL_USER_ID,
+        measuredAt: daysAgo(n + 0.25),
+        bodyweightLbs: 198 + 0.1 * n,
+      });
+    }
+    await harness.store.declareDietPhase({
+      userId: LOCAL_USER_ID,
+      phase: 'fat-loss',
+      startedAt: daysAgo(10),
+      declaredAt: daysAgo(10),
+    });
+
+    const declared = await harness.invoke('goal.declare_priorities', {
+      items: [{ kind: 'muscle', ref: 'bodyweight', level: 'maintain' }],
+    });
+    const proposed = await harness.invoke('goal.propose_targets', {
+      priorityId: (declared.priorities as { id: string }[])[0].id,
+    });
+    await harness.invoke('goal.accept_target', {
+      targetId: (proposed.targets as { targetId: string }[])[0].targetId,
+    });
+    const page = await readWeightOverview(harness.store, new Date());
+
+    expect(page.chart.plannedRate).toMatchObject({ pctPerWeek: -0.5, from: 'phase' });
+    expect(page.chart.plannedRate?.startOn).toBe(page.phase?.startedOn);
   });
 });
