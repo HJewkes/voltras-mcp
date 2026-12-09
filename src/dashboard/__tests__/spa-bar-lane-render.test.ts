@@ -65,6 +65,12 @@ describe('the wall on a bar two units share (VW-1105)', () => {
     expect(text).not.toMatch(LEFT_RIGHT_WORDING);
   });
 
+  it("keeps the set's exertion verdict beside the units chip", () => {
+    const { text } = wall(snapshotOf([unit('left', LEFT), unit('right', RIGHT)]));
+
+    expect(text).toMatch(/Productive\s+Units disagree: check the rig/);
+  });
+
   it('shows the cables total in the header when no plan carries a load', () => {
     const snapshot = snapshotOf([unit('left', LEFT), unit('right', RIGHT)]);
     const props = deriveLivePageProps({ ...sources(snapshot), prescription: null }, null)!;

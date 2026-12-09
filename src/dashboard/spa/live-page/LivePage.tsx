@@ -29,6 +29,8 @@ import {
 import { FATIGUE_PANEL_CHROME, FATIGUE_PANEL_FALLBACK_BODY } from './panel-geometry';
 import type { DivergingHeroModel, LimbAsymmetry, LiveFatigueModel } from './fatigue-model';
 import { BarUnitsChip } from './BarUnits';
+import { AlertCue } from './LiveControlsRow';
+import { exertionMessage } from './live-copy';
 import { type BarView } from '../bar-lane';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
@@ -87,12 +89,32 @@ function SingleFatigueStage({
   const bodyHeight =
     stageH > 0 ? Math.max(0, stageH - FATIGUE_PANEL_CHROME) : FATIGUE_PANEL_FALLBACK_BODY;
   const { live, session } = model;
+  const verdict = setFatigueState({
+    lossPct: live.velocityLossPct,
+    stop: live.fatigueStop,
+    verdict: fatigue.verdict,
+  });
   return (
     // The chip sits OUTSIDE the measured view, so the panel's body is sized to what is left
     // under it rather than overflowing the stage by the chip's height.
     <View style={{ flex: 1 }}>
       {bar !== null && (
-        <View style={{ paddingHorizontal: 16, paddingVertical: 8 }}>
+        // The set's exertion verdict keeps its place beside the units chip: a bar moves from
+        // the two-sided stage (whose controls row carried it) to this one (VW-1105).
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            paddingHorizontal: 16,
+            paddingVertical: 8,
+          }}
+        >
+          <AlertCue
+            status={verdict}
+            message={exertionMessage(live.velocityLossPct, live.fatigueStop.pct)}
+            mode="full"
+          />
           <BarUnitsChip chip={bar.chip} />
         </View>
       )}
@@ -102,11 +124,7 @@ function SingleFatigueStage({
       >
         <LiveFatiguePanel
           model={fatigue}
-          aura={setFatigueState({
-            lossPct: live.velocityLossPct,
-            stop: live.fatigueStop,
-            verdict: fatigue.verdict,
-          })}
+          aura={verdict}
           // The hero's own source — per-rep MEAN concentric velocity, not on the fatigue
           // model. `liveRepIndex` marks the latest settled rep (`settledReps`).
           velocity={{
