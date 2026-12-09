@@ -1,5 +1,6 @@
 // VW-1105: two units on one bar read as one lift on the wall: one lane, one count, one
 // load, and an agreement chip in place of any left/right figure. Synthetic data only.
+// MUTATION CONTROL: each rule here is pinned by a mutation in the sibling `.mutations.json`.
 
 import { describe, expect, it } from 'vitest';
 

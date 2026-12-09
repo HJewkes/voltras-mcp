@@ -1018,7 +1018,8 @@ export function deriveRailMetrics(
   let loadLbs = 0;
   for (const set of sets) {
     reps += set.repCount;
-    loadLbs += (set.weightLbs ?? 0) * set.repCount;
+    // A bar two units share is one row at the cables' total (VW-1105), not one cable's.
+    loadLbs += (barSetTotalLbs(set, model.session) ?? set.weightLbs ?? 0) * set.repCount;
   }
   // Volume is a rep COUNT — unit-invariant, never converted. Tonnage is a mass total (lbs),
   // converted to the display unit and suffixed so the compact "k" value stays unambiguous

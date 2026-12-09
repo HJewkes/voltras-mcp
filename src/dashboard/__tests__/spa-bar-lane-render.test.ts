@@ -1,6 +1,7 @@
 // VW-1105: the whole wall, rendered from one synthetic snapshot, for a bar two units share.
 // One lane, one count, the cables' total, an agreement chip, and no left/right text. An
 // independent pair keeps the two-sided stage. A silent unit is always treated as loaded.
+// MUTATION CONTROL: see the sibling `.mutations.json`.
 
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -155,10 +156,11 @@ describe('the rest recap on a bar two units share (VW-1105)', () => {
   }
 
   it('shows the set at the cables total, with the sum in small text', () => {
-    const { text } = wall(restSnapshot());
+    const text = wall(restSnapshot()).text.replace(/\s+/g, ' ');
 
-    expect(text).toContain('lbs · 40 + 40 cables');
-    expect(text).toMatch(/\b80\b/);
+    expect(text).toContain('SET REPS LBS RPE 1 3 80 ');
+    expect(text).toContain('3 Reps 80 lbs · 40 + 40 cables');
+    expect(text).toContain('Tonnage 240 lbs');
     expect(text).not.toMatch(LEFT_RIGHT_WORDING);
   });
 });

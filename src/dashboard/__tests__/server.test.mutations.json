@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the snapshot ignores the card's stated coupling",
+      "file": "src/dashboard/server.ts",
+      "find": "  return couplingAtClose(stated, exerciseId, false);",
+      "replace": "  return couplingAtClose(undefined, exerciseId, false);",
+      "kills": [
+        "GET /api/snapshot unitCoupling: how the active exercise joins two units (VW-1105) lets the card's stated coupling win over the catalog",
+        "GET /api/snapshot unitCoupling: how the active exercise joins two units (VW-1105) reads a card that states rigid on a cable exercise"
+      ]
+    },
+    {
+      "name": "a finished bar set is not marked rigid",
+      "file": "src/dashboard/read-models/snapshot.ts",
+      "find": "    ...(barCount !== undefined ? { coupling: 'rigid' as const } : {}),\n",
+      "replace": "",
+      "kills": [
+        "the wall on a bar two units share (VW-1102) marks one unit of a bar as rigid so the rest recap can total its cables (VW-1105)"
+      ]
+    },
+    {
+      "name": "the snapshot drops the coupling",
+      "file": "src/dashboard/server.ts",
+      "find": "      ...(unitCoupling !== undefined ? { unitCoupling } : {}),\n",
+      "replace": "",
+      "kills": [
+        "GET /api/snapshot unitCoupling: how the active exercise joins two units (VW-1105) reads a catalog bar lift as rigid with no card"
+      ]
+    }
+  ]
+}
