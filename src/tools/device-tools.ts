@@ -98,6 +98,8 @@ import {
   type SlotResult,
 } from '../state/bilateral-cascade.js';
 import { CASCADE_READ_BACK_TIMEOUT_MS } from '../state/cascade-read-back.js';
+import { refusingWithBarNote } from './bar-limit-note.js';
+import { cascadeBarLoad } from './bar-load-read.js';
 import {
   trackedSetterCall,
   COERCION_WINDOW_MS_GUIDED_LOAD,
@@ -920,7 +922,9 @@ export function registerDeviceTools(
       // change was requested, which is the moment the firmware decides whether
       // to hold the old load (VW-170).
       const warning = weightChangeWarning(state, input.slot);
-      await setSlotWeight(state, input.slot, input.lbs);
+      await refusingWithBarNote(state, [input.slot ?? PRIMARY_SLOT], () =>
+        setSlotWeight(state, input.slot, input.lbs),
+      );
       return { ok: true, weightChangeWarning: warning };
     }),
     SET_WEIGHT_DESCRIPTION,
@@ -1398,16 +1402,18 @@ export function registerDeviceTools(
     'bilateral.start_guided_load',
     BilateralStartGuidedLoadInput,
     wrapHandler(BilateralStartGuidedLoadInput, (input) =>
-      startPairedGuidedLoad(state, input, {
-        prepare: (slotInput, guidedFence) => prepareGuidedLoad(state, slotInput, guidedFence),
-        checkLoadLimit: (slotInput) =>
-          assertGuidedLoadWithinLimit(
-            state,
-            getSlot(state, slotInput.slot),
-            slotInput.targetWeightLbs,
-          ),
-        fencePoll: (slotId, guidedFence) => fenceGuidedLoadPoll(state, slotId, guidedFence),
-      }),
+      refusingWithBarNote(state, [...state.slots.keys()], () =>
+        startPairedGuidedLoad(state, input, {
+          prepare: (slotInput, guidedFence) => prepareGuidedLoad(state, slotInput, guidedFence),
+          checkLoadLimit: (slotInput) =>
+            assertGuidedLoadWithinLimit(
+              state,
+              getSlot(state, slotInput.slot),
+              slotInput.targetWeightLbs,
+            ),
+          fencePoll: (slotId, guidedFence) => fenceGuidedLoadPoll(state, slotId, guidedFence),
+        }),
+      ),
     ),
     BILATERAL_START_GUIDED_LOAD_DESCRIPTION,
   );
@@ -1656,7 +1662,9 @@ export function registerDeviceTools(
     wrapHandler(BilateralCascadeInput, async (input) => {
       const targetSlotIds = resolveCascadeSlotIds(state, input.slots);
       const plan = buildCascadePlan(input);
-      assertCascadeWithinLoadLimit(state, plan, targetSlotIds);
+      await refusingWithBarNote(state, targetSlotIds, () =>
+        assertCascadeWithinLoadLimit(state, plan, targetSlotIds),
+      );
       await assertCascadeOutsideWindow(state, plan, targetSlotIds);
       const targets = targetSlotIds.map((slotId) => {
         const slot = getSlot(state, slotId);
@@ -1675,6 +1683,8 @@ export function registerDeviceTools(
         fence: fence(state, 'bilateral.cascade'),
       });
       const out: Record<string, unknown> = { ok: cascadeAllOk(results), results };
+      const barLoad = await cascadeBarLoad(state, results);
+      if (barLoad !== undefined) out.barLoad = barLoad;
       const mountLoadWarning = modeMountLoadWarning(state.config.mountRatingLbs, input.mode ?? '');
       if (mountLoadWarning !== null) out.mountLoadWarning = mountLoadWarning;
       // VMCP-02.32: drain any delayed disconnect advisory for each target slot

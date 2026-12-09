@@ -116,6 +116,8 @@ import {
   type BarCountView,
 } from '../state/bar-count-payloads.js';
 import { addSetNote, barCountForSet, notesForSets, type SetNote } from './bar-count-read.js';
+import { barLoadField } from './bar-load-read.js';
+import type { BarLoadView } from '../analytics/bar-load-text.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import type { PhysicalSide } from '../state/slot-bindings.js';
@@ -1092,6 +1094,7 @@ async function endSetTool(
     server_reps: stored.reps.length,
     ...storedRepCounts(stored),
     ...(await barCountField(state, stored)),
+    ...(await barLoadField(state.store, stored)),
     closed_by: closedByFor('tool', stored.partialReason),
     ...motorStopReport(state, slotId, motorStop),
   };
@@ -1826,7 +1829,11 @@ async function getStoredSet(
   if (stored === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(setId)}.`);
   }
-  const counts = { ...storedRepCounts(stored), ...(await barCountFields(state, stored)) };
+  const counts = {
+    ...storedRepCounts(stored),
+    ...(await barCountFields(state, stored)),
+    ...(await barLoadField(state.store, stored)),
+  };
   if (include === 'samples') return { ...stored, ...counts };
   return { ...summarizeStoredSet(stored), ...counts };
 }
@@ -1859,6 +1866,7 @@ interface StoredRepCounts {
   repCountDisagreement?: RepCountDisagreement;
   bar_count?: BarCountView;
   notes?: SetNote[];
+  bar_load?: BarLoadView;
 }
 
 /**

@@ -70,6 +70,8 @@ import {
 import { getTierSignal, type Tier } from './tier-signal.js';
 import { countedReps } from '../store/rep-count.js';
 import { bodySideField, bodySideOf } from '../store/body-side.js';
+import { barLoadPhrase } from '../analytics/bar-load-text.js';
+import { barLoadForPair } from './bar-load-read.js';
 
 export const REPORT_SESSION_RESULTS_DESCRIPTION =
   'Render one completed session as a per-exercise result string in the free-text idiom a coach ' +
@@ -267,19 +269,28 @@ async function loadBarLines(state: ServerState, sets: StoredSet[]): Promise<Map<
     if (groupId === undefined || lines.has(groupId)) continue;
     const pair = await barCountForSet(state.store, set);
     if (pair === undefined) continue;
-    lines.set(groupId, renderBarLine(pair, await notesForSets(state.store, pair.rows)));
+    const load = barLoadPhrase(await barLoadForPair(state.store, pair.rows));
+    lines.set(groupId, renderBarLine(pair, load, await notesForSets(state.store, pair.rows)));
   }
   return lines;
 }
 
 /**
- * `2 × 40 lb x 8`, then the units' note when they disagree and any note kept on the set:
- * `2 × 40 lb x 8 · units 8/9, counted 8 (left unit 8, right unit 9) · note: "…"`.
+ * `2 × 40 lb x 8`, then the load on the bar (VW-1112), the units' note when they disagree and
+ * any note kept on the set:
+ * `2 × 40 lb x 8 · ≈ 94 lb on the bar · units 8/9, counted 8 (left unit 8, right unit 9)`.
+ * The unit setting comes first; the bar's total is only ever said with "on the bar", and a bar
+ * nobody weighed reads `bar weight not measured`.
  */
-function renderBarLine({ bar, rows }: BarPair, notes: readonly SetNote[]): string {
+function renderBarLine(
+  { bar, rows }: BarPair,
+  barLoad: string | undefined,
+  notes: readonly SetNote[],
+): string {
   const [loadA, loadB] = rows.map((row) => describeLoad(row));
   const load = loadA === loadB ? `2 × ${loadA}` : `${loadA} + ${loadB}`;
   const parts = [loadA === '—' && loadB === '—' ? `${bar.count} reps` : `${load} x ${bar.count}`];
+  if (barLoad !== undefined) parts.push(barLoad);
   if (bar.unitsDisagree) parts.push(describeBarCount(bar));
   parts.push(...notes.map((note) => `note: ${JSON.stringify(note.text)}`));
   return parts.join(' · ');

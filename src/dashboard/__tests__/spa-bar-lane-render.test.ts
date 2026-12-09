@@ -11,6 +11,7 @@ import {
   initialAccumulatorState,
   reduceSnapshot,
   type Snapshot,
+  type SnapshotBarRig,
   type SnapshotCompletedSet,
 } from '../spa/adapter.js';
 import type { LiveModel as StoreLiveModel } from '../spa/live-stream.js';
@@ -61,7 +62,7 @@ describe('the wall on a bar two units share (VW-1105)', () => {
     expect(props.model.live?.repVelocities[0]).toBeCloseTo(0.65);
     expect(props.model.live?.repCount).toBe(4);
     expect(text).toContain('Units disagree: check the rig');
-    expect(text).toContain('40 + 40 lbs · cables only, bar not weighed');
+    expect(text).toContain('40 + 40 lbs · cables only, bar weight not measured');
     expect(text).not.toMatch(LEFT_RIGHT_WORDING);
   });
 
@@ -77,7 +78,7 @@ describe('the wall on a bar two units share (VW-1105)', () => {
 
     const text = renderToStaticMarkup(createElement(LivePage, props)).replace(/<[^>]*>/g, ' ');
 
-    expect(text).toMatch(/80 lbs\s+40 \+ 40 lbs · cables only, bar not weighed/);
+    expect(text).toMatch(/80 lbs\s+40 \+ 40 lbs · cables only, bar weight not measured/);
   });
 
   it('keeps left/right figures off a bar even on the pinned two-sided stage', () => {
@@ -174,8 +175,77 @@ describe('the rest recap on a bar two units share (VW-1105)', () => {
     const text = wall(restSnapshot()).text.replace(/\s+/g, ' ');
 
     expect(text).toContain('SET REPS LBS RPE 1 3 80 ');
-    expect(text).toContain('3 Reps 80 lbs · 40 + 40 cables');
+    expect(text).toContain('3 Reps 80 lbs · 40 + 40 lbs · cables only, bar weight not measured');
     expect(text).toContain('Tonnage 240 lbs');
     expect(text).not.toMatch(LEFT_RIGHT_WORDING);
+  });
+});
+
+describe('the load on the bar on the wall (VW-1112)', () => {
+  const WEIGHED: SnapshotBarRig = {
+    id: 'synthetic-rig',
+    movingMassLbs: 14,
+    uncertaintyLbs: 2,
+    method: 'bar_lift_test',
+  };
+
+  function liveOn(barRig: SnapshotBarRig | null): string {
+    return wall({ ...snapshotOf([unit('left', LEFT), unit('right', RIGHT)]), barRig }).text;
+  }
+
+  function restOn(barRig: SnapshotBarRig | null): string {
+    const finished = (slotId: 'left' | 'right'): SnapshotCompletedSet => ({
+      set: { setId: `set-${slotId}`, reps: repsAt([0.6, 0.58, 0.56]), repCount: 3 },
+      device: { connected: true, weightLbs: 40 },
+      bilateralGroupId: 'group-1',
+      side: slotId,
+      coupling: 'rigid',
+    });
+    const [left, right] = [finished('left'), finished('right')];
+    const snapshot: Snapshot = {
+      ...snapshotOf([
+        { ...unit('left', null), sets: { active: null, completed: [left] } },
+        { ...unit('right', null), sets: { active: null, completed: [right] } },
+      ]),
+      sets: { active: null, completed: [left] },
+      barRig,
+    };
+    return wall(snapshot).text.replace(/\s+/g, ' ');
+  }
+
+  it('heads a weighed bar with the estimate on the bar, the cables small', () => {
+    const text = liveOn(WEIGHED);
+
+    expect(text).toMatch(/@\s+≈ 94\s+lbs/);
+    expect(text).toContain('on the bar · 40 + 40 lbs cables + 14 bar');
+  });
+
+  it('says a stated weight is stated', () => {
+    const text = liveOn({ id: 'synthetic-rig', movingMassLbs: 14, method: 'stated' });
+
+    expect(text).toContain('on the bar (stated) · 40 + 40 lbs cables + 14 bar');
+  });
+
+  it('shows no bar number on an unweighed bar', () => {
+    for (const rig of [{ id: 'synthetic-rig' }, null]) {
+      const text = liveOn(rig);
+
+      expect(text).toContain('40 + 40 lbs · cables only, bar weight not measured');
+      expect(text).not.toMatch(/≈|on the bar/);
+    }
+  });
+
+  it('recaps a weighed bar set at the estimate on the bar', () => {
+    const text = restOn(WEIGHED);
+
+    expect(text).toContain('3 Reps ≈ 94 lbs · on the bar · 40 + 40 lbs cables + 14 bar');
+    expect(text).toMatch(/VTS Squat 3 × — @ ≈ 94 lbs/);
+  });
+
+  it('recaps an unweighed bar set at the cables with the bar weight not measured', () => {
+    const text = restOn({ id: 'synthetic-rig' });
+
+    expect(text).toContain('3 Reps 80 lbs · 40 + 40 lbs · cables only, bar weight not measured');
+    expect(text).not.toContain('≈');
   });
 });

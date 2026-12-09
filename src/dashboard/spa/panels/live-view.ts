@@ -336,6 +336,7 @@ function mapSession(
     partnerSides: bilateralPartnerSides(snapshot).map((set) =>
       mapCompletedSet(set, exerciseStopOf(snapshot)),
     ),
+    barRig: snapshot.barRig ?? null,
     // The full ordered planned-exercise list (VW-49) — empty without a plan.
     plannedExercises,
     // Resolved rest (VW-441): the plan's, else the goal default; null with no session.

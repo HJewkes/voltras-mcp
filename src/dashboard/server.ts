@@ -158,6 +158,8 @@ import {
   buildSessionSummary,
   buildSessionPaceView,
   buildSnapshotView,
+  toSnapshotBarRig,
+  type SnapshotBarRig,
   composeSessionTitle,
   deriveExerciseTargets,
   recordWithEffort,
@@ -240,6 +242,7 @@ import {
   type StoredPlannedExercise,
   type StoredProgramAssignment,
   type StoredExerciseSetup,
+  type StoredRig,
   type StoredPriority,
   type StoredSet,
   type StoredTrainingProfile,
@@ -254,7 +257,11 @@ import {
   resolveRestLength,
   type ResolvedRest,
 } from '../analytics/rest-defaults.js';
-import { getReferenceSetupCard, getStatedCoupling } from '../analytics/setup-cards.js';
+import {
+  getReferenceSetupCard,
+  getStatedCoupling,
+  getStatedRigId,
+} from '../analytics/setup-cards.js';
 import { couplingAtClose } from '../tools/set-coupling.js';
 import { exerciseFatigueStop, type FatigueStop } from '../state/velocity-loss-intent.js';
 import { findPlannedExerciseForSession } from '../store/planned-exercise-for-session.js';
@@ -348,6 +355,8 @@ export interface DashboardServerState {
       userId: string;
       exerciseId: string;
     }): Promise<StoredExerciseSetup[]>;
+    /** One rig (VW-1107), for the load on a shared bar. Optional for the same reason. */
+    getRig?(id: string): Promise<StoredRig | undefined>;
     /** The declared diet phase covering a window — `history.trend`'s own read (VW-330). */
     getDietPhaseCovering?(
       userId: string,
@@ -1874,6 +1883,32 @@ async function resolveUnitCoupling(
 }
 
 /**
+ * The rig the active exercise's card names on a shared bar (VW-1112), for the wall's load on
+ * the bar. `null` on a bar that names no rig, or whose rig cannot be read: the wall then says
+ * the bar weight is not measured. `undefined` off a bar. Display only.
+ */
+async function resolveBarRig(
+  state: DashboardServerState,
+  exerciseId: string | undefined,
+  unitCoupling: UnitCoupling | undefined,
+): Promise<SnapshotBarRig | null | undefined> {
+  if (unitCoupling !== 'rigid' || exerciseId === undefined) return undefined;
+  const listExerciseSetups = state.store.listExerciseSetups?.bind(state.store);
+  const getRig = state.store.getRig?.bind(state.store);
+  if (listExerciseSetups === undefined || getRig === undefined) return null;
+  try {
+    const rigId = await getStatedRigId(
+      { listExerciseSetups },
+      { userId: LOCAL_USER_ID, exerciseId },
+    );
+    const rig = rigId === undefined ? undefined : await getRig(rigId);
+    return rig === undefined ? null : toSnapshotBarRig(rig);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The session's pace against its attached plan (VW-290). `undefined` — and so a
  * null `sessionPace` and a hidden rail footer — whenever there is nothing to
  * estimate from: no session, no planning store wired, or no template attached.
@@ -2007,11 +2042,13 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   const sessionPace = await resolveSessionPace(state, gathered);
   const guidance = await resolveSetGuidance(state, gathered);
   const unitCoupling = await resolveUnitCoupling(state, gathered.exerciseId);
+  const barRig = await resolveBarRig(state, gathered.exerciseId, unitCoupling);
   return {
     ...buildSnapshotView({
       ...gathered,
       ...guidance,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),
+      ...(barRig !== undefined ? { barRig } : {}),
       ...(expectedSetupCard !== undefined ? { expectedSetupCard } : {}),
       ...(sessionPace !== undefined ? { sessionPace } : {}),
     }),

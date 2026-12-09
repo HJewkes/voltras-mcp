@@ -1080,3 +1080,77 @@ describe('a finished set keeps the rig its card names (VW-1107)', () => {
     expect([unit(h, 'left').starts, unit(h, 'right').starts]).toEqual([0, 0]);
   });
 });
+
+describe('set.end and set.get say the load on the bar (VW-1112)', () => {
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await buildHarness();
+  });
+
+  afterEach(async () => {
+    await h.cleanup();
+  });
+
+  /** One bar set at 20 lb a unit on a rig recorded with `weight`; the two set.end results. */
+  async function barSetOn(weight: Parameters<typeof recordRig>[1]): Promise<ToolCallEnvelope[]> {
+    const { rig } = await recordRig(h.state, { name: 'synthetic bar', ...weight });
+    const card: Card = { units: 2, rigId: rig.id };
+    await rigWithCard(h, card, BAR_LIFT);
+    await call(h.client, 'set.start', {});
+    for (const slot of ['left', 'right']) {
+      for (let i = 1; i <= 8; i += 1) getSlot(h.state, slot).live.appendRep(syntheticRep(i));
+    }
+    const ends: ToolCallEnvelope[] = [];
+    for (const slot of ['left', 'right']) {
+      await fileCard(h, card, BAR_LIFT);
+      ends.push(await call(h.client, 'set.end', { slot }));
+    }
+    return ends;
+  }
+
+  it('gives the estimate on a weighed bar, with the cables and the rig beside it', async () => {
+    const ends = await barSetOn({ movingMassLbs: 14, uncertaintyLbs: 1, method: 'bar_lift_test' });
+
+    for (const end of ends) {
+      expect(end.payload.bar_load).toEqual({
+        text: '≈ 54 lb on the bar',
+        bar_lbs: 54,
+        measured: true,
+        method: 'bar_lift_test',
+        cable_lbs: 40,
+        rig_mass_lbs: 14,
+      });
+    }
+  });
+
+  it('marks a stated weight as stated', async () => {
+    const [end] = await barSetOn({ movingMassLbs: 14, method: 'stated' });
+
+    expect(end!.payload.bar_load).toMatchObject({
+      text: '≈ 54 lb on the bar (stated)',
+      measured: false,
+    });
+  });
+
+  it('says the bar weight is not measured, and carries no number, for an unweighed rig', async () => {
+    const [end] = await barSetOn({});
+    const setId = (await storedSets(h))[0]!.id;
+    const got = await call(h.client, 'set.get', { setId });
+
+    for (const view of [end!.payload.bar_load, got.payload.bar_load]) {
+      expect(view).toEqual({ text: 'bar weight not measured', unknown_reason: 'rig_not_weighed' });
+    }
+  });
+
+  it('adds no bar load to a set that is not on a shared bar', async () => {
+    await rigWithCard(h, { units: 2, coupling: 'independent' }, BAR_LIFT);
+    await call(h.client, 'set.start', {});
+    for (let i = 1; i <= 8; i += 1) getSlot(h.state, 'left').live.appendRep(syntheticRep(i));
+    await fileCard(h, { units: 2, coupling: 'independent' }, BAR_LIFT);
+
+    const end = await call(h.client, 'set.end', { slot: 'left' });
+
+    expect(end.payload).not.toHaveProperty('bar_load');
+  });
+});
