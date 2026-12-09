@@ -54,7 +54,7 @@ Adherence: planned 2 / done 1 (trend: no-prior-data)
   `trainingDaysCompleted`). A day counts once however many sessions it holds, so a visit
   logged as one session per exercise is one training day, not twelve. A past day whose
   session nobody has marked as training or a test is left out of both counts until it is;
-  JSON `unreviewedDays` says how many (`src/tools/report-tools.ts:386-395`<!-- anchor: unreviewedDays -->).
+  JSON `unreviewedDays` says how many (`src/tools/report-tools.ts:434-443`<!-- anchor: unreviewedDays -->).
 - **Last 28 days** is a separate, always-rolling count of training days in the 28 days
   before the range's end (JSON: `rolling28DayTrainingDays`), by the same one-per-day rule
   the attendance goal uses — deliberately **not a streak**. It doesn't care whether those
@@ -144,7 +144,7 @@ Three flags point at sets worth a second look:
   reps were still recorded on it, so it's worth confirming those reps are real.
 - **velocity-loss holds** — the set's velocity loss reached 30%, the default stop point for
   the hypertrophy goal. The report applies that one threshold to every set, whatever goal
-  the set was planned under (`src/tools/report-tools.ts:359`<!-- anchor: VELOCITY_LOSS_STOP_PCT -->, `:729-734`).
+  the set was planned under (`src/tools/report-tools.ts:407`<!-- anchor: VELOCITY_LOSS_STOP_PCT -->, `:729-734`).
 
 **`setting_coerced` never lists any sets, on any report.** It's a live-only comparison
 between what a tool call asked the device for and what the device echoed back

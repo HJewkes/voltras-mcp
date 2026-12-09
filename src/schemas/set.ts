@@ -233,9 +233,9 @@ export const SetGetInput = z.object({
 });
 
 /**
- * Input for `set.update` (VW-169, VW-1055) — correct the intent on a STORED set:
- * the lifter who performed it, the limb that did it, or both. At least one is
- * required. Re-derives the owner's baseline for its exercise.
+ * Input for `set.update` (VW-169, VW-1055, VW-1102) — correct the intent on a STORED set:
+ * the lifter who performed it, the limb that did it, or both, or keep a note on it. At
+ * least one is required. Re-derives the owner's baseline for its exercise.
  *
  * The recovery path for a set that ran under the wrong label: a guest's set
  * recorded as the owner's (`lifter: 'Jordan'`), the owner's recorded as a
@@ -248,6 +248,13 @@ export const SetUpdateInput = z.object({
   setId: z.string().min(1),
   lifter: LifterLabel.nullable().optional(),
   limb: LimbSchema.nullable().optional(),
+  note: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe('A note kept with the set (VW-1102). Adds to earlier notes; never replaces one.'),
 });
 
 /**
@@ -264,6 +271,15 @@ export const SetLogInput = z.object({
   loadBasis: z.enum(LOAD_BASES).optional(),
   setPurpose: SetPurposeSchema.optional(),
   lifter: LifterLabel.nullable().optional(),
+});
+
+/**
+ * Input for `set.bar_disagreements` (VW-1102): bar sets whose two units counted differently,
+ * over the last `days` (default 90), optionally for one exercise.
+ */
+export const SetBarDisagreementsInput = z.object({
+  days: z.number().int().min(1).max(3650).optional(),
+  exerciseId: z.string().min(1).optional(),
 });
 
 /** Input for `set.log_undo`: today's last logged set for that lifter, never a device set. */

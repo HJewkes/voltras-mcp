@@ -2341,6 +2341,15 @@ export interface SessionStore extends ExerciseSetupStore {
   /** Return every set persisted for the given session, oldest-first. */
   getSetsForSession(sessionId: string): Promise<StoredSet[]>;
 
+  /** The rows sharing one bilateral group id (VW-1102): the two units of one effort. */
+  getSetsInBilateralGroup(groupId: string): Promise<StoredSet[]>;
+
+  /**
+   * Every grouped row frozen as `rigid` whose set started in `[from, to)`, oldest first
+   * (VW-1102). Either bound may be absent. Reads both units of each bar effort.
+   */
+  getRigidGroupedSets(window: { from?: string; to?: string }): Promise<StoredSet[]>;
+
   /**
    * The free-weight day session (VW-1039) started in `[from, to)` for `lifter` (absent: the
    * owner), or `undefined`. It is a session named {@link LOGGED_DAY_SESSION_NAME} with no

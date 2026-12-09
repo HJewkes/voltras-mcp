@@ -107,6 +107,14 @@ import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import { describeStallCoverage } from '../state/stall-release.js';
 import { type ArmPlan, planSetStart, startOnSlots, statedUnitsFor } from './set-start-units.js';
 import { couplingAtClose, statedCouplingFor } from './set-coupling.js';
+import { barCountOfStoredPair, isRigidPair, type BarCount } from '../state/bar-count.js';
+import {
+  barCountView,
+  buildBarUnitsDisagreePayload,
+  withBarCount,
+  type BarCountView,
+} from '../state/bar-count-payloads.js';
+import { addSetNote, barCountForSet, notesForSets, type SetNote } from './bar-count-read.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import type { PhysicalSide } from '../state/slot-bindings.js';
@@ -246,7 +254,9 @@ const SET_END_DESCRIPTION =
   "Finalize the active set on a slot. Returns `reps` (the device's count when it sent one, " +
   "else the server's), `server_reps` (the server's own count), `device_reps` (the " +
   "device's count, null when it sent none), `closed_by`, and `repCountDisagreement` when the " +
-  'counts split, so no set.get is needed to compare them. Also fires as an automatic finalize path when the user presses Stop on the ' +
+  'counts split, so no set.get is needed to compare them. The second unit to close on a shared bar ' +
+  'also returns `bar_count`. ' +
+  'Also fires as an automatic finalize path when the user presses Stop on the ' +
   'physical device — an explicit call here and a device-initiated end converge on the same ' +
   'closed-set shape. The set is saved at once, but the motor release follows the lifter: it ' +
   'is sent only once live frames show the cable still for 2 s, never mid-rep. Until then the ' +
@@ -264,13 +274,13 @@ const SET_LIVE_METRICS_DESCRIPTION =
   'events instead of polling this in a tight loop.';
 
 const SET_UPDATE_DESCRIPTION =
-  'Correct who or what did a stored set, and re-derive the ' +
+  'Correct who or what did a stored set, or keep a note on it, and re-derive the ' +
   "owner's baseline for that exercise. The fix for a set that ran under the wrong label: " +
   "`{ setId, lifter: 'Jordan' }` moves a guest's set out of the owner's history; " +
   "`{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or " +
   "leg did it, so its volume moves to that side; `'both'` says both did it together; " +
   '`limb: null` clears it. `limb` is refused on ' +
-  'one side of a two-unit pair. Pass at least one of the two. Only the lifter and limb are ' +
+  'one side of a two-unit pair. `note` adds a note to the set. Pass at least one of the three. Only the lifter and limb are ' +
   'editable — nothing else about a closed set is a matter of intent.';
 
 const SET_GET_DESCRIPTION =
@@ -278,7 +288,8 @@ const SET_GET_DESCRIPTION =
   "and a `rep_table` of plain numbers per rep. `include: 'samples'` adds every rep's raw " +
   'telemetry; it is large, so use it only to analyse the curves. When the counts disagree, ' +
   '`repCountDisagreement` names each count and its source but never which is right: report ' +
-  'the split. Use `set.live_metrics` for an in-progress set.';
+  'the split. On a shared bar, `bar_count` is its one count, with a `note` when the units ' +
+  'differ (about the units, not the lifter). `notes` lists set notes. Use `set.live_metrics` for an in-progress set.';
 
 export function registerSetTools(
   _server: McpServer,
@@ -1058,6 +1069,7 @@ async function endSetTool(
     reps: countedReps(stored),
     server_reps: stored.reps.length,
     ...storedRepCounts(stored),
+    ...(await barCountField(state, stored)),
     closed_by: closedByFor('tool', stored.partialReason),
     ...motorStopReport(state, slotId, motorStop),
   };
@@ -1304,7 +1316,8 @@ export async function finalizeSet(
   if (match !== undefined) {
     await stampPartnerGroup(state, match.b.setId, match.groupId);
   }
-  annotateLiveCompletedSets(state, slot.live, stored, match);
+  const bar = await barCountAtClose(state, stored, match);
+  annotateLiveCompletedSets(state, slot.live, stored, match, bar);
   // INFER THE SETUP FIRST (VW-204), so the harvest inside `recalcBaselineForSet`
   // stamps this set's anchor with the setup it was performed at rather than
   // leaving it unkeyed until someone runs a reharvest.
@@ -1322,7 +1335,7 @@ export async function finalizeSet(
   // every set close currently triggers. Slot-scoped publisher so meta
   // carries `slot: slotId` for bilateral consumers.
   const loadDrift = await resolveLoadDriftForClose(state, stored);
-  const payload = buildSetEndedPayload(
+  const setEnded = buildSetEndedPayload(
     stored,
     opts.cause,
     deviceSummary,
@@ -1330,6 +1343,7 @@ export async function finalizeSet(
     finalized.firmwareTotalRepCount,
     loadDrift,
   );
+  const payload = bar === undefined ? setEnded : withBarCount(setEnded, bar);
   const slotChannels = state.channels.forSlot(slotId);
   publishTerminalRepFinalized(finalizedForStore, device, slotChannels, dropTrailingInProgress);
   slotChannels.publish(payload);
@@ -1376,7 +1390,12 @@ export async function finalizeSet(
   // per-side rep count against the paired bilateral set. Both are advisory
   // channel events only — they never mutate the persisted set.
   publishWeightImpliedMismatch(stored, slotId, slotChannels);
-  if (match?.divergent === true) {
+  // VW-1102: on a bar the units' own counts are compared, as an instrument note.
+  if (bar !== undefined) {
+    if (bar.unitsDisagree) {
+      slotChannels.publish(buildBarUnitsDisagreePayload(bar, stored.sessionId, slotId));
+    }
+  } else if (match?.divergent === true) {
     slotChannels.publish(buildBilateralDivergencePayload(match));
   }
   // VMCP-02.08 / VMCP-02.54: optionally kick off the passive rest_status
@@ -1502,6 +1521,27 @@ async function stampPartnerGroup(
 }
 
 /**
+ * The bar's one count when this close completes a rigid pair (VW-1102). Read from both
+ * stored rows, after the release was already requested. Never throws: a failed read only
+ * leaves the count out, and the close goes on.
+ */
+async function barCountAtClose(
+  state: ServerState,
+  stored: StoredSet,
+  match: BilateralMatch | undefined,
+): Promise<BarCount | undefined> {
+  if (match === undefined) return undefined;
+  try {
+    const partner = await state.store.getSet(match.b.setId);
+    if (partner === undefined || !isRigidPair(stored, partner)) return undefined;
+    return barCountOfStoredPair(stored, partner);
+  } catch (err) {
+    log.warn(`bar count: could not read the other unit's set ${match.b.setId}`, err);
+    return undefined;
+  }
+}
+
+/**
  * Mirror the side and the pairing onto the live completed-set rings the
  * dashboard snapshot reads (VW-956), so the Live page ranks a bilateral pair as
  * one effort the way the stored rows already do. The partner's record sits on
@@ -1512,16 +1552,19 @@ function annotateLiveCompletedSets(
   live: LiveState,
   stored: StoredSet,
   match: BilateralMatch | undefined,
+  bar: BarCount | undefined,
 ): void {
   const side = bodySideOf(stored);
+  const barCount = bar !== undefined ? { barCount: bar } : {};
   live.annotateCompletedSet(stored.id, {
     ...(side !== undefined ? { side } : {}),
     ...(match !== undefined ? { bilateralGroupId: match.groupId } : {}),
+    ...barCount,
   });
   if (match === undefined) return;
   state.slots
     .get(match.b.slotId)
-    ?.live.annotateCompletedSet(match.b.setId, { bilateralGroupId: match.groupId });
+    ?.live.annotateCompletedSet(match.b.setId, { bilateralGroupId: match.groupId, ...barCount });
 }
 
 /**
@@ -1669,9 +1712,10 @@ async function updateStoredSet(
   lifter: string | null;
   limb: StoredLimb | null;
   exerciseId: string | null;
+  notes: SetNote[];
 }> {
-  if (input.lifter === undefined && input.limb === undefined) {
-    throw new ToolError('INVALID_INPUT', 'Pass lifter, limb or both: there is nothing to change.');
+  if (input.lifter === undefined && input.limb === undefined && input.note === undefined) {
+    throw new ToolError('INVALID_INPUT', 'Pass lifter, limb or note: there is nothing to change.');
   }
   const before = await state.store.getSet(input.setId);
   if (before === undefined) {
@@ -1685,12 +1729,16 @@ async function updateStoredSet(
   if (updated === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(input.setId)}.`);
   }
-  await resyncOwnerBaseline(state, updated, bodySideOf(before));
+  if (input.note !== undefined) await addSetNote(state.store, updated, input.note);
+  if (input.lifter !== undefined || input.limb !== undefined) {
+    await resyncOwnerBaseline(state, updated, bodySideOf(before));
+  }
   return {
     setId: updated.id,
     lifter: updated.lifter ?? null,
     limb: updated.limb ?? null,
     exerciseId: updated.exerciseId ?? null,
+    notes: await notesForSets(state.store, [updated]),
   };
 }
 
@@ -1753,15 +1801,39 @@ async function getStoredSet(
   if (stored === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(setId)}.`);
   }
-  const counts = storedRepCounts(stored);
+  const counts = { ...storedRepCounts(stored), ...(await barCountFields(state, stored)) };
   if (include === 'samples') return { ...stored, ...counts };
   return { ...summarizeStoredSet(stored), ...counts };
+}
+
+/** VW-1102: for one unit of a rigid pair, the bar's one count with each unit's own count. */
+async function barCountField(
+  state: ServerState,
+  stored: StoredSet,
+): Promise<{ bar_count?: BarCountView }> {
+  const pair = await barCountForSet(state.store, stored);
+  return pair !== undefined ? { bar_count: barCountView(pair.bar) } : {};
+}
+
+/** The bar count, and every note kept on this set or, on a bar, on either unit's set. */
+async function barCountFields(
+  state: ServerState,
+  stored: StoredSet,
+): Promise<{ bar_count?: BarCountView; notes?: SetNote[] }> {
+  const pair = await barCountForSet(state.store, stored);
+  const notes = await notesForSets(state.store, pair?.rows ?? [stored]);
+  return {
+    ...(pair !== undefined ? { bar_count: barCountView(pair.bar) } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
+  };
 }
 
 interface StoredRepCounts {
   /** The device's own count for the set, or `null` when it reported none — never 0, never ours. */
   device_reps: number | null;
   repCountDisagreement?: RepCountDisagreement;
+  bar_count?: BarCountView;
+  notes?: SetNote[];
 }
 
 /**

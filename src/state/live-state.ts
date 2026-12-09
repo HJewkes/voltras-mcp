@@ -41,6 +41,7 @@ import type { TrainingModeName } from '../schemas/common.js';
 import type { ResolvedWatchConfig } from '../schemas/set.js';
 import type { ArmDefaults, ArmDefaultsSource } from './arm-defaults.js';
 import { deviceRepCount } from './device-rep-count.js';
+import type { BarCount } from './bar-count.js';
 import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
 import type {
   JsonObject,
@@ -617,6 +618,11 @@ export interface CompletedSetRecord {
   bilateralGroupId?: string;
   /** The body side: a stated limb, else the bound side of the unit (VW-1055). */
   side?: StoredSide;
+  /**
+   * The bar's one count when this set is one unit of a rigid pair (VW-1102), stamped on
+   * both units' records when the second closes.
+   */
+  barCount?: BarCount;
   /**
    * The exercise the set was done in (VW-1030): the set's own snapshotted id, taken at
    * close. The session's pointer moves on with `session.set_exercise`, so a reader that
@@ -1445,7 +1451,7 @@ export class LiveState {
    */
   annotateCompletedSet(
     setId: string,
-    pairing: Pick<CompletedSetRecord, 'bilateralGroupId' | 'side'>,
+    pairing: Pick<CompletedSetRecord, 'bilateralGroupId' | 'side' | 'barCount'>,
   ): void {
     const index = this.completedSets.findIndex((record) => record.set.setId === setId);
     if (index === -1) return;

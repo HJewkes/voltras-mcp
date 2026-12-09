@@ -57,6 +57,9 @@ export const CORE_TOOL_NAMES = [
   'set.live_metrics',
   'set.update',
   'set.get',
+  // Bar sets whose two units counted differently, and which unit read higher (VW-1102).
+  // See src/tools/bar-count-read.ts.
+  'set.bar_disagreements',
   // A free-weight set the lifter reports, stored with no device, and its undo (VW-1039).
   // See src/tools/set-log-tools.ts.
   'set.log',
@@ -344,6 +347,7 @@ export const TOOL_ACCESS = {
   // but two sessions relabelling the same set race each other's recalc.
   'set.update': 'write',
   'set.get': 'read',
+  'set.bar_disagreements': 'read',
   // Writes a set and its day session to SQLite; no device traffic.
   'set.log': 'write',
   'set.log_undo': 'write',

@@ -102,6 +102,69 @@
       "kills": [
         "a finished set keeps how its two units were joined (VW-1097) adds no stall release for a rigid card on a lift outside the catalog"
       ]
+    },
+    {
+      "name": "units that agree go down the disagreement path",
+      "file": "src/state/bar-count.ts",
+      "find": "  if (countA === countB) return result(a, b, countA, 'units_agree', [countA, countB], null);\n",
+      "replace": "",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) counts 8 and raises nothing when both units count 8"
+      ]
+    },
+    {
+      "name": "never credit the extra rep",
+      "file": "src/state/bar-count.ts",
+      "find": "  const extras = Math.min(confirmedExtraReps(high, low), Math.abs(countA - countB));",
+      "replace": "  const extras = 0;",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) counts 9 when one unit missed a rep both cables made, and keeps both raw counts"
+      ]
+    },
+    {
+      "name": "take the higher of the two counts",
+      "file": "src/state/bar-count.ts",
+      "find": "  return result(a, b, lower + extras, basis, [countA, countB], high.setId);",
+      "replace": "  return result(a, b, Math.max(countA, countB), basis, [countA, countB], high.setId);",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) counts 8 when the ninth rep shows on one cable only, and names the note plainly"
+      ]
+    },
+    {
+      "name": "one silent unit falls back to the server count",
+      "file": "src/state/bar-count.ts",
+      "find": "    const count = a.deviceCount ?? b.deviceCount ?? 0;",
+      "replace": "    const count = Math.min(a.cableReps.length, b.cableReps.length);",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) takes the one unit's count when the other unit reported none, and flags it"
+      ]
+    },
+    {
+      "name": "neither reports: take the higher server count",
+      "file": "src/state/bar-count.ts",
+      "find": "  return result(a, b, Math.min(serverA, serverB), 'server_count', [serverA, serverB], higher);",
+      "replace": "  return result(a, b, Math.max(serverA, serverB), 'server_count', [serverA, serverB], higher);",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) falls back to the lower server count when neither unit reported"
+      ]
+    },
+    {
+      "name": "a failed read of the other unit fails the close",
+      "file": "src/tools/set-tools.ts",
+      "find": "    log.warn(`bar count: could not read the other unit's set ${match.b.setId}`, err);\n    return undefined;",
+      "replace": "    throw err;",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) still closes and saves the set when the other unit cannot be read"
+      ]
+    },
+    {
+      "name": "every pair reads as a bar",
+      "file": "src/state/bar-count.ts",
+      "find": "  return a.coupling === 'rigid' && b.coupling === 'rigid';",
+      "replace": "  return a !== b;",
+      "kills": [
+        "an independent pair keeps its per-unit behaviour (VW-1102) raises bilateral_divergence and no bar count when two handles count differently"
+      ]
     }
   ]
 }

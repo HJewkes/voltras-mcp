@@ -168,10 +168,13 @@ set.start {setPurpose, watch}                          # card says two units: ar
   (or set.start {units: 2, …} with no card; or one call per slot in one batch)
 ← rep_finalized meta.slot=left … meta.slot=right …
 ← set_ended slot=left; ← set_ended slot=right          (they close independently)
-← bilateral_divergence if the rep counts differ
+← bilateral_divergence if the rep counts differ (two handles)
+← bar_units_disagree if the units on one bar counted differently
 ```
 
 Two `setId`s, two sessions. Metrics run per set. Record how the two units are joined on the card: `card: {anchor, units: 2, coupling: "independent"}` for two handles, `"rigid"` for one bar or handle. Each finished set keeps the coupling in force when it closed; a `vts-*` lift with none stated keeps `rigid`, and with no count stated arms both units (`units.why: "catalog_bar_lift"`) or, with one connected, neither. A two-unit `set.start` returns `sets` (one per slot) and `units`. If one side fails to start, every unit is unloaded and the result carries `warning` and `failed`: read the warning, then `set.end` the side that opened.
+
+On a `rigid` pair the bar has one count. The second unit's `set_ended` and `set.end` carry `bar_count`: the count kept, each unit's own count, and a `note` such as `units 8/9, counted 8 (left unit 8, right unit 9)` when the units differ. Read the bar count to the lifter, not the two. A gap is a note about the units, never about the lifter: never call it an imbalance or a missed rep. If the lifter says what happened, keep it with `set.update {setId, note}`. `set.bar_disagreements` lists past gaps and which unit read higher.
 
 ### Recipe — one unit on a two-unit rig
 

@@ -46,7 +46,7 @@ shows what the server records.
 - **No effort reading yet.** The live page and the session summary show velocity loss and a
   fatigue verdict, but no measured RPE or reps in reserve. The live page does show an effort
   target under the prescription: the plan's RPE, or your tier's default target
-  (`src/dashboard/spa/live-page/model.ts:517-534`<!-- anchor: function deriveEffort -->). The
+  (`src/dashboard/spa/live-page/model.ts:522-539`<!-- anchor: function deriveEffort -->). The
   [effort readout](/coming-soon/effort-readout) is coming soon.
 
 No capture on this site comes from a real Voltra. Most captures come from the real MCP
@@ -112,7 +112,7 @@ turns the dashboard on, and how to find its address. In short: call
 
 You can open the page at any point in a session. While a session is open, the server sends
 its finished sets with every update, so a page opened or reloaded mid-session shows them
-(`src/dashboard/spa/adapter.ts:305-310`<!-- anchor: finished sets, oldest-first -->). When the session ends, the live page clears its
+(`src/dashboard/spa/adapter.ts:307-312`<!-- anchor: finished sets, oldest-first -->). When the session ends, the live page clears its
 set log; the session summary shows the finished session.
 
 ## How it stays current

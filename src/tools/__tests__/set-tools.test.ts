@@ -185,6 +185,9 @@ function makeStore(): SessionStore & {
     listExerciseSetups: vi.fn(async () => []),
     listTrainingDayInstants: vi.fn(async () => []),
     getTrainingProfile: vi.fn(async () => undefined),
+    // VW-1102: `set.get` reads the notes kept on a set, and a bar pair's other row.
+    getSelfReportsForSession: vi.fn(async () => []),
+    getSetsInBilateralGroup: vi.fn(async () => []),
     close: vi.fn(async () => {}),
   };
 }

@@ -4475,6 +4475,30 @@ export class SqliteSessionStore implements SessionStore {
     return Promise.resolve(sets);
   }
 
+  async getSetsInBilateralGroup(groupId: string): Promise<StoredSet[]> {
+    const rows = this.db
+      .prepare(`SELECT * FROM sets WHERE bilateral_group_id = ? ORDER BY started_at ASC`)
+      .all(groupId) as unknown as SetRow[];
+    return Promise.resolve(rows.map((row) => rowToSet(row, this.loadRepsForSet(row.id))));
+  }
+
+  async getRigidGroupedSets(window: { from?: string; to?: string }): Promise<StoredSet[]> {
+    const where = [`coupling = 'rigid'`, 'bilateral_group_id IS NOT NULL'];
+    const params: string[] = [];
+    if (window.from !== undefined) {
+      where.push('started_at >= ?');
+      params.push(window.from);
+    }
+    if (window.to !== undefined) {
+      where.push('started_at < ?');
+      params.push(window.to);
+    }
+    const rows = this.db
+      .prepare(`SELECT * FROM sets WHERE ${where.join(' AND ')} ORDER BY started_at ASC`)
+      .all(...params) as unknown as SetRow[];
+    return Promise.resolve(rows.map((row) => rowToSet(row, this.loadRepsForSet(row.id))));
+  }
+
   async countSets(filter: SetCountFilter): Promise<number> {
     const where: string[] = [];
     const params: (string | number)[] = [];

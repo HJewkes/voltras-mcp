@@ -153,6 +153,11 @@ export interface CompletedSet {
   bilateralGroupId?: string | null;
   /** The limb, when the set is one bound side. */
   side?: 'left' | 'right' | null;
+  /**
+   * On a bar two units share, when they disagree (VW-1102): `units 8/9, counted 8 (…)`.
+   * An instrument note in small type under the recap; `repCount` is already the bar's.
+   */
+  barNote?: string | null;
 }
 
 /**

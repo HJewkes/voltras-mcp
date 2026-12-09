@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "notes not kept as set notes",
+      "file": "src/tools/bar-count-read.ts",
+      "find": "    kind: SET_NOTE_KIND,",
+      "replace": "    kind: 'checkin',",
+      "kills": [
+        "a bar set read back from the store (VW-1102) keeps the note and the units disagreement across a restart"
+      ]
+    },
+    {
+      "name": "every pair reads as a bar",
+      "file": "src/state/bar-count.ts",
+      "find": "  return a.coupling === 'rigid' && b.coupling === 'rigid';",
+      "replace": "  return a !== b;",
+      "kills": [
+        "a bar set read back from the store (VW-1102) reads no bar count when only one of the two rows says rigid"
+      ]
+    }
+  ]
+}

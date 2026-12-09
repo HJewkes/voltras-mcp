@@ -51,6 +51,14 @@ import {
   selectReportedWorkingSets,
   selectWorkingSets,
 } from '../store/working-sets.js';
+import { describeBarCount } from '../state/bar-count.js';
+import {
+  barCountForSet,
+  notesForSets,
+  SET_NOTE_KIND,
+  type BarPair,
+  type SetNote,
+} from './bar-count-read.js';
 import { wrapHandler } from './helpers.js';
 import { estimateRepRir } from './rir-velocity-tools.js';
 import {
@@ -153,8 +161,11 @@ export async function buildSessionResults(
   }
   const sets = reportableSets(await state.store.getSetsForSession(sessionId), state.config.adapter);
   const planned = await loadPlannedExercises(state, sessionId);
+  const bars = await loadBarLines(state, sets);
   const exercises = [...groupByExercise(sets, session)]
-    .map(([exerciseId, group]) => renderExercise(state, exerciseId, group, planned.get(exerciseId)))
+    .map(([exerciseId, group]) =>
+      renderExercise(state, exerciseId, group, planned.get(exerciseId), bars),
+    )
     .filter((entry): entry is ExerciseResult => entry !== undefined);
   return { sessionId, endedAt, date: localDate(endedAt), exercises };
 }
@@ -200,10 +211,11 @@ function renderExercise(
   exerciseId: string,
   sets: StoredSet[],
   planned: StoredPlannedExercise | undefined,
+  bars: ReadonlyMap<string, string>,
 ): ExerciseResult | undefined {
   const working = selectWorkingSets(sets);
   if (working.length === 0) return undefined;
-  const lines = renderWorkingSetLines(selectReportedWorkingSets(sets));
+  const lines = renderWorkingSetLines(selectReportedWorkingSets(sets), bars);
   const warmups = sets.filter(isWarmupSet).length;
   if (warmups > 0) lines.push(`warm-up: ${warmups} ${pluralSets(warmups)}`);
   const missed = renderMissedLine(working, planned);
@@ -217,13 +229,20 @@ function renderExercise(
 
 /**
  * One line per working set, except that the two sides of a bilateral effort
- * render as an `L` / `R` pair at the position of whichever side came first.
+ * render as an `L` / `R` pair at the position of whichever side came first, and a
+ * bar the two units share renders as its one line (VW-1102).
  */
-function renderWorkingSetLines(working: StoredSet[]): string[] {
+function renderWorkingSetLines(working: StoredSet[], bars: ReadonlyMap<string, string>): string[] {
   const lines: string[] = [];
   const done = new Set<string>();
   for (const set of working) {
     const groupId = set.bilateralGroupId;
+    const barLine = groupId === undefined ? undefined : bars.get(groupId);
+    if (barLine !== undefined && groupId !== undefined) {
+      if (!done.has(groupId)) lines.push(barLine);
+      done.add(groupId);
+      continue;
+    }
     if (groupId === undefined) {
       // VW-1055: a stated limb names the arm; an unpaired set with none reads as it always did.
       lines.push(set.limb !== undefined ? renderSidedLine(set) : renderLoadAndReps(set));
@@ -235,6 +254,35 @@ function renderWorkingSetLines(working: StoredSet[]): string[] {
     lines.push(...orderBySide(pair).map((sided) => renderSidedLine(sided)));
   }
   return lines;
+}
+
+/**
+ * The one line for each bar effort in `sets` (VW-1102), keyed by group id. A bar pair is
+ * two unit sessions, so the other unit's row is read from its own session.
+ */
+async function loadBarLines(state: ServerState, sets: StoredSet[]): Promise<Map<string, string>> {
+  const lines = new Map<string, string>();
+  for (const set of sets) {
+    const groupId = set.bilateralGroupId;
+    if (groupId === undefined || lines.has(groupId)) continue;
+    const pair = await barCountForSet(state.store, set);
+    if (pair === undefined) continue;
+    lines.set(groupId, renderBarLine(pair, await notesForSets(state.store, pair.rows)));
+  }
+  return lines;
+}
+
+/**
+ * `2 × 40 lb x 8`, then the units' note when they disagree and any note kept on the set:
+ * `2 × 40 lb x 8 · units 8/9, counted 8 (left unit 8, right unit 9) · note: "…"`.
+ */
+function renderBarLine({ bar, rows }: BarPair, notes: readonly SetNote[]): string {
+  const [loadA, loadB] = rows.map((row) => describeLoad(row));
+  const load = loadA === loadB ? `2 × ${loadA}` : `${loadA} + ${loadB}`;
+  const parts = [loadA === '—' && loadB === '—' ? `${bar.count} reps` : `${load} x ${bar.count}`];
+  if (bar.unitsDisagree) parts.push(describeBarCount(bar));
+  parts.push(...notes.map((note) => `note: ${JSON.stringify(note.text)}`));
+  return parts.join(' · ');
 }
 
 /** Left before right; a side-unknown row of the pair sorts last. */
@@ -767,7 +815,10 @@ async function buildCheckIn(
   from: string,
   to: string,
 ): Promise<WeeklyCheckIn | null> {
-  const rows = await state.store.getSelfReportsForUser({ userId: LOCAL_USER_ID, from, to });
+  // A set note (VW-1102) is about one set, not the lifter's week, so it is not a check-in.
+  const rows = (
+    await state.store.getSelfReportsForUser({ userId: LOCAL_USER_ID, from, to })
+  ).filter((row) => row.kind !== SET_NOTE_KIND);
   if (rows.length === 0) {
     return input.notes === undefined
       ? null
