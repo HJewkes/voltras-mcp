@@ -653,6 +653,9 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'percentChange',
   'windowDays',
   'slopeUnit',
+  // VW-1112: plan.warmup_ramp on a bar two units share.
+  'barNote',
+  'onBarLbs',
 ];
 
 /**
