@@ -25,6 +25,27 @@
       "kills": [
         "marks the 2 weeks from the first reading back after a break, and draws no projection"
       ]
+    },
+    {
+      "name": "draw the planned rate as a straight line",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": "lbs: line.startLbs * factor ** ((ms - startMs) / WEEK_MS)",
+      "replace": "lbs: line.startLbs * (1 + (factor - 1) * ((ms - startMs) / WEEK_MS))",
+      "kills": ["compounds the planned rate weekly from its start, to the end of the future"]
+    },
+    {
+      "name": "leave the planned line out of the value range",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": ": plannedPoints(data.chart.plannedRate, x).map((p) => p.lbs)),",
+      "replace": ": []),",
+      "kills": ["keeps the planned line inside the plot when it runs below every reading"]
+    },
+    {
+      "name": "leave the planned line out of the legend",
+      "file": "src/dashboard/spa/weight/weight-model.ts",
+      "find": "...(plannedRate === null ? [] : [plannedLegend(plannedRate)]),",
+      "replace": "...(plannedRate === null ? [] : []),",
+      "kills": ["says what the line is and the owner’s rate, only when it is drawn"]
     }
   ]
 }

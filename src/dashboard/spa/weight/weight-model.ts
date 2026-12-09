@@ -8,6 +8,7 @@
  * the page leads with the reading, then says what a trend needs.
  */
 import type {
+  PlannedRateLine,
   ProjectedCrossing,
   WeightMilestoneView,
   WeightOverview,
@@ -101,10 +102,23 @@ export const CLINIC_LEGEND =
   'Grey is a clinic scale. It reads differently from the home scale, so it is drawn on its own and no trend, rate or projection uses it.';
 export const MONTH_ONLY_LEGEND = 'A hollow point has a date known only to its month.';
 
+/**
+ * What the planned line is, in the owner's own rate: "planned: 0.5% a week down". It names no
+ * gap to the trend, and says nothing about being over or under it.
+ */
+export function plannedLegend(line: PlannedRateLine): string {
+  const pct = Number(Math.abs(line.pctPerWeek).toFixed(2));
+  const way = line.pctPerWeek < 0 ? 'down' : 'up';
+  const from = line.from === 'phase' ? 'the phase began' : 'the goal was set';
+  return `The thin solid line is planned: ${pct}% a week ${way}, from the trend when ${from}.`;
+}
+
 /** The lines under the main chart saying what its shapes mean; only those drawn. */
 export function chartLegend(overview: WeightOverview): string[] {
-  const { projection, dailySpreadLbs, waterWeeks, settling, weeklyLine } = overview.chart;
+  const { projection, dailySpreadLbs, waterWeeks, settling, weeklyLine, plannedRate } =
+    overview.chart;
   return [
+    ...(plannedRate === null ? [] : [plannedLegend(plannedRate)]),
     ...(weeklyLine.length === 0 ? [] : [WEEKLY_LEGEND]),
     ...(projection === null ? [] : [BAND_LEGEND]),
     ...(dailySpreadLbs === null ? [] : [SPREAD_LEGEND]),

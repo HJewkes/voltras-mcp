@@ -9,6 +9,12 @@
 //   weeks from the first reading back after a break, and draws no projection".
 // - Hatching through day 28 fails "hatches the first two weeks of a phase declared 3 days ago,
 //   and none after 4 weeks".
+// - A straight planned line fails "compounds the planned rate weekly from its start, to the end
+//   of the future".
+// - Leaving the planned line out of the value range fails "keeps the planned line inside the
+//   plot when it runs below every reading".
+// - Leaving the planned line out of the legend fails "says what the line is and the owner’s
+//   rate, only when it is drawn".
 
 import { describe, expect, it } from 'vitest';
 
@@ -23,6 +29,7 @@ import {
   SMALL_CHART_HEIGHT,
 } from '../spa/weight/small-chart-model.js';
 import { buildTrendChart, type PlacedText } from '../spa/weight/trend-chart-model.js';
+import { chartLegend } from '../spa/weight/weight-model.js';
 
 const TODAY = '2026-09-01';
 const WOBBLE = [0.5, -0.4, 0.8, -0.6, 0.1, -0.3, 0.4];
@@ -74,6 +81,29 @@ function horizontalExtent(label: PlacedText): [number, number] {
   if (label.anchor === 'start') return [label.x, label.x + w];
   if (label.anchor === 'end') return [label.x - w, label.x];
   return [label.x - w / 2, label.x + w / 2];
+}
+
+/** `data` with a planned line from 200 lb twelve weeks ago at `pctPerWeek`. */
+function withPlan(pctPerWeek: number): typeof data {
+  const plannedRate = {
+    startOn: addDays(TODAY, -84),
+    startLbs: 200,
+    pctPerWeek,
+    from: 'phase' as const,
+  };
+  return { ...data, chart: { ...data.chart, plannedRate } };
+}
+
+function pathPoints(d: string): { x: number; y: number }[] {
+  return [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => ({ x: +m[1], y: +m[2] }));
+}
+
+/** The value at pixel `y`, read off two of the chart's own value ticks. */
+function lbsAtY(ticks: { y: number; label: PlacedText }[], y: number): number {
+  const [a, b] = ticks;
+  const va = Number(a.label.text);
+  const vb = Number(b.label.text);
+  return va + ((y - a.y) * (vb - va)) / (b.y - a.y);
 }
 
 describe('the main chart', () => {
@@ -133,15 +163,38 @@ describe('the main chart', () => {
 
   it('draws the planned rate only when the read model has one', () => {
     const model = buildTrendChart(data, 'lbs', '3M', { width: 960, height: 360 });
-    const planned = {
-      ...data,
-      chart: { ...data.chart, plannedRate: { startOn: TODAY, startLbs: 180, lbsPerWeek: -1 } },
-    };
 
     expect(model.planned).toBeNull();
-    expect(buildTrendChart(planned, 'lbs', '3M', { width: 960, height: 360 }).planned).toMatch(
+    expect(buildTrendChart(withPlan(-1), 'lbs', '3M', { width: 960, height: 360 }).planned).toMatch(
       /^M/,
     );
+  });
+
+  it('compounds the planned rate weekly from its start, to the end of the future', () => {
+    const model = buildTrendChart(withPlan(-1), 'lbs', '3M', { width: 960, height: 360 });
+
+    const ends = pathPoints(model.planned ?? '').at(-1);
+    const lbsAtEnd = lbsAtY(model.yTicks, ends?.y ?? NaN);
+
+    // 12 weeks before today to 4 weeks after: 16 weeks at -1% a week.
+    expect(lbsAtEnd).toBeCloseTo(200 * 0.99 ** 16, 1);
+  });
+
+  it('keeps the planned line inside the plot when it runs below every reading', () => {
+    const model = buildTrendChart(withPlan(-2), 'lbs', '3M', { width: 960, height: 360 });
+
+    const lowest = Math.max(...pathPoints(model.planned ?? '').map((p) => p.y));
+
+    expect(lowest).toBeLessThanOrEqual(model.plot.bottom);
+  });
+});
+
+describe('the legend for the planned line (VW-1103)', () => {
+  it('says what the line is and the owner’s rate, only when it is drawn', () => {
+    expect(chartLegend(withPlan(-0.5))[0]).toBe(
+      'The thin solid line is planned: 0.5% a week down, from the trend when the phase began.',
+    );
+    expect(chartLegend(data).join(' ')).not.toMatch(/planned/);
   });
 });
 

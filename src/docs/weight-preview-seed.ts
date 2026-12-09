@@ -21,6 +21,8 @@
 //   level until five weeks ago and rising since; a fat-loss phase declared yesterday; four
 //   milestones 10 to 15% under today's weight, two of them at the same value; no waist and
 //   no body fat.
+// - `planned`: the `new-phase` lifter, who has also accepted the coach's default bodyweight goal
+//   for the cut, so the chart draws the planned rate from the phase start (VW-1103).
 // - `steady-loss`: a fourth lifter, fourteen months of loss with four body scans and a waist
 //   every five days (`weight-preview-steady-loss.ts`). No phase and no milestones.
 // - `empty`: nothing at all.
@@ -29,9 +31,10 @@
 //   off in the middle and one reading known only to its month (VW-1101), and one more lab scan
 //   known only to its month.
 //
-// Only readings, the phase and the milestones are written. Every trend, rate, projection and
+// Only readings, the phase, the milestones and (`planned`) the accepted goal are written. Every trend, rate, projection and
 // milestone state on the page is the server's own, derived at read time.
 
+import { GOAL_BAND_CONSTANTS } from '../analytics/goal-band.js';
 import { localDate } from '../analytics/training-days.js';
 import { steadyLossDays, steadyLossRow } from './weight-preview-steady-loss.js';
 import { LOCAL_USER_ID, type NewWeightMilestone, type SessionStore } from '../store/types.js';
@@ -42,6 +45,7 @@ export const WEIGHT_PREVIEW_STATES = [
   'settling',
   'weekly',
   'new-phase',
+  'planned',
   'steady-loss',
   'empty',
   'clinic',
@@ -118,7 +122,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type WeightPreviewStore = Pick<
   SessionStore,
-  'putBodyMetric' | 'declareDietPhase' | 'replaceWeightMilestones'
+  'putBodyMetric' | 'declareDietPhase' | 'replaceWeightMilestones' | 'putPriority' | 'putGoalTarget'
 >;
 
 export function weightPreviewState(name: string): WeightPreviewState {
@@ -186,7 +190,7 @@ function inBreak(state: WeightPreviewState, daysAgo: number): boolean {
 function readingDays(state: WeightPreviewState): number[] {
   if (state === 'empty') return [];
   if (state === 'weekly') return weeklyDays();
-  if (state === 'new-phase') return newPhaseDays();
+  if (state === 'new-phase' || state === 'planned') return newPhaseDays();
   if (state === 'steady-loss') return steadyLossDays();
   const days: number[] = [];
   const last = state === 'gap' ? WEIGHT_PREVIEW.gapEndsDaysAgo : 0;
@@ -287,7 +291,7 @@ async function seedClinicReadings(store: WeightPreviewStore, now: Date): Promise
 }
 
 function rowFor(state: WeightPreviewState, daysAgo: number) {
-  if (state === 'new-phase') return { bodyweightLbs: newPhaseLbs(daysAgo) };
+  if (state === 'new-phase' || state === 'planned') return { bodyweightLbs: newPhaseLbs(daysAgo) };
   if (state === 'weekly') return { bodyweightLbs: weeklyLbs(daysAgo) };
   return state === 'steady-loss' ? steadyLossRow(daysAgo) : normalRow(state, daysAgo);
 }
@@ -297,7 +301,7 @@ async function seedPhaseAndMilestones(
   state: WeightPreviewState,
   now: Date,
 ): Promise<void> {
-  const newPhase = state === 'new-phase';
+  const newPhase = state === 'new-phase' || state === 'planned';
   const daysAgo = newPhase ? NEW_PHASE_PREVIEW.phaseDaysAgo : WEIGHT_PREVIEW.phaseDaysAgo;
   const phaseStart = new Date(now.getTime() - daysAgo * DAY_MS);
   await store.declareDietPhase({
@@ -312,6 +316,47 @@ async function seedPhaseAndMilestones(
     newPhase ? newPhaseMilestones(startsOn) : normalMilestones(startsOn),
     phaseStart.toISOString(),
   );
+}
+
+/**
+ * `planned`: the bodyweight goal accepted at the coach's default for a cut, the committed edge
+ * of the fat-loss band, derived the day the phase began.
+ */
+async function seedPlannedGoal(store: WeightPreviewStore, now: Date): Promise<void> {
+  const derivedAt = new Date(now.getTime() - NEW_PHASE_PREVIEW.phaseDaysAgo * DAY_MS).toISOString();
+  const startValue = newPhaseLbs(NEW_PHASE_PREVIEW.phaseDaysAgo);
+  const { low, high } = GOAL_BAND_CONSTANTS.bodyweightFatLossPctPerWeek;
+  const weeks = 12;
+  const priority = await store.putPriority({
+    id: 'preview-bodyweight',
+    userId: LOCAL_USER_ID,
+    horizonWeeks: weeks,
+    kind: 'muscle',
+    ref: 'bodyweight',
+    level: 'maintain',
+    declaredAt: derivedAt,
+    mesosHeld: 1,
+  });
+  await store.putGoalTarget({
+    id: 'preview-bodyweight-target',
+    priorityId: priority.id,
+    metric: 'bodyweight',
+    startValue,
+    startMeasuredAt: derivedAt,
+    bandLowPctPerWeek: low,
+    bandHighPctPerWeek: high,
+    committedValue: startValue * (1 + (low * weeks) / 100),
+    stretchValue: startValue * (1 + (high * weeks) / 100),
+    basis: 'rp_ramp',
+    infoLevel: 'ramp',
+    tierUsed: 'intermediate',
+    tierProvisional: false,
+    dietPhaseAtDerivation: 'fat-loss',
+    acceptedBy: 'user',
+    acknowledgedStretch: false,
+    derivedAt,
+    endsAt: new Date(Date.parse(derivedAt) + weeks * 7 * DAY_MS).toISOString(),
+  });
 }
 
 /** Seed one state into a fresh store. Returns how many weigh-ins it wrote. */
@@ -331,5 +376,6 @@ export async function seedWeightPreview(
   }
   if (state !== 'steady-loss') await seedPhaseAndMilestones(store, state, now);
   if (state === 'clinic') await seedClinicReadings(store, now);
+  if (state === 'planned') await seedPlannedGoal(store, now);
   return { weighIns: days.length };
 }
