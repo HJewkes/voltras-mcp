@@ -9,7 +9,6 @@
 import { estimateFromCables } from '../analytics/bar-load.js';
 import { approxBarFigure, barSourceNote, unknownBarText } from '../analytics/bar-load-text.js';
 import { log } from '../logger.js';
-import { LOAD_LIMIT_ERROR_CODE, loadCeilingLbs } from '../state/load-ceiling.js';
 import type { ServerState } from '../state/server-state.js';
 import { UserFacingError } from '../user-facing-error.js';
 import { sharedBarFor, type SharedBar } from './bar-load-read.js';
@@ -29,10 +28,14 @@ export function barLimitNote(limitLbs: number, bar: SharedBar): string {
   );
 }
 
-function isLoadLimitRefusal(err: unknown): err is UserFacingError & { code: string } {
-  return (
-    err instanceof UserFacingError && (err as { code?: unknown }).code === LOAD_LIMIT_ERROR_CODE
-  );
+/** The limit in force and the code its refusals carry, as the caller that checks it knows them. */
+export interface LoadLimitRefusal {
+  readonly limitLbs: number | undefined;
+  readonly code: string;
+}
+
+function isRefusal(err: unknown, code: string): err is UserFacingError & { code: string } {
+  return err instanceof UserFacingError && (err as { code?: unknown }).code === code;
 }
 
 /**
@@ -43,9 +46,10 @@ export async function withBarLimitNote(
   state: ServerState,
   err: unknown,
   slotIds: readonly string[],
+  refusal: LoadLimitRefusal,
 ): Promise<unknown> {
-  const limit = loadCeilingLbs({ lifterLimitLbs: state.config.loadLimitLbs });
-  if (!isLoadLimitRefusal(err) || limit === undefined) return err;
+  const limit = refusal.limitLbs;
+  if (!isRefusal(err, refusal.code) || limit === undefined) return err;
   let bar: SharedBar | undefined;
   try {
     bar = await sharedBarFor(state, slotIds);
@@ -65,11 +69,12 @@ export async function withBarLimitNote(
 export async function refusingWithBarNote<T>(
   state: ServerState,
   slotIds: readonly string[],
+  refusal: LoadLimitRefusal,
   work: () => T | Promise<T>,
 ): Promise<T> {
   try {
     return await work();
   } catch (err) {
-    throw await withBarLimitNote(state, err, slotIds);
+    throw await withBarLimitNote(state, err, slotIds, refusal);
   }
 }

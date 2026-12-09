@@ -4,7 +4,7 @@
     {
       "name": "a refusal on a bar keeps only the per-unit words",
       "file": "src/tools/bar-limit-note.ts",
-      "find": "    throw await withBarLimitNote(state, err, slotIds);",
+      "find": "    throw await withBarLimitNote(state, err, slotIds, refusal);",
       "replace": "    throw err;",
       "kills": [
         "refuses on the per-unit setting and says what the limit comes to on a weighed bar",
@@ -48,8 +48,8 @@
     {
       "name": "the bar's total is checked against the per-unit limit",
       "file": "src/tools/device-tools.ts",
-      "find": "      await refusingWithBarNote(state, targetSlotIds, () =>\n        assertCascadeWithinLoadLimit(state, plan, targetSlotIds),\n      );",
-      "replace": "      await refusingWithBarNote(state, targetSlotIds, () =>\n        assertCascadeWithinLoadLimit(state, plan, targetSlotIds),\n      );\n      const barMass = (await (await import('./bar-load-read.js')).sharedBarFor(state, targetSlotIds))?.rig?.movingMassLbs ?? 0;\n      assertCascadeWithinLoadLimit(state, { ...plan, weightLbs: 2 * (plan.weightLbs ?? 0) + barMass }, targetSlotIds);",
+      "find": "      await refusingWithBarNote(state, targetSlotIds, limitRefusal(state), () =>\n        assertCascadeWithinLoadLimit(state, plan, targetSlotIds),\n      );",
+      "replace": "      await refusingWithBarNote(state, targetSlotIds, limitRefusal(state), () =>\n        assertCascadeWithinLoadLimit(state, plan, targetSlotIds),\n      );\n      const barMass = (await (await import('./bar-load-read.js')).sharedBarFor(state, targetSlotIds))?.rig?.movingMassLbs ?? 0;\n      assertCascadeWithinLoadLimit(state, { ...plan, weightLbs: 2 * (plan.weightLbs ?? 0) + barMass }, targetSlotIds);",
       "kills": [
         "lets a per-unit setting under the limit through, though the bar total is over it",
         "never lets a mistyped bar weight raise or lower what is written or refused"

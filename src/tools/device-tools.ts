@@ -98,7 +98,7 @@ import {
   type SlotResult,
 } from '../state/bilateral-cascade.js';
 import { CASCADE_READ_BACK_TIMEOUT_MS } from '../state/cascade-read-back.js';
-import { refusingWithBarNote } from './bar-limit-note.js';
+import { refusingWithBarNote, type LoadLimitRefusal } from './bar-limit-note.js';
 import { cascadeBarLoad } from './bar-load-read.js';
 import {
   trackedSetterCall,
@@ -122,6 +122,7 @@ import {
   assertEngagedLoadWithinLimit,
   assertLoadChangeWithinLimit,
   assertSettingWithinLimit,
+  LOAD_LIMIT_ERROR_CODE,
   loadCeilingLbs,
   type LoadSettings,
 } from '../state/load-ceiling.js';
@@ -307,6 +308,11 @@ function cascadeGuardedWork(plan: CascadePlan): GuardedWork | null {
 /** VW-1052: the load ceiling in force, or undefined when no limit is set. */
 function loadCeiling(state: ServerState): number | undefined {
   return loadCeilingLbs({ lifterLimitLbs: state.config.loadLimitLbs });
+}
+
+/** VW-1112: what a refusal on a shared bar needs to say what the limit comes to on it. */
+function limitRefusal(state: ServerState): LoadLimitRefusal {
+  return { limitLbs: loadCeiling(state), code: LOAD_LIMIT_ERROR_CODE };
 }
 
 /**
@@ -923,7 +929,7 @@ export function registerDeviceTools(
       // change was requested, which is the moment the firmware decides whether
       // to hold the old load (VW-170).
       const warning = weightChangeWarning(state, input.slot);
-      await refusingWithBarNote(state, [input.slot ?? PRIMARY_SLOT], () =>
+      await refusingWithBarNote(state, [input.slot ?? PRIMARY_SLOT], limitRefusal(state), () =>
         setSlotWeight(state, input.slot, input.lbs),
       );
       return { ok: true, weightChangeWarning: warning };
@@ -1403,7 +1409,7 @@ export function registerDeviceTools(
     'bilateral.start_guided_load',
     BilateralStartGuidedLoadInput,
     wrapHandler(BilateralStartGuidedLoadInput, (input) =>
-      refusingWithBarNote(state, [...state.slots.keys()], () =>
+      refusingWithBarNote(state, [...state.slots.keys()], limitRefusal(state), () =>
         startPairedGuidedLoad(state, input, {
           prepare: (slotInput, guidedFence) => prepareGuidedLoad(state, slotInput, guidedFence),
           checkLoadLimit: (slotInput) =>
@@ -1663,7 +1669,7 @@ export function registerDeviceTools(
     wrapHandler(BilateralCascadeInput, async (input) => {
       const targetSlotIds = resolveCascadeSlotIds(state, input.slots);
       const plan = buildCascadePlan(input);
-      await refusingWithBarNote(state, targetSlotIds, () =>
+      await refusingWithBarNote(state, targetSlotIds, limitRefusal(state), () =>
         assertCascadeWithinLoadLimit(state, plan, targetSlotIds),
       );
       await assertCascadeOutsideWindow(state, plan, targetSlotIds);
