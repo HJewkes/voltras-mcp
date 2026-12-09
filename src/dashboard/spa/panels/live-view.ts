@@ -33,7 +33,7 @@ import {
   type PrescriptionView,
   type Snapshot,
 } from '../adapter';
-import { deriveBarLane } from '../bar-lane';
+import { barTotalLbs, deriveBarLane } from '../bar-lane';
 import { type LiveModel as StoreLiveModel } from '../live-stream';
 import { armSourceLabel } from '../live-page/live-copy';
 import {
@@ -378,7 +378,10 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
 
   const currentSet = buildCurrentSet(snapshot, displayUnit);
   const device = pickRepresentativeDevice(snapshot);
-  const weightLbs = device?.weightLbs ?? null;
+  // On a bar two units share the session's load is the cables' total (VW-1105), or null
+  // while either unit's setting is unknown; never one cable's lighter number.
+  const barTotal = barTotalLbs(snapshot);
+  const weightLbs = barTotal === undefined ? (device?.weightLbs ?? null) : barTotal;
   // A bar two units share draws ONE lane (VW-1105): both units' reps merged, one count.
   const bar = deriveBarLane(snapshot);
   // The active set's per-rep velocities — the same array the existing hero's VelocityStrip

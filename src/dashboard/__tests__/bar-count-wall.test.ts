@@ -75,6 +75,13 @@ describe('the wall on a bar two units share (VW-1102)', () => {
     expect(set?.barNote).toBeNull();
   });
 
+  it('marks one unit of a bar as rigid so the rest recap can total its cables (VW-1105)', () => {
+    expect(recordWithEffort({ ...finishedSet('R', 11), barCount: disagreeing }).coupling).toBe(
+      'rigid',
+    );
+    expect(recordWithEffort(finishedSet('R', 11)).coupling).toBeUndefined();
+  });
+
   it('never sends the raw bar record on the wire', () => {
     const entry = recordWithEffort({ ...finishedSet('R', 11), barCount: disagreeing });
 

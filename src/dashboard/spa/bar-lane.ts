@@ -209,6 +209,19 @@ export function barLoadFrom(
   return { total: null, caption: `${sum} · ${why}: treat the bar as loaded` };
 }
 
+/**
+ * The session's live load on a shared bar, in lbs: the cables' total, or null when either
+ * unit's setting is unknown, so no readout falls back to one cable's lighter number.
+ * `undefined` when the snapshot is not a shared bar.
+ */
+export function barTotalLbs(snapshot: Snapshot | null): number | null | undefined {
+  const units = sharedBarUnits(snapshot);
+  if (units === null) return undefined;
+  const left = knownWeightLbs(units.left.device);
+  const right = knownWeightLbs(units.right.device);
+  return left === null || right === null ? null : left + right;
+}
+
 /** The live load of a bar from its two units' current settings. */
 export function barLoad(units: BarUnits, unit: MassUnit): BarLoad {
   return barLoadFrom(
