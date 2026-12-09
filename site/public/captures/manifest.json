@@ -59,8 +59,8 @@
       "assertedValues": ["Step 1 of 4", "Bodyweight (lbs)"],
       "width": 390,
       "height": 844,
-      "bytes": 25091,
-      "sha256": "42dab914fdcb5c5880fcc5d3aef53643fc4dbda6e7a3c1fd6d42206635329e7c"
+      "bytes": 24325,
+      "sha256": "903c7c296cb7b4e19728c4412b8bcda7a743c9a1f2b73a6090cee902afa309c8"
     },
     {
       "name": "live-mid-set",
@@ -248,8 +248,8 @@
       "assertedValues": ["Goal 8 x 123 lb", "Best 8 x 110 lb", "13 lb to goal"],
       "width": 390,
       "height": 844,
-      "bytes": 54331,
-      "sha256": "2cd693b9c10e8a3dddda6634f4c7ef2d6e481f34e0e641c4823075986625ea31"
+      "bytes": 51552,
+      "sha256": "dbcf5d507cb8bdfd5665cd88668e52108e294b4d13d935c533e7df875b70a4e9"
     },
     {
       "name": "goals-whole-body",
@@ -282,8 +282,8 @@
       "assertedValues": ["196.2"],
       "width": 390,
       "height": 844,
-      "bytes": 64433,
-      "sha256": "4f48ba1ae4365fac64c3751341fe534b4c64fd9b81ff1955a6631559561fd710"
+      "bytes": 60015,
+      "sha256": "810eca1a1a503121ccce5b6b32369269b30a63c6b6940921a428c7ff6960319f"
     },
     {
       "name": "body-week",
