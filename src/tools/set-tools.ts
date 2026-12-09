@@ -107,6 +107,7 @@ import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import { describeStallCoverage } from '../state/stall-release.js';
 import { type ArmPlan, planSetStart, startOnSlots, statedUnitsFor } from './set-start-units.js';
 import { couplingAtClose, statedCouplingFor } from './set-coupling.js';
+import { withRigAtClose } from './set-rig.js';
 import { barCountOfStoredPair, isRigidPair, type BarCount } from '../state/bar-count.js';
 import {
   barCountView,
@@ -1304,7 +1305,10 @@ export async function finalizeSet(
   const oneUnit =
     identified.limb !== undefined ||
     (await statedUnitsFor(state, identified.exerciseId))?.units === 1;
-  const unGrouped = await withCouplingAtClose(state, identified, oneUnit);
+  const unGrouped = await withRigAtClose(
+    state,
+    await withCouplingAtClose(state, identified, oneUnit),
+  );
   const match = oneUnit
     ? undefined
     : state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));

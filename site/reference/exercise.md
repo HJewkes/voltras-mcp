@@ -2,7 +2,7 @@
 
 # `exercise.*`
 
-5 tools in the `exercise` namespace.
+6 tools in the `exercise` namespace.
 
 ## `exercise.search`
 
@@ -29,7 +29,7 @@ Returns NOT_FOUND if the id does not exist — use `exercise.search` first if yo
 
 Name an inferred physical setup (VW-119) — the bench height, attachment or stance a group of sets was performed at — and mark it confirmed.
 
-`setupId` comes from a `baselines.recalc { inferSetups: true }` response; NOT_FOUND if no such setup exists. THE LABEL MUST BE THE USER'S OWN ANSWER. The clustering can tell that two groups of sets moved the cable different distances; it cannot tell what the difference was, which is the entire reason this tool exists. Ask, then record what they say. Do not infer a label from the range of motion, the exercise name or the weight, and do not offer a guess for them to confirm — a plausible wrong name is worse than "setup 1", because it reads as a measurement. Optional `card` (VW-275) records the rig's declared configuration: `anchor` (low/mid/chest/high — a landmark, never a measurement, because no numeric anchor height is published for the device), `mountHole` (the rack hole index, when the mount indexes to one), `cableLengthSetting` (the device's Settings > Cable length value, exactly as shown on its screen), and `mode` (the resistance mode by its on-device menu name). Same rule as `label`: these are the answers the lifter gives, never a guess offered for confirmation. `units` (1 or 2) is how many Voltra units the exercise uses, and `unitSlot` (left/right) which one when it is 1; ask during set-up. `set.start` without a slot arms only that unit, and a one-unit set raises no left/right divergence. Never infer the count from the exercise name; a catalog bar lift (vts ids) with no count arms both units. `coupling` says how two units are joined: `rigid` when both cables share one bar or handle, `independent` when each has its own; never with units 1. Each finished set keeps the coupling in force when it closed, and a vts lift with none stated keeps `rigid`. The wall shows this exercise's most recently confirmed card at exercise start, and a later session whose own card disagrees with it is flagged rather than silently compared.
+`setupId` comes from a `baselines.recalc { inferSetups: true }` response; NOT_FOUND if no such setup exists. THE LABEL MUST BE THE USER'S OWN ANSWER. The clustering can tell that two groups of sets moved the cable different distances; it cannot tell what the difference was, which is the entire reason this tool exists. Ask, then record what they say. Do not infer a label from the range of motion, the exercise name or the weight, and do not offer a guess for them to confirm — a plausible wrong name is worse than "setup 1", because it reads as a measurement. Optional `card` (VW-275) records the rig's declared configuration: `anchor` (low/mid/chest/high — a landmark, never a measurement, because no numeric anchor height is published for the device), `mountHole` (the rack hole index, when the mount indexes to one), `cableLengthSetting` (the device's Settings > Cable length value, exactly as shown on its screen), and `mode` (the resistance mode by its on-device menu name). Same rule as `label`: these are the answers the lifter gives, never a guess offered for confirmation. `units` (1 or 2) is how many Voltra units the exercise uses, and `unitSlot` (left/right) which one when it is 1; ask during set-up. `set.start` without a slot arms only that unit, and a one-unit set raises no left/right divergence. Never infer the count from the exercise name; a catalog bar lift (vts ids) with no count arms both units. `coupling` says how two units are joined: `rigid` when both cables share one bar or handle, `independent` when each has its own; never with units 1. Each finished set keeps the coupling in force when it closed, and a vts lift with none stated keeps `rigid`. `rigId` names the rig from `exercise.record_rig` the lift is done on; each finished set keeps it. The wall shows this exercise's most recently confirmed card at exercise start, and a later session whose own card disagrees with it is flagged rather than silently compared.
 
 **Parameters**
 
@@ -58,3 +58,20 @@ The exercise's full history becomes comparable again immediately, because the ch
 **Parameters**
 
 - `chapterId` — `string`, **required**.
+
+## `exercise.record_rig`
+
+Record what a bar and its carriage add to a two-unit bar lift (VW-1107), and which lifts use it.
+
+Without `rigId` it records a new rig: a new bar or carriage is always a new rig, so sets on the old one keep their weight. With `rigId` and a mass it re-measures that rig, which restates every set already on it and no other set. With `rigId` and no mass it only attaches. `movingMassLbs` is bar plus carriage (negative on a counterweighted carriage); leave it out when nobody has weighed it, so the weight stays unknown, never 0. `method`: `bar_lift_test` (measured at the rack; give `uncertaintyLbs`), `stated` (the lifter's own figure, not measured) or `maker`. `frictionLbs` is how much heavier lifting feels than lowering; it is never added to the load. `exerciseIds` puts the rig on each lift's most recently confirmed setup card, and lists in `unattached` any lift with no card. Each finished set keeps the rig its card named when it closed. Record only the numbers the lifter gives you; never estimate a weight. Nothing here changes a load sent to a unit.
+
+**Parameters**
+
+- `rigId` — `string`, optional.
+- `name` — `string`, optional.
+- `movingMassLbs` — `number` (-500–500), optional.
+- `frictionLbs` — `number` (0–200), optional.
+- `uncertaintyLbs` — `number` (0–100), optional.
+- `method` — `bar_lift_test` | `stated` | `maker`, optional.
+- `measuredAt` — `string`, optional.
+- `exerciseIds` — `string[]`, optional.

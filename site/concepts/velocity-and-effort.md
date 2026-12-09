@@ -125,7 +125,7 @@ because lifters rate the same measured speed differently
 
 Today no tool records a per-set self-reported RIR. The reader exists, but nothing writes the value
 it reads (VW-499). The one place that writes an anchor row is the failure harvest, and it stores no
-self-report (`src/store/sqlite-store.ts:6845-6892`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:6931-6949`<!-- anchor: harvestFailureAnchor -->). So in
+self-report (`src/store/sqlite-store.ts:6948-6995`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:7034-7052`<!-- anchor: harvestFailureAnchor -->). So in
 practice every curve rests on failure anchors.
 
 ## When the server will state a number

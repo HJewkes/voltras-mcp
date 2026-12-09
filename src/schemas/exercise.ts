@@ -33,7 +33,8 @@ export const ExerciseGetInput = z.object({
  * partial card is still worth recording rather than forcing an all-or-nothing
  * answer. `units` (VW-1054) is how many Voltra units the exercise uses, and
  * `unitSlot` which one when it is one. `coupling` (VW-1097) is how two units
- * are joined, so it is refused with one unit.
+ * are joined, so it is refused with one unit. `rigId` (VW-1107) names the rig
+ * from `exercise.record_rig` the exercise is done on.
  */
 const SetupCardInput = z
   .object({
@@ -44,6 +45,7 @@ const SetupCardInput = z
     units: z.union([z.literal(1), z.literal(2)]).optional(),
     unitSlot: z.enum(['left', 'right']).optional(),
     coupling: z.enum(['rigid', 'independent']).optional(),
+    rigId: z.string().min(1).optional(),
   })
   .strict()
   .refine((card) => (card.units === 1) === (card.unitSlot !== undefined), {
@@ -90,3 +92,49 @@ export const ExerciseRetireChapterInput = z
     chapterId: z.string().min(1),
   })
   .strict();
+
+/** A rig's weight in lb: bar plus carriage, which a counterweight can make negative. */
+const RigLbs = z.number().finite().min(-500).max(500);
+
+/**
+ * Input for `exercise.record_rig` (VW-1107). Without `rigId` it records a new rig, which a new
+ * bar or carriage always is. With `rigId` it re-measures that rig, or only attaches it when no
+ * mass is given. A mass comes with its `method`; friction and uncertainty only with a mass; a
+ * bar lift test always states its uncertainty. Leaving the mass out records the rig as not
+ * weighed, never as 0.
+ */
+export const ExerciseRecordRigInput = z
+  .object({
+    rigId: z.string().min(1).optional(),
+    name: z.string().min(1).max(120).optional(),
+    movingMassLbs: RigLbs.optional(),
+    frictionLbs: z.number().finite().min(0).max(200).optional(),
+    uncertaintyLbs: z.number().finite().min(0).max(100).optional(),
+    method: z.enum(['bar_lift_test', 'stated', 'maker']).optional(),
+    measuredAt: z.string().datetime().optional(),
+    exerciseIds: z.array(IdSchema).max(20).optional(),
+  })
+  .strict()
+  .refine((input) => input.rigId !== undefined || input.name !== undefined, {
+    message: 'name the new rig, or pass the rigId of one already recorded',
+    path: ['name'],
+  })
+  .refine((input) => (input.movingMassLbs === undefined) === (input.method === undefined), {
+    message: 'a mass needs its method (bar_lift_test, stated or maker), and a method its mass',
+    path: ['method'],
+  })
+  .refine(
+    (input) =>
+      input.movingMassLbs !== undefined ||
+      (input.frictionLbs === undefined &&
+        input.uncertaintyLbs === undefined &&
+        input.measuredAt === undefined),
+    {
+      message: 'friction, uncertainty and measuredAt describe a mass: give them with movingMassLbs',
+      path: ['movingMassLbs'],
+    },
+  )
+  .refine((input) => input.method !== 'bar_lift_test' || input.uncertaintyLbs !== undefined, {
+    message: 'a bar lift test states its uncertainty: half the spread of the repeats plus 1 lb',
+    path: ['uncertaintyLbs'],
+  });

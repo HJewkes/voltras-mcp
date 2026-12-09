@@ -19,7 +19,7 @@ import { EMPTY_PHASE } from '@voltras/workout-analytics';
 
 import { LOCAL_USER_ID, type SqliteSessionStore } from '../../sqlite-store.js';
 import { openSqliteTestStore } from '../open-test-store.js';
-import type { StoredRep, StoredSession, StoredSet } from '../../types.js';
+import type { StoredRep, StoredRig, StoredSession, StoredSet } from '../../types.js';
 
 export const FIXTURE_EXERCISE_ID = 'ex-back-squat';
 export const FIXTURE_SESSION_ID = 'sess-round-trip';
@@ -65,6 +65,7 @@ const SET: StoredSet = {
   effortContext: { goal: { kind: 'rep_range', low: 5, high: 8 }, guard: null },
   cueRecord: { fired: false },
   coupling: 'rigid',
+  rigId: 'rig-weighed',
   reps: [rep(0), rep(1), rep(2)],
 };
 
@@ -102,7 +103,24 @@ export async function seedEveryTable(path: string): Promise<void> {
   seedTablesWithNoWriter(path);
 }
 
+/** Invented rigs (VW-1107): one weighed, one not, so both shapes round-trip. */
+export const FIXTURE_RIGS: readonly StoredRig[] = [
+  {
+    id: 'rig-weighed',
+    userId: LOCAL_USER_ID,
+    name: 'Fixture bar and carriage',
+    movingMassLbs: 12.5,
+    frictionLbs: 1.5,
+    uncertaintyLbs: 2.5,
+    method: 'bar_lift_test',
+    measuredAt: AT,
+    createdAt: AT,
+  },
+  { id: 'rig-unweighed', userId: LOCAL_USER_ID, name: 'Fixture spare bar', createdAt: AT },
+];
+
 async function seedTraining(store: SqliteSessionStore): Promise<void> {
+  for (const rig of FIXTURE_RIGS) await store.putRig(rig);
   await store.putSession(SESSION);
   await store.putSet(SET);
   await store.putSet(FIXTURE_LOGGED_SET);
@@ -189,7 +207,7 @@ async function seedTraining(store: SqliteSessionStore): Promise<void> {
     detectedAt: AT,
     confirmedAt: AT,
     clusterVersion: 'setup@1',
-    card: { anchor: 'high', units: 2, coupling: 'independent' },
+    card: { anchor: 'high', units: 2, coupling: 'independent', rigId: 'rig-unweighed' },
   });
   await store.markExerciseChapter({
     userId: LOCAL_USER_ID,
