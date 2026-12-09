@@ -30,6 +30,7 @@ import type {
 } from '../../state/live-state.js';
 import type {
   SetupCard,
+  StoredRig,
   StoredSession,
   StoredSet,
   StoredTrainingProfile,
@@ -429,6 +430,69 @@ describe('GET /api/snapshot', () => {
 
     it('is null for an exercise nothing joins', async () => {
       expect(await couplingFor('cable-chest-press', null)).toBeNull();
+    });
+  });
+
+  describe('barRig: the rig a shared bar names (VW-1112)', () => {
+    const RIG: StoredRig = {
+      id: 'synthetic-rig',
+      userId: 'local',
+      name: 'synthetic bar',
+      movingMassLbs: 14,
+      uncertaintyLbs: 2,
+      method: 'bar_lift_test',
+      measuredAt: '2026-01-02T00:00:00.000Z',
+      createdAt: '2026-01-02T00:00:00.000Z',
+    };
+
+    async function barRigFor(exerciseId: string, card: SetupCard): Promise<unknown> {
+      const session: ActiveSession = {
+        sessionId: 'sess-bar',
+        startedAt: '2026-05-09T12:00:00.000Z',
+        exerciseId,
+        setIds: [],
+        status: 'active',
+      };
+      const base = makeFakeState({ primary: { session } });
+      const confirmed = {
+        id: `setup@1.0.0:local/${exerciseId}/both#0`,
+        userId: 'local',
+        exerciseId,
+        detectedAt: '2026-01-01T00:00:00.000Z',
+        confirmedAt: '2026-01-02T00:00:00.000Z',
+        card,
+      };
+      const handle = await startWithFake({
+        ...base,
+        store: {
+          ...base.store,
+          listExerciseSetups: async () => [confirmed],
+          getRig: async (id: string) => (id === RIG.id ? RIG : undefined),
+        },
+        exercises: { getById: () => ({ muscleGroups: ['quads'] }) },
+      });
+      const res = await fetchPath(DEFAULT_DASHBOARD_HOST, handle.port, '/api/snapshot');
+      return (JSON.parse(res.body) as { barRig: unknown }).barRig;
+    }
+
+    it("carries the weight fields of the bar's rig, and never its name", async () => {
+      expect(await barRigFor('vts-squat', { anchor: 'low', rigId: RIG.id })).toEqual({
+        id: 'synthetic-rig',
+        movingMassLbs: 14,
+        uncertaintyLbs: 2,
+        method: 'bar_lift_test',
+      });
+    });
+
+    it('is null on a bar whose card names no rig, or a rig nobody recorded', async () => {
+      expect(await barRigFor('vts-squat', { anchor: 'low' })).toBeNull();
+      expect(await barRigFor('vts-squat', { anchor: 'low', rigId: 'missing' })).toBeNull();
+    });
+
+    it('is null off a shared bar, whatever the card names', async () => {
+      expect(
+        await barRigFor('vts-squat', { anchor: 'low', coupling: 'independent', rigId: RIG.id }),
+      ).toBeNull();
     });
   });
 

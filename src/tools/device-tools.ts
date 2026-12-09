@@ -98,6 +98,8 @@ import {
   type SlotResult,
 } from '../state/bilateral-cascade.js';
 import { CASCADE_READ_BACK_TIMEOUT_MS } from '../state/cascade-read-back.js';
+import { refusingWithBarNote, type LoadLimitRefusal } from './bar-limit-note.js';
+import { cascadeBarLoad } from './bar-load-read.js';
 import {
   trackedSetterCall,
   COERCION_WINDOW_MS_GUIDED_LOAD,
@@ -120,6 +122,7 @@ import {
   assertEngagedLoadWithinLimit,
   assertLoadChangeWithinLimit,
   assertSettingWithinLimit,
+  LOAD_LIMIT_ERROR_CODE,
   loadCeilingLbs,
   type LoadSettings,
 } from '../state/load-ceiling.js';
@@ -307,6 +310,11 @@ function loadCeiling(state: ServerState): number | undefined {
   return loadCeilingLbs({ lifterLimitLbs: state.config.loadLimitLbs });
 }
 
+/** VW-1112: what a refusal on a shared bar needs to say what the limit comes to on it. */
+function limitRefusal(state: ServerState): LoadLimitRefusal {
+  return { limitLbs: loadCeiling(state), code: LOAD_LIMIT_ERROR_CODE };
+}
+
 /**
  * VW-1052: refuse, before any write, a change that raises weight, chains or
  * eccentric and would put the slot's combined peak over the lifter's load
@@ -474,6 +482,7 @@ const BILATERAL_CASCADE_DESCRIPTION =
   'Ordering within a slot (VW-162): the mode write goes FIRST and alone. When the requested mode differs from the one the device currently reports, the cascade waits for the device to echo it back before weight/eccentric/chains fire — those writes racing a mode change make the firmware fall back to the previous mode (observed twice on 2026-09-07: an Isokinetic cascade left one unit in Weight Training and the other in Idle). Weight, eccentric and chains then fire concurrently; slots run concurrently with each other so a failure on slot A does not block slot B. ' +
   'Each `results[i]` reports `modeEcho`: `confirmed` (with `echoedAfterMs`), `skipped` (mode unchanged, nothing to wait for), or `timeout`. On `timeout` the slot FAILS and its other setters are never issued — re-issue `device.set_mode` for that slot and read `device.get_state` before retrying. ' +
   `\`results[i].readBack\` (VW-1031) is what each unit reported after the writes, both units waited on in parallel for up to ${CASCADE_READ_BACK_TIMEOUT_MS} ms: \`mode\`, \`weightLbs\`, \`eccentricOverloadLbs\`, \`chainsLbs\`, any one \`unconfirmed\` if unreported, and \`timeout: true\` if a written field never came back. \`leftover\` lists load settings for the target mode that read non-zero though the request did not ask for them (eccentric, chains, inverse chains, damper); \`unconfirmed\` lists those unreported. Nothing clears a leftover: clear it before the lifter takes the handle. ` +
+  'SHARED BAR (VW-1112): when the two units are on one bar, `barLoad` says the load from what each unit read back, the unit setting first: `40 lb each, ≈ 94 lb on the bar` on a weighed bar, `(stated)` when nobody weighed it at the rack, `40 lb each, bar weight not measured` with no bar number when the bar was never weighed, and no total when a unit read back nothing. Say the per-unit setting first and the total only with "on the bar". The load limit stays per unit; a refusal on a bar adds what the limit comes to on it. ' +
   'When `abortOnFirstFailure: true`, setters within each slot run sequentially and the first rejection on any slot prevents subsequent setters from firing. ' +
   'Defaults `slots` to every currently-connected slot. Returns one `results[i]` entry per requested slot, with an `applied.<setter>` outcome for each of the four setters. ' +
   'Eccentric param: `eccentricOverloadLbs` is the preferred name (pounds added on the eccentric phase, -195..+195). The legacy alias `eccentricPercent` is accepted with a deprecation warning logged on use and will be removed in the next release. Isokinetic or Isometric adds `mountLoadWarning`. Isokinetic, Isometric and a positive eccentric overload are guarded, both sides checked before any write: ' +
@@ -920,7 +929,9 @@ export function registerDeviceTools(
       // change was requested, which is the moment the firmware decides whether
       // to hold the old load (VW-170).
       const warning = weightChangeWarning(state, input.slot);
-      await setSlotWeight(state, input.slot, input.lbs);
+      await refusingWithBarNote(state, [input.slot ?? PRIMARY_SLOT], limitRefusal(state), () =>
+        setSlotWeight(state, input.slot, input.lbs),
+      );
       return { ok: true, weightChangeWarning: warning };
     }),
     SET_WEIGHT_DESCRIPTION,
@@ -1398,16 +1409,18 @@ export function registerDeviceTools(
     'bilateral.start_guided_load',
     BilateralStartGuidedLoadInput,
     wrapHandler(BilateralStartGuidedLoadInput, (input) =>
-      startPairedGuidedLoad(state, input, {
-        prepare: (slotInput, guidedFence) => prepareGuidedLoad(state, slotInput, guidedFence),
-        checkLoadLimit: (slotInput) =>
-          assertGuidedLoadWithinLimit(
-            state,
-            getSlot(state, slotInput.slot),
-            slotInput.targetWeightLbs,
-          ),
-        fencePoll: (slotId, guidedFence) => fenceGuidedLoadPoll(state, slotId, guidedFence),
-      }),
+      refusingWithBarNote(state, [...state.slots.keys()], limitRefusal(state), () =>
+        startPairedGuidedLoad(state, input, {
+          prepare: (slotInput, guidedFence) => prepareGuidedLoad(state, slotInput, guidedFence),
+          checkLoadLimit: (slotInput) =>
+            assertGuidedLoadWithinLimit(
+              state,
+              getSlot(state, slotInput.slot),
+              slotInput.targetWeightLbs,
+            ),
+          fencePoll: (slotId, guidedFence) => fenceGuidedLoadPoll(state, slotId, guidedFence),
+        }),
+      ),
     ),
     BILATERAL_START_GUIDED_LOAD_DESCRIPTION,
   );
@@ -1656,7 +1669,9 @@ export function registerDeviceTools(
     wrapHandler(BilateralCascadeInput, async (input) => {
       const targetSlotIds = resolveCascadeSlotIds(state, input.slots);
       const plan = buildCascadePlan(input);
-      assertCascadeWithinLoadLimit(state, plan, targetSlotIds);
+      await refusingWithBarNote(state, targetSlotIds, limitRefusal(state), () =>
+        assertCascadeWithinLoadLimit(state, plan, targetSlotIds),
+      );
       await assertCascadeOutsideWindow(state, plan, targetSlotIds);
       const targets = targetSlotIds.map((slotId) => {
         const slot = getSlot(state, slotId);
@@ -1675,6 +1690,8 @@ export function registerDeviceTools(
         fence: fence(state, 'bilateral.cascade'),
       });
       const out: Record<string, unknown> = { ok: cascadeAllOk(results), results };
+      const barLoad = await cascadeBarLoad(state, results);
+      if (barLoad !== undefined) out.barLoad = barLoad;
       const mountLoadWarning = modeMountLoadWarning(state.config.mountRatingLbs, input.mode ?? '');
       if (mountLoadWarning !== null) out.mountLoadWarning = mountLoadWarning;
       // VMCP-02.32: drain any delayed disconnect advisory for each target slot

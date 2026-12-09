@@ -72,6 +72,23 @@
       "kills": [
         "the wall on a bar two units share (VW-1105) keeps the set's exertion verdict beside the units chip"
       ]
+    },
+    {
+      "name": "the rest recap keeps the cables' total on a weighed bar (VW-1112)",
+      "file": "src/dashboard/spa/live-page/RestView.tsx",
+      "find": "  return { value: String(bar.total.value), label: `${load.unit} · ${bar.caption}` };",
+      "replace": "  return { value: String(load.value), label: `${load.unit} · ${bar.caption}` };",
+      "kills": ["recaps a weighed bar set at the estimate on the bar"]
+    },
+    {
+      "name": "the wall ignores the snapshot's rig (VW-1112)",
+      "file": "src/dashboard/spa/bar-lane.ts",
+      "find": "  return { chip: barChip(units), load: barLoad(units, unit, snapshot?.barRig ?? null) };",
+      "replace": "  return { chip: barChip(units), load: barLoad(units, unit, null) };",
+      "kills": [
+        "heads a weighed bar with the estimate on the bar, the cables small",
+        "says a stated weight is stated"
+      ]
     }
   ]
 }

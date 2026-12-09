@@ -13,6 +13,7 @@ import {
   sharedBarUnits,
   type BarUnits,
 } from '../spa/bar-lane.js';
+import type { SnapshotBarRig } from '../spa/adapter.js';
 import { selectLiveVariant } from '../spa/live-page/stage-variant.js';
 import { repsAt, snapshotOf, unit } from '../spa/live-page/__tests__/bar-snapshot-fixture.js';
 
@@ -135,7 +136,7 @@ describe('the bar load, worst case first', () => {
     const load = barLoad(barOf(), 'lbs');
 
     expect(load.total).toEqual({ value: 80, unit: 'lbs' });
-    expect(load.caption).toBe('40 + 40 lbs · cables only, bar not weighed');
+    expect(load.caption).toBe('40 + 40 lbs · cables only, bar weight not measured');
   });
 
   it('treats the bar as loaded when one unit is not reporting, and gives no total', () => {
@@ -184,5 +185,67 @@ describe('the bar load, worst case first', () => {
     )!;
 
     expect(barChip(units).state).toBe('silent');
+  });
+});
+
+describe('the load on the bar (VW-1112)', () => {
+  const WEIGHED: SnapshotBarRig = {
+    id: 'synthetic-rig',
+    movingMassLbs: 14,
+    uncertaintyLbs: 2,
+    method: 'bar_lift_test',
+  };
+
+  it('makes the estimate on a weighed bar the big number, with the cables and bar small', () => {
+    const load = barLoad(barOf(), 'lbs', WEIGHED);
+
+    expect(load.total).toEqual({ value: '≈ 94', unit: 'lbs' });
+    expect(load.caption).toBe('on the bar · 40 + 40 lbs cables + 14 bar');
+  });
+
+  it('gives the range when the weigh-in is less sure than 2 lb', () => {
+    const load = barLoad(barOf(), 'lbs', { ...WEIGHED, uncertaintyLbs: 3 });
+
+    expect(load.caption).toBe('on the bar, ≈ 91-97 · 40 + 40 lbs cables + 14 bar');
+  });
+
+  it("marks a stated weight, and a maker's figure, as not measured", () => {
+    const stated = barLoad(barOf(), 'lbs', { id: 'r', movingMassLbs: 14, method: 'stated' });
+    const maker = barLoad(barOf(), 'lbs', { id: 'r', movingMassLbs: 14, method: 'maker' });
+
+    expect(stated.caption).toBe('on the bar (stated) · 40 + 40 lbs cables + 14 bar');
+    expect(maker.caption).toBe("on the bar (maker's figure) · 40 + 40 lbs cables + 14 bar");
+  });
+
+  it('shows a counterweighted carriage as taking weight off', () => {
+    const load = barLoad(barOf(), 'lbs', { id: 'r', movingMassLbs: -3, method: 'stated' });
+
+    expect(load.total).toEqual({ value: '≈ 77', unit: 'lbs' });
+    expect(load.caption).toBe('on the bar (stated) · 40 + 40 lbs cables − 3 bar');
+  });
+
+  it('never gives a bar number for a rig nobody weighed', () => {
+    const load = barLoad(barOf(), 'lbs', { id: 'synthetic-rig' });
+
+    expect(load.total).toEqual({ value: 80, unit: 'lbs' });
+    expect(load.caption).toBe('40 + 40 lbs · cables only, bar weight not measured');
+  });
+
+  it('gives no total on a weighed bar while a unit is not reporting', () => {
+    const units = sharedBarUnits(
+      snapshotOf([unit('left', []), unit('right', [], { connected: false, weightLbs: 40 })]),
+    )!;
+
+    const load = barLoad(units, 'lbs', WEIGHED);
+
+    expect(load.total).toBeNull();
+    expect(load.caption).not.toMatch(/≈|on the bar/);
+  });
+
+  it('converts the estimate to the display unit', () => {
+    const load = barLoad(barOf(), 'kg', WEIGHED);
+
+    expect(load.total?.value).toMatch(/^≈ \d/);
+    expect(load.caption).toMatch(/^on the bar · .* kg cables \+ .* bar$/);
   });
 });

@@ -291,6 +291,15 @@ export interface SnapshotCompletedSet {
   coupling?: 'rigid';
 }
 
+/** A shared bar's rig as the snapshot carries it (VW-1112). Absent fields are unknown. */
+export interface SnapshotBarRig {
+  id: string;
+  movingMassLbs?: number;
+  uncertaintyLbs?: number;
+  frictionLbs?: number;
+  method?: 'bar_lift_test' | 'stated' | 'maker';
+}
+
 /** One slot's device entry on the snapshot, with its OWN sets (VW-71). */
 export interface SnapshotDeviceEntry {
   slotId: string;
@@ -346,6 +355,12 @@ export interface Snapshot {
    * older server or a hand-built test snapshot, which reads as not a bar.
    */
   unitCoupling?: 'rigid' | 'independent' | null;
+  /**
+   * The rig a shared bar names (VW-1112): its weight and how it was found. Null on a bar that
+   * names none; a rig with no `movingMassLbs` was never weighed. Absent reads as no rig, so the
+   * wall says the bar weight is not measured and never shows a bar number.
+   */
+  barRig?: SnapshotBarRig | null;
   /**
    * Monotonic server send-order stamp (VMCP-03.04). Present on both the poll
    * response and the `snapshot` SSE push; the store applies a snapshot only when

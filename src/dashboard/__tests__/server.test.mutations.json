@@ -28,6 +28,13 @@
       "kills": [
         "GET /api/snapshot unitCoupling: how the active exercise joins two units (VW-1105) reads a catalog bar lift as rigid with no card"
       ]
+    },
+    {
+      "name": "the snapshot carries a rig off a shared bar (VW-1112)",
+      "file": "src/dashboard/server.ts",
+      "find": "  if (unitCoupling !== 'rigid' || exerciseId === undefined) return undefined;",
+      "replace": "  if (exerciseId === undefined) return undefined;",
+      "kills": ["is null off a shared bar, whatever the card names"]
     }
   ]
 }

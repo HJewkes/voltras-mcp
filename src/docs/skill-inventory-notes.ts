@@ -310,7 +310,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'set.end': {
     job: 'record',
     when: 'The lifter released and no `set_ended` came',
-    rule: 'It is what persists reps. Never skip it',
+    rule: 'It is what persists reps. Never skip it. On a shared bar say the per-unit setting first, then the `text` of `bar_load`; with `bar weight not measured` give no bar figure',
   },
   'set.get': {
     job: 'record',

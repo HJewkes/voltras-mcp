@@ -18,6 +18,7 @@ import {
   LOCAL_USER_ID,
   type SessionStore,
   type StoredRep,
+  type StoredRig,
   type StoredSet,
 } from '../../store/types.js';
 import {
@@ -195,7 +196,7 @@ describe('a bar set read back from the store (VW-1102)', () => {
     const results = await buildSessionResults(state, left.sessionId);
 
     expect(results.exercises[0]?.result).toBe(
-      '80 lb x 8 (2 × 40 lb) · units 8/9, counted 8 (left unit 8, right unit 9) · note: "rack bumped"',
+      '80 lb x 8 (2 × 40 lb) · bar weight not measured · units 8/9, counted 8 (left unit 8, right unit 9) · note: "rack bumped"',
     );
   });
 
@@ -213,5 +214,71 @@ describe('a bar set read back from the store (VW-1102)', () => {
       ['2026-01-07T10:10:00.000Z', 10, 'f-R'],
     ]);
     expect(found.higher_unit).toEqual([{ unit: 'right', device_id: 'unit-B', sets: 2 }]);
+  });
+});
+
+describe('the load on the bar in the session report (VW-1112)', () => {
+  const AT = '2026-01-05T10:00:00.000Z';
+
+  function reportState(store: SessionStore): ServerState {
+    return {
+      config: { adapter: 'node' },
+      store,
+      exercises: { getById: (id: string) => ({ id, name: 'VTS Squat' }) },
+    } as unknown as ServerState;
+  }
+
+  async function reportLineOnRig(rig: Partial<StoredRig> | undefined): Promise<string> {
+    const store = open(dbPath());
+    const [left, right] = await putPair(store, 'r', [8, 8], '2026-01-05T10:10:00.000Z');
+    if (rig !== undefined) {
+      await store.putRig({
+        id: 'rig-1',
+        userId: LOCAL_USER_ID,
+        name: 'synthetic bar',
+        createdAt: AT,
+        ...rig,
+      });
+      await store.putSet({ ...left, rigId: 'rig-1' });
+      await store.putSet({ ...right, rigId: 'rig-1' });
+    }
+    const results = await buildSessionResults(reportState(store), left.sessionId);
+    return results.exercises[0]?.result ?? '';
+  }
+
+  it('adds the estimate on a weighed bar after the cables', async () => {
+    const line = await reportLineOnRig({
+      movingMassLbs: 14,
+      uncertaintyLbs: 2,
+      method: 'bar_lift_test',
+      measuredAt: AT,
+    });
+
+    expect(line).toBe('80 lb x 8 (2 × 40 lb) · ≈ 94 lb on the bar');
+  });
+
+  it('gives a range when the weigh-in is less sure than 2 lb', async () => {
+    const line = await reportLineOnRig({
+      movingMassLbs: 14,
+      uncertaintyLbs: 3,
+      method: 'bar_lift_test',
+      measuredAt: AT,
+    });
+
+    expect(line).toBe('80 lb x 8 (2 × 40 lb) · ≈ 91-97 lb on the bar');
+  });
+
+  it('marks a weight someone stated as stated', async () => {
+    const line = await reportLineOnRig({ movingMassLbs: 14, method: 'stated', measuredAt: AT });
+
+    expect(line).toBe('80 lb x 8 (2 × 40 lb) · ≈ 94 lb on the bar (stated)');
+  });
+
+  it('never gives a bar number for a rig nobody weighed, or a bar that names none', async () => {
+    const unweighed = await reportLineOnRig({});
+    const noRig = await reportLineOnRig(undefined);
+
+    expect(unweighed).toBe('80 lb x 8 (2 × 40 lb) · bar weight not measured');
+    expect(noRig).toBe('80 lb x 8 (2 × 40 lb) · bar weight not measured');
   });
 });

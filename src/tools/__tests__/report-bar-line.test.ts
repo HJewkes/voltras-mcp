@@ -65,7 +65,9 @@ describe('a shared bar in the session report (VW-1106)', () => {
 
     const results = await buildSessionResults(stateWith(rows), SESSION_ID);
 
-    expect(results.exercises[0]?.result).toBe('85 lb x 8 (40 lb + 45 lb)');
+    expect(results.exercises[0]?.result).toBe(
+      '85 lb x 8 (40 lb + 45 lb) · bar weight not measured',
+    );
   });
 
   it("judges the bar once, on the bar's count, against the rep band", async () => {
@@ -76,7 +78,7 @@ describe('a shared bar in the session report (VW-1106)', () => {
     const results = await buildSessionResults(stateWith(rows, BAND), SESSION_ID);
 
     expect(results.exercises[0]?.result).toBe(
-      '80 lb x 8 (2 × 40 lb) · units 9/8, counted 8 (left unit 9, right unit 8)\n' +
+      '80 lb x 8 (2 × 40 lb) · bar weight not measured · units 9/8, counted 8 (left unit 9, right unit 8)\n' +
         'missed: 1 of 1 set below 9 reps',
     );
   });

@@ -116,6 +116,8 @@ import {
   type BarCountView,
 } from '../state/bar-count-payloads.js';
 import { addSetNote, barCountForSet, notesForSets, type SetNote } from './bar-count-read.js';
+import { barLoadField } from './bar-load-read.js';
+import type { BarLoadView } from '../analytics/bar-load-text.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import type { PhysicalSide } from '../state/slot-bindings.js';
@@ -258,7 +260,9 @@ const SET_END_DESCRIPTION =
   "else the server's), `server_reps` (the server's own count), `device_reps` (the " +
   "device's count, null when it sent none), `closed_by`, and `repCountDisagreement` when the " +
   'counts split, so no set.get is needed to compare them. The second unit to close on a shared bar ' +
-  'also returns `bar_count`. ' +
+  'also returns `bar_count`. On a shared bar the `text` of `bar_load` says the load on it (VW-1112): ' +
+  '`≈ 94 lb on the bar` on a weighed bar, `(stated)` when nobody weighed it at the rack, and ' +
+  '`bar weight not measured`, with no number, when the bar was never weighed. ' +
   'Also fires as an automatic finalize path when the user presses Stop on the ' +
   'physical device — an explicit call here and a device-initiated end converge on the same ' +
   'closed-set shape. The set is saved at once, but the motor release follows the lifter: it ' +
@@ -292,7 +296,7 @@ const SET_GET_DESCRIPTION =
   'telemetry; it is large, so use it only to analyse the curves. When the counts disagree, ' +
   '`repCountDisagreement` names each count and its source but never which is right: report ' +
   'the split. On a shared bar, `bar_count` is its one count, with a `note` when the units ' +
-  'differ (about the units, not the lifter). `notes` lists set notes. Use `set.live_metrics` for an in-progress set.';
+  'differ (about the units, not the lifter), and `bar_load` the load on the bar as `set.end` gives it. `notes` lists set notes. Use `set.live_metrics` for an in-progress set.';
 
 export function registerSetTools(
   _server: McpServer,
@@ -1092,6 +1096,7 @@ async function endSetTool(
     server_reps: stored.reps.length,
     ...storedRepCounts(stored),
     ...(await barCountField(state, stored)),
+    ...(await barLoadField(state.store, stored)),
     closed_by: closedByFor('tool', stored.partialReason),
     ...motorStopReport(state, slotId, motorStop),
   };
@@ -1826,7 +1831,11 @@ async function getStoredSet(
   if (stored === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(setId)}.`);
   }
-  const counts = { ...storedRepCounts(stored), ...(await barCountFields(state, stored)) };
+  const counts = {
+    ...storedRepCounts(stored),
+    ...(await barCountFields(state, stored)),
+    ...(await barLoadField(state.store, stored)),
+  };
   if (include === 'samples') return { ...stored, ...counts };
   return { ...summarizeStoredSet(stored), ...counts };
 }
@@ -1859,6 +1868,7 @@ interface StoredRepCounts {
   repCountDisagreement?: RepCountDisagreement;
   bar_count?: BarCountView;
   notes?: SetNote[];
+  bar_load?: BarLoadView;
 }
 
 /**
