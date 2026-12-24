@@ -22,9 +22,18 @@
 //      persisted row
 //   5. F14 regression — guided-load exit does NOT drop a trailing rep
 //   6. Explicit session is NOT reaped (autoCreatedBy guard)
+//   7. VW-1016 — after a timed-out guided load, only its own set is finalized
 
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Mock } from 'vitest';
+
+import { phaseFromVelocities } from '../../state/__tests__/fixtures/bench-2026-07-26.js';
+import {
+  BOTTOM_M,
+  LOAD_LBS,
+  TOP_M,
+  stalledSet,
+} from '../../state/__tests__/fixtures/stall-traces.js';
 
 class FakeVoltraSDKError extends Error {
   readonly code: string;
@@ -77,6 +86,7 @@ const { ModeRevertGuard } = await import('../../state/mode-revert-guard.js');
 const { RestTimerRegistry } = await import('../../state/rest-timer.js');
 const { registerDeviceTools } = await import('../device-tools.js');
 const { registerSetTools } = await import('../set-tools.js');
+const { noteStallFrame } = await import('../../state/stall-release.js');
 
 // ── Test fakes ────────────────────────────────────────────────────────────
 
@@ -101,6 +111,7 @@ interface FakeClient {
   };
   isRowingActive: boolean;
   exitGuidedLoad: Mock<() => Promise<void>>;
+  unloadDevice: Mock<() => Promise<void>>;
   endSet: Mock<() => Promise<void>>;
   // The remaining callbacks/setters are stubbed for type-shape only; the
   // tests below don't exercise them, but `registerDeviceTools` reads their
@@ -147,6 +158,8 @@ function makeFakeClient(): FakeClient {
     exitGuidedLoad: vi.fn(async () => {
       client.guidedLoadState.phase = 'exited';
     }),
+    // Reports no motor state, so every unload here reads back unconfirmed.
+    unloadDevice: vi.fn(async () => undefined),
     endSet: vi.fn(async () => undefined),
     setAdapter: vi.fn(() => undefined),
     getAdapter: vi.fn(() => null),
@@ -395,6 +408,7 @@ function armGuidedLoadScaffold(
     startedAt,
     reps: [],
     status: 'active',
+    autoCreatedBy: 'guided_load',
   });
   // Mirror the bridge: capture the start snapshot (which is the stale
   // pre-armed weight, before settings_update propagates the target).
@@ -575,5 +589,146 @@ describe('device.exit_guided_load — F4 / F8 lifecycle reap', () => {
     // Both reps persist; finalizeSet's dropTrailingInProgress predicate
     // only fires for inactivity_timeout, NOT guided_load_exited.
     expect(stored.reps.length).toBe(2);
+  });
+});
+
+/** A session the lifter started themselves, with no set open yet. */
+function startExplicitSession(h: Harness): void {
+  h.live.applySettings({ connected: true, weightLbs: LOAD_LBS, trainingMode: 'WeightTraining' });
+  h.live.startSession({
+    sessionId: 'sess-explicit',
+    startedAt: '2025-01-01T00:00:00.000Z',
+    setIds: [],
+    status: 'active',
+    exerciseName: 'Bench press',
+  });
+}
+
+/** Open a set in the explicit session; untagged means `set.start` opened it. */
+function openSet(
+  h: Harness,
+  setId: string,
+  extra: Partial<Parameters<Harness['live']['startSet']>[0]> = {},
+): void {
+  h.live.startSet({
+    setId,
+    sessionId: 'sess-explicit',
+    startedAt: '2025-01-01T00:05:00.000Z',
+    reps: [],
+    status: 'active',
+    ...extra,
+  });
+  h.state.setStartDeviceSnapshots.set(setId, h.live.snapshotDevice());
+}
+
+function expectUnloadThenExit(h: Harness): void {
+  expect(h.client.unloadDevice).toHaveBeenCalledTimes(1);
+  expect(h.client.exitGuidedLoad).toHaveBeenCalledTimes(1);
+  expect(h.client.unloadDevice.mock.invocationCallOrder[0]).toBeLessThan(
+    h.client.exitGuidedLoad.mock.invocationCallOrder[0],
+  );
+}
+
+function fullRep(repNumber: number) {
+  const at = { startTime: repNumber * 3000 };
+  const up = { ...at, startPosition: BOTTOM_M, endPosition: TOP_M };
+  const down = { ...at, startPosition: TOP_M, endPosition: BOTTOM_M };
+  return {
+    repNumber,
+    concentric: phaseFromVelocities([400, 500], up),
+    eccentric: phaseFromVelocities([-400, -500], down),
+  };
+}
+
+describe('device.exit_guided_load after a timed-out guided load (VW-1016)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = setup();
+    h.client.guidedLoadState = {
+      phase: 'timeout',
+      countdownRemainingMs: null,
+      fitnessModeRaw: null,
+    };
+  });
+
+  it.each([
+    ['opened by set.start', {}],
+    ['auto-armed', { autoCreatedBy: 'idle_rep' as const }],
+  ])('leaves a later set %s open in an explicit session', async (_label, extra) => {
+    startExplicitSession(h);
+    openSet(h, 'set-later', extra);
+
+    const { isError } = await h.invoke('device.exit_guided_load', {});
+
+    expect(isError).toBeUndefined();
+    expect(h.live.set?.setId).toBe('set-later');
+    expect(h.live.session?.sessionId).toBe('sess-explicit');
+    expect(h.putSet).not.toHaveBeenCalled();
+    expect(h.putSession).not.toHaveBeenCalled();
+    expectUnloadThenExit(h);
+  });
+
+  it('finalizes the guided-load set still open in an explicit session', async () => {
+    startExplicitSession(h);
+    openSet(h, 'set-guided', { autoCreatedBy: 'guided_load' });
+
+    await h.invoke('device.exit_guided_load', {});
+
+    expect(h.live.set).toBeUndefined();
+    expect(h.live.session?.sessionId).toBe('sess-explicit');
+    expect(h.putSet).toHaveBeenCalledTimes(1);
+    expect(h.putSet.mock.calls[0][0]).toMatchObject({
+      partial: true,
+      partialReason: 'guided_load_exited',
+    });
+    expect(h.putSession).not.toHaveBeenCalled();
+    expectUnloadThenExit(h);
+  });
+
+  it('closes an auto-created session together with its guided-load set', async () => {
+    armGuidedLoadScaffold(h);
+
+    await h.invoke('device.exit_guided_load', {});
+
+    expect(h.live.set).toBeUndefined();
+    expect(h.live.session).toBeUndefined();
+    expect(h.putSet).toHaveBeenCalledTimes(1);
+    expect(h.putSession).toHaveBeenCalledTimes(1);
+    expectUnloadThenExit(h);
+  });
+
+  it('leaves a set opened while the unload is still awaited', async () => {
+    startExplicitSession(h);
+    openSet(h, 'set-guided', { autoCreatedBy: 'guided_load' });
+    h.client.unloadDevice.mockImplementation(async () => {
+      h.live.endSet();
+      openSet(h, 'set-later');
+    });
+
+    await h.invoke('device.exit_guided_load', {});
+
+    expect(h.live.set?.setId).toBe('set-later');
+    expect(h.putSet).not.toHaveBeenCalled();
+    expectUnloadThenExit(h);
+  });
+
+  it('still releases a stall in a later covered set after an unconfirmed unload', async () => {
+    startExplicitSession(h);
+    openSet(h, 'set-later', {
+      exerciseId: 'vts-bench-press',
+      reps: [fullRep(1), fullRep(2), fullRep(3)],
+    });
+    const { payload } = await h.invoke('device.exit_guided_load', {});
+    expect(payload.read_back).toMatchObject({ verdict: 'unconfirmed' });
+    h.client.unloadDevice.mockClear();
+    const state = h.state as unknown as Parameters<typeof noteStallFrame>[0];
+    const slot = state.slots.get('primary')!;
+    const deps = { speak: async () => undefined, sleep: async () => undefined };
+
+    for (const { atMs, sample } of stalledSet(7100).frames) {
+      noteStallFrame(state, slot, sample, atMs, deps);
+    }
+
+    expect(h.client.unloadDevice).toHaveBeenCalled();
   });
 });
