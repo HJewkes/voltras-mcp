@@ -24,8 +24,7 @@
 //   * `unload` — since SDK 0.15.0 the SDK waits for the device to report the
 //     motor release and exposes the answer as `motorState`, so a reported
 //     release is a device-sourced confirmation. Without that report the cable
-//     is unverified: `deriveLoadState` reads `unloaded` during ordinary weight
-//     reps too, so it cannot tell a released cable from a slack one.
+//     is unverified, whatever `deriveLoadState` reads.
 //
 // What all three CAN do is refuse to call an observed contradiction a success.
 // That is what the mismatch errors below are for, and it is the half of
@@ -123,9 +122,8 @@ const EXIT_UNCONFIRMED_REASON =
 
 const UNLOAD_UNCONFIRMED_REASON =
   'The unload was written, but the device did not report the motor release ' +
-  'in time, and `load_state` reads `unloaded` during ordinary weight reps too ' +
-  '— so it cannot tell a released cable from a slack one. Treat the cable as ' +
-  'unverified: call device.unload again, and confirm by eye before loading a lifter.';
+  'in time. Treat the cable as loaded: ' +
+  'call device.unload again, and confirm by eye before loading a lifter.';
 
 export interface ReadBackWaitOptions {
   timeoutMs?: number | undefined;

@@ -7,14 +7,16 @@
 import type { GuidedLoadState, VoltraClient } from '@voltras/node-sdk';
 
 /**
- * `unknown` exists for two cases. VW-998: a guided load whose poll window
+ * `unknown` exists for three cases. VW-998: a guided load whose poll window
  * closed (`timeout`) without the device reporting engagement. The window is
  * the SDK's, not the unit's, so the unit can engage after it and nothing here
  * would see the phase change. VW-1012: the link dropped while the cable may
  * have been loaded. The SDK resets its recording and motor state on every
  * disconnect, so after a reconnect it reads idle whatever the unit still
- * holds. Until the device says otherwise the cable may be loaded, and every
- * reader must treat `unknown` as loaded.
+ * holds. VW-1026: this connection holds no settled report of the motor, as
+ * when a new server process meets a unit that was already loaded. Until the
+ * device says otherwise the cable may be loaded, and every reader must treat
+ * `unknown` as loaded.
  */
 export type LoadState = 'loaded' | 'unloaded' | 'unknown';
 
@@ -43,54 +45,40 @@ export interface LoadUncertainty {
   motorStateAtTimeout: MotorState;
 }
 
-/** What `deriveLoadState` needs to know about an unresolved timeout. */
-export interface TimeoutEvidence {
-  uncertainty: LoadUncertainty;
-  motorState: MotorState;
-}
-
 /**
  * Coarse loaded/unloaded verdict for the coach surface.
  *
- * Deliberately coarse: `unloaded` reads during ordinary weight-training reps,
- * because the cable is genuinely slack across rests and short pauses and the
- * coach surface should treat those as unloaded. The `loaded` branch covers
- * guided-load and rowing, where the cable is continuously hot. Callers needing
- * a finer answer should inspect `is_recording` + `guided_load.phase` +
- * telemetry force directly.
+ * A connected unit reads `loaded` during a guided load or rowing and whenever
+ * the device reports the motor engaged, which includes ordinary
+ * weight-training sets; `unloaded` only when the device reports the motor
+ * released; `unknown` otherwise (VW-1026). `motorState` is required so no
+ * caller can turn missing evidence into `unloaded`. Callers needing a finer
+ * answer should inspect `is_recording` + `guided_load.phase` + telemetry force
+ * directly.
  *
- * With `timeout` evidence the verdict is `loaded` when the device reports the
- * motor engaged, `unloaded` only on a release reported after the timeout, and
- * `unknown` otherwise — including while disconnected, when nothing can be read.
+ * With an `uncertainty` mark, a release counts only when it was reported after
+ * the mark was made, and the verdict stays `unknown` while disconnected, when
+ * nothing can be read.
  */
 export function deriveLoadState(
   isConnected: boolean,
   guidedLoadState: GuidedLoadState,
   isRowingActive: boolean,
-  timeout?: TimeoutEvidence,
+  motorState: MotorState,
+  uncertainty?: LoadUncertainty,
 ): LoadState {
-  const observed = observedLoadState(isConnected, guidedLoadState, isRowingActive);
-  if (timeout === undefined || observed === 'loaded') return observed;
-  if (!isConnected) return 'unknown';
-  if (timeout.motorState === 'engaged') return 'loaded';
-  return isFreshRelease(timeout) ? 'unloaded' : 'unknown';
-}
-
-function observedLoadState(
-  isConnected: boolean,
-  guidedLoadState: GuidedLoadState,
-  isRowingActive: boolean,
-): 'loaded' | 'unloaded' {
-  if (!isConnected) return 'unloaded';
+  if (!isConnected) return uncertainty === undefined ? 'unloaded' : 'unknown';
   if (guidedLoadState.phase === 'engaging' || guidedLoadState.phase === 'active') return 'loaded';
-  if (isRowingActive) return 'loaded';
-  return 'unloaded';
+  if (isRowingActive || motorState === 'engaged') return 'loaded';
+  return isCurrentRelease(motorState, uncertainty) ? 'unloaded' : 'unknown';
 }
 
-function isFreshRelease(timeout: TimeoutEvidence): boolean {
-  return (
-    timeout.motorState === 'unloaded' && timeout.uncertainty.motorStateAtTimeout !== 'unloaded'
-  );
+/** A reported release; on a marked slot, only one newer than the mark. */
+function isCurrentRelease(
+  motorState: MotorState,
+  uncertainty: LoadUncertainty | undefined,
+): boolean {
+  return motorState === 'unloaded' && uncertainty?.motorStateAtTimeout !== 'unloaded';
 }
 
 /** The slice of a slot the load verdict reads; structural to avoid an import cycle. */
@@ -100,22 +88,21 @@ export interface LoadStateSlot {
 }
 
 /**
- * The slot's load verdict, folding in an unresolved guided-load timeout. A
- * release the device reported since the timeout settles it, so the
- * uncertainty is dropped here rather than lingering into later sets.
+ * The slot's load verdict, folding in an unresolved guided-load timeout or
+ * drop. A release the device reported since then settles it, so the
+ * uncertainty is dropped here rather than lingering into later sets. An
+ * `unknown` that comes only from a missing motor report stores no mark: it is
+ * derived on each read and ends with the first report (VW-1026).
  */
 export function readSlotLoadState(slot: LoadStateSlot): LoadState {
   observeMotorState(slot);
   const { client, loadUncertainty } = slot;
-  const timeout =
-    loadUncertainty === undefined
-      ? undefined
-      : { uncertainty: loadUncertainty, motorState: client.motorState };
   const verdict = deriveLoadState(
     client.isConnected,
     client.guidedLoadState,
     client.isRowingActive,
-    timeout,
+    client.motorState,
+    loadUncertainty,
   );
   if (loadUncertainty !== undefined && verdict === 'unloaded') delete slot.loadUncertainty;
   return verdict;
@@ -202,7 +189,10 @@ const RELEASE_GUIDANCE =
   'Call device.unload (or say "stop"), or use the unit\'s own controls, to release it; ' +
   'load_state reads unloaded again once the device reports the release.';
 
-const LOAD_UNKNOWN_CAUSE: Record<LoadUncertaintyReason, string> = {
+const LOAD_UNKNOWN_CAUSE: Record<LoadUncertaintyReason | 'no_motor_report', string> = {
+  no_motor_report:
+    'This connection has no settled report of the motor state, so the cable may be loaded. ' +
+    "Look at the cable and the unit's own screen.",
   guided_load_timeout:
     'A guided load timed out without the device reporting engagement, and the unit may have ' +
     'engaged after the window closed: the cable may be loaded.',
@@ -214,6 +204,6 @@ const LOAD_UNKNOWN_CAUSE: Record<LoadUncertaintyReason, string> = {
 
 /** The guidance every surface gives while the load state is `unknown`. */
 export function loadUnknownNote(slot: LoadStateSlot): string {
-  const reason = slot.loadUncertainty?.reason ?? 'disconnect';
+  const reason = slot.loadUncertainty?.reason ?? 'no_motor_report';
   return `${LOAD_UNKNOWN_CAUSE[reason]} ${RELEASE_GUIDANCE}`;
 }

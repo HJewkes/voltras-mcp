@@ -119,7 +119,7 @@ If someone is under load and you cannot get the lease, unload first, argue later
 1. Tell the lifter to keep clear of the handle.
 2. `device.unload {slot}` again. Read the verdict.
 3. Ask them to confirm by eye that the cable is slack before anyone loads it.
-4. `load_state: "unloaded"` proves nothing; it reads that way during ordinary reps.
+4. Read `device.get_state`. While `load_state` is `unknown` or `loaded`, follow `load_note` or call `device.unload`; it reads `unloaded` once the device reports the release.
 
 ### Mode I — `set.start` or a setter refuses for other reasons
 
