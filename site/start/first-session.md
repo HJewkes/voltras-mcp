@@ -62,7 +62,7 @@ may not show up in a scan (`README.md`).
    activity, and a `watch` block can raise that limit but not lower it
    (`src/state/event-bridge.ts:270-294`<!-- anchor: Math.max(SET_INACTIVITY_TIMEOUT_MS, requested) -->). Other paths close a set too, such as
    `session.end` (step 7) and an exit from guided load
-   (`src/state/guided-load-reap.ts:58`<!-- anchor: finalizeSet -->), so this list is not complete.
+   (`src/state/guided-load-reap.ts:67`<!-- anchor: finalizeSet -->), so this list is not complete.
    Lift.
    - The set's header weight tracks the unit until your first rep closes, then freezes.
      Arming before you've dialed the weight in still logs what you actually lifted, and a
