@@ -7,7 +7,7 @@
 // speech path can neither delay nor stop the release.
 //
 // Covered: an open set of a bar lift over the lifter (bench, squat, overhead
-// press), from rep 2 on. Not covered: rep 1 (no range yet), rows and RDLs
+// press), from the end of rep 1 on. Not covered: rep 1 (no range yet), rows and RDLs
 // (the lifter can let go, so arm's length under load is not a stall), and any
 // cable exercise. `set.start` says which, so the coach can tell the lifter.
 
@@ -20,6 +20,7 @@ import type { ServerState, SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
 import {
   STALL_RELEASE_HOLD_MS,
+  isBackAtBottom,
   isStallDue,
   newStallWatch,
   noteStallSample,
@@ -88,7 +89,7 @@ export function noteStallFrame(
 
 /**
  * The slot's watch for its open set, made fresh when the set changes and
- * re-armed whenever another rep finishes. Undefined with no open set or an
+ * re-armed whenever another rep starts or finishes. Undefined with no open set or an
  * uncovered exercise, which costs one field read per frame.
  */
 function currentWatch(slot: SlotState): StallWatch | undefined {
@@ -106,13 +107,19 @@ function currentWatch(slot: SlotState): StallWatch | undefined {
   return watch.armedAtReps === set.reps.length ? watch : rearm(slot, watch, set.reps);
 }
 
-/** The in-progress rep is the last one; every rep before it has finished. */
+/**
+ * Every rep before the last has finished, and their range settles the arming until
+ * the next rep starts. With no range from them, the last rep gives it once the bar
+ * is back at the bottom: a lifter pinned there after rep 1 never starts the rep that
+ * would mark rep 1 finished (VW-1045).
+ */
 function rearm(slot: SlotState, watch: StallWatch, reps: StallRepList): StallWatch {
-  const range = rangeOfFinishedReps(reps.slice(0, -1));
+  const settled = rangeOfFinishedReps(reps.slice(0, -1));
+  const range = settled ?? rangeOfFinishedReps(reps.slice(-1).filter(isBackAtBottom));
   const loadLbs = slot.live.snapshotDevice().weightLbs;
-  const armed = range !== undefined && loadLbs !== undefined && loadLbs > 0;
-  const next: StallWatch = { ...watch, armedAtReps: reps.length };
-  if (armed) next.arming = { range, loadLbs };
+  const next: StallWatch = { ...watch };
+  if (settled !== undefined) next.armedAtReps = reps.length;
+  if (range !== undefined && loadLbs !== undefined && loadLbs > 0) next.arming = { range, loadLbs };
   else delete next.arming;
   return next;
 }
