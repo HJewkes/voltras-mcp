@@ -379,7 +379,8 @@ On a bar lift over the lifter (bench press, squat, overhead press), from rep 2 o
 server watches every frame for a lifter stuck under the bar: the cable still for 7 s on
 fresh frames, holding at least half the set load, and short of lockout by more than a
 quarter of the range the set's finished reps covered. Any phase counts, so a bar resting on
-the lifter after a failed rep is a stall too. The owner chose the 7 s delay on 2026-12-06.
+the lifter after a failed rep is a stall too. Rep 1 itself is never covered, but once the bar
+is back at the bottom after it, the watch runs even if rep 2 never starts. The owner chose the 7 s delay on 2026-12-06.
 
 When it holds, every unit on the bar is unloaded in the same tick, with no agent turn.
 Only then does the server speak one line and publish `stall_released`. A unit that does

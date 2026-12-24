@@ -3,7 +3,13 @@
 // the speech and push paths record what they were given, so a test can see the
 // release went out on every unit before anything spoke.
 
-import type { Rep } from '@voltras/workout-analytics';
+import {
+  MovementPhase,
+  addSampleToSet,
+  createSet,
+  type Rep,
+  type WorkoutSample,
+} from '@voltras/workout-analytics';
 import { describe, expect, it, vi } from 'vitest';
 import type { Mock } from 'vitest';
 
@@ -18,11 +24,16 @@ import {
 import { phaseFromVelocities } from './fixtures/bench-2026-07-26.js';
 import {
   BOTTOM_M,
+  FRAME_MS,
   LOAD_LBS,
   SEVENTY_PCT_M,
   TOP_M,
   Trace,
+  grindingSet,
+  normalSet,
+  pausedSet,
   stalledSet,
+  type Frame,
 } from './fixtures/stall-traces.js';
 
 const T0 = '2026-01-05T10:00:00.000Z';
@@ -131,6 +142,38 @@ function feed(rig: Rig, trace: Trace, opts: { slotId?: string; partnerMoving?: b
     }
     noteStallFrame(rig.state, rig.slot(slotId), sample, atMs, rig.deps);
   }
+}
+
+function workoutSample({ atMs, sample }: Frame): WorkoutSample {
+  const { velocityMps, positionM, forceLbs } = sample;
+  const moving = velocityMps > 0 ? MovementPhase.CONCENTRIC : MovementPhase.ECCENTRIC;
+  return {
+    sequence: atMs,
+    timestamp: atMs,
+    phase: velocityMps === 0 ? MovementPhase.IDLE : moving,
+    position: positionM,
+    velocity: velocityMps,
+    force: forceLbs,
+  };
+}
+
+/**
+ * Feed a trace from an empty set, with the rep list built frame by frame by the
+ * same rep detection the live set uses. Returns when the release fired, if it did.
+ */
+function feedFromFirstRep(rig: Rig, trace: Trace): number | undefined {
+  const set = rig.slot('left').live.set!;
+  let detected = createSet();
+  set.reps = [];
+  for (const frame of trace.frames) {
+    const right = rig.slot('right');
+    const stillSince = right.cableRest?.stillSince ?? frame.atMs;
+    right.cableRest = { stillSince, lastFrameAt: frame.atMs };
+    noteStallFrame(rig.state, rig.slot('left'), frame.sample, frame.atMs, rig.deps);
+    detected = addSampleToSet(detected, workoutSample(frame));
+    set.reps = [...detected.reps];
+  }
+  return rig.slot('left').stallWatch?.firedAt;
 }
 
 async function settle(): Promise<void> {
@@ -275,6 +318,91 @@ describe('stall release', () => {
     feed(rig, stalledSet(7100), { slotId: 'primary' });
     await settle();
     expect(writes(rig)).toEqual(['write:primary']);
+  });
+});
+
+describe('stall release after rep 1, before rep 2 starts', () => {
+  const firstRep = (): Trace => new Trace().rep();
+
+  it('releases both units 7 s after the bar stops at the bottom under load', async () => {
+    const rig = makeRig(PAIR);
+    const trace = firstRep();
+    const stoppedAtMs = trace.endMs;
+    const firedAtMs = feedFromFirstRep(rig, trace.hold(7500));
+    await settle();
+    const { reps: detected } = rig.slot('left').live.set!;
+    expect(detected).toHaveLength(1);
+    expect(detected[0].eccentric.samples.length).toBeGreaterThan(0);
+    expect(writes(rig).sort()).toEqual(['write:left', 'write:right']);
+    expect(firedAtMs! - stoppedAtMs).toBeGreaterThanOrEqual(7000);
+    expect(firedAtMs! - stoppedAtMs).toBeLessThanOrEqual(7000 + 2 * FRAME_MS);
+  });
+
+  it.each([
+    ['a 6.9 s stop at the bottom', () => firstRep().hold(6900)],
+    ['a 6.9 s stop at the bottom and then rep 2', () => firstRep().hold(6900).rep()],
+    ['a normal set', normalSet],
+    ['a set paused 5 s at the bottom of every rep', pausedSet],
+    ['a grinding set', grindingSet],
+    ['a rep 2 that creeps up for 10 s', () => firstRep().move(TOP_M, 10_000).hold(300)],
+    ['a bar racked at lockout', () => firstRep().move(TOP_M, 1000).hold(20_000)],
+    ['a cable that goes slack at the bottom', () => firstRep().hold(20_000, 0)],
+    ['an unload 5 s into the stop', () => firstRep().hold(5000).hold(20_000, 5)],
+  ])('does nothing for %s', async (_name, build) => {
+    const rig = makeRig(PAIR);
+    expect(feedFromFirstRep(rig, build())).toBeUndefined();
+    await settle();
+    expect(rig.events).toEqual([]);
+  });
+
+  it('does nothing once the set has ended', async () => {
+    const rig = makeRig(PAIR);
+    const trace = firstRep().hold(5000);
+    feedFromFirstRep(rig, trace);
+    delete rig.slot('left').live.set;
+    feed(rig, new Trace(trace.endMs).hold(20_000));
+    await settle();
+    expect(rig.events).toEqual([]);
+  });
+
+  it.each([
+    ['stuck on the way up', () => new Trace().move(SEVENTY_PCT_M, 1200).hold(20_000)],
+    [
+      'stuck after slipping back a little',
+      () =>
+        new Trace()
+          .move(SEVENTY_PCT_M, 1200)
+          .move(SEVENTY_PCT_M - 0.05, 300)
+          .hold(20_000),
+    ],
+    [
+      'stuck halfway down',
+      () =>
+        new Trace()
+          .move(TOP_M, 1000)
+          .move((TOP_M + BOTTOM_M) / 2, 800)
+          .hold(20_000),
+    ],
+    [
+      'stuck at the bottom after only lifting the bar off the rack',
+      () => new Trace(0, 0.42).move(TOP_M, 500).hold(300).move(BOTTOM_M, 1500).hold(20_000),
+    ],
+  ])('keeps rep 1 exempt when the lifter is %s', async (_name, build) => {
+    const rig = makeRig(PAIR);
+    expect(feedFromFirstRep(rig, build())).toBeUndefined();
+    await settle();
+    expect(rig.events).toEqual([]);
+  });
+
+  it('releases after rep 1 when a short jiggle was counted ahead of it', () => {
+    const rig = makeRig(PAIR);
+    const trace = new Trace().move(0.15, 300).move(BOTTOM_M, 300).rep().hold(7500);
+    expect(feedFromFirstRep(rig, trace)).toBeDefined();
+  });
+
+  it.each(['vts-row', 'cable-chest-press'])('does nothing on %s', (exerciseId) => {
+    const rig = makeRig({ left: { exerciseId }, right: { ...PAIR.right, exerciseId } });
+    expect(feedFromFirstRep(rig, firstRep().hold(20_000))).toBeUndefined();
   });
 });
 
