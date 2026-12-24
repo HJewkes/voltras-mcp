@@ -21,6 +21,7 @@ export interface EnvironmentVariable {
 }
 
 const CONFIG = 'src/config.ts';
+const JOURNAL_CONFIG = 'src/state/journal-config.ts';
 const ON_OFF = '`off` \\| `on`';
 
 export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
@@ -70,6 +71,16 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     onInvalid: 'stops startup',
     purpose:
       'The load rating of the anchor mount, in pounds. Isometric and eccentric-overload peaks above it are refused; unset means unknown, not unlimited, and those tools warn.',
+    source: CONFIG,
+  },
+  {
+    name: 'VMCP_LOAD_LIMIT_LBS',
+    section: 'Core',
+    defaultValue: '_unset_',
+    accepts: 'positive number',
+    onInvalid: 'stops startup',
+    purpose:
+      'The most load, in pounds, the server will set on one unit; unset means no limit. Per unit, so two units on one bar can total twice it. Weight, chains and eccentric overload are checked as one combined peak; band and isokinetic weights on their own. A change that raises a setting past it is refused, never clamped; one that only lowers settings always goes through, and guided load is refused whenever it would end over. It does not limit isometric or isokinetic effort, which follows how hard the lifter pulls (up to 400 lb per unit in isometric). Only the environment sets it; `server.health` shows it.',
     source: CONFIG,
   },
   {
@@ -141,6 +152,35 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     purpose:
       'Reps during an open session with no open set open a set and count into it. `off` reports those reps as idle reps only.',
     source: CONFIG,
+  },
+  {
+    name: 'VMCP_JOURNAL',
+    section: 'Recording',
+    defaultValue: '`on`',
+    accepts: ON_OFF,
+    onInvalid: 'stops startup',
+    purpose:
+      'Writes the [session journal](/concepts/session-journal): one private file per server process recording the live signal, every push and every tool call. Under the mock adapter it runs only when `VMCP_JOURNAL_DIR` is set.',
+    source: JOURNAL_CONFIG,
+  },
+  {
+    name: 'VMCP_JOURNAL_DIR',
+    section: 'Recording',
+    defaultValue: '`~/.voltras/journal`',
+    accepts: 'directory path',
+    onInvalid: 'not checked',
+    purpose:
+      'Where journal files go. Created for your user only; a directory inside a git working tree is refused and the journal does not start.',
+    source: JOURNAL_CONFIG,
+  },
+  {
+    name: 'VMCP_JOURNAL_RETENTION_DAYS',
+    section: 'Recording',
+    defaultValue: '`90`',
+    accepts: 'whole number, 1 or more',
+    onInvalid: 'stops startup',
+    purpose: 'Journal files last written longer ago than this are removed when the server starts.',
+    source: JOURNAL_CONFIG,
   },
   {
     name: 'VMCP_PUSH_DETAIL',

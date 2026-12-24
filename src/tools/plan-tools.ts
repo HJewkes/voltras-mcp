@@ -133,6 +133,13 @@ import { buildPlanningBrief } from './plan-planning-brief.js';
 import { getTierSignal, type Tier, type TierConfidence, type TierSource } from './tier-signal.js';
 import { lintTemplateBlockRotation, type RotationWrite } from './plan-rotation-lint.js';
 import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
+import { rowOrLoggedReps } from '../store/rep-count.js';
+import { deviceRowsOnly, lintFreeWeightWindow, logOnlyRows } from './plan-free-weight.js';
+import {
+  judgedByStatedRir,
+  loggedLoadStepLbs,
+  statedRirEffort,
+} from '../analytics/rir-effort-gate.js';
 
 class ToolError extends UserFacingError {
   readonly code: string;
@@ -286,7 +293,8 @@ const PLAN_BLOCK_PLANNING_BRIEF_DESCRIPTION =
   'never a week off. The ratio and ' +
   'the hold are planning ' +
   'priors; the deload trigger stays performance-based. Then date the block with ' +
-  'plan.block.schedule or plan.block.create, and declare priorities for it.';
+  'plan.block.schedule or plan.block.create, and declare priorities for it. ' +
+  '`freeWeightSafety` is the line to say before planning a free-weight lift.';
 
 const PLAN_NEXT_WORKOUT_DESCRIPTION =
   'Get the next un-completed workout template. With `programId`, that program is walked in ' +
@@ -315,7 +323,9 @@ const PLAN_NEXT_WORKOUT_DESCRIPTION =
   'rung the lifter already answered on the same evidence). On ' +
   '`advise`, relay `userMessage` as a suggestion and ask; never apply it. Once the lifter ' +
   'has said yes or no, file that answer with plan.respond_deload_advisory. ' +
-  '`muscles[].evidence` session ids reproduce through `mrvguard.check`.';
+  '`muscles[].evidence` session ids reproduce through `mrvguard.check`. A free-weight row ' +
+  'carries `capture: log_do_not_arm`, and the result then adds `freeWeightNote`: log its sets ' +
+  'with set.log, and never run guided load, a cascade or set.start for it.';
 const PLAN_RESPOND_DELOAD_ADVISORY_DESCRIPTION =
   'File the lifter\u2019s answer to the rung `plan.next_workout` advised in `deloadAdvisory`: ' +
   '`response` is `accepted` or `declined`, for the advised rung only (a lighter choice is a ' +
@@ -372,6 +382,9 @@ const PLAN_SUGGEST_PROGRESSION_DESCRIPTION =
   "ROM shrank or its rep-to-rep ROM was erratic, by workout-analytics' own cited cuts. It is " +
   '`unknown` whenever no set could be judged, and `unknown` never holds the load — an ' +
   'unproven technique is not a failed one. Every hold says in words which reading caused it. ' +
+  'When every working set was logged with set.log, `effort` reads the stated reps in reserve ' +
+  'against the row\u2019s `targetRir` (more than 1 above is easy, below is hard and holds, ' +
+  'unstated is unknown), and a load increase is the smallest jump the equipment allows. ' +
   'AN ESTIMATED 1RM NEVER MOVES LOAD HERE (VW-267). No gate on this tool reads an e1RM, ' +
   'single-session or otherwise: the inputs are the prescribed rep band, intra-set velocity ' +
   'loss, within-set ROM integrity and the tier signal, all read off stored sets. A ' +
@@ -882,6 +895,7 @@ async function createPlannedExercise(
     ...(input.targetRepsHigh !== undefined ? { targetRepsHigh: input.targetRepsHigh } : {}),
     ...(input.targetWeightLbs !== undefined ? { targetWeightLbs: input.targetWeightLbs } : {}),
     ...(input.targetRpe !== undefined ? { targetRpe: input.targetRpe } : {}),
+    ...(input.targetRir !== undefined ? { targetRir: input.targetRir } : {}),
     ...(input.restSec !== undefined ? { restSec: input.restSec } : {}),
     ...(input.notes !== undefined ? { notes: input.notes } : {}),
     ...(input.targetTempo !== undefined ? { targetTempo: input.targetTempo } : {}),
@@ -941,7 +955,15 @@ async function lintTemplateVolume(
     const crossTemplateWarnings = await lintAcrossWeek(state, added, tier, confidence);
     const specialization = await lintSpecialization(state, added, tier, confidence);
     const rotation = await lintTemplateBlockRotation(state.store, write, tier, confidence);
-    return [...sessionWarnings, ...specialization, ...crossTemplateWarnings, ...rotation];
+    const written = siblings.find((e) => e.id === addedId);
+    const window = await lintFreeWeightWindow(state, workoutTemplateId, written);
+    return [
+      ...sessionWarnings,
+      ...specialization,
+      ...crossTemplateWarnings,
+      ...rotation,
+      ...window,
+    ];
   } catch {
     return [];
   }
@@ -1494,7 +1516,13 @@ export async function nextWorkout(
     now,
     currentWeekIsDeload: isDeloadWeek(read, result),
   });
-  return { ...result, planning: read.planning, reEntry, deloadAdvisory };
+  return {
+    ...result,
+    ...logOnlyRows(state, result),
+    planning: read.planning,
+    reEntry,
+    deloadAdvisory,
+  };
 }
 
 /**
@@ -1509,7 +1537,7 @@ function baselineBuilder(
   const planned = 'plannedExercises' in result ? result.plannedExercises : undefined;
   return async (rule: ReEntryRule): Promise<BaselineSession | null> => {
     const startedBefore = localMidnightIso(today);
-    const lifts = planned ?? (await readLastDayLifts(state, today));
+    const lifts = deviceRowsOnly(state, planned ?? (await readLastDayLifts(state, today)));
     const ids = lifts.map((lift) => lift.exerciseId);
     const history = await readBaselineHistory(state, ids, startedBefore);
     return selectBaselineSession(lifts, history, rule, REDUCED_SCOPE_MINUTES.value);
@@ -2097,7 +2125,7 @@ export function computeProgressionDelta(
   // B07's order is technique, then load/reps, then sets — so technique is read
   // first and every later gate sees its verdict.
   const technique = resolveTechnique(workingSets, context);
-  const gates = computeGates(workingSets, tally, context, technique.gate);
+  const gates = computeGates(workingSets, tally, context, technique.gate, planned.targetRir);
   const routed = routeSuggestion(tally, gates, context);
   const tolerated = applyDietPhaseTolerance(routed, tally, context);
   return {
@@ -2211,6 +2239,8 @@ interface RepBandTally {
    * contributes zero — the band is the plan, so landing in it is no deviation.
    */
   deviationPct: number;
+  /** The equipment's smallest jump when every working set was logged (VW-1042). */
+  loggedStepLbs: number | undefined;
 }
 
 function tallyRepBand(
@@ -2223,7 +2253,7 @@ function tallyRepBand(
   let inBand = 0;
   let missed = 0;
   for (const set of workingSets) {
-    const band = classifyRepsAgainstBand(set.reps.length, targetRepsLow, repsHigh);
+    const band = classifyRepsAgainstBand(rowOrLoggedReps(set), targetRepsLow, repsHigh);
     if (band === 'over') hitHigh += 1;
     else if (band === 'in') inBand += 1;
     else missed += 1;
@@ -2241,6 +2271,7 @@ function tallyRepBand(
     maxLossPct: Math.max(0, ...workingSets.map(setVelocityLossPct)),
     topLoadLbs: topLoadOf(workingSets),
     deviationPct: bandDeviationPct(workingSets, targetRepsLow, repsHigh),
+    loggedStepLbs: loggedLoadStepLbs(workingSets),
   };
 }
 
@@ -2248,7 +2279,7 @@ function tallyRepBand(
 function bandDeviationPct(workingSets: StoredSet[], repsLow: number, repsHigh: number): number {
   if (workingSets.length === 0) return 0;
   const total = workingSets.reduce((sum, set) => {
-    const count = set.reps.length;
+    const count = rowOrLoggedReps(set);
     if (count > repsHigh) return sum + (count - repsHigh) / repsHigh;
     if (count < repsLow) return sum + (count - repsLow) / repsLow;
     return sum;
@@ -2276,8 +2307,11 @@ function computeGates(
   tally: RepBandTally,
   context: ProgressionContext,
   technique: TechniqueGate,
+  targetRir: number | undefined,
 ): ProgressionGates {
-  const effort = effortGate(workingSets, tally.maxLossPct);
+  const effort = judgedByStatedRir(workingSets)
+    ? statedRirEffort(workingSets, targetRir)
+    : effortGate(workingSets, tally.maxLossPct);
   return {
     technique,
     effort,
@@ -2348,13 +2382,39 @@ function routeHitHigh(
       basis: 'fixed',
     };
   }
+  if (gates.effort === 'hard') return statedRirHold(hit, gates);
   if (repsHigh < REP_RANGE_LOAD_CEILING) {
+    if (tally.loggedStepLbs !== undefined) return loggedStepIncrement(hit, tally.loggedStepLbs);
     return loadIncrement(hit, tally.topLoadLbs, context);
   }
   return {
     delta: PROGRESSION_HOLD_LBS,
     repDelta: 1,
     reasoning: `${hit}; at ${REP_RANGE_LOAD_CEILING}+ reps the rep is the finer dial — hold the load and add 1 rep.`,
+    basis: 'fixed',
+  };
+}
+
+/**
+ * Reached only on stated reps in reserve: the velocity gate's hard verdict holds above, so a
+ * hard verdict here means a logged set stopped below its reps-in-reserve target (VW-1042).
+ */
+function statedRirHold(hit: string, gates: ProgressionGates): RoutedSuggestion {
+  const unlock = gates.setsUnlocked ? SETS_UNLOCKED_CLAUSE : '';
+  return {
+    delta: PROGRESSION_HOLD_LBS,
+    repDelta: 0,
+    reasoning: `${hit}, but a set stopped below its reps-in-reserve target; hold the load${unlock}.`,
+    basis: 'fixed',
+  };
+}
+
+/** Logged sets go up by the smallest jump the equipment allows, never the cable step. */
+function loggedStepIncrement(hit: string, stepLbs: number): RoutedSuggestion {
+  return {
+    delta: stepLbs,
+    repDelta: 0,
+    reasoning: `${hit}; add ${stepLbs} lb, the smallest jump the equipment allows.`,
     basis: 'fixed',
   };
 }

@@ -1,0 +1,61 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "v55 back-fills a rig on old sets",
+      "file": "src/store/sqlite-store.ts",
+      "find": "    addColumnIfMissing(db, 'sets', 'rig_id', RIG_ID_DDL);\n",
+      "replace": "    addColumnIfMissing(db, 'sets', 'rig_id', RIG_ID_DDL);\n    db.exec(`UPDATE sets SET rig_id = 'synthetic-backfill'`);\n",
+      "kills": [
+        "v54 -> v55 migration (VW-1107) keeps old sets and cards with no rig, and starts with no rigs"
+      ]
+    },
+    {
+      "name": "set row mapping drops rig_id",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  if (row.rig_id !== null) out.rigId = row.rig_id;\n",
+      "replace": "",
+      "kills": [
+        "v54 -> v55 migration (VW-1107) stores and reads back a rig, and the rig on a set and on a card",
+        "store export, import and verify restores a weighed and an unweighed rig and the rig a set kept (VW-1107)"
+      ]
+    },
+    {
+      "name": "card row mapping drops rig_id",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  if (row.rig_id !== null) card.rigId = row.rig_id;\n",
+      "replace": "",
+      "kills": [
+        "v54 -> v55 migration (VW-1107) stores and reads back a rig, and the rig on a set and on a card",
+        "store export, import and verify restores a card's coupling and the coupling a set kept (VW-1097)"
+      ]
+    },
+    {
+      "name": "a re-put overwrites the frozen rig",
+      "file": "src/store/sqlite-store.ts",
+      "find": "rig_id = coalesce(excluded.rig_id, sets.rig_id)",
+      "replace": "rig_id = excluded.rig_id",
+      "kills": [
+        "v54 -> v55 migration (VW-1107) keeps a set's rig through a re-put that carries none"
+      ]
+    },
+    {
+      "name": "an update rewrites when the rig was first recorded",
+      "file": "src/store/sqlite-store.ts",
+      "find": "           name = excluded.name,\n           moving_mass_lbs",
+      "replace": "           name = excluded.name,\n           created_at = excluded.created_at,\n           moving_mass_lbs",
+      "kills": [
+        "v54 -> v55 migration (VW-1107) updates a rig in place, keeping when it was first recorded"
+      ]
+    },
+    {
+      "name": "the rig table lets a number stand without a mass",
+      "file": "src/store/sqlite-store.ts",
+      "find": "    CHECK (moving_mass_lbs IS NOT NULL OR (friction_lbs IS NULL AND uncertainty_lbs IS NULL))\n",
+      "replace": "    CHECK (1)\n",
+      "kills": [
+        "v54 -> v55 migration (VW-1107) refuses a rig that holds a number without a mass, or a mass without its method"
+      ]
+    }
+  ]
+}

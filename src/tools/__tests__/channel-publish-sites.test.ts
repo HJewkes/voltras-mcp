@@ -109,6 +109,14 @@ const SITES: Record<string, Site[]> = {
       count: 1,
     },
   ],
+  'state/stall-release.ts': [
+    {
+      event: 'stall_released',
+      category: 'forSlot',
+      pattern: /state\.channels\.forSlot\(slotId\)\.publish\(payload\)/g,
+      count: 1,
+    },
+  ],
   'state/channel-publisher.ts': [
     {
       event: 'any (slotScopedPublisher)',
@@ -159,6 +167,14 @@ const SITES: Record<string, Site[]> = {
       event: 'lease_lost',
       category: 'forSlot',
       pattern: /deps\.channels\.forSlot\(slot\)\.publish\(/g,
+      count: 1,
+    },
+  ],
+  'state/return-window-note.ts': [
+    {
+      event: 'return_window_set',
+      category: 'forSlot',
+      pattern: /state\.channels\s*\.forSlot\(event\.slotId\)\s*\.publish\(/g,
       count: 1,
     },
   ],
@@ -365,6 +381,21 @@ function eventBridgeSites(): Site[] {
       ],
     },
     {
+      // VW-1084: the rep target on the unit's own rep count.
+      event: 'set_target_reached (unit rep count)',
+      category: 'scoped-param',
+      pattern: bare(
+        '\\.publish\\(buildSetTargetReachedPayload\\(set, device, spec\\.value, count\\)\\)',
+      ),
+      count: 1,
+      helpers: [
+        {
+          name: 'evaluateDeviceRepTarget',
+          callers: [{ file, pattern: /evaluateDeviceRepTarget\(live, slotChannels,/g, count: 2 }],
+        },
+      ],
+    },
+    {
       event: 'settings_update (state dump and settings echo)',
       category: 'scoped-param',
       pattern: bare('\\.publish\\(buildSettingsUpdatePayload\\(field, current, all\\)\\)'),
@@ -453,6 +484,12 @@ function setToolsSites(): Site[] {
       event: 'bilateral_divergence',
       category: 'forSlot',
       pattern: /slotChannels\.publish\(buildBilateralDivergencePayload\(/g,
+      count: 1,
+    },
+    {
+      event: 'bar_units_disagree',
+      category: 'forSlot',
+      pattern: /slotChannels\.publish\(buildBarUnitsDisagreePayload\(/g,
       count: 1,
     },
     {

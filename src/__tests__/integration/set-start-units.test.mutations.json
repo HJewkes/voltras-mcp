@@ -1,0 +1,187 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "one-unit card arms both units",
+      "file": "src/tools/set-start-units.ts",
+      "find": "  return { armed: [oneUnitSlot(stated.unitSlot, connected)], stated: 1, why: 'setup_card' };",
+      "replace": "  return pairPlan('setup_card', connected);",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) arms only the card slot for a one-unit exercise and raises no divergence"
+      ]
+    },
+    {
+      "name": "finalizeSet pairs one-unit closes",
+      "file": "src/tools/set-tools.ts",
+      "find": "  const oneUnit = (await statedUnitsFor(state, unGrouped.exerciseId))?.units === 1;",
+      "replace": "  const oneUnit = false;",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) raises no divergence on a one-unit exercise even when both units were armed by hand"
+      ]
+    },
+    {
+      "name": "card wins over explicit slot",
+      "file": "src/tools/set-start-units.ts",
+      "find": "  if (request.slot !== undefined) return explicitSlotPlan(request.slot, stated);\n",
+      "replace": "",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) lets an explicit slot win over the card, and says what the card says"
+      ]
+    },
+    {
+      "name": "bilateral.unload defaults to armed slots only",
+      "file": "src/tools/bar-unload.ts",
+      "find": "  if (slots === undefined) return [...state.slots.keys()];",
+      "replace": "  if (slots === undefined) return [...state.slots.values()].filter((s) => s.live.set !== undefined).map((s) => s.slotId);",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) lets bilateral.unload and the voice stop reach both units under a one-unit card"
+      ]
+    },
+    {
+      "name": "half-start leaves the started side loaded",
+      "file": "src/tools/set-start-units.ts",
+      "find": "  const unload = await unloadBar(state, slots);",
+      "replace": "  const unload = await unloadBar(state, []);",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) unloads both units when one side of a two-unit start fails"
+      ]
+    },
+    {
+      "name": "no catalog default at close",
+      "file": "src/tools/set-coupling.ts",
+      "find": "  return barLiftKind(exerciseId) === null ? undefined : 'rigid';",
+      "replace": "  return undefined;",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) arms both units of a catalog bar lift with no card, and stores both sets as rigid",
+        "couplingAtClose keeps rigid for a catalog bar lift when no card states a coupling"
+      ]
+    },
+    {
+      "name": "the card's coupling is never read at close",
+      "file": "src/tools/set-tools.ts",
+      "find": "  const stated = oneUnit ? undefined : await statedCouplingFor(state, set.exerciseId);",
+      "replace": "  const stated = undefined;",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) stores independent when the card says the units are on their own handles"
+      ]
+    },
+    {
+      "name": "coupling is not frozen at close",
+      "file": "src/tools/set-tools.ts",
+      "find": "  return coupling === undefined ? set : { ...set, coupling };",
+      "replace": "  return coupling === undefined ? set : set;",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) arms both units of a catalog bar lift with no card, and stores both sets as rigid",
+        "a finished set keeps how its two units were joined (VW-1097) keeps a finished set's coupling when the card changes afterwards"
+      ]
+    },
+    {
+      "name": "a catalog bar lift with no count arms one unit",
+      "file": "src/tools/set-start-units.ts",
+      "find": "  if (stated === undefined && barLiftKind(exerciseId) !== null) {",
+      "replace": "  if (stated === undefined && barLiftKind(exerciseId) === 'never') {",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) arms both units of a catalog bar lift with no card, and stores both sets as rigid",
+        "planArmedSlots arms both units for a catalog bar lift with no stated count"
+      ]
+    },
+    {
+      "name": "bilateral.unload reaches only one unit",
+      "file": "src/tools/bar-unload.ts",
+      "find": "  if (slots === undefined) return [...state.slots.keys()];",
+      "replace": "  if (slots === undefined) return [...state.slots.keys()].slice(0, 1);",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) lets bilateral.unload, the voice stop and the stall release ignore an independent card"
+      ]
+    },
+    {
+      "name": "the stall release covers any two-unit lift",
+      "file": "src/state/stall-release.ts",
+      "find": "  if (kind === 'over_lifter') return { covered: true };",
+      "replace": "  if (kind === 'over_lifter' || exerciseId !== undefined) return { covered: true };",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) adds no stall release for a rigid card on a lift outside the catalog"
+      ]
+    },
+    {
+      "name": "units that agree go down the disagreement path",
+      "file": "src/state/bar-count.ts",
+      "find": "  if (countA === countB) return result(a, b, countA, 'units_agree', [countA, countB], null);\n",
+      "replace": "",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) counts 8 and raises nothing when both units count 8"
+      ]
+    },
+    {
+      "name": "never credit the extra rep",
+      "file": "src/state/bar-count.ts",
+      "find": "  const extras = Math.min(confirmedExtraReps(high, low), Math.abs(countA - countB));",
+      "replace": "  const extras = 0;",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) counts 9 when one unit missed a rep both cables made, and keeps both raw counts"
+      ]
+    },
+    {
+      "name": "take the higher of the two counts",
+      "file": "src/state/bar-count.ts",
+      "find": "  return result(a, b, lower + extras, basis, [countA, countB], high.setId);",
+      "replace": "  return result(a, b, Math.max(countA, countB), basis, [countA, countB], high.setId);",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) counts 8 when the ninth rep shows on one cable only, and names the note plainly"
+      ]
+    },
+    {
+      "name": "one silent unit falls back to the server count",
+      "file": "src/state/bar-count.ts",
+      "find": "    const count = a.deviceCount ?? b.deviceCount ?? 0;",
+      "replace": "    const count = Math.min(a.cableReps.length, b.cableReps.length);",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) takes the one unit's count when the other unit reported none, and flags it"
+      ]
+    },
+    {
+      "name": "neither reports: take the higher server count",
+      "file": "src/state/bar-count.ts",
+      "find": "  return result(a, b, Math.min(serverA, serverB), 'server_count', [serverA, serverB], higher);",
+      "replace": "  return result(a, b, Math.max(serverA, serverB), 'server_count', [serverA, serverB], higher);",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) falls back to the lower server count when neither unit reported"
+      ]
+    },
+    {
+      "name": "a failed read of the other unit fails the close",
+      "file": "src/tools/set-tools.ts",
+      "find": "    log.warn(`bar count: could not read the other unit's set ${match.b.setId}`, err);\n    return undefined;",
+      "replace": "    throw err;",
+      "kills": [
+        "one count per bar when two units share it (VW-1102) still closes and saves the set when the other unit cannot be read"
+      ]
+    },
+    {
+      "name": "every pair reads as a bar",
+      "file": "src/state/bar-count.ts",
+      "find": "  return a.coupling === 'rigid' && b.coupling === 'rigid';",
+      "replace": "  return a !== b;",
+      "kills": [
+        "an independent pair keeps its per-unit behaviour (VW-1102) raises bilateral_divergence and no bar count when two handles count differently"
+      ]
+    },
+    {
+      "name": "set.end carries no bar load (VW-1112)",
+      "file": "src/tools/set-tools.ts",
+      "find": "    ...(await barCountField(state, stored)),\n    ...(await barLoadField(state.store, stored)),",
+      "replace": "    ...(await barCountField(state, stored)),",
+      "kills": [
+        "gives the estimate on a weighed bar, with the cables and the rig beside it",
+        "marks a stated weight as stated"
+      ]
+    },
+    {
+      "name": "a set off a shared bar gets a bar load (VW-1112)",
+      "file": "src/tools/bar-load-read.ts",
+      "find": "  if (set.coupling !== 'rigid') return { kind: 'not_a_bar' };\n  return estimatedBarLoad(set, await readRig(store, set.rigId));",
+      "replace": "  return estimatedBarLoad({ ...set, coupling: 'rigid' }, await readRig(store, set.rigId));",
+      "kills": ["adds no bar load to a set that is not on a shared bar"]
+    }
+  ]
+}

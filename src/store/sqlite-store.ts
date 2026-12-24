@@ -50,10 +50,20 @@ import { BODY_FAT_SOURCES, isBodyFatSource } from '../analytics/body-fat-sources
 import { BUSY_TIMEOUT_MS } from './busy-timeout.js';
 import { inMigrationTransaction } from './migration-transaction.js';
 import { isLeannessBand, LEANNESS_BANDS } from './leanness-band.js';
+import {
+  BODY_METRIC_DATE_PRECISIONS,
+  BODY_METRIC_SOURCES,
+  IMPORTED_BODY_METRIC_SOURCES,
+  isBodyMetricDatePrecision,
+  isBodyMetricSource,
+  WEIGHT_MILESTONE_KINDS,
+  type WeightMilestoneKind,
+} from './body-metric-source.js';
 import { isReturnClearanceAnswer } from '../profile/return-clearance.js';
 import { isRecompMode, RECOMP_MODES } from './diet-phase.js';
 import { ASYMMETRY_EQUATION } from '../state/isometric-protocol.js';
 import { isSetPurpose, setPurposeOf } from './set-purpose.js';
+import { bodySideOf } from './body-side.js';
 import {
   isSessionKind,
   sessionKindPredicate,
@@ -155,6 +165,8 @@ import {
   type StoredBodyMetric,
   type StoredCommitment,
   type StoredDietPhase,
+  type StoredWeightMilestone,
+  type NewWeightMilestone,
   type StoredExerciseBaseline,
   type StoredExerciseChapter,
   type StoredExerciseSetup,
@@ -174,8 +186,11 @@ import {
   type StoredRirVelocityModel,
   type StoredSelfReport,
   type StoredSession,
+  type StoredRig,
   type StoredSet,
   type StoredSide,
+  type StoredLimb,
+  type UnitCoupling,
   type StoredTrainingBlock,
   type EffortTolerance,
   type StoredInjury,
@@ -185,9 +200,13 @@ import {
   type StoredWorkoutTemplate,
   SESSION_CLOSERS,
   type SessionCloser,
+  isLoadBasis,
+  LOGGED_DAY_SESSION_NAME,
+  type LoggedDayRange,
+  type LoggedSetRemoval,
 } from './types.js';
 
-export const SCHEMA_VERSION = 46;
+export const SCHEMA_VERSION = 55;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -655,6 +674,116 @@ const PLANNED_GOAL_KIND_DDL = `TEXT CHECK (goal_kind IS NULL OR goal_kind IN (${
  */
 const SET_EFFORT_CONTEXT_DDL = `TEXT CHECK (effort_context_json IS NULL OR json_valid(effort_context_json))`;
 const SET_CUE_RECORD_DDL = `TEXT CHECK (cue_record_json IS NULL OR json_valid(cue_record_json))`;
+const SET_CAPTURE_DDL = `TEXT CHECK (capture IN ('logged'))`;
+const SET_LOGGED_REPS_DDL = `INTEGER CHECK (logged_reps >= 0)`;
+const SET_STATED_RIR_DDL = `INTEGER CHECK (stated_rir >= 0)`;
+const SET_LOAD_BASIS_DDL = `TEXT CHECK (load_basis IN ('bar_and_plates','dumbbell_each','machine_plates','stack'))`;
+const SET_PURPOSE_STATED_DDL = 'INTEGER CHECK (purpose_stated = 1)';
+const SET_LIMB_DDL = `TEXT CHECK (limb IN ('left','right','both'))`;
+const COUPLING_DDL = `TEXT CHECK (coupling IN ('rigid','independent'))`;
+/**
+ * v55 (VW-1107): the rig a card names and a set was done on. Unknown is NULL. No FK: rigs are
+ * never deleted, and `exercise.confirm_setup` refuses an id `rigs` does not hold.
+ */
+const RIG_ID_DDL = 'TEXT';
+
+/**
+ * v55 (VW-1107): `rigs`, a bar and its fittings and what they add to the load. An unweighed
+ * rig holds no number at all: a mass, its method and when it was found come together, and
+ * friction and uncertainty only with a mass. Shared by `SCHEMA_SQL` and `migrateV54ToV55`.
+ */
+const RIGS_DDL = `
+  CREATE TABLE IF NOT EXISTS rigs (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    moving_mass_lbs REAL,
+    friction_lbs REAL,
+    uncertainty_lbs REAL CHECK (uncertainty_lbs >= 0),
+    method TEXT CHECK (method IN ('bar_lift_test','stated','maker')),
+    measured_at TEXT,
+    created_at TEXT NOT NULL,
+    CHECK ((moving_mass_lbs IS NULL) = (method IS NULL)),
+    CHECK ((moving_mass_lbs IS NULL) = (measured_at IS NULL)),
+    CHECK (moving_mass_lbs IS NOT NULL OR (friction_lbs IS NULL AND uncertainty_lbs IS NULL))
+  );
+`;
+
+/**
+ * v49 (VW-1009): where each `body_metrics` reading came from. Shared by `SCHEMA_SQL` and the
+ * v49 migration so a fresh store and a migrated one carry the same CHECKs. Every row written
+ * before v49 was hand-logged, so the source defaults to `manual` and `day_only` to 0.
+ */
+const BODY_METRIC_SOURCE_DDL = `TEXT NOT NULL DEFAULT 'manual' CHECK (source IN (${sqlList(BODY_METRIC_SOURCES)}))`;
+const BODY_METRIC_BATCH_DDL = 'TEXT REFERENCES import_batches(id) ON DELETE SET NULL';
+const BODY_METRIC_DAY_ONLY_DDL = 'INTEGER NOT NULL DEFAULT 0 CHECK (day_only IN (0,1))';
+/** v54 (VW-1101): every row before v54 has an exact day, so the default is `day`. */
+const BODY_METRIC_DATE_PRECISION_DDL = `TEXT NOT NULL DEFAULT 'day' CHECK (date_precision IN (${sqlList(BODY_METRIC_DATE_PRECISIONS)}))`;
+
+const importBatchesTableSql = (name: string): string => `
+  -- v49 (VW-1009): one row per import run. The rows it wrote carry its id, so an undo can
+  -- remove exactly them and stamp undone_at; the batch row itself is kept as the record.
+  CREATE TABLE IF NOT EXISTS ${name} (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK (source IN (${sqlList(IMPORTED_BODY_METRIC_SOURCES)})),
+    file_sha256 TEXT,
+    created_at TEXT NOT NULL,
+    counts_json TEXT NOT NULL CHECK (json_valid(counts_json)),
+    undone_at TEXT
+  );
+`;
+const IMPORT_BATCHES_DDL = importBatchesTableSql('import_batches');
+
+/** Shared by SCHEMA_SQL and the v54 rebuild, so a fresh store and a migrated one match. */
+const bodyMetricsTableSql = (name: string): string => `
+  CREATE TABLE IF NOT EXISTS ${name} (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    recorded_at TEXT NOT NULL,
+    bodyweight_lbs REAL,
+    height_in REAL,
+    notes TEXT,
+    leanness_band TEXT
+      CHECK (leanness_band IS NULL OR
+             leanness_band IN ('high','moderate','lean','very-lean')),
+    waist_in REAL,
+    body_fat_pct REAL,
+    body_fat_source TEXT
+      CHECK (body_fat_source IS NULL OR
+             body_fat_source IN ('mri','ct','dexa','bodpod','hydrostatic_measured_rv',
+                                 'hydrostatic_predicted_rv','mf_bia','consumer_bia',
+                                 'skinfold_7site','skinfold_3_4_site','navy_tape',
+                                 'scan_3d','ultrasound','other')),
+    measurement_protocol TEXT,
+    -- v49 (VW-1009): where the reading came from. The unique index over
+    -- (user_id, recorded_at, source) is created by the v49 migration. source_ref
+    -- is the source's own key for the reading, batch_id the import that wrote it,
+    -- and day_only is 1 when the source gave a date but no time.
+    -- v54 (VW-1101): date_precision is month when the source knew only the month.
+    source ${BODY_METRIC_SOURCE_DDL},
+    source_ref TEXT,
+    batch_id ${BODY_METRIC_BATCH_DDL},
+    day_only ${BODY_METRIC_DAY_ONLY_DDL},
+    date_precision ${BODY_METRIC_DATE_PRECISION_DDL}
+  );
+`;
+
+const WEIGHT_MILESTONES_DDL = `
+  -- v49 (VW-1009): the lifter's own weight milestones. The values are personal, so they
+  -- live here and never in code. window_days and min_readings apply to held_below only.
+  CREATE TABLE IF NOT EXISTS weight_milestones (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN (${sqlList(WEIGHT_MILESTONE_KINDS)})),
+    value_lbs REAL NOT NULL CHECK (value_lbs > 0),
+    window_days INTEGER CHECK (window_days IS NULL OR window_days > 0),
+    min_readings INTEGER CHECK (min_readings IS NULL OR min_readings > 0),
+    starts_on TEXT NOT NULL,
+    declared_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_weight_milestones_user ON weight_milestones(user_id, starts_on);
+`;
 
 /**
  * v38 (VW-445 s.3.2): one learned rest per lifter, exercise, intent and superset context.
@@ -887,7 +1016,32 @@ const SCHEMA_SQL = `
     -- v40 (VW-539): the effort context pinned at set start and the cue record
     -- written at set end. NULL = not recorded. Every pre-v40 set reads NULL.
     effort_context_json ${SET_EFFORT_CONTEXT_DDL},
-    cue_record_json ${SET_CUE_RECORD_DDL}
+    cue_record_json ${SET_CUE_RECORD_DDL},
+
+    -- v48 (VW-1038): a set the lifter logged with no device. NULL capture = recorded by a
+    -- device. logged_reps is the count the lifter stated, stated_rir the reps in reserve
+    -- they stated, load_basis what weight_lbs measures (a dumbbell load is per hand).
+    capture ${SET_CAPTURE_DDL},
+    logged_reps ${SET_LOGGED_REPS_DDL},
+    stated_rir ${SET_STATED_RIR_DDL},
+    load_basis ${SET_LOAD_BASIS_DDL},
+
+    -- v51 (VW-1053): 1 when a caller stated set_purpose and NULL when it is the default.
+    -- A stated working set is listed in the report even below the top load.
+    purpose_stated ${SET_PURPOSE_STATED_DDL},
+
+    -- v52 (VW-1055): the arm or leg that did the set, when a caller stated it; both means
+    -- both limbs together on one unit. NULL means not stated; per-side reads then fall back
+    -- to side, the side of the unit.
+    limb ${SET_LIMB_DDL},
+
+    -- v53 (VW-1097): how a two-unit set's units were joined, frozen at close: rigid on one
+    -- bar or handle, independent on their own handles. NULL means not recorded.
+    coupling ${COUPLING_DDL},
+
+    -- v55 (VW-1107): the rig the set was done on, frozen at close from the card. The rig row
+    -- holds the weight, so re-measuring it restates this set. NULL means unknown, never 0.
+    rig_id ${RIG_ID_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_sets_session_id ON sets(session_id, started_at);
   -- The four v7 sets indexes are created by the rebuild in migrateV6ToV7, for
@@ -1128,6 +1282,9 @@ const SCHEMA_SQL = `
     -- a limit is.
     return_clearance TEXT,
     return_clearance_on TEXT,
+    -- v47 (VW-1003): how many months the break the lifter is coming back from
+    -- right now lasted, self-reported; NULL means not returning from one.
+    return_break_months REAL,
     -- Per-field {field: 'user'|'llm'|'default'}: which answers the user
     -- actually gave and which we assumed on their behalf.
     provenance_json TEXT,
@@ -1151,6 +1308,8 @@ const SCHEMA_SQL = `
   -- the DECLARED setup card, written only by exercise.confirm_setup, same as
   -- label/confirmed_at. setup_anchor is named for the mount landmark, not the
   -- unrelated failure-anchor concept in exercise_baselines below.
+  -- units/unit_slot (v50, VW-1054) are the card's unit count and, for one
+  -- unit, its slot. NULL units means the count was never stated.
   CREATE TABLE IF NOT EXISTS exercise_setups (
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1163,7 +1322,11 @@ const SCHEMA_SQL = `
     setup_anchor TEXT CHECK (setup_anchor IN ('low','mid','chest','high')),
     mount_hole INTEGER,
     cable_length_setting_json TEXT,
-    mode TEXT
+    mode TEXT,
+    units INTEGER CHECK (units IN (1, 2)),
+    unit_slot TEXT CHECK (unit_slot IN ('left', 'right')),
+    coupling ${COUPLING_DDL},
+    rig_id ${RIG_ID_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_exercise_setups_user_exercise
     ON exercise_setups(user_id, exercise_id);
@@ -1367,26 +1530,10 @@ ${COMMITMENTS_DDL}
   -- measurement_protocol is FREE TEXT on purpose: at extreme height every
   -- scan is a two-scan or stitched protocol, and modelling that as an enum
   -- would invent a taxonomy the literature does not agree on (VW-370 §11.2).
-  CREATE TABLE IF NOT EXISTS body_metrics (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    recorded_at TEXT NOT NULL,
-    bodyweight_lbs REAL,
-    height_in REAL,
-    notes TEXT,
-    leanness_band TEXT
-      CHECK (leanness_band IS NULL OR
-             leanness_band IN ('high','moderate','lean','very-lean')),
-    waist_in REAL,
-    body_fat_pct REAL,
-    body_fat_source TEXT
-      CHECK (body_fat_source IS NULL OR
-             body_fat_source IN ('mri','ct','dexa','bodpod','hydrostatic_measured_rv',
-                                 'hydrostatic_predicted_rv','mf_bia','consumer_bia',
-                                 'skinfold_7site','skinfold_3_4_site','navy_tape',
-                                 'scan_3d','ultrasound','other')),
-    measurement_protocol TEXT
-  );
+${IMPORT_BATCHES_DDL}
+
+${bodyMetricsTableSql('body_metrics')}
+${WEIGHT_MILESTONES_DDL}
 
   -- The cardiovascular hard-gate is a fixed rule in code, never a model
   -- decision, and is never softened by anything in this table.
@@ -1433,6 +1580,7 @@ ${RIR_VELOCITY_MODELS_DDL}
 ${PRIORITIES_DDL}
 ${GOAL_TARGETS_DDL}
 ${EXERCISE_CHAPTERS_DDL}
+${RIGS_DDL}
 ${BLOCK_SCHEDULES_DDL}
 ${UI_ACTIONS_DDL}
 ${LEARNED_REST_DDL}`;
@@ -2395,6 +2543,208 @@ function migrateV45ToV46(db: DatabaseSync): void {
   });
 }
 
+/**
+ * v46 -> v47: `training_profile.return_break_months` (VW-1003). Additive and back-fills nothing:
+ * `last_break_months` records a past break, which is not a return happening now.
+ */
+function migrateV46ToV47(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'training_profile', 'return_break_months', 'REAL');
+    db.exec('PRAGMA user_version = 47');
+  });
+}
+
+/**
+ * v47 -> v48: four nullable `sets` columns for a set logged with no device (VW-1038).
+ * Additive and back-fills nothing: every existing set was recorded by a device, which is
+ * what a NULL `capture` means.
+ */
+function migrateV47ToV48(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'sets', 'capture', SET_CAPTURE_DDL);
+    addColumnIfMissing(db, 'sets', 'logged_reps', SET_LOGGED_REPS_DDL);
+    addColumnIfMissing(db, 'sets', 'stated_rir', SET_STATED_RIR_DDL);
+    addColumnIfMissing(db, 'sets', 'load_basis', SET_LOAD_BASIS_DDL);
+    db.exec('PRAGMA user_version = 48');
+  });
+}
+
+/**
+ * v48 -> v49: provenance on every `body_metrics` reading (VW-1009). Adds `import_batches`,
+ * `weight_milestones` and four `body_metrics` columns. Every existing row was logged by hand,
+ * so the column defaults mark it `manual` and nothing else is back-filled.
+ *
+ * The unique index moves from (user_id, recorded_at) to (user_id, recorded_at, source): a
+ * date-only import lands at noon, and under the old index it would overwrite a hand-logged
+ * reading at the same instant. The partial index on `source_ref` is what makes a re-import of
+ * the same file write nothing.
+ */
+function migrateV48ToV49(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    db.exec(IMPORT_BATCHES_DDL);
+    db.exec(WEIGHT_MILESTONES_DDL);
+    addColumnIfMissing(db, 'body_metrics', 'source', BODY_METRIC_SOURCE_DDL);
+    addColumnIfMissing(db, 'body_metrics', 'source_ref', 'TEXT');
+    addColumnIfMissing(db, 'body_metrics', 'batch_id', BODY_METRIC_BATCH_DDL);
+    addColumnIfMissing(db, 'body_metrics', 'day_only', BODY_METRIC_DAY_ONLY_DDL);
+    db.exec('DROP INDEX IF EXISTS idx_body_metrics_user_recorded');
+    db.exec(BODY_METRICS_INDEXES_SQL);
+    db.exec('PRAGMA user_version = 49');
+  });
+}
+
+/** The v49 indexes on `body_metrics`, recreated after the v54 rebuild drops them. */
+const BODY_METRICS_INDEXES_SQL = `
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_body_metrics_user_recorded_source
+    ON body_metrics(user_id, recorded_at, source);
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_body_metrics_source_ref
+    ON body_metrics(user_id, source, source_ref) WHERE source_ref IS NOT NULL;
+`;
+
+const SETUP_UNITS_DDL = 'INTEGER CHECK (units IN (1, 2))';
+const SETUP_UNIT_SLOT_DDL = "TEXT CHECK (unit_slot IN ('left', 'right'))";
+
+/**
+ * v49 -> v50: the setup card's unit count and slot (VW-1054). Every existing card reads as
+ * count not stated, which is what it is: nothing asked before. Nothing is back-filled, and
+ * the count is never derived from the exercise name.
+ */
+function migrateV49ToV50(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'exercise_setups', 'units', SETUP_UNITS_DDL);
+    addColumnIfMissing(db, 'exercise_setups', 'unit_slot', SETUP_UNIT_SLOT_DDL);
+    db.exec('PRAGMA user_version = 50');
+  });
+}
+
+/**
+ * v50 -> v51: whether a set's purpose was stated (VW-1053). Every existing set reads as not
+ * stated, so its report keeps the top-load rule it was rendered under. Nothing is back-filled:
+ * a stored 'working' cannot say whether anyone named it.
+ */
+function migrateV50ToV51(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'sets', 'purpose_stated', SET_PURPOSE_STATED_DDL);
+    db.exec('PRAGMA user_version = 51');
+  });
+}
+
+/**
+ * v51 -> v52: the limb that did a set (VW-1055), apart from the unit it ran on. Nothing is
+ * back-filled: every existing set reads as not stated, so its per-side reads stay on `side`.
+ */
+function migrateV51ToV52(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'sets', 'limb', SET_LIMB_DDL);
+    db.exec('PRAGMA user_version = 52');
+  });
+}
+
+/**
+ * v52 -> v53: how two units are joined (VW-1097), on the setup card and on each set. Nothing
+ * is back-filled: every existing card and set reads as not recorded, never as a guess.
+ */
+function migrateV52ToV53(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'exercise_setups', 'coupling', COUPLING_DDL);
+    addColumnIfMissing(db, 'sets', 'coupling', COUPLING_DDL);
+    db.exec('PRAGMA user_version = 53');
+  });
+}
+
+/**
+ * v54 -> v55: rigs and equipment weight (VW-1107). `rigs` is new (created by `SCHEMA_SQL`,
+ * re-stated here), and setup cards and sets gain `rig_id`. Nothing is back-filled: every card
+ * and set stored before v55 names no rig, so its bar weight reads as unknown, never as 0.
+ */
+function migrateV54ToV55(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    db.exec(RIGS_DDL);
+    addColumnIfMissing(db, 'exercise_setups', 'rig_id', RIG_ID_DDL);
+    addColumnIfMissing(db, 'sets', 'rig_id', RIG_ID_DDL);
+    db.exec('PRAGMA user_version = 55');
+  });
+}
+
+/** The v53 columns of each table the v54 rebuild copies, named so their order does not matter. */
+const IMPORT_BATCHES_V53_COLUMNS =
+  'id, user_id, source, file_sha256, created_at, counts_json, undone_at';
+const BODY_METRICS_V53_COLUMNS =
+  'id, user_id, recorded_at, bodyweight_lbs, height_in, notes, leanness_band, waist_in, ' +
+  'body_fat_pct, body_fat_source, measurement_protocol, source, source_ref, batch_id, day_only';
+
+/** True while a table's CHECK still lacks the v54 sources. */
+function lacksV54Sources(db: DatabaseSync, table: string): boolean {
+  const row = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`)
+    .get(table) as { sql: string } | undefined;
+  return row !== undefined && !row.sql.includes("'clinic_scale'");
+}
+
+/** Copies `table` into a new one built by `ddl`, then swaps it in; refuses a short copy. */
+function rebuildTable(
+  db: DatabaseSync,
+  table: string,
+  ddl: (name: string) => string,
+  columns: string,
+) {
+  const next = `${table}_v54`;
+  db.exec(ddl(next));
+  db.exec(`INSERT INTO ${next} (${columns}) SELECT ${columns} FROM ${table}`);
+  const count = (name: string): number =>
+    (db.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get() as { n: number }).n;
+  if (count(next) !== count(table)) {
+    throw new Error(`${table} v54 rebuild: copied row count differs from the source`);
+  }
+  db.exec(`DROP TABLE ${table}`);
+  db.exec(`ALTER TABLE ${next} RENAME TO ${table}`);
+}
+
+/**
+ * v53 -> v54: sources for old weights (VW-1101). The source CHECK on `body_metrics` and
+ * `import_batches` gains `clinic_scale` and `personal_log`, and `body_metrics` gains
+ * `date_precision`. A CHECK is part of its column, so a table whose CHECK lacks the new
+ * sources is rebuilt and every row copied as it is: each keeps its source, and reads as an
+ * exact day. A fresh store has the v54 shape from `SCHEMA_SQL`, and a store that reached v49
+ * through this build got the wider CHECK from `addColumnIfMissing`, so neither is rebuilt.
+ */
+function migrateV53ToV54(db: DatabaseSync): void {
+  const stale = ['import_batches', 'body_metrics'].filter((table) => lacksV54Sources(db, table));
+  if (stale.length > 0) rebuildForV54(db, new Set(stale));
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'body_metrics', 'date_precision', BODY_METRIC_DATE_PRECISION_DDL);
+    db.exec('PRAGMA user_version = 54');
+  });
+}
+
+/**
+ * Foreign keys are off for the swap, or dropping `import_batches` would clear every reading's
+ * batch id through ON DELETE SET NULL. `PRAGMA foreign_keys` is a no-op inside a transaction,
+ * so the toggle sits outside it, and `foreign_key_check` runs before the commit.
+ */
+function rebuildForV54(db: DatabaseSync, stale: ReadonlySet<string>): void {
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    inMigrationTransaction(db, () => {
+      if (stale.has('import_batches')) {
+        rebuildTable(db, 'import_batches', importBatchesTableSql, IMPORT_BATCHES_V53_COLUMNS);
+      }
+      if (stale.has('body_metrics')) {
+        rebuildTable(db, 'body_metrics', bodyMetricsTableSql, BODY_METRICS_V53_COLUMNS);
+        db.exec(BODY_METRICS_INDEXES_SQL);
+      }
+      const violations = db.prepare('PRAGMA foreign_key_check').all();
+      if (violations.length > 0) {
+        throw new Error(
+          `v54 rebuild left ${String(violations.length)} foreign-key violation(s); rolled back`,
+        );
+      }
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
+}
+
 function uiActionsNeedsRebuild(db: DatabaseSync): boolean {
   const row = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ui_actions'`)
@@ -2760,6 +3110,17 @@ interface SessionRow {
   closed_by: string | null;
 }
 
+interface WeightMilestoneRow {
+  id: string;
+  user_id: string;
+  kind: string;
+  value_lbs: number;
+  window_days: number | null;
+  min_readings: number | null;
+  starts_on: string;
+  declared_at: string;
+}
+
 interface DietPhaseRow {
   id: string;
   user_id: string;
@@ -2792,6 +3153,11 @@ interface BodyMetricRow {
   body_fat_pct: number | null;
   body_fat_source: string | null;
   measurement_protocol: string | null;
+  source: string;
+  source_ref: string | null;
+  batch_id: string | null;
+  day_only: number;
+  date_precision: string;
 }
 
 interface AdvisoryDecisionRow {
@@ -3058,6 +3424,14 @@ interface SetRow {
   settings_hash: string | null;
   effort_context_json: string | null;
   cue_record_json: string | null;
+  capture: string | null;
+  logged_reps: number | null;
+  stated_rir: number | null;
+  load_basis: string | null;
+  purpose_stated: number | null;
+  limb: string | null;
+  coupling: string | null;
+  rig_id: string | null;
 }
 
 interface RepRow {
@@ -3162,6 +3536,7 @@ interface TrainingProfileRow {
   last_break_months: number | null;
   return_clearance: string | null;
   return_clearance_on: string | null;
+  return_break_months: number | null;
   provenance_json: string | null;
   updated_at: string;
 }
@@ -3179,6 +3554,10 @@ interface ExerciseSetupRow {
   mount_hole: number | null;
   cable_length_setting_json: string | null;
   mode: string | null;
+  units: 1 | 2 | null;
+  unit_slot: StoredSide | null;
+  coupling: UnitCoupling | null;
+  rig_id: string | null;
 }
 
 interface ExerciseBaselineRow {
@@ -3309,8 +3688,8 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
    (id, workout_template_id, exercise_id, order_index, target_sets,
     target_reps_low, target_reps_high, target_weight_lbs, target_rpe,
     rest_sec, notes, target_tempo_json, training_intent, goal_kind,
-    target_velocity_loss_pct, rest_learning, external_id)
- VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    target_velocity_loss_pct, rest_learning, external_id, target_rir)
+ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
  ON CONFLICT(id) DO UPDATE SET
    workout_template_id = excluded.workout_template_id,
    exercise_id = excluded.exercise_id,
@@ -3327,7 +3706,8 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
    goal_kind = excluded.goal_kind,
    target_velocity_loss_pct = excluded.target_velocity_loss_pct,
    rest_learning = excluded.rest_learning,
-   external_id = excluded.external_id`;
+   external_id = excluded.external_id,
+   target_rir = excluded.target_rir`;
 
 interface WorkoutTemplateRow {
   id: string;
@@ -3357,6 +3737,7 @@ interface PlannedExerciseRow {
   target_velocity_loss_pct: number | null;
   rest_learning: number;
   external_id: string | null;
+  target_rir: number | null;
 }
 
 interface ProgramAssignmentRow {
@@ -3672,8 +4053,8 @@ export class SqliteSessionStore implements SessionStore {
     // which is invisible until a force-end/re-end retry writes the wrong value.
     // `is_warmup` is absent by design — it is a generated column as of v6 and
     // SQLite rejects writes to it; `set_purpose` is the stored value.
-    // Two deliberate exceptions (VW-583): `lifter` is written on insert only,
-    // because `patchSetLifter` owns a stored set's label, and a re-put carrying
+    // Two deliberate exceptions (VW-583): `lifter` and `limb` (VW-1055) are written on
+    // insert only, because `patchSetLifter` and `patchSetLimb` own them, and a re-put carrying
     // no group keeps the one `patchSetBilateralGroup` stamped. A re-put comes
     // from a live snapshot that sees neither write.
     const upsertSet = this.db.prepare(
@@ -3687,9 +4068,12 @@ export class SqliteSessionStore implements SessionStore {
           firmware_peak_force_lbs, firmware_peak_power, firmware_reps_json,
           bilateral_group_id, group_source,
           chains_lbs, damper_level, eccentric_pct, inverse_chains_lbs, assist_mode,
-          settings_json, settings_hash, effort_context_json, cue_record_json)
+          settings_json, settings_hash, effort_context_json, cue_record_json,
+          capture, logged_reps, stated_rir, load_basis, purpose_stated, limb,
+          coupling, rig_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+               ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          session_id = excluded.session_id,
          user_id = excluded.user_id,
@@ -3730,7 +4114,14 @@ export class SqliteSessionStore implements SessionStore {
          settings_json = excluded.settings_json,
          settings_hash = excluded.settings_hash,
          effort_context_json = excluded.effort_context_json,
-         cue_record_json = excluded.cue_record_json`,
+         cue_record_json = excluded.cue_record_json,
+         capture = excluded.capture,
+         logged_reps = excluded.logged_reps,
+         stated_rir = excluded.stated_rir,
+         load_basis = excluded.load_basis,
+         purpose_stated = excluded.purpose_stated,
+         coupling = coalesce(excluded.coupling, sets.coupling),
+         rig_id = coalesce(excluded.rig_id, sets.rig_id)`,
     );
     const deleteReps = this.db.prepare(`DELETE FROM reps WHERE set_id = ?`);
     const insertRep = this.db.prepare(
@@ -3786,6 +4177,14 @@ export class SqliteSessionStore implements SessionStore {
         s.settingsHash ?? null,
         s.effortContext === undefined ? null : JSON.stringify(s.effortContext),
         s.cueRecord === undefined ? null : JSON.stringify(s.cueRecord),
+        s.capture ?? null,
+        s.loggedReps ?? null,
+        s.statedRir ?? null,
+        s.loadBasis ?? null,
+        s.purposeStated === true ? 1 : null,
+        s.limb ?? null,
+        s.coupling ?? null,
+        s.rigId ?? null,
       );
       deleteReps.run(s.id);
       for (const rep of s.reps) {
@@ -3821,6 +4220,18 @@ export class SqliteSessionStore implements SessionStore {
         const row = this.db
           .prepare(`UPDATE sets SET lifter = ? WHERE id = ? RETURNING *`)
           .get(lifter, setId) as SetRow | undefined;
+        return row === undefined ? undefined : rowToSet(row, this.loadRepsForSet(row.id));
+      }),
+    );
+  }
+
+  async patchSetLimb(setId: string, limb: StoredLimb | null): Promise<StoredSet | undefined> {
+    // One column, never a `putSet` round-trip, for the reason `patchSetLifter` gives.
+    return Promise.resolve(
+      this.atomically(() => {
+        const row = this.db
+          .prepare(`UPDATE sets SET limb = ? WHERE id = ? RETURNING *`)
+          .get(limb, setId) as SetRow | undefined;
         return row === undefined ? undefined : rowToSet(row, this.loadRepsForSet(row.id));
       }),
     );
@@ -4051,12 +4462,93 @@ export class SqliteSessionStore implements SessionStore {
     return Number(sets.changes);
   }
 
+  async findLoggedDaySession(range: LoggedDayRange): Promise<StoredSession | undefined> {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM sessions WHERE exercise_name = ? AND exercise_id IS NULL
+           AND started_at >= ? AND started_at < ? AND lifter IS ?
+           AND NOT EXISTS (SELECT 1 FROM sets WHERE session_id = sessions.id AND capture IS NULL)
+         ORDER BY started_at ASC LIMIT 1`,
+      )
+      .get(LOGGED_DAY_SESSION_NAME, range.from, range.to, range.lifter ?? null) as
+      | SessionRow
+      | undefined;
+    return Promise.resolve(row === undefined ? undefined : rowToSession(row));
+  }
+
+  async moveSessionEnd(sessionId: string, endedAt: string): Promise<void> {
+    this.db.prepare(`UPDATE sessions SET ended_at = ? WHERE id = ?`).run(endedAt, sessionId);
+    return Promise.resolve();
+  }
+
+  async findLastLoggedSet(range: LoggedDayRange): Promise<StoredSet | undefined> {
+    const row = this.db
+      .prepare(
+        `SELECT * FROM sets WHERE capture = 'logged' AND started_at >= ? AND started_at < ?
+           AND lifter IS ? ORDER BY started_at DESC, rowid DESC LIMIT 1`,
+      )
+      .get(range.from, range.to, range.lifter ?? null) as SetRow | undefined;
+    return Promise.resolve(row === undefined ? undefined : rowToSet(row, []));
+  }
+
+  async deleteLoggedSet(setId: string): Promise<LoggedSetRemoval | undefined> {
+    return Promise.resolve(
+      this.atomically(() => {
+        const row = this.db
+          .prepare(`SELECT session_id FROM sets WHERE id = ? AND capture = 'logged'`)
+          .get(setId) as { session_id: string } | undefined;
+        if (row === undefined) return undefined;
+        this.db.prepare(`DELETE FROM sets WHERE id = ?`).run(setId);
+        return { sessionId: row.session_id, sessionRemoved: this.settleLoggedDay(row.session_id) };
+      }),
+    );
+  }
+
+  /** After a logged set goes: delete an emptied day session, else end it at its last set. */
+  private settleLoggedDay(sessionId: string): boolean {
+    const { last } = this.db
+      .prepare(`SELECT MAX(ended_at) AS last FROM sets WHERE session_id = ?`)
+      .get(sessionId) as { last: string | null };
+    if (last !== null) {
+      this.db.prepare(`UPDATE sessions SET ended_at = ? WHERE id = ?`).run(last, sessionId);
+      return false;
+    }
+    const removed = this.db
+      .prepare(`DELETE FROM sessions WHERE id = ? AND exercise_name = ? AND exercise_id IS NULL`)
+      .run(sessionId, LOGGED_DAY_SESSION_NAME);
+    return Number(removed.changes) > 0;
+  }
+
   async getSetsForSession(sessionId: string): Promise<StoredSet[]> {
     const rows = this.db
       .prepare(`SELECT * FROM sets WHERE session_id = ? ORDER BY started_at ASC`)
       .all(sessionId) as unknown as SetRow[];
     const sets = rows.map((row) => rowToSet(row, this.loadRepsForSet(row.id)));
     return Promise.resolve(sets);
+  }
+
+  async getSetsInBilateralGroup(groupId: string): Promise<StoredSet[]> {
+    const rows = this.db
+      .prepare(`SELECT * FROM sets WHERE bilateral_group_id = ? ORDER BY started_at ASC`)
+      .all(groupId) as unknown as SetRow[];
+    return Promise.resolve(rows.map((row) => rowToSet(row, this.loadRepsForSet(row.id))));
+  }
+
+  async getRigidGroupedSets(window: { from?: string; to?: string }): Promise<StoredSet[]> {
+    const where = [`coupling = 'rigid'`, 'bilateral_group_id IS NOT NULL'];
+    const params: string[] = [];
+    if (window.from !== undefined) {
+      where.push('started_at >= ?');
+      params.push(window.from);
+    }
+    if (window.to !== undefined) {
+      where.push('started_at < ?');
+      params.push(window.to);
+    }
+    const rows = this.db
+      .prepare(`SELECT * FROM sets WHERE ${where.join(' AND ')} ORDER BY started_at ASC`)
+      .all(...params) as unknown as SetRow[];
+    return Promise.resolve(rows.map((row) => rowToSet(row, this.loadRepsForSet(row.id))));
   }
 
   async countSets(filter: SetCountFilter): Promise<number> {
@@ -4098,9 +4590,14 @@ export class SqliteSessionStore implements SessionStore {
       where.push('setup_id = ?');
       params.push(filter.setupId);
     }
-    // `side`, never `slot` — see the ExerciseSetsFilter doc comment.
+    // The body side, never `slot` — see the ExerciseSetsFilter doc comment. A stated limb
+    // wins over the unit's side (VW-1055), as `bodySideOf` reads it.
     if (filter.side !== undefined) {
-      where.push('side = ?');
+      where.push(
+        filter.includeBothLimbs === true
+          ? `(coalesce(limb, side) = ? OR limb = 'both')`
+          : 'coalesce(limb, side) = ?',
+      );
       params.push(filter.side);
     }
     if (filter.settingsHash !== undefined) {
@@ -4756,6 +5253,7 @@ export class SqliteSessionStore implements SessionStore {
       // Absent means the default, on. The column is NOT NULL, so a write states it.
       e.restLearning === false ? 0 : 1,
       e.externalId ?? null,
+      e.targetRir ?? null,
     );
   }
 
@@ -4889,6 +5387,8 @@ export class SqliteSessionStore implements SessionStore {
       existing?.target_velocity_loss_pct ?? null,
       importedRestLearning(existing, next),
       next.externalId ?? null,
+      // TrueCoach carries no reps-in-reserve target either; keep a local one.
+      existing?.target_rir ?? null,
     );
   }
 
@@ -4990,9 +5490,9 @@ export class SqliteSessionStore implements SessionStore {
             ever_plateaued, reported_sets_per_muscle, goal, goal_set_at,
             days_available, days_reliable, onboarded_at, current_baseline,
             effort_tolerance, target, injuries_json, named_program_history,
-            last_break_months, return_clearance, return_clearance_on, provenance_json,
-            updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            last_break_months, return_clearance, return_clearance_on, return_break_months,
+            provenance_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET
            declared_tier = excluded.declared_tier,
            declared_at = excluded.declared_at,
@@ -5013,6 +5513,7 @@ export class SqliteSessionStore implements SessionStore {
            last_break_months = excluded.last_break_months,
            return_clearance = excluded.return_clearance,
            return_clearance_on = excluded.return_clearance_on,
+           return_break_months = excluded.return_break_months,
            provenance_json = excluded.provenance_json,
            updated_at = excluded.updated_at`,
       )
@@ -5037,6 +5538,7 @@ export class SqliteSessionStore implements SessionStore {
         p.lastBreakMonths ?? null,
         p.returnClearance?.answer ?? null,
         p.returnClearance?.answeredOn ?? null,
+        p.returnBreakMonths ?? null,
         p.provenance === undefined ? null : JSON.stringify(p.provenance),
         p.updatedAt,
       );
@@ -5322,6 +5824,45 @@ export class SqliteSessionStore implements SessionStore {
     return Promise.resolve(row === undefined ? undefined : rowToCommitment(row));
   }
 
+  // --- Weight milestones (VW-1010) ---
+
+  async replaceWeightMilestones(
+    userId: string,
+    milestones: readonly NewWeightMilestone[],
+    declaredAt: string,
+  ): Promise<StoredWeightMilestone[]> {
+    this.atomically(() => {
+      this.db.prepare(`DELETE FROM weight_milestones WHERE user_id = ?`).run(userId);
+      const insert = this.db.prepare(
+        `INSERT INTO weight_milestones
+           (id, user_id, kind, value_lbs, window_days, min_readings, starts_on, declared_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const milestone of milestones) {
+        insert.run(
+          randomUUID(),
+          userId,
+          milestone.kind,
+          milestone.valueLbs,
+          milestone.windowDays ?? null,
+          milestone.minReadings ?? null,
+          milestone.startsOn,
+          declaredAt,
+        );
+      }
+    });
+    return this.listWeightMilestones(userId);
+  }
+
+  async listWeightMilestones(userId: string): Promise<StoredWeightMilestone[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM weight_milestones WHERE user_id = ? ORDER BY starts_on ASC, rowid ASC`,
+      )
+      .all(userId) as unknown as WeightMilestoneRow[];
+    return Promise.resolve(rows.map(rowToWeightMilestone));
+  }
+
   async listDietPhases(userId: string): Promise<StoredDietPhase[]> {
     const rows = this.db
       .prepare(`SELECT * FROM diet_phases WHERE user_id = ? ORDER BY started_at ASC`)
@@ -5417,10 +5958,59 @@ export class SqliteSessionStore implements SessionStore {
     return row === undefined ? undefined : rowToExerciseChapter(row);
   }
 
+  // --- Rigs (VW-1107) ---
+
+  /**
+   * `ON CONFLICT DO UPDATE`, never `INSERT OR REPLACE`, so `created_at` is kept on update.
+   * Sets and cards hold only the id, so an update restates every set on the rig.
+   * EVERY WRITTEN COLUMN MUST APPEAR IN BOTH LISTS.
+   */
+  putRig(rig: StoredRig): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO rigs
+           (id, user_id, name, moving_mass_lbs, friction_lbs, uncertainty_lbs, method,
+            measured_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           user_id = excluded.user_id,
+           name = excluded.name,
+           moving_mass_lbs = excluded.moving_mass_lbs,
+           friction_lbs = excluded.friction_lbs,
+           uncertainty_lbs = excluded.uncertainty_lbs,
+           method = excluded.method,
+           measured_at = excluded.measured_at`,
+      )
+      .run(
+        rig.id,
+        rig.userId,
+        rig.name,
+        rig.movingMassLbs ?? null,
+        rig.frictionLbs ?? null,
+        rig.uncertaintyLbs ?? null,
+        rig.method ?? null,
+        rig.measuredAt ?? null,
+        rig.createdAt,
+      );
+    return Promise.resolve();
+  }
+
+  getRig(id: string): Promise<StoredRig | undefined> {
+    const row = this.db.prepare(`SELECT * FROM rigs WHERE id = ?`).get(id) as RigRow | undefined;
+    return Promise.resolve(row === undefined ? undefined : rowToRig(row));
+  }
+
+  listRigs(userId: string): Promise<StoredRig[]> {
+    const rows = this.db
+      .prepare(`SELECT * FROM rigs WHERE user_id = ? ORDER BY created_at ASC, id ASC`)
+      .all(userId) as unknown as RigRow[];
+    return Promise.resolve(rows.map(rowToRig));
+  }
+
   // --- Body metrics (VW-327) ---
 
   /**
-   * `ON CONFLICT(user_id, recorded_at) DO UPDATE`, never `INSERT OR REPLACE`
+   * `ON CONFLICT(user_id, recorded_at, source) DO UPDATE`, never `INSERT OR REPLACE`
    * (see `putSet` #79). `id` is excluded from the UPDATE SET, so a correcting
    * call on an existing instant keeps the original row's id — the same shape
    * as `putFailureAnchor`. EVERY WRITTEN COLUMN MUST APPEAR IN BOTH LISTS.
@@ -5433,20 +6023,26 @@ export class SqliteSessionStore implements SessionStore {
    * read-modify-write, and this table's writer is a weigh-in, not a form.
    */
   async putBodyMetric(input: PutBodyMetricInput): Promise<StoredBodyMetric> {
+    const source = input.source ?? 'manual';
     this.db
       .prepare(
         `INSERT INTO body_metrics (id, user_id, recorded_at, bodyweight_lbs, notes,
                                    leanness_band, waist_in, body_fat_pct, body_fat_source,
-                                   measurement_protocol)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(user_id, recorded_at) DO UPDATE SET
+                                   measurement_protocol, source, source_ref, batch_id, day_only,
+                                   date_precision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, recorded_at, source) DO UPDATE SET
            bodyweight_lbs = excluded.bodyweight_lbs,
            notes = excluded.notes,
            leanness_band = excluded.leanness_band,
            waist_in = excluded.waist_in,
            body_fat_pct = excluded.body_fat_pct,
            body_fat_source = excluded.body_fat_source,
-           measurement_protocol = excluded.measurement_protocol`,
+           measurement_protocol = excluded.measurement_protocol,
+           source_ref = excluded.source_ref,
+           batch_id = excluded.batch_id,
+           day_only = excluded.day_only,
+           date_precision = excluded.date_precision`,
       )
       .run(
         randomUUID(),
@@ -5459,10 +6055,15 @@ export class SqliteSessionStore implements SessionStore {
         input.bodyFatPct ?? null,
         input.bodyFatSource ?? null,
         input.measurementProtocol ?? null,
+        source,
+        input.sourceRef ?? null,
+        input.batchId ?? null,
+        input.dayOnly === true ? 1 : 0,
+        input.datePrecision ?? 'day',
       );
     const row = this.db
-      .prepare(`SELECT * FROM body_metrics WHERE user_id = ? AND recorded_at = ?`)
-      .get(input.userId, input.measuredAt) as unknown as BodyMetricRow;
+      .prepare(`SELECT * FROM body_metrics WHERE user_id = ? AND recorded_at = ? AND source = ?`)
+      .get(input.userId, input.measuredAt, source) as unknown as BodyMetricRow;
     return Promise.resolve(rowToBodyMetric(row));
   }
 
@@ -6040,8 +6641,8 @@ export class SqliteSessionStore implements SessionStore {
         `INSERT INTO exercise_setups
            (id, user_id, exercise_id, label, detected_at, confirmed_at,
             cluster_version, retired_at, setup_anchor, mount_hole,
-            cable_length_setting_json, mode)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            cable_length_setting_json, mode, units, unit_slot, coupling, rig_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            user_id = excluded.user_id,
            exercise_id = excluded.exercise_id,
@@ -6053,7 +6654,11 @@ export class SqliteSessionStore implements SessionStore {
            setup_anchor = excluded.setup_anchor,
            mount_hole = excluded.mount_hole,
            cable_length_setting_json = excluded.cable_length_setting_json,
-           mode = excluded.mode`,
+           mode = excluded.mode,
+           units = excluded.units,
+           unit_slot = excluded.unit_slot,
+           coupling = excluded.coupling,
+           rig_id = excluded.rig_id`,
       )
       .run(
         setup.id,
@@ -6070,6 +6675,10 @@ export class SqliteSessionStore implements SessionStore {
           ? JSON.stringify(setup.card.cableLengthSetting)
           : null,
         setup.card?.mode ?? null,
+        setup.card?.units ?? null,
+        setup.card?.unitSlot ?? null,
+        setup.card?.coupling ?? null,
+        setup.card?.rigId ?? null,
       );
     return Promise.resolve();
   }
@@ -6875,6 +7484,33 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 45) {
     migrateV45ToV46(db);
   }
+  if (current <= 46) {
+    migrateV46ToV47(db);
+  }
+  if (current <= 47) {
+    migrateV47ToV48(db);
+  }
+  if (current <= 48) {
+    migrateV48ToV49(db);
+  }
+  if (current <= 49) {
+    migrateV49ToV50(db);
+  }
+  if (current <= 50) {
+    migrateV50ToV51(db);
+  }
+  if (current <= 51) {
+    migrateV51ToV52(db);
+  }
+  if (current <= 52) {
+    migrateV52ToV53(db);
+  }
+  if (current <= 53) {
+    migrateV53ToV54(db);
+  }
+  if (current <= 54) {
+    migrateV54ToV55(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7021,6 +7657,20 @@ function isSessionCloser(value: string): value is SessionCloser {
   return (SESSION_CLOSERS as readonly string[]).includes(value);
 }
 
+function rowToWeightMilestone(row: WeightMilestoneRow): StoredWeightMilestone {
+  const out: StoredWeightMilestone = {
+    id: row.id,
+    userId: row.user_id,
+    kind: row.kind as WeightMilestoneKind,
+    valueLbs: row.value_lbs,
+    startsOn: row.starts_on,
+    declaredAt: row.declared_at,
+  };
+  if (row.window_days !== null) out.windowDays = row.window_days;
+  if (row.min_readings !== null) out.minReadings = row.min_readings;
+  return out;
+}
+
 function rowToDietPhase(row: DietPhaseRow): StoredDietPhase {
   const out: StoredDietPhase = {
     id: row.id,
@@ -7078,6 +7728,13 @@ function rowToBodyMetric(row: BodyMetricRow): StoredBodyMetric {
     out.bodyFatSource = row.body_fat_source;
   }
   if (row.measurement_protocol !== null) out.measurementProtocol = row.measurement_protocol;
+  if (isBodyMetricSource(row.source) && row.source !== 'manual') out.source = row.source;
+  if (row.source_ref !== null) out.sourceRef = row.source_ref;
+  if (row.batch_id !== null) out.batchId = row.batch_id;
+  if (row.day_only === 1) out.dayOnly = true;
+  if (isBodyMetricDatePrecision(row.date_precision) && row.date_precision !== 'day') {
+    out.datePrecision = row.date_precision;
+  }
   return out;
 }
 
@@ -7382,6 +8039,7 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
     out.setPurpose = row.set_purpose;
   }
   if (row.is_warmup !== 0) out.isWarmup = true;
+  if (row.purpose_stated === 1) out.purposeStated = true;
   // Absent (not null / not `'primary'`) on pre-v5 rows: unknown slot is not
   // the same claim as "the primary slot did it".
   if (row.slot !== null) out.slot = row.slot;
@@ -7390,6 +8048,9 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   // than casting, so a row carrying anything other than the two legal values
   // reads back as side-unknown instead of as a bogus side.
   if (row.side === 'left' || row.side === 'right') out.side = row.side;
+  if (row.limb === 'left' || row.limb === 'right' || row.limb === 'both') out.limb = row.limb;
+  if (row.coupling === 'rigid' || row.coupling === 'independent') out.coupling = row.coupling;
+  if (row.rig_id !== null) out.rigId = row.rig_id;
 
   // v7 capture columns. Absent stays absent throughout — every one of these is
   // unrecoverable if it was not captured, so a NULL is a real gap and must not
@@ -7442,7 +8103,16 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   if (effortContext !== undefined) out.effortContext = effortContext;
   const cueRecord = parseJsonObject(row.cue_record_json);
   if (cueRecord !== undefined) out.cueRecord = cueRecord;
+  applyLoggedCapture(row, out);
   return out;
+}
+
+/** v48 (VW-1038): absent on every device set; each value is narrowed rather than cast. */
+function applyLoggedCapture(row: SetRow, out: StoredSet): void {
+  if (row.capture === 'logged') out.capture = 'logged';
+  if (row.logged_reps !== null) out.loggedReps = row.logged_reps;
+  if (row.stated_rir !== null) out.statedRir = row.stated_rir;
+  if (row.load_basis !== null && isLoadBasis(row.load_basis)) out.loadBasis = row.load_basis;
 }
 
 /** The CHECK admits any valid JSON; only an object is a context or a record. */
@@ -7643,6 +8313,7 @@ function rowToTrainingProfile(row: TrainingProfileRow): StoredTrainingProfile {
   if (row.injuries_json !== null) out.injuries = JSON.parse(row.injuries_json) as StoredInjury[];
   if (row.named_program_history !== null) out.namedProgramHistory = row.named_program_history;
   if (row.last_break_months !== null) out.lastBreakMonths = row.last_break_months;
+  if (row.return_break_months !== null) out.returnBreakMonths = row.return_break_months;
   if (isReturnClearanceAnswer(row.return_clearance) && row.return_clearance_on !== null) {
     out.returnClearance = { answer: row.return_clearance, answeredOn: row.return_clearance_on };
   }
@@ -7686,7 +8357,8 @@ function toFailureAnchor(
     filterVersion: evaluation.filterVersion,
   };
   if (origin.setupId !== undefined) out.setupId = origin.setupId;
-  if (set.side !== undefined) out.side = set.side;
+  const side = bodySideOf(set);
+  if (side !== undefined) out.side = side;
   if (set.lifter !== undefined) out.lifter = set.lifter;
   if (set.weightLbs !== undefined) out.loadLbs = set.weightLbs;
   if (evaluation.terminalVelocityMps !== undefined) {
@@ -7756,7 +8428,40 @@ function rowToSetupCard(row: ExerciseSetupRow): SetupCard | undefined {
     card.cableLengthSetting = JSON.parse(row.cable_length_setting_json) as string | number;
   }
   if (row.mode !== null) card.mode = row.mode;
+  if (row.units !== null) card.units = row.units;
+  if (row.unit_slot !== null) card.unitSlot = row.unit_slot;
+  if (row.coupling !== null) card.coupling = row.coupling;
+  if (row.rig_id !== null) card.rigId = row.rig_id;
   return card;
+}
+
+interface RigRow {
+  id: string;
+  user_id: string;
+  name: string;
+  moving_mass_lbs: number | null;
+  friction_lbs: number | null;
+  uncertainty_lbs: number | null;
+  method: string | null;
+  measured_at: string | null;
+  created_at: string;
+}
+
+function rowToRig(row: RigRow): StoredRig {
+  const rig: StoredRig = {
+    id: row.id,
+    userId: row.user_id,
+    name: row.name,
+    createdAt: row.created_at,
+  };
+  if (row.moving_mass_lbs !== null) rig.movingMassLbs = row.moving_mass_lbs;
+  if (row.friction_lbs !== null) rig.frictionLbs = row.friction_lbs;
+  if (row.uncertainty_lbs !== null) rig.uncertaintyLbs = row.uncertainty_lbs;
+  if (row.method === 'bar_lift_test' || row.method === 'stated' || row.method === 'maker') {
+    rig.method = row.method;
+  }
+  if (row.measured_at !== null) rig.measuredAt = row.measured_at;
+  return rig;
 }
 
 function rowToTrainingBlock(row: TrainingBlockRow): StoredTrainingBlock {
@@ -7904,6 +8609,7 @@ function rowToPlannedExercise(row: PlannedExerciseRow): StoredPlannedExercise {
   if (row.target_reps_high !== null) out.targetRepsHigh = row.target_reps_high;
   if (row.target_weight_lbs !== null) out.targetWeightLbs = row.target_weight_lbs;
   if (row.target_rpe !== null) out.targetRpe = row.target_rpe;
+  if (row.target_rir !== null) out.targetRir = row.target_rir;
   if (row.rest_sec !== null) out.restSec = row.rest_sec;
   if (row.notes !== null) out.notes = row.notes;
   if (row.target_tempo_json !== null) out.targetTempo = tempoFromJson(row.target_tempo_json);

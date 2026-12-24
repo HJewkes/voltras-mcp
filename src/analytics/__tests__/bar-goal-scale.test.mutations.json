@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "any start not matching the total reads as one unit",
+      "file": "src/analytics/bar-goal-scale.ts",
+      "find": "  return perUnit && !total ? 'per_unit' : 'unresolved';",
+      "replace": "  return 'per_unit';",
+      "kills": ["goalTargetScale (VW-1106) cannot tell when the start matches neither reading"]
+    },
+    {
+      "name": "a missing start set reads as the total",
+      "file": "src/analytics/bar-goal-scale.ts",
+      "find": "  if (start === undefined) return undefined;",
+      "replace": "  if (start === undefined) return 'not_a_bar_start';",
+      "kills": ["goalTargetScale (VW-1106) cannot tell when the start set is gone"]
+    },
+    {
+      "name": "the start set's effort is the start row itself",
+      "file": "src/analytics/bar-goal-scale.ts",
+      "find": "  return asBarEfforts(group, card).sets[0];",
+      "replace": "  return row;",
+      "kills": [
+        "goalTargetScale (VW-1106) finds a target set at one unit load",
+        "goalTargetScale (VW-1106) reads a target set at the total as every lift is read"
+      ]
+    },
+    {
+      "name": "a fixed-load target is compared by its rep count",
+      "file": "src/analytics/bar-goal-scale.ts",
+      "find": "target.metric === 'reps_at_load' ? target.anchorLoad : target.startValue",
+      "replace": "target.startValue",
+      "kills": ["goalTargetScale (VW-1106) compares a fixed-load target by its anchor load"]
+    },
+    {
+      "name": "an e1RM target is never checked",
+      "file": "src/analytics/bar-goal-scale.ts",
+      "find": "  if (target.metric === 'e1rm_trend') return weekE1rmReadings(target, working, card);\n",
+      "replace": "",
+      "kills": [
+        "goalTargetScale (VW-1106) finds an e1RM target set at one unit's load from its start week"
+      ]
+    }
+  ]
+}

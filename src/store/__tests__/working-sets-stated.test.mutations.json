@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "top-load rule applied to stated working sets",
+      "file": "src/store/working-sets.ts",
+      "find": "  return sets.filter((set) => topLoad.has(set) || isStatedWorkingSet(set));\n",
+      "replace": "  return sets.filter((set) => topLoad.has(set));\n",
+      "kills": [
+        "selectReportedWorkingSets lists every stated working set, lighter loads included",
+        "selectReportedWorkingSets ranks unstated sets against the stated top load, in session order"
+      ]
+    },
+    {
+      "name": "progression scores every stated working set",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  const workingSets = selectWorkingSets(sets);\n  const tally",
+      "replace": "  const workingSets = selectReportedWorkingSets(sets);\n  const tally",
+      "kills": [
+        "progression with lighter stated working sets suggests the same step whether or not short lighter stated sets came first"
+      ]
+    }
+  ]
+}

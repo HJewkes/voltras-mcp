@@ -25,6 +25,7 @@ import { SEED_CABLE_EXERCISES } from '../../exercises/seed-catalog.js';
 import type { ToolResult } from '../helpers.js';
 
 interface SessionVolume {
+  tonnageLbs: number;
   setsByMuscle: Record<string, number>;
   doseSetsByMuscle: Record<string, number>;
   muscleMapVersion: string;
@@ -120,5 +121,42 @@ describe('session.volume on the muscle weight table', () => {
     const volume = await sessionVolumeOf([oneSetOf('cable-pull-through')]);
 
     expect(volume.setsByMuscle).toEqual({ glutes: 1 });
+  });
+});
+
+describe('session.volume for a set done on two units (VW-1091)', () => {
+  beforeAll(() => setCatalog(SEED_CABLE_EXERCISES));
+
+  function side(id: string, overrides: Partial<StoredSet> = {}): StoredSet {
+    return { ...oneSetOf('cable-chest-press'), id, ...overrides };
+  }
+
+  it('counts two rows sharing a group id once, and keeps both rows in tonnage', async () => {
+    const volume = await sessionVolumeOf([
+      side('a', { side: 'left', bilateralGroupId: 'g1' }),
+      side('b', { side: 'right', bilateralGroupId: 'g1' }),
+    ]);
+
+    expect(volume.setsByMuscle).toEqual({ chest: 1 });
+    expect(volume.doseSetsByMuscle.chest).toBe(1);
+    expect(volume.tonnageLbs).toBe(400);
+  });
+
+  it('counts two rows with no group id twice', async () => {
+    const volume = await sessionVolumeOf([
+      side('a', { side: 'left' }),
+      side('b', { side: 'right' }),
+    ]);
+
+    expect(volume.setsByMuscle).toEqual({ chest: 2 });
+  });
+
+  it('counts a pair once when one of its rows is a warm-up', async () => {
+    const volume = await sessionVolumeOf([
+      side('a', { side: 'left', bilateralGroupId: 'g1', setPurpose: 'warmup' }),
+      side('b', { side: 'right', bilateralGroupId: 'g1' }),
+    ]);
+
+    expect(volume.setsByMuscle).toEqual({ chest: 1 });
   });
 });

@@ -211,7 +211,8 @@ describe('week 1 of a bodyweight rate band', () => {
     await declarePhase('fat-loss', 0);
     await weighIn(200, 0);
     const view = await acceptedView('bodyweight');
-    await weighIn(200.4, -0.01);
+    // The next morning: a second reading the same day would not count (VW-1009).
+    await weighIn(200.4, -0.9);
 
     const [later] = await fetchGoalProgressViews(
       store,

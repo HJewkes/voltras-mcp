@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "build from the template inside a return window",
+      "file": "src/tools/warmup-ramp-tools.ts",
+      "find": "if (unknown !== null) {",
+      "replace": "if (unknown === undefined) {",
+      "kills": [
+        "scales a returning lifter from the feeler, never from the 80 lb template",
+        "asks for a feeler at the lightest setting when the lift has no history"
+      ]
+    },
+    {
+      "name": "treat a lift with history as unknown",
+      "file": "src/tools/warmup-load-unknown.ts",
+      "find": "nowIso)) !== undefined) return null;",
+      "replace": "nowIso)) === undefined) return null;",
+      "kills": [
+        "gives an established lifter outside any window the same loads as before",
+        "asks for a feeler at the lightest setting when the lift has no history"
+      ]
+    },
+    {
+      "name": "ignore the return window",
+      "file": "src/tools/warmup-load-unknown.ts",
+      "find": "if (read.rule === null) return null;",
+      "replace": "if (read.rule !== undefined) return null;",
+      "kills": [
+        "scales a returning lifter from the feeler, never from the 80 lb template",
+        "seeds the feeler from half the window load after a medium break, and says so"
+      ]
+    },
+    {
+      "name": "rest only 2 minutes before the top set",
+      "file": "src/analytics/feeler-ramp.ts",
+      "find": "topSet: 180",
+      "replace": "topSet: 120",
+      "kills": ["rests at least 3 minutes before the top set"]
+    },
+    {
+      "name": "drop the planned-load cap",
+      "file": "src/analytics/feeler-ramp.ts",
+      "find": "Math.min(raw, input.capLbs ?? raw)",
+      "replace": "raw",
+      "kills": ["never climbs past the planned load, however easy the feeler was"]
+    }
+  ]
+}

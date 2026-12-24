@@ -3,11 +3,12 @@
 //
 // Written through the store's own port methods wherever one exists, so the rows
 // are shaped the way the server shapes them rather than the way a test author
-// guesses. EIGHT TABLES HAVE NO WRITER ANYWHERE IN `src/` — `cue_state`,
+// guesses. TEN TABLES HAVE NO WRITER ANYWHERE IN `src/` — `cue_state`,
 // `device_bindings`, `device_events`, `disruption_windows`,
-// `exercise_substitutions`, `learned_rest`, `limitations` and
+// `exercise_substitutions`, `import_batches`, `learned_rest`, `limitations`,
 // `rir_velocity_models` (whose only writer refuses to insert without a real
-// velocity corpus). Those eight are seeded with direct inserts, marked below.
+// velocity corpus) and `weight_milestones`. Those ten are seeded with direct
+// inserts, marked below.
 //
 // `everyTableIsPopulated` is the guard: a table added by a later migration and
 // not seeded here fails the round-trip test loudly instead of quietly exporting
@@ -18,7 +19,7 @@ import { EMPTY_PHASE } from '@voltras/workout-analytics';
 
 import { LOCAL_USER_ID, type SqliteSessionStore } from '../../sqlite-store.js';
 import { openSqliteTestStore } from '../open-test-store.js';
-import type { StoredRep, StoredSession, StoredSet } from '../../types.js';
+import type { StoredRep, StoredRig, StoredSession, StoredSet } from '../../types.js';
 
 export const FIXTURE_EXERCISE_ID = 'ex-back-squat';
 export const FIXTURE_SESSION_ID = 'sess-round-trip';
@@ -63,7 +64,29 @@ const SET: StoredSet = {
   setIndexInSession: 1,
   effortContext: { goal: { kind: 'rep_range', low: 5, high: 8 }, guard: null },
   cueRecord: { fired: false },
+  coupling: 'rigid',
+  rigId: 'rig-weighed',
   reps: [rep(0), rep(1), rep(2)],
+};
+
+/**
+ * A set logged with no device (v48): every column the device never writes is set. Its id
+ * sorts after the device set's, so a test reading the first `sets` row still reads that one.
+ */
+export const FIXTURE_LOGGED_SET: StoredSet = {
+  id: 'set-z-logged',
+  sessionId: FIXTURE_SESSION_ID,
+  startedAt: '2026-03-02T17:10:00.000Z',
+  endedAt: '2026-03-02T17:10:00.000Z',
+  partial: false,
+  weightLbs: 40,
+  setPurpose: 'working',
+  exerciseId: FIXTURE_EXERCISE_ID,
+  capture: 'logged',
+  loggedReps: 10,
+  statedRir: 3,
+  loadBasis: 'dumbbell_each',
+  reps: [],
 };
 
 /** Builds a store at `path` holding at least one row in every table, and closes it. */
@@ -80,9 +103,27 @@ export async function seedEveryTable(path: string): Promise<void> {
   seedTablesWithNoWriter(path);
 }
 
+/** Invented rigs (VW-1107): one weighed, one not, so both shapes round-trip. */
+export const FIXTURE_RIGS: readonly StoredRig[] = [
+  {
+    id: 'rig-weighed',
+    userId: LOCAL_USER_ID,
+    name: 'Fixture bar and carriage',
+    movingMassLbs: 12.5,
+    frictionLbs: 1.5,
+    uncertaintyLbs: 2.5,
+    method: 'bar_lift_test',
+    measuredAt: AT,
+    createdAt: AT,
+  },
+  { id: 'rig-unweighed', userId: LOCAL_USER_ID, name: 'Fixture spare bar', createdAt: AT },
+];
+
 async function seedTraining(store: SqliteSessionStore): Promise<void> {
+  for (const rig of FIXTURE_RIGS) await store.putRig(rig);
   await store.putSession(SESSION);
   await store.putSet(SET);
+  await store.putSet(FIXTURE_LOGGED_SET);
   await store.putSelfReport({
     id: 'self-1',
     userId: LOCAL_USER_ID,
@@ -156,6 +197,17 @@ async function seedTraining(store: SqliteSessionStore): Promise<void> {
     detectedAt: AT,
     confirmedAt: AT,
     clusterVersion: 'setup@1',
+    card: { anchor: 'mid', units: 1, unitSlot: 'right' },
+  });
+  await store.putExerciseSetup({
+    id: 'setup-2',
+    userId: LOCAL_USER_ID,
+    exerciseId: FIXTURE_EXERCISE_ID,
+    label: 'Setup 2',
+    detectedAt: AT,
+    confirmedAt: AT,
+    clusterVersion: 'setup@1',
+    card: { anchor: 'high', units: 2, coupling: 'independent', rigId: 'rig-unweighed' },
   });
   await store.markExerciseChapter({
     userId: LOCAL_USER_ID,
@@ -312,8 +364,11 @@ async function seedAudit(store: SqliteSessionStore): Promise<void> {
   });
 }
 
+/** The import batch the fixture's scale reading belongs to (v49). */
+export const FIXTURE_IMPORT_BATCH_ID = 'batch-scale-1';
+
 /**
- * The eight tables no code in `src/` writes. Seeded with direct inserts so the
+ * The ten tables no code in `src/` writes. Seeded with direct inserts so the
  * round trip covers them; the moment one of them grows a port method this block
  * should shrink.
  */
@@ -324,6 +379,7 @@ function seedTablesWithNoWriter(path: string): void {
     seedDeviceRows(db);
     seedDeclaredRows(db);
     seedDerivedRows(db);
+    seedWeightRows(db);
   } finally {
     db.close();
   }
@@ -407,4 +463,40 @@ function seedDerivedRows(db: DatabaseSync): void {
     'rest@1',
     AT,
   );
+}
+
+/**
+ * An import batch, the scale reading it wrote beside the hand-logged one at the same instant,
+ * and a weight milestone (v49); a clinic reading known only to its month (v54). The readings
+ * are direct inserts because the batch is.
+ */
+function seedWeightRows(db: DatabaseSync): void {
+  db.prepare(
+    `INSERT INTO import_batches (id, user_id, source, file_sha256, created_at, counts_json)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(FIXTURE_IMPORT_BATCH_ID, LOCAL_USER_ID, 'scale_export', 'f'.repeat(64), AT, '{"new":1}');
+  db.prepare(
+    `INSERT INTO body_metrics
+       (id, user_id, recorded_at, bodyweight_lbs, source, source_ref, batch_id, day_only)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    'bm-scale-1',
+    LOCAL_USER_ID,
+    AT,
+    183.9,
+    'scale_export',
+    '2026-03-02',
+    FIXTURE_IMPORT_BATCH_ID,
+    1,
+  );
+  db.prepare(
+    `INSERT INTO body_metrics
+       (id, user_id, recorded_at, bodyweight_lbs, source, day_only, date_precision)
+     VALUES (?, ?, ?, ?, 'clinic_scale', 1, 'month')`,
+  ).run('bm-clinic-1', LOCAL_USER_ID, '2025-11-28T12:00:00.000Z', 191.2);
+  db.prepare(
+    `INSERT INTO weight_milestones
+       (id, user_id, kind, value_lbs, window_days, min_readings, starts_on, declared_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run('wm-1', LOCAL_USER_ID, 'held_below', 180, 28, 16, '2026-03-02', AT);
 }

@@ -13,6 +13,8 @@
 //   - analyticsVersion — same trick for @voltras/workout-analytics.
 //   - dbPath        — `state.config.dbPath`.
 //   - logLevel      — `state.config.logLevel`.
+//   - loadLimitLbs  — the load limit in force, from VMCP_LOAD_LIMIT_LBS; null
+//                     when unset, meaning no limit (VW-1052). Read-only.
 //   - cues / cuesMidSet — LIVE spoken-cue switches (`state.cueSettings`), not
 //                     the env vars they were seeded from; `system.set_cues`
 //                     moves them at runtime (VMCP-02.85).
@@ -236,7 +238,9 @@ export function registerServerTools(
     paramsSchema: ServerHealthInput.shape,
     description:
       'Report server/process health: version, build, active adapter (real/mock), SDK and ' +
-      'analytics-package versions, db path, log level, live spoken-cue settings ' +
+      'analytics-package versions, db path, log level, the load limit in force (`loadLimitLbs`, ' +
+      'from VMCP_LOAD_LIMIT_LBS; null means no limit is set; device writes over it are refused and no tool ' +
+      'can change it), live spoken-cue settings ' +
       '(`cues`/`cuesMidSet` — the values `system.set_cues` last set, not just the env vars), ' +
       'whether the server auto-arms a set on the first idle rep of an open session (`autoArm`, ' +
       'from VMCP_AUTO_ARM), which rule decides the mid-set ending cue (`effortCue`: `off` is ' +
@@ -268,6 +272,7 @@ export function registerServerTools(
         analyticsVersion: ANALYTICS_VERSION,
         dbPath: state.config.dbPath,
         logLevel: state.config.logLevel,
+        loadLimitLbs: state.config.loadLimitLbs ?? null,
         autoArm: state.config.autoArm,
         effortCue: state.config.effortCue,
         debugTools: state.config.debugTools,

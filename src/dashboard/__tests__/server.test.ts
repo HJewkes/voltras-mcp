@@ -22,8 +22,19 @@ import {
   type DashboardServerHandle,
   type DashboardServerState,
 } from '../server.js';
-import type { ActiveSession, ActiveSet, DeviceSnapshot } from '../../state/live-state.js';
-import type { StoredSession, StoredSet, StoredTrainingProfile } from '../../store/types.js';
+import type {
+  ActiveSession,
+  ActiveSet,
+  CompletedSetRecord,
+  DeviceSnapshot,
+} from '../../state/live-state.js';
+import type {
+  SetupCard,
+  StoredRig,
+  StoredSession,
+  StoredSet,
+  StoredTrainingProfile,
+} from '../../store/types.js';
 import { LOCAL_USER_ID } from '../../store/sqlite-store.js';
 import { LiveSignalHub } from '../../state/live-signal.js';
 import { openTestStore } from '../../store/__tests__/open-test-store.js';
@@ -96,10 +107,7 @@ function oneRep(): ActiveSet['reps'][number] {
 }
 
 /** One finished set on the primary slot, in the shape the snapshot gathers (VW-290). */
-function completedRecord(
-  setId: string,
-  over: Partial<ActiveSet> = {},
-): { set: ActiveSet; device: DeviceSnapshot } {
+function completedRecord(setId: string, over: Partial<ActiveSet> = {}): CompletedSetRecord {
   return {
     set: {
       setId,
@@ -375,6 +383,119 @@ describe('GET /api/snapshot', () => {
     expect(body.expectedSetupCard).toEqual({ anchor: 'high' });
   });
 
+  describe('unitCoupling: how the active exercise joins two units (VW-1105)', () => {
+    async function couplingFor(exerciseId: string, card: SetupCard | null): Promise<unknown> {
+      const session: ActiveSession = {
+        sessionId: 'sess-bar',
+        startedAt: '2026-05-09T12:00:00.000Z',
+        exerciseId,
+        setIds: [],
+        status: 'active',
+      };
+      const base = makeFakeState({ primary: { session } });
+      const confirmed = {
+        id: `setup@1.0.0:local/${exerciseId}/both#0`,
+        userId: 'local',
+        exerciseId,
+        detectedAt: '2026-01-01T00:00:00.000Z',
+        confirmedAt: '2026-01-02T00:00:00.000Z',
+      };
+      const handle = await startWithFake({
+        ...base,
+        store: {
+          ...base.store,
+          listExerciseSetups: async () => (card === null ? [] : [{ ...confirmed, card }]),
+        },
+        exercises: { getById: () => ({ muscleGroups: ['quads'] }) },
+      });
+      const res = await fetchPath(DEFAULT_DASHBOARD_HOST, handle.port, '/api/snapshot');
+      return (JSON.parse(res.body) as { unitCoupling: unknown }).unitCoupling;
+    }
+
+    it('reads a catalog bar lift as rigid with no card', async () => {
+      expect(await couplingFor('vts-squat', null)).toBe('rigid');
+    });
+
+    it("lets the card's stated coupling win over the catalog", async () => {
+      expect(await couplingFor('vts-squat', { anchor: 'low', coupling: 'independent' })).toBe(
+        'independent',
+      );
+    });
+
+    it('reads a card that states rigid on a cable exercise', async () => {
+      expect(await couplingFor('cable-chest-press', { anchor: 'mid', coupling: 'rigid' })).toBe(
+        'rigid',
+      );
+    });
+
+    it('is null for an exercise nothing joins', async () => {
+      expect(await couplingFor('cable-chest-press', null)).toBeNull();
+    });
+  });
+
+  describe('barRig: the rig a shared bar names (VW-1112)', () => {
+    const RIG: StoredRig = {
+      id: 'synthetic-rig',
+      userId: 'local',
+      name: 'synthetic bar',
+      movingMassLbs: 14,
+      uncertaintyLbs: 2,
+      method: 'bar_lift_test',
+      measuredAt: '2026-01-02T00:00:00.000Z',
+      createdAt: '2026-01-02T00:00:00.000Z',
+    };
+
+    async function barRigFor(exerciseId: string, card: SetupCard): Promise<unknown> {
+      const session: ActiveSession = {
+        sessionId: 'sess-bar',
+        startedAt: '2026-05-09T12:00:00.000Z',
+        exerciseId,
+        setIds: [],
+        status: 'active',
+      };
+      const base = makeFakeState({ primary: { session } });
+      const confirmed = {
+        id: `setup@1.0.0:local/${exerciseId}/both#0`,
+        userId: 'local',
+        exerciseId,
+        detectedAt: '2026-01-01T00:00:00.000Z',
+        confirmedAt: '2026-01-02T00:00:00.000Z',
+        card,
+      };
+      const handle = await startWithFake({
+        ...base,
+        store: {
+          ...base.store,
+          listExerciseSetups: async () => [confirmed],
+          getRig: async (id: string) => (id === RIG.id ? RIG : undefined),
+        },
+        exercises: { getById: () => ({ muscleGroups: ['quads'] }) },
+      });
+      const res = await fetchPath(DEFAULT_DASHBOARD_HOST, handle.port, '/api/snapshot');
+      return (JSON.parse(res.body) as { barRig: unknown }).barRig;
+    }
+
+    it("carries the weight fields of the bar's rig, and never its name", async () => {
+      expect(await barRigFor('vts-squat', { anchor: 'low', rigId: RIG.id })).toEqual({
+        id: 'synthetic-rig',
+        movingMassLbs: 14,
+        uncertaintyLbs: 2,
+        method: 'bar_lift_test',
+      });
+    });
+
+    it('is null on a bar whose card names no rig, or a rig nobody recorded', async () => {
+      expect(await barRigFor('vts-squat', { anchor: 'low' })).toBeNull();
+      expect(await barRigFor('vts-squat', { anchor: 'low', rigId: 'missing' })).toBeNull();
+    });
+
+    it('is null off a shared bar, whatever the card names', async () => {
+      expect(
+        await barRigFor('vts-squat', { anchor: 'low', coupling: 'independent', rigId: RIG.id }),
+      ).toBeNull();
+    });
+  });
+
   // Regression: calling `listExerciseSetups` off `state.store` via a destructured
   // reference (`const { listExerciseSetups } = state.store`) loses its `this`
   // binding — the real method reads `this.db` — and throws. A vi.fn() fake store
@@ -431,6 +552,26 @@ describe('GET /api/snapshot', () => {
     const res = await fetchPath(DEFAULT_DASHBOARD_HOST, handle.port, '/api/snapshot');
     const body = JSON.parse(res.body) as { sessionPace: { plannedSetsRemaining: number } | null };
     expect(body.sessionPace?.plannedSetsRemaining).toBe(6);
+  });
+
+  it('names each finished set from its own exercise, not the session one (VW-1030)', async () => {
+    const names: Record<string, string> = { bench: 'Bench Press', row: 'Cable Row' };
+    const handle = await startWithFake({
+      ...paceState([
+        { ...completedRecord('s1', { exerciseId: 'row' }), exerciseId: 'row' },
+        { ...completedRecord('s2'), exerciseId: 'bench', exerciseName: 'Kept Name' },
+      ]),
+      exercises: { getById: (id: string) => ({ name: names[id], muscleGroups: [] }) },
+    });
+    const res = await fetchPath(DEFAULT_DASHBOARD_HOST, handle.port, '/api/snapshot');
+    const body = JSON.parse(res.body) as {
+      sets: { completed: { exerciseId?: string; exerciseName?: string }[] };
+    };
+    expect(body.sets.completed.map((s) => [s.exerciseId, s.exerciseName])).toEqual([
+      ['row', 'Cable Row'],
+      ['bench', 'Kept Name'],
+    ]);
+    await handle.close();
   });
 
   it('counts only working sets with reps against the remaining planned sets', async () => {

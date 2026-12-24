@@ -47,6 +47,13 @@
 import type { TrainingMode, VoltraClient } from '@voltras/node-sdk';
 
 import { mapSdkError } from '../errors.js';
+import {
+  ReadBackRecorder,
+  readBackSlot,
+  type ReadBackField,
+  type ReadBackRequest,
+  type SlotReadBack,
+} from './cascade-read-back.js';
 import { waitForModeEcho } from './mode-echo.js';
 import type { CoercionWatch } from './coercion-watch.js';
 import type { LeaseFence } from './lease-fence.js';
@@ -74,6 +81,8 @@ export interface CascadeOptions {
    * cascade behaves exactly as it did before.
    */
   fence?: LeaseFence;
+  /** VW-1031: bound on the post-write read-back wait. */
+  readBackTimeoutMs?: number;
 }
 
 /**
@@ -112,6 +121,8 @@ export interface SlotResult {
   modeEcho?: ModeEchoStatus;
   /** Milliseconds between the mode write resolving and the echo landing. */
   echoedAfterMs?: number;
+  /** VW-1031: what the unit reported after the writes. */
+  readBack?: SlotReadBack;
 }
 
 /**
@@ -130,7 +141,8 @@ export interface CascadePlan {
 
 export interface SlotTarget {
   slotId: string;
-  client: Pick<VoltraClient, 'setMode' | 'setWeight' | 'setEccentric' | 'setChains'>;
+  client: Pick<VoltraClient, 'setMode' | 'setWeight' | 'setEccentric' | 'setChains'> &
+    Partial<Pick<VoltraClient, 'onSettingsUpdate'>>;
   /**
    * Per-slot coercion ledger threaded in so successful setters register a
    * pending F2/F3 check. Optional so existing test fixtures + non-coercion-
@@ -207,6 +219,55 @@ async function runSlotPlan(
   abortOnFirstFailure: boolean,
   options: CascadeOptions,
 ): Promise<SlotResult> {
+  const recorder = new ReadBackRecorder(target.client);
+  recorder.start();
+  try {
+    const result = await runSlotWrites(target, plan, recorder, {
+      abortFlag,
+      abortOnFirstFailure,
+      options,
+    });
+    result.readBack = await readBackSlot(recorder, readBackRequest(plan, result, options));
+    return result;
+  } finally {
+    recorder.stop();
+  }
+}
+
+/** The cascade's own setter keys, by the read-back field each one writes. */
+const READ_BACK_FIELD: Record<keyof SlotResult['applied'], ReadBackField> = {
+  mode: 'mode',
+  weightLbs: 'weightLbs',
+  eccentricPercent: 'eccentricOverloadLbs',
+  chainsLbs: 'chainsLbs',
+};
+
+function readBackRequest(
+  plan: CascadePlan,
+  result: SlotResult,
+  options: CascadeOptions,
+): ReadBackRequest {
+  const requested: ReadBackRequest['requested'] = {};
+  for (const key of Object.keys(READ_BACK_FIELD) as (keyof CascadePlan)[]) {
+    const value = plan[key];
+    if (value !== undefined) requested[READ_BACK_FIELD[key]] = value;
+  }
+  const written = Object.entries(result.applied)
+    .filter(([, outcome]) => outcome?.ok === true)
+    .map(([key]) => READ_BACK_FIELD[key as keyof SlotResult['applied']]);
+  const request: ReadBackRequest = { requested, written };
+  if (result.modeEcho === 'confirmed' && plan.mode !== undefined) request.echoedMode = plan.mode;
+  if (options.readBackTimeoutMs !== undefined) request.timeoutMs = options.readBackTimeoutMs;
+  return request;
+}
+
+async function runSlotWrites(
+  target: SlotTarget,
+  plan: CascadePlan,
+  recorder: ReadBackRecorder,
+  ctx: { abortFlag: AbortFlag; abortOnFirstFailure: boolean; options: CascadeOptions },
+): Promise<SlotResult> {
+  const { abortFlag, abortOnFirstFailure, options } = ctx;
   const applied: SlotResult['applied'] = {};
   const result: SlotResult = { slot: target.slotId, applied };
 
@@ -219,6 +280,7 @@ async function runSlotPlan(
   // anything else touches the slot, so the other setters cannot race it into
   // a firmware fallback.
   if (plan.mode !== undefined) {
+    recorder.markWrite('mode');
     const gate = await runModeStep(target, plan.mode, abortFlag, abortOnFirstFailure, options);
     applied.mode = gate.outcome;
     result.modeEcho = gate.echo;
@@ -229,7 +291,7 @@ async function runSlotPlan(
   // force-steal most often lands inside. Re-check before the fan-out.
   options.fence?.check(target.slotId);
 
-  await runFanOut(target, buildFanOutSteps(target, plan), applied, {
+  await runFanOut(target, buildFanOutSteps(target, plan, recorder), applied, {
     abortFlag,
     abortOnFirstFailure,
     options,
@@ -280,13 +342,20 @@ async function runFanOut(
 }
 
 /** The weight/eccentric/chains steps — everything that fans out after mode. */
-function buildFanOutSteps(target: SlotTarget, plan: CascadePlan): CascadeStep[] {
+function buildFanOutSteps(
+  target: SlotTarget,
+  plan: CascadePlan,
+  recorder: ReadBackRecorder,
+): CascadeStep[] {
   const steps: CascadeStep[] = [];
   if (plan.weightLbs !== undefined) {
     const weightValue = plan.weightLbs;
     steps.push({
       key: 'weightLbs',
-      invoke: () => target.client.setWeight(weightValue),
+      invoke: () => {
+        recorder.markWrite('weightLbs');
+        return target.client.setWeight(weightValue);
+      },
       value: weightValue,
       // VMCP-02.40: coercion source switched from state-dump
       // `weightLbsTenths` (×10, lazy) to the echo's `baseWeight` (whole lbs).
@@ -298,7 +367,10 @@ function buildFanOutSteps(target: SlotTarget, plan: CascadePlan): CascadeStep[] 
     const eccValue = plan.eccentricPercent;
     steps.push({
       key: 'eccentricPercent',
-      invoke: () => target.client.setEccentric(eccValue),
+      invoke: () => {
+        recorder.markWrite('eccentricOverloadLbs');
+        return target.client.setEccentric(eccValue);
+      },
       value: eccValue,
       // Eccentric stays on the state-dump path for now — has a documented
       // 80→320→0 transient burst that the 2-of-2 stability counter
@@ -311,7 +383,10 @@ function buildFanOutSteps(target: SlotTarget, plan: CascadePlan): CascadeStep[] 
     const chainsValue = plan.chainsLbs;
     steps.push({
       key: 'chainsLbs',
-      invoke: () => target.client.setChains(chainsValue),
+      invoke: () => {
+        recorder.markWrite('chainsLbs');
+        return target.client.setChains(chainsValue);
+      },
       value: chainsValue,
       // VMCP-02.40: coercion source switched from state-dump
       // `chainTargetForceTenths` (×10, lazy) to the echo's `chains` (whole lbs).

@@ -15,7 +15,8 @@ Every "expect" below is a rule or a field to read, not a value from an earlier d
 > - 2026-10-03 (b): the next undated block starts the first Monday after the first sitting and runs as the re-entry block. Planning for the block after it waits until that block's last week.
 > - 2026-10-03 (c): the first sitting covers bodyweight, diet phase, priorities, block dates and the week's commitment.
 > - 2026-10-03 (d): the first accountability message is sent only after a commitment exists.
-> - 2026-10-03 (e): bodyweight is copied from the health log until a shared record exists.
+> - 2026-10-03 (e): bodyweight is copied from the health log until a shared record exists. Replaced by the next ruling.
+> - 2026-12-06: the training store owns the daily weight record. The health system reads it from the store.
 
 ## Preflight: is the live server on main?
 
@@ -75,21 +76,20 @@ What changes after the marking, so re-read everything below from the tools and t
 
 ### Step 2. Bodyweight
 
-The health system owns the weigh-in log (ruling e). `profile.log_bodyweight` **copies the health log's value for that date**. It never records a separate reading (`sources/design/2026-09-19-health-workout-merge-review.md`, step 1).
+The training store owns the weight record (ruling of 2026-12-06). `profile.log_bodyweight` records the lifter's scale reading.
 
-Ask: **"What does your health log show for this morning's weight?"** If they have not weighed in yet, ask them to log it in the health system first, then give you the number.
+Ask: **"What did the scale say this morning?"** If they have not weighed in yet, log nothing and say that a reading can be added later in the week.
 
 ```
-profile.log_bodyweight {bodyweightLbs: <the health log's number>,
-                        measuredAt: <the health log's time for that reading>,
-                        note: "copied from the health log"}
+profile.log_bodyweight {bodyweightLbs: <the scale's number>,
+                        measuredAt: <when they weighed in>}
 ```
 
 - Pass leanness fields (`leannessBand`, `waistIn`, `bodyFatPct` with `bodyFatSource`) only if they volunteer them. Never ask for them. Never suggest going to get measured.
 - A wrong entry: call again with the same `measuredAt` and restate the whole reading. The update replaces every optional field.
-- If earlier readings from this week exist in the health log and the owner offers them, copy each one with its own `measuredAt`. The goal's start value is the mean of the readings in the last 30 days, so more readings make a steadier start.
+- If the owner offers earlier readings from this week, log each one with its own `measuredAt`. A scale history already imported needs nothing from you; `profile.get_body_metrics` shows it. The goal's start value is the 7-day trend once 3 days in the last week hold a reading, so more readings make a steadier start. A second reading on the same day does not count.
 
-Read back: "Logged <n> lb for this morning, copied from your health log." Then say what one reading can and cannot do. The 7-day mean needs 3 readings in 7 days. A rate verdict needs about two weeks of weigh-ins after the first reading. No tool returns a review date, so say the rule and name no date.
+Read back: "Logged <n> lb for this morning." Then say what one reading can and cannot do. The 7-day mean needs 3 readings in 7 days. A rate verdict needs about two weeks of weigh-ins after the first reading. No tool returns a review date, so say the rule and name no date.
 
 ### Step 3. The break-length question
 
@@ -349,7 +349,11 @@ At least 72 h after S1.
 
 ## R. Returning after a break (outline)
 
-Call `plan.next_workout` and read `reEntry.phase`. This section applies when it is `in_gap` or `returning`, and it overrides S1 to S3 while it does. On `training` or `no_history`, skip it (a long break has its own rule, under Limits).
+Call `plan.next_workout` and read `reEntry.phase`. This section applies when it is `in_gap` or `returning`, and it overrides S1 to S3 while it does. On `training` or `no_history`, skip it.
+
+A lifter's answer about the break they are coming back from right now (`returnBreakMonths`) counts where the logged training days show no break: it opens the window from the first logged training day. A break the logged days do show always wins over the answer. When the lifter says they are returning now from a break that `reEntry` does not show, store its length in months as `returnBreakMonths` through `profile.set_training_background` and call `plan.next_workout` again; until it reads the break, keep the long-break limits below yourself. Never store it in `lastBreakMonths`: that answer is a break before their current stretch of training, the tier signal reads it, and it opens no window.
+
+On `no_history` with `reEntry.uncountedHistory`, sessions are recorded but none is marked training: they are marked test or were never reviewed. Do not call that a lifter with no history. Ask about those days through `session.review_list` before you treat the lifter as new.
 
 Also read `reEntry.band` (`short`, `medium` or `long`), `reEntry.windowEndsOn` and `reEntry.rule`. The return window runs from the first session back through `reEntry.windowEndsOn`.
 
@@ -382,7 +386,7 @@ On an open break or the first day back, the result carries `reEntry.baselineSess
 
 - Run its sets in order, with the lift, load, reps and rest each one names. Add no lift and no set.
 - When `reEntry.baselineSession` is null, there is no load to scale: begin from the tool `reEntry.startFrom` names, with a feeler set.
-- Warm up with `plan.warmup_ramp` and label every set as usual (`04`).
+- Warm up with `plan.warmup_ramp` and label every set as usual (`04`). In the window it asks for a feeler first; follow the feeler ramp in `03`.
 
 ### Later sessions in the window
 
@@ -396,10 +400,12 @@ These results carry no `reEntry.baselineSession`.
 
 ### Limits in the window
 
-- **No set to failure, no max test (including `isometric.measure_max`) and no eccentric overload (`device.set_eccentric` above zero)** through `reEntry.windowEndsOn`. A `short` or `medium` rule states the first as `reEntry.rule.noFailureSets`. Keep all three yourself whether or not a tool refuses. If the lifter asks, say it waits until the window ends.
-- A `long` break has no `reEntry.windowEndsOn`: keep the same limits for two weeks from the first session back. The result reads `training` again after that session, so note its date.
+- **No set to failure, no max test (including `isometric.measure_max` and any maximal isokinetic pull) and no eccentric overload (`device.set_eccentric` above zero)** through `reEntry.windowEndsOn`. Every band's rule states the first as `reEntry.rule.noFailureSets`. Keep all three yourself whether or not a tool refuses. If the lifter asks, say it waits until the window ends.
+- **No isokinetic or isometric work at all.** Isokinetic resistance follows effort, so any isokinetic set is a max test, and an isometric hold is the pull `isometric.measure_max` runs. A change into Isokinetic or Isometric through `device.set_mode` or `bilateral.cascade`, `device.configure_isokinetic`, the per-field isokinetic setters, and `set.start` on a unit already in either mode (set on its own screen) are refused as RE_ENTRY_WINDOW before anything is written, naming the window's last day. Say that date and train in Weight Training. Leaving either mode, `set.end`, unloading and stopping are never refused.
+- A set the server did not start (auto-armed on the lifter's own reps, or a guided load) cannot be refused. It is recorded as usual, and a `return_window_set` event tells you once. Ask the lifter to rack it and switch the unit to Weight Training.
+- A `long` break has a window like the others: `reEntry.windowEndsOn` is two weeks from the first session back, an engineering default rather than a paper's finding. Its rule scales no old load: loads come from the starting prescription.
 - Where the rule carries it, ask them to end each working set with reps still in reserve: at least `reEntry.rule.rirFloor.value.week1` in the first week back, `reEntry.rule.rirFloor.value.week2` in the second.
-- Arm every working set: `set.start` with a `velocity_loss_exceeded` watch at `pct` set to `reEntry.rule.velocityLossCapPct.value`. A `long` rule carries no cap, and the `training` result after it has no rule: use 15 there, an engineering default. When it fires, call the set and say it hit the return cap, even short of the rep target. Where the watch is suppressed (`13`), stop at the rep target.
+- Arm every working set: `set.start` with a `velocity_loss_exceeded` watch at `pct` set to `reEntry.rule.velocityLossCapPct.value`. Every band's rule carries it, a `long` one included. When it fires, call the set and say it hit the return cap, even short of the rep target. Where the watch is suppressed (`13`), stop at the rep target.
 - S1's and S3's failure sets move to the first session of that lift after the window.
 
 ### Afterwards
@@ -409,7 +415,7 @@ After the baseline session, not in the first turn, point attendance at `goal.pro
 ## The Sunday review (from the first Sunday after the block starts)
 
 ```
-profile.log_bodyweight                     # copy today's reading from the health log, if there is one
+profile.log_bodyweight                     # log today's scale reading, if there is one
 profile.log_weekly_checkin {…}             # hunger, adherence, sleep; all optional
 goal.weekly_review                         # observation, advisory, levers, vetoes, proposal
 report.weekly                              # training days, planned vs done, per-session results

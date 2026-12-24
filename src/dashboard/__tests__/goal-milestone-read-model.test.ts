@@ -119,6 +119,14 @@ describe('mesoMilestone', () => {
     expect(view.mesoMilestone.state).toBe('missed');
   });
 
+  it('is neither missed nor hit when the target scale cannot be told (VW-1106)', () => {
+    const view = buildGoalProgressView(input({ now: tsInWeek(7), scaleUnresolved: true }));
+
+    expect(view.mesoMilestone.state).toBe('upcoming');
+    expect(view.status).toBe('calibrating');
+    expect(view.weekOutcomes.every((week) => week.outcome === 'none')).toBe(true);
+  });
+
   it('is hit at the boundary when the last week lifted it', () => {
     const view = buildGoalProgressView(input({ actuals: [actual(6, 182.5)], now: tsInWeek(7) }));
 

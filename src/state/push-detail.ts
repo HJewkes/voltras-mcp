@@ -1,4 +1,4 @@
-// Push-event detail level at the client channel (VW-807 slice 2).
+// Push-event detail level at the client channel (VW-807 slice 2; triggers VW-1022).
 //
 // `rep_finalized` and `set_ended` were the bulk of a live workout's context:
 // every rep pushed its full phase breakdown and every set close repeated all
@@ -81,9 +81,44 @@ function compactSetEnded(full: JsonObject): JsonObject {
   };
 }
 
+/** `set` fields a compact trigger leaves out: the ids the meta carries and a deprecated alias. */
+const DROPPED_TRIGGER_SET_FIELDS: ReadonlySet<string> = new Set([
+  'set_id',
+  'session_id',
+  'training_mode',
+]);
+
+/**
+ * A trigger's `set_so_far` repeated every rep the model had already seen once
+ * per `rep_finalized` (VW-1022). The compact block keeps the set, the rep count,
+ * the VBT summary and only the rep that fired the trigger.
+ */
+function compactSetSoFar(setSoFar: JsonObject): JsonObject {
+  const reps = setSoFar.reps as StoredRepVbt[];
+  const set = Object.fromEntries(
+    Object.entries(setSoFar.set as JsonObject).filter(
+      ([key]) => !DROPPED_TRIGGER_SET_FIELDS.has(key),
+    ),
+  );
+  return {
+    set,
+    rep_count: reps.length,
+    last_rep: reps.at(-1) ?? null,
+    vbt_summary: setSoFar.vbt_summary,
+  };
+}
+
+function compactTrigger(full: JsonObject): JsonObject {
+  const setSoFar = full.set_so_far as JsonObject | null | undefined;
+  if (setSoFar === null || setSoFar === undefined || !Array.isArray(setSoFar.reps)) return full;
+  return { ...full, set_so_far: compactSetSoFar(setSoFar) };
+}
+
 const COMPACTORS: Readonly<Record<string, (full: JsonObject) => JsonObject>> = {
   rep_finalized: compactRepFinalized,
   set_ended: compactSetEnded,
+  set_target_reached: compactTrigger,
+  velocity_loss_exceeded: compactTrigger,
 };
 
 /**

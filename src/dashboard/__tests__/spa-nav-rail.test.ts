@@ -18,6 +18,7 @@ const EVERY_ROUTE: Record<Route['name'], Route> = {
   body: { name: 'body' },
   days: { name: 'days' },
   checkin: { name: 'checkin' },
+  weight: { name: 'weight' },
 };
 
 function renderRail(route: Route): string {
@@ -39,6 +40,15 @@ describe('the dashboard nav rail', () => {
 
     expect(navKeyForRoute({ name: 'days' })).toBe('goals');
     expect(markup).not.toContain('aria-label="Days"');
+  });
+
+  it('keeps the weight page off the rail and lights Goals there (VW-1010)', () => {
+    const markup = renderRail({ name: 'weight' });
+
+    expect(navKeyForRoute({ name: 'weight' })).toBe('goals');
+    expect(Object.values(NAV_ROUTES).map((route) => route.name)).not.toContain('weight');
+    expect(markup).not.toContain('aria-label="Weight"');
+    expect(parseRoute(routeHash({ name: 'weight' }))).toEqual({ name: 'weight' });
   });
 
   it('round-trips the check-in route through its hash', () => {

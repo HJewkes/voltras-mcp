@@ -46,9 +46,9 @@ per second. The fitted effort curve described below reads this number and no oth
 
 **Velocity loss** is how much slower your reps have become within one set. It is a percentage.
 The per-set summary in [`metrics.compute`](/reference/metrics) reports it on mean velocity
-(`src/tools/metrics-tools.ts:2527`<!-- anchor: single-set velocity summary -->, `src/tools/metrics-tools.ts:2361-2362`<!-- anchor: PEAK-BASED -->). Some internal readings compare peak speeds instead. Those
+(`src/tools/metrics-tools.ts:2577`<!-- anchor: single-set velocity summary -->, `src/tools/metrics-tools.ts:2401-2402`<!-- anchor: PEAK-BASED -->). Some internal readings compare peak speeds instead. Those
 give a different percentage for the same set, and both are correct for their own question
-(`src/tools/metrics-tools.ts:2361-2365`<!-- anchor: both correct for their own question -->).
+(`src/tools/metrics-tools.ts:2403-2407`<!-- anchor: both correct for their own question -->).
 
 ## Why slowing down tracks effort
 
@@ -74,7 +74,7 @@ described under [Where the curve comes from](#where-the-curve-comes-from).
 It is tempting to convert velocity loss straight into RIR with one formula for everyone. The
 server does not trust that. Its own tool description cites a 2023 study that found agreement
 between velocity loss and RIR "unacceptable at every load tested" for a general model
-(`src/tools/metrics-tools.ts:2540-2545`<!-- anchor: unacceptable at every load tested -->).
+(`src/tools/metrics-tools.ts:2593-2598`<!-- anchor: unacceptable at every load tested -->).
 
 What works better is a curve fitted to one lifter on one exercise. A 2024 study found individual
 curves predicted a later session within under two reps of error across 70% to 90% of 1RM. General
@@ -125,7 +125,7 @@ because lifters rate the same measured speed differently
 
 Today no tool records a per-set self-reported RIR. The reader exists, but nothing writes the value
 it reads (VW-499). The one place that writes an anchor row is the failure harvest, and it stores no
-self-report (`src/store/sqlite-store.ts:6370-6417`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:6431-6449`<!-- anchor: harvestFailureAnchor -->). So in
+self-report (`src/store/sqlite-store.ts:6948-6995`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:7034-7052`<!-- anchor: harvestFailureAnchor -->). So in
 practice every curve rests on failure anchors.
 
 ## When the server will state a number
@@ -135,14 +135,14 @@ handles effort in three layers, and each layer behaves differently.
 
 **The analytics compute an estimate.** The per-set RIR reading in
 [`metrics.compute`](/reference/metrics) returns a per-rep RIR for any recorded set with reps
-(`src/tools/metrics-tools.ts:317-322`<!-- anchor: case 'vbt.rir' -->). It always answers, and it says which curve answered. With
+(`src/tools/metrics-tools.ts:333-338`<!-- anchor: case 'vbt.rir' -->). It always answers, and it says which curve answered. With
 no fitted curve it uses a general formula, grades its model confidence low, and carries a caveat
 that the reading is not a proximity-to-failure claim (`src/tools/rir-velocity-tools.ts:216-240`<!-- anchor: export function estimateRepRir -->,
-`src/tools/metrics-tools.ts:2540-2553`<!-- anchor: NOT a proximity-to-failure claim -->). Read that as a rough direction, not a rep count.
+`src/tools/metrics-tools.ts:2586-2599`<!-- anchor: NOT a proximity-to-failure claim -->). Read that as a rough direction, not a rep count.
 
 [`report.weekly`](/reference/report) includes a final-rep RIR line only when the RIR feature's
 baseline gate allows it. The line names its basis, for example "general model, not a
-proximity-to-failure read" (`src/tools/report-tools.ts:558-608`<!-- anchor: NOT a proximity-to-failure claim -->).
+proximity-to-failure read" (`src/tools/report-tools.ts:661-711`<!-- anchor: NOT a proximity-to-failure claim -->).
 
 **The velocity target waits for a fitted curve.** [`rir_velocity.target`](/reference/rir_velocity)
 turns an RIR prescription into your own velocity target. With no fitted curve it returns no
@@ -160,19 +160,19 @@ until then.
 The optional effort cue asks for more. It uses a curve only if it also has a failure anchor,
 predicted a held-out set within 1.5 reps, was fitted in the last 42 days, and came from
 constant-load sets (`src/analytics/rir-velocity.ts:108-124`<!-- anchor: firstFailedTrustGate -->, `src/state/effort-context.ts:253-265`<!-- anchor: export function profileToPin -->).
-That cue is off by default (`src/config.ts:342`<!-- anchor: 'VOLTRAS_EFFORT_CUE', 'off' -->).
+That cue is off by default (`src/config.ts:354`<!-- anchor: 'VOLTRAS_EFFORT_CUE', 'off' -->).
 
 ## What the dashboard shows today
 
 The live fatigue card shows velocity loss against your set's stop threshold
-(`src/dashboard/spa/panels/fatigue-view.ts:491-492`<!-- anchor: getSetVelocityLossPct -->, `src/dashboard/spa/live-page/fatigue-state.ts:1-10`<!-- anchor: velocity_loss_exceeded -->).
+(`src/dashboard/spa/panels/fatigue-view.ts:495-496`<!-- anchor: getSetVelocityLossPct -->, `src/dashboard/spa/live-page/fatigue-state.ts:1-10`<!-- anchor: velocity_loss_exceeded -->).
 It also shows a verdict word: good, slowing, grinding or form breakdown. That verdict comes from
 velocity loss, range of motion and tempo, not from an RIR estimate
-(`src/dashboard/spa/panels/fatigue-view.ts:444-447`<!-- anchor: velocity/ROM/tempo -->, `src/tools/metrics-tools.ts:2532-2538`<!-- anchor: fatigue.verdict -->).
+(`src/dashboard/spa/panels/fatigue-view.ts:448-451`<!-- anchor: velocity/ROM/tempo -->, `src/tools/metrics-tools.ts:2578-2584`<!-- anchor: fatigue.verdict -->).
 
 It shows no RPE or RIR number yet. The card has a place for an RPE number, but the dashboard
 passes it no value, so it shows a dash. The RPE and RIR values are withheld until a trusted fitted profile reaches the wall (VW-485)
-(`src/dashboard/spa/panels/fatigue-view.ts:440-442`<!-- anchor: rpe: null -->). This is a deliberate hold, not a missing
+(`src/dashboard/spa/panels/fatigue-view.ts:444-446`<!-- anchor: rpe: null -->). This is a deliberate hold, not a missing
 calculation: the analytics above already compute an estimate.
 
 The session summary works the same way. It shows each exercise's fatigue verdict and velocity

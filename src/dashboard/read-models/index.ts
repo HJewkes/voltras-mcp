@@ -8,9 +8,12 @@
 export {
   buildSnapshotView,
   recordWithEffort,
+  resolveCompletedSetName,
   resolveActiveExerciseMuscles,
   resolveSessionView,
+  toSnapshotBarRig,
   withEffort,
+  type SnapshotBarRig,
   type DeviceEntry,
   type SnapshotCompletedSet,
   type SnapshotSet,

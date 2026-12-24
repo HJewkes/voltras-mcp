@@ -372,12 +372,23 @@ describe('device.exit_guided_load', () => {
     expect(client.exitGuidedLoad).not.toHaveBeenCalled();
   });
 
-  it('returns NOT_IN_GUIDED_LOAD when slot is in timeout phase — exitGuidedLoad not called', async () => {
+  // VW-998: the unit may have engaged after the poll window, so a timeout is
+  // a teardown of a possibly-loaded cable, not a refusal.
+  it('in timeout phase, unloads first and then writes the exit', async () => {
     client.guidedLoadState = { phase: 'timeout', countdownRemainingMs: null, fitnessModeRaw: null };
+    const calls: string[] = [];
+    const unloadDevice = vi.fn(async () => {
+      calls.push('unload');
+    });
+    Object.assign(client, { unloadDevice, motorState: 'unknown' });
+    client.exitGuidedLoad.mockImplementation(async () => {
+      calls.push('exit');
+    });
     const { isError, payload } = await invoke(placeholders, 'device.exit_guided_load', {});
-    expect(isError).toBe(true);
-    expect(payload.code).toBe('NOT_IN_GUIDED_LOAD');
-    expect(client.exitGuidedLoad).not.toHaveBeenCalled();
+    expect(isError).toBeUndefined();
+    expect(payload.ok).toBe(true);
+    expect(calls).toEqual(['unload', 'exit']);
+    expect(payload.read_back).toMatchObject({ verdict: 'unconfirmed' });
   });
 
   it("routes to primary slot when 'slot' is omitted (default-slot test)", async () => {

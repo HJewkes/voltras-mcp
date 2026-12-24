@@ -56,6 +56,7 @@ import { findPlannedExerciseForSession } from '../store/planned-exercise-for-ses
 import type { StoredPlannedExercise } from '../store/types.js';
 import { normaliseVelocityToMps } from '../store/velocity-units.js';
 import { errorResult, textResult, type ToolResult } from './helpers.js';
+import { noteValidatedInput } from './tool-call-scope.js';
 
 interface TimerOutcome {
   readonly status: 'completed' | 'cancelled';
@@ -202,6 +203,7 @@ function makeWaitCallback(
     if (!parsed.success) {
       return errorResult({ code: 'INVALID_INPUT', message: parsed.error.message });
     }
+    noteValidatedInput(parsed.data);
     if (blocking !== null) {
       return errorResult({
         code: 'BUSY',
@@ -350,6 +352,7 @@ function makeStartCallback(
     if (!parsed.success) {
       return errorResult({ code: 'INVALID_INPUT', message: parsed.error.message });
     }
+    noteValidatedInput(parsed.data);
     const { label } = parsed.data;
     const { durationMs, restBasis }: { durationMs: number; restBasis: RestBasis } =
       parsed.data.durationMs !== undefined
@@ -388,6 +391,7 @@ function makeCancelCallback(
     if (!parsed.success) {
       return errorResult({ code: 'INVALID_INPUT', message: parsed.error.message });
     }
+    noteValidatedInput(parsed.data);
     const targetId = parsed.data.timer_id;
     if (targetId !== undefined) {
       // Cancel by id: try the push-timer registry first, then the blocking

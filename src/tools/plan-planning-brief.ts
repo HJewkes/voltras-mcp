@@ -16,6 +16,7 @@ import { readUnreviewed } from '../analytics/session-review.js';
 import { readDietPhaseState } from './diet-phase-state.js';
 import { buildGoalRealignment, type GoalRealignment } from './goal-realignment.js';
 import { readBriefAdvisories, type BriefAdvisory } from './plan-brief-advisories.js';
+import { FREE_WEIGHT_SAFETY } from './plan-free-weight.js';
 import { calendarOf, placedBlocks, trainingDaysBetween } from './plan-schedule-tools.js';
 
 export interface PlanningBrief {
@@ -37,6 +38,8 @@ export interface PlanningBrief {
   unreviewedDayList: string[];
   /** Staleness, deload-cadence and day-added notes for the sitting to weigh; never a block (VW-558). */
   advisories: BriefAdvisory[];
+  /** Nothing can release a free-weight bar, so the sitting hears it before planning one (VW-1041). */
+  freeWeightSafety: string;
 }
 
 interface FinishingBlock {
@@ -84,6 +87,7 @@ export async function buildPlanningBrief(
     dietPhase: await dietPhaseView(state),
     ...(await readUnreviewed(state.store)),
     advisories: await readBriefAdvisories(state, finishingBlock, {}, next?.block ?? null),
+    freeWeightSafety: FREE_WEIGHT_SAFETY,
   };
 }
 

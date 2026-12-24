@@ -107,7 +107,7 @@ If someone is under load and you cannot get the lease, unload first, argue later
 ### Mode G — guided load stuck
 
 - `GUIDED_LOAD_MODE_MISMATCH`: the unit is not in WeightTraining. Nothing was written. Tell the user which mode it is in. Ask before you switch it (or pass `autoSwitchMode: true` on their word).
-- `guided_load_state` phase `timeout`: usually nobody extended the cable. Ask.
+- `guided_load_state` phase `timeout`: treat the cable as loaded. `device.unload` until it confirms, then ask whether anyone extended the cable.
 - `GUIDED_LOAD_NOT_ARMED`: after the trigger the phase was outside the active set. Treat as not started. `device.unload`, verify, retry once.
 - Phase `active` straight away, or `ceremony_skipped: true`: the ceremony was skipped. Check the first `rep_finalized`. If nothing engages, `device.unload` and re-trigger.
 - `GUIDED_LOAD_EXIT_UNCONFIRMED`, or any doubt after an exit: `device.unload` is the release the device confirms. Use it.
@@ -180,6 +180,7 @@ Signals: "let's debug," "what's going on," "are we getting cross-talk," a propos
 - **Don't force-steal a lease casually.** It unloads someone else's cable.
 - **Don't use `device.disconnect` to release a load.** `device.unload` releases; disconnect only drops the link.
 - **Don't re-issue only the tail after a lost lease.**
+- **Don't load a bar on a unit fresh from an update untested.** Run the firmware check in `01` (pitfalls) first.
 
 ## Cross-refs
 

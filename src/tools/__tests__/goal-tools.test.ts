@@ -14,6 +14,10 @@
 //   * the information level tracks the evidence (1 matched session is cold,
 //     2 earns the ramp);
 //   * an accepted target does not move, in either direction, ever.
+//
+// MUTATIONS (goal-tools.test.mutations.json):
+// - Reading the planned line from another metric fails "draws the coach default the lifter
+//   accepted, from the trend when the phase began".
 
 import * as analytics from '@voltras/workout-analytics';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -28,6 +32,7 @@ import type { StoredRep, StoredSet } from '../../store/types.js';
 import type { Tier } from '../tier-signal.js';
 import { deriveTargetInFrame, readDerivationContext } from '../goal-derivation.js';
 import { registerGoalTools } from '../goal-tools.js';
+import { readWeightOverview } from '../../dashboard/read-models/weight-overview.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 
 beforeAll(loadSeedCatalog);
@@ -145,6 +150,7 @@ async function seedLiftHistory(
     weightLbs: number;
     reps: number;
     withBaseline?: boolean;
+    logged?: boolean;
   },
 ): Promise<void> {
   const exerciseId = options.exerciseId ?? 'bench-press';
@@ -172,7 +178,8 @@ async function seedLiftHistory(
         weightLbs: options.weightLbs,
         trainingMode: 'Weight Training',
         setPurpose: 'working',
-        reps: makeReps(lastSetId, options.reps),
+        reps: options.logged === true ? [] : makeReps(lastSetId, options.reps),
+        ...(options.logged === true && { capture: 'logged', loggedReps: options.reps }),
       };
       await store.putSet(set);
     }
@@ -433,6 +440,14 @@ describe('goal.propose_targets', () => {
     expect(target.rpIds).toContain('rp:rp-s10-underpromise-overdeliver-goal-setting');
   });
 
+  it('reads a start value from sets logged with no device (VW-1038)', async () => {
+    await seedLiftHistory(harness.store, { sessionCount: 2, weightLbs: 95, reps: 8, logged: true });
+
+    const target = await proposeFirstTarget(harness, await declareLift(harness));
+
+    expect(target).toMatchObject({ metric: 'top_load_at_reps', startValue: 95 });
+  });
+
   it('ramps a lift at its own catalog class, so a light isolation lift gets the isolation step (VW-482)', async () => {
     (analytics as unknown as { setCatalog: (e: unknown[]) => void }).setCatalog(
       SEED_CABLE_EXERCISES,
@@ -625,6 +640,56 @@ describe('recomposition mode reaches the bodyweight band (VW-378)', () => {
     expect(target.bandLowPctPerWeek).toBe(0);
     expect(target.committedValue).toBe(330 * 0.98);
     expect(target.stretchValue).toBe(330 * 1.02);
+  });
+});
+
+describe('a bodyweight band starts from the 7-day trend (VW-1009)', () => {
+  let harness: Harness;
+  beforeEach(() => {
+    harness = setup();
+  });
+
+  async function proposeHoldBand(): Promise<ProposedBodyweightShape> {
+    await harness.store.declareDietPhase({
+      userId: LOCAL_USER_ID,
+      phase: 'maintenance',
+      startedAt: daysAgo(40),
+      declaredAt: daysAgo(40),
+    });
+    const declared = await harness.invoke('goal.declare_priorities', {
+      items: [{ kind: 'muscle', ref: 'bodyweight', level: 'specialize' }],
+      horizonWeeks: 6,
+    });
+    const proposed = await harness.invoke('goal.propose_targets', {
+      priorityId: (declared.priorities as { id: string }[])[0].id,
+    });
+    return (proposed.targets as ProposedBodyweightShape[])[0];
+  }
+
+  async function logLoss(days: number): Promise<void> {
+    for (let n = 0; n < days; n++) {
+      await harness.store.putBodyMetric({
+        userId: LOCAL_USER_ID,
+        measuredAt: daysAgo(n + 0.25),
+        bodyweightLbs: 200 + 0.2 * n,
+      });
+    }
+  }
+
+  it('starts a lifter losing 0.2 lb a day at the week’s trend, not the 30-day mean', async () => {
+    await logLoss(30);
+
+    const target = await proposeHoldBand();
+
+    expect(target.startValue).toBeCloseTo(200.6, 6);
+  });
+
+  it('falls back to the mean of the counted readings with too few for a trend', async () => {
+    await logLoss(2);
+
+    const target = await proposeHoldBand();
+
+    expect(target.startValue).toBeCloseTo(200.1, 6);
   });
 });
 
@@ -1197,5 +1262,42 @@ describe('the recalibration offer (VW-444 part 2)', () => {
     const proposed = await harness.invoke('goal.propose_targets', { priorityId: ramp.priorityId });
 
     expect(proposed.targets).toHaveLength(1);
+  });
+});
+
+describe('the weight page’s planned line from an accepted cut goal (VW-1103)', () => {
+  let harness: Harness;
+  beforeEach(() => {
+    harness = setup();
+  });
+
+  it('draws the coach default the lifter accepted, from the trend when the phase began', async () => {
+    for (let n = 30; n >= 0; n--) {
+      await harness.store.putBodyMetric({
+        userId: LOCAL_USER_ID,
+        measuredAt: daysAgo(n + 0.25),
+        bodyweightLbs: 198 + 0.1 * n,
+      });
+    }
+    await harness.store.declareDietPhase({
+      userId: LOCAL_USER_ID,
+      phase: 'fat-loss',
+      startedAt: daysAgo(10),
+      declaredAt: daysAgo(10),
+    });
+
+    const declared = await harness.invoke('goal.declare_priorities', {
+      items: [{ kind: 'muscle', ref: 'bodyweight', level: 'maintain' }],
+    });
+    const proposed = await harness.invoke('goal.propose_targets', {
+      priorityId: (declared.priorities as { id: string }[])[0].id,
+    });
+    await harness.invoke('goal.accept_target', {
+      targetId: (proposed.targets as { targetId: string }[])[0].targetId,
+    });
+    const page = await readWeightOverview(harness.store, new Date());
+
+    expect(page.chart.plannedRate).toMatchObject({ pctPerWeek: -0.5, from: 'phase' });
+    expect(page.chart.plannedRate?.startOn).toBe(page.phase?.startedOn);
   });
 });

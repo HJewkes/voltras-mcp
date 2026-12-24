@@ -152,6 +152,8 @@ export const COMMAND_SUMMARIES: Readonly<Record<WriteToolName, Summariser | type
   'device.enter_row_mode': NAME_ONLY,
   'device.start_row': NAME_ONLY,
   'bilateral.cascade': NAME_ONLY,
+  'bilateral.unload': NAME_ONLY,
+  'bilateral.start_guided_load': NAME_ONLY,
   'slot.swap': NAME_ONLY,
   'slot.identify': NAME_ONLY,
   'slot.bind': NAME_ONLY,
@@ -189,11 +191,19 @@ export const COMMAND_SUMMARIES: Readonly<Record<WriteToolName, Summariser | type
   'set.start': slotOnly,
   'set.end': slotOnly,
   'set.update': NAME_ONLY,
+  'set.log': (args) =>
+    pick({
+      exercise: plainText(args.exerciseId),
+      loadLbs: finiteNumber(args.weightLbs),
+      reps: finiteNumber(args.reps),
+    }),
+  'set.log_undo': NAME_ONLY,
 
   // Setup labels, chapter reasons and recalculations: free text or no unit.
   'exercise.confirm_setup': NAME_ONLY,
   'exercise.mark_new_chapter': NAME_ONLY,
   'exercise.retire_chapter': NAME_ONLY,
+  'exercise.record_rig': NAME_ONLY,
   'baselines.recalc': NAME_ONLY,
   'rir_velocity.fit': NAME_ONLY,
 
@@ -216,6 +226,7 @@ export const COMMAND_SUMMARIES: Readonly<Record<WriteToolName, Summariser | type
   'profile.set_diet_phase': (args) => pick({ dietPhase: oneOf(args.phase, DIET_PHASES) }),
   'profile.log_bodyweight': (args) => pick({ bodyweightLbs: finiteNumber(args.bodyweightLbs) }),
   'profile.log_weekly_checkin': weekOf,
+  'profile.set_weight_milestones': NAME_ONLY,
   'profile.respond_recomp_advisory': NAME_ONLY,
 
   'accountability.declare_commitment': NAME_ONLY,

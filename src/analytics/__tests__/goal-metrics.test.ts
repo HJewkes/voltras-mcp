@@ -96,6 +96,7 @@ describe('a muscle priority', () => {
       'cable-chest-fly',
       'cable-low-to-high-fly',
       'cable-high-to-low-fly',
+      'vts-bench-press',
     ]);
   });
 
@@ -243,7 +244,7 @@ describe('a deprioritized priority', () => {
       { kind: 'muscle', ref: 'chest', level: 'maintain' },
       CATALOG,
     );
-    expect(gainsOf(selections)).toHaveLength(5);
+    expect(gainsOf(selections)).toHaveLength(6);
   });
 });
 

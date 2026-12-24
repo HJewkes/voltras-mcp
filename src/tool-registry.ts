@@ -36,6 +36,8 @@ export const CORE_TOOL_NAMES = [
   'device.get_state',
   'device.send_raw',
   'bilateral.cascade',
+  'bilateral.unload',
+  'bilateral.start_guided_load',
   'slot.swap',
   'session.start',
   'session.end',
@@ -55,6 +57,13 @@ export const CORE_TOOL_NAMES = [
   'set.live_metrics',
   'set.update',
   'set.get',
+  // Bar sets whose two units counted differently, and which unit read higher (VW-1102).
+  // See src/tools/bar-count-read.ts.
+  'set.bar_disagreements',
+  // A free-weight set the lifter reports, stored with no device, and its undo (VW-1039).
+  // See src/tools/set-log-tools.ts.
+  'set.log',
+  'set.log_undo',
   'metrics.compute',
   'exercise.search',
   'exercise.get',
@@ -66,6 +75,7 @@ export const CORE_TOOL_NAMES = [
   // ONLY — there is no detector, by design. See src/tools/exercise-tools.ts.
   'exercise.mark_new_chapter',
   'exercise.retire_chapter',
+  'exercise.record_rig',
   'timer.wait',
   'timer.start',
   'timer.cancel',
@@ -155,6 +165,9 @@ export const CORE_TOOL_NAMES = [
   // verdict computed here. See src/tools/profile-tools.ts.
   'profile.log_bodyweight',
   'profile.get_body_metrics',
+  // The lifter's weight milestones (VW-1010). Replaces the stored list and returns each
+  // milestone's state. See src/analytics/weight-milestones.ts.
+  'profile.set_weight_milestones',
   // Weekly non-session self-report (VW-374) — a second `self_reports` writer
   // under its own `kind`, alongside `session.checkin`. Storage only; the
   // bodyweight-rate advisory (VW-367) is its first intended reader. See
@@ -314,6 +327,8 @@ export const TOOL_ACCESS = {
   'device.get_state': 'read',
   'device.send_raw': 'write',
   'bilateral.cascade': 'write',
+  'bilateral.unload': 'write',
+  'bilateral.start_guided_load': 'write',
   'slot.swap': 'write',
 
   'session.start': 'write',
@@ -333,6 +348,10 @@ export const TOOL_ACCESS = {
   // but two sessions relabelling the same set race each other's recalc.
   'set.update': 'write',
   'set.get': 'read',
+  'set.bar_disagreements': 'read',
+  // Writes a set and its day session to SQLite; no device traffic.
+  'set.log': 'write',
+  'set.log_undo': 'write',
   'metrics.compute': 'read',
 
   'exercise.search': 'read',
@@ -344,6 +363,7 @@ export const TOOL_ACCESS = {
   // reform leave two boundaries.
   'exercise.mark_new_chapter': 'write',
   'exercise.retire_chapter': 'write',
+  'exercise.record_rig': 'write',
 
   // POLICY. `timer.wait` mutates no state — its in-flight flag is a bare
   // module-level `let` in timer-tools.ts:67, shared process-wide with no slot
@@ -440,6 +460,8 @@ export const TOOL_ACCESS = {
   // Upserts a row in SQLite.
   'profile.log_bodyweight': 'write',
   'profile.get_body_metrics': 'read',
+  // Replaces the lifter's rows in SQLite in one transaction.
+  'profile.set_weight_milestones': 'write',
   // Writes rows in SQLite (a plain INSERT, like `session.checkin`).
   'profile.log_weekly_checkin': 'write',
   'profile.get_weekly_checkin': 'read',

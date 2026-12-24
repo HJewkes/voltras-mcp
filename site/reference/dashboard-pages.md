@@ -47,6 +47,7 @@ that says what does not work.
 | [Coming soon](/coming-soon/goals-page) | `#/goals`   | **goals** in the nav rail.                                                              | `/api/goals`, `/api/goal-progress`                                                     |
 | Available                              | `#/checkin` | **check-in** in the nav rail.                                                           | none; each step posts to `/api/actions/:name`                                          |
 | [Coming soon](/coming-soon/body-map)   | `#/body`    | **body** in the nav rail.                                                               | `/api/muscle-week`, `/api/muscle-strength`, `/api/muscle-plan`, `/api/muscle-recovery` |
+| Available                              | `#/weight`  | The link under the bodyweight card on `#/goals`; not in the rail.                       | `/api/weight`                                                                          |
 
 ## What each page shows
 
@@ -82,6 +83,57 @@ side sheet whose "Last trained" line says when it was last worked. It has only b
 seeded data so far. The landmarks are population defaults, not values fitted to you. Sets
 recorded against the mock adapter never count on this page.
 
+**Weight (`#/weight`).** One chart of the bodyweight over 3 months, a year or all of it: each
+counted reading as a dot and the 7-day trend as a line (the mean of the counted readings, drawn
+with 3 or more in the week). The line breaks where more than 14 days pass between trend values,
+and nothing is drawn inside the gap. Where there is no trend, weekly weigh-ins get a finely
+dashed line of their own: each point is the mean of a weigh-in and the one before, when the two
+are at most 16 days apart and from the same kind of scale; a day with a trend never gets one.
+With 4 of its points in the span, the 4- and 8-week rates are read from that line and say
+"from weekly weigh-ins". Past today a dashed line carries the trend on for 4 weeks
+at half the rate of the last 8 weeks, or flat with no 8-week rate, inside a band as wide as 8 in
+10 of the same projection's own past misses were, read from every earlier day up to the end of
+the last whole week. With fewer than 60 past 4-week windows to learn from there is no projection.
+The chart always looks 4 weeks past today, and a line under it says the band's claim. A faint band
+of one typical day's spread sits around the trend line, so a run of readings above or below it is
+easy to see. For the first 4 weeks of a declared phase the dashed line is held flat, and the
+phase's first two weeks are hatched "includes water"; from day 28 the rate is read over 8 weeks or
+since the phase began, whichever is shorter. After 5 or more days between weigh-ins in a stretch
+that had a trend, the first
+readings back often sit well off the trend and mostly settle within weeks, so for 14 days from
+the first one back the projection is not drawn, the 4- and 8-week rates say they are held and
+until when, and the chart marks those days "settling"; the dots and the trend line are drawn as
+always. When this meets a new phase, settling holds the projection for its 14 days, then the
+phase's flat line applies. Each milestone is a line. Where the band's far edge meets one inside those 4 weeks the line
+carries a span of dates, never one day; a reached milestone carries the day it was reached, and
+one the band does not wholly reach in 4 weeks carries no date. An accepted bodyweight goal with a weekly rate adds it as a thin
+solid line from the trend when the phase began, compounding each week, and the legend names it
+("planned: 0.5% a week down"). It is a plan, not a forecast: no trend, rate, projection or
+milestone reads it, it stays while readings settle, and nothing on the page says the trend is
+over or under it. A clinic scale's readings are a grey line of their own, joined at most 16 days apart and
+never to a home reading, and no trend, rate, projection or milestone reads them; a reading whose
+date is known only to its month is drawn hollow, and the legend says both when the range shows
+one. Above the chart sit the trend, the distance to the next milestone and the rate over the
+last 4 weeks. A held milestone ("every reading under a weight for 28 days") shows its window as one
+mark a day: filled for a reading under, outlined for one at or over, and blank for a day without a
+weigh-in. Below come two small charts: the change in the trend each week, and the waist under its
+4-week mean, broken after more than 21 days without a reading. Then body scans: three titled bands, weight,
+fat and lean mass, and waist, on one time axis from the first test. Each test is a point with a
+wide pale bar (one test's error) and a narrow solid bar (the smallest change a repeat test can see);
+nothing is drawn between tests. When fat and lean sit far apart they get a row each at the same
+pounds per pixel. Between each pair of tests the chart prints the weight change beside the fat and
+lean change; on a phone, or when two tests sit too close, a small table holds them instead. A change
+no larger than a repeat test can see reads "too small to tell". A gain and a loss use the
+same colour. After a gap the page leads with the reading, then says a trend needs 3 weigh-ins in a
+week. The latest waist reading and body-scan test show their date, and are muted once older than 60
+days; a small chart's dates carry the year when its readings reach outside this year. A test
+whose date is known only to its month shows the month and year, as "Jan 2025", in the card and
+the change table, never a day. Two tests that name the same machine or place are read as one
+machine; when either names none the change says "machine not stated". A small
+chart with no readings is one short row. On a phone the chart runs the card's full width, looks 6
+weeks past today, and marks each milestone by its value at the right edge, with the names and
+dates listed under it. The page is not in the rail, and the wall never opens it by itself.
+
 ## Capability to screen
 
 Each row names the tools whose calls put something on a screen. The status word is the same
@@ -97,6 +149,7 @@ one the table above gives for that route.
 | Check-in           | `#/checkin` | Available                              | Your bodyweight, three ratings for the week and the weekly bodyweight review, one step at a time                                          | The page's own taps, through `profile.log_bodyweight`, `profile.log_weekly_checkin` and `goal.weekly_review`; the review reads a bodyweight goal set with `goal.accept_target`                                             |
 | Goals              | `#/goals`   | [Coming soon](/coming-soon/goals-page) | Priorities with committed and stretch bands, the weekly trajectory, and bodyweight and attendance cards                                   | `goal.declare_priorities`, `goal.propose_targets`, `goal.accept_target`, `set.end`, `profile.log_bodyweight`, `profile.set_diet_phase`                                                                                     |
 | Body               | `#/body`    | [Coming soon](/coming-soon/body-map)   | Weekly sets per muscle, a strength trend per muscle, planned against done this week, and a per-muscle sheet with when it was last trained | `set.end` on a real device, `session.set_exercise` to name the lift, `plan.exercise.create` for the week's planned sets, `profile.set_diet_phase`                                                                          |
+| Weight             | `#/weight`  | Available                              | The trend chart with its projection and milestones, the held window, the change each week, waist, and body scans as fat and lean mass     | `profile.log_bodyweight` or the check-in for readings, `profile.set_diet_phase` for the phase, `profile.set_weight_milestones` for the milestones                                                                          |
 
 The `goal.*` tools are available today. The Coming soon label on the Goals row is about the
 page, not the tools.

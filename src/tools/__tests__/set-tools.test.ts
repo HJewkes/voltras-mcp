@@ -22,9 +22,11 @@ import {
   type LiveSignalEvent,
 } from '../../state/live-signal.js';
 import type { LiveState as LiveStateType, FirmwareRep } from '../../state/live-state.js';
-import type { ServerState } from '../../state/server-state.js';
+import type { ServerState, SlotState } from '../../state/server-state.js';
+import { feedFrames, feedStillCable } from '../../state/__tests__/fixtures/cable-frames.js';
 import type { RepSource } from '../../config.js';
 import type { SessionStore, StoredSet } from '../../store/types.js';
+import { sampledStoredSet } from './fixtures/sampled-set.js';
 
 vi.mock('@voltras/node-sdk', () => {
   class FakeVoltraSDKError extends Error {
@@ -69,6 +71,15 @@ const { BilateralReconciler } = await import('../../state/bilateral-reconciler.j
 const { SlotBindingsStore } = await import('../../state/slot-bindings.js');
 const { CoercionWatch } = await import('../../state/coercion-watch.js');
 const { wireBridgeForSlot } = await import('../../state/event-bridge.js');
+const { unloadSlot } = await import('../../state/device-exit.js');
+const { isSafetyUnloadWarranted, weightChangeWarning } = await import('../device-tools.js');
+const { makeVoiceSafety } = await import('../voice-safety.js');
+const { surrenderDevice } = await import('../device-surrender.js');
+const { describeMotorRelease } = await import('../../state/motor-release.js');
+const { isDeviceEngaged } = await import('../../state/server-state.js');
+const { CABLE_STILL_HOLD_MS } = await import('../../state/cable-rest.js');
+const { markGuidedLoadTimeout, noteSlotDisconnect, readSlotLoadState } =
+  await import('../../state/load-state.js');
 
 // Every harness gets a real `SlotBindingsStore` over a throwaway file rather
 // than a hand-stubbed lookup, so the write-time side resolution under test
@@ -172,6 +183,11 @@ function makeStore(): SessionStore & {
     // VW-540: the effort context pinned at set start asks for the fitted curve.
     getRirVelocityModel: vi.fn(async () => undefined),
     listExerciseSetups: vi.fn(async () => []),
+    listTrainingDayInstants: vi.fn(async () => []),
+    getTrainingProfile: vi.fn(async () => undefined),
+    // VW-1102: `set.get` reads the notes kept on a set, and a bar pair's other row.
+    getSelfReportsForSession: vi.fn(async () => []),
+    getSetsInBilateralGroup: vi.fn(async () => []),
     close: vi.fn(async () => {}),
   };
 }
@@ -691,6 +707,31 @@ describe('set.start', () => {
     expect(stored.isWarmup).toBe(true);
   });
 
+  // ── VW-1053 — a stated 'working' is told apart from the default ─────────
+  it("marks a set.start that states 'working' as stated, on the live set and the row", async () => {
+    startSession(h.live);
+    h.live.applySettings({ connected: true, weightLbs: 70, trainingMode: 'WeightTraining' });
+
+    await h.invoke('set.start', { setPurpose: 'working' });
+    expect(h.live.set?.purposeStated).toBe(true);
+    await h.invoke('set.end', {});
+
+    const stored = h.store.putSet.mock.calls[0][0] as StoredSet;
+    expect(stored.purposeStated).toBe(true);
+    expect(stored).not.toHaveProperty('setPurpose');
+  });
+
+  it('leaves a set.start with no purpose unstated', async () => {
+    startSession(h.live);
+    h.live.applySettings({ connected: true, weightLbs: 70, trainingMode: 'WeightTraining' });
+
+    await h.invoke('set.start', {});
+    await h.invoke('set.end', {});
+
+    const stored = h.store.putSet.mock.calls[0][0] as StoredSet;
+    expect(stored).not.toHaveProperty('purposeStated');
+  });
+
   // ── VW-540 — the effort context pinned at set start ─────────────────────
   it('pins the effort context on the live set and carries it onto the persisted row', async () => {
     startSession(h.live);
@@ -932,6 +973,17 @@ describe('set.start — upgrading an auto-armed set (VW-180)', () => {
     return slot.client.startRecording;
   }
 
+  it('says the stall release is armed when the set is a bar lift over the lifter', async () => {
+    autoArm();
+    h.live.set!.exerciseId = 'vts-bench-press';
+
+    const r = await h.invoke('set.start', {});
+
+    expect(parseResult(r)).toMatchObject({
+      stall_release: expect.stringMatching(/^armed from rep 2/),
+    });
+  });
+
   it('applies isWarmup and the watch, and keeps the reps already performed', async () => {
     autoArm();
 
@@ -941,7 +993,13 @@ describe('set.start — upgrading an auto-armed set (VW-180)', () => {
     });
 
     expect(r.isError).toBeUndefined();
-    expect(parseResult(r)).toEqual({ setId: 'set-armed', upgraded: true, adoptedReps: 2 });
+    expect(parseResult(r)).toEqual({
+      setId: 'set-armed',
+      upgraded: true,
+      adoptedReps: 2,
+      stall_release: 'off: no exercise is set',
+      units: { armed: ['primary'], stated: 'not_stated', why: 'not_stated' },
+    });
     expect(h.live.set?.isWarmup).toBe(true);
     expect(h.live.set?.watch?.notifyOn).toEqual([
       { type: 'velocity_loss_exceeded', pct: 25, thresholdSource: 'explicit' },
@@ -1060,6 +1118,18 @@ describe('set.start — upgrading an auto-armed set (VW-180)', () => {
     expect(stored.autoCreatedBy).toBe('idle_rep');
     expect(stored).not.toHaveProperty('upgraded');
     expect(stored).not.toHaveProperty('isWarmup');
+    expect(stored).not.toHaveProperty('purposeStated');
+  });
+
+  it("marks an auto-armed set stated once set.start names it 'working' (VW-1053)", async () => {
+    autoArm();
+
+    await h.invoke('set.start', { setPurpose: 'working' });
+    await h.invoke('set.end', {});
+
+    const stored = h.store.putSet.mock.calls[0][0] as StoredSet;
+    expect(stored.upgraded).toBe(true);
+    expect(stored.purposeStated).toBe(true);
   });
 });
 
@@ -1716,12 +1786,14 @@ describe('set.end', () => {
   };
   const stopClient = (): StopClient =>
     (h.state.slots as unknown as Map<string, { client: StopClient }>).get('primary')!.client;
+  const primarySlot = (): SlotState => h.state.slots.get('primary')!;
 
   async function endRecordingSet(): Promise<Record<string, unknown>> {
     startSession(h.live);
     h.live.applySettings({ connected: true, weightLbs: 100, trainingMode: 'WeightTraining' });
     await h.invoke('set.start', {});
     stopClient().isRecording = true;
+    feedStillCable(h.state, primarySlot());
     const r = await h.invoke('set.end', {});
     expect(r.isError).toBeUndefined();
     return parseResult(r) as Record<string, unknown>;
@@ -1750,6 +1822,67 @@ describe('set.end', () => {
     });
     const body = await endRecordingSet();
     expect(body).not.toHaveProperty('motor_stop');
+  });
+
+  describe('device rep count (VW-1022)', () => {
+    function listedFirmwareRep(repNumber: number): FirmwareRep {
+      return {
+        ts: repNumber,
+        repNumber,
+        setCounter: 1,
+        frameCounter: repNumber,
+        targetWeightTenths: 0,
+      };
+    }
+
+    async function endWith(
+      serverReps: number,
+      listedDeviceReps: number,
+    ): Promise<Record<string, unknown>> {
+      startSession(h.live);
+      h.live.applySettings({ connected: true, weightLbs: 60, trainingMode: 'WeightTraining' });
+      await h.invoke('set.start', {});
+      for (let n = 1; n <= serverReps; n += 1) h.live.appendRep(makeRep(n));
+      for (let n = 1; n <= listedDeviceReps; n += 1) h.live.appendFirmwareRep(listedFirmwareRep(n));
+      const r = await h.invoke('set.end', {});
+      expect(r.isError).toBeUndefined();
+      return parseResult(r) as Record<string, unknown>;
+    }
+
+    it('returns 14 server reps, 12 listed device reps and the disagreement between them', async () => {
+      const body = await endWith(14, 12);
+      // VW-1084: the unit's count heads the result; the server's stays beside it.
+      expect(body).toMatchObject({
+        ok: true,
+        reps: 12,
+        server_reps: 14,
+        device_reps: 12,
+        closed_by: 'tool',
+      });
+      // VW-1084: a set closed before the unit's total stores the list's count as the
+      // device count, so the report names it under both device sources.
+      expect(body.repCountDisagreement).toMatchObject({
+        counts: [
+          { source: 'analytics_reps', count: 14 },
+          { source: 'device_total', count: 12 },
+          { source: 'device_rep_list', count: 12 },
+        ],
+        verdict: null,
+      });
+    });
+
+    it('returns a null device count, not 0 or the server count, when the device reported none', async () => {
+      const body = await endWith(14, 0);
+      expect(body.reps).toBe(14);
+      expect(body.device_reps).toBeNull();
+      expect(body).not.toHaveProperty('repCountDisagreement');
+    });
+
+    it('omits the disagreement when the device count matches', async () => {
+      const body = await endWith(12, 12);
+      expect(body).toMatchObject({ reps: 12, device_reps: 12 });
+      expect(body).not.toHaveProperty('repCountDisagreement');
+    });
   });
 
   it('gives a chains set and an inverse-chains set different settings hashes', async () => {
@@ -1897,6 +2030,62 @@ describe('set.end', () => {
     const stored = h.store.putSet.mock.calls[0][0] as StoredSet;
     expect(stored.firmwareRepCount).toBe(2);
     expect(stored.reps.length).toBe(3);
+  });
+
+  describe('the unit counts the reps (VW-1084)', () => {
+    /** A settle, 12 unit reps and a rack: 14 server reps, 12 reps on the unit. */
+    async function settleTwelveAndRack(): Promise<void> {
+      startSession(h.live);
+      h.live.applySettings({ connected: true, weightLbs: 20, trainingMode: 'WeightTraining' });
+      await h.invoke('set.start', {});
+      for (let rep = 1; rep <= 14; rep++) h.live.appendRep(makeRep(rep));
+      for (let rep = 1; rep <= 12; rep++) {
+        h.live.appendFirmwareRep({
+          ts: rep,
+          repNumber: rep,
+          setCounter: 1,
+          frameCounter: rep,
+          targetWeightTenths: 200,
+        });
+      }
+    }
+
+    it('set.end before the unit sends its set total reads and stores the unit count', async () => {
+      await settleTwelveAndRack();
+
+      const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+
+      expect(body).toMatchObject({ reps: 12, server_reps: 14, device_reps: 12 });
+      const stored = h.store.putSet.mock.calls[0][0] as StoredSet;
+      expect(stored.firmwareRepCount).toBe(12);
+      expect(stored.reps).toHaveLength(14);
+      const ended = firstEventOfType(h, 'set_ended');
+      expect(ended.meta).toMatchObject({ rep_count: '12', server_rep_count: '14' });
+      expect(JSON.parse(ended.content).summary).toContain('12 reps');
+    });
+
+    it('set.live_metrics heads with the unit count and keeps the server count beside it', async () => {
+      await settleTwelveAndRack();
+
+      const body = parseResult(await h.invoke('set.live_metrics', {})) as Record<string, unknown>;
+
+      expect(body).toMatchObject({ repCount: 12, serverRepCount: 14 });
+    });
+
+    it('a set with no unit rep events reads and stores the server count, as before', async () => {
+      startSession(h.live);
+      h.live.applySettings({ connected: true, weightLbs: 20, trainingMode: 'WeightTraining' });
+      await h.invoke('set.start', {});
+      for (let rep = 1; rep <= 3; rep++) h.live.appendRep(makeRep(rep));
+
+      const live = parseResult(await h.invoke('set.live_metrics', {})) as Record<string, unknown>;
+      const ended = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+
+      expect(live).toMatchObject({ repCount: 3, serverRepCount: 3 });
+      expect(ended).toMatchObject({ reps: 3, server_reps: 3, device_reps: null });
+      expect(h.store.putSet.mock.calls[0][0] as StoredSet).not.toHaveProperty('firmwareRepCount');
+      expect(firstEventOfType(h, 'set_ended').meta.rep_count).toBe('3');
+    });
   });
 
   it('persists with partial=false and reps from live state', async () => {
@@ -2470,7 +2659,7 @@ describe('set.get', () => {
     h = setup();
   });
 
-  it('returns the stored set including reps when one exists', async () => {
+  it('returns the stored set including reps when samples are asked for', async () => {
     const stored: StoredSet = {
       id: 'set-XYZ',
       sessionId: 'sess-A',
@@ -2486,7 +2675,7 @@ describe('set.get', () => {
     };
     h.store.getSet.mockResolvedValueOnce(stored);
 
-    const r = await h.invoke('set.get', { setId: 'set-XYZ' });
+    const r = await h.invoke('set.get', { setId: 'set-XYZ', include: 'samples' });
     expect(r.isError).toBeUndefined();
     const body = parseResult(r) as StoredSet;
     expect(body.id).toBe('set-XYZ');
@@ -2510,6 +2699,57 @@ describe('set.get', () => {
   });
 });
 
+describe('set.get — summary by default, samples on request (VW-1022)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = setup();
+  });
+
+  async function readText(args: Record<string, unknown>): Promise<string> {
+    h.store.getSet.mockResolvedValueOnce(sampledStoredSet(12));
+    const r = await h.invoke('set.get', { setId: 'set-sampled', ...args });
+    expect(r.isError).toBeUndefined();
+    return r.content[0]!.text;
+  }
+
+  it('returns a 12-rep sampled set in under 8 KB with no sample arrays', async () => {
+    const text = await readText({});
+    const body = JSON.parse(text) as Record<string, unknown>;
+
+    expect(Buffer.byteLength(text, 'utf8')).toBeLessThan(8 * 1024);
+    expect(text).not.toContain('"samples"');
+    expect(body).not.toHaveProperty('reps');
+    expect(body).not.toHaveProperty('firmwareRepsJson');
+    expect(body).toMatchObject({
+      id: 'set-sampled',
+      weightLbs: 60,
+      rep_count: 12,
+      device_reps: 12,
+    });
+    const table = body.rep_table as { columns: string[]; rows: unknown[][] };
+    expect(table.rows).toHaveLength(12);
+    expect(table.rows.every((row) => row.length === table.columns.length)).toBe(true);
+    expect(table.rows.flat().every((cell) => cell === null || typeof cell === 'number')).toBe(true);
+  });
+
+  it('returns every rep with its samples when asked for them', async () => {
+    const body = JSON.parse(await readText({ include: 'samples' })) as StoredSet & {
+      device_reps: number | null;
+    };
+
+    expect(body.reps).toHaveLength(12);
+    expect(body.reps[0]!.concentric.samples.length).toBeGreaterThan(10);
+    expect(body.firmwareRepsJson).toBeDefined();
+    expect(body.device_reps).toBe(12);
+  });
+
+  it('refuses an include value it does not know', async () => {
+    const r = await h.invoke('set.get', { setId: 'set-sampled', include: 'frames' });
+    expect(r.isError).toBe(true);
+    expect((parseResult(r) as { code: string }).code).toBe('INVALID_INPUT');
+  });
+});
+
 describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
   let h: Harness;
   beforeEach(() => {
@@ -2517,6 +2757,7 @@ describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
   });
 
   interface ReadSet extends StoredSet {
+    rep_count: number;
     repCountDisagreement?: {
       counts: Array<{ source: string; count: number; provenance: string }>;
       deltas: Array<{ between: [string, string]; difference: number }>;
@@ -2569,7 +2810,7 @@ describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
     const before = structuredClone(stored);
     const body = await read(stored);
     expect(stored).toEqual(before);
-    expect(body.reps).toHaveLength(13);
+    expect(body.rep_count).toBe(13);
     expect(body.firmwareRepCount).toBe(14);
     expect(h.store.putSet).not.toHaveBeenCalled();
   });
@@ -2580,7 +2821,7 @@ describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
     // round: 14 derived reps against a device count of 13. Both must survive
     // the read exactly as written.
     const body = await read(storedWith(14, 13));
-    expect(body.reps).toHaveLength(14);
+    expect(body.rep_count).toBe(14);
     expect(body.firmwareRepCount).toBe(13);
     expect(body.repCountDisagreement?.counts.map((c) => [c.source, c.count])).toEqual([
       ['analytics_reps', 14],
@@ -2598,6 +2839,38 @@ describe('set.get — rep_count disagreement (VMCP-02.59)', () => {
     // counted zero reps, and it must not be reported as a 13-rep disagreement.
     const body = await read(storedWith(13));
     expect(body).not.toHaveProperty('repCountDisagreement');
+  });
+
+  function withDeviceList(stored: StoredSet, listed: number | string): StoredSet {
+    const firmwareRepsJson =
+      typeof listed === 'string'
+        ? listed
+        : JSON.stringify(Array.from({ length: listed }, () => ({})));
+    return { ...stored, firmwareRepsJson };
+  }
+
+  it('reports 14 server reps against a 12-entry device list with no device total, naming both', async () => {
+    const body = await read(withDeviceList(storedWith(14), 12));
+    expect(body.repCountDisagreement?.counts.map((c) => [c.source, c.count])).toEqual([
+      ['analytics_reps', 14],
+      ['device_rep_list', 12],
+    ]);
+    expect(body.repCountDisagreement?.deltas).toEqual([
+      { between: ['analytics_reps', 'device_rep_list'], difference: 2 },
+    ]);
+  });
+
+  it('omits the report when the device list length equals the server count', async () => {
+    const body = await read(withDeviceList(storedWith(12), 12));
+    expect(body).not.toHaveProperty('repCountDisagreement');
+  });
+
+  it('treats an unreadable device list as absent rather than 0, and still returns the set', async () => {
+    for (const bad of ['{not json', '{"a":1}', 'null']) {
+      const body = await read(withDeviceList(storedWith(14), bad));
+      expect(body.rep_count).toBe(14);
+      expect(body).not.toHaveProperty('repCountDisagreement');
+    }
   });
 
   it('recomputes per read rather than reporting a stale split', async () => {
@@ -2903,7 +3176,9 @@ describe('set consumers — REP_SOURCE switch (VMCP-02.29 PR5)', () => {
       const stored = h.store.putSet.mock.calls[0][0] as { reps: Array<{ repNumber: number }> };
       expect(stored.reps.map((r) => r.repNumber)).toEqual([1, 2, 3]);
       const { meta, reps } = setEndedPayload(h);
-      expect(meta.rep_count).toBe('3');
+      // VW-1084: the headline is the unit's total; the server's three reps stay beside it.
+      expect(meta.rep_count).toBe('2');
+      expect(meta.server_rep_count).toBe('3');
       expect(reps.map((r) => r.rep_number)).toEqual([1, 2, 3]);
     });
   });
@@ -3079,7 +3354,11 @@ describe('bilateral group id at finalize', () => {
       status: 'active',
     });
     partnerLive.endSet();
-    h.state.slots.set('secondary', { slotId: 'secondary', live: partnerLive } as never);
+    h.state.slots.set('secondary', {
+      slotId: 'secondary',
+      live: partnerLive,
+      client: { isConnected: false },
+    } as never);
 
     await closePairedSet(h, 11, 12);
 
@@ -3450,5 +3729,386 @@ describe('set.start -> event bridge — velocity_loss_watch_suppressed fires onc
     const types = publishedEventTypes(h);
     expect(types).not.toContain('velocity_loss_watch_suppressed');
     expect(types.filter((t) => t === 'velocity_loss_exceeded')).toHaveLength(1);
+  });
+});
+
+// ── VW-1001: set.end never drops the cable mid-rep ──────────────────────────
+//
+// The record closes at once; the motor release waits for live frames to show
+// the cable still for the hold. Every emergency path acts at once.
+describe('set.end waits for a still cable before releasing the motor (VW-1001)', () => {
+  type ReleaseClient = {
+    endSet: ReturnType<typeof vi.fn>;
+    startRecording: ReturnType<typeof vi.fn>;
+    unloadDevice: ReturnType<typeof vi.fn>;
+    isConnected: boolean;
+    isRecording: boolean;
+    motorState: string;
+    guidedLoadState: { phase: string };
+  };
+
+  let h: Harness;
+  beforeEach(() => {
+    h = setup({ restTimer: 'off' });
+    Object.assign(slotOf('primary').client, {
+      unloadDevice: vi.fn().mockResolvedValue(undefined),
+      isConnected: true,
+      isRecording: true,
+      motorState: 'unknown',
+      guidedLoadState: { phase: 'idle' },
+    });
+  });
+
+  const slotOf = (slotId: string): SlotState => h.state.slots.get(slotId)!;
+  const clientOf = (slotId: string): ReleaseClient =>
+    slotOf(slotId).client as unknown as ReleaseClient;
+
+  async function endMidRep(): Promise<Record<string, unknown>> {
+    startSession(h.live);
+    h.live.applySettings({ connected: true, weightLbs: 20, trainingMode: 'WeightTraining' });
+    await h.invoke('set.start', {});
+    feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000 });
+    const r = await h.invoke('set.end', {});
+    expect(r.isError).toBeUndefined();
+    return parseResult(r) as Record<string, unknown>;
+  }
+
+  /** Still frames running from now for `durationMs` into the future. */
+  function stillFor(slotId: string, durationMs: number, velocityMps = 0): void {
+    feedFrames(h.state, slotOf(slotId), {
+      velocityMps,
+      durationMs,
+      endMs: Date.now() + durationMs,
+    });
+  }
+
+  it('saves the set at once but holds the release while the cable moves', async () => {
+    const body = await endMidRep();
+
+    expect(body).toMatchObject({ ok: true, motor_stop: 'pending_until_still' });
+    expect(body.motor_stop_note).toMatch(/device\.unload/);
+    expect(h.store.putSet).toHaveBeenCalledTimes(1);
+    expect(eventsOfType(h, 'set_ended')).toHaveLength(1);
+    expect(h.live.set).toBeUndefined();
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+  });
+
+  it('releases exactly once after the cable has been still for the hold', async () => {
+    await endMidRep();
+    clientOf('primary').endSet.mockImplementationOnce(async () => {
+      clientOf('primary').motorState = 'unloaded';
+    });
+
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+    stillFor('primary', 500);
+
+    expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() =>
+      expect(describeMotorRelease(h.state, slotOf('primary'))).toBeUndefined(),
+    );
+  });
+
+  it('keeps an unconfirmed release visible as a possibly loaded cable', async () => {
+    await endMidRep();
+
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+    await vi.waitFor(() =>
+      expect(describeMotorRelease(h.state, slotOf('primary'))).toMatchObject({
+        status: 'unconfirmed',
+      }),
+    );
+    expect(isSafetyUnloadWarranted(h.state, 'primary').warranted).toBe(true);
+  });
+
+  it('keeps the release through a pause shorter than the hold, then movement', async () => {
+    await endMidRep();
+    const pauseEnd = Date.now() + 1500;
+    feedFrames(h.state, slotOf('primary'), { velocityMps: 0, durationMs: 1500, endMs: pauseEnd });
+    feedFrames(h.state, slotOf('primary'), {
+      velocityMps: 0.5,
+      durationMs: 600,
+      endMs: pauseEnd + 600,
+    });
+
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+  });
+
+  it('does not release a slow grind still moving at 0.05 m/s', async () => {
+    await endMidRep();
+
+    stillFor('primary', CABLE_STILL_HOLD_MS * 3, 0.05);
+
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+  });
+
+  it('releases a lifter stuck at zero speed once the hold passes', async () => {
+    await endMidRep();
+
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200, 0);
+
+    expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+  });
+
+  it('never treats a stalled frame stream as rest, and says so', async () => {
+    await endMidRep();
+
+    const report = describeMotorRelease(h.state, slotOf('primary'), Date.now() + 5000);
+
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+    expect(report).toMatchObject({ status: 'pending_until_still', frame_stream: 'stalled' });
+    expect(report?.note).toMatch(/No movement data is arriving/);
+    expect(isDeviceEngaged(h.state)).toBe(true);
+  });
+
+  it('releases at once inside set.end when the cable is already still', async () => {
+    startSession(h.live);
+    await h.invoke('set.start', {});
+    feedStillCable(h.state, slotOf('primary'));
+    clientOf('primary').endSet.mockImplementationOnce(async () => {
+      clientOf('primary').motorState = 'unloaded';
+    });
+
+    const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+
+    expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+    expect(body).not.toHaveProperty('motor_stop');
+  });
+
+  it('unloads at once during a pending release, with no wait, and cancels it', async () => {
+    await endMidRep();
+
+    const unloading = unloadSlot(h.state, 'primary');
+    expect(clientOf('primary').unloadDevice).toHaveBeenCalledTimes(1);
+    await unloading;
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+  });
+
+  it('warns that a weight change will not apply while the release is pending', async () => {
+    await endMidRep();
+
+    expect(weightChangeWarning(h.state, 'primary')).toMatch(/motor release is still pending/);
+  });
+
+  it('lets a spoken stop unload while the release is pending', async () => {
+    await endMidRep();
+    const voice = makeVoiceSafety(h.state);
+
+    expect(isSafetyUnloadWarranted(h.state, 'primary')).toEqual({
+      warranted: true,
+      reason: 'release_pending',
+    });
+    expect(voice.evaluate('primary').warranted).toBe(true);
+    const unloading = voice.unload('primary');
+    expect(clientOf('primary').unloadDevice).toHaveBeenCalledTimes(1);
+    await unloading;
+  });
+
+  it('unloads on a lease surrender while the cable is still moving', async () => {
+    await endMidRep();
+    feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 500 });
+
+    await surrenderDevice(h.state);
+
+    expect(clientOf('primary').unloadDevice).toHaveBeenCalledTimes(1);
+    expect(describeMotorRelease(h.state, slotOf('primary'))).toBeUndefined();
+  });
+
+  it('drops the pending release when a new set starts, so it never hits that set', async () => {
+    await endMidRep();
+    await h.invoke('set.start', {});
+
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+    expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+  });
+
+  it('holds a new set until a release already on the wire has landed', async () => {
+    await endMidRep();
+    let landRelease: () => void = () => undefined;
+    clientOf('primary').endSet.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (landRelease = resolve)),
+    );
+    stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+    const starting = h.invoke('set.start', {});
+    await Promise.resolve();
+    expect(clientOf('primary').startRecording).toHaveBeenCalledTimes(1);
+    landRelease();
+    await starting;
+
+    expect(clientOf('primary').startRecording).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops at once, with no release left behind, when the unit dropped mid-set', async () => {
+    startSession(h.live);
+    await h.invoke('set.start', {});
+    feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000 });
+    clientOf('primary').isConnected = false;
+
+    await finalizeSet(h.state, 'primary', {
+      cause: 'tool',
+      disengageMotor: true,
+      releaseWhenStill: true,
+      partialReason: 'inactivity_timeout',
+    });
+
+    expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+    expect(describeMotorRelease(h.state, slotOf('primary'))).toBeUndefined();
+    expect(isDeviceEngaged(h.state)).toBe(false);
+  });
+
+  it('stops at once on set.end when the unit is not recording, since no frames will come', async () => {
+    startSession(h.live);
+    await h.invoke('set.start', {});
+    clientOf('primary').isRecording = false;
+
+    const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+
+    expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+    expect(body).not.toHaveProperty('motor_stop');
+    expect(isDeviceEngaged(h.state)).toBe(false);
+  });
+
+  describe('two units on one bar', () => {
+    beforeEach(() => {
+      const right = {
+        slotId: 'right',
+        client: {
+          startRecording: vi.fn().mockResolvedValue(undefined),
+          endSet: vi.fn().mockResolvedValue(undefined),
+          unloadDevice: vi.fn().mockResolvedValue(undefined),
+          isRowingActive: false,
+          isConnected: true,
+          isRecording: true,
+          motorState: 'unknown',
+          guidedLoadState: { phase: 'idle' },
+          connectedDeviceId: 'AA:BB:CC:DD:EE:02',
+        },
+        live: new LiveState(),
+        modeRevertGuard: new ModeRevertGuard(),
+      };
+      (h.state.slots as Map<string, unknown>).set('right', right);
+      startSession(h.live);
+      startSession(right.live);
+    });
+
+    async function startBoth(): Promise<void> {
+      await h.invoke('set.start', {});
+      await h.invoke('set.start', { slot: 'right' });
+    }
+
+    it('holds one side while its paired set is still running, and names it', async () => {
+      await startBoth();
+      feedStillCable(h.state, slotOf('primary'));
+      feedFrames(h.state, slotOf('right'), { velocityMps: 0.6, durationMs: 1000 });
+
+      const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+
+      expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+      expect(body.motor_stop).toBe('pending_until_still');
+      expect(body.motor_stop_note).toMatch(/together with right/);
+    });
+
+    it('releases both sides together, only once both are still', async () => {
+      await startBoth();
+      feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000 });
+      feedFrames(h.state, slotOf('right'), { velocityMps: 0.6, durationMs: 1000 });
+      await h.invoke('set.end', {});
+      await h.invoke('set.end', { slot: 'right' });
+
+      stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+      expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+      stillFor('right', CABLE_STILL_HOLD_MS + 200);
+
+      expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+      expect(clientOf('right').endSet).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps both pending while one side has no frames, and says so', async () => {
+      await startBoth();
+      feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000 });
+      await h.invoke('set.end', {});
+      await h.invoke('set.end', { slot: 'right' });
+
+      stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+      expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+      expect(clientOf('right').endSet).not.toHaveBeenCalled();
+      expect(describeMotorRelease(h.state, slotOf('right'))).toMatchObject({
+        frame_stream: 'stalled',
+        releases_with: ['primary'],
+      });
+    });
+  });
+
+  // VW-998 / VW-1012: only a release the device confirms after a stop that was
+  // actually sent settles an uncertain load. Each mark is paired with the motor
+  // state the SDK holds when no fresh report has arrived: after a timeout that
+  // can be a pre-trigger `unloaded`, which only a confirmed stop can supersede;
+  // after a link drop it is `unknown`.
+  describe('a set.end stop and an uncertain load', () => {
+    const markers: Array<[string, string, (slot: SlotState) => void]> = [
+      ['guided-load timeout', 'unloaded', (slot) => markGuidedLoadTimeout(slot)],
+      ['link drop', 'unknown', (slot) => noteSlotDisconnect(slot, true)],
+    ];
+
+    const flushAsync = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+    function markUncertain(staleMotor: string, mark: (slot: SlotState) => void): void {
+      clientOf('primary').motorState = staleMotor;
+      mark(slotOf('primary'));
+    }
+
+    async function endStillSet(endSet: () => Promise<void>): Promise<void> {
+      clientOf('primary').endSet.mockImplementationOnce(endSet);
+      startSession(h.live);
+      await h.invoke('set.start', {});
+      await h.invoke('set.end', {});
+      stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+      await flushAsync();
+    }
+
+    it.each(markers)('a confirmed release settles a %s', async (_label, stale, mark) => {
+      markUncertain(stale, mark);
+      await endStillSet(async () => {
+        clientOf('primary').motorState = 'unloaded';
+      });
+
+      expect(slotOf('primary').loadUncertainty).toBeUndefined();
+      expect(readSlotLoadState(slotOf('primary'))).toBe('unloaded');
+    });
+
+    it.each(markers)('an unconfirmed release leaves a %s standing', async (_label, stale, mark) => {
+      markUncertain(stale, mark);
+      await endStillSet(async () => {
+        clientOf('primary').motorState = 'unknown';
+      });
+
+      expect(readSlotLoadState(slotOf('primary'))).toBe('unknown');
+    });
+
+    it.each(markers)('a failed stop leaves a %s standing', async (_label, stale, mark) => {
+      markUncertain(stale, mark);
+      await endStillSet(() => Promise.reject(new Error('write failed')));
+
+      expect(readSlotLoadState(slotOf('primary'))).toBe('unknown');
+    });
+
+    it.each(markers)(
+      'a stop that sent nothing leaves a %s standing',
+      async (_label, stale, mark) => {
+        markUncertain(stale, mark);
+        startSession(h.live);
+        await h.invoke('set.start', {});
+        clientOf('primary').isRecording = false;
+
+        await h.invoke('set.end', {});
+
+        expect(readSlotLoadState(slotOf('primary'))).toBe('unknown');
+      },
+    );
   });
 });

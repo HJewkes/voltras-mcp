@@ -36,7 +36,7 @@ Sessions and sets are stored independently. A **ProgramAssignment** row, written
 | `plan.attach_to_session {sessionId, plannedExerciseId XOR workoutTemplateId}`                                                                                                                                                             | Link a session to a plan entity. Idempotent                                                                                                                                                                      |
 | `plan.complete_workout {workoutTemplateId, sessionId?}`                                                                                                                                                                                   | Mark a template done. Returns `current`, and `blockBoundary` on the last workout of a block. Pass `sessionId` explicitly                                                                                         |
 | `plan.suggest_progression {exerciseId, programId?, completedSessionId?, lifter?}`                                                                                                                                                         | A load or rep suggestion with `reasoning`, `gates`, `tier` and `dietPhaseContext`. Advisory; present it, never auto-apply                                                                                        |
-| `plan.warmup_ramp {exerciseId, workingWeightLbs, slot?}`                                                                                                                                                                                  | A proposed warm-up ramp. Reads only; you start each rung yourself                                                                                                                                                |
+| `plan.warmup_ramp {exerciseId, workingWeightLbs, slot?, feeler?}`                                                                                                                                                                         | A proposed warm-up ramp. Reads only; you start each rung yourself                                                                                                                                                |
 | `progression.get_for_exercise {exerciseId, limit?, lookbackWeeks?, lifter?, side?}`                                                                                                                                                       | "What did I hit last time": top weight and volume across the last 20 sessions / 8 weeks, with `comparability`                                                                                                    |
 | `truecoach.import_week {from?, to?, programId?, dryRun?, mapping?, refresh?}`                                                                                                                                                             | Pulls the owner's coach-assigned week into the plan tree. A by-hand read of the user's own data. **Never present it as a sanctioned integration.** Run `dryRun: true` first                                      |
 | `coaching.explain {topic, tier?}`                                                                                                                                                                                                         | Sourced prose by topic (`onboarding.*`, `live.*`, `meso.*`, `diet.*`) with tier-split values inline                                                                                                              |
@@ -123,6 +123,16 @@ No `plan.*` at all. Still `session.start {exerciseId}` and `session.set_exercise
 - **Run the last rung.** The heaviest rung is what `session.readiness` reads its probe velocity from.
 - Each row carries its own coaching focus. Use it instead of "warming up".
 
+### Returning, or new to the lift: the feeler ramp
+
+Inside a return window, or for a lift with no logged working load, the template load is a plan, not a measurement. The ramp then climbs from a feeler instead (`basis` says which path ran).
+
+1. With no `feeler`, the result is `basis: "needs_feeler"` with one row: a light 5-rep feeler. `reason` names where its load comes from (half the return-window load, or the lightest setting). Say that source; never swap in the template load.
+2. After the feeler, ask "how many more could you have done?" Call again with `feeler {weightLbs, reps, rir}`.
+3. Run the returned rungs in order, 5 reps each, resting each row's `restSecBefore` (at least 2 minutes). Ask for reps in reserve after every rung.
+4. Stop climbing at 3 to 4 reps in reserve, or when rep 1 is clearly slower than on the lighter rungs. Then rest at least 3 minutes and run `topSet`, never heavier. To go higher, call again with the heaviest set done as the `feeler`.
+5. Never to failure, and no max. The return guardrails in `14` still apply.
+
 ## How `plan.suggest_progression` decides
 
 It reads the most recent session for the exercise (or `completedSessionId`), keeps only `working` sets, and scores them against the planned rep band. It returns `delta` (lb), `repDelta`, `reasoning`, `gates` and `dietPhaseContext`.
@@ -168,6 +178,8 @@ Attachment is per session, at template or planned-exercise granularity. There is
 - **`attach_to_session` is XOR.** One of `plannedExerciseId` / `workoutTemplateId`, never both or neither.
 - **`complete_workout` on a bilateral rig with two sessions throws `AMBIGUOUS_SESSION`.** Pass `sessionId`.
 - **`exerciseId` is the catalog id.** Look it up. `exerciseName` on `session.start` is the free-text escape hatch, but a name-only `session.set_exercise` into a session that already has an id-attributed exercise is rejected (`AMBIGUOUS_EXERCISE_SWITCH`) unless the name matches the catalog exactly.
+- **A lift on the VTS bar has its own id.** `vts-bench-press`, `vts-overhead-press`, `vts-row`, `vts-squat` and `vts-romanian-deadlift` are the bar on the rack; the `cable-*` lifts of the same name are handles. They are separate strength series. Label a set on the bar with the `vts-*` id even when the template row says `cable-*`. Sets recorded before these ids existed keep their cable id; never relabel them.
+- **Switching a template row from a cable id to a VTS id.** No tool changes a planned exercise's `exerciseId`. Add the VTS row with `plan.exercise.create` at the same `orderIndex` with the same targets, then ask the lifter to remove the cable row in the dashboard plan builder. Until they do, the template lists both.
 - **Don't auto-create programs or blocks.** Confirm first.
 - **`progression.get_for_exercise` does not validate `exerciseId`.** A typo returns an empty history, not an error.
 - **Relaying a bare "+5".** Relay the reasoning, and the diet-phase clause when there is one.

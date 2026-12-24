@@ -1,0 +1,59 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a bar's total doubles one unit's load",
+      "file": "src/store/bar-efforts.ts",
+      "find": "(a as number) + (b as number)",
+      "replace": "2 * (a as number)",
+      "kills": [
+        "a shared bar read as efforts (VW-1106) adds two unequal settings, never doubling one of them"
+      ]
+    },
+    {
+      "name": "an older pair on a catalog bar lift is not read as the bar",
+      "file": "src/store/bar-efforts.ts",
+      "find": "  return card !== 'independent' && barLiftKind(set.exerciseId) !== null;",
+      "replace": "  return false;",
+      "kills": [
+        "a shared bar read as efforts (VW-1106) reads an older pair on a catalog bar lift with no coupling recorded as the bar"
+      ]
+    },
+    {
+      "name": "the card is ignored for an older pair",
+      "file": "src/store/bar-efforts.ts",
+      "find": "  return card !== 'independent' && barLiftKind",
+      "replace": "  return barLiftKind",
+      "kills": [
+        "a shared bar read as efforts (VW-1106) believes a card that says the units are independent over the catalog for an older pair"
+      ]
+    },
+    {
+      "name": "a bar row with no partner stays in the series",
+      "file": "src/store/bar-efforts.ts",
+      "find": "    if (pair === undefined) loneBarRows += 1;",
+      "replace": "    if (pair === undefined) out.push(set);",
+      "kills": [
+        "a shared bar read as efforts (VW-1106) leaves out a bar row with no partner, without doubling it, and counts it"
+      ]
+    },
+    {
+      "name": "the merged row keeps one unit's count",
+      "file": "src/store/bar-efforts.ts",
+      "find": "    firmwareRepCount: count,\n    loggedReps: count,\n",
+      "replace": "",
+      "kills": [
+        "a shared bar read as efforts (VW-1106) keeps the bar's lower count when the units disagree"
+      ]
+    },
+    {
+      "name": "a rigid row keeps its unit side as a baseline key",
+      "file": "src/store/body-side.ts",
+      "find": "  return set.coupling === 'rigid' ? undefined : bodySideOf(set);",
+      "replace": "  return bodySideOf(set);",
+      "kills": [
+        "the baseline key of a bar unit (VW-1106) has no side for a rigid row, so both units feed one pooled baseline"
+      ]
+    }
+  ]
+}

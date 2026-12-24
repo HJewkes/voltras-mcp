@@ -220,7 +220,9 @@ function setup(): Harness {
   } as unknown as SlotState;
   const slots = new Map<string, SlotState>();
   slots.set(PRIMARY_SLOT, slot);
-  const state = { store, slots } as unknown as ServerState;
+  // An empty catalog: no planned lift here is a free-weight lift (VW-1041).
+  const exercises = { getById: () => undefined };
+  const state = { store, slots, exercises } as unknown as ServerState;
   const { placeholders, invokers } = makeFakePlaceholders();
   const server = { tool: vi.fn() } as unknown as FakeServer;
   registerPlanTools(

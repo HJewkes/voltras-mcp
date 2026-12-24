@@ -15,6 +15,7 @@
 export type RepCountSourceName =
   | 'analytics_reps'
   | 'device_total'
+  | 'device_rep_list'
   | 'device_set_summary'
   | 'device_summary';
 
@@ -24,6 +25,8 @@ const SOURCE_PROVENANCE: Record<RepCountSourceName, string> = {
     'reps this server segmented out of the telemetry stream itself (the `reps` array)',
   device_total:
     "the device's own running rep total for the set, recorded verbatim and never adjusted",
+  device_rep_list:
+    "the number of reps in the device's own per-rep list for the set, recorded verbatim and never adjusted",
   device_set_summary: "the count on the device's end-of-set summary, exactly as it arrived",
   device_summary: "the count on the device's end-of-workout summary, exactly as it arrived",
 };
@@ -32,6 +35,7 @@ const SOURCE_PROVENANCE: Record<RepCountSourceName, string> = {
 const SOURCE_ORDER: RepCountSourceName[] = [
   'analytics_reps',
   'device_total',
+  'device_rep_list',
   'device_set_summary',
   'device_summary',
 ];
@@ -78,6 +82,7 @@ export interface RepCountDisagreement {
 export interface RepCountSources {
   analytics_reps?: number | undefined;
   device_total?: number | undefined;
+  device_rep_list?: number | undefined;
   device_set_summary?: number | undefined;
   device_summary?: number | undefined;
 }
@@ -120,4 +125,20 @@ function pairwiseDeltas(counts: RepCountReading[]): RepCountDelta[] {
     }
   }
   return deltas;
+}
+
+/**
+ * How many reps the device's stored per-rep list holds, or `undefined` when
+ * the list is absent, unreadable, or not a list. Never `0` for a list that
+ * could not be read: a missing list is not a device that listed no reps, and a
+ * malformed one must not break the read that asked.
+ */
+export function countDeviceRepList(firmwareRepsJson: string | undefined): number | undefined {
+  if (firmwareRepsJson === undefined) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(firmwareRepsJson);
+    return Array.isArray(parsed) ? parsed.length : undefined;
+  } catch {
+    return undefined;
+  }
 }

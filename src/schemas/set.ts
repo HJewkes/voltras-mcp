@@ -12,6 +12,7 @@ import { z } from 'zod';
 
 import { SlotIdSchema } from './common.js';
 import { LifterLabel } from './session.js';
+import { LOAD_BASES } from '../store/types.js';
 
 /**
  * Why a set is being trained, as an input to the velocity-loss stop (VW-266).
@@ -173,6 +174,13 @@ export interface ResolvedWatchConfig extends Omit<WatchConfig, 'notifyOn'> {
  */
 export const SetPurposeSchema = z.enum(['working', 'warmup', 'probe', 'technique']);
 
+/**
+ * VW-1055. The arm or leg that does the set, for one-arm or one-leg work. It can
+ * differ from the unit's side: both arms can work one unit in turn. `both` is one
+ * set on one unit worked by both limbs together (a two-hand row).
+ */
+const LimbSchema = z.enum(['left', 'right', 'both']);
+
 export const SetStartInput = z.object({
   watch: WatchConfig.optional(),
   slot: SlotIdSchema,
@@ -189,6 +197,13 @@ export const SetStartInput = z.object({
    * about reps that were already happening.
    */
   lifter: LifterLabel.optional(),
+  /**
+   * VW-1054. `2` arms both connected units with no slot named, whatever the
+   * setup card says. Refused beside a `slot`.
+   */
+  units: z.literal(2).optional(),
+  /** VW-1055. One-arm or one-leg work only; refused when two units are armed. */
+  limb: LimbSchema.optional(),
 });
 
 /** Input for `set.end` — operates on the active set in the slot's `live.set`. */
@@ -205,26 +220,69 @@ export const SetLiveMetricsInput = z.object({
 });
 
 /**
- * Input for `set.get` — fetches a completed set from the store, including
- * every persisted rep with full per-phase telemetry. Returns `SET_NOT_FOUND`
- * when the id has no row in the store. NOTE: read-only over the store, not
- * slot-bound — sets are looked up by `setId`.
+ * Input for `set.get` — fetches a completed set from the store. By default it
+ * returns a summary: both rep counts and one row of plain numbers per rep
+ * (VW-1022). `include: 'samples'` returns every persisted rep with its full
+ * per-phase telemetry. Returns `SET_NOT_FOUND` when the id has no row in the
+ * store. NOTE: read-only over the store, not slot-bound — sets are looked up
+ * by `setId`.
  */
 export const SetGetInput = z.object({
   setId: z.string().min(1),
+  include: z.enum(['samples']).optional().describe("'samples' adds raw per-rep telemetry."),
 });
 
 /**
- * Input for `set.update` (VW-169) — retro-tag a STORED set with the lifter who
- * actually performed it, and re-derive the owner's baseline for its exercise.
+ * Input for `set.update` (VW-169, VW-1055, VW-1102) — correct the intent on a STORED set:
+ * the lifter who performed it, the limb that did it, or both, or keep a note on it. At
+ * least one is required. Re-derives the owner's baseline for its exercise.
  *
  * The recovery path for a set that ran under the wrong label: a guest's set
- * recorded as the owner's (`lifter: 'Jordan'`), or the owner's recorded as a
- * guest's (`lifter: null`). Only the label is editable — nothing else about a
- * closed set is a matter of intent, and a tool that could rewrite reps or
- * weights would make stored history unfalsifiable.
+ * recorded as the owner's (`lifter: 'Jordan'`), the owner's recorded as a
+ * guest's (`lifter: null`), or a left-arm set stored on the right unit
+ * (`limb: 'left'`). `limb: null` clears a stated limb. Only intent is editable —
+ * a tool that could rewrite reps or weights would make stored history
+ * unfalsifiable.
  */
 export const SetUpdateInput = z.object({
   setId: z.string().min(1),
-  lifter: LifterLabel.nullable(),
+  lifter: LifterLabel.nullable().optional(),
+  limb: LimbSchema.nullable().optional(),
+  note: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .optional()
+    .describe('A note kept with the set (VW-1102). Adds to earlier notes; never replaces one.'),
+});
+
+/**
+ * Input for `set.log` (VW-1039): a free-weight set the lifter reports, stored with no device.
+ * `weightLbs` is what the lifter says; on a dumbbell lift it is the load in one hand.
+ * `loadBasis` defaults from the lift's equipment. `lifter` absent follows the open session's
+ * lifter, as a device set would; `null` is the owner.
+ */
+export const SetLogInput = z.object({
+  exerciseId: z.string().min(1),
+  weightLbs: z.number().positive().max(2000),
+  reps: z.number().int().min(1).max(100),
+  rir: z.number().int().min(0).max(10).optional(),
+  loadBasis: z.enum(LOAD_BASES).optional(),
+  setPurpose: SetPurposeSchema.optional(),
+  lifter: LifterLabel.nullable().optional(),
+});
+
+/**
+ * Input for `set.bar_disagreements` (VW-1102): bar sets whose two units counted differently,
+ * over the last `days` (default 90), optionally for one exercise.
+ */
+export const SetBarDisagreementsInput = z.object({
+  days: z.number().int().min(1).max(3650).optional(),
+  exerciseId: z.string().min(1).optional(),
+});
+
+/** Input for `set.log_undo`: today's last logged set for that lifter, never a device set. */
+export const SetLogUndoInput = z.object({
+  lifter: LifterLabel.nullable().optional(),
 });

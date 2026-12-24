@@ -62,6 +62,7 @@ import {
 } from '../store/types.js';
 import { wrapHandler } from './helpers.js';
 import { targetMusclesOf } from './metrics-tools.js';
+import { bodySideOf, countsTowardSideVolume } from '../store/body-side.js';
 
 const DEFAULT_LOOKBACK_WEEKS = 8;
 const DEFAULT_LIMIT = 20;
@@ -182,7 +183,7 @@ async function getProgressionForExercise(
     // rig would otherwise land in the owner's top-weight and volume trends.
     ...(input.lifter !== undefined ? { lifter: input.lifter } : {}),
     // VMCP-04.09: omitted ⇒ both sides, matching metrics.compute's default.
-    ...(input.side !== undefined ? { side: input.side } : {}),
+    ...(input.side !== undefined ? { side: input.side, includeBothLimbs: true } : {}),
   });
   // Ascending (matches getSetsForExercise's ORDER BY started_at ASC); dedupe
   // to distinct sessions, then keep the most-recent `limit` — this is also
@@ -232,10 +233,17 @@ async function getProgressionForExercise(
   // VMCP-04.09: the side filter narrows the same per-session sets used for
   // the main aggregation, applied AFTER exercise scoping so the H2
   // unattributed-set leniency still sees the session's full exercise context.
+  // VW-1055: the volume read takes both-limbs sets at half on each side; the comparison
+  // basis is a left/right read, so it takes only the side's own sets.
+  const { side } = input;
   const setsBySessionId =
-    input.side === undefined
+    side === undefined
       ? exerciseScopedSetsBySessionId
-      : filterSetsBySide(exerciseScopedSetsBySessionId, input.side);
+      : filterSets(exerciseScopedSetsBySessionId, (s) => countsTowardSideVolume(s, side));
+  const comparedSetsBySessionId =
+    side === undefined
+      ? exerciseScopedSetsBySessionId
+      : filterSets(exerciseScopedSetsBySessionId, (s) => bodySideOf(s) === side);
 
   const response = aggregateProgression(
     input.exerciseId,
@@ -243,6 +251,7 @@ async function getProgressionForExercise(
     windowEndedAt,
     sessions,
     setsBySessionId,
+    input.side,
   );
 
   return {
@@ -252,7 +261,7 @@ async function getProgressionForExercise(
     // is the clamped one, which is what keeps a zero-session answer from
     // reading as "you have never trained this".
     chapterStartedAt,
-    comparability: await pickProgressionBasis(state, limitedSessionIds, setsBySessionId),
+    comparability: await pickProgressionBasis(state, limitedSessionIds, comparedSetsBySessionId),
     ...(input.side === undefined
       ? { sideSplit: computeSideSplit(limitedSessionIds, exerciseScopedSetsBySessionId) }
       : {}),
@@ -388,13 +397,11 @@ function topWorkingSet<T extends StoredSet>(sets: readonly T[] | undefined): T |
   return working.reduce((top, set) => ((set.weightLbs ?? 0) > (top.weightLbs ?? 0) ? set : top));
 }
 
-function filterSetsBySide(
+function filterSets(
   setsBySessionId: Map<string, StoredSet[]>,
-  side: StoredSide,
+  keep: (set: StoredSet) => boolean,
 ): Map<string, StoredSet[]> {
-  return new Map(
-    [...setsBySessionId].map(([id, sets]) => [id, sets.filter((s) => s.side === side)]),
-  );
+  return new Map([...setsBySessionId].map(([id, sets]) => [id, sets.filter(keep)]));
 }
 
 /**
@@ -443,7 +450,7 @@ function computeSideSplit(
   setsBySessionId: Map<string, StoredSet[]>,
 ): SideSplitReport | undefined {
   const allSets = limitedSessionIds.flatMap((id) => setsBySessionId.get(id) ?? []);
-  if (!allSets.some((s) => s.side !== undefined)) return undefined;
+  if (!allSets.some((s) => bodySideOf(s) !== undefined)) return undefined;
 
   const lastSessionSets =
     setsBySessionId.get(limitedSessionIds[limitedSessionIds.length - 1]) ?? [];
@@ -481,7 +488,7 @@ function computeSideSplit(
  * first — the travel median still describes the window either way.
  */
 function storedSetupSignature(sets: readonly StoredSet[], side: StoredSide): SetupSignature {
-  const own = sets.filter((set) => set.side === side);
+  const own = sets.filter((set) => bodySideOf(set) === side);
   const medianRomM = medianRomMetres(
     own.map((set) => setMedianRomM(set)).filter((rom): rom is number => rom !== undefined),
   );
@@ -498,7 +505,7 @@ function sideSplitSummary(
   lastSessionSets: StoredSet[],
   side: StoredSide,
 ): SideSplitSummary {
-  const sideLastSessionSets = lastSessionSets.filter((s) => s.side === side);
+  const sideLastSessionSets = lastSessionSets.filter((s) => bodySideOf(s) === side);
   const lastSessionTopWeightLbs = sideLastSessionSets.reduce(
     (max, s) => (s.weightLbs !== undefined && s.weightLbs > max ? s.weightLbs : max),
     0,
@@ -508,7 +515,7 @@ function sideSplitSummary(
     .filter((v): v is number => v !== undefined);
   const lastSessionPeakForceLbs = peakForces.length > 0 ? Math.max(...peakForces) : undefined;
   return {
-    setCount: allSets.filter((s) => s.side === side).length,
+    setCount: allSets.filter((s) => bodySideOf(s) === side).length,
     lastSessionTopWeightLbs,
     ...(lastSessionPeakForceLbs !== undefined ? { lastSessionPeakForceLbs } : {}),
   };

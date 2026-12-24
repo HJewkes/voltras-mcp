@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "v52 back-fills a limb on old sets",
+      "file": "src/store/sqlite-store.ts",
+      "find": "    addColumnIfMissing(db, 'sets', 'limb', SET_LIMB_DDL);\n",
+      "replace": "    addColumnIfMissing(db, 'sets', 'limb', SET_LIMB_DDL);\n    db.exec(\"UPDATE sets SET limb = 'left'\");\n",
+      "kills": [
+        "v51 -> v52 migration reads an old store's sides and report as before, with no limb stated"
+      ]
+    },
+    {
+      "name": "row mapping drops limb",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  if (row.limb === 'left' || row.limb === 'right') out.limb = row.limb;\n",
+      "replace": "",
+      "kills": [
+        "v51 -> v52 migration stores and reads back a stated limb, and its body side wins the side filter"
+      ]
+    }
+  ]
+}

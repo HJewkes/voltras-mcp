@@ -1,0 +1,64 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a converted rung rounds up",
+      "file": "src/analytics/bar-target.ts",
+      "find": "  const stepped = Math.floor(raw / ladder.stepLbs) * ladder.stepLbs;",
+      "replace": "  const stepped = Math.ceil(raw / ladder.stepLbs) * ladder.stepLbs;",
+      "kills": [
+        "makes each rung a share of the load on the bar, rounded down per unit",
+        "rounds down to the step, and keeps within the unit and the ceiling"
+      ]
+    },
+    {
+      "name": "a bar weight can raise a rung above the cable-only one",
+      "file": "src/analytics/bar-target.ts",
+      "find": "  const capped = Math.min(stepped, ladder.maxLbs, ceilingLbs);",
+      "replace": "  const capped = Math.min(stepped, ladder.maxLbs);",
+      "kills": ["cannot be raised by a mistyped bar weight, however large either way"]
+    },
+    {
+      "name": "a converted rung passes the unit's heaviest setting",
+      "file": "src/analytics/bar-target.ts",
+      "find": "  const capped = Math.min(stepped, ladder.maxLbs, ceilingLbs);",
+      "replace": "  const capped = Math.min(stepped, ceilingLbs);",
+      "kills": ["never goes over the unit's heaviest setting, though the cable-only rung would"]
+    },
+    {
+      "name": "a converted rung drops under the unit's lightest setting",
+      "file": "src/analytics/bar-target.ts",
+      "find": "  return { kind: 'per_unit', weightLbs: Math.max(ladder.minLbs, capped) };",
+      "replace": "  return { kind: 'per_unit', weightLbs: capped };",
+      "kills": ["never goes under the unit's lightest setting"]
+    },
+    {
+      "name": "an unweighed bar reads as a 0 lb bar",
+      "file": "src/tools/warmup-bar.ts",
+      "find": "  return rig?.method === undefined ? undefined : rig.movingMassLbs;",
+      "replace": "  return rig === undefined ? undefined : (rig.movingMassLbs ?? 0);",
+      "kills": ["keeps the cable rungs, gives no load on the bar, and says why"]
+    },
+    {
+      "name": "a stated bar weight is worded as measured",
+      "file": "src/tools/warmup-bar.ts",
+      "find": "  const source = bar.rig?.method === 'bar_lift_test' ? 'measured' : 'stated';",
+      "replace": "  const source = 'measured';",
+      "kills": ["says a stated bar weight is stated"]
+    },
+    {
+      "name": "every lift is read as a shared bar",
+      "file": "src/tools/warmup-bar.ts",
+      "find": "  if (coupling !== 'rigid') return undefined;",
+      "replace": "",
+      "kills": ["adds nothing off a shared bar"]
+    },
+    {
+      "name": "the rung shares are taken of the cables without the bar",
+      "file": "src/tools/warmup-bar.ts",
+      "find": "  const onBar = 2 * input.workingWeightLbs + (rig.movingMassLbs ?? 0);",
+      "replace": "  const onBar = 2 * input.workingWeightLbs;",
+      "kills": ["makes each rung a share of the load on the bar, rounded down per unit"]
+    }
+  ]
+}

@@ -11,7 +11,10 @@
 // the owner's sets only (VW-169 — a guest working in is not the owner's
 // result), real sets only (a mock-adapter row is left out unless the server
 // itself runs on the mock adapter), and the working sets picked by the shared
-// `selectWorkingSets` rule so a ramp-up does not read as a light top set.
+// `selectReportedWorkingSets` rule: every set the lifter stated was a working
+// set, and otherwise the top-load sets, so a ramp-up does not read as a light
+// top set (VW-1053). The missed tally and the RIR line judge the work, so they
+// keep the top-load `selectWorkingSets` rule progression uses.
 
 import { UserFacingError } from '../errors.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
@@ -43,7 +46,19 @@ import {
   type StoredTrainingProgram,
 } from '../store/types.js';
 import { normaliseVelocityToMps } from '../store/velocity-units.js';
-import { isWarmupSet, selectWorkingSets } from '../store/working-sets.js';
+import {
+  isWarmupSet,
+  selectReportedWorkingSets,
+  selectWorkingSets,
+} from '../store/working-sets.js';
+import { describeBarCount } from '../state/bar-count.js';
+import {
+  barCountForSet,
+  notesForSets,
+  SET_NOTE_KIND,
+  type BarPair,
+  type SetNote,
+} from './bar-count-read.js';
 import { wrapHandler } from './helpers.js';
 import { estimateRepRir } from './rir-velocity-tools.js';
 import {
@@ -53,13 +68,19 @@ import {
   type ProgressionSuggestion,
 } from './plan-tools.js';
 import { getTierSignal, type Tier } from './tier-signal.js';
+import { countedReps } from '../store/rep-count.js';
+import { bodySideField, bodySideOf } from '../store/body-side.js';
+import { barLoadPhrase } from '../analytics/bar-load-text.js';
+import { barLoadForPair } from './bar-load-read.js';
 
 export const REPORT_SESSION_RESULTS_DESCRIPTION =
   'Render one completed session as a per-exercise result string in the free-text idiom a coach ' +
   'reads (`170 lb x 12` per working set, `L 30 lb x 13` / `R 30 lb x 12` for a bilateral pair, ' +
   'plus a `warm-up: 3 sets` count and a `missed: 1 of 3 sets below 8 reps` line when a planned ' +
-  'rep band was attached). Working sets only, by the same warm-up-then-top-load rule ' +
-  "`plan.suggest_progression` uses; a guest lifter's sets and zero-rep sets are excluded, " +
+  'rep band was attached). Lists every set stated as working through `setPurpose`, at any ' +
+  'load; a set with no stated purpose is listed only at the top load, the rule ' +
+  '`plan.suggest_progression` uses, and the missed line counts the top-load sets alone. ' +
+  "A guest lifter's sets and zero-rep sets are excluded, " +
   'as are mock-adapter sets unless the server itself runs on the mock adapter, ' +
   'and an exercise with no working set is omitted. Read-only and local: it queries ' +
   'the store and makes no network call. The session must already be ended.';
@@ -142,8 +163,11 @@ export async function buildSessionResults(
   }
   const sets = reportableSets(await state.store.getSetsForSession(sessionId), state.config.adapter);
   const planned = await loadPlannedExercises(state, sessionId);
+  const bars = await loadBarLines(state, sets);
   const exercises = [...groupByExercise(sets, session)]
-    .map(([exerciseId, group]) => renderExercise(state, exerciseId, group, planned.get(exerciseId)))
+    .map(([exerciseId, group]) =>
+      renderExercise(state, exerciseId, group, planned.get(exerciseId), bars),
+    )
     .filter((entry): entry is ExerciseResult => entry !== undefined);
   return { sessionId, endedAt, date: localDate(endedAt), exercises };
 }
@@ -160,9 +184,9 @@ function reportableSets(sets: StoredSet[], adapter: string): StoredSet[] {
   );
 }
 
-/** The device counts; the derived array is the fallback when it did not. */
+/** The device counts; a logged set's stated count, then the derived array, are the fallbacks. */
 function repCount(set: StoredSet): number {
-  return set.firmwareRepCount ?? set.reps.length;
+  return countedReps(set);
 }
 
 /**
@@ -189,13 +213,14 @@ function renderExercise(
   exerciseId: string,
   sets: StoredSet[],
   planned: StoredPlannedExercise | undefined,
+  bars: ReadonlyMap<string, BarReportLine>,
 ): ExerciseResult | undefined {
   const working = selectWorkingSets(sets);
   if (working.length === 0) return undefined;
-  const lines = renderWorkingSetLines(working);
+  const lines = renderWorkingSetLines(selectReportedWorkingSets(sets), bars);
   const warmups = sets.filter(isWarmupSet).length;
   if (warmups > 0) lines.push(`warm-up: ${warmups} ${pluralSets(warmups)}`);
-  const missed = renderMissedLine(working, planned);
+  const missed = renderMissedLine(working, planned, bars);
   if (missed !== undefined) lines.push(missed);
   return {
     exerciseId,
@@ -206,15 +231,26 @@ function renderExercise(
 
 /**
  * One line per working set, except that the two sides of a bilateral effort
- * render as an `L` / `R` pair at the position of whichever side came first.
+ * render as an `L` / `R` pair at the position of whichever side came first, and a
+ * bar the two units share renders as its one line (VW-1102).
  */
-function renderWorkingSetLines(working: StoredSet[]): string[] {
+function renderWorkingSetLines(
+  working: StoredSet[],
+  bars: ReadonlyMap<string, BarReportLine>,
+): string[] {
   const lines: string[] = [];
   const done = new Set<string>();
   for (const set of working) {
     const groupId = set.bilateralGroupId;
+    const barLine = groupId === undefined ? undefined : bars.get(groupId)?.line;
+    if (barLine !== undefined && groupId !== undefined) {
+      if (!done.has(groupId)) lines.push(barLine);
+      done.add(groupId);
+      continue;
+    }
     if (groupId === undefined) {
-      lines.push(renderLoadAndReps(set));
+      // VW-1055: a stated limb names the arm; an unpaired set with none reads as it always did.
+      lines.push(set.limb !== undefined ? renderSidedLine(set) : renderLoadAndReps(set));
       continue;
     }
     if (done.has(groupId)) continue;
@@ -225,15 +261,93 @@ function renderWorkingSetLines(working: StoredSet[]): string[] {
   return lines;
 }
 
+/**
+ * The one line for each bar effort in `sets` (VW-1102), keyed by group id. A bar pair is
+ * two unit sessions, so the other unit's row is read from its own session.
+ */
+async function loadBarLines(
+  state: ServerState,
+  sets: StoredSet[],
+): Promise<Map<string, BarReportLine>> {
+  const lines = new Map<string, BarReportLine>();
+  for (const set of sets) {
+    const groupId = set.bilateralGroupId;
+    if (groupId === undefined || lines.has(groupId)) continue;
+    const pair = await barCountForSet(state.store, set);
+    if (pair === undefined) continue;
+    const load = barLoadPhrase(await barLoadForPair(state.store, pair.rows));
+    const line = renderBarLine(pair, load, await notesForSets(state.store, pair.rows));
+    lines.set(groupId, { line, count: pair.bar.count });
+  }
+  return lines;
+}
+
+/** A bar effort's report line, and the one count its rep band is judged on (VW-1106). */
+interface BarReportLine {
+  line: string;
+  count: number;
+}
+
+/**
+ * `80 lb x 8 (2 × 40 lb)`: the cables' total first, then what each unit was set to
+ * (VW-1106), then the load on the bar (VW-1112), the units' note when they disagree and any
+ * note kept on the set:
+ * `80 lb x 8 (2 × 40 lb) · ≈ 94 lb on the bar · units 8/9, counted 8 (left unit 8, right unit 9)`.
+ * A bar nobody weighed reads `bar weight not measured`, never a number.
+ */
+function renderBarLine(
+  { bar, rows }: BarPair,
+  barLoad: string | undefined,
+  notes: readonly SetNote[],
+): string {
+  const parts = [`${barLoadText(rows, bar.count)}`];
+  if (barLoad !== undefined) parts.push(barLoad);
+  if (bar.unitsDisagree) parts.push(describeBarCount(bar));
+  parts.push(...notes.map((note) => `note: ${JSON.stringify(note.text)}`));
+  return parts.join(' · ');
+}
+
+/**
+ * The bar's load and count. Two plain weights read as their total with the units' sum
+ * after it; anything else (chains, a mode with no weight) keeps the units' own loads.
+ */
+function barLoadText(rows: readonly [StoredSet, StoredSet], count: number): string {
+  const [loadA, loadB] = rows.map((row) => describeLoad(row));
+  if (loadA === '—' && loadB === '—') return `${count} reps`;
+  const sum = loadA === loadB ? `2 × ${loadA}` : `${loadA} + ${loadB}`;
+  const [a, b] = rows;
+  if (!isPlainWeight(a) || !isPlainWeight(b)) return `${sum} x ${count}`;
+  const total = describeLoad({ ...a, weightLbs: a.weightLbs + b.weightLbs });
+  return `${total} x ${count} (${sum})`;
+}
+
+/** A load that reads as a bare weight, `40 lb`: no chains, and a mode that shows the weight. */
+function isPlainWeight(set: StoredSet): set is StoredSet & { weightLbs: number } {
+  return (
+    Number.isFinite(set.weightLbs) &&
+    set.chainsLbs === undefined &&
+    describeLoad(set).endsWith(' lb')
+  );
+}
+
 /** Left before right; a side-unknown row of the pair sorts last. */
 function orderBySide(pair: StoredSet[]): StoredSet[] {
-  const rank = (set: StoredSet): number => (set.side === 'left' ? 0 : set.side === 'right' ? 1 : 2);
+  const rank = (set: StoredSet): number => {
+    const side = bodySideOf(set);
+    return side === 'left' ? 0 : side === 'right' ? 1 : 2;
+  };
   return [...pair].sort((a, b) => rank(a) - rank(b));
 }
 
 function renderSidedLine(set: StoredSet): string {
-  const label = set.side === 'left' ? 'L ' : set.side === 'right' ? 'R ' : '';
-  return `${label}${renderLoadAndReps(set)}`;
+  return `${sideLabel(set)}${renderLoadAndReps(set)}`;
+}
+
+/** `L ` / `R ` by body side, `L+R ` for both limbs together (VW-1055), else nothing. */
+function sideLabel(set: StoredSet): string {
+  if (set.limb === 'both') return 'L+R ';
+  const side = bodySideOf(set);
+  return side === 'left' ? 'L ' : side === 'right' ? 'R ' : '';
 }
 
 /**
@@ -253,11 +367,31 @@ function renderLoadAndReps(set: StoredSet): string {
 function renderMissedLine(
   working: StoredSet[],
   planned: StoredPlannedExercise | undefined,
+  bars: ReadonlyMap<string, BarReportLine>,
 ): string | undefined {
   const low = planned?.targetRepsLow;
-  const missed = countMissed(working.map(repCount), low);
+  const efforts = oneRowPerBar(working, bars);
+  const reps = efforts.map((set) => barCountOf(set, bars) ?? repCount(set));
+  const missed = countMissed(reps, low);
   if (missed === undefined || missed === 0) return undefined;
-  return `missed: ${missed} of ${working.length} ${pluralSets(working.length)} below ${low} reps`;
+  return `missed: ${missed} of ${efforts.length} ${pluralSets(efforts.length)} below ${low} reps`;
+}
+
+/** The rows with a bar's second unit dropped, so a bar is judged once. */
+function oneRowPerBar(sets: StoredSet[], bars: ReadonlyMap<string, BarReportLine>): StoredSet[] {
+  const seen = new Set<string>();
+  return sets.filter((set) => {
+    const groupId = set.bilateralGroupId;
+    if (groupId === undefined || !bars.has(groupId)) return true;
+    if (seen.has(groupId)) return false;
+    seen.add(groupId);
+    return true;
+  });
+}
+
+/** A bar unit's row is judged on the bar's one count, not its own unit's. */
+function barCountOf(set: StoredSet, bars: ReadonlyMap<string, BarReportLine>): number | undefined {
+  return set.bilateralGroupId === undefined ? undefined : bars.get(set.bilateralGroupId)?.count;
 }
 
 /**
@@ -578,7 +712,7 @@ async function rirLineForExercise(state: ServerState, sets: StoredSet[]): Promis
     {
       userId: LOCAL_USER_ID,
       exerciseId: set.exerciseId,
-      ...(set.side !== undefined ? { side: set.side } : {}),
+      ...bodySideField(set),
     },
     'rir-estimate',
   );
@@ -746,7 +880,10 @@ async function buildCheckIn(
   from: string,
   to: string,
 ): Promise<WeeklyCheckIn | null> {
-  const rows = await state.store.getSelfReportsForUser({ userId: LOCAL_USER_ID, from, to });
+  // A set note (VW-1102) is about one set, not the lifter's week, so it is not a check-in.
+  const rows = (
+    await state.store.getSelfReportsForUser({ userId: LOCAL_USER_ID, from, to })
+  ).filter((row) => row.kind !== SET_NOTE_KIND);
   if (rows.length === 0) {
     return input.notes === undefined
       ? null

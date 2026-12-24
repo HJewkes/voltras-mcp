@@ -28,7 +28,14 @@ import {
   type BodyFatTier,
   type SameDeviceDelta,
 } from '../analytics/body-fat-sources.js';
-import { localDate } from '../analytics/training-days.js';
+import { TREND_WEIGHT_WINDOW_DAYS, trendWeight } from '../analytics/daily-weight.js';
+import { localDate, localMidnightIso, todayLocal } from '../analytics/training-days.js';
+import {
+  HELD_BELOW_DEFAULT_MIN_READINGS,
+  HELD_BELOW_DEFAULT_WINDOW_DAYS,
+  weightMilestoneState,
+  type WeightMilestoneState,
+} from '../analytics/weight-milestones.js';
 import { onboardingGaps, type OnboardingGaps } from '../profile/onboarding-gaps.js';
 import { latestReturnClearance } from '../profile/return-clearance.js';
 import {
@@ -50,6 +57,7 @@ import {
   ProfileSetDietPhaseInputRefined,
   ProfileSetTrainingBackgroundInput,
   ProfileSetTrainingBackgroundInputRefined,
+  ProfileSetWeightMilestonesInput,
   WEEKLY_CHECKIN_CODES,
   WEEKLY_CHECKIN_KIND,
 } from '../schemas/profile.js';
@@ -62,6 +70,7 @@ import {
   type StoredBodyMetric,
   type StoredDietPhase,
   type StoredTrainingProfile,
+  type StoredWeightMilestone,
 } from '../store/types.js';
 import { wrapHandler } from './helpers.js';
 import { resolveDefaultProgram } from './plan-tools.js';
@@ -103,7 +112,8 @@ const SET_TRAINING_BACKGROUND_DESCRIPTION =
   'profile.get_tier_signal for that), and it never interprets an injury clinically. ' +
   'returnClearance (cleared, cleared_with_limit, not_yet; returnClearanceOn defaults to today) ' +
   'is asked once after a break for illness, injury or a procedure. Never ask or record what a ' +
-  'limit is. The later-dated answer stands.';
+  'limit is. The later-dated answer stands. returnBreakMonths: months off before a return ' +
+  'happening now, not lastBreakMonths; only the return window reads it.';
 
 const GET_TRAINING_BACKGROUND_DESCRIPTION =
   'Read back the stored training-background/onboarding profile for the user. Returns ' +
@@ -191,15 +201,17 @@ const LOG_BODYWEIGHT_DESCRIPTION =
   'never propose a schedule for doing so: log what they volunteer and nothing more.';
 
 const GET_BODY_METRICS_DESCRIPTION =
-  'Read back logged bodyweight readings, newest-first. sinceDays optionally limits how far ' +
-  'back the returned series goes; omitted returns the whole history. ' +
+  'Read back logged bodyweight readings, newest-first. sinceDays defaults to 90; pass more ' +
+  'only when the question needs older readings. Every series reads that window. ' +
   'sevenDayMeanBodyweightLbs is the mean of readings from the last 7 days, reported only when ' +
   'there are at least 3 such readings (null otherwise) — advisory context, never a rate-of-' +
   'change verdict. leannessSeries and waistSeries come back RAW, newest-first: a waist ' +
   'measurement is a trend leg and has no percentage conversion anywhere in this server. ' +
   'bodyFatReadings grades each body-fat reading by its source — tier (reference/high/moderate/' +
   'low), absoluteSeePctPoints, citationIds and sourceNote — and every entry carries ' +
-  'displayOnly: true with displayOnlyReason. Read the absolute number out as a display value ' +
+  'displayOnly: true with displayOnlyReason. A reading whose date is known only to its month carries ' +
+  'a month date precision: say the month and year, never the day. ' +
+  'Read the absolute number out as a display value ' +
   'only, never as a measurement and never as evidence for a training decision. ' +
   'bodyFatChanges holds one entry per consecutive pair of body-fat readings: a pair from the ' +
   'SAME source gets delta with deltaPctPoints, bandPctPoints (the change-error band for that ' +
@@ -249,6 +261,13 @@ const RESPOND_RECOMP_ADVISORY_DESCRIPTION =
   'Declining files the proposal with the inputs and thresholds it fired on, and the same ' +
   'evidence is not offered again until a later block boundary or a stronger band. Call this ' +
   'only when a proposal is actually open; with none open it records nothing and says why.';
+
+const SET_WEIGHT_MILESTONES_DESCRIPTION =
+  "Replace the lifter's weight milestones with this list and return each one's state. " +
+  'Kinds: trend_at_or_below (the 7-day trend at or below the value), reading_below (one ' +
+  'reading under it), held_below (every reading in windowDays under it, with at least ' +
+  'minReadings; 28 and 16 when omitted). Only readings from startsOn count, and a reached ' +
+  'date is kept if the weight rises again. Use values the lifter gave; never suggest one.';
 
 export function registerProfileTools(
   _server: McpServer,
@@ -322,6 +341,13 @@ export function registerProfileTools(
   );
   install(
     placeholders,
+    'profile.set_weight_milestones',
+    ProfileSetWeightMilestonesInput,
+    wrapHandler(ProfileSetWeightMilestonesInput, (input) => setWeightMilestones(state, input)),
+    SET_WEIGHT_MILESTONES_DESCRIPTION,
+  );
+  install(
+    placeholders,
     'profile.log_weekly_checkin',
     ProfileLogWeeklyCheckinInput,
     wrapHandler(ProfileLogWeeklyCheckinInput, (input) => logWeeklyCheckin(state, input)),
@@ -374,6 +400,7 @@ const PLAIN_MERGE_FIELDS = [
   'target',
   'namedProgramHistory',
   'lastBreakMonths',
+  'returnBreakMonths',
   // `injuries` copies wholesale like the rest, but the value it copies is the
   // WHOLE list: a caller re-sends every injury still standing, so a resolved
   // one can actually disappear. `[]` is a real answer ("asked, none").
@@ -557,10 +584,58 @@ async function logBodyweight(
   return { entry };
 }
 
-/** Days a reading must fall within to count toward the 7-day mean. */
-const SEVEN_DAY_MEAN_WINDOW_DAYS = 7;
-/** Minimum reading count before the 7-day mean is reported at all. */
-const SEVEN_DAY_MEAN_MIN_READINGS = 3;
+/** A stored milestone with where it stands today. */
+type WeightMilestoneWithState = StoredWeightMilestone & { state: WeightMilestoneState };
+
+/**
+ * `profile.set_weight_milestones` (VW-1010) — the only writer of `weight_milestones`. A
+ * `held_below` row is stored with its window and floor spelled out, so a later change to
+ * the defaults never changes a rule the lifter already set.
+ */
+async function setWeightMilestones(
+  state: ServerState,
+  input: z.infer<typeof ProfileSetWeightMilestonesInput>,
+): Promise<{ milestones: WeightMilestoneWithState[] }> {
+  const rows = input.milestones.map(({ kind, valueLbs, startsOn, windowDays, minReadings }) =>
+    kind === 'held_below'
+      ? {
+          kind,
+          valueLbs,
+          startsOn,
+          windowDays: windowDays ?? HELD_BELOW_DEFAULT_WINDOW_DAYS,
+          minReadings: minReadings ?? HELD_BELOW_DEFAULT_MIN_READINGS,
+        }
+      : { kind, valueLbs, startsOn },
+  );
+  const stored = await state.store.replaceWeightMilestones(
+    LOCAL_USER_ID,
+    rows,
+    new Date().toISOString(),
+  );
+  return { milestones: await withMilestoneStates(state, stored) };
+}
+
+/** Judge each milestone against every counted reading since the earliest start. */
+async function withMilestoneStates(
+  state: ServerState,
+  milestones: readonly StoredWeightMilestone[],
+): Promise<WeightMilestoneWithState[]> {
+  if (milestones.length === 0) return [];
+  const earliest = milestones.reduce((min, m) => (m.startsOn < min ? m.startsOn : min), '9999');
+  const sinceDays = Math.ceil((Date.now() - Date.parse(localMidnightIso(earliest))) / DAY_MS) + 1;
+  const readings = await state.store.listBodyMetrics(LOCAL_USER_ID, { sinceDays });
+  const today = todayLocal();
+  return milestones.map((m) => ({ ...m, state: weightMilestoneState(m, readings, today) }));
+}
+
+/**
+ * How far back `profile.get_body_metrics` reads when the caller names no window (VW-1009).
+ * An imported scale history can hold hundreds of rows, and a result that size stalls a
+ * session. ENGINEERING DEFAULT: about a quarter, which covers a 4- and 8-week rate.
+ */
+const BODY_METRICS_DEFAULT_SINCE_DAYS = 90;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Why a body-fat percentage never reads as a measurement here. One line,
@@ -582,6 +657,8 @@ interface GradedBodyFatReading {
   sourceNote: string;
   displayOnly: true;
   displayOnlyReason: string;
+  /** Present only when the date is known to its month and not its day (VW-1101). */
+  datePrecision?: 'month';
 }
 
 /** One consecutive pair of body-fat readings, banded or refused with a reason. */
@@ -596,7 +673,7 @@ interface BodyFatChange {
 
 /**
  * `profile.get_body_metrics` (VW-327, extended by VW-364) — read-only.
- * `sevenDayMeanBodyweightLbs` is computed over the trailing 7 days regardless
+ * `sevenDayMeanBodyweightLbs` is the trend weight over the trailing 7 days regardless
  * of `sinceDays`, so a caller asking for a longer series still gets a
  * meaningful recent mean.
  *
@@ -617,17 +694,15 @@ async function getBodyMetrics(
   waistSeries: { measuredAt: string; waistIn: number }[];
   bodyFatReadings: GradedBodyFatReading[];
   bodyFatChanges: BodyFatChange[];
+  weightMilestones: WeightMilestoneWithState[];
 }> {
   const series = await state.store.listBodyMetrics(LOCAL_USER_ID, {
-    ...(input.sinceDays !== undefined ? { sinceDays: input.sinceDays } : {}),
+    sinceDays: input.sinceDays ?? BODY_METRICS_DEFAULT_SINCE_DAYS,
   });
   const recent = await state.store.listBodyMetrics(LOCAL_USER_ID, {
-    sinceDays: SEVEN_DAY_MEAN_WINDOW_DAYS,
+    sinceDays: TREND_WEIGHT_WINDOW_DAYS + 1,
   });
-  const sevenDayMeanBodyweightLbs =
-    recent.length >= SEVEN_DAY_MEAN_MIN_READINGS
-      ? recent.reduce((sum, m) => sum + m.bodyweightLbs, 0) / recent.length
-      : null;
+  const sevenDayMeanBodyweightLbs = trendWeight(recent, new Date().toISOString())?.lbs ?? null;
   return {
     series,
     sevenDayMeanBodyweightLbs,
@@ -641,6 +716,10 @@ async function getBodyMetrics(
     ),
     bodyFatReadings: gradedBodyFatReadings(series),
     bodyFatChanges: bodyFatChanges(series),
+    weightMilestones: await withMilestoneStates(
+      state,
+      await state.store.listWeightMilestones(LOCAL_USER_ID),
+    ),
   };
 }
 
@@ -656,6 +735,9 @@ function bodyFatReadingsAscending(series: readonly StoredBodyMetric[]): BodyFatR
 }
 
 function gradedBodyFatReadings(series: readonly StoredBodyMetric[]): GradedBodyFatReading[] {
+  const monthOnly = new Set(
+    series.filter((m) => m.datePrecision === 'month').map((m) => m.measuredAt),
+  );
   return bodyFatReadingsAscending(series).map((reading) => {
     const row = BODY_FAT_SOURCE_TIERS[reading.source];
     return {
@@ -668,6 +750,7 @@ function gradedBodyFatReadings(series: readonly StoredBodyMetric[]): GradedBodyF
       sourceNote: row.note,
       displayOnly: true,
       displayOnlyReason: BODY_FAT_DISPLAY_ONLY_REASON,
+      ...(monthOnly.has(reading.measuredAt) ? { datePrecision: 'month' as const } : {}),
     };
   });
 }

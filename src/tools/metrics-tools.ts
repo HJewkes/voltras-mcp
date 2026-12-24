@@ -83,9 +83,9 @@ import {
   estimateLoad,
   type LoadVelocityProfile,
   computeSessionFatigue,
+  computeVolume,
   computeStrengthEstimate,
   computeVBTSetFatigueIndex,
-  computeVolume,
   createTechniqueBaseline,
   type BaselineKey,
   type DriftGuardVerdict,
@@ -191,11 +191,14 @@ import {
 } from '../analytics/rir-velocity.js';
 import { estimateRepRir, type RirEstimateBasis } from './rir-velocity-tools.js';
 import { selectEligibleReps } from '../state/rep-eligibility.js';
+import { getEffortSetsForExercise } from '../store/bar-efforts.js';
 import {
   groupBySessionId,
+  processedSetSources,
   toProcessedSessions,
   type ProcessedSessionSource,
 } from '../store/processed-session-mapper.js';
+import { countEfforts } from '../store/effort-count.js';
 import { scopeSessionSetsToExerciseId } from '../store/set-scope.js';
 import {
   LOCAL_USER_ID,
@@ -209,6 +212,9 @@ import { normalisePositionsToMetres } from '../store/position-units.js';
 import { normaliseVelocityToMps } from '../store/velocity-units.js';
 import { e1rmBand, type E1RMBand } from './e1rm-band.js';
 import { errorResult, textResult, wrapHandler, type ToolResult } from './helpers.js';
+import { countedReps, isLoggedSet, rowOrLoggedReps } from '../store/rep-count.js';
+import { tonnageLoadLbs } from '../store/tonnage.js';
+import { baselineSideOf, bodySideField } from '../store/body-side.js';
 
 type MetricsComputeInputType = z.infer<typeof MetricsComputeInput>;
 
@@ -240,6 +246,20 @@ function normalisedReps(stored: StoredSet): AnalyticsRep[] {
  * Build the parallel `weights` array the session-level analytics functions
  * accept, sourced from each `StoredSet.weightLbs`.
  */
+/**
+ * Device sets through workout-analytics' `computeVolume`, unchanged; a logged set has no rep rows,
+ * so it adds its stated reps times its load, a dumbbell pair counting both hands (`store/tonnage.ts`).
+ */
+function sessionTonnageLbs(sets: readonly StoredSet[]): number {
+  const device = sets.filter((set) => !isLoggedSet(set));
+  const logged = sets.filter(isLoggedSet);
+  const deviceTonnage = computeVolume(device.map(toAnalyticsSet), weightsOf(device));
+  return logged.reduce(
+    (sum, set) => sum + (tonnageLoadLbs(set) ?? 0) * rowOrLoggedReps(set),
+    deviceTonnage,
+  );
+}
+
 function weightsOf(sets: readonly StoredSet[]): number[] {
   // 0 for a set with no recorded weight. This is a COMPUTE boundary, not a
   // storage one: the analytics functions take a weights array positionally
@@ -278,8 +298,7 @@ async function setsForSessionExercise(state: ServerState, sessionId: string): Pr
 async function compute(state: ServerState, input: MetricsComputeInputType): Promise<unknown> {
   switch (input.pipeline) {
     case 'vbt.set': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       return getSetVelocitySummary(toAnalyticsSet(set));
     }
 
@@ -293,7 +312,7 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
       // load to regress on — including it as 0 would corrupt the load-velocity fit,
       // so it drops out of the profile input rather than being coerced.
       const points: LoadVelocityDataPoint[] = (sets as StoredSet[])
-        .filter((s) => Number.isFinite(s.weightLbs))
+        .filter((s) => Number.isFinite(s.weightLbs) && !isLoggedSet(s))
         .map((s) => ({
           load: s.weightLbs as number,
           velocity: getSetMeanVelocity(toAnalyticsSet(s)),
@@ -304,20 +323,17 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
     }
 
     case 'fatigue.set': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       return getSetFatigueIndex(toAnalyticsSet(set));
     }
 
     case 'fatigue.verdict': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       return getSetFatigueVerdict(toAnalyticsSet(set));
     }
 
     case 'vbt.rir': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       if (set.reps.length === 0) throw notFound(`set '${input.setId}' has no reps`);
       return rirForSet(state, set, input.targetReps);
     }
@@ -329,7 +345,7 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
       if (sets.length === 0) throw notFound(`session '${input.sessionId}' has no sets`);
       const counts = setsByAttribution(state, sets);
       const result: SessionVolumeResult = {
-        tonnageLbs: computeVolume(sets.map(toAnalyticsSet), weightsOf(sets)),
+        tonnageLbs: sessionTonnageLbs(sets),
         setsByMuscle: counts.landmark,
         doseSetsByMuscle: counts.dose,
         muscleMapVersion: MUSCLE_MAP_VERSION,
@@ -377,10 +393,8 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
     }
 
     case 'quality.rep': {
-      const target = await state.store.getSet(input.setId);
-      if (!target) throw notFound(`set '${input.setId}' not found`);
-      const baseline = await state.store.getSet(input.baselineSetId);
-      if (!baseline) throw notFound(`baseline set '${input.baselineSetId}' not found`);
+      const target = await measuredSet(state, input.setId);
+      const baseline = await measuredSet(state, input.baselineSetId, 'baseline set');
       if (baseline.reps.length === 0) {
         throw notFound(`baseline set '${input.baselineSetId}' has no reps`);
       }
@@ -488,8 +502,7 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
     }
 
     case 'quality.hesitation': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       // `reps` degrades to `any[]` through the package's .d.ts here (see
       // `rirForSet`'s note on the same pattern), so the element type is
       // annotated explicitly rather than inferred.
@@ -498,8 +511,7 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
     }
 
     case 'quality.bounce': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       // See `quality.hesitation`'s note above: `reps` degrades to `any[]`
       // through the package's .d.ts here, so the element type is annotated
       // explicitly rather than inferred.
@@ -508,8 +520,7 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
     }
 
     case 'quality.rom': {
-      const set = await state.store.getSet(input.setId);
-      if (!set) throw notFound(`set '${input.setId}' not found`);
+      const set = await measuredSet(state, input.setId);
       return romIntegrityForSet(state, set);
     }
 
@@ -530,9 +541,10 @@ async function compute(state: ServerState, input: MetricsComputeInputType): Prom
  */
 const HISTORY_DEFAULT_WEEKS = 12;
 
-/** `2026-09-08` -> `2026-06-16`-style cutoff, `weeks` weeks before now. */
-function weeksAgoIso(weeks: number): string {
-  return new Date(Date.now() - weeks * 7 * 24 * 60 * 60 * 1000).toISOString();
+/** `2026-09-08` -> `2026-06-16`-style cutoff, `weeks` weeks before `asOf` (default now). */
+function weeksAgoIso(weeks: number, asOf?: string): string {
+  const endMs = asOf === undefined ? Date.now() : Date.parse(asOf);
+  return new Date(endMs - weeks * 7 * 24 * 60 * 60 * 1000).toISOString();
 }
 
 type HistoryTrendInput = Extract<MetricsComputeInputType, { pipeline: 'history.trend' }>;
@@ -790,15 +802,22 @@ function latestPoint(series: TimeSeries): { ts: string; value: number } {
 async function historyTrendSessions(
   state: HistoryTrendState,
   exerciseId: string,
-  fromIso: string,
-  side?: StoredSide,
+  range: { from: string; to?: string | undefined },
+  read: { side?: StoredSide | undefined; perUnit?: boolean | undefined } = {},
 ): Promise<ProcessedSession[]> {
-  const sets = await state.store.getSetsForExercise({
+  const filter = {
     userId: LOCAL_USER_ID,
     exerciseId,
-    from: fromIso,
-    ...(side !== undefined ? { side } : {}),
-  });
+    from: range.from,
+    ...(range.to !== undefined ? { to: range.to } : {}),
+    ...(read.side !== undefined ? { side: read.side } : {}),
+  };
+  // VW-1106: a bar two units share is one effort at the total; `perUnit` is the reading
+  // before that, kept only for a goal target that was set at one unit's load.
+  const sets =
+    read.perUnit === true
+      ? await state.store.getSetsForExercise(filter)
+      : (await getEffortSetsForExercise(state.store, filter)).sets;
   const bySession = groupBySessionId(sets);
   // Local wall clock, so workout-analytics' UTC ISO-week buckets are local weeks (VW-477).
   const sources: ProcessedSessionSource[] = [...bySession.entries()].map(([id, group]) => ({
@@ -844,7 +863,8 @@ function trendReadout(
  * structurally, so the MCP tool path is unchanged.
  */
 export interface HistoryTrendState extends DietPhaseReadState {
-  store: Pick<SessionStore, 'getSetsForExercise' | 'getDietPhaseCovering' | 'chapterStartedAt'>;
+  store: Pick<SessionStore, 'getSetsForExercise' | 'getDietPhaseCovering' | 'chapterStartedAt'> &
+    Partial<Pick<SessionStore, 'listExerciseSetups'>>;
 }
 
 /**
@@ -858,6 +878,16 @@ export interface HistoryTrendOptions {
   weeks?: number | undefined;
   thresholdPct?: number | undefined;
   minDays?: number | undefined;
+  /**
+   * The instant the window ends at, for a read as of an earlier date (VW-1093). Absent means
+   * now. Both window ends follow it, so a past week reads the sets it had, not today's.
+   */
+  asOf?: string | undefined;
+  /**
+   * Read each unit of a shared bar at its own load, as every read did before VW-1106. Only a
+   * goal target set at that scale asks for it (`analytics/bar-goal-scale.ts`).
+   */
+  perUnit?: boolean | undefined;
 }
 
 /**
@@ -879,8 +909,12 @@ export async function computeHistoryTrend(
 ): Promise<HistoryTrendResult> {
   const weeks = input.weeks ?? HISTORY_DEFAULT_WEEKS;
   const chapterStartedAt = await state.store.chapterStartedAt(LOCAL_USER_ID, input.exerciseId);
-  const fromIso = clampToChapter(weeksAgoIso(weeks), chapterStartedAt);
-  const sessions = await historyTrendSessions(state, input.exerciseId, fromIso, side);
+  const fromIso = clampToChapter(weeksAgoIso(weeks, input.asOf), chapterStartedAt);
+  const range = { from: fromIso, to: input.asOf };
+  const sessions = await historyTrendSessions(state, input.exerciseId, range, {
+    side,
+    perUnit: input.perUnit,
+  });
   if (sessions.length === 0) {
     if (chapterStartedAt !== null) return emptyChapterTrend(chapterStartedAt);
     throw notFound(`exercise '${input.exerciseId}' has no working sets in the last ${weeks} weeks`);
@@ -1006,9 +1040,9 @@ interface HistoryWeeklyVolumeResult {
  */
 const HISTORY_WEEKLY_VOLUME_SESSION_LIMIT = 500;
 
-/** The device counts; the derived rep array is the fallback when it did not. */
+/** The device counts; a logged set's stated count, then the derived rep array, are the fallbacks. */
 function weeklyVolumeRepCount(set: StoredSet): number {
-  return set.firmwareRepCount ?? set.reps.length;
+  return countedReps(set);
 }
 
 /**
@@ -1151,7 +1185,7 @@ async function computeHistoryWeeklyVolume(
     },
     period,
   );
-  const counts = setsInPeriodByAttribution(state, muscleSessions, period);
+  const counts = setsInPeriodByAttribution(state, muscleSessions, exerciseGroupSets, period);
 
   // THRESHOLDS LEAVE NULL — see the schema's `history.weekly_volume` comment.
   return {
@@ -1166,11 +1200,13 @@ async function computeHistoryWeeklyVolume(
 
 /**
  * Both set reads over the per-exercise sessions `getVolumeByMuscleGroup` sums,
- * inside the same inclusive bounds it applies to a session's start.
+ * inside the same inclusive bounds it applies to a session's start. The count
+ * reads the stored rows behind each session, so a two-unit set counts once (VW-1091).
  */
 function setsInPeriodByAttribution(
   state: ServerState,
   sessions: readonly ProcessedSession[],
+  storedBySession: ReadonlyMap<string, readonly StoredSet[]>,
   period: { from: string; to: string },
 ): AttributedSetCounts {
   return countSetsByAttribution(
@@ -1178,7 +1214,7 @@ function setsInPeriodByAttribution(
       .filter((s) => s.startedAt >= period.from && s.startedAt <= period.to)
       .map((s) => ({
         rows: s.exerciseId === undefined ? [] : attributionOf(state, s.exerciseId),
-        sets: s.sets.length,
+        sets: countEfforts(processedSetSources(storedBySession.get(s.id) ?? [])),
       })),
   );
 }
@@ -1314,7 +1350,7 @@ async function romBaseline(state: ServerState, set: StoredSet): Promise<RomBasel
   const key: BaselineKey = {
     userId: LOCAL_USER_ID,
     exerciseId,
-    ...(set.side !== undefined ? { side: set.side } : {}),
+    ...bodySideField(set),
   };
   const reference = await referenceSessionFor(state, set, key);
   if (reference === undefined) {
@@ -1472,7 +1508,9 @@ async function profileE1RM(
   state: ServerState,
   exerciseId: string,
 ): Promise<{ profile: LoadVelocityProfile; gate: FeatureGateVerdict; mvt: MvtChoice }> {
-  const sets = await state.store.getSetsForExercise({
+  // VW-1106: at the same scale as `priorBestE1RM`, so a bar's estimate is compared with
+  // bests at its total and never with one unit's load.
+  const { sets } = await getEffortSetsForExercise(state.store, {
     userId: LOCAL_USER_ID,
     exerciseId,
     purpose: ['working'],
@@ -1568,7 +1606,7 @@ async function priorBestE1RM(state: ServerState, exerciseId: string): Promise<nu
     weeksAgoIso(HISTORY_DEFAULT_WEEKS),
     await state.store.chapterStartedAt(LOCAL_USER_ID, exerciseId),
   );
-  const sessions = await historyTrendSessions(state, exerciseId, fromIso);
+  const sessions = await historyTrendSessions(state, exerciseId, { from: fromIso });
   if (sessions.length === 0) return null;
   const built = buildTimeSeries(sessions, {
     metric: 'estimated_1rm',
@@ -1631,12 +1669,13 @@ interface SessionVolumeResult {
  * callers read it as "what got moved in this room". A set COUNT is a training
  * dose for one lifter, so it takes the owner's working sets only: a guest's
  * set (VW-169) is not the owner's volume and a warm-up is not a working set.
+ * A set done on two units at once counts once (VW-1091); tonnage keeps both rows.
  */
 function setsByAttribution(state: ServerState, sets: readonly StoredSet[]): AttributedSetCounts {
   return countSetsByAttribution(
     [...workingSetsByExercise(sets, undefined)].map(([exerciseId, working]) => ({
       rows: attributionOf(state, exerciseId),
-      sets: working.length,
+      sets: countEfforts(working),
     })),
   );
 }
@@ -2230,12 +2269,13 @@ function comparabilitySubjectFetchers(state: ServerState): ComparabilitySubjectF
 function resolveKeySide(sets: readonly StoredSet[]): StoredSide | undefined {
   let seen: StoredSide | undefined;
   for (const set of sets) {
-    if (set.side === undefined) return undefined;
+    const side = baselineSideOf(set);
+    if (side === undefined) return undefined;
     if (seen === undefined) {
-      seen = set.side;
+      seen = side;
       continue;
     }
-    if (set.side !== seen) return undefined;
+    if (side !== seen) return undefined;
   }
   return seen;
 }
@@ -2472,7 +2512,7 @@ async function rirGate(state: ServerState, set: StoredSet): Promise<FeatureGateV
     {
       userId: LOCAL_USER_ID,
       exerciseId: set.exerciseId,
-      ...(set.side !== undefined ? { side: set.side } : {}),
+      ...bodySideField(set),
     },
     'rir-estimate',
   );
@@ -2514,6 +2554,16 @@ class CodedError extends UserFacingError {
   }
 }
 const notFound = (msg: string): CodedError => new CodedError('NOT_FOUND', msg);
+
+/** One stored set a telemetry pipeline can measure; a set logged with no device has none. */
+async function measuredSet(state: ServerState, setId: string, label = 'set'): Promise<StoredSet> {
+  const set = await state.store.getSet(setId);
+  if (!set) throw notFound(`${label} '${setId}' not found`);
+  if (isLoggedSet(set)) {
+    throw notFound(`${label} '${setId}' was logged with no device, so it has no telemetry`);
+  }
+  return set;
+}
 
 /**
  * Hot-swap the placeholder `metrics.compute` callback installed at server
@@ -2561,7 +2611,8 @@ const METRICS_COMPUTE_DESCRIPTION =
   'the dose read: a set adds each muscle its weight (1 or 0.5), so the chest press also adds ' +
   '0.5 to `front_delts` and `triceps`. Compare only `setsByMuscle` with a volume landmark; ' +
   'show the dose read labelled as dose. `muscleMapVersion` stamps the weight table used. An ' +
-  'exercise the catalog does not know counts under `unknown` in `setsByMuscle` only. ' +
+  'exercise the catalog does not know counts under `unknown` in `setsByMuscle` only. A set ' +
+  'done on two units at once is stored as two rows and counts once in both reads. ' +
   "`session.fatigue` (sessionId) — cross-set fatigue decay for the session's own exercise, " +
   'folded with within-set fatigue so a single hard set still reads as fatigued, plus ' +
   '`fatigueAxes` (see `session.perturbation`). ' +
@@ -2637,7 +2688,9 @@ const METRICS_COMPUTE_DESCRIPTION =
   "`{ exerciseId }` (fits a load-velocity profile over that exercise's own working sets the " +
   'same way `vbt.profile` does, then solves for the load at MVT — gated on `relative-signal`, ' +
   'the same gate `session.perturbation`/`session.junk_volume` use), or both (hybrid — a ' +
-  'confidence-weighted combination of the two). A lone `load` or a lone `reps`, or neither ' +
+  'confidence-weighted combination of the two). On two units sharing one bar, history and ' +
+  'bests are the total of both settings, so pass `load` as that total. A lone `load` or a ' +
+  'lone `reps`, or neither ' +
   "field, is refused with INVALID_INPUT. The response echoes WA's own `E1RMEstimate` verbatim " +
   'as `estimate` (`e1RM`, `confidence`, `method`) alongside the top-level `method` and `gate`; ' +
   '`estimate` is null only when a `profile`/`hybrid` read is gated `withheld` — `gate` still ' +
@@ -2675,7 +2728,9 @@ const METRICS_COMPUTE_DESCRIPTION =
   '`history.trend` (VW-144/VW-145) (exerciseId, optional weeks [default 12], metric ' +
   "[`topLoad`|`e1rm`|`volume`, default `topLoad`], thresholdPct, minDays) — this exercise's " +
   'own working, owner-only sets over the lookback window, bucketed by ISO week: `{ series, ' +
-  "trend, plateau, band }`. `trend`/`plateau` are WA's own `analyzeTrend`/`detectPlateau`; " +
+  'trend, plateau, band }`. Two units on one bar read as one set at the total of both ' +
+  'settings, older bar sets included; a bar row with no partner row is left out. ' +
+  "`trend`/`plateau` are WA's own `analyzeTrend`/`detectPlateau`; " +
   'omitted ' +
   "`thresholdPct`/`minDays` use WA's OWN defaults (5%, 14 days — never redeclared here), not " +
   "this server's. The trend's `direction` is ALWAYS null (VW-230) — every metric here is a " +

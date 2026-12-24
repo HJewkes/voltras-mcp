@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import type { Rep } from '@voltras/workout-analytics';
 import type { LiveState as LiveStateType } from '../../state/live-state.js';
 import type { ServerState } from '../../state/server-state.js';
+import { feedStillCable } from '../../state/__tests__/fixtures/cable-frames.js';
 import type { SessionStore, StoredSession, StoredSet } from '../../store/types.js';
 import type { Exercise, ExerciseService } from '../../exercises/exercise-service.js';
 import { MUSCLE_MAP_VERSION } from '../../exercises/muscle-map.js';
@@ -633,6 +634,7 @@ describe('session.end', () => {
 
   it('disengages the motor when force-closing an open set (safety)', async () => {
     await openSessionWithActiveSet();
+    feedStillCable(h.state, h.state.slots.get('primary')!);
     const r = await h.invoke('session.end', {});
     expect(r.isError).toBeUndefined();
     // The hand-rolled close never issued a motor stop — the cable stayed

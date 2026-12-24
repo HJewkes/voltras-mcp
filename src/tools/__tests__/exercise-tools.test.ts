@@ -87,10 +87,15 @@ function buildHarness(): {
   exercises.getById = getById as unknown as ExerciseService['getById'];
   const getExerciseSetup = vi.fn(async () => undefined);
   const putExerciseSetup = vi.fn(async () => undefined);
+  const getRig = vi.fn(async (id: string) =>
+    id === 'synthetic-rig'
+      ? { id, userId: 'local', name: 'synthetic bar', createdAt: '2026-09-01T00:00:00.000Z' }
+      : undefined,
+  );
 
   const state = {
     exercises,
-    store: { getExerciseSetup, putExerciseSetup },
+    store: { getExerciseSetup, putExerciseSetup, getRig },
   } as unknown as ServerState;
   const placeholders = new Map<string, FakePlaceholder>();
   for (const name of ['exercise.search', 'exercise.get', 'exercise.confirm_setup']) {
@@ -141,7 +146,7 @@ describe('registerExerciseTools', () => {
       const result = await harness.invoke('exercise.search', { query: 'bench' });
 
       expect(harness.search).toHaveBeenCalledTimes(1);
-      expect(harness.search).toHaveBeenCalledWith('bench');
+      expect(harness.search).toHaveBeenCalledWith('bench', 'cable');
       expect(result.isError).toBeUndefined();
       expect(JSON.parse(result.content[0].text)).toEqual(expected);
     });
@@ -151,7 +156,7 @@ describe('registerExerciseTools', () => {
 
       await harness.invoke('exercise.search', { query: '  Bench Press  ' });
 
-      expect(harness.search).toHaveBeenCalledWith('  Bench Press  ');
+      expect(harness.search).toHaveBeenCalledWith('  Bench Press  ', 'cable');
     });
 
     it('returns an empty array (not an error) when search has no matches', async () => {
@@ -294,6 +299,28 @@ describe('registerExerciseTools', () => {
       expect(parsed.message).toContain('invented');
     });
 
+    it('keeps the rig a card names, and refuses a rig nobody recorded (VW-1107)', async () => {
+      harness.getExerciseSetup.mockResolvedValue(detected);
+
+      const kept = await harness.invoke('exercise.confirm_setup', {
+        setupId: detected.id,
+        label: 'bar on the carriage',
+        card: { anchor: 'high', units: 2, rigId: 'synthetic-rig' },
+      });
+      const refused = await harness.invoke('exercise.confirm_setup', {
+        setupId: detected.id,
+        label: 'bar on the carriage',
+        card: { anchor: 'high', units: 2, rigId: 'synthetic-missing' },
+      });
+
+      expect(kept.isError).toBeUndefined();
+      expect(harness.putExerciseSetup).toHaveBeenCalledTimes(1);
+      const written = harness.putExerciseSetup.mock.calls[0][0] as StoredExerciseSetup;
+      expect(written.card).toEqual({ anchor: 'high', units: 2, rigId: 'synthetic-rig' });
+      expect(refused.isError).toBe(true);
+      expect(JSON.parse(refused.content[0].text)).toMatchObject({ code: 'NOT_FOUND' });
+    });
+
     it('returns INVALID_INPUT for an empty label', async () => {
       const result = await harness.invoke('exercise.confirm_setup', {
         setupId: detected.id,
@@ -346,6 +373,50 @@ describe('registerExerciseTools', () => {
 
       expect(harness.getExerciseSetup).not.toHaveBeenCalled();
       expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).code).toBe('INVALID_INPUT');
+    });
+
+    it('records a one-unit card with its slot (VW-1054)', async () => {
+      harness.getExerciseSetup.mockResolvedValue(detected);
+
+      await harness.invoke('exercise.confirm_setup', {
+        setupId: detected.id,
+        label: 'low pulley',
+        card: { anchor: 'low', units: 1, unitSlot: 'right' },
+      });
+
+      const written = harness.putExerciseSetup.mock.calls[0][0] as StoredExerciseSetup;
+      expect(written.card).toEqual({ anchor: 'low', units: 1, unitSlot: 'right' });
+    });
+
+    it('records how two units are joined (VW-1097)', async () => {
+      harness.getExerciseSetup.mockResolvedValue(detected);
+
+      await harness.invoke('exercise.confirm_setup', {
+        setupId: detected.id,
+        label: 'two handles',
+        card: { anchor: 'low', units: 2, coupling: 'independent' },
+      });
+
+      const written = harness.putExerciseSetup.mock.calls[0][0] as StoredExerciseSetup;
+      expect(written.card).toEqual({ anchor: 'low', units: 2, coupling: 'independent' });
+    });
+
+    it.each([
+      ['one unit with no slot', { anchor: 'low', units: 1 }],
+      ['two units with a slot', { anchor: 'low', units: 2, unitSlot: 'left' }],
+      ['a slot with no count', { anchor: 'low', unitSlot: 'left' }],
+      ['three units', { anchor: 'low', units: 3 }],
+      ['a coupling on one unit', { anchor: 'low', units: 1, unitSlot: 'left', coupling: 'rigid' }],
+      ['an unknown coupling', { anchor: 'low', units: 2, coupling: 'loose' }],
+    ])('returns INVALID_INPUT for a card with %s', async (_name, card) => {
+      const result = await harness.invoke('exercise.confirm_setup', {
+        setupId: detected.id,
+        label: 'low pulley',
+        card,
+      });
+
+      expect(harness.putExerciseSetup).not.toHaveBeenCalled();
       expect(JSON.parse(result.content[0].text).code).toBe('INVALID_INPUT');
     });
 

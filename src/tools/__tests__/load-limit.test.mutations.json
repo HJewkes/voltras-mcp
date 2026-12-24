@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "no exception for a write that only lowers",
+      "file": "src/state/load-ceiling.ts",
+      "find": "  if (!raisesAnySetting(current, change)) return;\n",
+      "replace": "",
+      "kills": [
+        "lowering a load that is already over the limit (VW-1052) lets the weight come down even while the unit stays over",
+        "lowering a load that is already over the limit (VW-1052) lets chains go to zero when the weight has not been reported",
+        "lowering a load that is already over the limit (VW-1052) lets an eccentric overload go to zero or assisted when nothing has been reported",
+        "lowering a load that is already over the limit (VW-1052) lets a cascade lower every setting on both sides while both stay over"
+      ]
+    },
+    {
+      "name": "totals compared instead of settings",
+      "file": "src/state/load-ceiling.ts",
+      "find": "  if (!raisesAnySetting(current, change)) return;\n",
+      "replace": "  const after = { weightLbs: change.weightLbs ?? current.weightLbs, chainsLbs: change.chainsLbs ?? current.chainsLbs, eccentricLbs: change.eccentricLbs ?? current.eccentricLbs };\n  if (combinedPeak(after).peakLbs <= combinedPeak(current).peakLbs) return;\n",
+      "kills": [
+        "lowering a load that is already over the limit (VW-1052) refuses trading chains for weight at the same over-limit peak"
+      ]
+    },
+    {
+      "name": "only the settled peak checked, not the mix on the way",
+      "file": "src/state/load-ceiling.ts",
+      "find": "combinedPeak(worstOnTheWay(current, change))",
+      "replace": "combinedPeak({ weightLbs: change.weightLbs ?? current.weightLbs, chainsLbs: change.chainsLbs ?? current.chainsLbs, eccentricLbs: change.eccentricLbs ?? current.eccentricLbs })",
+      "kills": [
+        "lowering a load that is already over the limit (VW-1052) refuses a cascade whose writes could pass through a higher peak on the way down"
+      ]
+    },
+    {
+      "name": "guided load given the lowering exception",
+      "file": "src/tools/device-tools.ts",
+      "find": "  assertEngagedLoadWithinLimit(loadCeiling(state), slot.live.snapshotDevice(), {",
+      "replace": "  assertLoadChangeWithinLimit(loadCeiling(state), slot.live.snapshotDevice(), {",
+      "kills": [
+        "lowering a load that is already over the limit (VW-1052) still refuses a guided load over the limit when the unit already held more"
+      ]
+    }
+  ]
+}

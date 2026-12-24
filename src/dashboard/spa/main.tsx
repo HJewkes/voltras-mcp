@@ -54,6 +54,7 @@ import { PlanBuilderPage } from './planner/PlanBuilderPage';
 import { SessionSummaryPage } from './planner/SessionSummaryPage';
 import { GoalsRoute } from './goals/GoalsRoute';
 import { CheckinPage } from './checkin/CheckinPage';
+import { WeightPage } from './weight/WeightPage';
 import { BodyPage } from './body/BodyPage';
 import { DaysPage } from './days/DaysPage';
 import type { PrescriptionView } from './adapter';
@@ -174,6 +175,8 @@ function RoutePage(): React.JSX.Element | null {
       return <DaysPage />;
     case 'checkin':
       return <CheckinPage />;
+    case 'weight':
+      return <WeightPage />;
     // Both render their own chrome in `App`.
     case 'goals':
     case 'live':

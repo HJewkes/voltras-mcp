@@ -8,11 +8,12 @@
 //     Epley estimate, not a lookalike formula
 //
 // The state is a hand-rolled stub in the style of report-tools.test.ts: the
-// tool reads four things (the exercise catalog, the slot's session, that
-// session's sets, and the tier signal) and a SQLite fixture would hide which
-// one each case depends on.
+// tool reads the exercise catalog, the slot's session and its sets, the tier
+// signal, and (VW-1056) the training days, the declared break and the lift's
+// last working load. A SQLite fixture would hide which one each case depends on.
+// The clock is pinned two days after the stub's last training day.
 
-import { describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest';
 import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 import type { ServerState } from '../../state/server-state.js';
 import type { StoredSet } from '../../store/types.js';
@@ -25,7 +26,23 @@ import {
 } from '../warmup-ramp-tools.js';
 
 const SESSION_ID = 'session-1';
+const HISTORY_SESSION_ID = 'history-1';
 const AT = '2026-09-08T12:00:00.000Z';
+/** Two days after the last of the stub's weekly training days (2026-07-23). */
+const NOW = '2026-07-25T12:00:00.000Z';
+
+const WEEKLY_TRAINING = Array.from({ length: 30 }, (_, i) =>
+  new Date(Date.UTC(2026, 0, 1 + i * 7, 12)).toISOString(),
+);
+
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(NOW));
+});
+
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 const CATALOG: Record<string, { id: string; name: string; muscleGroups: string[] }> = {
   'chest-press': { id: 'chest-press', name: 'Chest Press', muscleGroups: ['chest', 'triceps'] },
@@ -39,6 +56,9 @@ interface Fixture {
   sets?: StoredSet[];
   hasSession?: boolean;
   declaredTier?: string;
+  trainingInstants?: string[];
+  /** The lift's last logged working load; `null` for a lift never logged. */
+  liftHistoryLbs?: number | null;
 }
 
 function priorSet(id: string, exerciseId: string, extra: Partial<StoredSet> = {}): StoredSet {
@@ -55,13 +75,24 @@ function priorSet(id: string, exerciseId: string, extra: Partial<StoredSet> = {}
   };
 }
 
+/** One working set of every catalog lift at the fixture's last load. */
+function historySets(fixture: Fixture): StoredSet[] {
+  const weightLbs = fixture.liftHistoryLbs ?? 100;
+  return Object.keys(CATALOG).map((exerciseId) =>
+    priorSet(`h-${exerciseId}`, exerciseId, { sessionId: HISTORY_SESSION_ID, weightLbs }),
+  );
+}
+
 function makeState(fixture: Fixture = {}): ServerState {
   const live = { session: fixture.hasSession === false ? undefined : { sessionId: SESSION_ID } };
   return {
     slots: new Map([['primary', { slotId: 'primary', live }]]),
     exercises: { getById: (id: string) => CATALOG[id] },
     store: {
-      getSetsForSession: () => Promise.resolve(fixture.sets ?? []),
+      getSetsForSession: (id: string) =>
+        Promise.resolve(id === HISTORY_SESSION_ID ? historySets(fixture) : (fixture.sets ?? [])),
+      getMostRecentSessionIdForExercise: () =>
+        Promise.resolve(fixture.liftHistoryLbs === null ? null : HISTORY_SESSION_ID),
       // Default to an intermediate signal: declared intermediate, and enough
       // logged history for the derived ceiling to admit it (tier-signal.ts).
       getTrainingProfile: () =>
@@ -70,12 +101,7 @@ function makeState(fixture: Fixture = {}): ServerState {
           everPlateaued: true,
         }),
       listSessionReviewRows: () => Promise.resolve([]),
-      listTrainingDayInstants: () =>
-        Promise.resolve(
-          Array.from({ length: 30 }, (_, i) =>
-            new Date(Date.UTC(2026, 0, 1 + i * 7, 12)).toISOString(),
-          ),
-        ),
+      listTrainingDayInstants: () => Promise.resolve(fixture.trainingInstants ?? WEEKLY_TRAINING),
       getSessionDateSpan: () =>
         Promise.resolve({ first: '2026-01-01T00:00:00.000Z', last: '2026-09-08T00:00:00.000Z' }),
     },
@@ -187,6 +213,101 @@ describe('plan.warmup_ramp', () => {
     await expect(
       buildWarmupRamp(makeState(), { exerciseId: 'nope', workingWeightLbs: 100 }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+describe('plan.warmup_ramp when the load is unknown today (VW-1056)', () => {
+  /** A long break: last trained 2025-12-01, so today opens a long-break window. */
+  const LONG_BREAK = ['2025-11-24T12:00:00.000Z', '2025-12-01T12:00:00.000Z'];
+  /** A medium break closed yesterday: weekly until March, then back on 2026-07-24. */
+  const MEDIUM_BREAK_CLOSED = [...WEEKLY_TRAINING.slice(0, 10), '2026-07-24T12:00:00.000Z'];
+  const TEMPLATE_LBS = 80;
+
+  it('scales a returning lifter from the feeler, never from the 80 lb template', async () => {
+    const state = makeState({ trainingInstants: LONG_BREAK });
+
+    const ramp = await buildWarmupRamp(state, {
+      exerciseId: 'chest-press',
+      workingWeightLbs: TEMPLATE_LBS,
+      feeler: { weightLbs: 30, reps: 5, rir: 10 },
+    });
+
+    // 30 x (5 + 10 in reserve) => e1RM 45; week 1 keeps 5 in reserve, so
+    // 5 reps top out at 45 / (1 + 10/30) = 33.75, floored to 33.
+    expect(ramp.basis).toBe('feeler');
+    expect(ramp.topSet?.weightLbs).toBe(33);
+    expect(ramp.rows.map((row) => row.weightLbs)).toEqual([31, 32]);
+    for (const row of ramp.rows) {
+      expect(row.weightLbs).toBeLessThanOrEqual(33);
+      expect(row.reps).toBeLessThanOrEqual(6);
+      expect(row.restSecBefore).toBeGreaterThanOrEqual(120);
+    }
+    expect(ramp.topSet?.reps).toBeLessThanOrEqual(6);
+    expect(ramp.topSet?.source).toContain('feeler of 30 lb');
+  });
+
+  it('rests at least 3 minutes before the top set', async () => {
+    const ramp = await buildWarmupRamp(makeState({ trainingInstants: LONG_BREAK }), {
+      exerciseId: 'chest-press',
+      workingWeightLbs: TEMPLATE_LBS,
+      feeler: { weightLbs: 30, reps: 5, rir: 10 },
+    });
+
+    expect(ramp.topSet?.restSecBefore).toBeGreaterThanOrEqual(180);
+  });
+
+  it('never climbs past the planned load, however easy the feeler was', async () => {
+    const ramp = await buildWarmupRamp(makeState({ trainingInstants: LONG_BREAK }), {
+      exerciseId: 'chest-press',
+      workingWeightLbs: 40,
+      feeler: { weightLbs: 38, reps: 5, rir: 10 },
+    });
+
+    // Uncapped, 38 x (5 + 10) supports 42 lb for 5 leaving 5 in reserve.
+    expect(ramp.topSet?.weightLbs).toBe(40);
+    expect(ramp.rows.map((row) => row.weightLbs)).toEqual([39]);
+  });
+
+  it('asks for a feeler at the lightest setting when the lift has no history', async () => {
+    const ramp = await buildWarmupRamp(makeState({ liftHistoryLbs: null }), {
+      exerciseId: 'chest-press',
+      workingWeightLbs: TEMPLATE_LBS,
+    });
+
+    expect(ramp.basis).toBe('needs_feeler');
+    expect(ramp.rows).toHaveLength(1);
+    expect(ramp.rows[0]).toMatchObject({ weightLbs: 5, reps: 5, setPurpose: 'warmup' });
+    expect(ramp.topSet).toBeUndefined();
+    expect(ramp.reason).toContain('lightest load that can be set');
+    expect(ramp.reason).toContain('`feeler`');
+  });
+
+  it('seeds the feeler from half the window load after a medium break, and says so', async () => {
+    const state = makeState({ trainingInstants: MEDIUM_BREAK_CLOSED, liftHistoryLbs: 100 });
+
+    const ramp = await buildWarmupRamp(state, {
+      exerciseId: 'chest-press',
+      workingWeightLbs: TEMPLATE_LBS,
+    });
+
+    // 100 lb x one third = 33, down to the 5 lb re-entry step: 30; the feeler is half that.
+    expect(ramp.basis).toBe('needs_feeler');
+    expect(ramp.rows[0]?.weightLbs).toBe(15);
+    expect(ramp.reason).toContain('return-window load of 30 lb');
+    expect(ramp.reason).toContain('last working load of 100 lb');
+  });
+
+  it('gives an established lifter outside any window the same loads as before', async () => {
+    const ramp = await buildWarmupRamp(makeState(), {
+      exerciseId: 'chest-press',
+      workingWeightLbs: TEMPLATE_LBS,
+      feeler: { weightLbs: 30, reps: 5, rir: 10 },
+    });
+
+    expect(ramp.basis).toBe('template');
+    expect(ramp.rows).toEqual(rampRows(TEMPLATE_LBS, 'intermediate'));
+    expect(ramp.rows.map((row) => row.weightLbs)).toEqual([46, 56, 70]);
+    expect(ramp.topSet).toBeUndefined();
   });
 });
 

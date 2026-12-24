@@ -55,3 +55,36 @@ export function checkMountLoad(
 
 /** Isometric mode's peak measurable force on a single unit (VW-274). */
 export const ISOMETRIC_MAX_PEAK_LBS_PER_UNIT = 400;
+
+/**
+ * The anchor peak each mode-driven mode can put on one unit. Isokinetic resistance follows the
+ * lifter's effort rather than a set weight, so it is held to the isometric ceiling as a
+ * conservative stand-in.
+ */
+const MODE_PEAK_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  Isometric: `isometric max force, up to ${ISOMETRIC_MAX_PEAK_LBS_PER_UNIT} lb per unit`,
+  Isokinetic:
+    'isokinetic force, which follows effort rather than a set weight ' +
+    `(assumed up to the isometric ${ISOMETRIC_MAX_PEAK_LBS_PER_UNIT} lb per unit)`,
+};
+
+/**
+ * The warning a change into Isometric or Isokinetic mode carries (VW-1002), or `null` for any
+ * other mode or when a configured rating covers the peak. Never a refusal: the mode change is
+ * not itself the effort, so it is written either way.
+ */
+export function modeMountLoadWarning(
+  mountRatingLbs: number | undefined,
+  modeName: string,
+): string | null {
+  const description = MODE_PEAK_DESCRIPTIONS[modeName];
+  if (description === undefined) return null;
+  const peakLbs = ISOMETRIC_MAX_PEAK_LBS_PER_UNIT;
+  const verdict = checkMountLoad(mountRatingLbs, peakLbs, description);
+  if (!verdict.refused) return verdict.warning ?? null;
+  return (
+    `Warning: ${description} can exceed the configured mount rating of ${mountRatingLbs} lb ` +
+    '(VMCP_MOUNT_RATING_LBS). The mode was set; keep the effort under the rating or use a ' +
+    'mount rated for it.'
+  );
+}

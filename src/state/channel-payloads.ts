@@ -35,7 +35,7 @@ import {
 import type { ActiveSet, DeviceSnapshot, IdleRep, PendingDisconnectNotice } from './live-state.js';
 import { isTrailingRepIncomplete } from './live-state.js';
 import { activeMode } from './active-mode.js';
-import { deriveRepCountDisagreement } from './rep-count-disagreement.js';
+import { countDeviceRepList, deriveRepCountDisagreement } from './rep-count-disagreement.js';
 import type { LoadDriftFlag } from '../analytics/load-drift.js';
 import type { MovementClass } from '../exercises/movement-class.js';
 import { setPurposeOf } from '../store/set-purpose.js';
@@ -46,6 +46,7 @@ import type { PendingCoercionCheck } from './coercion-watch.js';
 import { selectEligibleReps, type VelocityLossExclusion } from './rep-eligibility.js';
 import type { WeightImpliedResult } from './weight-implied-watch.js';
 import type { BilateralDivergence } from './bilateral-reconciler.js';
+import { countedReps } from '../store/rep-count.js';
 
 /**
  * Round an m/s velocity to three decimal places for serialization.
@@ -621,7 +622,9 @@ export function buildSetEndedPayload(
     event_type: 'set_ended',
     set_id: stored.id,
     session_id: stored.sessionId,
-    rep_count: String(stored.reps.length),
+    // VW-1084: the device's count when it sent one; the server's own beside it.
+    rep_count: String(countedReps(stored)),
+    server_rep_count: String(stored.reps.length),
     duration_ms: String(safeDurationMs),
     closed_by: closedBy,
   };
@@ -669,6 +672,7 @@ export function buildSetEndedPayload(
   const repCountDisagreement = deriveRepCountDisagreement({
     analytics_reps: stored.reps.length,
     device_total: stored.firmwareRepCount,
+    device_rep_list: countDeviceRepList(stored.firmwareRepsJson),
     device_set_summary: deviceSetSummary?.repCount,
     device_summary: deviceSummary?.repCount,
   });
@@ -676,7 +680,7 @@ export function buildSetEndedPayload(
   const reps = stored.reps.map(serializeRepForPayload);
   const vbt = computeVbtSummary(stored.reps);
   const summary = buildSetEndedSummary(
-    stored.reps.length,
+    countedReps(stored),
     safeDurationMs,
     vbt.velocity_loss_pct,
     cause,
@@ -762,7 +766,7 @@ export type SetClosedBy =
  * prefer the partial reason (it's more specific than the generic tool
  * path); otherwise `'tool'` (graceful explicit close).
  */
-function closedByFor(cause: SetEndedCause, partialReason: string | undefined): SetClosedBy {
+export function closedByFor(cause: SetEndedCause, partialReason: string | undefined): SetClosedBy {
   if (cause === 'device_signal') {
     return 'device';
   }
@@ -1326,14 +1330,15 @@ export type GuidedLoadPhase =
 
 /**
  * Branchable summary of where the guided-load flow stands. The key ergonomic
- * add of VMCP-02.03: agents branch on `outcome` (`failed` / `engaged`) instead
- * of memorizing the phase enum. `pending` covers the in-progress phases
+ * add of VMCP-02.03: agents branch on `outcome` (`unconfirmed` / `engaged`)
+ * instead of memorizing the phase enum. `pending` covers the in-progress phases
  * (armed/countdown/engaging); `engaged` = active; `ended` = exited (clean
- * teardown); `failed` = timeout — the SDK's poll window closing with no
+ * teardown); `unconfirmed` = timeout — the SDK's poll window closing with no
  * engagement reported, which is a silence rather than a device-reported
- * failure (VMCP-02.89).
+ * failure (VMCP-02.89). The unit can engage after that window, so the cable
+ * may be loaded (VW-998); it was called `failed` before, which read as safe.
  */
-export type GuidedLoadOutcome = 'pending' | 'engaged' | 'ended' | 'failed';
+export type GuidedLoadOutcome = 'pending' | 'engaged' | 'ended' | 'unconfirmed';
 
 /** Pure phase → outcome map. `idle` collapses to `pending` (not yet engaged). */
 export function guidedLoadPhaseToOutcome(phase: GuidedLoadPhase): GuidedLoadOutcome {
@@ -1343,7 +1348,7 @@ export function guidedLoadPhaseToOutcome(phase: GuidedLoadPhase): GuidedLoadOutc
     case 'exited':
       return 'ended';
     case 'timeout':
-      return 'failed';
+      return 'unconfirmed';
     default:
       return 'pending';
   }
@@ -1353,6 +1358,7 @@ function guidedLoadSummary(
   phase: GuidedLoadPhase,
   countdownRemainingMs: number | null,
   requestedTargetLbs: number | undefined,
+  motorState: string | undefined,
 ): string {
   const at = requestedTargetLbs !== undefined ? ` at ${requestedTargetLbs} lbs` : '';
   switch (phase) {
@@ -1372,7 +1378,10 @@ function guidedLoadSummary(
       return (
         `Guided load poll window closed${at} without the device reporting ` +
         `engagement — that window is this server's, not the device's, so the ` +
-        `unit may still be holding the flow. Call device.unload and re-trigger.`
+        `unit may engage after it and the cable may be loaded. Motor state read ` +
+        `back: ${motorState ?? 'unknown'} (an "unloaded" here can predate the load). ` +
+        `Call device.unload (or say "stop") before anyone touches the cable; ` +
+        `device.get_state reads load_state "unknown" until the device reports the release.`
       );
     case 'idle':
       return 'Guided load idle.';
@@ -1387,6 +1396,8 @@ export interface GuidedLoadStatePayloadInput {
   /** Auto-created (or reused) guided-load set/session, when present. */
   setId?: string | undefined;
   sessionId?: string | undefined;
+  /** The SDK's last motor report, named on `timeout` so the reader sees what it rests on. */
+  motorState?: string | undefined;
 }
 
 /**
@@ -1429,12 +1440,20 @@ export function buildGuidedLoadStatePayload(input: GuidedLoadStatePayloadInput):
     meta.session_id = input.sessionId;
   }
   const content = JSON.stringify({
-    summary: guidedLoadSummary(input.phase, input.countdownRemainingMs, input.requestedTargetLbs),
+    summary: guidedLoadSummary(
+      input.phase,
+      input.countdownRemainingMs,
+      input.requestedTargetLbs,
+      input.motorState,
+    ),
     guided_load: {
       phase: input.phase,
       outcome,
       countdown_remaining_ms: showCountdown ? input.countdownRemainingMs : null,
       requested_target_lbs: input.requestedTargetLbs ?? null,
+      ...(input.phase === 'timeout'
+        ? { load_state: 'unknown', motor_state_read_back: input.motorState ?? 'unknown' }
+        : {}),
     },
     set_context:
       input.setId !== undefined
@@ -2416,6 +2435,48 @@ export function buildDeterministicStopTriggeredPayload(args: {
   return { meta, content };
 }
 
+/** One unit's part in a stall release: confirmed, unconfirmed, a failed write, or offline. */
+export interface StallReleaseSide {
+  slot: string;
+  outcome: 'confirmed' | 'unconfirmed' | 'failed' | 'offline';
+}
+
+/**
+ * Build the meta + content for a `stall_released` channel event (VW-1004).
+ * Fired once the server has unloaded a lifter stuck under a loaded bar, after
+ * every unit on the bar has answered. `released` is `true` only when every
+ * unit confirmed; anything else is said loudly, with the unit's own controls
+ * named as the way out.
+ */
+export function buildStallReleasedPayload(args: {
+  setId: string;
+  stalledMs: number;
+  sides: StallReleaseSide[];
+}): { meta: Record<string, string>; content: string } {
+  const { setId, stalledMs, sides } = args;
+  const released = sides.every((side) => side.outcome === 'confirmed');
+  const unconfirmed = sides.filter((side) => side.outcome !== 'confirmed').map((s) => s.slot);
+  const seconds = (stalledMs / 1000).toFixed(1);
+  const summary = released
+    ? `Stall release: the lifter was stuck under the bar for ${seconds} s; every unit on the bar released.`
+    : `Stall release NOT confirmed on ${unconfirmed.join(', ')}: the cable may still be loaded. ` +
+      "Tell the lifter to use the unit's own controls now, then call bilateral.unload or device.unload.";
+  const meta: Record<string, string> = {
+    source: 'voltras',
+    event_type: 'stall_released',
+    set_id: setId,
+    released: released ? 'true' : 'unconfirmed',
+  };
+  const content = JSON.stringify({
+    summary,
+    set_id: setId,
+    stalled_ms: stalledMs,
+    released,
+    sides,
+  });
+  return { meta, content };
+}
+
 /** Why a matched safety phrase cut nothing. */
 export type StopUnavailableReason =
   | 'no_safety_context'
@@ -2688,6 +2749,41 @@ export function buildLeaseLostPayload(input: { tool: string; slot: string }): {
       'write-lease. The remaining device writes were NOT issued.',
     tool: input.tool,
     slot: input.slot,
+  });
+  return { meta, content };
+}
+
+export interface ReturnWindowSetPayloadInput {
+  setId: string;
+  /** The live mode the set opened in. */
+  mode: string;
+  /** The last day of the open return window. */
+  windowEndsOn: string;
+}
+
+/**
+ * Build the meta + content for a `return_window_set` channel event (VW-1024).
+ *
+ * Fired once when a set the server did not start (auto-arm, guided load) opens in a mode the
+ * return window holds back. The set is recorded as usual: the lifter is already pulling, so
+ * nothing is refused or dropped. This is how the coach hears about it.
+ */
+export function buildReturnWindowSetPayload(input: ReturnWindowSetPayloadInput): {
+  meta: Record<string, string>;
+  content: string;
+} {
+  const meta: Record<string, string> = {
+    source: 'voltras',
+    event_type: 'return_window_set',
+    set_id: input.setId,
+  };
+  const content = JSON.stringify({
+    summary:
+      `A set opened in ${input.mode} on the lifter's own start, inside the return window that ` +
+      `ends ${input.windowEndsOn}. It is being recorded. Steer back to the return-window load.`,
+    set_id: input.setId,
+    mode: input.mode,
+    window_ends_on: input.windowEndsOn,
   });
   return { meta, content };
 }

@@ -4,7 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Rep } from '@voltras/workout-analytics';
 
-import { buildRepFinalizedPayload, buildSetEndedPayload } from '../channel-payloads.js';
+import {
+  buildRepFinalizedPayload,
+  buildSetEndedPayload,
+  buildSetTargetReachedPayload,
+  buildVelocityLossExceededPayload,
+  serializeRepForPayload,
+} from '../channel-payloads.js';
+import { NO_VELOCITY_LOSS_EXCLUSION } from '../rep-eligibility.js';
 import type { ChannelEvent, ChannelPublisher } from '../channel-publisher.js';
 import type { ActiveSet, DeviceSnapshot } from '../live-state.js';
 import { compactChannelEvent, installPushDetail, REP_TABLE_COLUMNS } from '../push-detail.js';
@@ -175,6 +182,68 @@ describe('compact set_ended', () => {
     expect(compact.rep_count_disagreement).toBeDefined();
     expect(compact.rep_count_disagreement).toEqual(full.rep_count_disagreement);
     expect(compact.device_set_summary).toEqual(full.device_set_summary);
+  });
+});
+
+describe('compact trigger events (VW-1022)', () => {
+  const peaks = [0.912, 0.887, 0.871, 0.853, 0.826, 0.801, 0.774, 0.731];
+  const midSet: ActiveSet = { ...activeSet, reps: peaks.map((peak, i) => rep(i + 1, peak)) };
+
+  const triggers: Array<[string, () => ChannelEvent]> = [
+    ['set_target_reached', () => buildSetTargetReachedPayload(midSet, device, 8, 8)],
+    [
+      'velocity_loss_exceeded',
+      () =>
+        buildVelocityLossExceededPayload(
+          midSet,
+          device,
+          { type: 'velocity_loss_exceeded', pct: 20, thresholdSource: 'explicit' },
+          19.8,
+          0.912,
+          0.731,
+          1,
+          8,
+          NO_VELOCITY_LOSS_EXCLUSION,
+        ),
+    ],
+  ];
+
+  it.each(triggers)('%s carries the rep count and the last rep, not every rep', (_name, build) => {
+    const full = build();
+    const before = JSON.parse(full.content) as {
+      summary: string;
+      trigger: unknown;
+      set_so_far: Record<string, unknown>;
+    };
+
+    const compact = JSON.parse(compactChannelEvent(full).content) as {
+      summary: string;
+      trigger: unknown;
+      set_so_far: Record<string, unknown>;
+    };
+
+    expect(compact.summary).toBe(before.summary);
+    expect(compact.trigger).toEqual(before.trigger);
+    expect(compact.set_so_far).not.toHaveProperty('reps');
+    expect(compact.set_so_far.rep_count).toBe(8);
+    expect(compact.set_so_far.last_rep).toEqual(serializeRepForPayload(rep(8, 0.731)));
+    expect(compact.set_so_far.vbt_summary).toEqual(before.set_so_far.vbt_summary);
+    expect(compact.set_so_far.set).toEqual({
+      weight_lbs: 135,
+      requested_mode: 'WeightTraining',
+      active_mode: (before.set_so_far.set as { active_mode: unknown }).active_mode,
+      started_at: '2026-01-05T10:00:00.000Z',
+    });
+    expect(compactChannelEvent(full).meta).toEqual(full.meta);
+  });
+
+  it.each(triggers)('%s keeps every rep under full detail', (_name, build) => {
+    const transport = recordingPublisher();
+    const full = build();
+
+    installPushDetail(transport, 'full').publish(full);
+
+    expect(transport.events[0].content).toBe(full.content);
   });
 });
 

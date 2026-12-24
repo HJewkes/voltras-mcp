@@ -2,13 +2,13 @@
 
 # `set.*`
 
-5 tools in the `set` namespace.
+8 tools in the `set` namespace.
 
 ## `set.start`
 
 RECORDING LIFECYCLE layer (see docs/vocabulary.md).
 
-Start recording a new set on the given slot's active session. If the lifter already started and the server auto-armed a set (you saw `set_started {auto_armed: true}`), this call UPGRADES that set in place instead of failing: your `setPurpose` and `watch` are applied to the set already running, its reps and start time are kept, the motor is not re-engaged, and the result carries `upgraded: true` with `adoptedReps`. It works once per set — a second call is a request for a new set and is refused. Pass `setPurpose` BEFORE the lifter moves whenever you can: the auto-armed set is a working set until you say otherwise. `watch` (notifyOn[], optional inactivityTimeoutMs) subscribes the channel event stream to specific mid-set signals (e.g. velocity-loss thresholds) as they fire, rather than requiring you to poll `set.live_metrics`. On a `pull` exercise the velocity-loss watch is suppressed — peak velocity does not decay with fatigue on a ballistic pull, so you get one `velocity_loss_watch_suppressed` event instead and judge effort by load, ROM and RPE; pass `watch.velocityLoss.force` to re-enable it unchanged. A `velocity_loss_exceeded` spec takes EITHER an explicit `pct` OR an `intent` (`strength` 20%, `hypertrophy` 30%, `power` 10% — literature bands 10-20 / 25-40 / 10, see `coaching.explain {topic: "live.velocity_loss_threshold"}`), or neither, in which case the threshold comes from the planned exercise's `trainingIntent`. With none of the three the call is refused rather than registering a watch that can never fire. The fired event reports which of the three its threshold came from, so a consumer can tell a goal-derived threshold from a number someone typed. `setPurpose` says WHY the set is being performed and decides how progression reads it: `working` (the default) is the only value scored against the planned rep band and the only one that sets the top load a progression step is measured from; `warmup` is excluded from progression and from baseline derivation, and is counted separately in the coach report; `probe` is a deliberate heavy low-rep feeler — excluded from scoring, so 3 reps at top load never reads as a missed 5-10 rep band and never drives a deload; `technique` is a light practice rung, likewise excluded. `isWarmup: true` is the deprecated alias for `setPurpose: "warmup"` — still accepted, but passing both with different meanings is refused as INVALID_INPUT. Coaching around this specific set is budgeted: spend at most 1–2 cues per interval — one or two before the set, at most 1–2 reminders of THE SAME cue during it (never new information mid-set), and 1–2 points in the post-set debrief. Detecting more faults does not buy more cues; hold the extras for a later set. The budget is tier-qualified, so weight it by the lifter's experience tier (silence during the set for an advanced lifter, more in-set cueing for a beginner). On a warm-up set, remember the warm-up ramp is individualized rather than templated: how many warm-up sets this lifter needs depends on the exercise and on what is already warm (a second exercise for an already-warmed muscle needs only one brief feel set), and each warm-up set carries its own focus rather than generic "warming up" copy.
+Start recording a new set on the given slot's active session. WHICH UNITS: a `slot` arms that unit. With no `slot`, the setup card decides: one unit arms only its `unitSlot`, two arms both (result `sets`, one per slot); `units: 2` arms both whatever the card says. With no count stated the default slot is used as before, except on a catalog bar lift (vts ids), which arms both units or, with one connected, neither (why: 'catalog_bar_lift'). The result carries `units` {armed, stated, why, note?}; `stated: 'not_stated'` means ask the lifter and record it with `exercise.confirm_setup`. If one side of a two-unit start fails, every unit is unloaded and the result carries `warning`. If the lifter already started and the server auto-armed a set (you saw `set_started {auto_armed: true}`), this call UPGRADES that set in place instead of failing: your `setPurpose` and `watch` are applied to the set already running, its reps and start time are kept, the motor is not re-engaged, and the result carries `upgraded: true` with `adoptedReps`. It works once per set — a second call is a request for a new set and is refused. Pass `setPurpose` BEFORE the lifter moves whenever you can: the auto-armed set is a working set until you say otherwise. A unit already in Isokinetic or Isometric is refused as RE_ENTRY_WINDOW, naming the end date, while a return window is open. The result carries `stall_release`: whether the server releases a lifter stuck under this bar on its own (bench, squat and overhead press, from rep 2), or why not; tell the lifter when it reads `off`. `stall_release_note` appears when the card puts both units on one bar but the lift is not a vts id: no stall release covers it, so offer to relabel it to the matching vts lift. `watch` (notifyOn[], optional inactivityTimeoutMs) subscribes the channel event stream to specific mid-set signals (e.g. velocity-loss thresholds) as they fire, rather than requiring you to poll `set.live_metrics`. On a `pull` exercise the velocity-loss watch is suppressed — peak velocity does not decay with fatigue on a ballistic pull, so you get one `velocity_loss_watch_suppressed` event instead and judge effort by load, ROM and RPE; pass `watch.velocityLoss.force` to re-enable it unchanged. A `velocity_loss_exceeded` spec takes EITHER an explicit `pct` OR an `intent` (`strength` 20%, `hypertrophy` 30%, `power` 10% — literature bands 10-20 / 25-40 / 10, see `coaching.explain {topic: "live.velocity_loss_threshold"}`), or neither, in which case the threshold comes from the planned exercise's `trainingIntent`. With none of the three the call is refused rather than registering a watch that can never fire. The fired event reports which of the three its threshold came from, so a consumer can tell a goal-derived threshold from a number someone typed. `setPurpose` says WHY the set is being performed and decides how progression reads it: `working` (the default) is the only value scored against the planned rep band and the only one that sets the top load a progression step is measured from; `warmup` is excluded from progression and from baseline derivation, and is counted separately in the coach report; `probe` is a deliberate heavy low-rep feeler — excluded from scoring, so 3 reps at top load never reads as a missed 5-10 rep band and never drives a deload; `technique` is a light practice rung, likewise excluded. `isWarmup: true` is the deprecated alias for `setPurpose: "warmup"` — still accepted, but passing both with different meanings is refused as INVALID_INPUT. For one-arm or one-leg work pass `limb`, the arm or leg doing the set: per-side volume and asymmetry read it before the side of the unit, since both arms can work one unit. `limb: "both"` is one unit worked by both limbs together (a two-hand row): left/right comparisons leave it out and per-side volume counts half of it on each side. It is refused when two units are armed, where each unit is already its own side. Coaching around this specific set is budgeted: spend at most 1–2 cues per interval — one or two before the set, at most 1–2 reminders of THE SAME cue during it (never new information mid-set), and 1–2 points in the post-set debrief. Detecting more faults does not buy more cues; hold the extras for a later set. The budget is tier-qualified, so weight it by the lifter's experience tier (silence during the set for an advanced lifter, more in-set cueing for a beginner). On a warm-up set, remember the warm-up ramp is individualized rather than templated: how many warm-up sets this lifter needs depends on the exercise and on what is already warm (a second exercise for an already-warmed muscle needs only one brief feel set), and each warm-up set carries its own focus rather than generic "warming up" copy.
 
 **Parameters**
 
@@ -17,12 +17,14 @@ Start recording a new set on the given slot's active session. If the lifter alre
 - `setPurpose` — `working` | `warmup` | `probe` | `technique`, optional.
 - `isWarmup` — `boolean`, optional.
 - `lifter` — `string`, optional.
+- `units` — `number`, optional.
+- `limb` — `left` | `right` | `both`, optional.
 
 ## `set.end`
 
-Finalize the active set on a slot and return the closed set record (persisted reps + summary).
+Finalize the active set on a slot.
 
-Also fires as an automatic finalize path when the user presses Stop on the physical device — an explicit call here and a device-initiated end converge on the same closed-set shape.
+Returns `reps` (the device's count when it sent one, else the server's), `server_reps` (the server's own count), `device_reps` (the device's count, null when it sent none), `closed_by`, and `repCountDisagreement` when the counts split, so no set.get is needed to compare them. The second unit to close on a shared bar also returns `bar_count`. On a shared bar the `text` of `bar_load` says the load on it (VW-1112): `≈ 94 lb on the bar` on a weighed bar, `(stated)` when nobody weighed it at the rack, and `bar weight not measured`, with no number, when the bar was never weighed. Also fires as an automatic finalize path when the user presses Stop on the physical device — an explicit call here and a device-initiated end converge on the same closed-set shape. The set is saved at once, but the motor release follows the lifter: it is sent only once live frames show the cable still for 2 s, never mid-rep. Until then the result reads `motor_stop: "pending_until_still"` with a note, `device.get_state` shows `motor_release`, and the cable stays loaded; a stalled frame stream never counts as still. Sides whose sets started together release together, once all are still. To drop the load now, call device.unload or use the unit's own controls; a spoken stop also unloads. After a reconnect mid-set the server cannot release a set it is no longer recording: `motor_stop_note` says the cable may still be loaded until device.unload or the unit releases it.
 
 **Parameters**
 
@@ -32,7 +34,7 @@ Also fires as an automatic finalize path when the user presses Stop on the physi
 
 Poll rolling metrics for the in-progress set on a slot (reps so far, current velocity/ROM trend).
 
-Prefer subscribing via `set.start`'s `watch` option for threshold-triggered events instead of polling this in a tight loop.
+`repCount` is the device's count when it has one; `serverRepCount` is ours. Prefer subscribing via `set.start`'s `watch` option for threshold-triggered events instead of polling this in a tight loop.
 
 **Parameters**
 
@@ -40,21 +42,61 @@ Prefer subscribing via `set.start`'s `watch` option for threshold-triggered even
 
 ## `set.update`
 
-Retro-tag a stored set with the lifter who actually performed it, and re-derive the owner's baseline for that exercise.
+Correct who or what did a stored set, or keep a note on it, and re-derive the owner's baseline for that exercise.
 
-The fix for a set that ran under the wrong label: `{ setId, lifter: 'Jordan' }` moves a guest's set out of the owner's history; `{ setId, lifter: null }` moves one back in. Only the label is editable — nothing else about a closed set is a matter of intent.
+The fix for a set that ran under the wrong label: `{ setId, lifter: 'Jordan' }` moves a guest's set out of the owner's history; `{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or leg did it, so its volume moves to that side; `'both'` says both did it together; `limb: null` clears it. `limb` is refused on one side of a two-unit pair. `note` adds a note to the set. Pass at least one of the three. Only the lifter and limb are editable — nothing else about a closed set is a matter of intent.
 
 **Parameters**
 
 - `setId` — `string`, **required**.
-- `lifter` — `any`, **required**.
+- `lifter` — `any`, optional.
+- `limb` — `any`, optional.
+- `note` — `string`, optional. A note kept with the set (VW-1102). Adds to earlier notes; never replaces one.
 
 ## `set.get`
 
-Fetch one completed, persisted set by id, including its reps.
+Fetch one completed set by id: `rep_count`, `device_reps` (null when the device sent none) and a `rep_table` of plain numbers per rep.
 
-Read-only and unaffected by live device state — use `set.live_metrics` for an in-progress set instead. When the set's rep counts disagree, a `repCountDisagreement` block names each count, says where it came from, and reports the gaps. It deliberately does NOT say which count is correct: the device counts reps and this server only enriches them, so report the split rather than resolving it.
+`include: 'samples'` adds every rep's raw telemetry; it is large, so use it only to analyse the curves. When the counts disagree, `repCountDisagreement` names each count and its source but never which is right: report the split. On a shared bar, `bar_count` is its one count, with a `note` when the units differ (about the units, not the lifter), and `bar_load` the load on the bar as `set.end` gives it. `notes` lists set notes. Use `set.live_metrics` for an in-progress set.
 
 **Parameters**
 
 - `setId` — `string`, **required**.
+- `include` — `samples`, optional. 'samples' adds raw per-rep telemetry.
+
+## `set.bar_disagreements`
+
+Bar sets from the last `days` (default 90) where the two units on one bar counted differently: when, the count kept, each unit's count and notes.
+
+`higher_unit` tallies which unit read higher. A note about the units, never the lifter.
+
+**Parameters**
+
+- `days` — `integer` (1–3650), optional.
+- `exerciseId` — `string`, optional.
+
+## `set.log`
+
+Store a free-weight or machine set the lifter reports, with no device: "bench, 135 for 8, 3 in the tank".
+
+Read `readBack` to the lifter. Refuses a cable or VTS lift. A dumbbell load is per hand (`loadBasis` defaults from the equipment). Never refused by the return window: the result names the last day of an open window. Never arms a slot.
+
+**Parameters**
+
+- `exerciseId` — `string`, **required**.
+- `weightLbs` — `number` (max 2000), **required**.
+- `reps` — `integer` (1–100), **required**.
+- `rir` — `integer` (0–10), optional.
+- `loadBasis` — `bar_and_plates` | `dumbbell_each` | `machine_plates` | `stack`, optional.
+- `setPurpose` — `working` | `warmup` | `probe` | `technique`, optional.
+- `lifter` — `any`, optional.
+
+## `set.log_undo`
+
+Remove today's last logged set for the lifter.
+
+Never removes a device set.
+
+**Parameters**
+
+- `lifter` — `any`, optional.

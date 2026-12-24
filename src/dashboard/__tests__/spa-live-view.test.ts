@@ -394,9 +394,14 @@ describe('deriveRailExercises — per-exercise completed sets (VW-50)', () => {
         completed('Exercise B', 8),
       ],
     });
-    const [row] = deriveRailExercises(railModel(session));
-    // Two of the three logged sets belong to Exercise A; only the one on B counts here.
-    expect(row.setStates.filter((s) => s.status === 'done')).toHaveLength(1);
+    const rows = deriveRailExercises(railModel(session));
+    const doneOn = (name: string) =>
+      rows.find((row) => row.name === name)?.setStates.filter((s) => s.status === 'done');
+    // Two of the three logged sets belong to Exercise A; only the one on B counts on B's
+    // row, and A keeps its own done row (VW-1030).
+    expect(rows.map((row) => row.name)).toEqual(['Exercise A', 'Exercise B']);
+    expect(doneOn('Exercise B')).toHaveLength(1);
+    expect(doneOn('Exercise A')).toHaveLength(2);
   });
 });
 

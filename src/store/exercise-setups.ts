@@ -40,6 +40,7 @@ import type {
   StoredSet,
   StoredSide,
 } from './types.js';
+import { bodySideOf } from './body-side.js';
 
 /**
  * Stamped onto every row this module writes, and part of every setup id. Bump
@@ -320,12 +321,13 @@ async function retireSupersededSetups(
   }
 }
 
-/** Sets bucketed by resolved side, first-seen order (so buckets stay chronological). */
+/** Sets bucketed by body side (VW-1055), first-seen order (so buckets stay chronological). */
 function groupBySide(sets: readonly StoredSet[]): Map<StoredSide | undefined, StoredSet[]> {
   const buckets = new Map<StoredSide | undefined, StoredSet[]>();
   for (const set of sets) {
-    const bucket = buckets.get(set.side);
-    if (bucket === undefined) buckets.set(set.side, [set]);
+    const side = bodySideOf(set);
+    const bucket = buckets.get(side);
+    if (bucket === undefined) buckets.set(side, [set]);
     else bucket.push(set);
   }
   return buckets;

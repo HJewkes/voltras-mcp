@@ -32,6 +32,8 @@ import type {
   SetupCard,
   SetupCardAnchor,
   StoredExerciseSetup,
+  StoredSide,
+  UnitCoupling,
 } from '../store/types.js';
 
 /** What {@link compareSetupCards} may answer. Mirrors `SetupComparability`'s shape (VW-272). */
@@ -188,4 +190,63 @@ export async function getReferenceSetupCard(
   if (confirmed.length > 0) return confirmed[0].card;
   const exercise = catalog.getById(key.exerciseId);
   return exercise === undefined ? undefined : seededReferenceCard(exercise);
+}
+
+/** A unit count someone stated on a card (VW-1054). `unitSlot` is present exactly when `units` is 1. */
+export type StatedUnits = { units: 1; unitSlot: StoredSide } | { units: 2 };
+
+/**
+ * The unit count from the most recently confirmed card that states one, across every side
+ * of the exercise. A later card that leaves the count out does not erase an earlier answer.
+ * `undefined` when no card states it: the count is never derived from the exercise name, and
+ * the seeded default card never carries one.
+ */
+export async function getStatedUnits(
+  store: ReferenceSetupCardStore,
+  key: ExerciseSetupFilter,
+): Promise<StatedUnits | undefined> {
+  const stating = (await store.listExerciseSetups(key))
+    .filter(
+      (setup): setup is StoredExerciseSetup & { confirmedAt: string; card: SetupCard } =>
+        setup.confirmedAt !== undefined && setup.card?.units !== undefined,
+    )
+    .sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt));
+  const card = stating[0]?.card;
+  if (card === undefined) return undefined;
+  if (card.units === 2) return { units: 2 };
+  return card.unitSlot === undefined ? undefined : { units: 1, unitSlot: card.unitSlot };
+}
+
+/**
+ * The coupling from the most recently confirmed card that states one (VW-1097), with the
+ * same rule as {@link getStatedUnits}: a later card that leaves it out does not erase an
+ * earlier answer. `undefined` when no card states it.
+ */
+export async function getStatedCoupling(
+  store: ReferenceSetupCardStore,
+  key: ExerciseSetupFilter,
+): Promise<UnitCoupling | undefined> {
+  return (await store.listExerciseSetups(key))
+    .filter(
+      (setup): setup is StoredExerciseSetup & { confirmedAt: string; card: SetupCard } =>
+        setup.confirmedAt !== undefined && setup.card?.coupling !== undefined,
+    )
+    .sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt))[0]?.card.coupling;
+}
+
+/**
+ * The rig id from the most recently confirmed card that names one (VW-1107), with the same
+ * rule as {@link getStatedCoupling}. `undefined` when no card names a rig: the bar weight is
+ * then unknown, and nothing picks a rig for the lifter.
+ */
+export async function getStatedRigId(
+  store: ReferenceSetupCardStore,
+  key: ExerciseSetupFilter,
+): Promise<string | undefined> {
+  return (await store.listExerciseSetups(key))
+    .filter(
+      (setup): setup is StoredExerciseSetup & { confirmedAt: string; card: SetupCard } =>
+        setup.confirmedAt !== undefined && setup.card?.rigId !== undefined,
+    )
+    .sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt))[0]?.card.rigId;
 }

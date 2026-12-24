@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "units that agree go down the disagreement path",
+      "file": "src/state/bar-count.ts",
+      "find": "  if (countA === countB) return result(a, b, countA, 'units_agree', [countA, countB], null);\n",
+      "replace": "",
+      "kills": [
+        "one count for a bar that two units share keeps the shared count when both units count 8"
+      ]
+    },
+    {
+      "name": "never credit the extra rep",
+      "file": "src/state/bar-count.ts",
+      "find": "  const extras = Math.min(confirmedExtraReps(high, low), Math.abs(countA - countB));",
+      "replace": "  const extras = 0;",
+      "kills": [
+        "one count for a bar that two units share counts 9 when one unit missed a rep that both cables show as a full rep"
+      ]
+    },
+    {
+      "name": "take the higher of the two counts",
+      "file": "src/state/bar-count.ts",
+      "find": "  return result(a, b, lower + extras, basis, [countA, countB], high.setId);",
+      "replace": "  return result(a, b, Math.max(countA, countB), basis, [countA, countB], high.setId);",
+      "kills": [
+        "one count for a bar that two units share counts 8 when the extra rep shows on only one cable",
+        "one count for a bar that two units share keeps the lower count when the per-rep lists were not kept"
+      ]
+    },
+    {
+      "name": "check only the higher unit's cable",
+      "file": "src/state/bar-count.ts",
+      "find": "fullCableRepAt(high.cableReps, t) && fullCableRepAt(low.cableReps, t)",
+      "replace": "fullCableRepAt(high.cableReps, t)",
+      "kills": [
+        "one count for a bar that two units share counts 8 when the extra rep shows on only one cable",
+        "one count for a bar that two units share counts 8 when the extra rep is only a partial pull on the other cable"
+      ]
+    },
+    {
+      "name": "keep the order the units closed in",
+      "file": "src/state/bar-count.ts",
+      "find": "  const [a, b] = orderUnits(first, second);",
+      "replace": "  const [a, b] = [first, second];",
+      "kills": [
+        "one count for a bar that two units share gives the same count whichever unit closed first"
+      ]
+    },
+    {
+      "name": "one silent unit falls back to the server count",
+      "file": "src/state/bar-count.ts",
+      "find": "    const count = a.deviceCount ?? b.deviceCount ?? 0;",
+      "replace": "    const count = Math.min(a.cableReps.length, b.cableReps.length);",
+      "kills": [
+        "one count for a bar that two units share takes the one count when only one unit reported, and flags it"
+      ]
+    },
+    {
+      "name": "neither reports: take the higher server count",
+      "file": "src/state/bar-count.ts",
+      "find": "  return result(a, b, Math.min(serverA, serverB), 'server_count', [serverA, serverB], higher);",
+      "replace": "  return result(a, b, Math.max(serverA, serverB), 'server_count', [serverA, serverB], higher);",
+      "kills": [
+        "one count for a bar that two units share falls back to the lower server count when neither unit reported"
+      ]
+    }
+  ]
+}

@@ -44,12 +44,15 @@ import {
   ExerciseConfirmSetupInput,
   ExerciseGetInput,
   ExerciseMarkNewChapterInput,
+  ExerciseRecordRigInput,
   ExerciseRetireChapterInput,
   ExerciseSearchInput,
 } from '../schemas/exercise.js';
 import type { ServerState } from '../state/server-state.js';
 import { LOCAL_USER_ID, type SetupCard, type StoredExerciseSetup } from '../store/types.js';
 import { errorResult, textResult, wrapHandler, type ToolResult } from './helpers.js';
+import { recordRig } from './rig-tools.js';
+import { noteValidatedInput } from './tool-call-scope.js';
 
 /**
  * Swap real handlers for `exercise.search` and `exercise.get` into their
@@ -62,8 +65,8 @@ export function registerExerciseTools(
   state: ServerState,
   placeholders: Map<string, RegisteredTool>,
 ): void {
-  const search = wrapHandler(ExerciseSearchInput, async ({ query }) => {
-    return state.exercises.search(query);
+  const search = wrapHandler(ExerciseSearchInput, async ({ query, equipment }) => {
+    return state.exercises.search(query, equipment);
   });
   placeholders.get('exercise.search')?.update({
     paramsSchema: ExerciseSearchInput.shape,
@@ -72,7 +75,10 @@ export function registerExerciseTools(
       'Search the exercise catalog by free-text query (name/aliases). Returns matching ' +
       'exercises with their catalog ids — use the returned `id` for `exercise.get` or any ' +
       'other tool that takes an `exerciseId`. Empty query behavior depends on the catalog ' +
-      'service; pass a specific term rather than relying on it to list everything.',
+      'service; pass a specific term rather than relying on it to list everything. By default ' +
+      "it searches only the device's lifts. Pass `equipment: 'free_weight'` to search the " +
+      'barbell, dumbbell, safety squat bar and machine lifts instead, for naming a set done ' +
+      'without the device; never arm a set or start a slot with one of those ids.',
   } as never);
 
   placeholders.get('exercise.get')?.update({
@@ -110,7 +116,27 @@ export function registerExerciseTools(
     callback: makeRetireChapterCallback(state) as never,
     description: RETIRE_CHAPTER_DESCRIPTION,
   } as never);
+
+  placeholders.get('exercise.record_rig')?.update({
+    paramsSchema: ExerciseRecordRigInput.shape,
+    callback: wrapHandler(ExerciseRecordRigInput, (input) => recordRig(state, input)) as never,
+    description: RECORD_RIG_DESCRIPTION,
+  } as never);
 }
+
+const RECORD_RIG_DESCRIPTION =
+  'Record what a bar and its carriage add to a two-unit bar lift (VW-1107), and which lifts ' +
+  'use it. Without `rigId` it records a new rig: a new bar or carriage is always a new rig, ' +
+  'so sets on the old one keep their weight. With `rigId` and a mass it re-measures that rig, ' +
+  'which restates every set already on it and no other set. With `rigId` and no mass it only ' +
+  'attaches. `movingMassLbs` is bar plus carriage (negative on a counterweighted carriage); ' +
+  'leave it out when nobody has weighed it, so the weight stays unknown, never 0. `method`: ' +
+  "`bar_lift_test` (measured at the rack; give `uncertaintyLbs`), `stated` (the lifter's own " +
+  'figure, not measured) or `maker`. `frictionLbs` is how much heavier lifting feels than ' +
+  "lowering; it is never added to the load. `exerciseIds` puts the rig on each lift's most " +
+  'recently confirmed setup card, and lists in `unattached` any lift with no card. Each ' +
+  'finished set keeps the rig its card named when it closed. Record only the numbers the ' +
+  'lifter gives you; never estimate a weight. Nothing here changes a load sent to a unit.';
 
 const MARK_NEW_CHAPTER_DESCRIPTION =
   'Declare that this exercise starts a new chapter (VW-361) — the point after which the ' +
@@ -149,7 +175,15 @@ const CONFIRM_SETUP_DESCRIPTION =
   'published for the device), `mountHole` (the rack hole index, when the mount indexes to one), ' +
   "`cableLengthSetting` (the device's Settings > Cable length value, exactly as shown on its " +
   'screen), and `mode` (the resistance mode by its on-device menu name). Same rule as `label`: ' +
-  'these are the answers the lifter gives, never a guess offered for confirmation. The wall ' +
+  'these are the answers the lifter gives, never a guess offered for confirmation. `units` ' +
+  '(1 or 2) is how many Voltra units the exercise uses, and `unitSlot` (left/right) which one ' +
+  'when it is 1; ask during set-up. `set.start` without a slot arms only that unit, and a ' +
+  'one-unit set raises no left/right divergence. Never infer the count from the exercise ' +
+  'name; a catalog bar lift (vts ids) with no count arms both units. `coupling` says how two ' +
+  'units are joined: `rigid` when both cables share one bar or handle, `independent` when ' +
+  'each has its own; never with units 1. Each finished set keeps the coupling in force when it ' +
+  'closed, and a vts lift with none stated keeps `rigid`. `rigId` names the rig from ' +
+  '`exercise.record_rig` the lift is done on; each finished set keeps it. The wall ' +
   "shows this exercise's most recently confirmed card at exercise start, and a later session " +
   'whose own card disagrees with it is flagged rather than silently compared.';
 
@@ -166,6 +200,7 @@ function makeGetCallback(
     if (!parsed.success) {
       return errorResult({ code: 'INVALID_INPUT', message: parsed.error.message });
     }
+    noteValidatedInput(parsed.data);
     try {
       const exercise = state.exercises.getById(parsed.data.id);
       if (exercise === undefined) {
@@ -199,6 +234,7 @@ function makeConfirmSetupCallback(
     if (!parsed.success) {
       return errorResult({ code: 'INVALID_INPUT', message: parsed.error.message });
     }
+    noteValidatedInput(parsed.data);
     try {
       return textResult(await confirmSetup(state, parsed.data));
     } catch (err) {
@@ -209,7 +245,7 @@ function makeConfirmSetupCallback(
   };
 }
 
-/** Signals an unknown `setupId` so the callback can map it to `NOT_FOUND`. */
+/** Signals an unknown `setupId` or card `rigId` so the callback can map it to `NOT_FOUND`. */
 class SetupNotFound extends Error {}
 
 async function confirmSetup(
@@ -221,6 +257,10 @@ async function confirmSetup(
     throw new SetupNotFound(
       `Setup not found: ${input.setupId}. Ids come from baselines.recalc { inferSetups: true }.`,
     );
+  }
+  const rigId = input.card?.rigId;
+  if (rigId !== undefined && (await state.store.getRig(rigId)) === undefined) {
+    throw new SetupNotFound(`Rig not found: ${rigId}. Ids come from exercise.record_rig.`);
   }
   const confirmed: StoredExerciseSetup = {
     ...existing,
@@ -245,6 +285,7 @@ function makeRetireChapterCallback(
     if (!parsed.success) {
       return errorResult({ code: 'INVALID_INPUT', message: parsed.error.message });
     }
+    noteValidatedInput(parsed.data);
     try {
       const retired = await state.store.retireExerciseChapter(
         parsed.data.chapterId,
@@ -278,5 +319,9 @@ function cleanSetupCard(
       ? { cableLengthSetting: card.cableLengthSetting }
       : {}),
     ...(card.mode !== undefined ? { mode: card.mode } : {}),
+    ...(card.units !== undefined ? { units: card.units } : {}),
+    ...(card.unitSlot !== undefined ? { unitSlot: card.unitSlot } : {}),
+    ...(card.coupling !== undefined ? { coupling: card.coupling } : {}),
+    ...(card.rigId !== undefined ? { rigId: card.rigId } : {}),
   };
 }

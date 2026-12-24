@@ -50,6 +50,14 @@ export interface CheckinRoute {
   name: 'checkin';
 }
 
+/**
+ * The weight page (VW-1010): trend, change and milestones. Reached from the bodyweight card
+ * on `#/goals` only; it is not on the rail, and nothing navigates to it by itself.
+ */
+export interface WeightRoute {
+  name: 'weight';
+}
+
 export type Route =
   | LiveRoute
   | PlanRoute
@@ -57,7 +65,8 @@ export type Route =
   | GoalsRoute
   | BodyRoute
   | DaysRoute
-  | CheckinRoute;
+  | CheckinRoute
+  | WeightRoute;
 
 /** Sentinel the server accepts in place of a real session id. */
 export const LATEST_SESSION = 'latest';
@@ -74,6 +83,7 @@ export function parseRoute(hash: string): Route {
   if (head === 'goals') return { name: 'goals' };
   if (head === 'days') return { name: 'days' };
   if (head === 'checkin') return { name: 'checkin' };
+  if (head === 'weight') return { name: 'weight' };
   if (head === 'body') return bodyRoute(rest[0]);
   if (head === 'summary') {
     const raw = rest[0];
@@ -100,6 +110,8 @@ export function routeHash(route: Route): string {
       return '#/days';
     case 'checkin':
       return '#/checkin';
+    case 'weight':
+      return '#/weight';
     case 'body':
       return route.muscle === undefined ? '#/body' : `#/body/${encodeURIComponent(route.muscle)}`;
     case 'summary':

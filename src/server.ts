@@ -30,6 +30,7 @@ import { bootstrapState, type ServerState } from './state/server-state.js';
 import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
+import { startSessionJournal } from './state/journal-install.js';
 import { installCueLayer } from './voice/cue-delivery/install.js';
 import {
   createClientConnection,
@@ -37,6 +38,7 @@ import {
   type ClientConnection,
 } from './client-connection.js';
 import { captureActionHandlers } from './actions/capture-handlers.js';
+import { makeSafetySpeaker } from './tools/voice-safety.js';
 import {
   startDashboardServer,
   isAddressInUse,
@@ -108,6 +110,7 @@ function wireProcessState(state: ServerState, connection: ClientConnection): voi
   // sidecar is disabled (`state.liveSignals` unset).
   state.channels = installIsometricLiveTee(state.channels, state.liveSignals);
   state.server = connection.server;
+  state.safetySpeak = makeSafetySpeaker(state);
   // Wire the SDK event bridge for every slot currently in the slots map.
   // Listener handles persist across `setAdapter`, so subscribing here (before
   // the device.connect tool installs an adapter) is correct for primary. New
@@ -139,6 +142,8 @@ export async function runServer(): Promise<void> {
     state.actionTools = captureActionHandlers(state);
     registerClient(state, connection);
     wireProcessState(state, connection);
+    // Before activation, so the first real tool call is journaled (VW-1059).
+    startSessionJournal(state, connection.channels);
     // Hot-swap real handlers into this connection's placeholders. (Resources
     // were pre-registered before connect; their callbacks now resolve against
     // the live state.)
@@ -218,10 +223,11 @@ export async function runServer(): Promise<void> {
  * Bound on the shutdown sequence.
  *
  * Raised from 2s (VMCP-01.61): the connection close now surrenders the device —
- * finalize the set (BLE `endSet` + a store write) then unload (another BLE
- * write) — for up to two slots. Two seconds is under that budget, so the old
- * bound would routinely cut the surrender off and lose the very set it exists
- * to persist. Still bounded, because a wedged radio must not keep the process
+ * finalize the set (a store write) and unload (a BLE write) on every slot.
+ * Since VW-1018 every slot's unload goes out together before any save settles,
+ * so the bound can cut off a slow save but not a release. Two seconds would
+ * still routinely cut the saves off and lose the very sets the surrender
+ * exists to persist. Still bounded, because a wedged radio must not keep the process
  * alive (VMCP-01.25 / F11).
  */
 export const SHUTDOWN_HARD_TIMEOUT_MS = 6000;

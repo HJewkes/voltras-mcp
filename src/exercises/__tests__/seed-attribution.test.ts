@@ -117,6 +117,28 @@ describe('HISTORY_ATTRIBUTION', () => {
     });
   });
 
+  it('gives every free-weight lift VW-1040 added its own attribution row', () => {
+    const added = [
+      'barbell-incline-bench-press',
+      'safety-squat-bar-squat',
+      'dumbbell-bench-press',
+      'dumbbell-incline-bench-press',
+      'dumbbell-fly',
+      'dumbbell-chest-supported-row',
+      'dumbbell-hammer-curl',
+      'dumbbell-romanian-deadlift',
+      'dumbbell-goblet-squat',
+      'dumbbell-bulgarian-split-squat',
+    ];
+    for (const id of added) {
+      expect(historyById.has(id), id).toBe(true);
+      expect(HISTORY_ATTRIBUTION[id], id).toBeDefined();
+    }
+    expect(historyTargets('barbell-incline-bench-press')).toEqual(['chest']);
+    expect(historyTargets('dumbbell-bench-press')).toEqual(['chest']);
+    expect(historyTargets('safety-squat-bar-squat')).toEqual(['quads']);
+  });
+
   it('gives a Romanian deadlift no back dose', () => {
     expect(historyDose('barbell-romanian-deadlift')).toEqual({ hamstrings: 1, glutes: 0.5 });
   });

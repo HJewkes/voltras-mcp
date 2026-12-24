@@ -62,6 +62,8 @@ const PLANTED: readonly (readonly [string, string])[] = [
   ['users', 'display_name'],
   ['body_metrics', 'notes'],
   ['body_metrics', 'measurement_protocol'],
+  ['body_metrics', 'source_ref'],
+  ['import_batches', 'file_sha256'],
   ['limitations', 'notes'],
   ['limitations', 'body_region'],
   ['self_reports', 'value_text'],

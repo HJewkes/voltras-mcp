@@ -2,13 +2,13 @@
 
 # `profile.*`
 
-11 tools in the `profile` namespace.
+12 tools in the `profile` namespace.
 
 ## `profile.set_training_background`
 
 Record the user's self-reported onboarding/training-background answers: declaredTier, yearsTraining, historyConsistent, everPlateaued (a real plateau event — the honest signal for graduating beginner->intermediate, more reliable than years trained or a physique read), reportedSetsPerMuscle, goal, daysAvailable (days per week they WANT), daysReliable (days per week they can DEFINITELY make — the number to actually program against, distinct from daysAvailable), currentBaseline (where they are NOW, free text), effortTolerance (low/moderate/high — how hard they are willing to be pushed) and target (where they want to END UP, free text).
 
-Those last three stay DISTINCT from each other and from goal on purpose: collapsing them is how intake ends up reading a target as a baseline. Also lastBreakMonths (how many months the most recent break from consistent training lasted, 0 if none: the length of the break, not the time since it ended) and namedProgramHistory (WHICH named program reportedSetsPerMuscle came from — 5/3/1 and German Volume Training imply very different starting volumes for the same set count, so a raw set report without it is uninterpretable) and injuries (self-reported limitations: area, kind, optional note, and cardioLimitation for a CARDIOVASCULAR one). Set cardioLimitation only when the lifter reports a cardiovascular limitation; it is a hard gate to a doctor, not a severity marker for an ache. Call is a merge onto the existing row, not an overwrite — pass only the fields you have an answer for; earlier answers are preserved across multiple onboarding turns. injuries is the one exception: it REPLACES the stored list, so send every injury still standing, and send [] for "asked, none" (which is a different answer from never having asked). This tool only stores verbatim self-report; it never infers or computes an experience tier (see profile.get_tier_signal for that), and it never interprets an injury clinically. returnClearance (cleared, cleared_with_limit, not_yet; returnClearanceOn defaults to today) is asked once after a break for illness, injury or a procedure. Never ask or record what a limit is. The later-dated answer stands.
+Those last three stay DISTINCT from each other and from goal on purpose: collapsing them is how intake ends up reading a target as a baseline. Also lastBreakMonths (how many months the most recent break from consistent training lasted, 0 if none: the length of the break, not the time since it ended) and namedProgramHistory (WHICH named program reportedSetsPerMuscle came from — 5/3/1 and German Volume Training imply very different starting volumes for the same set count, so a raw set report without it is uninterpretable) and injuries (self-reported limitations: area, kind, optional note, and cardioLimitation for a CARDIOVASCULAR one). Set cardioLimitation only when the lifter reports a cardiovascular limitation; it is a hard gate to a doctor, not a severity marker for an ache. Call is a merge onto the existing row, not an overwrite — pass only the fields you have an answer for; earlier answers are preserved across multiple onboarding turns. injuries is the one exception: it REPLACES the stored list, so send every injury still standing, and send [] for "asked, none" (which is a different answer from never having asked). This tool only stores verbatim self-report; it never infers or computes an experience tier (see profile.get_tier_signal for that), and it never interprets an injury clinically. returnClearance (cleared, cleared_with_limit, not_yet; returnClearanceOn defaults to today) is asked once after a break for illness, injury or a procedure. Never ask or record what a limit is. The later-dated answer stands. returnBreakMonths: months off before a return happening now, not lastBreakMonths; only the return window reads it.
 
 **Parameters**
 
@@ -26,6 +26,7 @@ Those last three stay DISTINCT from each other and from goal on purpose: collaps
 - `injuries` — `object[]`, optional.
 - `namedProgramHistory` — `string`, optional.
 - `lastBreakMonths` — `number` (min 0), optional.
+- `returnBreakMonths` — `number` (min 0), optional.
 - `returnClearance` — `cleared` | `cleared_with_limit` | `not_yet`, optional.
 - `returnClearanceOn` — `string`, optional.
 
@@ -94,11 +95,21 @@ A second call at the same measuredAt UPDATES that reading rather than duplicatin
 
 Read back logged bodyweight readings, newest-first.
 
-sinceDays optionally limits how far back the returned series goes; omitted returns the whole history. sevenDayMeanBodyweightLbs is the mean of readings from the last 7 days, reported only when there are at least 3 such readings (null otherwise) — advisory context, never a rate-of-change verdict. leannessSeries and waistSeries come back RAW, newest-first: a waist measurement is a trend leg and has no percentage conversion anywhere in this server. bodyFatReadings grades each body-fat reading by its source — tier (reference/high/moderate/low), absoluteSeePctPoints, citationIds and sourceNote — and every entry carries displayOnly: true with displayOnlyReason. Read the absolute number out as a display value only, never as a measurement and never as evidence for a training decision. bodyFatChanges holds one entry per consecutive pair of body-fat readings: a pair from the SAME source gets delta with deltaPctPoints, bandPctPoints (the change-error band for that source) and a verdict of increase, decrease or "no measurable change" — a movement inside the band IS "no measurable change" and must never be read out as a direction. A pair whose sources differ gets delta: null and a reason; render the reason, not a comparison.
+sinceDays defaults to 90; pass more only when the question needs older readings. Every series reads that window. sevenDayMeanBodyweightLbs is the mean of readings from the last 7 days, reported only when there are at least 3 such readings (null otherwise) — advisory context, never a rate-of-change verdict. leannessSeries and waistSeries come back RAW, newest-first: a waist measurement is a trend leg and has no percentage conversion anywhere in this server. bodyFatReadings grades each body-fat reading by its source — tier (reference/high/moderate/low), absoluteSeePctPoints, citationIds and sourceNote — and every entry carries displayOnly: true with displayOnlyReason. A reading whose date is known only to its month carries a month date precision: say the month and year, never the day. Read the absolute number out as a display value only, never as a measurement and never as evidence for a training decision. bodyFatChanges holds one entry per consecutive pair of body-fat readings: a pair from the SAME source gets delta with deltaPctPoints, bandPctPoints (the change-error band for that source) and a verdict of increase, decrease or "no measurable change" — a movement inside the band IS "no measurable change" and must never be read out as a direction. A pair whose sources differ gets delta: null and a reason; render the reason, not a comparison.
 
 **Parameters**
 
 - `sinceDays` — `integer`, optional.
+
+## `profile.set_weight_milestones`
+
+Replace the lifter's weight milestones with this list and return each one's state.
+
+Kinds: trend_at_or_below (the 7-day trend at or below the value), reading_below (one reading under it), held_below (every reading in windowDays under it, with at least minReadings; 28 and 16 when omitted). Only readings from startsOn count, and a reached date is kept if the weight rises again. Use values the lifter gave; never suggest one.
+
+**Parameters**
+
+- `milestones` — `object[]`, **required**.
 
 ## `profile.log_weekly_checkin`
 

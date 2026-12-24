@@ -89,16 +89,25 @@ function slotScopedPublisher(inner: ChannelPublisher, slotId: string): ChannelPu
  * injected one, same merge-order rule as `slot` above.
  */
 export class McpChannelPublisher implements ChannelPublisher {
+  private tap: ((event: ChannelEvent) => void) | undefined;
+
   constructor(
     private readonly server: McpServer,
     private readonly nowIso: () => string = () => new Date().toISOString(),
   ) {}
 
+  /**
+   * Observe every push exactly as it goes to the client, `at` included: the
+   * session journal's tee (VW-1059). The observer must not throw.
+   */
+  setTap(tap: (event: ChannelEvent) => void): void {
+    this.tap = tap;
+  }
+
   publish(event: ChannelEvent): void {
-    void this.server.server.notification({
-      method: 'notifications/claude/channel',
-      params: { content: event.content, meta: { at: this.nowIso(), ...event.meta } },
-    });
+    const params = { content: event.content, meta: { at: this.nowIso(), ...event.meta } };
+    void this.server.server.notification({ method: 'notifications/claude/channel', params });
+    this.tap?.(params);
   }
 
   forSlot(slotId: string): ChannelPublisher {

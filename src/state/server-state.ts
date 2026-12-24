@@ -42,7 +42,7 @@ import { setCatalog } from '@voltras/workout-analytics';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
-import { deriveLoadState } from './load-state.js';
+import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
 
 import type { Config } from '../config.js';
 import type { CapturedTools } from '../actions/capture-handlers.js';
@@ -57,12 +57,16 @@ import { SEED_CABLE_EXERCISES } from '../exercises/seed-catalog.js';
 import { selectAdapter } from '../adapter/select.js';
 import { noopChannelPublisher, type ChannelPublisher } from './channel-publisher.js';
 import { LiveSignalHub } from './live-signal.js';
+import type { SessionJournal } from './session-journal.js';
 import { ChannelDeliveryTracker } from './channel-delivery.js';
 import { SetWatchdog } from './set-watchdog.js';
 import { ModeRevertGuard } from './mode-revert-guard.js';
 import { CoercionWatch } from './coercion-watch.js';
 import { BilateralReconciler } from './bilateral-reconciler.js';
 import { RestTimerRegistry } from './rest-timer.js';
+import type { CableRestTracker } from './cable-rest.js';
+import type { MotorReleaseRecord } from './motor-release.js';
+import type { StallWatch } from './stall-watch.js';
 import { createPassiveScanState, type PassiveScanState } from './passive-scanner.js';
 import { SlotBindingsStore } from './slot-bindings.js';
 import type { PushTimer } from '../tools/timer-tools.js';
@@ -164,6 +168,17 @@ export interface SlotState {
    * which case the event omits the target.
    */
   pendingGuidedLoadTargetLbs?: number;
+  /** Whether live frames show this slot's cable still; fed per frame (VW-1001). */
+  cableRest?: CableRestTracker;
+  /**
+   * A between-sets release still outstanding (VW-1001): pending until the
+   * cable is still, or sent and not confirmed. See `motor-release.ts`.
+   */
+  motorRelease?: MotorReleaseRecord;
+  /** The deferred release's stop write while it is on the wire. */
+  releaseInFlight?: Promise<void>;
+  /** The open set's watch for a lifter stuck under the bar (VW-1004). See `stall-release.ts`. */
+  stallWatch?: StallWatch;
   /**
    * Re-entrancy latch for `set.start` (VMCP-02.52). The `SET_ALREADY_ACTIVE`
    * guard reads `live.set`, but the set isn't installed until AFTER the
@@ -175,6 +190,12 @@ export interface SlotState {
    * except during the brief window a `set.start` is engaging the motor.
    */
   setStartInFlight?: boolean;
+  /**
+   * VW-998: present from a guided-load `timeout` until the device reports the
+   * cable released. While present the load state reads `unknown`, never a
+   * plain `unloaded`. See `readSlotLoadState`.
+   */
+  loadUncertainty?: LoadUncertainty;
 }
 
 export const PRIMARY_SLOT = 'primary' as const;
@@ -213,7 +234,8 @@ export const MAX_SLOTS = 2;
  *      the active set AFTER that BLE round-trip (`set-tools.ts`). The
  *      `setStartInFlight` latch marks exactly that window.
  *   2. Guided load and rowing keep the cable continuously hot with no active
- *      set at all — `deriveLoadState` is what reports those.
+ *      set at all — `deriveLoadState` is what reports those. A guided load
+ *      that timed out reads `unknown` (VW-998), which pins like `loaded`.
  *   3. An isometric hold occupies the device for minutes without a set.
  *
  * Biased to over-report, deliberately: a false `true` costs a client an
@@ -224,16 +246,10 @@ export function isDeviceEngaged(state: ServerState): boolean {
   for (const slot of state.slots.values()) {
     if (slot.setStartInFlight === true) return true;
     if (slot.live.snapshotSet() !== undefined) return true;
+    // A release still waiting on the lifter leaves the cable loaded (VW-1001).
+    if (slot.motorRelease !== undefined) return true;
     if (!slot.client.isConnected) continue;
-    if (
-      deriveLoadState(
-        slot.client.isConnected,
-        slot.client.guidedLoadState,
-        slot.client.isRowingActive,
-      ) === 'loaded'
-    ) {
-      return true;
-    }
+    if (readSlotLoadState(slot) !== 'unloaded') return true;
   }
   return false;
 }
@@ -360,6 +376,12 @@ export interface ServerState {
    */
   voice: VoiceListenerHolder;
   /**
+   * Speaks one safety line, interrupting whatever is playing (VW-1004). Wired by
+   * `runServer` from the tools layer, so state never imports the speech path;
+   * unset in partial test states, where a safety action simply says nothing.
+   */
+  safetySpeak?: (text: string) => Promise<unknown>;
+  /**
    * Live on/off switches for the deterministic cue emitter (VMCP-02.85).
    * Seeded from `VMCP_CUES` / `VMCP_CUES_MIDSET` at bootstrap, then mutated in
    * place by `system.set_cues`. The emitter holds this same object by
@@ -406,6 +428,12 @@ export interface ServerState {
    * Fitness-units only; no protocol data crosses this hub (NF-07).
    */
   liveSignals?: LiveSignalHub;
+  /**
+   * The session journal (VW-1059), set by `runServer` when the journal is on and
+   * its directory was accepted. Absent in tests and whenever the journal is off;
+   * every tee reads it at call time and does nothing without it.
+   */
+  journal?: SessionJournal;
   /**
    * Result of the dashboard sidecar's one bind attempt (VW-127/VW-128).
    * `undefined` until `runServer`'s bootstrap resolves it — which happens

@@ -11,6 +11,9 @@
 // (`exercises/seed-attribution.ts`, VW-561), which splits the delts by head.
 // Secondary muscles never reach those fields, at any weight.
 //
+// ONE EFFORT, ONE SET (VW-1091): the two rows of a two-unit set count once in
+// `sets` and `dose`. See `store/effort-count.ts`.
+//
 // DOSE (VW-561): `dose` sums each muscle's weight (1, 0.5 or 0; Pelland et al.
 // 2025) as a comparison. It is never classified against a landmark.
 //
@@ -29,6 +32,7 @@ import {
 } from '../../exercises/muscle-map.js';
 import { localDate } from '../../analytics/training-days.js';
 import type { StoredSet } from '../../store/types.js';
+import { effortKeyOf } from '../../store/effort-count.js';
 import { dayFrequencyCredit, type SlugAttribution } from '../../exercises/muscle-attribution.js';
 import {
   attributionFor,
@@ -182,12 +186,17 @@ interface MuscleTallies {
   lastTrainedAt: Map<TitanMuscleGroup, string>;
   /** The attribution of every exercise trained on each local day of the week. */
   days: Map<string, SlugAttribution[][]>;
+  /** Efforts already counted this week: a two-unit set's second row adds nothing (VW-1091). */
+  counted: Set<string>;
 }
 
 const add = (map: Map<TitanMuscleGroup, number>, muscle: TitanMuscleGroup, n: number) =>
   map.set(muscle, (map.get(muscle) ?? 0) + n);
 
 function countInWeek(tallies: MuscleTallies, set: StoredSet, rows: SlugAttribution[]): void {
+  const effort = effortKeyOf(set);
+  if (tallies.counted.has(effort)) return;
+  tallies.counted.add(effort);
   for (const row of rows) {
     if (row.target) add(tallies.sets, row.muscle, 1);
     if (row.weight > 0) add(tallies.dose, row.muscle, row.weight);
@@ -206,6 +215,7 @@ function tally(rows: MuscleWeekRows, weekStart: string, weekEnd: string): Muscle
     dose: new Map(),
     lastTrainedAt: new Map(),
     days: new Map(),
+    counted: new Set(),
   };
   for (const set of rows.sets) {
     if (set.exerciseId === undefined) continue;

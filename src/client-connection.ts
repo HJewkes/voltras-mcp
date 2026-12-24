@@ -22,15 +22,18 @@
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpChannelPublisher, noopChannelPublisher } from './state/channel-publisher.js';
+import { applyToolCallJournal } from './tools/tool-call-journal.js';
 import { publishCoachLine } from './state/event-bridge.js';
 import { errorResult, type ToolResult } from './tools/helpers.js';
 import { CORE_TOOL_NAMES, DEBUG_GATED_TOOL_NAMES, MOCK_TOOL_NAMES } from './tool-registry.js';
 import type { DebugToolsMode } from './config.js';
-import { isDeviceEngaged, type ServerState } from './state/server-state.js';
+import type { ServerState } from './state/server-state.js';
 
 import { registerDeviceTools } from './tools/device-tools.js';
 import { registerSessionTools } from './tools/session-tools.js';
 import { registerSetTools } from './tools/set-tools.js';
+import { registerSetLogTools } from './tools/set-log-tools.js';
+import { registerBarDisagreementTools } from './tools/bar-disagreement-tools.js';
 import { registerMetricsTools } from './tools/metrics-tools.js';
 import { registerExerciseTools } from './tools/exercise-tools.js';
 import { registerMockTools } from './tools/mock-tools.js';
@@ -61,7 +64,7 @@ import { registerProfileTools } from './tools/profile-tools.js';
 import { registerLeaseTools } from './tools/lease-tools.js';
 import { applyMcpAudit } from './actions/mcp-audit.js';
 import { applyLeaseGuard } from './lease-guard.js';
-import { surrenderDevice } from './tools/device-surrender.js';
+import { logUnreleasedSlots, needsSurrender, surrenderDevice } from './tools/device-surrender.js';
 import { log } from './logger.js';
 import { registerDeviceResource } from './resources/device-resource.js';
 import { registerSessionResource } from './resources/session-resource.js';
@@ -199,6 +202,8 @@ function registerRealTools(
   registerDeviceTools(server, state, placeholders, self);
   registerSessionTools(server, state, placeholders);
   registerSetTools(server, state, placeholders);
+  registerSetLogTools(server, state, placeholders);
+  registerBarDisagreementTools(server, state, placeholders);
   registerMetricsTools(server, state, placeholders);
   registerExerciseTools(server, state, placeholders);
   registerTimerTools(server, state, placeholders);
@@ -237,6 +242,8 @@ function registerRealTools(
   applyLeaseGuard(placeholders, state, self);
   // Outermost, so a lease refusal is recorded too (VW-892).
   applyMcpAudit(placeholders, state, self);
+  // The session journal's line covers the guard and the audit too (VW-1059).
+  applyToolCallJournal(placeholders, state);
 }
 
 // Server-level onboarding text handed to every connecting client (VW-126).
@@ -359,7 +366,7 @@ export function createClientConnection(
       // abandoning the pipe on reconnect rather than closing it. So this is the
       // ordinary path, not an exotic one, and surrendering also PERSISTS the
       // in-flight set that would otherwise be lost.
-      if (state.lease.isHeldBy(clientId) && isDeviceEngaged(state)) {
+      if (state.lease.isHeldBy(clientId) && needsSurrender(state)) {
         // Freeze first, as the steal and release paths do: a departing client
         // can still have an in-flight write tool that would re-engage the motor
         // while we are unloading.
@@ -377,7 +384,10 @@ export function createClientConnection(
         }
         if (frozenByUs) {
           try {
-            await surrenderDevice(state);
+            // Nobody is left to read the result, so a slot that may still be
+            // loaded is logged. The next holder sees it too: the slot keeps its
+            // load-uncertainty mark, which device.get_state reports (VW-1027).
+            logUnreleasedSlots(await surrenderDevice(state), 'surrender on client disconnect');
           } catch (err) {
             log.error('failed to surrender the device on client disconnect', err);
           } finally {

@@ -46,7 +46,7 @@ shows what the server records.
 - **No effort reading yet.** The live page and the session summary show velocity loss and a
   fatigue verdict, but no measured RPE or reps in reserve. The live page does show an effort
   target under the prescription: the plan's RPE, or your tier's default target
-  (`src/dashboard/spa/live-page/model.ts:501-518`<!-- anchor: function deriveEffort -->). The
+  (`src/dashboard/spa/live-page/model.ts:557-574`<!-- anchor: function deriveEffort -->). The
   [effort readout](/coming-soon/effort-readout) is coming soon.
 
 No capture on this site comes from a real Voltra. Most captures come from the real MCP
@@ -108,17 +108,17 @@ At phone width the stepper becomes a step count and the buttons stack:
 turns the dashboard on, and how to find its address. In short: call
 [`server.health`](/reference/server) and open the `dashboardUrl` it returns. The port is
 `7723` unless that port was busy, so read the address rather than typing it
-(`src/tools/server-tools.ts:258-260`<!-- anchor: falls back to an OS-assigned one -->).
+(`src/tools/server-tools.ts:262-264`<!-- anchor: falls back to an OS-assigned one -->).
 
 You can open the page at any point in a session. While a session is open, the server sends
 its finished sets with every update, so a page opened or reloaded mid-session shows them
-(`src/dashboard/spa/adapter.ts:299-304`<!-- anchor: finished sets, oldest-first -->). When the session ends, the live page clears its
+(`src/dashboard/spa/adapter.ts:319-324`<!-- anchor: finished sets, oldest-first -->). When the session ends, the live page clears its
 set log; the session summary shows the finished session.
 
 ## How it stays current
 
 The live page polls `/api/snapshot` every 2 seconds as a reconciliation backstop
-(`POLL_INTERVAL_MS`, `src/dashboard/spa/main.tsx:65`<!-- anchor: POLL_INTERVAL_MS = 2000 -->), with `/api/stream` (SSE) layered
+(`POLL_INTERVAL_MS`, `src/dashboard/spa/main.tsx:66`<!-- anchor: POLL_INTERVAL_MS = 2000 -->), with `/api/stream` (SSE) layered
 alongside it as the primary path for live phase/rep/velocity data and instant structural
 pushes (`src/dashboard/spa/live-stream.ts`). The plan builder is on neither the poll nor the
 stream cadence above. It re-polls `/api/plan-tree` on its own 2-second interval

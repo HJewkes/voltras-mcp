@@ -11,6 +11,8 @@ sources:
   - src/dashboard/write-guard.ts
   - src/logger.ts
   - src/state/session-recorder.ts
+  - src/state/session-journal.ts
+  - src/state/journal-config.ts
   - src/state/debug-buffer.ts
   - src/tools/device-tools.ts
   - src/tools/voice-tools.ts
@@ -22,7 +24,7 @@ sources:
   - CLAUDE.md
   - src/store/types.ts
   - src/actions/execute.ts
-lastVerified: 2026-10-15
+lastVerified: 2026-12-07
 sourced: 2026-09-30
 ---
 
@@ -39,9 +41,16 @@ module, so there is no database server and no account (`src/store/sqlite-store.t
 
 The same folder can hold a few other files. The device slot assignments sit there
 (`src/config.ts:6`<!-- anchor: slot-bindings.json -->). A TrueCoach login token, cache and outbox appear there only if you use those
-features (`src/config.ts:21`<!-- anchor: truecoach-outbox -->, `src/config.ts:284-285`<!-- anchor: truecoach-cache -->). An opt-in debugging recorder,
+features (`src/config.ts:21`<!-- anchor: truecoach-outbox -->, `src/config.ts:297-298`<!-- anchor: truecoach-cache -->). An opt-in debugging recorder,
 `VMCP_RECORD_SESSION=1`, writes device captures under `~/.voltras/captures`
 (`src/state/session-recorder.ts:1-20`<!-- anchor: VMCP_RECORD_SESSION=1 -->).
+
+The server also keeps a [session journal](/concepts/session-journal) under `~/.voltras/journal`: one
+file per server process with the live cable signal in fitness units, the updates sent to Claude, and
+each tool call, so a workout can be replayed later. It is on by default, readable by your user only,
+and files older than 90 days are deleted when the server starts. It keeps no tool results, replaces
+free text in tool inputs with `[omitted]`, and does not write what you said aloud. Turn it off with
+`VMCP_JOURNAL=off`, or delete the folder to remove it (`src/state/journal-config.ts`).
 
 The database also keeps a command trail: one row for each write, whether Claude made it
 through a tool or you made it with a tap on the dashboard. A row records the tool, when, in
@@ -58,16 +67,16 @@ their writes then fail.
 
 The server runs a small web dashboard next to itself. It listens on `127.0.0.1`, the address that
 only your own computer can reach, so a phone or another computer on your network cannot open it
-(`src/dashboard/server.ts:4-11`<!-- anchor: deliberate security posture -->, `src/dashboard/server.ts:268`<!-- anchor: loopback only -->). It sends no headers that
+(`src/dashboard/server.ts:4-11`<!-- anchor: deliberate security posture -->, `src/dashboard/server.ts:279`<!-- anchor: loopback only -->). It sends no headers that
 would let another website read its data (`src/dashboard/server.ts:14-17`<!-- anchor: CORS headers are intentionally absent -->).
 
 Most of its routes only read: the live view, your history, your plan, and your goals
 (`src/dashboard/server.ts:28-85`<!-- anchor: GET /api/snapshot -->). A small set of routes can change things: six routes that edit
 your training plan, and an action route that runs only tools on a fixed list
-(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1272-1280`<!-- anchor: allowlist -->).
+(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1324-1332`<!-- anchor: allowlist -->).
 
 Every change request passes a guard before anything else happens
-(`src/dashboard/server.ts:587-603`<!-- anchor: checkWriteRequest -->). The guard requires all of these
+(`src/dashboard/server.ts:598-614`<!-- anchor: checkWriteRequest -->). The guard requires all of these
 (`src/dashboard/write-guard.ts:12-32`<!-- anchor: Origin must be the sidecar's own origin -->):
 
 - the request is addressed to your own machine by name;
@@ -123,7 +132,7 @@ No raw device messages, byte values or device command codes appear in a log line
 documentation page or a commit. The everyday tools pass Claude only plain values such as
 weights, speeds and counts.
 The exceptions are diagnostic tools for hardware debugging: `device.send_raw` takes and returns
-raw bytes, and `debug.recent_events` can return them (`src/tools/device-tools.ts:1437-1459`<!-- anchor: DeviceSendRawInput -->,
+raw bytes, and `debug.recent_events` can return them (`src/tools/device-tools.ts:1492-1514`<!-- anchor: DeviceSendRawInput -->,
 `src/state/debug-buffer.ts:44-62`<!-- anchor: bytesHex -->). `device.send_raw` and `debug.recent_frames` are not
 registered at all unless the server runs with `VMCP_DEBUG_TOOLS=on`
 ([environment variables](/reference/environment-variables)), so a default session cannot call them. A lint rule checks the source

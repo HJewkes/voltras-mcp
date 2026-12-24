@@ -77,6 +77,7 @@ const ENDPOINTS = [
   '/api/muscle-recovery',
   '/api/goals',
   '/api/banners',
+  '/api/weight',
   '/api/activity',
   '/api/session-review',
 ];

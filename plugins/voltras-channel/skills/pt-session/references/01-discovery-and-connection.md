@@ -138,6 +138,7 @@ Read `lastActivityAt`. A holder idle for a long time is usually an abandoned ses
 - **A replaced device id** (hardware swap) leaves a stale binding. Run the ritual once, `slot.bind` the new id, `slot.unbind` the old one.
 - **Passive scan and an active connection are mutually exclusive at the adapter.** The scanner pauses itself; don't manage it.
 - **Don't disconnect to fix a stuck load.** `device.disconnect` drops the link but not the load. `device.unload` is the release; disconnect afterwards if needed.
+- **A unit fresh from an update or a calibration, or two units on different firmware.** No tool reads the firmware version, so ask the lifter which version each unit shows. If one just updated or they differ, say so, and run a guided load on each unit alone, with no bar, before any bar lift.
 - **Don't disconnect with a set open.** `set.end` and `session.end` first, or the in-flight set is never persisted.
 
 ## Cross-refs

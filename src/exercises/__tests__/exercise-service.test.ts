@@ -117,6 +117,12 @@ describe('ExerciseService', () => {
       expect(new ExerciseService().search('squat')).toEqual([benchPress]);
     });
 
+    it('returns only the non-cable entries under the free_weight scope', () => {
+      searchExercisesSpy.mockReturnValue([barbellSquat, benchPress]);
+
+      expect(new ExerciseService().search('squat', 'free_weight')).toEqual([barbellSquat]);
+    });
+
     it('leaves a non-cable entry out of list', () => {
       getAllExercisesSpy.mockReturnValue([barbellSquat, benchPress, inclineBench]);
 
@@ -130,6 +136,20 @@ describe('ExerciseService', () => {
 
       expect(getExercisesByMuscleGroupSpy).toHaveBeenCalledWith('chest');
       expect(result).toEqual([benchPress]);
+    });
+
+    it('browses every free-weight lift, and leaves out cable and VTS lifts', () => {
+      const vtsBench: CatalogEntry = { ...barbellSquat, id: 'vts-bench-press' };
+      getAllExercisesSpy.mockReturnValue([barbellSquat, benchPress, vtsBench]);
+
+      expect(new ExerciseService().freeWeight()).toEqual([barbellSquat]);
+    });
+
+    it('searches the free-weight lifts by name when given a query', () => {
+      searchExercisesSpy.mockReturnValue([barbellSquat, benchPress]);
+
+      expect(new ExerciseService().freeWeight('squat')).toEqual([barbellSquat]);
+      expect(searchExercisesSpy).toHaveBeenCalledWith('squat');
     });
 
     it('still resolves a non-cable entry by id', () => {

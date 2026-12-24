@@ -228,6 +228,12 @@ export interface SnapshotActiveSet {
   /** Already on the wire with the whole `ActiveSet`; tells a pair's two sides apart (VW-956). */
   setId?: string;
   reps?: Rep[];
+  /**
+   * The count the lifter sees (VW-1084): the unit's own count where it reports reps,
+   * which can be lower than `reps.length` when the server's detector counted the settling
+   * movement or the rack. Absent from an older server; read it through {@link repCountOf}.
+   */
+  repCount?: number;
   /** Trigger DSL registered at set.start — carries the configured rep target. */
   watch?: { notifyOn?: SnapshotWatchTrigger[] };
   /** Who is performing this set, when it is not the owner (VW-169). */
@@ -275,6 +281,23 @@ export interface SnapshotCompletedSet {
   bilateralGroupId?: string;
   /** The limb, when the slot's device was bound to one at close. */
   side?: 'left' | 'right';
+  /** The exercise the set was done in, taken at close (VW-1030); absent from an older server. */
+  exerciseId?: string;
+  /** That exercise's display name, absent when the server could not name it. */
+  exerciseName?: string;
+  /** The units' note on a bar they share, only when they disagree (VW-1102). */
+  barNote?: string;
+  /** `rigid` on one unit of a bar two units share (VW-1105). */
+  coupling?: 'rigid';
+}
+
+/** A shared bar's rig as the snapshot carries it (VW-1112). Absent fields are unknown. */
+export interface SnapshotBarRig {
+  id: string;
+  movingMassLbs?: number;
+  uncertaintyLbs?: number;
+  frictionLbs?: number;
+  method?: 'bar_lift_test' | 'stated' | 'maker';
 }
 
 /** One slot's device entry on the snapshot, with its OWN sets (VW-71). */
@@ -326,6 +349,18 @@ export interface Snapshot {
    * session open; absent on an older server or a hand-built test snapshot.
    */
   rest?: ResolvedRest | null;
+  /**
+   * How the active exercise's two units are joined (VW-1105). `rigid` with both units bound
+   * is a bar they share: the wall draws one lane, one count and one load. Absent on an
+   * older server or a hand-built test snapshot, which reads as not a bar.
+   */
+  unitCoupling?: 'rigid' | 'independent' | null;
+  /**
+   * The rig a shared bar names (VW-1112): its weight and how it was found. Null on a bar that
+   * names none; a rig with no `movingMassLbs` was never weighed. Absent reads as no rig, so the
+   * wall says the bar weight is not measured and never shows a bar number.
+   */
+  barRig?: SnapshotBarRig | null;
   /**
    * Monotonic server send-order stamp (VMCP-03.04). Present on both the poll
    * response and the `snapshot` SSE push; the store applies a snapshot only when
@@ -457,6 +492,12 @@ function resolveWeightLbs(device: SnapshotDevice | null): number | null {
   return device?.weightLbs ?? null;
 }
 
+/** A set's headline rep count: the server's `repCount`, else its rep rows (VW-1084). */
+export function repCountOf(set: SnapshotActiveSet): number {
+  if (typeof set.repCount === 'number') return set.repCount;
+  return Array.isArray(set.reps) ? set.reps.length : 0;
+}
+
 export function buildCurrentSet(snapshot: Snapshot, displayUnit: MassUnit = 'lbs'): CurrentSetView {
   const set = snapshot.sets.active;
   if (!set) {
@@ -497,9 +538,9 @@ export function buildCurrentSet(snapshot: Snapshot, displayUnit: MassUnit = 'lbs
     active: true,
     weight: fmtWeight(resolveWeightLbs(device), displayUnit),
     mode: fmtMode(device?.trainingMode),
-    reps: reps.length,
+    reps: repCountOf(set),
     repTarget,
-    repsLabel: fmtRepsLabel(reps.length, repTarget),
+    repsLabel: fmtRepsLabel(repCountOf(set), repTarget),
     velocityLoss: fmtVelocityLoss(settled),
     velocityLossPct: computeVelocityLossPct(settled),
     latestPeakVelocity: fmtVelocity(latest ? repPeakVelocityMps(latest) : null),
@@ -659,10 +700,11 @@ export interface CompletedSet {
   mode: string | null;
   repCount: number;
   /**
-   * The exercise this set belongs to (`snapshot.session.exerciseName` captured at
-   * set-close), so consumers can split a multi-exercise log: the active-exercise rail
-   * row counts only its own sets while the session rollup sums all (VW-50 / VW-52).
-   * Null when the snapshot carried no exercise name at close.
+   * The exercise this set was done in, so consumers can split a multi-exercise log: the
+   * active-exercise rail row counts only its own sets while the session rollup sums all
+   * (VW-50 / VW-52). Read from the server's record of the set (VW-1030); see
+   * {@link completedEntryExerciseName} for a record that predates it. Null when no name
+   * is known.
    */
   exerciseName: string | null;
   /** Best (max) per-rep peak concentric velocity for the set, in m/s. */
@@ -699,6 +741,13 @@ export interface CompletedSet {
   bilateralGroupId?: string | null;
   /** The limb, when the set is one bound side; null otherwise. */
   side?: 'left' | 'right' | null;
+  /**
+   * On a bar two units share, when they disagree (VW-1102): `units 8/9, counted 8 (…)`.
+   * An instrument note; `repCount` is already the bar's one count. Null otherwise.
+   */
+  barNote?: string | null;
+  /** `rigid` when this set is one unit of a bar two units share (VW-1105); null otherwise. */
+  coupling?: 'rigid' | null;
 }
 
 export interface AccumulatorState {
@@ -757,7 +806,7 @@ function summariseClosedSet(
   return {
     weightLbs,
     mode: device?.trainingMode ?? null,
-    repCount: reps.length,
+    repCount: repCountOf(set),
     exerciseName,
     bestPeakVelocityMps: bestPeak,
     peakForceLbs: peakForce,
@@ -768,14 +817,31 @@ function summariseClosedSet(
   };
 }
 
+/**
+ * A finished set's own exercise name (VW-1030). A record from a server that predates the
+ * field carries neither id nor name, and falls back to the session's current exercise, the
+ * tagging every set had before. A record with an id but no name stays nameless rather than
+ * borrowing the session's, which may belong to a different exercise.
+ */
+export function completedEntryExerciseName(
+  entry: SnapshotCompletedSet,
+  sessionExerciseName: string | null,
+): string | null {
+  if (entry.exerciseName !== undefined) return entry.exerciseName;
+  return entry.exerciseId === undefined ? sessionExerciseName : null;
+}
+
 function summariseCompletedEntry(
   entry: SnapshotCompletedSet,
-  exerciseName: string | null,
+  sessionExerciseName: string | null,
 ): CompletedSet {
+  const exerciseName = completedEntryExerciseName(entry, sessionExerciseName);
   return {
     ...summariseClosedSet(entry.set, entry.device, exerciseName),
     bilateralGroupId: entry.bilateralGroupId ?? null,
     side: entry.side ?? null,
+    barNote: entry.barNote ?? null,
+    coupling: entry.coupling ?? null,
   };
 }
 
@@ -834,8 +900,8 @@ export function reduceSnapshot(
     // log from them every tick. This is authoritative and idempotent (the same
     // list re-summarised each poll), and — unlike the active→null accrual below —
     // it survives a page reload or a late SSE join because it doesn't depend on
-    // having observed the live set-close transition. Tagged with the current
-    // session's exercise (all completed sets in a session belong to it).
+    // having observed the live set-close transition. Each set keeps the exercise it
+    // was done in (VW-1030): a session can change exercise between sets.
     const exerciseName = snapshot.session?.exerciseName ?? null;
     setLog = serverCompleted.map((entry) => summariseCompletedEntry(entry, exerciseName));
   } else if (state.prevSetActive && !activeSet && state.lastActiveSet !== null) {

@@ -121,12 +121,17 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // VW-310: which curve answered a `vbt.rir` reading — the lifter's own
   // fitted RIR-velocity model (VW-298) or the general-profile fallback.
   'basis',
+  // VW-1112: the load on a bar two units share, on set.end / set.get and a cascade.
+  'bar_load',
+  'barLoad',
   'blockBoundary',
   'bounceCount',
   'byMuscleGroup',
   'cardioLimitation',
   'chainSettingLbs',
   'channelsLastConfirmedAt',
+  // VW-1022: the counts and close cause `set.end` returns.
+  'closed_by',
   'comparedTo',
   'connection_state_change',
   'cuesMidSet',
@@ -136,6 +141,13 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'dashboardUrl',
   // VW-505: when the lifter declared the commitment `accountability.state` reports.
   'declaredAt',
+  // VW-1022: the counts and rep table `set.get` returns.
+  'device_reps',
+  'rep_table',
+  // VW-1084: the server's own count, beside the device's headline count on `set.end`
+  // and `set.live_metrics`.
+  'server_reps',
+  'serverRepCount',
   'disconnect_notice',
   'diveBomb',
   'diveBombCount',
@@ -156,6 +168,10 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'angle_mismatch',
   'angle_unverified',
   'feelSetOnly',
+  // VW-1056: `plan.warmup_ramp`'s feeler-ramp fields.
+  'needs_feeler',
+  'restSecBefore',
+  'topSet',
   'firmware_count',
   // VW-267: the e1RM error band's own fields, on `metrics.compute`'s
   // `strength.e1rm` and `history.trend` results.
@@ -283,6 +299,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // `'legacyFirstRep'` value isn't harvested from an enum the way a real
   // `z.enum` would be.
   'legacyFirstRep',
+  // VW-998: `device.get_state`'s guidance while `load_state` reads `unknown`.
+  'load_note',
   'load_state',
   'lossPct',
   'matchedProbe',
@@ -292,7 +310,18 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'meso_length_grew_mid_block',
   'modeConfirmation',
   'modeEcho',
+  // VW-1041: a free-weight row on `plan.next_workout`, the note that explains it, and the
+  // planning brief's safety line for free-weight lifts.
+  'log_do_not_arm',
+  'freeWeightNote',
+  'freeWeightSafety',
+  // VW-1026: `device.get_state`'s last motor report for the slot.
+  'motor_state',
   'mode_revert_latched',
+  // VW-1001: `set.end` / `session.end` report a release still waiting on the
+  // lifter, and `device.get_state` carries it.
+  'motor_release',
+  'pending_until_still',
   'movementClassKnown',
   'noValidComparison',
   'no_active_set',
@@ -381,6 +410,12 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'cableLengthSetting',
   'setup_card_mismatch',
   'setup_card_unverified',
+  // VW-1054: `set.start`'s `units.stated` when no setup card states a unit count.
+  'not_stated',
+  // VW-1097: `set.start`'s `units.why` when a catalog bar lift arms both units.
+  'catalog_bar_lift',
+  // VW-1106: `set.start`'s note when a card puts both units on one bar outside the catalog.
+  'stall_release_note',
   // VW-304: which metric a per-side comparison actually used, and why.
   'comparisonMetric',
   'comparisonBasis',
@@ -618,6 +653,9 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'percentChange',
   'windowDays',
   'slopeUnit',
+  // VW-1112: plan.warmup_ramp on a bar two units share.
+  'barNote',
+  'onBarLbs',
 ];
 
 /**

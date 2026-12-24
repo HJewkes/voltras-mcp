@@ -33,14 +33,14 @@ worked out from those readings. This page explains which is which, and how far t
 
 The device streams readings while you move. The server groups them into reps as each lift-and-return
 cycle ends (`src/state/event-bridge.ts:24-27`<!-- anchor: detect rep cycle -->). Each reading carries the cable's position, speed and
-force. Range of motion is worked out from the positions (`src/state/event-bridge.ts:660-675`<!-- anchor: position: mmToM(frame.position) -->). Per-rep
+force. Range of motion is worked out from the positions (`src/state/event-bridge.ts:695-710`<!-- anchor: position: mmToM(frame.position) -->). Per-rep
 speed and range of motion are the closest thing to a measurement the server has.
 
 Almost everything else is derived. Velocity loss, the fatigue verdict, estimated 1RM (e1RM),
 readiness and reps in reserve are all calculations over recorded reps
-([`metrics.compute`](/reference/metrics): `src/tools/metrics-tools.ts:279-322`<!-- anchor: case 'vbt.set' --> for velocity loss,
-the fatigue verdict and RIR; `src/tools/metrics-tools.ts:515-516`<!-- anchor: case 'strength.e1rm' --> for e1RM;
-`src/tools/metrics-tools.ts:409`<!-- anchor: case 'session.readiness' --> for readiness). A derived number can be no
+([`metrics.compute`](/reference/metrics): `src/tools/metrics-tools.ts:281-324`<!-- anchor: case 'vbt.set' --> for velocity loss,
+the fatigue verdict and RIR; `src/tools/metrics-tools.ts:526-527`<!-- anchor: case 'strength.e1rm' --> for e1RM;
+`src/tools/metrics-tools.ts:423`<!-- anchor: case 'session.readiness' --> for readiness). A derived number can be no
 better than its inputs, and it adds its own error on top.
 
 Some derived numbers say how rough they are. Every e1RM travels with an error band. That band
@@ -65,7 +65,7 @@ side against right side, is a more reliable read than any single value. The
 ## Velocity units are tagged
 
 Each recorded set carries a tag that names the unit its velocities were stored in. Every new set is
-tagged as metres per second (`src/tools/set-tools.ts:1653`<!-- anchor: velocityUnits: CURRENT_VELOCITY_UNITS -->). Older sets keep their original scale on
+tagged as metres per second (`src/tools/set-tools.ts:2023`<!-- anchor: velocityUnits: CURRENT_VELOCITY_UNITS -->). Older sets keep their original scale on
 disk, and the server rescales them when it reads them (`src/store/velocity-units.ts:1-8`<!-- anchor: the correction happens HERE, on read -->,
 `src/store/velocity-units.ts:48-51`<!-- anchor: export function normaliseVelocityToMps -->). This keeps the evidence of which scale a row came from, and
 lets old and new sets be compared (VW-160).
@@ -81,7 +81,7 @@ figures.
 ## Volume landmarks are not yours
 
 The body page counts your weekly working sets per muscle. It compares each count with three volume
-landmarks (`src/dashboard/read-models/muscle-week.ts:1-5`<!-- anchor: population volume landmarks -->, `src/dashboard/read-models/muscle-week.ts:40-48`<!-- anchor: export interface VolumeLandmarks -->):
+landmarks (`src/dashboard/read-models/muscle-week.ts:1-5`<!-- anchor: population volume landmarks -->, `src/dashboard/read-models/muscle-week.ts:44-52`<!-- anchor: export interface VolumeLandmarks -->):
 
 - **MEV**, minimum effective volume.
 - **MAV**, maximum adaptive volume.
@@ -90,14 +90,14 @@ landmarks (`src/dashboard/read-models/muscle-week.ts:1-5`<!-- anchor: population
 
 The landmarks the server uses are population defaults. They are copied from a shared design
 library's default table, not learned from your training
-(`src/dashboard/read-models/muscle-week.ts:17-21`<!-- anchor: LANDMARKS ARE POPULATION DEFAULTS -->, `src/dashboard/read-models/muscle-week.ts:50-61`<!-- anchor: DEFAULT_VOLUME_LANDMARKS -->).
+(`src/dashboard/read-models/muscle-week.ts:20-24`<!-- anchor: LANDMARKS ARE POPULATION DEFAULTS -->, `src/dashboard/read-models/muscle-week.ts:54-65`<!-- anchor: DEFAULT_VOLUME_LANDMARKS -->).
 Their basis is fixed as `population-default`, and the page prints that basis under the panel
-(`src/dashboard/read-models/muscle-week.ts:147`<!-- anchor: looked up, never discovered -->, `src/dashboard/spa/body/BodyView.tsx:337-341`<!-- anchor: landmarkBasis -->).
+(`src/dashboard/read-models/muscle-week.ts:151`<!-- anchor: looked up, never discovered -->, `src/dashboard/spa/body/BodyView.tsx:337-341`<!-- anchor: landmarkBasis -->).
 
 Your own landmarks may sit well away from the defaults. Finding them from your set history is
 tracked as VW-146. Until then, `history.weekly_volume` in [`metrics.compute`](/reference/metrics)
 leaves its verdict empty rather than judge your volume against someone else's numbers
-(`src/dashboard/read-models/muscle-week.ts:19-21`<!-- anchor: `verdict: null` -->).
+(`src/dashboard/read-models/muscle-week.ts:22-24`<!-- anchor: `verdict: null` -->).
 
 ## Baselines and drift
 

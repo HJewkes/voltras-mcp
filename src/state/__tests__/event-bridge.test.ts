@@ -48,6 +48,7 @@ import { log } from '../../logger.js';
 import { buildEffortContext } from '../effort-context.js';
 import { openTestStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID } from '../../store/types.js';
+import type { LoadStateSlot } from '../load-state.js';
 
 // Stub the SDK so unit tests don't pull in optional native peers (noble,
 // react-native-ble-plx). The bridge imports `TrainingMode` (enum values) and
@@ -87,8 +88,11 @@ type ModeRevertGuardT = InstanceType<typeof ModeRevertGuard>;
 const { CoercionWatch } = await import('../coercion-watch.js');
 type CoercionWatchT = InstanceType<typeof CoercionWatch>;
 const { RestTimerRegistry } = await import('../rest-timer.js');
+const { requestReleaseWhenStill, describeMotorRelease } = await import('../motor-release.js');
+const { CABLE_STILL_HOLD_MS } = await import('../cable-rest.js');
 type RestTimerRegistryT = InstanceType<typeof RestTimerRegistry>;
 const { reapGuidedLoadScaffold } = await import('../guided-load-reap.js');
+const { readSlotLoadState } = await import('../load-state.js');
 
 // Local typings for the fake client so the test file does not depend on the
 // real SDK module shape — we only model the listener-registration surface
@@ -1112,6 +1116,59 @@ describe('wireEventBridge', () => {
       );
     });
 
+    // VW-1001: the bridge feeds every frame to the deferred between-sets
+    // release, and a device close or a disconnect clears one still pending.
+    describe('a release waiting for a still cable', () => {
+      type ReleaseSlot = Parameters<typeof requestReleaseWhenStill>[1];
+      type ReleaseState = Parameters<typeof requestReleaseWhenStill>[0];
+      const releaseState = (): ReleaseState => fakeState as unknown as ReleaseState;
+      const releaseSlot = (): ReleaseSlot =>
+        fakeState.slots.get('primary') as unknown as ReleaseSlot;
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        Object.assign(client, { isConnected: true, isRecording: true, motorState: 'unloaded' });
+        void requestReleaseWhenStill(releaseState(), releaseSlot(), {
+          setId: 'set-ended',
+          startedAt: new Date().toISOString(),
+        });
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      function feedStill(durationMs: number): void {
+        for (let t = 0; t <= durationMs; t += 90) {
+          client.fire.frame({
+            sequence: t,
+            timestamp: t,
+            phase: 2,
+            position: 100,
+            velocity: 0,
+            force: 0,
+          });
+          vi.advanceTimersByTime(90);
+        }
+      }
+
+      it('sends the release once frames show the cable still for the hold', () => {
+        feedStill(CABLE_STILL_HOLD_MS + 200);
+        expect(client.endSet).toHaveBeenCalledTimes(1);
+      });
+
+      it('clears it when the device closes its own set', () => {
+        client.fire.setSummary();
+        feedStill(CABLE_STILL_HOLD_MS + 200);
+        expect(client.endSet).not.toHaveBeenCalled();
+        expect(describeMotorRelease(releaseState(), releaseSlot())).toBeUndefined();
+      });
+
+      it('clears it when the device disconnects', () => {
+        client.fire.connectionStateChange('disconnected');
+        expect(describeMotorRelease(releaseState(), releaseSlot())).toBeUndefined();
+      });
+    });
+
     function startActiveSet(opts: { startedAt: string }): void {
       live.startSession({
         sessionId: 'sess-dev',
@@ -1786,6 +1843,100 @@ describe('wireEventBridge', () => {
       }
       return undefined;
     }
+
+    describe('the unit counts the reps (VW-1084)', () => {
+      const targetEvents = (): Array<{ meta: Record<string, string> }> =>
+        channels.publish.mock.calls
+          .map((c) => c[0])
+          .filter((ev) => ev.meta.event_type === 'set_target_reached');
+
+      const deviceRep = (repCount: number): void =>
+        client.fire.perRep(makePerRepEvent({ phase: 'return', repCount }));
+
+      it('a settle, 12 unit reps and a rack read 12 and fire a target of 12 once, on rep 12', async () => {
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 12 }] });
+        driveRep(1, 0.4); // the settling movement: the server counts it, the unit does not
+        for (let rep = 1; rep <= 12; rep++) {
+          driveRep(rep + 1, 0.6);
+          await flushMicrotasks();
+          // The server has finalized 12 reps once real rep 12 begins; the unit has not
+          // counted rep 12 yet, so a server-count target would already have fired here.
+          if (rep === 12) expect(targetEvents()).toHaveLength(0);
+          deviceRep(rep);
+        }
+        await flushMicrotasks();
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta).toMatchObject({
+          target_rep_count: '12',
+          actual_rep_count: '12',
+        });
+        driveRep(14, 0.3); // the rack
+        startNextRep(15, 0.3);
+        await flushMicrotasks();
+
+        expect(targetEvents()).toHaveLength(1);
+        expect(live.liveRepCount()).toBe(12);
+        expect(live.snapshotSet()?.reps.length).toBe(15);
+      });
+
+      it('a set with no unit rep events keeps the server count and target', async () => {
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 2 }] });
+        driveRep(1, 0.6);
+        driveRep(2, 0.6);
+        startNextRep(3, 0.6);
+        await flushMicrotasks();
+
+        expect(live.liveRepCount()).toBe(3);
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta.actual_rep_count).toBe('2');
+      });
+
+      it('a repeated rep event neither raises the count nor fires the target twice', async () => {
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 3 }] });
+        for (const rep of [1, 2, 3, 2, 3]) deviceRep(rep);
+        await flushMicrotasks();
+
+        expect(live.liveRepCount()).toBe(3);
+        expect(targetEvents()).toHaveLength(1);
+      });
+
+      it('a skipped rep number is followed, and a target it jumps past fires once', async () => {
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 3 }] });
+        for (const rep of [1, 2, 4, 5]) deviceRep(rep);
+        await flushMicrotasks();
+
+        expect(live.liveRepCount()).toBe(5);
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta.actual_rep_count).toBe('4');
+      });
+
+      it('a last rep the unit counted only in its set total still reaches the target', async () => {
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 3 }] });
+        deviceRep(1);
+        deviceRep(2);
+        client.fire.setSummary(makeSetSummaryEvent({ repCount: 3 }));
+        await flushMicrotasks();
+
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta.actual_rep_count).toBe('3');
+      });
+
+      it('the next set in a mode the unit counts holds at 0 until its first unit rep', async () => {
+        startWatchedSet();
+        deviceRep(1);
+        live.endSet();
+        startWatchedSet({ notifyOn: [{ type: 'rep_count_reached', value: 1 }] });
+        driveRep(1, 0.4); // the settle: the server counts it
+        driveRep(2, 0.6);
+        await flushMicrotasks();
+
+        expect(live.liveRepCount()).toBe(0);
+        expect(targetEvents()).toHaveLength(0);
+        client.fire.perRep(makePerRepEvent({ phase: 'return', setCounter: 2, repCount: 1 }));
+        expect(live.liveRepCount()).toBe(1);
+        expect(targetEvents()).toHaveLength(1);
+      });
+    });
 
     describe('rep_count_reached', () => {
       it('notifyOn fires set_target_reached when N reps finalize but does not auto-stop', async () => {
@@ -3680,11 +3831,105 @@ describe('wireEventBridge — guided-load auto-create', () => {
     expect(events[0].meta.set_id).toBe(live.snapshotSet()!.setId);
   });
 
-  it('VMCP-02.03: timeout transition publishes outcome=failed (the silent-skip signal)', () => {
+  it('VW-998: timeout transition publishes outcome=unconfirmed (the cable may be loaded)', () => {
     client.fireGuided({ phase: 'timeout', countdownRemainingMs: null, fitnessModeRaw: null });
     const events = guidedPublishes();
     expect(events).toHaveLength(1);
-    expect(events[0].meta.outcome).toBe('failed');
+    expect(events[0].meta.outcome).toBe('unconfirmed');
+  });
+
+  // ── VW-998: a timeout leaves the load state unknown, not unloaded ──
+  function timedOutSlot(motorState: string): LoadStateSlot {
+    Object.assign(client, {
+      isConnected: true,
+      isRowingActive: false,
+      guidedLoadState: { phase: 'timeout', countdownRemainingMs: null, fitnessModeRaw: null },
+      motorState,
+    });
+    client.fireGuided({ phase: 'armed', countdownRemainingMs: null, fitnessModeRaw: null });
+    client.fireGuided({ phase: 'timeout', countdownRemainingMs: null, fitnessModeRaw: null });
+    return state.slots.get('primary') as unknown as LoadStateSlot;
+  }
+
+  it('VW-998: a timeout over a pre-trigger "unloaded" motor report reads unknown', () => {
+    const slot = timedOutSlot('unloaded');
+    expect(readSlotLoadState(slot)).toBe('unknown');
+    expect(slot.loadUncertainty?.motorStateAtTimeout).toBe('unloaded');
+  });
+
+  it('VW-998: the timeout payload names the motor state read back', () => {
+    timedOutSlot('unloaded');
+    const timeout = guidedPublishes().find((e) => e.meta.phase === 'timeout');
+    const parsed = JSON.parse(timeout!.content) as {
+      guided_load: { motor_state_read_back: string };
+    };
+    expect(parsed.guided_load.motor_state_read_back).toBe('unloaded');
+  });
+
+  it('VW-998: an engagement seen on a telemetry frame lets the device-closed release settle it', () => {
+    const slot = timedOutSlot('unloaded');
+    Object.assign(client, { motorState: 'engaged' });
+    client.fire.frame({
+      sequence: 1,
+      timestamp: 1001,
+      phase: 1,
+      position: 0.1,
+      velocity: 500,
+      force: 50,
+    });
+    Object.assign(client, { motorState: 'unloaded' });
+    expect(readSlotLoadState(slot)).toBe('unloaded');
+  });
+
+  it('VW-998: a disconnect keeps the timeout unresolved but makes the next report fresh', () => {
+    const slot = timedOutSlot('unloaded');
+    client.fire.connectionStateChange('disconnected');
+    Object.assign(client, { isConnected: false, motorState: 'unknown' });
+    expect(readSlotLoadState(slot)).toBe('unknown');
+
+    Object.assign(client, { isConnected: true, motorState: 'unloaded' });
+    expect(readSlotLoadState(slot)).toBe('unloaded');
+    expect(slot.loadUncertainty).toBeUndefined();
+  });
+
+  // ── VW-1012: the SDK resets its readings before it reports a drop ──
+  function linkedWithMotor(motorState: string): LoadStateSlot {
+    Object.assign(client, {
+      isConnected: true,
+      isRecording: false,
+      isRowingActive: false,
+      guidedLoadState: { phase: 'idle', countdownRemainingMs: null, fitnessModeRaw: null },
+      motorState,
+    });
+    client.fire.frame({
+      sequence: 1,
+      timestamp: 1001,
+      phase: 1,
+      position: 0,
+      velocity: 0,
+      force: 0,
+    });
+    return state.slots.get('primary') as unknown as LoadStateSlot;
+  }
+
+  function dropResetAndRelink(): void {
+    Object.assign(client, { isConnected: false, isRecording: false, motorState: 'unknown' });
+    client.fire.connectionStateChange('disconnected');
+    Object.assign(client, { isConnected: true });
+  }
+
+  it('VW-1012: an engaged motor seen while linked reads unknown after a reconnect', () => {
+    const slot = linkedWithMotor('engaged');
+    dropResetAndRelink();
+    expect(slot.loadUncertainty?.reason).toBe('disconnect');
+    expect(readSlotLoadState(slot)).toBe('unknown');
+  });
+
+  it('VW-1012: a drop with the motor released leaves no mark', () => {
+    const slot = linkedWithMotor('unloaded');
+    dropResetAndRelink();
+    expect(slot.loadUncertainty).toBeUndefined();
+    expect(readSlotLoadState(slot)).toBe('unloaded');
   });
 
   it('VMCP-02.03: suppresses intra-countdown spam — one publish per phase transition', () => {

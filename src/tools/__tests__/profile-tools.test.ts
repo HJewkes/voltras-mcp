@@ -32,6 +32,7 @@ const TOOL_NAMES = [
   'profile.set_diet_phase',
   'profile.log_bodyweight',
   'profile.get_body_metrics',
+  'profile.set_weight_milestones',
   'profile.log_weekly_checkin',
   'profile.get_weekly_checkin',
   'profile.respond_recomp_advisory',
@@ -81,6 +82,10 @@ interface Harness {
     args: unknown,
   ) => Promise<{ content: { text: string }[]; isError?: boolean }>;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** These cases log fixed dates that the 90-day default would fall past as the calendar moves. */
+const WHOLE_HISTORY = { sinceDays: 3650 };
 
 function setup(): Harness {
   const store = openTestStore();
@@ -729,7 +734,7 @@ describe('profile.log_bodyweight / profile.get_body_metrics (VW-327)', () => {
     });
     const { entry: second } = parseResult(r2) as LogBody;
 
-    const r3 = await h.invoke('profile.get_body_metrics', {});
+    const r3 = await h.invoke('profile.get_body_metrics', WHOLE_HISTORY);
     const { series } = parseResult(r3) as GetBody;
     expect(series).toHaveLength(1);
     expect(series[0]?.bodyweightLbs).toBe(181);
@@ -754,12 +759,45 @@ describe('profile.log_bodyweight / profile.get_body_metrics (VW-327)', () => {
       measuredAt: '2026-01-03T00:00:00.000Z',
     });
 
-    const r = await h.invoke('profile.get_body_metrics', {});
+    const r = await h.invoke('profile.get_body_metrics', WHOLE_HISTORY);
     const { series } = parseResult(r) as GetBody;
     expect(series.map((m) => m.measuredAt)).toEqual([
       '2026-01-03T00:00:00.000Z',
       '2026-01-01T00:00:00.000Z',
     ]);
+  });
+
+  it('returns at most 90 days from 600 daily readings when no window is given (VW-1009)', async () => {
+    const now = Date.now();
+    for (let n = 0; n < 600; n++) {
+      await h.store.putBodyMetric({
+        userId: LOCAL_USER_ID,
+        measuredAt: new Date(now - (n + 0.5) * DAY_MS).toISOString(),
+        bodyweightLbs: 190 + (n % 7) * 0.3,
+      });
+    }
+
+    const r = await h.invoke('profile.get_body_metrics', {});
+
+    const { series } = parseResult(r) as GetBody;
+    const oldest = Date.parse(series[series.length - 1]!.measuredAt);
+    expect(series).toHaveLength(90);
+    expect(now - oldest).toBeLessThanOrEqual(90 * DAY_MS);
+  });
+
+  it('returns older readings when sinceDays asks for them', async () => {
+    const now = Date.now();
+    for (const n of [10, 200, 400]) {
+      await h.store.putBodyMetric({
+        userId: LOCAL_USER_ID,
+        measuredAt: new Date(now - n * DAY_MS).toISOString(),
+        bodyweightLbs: 185,
+      });
+    }
+
+    const r = await h.invoke('profile.get_body_metrics', { sinceDays: 365 });
+
+    expect((parseResult(r) as GetBody).series).toHaveLength(2);
   });
 
   it('reports the 7-day mean once at least 3 readings fall in that window', async () => {
@@ -776,6 +814,35 @@ describe('profile.log_bodyweight / profile.get_body_metrics (VW-327)', () => {
 
     const after3 = await h.invoke('profile.get_body_metrics', {});
     expect((parseResult(after3) as GetBody).sevenDayMeanBodyweightLbs).toBe(181);
+  });
+
+  it('counts a scale reading and a hand entry on one day once in the 7-day mean (VW-1009)', async () => {
+    const now = Date.now();
+    const daysAgo = (n: number): string => new Date(now - n * 24 * 60 * 60 * 1000).toISOString();
+    for (const [lbs, ago] of [
+      [180, 1],
+      [182, 3],
+    ] as const) {
+      await h.invoke('profile.log_bodyweight', { bodyweightLbs: lbs, measuredAt: daysAgo(ago) });
+    }
+    const scaleDay = new Date(now - 5 * 24 * 60 * 60 * 1000);
+    scaleDay.setHours(12, 0, 0, 0);
+    await h.store.putBodyMetric({
+      userId: LOCAL_USER_ID,
+      measuredAt: scaleDay.toISOString(),
+      bodyweightLbs: 181,
+      source: 'scale_export',
+    });
+    await h.invoke('profile.log_bodyweight', {
+      bodyweightLbs: 191,
+      measuredAt: new Date(scaleDay.getTime() - 60_000).toISOString(),
+    });
+
+    const r = await h.invoke('profile.get_body_metrics', {});
+
+    const { series, sevenDayMeanBodyweightLbs } = parseResult(r) as GetBody;
+    expect(series).toHaveLength(4);
+    expect(sevenDayMeanBodyweightLbs).toBe(181);
   });
 
   it('excludes a reading older than 7 days from the mean', async () => {
@@ -878,7 +945,7 @@ describe('profile leanness fields (VW-364)', () => {
       measurementProtocol: 'morning, fasted, same scale',
     });
 
-    const body = parseResult(await h.invoke('profile.get_body_metrics', {})) as LeanBody;
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as LeanBody;
     expect(body.series[0]).toMatchObject({
       leannessBand: 'high',
       waistIn: 48.5,
@@ -900,13 +967,36 @@ describe('profile leanness fields (VW-364)', () => {
       bodyFatSource: 'consumer_bia',
     });
 
-    const body = parseResult(await h.invoke('profile.get_body_metrics', {})) as LeanBody;
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as LeanBody;
     const [graded] = body.bodyFatReadings;
     expect(graded?.displayOnly).toBe(true);
     expect(graded?.displayOnlyReason.length).toBeGreaterThan(0);
     expect(graded?.tier).toBe('low');
     expect(graded?.absoluteSeePctPoints).toBe(7.5);
     expect(graded?.citationIds).toEqual(['C42']);
+  });
+
+  it('marks a body-fat reading whose date is known only to its month (VW-1101)', async () => {
+    await log({
+      bodyweightLbs: 204,
+      measuredAt: '2026-06-01T09:00:00.000Z',
+      bodyFatPct: 28,
+      bodyFatSource: 'bodpod',
+    });
+    await h.store.putBodyMetric({
+      userId: LOCAL_USER_ID,
+      measuredAt: '2026-08-31T12:00:00.000Z',
+      bodyweightLbs: 199,
+      bodyFatPct: 26,
+      bodyFatSource: 'bodpod',
+      source: 'lab',
+      datePrecision: 'month',
+    });
+
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as {
+      bodyFatReadings: { datePrecision?: string }[];
+    };
+    expect(body.bodyFatReadings.map((r) => r.datePrecision)).toEqual([undefined, 'month']);
   });
 
   it('bands a same-source pair and never names a direction inside the band', async () => {
@@ -923,7 +1013,7 @@ describe('profile leanness fields (VW-364)', () => {
       bodyFatSource: 'consumer_bia',
     });
 
-    const body = parseResult(await h.invoke('profile.get_body_metrics', {})) as LeanBody;
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as LeanBody;
     expect(body.bodyFatChanges).toHaveLength(1);
     expect(body.bodyFatChanges[0]).toEqual({
       fromMeasuredAt: '2026-06-01T09:00:00.000Z',
@@ -949,7 +1039,7 @@ describe('profile leanness fields (VW-364)', () => {
       bodyFatSource: 'dexa',
     });
 
-    const body = parseResult(await h.invoke('profile.get_body_metrics', {})) as LeanBody;
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as LeanBody;
     expect(body.bodyFatChanges[0]?.delta).toBeNull();
     expect(body.bodyFatChanges[0]?.reason).toBe('different source');
   });
@@ -980,7 +1070,7 @@ describe('profile leanness fields (VW-364)', () => {
     await log({ bodyweightLbs: 330, measuredAt: '2026-06-01T09:00:00.000Z', waistIn: 48.5 });
     await log({ bodyweightLbs: 326, measuredAt: '2026-07-01T09:00:00.000Z', waistIn: 47 });
 
-    const body = parseResult(await h.invoke('profile.get_body_metrics', {})) as LeanBody;
+    const body = parseResult(await h.invoke('profile.get_body_metrics', WHOLE_HISTORY)) as LeanBody;
     expect(body.waistSeries).toEqual([
       { measuredAt: '2026-07-01T09:00:00.000Z', waistIn: 47 },
       { measuredAt: '2026-06-01T09:00:00.000Z', waistIn: 48.5 },
@@ -1093,5 +1183,69 @@ describe('profile.log_weekly_checkin / profile.get_weekly_checkin (VW-374)', () 
 
     const r = await h.invoke('profile.get_weekly_checkin', {});
     expect((parseResult(r) as GetResult).weekOf).toBe(logged.weekOf);
+  });
+});
+
+describe('profile.set_weight_milestones (VW-1010)', () => {
+  let h: Harness;
+  beforeEach(() => {
+    h = setup();
+  });
+
+  interface MilestoneBody {
+    milestones: {
+      kind: string;
+      valueLbs: number;
+      startsOn: string;
+      windowDays?: number;
+      minReadings?: number;
+      state: { reachedOn: string | null };
+    }[];
+  }
+
+  const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS).toISOString();
+  const startsOn = new Date(Date.now() - 10 * DAY_MS).toISOString().slice(0, 10);
+
+  it('stores the list, spells out the held rule, and returns each state', async () => {
+    await h.invoke('profile.log_bodyweight', { bodyweightLbs: 199.4, measuredAt: daysAgo(2) });
+
+    const r = await h.invoke('profile.set_weight_milestones', {
+      milestones: [
+        { kind: 'reading_below', valueLbs: 200, startsOn },
+        { kind: 'held_below', valueLbs: 200, startsOn },
+      ],
+    });
+
+    expect(r.isError).toBeUndefined();
+    const [reading, held] = (parseResult(r) as MilestoneBody).milestones;
+    expect(reading.state.reachedOn).not.toBeNull();
+    expect(reading.windowDays).toBeUndefined();
+    expect(held).toMatchObject({ windowDays: 28, minReadings: 16, state: { reachedOn: null } });
+  });
+
+  it('replaces the whole list, and get_body_metrics reads it back', async () => {
+    await h.invoke('profile.set_weight_milestones', {
+      milestones: [{ kind: 'trend_at_or_below', valueLbs: 205, startsOn }],
+    });
+    await h.invoke('profile.set_weight_milestones', {
+      milestones: [{ kind: 'reading_below', valueLbs: 198, startsOn }],
+    });
+
+    const r = await h.invoke('profile.get_body_metrics', {});
+
+    const { weightMilestones } = parseResult(r) as {
+      weightMilestones: MilestoneBody['milestones'];
+    };
+    expect(weightMilestones).toHaveLength(1);
+    expect(weightMilestones[0]).toMatchObject({ kind: 'reading_below', valueLbs: 198 });
+  });
+
+  it('refuses a window on a milestone that is not held', async () => {
+    const r = await h.invoke('profile.set_weight_milestones', {
+      milestones: [{ kind: 'reading_below', valueLbs: 200, startsOn, windowDays: 28 }],
+    });
+
+    expect(r.isError).toBe(true);
+    expect((parseResult(r) as { code: string }).code).toBe('INVALID_INPUT');
   });
 });

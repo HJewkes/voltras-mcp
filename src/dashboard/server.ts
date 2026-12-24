@@ -158,9 +158,12 @@ import {
   buildSessionSummary,
   buildSessionPaceView,
   buildSnapshotView,
+  toSnapshotBarRig,
+  type SnapshotBarRig,
   composeSessionTitle,
   deriveExerciseTargets,
   recordWithEffort,
+  resolveCompletedSetName,
   withEffort,
   resolveSummarySessionId,
   startOfCalendarWeekIso,
@@ -239,12 +242,14 @@ import {
   type StoredPlannedExercise,
   type StoredProgramAssignment,
   type StoredExerciseSetup,
+  type StoredRig,
   type StoredPriority,
   type StoredSet,
   type StoredTrainingProfile,
   type StoredTrainingWeek,
   type SetupCard,
   type SessionStore,
+  type UnitCoupling,
 } from '../store/types.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
 import {
@@ -252,7 +257,12 @@ import {
   resolveRestLength,
   type ResolvedRest,
 } from '../analytics/rest-defaults.js';
-import { getReferenceSetupCard } from '../analytics/setup-cards.js';
+import {
+  getReferenceSetupCard,
+  getStatedCoupling,
+  getStatedRigId,
+} from '../analytics/setup-cards.js';
+import { couplingAtClose } from '../tools/set-coupling.js';
 import { exerciseFatigueStop, type FatigueStop } from '../state/velocity-loss-intent.js';
 import { findPlannedExerciseForSession } from '../store/planned-exercise-for-session.js';
 import type { SessionKindFilter } from '../store/session-kind.js';
@@ -260,6 +270,7 @@ import { localDate, todayLocal } from '../analytics/training-days.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { fetchMesocycle, type MesocycleStore } from './read-models/mesocycle.js';
 import { readTopBanner, type BannerStore } from './read-models/banners.js';
+import { readWeightOverview, type WeightOverviewStore } from './read-models/weight-overview.js';
 import { parseActivityQuery, readActivity } from './activity.js';
 import { parseSessionReviewQuery, readSessionReview } from './session-review-api.js';
 
@@ -308,6 +319,8 @@ export interface DashboardServerState {
         snapshotSet(): ActiveSet | undefined;
         /** VW-70 completed-set read. Optional so pre-VW-70 test fakes stay minimal. */
         snapshotCompletedSets?(): CompletedSetRecord[];
+        /** The open set's headline rep count (VW-1084). Optional so test fakes stay minimal. */
+        liveRepCount?(): number | undefined;
       };
     }
   >;
@@ -342,6 +355,8 @@ export interface DashboardServerState {
       userId: string;
       exerciseId: string;
     }): Promise<StoredExerciseSetup[]>;
+    /** One rig (VW-1107), for the load on a shared bar. Optional for the same reason. */
+    getRig?(id: string): Promise<StoredRig | undefined>;
     /** The declared diet phase covering a window — `history.trend`'s own read (VW-330). */
     getDietPhaseCovering?(
       userId: string,
@@ -359,7 +374,8 @@ export interface DashboardServerState {
     listActivity?: SessionStore['listActivity'];
   } & Partial<DashboardPlanStore> &
     Partial<DashboardSessionStore> &
-    Partial<GoalProgressStore>;
+    Partial<GoalProgressStore> &
+    Partial<WeightOverviewStore>;
   /**
    * Exercise catalog lookup, used to join the active session's `exerciseId` to
    * its display name and its target muscle groups for the dashboard BodyMap
@@ -387,6 +403,8 @@ export interface DashboardServerState {
     list?(): DashboardCatalogEntry[];
     search?(query: string): DashboardCatalogEntry[];
     byMuscleGroup?(muscleGroup: string): DashboardCatalogEntry[];
+    /** The free-weight lifts, all or those matching a query (VW-1041). */
+    freeWeight?(query: string): DashboardCatalogEntry[];
   };
   /**
    * Fan-out hub for the derived live signal, feeding the `GET /api/stream` SSE
@@ -704,6 +722,10 @@ async function handleRequest(
     await serveGoalProgress(res, state, url);
     return;
   }
+  if (pathname === '/api/weight') {
+    await serveWeight(res, state);
+    return;
+  }
   if (pathname === '/api/banners') {
     await serveBanners(res, state);
     return;
@@ -790,27 +812,34 @@ function activeSessionContext(state: DashboardServerState): {
  * `GET /api/exercises` — catalog browse for the plan builder. `?q=` runs the
  * catalog's own free-text search, `?muscle=` its primary-muscle filter, and
  * neither returns everything. Filters compose: `?q=press&muscle=chest` searches
- * then narrows. Returns `[]` (never 500) when no catalog is wired.
+ * then narrows. `?equipment=free_weight` browses the free-weight lifts instead of
+ * the cable ones (VW-1041). Returns `[]` (never 500) when no catalog is wired.
  */
 function fetchCatalog(state: DashboardServerState, url: URL): DashboardCatalogEntry[] {
   const catalog = state.exercises;
   if (catalog === undefined) return [];
   const query = url.searchParams.get('q')?.trim() ?? '';
   const muscle = url.searchParams.get('muscle')?.trim() ?? '';
+  const freeWeight = url.searchParams.get('equipment') === 'free_weight';
 
-  let entries: DashboardCatalogEntry[];
-  if (query !== '' && catalog.search !== undefined) {
-    entries = catalog.search(query);
-  } else if (muscle !== '' && catalog.byMuscleGroup !== undefined) {
-    entries = catalog.byMuscleGroup(muscle);
-  } else {
-    entries = catalog.list?.() ?? [];
-  }
-  if (muscle !== '' && query !== '') {
+  let entries = freeWeight
+    ? (catalog.freeWeight?.(query) ?? [])
+    : cableCatalog(catalog, query, muscle);
+  if (muscle !== '' && (query !== '' || freeWeight)) {
     entries = entries.filter((e) => e.muscleGroups.includes(muscle));
   }
   const limit = parsePositiveInt(url.searchParams.get('limit'), CATALOG_DEFAULT_LIMIT);
   return [...entries].sort((a, b) => a.name.localeCompare(b.name)).slice(0, limit);
+}
+
+function cableCatalog(
+  catalog: NonNullable<DashboardServerState['exercises']>,
+  query: string,
+  muscle: string,
+): DashboardCatalogEntry[] {
+  if (query !== '' && catalog.search !== undefined) return catalog.search(query);
+  if (muscle !== '' && catalog.byMuscleGroup !== undefined) return catalog.byMuscleGroup(muscle);
+  return catalog.list?.() ?? [];
 }
 
 async function servePlanTree(
@@ -1151,6 +1180,30 @@ function hasBannerStore(
  * A store without the planning reads has nothing to raise, which is an answer
  * rather than a failure, so this 200s with `null` instead of 501ing.
  */
+/**
+ * `GET /api/weight` (VW-1010, V1): the `#/weight` page's read model. A store without the
+ * body-metric reads answers 501, as the plan routes do: an empty payload would claim no
+ * weigh-in was ever logged.
+ */
+async function serveWeight(res: ServerResponse, state: DashboardServerState): Promise<void> {
+  if (!hasWeightStore(state.store)) {
+    sendJson(res, 501, { error: 'weight_store_unavailable' });
+    return;
+  }
+  sendJson(res, 200, await readWeightOverview(state.store, new Date()));
+}
+
+function hasWeightStore(
+  store: DashboardServerState['store'],
+): store is DashboardServerState['store'] & WeightOverviewStore {
+  return (
+    typeof store.listBodyMetrics === 'function' &&
+    typeof store.listWeightMilestones === 'function' &&
+    typeof store.listDietPhases === 'function' &&
+    typeof store.listGoalTargets === 'function'
+  );
+}
+
 async function serveBanners(res: ServerResponse, state: DashboardServerState): Promise<void> {
   if (!hasBannerStore(state.store)) {
     sendJson(res, 200, { banner: null });
@@ -1747,8 +1800,11 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
     // top-level `sets` below still reports the primary slot's for the single view.
     const device = slot.live.snapshotDevice();
     const liveSet = slot.live.snapshotSet();
-    const slotActive = liveSet === undefined ? undefined : withEffort(liveSet, device);
-    const slotCompleted = (slot.live.snapshotCompletedSets?.() ?? []).map(recordWithEffort);
+    const slotActive =
+      liveSet === undefined ? undefined : withEffort(liveSet, device, slot.live.liveRepCount?.());
+    const slotCompleted = (slot.live.snapshotCompletedSets?.() ?? []).map((record) =>
+      resolveCompletedSetName(recordWithEffort(record), catalogEntry(state, record.exerciseId)),
+    );
     devices.push({
       slotId,
       device,
@@ -1772,9 +1828,16 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
     }
   }
   const exerciseId = session?.exerciseId;
-  const activeExercise =
-    exerciseId && state.exercises ? state.exercises.getById(exerciseId) : undefined;
+  const activeExercise = catalogEntry(state, exerciseId);
   return { devices, session, activeSet, completedSets, activeExercise, exerciseId };
+}
+
+/** The catalog entry for an exercise id, or undefined with no id, no catalog, or no match. */
+function catalogEntry(
+  state: DashboardServerState,
+  exerciseId: string | undefined,
+): GatheredSnapshotState['activeExercise'] {
+  return exerciseId && state.exercises ? state.exercises.getById(exerciseId) : undefined;
 }
 
 /**
@@ -1795,6 +1858,54 @@ async function resolveExpectedSetupCard(
     userId: LOCAL_USER_ID,
     exerciseId,
   });
+}
+
+/**
+ * How the active exercise's two units are joined (VW-1105), by the rule a closing set
+ * freezes: the card's stated coupling, else the catalog's bar default. The wall reads it to
+ * draw one lane for a shared bar; nothing that arms, loads or releases a unit reads it. A
+ * failed card read falls back to the catalog default rather than failing the snapshot.
+ */
+async function resolveUnitCoupling(
+  state: DashboardServerState,
+  exerciseId: string | undefined,
+): Promise<UnitCoupling | undefined> {
+  if (exerciseId === undefined) return undefined;
+  const listExerciseSetups = state.store.listExerciseSetups?.bind(state.store);
+  const stated =
+    listExerciseSetups === undefined
+      ? undefined
+      : await getStatedCoupling(
+          { listExerciseSetups },
+          { userId: LOCAL_USER_ID, exerciseId },
+        ).catch(() => undefined);
+  return couplingAtClose(stated, exerciseId, false);
+}
+
+/**
+ * The rig the active exercise's card names on a shared bar (VW-1112), for the wall's load on
+ * the bar. `null` on a bar that names no rig, or whose rig cannot be read: the wall then says
+ * the bar weight is not measured. `undefined` off a bar. Display only.
+ */
+async function resolveBarRig(
+  state: DashboardServerState,
+  exerciseId: string | undefined,
+  unitCoupling: UnitCoupling | undefined,
+): Promise<SnapshotBarRig | null | undefined> {
+  if (unitCoupling !== 'rigid' || exerciseId === undefined) return undefined;
+  const listExerciseSetups = state.store.listExerciseSetups?.bind(state.store);
+  const getRig = state.store.getRig?.bind(state.store);
+  if (listExerciseSetups === undefined || getRig === undefined) return null;
+  try {
+    const rigId = await getStatedRigId(
+      { listExerciseSetups },
+      { userId: LOCAL_USER_ID, exerciseId },
+    );
+    const rig = rigId === undefined ? undefined : await getRig(rigId);
+    return rig === undefined ? null : toSnapshotBarRig(rig);
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -1930,10 +2041,14 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   const expectedSetupCard = await resolveExpectedSetupCard(state, gathered.exerciseId);
   const sessionPace = await resolveSessionPace(state, gathered);
   const guidance = await resolveSetGuidance(state, gathered);
+  const unitCoupling = await resolveUnitCoupling(state, gathered.exerciseId);
+  const barRig = await resolveBarRig(state, gathered.exerciseId, unitCoupling);
   return {
     ...buildSnapshotView({
       ...gathered,
       ...guidance,
+      ...(unitCoupling !== undefined ? { unitCoupling } : {}),
+      ...(barRig !== undefined ? { barRig } : {}),
       ...(expectedSetupCard !== undefined ? { expectedSetupCard } : {}),
       ...(sessionPace !== undefined ? { sessionPace } : {}),
     }),

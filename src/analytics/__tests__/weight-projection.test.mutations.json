@@ -1,0 +1,75 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "band from the misses' spread under a normal multiplier",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "halfWidths.push(nearestRank(misses, PROJECTION_BAND_SHARE) ?? 0);",
+      "replace": "halfWidths.push(1.28 * Math.sqrt(misses.reduce((s, m) => s + m * m, 0) / misses.length));",
+      "kills": ["makes the band at 4 weeks the 80th percentile of the rule's own past misses"]
+    },
+    {
+      "name": "window floor off by one",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "if (windowCount < PROJECTION_MIN_WINDOWS) return null;",
+      "replace": "if (windowCount <= PROJECTION_MIN_WINDOWS) return null;",
+      "kills": ["draws nothing with 59 past windows and a projection with 60"]
+    },
+    {
+      "name": "no window floor",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "if (windowCount < PROJECTION_MIN_WINDOWS) return null;",
+      "replace": "if (windowCount < 1) return null;",
+      "kills": ["draws nothing with 59 past windows and a projection with 60"]
+    },
+    {
+      "name": "read windows through today",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "const through = bandThroughOn(today);",
+      "replace": "const through = today;",
+      "kills": ["learns the band only from windows that ended by the last whole week"]
+    },
+    {
+      "name": "points stop a day short of the horizon",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "for (let day = 1; day <= PROJECTION_HORIZON_DAYS; day++) {",
+      "replace": "for (let day = 1; day < PROJECTION_HORIZON_DAYS; day++) {",
+      "kills": ["dates a milestone the far edge reaches on day 28"]
+    },
+    {
+      "name": "date a crossing the far edge does not reach",
+      "file": "src/analytics/weight-projection.ts",
+      "find": "  if (latestOn === null) return null;\n  const centreOn = first((p) => p.centreLbs)!;",
+      "replace": "  const centreOn = first((p) => p.centreLbs)!;\n  if (centreOn === null) return null;",
+      "kills": ["gives no date when the far edge gets there only after 4 weeks"]
+    },
+    {
+      "name": "lean on the 4-week rate",
+      "file": "src/analytics/projection-misses.ts",
+      "find": "export const CENTRE_RATE_DAYS = 56;",
+      "replace": "export const CENTRE_RATE_DAYS = 28;",
+      "kills": ["leans the centre at half the 8-week rate"]
+    },
+    {
+      "name": "carry the pre-phase rate in the first 4 weeks",
+      "file": "src/analytics/projection-misses.ts",
+      "find": "  if (daysIn < PHASE_FLAT_DAYS) return 0;\n",
+      "replace": "",
+      "kills": ["holds the centre flat when a phase was declared 3 days ago after a 4-week gain"]
+    },
+    {
+      "name": "read the full 8 weeks across the phase start",
+      "file": "src/analytics/projection-misses.ts",
+      "find": "trendRate(series, on, Math.min(CENTRE_RATE_DAYS, daysIn), phaseStartOn)",
+      "replace": "trendRate(series, on, CENTRE_RATE_DAYS)",
+      "kills": ["on day 28 reads the rate from the phase start, not across it"]
+    },
+    {
+      "name": "let the slack day reach before the phase",
+      "file": "src/analytics/projection-misses.ts",
+      "find": "on < before && on >= notBefore ?",
+      "replace": "on < before ?",
+      "kills": ["never takes the earlier trend from the day before the phase began"]
+    }
+  ]
+}

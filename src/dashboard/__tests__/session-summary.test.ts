@@ -307,6 +307,19 @@ describe('buildSessionSummary', () => {
     expect(summary?.exercises[0]?.volumeLbs).toBe(10 * 100 + 8 * 120);
   });
 
+  it('counts a logged dumbbell pair at both hands in volume, and per hand as the top load', async () => {
+    const pair = makeSet('s1', 'dumbbell-bench-press', 0, {
+      weightLbs: 40,
+      capture: 'logged',
+      loggedReps: 10,
+      loadBasis: 'dumbbell_each',
+    });
+    const store = makeStore([pair], []);
+    const summary = await buildSessionSummary({ store, nameOf }, 'sess-1');
+    expect(summary?.exercises[0]?.topWeightLbs).toBe(40);
+    expect(summary?.exercises[0]?.volumeLbs).toBe(40 * 2 * 10);
+  });
+
   it('reports volume and top load as gaps, not zeros, when no set recorded a load', async () => {
     const store = makeStore([makeSet('s1', 'cable-row', 10, { weightLbs: undefined })], []);
     const summary = await buildSessionSummary({ store, nameOf }, 'sess-1');

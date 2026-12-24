@@ -725,6 +725,11 @@ export const EXERCISE_PEAK_ANGLES: Readonly<Partial<Record<string, ExercisePeakA
     joint: 'knee',
     citation: 'Lum, Haff & Barbosa 2020, Sports 8(5):63',
   },
+  'vts-squat': {
+    jointAngleDeg: 90,
+    joint: 'knee',
+    citation: 'Lum, Haff & Barbosa 2020, Sports 8(5):63',
+  },
 };
 
 /**

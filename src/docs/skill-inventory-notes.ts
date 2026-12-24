@@ -117,8 +117,8 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   },
   'device.get_state': {
     job: 'connect',
-    when: 'After EVERY setter and every cascade',
-    rule: 'Setters resolve on write, not on agreement. This is the only proof a request landed. Fields are flat',
+    when: 'After EVERY setter, and after a cascade whose `readBack` says `unconfirmed`',
+    rule: 'Setters resolve on write, not on agreement. This is the only proof a single setter landed. Fields are flat',
   },
   'slot.bindings_list': {
     job: 'connect',
@@ -169,12 +169,12 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'bilateral.cascade': {
     job: 'load',
     when: 'Weight Training, one or both units',
-    rule: 'All four are required: `mode`, `weightLbs`, `eccentricOverloadLbs`, `chainsLbs`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. Do not send a non-WeightTraining mode through it (VW-162, open). A positive `eccentricOverloadLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; send 0 or less until the date it names',
+    rule: 'All four are required: `mode`, `weightLbs`, `eccentricOverloadLbs`, `chainsLbs`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. Read `results[i].readBack` and clear anything in `leftover` before the lifter lifts. Do not send a non-WeightTraining mode through it (VW-162, open). A positive `eccentricOverloadLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; send 0 or less until the date it names',
   },
   'device.set_mode': {
     job: 'load',
     when: 'Every non-WeightTraining mode, per slot, FIRST',
-    rule: 'Then compare `requested_mode` with `active_mode` in `get_state` before anything else. `Idle` is not selectable',
+    rule: 'Then compare `requested_mode` with `active_mode` in `get_state` before anything else. `Idle` is not selectable. Isokinetic and Isometric carry a `mountLoadWarning` to read out. Isokinetic and Isometric are refused with `RE_ENTRY_WINDOW` in a return window',
   },
   'device.set_weight': {
     job: 'load',
@@ -209,7 +209,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'device.configure_isokinetic': {
     job: 'load',
     when: 'Isokinetic mode, after `set_mode`',
-    rule: 'One call for all isokinetic fields. Speeds are mm/s; the screen shows m/s. Setting an eccentric weight makes the unit beep; the write still succeeds. A positive `eccOverloadWeightLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; say the date it names and train at the window load. No override',
+    rule: 'One call for all isokinetic fields. Speeds are mm/s; the screen shows m/s. Setting an eccentric weight makes the unit beep; the write still succeeds. Read `mountLoadWarning` out. Isokinetic work is a max test: refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; say the date it names and train in Weight Training. No override',
   },
   'device.set_isokinetic_target_speed': {
     job: 'load',
@@ -251,6 +251,16 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'Stop the load; recover from anything uncertain',
     rule: 'Read `read_back.verdict`. `unconfirmed` means the cable is unverified: call again and confirm by eye. `load_state: unloaded` also appears during ordinary reps, so it proves nothing',
   },
+  'bilateral.unload': {
+    job: 'load',
+    when: 'Two units on one bar: stop or release both',
+    rule: 'Read `warning` out to the lifter at once when present. Each `sides[i].verdict` other than `confirmed` means that cable may still be loaded',
+  },
+  'bilateral.start_guided_load': {
+    job: 'load',
+    when: 'Guided load on two units sharing one bar; never two single-slot calls',
+    rule: 'On `ok: false` read `warning` to the lifter at once; a side whose `load_state` is `unknown` may still be loaded. Do not retry until both read released',
+  },
   'device.start_guided_load': {
     job: 'load',
     when: 'Starting from a contracted position only. Experimental',
@@ -290,7 +300,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'set.start': {
     job: 'record',
     when: 'After the weight is verified, before "go"',
-    rule: 'Pass `setPurpose`. On `set_started {auto_armed: true}` call it at once to upgrade that set in place; it works once per set. A velocity-loss watch needs a `pct`, an `intent`, or a planned `trainingIntent`, else the call is refused',
+    rule: 'Pass `setPurpose`. On `set_started {auto_armed: true}` call it at once to upgrade that set in place; it works once per set. A velocity-loss watch needs a `pct`, an `intent`, or a planned `trainingIntent`, else the call is refused. A unit already in Isokinetic or Isometric is refused with `RE_ENTRY_WINDOW` in a return window',
   },
   'set.live_metrics': {
     job: 'record',
@@ -300,17 +310,32 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'set.end': {
     job: 'record',
     when: 'The lifter released and no `set_ended` came',
-    rule: 'It is what persists reps. Never skip it',
+    rule: 'It is what persists reps. Never skip it. On a shared bar say the per-unit setting first, then the `text` of `bar_load`; with `bar weight not measured` give no bar figure',
   },
   'set.get': {
     job: 'record',
     when: 'Inspect one stored set',
-    rule: 'If rep counts disagree it reports the split. Do not pick a winner',
+    rule: "Summary by default; include: 'samples' only for curve analysis. If counts disagree it reports the split",
+  },
+  'set.bar_disagreements': {
+    job: 'record',
+    when: 'Asked whether the two units on a bar keep counting differently, or which one',
+    rule: 'An instrument note about the units, never about the lifter. `higher_unit` shows a unit that reads high again and again',
+  },
+  'set.log': {
+    job: 'record',
+    when: 'The lifter did a free-weight or machine set: "bench, 135 for 8, 3 in the tank"',
+    rule: 'Read `readBack` aloud. Never arm a slot for it. Say `safety` before the first set. A dumbbell load is per hand',
+  },
+  'set.log_undo': {
+    job: 'record',
+    when: 'A logged number was heard wrong',
+    rule: "Removes today's last logged set only, never a device set. Log the right one after",
   },
   'set.update': {
     job: 'record',
-    when: 'A set ran under the wrong lifter label',
-    rule: "Only the label is editable. It re-derives the owner's baseline",
+    when: 'A set ran under the wrong lifter label, or with the wrong or no limb, or needs a note',
+    rule: "Only the lifter and limb are editable; `note` adds a note and never replaces one. A lifter or limb change re-derives the owner's baseline",
   },
   'session.checkin': {
     job: 'record',
@@ -519,7 +544,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'plan.warmup_ramp': {
     job: 'planSuggest',
     when: 'Before the first working set of a lift',
-    rule: 'A population estimate, not personal. Start each rung yourself as `warmup`. Run the last rung',
+    rule: 'A population estimate, not personal. Start each rung yourself as `warmup`. Run the last rung. When it asks for a feeler, run that one row, ask reps in reserve, and call again with `feeler`; never warm up from the template load instead. Rest each rung as returned',
   },
   'progression.get_for_exercise': {
     job: 'planSuggest',
@@ -597,12 +622,17 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'profile.log_bodyweight': {
     job: 'profile',
     when: 'The lifter gives a weight',
-    rule: "**Copy the health log's value and its time.** Never a second independent reading. Never ask for leanness fields or for a measurement",
+    rule: "**Log the lifter's scale reading at the time they weighed in.** The training store owns bodyweight. Never re-type a history the scale export holds. Never ask for leanness fields or for a measurement",
   },
   'profile.get_body_metrics': {
     job: 'profile',
     when: 'Read weigh-ins back',
-    rule: 'The 7-day mean needs 3 readings in 7 days. A body-fat number is display only. A change inside its band is "no measurable change"',
+    rule: 'Returns 90 days unless you pass `sinceDays`; ask for more only when the question needs it. The 7-day mean needs 3 readings in 7 days. A body-fat number is display only. A change inside its band is "no measurable change"',
+  },
+  'profile.set_weight_milestones': {
+    job: 'profile',
+    when: 'The lifter names a weight to reach or hold',
+    rule: 'Sends the whole list. Use their values and their words: "back to" is the trend, "see on the scale" is one reading, "stay under" is held. Never suggest a value or a date',
   },
   'profile.set_diet_phase': {
     job: 'profile',
@@ -633,7 +663,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'report.session_results': {
     job: 'readBack',
     when: 'After `session.end`',
-    rule: 'Working sets only. The session must be ended',
+    rule: 'Every stated working set; unstated sets at the top load only. The session must be ended',
   },
   'report.weekly': {
     job: 'readBack',
@@ -708,6 +738,11 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     job: 'setups',
     when: 'Undo a chapter',
     rule: 'By the `chapterId` the declaration returned',
+  },
+  'exercise.record_rig': {
+    job: 'setups',
+    when: 'The lifter weighs the bar, or names a new bar or carriage',
+    rule: 'Only their numbers. Unweighed stays unknown, never 0. A new bar is a new rig',
   },
   'driftguard.check': {
     job: 'setups',

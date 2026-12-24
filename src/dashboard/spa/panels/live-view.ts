@@ -33,6 +33,7 @@ import {
   type PrescriptionView,
   type Snapshot,
 } from '../adapter';
+import { barTotalLbs, deriveBarLane } from '../bar-lane';
 import { type LiveModel as StoreLiveModel } from '../live-stream';
 import { armSourceLabel } from '../live-page/live-copy';
 import {
@@ -198,8 +199,10 @@ function mapLive(
   autoCreatedBy: 'guided_load' | 'idle_rep' | null,
   fatigueStop: FatigueStop,
   armSource: string | null,
+  repCount: number,
 ): LiveModel {
   return {
+    repCount,
     velocity: live.velocity,
     force: live.force,
     phase: mapPhase(live.phase),
@@ -234,6 +237,8 @@ function mapCompletedSet(set: StoreCompletedSet, exerciseStop: FatigueStop): Com
     fatigueVerdict: set.reps.length < 2 ? null : getSetFatigueVerdict({ reps: set.reps }),
     bilateralGroupId: set.bilateralGroupId ?? null,
     side: set.side ?? null,
+    barNote: set.barNote ?? null,
+    coupling: set.coupling ?? null,
   };
 }
 
@@ -331,6 +336,7 @@ function mapSession(
     partnerSides: bilateralPartnerSides(snapshot).map((set) =>
       mapCompletedSet(set, exerciseStopOf(snapshot)),
     ),
+    barRig: snapshot.barRig ?? null,
     // The full ordered planned-exercise list (VW-49) — empty without a plan.
     plannedExercises,
     // Resolved rest (VW-441): the plan's, else the goal default; null with no session.
@@ -373,10 +379,15 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
 
   const currentSet = buildCurrentSet(snapshot, displayUnit);
   const device = pickRepresentativeDevice(snapshot);
-  const weightLbs = device?.weightLbs ?? null;
+  // On a bar two units share the session's load is the cables' total (VW-1105), or null
+  // while either unit's setting is unknown; never one cable's lighter number.
+  const barTotal = barTotalLbs(snapshot);
+  const weightLbs = barTotal === undefined ? (device?.weightLbs ?? null) : barTotal;
+  // A bar two units share draws ONE lane (VW-1105): both units' reps merged, one count.
+  const bar = deriveBarLane(snapshot);
   // The active set's per-rep velocities — the same array the existing hero's VelocityStrip
   // reads, so the two views cannot disagree about what landed.
-  const repVelocities = currentSet.active ? currentSet.velocitiesMps : [];
+  const repVelocities = bar?.velocitiesMps ?? (currentSet.active ? currentSet.velocitiesMps : []);
 
   // Elapsed rest = the client-tracked count-up the legacy RestTimerPanel uses (main.tsx):
   // null until a set has closed, then `nowMs − restStartMs`, clamped so a clock skew never
@@ -388,11 +399,12 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
     live: live
       ? mapLive(
           live,
-          currentSet.velocityLossPct,
+          bar === null ? currentSet.velocityLossPct : bar.velocityLossPct,
           repVelocities,
           currentSet.autoCreatedBy,
           fatigueStopForSet(snapshot.sets.active?.watch, exerciseStopOf(snapshot)),
           snapshot.sets.active ? armSourceLabel(snapshot.sets.active) : null,
+          bar?.repCount ?? currentSet.reps,
         )
       : null,
     restElapsedMs,

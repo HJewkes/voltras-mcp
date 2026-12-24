@@ -24,32 +24,61 @@ import type { SetEffort } from '@voltras/workout-analytics';
 import { effortForSet } from '../../analytics/effort-for-set.js';
 import type { ResolvedRest } from '../../analytics/rest-defaults.js';
 import { log } from '../../logger.js';
+import { describeBarCount } from '../../state/bar-count.js';
+import { headlineRepCount } from '../../state/device-rep-count.js';
 import { exerciseFatigueStop, type FatigueStop } from '../../state/velocity-loss-intent.js';
-import type { SetupCard } from '../../store/types.js';
+import type { RigMethod, SetupCard, StoredRig, UnitCoupling } from '../../store/types.js';
 import type { SessionPaceView } from './session-pace.js';
 
 /**
  * A set as the snapshot sends it: the live set plus its resolved effort (VW-543). `null`
  * only when the resolver failed on it. Nothing in the SPA reads `effort` yet.
  */
-export type SnapshotSet = ActiveSet & { effort: SetEffort | null };
+export type SnapshotSet = ActiveSet & { effort: SetEffort | null; repCount?: number };
 
-/** A finished set as the snapshot sends it, with its effort resolved at its close snapshot. */
-export type SnapshotCompletedSet = CompletedSetRecord & { effort: SetEffort | null };
+/**
+ * A finished set as the snapshot sends it, with its effort resolved at its close snapshot
+ * and its headline rep count on the set (VW-1084).
+ */
+export type SnapshotCompletedSet = Omit<CompletedSetRecord, 'set' | 'barCount'> & {
+  set: ActiveSet & { repCount?: number };
+  effort: SetEffort | null;
+  /**
+   * On one unit of a bar the two units share, when the units disagree (VW-1102):
+   * `units 8/9, counted 8 (left unit 8, right unit 9)`. The set's `repCount` is the bar's.
+   */
+  barNote?: string;
+  /** `rigid` on one unit of a bar two units share (VW-1105); absent otherwise. */
+  coupling?: 'rigid';
+};
 
-/** Attach the resolved effort to a set, read against `device`. */
-export function withEffort(set: ActiveSet, device: DeviceSnapshot): SnapshotSet {
+/**
+ * Attach the resolved effort to a set, read against `device`, and the count the lifter
+ * sees when the caller knows it (VW-1084): the unit's count, not the length of `reps`.
+ */
+export function withEffort(set: ActiveSet, device: DeviceSnapshot, repCount?: number): SnapshotSet {
+  const counted = repCount === undefined ? {} : { repCount };
   try {
-    return { ...set, effort: effortForSet(set, device) };
+    return { ...set, ...counted, effort: effortForSet(set, device) };
   } catch (err) {
     log.warn('snapshot: effort could not be resolved for a set', err);
-    return { ...set, effort: null };
+    return { ...set, ...counted, effort: null };
   }
 }
 
-/** Attach the resolved effort to a finished set, read against the snapshot it closed with. */
+/**
+ * Attach the resolved effort and the headline rep count to a finished set. One unit of a
+ * bar takes the bar's one count (VW-1102), with the units' note when they disagree.
+ */
 export function recordWithEffort(record: CompletedSetRecord): SnapshotCompletedSet {
-  return { ...record, effort: withEffort(record.set, record.device).effort };
+  const { barCount, ...rest } = record;
+  return {
+    ...rest,
+    set: { ...record.set, repCount: barCount?.count ?? headlineRepCount(record.set) },
+    effort: withEffort(record.set, record.device).effort,
+    ...(barCount?.unitsDisagree === true ? { barNote: describeBarCount(barCount) } : {}),
+    ...(barCount !== undefined ? { coupling: 'rigid' as const } : {}),
+  };
 }
 
 /** One slot's device snapshot, tagged with its slot id. */
@@ -113,6 +142,38 @@ export interface SnapshotResponse {
    * `timer.start` uses, with its provenance. Null with no session open.
    */
   rest: ResolvedRest | null;
+  /**
+   * How the active exercise's two units are joined (VW-1105): the card's stated coupling,
+   * else `rigid` for a catalog bar lift. `rigid` with two units bound draws one lane, one
+   * count and one load on the wall. Null with no active exercise or nothing stated.
+   */
+  unitCoupling: UnitCoupling | null;
+  /**
+   * The rig a shared bar names (VW-1112): its weight, how sure, and how it was found, for the
+   * load on the bar. Null off a bar, or on a bar that names no rig; a rig nobody weighed has no
+   * `movingMassLbs`. The wall never shows a bar number without one.
+   */
+  barRig: SnapshotBarRig | null;
+}
+
+/** The rig fields the wall reads (VW-1112). Absent fields are unknown, never 0. */
+export interface SnapshotBarRig {
+  id: string;
+  movingMassLbs?: number;
+  uncertaintyLbs?: number;
+  frictionLbs?: number;
+  method?: RigMethod;
+}
+
+/** The wall's copy of a stored rig: the weight fields only, never its name or dates. */
+export function toSnapshotBarRig(rig: StoredRig): SnapshotBarRig {
+  return {
+    id: rig.id,
+    ...(rig.movingMassLbs !== undefined ? { movingMassLbs: rig.movingMassLbs } : {}),
+    ...(rig.uncertaintyLbs !== undefined ? { uncertaintyLbs: rig.uncertaintyLbs } : {}),
+    ...(rig.frictionLbs !== undefined ? { frictionLbs: rig.frictionLbs } : {}),
+    ...(rig.method !== undefined ? { method: rig.method } : {}),
+  };
 }
 
 /**
@@ -151,6 +212,10 @@ export interface SnapshotInput {
   fatigueStop?: FatigueStop;
   /** The resolved rest (VW-441), if a session is open. */
   rest?: ResolvedRest;
+  /** How the active exercise's two units are joined (VW-1105), if it resolves. */
+  unitCoupling?: UnitCoupling;
+  /** The shared bar's rig (VW-1112); null on a bar naming none. */
+  barRig?: SnapshotBarRig | null;
 }
 
 /**
@@ -192,6 +257,20 @@ export function resolveSessionView(
 }
 
 /**
+ * Pure: join the catalog's display name onto a finished set's own exercise (VW-1030), by
+ * the same rule {@link resolveSessionView} applies to the session: a name the set closed
+ * with is kept, an unresolvable id stays nameless. `exercise` is the catalog entry for
+ * `record.exerciseId`, never the session's current exercise.
+ */
+export function resolveCompletedSetName<T extends CompletedSetRecord>(
+  record: T,
+  exercise: ExerciseMeta | undefined,
+): T {
+  if (record.exerciseName !== undefined || exercise?.name === undefined) return record;
+  return { ...record, exerciseName: exercise.name };
+}
+
+/**
  * Pure: shape gathered device/session state into the `/api/snapshot` payload.
  * A missing session/set becomes an explicit `null` (the wire contract), and the
  * active exercise is joined to both its display name and its muscle groups.
@@ -206,5 +285,7 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     sessionPace: input.sessionPace ?? null,
     fatigueStop: input.fatigueStop ?? exerciseFatigueStop(undefined),
     rest: input.rest ?? null,
+    unitCoupling: input.unitCoupling ?? null,
+    barRig: input.barRig ?? null,
   };
 }

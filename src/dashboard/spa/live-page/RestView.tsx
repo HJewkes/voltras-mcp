@@ -21,8 +21,12 @@ import {
   activeCompletedSets,
   AUTO_ARM_BADGE_TEXT,
   autoArmedBadge,
+  barSetPartsLbs,
+  barSetTotalLbs,
   completedSetVerdict,
   deriveRecapPrescription,
+  recapCompletedSets,
+  recapExerciseName,
   velocityLossPct,
   velocityRatios,
   type CompletedSet,
@@ -37,6 +41,7 @@ import { EffortCaption } from './ExerciseHeader';
 import { type MassUnit, formatMass } from './mass';
 import { deriveCoachLineCaption, type CoachLineCaption } from './coach-line-model';
 import { dashboardStore } from '../store';
+import { barLoadFrom, type BarLoad } from '../bar-lane';
 
 /*
  * ⚠ PORTING RULE (see LivePage.tsx): layout via `style`, colour via the on-surface context.
@@ -77,11 +82,11 @@ type MetricSpec = Pick<MetricProps, 'value' | 'unit' | 'label' | 'trend'> | null
 type DoneSetRow = Extract<SetRowProps, { state: 'done' }>;
 
 /**
- * The just-completed set of the ACTIVE exercise — the last set tagged with it (VW-50), or
- * null when nothing has been logged for it yet (pre-session / first set not closed).
+ * The set just finished, in whichever exercise it was done (VW-1030), or null when nothing
+ * has been logged yet (pre-session / first set not closed).
  */
 function justCompletedSet(model: DashboardModel): CompletedSet | null {
-  const done = activeCompletedSets(model.session);
+  const done = recapCompletedSets(model.session);
   return done.length > 0 ? done[done.length - 1] : null;
 }
 
@@ -114,13 +119,21 @@ function setRowType(set: CompletedSet): string | undefined {
   return setTypeLabel(set.setPurpose) ?? (autoArmedBadge(set) ? AUTO_ARM_BADGE_TEXT : undefined);
 }
 
-/** The recap card's rows — one `done` row per logged set of the active exercise. */
+/**
+ * The load a finished set's row and verdict show, in lbs: a bar two units share shows the
+ * cables' total (VW-1105); any other set, or a bar whose partner setting is unknown, its own.
+ */
+function shownLoadLbs(set: CompletedSet, session: SessionModel): number | null {
+  return barSetTotalLbs(set, session) ?? set.weightLbs;
+}
+
+/** The recap card's rows — one `done` row per logged set of the just-finished set's exercise. */
 function recapRows(model: DashboardModel, displayUnit: MassUnit): DoneSetRow[] {
   const { session } = model;
-  return activeCompletedSets(session).map((set, i) => {
+  return recapCompletedSets(session).map((set, i) => {
     // SetRow needs a number; under the mock adapter no weight cascade arrives → 0, the same
     // fallback the rail uses (never a fabricated load). Converted to the display unit (VW-63).
-    const load = formatMass(set.weightLbs ?? 0, displayUnit);
+    const load = formatMass(shownLoadLbs(set, session) ?? 0, displayUnit);
     return {
       state: 'done',
       setNumber: i + 1,
@@ -155,13 +168,14 @@ function verdictMetrics(
       : setFatigueState({ lossPct: loss, stop: set.fatigueStop, verdict: set.fatigueVerdict });
   // The load's UNIT is its label (e.g. value "20", label "lbs"/"kg") — no separate "Load"
   // caption. Converted to the client display unit (VW-63); the store stays lbs.
-  const load = set.weightLbs !== null ? formatMass(set.weightLbs, displayUnit) : null;
+  const loadLbs = shownLoadLbs(set, session);
+  const load = loadLbs !== null ? formatMass(loadLbs, displayUnit) : null;
   // Same rule `report.session_results`' "missed: X of Y" line uses (VW-262);
   // `no-target` (no plan attached, or an untargeted exercise) hides the tile.
   const target = completedSetVerdict(set, session);
   return [
     { value: String(set.repCount), label: 'Reps' },
-    load !== null ? { value: String(load.value), label: load.unit } : null,
+    load !== null ? verdictLoad(set, session, load) : null,
     loss !== null ? { value: `${Math.round(loss)}%`, label: 'Vel loss', trend: 'down' } : null,
     verdict !== null
       ? {
@@ -174,6 +188,47 @@ function verdictMetrics(
       ? { value: target === 'miss' ? 'MISS' : 'HIT', label: 'Target', trend: 'neutral' }
       : null,
   ];
+}
+
+/**
+ * A finished bar set's load on the bar (VW-1112): the estimate on a weighed bar, else the
+ * cables with the bar weight not measured. Null off a bar, or when either setting is unknown.
+ */
+function barSetLoad(set: CompletedSet, session: SessionModel, unit: MassUnit): BarLoad | null {
+  const parts = barSetPartsLbs(set, session);
+  if (parts === null || parts[0] === null || parts[1] === null) return null;
+  return barLoadFrom(parts, [], unit, session.barRig ?? null);
+}
+
+/**
+ * The verdict's load tile. On a bar two units share whose settings are known: the total on a
+ * weighed bar, `≈ 94` over `lbs on the bar · 40 + 40 lbs cables + 14 bar`, else the cables'
+ * total over `lbs · 40 + 40 lbs · cables only, bar weight not measured` (VW-1105, VW-1112).
+ */
+function verdictLoad(
+  set: CompletedSet,
+  session: SessionModel,
+  load: { value: number; unit: MassUnit },
+): NonNullable<MetricSpec> {
+  const bar = barSetLoad(set, session, load.unit);
+  if (bar === null || bar.total === null) return { value: String(load.value), label: load.unit };
+  return { value: String(bar.total.value), label: `${load.unit} · ${bar.caption}` };
+}
+
+/**
+ * The recap heading on a bar two units share (VW-1105, VW-1112): the just-finished set's load
+ * on the bar, or its cables' total while the bar weight is not measured, in place of one
+ * unit's load. Unchanged for any other set.
+ */
+function withBarTotal(
+  heading: PrescriptionCells,
+  set: CompletedSet | null,
+  session: SessionModel,
+  displayUnit: MassUnit,
+): PrescriptionCells {
+  const total = set === null ? null : barSetLoad(set, session, displayUnit)?.total;
+  if (total === null || total === undefined) return heading;
+  return { ...heading, load: total.value, unit: total.unit };
 }
 
 /** Chunk a flat list into fixed-size groups (the specimen's MetricGroup pairs). */
@@ -356,6 +411,26 @@ function RecapCard({
 }
 
 /**
+ * The units' note under the recap (VW-1102): one line per recapped set where two units on
+ * one bar counted differently. An instrument note in small type, never a left/right finding;
+ * the set's row already shows the bar's one count. Nothing renders when every set agreed.
+ */
+export function BarUnitsNotes({ sets }: { sets: CompletedSet[] }): ReactElement | null {
+  const color = useOnSurfaceColor('tertiary');
+  const noted = sets.flatMap((set, i) => (set.barNote ? [{ n: i + 1, note: set.barNote }] : []));
+  if (noted.length === 0) return null;
+  return (
+    <View testID="bar-units-notes" style={{ gap: 2 }}>
+      {noted.map(({ n, note }) => (
+        <Text key={n} style={{ color, fontSize: 13 }}>
+          {`Set ${n} · ${note}`}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+/**
  * Lab specimen PORT — the REST stage of the North Star wall dashboard, store-fed.
  *
  * A between-sets read-out: the rest countdown, a recap of the set just finished, and the
@@ -381,7 +456,15 @@ export function RestView({
         (m): m is NonNullable<MetricSpec> => m !== null,
       )
     : [];
-  const heading = deriveRecapPrescription(session, rows.length, displayUnit);
+  const heading = withBarTotal(
+    deriveRecapPrescription(session, rows.length, displayUnit),
+    set,
+    session,
+    displayUnit,
+  );
+  const recapName = recapExerciseName(session);
+  // The session's tempo is the current exercise's; a recap of the one just left omits it.
+  const tempo = recapName === session.exerciseName ? session.tempo : null;
 
   return (
     // The rest stage's charcoal plane (surface-base) + on-surface colour context for the
@@ -395,11 +478,12 @@ export function RestView({
           <View style={{ gap: 8 }}>
             <Eyebrow>SET JUST COMPLETED</Eyebrow>
             <RecapCard
-              name={session.exerciseName}
+              name={recapName}
               heading={heading}
               rows={rows}
-              {...(session.tempo ? { tempo: session.tempo } : {})}
+              {...(tempo ? { tempo } : {})}
             />
+            <BarUnitsNotes sets={recapCompletedSets(session)} />
           </View>
         )}
       </View>

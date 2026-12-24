@@ -40,8 +40,16 @@ import type { MovementClass } from '../exercises/movement-class.js';
 import type { TrainingModeName } from '../schemas/common.js';
 import type { ResolvedWatchConfig } from '../schemas/set.js';
 import type { ArmDefaults, ArmDefaultsSource } from './arm-defaults.js';
-import { setPurposeFields } from '../store/set-purpose.js';
-import type { JsonObject, SetPurpose, StoredPreSessionCarbs, StoredSide } from '../store/types.js';
+import { deviceRepCount } from './device-rep-count.js';
+import type { BarCount } from './bar-count.js';
+import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
+import type {
+  JsonObject,
+  SetPurpose,
+  StoredLimb,
+  StoredPreSessionCarbs,
+  StoredSide,
+} from '../store/types.js';
 
 /** Latest known device-level state. All fields are best-effort snapshots. */
 export interface DeviceSnapshot {
@@ -312,6 +320,10 @@ export interface ActiveSet {
    * reading the boolean they always read.
    */
   isWarmup?: boolean;
+  /** A caller stated {@link setPurpose}, even as `'working'` (VW-1053). */
+  purposeStated?: true;
+  /** The arm or leg `set.start` named for one-limb work (VW-1055); not the unit's side. */
+  limb?: StoredLimb;
   /**
    * Exercise attribution SNAPSHOTTED from the session's current exercise
    * pointer at `set.start` time (VMCP-01.72b). A session's exercise can now
@@ -604,8 +616,25 @@ export interface CompletedSetRecord {
    * known once its second side finishes.
    */
   bilateralGroupId?: string;
-  /** The limb, when the slot's device was bound to one at close. */
+  /** The body side: a stated limb, else the bound side of the unit (VW-1055). */
   side?: StoredSide;
+  /**
+   * The bar's one count when this set is one unit of a rigid pair (VW-1102), stamped on
+   * both units' records when the second closes.
+   */
+  barCount?: BarCount;
+  /**
+   * The exercise the set was done in (VW-1030): the set's own snapshotted id, taken at
+   * close. The session's pointer moves on with `session.set_exercise`, so a reader that
+   * tagged finished sets from it would file the last exercise's sets under the next one.
+   */
+  exerciseId?: string;
+  /**
+   * The session's display name for {@link exerciseId}, kept only while the session still
+   * pointed at that exercise when the set closed. Absent otherwise; the dashboard resolves
+   * a name from the catalog by id, the same rule the session's own name follows.
+   */
+  exerciseName?: string;
 }
 
 /**
@@ -682,6 +711,13 @@ export class LiveState {
    * `clearIdleReps()`.
    */
   private _idleAnalyticsSet: AnalyticsSet | undefined = undefined;
+  /**
+   * Training modes in which this unit has reported its own reps during this run
+   * (VW-1084). A set in one of them counts on the unit from its first frame, so the
+   * count holds at 0 through the settling movement instead of counting it and then
+   * stepping back when the unit's first rep arrives.
+   */
+  private deviceCountedModes = new Set<string>();
 
   /**
    * Merge partial device fields. Coerces `batteryPercent: null` to absent so
@@ -857,6 +893,7 @@ export class LiveState {
     exerciseId?: string;
     movementClass?: MovementClass;
     lifter?: string;
+    limb?: StoredLimb;
     upgradedAt: string;
   }): ActiveSet | undefined {
     if (this.set === undefined) {
@@ -867,12 +904,14 @@ export class LiveState {
       ...current,
       upgradedAt: patch.upgradedAt,
       ...setPurposeFields(patch.setPurpose),
+      ...purposeStatedFields(patch.setPurpose),
       ...(patch.exerciseId !== undefined ? { exerciseId: patch.exerciseId } : {}),
       ...(patch.movementClass !== undefined ? { movementClass: patch.movementClass } : {}),
       // VW-169: the upgrade is the operator's chance to say "that was Jordan"
       // about a set the server auto-armed, so a lifter here REWRITES the
       // label rather than deferring to the one auto-arm inherited.
       ...(patch.lifter !== undefined ? { lifter: patch.lifter } : {}),
+      ...(patch.limb !== undefined ? { limb: patch.limb } : {}),
       ...(patch.watch !== undefined
         ? { watch: patch.watch, firedTriggers: new Set<string>() }
         : {}),
@@ -1016,7 +1055,11 @@ export class LiveState {
     // VW-70: retain the finished set (with the device snapshot at close) so the
     // dashboard can render it after the fact — a reloaded tab or late-joining
     // client no longer depends on having watched the live active→null transition.
-    this.completedSets.push({ set: finalized, device: this.snapshotDevice() });
+    this.completedSets.push({
+      set: finalized,
+      device: this.snapshotDevice(),
+      ...exerciseAtClose(finalized, this.session),
+    });
     if (this.completedSets.length > COMPLETED_SET_RING_CAP) {
       this.completedSets.shift();
     }
@@ -1052,6 +1095,27 @@ export class LiveState {
     }
     const existing = this.set.firmwareReps ?? [];
     this.set = { ...this.set, firmwareReps: [...existing, rep] };
+    this.deviceCountedModes.add(modeKey(this.device));
+  }
+
+  /**
+   * True when the open set counts on the unit's reps: the unit reported a rep in it, or
+   * has reported reps in this training mode before (VW-1084). False with no open set.
+   */
+  countsDeviceReps(): boolean {
+    if (this.set === undefined) return false;
+    return (
+      deviceRepCount(this.set) !== undefined || this.deviceCountedModes.has(modeKey(this.device))
+    );
+  }
+
+  /**
+   * The open set's headline rep count (VW-1084): the unit's count, 0 while a set that
+   * counts on the unit waits for its first rep, else the server's count as before.
+   */
+  liveRepCount(): number | undefined {
+    if (this.set === undefined) return undefined;
+    return deviceRepCount(this.set) ?? (this.countsDeviceReps() ? 0 : this.set.reps.length);
   }
 
   /**
@@ -1387,7 +1451,7 @@ export class LiveState {
    */
   annotateCompletedSet(
     setId: string,
-    pairing: Pick<CompletedSetRecord, 'bilateralGroupId' | 'side'>,
+    pairing: Pick<CompletedSetRecord, 'bilateralGroupId' | 'side' | 'barCount'>,
   ): void {
     const index = this.completedSets.findIndex((record) => record.set.setId === setId);
     if (index === -1) return;
@@ -1613,6 +1677,22 @@ function isTrailingFirmwareRepIncomplete(reps: readonly FirmwareRep[]): boolean 
 }
 
 /**
+ * The exercise a closing set was done in (VW-1030). The session's name rides along only
+ * while the session still points at the set's exercise: a set started before a
+ * `session.set_exercise` keeps its own id, and the next exercise's name would mislabel it.
+ */
+function exerciseAtClose(
+  set: ActiveSet,
+  session: ActiveSession | undefined,
+): Pick<CompletedSetRecord, 'exerciseId' | 'exerciseName'> {
+  const sessionName = session?.exerciseId === set.exerciseId ? session?.exerciseName : undefined;
+  return {
+    ...(set.exerciseId !== undefined ? { exerciseId: set.exerciseId } : {}),
+    ...(sessionName !== undefined ? { exerciseName: sessionName } : {}),
+  };
+}
+
+/**
  * The set without its server-applied watch when an upgrade makes it stale (VW-718): the
  * caller's own watch replaces it, and a new exercise means the plan row no longer applies.
  */
@@ -1628,4 +1708,8 @@ function withoutStaleArmDefaults(
   delete stripped.watch;
   delete stripped.firedTriggers;
   return stripped;
+}
+
+function modeKey(device: DeviceSnapshot): string {
+  return device.trainingMode ?? 'unknown';
 }

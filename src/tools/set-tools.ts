@@ -52,16 +52,22 @@ import {
   type LoadDriftFlag,
 } from '../analytics/load-drift.js';
 import { inferExerciseSetups } from '../store/exercise-setups.js';
-import { setPurposeFields, setPurposeOf } from '../store/set-purpose.js';
+import { purposeStatedFields, setPurposeFields, setPurposeOf } from '../store/set-purpose.js';
+import { baselineSideOf, bodySideField, bodySideOf } from '../store/body-side.js';
 import {
   LOCAL_USER_ID,
   type JsonObject,
   type SetPurpose,
   type StoredRep,
   type StoredSet,
+  type StoredLimb,
+  type StoredSide,
 } from '../store/types.js';
+import { assertLimbCorrectable, assertLimbOnOneUnit } from './set-limb.js';
 import { CURRENT_VELOCITY_UNITS } from '../store/velocity-units.js';
 
+import { deviceRepCount } from '../state/device-rep-count.js';
+import { countedReps } from '../store/rep-count.js';
 import {
   selectSetReps,
   type ActiveSet,
@@ -84,17 +90,34 @@ import {
   buildSetStartedPayload,
   buildSetUpdatedPayload,
   buildWeightImpliedMismatchPayload,
+  closedByFor,
   serializeRepForPayload,
   summarizePreviousSet,
+  type SetClosedBy,
   type SetEndedCause,
 } from '../state/channel-payloads.js';
 import { finalizeReps } from '../state/rep-finalize.js';
 import {
+  countDeviceRepList,
   deriveRepCountDisagreement,
   type RepCountDisagreement,
 } from '../state/rep-count-disagreement.js';
 import { publishVelocityLossSuppression } from '../state/velocity-loss-gate.js';
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
+import { describeStallCoverage } from '../state/stall-release.js';
+import { type ArmPlan, planSetStart, startOnSlots, statedUnitsFor } from './set-start-units.js';
+import { couplingAtClose, mislabelledBarNote, statedCouplingFor } from './set-coupling.js';
+import { withRigAtClose } from './set-rig.js';
+import { barCountOfStoredPair, isRigidPair, type BarCount } from '../state/bar-count.js';
+import {
+  barCountView,
+  buildBarUnitsDisagreePayload,
+  withBarCount,
+  type BarCountView,
+} from '../state/bar-count-payloads.js';
+import { addSetNote, barCountForSet, notesForSets, type SetNote } from './bar-count-read.js';
+import { barLoadField } from './bar-load-read.js';
+import type { BarLoadView } from '../analytics/bar-load-text.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import type { PhysicalSide } from '../state/slot-bindings.js';
@@ -103,9 +126,20 @@ import { log } from '../logger.js';
 import { cueRecordFor } from '../state/effort-cue.js';
 import { markSettingChange, repinEffortContext } from '../state/effort-pin.js';
 import { onSetStarted } from '../state/set-start-seam.js';
+import { isMaxTestMode } from '../analytics/re-entry-window.js';
+import { assertOutsideReEntryWindow } from './re-entry-guard.js';
 import { wrapHandler } from './helpers.js';
+import { summarizeStoredSet, type StoredSetSummary } from './stored-set-summary.js';
 import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
-import { stopMotorForRest, type SetStopOutcome } from '../state/device-exit.js';
+import type { SetStopOutcome } from '../state/device-exit.js';
+import { loadUnknownNote, readSlotLoadState } from '../state/load-state.js';
+import {
+  describeMotorRelease,
+  requestReleaseWhenStill,
+  settleMotorRelease,
+  stopSlotMotorForRest,
+  type SetEndRelease,
+} from '../state/motor-release.js';
 
 /**
  * The v7 capture fields stamped onto a stored set at close. A subset of
@@ -163,14 +197,27 @@ interface PlaceholderTools {
  * completed set straight from the store and is unaffected by live state.
  */
 const SET_START_DESCRIPTION =
-  "RECORDING LIFECYCLE layer (see docs/vocabulary.md). Start recording a new set on the given slot's active session. If the lifter already " +
+  "RECORDING LIFECYCLE layer (see docs/vocabulary.md). Start recording a new set on the given slot's active session. " +
+  'WHICH UNITS: a `slot` arms that unit. With no `slot`, the setup card decides: one unit ' +
+  'arms only its `unitSlot`, two arms both (result `sets`, one per slot); `units: 2` arms both ' +
+  'whatever the card says. With no count stated the default slot is used as before, except on a ' +
+  'catalog bar lift (vts ids), which arms both units or, with one connected, neither (why: ' +
+  "'catalog_bar_lift'). The result " +
+  "carries `units` {armed, stated, why, note?}; `stated: 'not_stated'` means ask the lifter " +
+  'and record it with `exercise.confirm_setup`. If one side of a two-unit start fails, every ' +
+  'unit is unloaded and the result carries `warning`. If the lifter already ' +
   'started and the server auto-armed a set (you saw `set_started {auto_armed: true}`), this ' +
   'call UPGRADES that set in place instead of failing: your `setPurpose` and `watch` are ' +
   'applied to the set already running, its reps and start time are kept, the motor is not ' +
   're-engaged, and the result carries `upgraded: true` with `adoptedReps`. It works once per ' +
   'set — a second call is a request for a new set and is refused. Pass `setPurpose` BEFORE the ' +
   'lifter moves whenever you can: the auto-armed set is a working set until you say ' +
-  'otherwise. `watch` (notifyOn[], ' +
+  'otherwise. A unit already in Isokinetic or Isometric is refused as RE_ENTRY_WINDOW, naming ' +
+  'the end date, while a return window is open. The result carries `stall_release`: whether ' +
+  'the server releases a lifter stuck under this bar on its own (bench, squat and overhead ' +
+  'press, from rep 2), or why not; tell the lifter when it reads `off`. `stall_release_note` ' +
+  'appears when the card puts both units on one bar but the lift is not a vts id: no stall ' +
+  'release covers it, so offer to relabel it to the matching vts lift. `watch` (notifyOn[], ' +
   'optional inactivityTimeoutMs) subscribes the channel event stream to specific mid-set ' +
   'signals (e.g. velocity-loss thresholds) as they fire, rather than requiring you to poll ' +
   '`set.live_metrics`. On a `pull` exercise the velocity-loss watch is suppressed — peak ' +
@@ -191,7 +238,12 @@ const SET_START_DESCRIPTION =
   'scoring, so 3 reps at top load never reads as a missed 5-10 rep band and never drives a ' +
   'deload; `technique` is a light practice rung, likewise excluded. `isWarmup: true` is the ' +
   'deprecated alias for `setPurpose: "warmup"` — still accepted, but passing both with ' +
-  'different meanings is refused as INVALID_INPUT. Coaching around this specific set is ' +
+  'different meanings is refused as INVALID_INPUT. For one-arm or one-leg work pass `limb`, ' +
+  'the arm or leg doing the set: per-side volume and asymmetry read it before the side of the ' +
+  'unit, since both arms can work one unit. `limb: "both"` is one unit worked by both limbs ' +
+  'together (a two-hand row): left/right comparisons leave it out and per-side volume counts ' +
+  'half of it on each side. It is refused when two units are armed, where ' +
+  'each unit is already its own side. Coaching around this specific set is ' +
   'budgeted: spend ' +
   'at most 1–2 cues per interval — one or two before the set, at most 1–2 reminders of THE SAME ' +
   'cue during it (never new information mid-set), and 1–2 points in the post-set debrief. ' +
@@ -204,30 +256,47 @@ const SET_START_DESCRIPTION =
   'focus rather than generic "warming up" copy.';
 
 const SET_END_DESCRIPTION =
-  'Finalize the active set on a slot and return the closed set record (persisted reps + ' +
-  'summary). Also fires as an automatic finalize path when the user presses Stop on the ' +
+  "Finalize the active set on a slot. Returns `reps` (the device's count when it sent one, " +
+  "else the server's), `server_reps` (the server's own count), `device_reps` (the " +
+  "device's count, null when it sent none), `closed_by`, and `repCountDisagreement` when the " +
+  'counts split, so no set.get is needed to compare them. The second unit to close on a shared bar ' +
+  'also returns `bar_count`. On a shared bar the `text` of `bar_load` says the load on it (VW-1112): ' +
+  '`≈ 94 lb on the bar` on a weighed bar, `(stated)` when nobody weighed it at the rack, and ' +
+  '`bar weight not measured`, with no number, when the bar was never weighed. ' +
+  'Also fires as an automatic finalize path when the user presses Stop on the ' +
   'physical device — an explicit call here and a device-initiated end converge on the same ' +
-  'closed-set shape.';
+  'closed-set shape. The set is saved at once, but the motor release follows the lifter: it ' +
+  'is sent only once live frames show the cable still for 2 s, never mid-rep. Until then the ' +
+  'result reads `motor_stop: "pending_until_still"` with a note, `device.get_state` shows ' +
+  '`motor_release`, and the cable stays loaded; a stalled frame stream never counts as still. ' +
+  'Sides whose sets started together release together, once all are still. To drop the load ' +
+  "now, call device.unload or use the unit's own controls; a spoken stop also unloads. After a " +
+  'reconnect mid-set the server cannot release a set it is no longer recording: `motor_stop_note` ' +
+  'says the cable may still be loaded until device.unload or the unit releases it.';
 
 const SET_LIVE_METRICS_DESCRIPTION =
   'Poll rolling metrics for the in-progress set on a slot (reps so far, current velocity/ROM ' +
-  "trend). Prefer subscribing via `set.start`'s `watch` option for threshold-triggered " +
+  "trend). `repCount` is the device's count when it has one; `serverRepCount` is ours. " +
+  "Prefer subscribing via `set.start`'s `watch` option for threshold-triggered " +
   'events instead of polling this in a tight loop.';
 
 const SET_UPDATE_DESCRIPTION =
-  'Retro-tag a stored set with the lifter who actually performed it, and re-derive the ' +
+  'Correct who or what did a stored set, or keep a note on it, and re-derive the ' +
   "owner's baseline for that exercise. The fix for a set that ran under the wrong label: " +
   "`{ setId, lifter: 'Jordan' }` moves a guest's set out of the owner's history; " +
-  '`{ setId, lifter: null }` moves one back in. Only the label is editable — nothing else ' +
-  'about a closed set is a matter of intent.';
+  "`{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or " +
+  "leg did it, so its volume moves to that side; `'both'` says both did it together; " +
+  '`limb: null` clears it. `limb` is refused on ' +
+  'one side of a two-unit pair. `note` adds a note to the set. Pass at least one of the three. Only the lifter and limb are ' +
+  'editable — nothing else about a closed set is a matter of intent.';
 
 const SET_GET_DESCRIPTION =
-  'Fetch one completed, persisted set by id, including its reps. Read-only and unaffected by ' +
-  'live device state — use `set.live_metrics` for an in-progress set instead. When the ' +
-  "set's rep counts disagree, a `repCountDisagreement` block names each count, says where it " +
-  'came from, and reports the gaps. It deliberately does NOT say which count is correct: the ' +
-  'device counts reps and this server only enriches them, so report the split rather than ' +
-  'resolving it.';
+  'Fetch one completed set by id: `rep_count`, `device_reps` (null when the device sent none) ' +
+  "and a `rep_table` of plain numbers per rep. `include: 'samples'` adds every rep's raw " +
+  'telemetry; it is large, so use it only to analyse the curves. When the counts disagree, ' +
+  '`repCountDisagreement` names each count and its source but never which is right: report ' +
+  'the split. On a shared bar, `bar_count` is its one count, with a `note` when the units ' +
+  'differ (about the units, not the lifter), and `bar_load` the load on the bar as `set.end` gives it. `notes` lists set notes. Use `set.live_metrics` for an in-progress set.';
 
 export function registerSetTools(
   _server: McpServer,
@@ -238,9 +307,7 @@ export function registerSetTools(
     placeholders,
     'set.start',
     SetStartInput,
-    wrapHandler(SetStartInput, (input) =>
-      startSet(state, input.watch, input.slot, resolveSetPurpose(input), input.lifter),
-    ),
+    wrapHandler(SetStartInput, (input) => startSetTool(state, input)),
     SET_START_DESCRIPTION,
   );
   install(
@@ -268,9 +335,76 @@ export function registerSetTools(
     placeholders,
     'set.get',
     SetGetInput,
-    wrapHandler(SetGetInput, (input) => getStoredSet(state, input.setId)),
+    wrapHandler(SetGetInput, (input) => getStoredSet(state, input.setId, input.include)),
     SET_GET_DESCRIPTION,
   );
+}
+
+/**
+ * `set.start`: arm the units the request and the setup card name (VW-1054),
+ * then report which were armed and why as `units`.
+ */
+async function startSetTool(
+  state: ServerState,
+  input: z.infer<typeof SetStartInput>,
+): Promise<Record<string, unknown>> {
+  const intent: SetIntent = {
+    setPurpose: resolveSetPurpose(input),
+    lifter: input.lifter,
+    limb: input.limb,
+  };
+  const plan = await planSetStart(state, input);
+  assertLimbOnOneUnit(input.limb, plan.armed.length);
+  const startOne = (slotId: string): Promise<{ setId: string } | UpgradedSet> =>
+    startSet(state, input.watch, slotId, intent);
+  const [only] = plan.armed;
+  if (plan.armed.length === 1 && only !== undefined) {
+    const started = await startOne(only).catch((err: unknown) => {
+      throw withUnitsNote(err, plan);
+    });
+    return {
+      ...started,
+      units: plan,
+      stall_release: stallCoverageFor(state, only),
+      ...(await stallReleaseNote(state, only)),
+    };
+  }
+  const pair = await startOnSlots(state, plan.armed, startOne);
+  const armed = pair.sets.map((s) => s.slot);
+  return {
+    ...pair,
+    units: { ...plan, armed },
+    stall_release: stallCoverageFor(state, armed[0] ?? PRIMARY_SLOT),
+    ...(await stallReleaseNote(state, armed[0] ?? PRIMARY_SLOT)),
+  };
+}
+
+/**
+ * VW-1106: a card that puts the units on one bar under a lift the stall release does not
+ * know. Informs only: nothing is refused and no release path reads it.
+ */
+async function stallReleaseNote(
+  state: ServerState,
+  slotId: string,
+): Promise<{ stall_release_note?: string }> {
+  const exerciseId = getSlot(state, slotId).live.set?.exerciseId;
+  const note = mislabelledBarNote(await statedCouplingFor(state, exerciseId), exerciseId);
+  return note === undefined ? {} : { stall_release_note: note };
+}
+
+/** A refusal on the default slot also says the unit count was never stated, so the coach asks. */
+function withUnitsNote(err: unknown, plan: ArmPlan): unknown {
+  if (plan.why !== 'not_stated' || plan.note === undefined) return err;
+  if (err instanceof UserFacingError) err.message = `${err.message} ${plan.note}`;
+  return err;
+}
+
+/** VW-1004: never silently off. The coach reads this to tell the lifter. */
+function stallCoverageFor(
+  state: ServerState,
+  slotId: string,
+): ReturnType<typeof describeStallCoverage> {
+  return describeStallCoverage(getSlot(state, slotId).live.set?.exerciseId);
 }
 
 /**
@@ -447,6 +581,20 @@ function assertNoLiveModeRevert(
   );
 }
 
+/**
+ * A unit already in Isokinetic or Isometric, set on its own screen, would start that work, so the
+ * return window refuses it before the motor engages (VW-1024). A mode not yet reported is not
+ * refused: nothing says the start is guarded work.
+ */
+async function assertStartModeOutsideWindow(
+  state: ServerState,
+  slot: ReturnType<typeof getSlot>,
+  lifter: string | undefined,
+): Promise<void> {
+  if (!isMaxTestMode(slot.live.snapshotDevice().trainingMode)) return;
+  await assertOutsideReEntryWindow(state.store, 'max_test', lifter);
+}
+
 /** `set.start`'s answer when it upgraded an auto-armed set instead of opening one. */
 interface UpgradedSet {
   setId: string;
@@ -473,11 +621,7 @@ interface UpgradedSet {
 function upgradeAutoArmedSet(
   state: ServerState,
   slotId: string,
-  opts: {
-    watch: ResolvedWatchConfig | undefined;
-    setPurpose: SetPurpose | undefined;
-    lifter: string | undefined;
-  },
+  opts: SetIntent & { watch: ResolvedWatchConfig | undefined },
 ): UpgradedSet {
   const slot = getSlot(state, slotId);
   const sessionExerciseId = slot.live.session?.exerciseId;
@@ -490,6 +634,7 @@ function upgradeAutoArmedSet(
     // over the one auto-arm inherited — the reps happened before anyone could
     // say whose they were, and this call is when the operator says it.
     ...(opts.lifter !== undefined ? { lifter: opts.lifter } : {}),
+    ...(opts.limb !== undefined ? { limb: opts.limb } : {}),
     // The session may have gained an exercise pointer between the arm and this
     // call; a set that already carries one keeps it (VMCP-01.72b).
     ...(existing?.exerciseId === undefined && sessionExerciseId !== undefined
@@ -549,13 +694,20 @@ async function resolveWatchThresholds(
   };
 }
 
+/** What a `set.start` caller says about the set, applied to each slot it arms. */
+interface SetIntent {
+  setPurpose: SetPurpose | undefined;
+  lifter: string | undefined;
+  limb: StoredLimb | undefined;
+}
+
 async function startSet(
   state: ServerState,
   watch: WatchConfig | undefined,
   slotIdInput: string | undefined,
-  setPurpose: SetPurpose | undefined,
-  lifter: string | undefined,
+  intent: SetIntent,
 ): Promise<{ setId: string } | UpgradedSet> {
+  const { setPurpose, lifter } = intent;
   const slotId = slotIdInput ?? PRIMARY_SLOT;
   const slot = getSlot(state, slotId);
   const session = slot.live.session;
@@ -572,9 +724,8 @@ async function startSet(
     if (active.autoCreatedBy === 'idle_rep' && active.upgradedAt === undefined) {
       assertEngageAllowed(state, slot, slotId, session.sessionId);
       const upgraded = upgradeAutoArmedSet(state, slotId, {
+        ...intent,
         watch: await resolveWatchThresholds(state, session, watch),
-        setPurpose,
-        lifter,
       });
       // The upgrade can change the watch, exercise or lifter the context was pinned from.
       await repinEffortContext(state, slot.live, upgraded.setId);
@@ -598,6 +749,9 @@ async function startSet(
   // slack, rather than after the lifter is loaded.
   const resolvedWatch = await resolveWatchThresholds(state, session, watch);
 
+  const setLifter = lifter ?? session.lifter;
+  await assertStartModeOutsideWindow(state, slot, setLifter);
+
   // Re-arm the guard for the upcoming engagement window. The user's
   // intent at this exact moment is the device's current trainingMode (the
   // guard rearm BEFORE startRecording so any device-side autonomous
@@ -605,8 +759,6 @@ async function startSet(
   // for the *next* set.start, since this current call has already
   // committed past the abort check).
   armModeRevertGuardForSet(slot);
-
-  const setLifter = lifter ?? session.lifter;
 
   // Mint the set identity up front so the re-entrancy latch can wrap the
   // engage-and-install window without threading a possibly-unassigned setId.
@@ -619,6 +771,8 @@ async function startSet(
   // from `startRecording` clears the latch too, so a retry can proceed.
   slot.setStartInFlight = true;
   try {
+    // VW-1001: the previous set's release must not land on this one.
+    await settleMotorRelease(slot);
     // Engage the device motor — firmware-side equivalent of the "tap to load"
     // prompt on the unit. Without this the cable is free-running and no force
     // is applied. SDK: VoltraClient.startRecording → Workout.GO.
@@ -631,6 +785,7 @@ async function startSet(
       reps: [],
       status: 'active',
       ...setPurposeFields(setPurpose),
+      ...purposeStatedFields(setPurpose),
       ...(resolvedWatch !== undefined ? { watch: resolvedWatch } : {}),
       // VMCP-01.72b: snapshot the session's CURRENT exercise pointer now, not
       // at close. A `session.set_exercise` call after this point (mid-set)
@@ -642,6 +797,7 @@ async function startSet(
       // VW-169: this call's own lifter wins; otherwise the set inherits the
       // session default, which is normally absent (= the owner).
       ...(setLifter !== undefined ? { lifter: setLifter } : {}),
+      ...(intent.limb !== undefined ? { limb: intent.limb } : {}),
     });
   } finally {
     slot.setStartInFlight = false;
@@ -867,6 +1023,7 @@ function fireIdleTimeout(
   void finalizeSet(state, slotId, {
     cause: 'tool',
     disengageMotor: true,
+    releaseWhenStill: true,
     partialReason: 'inactivity_timeout',
   }).catch((err) => {
     log.warn('set-tools: inactivity-timeout finalize failed', err);
@@ -900,22 +1057,32 @@ async function fetchPreviousSetSummary(
   }
 }
 
+interface SetEndResult extends StoredRepCounts {
+  ok: true;
+  reps: number;
+  server_reps: number;
+  closed_by: SetClosedBy;
+  motor_stop?: SetEndRelease;
+  motor_stop_note?: string;
+}
+
 async function endSetTool(
   state: ServerState,
   slotIdInput: string | undefined,
-): Promise<{ ok: true; reps: number; motor_stop?: SetStopOutcome; motor_stop_note?: string }> {
+): Promise<SetEndResult> {
   const slotId = slotIdInput ?? PRIMARY_SLOT;
   if (getSlot(state, slotId).live.set === undefined) {
     throw new ToolError('NO_ACTIVE_SET', 'No set is active. Call set.start first.');
   }
-  // The explicit-tool path always disengages the motor (Workout.STOP) and
-  // emits a `set_ended` event with no `partialReason`. Step 4 of P0
-  // dual-Voltras threads the slot id all the way through `finalizeSet` so
+  // The explicit-tool path disengages the motor once the cable is still
+  // (VW-1001) and emits a `set_ended` event with no `partialReason`. Step 4 of
+  // P0 dual-Voltras threads the slot id all the way through `finalizeSet` so
   // bilateral flows close the right slot's set instead of always primary.
-  let motorStop: SetStopOutcome | undefined;
+  let motorStop: SetEndRelease | undefined;
   const stored = await finalizeSet(state, slotId, {
     cause: 'tool',
     disengageMotor: true,
+    releaseWhenStill: true,
     onMotorStop: (outcome) => {
       motorStop = outcome;
     },
@@ -923,7 +1090,16 @@ async function endSetTool(
   if (stored === undefined) {
     throw new ToolError('NO_ACTIVE_SET', 'No set is active.');
   }
-  return { ok: true, reps: stored.reps.length, ...motorStopReport(motorStop) };
+  return {
+    ok: true,
+    reps: countedReps(stored),
+    server_reps: stored.reps.length,
+    ...storedRepCounts(stored),
+    ...(await barCountField(state, stored)),
+    ...(await barLoadField(state.store, stored)),
+    closed_by: closedByFor('tool', stored.partialReason),
+    ...motorStopReport(state, slotId, motorStop),
+  };
 }
 
 const MOTOR_STOP_NOTES: Partial<Record<SetStopOutcome, string>> = {
@@ -935,14 +1111,48 @@ const MOTOR_STOP_NOTES: Partial<Record<SetStopOutcome, string>> = {
     'still be engaged. Call device.unload before the lifter lets go.',
 };
 
-/** `set.end`'s account of the between-sets stop; silent when it was confirmed or not needed. */
-function motorStopReport(outcome: SetStopOutcome | undefined): {
-  motor_stop?: SetStopOutcome;
+const ENGAGED_WITHOUT_RECORDING_NOTE =
+  'The set is saved, but the device reports the motor engaged and this connection is not ' +
+  "recording it, so set.end sent no release. Call device.unload or use the unit's own " +
+  'controls to release it.';
+
+/**
+ * `set.end`'s account of the between-sets stop; silent only when the stop was
+ * confirmed, or when nothing was sent and the cable reads unloaded.
+ */
+export function motorStopReport(
+  state: ServerState,
+  slotId: string,
+  outcome: SetEndRelease | undefined,
+): {
+  motor_stop?: SetEndRelease;
   motor_stop_note?: string;
 } {
   if (outcome === undefined) return {};
-  const note = MOTOR_STOP_NOTES[outcome];
+  const slot = getSlot(state, slotId);
+  if (outcome === 'pending_until_still') {
+    const release = describeMotorRelease(state, slot);
+    return { motor_stop: outcome, motor_stop_note: String(release?.note ?? '') };
+  }
+  const note = MOTOR_STOP_NOTES[outcome] ?? heldLoadNote(slot, outcome);
   return note === undefined ? {} : { motor_stop: outcome, motor_stop_note: note };
+}
+
+/**
+ * VW-1012: after a mid-set reconnect the SDK reads idle, so its stop sends
+ * nothing while the unit may still hold the load. Report that rather than
+ * release it here: an unexpected drop under a moving lifter is the hazard
+ * VW-1001 guards against.
+ */
+function heldLoadNote(
+  slot: ReturnType<typeof getSlot>,
+  outcome: SetStopOutcome,
+): string | undefined {
+  if (outcome !== 'not_recording' || slot.loadUncertainty === undefined) return undefined;
+  const load = readSlotLoadState(slot);
+  if (load === 'unknown')
+    return `The set is saved, but set.end sent no release. ${loadUnknownNote(slot)}`;
+  return load === 'loaded' ? ENGAGED_WITHOUT_RECORDING_NOTE : undefined;
 }
 
 /**
@@ -979,9 +1189,15 @@ export async function finalizeSet(
   opts: {
     cause: SetEndedCause;
     disengageMotor: boolean;
+    /**
+     * Hold the disengage until live frames show the cable still (VW-1001), so a
+     * bookkeeping close never drops the load mid-rep. The record and
+     * `set_ended` are not delayed. Emergency paths leave this off.
+     */
+    releaseWhenStill?: boolean;
     partialReason?: 'inactivity_timeout' | 'guided_load_exited' | 'session_end';
     /** Told how the `disengageMotor` stop went; not called when no stop was sent. */
-    onMotorStop?: (outcome: SetStopOutcome) => void;
+    onMotorStop?: (outcome: SetEndRelease) => void;
   },
 ): Promise<StoredSet | undefined> {
   const slot = getSlot(state, slotId);
@@ -1028,13 +1244,16 @@ export async function finalizeSet(
     return undefined;
   }
 
-  if (opts.disengageMotor) {
+  let deferredRelease: Promise<SetEndRelease> | undefined;
+  if (opts.disengageMotor && opts.releaseWhenStill === true) {
+    deferredRelease = requestReleaseWhenStill(state, slot, finalized);
+  } else if (opts.disengageMotor) {
     // Disengage the device motor between sets (Workout.STOP) so the cable
     // goes free while the user rests. SDK keeps the workout-mode session
     // open so a subsequent set.start can re-engage without re-arming. The
     // tool path and auto-stop path both run this; the device-signal path
     // skips it because the device already de-engaged on its own.
-    const outcome = await stopMotorForRest(slot.client);
+    const outcome = await stopSlotMotorForRest(slot);
     opts.onMotorStop?.(outcome);
   }
 
@@ -1098,7 +1317,7 @@ export async function finalizeSet(
   // (`slot.bind`, `slot.swap`), so a read-time derivation would retroactively
   // change what a historical row means. Unresolvable ⇒ absent, never a
   // default; see `resolvePersistedSide`.
-  const unGrouped = toStoredSet(correctedForStore, device, {
+  const identified = toStoredSet(correctedForStore, device, {
     slotId,
     deviceId: slot.client.connectedDeviceId,
     side: resolvePersistedSide(state, slot.client.connectedDeviceId),
@@ -1107,7 +1326,18 @@ export async function finalizeSet(
   // Schema v7 grouping: reconcile BEFORE the first write so this side's row
   // carries its `bilateralGroupId` from the outset. The partner's row was
   // written during its own close, so it takes a column patch (below).
-  const match = state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));
+  // VW-1054: a one-unit lift has no second side, so its close never pairs or diverges.
+  // VW-1055: nor does a set whose one working limb was stated.
+  const oneUnit =
+    identified.limb !== undefined ||
+    (await statedUnitsFor(state, identified.exerciseId))?.units === 1;
+  const unGrouped = await withRigAtClose(
+    state,
+    await withCouplingAtClose(state, identified, oneUnit),
+  );
+  const match = oneUnit
+    ? undefined
+    : state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));
   const stored: StoredSet =
     match !== undefined
       ? { ...unGrouped, bilateralGroupId: match.groupId, groupSource: 'live' }
@@ -1116,7 +1346,8 @@ export async function finalizeSet(
   if (match !== undefined) {
     await stampPartnerGroup(state, match.b.setId, match.groupId);
   }
-  annotateLiveCompletedSets(state, slot.live, stored, match);
+  const bar = await barCountAtClose(state, stored, match);
+  annotateLiveCompletedSets(state, slot.live, stored, match, bar);
   // INFER THE SETUP FIRST (VW-204), so the harvest inside `recalcBaselineForSet`
   // stamps this set's anchor with the setup it was performed at rather than
   // leaving it unkeyed until someone runs a reharvest.
@@ -1134,7 +1365,7 @@ export async function finalizeSet(
   // every set close currently triggers. Slot-scoped publisher so meta
   // carries `slot: slotId` for bilateral consumers.
   const loadDrift = await resolveLoadDriftForClose(state, stored);
-  const payload = buildSetEndedPayload(
+  const setEnded = buildSetEndedPayload(
     stored,
     opts.cause,
     deviceSummary,
@@ -1142,6 +1373,7 @@ export async function finalizeSet(
     finalized.firmwareTotalRepCount,
     loadDrift,
   );
+  const payload = bar === undefined ? setEnded : withBarCount(setEnded, bar);
   const slotChannels = state.channels.forSlot(slotId);
   publishTerminalRepFinalized(finalizedForStore, device, slotChannels, dropTrailingInProgress);
   slotChannels.publish(payload);
@@ -1188,7 +1420,12 @@ export async function finalizeSet(
   // per-side rep count against the paired bilateral set. Both are advisory
   // channel events only — they never mutate the persisted set.
   publishWeightImpliedMismatch(stored, slotId, slotChannels);
-  if (match?.divergent === true) {
+  // VW-1102: on a bar the units' own counts are compared, as an instrument note.
+  if (bar !== undefined) {
+    if (bar.unitsDisagree) {
+      slotChannels.publish(buildBarUnitsDisagreePayload(bar, stored.sessionId, slotId));
+    }
+  } else if (match?.divergent === true) {
     slotChannels.publish(buildBilateralDivergencePayload(match));
   }
   // VMCP-02.08 / VMCP-02.54: optionally kick off the passive rest_status
@@ -1206,6 +1443,7 @@ export async function finalizeSet(
   if (state.config?.restTimer === 'on' && opts.partialReason !== 'session_end') {
     state.restTimers.start(slotId, stored.id, slotChannels);
   }
+  if (deferredRelease !== undefined) opts.onMotorStop?.(await deferredRelease);
   return stored;
 }
 
@@ -1313,6 +1551,27 @@ async function stampPartnerGroup(
 }
 
 /**
+ * The bar's one count when this close completes a rigid pair (VW-1102). Read from both
+ * stored rows, after the release was already requested. Never throws: a failed read only
+ * leaves the count out, and the close goes on.
+ */
+async function barCountAtClose(
+  state: ServerState,
+  stored: StoredSet,
+  match: BilateralMatch | undefined,
+): Promise<BarCount | undefined> {
+  if (match === undefined) return undefined;
+  try {
+    const partner = await state.store.getSet(match.b.setId);
+    if (partner === undefined || !isRigidPair(stored, partner)) return undefined;
+    return barCountOfStoredPair(stored, partner);
+  } catch (err) {
+    log.warn(`bar count: could not read the other unit's set ${match.b.setId}`, err);
+    return undefined;
+  }
+}
+
+/**
  * Mirror the side and the pairing onto the live completed-set rings the
  * dashboard snapshot reads (VW-956), so the Live page ranks a bilateral pair as
  * one effort the way the stored rows already do. The partner's record sits on
@@ -1323,15 +1582,19 @@ function annotateLiveCompletedSets(
   live: LiveState,
   stored: StoredSet,
   match: BilateralMatch | undefined,
+  bar: BarCount | undefined,
 ): void {
+  const side = bodySideOf(stored);
+  const barCount = bar !== undefined ? { barCount: bar } : {};
   live.annotateCompletedSet(stored.id, {
-    ...(stored.side !== undefined ? { side: stored.side } : {}),
+    ...(side !== undefined ? { side } : {}),
     ...(match !== undefined ? { bilateralGroupId: match.groupId } : {}),
+    ...barCount,
   });
   if (match === undefined) return;
   state.slots
     .get(match.b.slotId)
-    ?.live.annotateCompletedSet(match.b.setId, { bilateralGroupId: match.groupId });
+    ?.live.annotateCompletedSet(match.b.setId, { bilateralGroupId: match.groupId, ...barCount });
 }
 
 /**
@@ -1369,7 +1632,7 @@ async function recalcBaselineForSet(state: ServerState, stored: StoredSet): Prom
     await state.store.recalcBaseline({
       userId: stored.userId,
       exerciseId: stored.exerciseId,
-      ...(stored.side !== undefined ? { side: stored.side } : {}),
+      ...bodySideField(stored),
     });
   } catch (err) {
     log.warn(`baseline harvest/recalc failed for exercise ${stored.exerciseId}`, err);
@@ -1432,18 +1695,27 @@ async function inferSetupForSet(state: ServerState, stored: StoredSet): Promise<
   }
 }
 
+type LiveMetrics = ActiveSet & { repCount: number; serverRepCount: number };
+
 async function liveMetrics(
   state: ServerState,
   slotIdInput: string | undefined,
-): Promise<{ active: false } | ActiveSet> {
+): Promise<{ active: false } | LiveMetrics> {
   const slotId = slotIdInput ?? PRIMARY_SLOT;
-  const snapshot = getSlot(state, slotId).live.snapshotSet();
+  const live = getSlot(state, slotId).live;
+  const snapshot = live.snapshotSet();
   if (snapshot === undefined) {
     return Promise.resolve({ active: false });
   }
   // VMCP-02.29 PR5: project the live rep buffer onto the configured rep
   // source. Default `'analytics'` returns the snapshot unchanged.
-  return Promise.resolve(selectSetReps(snapshot, state.config?.repSource));
+  const projected = selectSetReps(snapshot, state.config?.repSource);
+  return Promise.resolve({
+    ...projected,
+    // VW-1084: the unit's count heads the result; the server's stays beside it.
+    repCount: live.liveRepCount() ?? projected.reps.length,
+    serverRepCount: snapshot.reps.length,
+  });
 }
 
 /**
@@ -1453,33 +1725,56 @@ async function liveMetrics(
  * error to the MCP client.
  */
 /**
- * Retro-tag a stored set with the lifter who performed it (VW-169) and put the
- * owner's derived state back in agreement with the corrected history.
+ * Correct a stored set's lifter (VW-169) or limb (VW-1055) and put the owner's derived
+ * state back in agreement with the corrected history.
  *
  * The relabel alone is not enough. A set harvested as the owner's already has
- * a `failure_anchors` row carrying no label, and `selectAnchors` would keep
- * counting it after the set moved to a guest — so the anchor is re-harvested
- * (an upsert on the same set + filter version) to carry the new label, and the
- * owner's baseline is then re-derived from what is left.
+ * a `failure_anchors` row carrying the old label and side, and `selectAnchors` would keep
+ * counting it where it was — so the anchor is re-harvested (an upsert on the same set +
+ * filter version) to carry the new ones, and every baseline the set left or joined is
+ * then re-derived.
  */
 async function updateStoredSet(
   state: ServerState,
   input: z.infer<typeof SetUpdateInput>,
-): Promise<{ setId: string; lifter: string | null; exerciseId: string | null }> {
-  const updated = await state.store.patchSetLifter(input.setId, input.lifter);
+): Promise<{
+  setId: string;
+  lifter: string | null;
+  limb: StoredLimb | null;
+  exerciseId: string | null;
+  notes: SetNote[];
+}> {
+  if (input.lifter === undefined && input.limb === undefined && input.note === undefined) {
+    throw new ToolError('INVALID_INPUT', 'Pass lifter, limb or note: there is nothing to change.');
+  }
+  const before = await state.store.getSet(input.setId);
+  if (before === undefined) {
+    throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(input.setId)}.`);
+  }
+  if (input.limb !== undefined && input.limb !== null) assertLimbCorrectable(before);
+  let updated: StoredSet | undefined = before;
+  if (input.limb !== undefined) updated = await state.store.patchSetLimb(before.id, input.limb);
+  if (input.lifter !== undefined)
+    updated = await state.store.patchSetLifter(before.id, input.lifter);
   if (updated === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(input.setId)}.`);
   }
-  await resyncOwnerBaseline(state, updated);
+  if (input.note !== undefined) await addSetNote(state.store, updated, input.note);
+  if (input.lifter !== undefined || input.limb !== undefined) {
+    await resyncOwnerBaseline(state, updated, baselineSideOf(before));
+  }
   return {
     setId: updated.id,
-    lifter: input.lifter,
+    lifter: updated.lifter ?? null,
+    limb: updated.limb ?? null,
     exerciseId: updated.exerciseId ?? null,
+    notes: await notesForSets(state.store, [updated]),
   };
 }
 
 /**
- * Re-derive the OWNER's baseline for a relabelled set's exercise.
+ * Re-derive the OWNER's baseline for a corrected set's exercise, on the side it now
+ * reads as and, when a limb correction moved it, the side it left.
  *
  * Runs whichever direction the set moved, because both change what the owner's
  * key contains: a set leaving takes its evidence with it, and a set arriving
@@ -1487,17 +1782,26 @@ async function updateStoredSet(
  * `recalcBaselineForSet` is — the durable record is the set row, and every
  * derived value here is re-derivable via `baselines.recalc`.
  */
-async function resyncOwnerBaseline(state: ServerState, updated: StoredSet): Promise<void> {
-  if (updated.exerciseId === undefined || updated.userId === undefined) return;
+async function resyncOwnerBaseline(
+  state: ServerState,
+  updated: StoredSet,
+  sideBefore: StoredSide | undefined,
+): Promise<void> {
+  const { exerciseId, userId } = updated;
+  if (exerciseId === undefined || userId === undefined) return;
+  const sideNow = baselineSideOf(updated);
+  const sides = sideBefore === sideNow ? [sideNow] : [sideBefore, sideNow];
   try {
     await state.store.harvestFailureAnchor(updated);
-    await state.store.recalcBaseline({
-      userId: updated.userId,
-      exerciseId: updated.exerciseId,
-      ...(updated.side !== undefined ? { side: updated.side } : {}),
-    });
+    for (const side of sides) {
+      await state.store.recalcBaseline({
+        userId,
+        exerciseId,
+        ...(side !== undefined ? { side } : {}),
+      });
+    }
   } catch (err) {
-    log.warn(`baseline resync failed after relabelling set ${updated.id}`, err);
+    log.warn(`baseline resync failed after correcting set ${updated.id}`, err);
   }
 }
 
@@ -1505,9 +1809,7 @@ async function resyncOwnerBaseline(state: ServerState, updated: StoredSet): Prom
  * The stored row plus the read-time additions `set.get` enriches it with.
  * Nothing here is persisted, and nothing here rewrites a stored value.
  */
-type ReadStoredSet = StoredSet & {
-  repCountDisagreement?: RepCountDisagreement;
-};
+type ReadStoredSet = StoredSet & StoredRepCounts;
 
 /**
  * VMCP-02.59: the two counts a persisted set carries — the derived rep array
@@ -1520,16 +1822,71 @@ type ReadStoredSet = StoredSet & {
  * are not persisted, so they are absent here and present on `set_ended`; an
  * absent count is omitted from the report, never filled in with a zero.
  */
-async function getStoredSet(state: ServerState, setId: string): Promise<ReadStoredSet> {
+async function getStoredSet(
+  state: ServerState,
+  setId: string,
+  include: 'samples' | undefined,
+): Promise<ReadStoredSet | (StoredSetSummary & StoredRepCounts)> {
   const stored = await state.store.getSet(setId);
   if (stored === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(setId)}.`);
   }
+  const counts = {
+    ...storedRepCounts(stored),
+    ...(await barCountFields(state, stored)),
+    ...(await barLoadField(state.store, stored)),
+  };
+  if (include === 'samples') return { ...stored, ...counts };
+  return { ...summarizeStoredSet(stored), ...counts };
+}
+
+/** VW-1102: for one unit of a rigid pair, the bar's one count with each unit's own count. */
+async function barCountField(
+  state: ServerState,
+  stored: StoredSet,
+): Promise<{ bar_count?: BarCountView }> {
+  const pair = await barCountForSet(state.store, stored);
+  return pair !== undefined ? { bar_count: barCountView(pair.bar) } : {};
+}
+
+/** The bar count, and every note kept on this set or, on a bar, on either unit's set. */
+async function barCountFields(
+  state: ServerState,
+  stored: StoredSet,
+): Promise<{ bar_count?: BarCountView; notes?: SetNote[] }> {
+  const pair = await barCountForSet(state.store, stored);
+  const notes = await notesForSets(state.store, pair?.rows ?? [stored]);
+  return {
+    ...(pair !== undefined ? { bar_count: barCountView(pair.bar) } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
+  };
+}
+
+interface StoredRepCounts {
+  /** The device's own count for the set, or `null` when it reported none — never 0, never ours. */
+  device_reps: number | null;
+  repCountDisagreement?: RepCountDisagreement;
+  bar_count?: BarCountView;
+  notes?: SetNote[];
+  bar_load?: BarLoadView;
+}
+
+/**
+ * The device's count and the disagreement report for a persisted set, from the
+ * stored fields alone. `device_reps` prefers the device's running total and
+ * falls back to the length of its per-rep list; the report lists both.
+ */
+function storedRepCounts(stored: StoredSet): StoredRepCounts {
+  const deviceRepList = countDeviceRepList(stored.firmwareRepsJson);
   const repCountDisagreement = deriveRepCountDisagreement({
     analytics_reps: stored.reps.length,
     device_total: stored.firmwareRepCount,
+    device_rep_list: deviceRepList,
   });
-  return repCountDisagreement === undefined ? stored : { ...stored, repCountDisagreement };
+  return {
+    device_reps: stored.firmwareRepCount ?? deviceRepList ?? null,
+    ...(repCountDisagreement !== undefined ? { repCountDisagreement } : {}),
+  };
 }
 
 /**
@@ -1545,6 +1902,17 @@ async function getStoredSet(state: ServerState, setId: string): Promise<ReadStor
  * know", which is recoverable, while a guessed side is indistinguishable from a
  * measured one.
  */
+/** VW-1097: freeze how the units were joined, so a later card edit cannot change the past. */
+async function withCouplingAtClose(
+  state: ServerState,
+  set: StoredSet,
+  oneUnit: boolean,
+): Promise<StoredSet> {
+  const stated = oneUnit ? undefined : await statedCouplingFor(state, set.exerciseId);
+  const coupling = couplingAtClose(stated, set.exerciseId, oneUnit);
+  return coupling === undefined ? set : { ...set, coupling };
+}
+
 function resolvePersistedSide(state: ServerState, deviceId: string | null): PhysicalSide | null {
   if (deviceId === null) return null;
   return state.slotBindings.get(deviceId)?.physicalSide ?? null;
@@ -1591,6 +1959,7 @@ function toStoredSet(
     ...(device.trainingMode !== undefined ? { trainingMode: device.trainingMode } : {}),
     ...(device.weightLbs !== undefined ? { weightLbs: device.weightLbs } : {}),
     ...setPurposeFields(setPurposeOf(active)),
+    ...(active.purposeStated === true ? { purposeStated: true } : {}),
     // VW-180: how the set came to exist, and whether a `set.start` later
     // claimed it. Both change how the row's stated intent should be read.
     ...(active.autoCreatedBy !== undefined ? { autoCreatedBy: active.autoCreatedBy } : {}),
@@ -1598,6 +1967,7 @@ function toStoredSet(
     slot: identity.slotId,
     ...(typeof identity.deviceId === 'string' ? { deviceId: identity.deviceId } : {}),
     ...(identity.side !== null ? { side: identity.side } : {}),
+    ...(active.limb !== undefined ? { limb: active.limb } : {}),
     ...(identity.capture ?? {}),
     reps,
   };
@@ -1657,10 +2027,11 @@ function buildSetCapture(
     ...(device.batteryPercent !== undefined ? { batteryPct: device.batteryPercent } : {}),
     ...(sampleRateHz !== undefined ? { sampleRateHz } : {}),
     // VERBATIM, never max()'d against the derived array length. The device
-    // counts reps; our side only enriches them.
-    ...(active.firmwareTotalRepCount !== undefined
-      ? { firmwareRepCount: active.firmwareTotalRepCount }
-      : {}),
+    // counts reps; our side only enriches them. VW-1084: when the set closed
+    // before the unit's set total arrived, its count is the highest rep number
+    // it reported, so every reader of the device count sees it. Rows stored
+    // before this change keep what they hold.
+    ...optionalCount(deviceRepCount(active)),
     ...(active.firmwareReps !== undefined && active.firmwareReps.length > 0
       ? { firmwareRepsJson: JSON.stringify(active.firmwareReps) }
       : {}),
@@ -1687,6 +2058,10 @@ function buildSetCapture(
     // VW-544: only the effort cue writes a record; with the flag off the stored set is unchanged.
     ...(state.config?.effortCue === 'on' ? { cueRecord: cueRecordFor(active, device) } : {}),
   };
+}
+
+function optionalCount(count: number | undefined): { firmwareRepCount?: number } {
+  return count === undefined ? {} : { firmwareRepCount: count };
 }
 
 /** The pinned context as stored: the set's first changed-setting rep rides inside it. */

@@ -25,6 +25,7 @@ import { attributionOfExercise } from '../../exercises/seed-attribution.js';
 import { addDays, mondayOf } from '../../plan/block-calendar.js';
 import { setPurposeOf } from '../../store/set-purpose.js';
 import type { StoredSet } from '../../store/types.js';
+import { countedReps } from '../../store/rep-count.js';
 
 /** Narrow catalog lookup the per-muscle read models need: muscle groups and name, nothing else. */
 export type MuscleCatalogLookup = (
@@ -60,7 +61,7 @@ export function isEligibleWorkingSet(set: StoredSet, fromIso: string, toIsoExcl:
   if (set.lifter !== undefined) return false;
   if (set.source === 'mock') return false;
   if (setPurposeOf(set) !== 'working') return false;
-  if ((set.firmwareRepCount ?? set.reps.length) <= 0) return false;
+  if (countedReps(set) <= 0) return false;
   return set.startedAt >= fromIso && set.startedAt < toIsoExcl;
 }
 

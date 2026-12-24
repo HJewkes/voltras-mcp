@@ -87,14 +87,12 @@ describe('SEED_CABLE_EXERCISES', () => {
       expect(hits.some((ex) => ex.id === 'cable-lat-pulldown')).toBe(true);
     });
 
-    // VMCP-02.37: the 2026-05-18 bench session searched for "VTS bench", "VTS
-    // squat", and "bayesian curl" and got zero hits, forcing a free-text
-    // fallback that loses catalog metadata. VTS is the user's Smith-style rig,
-    // so VTS lifts resolve to the existing compounds via aliases; bayesian curl
-    // is a distinct positional entry.
-    it('VMCP-02.37: resolves VTS rig aliases to the base compounds', () => {
-      expect(searchExercises('VTS bench').some((ex) => ex.id === 'cable-chest-press')).toBe(true);
-      expect(searchExercises('VTS squat').some((ex) => ex.id === 'cable-squat')).toBe(true);
+    // VMCP-02.37: a search for "VTS bench", "VTS squat" or "bayesian curl" once
+    // came back empty. VW-1032 gave the VTS lifts their own entries
+    // (`vts-aliases.test.ts`); bayesian curl is a distinct positional entry.
+    it('VMCP-02.37: resolves VTS rig aliases to their own bar entries', () => {
+      expect(searchExercises('VTS bench').some((ex) => ex.id === 'vts-bench-press')).toBe(true);
+      expect(searchExercises('VTS squat').some((ex) => ex.id === 'vts-squat')).toBe(true);
     });
 
     it('VMCP-02.37: resolves "bayesian curl" to its own positional entry', () => {

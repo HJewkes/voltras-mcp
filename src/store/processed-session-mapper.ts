@@ -13,6 +13,8 @@ import {
 } from '@voltras/workout-analytics';
 import { setPurposeOf } from './set-purpose.js';
 import type { StoredSet } from './types.js';
+import { countedReps } from './rep-count.js';
+import { tonnageFactor } from './tonnage.js';
 
 /** The session-level fields the mapper needs — a subset of `StoredSession`. */
 export interface ProcessedSessionSource {
@@ -23,7 +25,7 @@ export interface ProcessedSessionSource {
 
 /** The device counts; the derived rep array is the fallback when it did not. */
 function repCountOf(set: StoredSet): number {
-  return set.firmwareRepCount ?? set.reps.length;
+  return countedReps(set);
 }
 
 /**
@@ -39,9 +41,21 @@ function toProcessedSet(set: StoredSet): ProcessedSet | undefined {
   const repCount = repCountOf(set);
   return {
     weightLbs,
-    repCount,
+    // workout-analytics reads `repCount` only as tonnage's multiplier (weight x reps), so a
+    // dumbbell pair counts both hands here while the top weight and e1RM keep the per-hand load.
+    repCount: repCount * tonnageFactor(set),
     ...(repCount > 0 ? { estimated1rm: estimateE1RMFromReps(weightLbs, repCount).e1RM } : {}),
   };
+}
+
+/** The raw sets `toProcessedSession` keeps: the owner's working sets with a finite load. */
+export function processedSetSources(rawSets: readonly StoredSet[]): StoredSet[] {
+  return rawSets.filter(
+    (set) =>
+      set.lifter === undefined &&
+      setPurposeOf(set) === 'working' &&
+      toProcessedSet(set) !== undefined,
+  );
 }
 
 /**
@@ -60,20 +74,14 @@ function toProcessedSet(set: StoredSet): ProcessedSet | undefined {
  *   3. Weightless sets (see `toProcessedSet`).
  *
  * Bilateral L/R rows are NOT collapsed: each row maps to its own `ProcessedSet`
- * one-for-one, exactly how `session.volume`'s `computeVolume` sums every row
- * it is given rather than merging a pair first.
+ * one-for-one, so tonnage sums every cable's work. A SET COUNT reads
+ * `processedSetSources` instead and counts a pair once (VW-1091).
  */
 export function toProcessedSession(
   session: ProcessedSessionSource,
   rawSets: readonly StoredSet[],
 ): ProcessedSession | undefined {
-  const sets: ProcessedSet[] = [];
-  for (const set of rawSets) {
-    if (set.lifter !== undefined) continue;
-    if (setPurposeOf(set) !== 'working') continue;
-    const processed = toProcessedSet(set);
-    if (processed !== undefined) sets.push(processed);
-  }
+  const sets = processedSetSources(rawSets).flatMap((set) => toProcessedSet(set) ?? []);
   if (sets.length === 0) return undefined;
   return {
     id: session.id,

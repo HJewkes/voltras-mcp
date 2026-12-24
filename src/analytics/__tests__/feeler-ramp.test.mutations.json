@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "8 reps a rung",
+      "file": "src/analytics/feeler-ramp.ts",
+      "find": "  value: 5,",
+      "replace": "  value: 8,",
+      "kills": [
+        "keeps every set at 5 or 6 reps, and the longest rest before the top set",
+        "climbs from the feeler to the load its reps in reserve support"
+      ]
+    },
+    {
+      "name": "rest only 2 minutes before the top set",
+      "file": "src/analytics/feeler-ramp.ts",
+      "find": "topSet: 180",
+      "replace": "topSet: 120",
+      "kills": ["keeps every set at 5 or 6 reps, and the longest rest before the top set"]
+    },
+    {
+      "name": "drop the cap",
+      "file": "src/analytics/feeler-ramp.ts",
+      "find": "Math.min(raw, input.capLbs ?? raw)",
+      "replace": "raw",
+      "kills": ["never passes the cap"]
+    },
+    {
+      "name": "ignore the window load",
+      "file": "src/analytics/feeler-ramp.ts",
+      "find": "if (windowLoad === null) {",
+      "replace": "if (true) {",
+      "kills": ["halves a window load and names it"]
+    }
+  ]
+}

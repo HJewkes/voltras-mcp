@@ -1,0 +1,97 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a re-measure records a new rig",
+      "file": "src/tools/rig-tools.ts",
+      "find": "  const { id, userId, name, createdAt } = existing;\n  return { id, userId, name, createdAt, ...measurement(input, now) };",
+      "replace": "  return newRig({ ...input, name: existing.name }, now);",
+      "kills": [
+        "exercise.record_rig re-measures a rig in place and says its sets are restated",
+        "a finished set keeps the rig its card names (VW-1107) restates a past set when its rig is weighed, and not when a new rig is named"
+      ]
+    },
+    {
+      "name": "a re-measure keeps the old friction",
+      "file": "src/tools/rig-tools.ts",
+      "find": "  return { id, userId, name, createdAt, ...measurement(input, now) };",
+      "replace": "  return { ...existing, ...measurement(input, now) };",
+      "kills": ["exercise.record_rig replaces the whole measurement on a re-measure"]
+    },
+    {
+      "name": "an attach-only call clears the weight",
+      "file": "src/tools/rig-tools.ts",
+      "find": "  if (input.movingMassLbs === undefined) return existing;\n",
+      "replace": "",
+      "kills": [
+        "exercise.record_rig only attaches when a rigId comes with no mass, keeping the weight"
+      ]
+    },
+    {
+      "name": "a rigId may rename the rig",
+      "file": "src/tools/rig-tools.ts",
+      "find": "  if (input.name !== undefined && input.name !== rig.name) {",
+      "replace": "  if (false as boolean) {",
+      "kills": ["exercise.record_rig refuses to rename a rig, since a new bar is a new rig"]
+    },
+    {
+      "name": "the oldest card gets the rig",
+      "file": "src/tools/rig-tools.ts",
+      "find": "(b.confirmedAt ?? '').localeCompare(a.confirmedAt ?? '')",
+      "replace": "(a.confirmedAt ?? '').localeCompare(b.confirmedAt ?? '')",
+      "kills": [
+        "exercise.record_rig puts the rig on each lift's latest confirmed card and lists a lift with none"
+      ]
+    },
+    {
+      "name": "a mass needs no method",
+      "file": "src/schemas/exercise.ts",
+      "find": "  .refine((input) => (input.movingMassLbs === undefined) === (input.method === undefined), {",
+      "replace": "  .refine(() => true, {",
+      "kills": [
+        "exercise.record_rig input refuses a mass without its method, and a method without a mass"
+      ]
+    },
+    {
+      "name": "friction stands without a mass",
+      "file": "src/schemas/exercise.ts",
+      "find": "      input.movingMassLbs !== undefined ||\n",
+      "replace": "      true ||\n",
+      "kills": ["exercise.record_rig input refuses friction, uncertainty or a date with no mass"]
+    },
+    {
+      "name": "a bar lift test needs no uncertainty",
+      "file": "src/schemas/exercise.ts",
+      "find": "input.method !== 'bar_lift_test' || input.uncertaintyLbs !== undefined",
+      "replace": "true",
+      "kills": ["exercise.record_rig input needs the uncertainty of a bar lift test"]
+    },
+    {
+      "name": "confirm_setup takes a rig nobody recorded",
+      "file": "src/tools/exercise-tools.ts",
+      "find": "  if (rigId !== undefined && (await state.store.getRig(rigId)) === undefined) {",
+      "replace": "  if (rigId === 'never') {",
+      "kills": [
+        "registerExerciseTools exercise.confirm_setup keeps the rig a card names, and refuses a rig nobody recorded (VW-1107)"
+      ]
+    },
+    {
+      "name": "the rig is not frozen at close",
+      "file": "src/tools/set-rig.ts",
+      "find": "    return rigId === undefined ? set : { ...set, rigId };",
+      "replace": "    return set;",
+      "kills": [
+        "a finished set keeps the rig its card names (VW-1107) stores the rig on both units' sets, and reads the bar weight as unknown until weighed"
+      ]
+    },
+    {
+      "name": "recording a rig writes a load to a unit",
+      "file": "src/tools/rig-tools.ts",
+      "find": "  await state.store.putRig(rig);\n",
+      "replace": "  await state.store.putRig(rig);\n  for (const slot of state.slots.values()) await slot.client.setWeight(5);\n",
+      "kills": [
+        "a finished set keeps the rig its card names (VW-1107) writes no load to either unit when a rig is recorded, weighed or re-weighed"
+      ]
+    }
+  ]
+}

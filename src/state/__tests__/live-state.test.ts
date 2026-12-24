@@ -262,6 +262,61 @@ describe('LiveState', () => {
     });
   });
 
+  describe('a finished set keeps the exercise it was done in (VW-1030)', () => {
+    it('carries the session exercise id and name it closed under', () => {
+      const live = new LiveState();
+      live.startSession(makeSession({ exerciseId: 'squat', exerciseName: 'Squat' }));
+      live.startSet(makeSet({ exerciseId: 'squat' }));
+      live.endSet();
+
+      const [record] = live.snapshotCompletedSets();
+
+      expect(record).toMatchObject({ exerciseId: 'squat', exerciseName: 'Squat' });
+    });
+
+    it('keeps its own exercise after the session moves on', () => {
+      const live = new LiveState();
+      live.startSession(makeSession({ exerciseId: 'squat', exerciseName: 'Squat' }));
+      live.startSet(makeSet({ setId: 'set-1', exerciseId: 'squat' }));
+      live.endSet();
+      live.setSessionExercise('row', 'Cable Row');
+      live.startSet(makeSet({ setId: 'set-2', exerciseId: 'row' }));
+      live.endSet();
+
+      const records = live.snapshotCompletedSets();
+
+      expect(records.map((r) => [r.exerciseId, r.exerciseName])).toEqual([
+        ['squat', 'Squat'],
+        ['row', 'Cable Row'],
+      ]);
+    });
+
+    it('drops the name when the session switched exercise while the set was open', () => {
+      const live = new LiveState();
+      live.startSession(makeSession({ exerciseId: 'squat', exerciseName: 'Squat' }));
+      live.startSet(makeSet({ exerciseId: 'squat' }));
+      live.setSessionExercise('row', 'Cable Row');
+      live.endSet();
+
+      const [record] = live.snapshotCompletedSets();
+
+      expect(record.exerciseId).toBe('squat');
+      expect(record.exerciseName).toBeUndefined();
+    });
+
+    it('carries an exercise corrected on the open set before it closed', () => {
+      const live = new LiveState();
+      live.startSession(makeSession({ exerciseId: 'row', exerciseName: 'Cable Row' }));
+      live.startSet(makeSet({ exerciseId: 'squat' }));
+      live.upgradeActiveSet({ exerciseId: 'row', upgradedAt: TS_A });
+      live.endSet();
+
+      const [record] = live.snapshotCompletedSets();
+
+      expect(record).toMatchObject({ exerciseId: 'row', exerciseName: 'Cable Row' });
+    });
+  });
+
   describe('endSet — dropTrailingInProgress (F14 / VMCP-01.28)', () => {
     // Phase enum values from @voltras/workout-analytics:
     //   1 = CONCENTRIC, 3 = ECCENTRIC. Building samples by literal so the

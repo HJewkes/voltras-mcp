@@ -20,6 +20,7 @@
 // Confidentiality: loads, reps, muscle names — derived fitness metadata only
 // (NF-07).
 
+import { asBarEfforts, statedCardCoupling } from '../store/bar-efforts.js';
 import {
   buildMuscleStrengthView,
   type MuscleStrengthExerciseInput,
@@ -44,6 +45,8 @@ import {
   type StoredSide,
   type StoredTrainingProfile,
 } from '../store/types.js';
+import { countedReps } from '../store/rep-count.js';
+import { bodySideOf } from '../store/body-side.js';
 
 /** The lookback the body-map page reads, matching `history.trend`'s own default. */
 export const MUSCLE_STRENGTH_WEEKS = 12;
@@ -65,6 +68,7 @@ export interface MuscleStrengthStore {
   getDietPhaseCovering: SessionStore['getDietPhaseCovering'];
   chapterStartedAt: SessionStore['chapterStartedAt'];
   getTrainingProfile(userId: string): Promise<StoredTrainingProfile | undefined>;
+  listExerciseSetups?: SessionStore['listExerciseSetups'];
 }
 
 /** Everything outside the store the assembly reads. */
@@ -85,9 +89,9 @@ function toSetRow(set: StoredSet): MuscleStrengthSetRow {
   return {
     sessionId: set.sessionId,
     startedAt: set.startedAt,
-    side: set.side ?? null,
+    side: bodySideOf(set) ?? null,
     weightLbs: Number.isFinite(set.weightLbs) ? (set.weightLbs as number) : null,
-    repCount: set.firmwareRepCount ?? set.reps.length,
+    repCount: countedReps(set),
   };
 }
 
@@ -114,22 +118,27 @@ async function setsInWindow(
 /**
  * Eligible sets grouped by the exercise each set NAMES. A set with no exercise
  * recorded joins no group: it cannot be attributed to a muscle, and guessing
- * from the session would credit a strength trend to the wrong lift.
+ * from the session would credit a strength trend to the wrong lift. A bar two
+ * units share reads as one unsided effort at its total (VW-1106), the scale the
+ * trend fit below reads it at.
  */
-function groupByExercise(
+async function groupByExercise(
+  store: MuscleStrengthStore,
   sets: readonly StoredSet[],
-  fromIso: string,
-  toIso: string,
-): ExerciseWindow[] {
-  const groups = new Map<string, MuscleStrengthSetRow[]>();
+  window: { fromIso: string; toIso: string },
+): Promise<ExerciseWindow[]> {
+  const groups = new Map<string, StoredSet[]>();
   for (const set of sets) {
     if (set.exerciseId === undefined) continue;
-    if (!isEligibleWorkingSet(set, fromIso, toIso)) continue;
-    const group = groups.get(set.exerciseId);
-    if (group === undefined) groups.set(set.exerciseId, [toSetRow(set)]);
-    else group.push(toSetRow(set));
+    if (!isEligibleWorkingSet(set, window.fromIso, window.toIso)) continue;
+    groups.set(set.exerciseId, [...(groups.get(set.exerciseId) ?? []), set]);
   }
-  return [...groups.entries()].map(([exerciseId, rows]) => ({ exerciseId, sets: rows }));
+  const out: ExerciseWindow[] = [];
+  for (const [exerciseId, rows] of groups) {
+    const card = await statedCardCoupling(store, { userId: LOCAL_USER_ID, exerciseId });
+    out.push({ exerciseId, sets: asBarEfforts(rows, card).sets.map(toSetRow) });
+  }
+  return out;
 }
 
 /** Which side groups these sets fall into; `'none'` holds the side-unknown rows. */
@@ -224,7 +233,10 @@ export async function fetchMuscleStrength(ctx: MuscleStrengthContext): Promise<M
   // One day of slack past `now`, so a set recorded this instant is inside the
   // helper's exclusive upper bound rather than a millisecond outside it.
   const toIso = new Date(ctx.now.getTime() + 24 * 60 * 60 * 1000).toISOString();
-  const windows = groupByExercise(await setsInWindow(ctx.store, fromIso, toIso), fromIso, toIso);
+  const windows = await groupByExercise(ctx.store, await setsInWindow(ctx.store, fromIso, toIso), {
+    fromIso,
+    toIso,
+  });
   const exercises: MuscleStrengthExerciseInput[] = [];
   for (const window of windows) {
     const collected = await collectExercise(ctx, window, weeks);

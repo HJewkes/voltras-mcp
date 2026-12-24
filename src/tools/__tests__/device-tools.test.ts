@@ -92,6 +92,7 @@ vi.mock('../../state/event-bridge.js', () => ({
 }));
 
 const { registerDeviceTools } = await import('../device-tools.js');
+const { markGuidedLoadTimeout } = await import('../../state/load-state.js');
 const { MODE_ECHO_POLL_MS } = await import('../../state/mode-echo.js');
 const { CoercionWatch } = await import('../../state/coercion-watch.js');
 type CoercionWatchT = InstanceType<typeof CoercionWatch>;
@@ -406,6 +407,9 @@ interface FakeSlotBindings {
 /** The client these tools are registered for, and the lease holder by default. */
 const SELF = 'client-under-test';
 
+/** VW-1052: these tests are about other behaviour, so the lifter's load limit sits out of reach. */
+const HIGH_TEST_LOAD_LIMIT_LBS = 1000;
+
 interface State {
   manager: FakeManager;
   slots: Map<string, FakeSlot>;
@@ -415,7 +419,7 @@ interface State {
   channels: RecordingChannels;
   // VW-274: mutable so a test can set `state.config.mountRatingLbs` before
   // invoking; unconfigured (the default) exercises the warning-only path.
-  config: { mountRatingLbs: number | undefined };
+  config: { mountRatingLbs: number | undefined; loadLimitLbs: number };
   // VW-978: the return-window guard reads training days; none, so no window is open.
   store: { listTrainingDayInstants: () => Promise<[]>; getTrainingProfile: () => Promise<null> };
 }
@@ -456,7 +460,7 @@ function makeState(): State {
     slotBindings: makeFakeSlotBindings(),
     lease: makeFakeLease(SELF),
     channels: makeRecordingChannels(),
-    config: { mountRatingLbs: undefined },
+    config: { mountRatingLbs: undefined, loadLimitLbs: HIGH_TEST_LOAD_LIMIT_LBS },
     store: { listTrainingDayInstants: async () => [], getTrainingProfile: async () => null },
   };
 }
@@ -1644,6 +1648,40 @@ describe('registerDeviceTools', () => {
       });
     });
 
+    describe('VW-1026 — motor_state', () => {
+      it('shows the unit report as it is and leaves load_state alone', async () => {
+        primaryClient(state).motorState = 'engaged';
+        const { payload } = await invoke(placeholders.get('device.get_state')!, {});
+        expect(payload.motor_state).toBe('engaged');
+        expect(payload.load_state).toBe('unloaded');
+        expect(payload).not.toHaveProperty('motor_state_at');
+      });
+
+      it('shows unknown when the client holds no report', async () => {
+        Object.assign(primaryClient(state), { motorState: undefined });
+        const { payload } = await invoke(placeholders.get('device.get_state')!, {});
+        expect(payload.motor_state).toBe('unknown');
+      });
+
+      it('shows each slot its own value', async () => {
+        const leftClient = makeFakeClient();
+        leftClient.motorState = 'unloaded';
+        state.slots.set('left', {
+          slotId: 'left',
+          client: leftClient,
+          live: makeFakeLive(),
+          coercionWatch: new CoercionWatch(),
+          modeRevertGuard: new ModeRevertGuard(),
+        });
+        primaryClient(state).motorState = 'pending';
+        const reg = placeholders.get('device.get_state')!;
+        const right = await invoke(reg, {});
+        const left = await invoke(reg, { slot: 'left' });
+        expect(right.payload.motor_state).toBe('pending');
+        expect(left.payload.motor_state).toBe('unloaded');
+      });
+    });
+
     // ── VMCP-01.39: comprehensive get_state surface ────────────────────────
     describe('VMCP-01.39 — comprehensive surface', () => {
       it('always emits guided_load, load_state, is_recording, active_set, slot_binding', async () => {
@@ -1689,6 +1727,29 @@ describe('registerDeviceTools', () => {
         const reg = placeholders.get('device.get_state')!;
         const { payload } = await invoke(reg, {});
         expect(payload.load_state).toBe('loaded');
+      });
+
+      it("VW-998: load_state='unknown' with a load_note after a guided-load timeout", async () => {
+        const client = primaryClient(state);
+        client.isConnected = true;
+        client.connectionState = 'connected';
+        client.guidedLoadState = {
+          phase: 'timeout',
+          countdownRemainingMs: null,
+          fitnessModeRaw: null,
+        };
+        Object.assign(client, { motorState: 'unloaded' });
+        markGuidedLoadTimeout(state.slots.get('primary') as never);
+        const reg = placeholders.get('device.get_state')!;
+        const { payload } = await invoke(reg, {});
+        expect(payload.load_state).toBe('unknown');
+        expect(payload.load_note).toContain('device.unload');
+      });
+
+      it('carries no load_note when the load state is known', async () => {
+        const reg = placeholders.get('device.get_state')!;
+        const { payload } = await invoke(reg, {});
+        expect(payload).not.toHaveProperty('load_note');
       });
 
       it("load_state='loaded' when rowing two-stage is active", async () => {
@@ -2058,7 +2119,10 @@ describe('registerDeviceTools', () => {
         eccMode: 'isokinetic',
       });
       expect(isError).toBeUndefined();
-      expect(payload).toEqual({ ok: true });
+      expect(payload).toMatchObject({
+        ok: true,
+        mountLoadWarning: expect.stringContaining('UNKNOWN'),
+      });
       const client = primaryClient(state);
       expect(client.setIsokineticTargetSpeed).toHaveBeenCalledWith(800);
       expect(client.setIsokineticEccMode).toHaveBeenCalledWith('isokinetic');
@@ -2077,7 +2141,10 @@ describe('registerDeviceTools', () => {
         eccOverloadWeightLbs: 25,
       });
       expect(isError).toBeUndefined();
-      expect(payload).toEqual({ ok: true });
+      expect(payload).toMatchObject({
+        ok: true,
+        mountLoadWarning: expect.stringContaining('UNKNOWN'),
+      });
       const client = primaryClient(state);
       expect(client.setIsokineticTargetSpeed).toHaveBeenCalledWith(1200);
       expect(client.setIsokineticEccMode).toHaveBeenCalledWith('constant');

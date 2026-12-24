@@ -203,10 +203,10 @@ describe('dashboard:preview pages', () => {
     }
   });
 
-  it('names goals and summary as the pages that seed their own store', () => {
+  it('names goals, summary and weight as the pages that seed their own store', () => {
     const seeded = PREVIEW_PAGES.filter((page) => page.captureScenario === null);
 
-    expect(seeded.map((page) => page.name)).toEqual(['goals', 'summary']);
+    expect(seeded.map((page) => page.name)).toEqual(['goals', 'summary', 'weight']);
   });
 
   it('reuses a capture scenario that still exists for every other page', () => {

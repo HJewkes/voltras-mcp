@@ -7,7 +7,8 @@
 import { spawn } from 'node:child_process';
 
 import type { ServerState } from '../state/server-state.js';
-import { isSafetyUnloadWarranted, unloadSlot } from './device-tools.js';
+import { unloadSingleSlot } from '../state/device-exit.js';
+import { isSafetyUnloadWarranted } from './device-tools.js';
 import { speak, type SpeakDeps } from './tts-tools.js';
 import type { VoiceSafetyContext } from './voice-tools.js';
 
@@ -32,16 +33,26 @@ export function makeVoiceSafety(state: ServerState): VoiceSafetyContext {
       const setId = state.slots.get(slotId)?.live.snapshotSet()?.setId ?? null;
       return { warranted: verdict.warranted, reason: verdict.reason, setId };
     },
-    unload: (slotId) => unloadSlot(state, slotId),
+    // Single-sided: the stop already cuts every connected slot in one tick.
+    unload: (slotId) => unloadSingleSlot(state, slotId),
     speakAck: (text) => {
-      const deps: SpeakDeps = {
-        platform: process.platform,
-        spawn: spawn as SpeakDeps['spawn'],
-        voiceListenerRef: state.voice,
-      };
-      void speak({ text, interrupt: true, blocking: false }, deps).catch(() => {
+      void makeSafetySpeaker(state)(text).catch(() => {
         // Best-effort ack — never let a failed cue affect the unload.
       });
     },
   };
+}
+
+/**
+ * Speak one safety line now, cutting whatever is playing. Shares the state's
+ * voice-listener ref so the line ducks the mic. Used by the voice stop's ack
+ * and, through `state.safetySpeak`, by the stall release (VW-1004).
+ */
+export function makeSafetySpeaker(state: ServerState): (text: string) => Promise<unknown> {
+  const deps: SpeakDeps = {
+    platform: process.platform,
+    spawn: spawn as SpeakDeps['spawn'],
+    voiceListenerRef: state.voice,
+  };
+  return (text) => speak({ text, interrupt: true, blocking: false }, deps);
 }

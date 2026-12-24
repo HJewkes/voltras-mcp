@@ -1,0 +1,51 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the old 84-day future",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": "max: today + PROJECTION_HORIZON_DAYS * DAY_MS",
+      "replace": "max: today + 84 * DAY_MS",
+      "kills": ["ends the future 28 days after today, with or without a projection"]
+    },
+    {
+      "name": "hatch through day 28",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "if (daysBetween(phaseStartOn, today) >= PHASE_FLAT_DAYS) return null;",
+      "replace": "if (daysBetween(phaseStartOn, today) > PHASE_FLAT_DAYS) return null;",
+      "kills": [
+        "hatches the first two weeks of a phase declared 3 days ago, and none after 4 weeks"
+      ]
+    },
+    {
+      "name": "mark the settling window from the last reading before the break",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": "return window === null ? null : daySpan(window, 'settling', f.plot.top + 28, f);",
+      "replace": "return window === null ? null : daySpan({ fromOn: window.afterOn, toOn: window.toOn }, 'settling', f.plot.top + 28, f);",
+      "kills": [
+        "marks the 2 weeks from the first reading back after a break, and draws no projection"
+      ]
+    },
+    {
+      "name": "draw the planned rate as a straight line",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": "lbs: line.startLbs * factor ** ((ms - startMs) / WEEK_MS)",
+      "replace": "lbs: line.startLbs * (1 + (factor - 1) * ((ms - startMs) / WEEK_MS))",
+      "kills": ["compounds the planned rate weekly from its start, to the end of the future"]
+    },
+    {
+      "name": "leave the planned line out of the value range",
+      "file": "src/dashboard/spa/weight/trend-chart-model.ts",
+      "find": ": plannedPoints(data.chart.plannedRate, x).map((p) => p.lbs)),",
+      "replace": ": []),",
+      "kills": ["keeps the planned line inside the plot when it runs below every reading"]
+    },
+    {
+      "name": "leave the planned line out of the legend",
+      "file": "src/dashboard/spa/weight/weight-model.ts",
+      "find": "...(plannedRate === null ? [] : [plannedLegend(plannedRate)]),",
+      "replace": "...(plannedRate === null ? [] : []),",
+      "kills": ["says what the line is and the owner’s rate, only when it is drawn"]
+    }
+  ]
+}

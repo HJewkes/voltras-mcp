@@ -122,6 +122,7 @@ import {
 import { randomUUID } from 'node:crypto';
 
 import { selectSetReps } from './live-state.js';
+import { deviceRepCount } from './device-rep-count.js';
 import type {
   LiveState,
   DeviceSnapshot,
@@ -172,10 +173,18 @@ import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { armIdleWatchdog, finalizeSet, resetIdleWatchdog } from '../tools/set-tools.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
+import {
+  clientMayHoldLoad,
+  markGuidedLoadTimeout,
+  noteSlotDisconnect,
+  observeMotorState,
+} from './load-state.js';
 import { autoArmSet } from './auto-arm.js';
 import { endStaleLiveSession, noteLiveRep } from './idle-session-close.js';
 import { LOCAL_USER_ID } from '../store/sqlite-store.js';
-import { setPurposeFields } from '../store/set-purpose.js';
+import { clearMotorRelease, noteCableFrame } from './motor-release.js';
+import { noteStallFrame } from './stall-release.js';
+import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
 import type { StoredIdleRep } from '../store/types.js';
 import { log } from '../logger.js';
 import { evaluateEffortCue } from './effort-cue.js';
@@ -598,6 +607,13 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
   // publish on a phase change collapses intra-countdown spam to one event per
   // transition (the debug event still records every tick).
   let lastGuidedLoadPhase: string | undefined = undefined;
+  // VW-1012: whether the client last read as holding a load while linked. The
+  // SDK resets those readings before it reports a disconnect, so the drop
+  // handler consults this instead.
+  let mayHoldLoadWhileLinked = false;
+  const sampleLoad = (): void => {
+    if (client.isConnected) mayHoldLoadWhileLinked = clientMayHoldLoad(client);
+  };
 
   // ── Sample-driven rep detection (canonical workout-analytics pipeline) ─
   //
@@ -641,6 +657,8 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
   pushUnsub(
     unsubs,
     listeners.onFrame((frame: TelemetryFrame) => {
+      observeMotorState(slot);
+      sampleLoad();
       debug.frames.push({
         sequence: frame.sequence,
         timestamp: frame.timestamp,
@@ -655,6 +673,24 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       });
 
       const phase = frame.phase as unknown as number;
+      // VW-1001: every frame, unknown phase included, feeds the cable-rest read
+      // that a deferred between-sets release waits on.
+      frameStep('cable_rest', () =>
+        noteCableFrame(state, slot, {
+          phaseKnown: phase !== SDK_PHASE_UNKNOWN,
+          velocityMps: mmsToMps(frame.velocity),
+        }),
+      );
+      // VW-1004: the same frame feeds the stall watch, which releases a lifter
+      // stuck under a loaded bar without waiting for an agent turn.
+      frameStep('stall_release', () =>
+        noteStallFrame(state, slot, {
+          phaseKnown: phase !== SDK_PHASE_UNKNOWN,
+          velocityMps: mmsToMps(frame.velocity),
+          positionM: mmToM(frame.position),
+          forceLbs: frame.force / FRAME_FORCE_TENTHS_PER_LB,
+        }),
+      );
       if (phase === SDK_PHASE_UNKNOWN) return;
 
       const sample: WorkoutSample = {
@@ -941,6 +977,16 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           firmwareRepsSoFar: live.snapshotSet()?.firmwareReps?.length ?? 0,
         },
       });
+      // VW-1084: the unit's rep is the lifter's rep, so the rep target fires on it. The
+      // effort cue keeps its own decision on the server's reps.
+      if (state.config?.effortCue !== 'on') {
+        guardStep('per_rep', slot, 'rep_target', () =>
+          evaluateDeviceRepTarget(live, slotChannels, live.snapshotDevice()),
+        );
+      }
+      guardStep('per_rep', slot, 'notify', () =>
+        notifySlot(server, slotId, SET_URI, setUriForSlot),
+      );
     }),
   );
 
@@ -995,6 +1041,8 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           },
         }),
       );
+      // VW-1001: the device closed its own set and released on its own.
+      clearMotorRelease(slot, 'the device closed its set');
       const set = live.snapshotSet();
       if (set === undefined) {
         return;
@@ -1027,6 +1075,12 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       setSummaryStep('firmware_reps', () =>
         finalizeFirmwareRepsOnClose(live, set, sampleRing, priorBoundaryTs, payload),
       );
+      // VW-1084: a last rep the unit counted only in its set total still reaches the target.
+      if (state.config?.effortCue !== 'on') {
+        setSummaryStep('rep_target', () =>
+          evaluateDeviceRepTarget(live, slotChannels, live.snapshotDevice()),
+        );
+      }
       // Poke the set resource so polling clients refresh on the device close
       // (independent of the channel event; `finalizeSet` does not notify).
       setSummaryStep('notify', () => notifySlot(server, slotId, SET_URI, setUriForSlot));
@@ -1109,6 +1163,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
     void finalizeSet(state, slotId, {
       cause: 'tool',
       disengageMotor: true,
+      releaseWhenStill: true,
       partialReason: 'inactivity_timeout',
     }).catch((err) => {
       log.warn('event-bridge: inactivity-timeout finalize failed', err);
@@ -1160,6 +1215,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
     pushUnsub(
       unsubs,
       listeners.onGuidedLoadState((gls: GuidedLoadState) => {
+        sampleLoad();
         debug.events.push({
           capturedAt: Date.now(),
           type: 'guided_load_state',
@@ -1191,6 +1247,12 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
         // resting state and carries no coaching signal, so it is not
         // published; every other phase (including the terminal `exited` /
         // `timeout`) emits so agents can branch on `outcome` in real time.
+        // VW-998: the SDK stops reading guided-load status when its window
+        // closes, so a unit that engages afterwards is invisible. Hold the
+        // load state at `unknown` until the device reports a release.
+        if (gls.phase === 'timeout' && lastGuidedLoadPhase !== 'timeout') {
+          markGuidedLoadTimeout(slot);
+        }
         if (gls.phase !== 'idle' && gls.phase !== lastGuidedLoadPhase) {
           const guidedSession = slot.live.snapshotSession();
           const guidedSet = slot.live.snapshotSet();
@@ -1201,6 +1263,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
               requestedTargetLbs: slot.pendingGuidedLoadTargetLbs,
               setId: guidedSet?.setId,
               sessionId: guidedSession?.sessionId ?? guidedSet?.sessionId,
+              motorState: slot.client.motorState,
             }),
           );
         }
@@ -1236,6 +1299,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
   pushUnsub(
     unsubs,
     listeners.onSettingsUpdate((settings: SdkSettingsUpdate) => {
+      sampleLoad();
       debug.events.push({
         capturedAt: Date.now(),
         type: 'settings_update',
@@ -1414,6 +1478,9 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       live.setAwaitingAcceptance(connState === 'awaitingAcceptance');
       notifySlot(server, slotId, DEVICE_URI, deviceUriForSlot);
       if (connState === 'disconnected') {
+        // VW-1012: read before the release record is cleared below.
+        noteSlotDisconnect(slot, mayHoldLoadWhileLinked || mayBeLoadedBySlot(slot));
+        mayHoldLoadWhileLinked = false;
         live.markDisconnected(new Date().toISOString());
         notifySlot(server, slotId, SESSION_URI, sessionUriForSlot);
         notifySlot(server, slotId, SET_URI, setUriForSlot);
@@ -1421,6 +1488,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
         // the trainer is no longer in a rest period if the device is gone.
         // Idempotent no-op when no rest was active.
         state.restTimers.cancel(slotId, 'disconnect');
+        clearMotorRelease(slot, 'the device disconnected');
       }
       // Build the channel payload AFTER the LiveState mutations so the
       // device snapshot reflects post-transition state (notably the
@@ -1559,6 +1627,8 @@ function evaluateRepTriggers(
     const key = triggerDedupeKey(spec);
 
     if (spec.type === 'rep_count_reached') {
+      // VW-1084: a set that counts on the unit fires its target from the unit's rep events.
+      if (live.countsDeviceReps()) continue;
       if (actualReps !== spec.value) continue;
       if (!live.tryFireTrigger(key)) continue;
       const payload = buildSetTargetReachedPayload(set, device, spec.value, actualReps);
@@ -1596,6 +1666,27 @@ function evaluateRepTriggers(
       channels.publish(payload);
       continue;
     }
+  }
+}
+
+/**
+ * Fire `rep_count_reached` on the unit's own rep count (VW-1084). Called on each rep the
+ * unit reports, so a target of N fires on the unit's rep N, including the last rep of a
+ * set of exactly N. A skipped rep number that jumps past N still fires, once: the dedupe
+ * ledger is shared with the server-count path, which stands down for such a set.
+ */
+function evaluateDeviceRepTarget(
+  live: LiveState,
+  channels: ChannelPublisher,
+  device: DeviceSnapshot,
+): void {
+  const set = live.snapshotSet();
+  const count = set === undefined ? undefined : deviceRepCount(set);
+  if (set === undefined || set.watch === undefined || count === undefined) return;
+  for (const spec of set.watch.notifyOn) {
+    if (spec.type !== 'rep_count_reached' || count < spec.value) continue;
+    if (!live.tryFireTrigger(triggerDedupeKey(spec))) continue;
+    channels.publish(buildSetTargetReachedPayload(set, device, spec.value, count));
   }
 }
 
@@ -1758,6 +1849,7 @@ function ensureGuidedLoadSessionAndSet(state: ServerState, slot: SlotState, slot
       status: 'active',
       autoCreatedBy: 'guided_load',
       ...setPurposeFields(isWarmup === true ? 'warmup' : undefined),
+      ...purposeStatedFields(isWarmup === true ? 'warmup' : undefined),
       ...(watch !== undefined ? { watch } : {}),
       // VMCP-01.72b: snapshot the session's exercise pointer the same way
       // set-tools.ts's startSet does. buildSetCapture now reads the SET's
@@ -2097,4 +2189,16 @@ export function settingsToSnapshot(s: SdkSettingsUpdate): Partial<DeviceSnapshot
     out.inverseChainSettingLbs = s.inverseChains;
   }
   return out;
+}
+
+/**
+ * Whether this server's own bookkeeping says the slot may hold a load: an
+ * open set, a set mid-start, or a between-sets release not yet confirmed.
+ */
+function mayBeLoadedBySlot(slot: SlotState): boolean {
+  return (
+    slot.live.snapshotSet() !== undefined ||
+    slot.setStartInFlight === true ||
+    slot.motorRelease !== undefined
+  );
 }

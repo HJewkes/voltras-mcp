@@ -58,6 +58,7 @@ export const LEASE_EXEMPT_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>([
   // TOOL_ACCESS, which describes what a tool DOES, not whether it is gated.
   'device.unload',
   'device.exit_guided_load',
+  'bilateral.unload',
   // NOT `device.disconnect`, despite it being in the same family: dropping the
   // BLE link does not drop the load, it removes the ability to command the
   // motor. Ungating it would let one session strand another's loaded cable

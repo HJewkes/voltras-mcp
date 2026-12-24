@@ -270,3 +270,89 @@ describe('derived arithmetic (not a citation): the gain band slow edge sits insi
     );
   });
 });
+
+describe('VW-1008: a weekly change needs a prior point 5 to 9 days back', () => {
+  const PAST_SETTLING = { phaseStartedAt: '2026-01-01', targetLine: FLAT_TARGET };
+
+  it('reports no weekly change across a 60-day gap between two runs of readings', () => {
+    const result = computeBodyweightTrend({
+      ...PAST_SETTLING,
+      readings: readings([
+        ['2026-03-01', 200],
+        ['2026-03-02', 200],
+        ['2026-03-03', 200],
+        ['2026-05-02', 190],
+        ['2026-05-03', 190],
+        ['2026-05-04', 190],
+      ]),
+      now: '2026-05-04',
+    });
+
+    expect(result.meanSeries.map((p) => p.measuredAt)).toEqual(['2026-03-03', '2026-05-04']);
+    expect(result.weeklyDeltaLbs).toBeNull();
+    expect(result.slopeClass).toBeNull();
+    expect(result.rateClass).toBe('noise');
+  });
+
+  function weeklyDeltaWithPriorDaysBack(daysBack: number): number | null {
+    const end = new Date('2026-03-20T00:00:00.000Z');
+    const iso = (offset: number) =>
+      new Date(end.getTime() - offset * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    return computeBodyweightTrend({
+      ...PAST_SETTLING,
+      readings: readings([
+        [iso(daysBack + 2), 201],
+        [iso(daysBack + 1), 201],
+        [iso(daysBack), 201],
+        [iso(2), 200],
+        [iso(1), 200],
+        [iso(0), 200],
+      ]),
+      now: iso(0),
+    }).weeklyDeltaLbs;
+  }
+
+  it('measures the change against a prior point 9 days back', () => {
+    expect(weeklyDeltaWithPriorDaysBack(9)).toBeCloseTo(-1, 5);
+  });
+
+  it('reports no weekly change when the nearest prior point is 10 days back', () => {
+    expect(weeklyDeltaWithPriorDaysBack(10)).toBeNull();
+  });
+});
+
+describe('VW-1008: the spike threshold scales with the trend and ignores long gaps', () => {
+  function adjustmentsAfterMove(nextLbs: number, gapDays: number) {
+    const last = new Date(Date.parse('2026-03-03T00:00:00.000Z') + gapDays * 86_400_000);
+    const lastDay = last.toISOString().slice(0, 10);
+    return computeBodyweightTrend({
+      readings: readings([
+        ['2026-03-01', 200],
+        ['2026-03-02', 200],
+        ['2026-03-03', 200],
+        [lastDay, nextLbs],
+      ]),
+      now: lastDay,
+      phaseStartedAt: '2026-01-01',
+      targetLine: FLAT_TARGET,
+    }).adjustments;
+  }
+
+  it('does not flag a 2.8 lb day-to-day move at 200 lb', () => {
+    expect(adjustmentsAfterMove(202.8, 1)).toEqual([]);
+  });
+
+  it('flags a 3.5 lb day-to-day move at 200 lb', () => {
+    expect(adjustmentsAfterMove(203.5, 1)).toEqual([
+      expect.objectContaining({ deltaLbs: expect.closeTo(3.5, 5) }),
+    ]);
+  });
+
+  it('still compares readings 2 days apart', () => {
+    expect(adjustmentsAfterMove(203.5, 2)).toHaveLength(1);
+  });
+
+  it('does not treat a 10 lb change over 3 weeks as a spike', () => {
+    expect(adjustmentsAfterMove(190, 21)).toEqual([]);
+  });
+});

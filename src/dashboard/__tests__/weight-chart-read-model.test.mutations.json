@@ -1,0 +1,119 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "never break the trend line",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "else if (daysBetween(last.on, point.on) > TREND_LINE_MAX_GAP_DAYS) segments.push([point]);",
+      "replace": "else if (daysBetween(last.on, point.on) > 10_000) segments.push([point]);",
+      "kills": ["breaks the trend line after more than 14 days and draws nothing inside the gap"]
+    },
+    {
+      "name": "break the waist mean only after 28 days",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "export const WAIST_LINE_MAX_GAP_DAYS = 21;",
+      "replace": "export const WAIST_LINE_MAX_GAP_DAYS = 28;",
+      "kills": ["breaks the waist’s 4-week mean after more than 21 days without a reading"]
+    },
+    {
+      "name": "join weigh-ins up to 21 days apart",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "export const WEEKLY_LINE_MAX_GAP_DAYS = 16;",
+      "replace": "export const WEEKLY_LINE_MAX_GAP_DAYS = 21;",
+      "kills": ["joins weigh-ins 16 days apart and breaks at 17"]
+    },
+    {
+      "name": "join weigh-ins only under 16 days apart",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "daysBetween(before.on, reading.on) <= WEEKLY_LINE_MAX_GAP_DAYS;",
+      "replace": "daysBetween(before.on, reading.on) < WEEKLY_LINE_MAX_GAP_DAYS;",
+      "kills": ["joins weigh-ins 16 days apart and breaks at 17"]
+    },
+    {
+      "name": "join two scale families",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "      before.family === reading.family &&\n",
+      "replace": "",
+      "kills": ["never joins weigh-ins from two scale families"]
+    },
+    {
+      "name": "draw weekly points on trend days",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "      !hasTrend.has(reading.on) &&\n",
+      "replace": "",
+      "kills": ["draws no weekly point on a day with a 7-day trend"]
+    },
+    {
+      "name": "read a weekly rate from 3 points",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "export const WEEKLY_RATE_MIN_POINTS = 4;",
+      "replace": "export const WEEKLY_RATE_MIN_POINTS = 3;",
+      "kills": ["reads a 4-week rate from 4 weekly points and says so, and none from 3"]
+    },
+    {
+      "name": "settle only after 7 days between readings",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "export const SETTLING_GAP_DAYS = 5;",
+      "replace": "export const SETTLING_GAP_DAYS = 7;",
+      "kills": [
+        "holds the projection and both rates for 14 days from a reading 6 days after the last"
+      ]
+    },
+    {
+      "name": "settle at more than 5 days, not 5 or more",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {",
+      "replace": "if (daysBetween(afterOn, fromOn) > SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {",
+      "kills": ["settles after 5 days between readings, not after 4"]
+    },
+    {
+      "name": "hold never ends",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "    if (daysBetween(fromOn, today) >= SETTLING_DAYS) return null;\n",
+      "replace": "",
+      "kills": ["reads the projection and the rates again on day 14"]
+    },
+    {
+      "name": "hold a rate with no number",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "if (settling === null || change.kind !== 'change') return change;",
+      "replace": "if (settling === null) return change;",
+      "kills": ["says not enough weigh-ins, not held, for a rate with no number after a long break"]
+    },
+    {
+      "name": "settle after any break, trend or not",
+      "file": "src/dashboard/read-models/weight-series.ts",
+      "find": "if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS && hadTrend.has(afterOn)) {",
+      "replace": "if (daysBetween(afterOn, fromOn) >= SETTLING_GAP_DAYS) {",
+      "kills": ["never settles weekly weigh-ins that had no 7-day trend"]
+    },
+    {
+      "name": "start the planned line at the goal's start inside a phase",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "if (phaseStartOn !== undefined && atPhaseStart !== null) {",
+      "replace": "if (phaseStartOn === 'never' && atPhaseStart !== null) {",
+      "kills": ["starts from the trend on the day the phase began, not from the goal’s own start"]
+    },
+    {
+      "name": "draw a corridor as a flat planned line",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "if (target === undefined || target.bandLowPctPerWeek === 0) return null;",
+      "replace": "if (target === undefined) return null;",
+      "kills": ["draws no line for a corridor with no weekly rate"]
+    },
+    {
+      "name": "hide the planned line while readings settle",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "plannedRate: plannedRateLine(input, phase),",
+      "replace": "plannedRate: settling === null ? plannedRateLine(input, phase) : null,",
+      "kills": ["keeps the line while readings settle after a break, since it is a plan"]
+    },
+    {
+      "name": "treat an accepted plan as a phase start for the projection",
+      "file": "src/dashboard/read-models/weight-overview.ts",
+      "find": "weightProjection({ today: input.today, trends, countedDays, phaseStartOn: phase })",
+      "replace": "weightProjection({ today: input.today, trends, countedDays, phaseStartOn: input.goalTargets?.length ? input.today : phase })",
+      "kills": ["never moves the trend, the rates, the projection or a milestone"]
+    }
+  ]
+}

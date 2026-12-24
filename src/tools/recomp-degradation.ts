@@ -10,6 +10,7 @@
 // an observed phase, and the lifter is the only one who may call it. Accepting
 // a proposal here records that they said yes, nothing more.
 
+import { dailyWeights } from '../analytics/daily-weight.js';
 import { GOAL_BAND_CONSTANTS } from '../analytics/goal-band.js';
 import {
   computeCumulativeLossFacts,
@@ -139,10 +140,11 @@ function lossFacts(
   slowLoss: boolean,
   now: string,
 ): CumulativeLossFacts | null {
-  const start = readingAtPhaseStart(ascending, phaseStartedAt);
+  const counted = dailyWeights(ascending);
+  const start = readingAtPhaseStart(counted, phaseStartedAt);
   if (start === undefined) return null;
   return computeCumulativeLossFacts({
-    readings: ascending
+    readings: counted
       .filter((metric) => metric.measuredAt >= phaseStartedAt)
       .map((metric) => ({ measuredAt: metric.measuredAt, bodyweightLbs: metric.bodyweightLbs })),
     now,

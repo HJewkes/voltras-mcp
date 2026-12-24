@@ -9,7 +9,16 @@
 // - `medium`, 29 to 182 days: two weeks at a fixed load of one third of the last working load,
 //   20 to 30 reps, one working set per muscle.
 // - `long`, over 182 days: no scaled load; the lifter re-enters through the starting
-//   prescription's feeler set.
+//   prescription's feeler set, under the same guardrails as a medium window for
+//   LONG_BREAK_WINDOW_WEEKS (VW-1003).
+//
+// A declared break (the profile's `returnBreakMonths`, VW-1003) stands in for a stored one only when
+// the stored history holds no break of 15 days or more. The most recent break governs, and every
+// stored break is more recent than the declared one, which describes the time before the first
+// stored training day. So a declaration adds a window where the history shows none, and never
+// replaces a stored break's band, shorter or longer. The profile stores no date for the answer,
+// so the declared break closes on the earliest stored training day: a declaration given during or
+// after that session still opens its window, and a window that has run out never reopens.
 //
 // The owner ruled on the blend of the two layoff sources on 2026-09-26: the short band is the
 // Stronger By Science cut unchanged, and the medium band takes its one-third load with the RP
@@ -35,7 +44,7 @@
 
 import type { SourcedValue } from '../coach-copy/fragments.js';
 
-export const RE_ENTRY_VERSION = 4;
+export const RE_ENTRY_VERSION = 5;
 
 export type BreakBand = 'none' | 'short' | 'medium' | 'long';
 
@@ -89,6 +98,15 @@ const RETURN_WINDOW_GUARDRAILS = {
   },
 } satisfies Partial<ReEntryRule>;
 
+/** How long the window after a long break holds the return guardrails (VW-1003). */
+export const LONG_BREAK_WINDOW_WEEKS: SourcedValue<number> = {
+  value: 2,
+  sourceKind: 'engineering-default',
+  sourceRef:
+    'A default, not a paper finding: the coach skill already kept the return limits for two ' +
+    'weeks after a long break, and the length is an open owner decision.',
+};
+
 /** The last day count each band still holds; a longer break falls in the next band. */
 export const BREAK_BAND_MAX_DAYS: Readonly<
   Record<Exclude<BreakBand, 'long'>, SourcedValue<number>>
@@ -126,7 +144,7 @@ export const RE_ENTRY_RULES: Readonly<
     sourceRef: MEDIUM_BREAK_SOURCE,
   },
   long: {
-    value: { loadFactor: null, weeks: 0 },
+    value: { loadFactor: null, weeks: LONG_BREAK_WINDOW_WEEKS.value, ...RETURN_WINDOW_GUARDRAILS },
     sourceKind: 'engineering-default',
     sourceRef:
       'After more than six months off an old working load says little about today, so the ' +
@@ -153,6 +171,18 @@ export interface ReEntryInput {
   readonly trainingDays: readonly string[];
   /** Today's local calendar date, 'YYYY-MM-DD'. */
   readonly today: string;
+}
+
+export interface DeclaredReEntryInput extends ReEntryInput {
+  /** The lifter's own account of their last break, in days; see {@link declaredBreakDays}. */
+  readonly declaredBreakDays?: number | undefined;
+}
+
+const DAYS_PER_MONTH = 365.25 / 12;
+
+/** A break declared in months, as whole days. */
+export function declaredBreakDays(months: number): number {
+  return Math.round(months * DAYS_PER_MONTH);
 }
 
 /** The band a break of `days` whole days falls in. */
@@ -211,15 +241,26 @@ export function lastClosedBreak(
 /**
  * What today's session should do about the latest break. An open break of 15+ days is `in_gap`,
  * with the window it would open if the lifter trains today. After the first session back the
- * days-since drops to 0, but the window that break opened still holds: that is `returning`.
+ * days-since drops to 0, but the window that break opened still holds: that is `returning`. A
+ * declared break counts only where the stored history shows none (see the header).
  */
-export function selectReEntry({ trainingDays, today }: ReEntryInput): ReEntryRead {
+export function selectReEntry({
+  trainingDays,
+  today,
+  declaredBreakDays: declared,
+}: DeclaredReEntryInput): ReEntryRead {
+  const declaredGap =
+    declared !== undefined && classifyBreak(declared) !== 'none' ? declared : null;
   const lastTrainingDay = trainingDays.at(-1);
-  if (lastTrainingDay === undefined) return noHistory();
+  if (lastTrainingDay === undefined) {
+    return declaredGap === null ? noHistory() : declaredGapRead(declaredGap, today);
+  }
   const daysSince = daysBetween(lastTrainingDay, today);
   const last = { lastTrainingDay, daysSinceLastTrainingDay: daysSince };
   if (classifyBreak(daysSince) !== 'none') return breakRead(last, 'in_gap', daysSince, today);
-  const closed = lastClosedBreak(trainingDays);
+  const closed =
+    lastClosedBreak(trainingDays) ??
+    (declaredGap === null ? null : { gapDays: declaredGap, endsOn: trainingDays[0] });
   if (closed) {
     const read = breakRead(last, 'returning', closed.gapDays, closed.endsOn);
     if (read.windowEndsOn !== null && today <= read.windowEndsOn) return read;
@@ -235,9 +276,21 @@ export function selectReEntry({ trainingDays, today }: ReEntryInput): ReEntryRea
   };
 }
 
+/** A declared break with no stored training day: still open, with the window today would open. */
+function declaredGapRead(gapDays: number, today: string): ReEntryRead {
+  const read = breakRead(
+    { lastTrainingDay: null, daysSinceLastTrainingDay: null },
+    'in_gap',
+    gapDays,
+    today,
+  );
+  const reasoning = `No training day is logged; the lifter declared a ${read.band} break: ${bandSentence(read.band)}.`;
+  return { ...read, reasoning };
+}
+
 /** A read of the break of `gapDays`, with its window opening on `firstDayBack`. */
 function breakRead(
-  last: { lastTrainingDay: string; daysSinceLastTrainingDay: number },
+  last: Pick<ReEntryRead, 'lastTrainingDay' | 'daysSinceLastTrainingDay'>,
   phase: 'in_gap' | 'returning',
   gapDays: number,
   firstDayBack: string,
@@ -272,7 +325,7 @@ function bandSentence(band: BreakBand): string {
     case 'medium':
       return 'the first two weeks are at one third of the last working load, 20 to 30 reps, one working set per muscle';
     case 'long':
-      return 'no old load is scaled; re-enter through the starting prescription and its feeler set';
+      return 'no old load is scaled; re-enter through the starting prescription and its feeler set, under the return guardrails';
     case 'none':
       return 'nothing changes';
   }

@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the source CHECK is not widened: no rebuild",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  if (stale.length > 0) rebuildForV54(db, new Set(stale));\n",
+      "replace": "",
+      "kills": [
+        "v53 -> v54 migration (VW-1101) stores a clinic reading with a month-only date in a clinic batch"
+      ]
+    },
+    {
+      "name": "rows lost in the rebuild",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  db.exec(`INSERT INTO ${next} (${columns}) SELECT ${columns} FROM ${table}`);\n  const count = (name: string): number =>\n    (db.prepare(`SELECT COUNT(*) AS n FROM ${name}`).get() as { n: number }).n;\n  if (count(next) !== count(table)) {\n    throw new Error(`${table} v54 rebuild: copied row count differs from the source`);\n  }\n",
+      "replace": "",
+      "kills": [
+        "v53 -> v54 migration (VW-1101) keeps every reading with its source, its batch and an exact day"
+      ]
+    },
+    {
+      "name": "the reading indexes are not recreated",
+      "file": "src/store/sqlite-store.ts",
+      "find": "        rebuildTable(db, 'body_metrics', bodyMetricsTableSql, BODY_METRICS_V53_COLUMNS);\n        db.exec(BODY_METRICS_INDEXES_SQL);\n",
+      "replace": "        rebuildTable(db, 'body_metrics', bodyMetricsTableSql, BODY_METRICS_V53_COLUMNS);\n",
+      "kills": ["v53 -> v54 migration (VW-1101) keeps both unique indexes on readings"]
+    },
+    {
+      "name": "foreign keys stay on: dropping the batches clears every batch id",
+      "file": "src/store/sqlite-store.ts",
+      "find": "function rebuildForV54(db: DatabaseSync, stale: ReadonlySet<string>): void {\n  db.exec('PRAGMA foreign_keys = OFF');\n",
+      "replace": "function rebuildForV54(db: DatabaseSync, stale: ReadonlySet<string>): void {\n",
+      "kills": [
+        "v53 -> v54 migration (VW-1101) keeps every reading with its source, its batch and an exact day"
+      ]
+    },
+    {
+      "name": "row mapping drops the date precision",
+      "file": "src/store/sqlite-store.ts",
+      "find": "    out.datePrecision = row.date_precision;\n",
+      "replace": "",
+      "kills": [
+        "v53 -> v54 migration (VW-1101) stores a clinic reading with a month-only date in a clinic batch"
+      ]
+    }
+  ]
+}

@@ -157,6 +157,22 @@ const CATALOG = [
   },
 ];
 
+/** Free-weight lifts the plan builder browses apart from the cable catalog (VW-1041). */
+const FREE_WEIGHT_CATALOG = [
+  {
+    id: 'barbell-bench-press',
+    name: 'Barbell Bench Press',
+    muscleGroups: ['chest'],
+    movementPattern: 'horizontal-push',
+  },
+  {
+    id: 'barbell-deadlift',
+    name: 'Barbell Deadlift',
+    muscleGroups: ['hamstrings'],
+    movementPattern: 'hinge',
+  },
+];
+
 function makeState(
   store: FakePlanStore,
   session?: { sessionId: string; exerciseId?: string },
@@ -189,6 +205,8 @@ function makeState(
       list: () => CATALOG,
       search: (q) => CATALOG.filter((e) => e.name.toLowerCase().includes(q.toLowerCase())),
       byMuscleGroup: (m) => CATALOG.filter((e) => e.muscleGroups.includes(m)),
+      freeWeight: (q) =>
+        FREE_WEIGHT_CATALOG.filter((e) => e.name.toLowerCase().includes(q.toLowerCase())),
     },
   };
 }
@@ -314,6 +332,22 @@ describe('GET /api/exercises', () => {
       exercises: { id: string }[];
     };
     expect(byMuscle.exercises.map((e) => e.id)).toEqual(['cable-chest-press']);
+  });
+
+  it('browses the free-weight lifts apart from the cable ones', async () => {
+    const port = await start(makeState(new FakePlanStore()));
+
+    const all = (await call(port, 'GET', '/api/exercises?equipment=free_weight')).body as {
+      exercises: { id: string }[];
+    };
+    const byQuery = (await call(port, 'GET', '/api/exercises?equipment=free_weight&q=dead'))
+      .body as { exercises: { id: string }[] };
+    const byMuscle = (await call(port, 'GET', '/api/exercises?equipment=free_weight&muscle=chest'))
+      .body as { exercises: { id: string }[] };
+
+    expect(all.exercises.map((e) => e.id)).toEqual(['barbell-bench-press', 'barbell-deadlift']);
+    expect(byQuery.exercises.map((e) => e.id)).toEqual(['barbell-deadlift']);
+    expect(byMuscle.exercises.map((e) => e.id)).toEqual(['barbell-bench-press']);
   });
 
   it('honours ?limit=', async () => {

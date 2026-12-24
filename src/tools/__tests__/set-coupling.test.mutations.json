@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the note never reaches set.start",
+      "file": "src/tools/set-tools.ts",
+      "find": "  return note === undefined ? {} : { stall_release_note: note };",
+      "replace": "  return {};",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) notes, without refusing, that a rigid card on a lift outside the catalog has no stall release (VW-1106)",
+        "a finished set keeps how its two units were joined (VW-1097) adds the note on one unit armed by hand under a rigid card (VW-1106)"
+      ]
+    },
+    {
+      "name": "the note is left off a one-unit start",
+      "file": "src/tools/set-tools.ts",
+      "find": "      ...(await stallReleaseNote(state, only)),\n",
+      "replace": "",
+      "kills": [
+        "a finished set keeps how its two units were joined (VW-1097) adds the note on one unit armed by hand under a rigid card (VW-1106)"
+      ]
+    },
+    {
+      "name": "the note fires on catalog bar lifts the stall release does not cover",
+      "file": "src/tools/set-coupling.ts",
+      "find": "exerciseId === undefined || barLiftKind(exerciseId) !== null) {",
+      "replace": "exerciseId === undefined || barLiftKind(exerciseId) === 'over_lifter') {",
+      "kills": [
+        "mislabelledBarNote (VW-1106) says nothing for a catalog bar lift, even one the stall release does not cover"
+      ]
+    },
+    {
+      "name": "the note ignores the card's coupling",
+      "file": "src/tools/set-coupling.ts",
+      "find": "  if (stated !== 'rigid' || exerciseId",
+      "replace": "  if (exerciseId",
+      "kills": [
+        "mislabelledBarNote (VW-1106) says nothing when the card does not put the units on one bar",
+        "a finished set keeps how its two units were joined (VW-1097) adds no note when the card puts the units on their own handles (VW-1106)"
+      ]
+    }
+  ]
+}

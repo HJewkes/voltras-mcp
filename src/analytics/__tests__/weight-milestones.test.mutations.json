@@ -1,0 +1,70 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "judge a trend milestone on the raw reading",
+      "file": "src/analytics/weight-milestones.ts",
+      "find": "const trend = trendOn(byDay, day);",
+      "replace": "const trend = byDay.get(day) ?? null;",
+      "kills": [
+        "a trend milestone is not reached by one reading under the value",
+        "a trend milestone is reached on the first day the 7-day trend is at the value",
+        "a trend milestone keeps its reached date after the weight rises again"
+      ]
+    },
+    {
+      "name": "drop the held minimum readings",
+      "file": "src/analytics/weight-milestones.ts",
+      "find": "values.length >= minReadings && ",
+      "replace": "",
+      "kills": [
+        "a held milestone does not hold over 28 days with only 10 readings, every one under"
+      ]
+    },
+    {
+      "name": "a reading at the value counts as under",
+      "file": "src/analytics/weight-milestones.ts",
+      "find": "byDay.get(day)! < milestone.valueLbs",
+      "replace": "byDay.get(day)! <= milestone.valueLbs",
+      "kills": ["a reading milestone is not reached by a reading exactly at the value"]
+    },
+    {
+      "name": "a held reading at the value counts as under",
+      "file": "src/analytics/weight-milestones.ts",
+      "find": "values.every((lbs) => lbs < milestone.valueLbs)",
+      "replace": "values.every((lbs) => lbs <= milestone.valueLbs)",
+      "kills": [
+        "a held milestone does not hold when one reading in the window is exactly at the value"
+      ]
+    },
+    {
+      "name": "count readings before the start date",
+      "file": "src/analytics/weight-milestones.ts",
+      "find": "if (day >= startsOn && day <= today)",
+      "replace": "if (day <= today)",
+      "kills": [
+        "a trend milestone does not count lows logged before its start date",
+        "a reading milestone does not count a low before its start date",
+        "a held milestone does not count a window that reaches back before its start date"
+      ]
+    },
+    {
+      "name": "let a held window reach back before the start date",
+      "file": "src/analytics/weight-milestones.ts",
+      "find": "firstDay(addDays(milestone.startsOn, windowDays - 1), today, held)",
+      "replace": "firstDay(milestone.startsOn, today, held)",
+      "kills": [
+        "a held milestone holds on the 28th day with 16 readings, every one under",
+        "a held milestone does not hold when one reading in the window is exactly at the value",
+        "a held milestone does not count a window that reaches back before its start date"
+      ]
+    },
+    {
+      "name": "report a trend milestone reached only while the trend is still under",
+      "file": "src/analytics/weight-milestones.ts",
+      "find": "return { reachedOn, current: { trendLbs: trendOn(byDay, today) } };",
+      "replace": "const now = trendOn(byDay, today); return { reachedOn: now !== null && now <= milestone.valueLbs ? reachedOn : null, current: { trendLbs: now } };",
+      "kills": ["a trend milestone keeps its reached date after the weight rises again"]
+    }
+  ]
+}

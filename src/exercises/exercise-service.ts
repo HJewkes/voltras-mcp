@@ -24,6 +24,8 @@
 // transport boundary as required by R22.
 import * as analytics from '@voltras/workout-analytics';
 
+import { isLoggedLift } from './logged-lift.js';
+
 /**
  * Public catalog entry returned by `exercise.search` and `exercise.get`.
  * Mirrors `Exercise` in `@voltras/workout-analytics/src/exercises/types.ts`.
@@ -85,6 +87,9 @@ function liveEntries(entries: Exercise[]): Exercise[] {
   return entries.filter((entry) => entry.cableEquivalent);
 }
 
+/** Which side of the catalog a search reads: the device's lifts, or the rest. */
+export type ExerciseSearchScope = 'cable' | 'free_weight';
+
 /**
  * Thin facade over the analytics exercise catalog. Stateless: safe to share a
  * single instance across the server. All methods delegate 1:1 to the upstream
@@ -94,11 +99,13 @@ export class ExerciseService {
   /**
    * Free-text search the catalog. Forwards `query` unchanged to
    * `searchExercises`; the upstream package owns ranking and casing. Returns
-   * an empty array when no entries match. Entries that are not cable-equivalent
-   * (the history lifts) are left out.
+   * an empty array when no entries match. By default entries that are not
+   * cable-equivalent (the history lifts) are left out; the `free_weight` scope
+   * returns only those, for naming a lift done without the device (VW-1040).
    */
-  search(query: string): Exercise[] {
-    return liveEntries(catalog.searchExercises(query));
+  search(query: string, scope: ExerciseSearchScope = 'cable'): Exercise[] {
+    const matches = catalog.searchExercises(query);
+    return scope === 'cable' ? liveEntries(matches) : matches.filter((e) => !e.cableEquivalent);
   }
 
   /**
@@ -133,5 +140,14 @@ export class ExerciseService {
    */
   byMuscleGroup(muscleGroup: string): Exercise[] {
     return liveEntries(catalog.getExercisesByMuscleGroup(muscleGroup));
+  }
+
+  /**
+   * The lifts the device never measures, for the plan builder's free-weight view (VW-1041):
+   * every one, or those matching `query`. `list` and `search` stay cable-only.
+   */
+  freeWeight(query = ''): Exercise[] {
+    const entries = query === '' ? catalog.getAllExercises() : catalog.searchExercises(query);
+    return entries.filter(isLoggedLift);
   }
 }

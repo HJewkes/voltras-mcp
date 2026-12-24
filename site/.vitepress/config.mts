@@ -76,6 +76,7 @@ export default defineConfig({
           { text: 'Bilateral work', link: '/guides/bilateral' },
           { text: 'Isometric assessment', link: '/guides/isometric' },
           { text: 'TrueCoach import and write-back', link: '/guides/truecoach' },
+          { text: 'Import bodyweight from a scale', link: '/guides/import-weight' },
           { text: 'Troubleshooting', link: '/guides/troubleshooting' },
         ],
       },
@@ -96,6 +97,7 @@ export default defineConfig({
           { text: 'Technique signals', link: '/concepts/technique-signals' },
           { text: 'How coaching works', link: '/concepts/how-coaching-works' },
           { text: 'Privacy and local data', link: '/concepts/privacy-and-local-data' },
+          { text: 'The session journal', link: '/concepts/session-journal' },
         ],
       },
       {

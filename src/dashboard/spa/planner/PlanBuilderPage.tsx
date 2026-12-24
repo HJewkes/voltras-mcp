@@ -89,6 +89,12 @@ import type { PlanExerciseView } from '../../read-models/plan-tree';
 /** Page gutter. One constant so every panel on both planner routes aligns. */
 export const PAGE_PADDING = SPACE.lg;
 
+/**
+ * The filter choice that browses the free-weight lifts instead of the cable ones (VW-1041).
+ * It sits in the muscle filter's list so the default view stays exactly as it was.
+ */
+const FREE_WEIGHT_FILTER = 'free-weight';
+
 /** Muscle-group filter chips. Sourced from the loaded catalog, never hard-coded. */
 function muscleOptions(catalog: readonly DashboardCatalogEntry[]): string[] {
   const seen = new Set<string>();
@@ -139,7 +145,8 @@ export function PlanBuilderPage(): React.JSX.Element {
     let cancelled = false;
     void (async () => {
       try {
-        const entries = await fetchCatalog(query, muscle);
+        const freeWeight = muscle === FREE_WEIGHT_FILTER;
+        const entries = await fetchCatalog(query, freeWeight ? '' : muscle, freeWeight);
         if (cancelled) return;
         dashboardStore.getState().applyPlanner({ catalog: entries });
         // The unfiltered load is the only complete view of the catalog, so the
@@ -365,7 +372,10 @@ function CatalogPanel(props: {
             aria-label="Filter by muscle group"
             placeholder="All muscles"
             value={props.muscle === '' ? null : props.muscle}
-            options={props.muscles.map((m) => ({ value: m, label: m }))}
+            options={[
+              ...props.muscles.map((m) => ({ value: m, label: m })),
+              { value: FREE_WEIGHT_FILTER, label: 'Free-weight lifts (logged)' },
+            ]}
             onChange={(value) => props.onMuscle(value ?? '')}
           />
         </div>

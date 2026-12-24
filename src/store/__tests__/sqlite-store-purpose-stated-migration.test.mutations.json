@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "v51 back-fills old working sets as stated",
+      "file": "src/store/sqlite-store.ts",
+      "find": "    addColumnIfMissing(db, 'sets', 'purpose_stated', SET_PURPOSE_STATED_DDL);\n",
+      "replace": "    addColumnIfMissing(db, 'sets', 'purpose_stated', SET_PURPOSE_STATED_DDL);\n    db.exec(\"UPDATE sets SET purpose_stated = 1 WHERE set_purpose = 'working'\");\n",
+      "kills": [
+        "v50 -> v51 migration keeps an old session's report unchanged, its sets read as not stated"
+      ]
+    },
+    {
+      "name": "row mapping drops purpose_stated",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  if (row.purpose_stated === 1) out.purposeStated = true;\n",
+      "replace": "",
+      "kills": ["v50 -> v51 migration stores and reads back a stated purpose on the migrated store"]
+    }
+  ]
+}

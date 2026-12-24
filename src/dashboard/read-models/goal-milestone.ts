@@ -97,6 +97,8 @@ export interface MesoMilestoneInput {
   readings: readonly BlockReading[];
   now: string;
   reach: GoalReachRead | null;
+  /** The target's load scale cannot be told (VW-1106): no hit and no miss. */
+  unresolved?: boolean;
 }
 
 /** Metrics counted in whole units; every other metric compares at a tenth. */
@@ -316,6 +318,7 @@ function milestoneState(
   ended: boolean,
   last: BlockReading | undefined,
 ): GoalMesoMilestoneState {
+  if (input.unresolved === true) return 'upcoming';
   if (input.reach !== null && input.reach.reach !== 'short') return 'hit';
   if (!ended) return 'upcoming';
   if (input.reach !== null || last === undefined) return 'missed';

@@ -1,0 +1,73 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "stated reps in reserve are never read",
+      "file": "src/analytics/rir-effort-gate.ts",
+      "find": "return workingSets.length > 0 && workingSets.every(isLoggedSet);",
+      "replace": "return false;",
+      "kills": [
+        "adds the smallest barbell jump when 3 sets top the band at RIR 3 against a target of 1",
+        "holds when the sets top the band but stop at RIR 0, below the target"
+      ]
+    },
+    {
+      "name": "stated reps in reserve override device data",
+      "file": "src/analytics/rir-effort-gate.ts",
+      "find": "return workingSets.length > 0 && workingSets.every(isLoggedSet);",
+      "replace": "return workingSets.some((set) => set.statedRir !== undefined);",
+      "kills": ["keeps the velocity reading for device sets that also state an RIR below target"]
+    },
+    {
+      "name": "a hard stated effort does not hold the load",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  if (gates.effort === 'hard') return statedRirHold(hit, gates);\n",
+      "replace": "",
+      "kills": ["holds when the sets top the band but stop at RIR 0, below the target"]
+    },
+    {
+      "name": "an unstated set blocks as hard",
+      "file": "src/analytics/rir-effort-gate.ts",
+      "find": "if (stated.some((rir) => rir !== undefined && rir < targetRir)) return 'hard';",
+      "replace": "if (stated.some((rir) => rir === undefined || rir < targetRir)) return 'hard';",
+      "kills": ["reads no stated RIR as unknown, and does not block the increase"]
+    },
+    {
+      "name": "the easy margin is dropped",
+      "file": "src/analytics/rir-effort-gate.ts",
+      "find": "(rir) => rir !== undefined && rir > targetRir + STATED_RIR_EASY_MARGIN,",
+      "replace": "(rir) => rir !== undefined && rir >= targetRir,",
+      "kills": ["reads a set on target, within 1 above it, as unknown rather than easy"]
+    },
+    {
+      "name": "logged sets take the cable step",
+      "file": "src/tools/plan-tools.ts",
+      "find": "    if (tally.loggedStepLbs !== undefined) return loggedStepIncrement(hit, tally.loggedStepLbs);\n",
+      "replace": "",
+      "kills": [
+        "adds the smallest barbell jump when 3 sets top the band at RIR 3 against a target of 1"
+      ]
+    },
+    {
+      "name": "a dumbbell lift takes the barbell step",
+      "file": "src/analytics/rir-effort-gate.ts",
+      "find": "  dumbbell_each: DUMBBELL_STEP_LBS,\n",
+      "replace": "  dumbbell_each: BARBELL_STEP_LBS,\n",
+      "kills": ["steps a dumbbell lift by 5 lb per hand"]
+    },
+    {
+      "name": "the store drops the reps-in-reserve target",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  if (row.target_rir !== null) out.targetRir = row.target_rir;\n",
+      "replace": "",
+      "kills": ["stores targetRir and reads it back", "stores targetRir on the row (VW-1042)"]
+    },
+    {
+      "name": "the create tool drops targetRir",
+      "file": "src/tools/plan-tools.ts",
+      "find": "    ...(input.targetRir !== undefined ? { targetRir: input.targetRir } : {}),\n",
+      "replace": "",
+      "kills": ["stores targetRir on the row (VW-1042)"]
+    }
+  ]
+}

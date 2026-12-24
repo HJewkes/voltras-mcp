@@ -27,6 +27,7 @@ const FIXTURES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   'session.mark_kind': { kind: 'test', day: '2026-10-01', dryRun: true },
   'set.start': { slot: 'left', setPurpose: 'working', lifter: 'Guest' },
   'set.end': { slot: 'right' },
+  'set.log': { exerciseId: 'barbell-bench-press', weightLbs: 135, reps: 8, lifter: 'Guest' },
   'plan.week.skip': { blockId: 'block-1', week: 3, reason: 'travel', mode: 'extend' },
   'plan.exercise.create': {
     workoutTemplateId: 'template-1',

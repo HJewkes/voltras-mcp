@@ -72,11 +72,14 @@ which is worse than an absent one:
 - `coach_line` — a spoken line is addressed to the person, not to a device. Even a cue
   triggered by one slot's set is heard by the whole room.
 
-Three events also carry `slot_id`, and all three carry `slot` too. Filter on `slot`;
+Four events also carry `slot_id`, and all four carry `slot` too. Filter on `slot`;
 `slot_id` repeats it:
 
 - `bilateral_divergence` — `slot` and `slot_id` name the side whose close fired the
-  event; `partner_slot_id` names the other side.
+  event; `partner_slot_id` names the other side. Two units on their own handles only:
+  a pair whose units share one bar raises `bar_units_disagree` instead.
+- `bar_units_disagree` — `slot` and `slot_id` name the unit whose close completed the
+  bar set. See [bar-count.md](bar-count.md).
 - `weight_implied_mismatch` — `slot` and `slot_id` name the one slot involved.
 - `setting_coerced` — `slot` and `slot_id` name the slot whose setting was coerced.
 
@@ -96,12 +99,14 @@ Three events also carry `slot_id`, and all three carry `slot` too. Filter on `sl
 | `idle_timeout`                   | The set's `inactivityTimeoutMs` watchdog fires — no rep activity for the configured window.                                                                                                     | Yes — always           |
 | `rest_status`                    | Passive rest-period ticks, only when `VMCP_REST_TIMER=on` auto-arms the cycle at a natural set close.                                                                                           | —                      |
 | `idle_rep_reclaimed`             | An auto-armed set adopted reps a previous idle report already counted. See [auto-armed sets](#auto-armed-sets).                                                                                 | —                      |
+| `stall_released`                 | The server released a lifter stuck under a bar-lift set with no agent turn. See [the stall release](#the-stall-release).                                                                        | —                      |
 | `voice_command_applied`          | The voice fast-path already changed the weight locally. See [the voice fast-path](#the-voice-fast-path).                                                                                        | —                      |
 | `voice_command_rejected`         | A spoken weight command was recognized but not applied; rides alongside a `voice_input`.                                                                                                        | —                      |
 | `isometric_phase`                | An isometric hold moves between phases. See [isometric hold phases](#isometric-hold-phases).                                                                                                    | —                      |
 | `isometric_result`               | An isometric assessment finished computing its answer. See [the isometric result](#the-isometric-result).                                                                                       | —                      |
 | `lease_lost`                     | A multi-step device write stopped partway because another client took the lease. See [below](#lease_lost).                                                                                      | —                      |
 | `coach_line`                     | A coaching line was spoken aloud, by `system.speak` or by a deterministic cue. See [the coach line](#the-coach-line).                                                                           | —                      |
+| `return_window_set`              | A set the server did not start (auto-arm, guided load) opened in Isokinetic or Isometric inside a return window. Recorded as usual; the coach is told once.                                     | —                      |
 
 This table covers the events a coaching flow is built around; it is not guaranteed
 exhaustive. The authoritative inventory is `src/tools/__tests__/channel-publish-sites.test.ts`,
@@ -109,7 +114,8 @@ which names every channel publish site under `src/` and why it does or does not 
 
 ## Push detail
 
-`VMCP_PUSH_DETAIL` sets how much of `rep_finalized` and `set_ended` reaches the client.
+`VMCP_PUSH_DETAIL` sets how much of `rep_finalized`, `set_ended`, `set_target_reached` and
+`velocity_loss_exceeded` reaches the client.
 Spoken cues and the dashboard read the full payloads either way: the setting applies
 only at the client's own channel.
 
@@ -124,9 +130,14 @@ With `compact` (the default):
   `meta`), the deprecated `training_mode` alias and the always-null `active_mode`. Every
   other block (`vbt_summary`, `rep_count_disagreement`, `load_drift`, `device_summary`,
   `device_set_summary`) is unchanged.
+- `set_target_reached` and `velocity_loss_exceeded` keep `summary` and `trigger`. Their
+  `set_so_far` block replaces the `reps` array with `rep_count` and `last_rep` (the rep
+  that fired the trigger, in the per-rep shape `full` uses), keeps `vbt_summary`, and
+  drops `set_id`, `session_id` and `training_mode` from its `set` block.
 
-`full` sends both payloads exactly as they are built, with every per-rep field. Use it
-for bench work. `set.get` returns the full rep detail in either mode.
+`full` sends every payload exactly as it is built, with every per-rep field. Use it
+for bench work. `set.get` returns a per-rep table in either mode, and the raw samples
+with `include: 'samples'`.
 
 ## The `device_set_summary` block on `set_ended`
 
@@ -196,12 +207,17 @@ whenever two of the counts it knows about differ:
 
 The four sources, and where each number already appears on the payload:
 
-| `source`             | Is                                                              | Also visible as                         |
-| -------------------- | --------------------------------------------------------------- | --------------------------------------- |
-| `analytics_reps`     | Reps this server segmented out of the telemetry stream          | `meta.rep_count`, `content.reps.length` |
-| `device_total`       | The device's own running rep total, verbatim                    | `meta.device_rep_count`                 |
-| `device_set_summary` | The count on the device's end-of-set summary, as it arrived     | `content.device_set_summary.rep_count`  |
-| `device_summary`     | The count on the device's end-of-workout summary, as it arrived | `content.device_summary.rep_count`      |
+| `source`             | Is                                                              | Also visible as                                |
+| -------------------- | --------------------------------------------------------------- | ---------------------------------------------- |
+| `analytics_reps`     | Reps this server segmented out of the telemetry stream          | `meta.server_rep_count`, `content.reps.length` |
+| `device_total`       | The device's own running rep total, verbatim                    | `meta.device_rep_count`, `meta.rep_count`      |
+| `device_rep_list`    | How many reps the device's own per-rep list holds, verbatim     | none                                           |
+| `device_set_summary` | The count on the device's end-of-set summary, as it arrived     | `content.device_set_summary.rep_count`         |
+| `device_summary`     | The count on the device's end-of-workout summary, as it arrived | `content.device_summary.rep_count`             |
+
+`meta.rep_count` is the device's count when it reported one and this server's count
+otherwise (VW-1084). A set closed before the device's end-of-set summary arrived stores
+the highest rep number the device reported as its `device_total`.
 
 Read it as a signal, not an error. The device counts reps and this server only
 enriches them, so a split means something about the derivation or the capture
@@ -221,8 +237,9 @@ Four rules the block keeps:
 - **It is derived, never stored.** Nothing about it is written to the set, so it cannot
   outlive the counts it describes.
 
-`set.get` returns the same report under `repCountDisagreement`, built from the two
-counts a stored row carries: `analytics_reps` and `device_total`. The two frame counts
+`set.get` returns the same report under `repCountDisagreement`, built from the
+counts a stored row carries: `analytics_reps`, `device_total` and `device_rep_list`. A missing
+or unreadable list is left out, never counted as 0. The two frame counts
 are not persisted, so a stored set can never report them.
 
 ## Isometric hold phases
@@ -355,6 +372,26 @@ default (`VMCP_CUES`), so `speak` is the common case.
 Nothing is published for a line that never played: off macOS `system.speak` fails with
 `TTS_NOT_SUPPORTED` before this point, and a missing `say` binary fails the same way.
 Empty text is also dropped, since it makes no sound.
+
+## The stall release
+
+On a bar lift over the lifter (bench press, squat, overhead press), from rep 2 on, the
+server watches every frame for a lifter stuck under the bar: the cable still for 7 s on
+fresh frames, holding at least half the set load, and short of lockout by more than a
+quarter of the range the set's finished reps covered. Any phase counts, so a bar resting on
+the lifter after a failed rep is a stall too. The owner chose the 7 s delay on 2026-12-06.
+
+When it holds, every unit on the bar is unloaded in the same tick, with no agent turn.
+Only then does the server speak one line and publish `stall_released`. A unit that does
+not confirm gets a bounded number of further writes; if any still does not confirm,
+`released` is `unconfirmed`, the content names each side's outcome, and the spoken line
+names the unit's own controls. The event fires once per stall. The set record stays open
+and closes as usual, with its reps.
+
+Not covered: rep 1 (no range yet), rows and Romanian deadlifts (the lifter can let go),
+and every cable exercise. `set.start` returns a `stall_release` field that says whether the
+release is armed for the lift and, if not, why. It is a backstop, not a substitute for the
+rack's safety stops.
 
 ## The voice fast-path
 

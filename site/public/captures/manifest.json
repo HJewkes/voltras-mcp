@@ -1,5 +1,5 @@
 {
-  "definitionHash": "4664f6cee9c6f43bd95c1969eaa05ceda62dd32c603ca3bb29e41046d10e16a9",
+  "definitionHash": "af0b04dd7171e05a4e9df17878869a6e256303c9a451a19a0f5eb5fd2666d596",
   "viewport": {
     "width": 1440,
     "height": 900
@@ -59,8 +59,8 @@
       "assertedValues": ["Step 1 of 4", "Bodyweight (lbs)"],
       "width": 390,
       "height": 844,
-      "bytes": 25091,
-      "sha256": "42dab914fdcb5c5880fcc5d3aef53643fc4dbda6e7a3c1fd6d42206635329e7c"
+      "bytes": 24325,
+      "sha256": "903c7c296cb7b4e19728c4412b8bcda7a743c9a1f2b73a6090cee902afa309c8"
     },
     {
       "name": "live-mid-set",
@@ -148,7 +148,7 @@
       },
       "assertedText": ["Push A — planned exercises", "Cable Incline Chest Press", "Save targets"],
       "assertedValues": [
-        "30 exercises",
+        "35 exercises",
         "Push A Block 1 · Week 1 · 3 exercises completed",
         "1. Cable Chest Press 3 × 8-10 · @ 140 lb · 90s rest",
         "2. Cable Incline Chest Press 3 × 10 · @ 95 lb · 75s rest",
@@ -248,8 +248,8 @@
       "assertedValues": ["Goal 8 x 123 lb", "Best 8 x 110 lb", "13 lb to goal"],
       "width": 390,
       "height": 844,
-      "bytes": 54331,
-      "sha256": "2cd693b9c10e8a3dddda6634f4c7ef2d6e481f34e0e641c4823075986625ea31"
+      "bytes": 51552,
+      "sha256": "dbcf5d507cb8bdfd5665cd88668e52108e294b4d13d935c533e7df875b70a4e9"
     },
     {
       "name": "goals-whole-body",
@@ -282,8 +282,8 @@
       "assertedValues": ["196.2"],
       "width": 390,
       "height": 844,
-      "bytes": 64433,
-      "sha256": "4f48ba1ae4365fac64c3751341fe534b4c64fd9b81ff1955a6631559561fd710"
+      "bytes": 60015,
+      "sha256": "810eca1a1a503121ccce5b6b32369269b30a63c6b6940921a428c7ff6960319f"
     },
     {
       "name": "body-week",

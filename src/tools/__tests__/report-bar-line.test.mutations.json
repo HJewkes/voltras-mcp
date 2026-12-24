@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the bar line puts the unit settings first",
+      "file": "src/tools/report-tools.ts",
+      "find": "  return `${total} x ${count} (${sum})`;",
+      "replace": "  return `${sum} x ${count}`;",
+      "kills": [
+        "a shared bar in the session report (VW-1106) prints the total first and the two unit settings after it",
+        "a shared bar in the session report (VW-1106) judges the bar once, on the bar's count, against the rep band"
+      ]
+    },
+    {
+      "name": "the rep band reads each unit's own count",
+      "file": "src/tools/report-tools.ts",
+      "find": "  const reps = efforts.map((set) => barCountOf(set, bars) ?? repCount(set));",
+      "replace": "  const reps = efforts.map((set) => repCount(set));",
+      "kills": [
+        "a shared bar in the session report (VW-1106) judges the bar once, on the bar's count, against the rep band"
+      ]
+    },
+    {
+      "name": "the rep band counts both units of a bar",
+      "file": "src/tools/report-tools.ts",
+      "find": "  const efforts = oneRowPerBar(working, bars);",
+      "replace": "  const efforts = working;",
+      "kills": [
+        "a shared bar in the session report (VW-1106) judges the bar once, on the bar's count, against the rep band"
+      ]
+    }
+  ]
+}

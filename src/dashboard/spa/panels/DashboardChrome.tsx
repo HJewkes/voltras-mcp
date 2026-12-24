@@ -74,9 +74,10 @@ export function navKeyForRoute(route: Route): string {
       return 'live';
     case 'body':
       return 'body';
-    // Reached from the goals line, not the rail (VW-847 Q3), so it lights the page it serves.
+    // Reached from the goals page, not the rail (VW-847 Q3, VW-1010), so they light the page they serve.
     case 'goals':
     case 'days':
+    case 'weight':
       return 'goals';
     case 'checkin':
       return 'checkin';

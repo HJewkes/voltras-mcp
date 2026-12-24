@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "v49 leaves the v26 unique index in place",
+      "file": "src/store/sqlite-store.ts",
+      "find": "      DROP INDEX IF EXISTS idx_body_metrics_user_recorded;\n",
+      "replace": "",
+      "kills": [
+        "v48 -> v49 migration keeps a scale reading and a hand-logged one at the same noon",
+        "v48 -> v49 migration re-logging a hand reading leaves the scale reading alone"
+      ]
+    },
+    {
+      "name": "putBodyMetric writes every reading as manual",
+      "file": "src/store/sqlite-store.ts",
+      "find": "        input.measurementProtocol ?? null,\n        source,\n",
+      "replace": "        input.measurementProtocol ?? null,\n        'manual',\n",
+      "kills": [
+        "v48 -> v49 migration keeps a scale reading and a hand-logged one at the same noon",
+        "v48 -> v49 migration re-logging a hand reading leaves the scale reading alone"
+      ]
+    },
+    {
+      "name": "putBodyMetric reads back by instant alone",
+      "file": "src/store/sqlite-store.ts",
+      "find": "WHERE user_id = ? AND recorded_at = ? AND source = ?`)\n      .get(input.userId, input.measuredAt, source)",
+      "replace": "WHERE user_id = ? AND recorded_at = ?`)\n      .get(input.userId, input.measuredAt)",
+      "kills": [
+        "v48 -> v49 migration keeps a scale reading and a hand-logged one at the same noon",
+        "v48 -> v49 migration re-logging a hand reading leaves the scale reading alone"
+      ]
+    }
+  ]
+}

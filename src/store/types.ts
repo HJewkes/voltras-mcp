@@ -22,6 +22,11 @@ import type { BaselineKey, Rep } from '@voltras/workout-analytics';
 import type { RirVelocityFit } from '../analytics/rir-velocity.js';
 import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import type { LeannessBand } from './leanness-band.js';
+import type {
+  BodyMetricDatePrecision,
+  BodyMetricSource,
+  WeightMilestoneKind,
+} from './body-metric-source.js';
 import type { RecompMode } from './diet-phase.js';
 import type { AccountabilityState } from '../accountability/types.js';
 import type { TrainingIntent } from '../schemas/set.js';
@@ -52,6 +57,51 @@ export const LOCAL_USER_ID = 'local';
  * free of runtime-layer imports (same reasoning as `TrainingModeName` above).
  */
 export type StoredSide = 'left' | 'right';
+
+/**
+ * The limb a caller stated for a set (VW-1055): one side, or `'both'` for one set on one unit
+ * worked by both limbs together (a two-hand row). `'both'` has no body side.
+ */
+export type StoredLimb = StoredSide | 'both';
+
+/**
+ * How the two units of a two-unit set were joined (VW-1097). `'rigid'`: both cables on one
+ * bar or one handle, so they move together and a gap between them is the rig, not the
+ * lifter. `'independent'`: each unit has its own handle or limb.
+ */
+export type UnitCoupling = 'rigid' | 'independent';
+
+/**
+ * How a rig's weight was found (VW-1107): `'bar_lift_test'` measured at the rack by raising
+ * and lowering the unit settings until the bar moved; `'stated'` someone's own figure, not
+ * measured; `'maker'` the maker's published figure.
+ */
+export type RigMethod = 'bar_lift_test' | 'stated' | 'maker';
+
+/**
+ * One row of `rigs` (v55, VW-1107): a bar and its fittings that two units pull on, with what
+ * it adds to the load. A new bar or carriage is a new row; re-measuring the same hardware
+ * updates its row, so every set already on it is restated.
+ *
+ * UNKNOWN IS ABSENT, NEVER 0. `movingMassLbs` absent means the rig has not been weighed, and
+ * no estimate is made from it. A counterweighted carriage may weigh less than nothing.
+ */
+export interface StoredRig {
+  id: string;
+  userId: string;
+  name: string;
+  /** Bar plus carriage, in lb, as it acts on the bar. Absent until weighed. */
+  movingMassLbs?: number;
+  /** Carriage friction in lb: lifting is about this much heavier than lowering. */
+  frictionLbs?: number;
+  /** Plus or minus, in lb, on the mass. */
+  uncertaintyLbs?: number;
+  /** Present exactly when a mass is. */
+  method?: RigMethod;
+  /** When the mass was found. Present exactly when a mass is. */
+  measuredAt?: string;
+  createdAt: string;
+}
 
 /**
  * Per-phase slice of the persisted derived VBT block. Velocities are m/s and
@@ -167,6 +217,14 @@ export interface StoredSet {
    */
   isWarmup?: boolean;
   /**
+   * The purpose was STATED by a caller rather than defaulted (v51, VW-1053):
+   * by `set.start`, the `set.start` that upgrades an auto-armed set, a guided
+   * load's warm-up flag, or `set.log`. Absent on every set stored before v51.
+   * The report lists every stated working set; an unstated one still has to
+   * win the top-load rank, as does every set when progress is judged.
+   */
+  purposeStated?: boolean;
+  /**
    * Which server path opened this set, when no `set.start` call did (VW-180).
    * `'guided_load'` is the Phase 1g bootstrap's set; `'idle_rep'` is the
    * VW-164 auto-arm, opened because the lifter started working with a session
@@ -214,9 +272,9 @@ export interface StoredSet {
    */
   deviceId?: string;
   /**
-   * Physical limb the set was performed with, RESOLVED AT WRITE TIME from the
-   * persisted `deviceId → physicalSide` binding. This is what per-side
-   * analytics reads — never `slot`.
+   * The side of the UNIT the set ran on, RESOLVED AT WRITE TIME from the
+   * persisted `deviceId → physicalSide` binding. Per-side analytics reads it
+   * through `bodySideOf`, which prefers a stated {@link limb} — never `slot`.
    *
    * Resolved once, at write, and frozen: the binding is mutable (`slot.bind`
    * can be re-run) and slot assignment is mutable (`slot.swap`), so a side
@@ -230,6 +288,34 @@ export interface StoredSet {
    * gap is detectable downstream, a plausible wrong value is not.
    */
   side?: StoredSide;
+  /**
+   * The arm or leg that did the set, when a caller stated it (v52, VW-1055):
+   * `set.start` or a `set.update` correction. A lifter can work either arm on
+   * one unit, so this can differ from {@link side}. `'both'` is one set on one
+   * unit worked by both limbs together: it has no body side, so left/right
+   * comparisons leave it out, and a per-side volume read credits half of it to
+   * each side. Absent on every set stored before v52 and whenever nobody stated
+   * it; per-side reads then fall back to `side`. Never on one side of a two-unit
+   * pair, where each unit is its own side. Nothing that controls or identifies
+   * a device reads it.
+   */
+  limb?: StoredLimb;
+  /**
+   * How this set's two units were joined, frozen at close (v53, VW-1097), for the reason
+   * {@link side} is: a later card edit must not change what a past set meant. Written from
+   * the setup card's stated `coupling`, else `'rigid'` for a catalog bar lift (`vts-*`).
+   * Absent on every set stored before v53, on a one-unit set, and wherever nobody stated it
+   * and the lift is not a catalog bar lift. Absent is its own state: never guessed on read.
+   * Nothing that arms, releases or unloads a unit reads it.
+   */
+  coupling?: UnitCoupling;
+  /**
+   * The rig (bar and carriage) the set was done on, frozen at close from the setup card (v55,
+   * VW-1107). The rig row, not the set, holds the weight, so re-measuring that rig restates
+   * this set and a new rig leaves it alone. Absent when no card named a rig: the bar weight is
+   * then unknown, never 0. Nothing that arms, releases, unloads or sets a load reads it.
+   */
+  rigId?: string;
   /**
    * DIAGNOSTIC ONLY — never a join key, never the durable side identity.
    *
@@ -329,6 +415,11 @@ export interface StoredSet {
    * Device rep count as the firmware reported it, VERBATIM. Canonical for
    * counting — never reconciled against the derived rep array length, and
    * never `max()`'d with it. The device counts; we only enrich.
+   *
+   * Normally the set total from the device's set-close frame. From VW-1084 on, a set
+   * closed before that frame arrived stores the highest rep number the device reported
+   * instead, so every reader of the device count sees it; rows written earlier keep what
+   * they hold. `firmwareSummaryDurationMs` is present only when the close frame arrived.
    */
   firmwareRepCount?: number;
   /**
@@ -418,7 +509,50 @@ export interface StoredSet {
   /** What the effort cue decided at set end (v40, VW-539). Nothing writes it yet. */
   cueRecord?: JsonObject;
 
+  /**
+   * `'logged'` for a set the lifter reported with no device (v48, VW-1038). Absent means a
+   * device recorded it. A logged set has no rep rows and no device count: read its reps
+   * through `countedReps` (`rep-count.ts`), never `reps.length`.
+   */
+  capture?: SetCapture;
+  /** The rep count the lifter stated for a logged set. */
+  loggedReps?: number;
+  /** The reps in reserve the lifter stated for a logged set. */
+  statedRir?: number;
+  /**
+   * What `weightLbs` measures on a logged set. `'dumbbell_each'` is the load in one hand,
+   * so a pair is never read as one load on a bar. Absent on device sets.
+   */
+  loadBasis?: LoadBasis;
+
   reps: StoredRep[];
+}
+
+export type SetCapture = 'logged';
+
+/** The name the free-weight day session carries (VW-1039); one per local day and lifter. */
+export const LOGGED_DAY_SESSION_NAME = 'Free weights';
+
+/** A half-open instant range and whose sets it reads; `lifter` absent is the owner. */
+export interface LoggedDayRange {
+  from: string;
+  to: string;
+  lifter?: string;
+}
+
+/** What {@link SessionStore.deleteLoggedSet} removed. */
+export interface LoggedSetRemoval {
+  sessionId: string;
+  /** True when the set was its day session's last, so the session row went too. */
+  sessionRemoved: boolean;
+}
+
+export const LOAD_BASES = ['bar_and_plates', 'dumbbell_each', 'machine_plates', 'stack'] as const;
+export type LoadBasis = (typeof LOAD_BASES)[number];
+
+/** Narrow a `sets.load_basis` value read back from SQLite. */
+export function isLoadBasis(value: string): value is LoadBasis {
+  return (LOAD_BASES as readonly string[]).includes(value);
 }
 
 /** A value `JSON.stringify` then `JSON.parse` returns unchanged. */
@@ -746,6 +880,25 @@ export interface StoredDietPhase {
   recompMode?: RecompMode;
 }
 
+/**
+ * One row of `weight_milestones` (v49, VW-1010): a weight the lifter set out to reach, and the
+ * rule it is judged by (`src/analytics/weight-milestones.ts`). `windowDays` and `minReadings`
+ * are present on `held_below` only.
+ */
+export interface StoredWeightMilestone {
+  id: string;
+  userId: string;
+  kind: WeightMilestoneKind;
+  valueLbs: number;
+  windowDays?: number;
+  minReadings?: number;
+  startsOn: string;
+  declaredAt: string;
+}
+
+/** One milestone as {@link SessionStore.replaceWeightMilestones} takes it. */
+export type NewWeightMilestone = Omit<StoredWeightMilestone, 'id' | 'userId' | 'declaredAt'>;
+
 /** Arguments to {@link SessionStore.declareDietPhase}. */
 export interface DeclareDietPhaseInput {
   userId: string;
@@ -778,12 +931,30 @@ export interface StoredBodyMetric {
   bodyFatPct?: number;
   bodyFatSource?: BodyFatSource;
   measurementProtocol?: string;
+  /**
+   * Where the reading came from (v49, VW-1009). Absent means `manual`, a reading logged
+   * through the server, so a store holding only hand-logged rows reads exactly as it did
+   * before v49.
+   */
+  source?: Exclude<BodyMetricSource, 'manual'>;
+  /** The source's own key for this reading, such as the date in a scale export. */
+  sourceRef?: string;
+  /** The `import_batches` row that wrote this reading. */
+  batchId?: string;
+  /** Present only when the source gave a date and no time: `measuredAt` is then noon UTC. */
+  dayOnly?: true;
+  /**
+   * Present only when the source knew the month and not the day (v54, VW-1101): the stored
+   * day is the one it wrote, and no reader may treat it as exact. Absent is an exact day.
+   */
+  datePrecision?: Exclude<BodyMetricDatePrecision, 'day'>;
 }
 
 /**
  * Arguments to {@link SessionStore.putBodyMetric}. A re-put at an existing
- * `measuredAt` REPLACES every optional field, so a correcting call must
- * restate the whole reading.
+ * `measuredAt` and `source` REPLACES every optional field, so a correcting call
+ * must restate the whole reading. A reading from another source at the same
+ * instant is a separate row and is never touched.
  */
 export interface PutBodyMetricInput {
   userId: string;
@@ -795,6 +966,13 @@ export interface PutBodyMetricInput {
   bodyFatPct?: number;
   bodyFatSource?: BodyFatSource;
   measurementProtocol?: string;
+  /** Absent writes `manual`. */
+  source?: BodyMetricSource;
+  sourceRef?: string;
+  batchId?: string;
+  dayOnly?: boolean;
+  /** Absent writes `day`. */
+  datePrecision?: BodyMetricDatePrecision;
 }
 
 /** Filter for {@link SessionStore.listBodyMetrics}. Absent `sinceDays` returns the whole series. */
@@ -1454,8 +1632,13 @@ export interface ExerciseSetsFilter {
   exerciseId: string;
   /** Inferred physical configuration (bench height, attachment, stance). */
   setupId?: string;
-  /** Physical limb, as resolved at write time. Never `slot`. */
+  /** Body side: the stated `limb`, else the unit's `side` (VW-1055). Never `slot`. */
   side?: StoredSide;
+  /**
+   * With {@link side}: also return sets stated as worked by both limbs (VW-1055), for a
+   * per-side volume read that credits each side half. Never for a left/right comparison.
+   */
+  includeBothLimbs?: boolean;
   /** Versioned settings-context hash, `'v1:<hash>'`. */
   settingsHash?: string;
   /**
@@ -1605,6 +1788,11 @@ export interface StoredPlannedExercise {
   targetRepsHigh?: number;
   targetWeightLbs?: number;
   targetRpe?: number;
+  /**
+   * The reps in reserve each working set should stop at (VW-1042). The progression effort gate
+   * reads a set's stated reps in reserve against it when no working set carries telemetry.
+   */
+  targetRir?: number;
   restSec?: number;
   notes?: string;
   /** Coach-set tempo override; absent when the coach left it unset (VW-46). */
@@ -1747,6 +1935,12 @@ export interface StoredTrainingProfile {
    */
   lastBreakMonths?: number;
   /**
+   * How many months the break the lifter is coming back from RIGHT NOW lasted (v47, VW-1003).
+   * Unlike `lastBreakMonths`, which describes a break before the current stretch of training,
+   * this one ends with the lifter's first logged training day; the re-entry rule reads it.
+   */
+  returnBreakMonths?: number;
+  /**
    * The latest answer to the return clearance question and its date (v46, VW-976). Only which of
    * three answers was given: what a limit is never reaches the store.
    */
@@ -1785,6 +1979,26 @@ export interface SetupCard {
   cableLengthSetting?: string | number;
   /** Resistance mode by its on-device menu name (e.g. "Normal", "Isokinetic"). */
   mode?: string;
+  /**
+   * How many Voltra units the exercise uses (VW-1054). Absent means nobody has
+   * said, which is not the same as one: `set.start` never guesses it from the
+   * exercise name. A catalog bar lift (`vts-*`) with no count arms both units
+   * (VW-1097), because the catalog says it is two units on one bar.
+   */
+  units?: 1 | 2;
+  /** The slot of the one unit, present only when `units` is 1. */
+  unitSlot?: StoredSide;
+  /**
+   * How the two units are joined (VW-1097): `'rigid'` on one bar or handle, `'independent'`
+   * on their own handles. Never with `units: 1`. Absent means not stated; each set's close
+   * then stores `'rigid'` for a catalog bar lift and nothing otherwise.
+   */
+  coupling?: UnitCoupling;
+  /**
+   * The rig this exercise is done on (VW-1107), a `rigs` id. Each set's close keeps the rig
+   * of the most recently confirmed card that names one. Absent means not named.
+   */
+  rigId?: string;
 }
 
 /**
@@ -2048,7 +2262,8 @@ export interface SessionStore extends ExerciseSetupStore {
    * re-end), and a delete-then-insert would take the set's `reps` with it on
    * any schema where that edge is declared. Upsert in place.
    *
-   * A re-put never changes an existing row's `lifter` ({@link patchSetLifter} owns it), and
+   * A re-put never changes an existing row's `lifter` or `limb` ({@link patchSetLifter} and
+   * {@link patchSetLimb} own them), and
    * one that carries no bilateral group keeps the group already stamped (VW-583).
    */
   putSet(s: StoredSet): Promise<void>;
@@ -2070,6 +2285,13 @@ export interface SessionStore extends ExerciseSetupStore {
    * (VW-536). `null` hands the set back to the owner.
    */
   patchSetLifter(setId: string, lifter: string | null): Promise<StoredSet | undefined>;
+
+  /**
+   * Correct one stored set's stated limb (VW-1055) and return it as it now stands, or
+   * `undefined` when no row matches. Writes the `limb` column and nothing else, as
+   * {@link patchSetLifter} does. `null` clears it, so the set reads its unit's side again.
+   */
+  patchSetLimb(setId: string, limb: StoredLimb | null): Promise<StoredSet | undefined>;
 
   /**
    * Stamp one stored set's bilateral group and return it as it now stands, or `undefined` when
@@ -2162,6 +2384,35 @@ export interface SessionStore extends ExerciseSetupStore {
 
   /** Return every set persisted for the given session, oldest-first. */
   getSetsForSession(sessionId: string): Promise<StoredSet[]>;
+
+  /** The rows sharing one bilateral group id (VW-1102): the two units of one effort. */
+  getSetsInBilateralGroup(groupId: string): Promise<StoredSet[]>;
+
+  /**
+   * Every grouped row frozen as `rigid` whose set started in `[from, to)`, oldest first
+   * (VW-1102). Either bound may be absent. Reads both units of each bar effort.
+   */
+  getRigidGroupedSets(window: { from?: string; to?: string }): Promise<StoredSet[]>;
+
+  /**
+   * The free-weight day session (VW-1039) started in `[from, to)` for `lifter` (absent: the
+   * owner), or `undefined`. It is a session named {@link LOGGED_DAY_SESSION_NAME} with no
+   * exercise and no device set.
+   */
+  findLoggedDaySession(range: LoggedDayRange): Promise<StoredSession | undefined>;
+
+  /** Move a session's `ended_at`, which {@link putSession} never moves once stamped. */
+  moveSessionEnd(sessionId: string, endedAt: string): Promise<void>;
+
+  /** The most recent logged set started in `[from, to)` for `lifter`, never a device set. */
+  findLastLoggedSet(range: LoggedDayRange): Promise<StoredSet | undefined>;
+
+  /**
+   * Delete one logged set, or return `undefined` and delete nothing when `setId` is not a
+   * logged set. The session's end moves back to its last remaining set; a free-weight day
+   * session left with no set is deleted, so the day is no longer a training day.
+   */
+  deleteLoggedSet(setId: string): Promise<LoggedSetRemoval | undefined>;
 
   /**
    * Number of sets matching `filter`, optionally collapsing bilateral pairs
@@ -2534,6 +2785,20 @@ export interface SessionStore extends ExerciseSetupStore {
    */
   getCommitmentForWeek(userId: string, weekOf: string): Promise<StoredCommitment | undefined>;
 
+  /**
+   * Replace the user's whole milestone list in one transaction (VW-1010): the caller sends
+   * every milestone still wanted, so one dropped from the list is gone. Every row gets
+   * `declaredAt`.
+   */
+  replaceWeightMilestones(
+    userId: string,
+    milestones: readonly NewWeightMilestone[],
+    declaredAt: string,
+  ): Promise<StoredWeightMilestone[]>;
+
+  /** The user's milestones, earliest start first. */
+  listWeightMilestones(userId: string): Promise<StoredWeightMilestone[]>;
+
   /** Every declared range for a user, oldest-first. */
   listDietPhases(userId: string): Promise<StoredDietPhase[]>;
 
@@ -2564,6 +2829,20 @@ export interface SessionStore extends ExerciseSetupStore {
    * declared anything.
    */
   getSessionDietPhase(sessionId: string): Promise<string | undefined>;
+
+  // --- Rigs (VW-1107) ---
+
+  /**
+   * Insert a rig, or update the one with this id. An update restates every set on that rig,
+   * because sets hold only the rig's id.
+   */
+  putRig(rig: StoredRig): Promise<void>;
+
+  /** One rig, or `undefined`. */
+  getRig(id: string): Promise<StoredRig | undefined>;
+
+  /** A user's rigs, oldest first. */
+  listRigs(userId: string): Promise<StoredRig[]>;
 
   // --- Exercise chapters (VW-361) ---
 

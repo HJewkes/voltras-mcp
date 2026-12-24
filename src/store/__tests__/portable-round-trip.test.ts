@@ -41,7 +41,15 @@ import { exportStore } from '../portable/export.js';
 import { importStore } from '../portable/import.js';
 import { MANIFEST_FILE } from '../portable/manifest.js';
 import { verifyStore } from '../portable/verify.js';
-import { seedEveryTable } from './fixtures/every-table-store.js';
+import { LOCAL_USER_ID } from '../sqlite-store.js';
+import {
+  FIXTURE_IMPORT_BATCH_ID,
+  FIXTURE_LOGGED_SET,
+  FIXTURE_RIGS,
+  FIXTURE_SET_ID,
+  seedEveryTable,
+} from './fixtures/every-table-store.js';
+import { openTestStore } from './open-test-store.js';
 
 let dir: string;
 let source: string;
@@ -90,6 +98,98 @@ describe('store export, import and verify', () => {
     expect(verifyStore(source, outDir)).toEqual({ equal: true, differences: [] });
     expect(verifyStore(source, restored)).toEqual({ equal: true, differences: [] });
     expect(manifest.totals.rows).toBeGreaterThan(manifest.totals.tables);
+  });
+
+  it('restores a scale reading beside the hand-logged one at its instant, with its source, and a month-only clinic reading', async () => {
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const readings = await store.listBodyMetrics(LOCAL_USER_ID);
+    await store.close();
+
+    expect(readings).toHaveLength(3);
+    expect(readings.find((m) => m.source === undefined)).toMatchObject({ bodyweightLbs: 183.4 });
+    expect(readings.find((m) => m.source === 'clinic_scale')).toMatchObject({
+      bodyweightLbs: 191.2,
+      datePrecision: 'month',
+    });
+    expect(readings.find((m) => m.source === 'scale_export')).toMatchObject({
+      bodyweightLbs: 183.9,
+      sourceRef: '2026-03-02',
+      batchId: FIXTURE_IMPORT_BATCH_ID,
+      dayOnly: true,
+    });
+  });
+
+  it('restores a set logged with no device with its stated count, reserve and load basis', async () => {
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const sets = await store.getSetsForSession(FIXTURE_LOGGED_SET.sessionId);
+    await store.close();
+
+    expect(sets.find((set) => set.id === FIXTURE_LOGGED_SET.id)).toMatchObject({
+      capture: 'logged',
+      loggedReps: 10,
+      statedRir: 3,
+      loadBasis: 'dumbbell_each',
+      reps: [],
+    });
+  });
+
+  it("restores a setup card's unit count and slot", async () => {
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const setup = await store.getExerciseSetup('setup-1');
+    await store.close();
+
+    expect(setup?.card).toEqual({ anchor: 'mid', units: 1, unitSlot: 'right' });
+  });
+
+  it("restores a card's coupling and the coupling a set kept (VW-1097)", async () => {
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const setup = await store.getExerciseSetup('setup-2');
+    const set = await store.getSet(FIXTURE_SET_ID);
+    await store.close();
+
+    expect(setup?.card).toEqual({
+      anchor: 'high',
+      units: 2,
+      coupling: 'independent',
+      rigId: 'rig-unweighed',
+    });
+    expect(set?.coupling).toBe('rigid');
+  });
+
+  it('restores a weighed and an unweighed rig and the rig a set kept (VW-1107)', async () => {
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const rigs = await store.listRigs(LOCAL_USER_ID);
+    const set = await store.getSet(FIXTURE_SET_ID);
+    await store.close();
+
+    expect(rigs).toEqual([...FIXTURE_RIGS].sort((a, b) => a.id.localeCompare(b.id)));
+    expect(rigs.find((rig) => rig.id === 'rig-unweighed')).not.toHaveProperty('movingMassLbs');
+    expect(set?.rigId).toBe('rig-weighed');
   });
 
   it('fails, naming the table, when one row of the restored store differs', async () => {

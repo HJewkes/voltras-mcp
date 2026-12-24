@@ -34,6 +34,7 @@ import type { TierView } from '../../read-models/session-plan.js';
 import { effortTargetFor } from '../../../profile/effort-target.js';
 import type { FatigueStop } from './fatigue-state';
 import type { ResolvedRest } from '../../../analytics/rest-defaults.js';
+import type { SnapshotBarRig } from '../adapter';
 
 export type { SetPurpose, SetupCard, SessionPaceView };
 
@@ -67,6 +68,12 @@ export interface LiveModel {
   lastRep: RepModel | null;
   /** Per-rep velocities logged so far this set (m/s). */
   repVelocities: number[];
+  /**
+   * The set's rep count as the lifter sees it (VW-1084): the unit's own count where it
+   * reports reps, so it can be lower than `repVelocities.length`. Absent on an older
+   * fixture; read it through {@link liveRepCount}.
+   */
+  repCount?: number;
   /** Velocity loss vs the set's best rep (%). Null until 2 reps land. */
   velocityLossPct: number | null;
   /** Peak concentric force this set (lbs); the store folds a running set-level max (VW-45). */
@@ -147,6 +154,13 @@ export interface CompletedSet {
   bilateralGroupId?: string | null;
   /** The limb, when the set is one bound side. */
   side?: 'left' | 'right' | null;
+  /**
+   * On a bar two units share, when they disagree (VW-1102): `units 8/9, counted 8 (…)`.
+   * An instrument note in small type under the recap; `repCount` is already the bar's.
+   */
+  barNote?: string | null;
+  /** `rigid` when this set is one unit of a bar two units share (VW-1105). */
+  coupling?: 'rigid' | null;
 }
 
 /**
@@ -211,6 +225,12 @@ export interface SessionModel {
    * the pair is already one row there. Absent on a single-slot session.
    */
   partnerSides?: CompletedSet[];
+  /**
+   * The rig of the bar the session's two units share (VW-1112), for the load on the bar in
+   * the rest recap. Null or absent when none is named: the recap then says the bar weight is
+   * not measured.
+   */
+  barRig?: SnapshotBarRig | null;
   /**
    * The session's FULL ordered planned-exercise list (VW-49), including the active
    * one (flagged). Empty when no plan is attached — the rail then shows only the
@@ -341,7 +361,7 @@ export function meanVelocity(reps: number[]): number {
 }
 
 /** Placeholder shown where the rail demands a value the store cannot supply yet. */
-const NO_VALUE = '—';
+export const NO_VALUE = '—';
 
 /**
  * Which auto-arm mechanism opened `set` (VW-265), or null for a lifter-started set. Shared
@@ -403,6 +423,47 @@ export function activeCompletedSets(session: SessionModel): CompletedSet[] {
 }
 
 /**
+ * The exercise the rest stage recaps (VW-1030): the one the last finished set was done in.
+ * After `session.set_exercise` that is the exercise just left, not the one coming up. A
+ * set with no name of its own recaps under the session's exercise, as every set did before.
+ */
+export function recapExerciseName(session: SessionModel): string {
+  const last = session.completedSets[session.completedSets.length - 1];
+  return last?.exerciseName ?? session.exerciseName;
+}
+
+/**
+ * A finished bar set's two cable settings in lbs, left unit first (VW-1105): this unit's and
+ * its partner's from the same pair. Null for any set that is not one unit of a shared bar.
+ * A partner the wall has not seen reads as null, never as an unloaded cable.
+ */
+export function barSetPartsLbs(
+  set: CompletedSet,
+  session: SessionModel,
+): [number | null, number | null] | null {
+  if (set.coupling !== 'rigid') return null;
+  const groupId = set.bilateralGroupId ?? null;
+  const partner = (session.partnerSides ?? []).find(
+    (other) => groupId !== null && other.bilateralGroupId === groupId,
+  );
+  const other = partner?.weightLbs ?? null;
+  return set.side === 'right' ? [other, set.weightLbs] : [set.weightLbs, other];
+}
+
+/** A finished bar set's cables' total in lbs, or null when either setting is unknown. */
+export function barSetTotalLbs(set: CompletedSet, session: SessionModel): number | null {
+  const parts = barSetPartsLbs(set, session);
+  if (parts === null || parts[0] === null || parts[1] === null) return null;
+  return parts[0] + parts[1];
+}
+
+/** The recapped exercise's completed sets, oldest-first. See {@link recapExerciseName}. */
+export function recapCompletedSets(session: SessionModel): CompletedSet[] {
+  const name = recapExerciseName(session);
+  return session.completedSets.filter((s) => s.exerciseName === name);
+}
+
+/**
  * The session's WORKING completed sets, session-wide (VW-260) — the tally the rail header's
  * pace figure ({@link LivePage}'s `setsDone`) counts. Warmup/probe/technique sets are real
  * and stay in `session.completedSets` for the recap and the log; they just do not advance a
@@ -457,9 +518,14 @@ export function velocityLossPct(reps: number[]): number | null {
  * the summary shows an honest `—` rather than a fabricated 0. On real hardware completed sets
  * carry no per-set reps until VW-70, so this reads from the live overlay's landed reps too.
  */
+/** The live set's headline count, else one per velocity bar (VW-1084). */
+export function liveRepCount(live: LiveModel): number {
+  return live.repCount ?? live.repVelocities.length;
+}
+
 function bestRepsSoFar(done: CompletedSet[], live: LiveModel | null): number | null {
   const counts = done.map((s) => s.repCount);
-  if (live) counts.push(live.repVelocities.length);
+  if (live) counts.push(liveRepCount(live));
   const best = counts.length > 0 ? Math.max(...counts) : 0;
   return best > 0 ? best : null;
 }
@@ -661,6 +727,10 @@ export function deriveRecapPrescription(
   loggedSets: number,
   displayUnit: MassUnit = 'lbs',
 ): PrescriptionCells {
+  const recapped = recapExerciseName(session);
+  if (recapped !== session.exerciseName) {
+    return leftExercisePrescription(session, recapped, loggedSets, displayUnit);
+  }
   const prescribed = derivePrescription(session, displayUnit);
   if (prescribed !== null) return prescribed;
   const { weight, unit } = summaryLoad(prescribedLoadLbs(session), displayUnit);
@@ -670,6 +740,31 @@ export function deriveRecapPrescription(
     load: weight,
     unit,
     effort: deriveEffort(session),
+  };
+}
+
+/**
+ * The recap heading for an exercise the session has already left (VW-1030): its own planned
+ * row, never the next exercise's prescription. Its load falls back to the last set's own, as
+ * the current exercise's falls back to the live cascade; without a planned row, the logged
+ * count and a placeholder rep cell. The effort target belongs to the session's current exercise, so it is left off.
+ */
+function leftExercisePrescription(
+  session: SessionModel,
+  exerciseName: string,
+  loggedSets: number,
+  displayUnit: MassUnit,
+): PrescriptionCells {
+  const planned = session.plannedExercises.find((e) => e.name === exerciseName);
+  const logged = recapCompletedSets(session);
+  const lastLoadLbs = logged[logged.length - 1]?.weightLbs ?? null;
+  const { weight, unit } = summaryLoad(planned?.weightLbs ?? lastLoadLbs, displayUnit);
+  return {
+    sets: planned?.plannedSets ?? loggedSets,
+    reps: planned !== undefined && planned.targetReps !== null ? planned.repsLabel : NO_VALUE,
+    load: weight,
+    unit,
+    effort: null,
   };
 }
 
@@ -839,7 +934,9 @@ export function deriveRailExercises(
   ) {
     return [];
   }
-  if (session.plannedExercises.length === 0) return [buildActiveRow(model, displayUnit)];
+  if (session.plannedExercises.length === 0) {
+    return [...leftExerciseRows(session, displayUnit), buildActiveRow(model, displayUnit)];
+  }
 
   const activeIndex = session.plannedExercises.findIndex((e) => e.active);
   return session.plannedExercises.map((planned, i) => {
@@ -847,6 +944,46 @@ export function deriveRailExercises(
     if (activeIndex === -1 || i > activeIndex) return buildUpcomingRow(planned, displayUnit);
     return buildDoneRow(planned, session, displayUnit);
   });
+}
+
+/**
+ * With no plan, a DONE row per exercise the session has already left (VW-1030), in the order
+ * each was first logged. Without these, a `session.set_exercise` took the earlier exercise's
+ * sets off the rail entirely, and the header total stopped counting them.
+ */
+function leftExerciseRows(session: SessionModel, displayUnit: MassUnit): SessionRailExercise[] {
+  const names = new Set<string>();
+  for (const set of session.completedSets) {
+    if (set.exerciseName !== null && set.exerciseName !== session.exerciseName) {
+      names.add(set.exerciseName);
+    }
+  }
+  return [...names].map((name) =>
+    buildLoggedRow(
+      name,
+      session.completedSets.filter((s) => s.exerciseName === name),
+      displayUnit,
+    ),
+  );
+}
+
+/** A done row from what was logged alone: its set count, best reps and last load. */
+function buildLoggedRow(
+  name: string,
+  logged: CompletedSet[],
+  displayUnit: MassUnit,
+): SessionRailExercise {
+  return {
+    name,
+    plannedSets: logged.length,
+    summary: {
+      sets: logged.length,
+      reps: Math.max(...logged.map((set) => set.repCount)),
+      ...summaryLoad(logged[logged.length - 1].weightLbs, displayUnit),
+    },
+    indicator: 'velocity-loss',
+    setStates: logged.map((set) => ({ status: 'done', velocities: velocityRatios(set.reps) })),
+  };
 }
 
 /** Format a prescribed rep range for a rail summary cell: `"8–10"`, `8`, or the em-dash. */
@@ -888,7 +1025,8 @@ export function deriveRailMetrics(
   let loadLbs = 0;
   for (const set of sets) {
     reps += set.repCount;
-    loadLbs += (set.weightLbs ?? 0) * set.repCount;
+    // A bar two units share is one row at the cables' total (VW-1105), not one cable's.
+    loadLbs += (barSetTotalLbs(set, model.session) ?? set.weightLbs ?? 0) * set.repCount;
   }
   // Volume is a rep COUNT — unit-invariant, never converted. Tonnage is a mass total (lbs),
   // converted to the display unit and suffixed so the compact "k" value stays unambiguous

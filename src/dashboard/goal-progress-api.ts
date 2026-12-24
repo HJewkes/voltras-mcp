@@ -23,6 +23,7 @@
 // Confidentiality: fitness units, plan metadata and coaching prose only — no
 // protocol data (NF-07).
 
+import { dailyWeights } from '../analytics/daily-weight.js';
 import { localDate } from '../analytics/training-days.js';
 import { bucketStartIso } from '../analytics/goal-block-weeks.js';
 import { contextInFrame, goalBlockFrame } from '../tools/goal-block-frame.js';
@@ -40,6 +41,7 @@ import {
 import { markPersonalRecords } from '../analytics/goal-history.js';
 import { listOfferDecisions, offerInputsOf } from '../tools/goal-recalibration.js';
 import { computeHistoryTrend, type HistoryTrendResult } from '../tools/metrics-tools.js';
+import { goalTargetScaleFor } from '../analytics/bar-goal-scale.js';
 import { log } from '../logger.js';
 import {
   buildFatigueAxesLookup,
@@ -131,7 +133,11 @@ async function viewFor(
     log.warn(`goal-progress: '${target.id}' band could not be re-derived: ${derived.reason}`);
     return undefined;
   }
-  const { actuals, plateauVerdict } = await readActuals(store, target, read.now);
+  const scale = await goalTargetScaleFor(store, target);
+  const { actuals, plateauVerdict } =
+    scale === 'unresolved'
+      ? { actuals: [], plateauVerdict: undefined }
+      : await readActuals(store, target, read.now, scale === 'per_unit');
   const fatigue = await readFatigue(store, target);
   const wholeBody = await readWholeBody(store, target, read.now);
   return buildGoalProgressView({
@@ -152,6 +158,7 @@ async function viewFor(
     ...wholeBody,
     ...(fatigue === undefined ? {} : { fatigue }),
     ...(plateauVerdict === undefined ? {} : { plateauVerdict }),
+    ...(scale === 'unresolved' ? { scaleUnresolved: true } : {}),
   });
 }
 
@@ -240,6 +247,7 @@ async function readActuals(
   store: GoalProgressStore,
   target: StoredGoalTarget,
   now: Date,
+  perUnit = false,
 ): Promise<{ actuals: GoalActual[]; plateauVerdict?: GoalPlateauVerdict }> {
   if (target.metric === 'sessions_28d') {
     const ts = now.toISOString();
@@ -251,9 +259,9 @@ async function readActuals(
   }
   if (target.metric === 'bodyweight') {
     const recent = await store.listBodyMetrics(LOCAL_USER_ID, { sinceDays: 30 });
-    // The store lists newest first; every reader of `actuals` takes the last entry as the newest.
+    // One counted reading a day, oldest first: every reader of `actuals` takes the last as newest.
     return {
-      actuals: [...recent].reverse().map((entry) => ({
+      actuals: dailyWeights(recent).map((entry) => ({
         ts: entry.measuredAt,
         value: entry.bodyweightLbs,
         matched: true,
@@ -267,7 +275,7 @@ async function readActuals(
   try {
     const trend = await computeHistoryTrend(
       { store },
-      { exerciseId: target.exerciseId, metric: historyMetric },
+      { exerciseId: target.exerciseId, metric: historyMetric, asOf: now.toISOString(), perUnit },
     );
     // `TimeSeries` degrades to `any[]` through the analytics package's .d.ts
     // under NodeNext resolution (the same note `metrics-tools.ts` carries), so
