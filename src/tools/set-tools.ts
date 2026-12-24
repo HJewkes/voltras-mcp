@@ -1140,7 +1140,8 @@ export function motorStopReport(
 
 /**
  * VW-1012: after a mid-set reconnect the SDK reads idle, so its stop sends
- * nothing while the unit may still hold the load. Report that rather than
+ * nothing while the unit may still hold the load. VW-1026: the same goes for a
+ * set auto-armed on a unit that was already loaded. Report that rather than
  * release it here: an unexpected drop under a moving lifter is the hazard
  * VW-1001 guards against.
  */
@@ -1148,7 +1149,7 @@ function heldLoadNote(
   slot: ReturnType<typeof getSlot>,
   outcome: SetStopOutcome,
 ): string | undefined {
-  if (outcome !== 'not_recording' || slot.loadUncertainty === undefined) return undefined;
+  if (outcome !== 'not_recording') return undefined;
   const load = readSlotLoadState(slot);
   if (load === 'unknown')
     return `The set is saved, but set.end sent no release. ${loadUnknownNote(slot)}`;

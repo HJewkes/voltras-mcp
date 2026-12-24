@@ -3928,6 +3928,7 @@ describe('wireEventBridge — guided-load auto-create', () => {
   it('VW-1012: a drop with the motor released leaves no mark', () => {
     const slot = linkedWithMotor('unloaded');
     dropResetAndRelink();
+    Object.assign(client, { motorState: 'unloaded' });
     expect(slot.loadUncertainty).toBeUndefined();
     expect(readSlotLoadState(slot)).toBe('unloaded');
   });

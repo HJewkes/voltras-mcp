@@ -13,7 +13,7 @@ a plain **lifecycle** call (`set.start`) — no engagement ceremony at all. Full
 (active-work notes, outside this repo):
 `sources/notes/2026-08-01-vmcp-02-22-cable-engagement-from-pre-extended-state-still-reproduces.md`.
 That note's finding: with the cable held pre-extended, `set.start` returns `ok` and
-records reps, but `device.get_state.load_state` stays `"unloaded"` throughout — because
+records reps, but the cable stays slack — because
 `set.start` is a lifecycle call, not an engagement ceremony, and the firmware refuses to
 apply load onto an already-extended cable as a safety feature. `device.start_guided_load`
 is the sanctioned engagement path for exactly that setup.
@@ -74,8 +74,13 @@ completely slack.
 
 The guided-load ceremony (armed → countdown → engaging → active) is the sanctioned way
 to apply load onto an already-extended cable. The plain `set.start` path does not run
-that ceremony at all — it stays `load_state: unloaded` even while recording reps
+that ceremony at all, so it cannot load a cable that is already extended
 (VMCP-02.22 finding, see [above](#the-motivating-confusion-2026-08-01)).
+
+On a connected unit `load_state` follows the motor state the device reports (VW-1026):
+`loaded` while it reports the motor engaged, ordinary sets included, and during a guided
+load or rowing; `unloaded` only when it reports a release; `unknown` when it has reported
+neither. Treat `unknown` as loaded; `load_note` says how to check and release it.
 
 The ceremony crosses into the MODE layer in one place: it requires Weight Training
 (VMCP-02.90). From Damper the firmware never engages — the phase holds at `armed` for
@@ -116,9 +121,8 @@ made here (`src/tools/guided-load-readback.ts`):
   the active set is a `GUIDED_LOAD_EXIT_UNCONFIRMED` error. Since SDK 0.15.0 the exit also
   releases the motor, but nothing confirms that release either.
 - **`device.unload`** is confirmed when the device reports the motor release (SDK 0.15.0
-  waits for that report). Without it the verdict is `unconfirmed`: `load_state` reads
-  `unloaded` during ordinary weight reps too, so it cannot tell a released cable from a
-  slack one. When the call tore down a live flow, it unloads first and exits second, so
+  waits for that report). Without it the verdict is `unconfirmed`: treat the
+  cable as loaded and go by the verdict, not by `observed_load_state`. When the call tore down a live flow, it unloads first and exits second, so
   the release the device confirms is the one reported. A phase still inside the active
   set afterwards is an `UNLOAD_UNCONFIRMED` error.
 

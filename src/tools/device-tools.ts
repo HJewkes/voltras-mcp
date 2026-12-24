@@ -591,9 +591,9 @@ const UNLOAD_DESCRIPTION =
   'Mechanism: a Damper write slackens the cable, then a WeightTraining write returns the unit to the strength screen. ' +
   'SHARED BAR (VW-1005): when the slot shares a bar with a live partner (sets started together, or releases pending for both), both units are unloaded in the same call, written together, and the result adds `sides`, one verdict per side with any side not confirmed first, and a `warning` to read to the lifter at once. ' +
   'Idempotent — safe to call on an already-unloaded device. Note: `device.start_guided_load` auto-invokes unload before triggering the direct-load flow, so explicit `device.unload` is only needed for callers driving custom flows that bypass `start_guided_load`. ' +
-  'After a guided-load timeout, or a reconnect from a drop while the cable may have been loaded, `load_state` reads `unknown` until the device reports a release; a confirmed unload here is that report (VW-998, VW-1012). ' +
+  'After a guided-load timeout, a reconnect from a drop while the cable may have been loaded, or a connect with no motor report, `load_state` reads `unknown` until the device reports a release; a confirmed unload here is that report (VW-998, VW-1012, VW-1026). ' +
   'When called while a guided-load flow is active (phase armed/countdown/engaging/active), this also drives `exitGuidedLoad` and reaps the auto-created session/set, so `device.get_state` reports `load_state: unloaded` / `guided_load.phase: exited` and a terminal `guided_load_state` channel event (outcome: ended) is published — no separate `device.exit_guided_load` call is needed (VMCP-02.41). ' +
-  '**Read-back (VMCP-02.88):** `read_back.verdict` is `confirmed` with `source: "device"` when the device reported the motor release, and `unconfirmed` when it did not. Unconfirmed means the cable is unverified: call again, and confirm by eye before loading a lifter — `observed_load_state` reads `unloaded` during ordinary weight reps too, so it cannot tell a released cable from a slack one. When the call tore down a live guided-load flow and the phase is still inside the active set afterwards, that is an `UNLOAD_UNCONFIRMED` error rather than a success.';
+  '**Read-back (VMCP-02.88):** `read_back.verdict` is `confirmed` with `source: "device"` when the device reported the motor release, and `unconfirmed` when it did not. Unconfirmed means the cable is unverified: call again, and confirm by eye before loading a lifter; go by the verdict, not by `observed_load_state`. When the call tore down a live guided-load flow and the phase is still inside the active set afterwards, that is an `UNLOAD_UNCONFIRMED` error rather than a success.';
 
 const DeviceExitGuidedLoadInput = z
   .object({
@@ -627,7 +627,7 @@ const SET_CHAINS_DESCRIPTION =
   COMBINED_LOAD_LIMIT_DESCRIPTION;
 
 const GET_STATE_DESCRIPTION =
-  "Read one slot's current device state. Call it after EVERY setter (a bilateral.cascade reports its own `readBack`): the setters resolve on BLE-write completion rather than on a device acknowledgement, so this is the only confirmation a single setter actually landed. Fields are FLAT, not nested — `weightLbs`, `chainSettingLbs`, `active_mode`, `requested_mode`, `load_state`, `mode_revert_latched`. VW-156 vocabulary: SETTINGS (`weightLbs`, `chainSettingLbs`) are what the device will apply next; MODE splits into what was asked for (`requested_mode`) and what the device reports (`active_mode`); `motor_state` is the unit's last report, so act on `load_state`, not on it; `load_state` is the mechanical state of the cable and is independent of both: `loaded`, `unloaded`, or `unknown` after a guided load timed out without the device reporting engagement or after a reconnect from a drop while the cable may have been loaded, when the cable may be loaded and `load_note` says how to release it; the SET LIFECYCLE (session.start / set.start / set.end) is recording state this tool neither reads nor drives. `mode_revert_latched` means the device bounced back out of the requested mode. Values are the preserved last-known ones across a disconnect window rather than defaults, and a delayed drop advisory is drained into `disconnect_notice` exactly once. `connectionState: awaitingAcceptance` means a connect is waiting for the lifter to accept it on the device; `state_confirmed: false` means the device has not yet reported its settings on this connection, and setters refuse with DEVICE_STATE_UNKNOWN until it does. `listener_faults` appears only after a device event handler failed on this slot: a count per event name, where each failure may have dropped a rep or set event; the server log carries the error.";
+  "Read one slot's current device state. Call it after EVERY setter (a bilateral.cascade reports its own `readBack`): the setters resolve on BLE-write completion rather than on a device acknowledgement, so this is the only confirmation a single setter actually landed. Fields are FLAT, not nested — `weightLbs`, `chainSettingLbs`, `active_mode`, `requested_mode`, `load_state`, `mode_revert_latched`. VW-156 vocabulary: SETTINGS (`weightLbs`, `chainSettingLbs`) are what the device will apply next; MODE splits into what was asked for (`requested_mode`) and what the device reports (`active_mode`); `motor_state` is the unit's last report, so act on `load_state`, not on it; `load_state` is the mechanical state of the cable and is independent of both: `loaded` while the device reports the motor engaged (ordinary sets included) or a guided load or rowing is active, `unloaded` on a live connection only when the device reports it released, and `unknown` when it has not reported either, or since a guided-load timeout or a drop that may have left the cable loaded: treat `unknown` as loaded, and `load_note` says how to check and release it; the SET LIFECYCLE (session.start / set.start / set.end) is recording state this tool neither reads nor drives. `mode_revert_latched` means the device bounced back out of the requested mode. Values are the preserved last-known ones across a disconnect window rather than defaults, and a delayed drop advisory is drained into `disconnect_notice` exactly once. `connectionState: awaitingAcceptance` means a connect is waiting for the lifter to accept it on the device; `state_confirmed: false` means the device has not yet reported its settings on this connection, and setters refuse with DEVICE_STATE_UNKNOWN until it does. `listener_faults` appears only after a device event handler failed on this slot: a count per event name, where each failure may have dropped a rep or set event; the server log carries the error.";
 
 type Placeholders = Map<string, RegisteredTool>;
 
@@ -1928,11 +1928,12 @@ function connectStateReport(confirmed: boolean): { stateConfirmed: boolean; note
  *     from `client.guidedLoadState`. The phase is the firmware direct-load
  *     state machine: idle → armed → countdown → engaging → active → exited.
  *   * `load_state` — derived 'loaded' | 'unloaded' | 'unknown' summary, loaded
- *     when the cable is physically engaged (guided-load phase 'engaging'/'active'
- *     or rowing two-stage active), unknown after a guided-load timeout until
- *     the device reports a release (VW-998). Set by the handler, not here. Designed so a coach surface can ask
- *     "is the cable hot?" in one read, without reasoning about
- *     guided-load phase + rowing flag separately. VMCP-01.39.
+ *     when the device reports the motor engaged, or a guided load ('engaging'/
+ *     'active') or rowing is active; unloaded only on a reported release;
+ *     unknown otherwise (VW-998, VW-1026). Set by the handler, not here.
+ *     Designed so a coach surface can ask "is the cable hot?" in one read,
+ *     without reasoning about motor state, guided-load phase and rowing flag
+ *     separately. VMCP-01.39.
  *   * `active_set` — `{ set_id, session_id, started_at, rep_count, status }`
  *     for the slot's currently-active set (null when no set is open).
  *     Lets the agent see whether the device is mid-set without a follow-up
@@ -2061,11 +2062,11 @@ export async function setSlotWeight(
  * `ok`, `device.get_state` read back the new number, and the lifter trained a
  * set at a weight nobody asked for.
  *
- * Both triggers are needed, and neither subsumes the other. `deriveLoadState`
- * reads `unloaded` throughout ordinary weight-training reps (the cable is
- * slack at every rep boundary), so only the active-set check catches the
- * common case; `loaded` is what guided-load and rowing report, where the cable
- * is continuously hot and no set need be open.
+ * Both triggers are needed, and neither subsumes the other. An active set can
+ * be open while the device's last report still says released, so the active-set
+ * check covers every set; the load verdict covers a cable under load with no
+ * set open: guided load, rowing, or a motor the device reports engaged or has
+ * not reported at all (VW-1026).
  */
 export function weightChangeWarning(state: ServerState, slotId: string | undefined): string | null {
   const slot = getSlot(state, slotId);
@@ -2430,12 +2431,12 @@ function weightWarningTrigger(load: LoadState): string {
  * act: warranted when the device is connected AND (a set is active OR the cable
  * reads loaded).
  *
- * `deriveLoadState` reads `unloaded` during ordinary weight-training reps (the
- * cable is slack between/at rep boundaries), so the active-set check is the
- * operative gate for barbell/DB work; the `loaded` branch covers guided-load
- * and rowing where the cable is continuously hot. `unloadSlot` is idempotent,
- * so a false-positive is safe — better an unnecessary unload than a missed one.
- * That is why `unknown` (a timed-out guided load, VW-998) is warranted too.
+ * The active-set check does not wait on any motor report; the `loaded` branch
+ * covers a cable under load with no set open, such as a unit that was already
+ * loaded when this process connected (VW-1026). `unloadSlot` is idempotent, so
+ * a false-positive is safe — better an unnecessary unload than a missed one.
+ * That is why `unknown` (a timed-out guided load, VW-998, or no motor report)
+ * is warranted too.
  */
 export function isSafetyUnloadWarranted(
   state: ServerState,

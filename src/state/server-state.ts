@@ -233,9 +233,11 @@ export const MAX_SLOTS = 2;
  *   1. `set.start` engages the motor via `startRecording()` and only installs
  *      the active set AFTER that BLE round-trip (`set-tools.ts`). The
  *      `setStartInFlight` latch marks exactly that window.
- *   2. Guided load and rowing keep the cable continuously hot with no active
- *      set at all — `deriveLoadState` is what reports those. A guided load
- *      that timed out reads `unknown` (VW-998), which pins like `loaded`.
+ *   2. The cable can be loaded with no active set at all: a guided load,
+ *      rowing, or a motor the device reports engaged — `deriveLoadState` is
+ *      what reports those. A guided load that timed out (VW-998) or a unit
+ *      that has not reported its motor state (VW-1026) reads `unknown`, which
+ *      pins like `loaded`.
  *   3. An isometric hold occupies the device for minutes without a set.
  *
  * Biased to over-report, deliberately: a false `true` costs a client an

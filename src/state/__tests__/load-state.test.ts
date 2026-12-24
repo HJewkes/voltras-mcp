@@ -34,17 +34,52 @@ function timedOutSlot(motorAtTimeout: MotorState): LoadStateSlot {
   return slot;
 }
 
+function linkedSlot(): LoadStateSlot {
+  return {
+    client: {
+      isConnected: true,
+      isRowingActive: false,
+      guidedLoadState: guided('idle'),
+      motorState: 'unknown',
+    },
+  };
+}
+
 function setMotor(slot: LoadStateSlot, motorState: MotorState): void {
   slot.client = { ...slot.client, motorState };
 }
 
-describe('deriveLoadState without a timeout', () => {
-  it('reads unloaded for a connected idle unit, as before', () => {
-    expect(deriveLoadState(true, guided('idle'), false)).toBe('unloaded');
+describe('deriveLoadState without an uncertainty mark (VW-1026)', () => {
+  it.each<[MotorState | undefined, string]>([
+    ['engaged', 'loaded'],
+    ['unloaded', 'unloaded'],
+    ['pending', 'unknown'],
+    ['unknown', 'unknown'],
+    [undefined, 'unknown'],
+  ])('reads a reported motor state of %s as %s', (motorState, verdict) => {
+    expect(deriveLoadState(true, guided('idle'), false, motorState as MotorState)).toBe(verdict);
   });
 
-  it('reads loaded for an active guided load', () => {
-    expect(deriveLoadState(true, guided('active'), false)).toBe('loaded');
+  it('reads loaded for an active guided load whatever the motor report says', () => {
+    expect(deriveLoadState(true, guided('active'), false, 'unloaded')).toBe('loaded');
+  });
+
+  it('still reads unloaded for a disconnected slot that carries no mark', () => {
+    expect(deriveLoadState(false, guided('idle'), false, 'unknown')).toBe('unloaded');
+  });
+
+  it('stores no mark for a missing report, so the next released report ends it', () => {
+    const slot = linkedSlot();
+    expect(readSlotLoadState(slot)).toBe('unknown');
+    expect(slot.loadUncertainty).toBeUndefined();
+    setMotor(slot, 'unloaded');
+    expect(readSlotLoadState(slot)).toBe('unloaded');
+  });
+
+  it('explains a missing report without claiming a drop or a timeout', () => {
+    const note = loadUnknownNote(linkedSlot());
+    expect(note).toMatch(/unit's own screen.*device\.unload/s);
+    expect(note).not.toMatch(/dropped|reconnect|timed out/i);
   });
 });
 
@@ -101,17 +136,6 @@ describe('load state after a guided-load timeout', () => {
 // VW-1012: the SDK resets its recording and motor readings on every drop, so a
 // unit that held a load before a disconnect reads idle after the reconnect.
 describe('load state after a link drop', () => {
-  function linkedSlot(): LoadStateSlot {
-    return {
-      client: {
-        isConnected: true,
-        isRowingActive: false,
-        guidedLoadState: guided('idle'),
-        motorState: 'unknown',
-      },
-    };
-  }
-
   function dropAndReconnect(slot: LoadStateSlot, mayHoldLoad: boolean): void {
     slot.client = { ...slot.client, isConnected: false, motorState: 'unknown' };
     noteSlotDisconnect(slot, mayHoldLoad, 2_000);
@@ -125,11 +149,12 @@ describe('load state after a link drop', () => {
     expect(loadUnknownNote(slot)).toMatch(/connection dropped.*device\.unload/s);
   });
 
-  it('reads unloaded after a reconnect when nothing was held before the drop', () => {
+  it('leaves no mark when nothing was held before the drop, and reads the new report', () => {
     const slot = linkedSlot();
     dropAndReconnect(slot, false);
-    expect(readSlotLoadState(slot)).toBe('unloaded');
+    setMotor(slot, 'unloaded');
     expect(slot.loadUncertainty).toBeUndefined();
+    expect(readSlotLoadState(slot)).toBe('unloaded');
   });
 
   it('settles on the first release the new connection reports', () => {

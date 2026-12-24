@@ -36,6 +36,7 @@ interface SideSpec {
   finishedReps?: number;
   unload?: Unload;
   connected?: boolean;
+  motorState?: string;
 }
 
 interface Rig {
@@ -68,7 +69,7 @@ function reps(finished: number): Rep[] {
 }
 
 function makeClient(id: string, spec: SideSpec, events: string[]): Record<string, unknown> {
-  let motorState = 'loaded';
+  let motorState = spec.motorState ?? 'engaged';
   return {
     isConnected: spec.connected ?? true,
     guidedLoadState: { phase: 'idle' },
@@ -176,6 +177,17 @@ describe('stall release', () => {
     await settle();
     expect(rig.events).toEqual([]);
   });
+
+  // VW-1026: the release reads frames, never the load verdict.
+  it.each(['engaged', 'pending', 'unknown', 'unloaded'])(
+    'releases a grinding rep that stalls for 7.1 s once, with the motor reported %s',
+    async (motorState) => {
+      const rig = makeRig({ primary: { motorState } });
+      feed(rig, stalledSet(7100), { slotId: 'primary' });
+      await settle();
+      expect(writes(rig)).toEqual(['write:primary']);
+    },
+  );
 
   it('does nothing resting at lockout under load for 20 s', async () => {
     const rig = makeRig(PAIR);
