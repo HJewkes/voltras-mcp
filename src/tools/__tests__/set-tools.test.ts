@@ -3964,12 +3964,81 @@ describe('set.end waits for a still cable before releasing the motor (VW-1001)',
     startSession(h.live);
     await h.invoke('set.start', {});
     clientOf('primary').isRecording = false;
+    clientOf('primary').motorState = 'unloaded';
 
     const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
 
     expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
     expect(body).not.toHaveProperty('motor_stop');
     expect(isDeviceEngaged(h.state)).toBe(false);
+  });
+
+  // VW-1026: `load_state` now follows the motor report during ordinary sets.
+  // Nothing that releases the cable may start or stop doing so because of it.
+  describe('a load state read from the motor report', () => {
+    const loadState = (): string => readSlotLoadState(slotOf('primary'));
+
+    /** Start a set as the SDK reports it: engaged on the start, released by the stop. */
+    async function startReportedSet(): Promise<void> {
+      startSession(h.live);
+      h.live.applySettings({ connected: true, weightLbs: 20, trainingMode: 'WeightTraining' });
+      clientOf('primary').startRecording.mockImplementationOnce(async () => {
+        clientOf('primary').motorState = 'engaged';
+      });
+      clientOf('primary').endSet.mockImplementationOnce(async () => {
+        clientOf('primary').motorState = 'unloaded';
+        clientOf('primary').isRecording = false;
+      });
+      await h.invoke('set.start', {});
+    }
+
+    it('a normal set reads loaded, then unloaded with no lasting warning', async () => {
+      await startReportedSet();
+      feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000 });
+      expect(loadState()).toBe('loaded');
+
+      await h.invoke('set.end', {});
+      expect(loadState()).toBe('loaded');
+      stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+      await vi.waitFor(() => expect(loadState()).toBe('unloaded'));
+
+      await vi.waitFor(() => expect(isDeviceEngaged(h.state)).toBe(false));
+      expect(isSafetyUnloadWarranted(h.state, 'primary').warranted).toBe(false);
+      expect(weightChangeWarning(h.state, 'primary')).toBeNull();
+    });
+
+    it('a 5 s pause under load reads loaded throughout and writes no release', async () => {
+      await startReportedSet();
+      const pauseStart = Date.now();
+
+      for (let second = 1; second <= 5; second += 1) {
+        feedFrames(h.state, slotOf('primary'), {
+          velocityMps: 0,
+          durationMs: 1000,
+          endMs: pauseStart + second * 1000,
+        });
+        expect(loadState()).toBe('loaded');
+        expect(isDeviceEngaged(h.state)).toBe(true);
+      }
+
+      expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+      expect(clientOf('primary').unloadDevice).not.toHaveBeenCalled();
+      expect(h.live.set).toBeDefined();
+    });
+
+    it.each(['engaged', 'pending', 'unknown', 'unloaded'])(
+      'the cable-still release waits out movement, then fires, with the motor reported %s',
+      async (motorState) => {
+        clientOf('primary').motorState = motorState;
+        const body = await endMidRep();
+        expect(body.motor_stop).toBe('pending_until_still');
+        expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+
+        stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+        expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 
   describe('two units on one bar', () => {

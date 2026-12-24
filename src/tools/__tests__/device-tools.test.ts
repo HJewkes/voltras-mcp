@@ -990,8 +990,8 @@ describe('registerDeviceTools', () => {
     });
 
     // VW-170. The two triggers are tested apart on purpose: `deriveLoadState`
-    // reads `unloaded` right through ordinary weight reps, so an implementation
-    // gated on load state alone passes the second of these and misses the case
+    // can still read `unloaded` with a set open, when the unit's last report was
+    // a release, so an implementation gated on load state alone misses the case
     // that produced the bug (45 lb asked for, 31 lb delivered, 2026-09-07).
     describe('under-tension warning', () => {
       it('warns when a set is active, even though load_state reads unloaded', async () => {
@@ -1649,18 +1649,22 @@ describe('registerDeviceTools', () => {
     });
 
     describe('VW-1026 — motor_state', () => {
-      it('shows the unit report as it is and leaves load_state alone', async () => {
+      it('reads load_state loaded beside a reported engaged motor', async () => {
+        primaryClient(state).isConnected = true;
         primaryClient(state).motorState = 'engaged';
         const { payload } = await invoke(placeholders.get('device.get_state')!, {});
         expect(payload.motor_state).toBe('engaged');
-        expect(payload.load_state).toBe('unloaded');
+        expect(payload.load_state).toBe('loaded');
+        expect(payload).not.toHaveProperty('load_note');
         expect(payload).not.toHaveProperty('motor_state_at');
       });
 
       it('shows unknown when the client holds no report', async () => {
-        Object.assign(primaryClient(state), { motorState: undefined });
+        Object.assign(primaryClient(state), { isConnected: true, motorState: undefined });
         const { payload } = await invoke(placeholders.get('device.get_state')!, {});
         expect(payload.motor_state).toBe('unknown');
+        expect(payload.load_state).toBe('unknown');
+        expect(payload.load_note).toContain('device.unload');
       });
 
       it('shows each slot its own value', async () => {
