@@ -104,7 +104,7 @@ Before the set:
 2. A load the lifter expects to fail at between 5 and 12 reps.
 3. Verify the load with `device.get_state`.
 4. `set.start {slot, setPurpose: "working", watch: {notifyOn: [...]}}`. Give the watch a threshold or intent, or the call is refused.
-5. **Cues off.** `system.set_cues {cues: "off"}`, and leave `midSet` off. Do not call `system.speak` during the set. The mic is deaf while any line plays, and a spoken "stop" in that window is lost (VW-173, open).
+5. **Cues off.** `system.set_cues {cues: "off"}`, and leave `midSet` off. Do not call `system.speak` during the set. While any line plays the mic hears safety phrases only, and a "stop" made of the words being spoken is dropped as echo.
 6. Say before they start: "Keep a hand near the stop. Go until you cannot finish a rep with full range. If anything hurts, stop; that set will not count and that is fine."
 
 During the set: **silence.**
@@ -141,4 +141,4 @@ A beginner does not track reps in reserve at all (`rirTarget: null` in the start
 - The S1 and S3 outlines that use this recipe, and the return window (section R): `14-sittings.md`
 - What to say after an ordinary set: `06-analytics-and-coaching.md`
 - Watches and set purposes: `04-set-execution.md`
-- Voice and the deaf-mic window: `08-channel-events-reference.md`
+- Voice and what the mic hears while a line plays: `08-channel-events-reference.md`
