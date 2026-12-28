@@ -31,6 +31,7 @@ import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
 import { startSessionJournal } from './state/journal-install.js';
+import { prepareReplay } from './state/replay-boot.js';
 import { installCueLayer } from './voice/cue-delivery/install.js';
 import {
   createClientConnection,
@@ -139,7 +140,10 @@ export async function runServer(): Promise<void> {
 
   try {
     // Bootstrap may take measurable time (BLE init, SQLite open).
-    const state = await bootstrapState(config);
+    // Undefined unless VMCP_REPLAY_AT is set (VW-1060): then a mock-only server on a copy.
+    const replay = await prepareReplay(config);
+    const state = await bootstrapState(replay?.config ?? config);
+    replay?.install(state);
     // Once, at boot, before any connection: the dashboard action layer must
     // work with zero MCP clients attached, and must not run the lease-wrapped
     // callbacks a connection installs (VW-502, `actions/capture-handlers.ts`).
@@ -158,8 +162,9 @@ export async function runServer(): Promise<void> {
     // but not fatal — the MCP server itself stays up so a stuck dashboard
     // port (e.g., a leftover process) doesn't block all tool use.
     const dashboardPort = resolveDashboardPort();
+    // From `state.config`: a replay has its own, so it cannot revoke a real device.
     const pairing = {
-      devices: new PairedDevices(config.pairedDevicesPath),
+      devices: new PairedDevices(state.config.pairedDevicesPath),
       codes: new PairingCodes(),
     };
     let dashboardHandle: DashboardServerHandle | undefined;
@@ -174,7 +179,7 @@ export async function runServer(): Promise<void> {
           fallbackToEphemeralPort: true,
           loopbackRoutes: pairingRoutes({
             ...pairing,
-            remoteHost: config.remoteHost,
+            remoteHost: state.config.remoteHost,
             status: () => state.remoteAccess,
           }),
         });
@@ -204,7 +209,12 @@ export async function runServer(): Promise<void> {
       disabledReason: dashboardHandle === undefined && dashboardPort === null ? 'disabled' : null,
     };
 
-    const remote = await startRemoteAccess(config, state, dashboardHandle !== undefined, pairing);
+    const remote = await startRemoteAccess(
+      state.config,
+      state,
+      dashboardHandle !== undefined,
+      pairing,
+    );
     state.remoteAccess = remote.status;
     const listeners = {
       close: async () => {

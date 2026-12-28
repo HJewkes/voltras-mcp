@@ -1,0 +1,105 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "accept any adapter",
+      "file": "src/state/replay-boot.ts",
+      "find": "if (config.adapter !== 'mock') {",
+      "replace": "if (config.adapter !== 'mock' && at === undefined) {",
+      "kills": ["the replay flag refuses a real adapter"]
+    },
+    {
+      "name": "keep the remote host",
+      "file": "src/state/replay-boot.ts",
+      "find": "    remoteHost: undefined,\n",
+      "replace": "",
+      "kills": ["a replaying server opens no port for paired devices and leaves their file alone"]
+    },
+    {
+      "name": "keep the paired-device path",
+      "file": "src/state/replay-boot.ts",
+      "find": "    pairedDevicesPath: join(dir, 'paired-devices.json'),\n",
+      "replace": "",
+      "kills": [
+        "a replaying server ends a replayed session without touching anything outside its copy",
+        "a replaying server opens no port for paired devices and leaves their file alone"
+      ]
+    },
+    {
+      "name": "leave the frame recorder on",
+      "file": "src/state/replay-boot.ts",
+      "find": "  disableSessionRecorder();\n",
+      "replace": "",
+      "kills": [
+        "a replaying server ends a replayed session without touching anything outside its copy"
+      ]
+    },
+    {
+      "name": "leave the TrueCoach outbox on",
+      "file": "src/state/replay-boot.ts",
+      "find": "    trueCoachOutbox: 'off',\n    trueCoachSubmitOnEnd: 'off',\n",
+      "replace": "",
+      "kills": [
+        "a replaying server ends a replayed session without touching anything outside its copy"
+      ]
+    },
+    {
+      "name": "leave the journal on",
+      "file": "src/state/replay-boot.ts",
+      "find": "enabled: false, dir:",
+      "replace": "dir:",
+      "kills": [
+        "a replaying server ends a replayed session without touching anything outside its copy"
+      ]
+    },
+    {
+      "name": "hydrate before the catalog is seeded",
+      "file": "src/state/replay-boot.ts",
+      "find": "  setCatalog([...SEED_CABLE_EXERCISES, ...HISTORY_SEED_EXERCISES]);\n",
+      "replace": "",
+      "kills": [
+        "a replaying server knows the movement class of a set before bootstrap has seeded the catalog"
+      ]
+    },
+    {
+      "name": "prune the rows that end after the moment before hydrating",
+      "file": "src/state/replay-boot.ts",
+      "find": "    return await hydrateLiveStates(store, at);",
+      "replace": "    (store as unknown as { db: { exec(sql: string): void } }).db.exec(\n      `DELETE FROM sets WHERE ended_at > '${at.toISOString()}'`,\n    );\n    return await hydrateLiveStates(store, at);",
+      "kills": ["a replaying server keeps an open set whose row ends after the moment"]
+    },
+    {
+      "name": "do not tell the snapshot it is a replay",
+      "file": "src/state/replay-boot.ts",
+      "find": "  state.replay = recorded;\n",
+      "replace": "",
+      "kills": [
+        "the snapshot says it is a replay, names what is unknown, and dates what was last known",
+        "the snapshot sends no rest or pace, which would run on the clock of the machine replaying"
+      ]
+    },
+    {
+      "name": "resolve an open set's effort and count as if live",
+      "file": "src/dashboard/server.ts",
+      "find": "? replayedOpenSet(liveSet)",
+      "replace": "? withEffort(liveSet, device, slot.live.liveRepCount?.())",
+      "kills": ["the snapshot gives an open set no effort and no headline count"]
+    },
+    {
+      "name": "resolve a finished set's effort without its context",
+      "file": "src/dashboard/server.ts",
+      "find": "replayed ? replayedRecord : recordWithEffort",
+      "replace": "replayed ? recordWithEffort : recordWithEffort",
+      "kills": ["the snapshot gives a finished set an effort only when its row holds the context"]
+    },
+    {
+      "name": "resolve the rest and pace in a replay",
+      "file": "src/dashboard/server.ts",
+      "find": "  if (state.replay !== undefined) {\n    return { ...buildSnapshotView({ ...gathered, replay: state.replay }), rev };\n  }\n",
+      "replace": "",
+      "kills": [
+        "the snapshot sends no rest or pace, which would run on the clock of the machine replaying"
+      ]
+    }
+  ]
+}

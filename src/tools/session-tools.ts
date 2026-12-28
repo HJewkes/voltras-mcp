@@ -68,7 +68,7 @@ import {
   type SessionListEntrySummary,
   type SessionListEntryFull,
 } from '../state/session-list-aggregator.js';
-import { localDate, readTrainingDaysMatching } from '../analytics/training-days.js';
+import { hasTrainedBefore } from '../analytics/training-days.js';
 import { feelOnTime } from './checkin-feel.js';
 import { finalizeSet, motorStopReport } from './set-tools.js';
 import type { SetEndRelease } from '../state/motor-release.js';
@@ -776,7 +776,7 @@ async function partitionAnswers(
   answers: z.infer<typeof CheckinAnswerInput>[],
   now: Date,
 ): Promise<{ toWrite: z.infer<typeof CheckinAnswerInput>[]; withheld: string[] }> {
-  const weekOne = !(await hasTrainedBefore(state, now));
+  const weekOne = !(await hasTrainedBefore(state.store, now.toISOString()));
   const feelLate =
     answers.some((answer) => answer.code === 'feel') &&
     !(await feelOnTime(state.store, sessionId, now));
@@ -819,13 +819,6 @@ async function resolveCheckinTarget(
     sessionId: active.sessionId,
     ...(active.lifter !== undefined ? { lifter: active.lifter } : {}),
   };
-}
-
-/** Whether the owner has a training day on a local date before `now`'s. */
-async function hasTrainedBefore(state: ServerState, now: Date): Promise<boolean> {
-  const nowIso = now.toISOString();
-  const days = await readTrainingDaysMatching(state.store, { to: nowIso });
-  return days.some((day) => day < localDate(nowIso));
 }
 
 async function checkinSession(

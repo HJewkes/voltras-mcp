@@ -173,6 +173,8 @@ import {
   composeSessionTitle,
   deriveExerciseTargets,
   recordWithEffort,
+  replayedOpenSet,
+  replayedRecord,
   resolveCompletedSetName,
   withEffort,
   resolveSummarySessionId,
@@ -252,6 +254,7 @@ import {
   type CurrentRest,
   type RestReading,
 } from '../state/rest-adjustment.js';
+import type { ReplayRecord } from '../state/replay-record.js';
 import type { RestTimerRegistry } from '../state/rest-timer.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import { publishUiAction } from '../state/ui-action-event.js';
@@ -298,6 +301,7 @@ import type { SessionKindFilter } from '../store/session-kind.js';
 import { localDate, todayLocal } from '../analytics/training-days.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { fetchMesocycle, type MesocycleStore } from './read-models/mesocycle.js';
+import { readSessionCheckin, type SessionCheckinStore } from './read-models/session-checkin.js';
 import { readTopBanner, type BannerStore } from './read-models/banners.js';
 import { readWeightOverview, type WeightOverviewStore } from './read-models/weight-overview.js';
 import { parseActivityQuery, readActivity } from './activity.js';
@@ -417,6 +421,7 @@ export interface DashboardServerState {
     listActivity?: SessionStore['listActivity'];
   } & Partial<DashboardPlanStore> &
     Partial<DashboardSessionStore> &
+    Partial<SessionCheckinStore> &
     Partial<GoalProgressStore> &
     Partial<WeightOverviewStore>;
   /**
@@ -468,6 +473,8 @@ export interface DashboardServerState {
    * keep working — the action route answers 501 without it, rather than 500.
    */
   actionTools?: CapturedTools;
+  /** Set only while replaying a stored moment (VW-1060). */
+  replay?: ReplayRecord;
 }
 
 /** Default `?limit=` for `/api/exercises`; the seed catalog is ~30 entries. */
@@ -910,6 +917,17 @@ function hasSessionStore(
     typeof store.getSession === 'function' &&
     typeof store.getSetsForSession === 'function' &&
     typeof store.getSetsForExercise === 'function'
+  );
+}
+
+/** @see hasPlanStore — same narrowing, for the summary's check-in read (VW-1131). */
+function hasCheckinStore(
+  store: DashboardServerState['store'],
+): store is DashboardServerState['store'] & SessionCheckinStore {
+  return (
+    typeof store.getSession === 'function' &&
+    typeof store.getSelfReportsForSession === 'function' &&
+    typeof store.listTrainingDayInstants === 'function'
   );
 }
 
@@ -1410,7 +1428,10 @@ async function serveSessionSummary(
     sendJson(res, 404, { error: 'not_found' });
     return;
   }
-  sendJson(res, 200, summary);
+  const checkin = hasCheckinStore(state.store)
+    ? await readSessionCheckin(state.store, sessionId, new Date())
+    : undefined;
+  sendJson(res, 200, checkin === undefined ? summary : { ...summary, checkin });
 }
 
 /** @see hasPlanStore — same narrowing, for the per-muscle strength reads (VW-330). */
@@ -2045,10 +2066,16 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
     // top-level `sets` below still reports the primary slot's for the single view.
     const device = slot.live.snapshotDevice();
     const liveSet = slot.live.snapshotSet();
+    const replayed = state.replay?.slots[slotId] !== undefined;
     const slotActive =
-      liveSet === undefined ? undefined : withEffort(liveSet, device, slot.live.liveRepCount?.());
+      liveSet === undefined
+        ? undefined
+        : replayed
+          ? replayedOpenSet(liveSet)
+          : withEffort(liveSet, device, slot.live.liveRepCount?.());
+    const shape = replayed ? replayedRecord : recordWithEffort;
     const slotCompleted = (slot.live.snapshotCompletedSets?.() ?? []).map((record) =>
-      resolveCompletedSetName(recordWithEffort(record), catalogEntry(state, record.exerciseId)),
+      resolveCompletedSetName(shape(record), catalogEntry(state, record.exerciseId)),
     );
     devices.push({
       slotId,
@@ -2302,6 +2329,10 @@ type RevSnapshot = SnapshotResponse & { rev: number };
 async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSnapshot> {
   const gathered = gatherSnapshotState(state);
   const rev = ++snapshotRev;
+  // Every field resolved below is one a replay names as unknown (VW-1060).
+  if (state.replay !== undefined) {
+    return { ...buildSnapshotView({ ...gathered, replay: state.replay }), rev };
+  }
   const expectedSetupCard = await resolveExpectedSetupCard(state, gathered.exerciseId);
   const sessionPace = await resolveSessionPace(state, gathered);
   const guidance = await resolveSetGuidance(state, gathered);
