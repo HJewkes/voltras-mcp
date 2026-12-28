@@ -1,0 +1,118 @@
+// The load states `scripts/bar-load-captures.mjs` renders (VW-1114).
+// Synthetic numbers only: two finished sets of three reps at a made-up setting.
+
+const SETTING_LBS = 40;
+const RIG_LBS = 14;
+const SPEEDS_MPS = [0.6, 0.58, 0.56];
+const EXERCISE = 'VTS Squat';
+
+const EMPTY_PHASE = {
+  samples: [],
+  startTime: 0,
+  endTime: 0,
+  startPosition: 0,
+  endPosition: 0,
+  _totalVelocity: 0,
+  _totalForce: 0,
+  _totalLoad: 0,
+  _movementSampleCount: 0,
+  _totalHoldDuration: 0,
+  _peakVelocityTime: 0,
+  _lastMovementVelocity: 0,
+  peakVelocity: 0,
+  peakForce: 0,
+  peakLoad: 0,
+};
+
+const reps = SPEEDS_MPS.map((mps, i) => ({
+  repNumber: i + 1,
+  concentric: {
+    ...EMPTY_PHASE,
+    peakVelocity: mps,
+    _totalVelocity: mps,
+    _movementSampleCount: 1,
+    endPosition: 0.5,
+  },
+  eccentric: {
+    ...EMPTY_PHASE,
+    samples: [
+      { sequence: 0, timestamp: 0, phase: 'eccentric', position: 0, velocity: 0.3, force: 0 },
+    ],
+  },
+}));
+
+function device(weightLbs) {
+  return { connected: true, ...(weightLbs !== null ? { weightLbs } : {}) };
+}
+
+function finishedSets(slotId, weightLbs, onBar) {
+  return [1, 2].map((n) => ({
+    set: { setId: `${slotId}-${n}`, reps, repCount: reps.length },
+    device: device(weightLbs),
+    exerciseName: EXERCISE,
+    ...(onBar ? { bilateralGroupId: `pair-${n}`, side: slotId, coupling: 'rigid' } : {}),
+  }));
+}
+
+function slot(slotId, weightLbs, onBar) {
+  return {
+    slotId,
+    device: device(weightLbs),
+    sets: { active: null, completed: finishedSets(slotId, weightLbs, onBar) },
+  };
+}
+
+function snapshot(devices, extra) {
+  return {
+    session: { sessionId: 'capture', exerciseName: EXERCISE },
+    devices,
+    sets: { active: null, completed: devices[0].sets.completed },
+    ...extra,
+  };
+}
+
+function barSnapshot(partnerLbs, barRig) {
+  return snapshot([slot('left', SETTING_LBS, true), slot('right', partnerLbs, true)], {
+    unitCoupling: 'rigid',
+    barRig,
+  });
+}
+
+const CABLES_ONLY = '40 + 40 lbs · cables only, bar weight not measured';
+const ON_BAR = 'on the bar · 40 + 40 lbs cables + 14 bar';
+
+/**
+ * `rail` must show at every width. `stage` must show at wall width: the page has no phone
+ * layout, so the stage runs off a phone's right edge.
+ */
+export const BAR_LOAD_STATES = [
+  {
+    name: 'weighed-bar',
+    snapshot: barSnapshot(SETTING_LBS, {
+      id: 'synthetic-rig',
+      movingMassLbs: RIG_LBS,
+      uncertaintyLbs: 1,
+      method: 'bar_lift_test',
+    }),
+    rail: ['2 × 3 @ ≈ 94 lbs', `${EXERCISE} · ${ON_BAR}`],
+    stage: [`1 3 ≈ 94 — ${ON_BAR} 2 3 ≈ 94 — ${ON_BAR}`, `3 Reps ≈ 94 lbs · ${ON_BAR}`],
+    absent: ['@ 80 lbs', '3 80 —'],
+  },
+  {
+    name: 'unweighed-bar',
+    snapshot: barSnapshot(SETTING_LBS, { id: 'synthetic-rig' }),
+    rail: ['2 × 3 @ 80 lbs', `${EXERCISE} · ${CABLES_ONLY}`],
+    stage: [`1 3 80 — ${CABLES_ONLY} 2 3 80 — ${CABLES_ONLY}`, `3 Reps 80 lbs · ${CABLES_ONLY}`],
+    absent: ['≈'],
+  },
+  {
+    name: 'ordinary-lift',
+    snapshot: snapshot([slot('primary', SETTING_LBS, false)], {
+      unitCoupling: null,
+      barRig: null,
+    }),
+    rail: ['2 × 3 @ 40 lbs'],
+    stage: ['1 3 40 — 2 3 40 —', '3 Reps 40 lbs'],
+    absent: ['≈', 'cables', 'treat the bar as loaded'],
+  },
+];

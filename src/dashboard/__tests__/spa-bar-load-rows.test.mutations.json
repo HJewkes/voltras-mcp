@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the rail keeps the cables' total on a weighed bar",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "  const exercises = deriveRailExercises(model, displayUnit, barLoads);",
+      "replace": "  const exercises = deriveRailExercises(model, displayUnit);",
+      "kills": [
+        "one bar load in the recap rows and the rail (VW-1114) shows a weighed bar at the heading total in the row and the rail"
+      ]
+    },
+    {
+      "name": "the recap row falls back to one cable",
+      "file": "src/dashboard/spa/live-page/RestView.tsx",
+      "find": "    return { row, weight: load.value, bar: barSetLoad(set, session, displayUnit) };",
+      "replace": "    return { row, weight: load.value, bar: null };",
+      "kills": [
+        "one bar load in the recap rows and the rail (VW-1114) shows a weighed bar at the heading total in the row and the rail",
+        "one bar load in the recap rows and the rail (VW-1114) labels an unweighed bar as cables only in the row and the rail"
+      ]
+    },
+    {
+      "name": "the rail drops what a bar row's load covers",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "  if (captions.length === 0) return null;",
+      "replace": "  if (captions.length >= 0) return null;",
+      "kills": [
+        "one bar load in the recap rows and the rail (VW-1114) labels an unweighed bar as cables only in the row and the rail"
+      ]
+    },
+    {
+      "name": "an exercise already left borrows the current bar's weight",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "current ? (session.barRig ?? null) : null",
+      "replace": "session.barRig ?? null",
+      "kills": [
+        "one bar load in the recap rows and the rail (VW-1114) never puts the current bar's weight on an exercise the session has left"
+      ]
+    },
+    {
+      "name": "a finished planned bar exercise shows one unit's plan",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "barLoads.get(planned.name)",
+      "replace": "undefined",
+      "kills": [
+        "one bar load in the recap rows and the rail (VW-1114) shows a finished planned bar exercise at the bar's load, not one unit's plan"
+      ]
+    },
+    {
+      "name": "every pair of units reads as a bar",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "  if (set.coupling !== 'rigid') return null;",
+      "replace": "",
+      "kills": [
+        "one bar load in the recap rows and the rail (VW-1114) leaves an ordinary lift on its own load with no caption"
+      ]
+    }
+  ]
+}

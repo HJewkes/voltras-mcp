@@ -21,8 +21,7 @@ import {
   activeCompletedSets,
   AUTO_ARM_BADGE_TEXT,
   autoArmedBadge,
-  barSetPartsLbs,
-  barSetTotalLbs,
+  barSetLoad,
   completedSetVerdict,
   deriveRecapPrescription,
   recapCompletedSets,
@@ -41,7 +40,8 @@ import { EffortCaption } from './ExerciseHeader';
 import { type MassUnit, formatMass } from './mass';
 import { deriveCoachLineCaption, type CoachLineCaption } from './coach-line-model';
 import { dashboardStore } from '../store';
-import { barLoadFrom, type BarLoad } from '../bar-lane';
+import { type BarLoad } from '../bar-lane';
+import { BarSetRow } from './BarSetRow';
 
 /*
  * ⚠ PORTING RULE (see LivePage.tsx): layout via `style`, colour via the on-surface context.
@@ -81,6 +81,13 @@ type MetricSpec = Pick<MetricProps, 'value' | 'unit' | 'label' | 'trend'> | null
 /** One logged set's row — the `done` arm of titan's `SetRowProps` union. */
 type DoneSetRow = Extract<SetRowProps, { state: 'done' }>;
 
+/** A recap row: its set's own load, or the load on the bar when two units shared one. */
+interface RecapRow {
+  row: Omit<DoneSetRow, 'weight'>;
+  weight: number;
+  bar: BarLoad | null;
+}
+
 /**
  * The set just finished, in whichever exercise it was done (VW-1030), or null when nothing
  * has been logged yet (pre-session / first set not closed).
@@ -119,32 +126,24 @@ function setRowType(set: CompletedSet): string | undefined {
   return setTypeLabel(set.setPurpose) ?? (autoArmedBadge(set) ? AUTO_ARM_BADGE_TEXT : undefined);
 }
 
-/**
- * The load a finished set's row and verdict show, in lbs: a bar two units share shows the
- * cables' total (VW-1105); any other set, or a bar whose partner setting is unknown, its own.
- */
-function shownLoadLbs(set: CompletedSet, session: SessionModel): number | null {
-  return barSetTotalLbs(set, session) ?? set.weightLbs;
-}
-
 /** The recap card's rows — one `done` row per logged set of the just-finished set's exercise. */
-function recapRows(model: DashboardModel, displayUnit: MassUnit): DoneSetRow[] {
+function recapRows(model: DashboardModel, displayUnit: MassUnit): RecapRow[] {
   const { session } = model;
   return recapCompletedSets(session).map((set, i) => {
     // SetRow needs a number; under the mock adapter no weight cascade arrives → 0, the same
     // fallback the rail uses (never a fabricated load). Converted to the display unit (VW-63).
-    const load = formatMass(shownLoadLbs(set, session) ?? 0, displayUnit);
-    return {
+    const load = formatMass(set.weightLbs ?? 0, displayUnit);
+    const row: RecapRow['row'] = {
       state: 'done',
       setNumber: i + 1,
       unit: load.unit,
       reps: set.repCount,
-      weight: load.value,
       // Ratio-of-best, not raw m/s — SetRow's strip bands the same domain SetStrip does.
       velocities: velocityRatios(set.reps),
       // rpe intentionally omitted — the store has none and the specimen's value was invented.
       setType: setRowType(set),
     };
+    return { row, weight: load.value, bar: barSetLoad(set, session, displayUnit) };
   });
 }
 
@@ -168,8 +167,7 @@ function verdictMetrics(
       : setFatigueState({ lossPct: loss, stop: set.fatigueStop, verdict: set.fatigueVerdict });
   // The load's UNIT is its label (e.g. value "20", label "lbs"/"kg") — no separate "Load"
   // caption. Converted to the client display unit (VW-63); the store stays lbs.
-  const loadLbs = shownLoadLbs(set, session);
-  const load = loadLbs !== null ? formatMass(loadLbs, displayUnit) : null;
+  const load = set.weightLbs !== null ? formatMass(set.weightLbs, displayUnit) : null;
   // Same rule `report.session_results`' "missed: X of Y" line uses (VW-262);
   // `no-target` (no plan attached, or an untargeted exercise) hides the tile.
   const target = completedSetVerdict(set, session);
@@ -188,16 +186,6 @@ function verdictMetrics(
       ? { value: target === 'miss' ? 'MISS' : 'HIT', label: 'Target', trend: 'neutral' }
       : null,
   ];
-}
-
-/**
- * A finished bar set's load on the bar (VW-1112): the estimate on a weighed bar, else the
- * cables with the bar weight not measured. Null off a bar, or when either setting is unknown.
- */
-function barSetLoad(set: CompletedSet, session: SessionModel, unit: MassUnit): BarLoad | null {
-  const parts = barSetPartsLbs(set, session);
-  if (parts === null || parts[0] === null || parts[1] === null) return null;
-  return barLoadFrom(parts, [], unit, session.barRig ?? null);
 }
 
 /**
@@ -365,7 +353,7 @@ function RecapCard({
 }: {
   name: string;
   heading: PrescriptionCells;
-  rows: DoneSetRow[];
+  rows: RecapRow[];
   tempo?: [number, number, number, number];
 }): ReactElement {
   return (
@@ -378,7 +366,7 @@ function RecapCard({
         unit={heading.unit}
         {...(tempo ? { tempo } : {})}
         indicator="velocity-loss"
-        setStates={rows.map((row) => ({ status: 'done' as const, velocities: row.velocities }))}
+        setStates={rows.map(({ row }) => ({ status: 'done' as const, velocities: row.velocities }))}
         testID="recap-card-heading"
       />
       {heading.effort !== null && (
@@ -388,7 +376,7 @@ function RecapCard({
       )}
       <View style={{ borderTopWidth: 1 }}>
         <SetTableHeader unit={heading.unit} showPrevious={false} />
-        {rows.map((row, i) => (
+        {rows.map(({ row, weight, bar }, i) => (
           // `SetRow` has no muted variant of its own `done` state (VW-260) — `setType` (set
           // above) already labels a non-working row, and this opacity wrapper is the extra
           // "look muted, not just labelled" cue, applied from OUTSIDE the titan component
@@ -402,7 +390,11 @@ function RecapCard({
                 : undefined
             }
           >
-            <SetRow {...row} />
+            {bar !== null ? (
+              <BarSetRow row={row} load={bar} />
+            ) : (
+              <SetRow {...row} weight={weight} />
+            )}
           </View>
         ))}
       </View>

@@ -88,25 +88,25 @@ When a set closes, the live page switches to its rest stage.
 />
 
 The **rest ring** counts down the rest length for this exercise
-(`src/dashboard/spa/live-page/RestView.tsx:250-283`<!-- anchor: function RestCountdown -->). In this capture that is the plan's own
+(`src/dashboard/spa/live-page/RestView.tsx:238-271`<!-- anchor: function RestCountdown -->). In this capture that is the plan's own
 rest, 90 seconds for Cable Chest Press (`scripts/dashboard-plan-drive.mjs:115-123`<!-- anchor: restSec: 90 -->). When the
 plan sets no rest, the ring counts down a default for the exercise's training intent and says
 "Default rest" under it, so a default never reads as your coach's number
 (`src/coach-copy/dashboard.ts`, `src/analytics/rest-defaults.ts:145-155`<!-- anchor: 'intent_default' -->).
 With no rest length at all, a clock counts up from the end of the set instead
-(`src/dashboard/spa/live-page/RestView.tsx:300-308`<!-- anchor: mode="up" -->).
+(`src/dashboard/spa/live-page/RestView.tsx:288-296`<!-- anchor: mode="up" -->).
 [Rest between sets](/concepts/fatigue-and-pacing#rest-between-sets) explains the defaults.
 
 The **pace footer** sits at the bottom of the rail. It shows **Left**, the planned sets still
 to do, **ETA**, the time the plan projects the session to end, and, once the first set starts,
 **Pace**: `on pace`, or how many minutes behind or ahead of the plan you are
-(`src/dashboard/spa/live-page/model.ts:1053-1081`<!-- anchor: export function derivePaceMetrics -->). When you are behind or ahead and the plan has
+(`src/dashboard/spa/live-page/model.ts:1116-1144`<!-- anchor: export function derivePaceMetrics -->). When you are behind or ahead and the plan has
 sets left to change, a sentence under the rail suggests sets to trim or add
-(`src/dashboard/spa/live-page/LivePage.tsx:272-274`<!-- anchor: derivePaceSuggestion(pace -->,
+(`src/dashboard/spa/live-page/LivePage.tsx:275-277`<!-- anchor: derivePaceSuggestion(pace -->,
 `src/dashboard/read-models/session-pace.ts:281-296`<!-- anchor: export function suggestPaceAdjustment -->). The same estimate drives the clock and
-pace marker at the top of the rail (`src/dashboard/spa/live-page/LivePage.tsx:258-265`<!-- anchor: budgetMs: pace.plannedMinutes -->). Without
+pace marker at the top of the rail (`src/dashboard/spa/live-page/LivePage.tsx:260-267`<!-- anchor: budgetMs: pace.plannedMinutes -->). Without
 an attached plan there is no footer at all, rather than a guessed finish time
-(`src/dashboard/spa/live-page/LivePage.tsx:222-230`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:1081`<!-- anchor: if (pace === null) return [] -->).
+(`src/dashboard/spa/live-page/LivePage.tsx:223-232`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:1144`<!-- anchor: if (pace === null) return [] -->).
 The capture does not pin the ETA, because it is wall-clock time.
 
 ## 4. Left and right

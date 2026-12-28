@@ -159,8 +159,10 @@ capture in the walkthrough for what the diverging stage actually looks like mid-
 Two units sharing one rigid bar are one lift, so they take the single stage instead
 (`src/dashboard/spa/bar-lane.ts:51`<!-- anchor: export function sharedBarUnits( -->). The lane plots each rep at the mean of the
 two units' speeds, the count is the one the lane draws, and the load reads as the two
-cables' total, with their sum in small text under it (`40 + 40 lbs · cables only, bar not
-weighed`). The bar's own weight is not measured yet, so the total never includes it. A
+cables' total, with their sum in small text under it (`40 + 40 lbs · cables only, bar weight
+not measured`). Once the bar has been weighed, the load is the estimate on the bar instead
+(`≈ 94`, over `on the bar · 40 + 40 lbs cables + 14 bar`). The header, the rest recap's rows and
+the session rail all show that same load. A
 "Units agree" chip replaces the left/right callout and turns amber when the units disagree
 on speed or cable travel over three reps
 (`src/dashboard/spa/bar-lane.ts:153`<!-- anchor: export function barChip( -->). If either unit stops
