@@ -310,6 +310,25 @@ describe('server.health', () => {
     expect(body.dashboardDisabledReason).toBeNull();
   });
 
+  it.each([
+    [{ listening: true, port: 7724, reason: null }],
+    [{ listening: false, port: null, reason: 'port_in_use' }],
+    [undefined],
+  ])('reports remote access as %j', async (remoteAccess) => {
+    const { placeholders, invoke } = makePlaceholders(['server.health']);
+    const state = {
+      lease: new WriteLease(),
+      cueSettings: { enabled: false, midSetEnabled: false, midSetMode: 'off' },
+      config: { adapter: 'node', dbPath: '/x', logLevel: 'info' },
+      remoteAccess,
+    } as never;
+    registerServerTools({} as never, state, placeholders as never);
+
+    const body = JSON.parse((await invoke('server.health', {})).content[0].text);
+
+    expect(body.remoteAccess).toEqual(remoteAccess ?? null);
+  });
+
   it('reports the LIVE cue settings, not the env vars they were seeded from', async () => {
     // Arrange: config still says both cues env vars were `off` at startup,
     // while `system.set_cues` has since turned both on. Health must report the

@@ -10,9 +10,9 @@
 // would surface that data to other devices on the same network without
 // any auth check.
 //
-// If a future caller wants to reach the dashboard from a phone or another
-// machine on their LAN, they should add an opt-in `host` override AND a
-// bearer-token check. CORS headers are intentionally absent today for the
+// A paired phone or tablet comes in through a second loopback port, behind
+// `tailscale serve`, with its own rules (`remote/listener.ts`, VW-854). Never
+// widen this bind for it. CORS headers are intentionally absent today for the
 // same reason — once cross-origin reads are allowed, the loopback bind is
 // the only thing keeping the dashboard private.
 //
@@ -204,13 +204,15 @@ import { fetchMuscleStrength, type MuscleStrengthStore } from './muscle-strength
 import {
   bootstrapFetchSiteAllowed,
   checkLoopbackRequest,
-  checkWriteRequest,
+  checkWriteAccess,
   injectWriteToken,
   mintWriteToken,
   WRITE_TOKEN_HEADER,
   type RequestAccess,
   type WriteGuardRejection,
 } from './write-guard.js';
+import { isDeviceWriteAllowed } from './remote/device-writes.js';
+import type { DeviceKind } from './remote/paired-devices.js';
 import type { CapturedTools } from '../actions/capture-handlers.js';
 import type { UiActionSurface } from '../store/types.js';
 import {
@@ -479,13 +481,19 @@ export async function startDashboardServer(
     startedAt: Date.now(),
     access: { via: 'loopback', writeToken: mintWriteToken() },
   };
+  const listen = async (onPort: number): Promise<DashboardServerHandle> => {
+    const listener = await listenOnPort(onPort, host, (req, res) =>
+      handleLoopbackRequest(req, res, opts.state, runtime),
+    );
+    return { ...listener, writeToken: runtime.access.writeToken };
+  };
   try {
-    return await listenOnPort(port, host, opts.state, runtime);
+    return await listen(port);
   } catch (err) {
     const retryable =
       opts.fallbackToEphemeralPort === true && isAddressInUse(err) && port !== EPHEMERAL_PORT;
     if (!retryable) throw err;
-    const handle = await listenOnPort(EPHEMERAL_PORT, host, opts.state, runtime);
+    const handle = await listen(EPHEMERAL_PORT);
     log.warn(dashboardPortFallbackMessage(port, handle.port, host));
     return handle;
   }
@@ -496,20 +504,22 @@ export async function startDashboardServer(
  * clock and what a request on this listener may do. One object so the handler's
  * arity stops growing.
  */
-interface DashboardRuntime {
+export interface DashboardRuntime {
   readonly startedAt: number;
   readonly access: RequestAccess;
 }
 
+/** A bound port. `close` is idempotent. */
+export type ListenerHandle = Pick<DashboardServerHandle, 'port' | 'close'>;
+
 /** One bind attempt: a fresh `http.Server` listening on exactly `port`. */
-function listenOnPort(
+export function listenOnPort(
   port: number,
   host: string,
-  state: DashboardServerState,
-  runtime: DashboardRuntime,
-): Promise<DashboardServerHandle> {
+  handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
+): Promise<ListenerHandle> {
   const server = createServer((req, res) => {
-    handleRequest(req, res, state, runtime).catch((err) => {
+    handle(req, res).catch((err) => {
       log.warn('dashboard: handler threw', err);
       if (!res.headersSent) {
         sendJson(res, 500, { error: 'internal_error' });
@@ -519,7 +529,7 @@ function listenOnPort(
     });
   });
 
-  return new Promise<DashboardServerHandle>((resolve, reject) => {
+  return new Promise<ListenerHandle>((resolve, reject) => {
     const onListenError = (err: Error): void => {
       server.removeListener('listening', onListening);
       reject(err);
@@ -528,7 +538,7 @@ function listenOnPort(
       server.removeListener('error', onListenError);
       const address = server.address();
       const boundPort = typeof address === 'object' && address !== null ? address.port : port;
-      resolve(makeHandle(server, boundPort, runtime.access.writeToken));
+      resolve(makeHandle(server, boundPort));
     };
     server.once('error', onListenError);
     server.once('listening', onListening);
@@ -590,11 +600,10 @@ export function dashboardPortInUseMessage(port: number, host: string): string {
   );
 }
 
-function makeHandle(server: Server, port: number, writeToken: string): DashboardServerHandle {
+function makeHandle(server: Server, port: number): ListenerHandle {
   let closed = false;
   return {
     port,
-    writeToken,
     close(): Promise<void> {
       if (closed) {
         return Promise.resolve();
@@ -614,7 +623,7 @@ function makeHandle(server: Server, port: number, writeToken: string): Dashboard
   };
 }
 
-async function handleRequest(
+async function handleLoopbackRequest(
   req: IncomingMessage,
   res: ServerResponse,
   state: DashboardServerState,
@@ -626,6 +635,24 @@ async function handleRequest(
     sendRejection(res, refusal);
     return;
   }
+  await serveDashboardRequest(req, res, requestUrl(req), state, runtime);
+}
+
+/** Parsed once per request, so a check on the path and its handler read the same one. */
+export function requestUrl(req: IncomingMessage): URL {
+  // The first arg to URL must be a full URL — synth a base because
+  // IncomingMessage.url is a path-only string.
+  return new URL(req.url ?? '/', 'http://localhost');
+}
+
+/** Serve a request its listener has already admitted, as `runtime.access` allows. */
+export async function serveDashboardRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  state: DashboardServerState,
+  runtime: DashboardRuntime,
+): Promise<void> {
   const { access } = runtime;
   const method = req.method ?? 'GET';
   if (method !== 'GET' && method !== 'POST' && method !== 'PATCH' && method !== 'DELETE') {
@@ -633,10 +660,6 @@ async function handleRequest(
     return;
   }
 
-  const rawUrl = req.url ?? '/';
-  // The first arg to URL must be a full URL — synth a base because
-  // IncomingMessage.url is a path-only string.
-  const url = new URL(rawUrl, 'http://localhost');
   const pathname = url.pathname;
 
   // Mutating plan routes are handled first: they are the only non-GET surface,
@@ -774,14 +797,14 @@ async function handleWrite(
   method: PlanMutationMethod,
   pathname: string,
 ): Promise<void> {
-  const rejection = checkWriteRequest(
+  const rejection = checkWriteAccess(
     {
       host: req.headers.host,
       origin: headerValue(req.headers.origin),
       contentType: req.headers['content-type'],
       token: headerValue(req.headers[WRITE_TOKEN_HEADER]),
     },
-    access.writeToken,
+    access,
   );
   if (rejection !== null) {
     sendRejection(res, rejection);
@@ -792,18 +815,30 @@ async function handleWrite(
     sendJson(res, 404, { error: 'not_found' });
     return;
   }
+  if (access.via === 'remote' && !isDeviceWriteAllowed(access.device.kind, actionNameOf(route))) {
+    sendJson(res, 403, {
+      error: 'device_not_allowed',
+      message: 'a paired device may not make this change',
+    });
+    return;
+  }
   if (route.kind === 'action') {
-    await handleAction(req, res, state, route);
+    await handleAction(req, res, state, access, route);
     return;
   }
   if (route.kind === 'rest') {
-    await handleRestTap(req, res, state, route);
+    await handleRestTap(req, res, state, access, route);
     return;
   }
-  await handlePlanMutation(req, res, state, route);
+  await handlePlanMutation(req, res, state, access, route);
 }
 
-function sendRejection(res: ServerResponse, rejection: WriteGuardRejection): void {
+/** The name a write is audited under, and the one the device policy checks. */
+function actionNameOf(route: WriteRoute): string {
+  return 'name' in route ? route.name : PLAN_ROUTE_ACTION_NAMES[route.kind];
+}
+
+export function sendRejection(res: ServerResponse, rejection: WriteGuardRejection): void {
   sendJson(res, rejection.status, { error: rejection.error, message: rejection.message });
 }
 
@@ -1401,6 +1436,7 @@ async function handleAction(
   req: IncomingMessage,
   res: ServerResponse,
   state: DashboardServerState,
+  access: RequestAccess,
   { method, name }: ActionRoute,
 ): Promise<void> {
   if (method !== 'POST') {
@@ -1413,7 +1449,7 @@ async function handleAction(
   }
   let body: Record<string, unknown>;
   try {
-    body = await readJsonBody(req);
+    body = await readWriteBody(req, access);
   } catch (err) {
     sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });
     return;
@@ -1440,6 +1476,7 @@ async function handleRestTap(
   req: IncomingMessage,
   res: ServerResponse,
   state: DashboardServerState,
+  access: RequestAccess,
   { name }: RestRoute,
 ): Promise<void> {
   const { store, restAdjustment } = state;
@@ -1449,7 +1486,7 @@ async function handleRestTap(
   }
   let body: Record<string, unknown>;
   try {
-    body = await readJsonBody(req);
+    body = await readWriteBody(req, access);
   } catch (err) {
     sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });
     return;
@@ -1604,6 +1641,7 @@ async function handlePlanMutation(
   req: IncomingMessage,
   res: ServerResponse,
   state: DashboardServerState,
+  access: RequestAccess,
   route: PlanRoute,
 ): Promise<void> {
   if (!hasPlanStore(state.store)) {
@@ -1612,7 +1650,7 @@ async function handlePlanMutation(
   }
   let body: Record<string, unknown>;
   try {
-    body = await readJsonBody(req);
+    body = await readWriteBody(req, access);
   } catch (err) {
     sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });
     return;
@@ -1792,12 +1830,33 @@ function matchPlanRoute(method: PlanMutationMethod, pathname: string): PlanRoute
   return null;
 }
 
+/** `ui_actions.surface` has no tablet value; `deviceId` tells an iPad from the wall. */
+const DEVICE_SURFACES: Readonly<Record<DeviceKind, UiActionSurface>> = {
+  phone: 'phone',
+  ipad: 'wall',
+};
+
+/**
+ * The body of a write route. On the remote listener the surface and device come
+ * from the pairing, replacing whatever the body claimed, so the audit row can be
+ * trusted (VW-854).
+ */
+async function readWriteBody(
+  req: IncomingMessage,
+  access: RequestAccess,
+): Promise<Record<string, unknown>> {
+  const body = await readJsonBody(req);
+  if (access.via === 'loopback') return body;
+  const { id, kind } = access.device;
+  return { ...body, surface: DEVICE_SURFACES[kind], deviceId: id };
+}
+
 /**
  * Read and parse a JSON request body. An empty body is `{}` — every write route
  * validates its own required fields, so "missing name" reads the same whether
  * the client sent nothing or sent `{}`.
  */
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+export async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -2413,7 +2472,7 @@ function parsePositiveInt(raw: string | null, fallback: number): number {
   return parsed;
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
+export function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -2423,7 +2482,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(text);
 }
 
-function sendHtml(res: ServerResponse, status: number, body: string): void {
+export function sendHtml(res: ServerResponse, status: number, body: string): void {
   res.writeHead(status, {
     'content-type': 'text/html; charset=utf-8',
     'content-length': Buffer.byteLength(body),
@@ -2462,7 +2521,7 @@ function headerValue(raw: string | string[] | undefined): string | undefined {
   return Array.isArray(raw) ? undefined : raw;
 }
 
-function serveSpaAsset(res: ServerResponse, pathname: string): void {
+export function serveSpaAsset(res: ServerResponse, pathname: string): void {
   const relative = pathname.slice('/app/'.length);
   const target = normalize(join(SPA_DIR, relative));
   // Path-traversal guard: the resolved file must stay inside SPA_DIR.
