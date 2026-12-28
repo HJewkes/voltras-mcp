@@ -386,8 +386,8 @@ about it. `ui_action` (VW-1129) says so, once per saved change:
 { "summary": "Rest extended by 30 s from the phone; 110 s of rest left" }
 ```
 
-- `action` names the write: an allowlisted dashboard action, a plan-builder edit
-  (`plan.exercise.update`, …), `rest.extend` or `rest.skip`.
+- `action` names the write: an allowlisted dashboard action, a plan-builder edit,
+  `rest.extend` or `rest.skip`.
 - `surface` is the label the screen sent: `phone` or `wall`. `wall` covers every other
   screen, an iPad or a browser on the Mac included, so the summary says "the dashboard".
 - `session_id` is there only when a session was open.
