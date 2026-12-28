@@ -37,11 +37,12 @@ function keepScreenAwake(): () => void {
 
   onChange();
   document.addEventListener('visibilitychange', onChange);
-  document.addEventListener('click', onChange);
+  // Capture phase: a react-native-web button stops its click from bubbling up to the document.
+  document.addEventListener('click', onChange, true);
   return () => {
     stopped = true;
     document.removeEventListener('visibilitychange', onChange);
-    document.removeEventListener('click', onChange);
+    document.removeEventListener('click', onChange, true);
     releaseQuietly(lock);
   };
 }

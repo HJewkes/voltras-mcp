@@ -79,11 +79,12 @@ Open `dashboardUrl` in a browser on the same machine. The dashboard binds `127.0
 so another computer or a phone on your network cannot reach it
 (`src/dashboard/server.ts:283`<!-- anchor: DEFAULT_DASHBOARD_HOST = '127.0.0.1' -->).
 
-If you publish the dashboard to a phone or tablet yourself, for example through your own HTTPS
-proxy, Safari's **Share > Add to Home Screen** installs it as a full-screen app
-(`src/dashboard/spa/public/manifest.webmanifest`). The live page keeps the screen on while it
-is open. Safari allows that only over HTTPS and after a tap, so tap the page once when you
-open it (`src/dashboard/spa/use-screen-wake-lock.ts`).
+It also refuses any request that a proxy forwarded or that names another host
+(`src/dashboard/write-guard.ts`), so there is no supported way to open it on a phone or tablet
+yet. The page is ready to install as a full-screen app when there is one.
+
+The live page asks the browser to keep the screen on while it is open. If the browser refuses,
+the page asks again at your next click (`src/dashboard/spa/use-screen-wake-lock.ts`).
 
 You can open it at any point in a session. While a session is open, the server sends that
 session's finished sets with every update, so a page opened or reloaded mid-session shows

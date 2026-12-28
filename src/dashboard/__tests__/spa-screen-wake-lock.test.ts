@@ -3,7 +3,7 @@
 // The live page keeps the screen on (VW-1127): held while visible, taken again after the page
 // was hidden, given back on leaving, and silent where the browser has no lock or refuses it.
 
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +14,7 @@ vi.hoisted(() => {
 });
 
 import { LivePagePanel } from '../spa/panels/LivePagePanel.js';
+import { UnitToggle } from '../spa/UnitToggle.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -126,6 +127,22 @@ describe('the live page screen wake lock', () => {
 
     await tapPage();
     expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks again when the tap lands on a button, which stops its click from bubbling', async () => {
+    request.mockRejectedValueOnce(new DOMException('Permission was denied', 'NotAllowedError'));
+    const toggle = createElement(UnitToggle, { unit: 'lbs', onChange: () => {} });
+    await act(async () =>
+      root.render(createElement(Fragment, null, createElement(LivePagePanel), toggle)),
+    );
+    const kg = [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+      (button) => button.textContent?.toLowerCase() === 'kg',
+    );
+    expect(kg).toBeDefined();
+
+    await act(async () => kg?.click());
+
+    expect(locks).toHaveLength(1);
   });
 
   it('does nothing where the browser has no wake lock', async () => {
