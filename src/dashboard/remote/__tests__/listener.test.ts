@@ -176,6 +176,16 @@ async function writeHeaders({ cookie }: Paired): Promise<Headers> {
   return { ...ORIGIN, cookie, [WRITE_TOKEN_HEADER]: token };
 }
 
+async function seedEndedSession(id: string): Promise<string> {
+  await state.store.putSession({
+    kind: 'training',
+    id,
+    startedAt: '2026-09-18T12:00:00.000Z',
+    endedAt: '2026-09-18T13:00:00.000Z',
+  });
+  return id;
+}
+
 describe('an unpaired device', () => {
   it('has walks that cover every kind of route', () => {
     expect(API_PATHS).toEqual(
@@ -255,6 +265,17 @@ describe('an unpaired device', () => {
     const headers = { ...ORIGIN, [WRITE_TOKEN_HEADER]: loopback.writeToken };
     const path = '/api/actions/profile.log_bodyweight';
     expect((await send(path, { method: 'POST', headers, body: {} })).status).toBe(401);
+  });
+
+  it('cannot save a session check-in, and nothing is stored', async () => {
+    const sessionId = await seedEndedSession('checkin-unpaired');
+    const reply = await send('/api/actions/session.checkin', {
+      method: 'POST',
+      headers: { ...ORIGIN, [WRITE_TOKEN_HEADER]: loopback.writeToken },
+      body: { input: { sessionId, answers: [{ code: 'felt', value: 'Fine.' }] } },
+    });
+    expect([reply.status, errorOf(reply)]).toEqual([401, 'not_paired']);
+    expect(await state.store.getSelfReportsForSession(sessionId)).toEqual([]);
   });
 
   it.each(['no-dot', 'x.y', '', '.'])('is not let in by the cookie "%s"', async (value) => {
@@ -479,6 +500,25 @@ describe('a paired device', () => {
     const reply = await post(`/api/actions/${name}`, await writeHeaders(pairDirectly()));
     expect(errorOf(reply)).toBe('invalid_input');
   });
+
+  it.each(['phone', 'ipad'] as const)(
+    'saves a session check-in from a %s and reads it back on the summary',
+    async (kind) => {
+      const sessionId = await seedEndedSession(`checkin-${kind}`);
+      const paired = pairDirectly(kind);
+      const reply = await post('/api/actions/session.checkin', await writeHeaders(paired), {
+        actionId: `checkin-${kind}`,
+        input: { sessionId, answers: [{ code: 'felt', value: 'Steady all the way through.' }] },
+      });
+      expect(reply.status).toBe(200);
+      const summary = await send(`/api/session-summary/${sessionId}`, {
+        headers: { cookie: paired.cookie },
+      });
+      expect(JSON.parse(summary.body)).toMatchObject({
+        checkin: { answers: { felt: 'Steady all the way through.' } },
+      });
+    },
+  );
 
   it.each(['phone', 'ipad'] as const)('may call no device tool from a %s', async (kind) => {
     const headers = await writeHeaders(pairDirectly(kind));

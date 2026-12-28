@@ -290,6 +290,7 @@ import type { SessionKindFilter } from '../store/session-kind.js';
 import { localDate, todayLocal } from '../analytics/training-days.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { fetchMesocycle, type MesocycleStore } from './read-models/mesocycle.js';
+import { readSessionCheckin, type SessionCheckinStore } from './read-models/session-checkin.js';
 import { readTopBanner, type BannerStore } from './read-models/banners.js';
 import { readWeightOverview, type WeightOverviewStore } from './read-models/weight-overview.js';
 import { parseActivityQuery, readActivity } from './activity.js';
@@ -395,6 +396,7 @@ export interface DashboardServerState {
     listActivity?: SessionStore['listActivity'];
   } & Partial<DashboardPlanStore> &
     Partial<DashboardSessionStore> &
+    Partial<SessionCheckinStore> &
     Partial<GoalProgressStore> &
     Partial<WeightOverviewStore>;
   /**
@@ -882,6 +884,17 @@ function hasSessionStore(
     typeof store.getSession === 'function' &&
     typeof store.getSetsForSession === 'function' &&
     typeof store.getSetsForExercise === 'function'
+  );
+}
+
+/** @see hasPlanStore — same narrowing, for the summary's check-in read (VW-1131). */
+function hasCheckinStore(
+  store: DashboardServerState['store'],
+): store is DashboardServerState['store'] & SessionCheckinStore {
+  return (
+    typeof store.getSession === 'function' &&
+    typeof store.getSelfReportsForSession === 'function' &&
+    typeof store.listTrainingDayInstants === 'function'
   );
 }
 
@@ -1382,7 +1395,10 @@ async function serveSessionSummary(
     sendJson(res, 404, { error: 'not_found' });
     return;
   }
-  sendJson(res, 200, summary);
+  const checkin = hasCheckinStore(state.store)
+    ? await readSessionCheckin(state.store, sessionId, new Date())
+    : undefined;
+  sendJson(res, 200, checkin === undefined ? summary : { ...summary, checkin });
 }
 
 /** @see hasPlanStore — same narrowing, for the per-muscle strength reads (VW-330). */

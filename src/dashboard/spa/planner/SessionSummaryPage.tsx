@@ -6,7 +6,8 @@
  * per session; the grouping is done server-side in `session-summary.ts` from each
  * set's own `exerciseId`. Each band reads left to right: how it moved (the
  * verdict and the set it read), the sets behind that, and next time's load.
- * The raw set table sits below the bands, under the fold on the wall.
+ * The raw set table sits below the bands, under the fold on the wall. Between them sits the
+ * optional session check-in (VW-1131), closed until the lifter opens it.
  *
  * Every number and choice comes from `session-summary-model.ts`; the files in
  * `summary/` are markup. Explanations sit behind tips, per titan's design floor.
@@ -26,9 +27,13 @@ import { fetchSessionSummary } from './planner-client';
 import { ErrorNote, PAGE_PADDING } from './PlanBuilderPage';
 import { SPACE } from './design';
 import { ExerciseBand } from './summary/ExerciseBand';
+import { SessionCheckinCard } from './summary/SessionCheckinCard';
 import { SetRecordTable } from './summary/SetRecordTable';
 import { SummaryHeader } from './summary/SummaryHeader';
-import type { SessionSummaryView } from '../../read-models/session-summary-view';
+import type {
+  SessionCheckinView,
+  SessionSummaryView,
+} from '../../read-models/session-summary-view';
 
 export function SessionSummaryPage(props: { sessionId: string }): React.JSX.Element {
   const summary = useStore(dashboardStore, (s) => s.sessionSummary);
@@ -88,6 +93,13 @@ function useSummaryLoad(sessionId: string): boolean {
   return absent;
 }
 
+/** Puts a saved check-in on the loaded summary, unless another session has replaced it. */
+function storeCheckin(sessionId: string, checkin: SessionCheckinView): void {
+  const { sessionSummary, applyPlanner } = dashboardStore.getState();
+  if (sessionSummary?.session.id !== sessionId) return;
+  applyPlanner({ sessionSummary: { ...sessionSummary, checkin } });
+}
+
 function PagePlane(props: { children: React.ReactNode }): React.JSX.Element {
   return (
     <Surface level="base" style={{ minHeight: '100%', padding: PAGE_PADDING, gap: SPACE.sm }}>
@@ -98,7 +110,7 @@ function PagePlane(props: { children: React.ReactNode }): React.JSX.Element {
 
 function Ledger(props: { summary: SessionSummaryView }): React.JSX.Element {
   const displayUnit = useStore(dashboardStore, (s) => s.displayUnit);
-  const { exercises } = props.summary;
+  const { exercises, session, checkin } = props.summary;
   return (
     <PagePlane>
       <SummaryHeader summary={props.summary} displayUnit={displayUnit} />
@@ -115,6 +127,14 @@ function Ledger(props: { summary: SessionSummaryView }): React.JSX.Element {
             displayUnit={displayUnit}
           />
         ))
+      )}
+      {checkin !== undefined && (
+        <SessionCheckinCard
+          key={session.id}
+          sessionId={session.id}
+          checkin={checkin}
+          onSaved={(saved) => storeCheckin(session.id, saved)}
+        />
       )}
       {exercises.length > 0 && <SetRecordTable exercises={exercises} displayUnit={displayUnit} />}
     </PagePlane>
