@@ -306,6 +306,16 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     source: 'src/state/session-recorder.ts',
   },
   {
+    name: 'VMCP_REPLAY_AT',
+    section: 'Diagnostics',
+    defaultValue: '_unset_',
+    accepts: 'ISO 8601 instant with `Z` or an offset',
+    onInvalid: 'stops startup',
+    purpose:
+      'Starts the server on what the store had recorded by that moment: the session, the finished sets, and the reps so far of an open set. What the store cannot answer is left out, and `/api/snapshot` names it under `replay`. It works on a temporary copy of the store and slot bindings, with the journal, the frame recorder, TrueCoach and remote access off, and it refuses to start unless `VOLTRA_ADAPTER=mock`.',
+    source: 'src/state/replay-boot.ts',
+  },
+  {
     name: 'VMCP_TRUECOACH_USERNAME',
     section: 'TrueCoach',
     defaultValue: '_unset_',
