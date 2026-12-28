@@ -30,8 +30,9 @@ import {
 import type { RemoteAccess } from '../write-guard.js';
 import { deviceCookie, judgeRequest, parseRemoteHost, remoteOrigin } from './gate.js';
 import { renderPairPage } from './pair-page.js';
-import { PairedDevices, type PairedDevice } from './paired-devices.js';
-import { PairingCodes } from './pairing-codes.js';
+import type { PairedDevice, PairedDevices } from './paired-devices.js';
+import type { PairingCodes } from './pairing-codes.js';
+import type { Pairing } from './pairing-routes.js';
 
 /** How long an open response can outlive a revoke or an expiry. */
 export const PAIRING_RECHECK_MS = 5000;
@@ -73,11 +74,15 @@ export interface RemoteAccessHandle {
   close(): Promise<void>;
 }
 
-/** Start the remote listener if the config asks for it. Never throws. */
+/**
+ * Start the remote listener if the config asks for it. Never throws. `pairing` is the same
+ * object the Mac's own routes hold, so a code made there works here.
+ */
 export async function startRemoteAccess(
-  config: Pick<Config, 'remoteHost' | 'remotePort' | 'pairedDevicesPath'>,
+  config: Pick<Config, 'remoteHost' | 'remotePort'>,
   state: DashboardServerState,
   dashboardUp: boolean,
+  pairing: Pairing,
 ): Promise<RemoteAccessHandle> {
   if (config.remoteHost === undefined) return off('not_configured');
   if (!dashboardUp) return failed('dashboard_off', 'the dashboard is not running');
@@ -88,14 +93,7 @@ export async function startRemoteAccess(
   }
   const port = config.remotePort;
   try {
-    const devices = new PairedDevices(config.pairedDevicesPath);
-    const listener = await startRemoteListener({
-      host,
-      port,
-      state,
-      devices,
-      codes: new PairingCodes(),
-    });
+    const listener = await startRemoteListener({ host, port, state, ...pairing });
     log.info(`remote access listening on ${DEFAULT_DASHBOARD_HOST}:${listener.port}`);
     return {
       status: { listening: true, port: listener.port, reason: null },

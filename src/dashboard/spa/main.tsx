@@ -57,6 +57,8 @@ import { CheckinPage } from './checkin/CheckinPage';
 import { WeightPage } from './weight/WeightPage';
 import { BodyPage } from './body/BodyPage';
 import { DaysPage } from './days/DaysPage';
+import { DevicesPage } from './devices/DevicesPage';
+import { readJson } from './api-client';
 import type { PrescriptionView } from './adapter';
 
 // Reconciliation backstop (VMCP-03.04): structural changes now arrive instantly via
@@ -82,9 +84,8 @@ function useDashboardController(): void {
     let cancelled = false;
     const poll = async (): Promise<void> => {
       try {
-        const res = await fetch('/api/snapshot', { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as Snapshot;
+        // Also what sends a revoked phone back to the pairing page, on every route.
+        const data = await readJson<Snapshot>('/api/snapshot');
         if (cancelled) return;
         dashboardStore.getState().applySnapshot(data, Date.now());
       } catch {
@@ -177,6 +178,8 @@ function RoutePage(): React.JSX.Element | null {
       return <CheckinPage />;
     case 'weight':
       return <WeightPage />;
+    case 'devices':
+      return <DevicesPage />;
     // Both render their own chrome in `App`.
     case 'goals':
     case 'live':

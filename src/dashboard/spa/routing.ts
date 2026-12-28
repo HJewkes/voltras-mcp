@@ -58,6 +58,11 @@ export interface WeightRoute {
   name: 'weight';
 }
 
+/** The page that pairs, lists and revokes phones and iPads (VW-854). It works on the Mac only. */
+export interface DevicesRoute {
+  name: 'devices';
+}
+
 export type Route =
   | LiveRoute
   | PlanRoute
@@ -66,7 +71,8 @@ export type Route =
   | BodyRoute
   | DaysRoute
   | CheckinRoute
-  | WeightRoute;
+  | WeightRoute
+  | DevicesRoute;
 
 /** Sentinel the server accepts in place of a real session id. */
 export const LATEST_SESSION = 'latest';
@@ -84,6 +90,7 @@ export function parseRoute(hash: string): Route {
   if (head === 'days') return { name: 'days' };
   if (head === 'checkin') return { name: 'checkin' };
   if (head === 'weight') return { name: 'weight' };
+  if (head === 'devices') return { name: 'devices' };
   if (head === 'body') return bodyRoute(rest[0]);
   if (head === 'summary') {
     const raw = rest[0];
@@ -112,6 +119,8 @@ export function routeHash(route: Route): string {
       return '#/checkin';
     case 'weight':
       return '#/weight';
+    case 'devices':
+      return '#/devices';
     case 'body':
       return route.muscle === undefined ? '#/body' : `#/body/${encodeURIComponent(route.muscle)}`;
     case 'summary':

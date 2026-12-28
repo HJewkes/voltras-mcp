@@ -15,6 +15,12 @@
  * `GET /api/bootstrap` and retries ONCE. That makes a stale wall tab heal on
  * its next write instead of needing a human to reload it. A second failure is
  * a real error and surfaces as one.
+ *
+ * ── On a paired phone or iPad (VW-854) ────────────────────────────────────
+ *
+ * Once the pairing is revoked or expires, every request answers 401
+ * `not_paired`. The page then reloads once, and the server sends the pairing
+ * page in its place.
  */
 
 import type { ActivityPage, ActorLabel } from '../activity.js';
@@ -63,10 +69,21 @@ interface Failure {
   detail: Record<string, unknown> | null;
 }
 
+const DEVICE_NOT_ALLOWED_MESSAGE = 'Use the Mac for this';
+
+let leaving = false;
+
+function reloadToPair(): void {
+  if (leaving) return;
+  leaving = true;
+  window.location.reload();
+}
+
 async function failureOf(res: Response): Promise<Failure> {
   const detail = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   const error = detail?.error;
-  const message = detail?.message;
+  if (res.status === 401 && error === 'not_paired') reloadToPair();
+  const message = error === 'device_not_allowed' ? DEVICE_NOT_ALLOWED_MESSAGE : detail?.message;
   return {
     error: typeof error === 'string' ? error : `http_${res.status}`,
     message: typeof message === 'string' ? message : `HTTP ${res.status}`,

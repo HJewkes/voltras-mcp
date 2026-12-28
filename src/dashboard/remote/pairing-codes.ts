@@ -55,6 +55,13 @@ export class PairingCodes {
     return { code, expiresAt: new Date(expiresAtMs).toISOString() };
   }
 
+  /** ISO-8601 end of the live code, or `null` when there is none. */
+  liveUntil(): string | null {
+    const live = this.#live;
+    if (live === null || this.#now() >= live.expiresAtMs) return null;
+    return new Date(live.expiresAtMs).toISOString();
+  }
+
   /**
    * Try a submitted code. Returns the offer and consumes the code, or returns `null`.
    * Anything that is not the code counts as a wrong try, whatever its type or length.

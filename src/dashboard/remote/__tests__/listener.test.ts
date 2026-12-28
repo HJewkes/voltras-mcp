@@ -529,7 +529,9 @@ describe('a paired device', () => {
     const headers = await writeHeaders(paired);
     for (const path of ['/api/devices', '/api/devices/code', `/api/devices/${paired.id}`]) {
       for (const method of ['GET', 'POST', 'DELETE']) {
-        expect((await send(path, { method, headers })).status).toBe(404);
+        const body = method === 'POST' ? { kind: 'phone' } : undefined;
+        const reply = await send(path, { method, headers, body });
+        expect([method, path, reply.status]).toEqual([method, path, 404]);
       }
     }
     expect(devices.list()).toHaveLength(1);
@@ -635,11 +637,12 @@ describe('startRemoteAccess', () => {
   const config = () => ({
     remoteHost: HOST as string | undefined,
     remotePort: 0 as number | null,
-    pairedDevicesPath: join(dir, 'started.json'),
   });
+  const start = (over: Partial<ReturnType<typeof config>> = {}, dashboardUp = true) =>
+    startRemoteAccess({ ...config(), ...over }, state, dashboardUp, { devices, codes });
 
   it('listens on loopback when a host is configured', async () => {
-    const access = await startRemoteAccess(config(), state, true);
+    const access = await start();
     expect(access.status).toMatchObject({ listening: true, reason: null });
     const port = access.status.port as number;
     expect((await send('/api/snapshot', { port })).status).toBe(401);
@@ -657,7 +660,7 @@ describe('startRemoteAccess', () => {
     ['the host is one word', { remoteHost: 'localhost' }, true, 'invalid_host'],
   ])('stays off when %s', async (_name, over, dashboardUp, reason) => {
     const error = vi.spyOn(log, 'error').mockImplementation(() => undefined);
-    const access = await startRemoteAccess({ ...config(), ...over }, state, dashboardUp);
+    const access = await start(over, dashboardUp);
     expect(access.status).toEqual({ listening: false, port: null, reason });
     expect(error).toHaveBeenCalledTimes(reason === 'not_configured' ? 0 : 1);
     await access.close();
@@ -665,8 +668,7 @@ describe('startRemoteAccess', () => {
 
   it('stays off, and moves to no other port, when the port is taken', async () => {
     const error = vi.spyOn(log, 'error').mockImplementation(() => undefined);
-    const taken = { ...config(), remotePort: remote.port };
-    const access = await startRemoteAccess(taken, state, true);
+    const access = await start({ remotePort: remote.port });
     expect(access.status).toEqual({ listening: false, port: null, reason: 'port_in_use' });
     expect(String(error.mock.calls[0][0])).toContain('already in use');
   });
