@@ -35,6 +35,7 @@ import { effortTargetFor } from '../../../profile/effort-target.js';
 import type { FatigueStop } from './fatigue-state';
 import type { ResolvedRest } from '../../../analytics/rest-defaults.js';
 import type { SnapshotBarRig } from '../adapter';
+import { barLoadFrom, type BarLoad } from '../bar-lane';
 
 export type { SetPurpose, SetupCard, SessionPaceView };
 
@@ -457,6 +458,25 @@ export function barSetTotalLbs(set: CompletedSet, session: SessionModel): number
   return parts[0] + parts[1];
 }
 
+/**
+ * A finished bar set's load on the bar (VW-1112): the estimate on a weighed bar, else the
+ * cables with the bar weight not measured. With either unit's setting unknown it has no total
+ * and says to treat the bar as loaded (VW-1111). Null off a bar.
+ *
+ * The session's rig is the current exercise's, so a set of an exercise the session has left
+ * never borrows it: its load is the cables only, with nothing said about the bar's weight.
+ */
+export function barSetLoad(
+  set: CompletedSet,
+  session: SessionModel,
+  unit: MassUnit,
+): BarLoad | null {
+  const parts = barSetPartsLbs(set, session);
+  if (parts === null) return null;
+  const current = (set.exerciseName ?? session.exerciseName) === session.exerciseName;
+  return barLoadFrom(parts, [], unit, current ? (session.barRig ?? null) : 'not_carried');
+}
+
 /** The recapped exercise's completed sets, oldest-first. See {@link recapExerciseName}. */
 export function recapCompletedSets(session: SessionModel): CompletedSet[] {
   const name = recapExerciseName(session);
@@ -542,6 +562,12 @@ function summaryLoad(
   if (lbs === null) return { weight: NO_VALUE, unit: formatMass(0, displayUnit).unit };
   const load = formatMass(lbs, displayUnit);
   return { weight: load.value, unit: load.unit };
+}
+
+/** A rail row at the heading's own total when its exercise is on a bar two units share. */
+function withRailBarLoad(row: SessionRailExercise, bar: BarLoad | undefined): SessionRailExercise {
+  if (bar === undefined) return row;
+  return { ...row, summary: { ...row.summary, weight: bar.total?.value ?? NO_VALUE } };
 }
 
 /** One prescription lockup's cells, in the shape titan's `SetsRepsLoad` takes. */
@@ -912,6 +938,27 @@ function buildUpcomingRow(
 }
 
 /**
+ * The bar load behind each rail row, by exercise name (VW-1114): the last finished set's, or
+ * `liveBar`, the one the page header shows, for the current exercise. An exercise that is not
+ * on a bar two units share has no entry, and its row keeps its own load.
+ */
+export function railBarLoads(
+  session: SessionModel,
+  displayUnit: MassUnit,
+  liveBar: BarLoad | null,
+): Map<string, BarLoad> {
+  const loads = new Map<string, BarLoad>();
+  for (const set of session.completedSets) {
+    const name = set.exerciseName ?? session.exerciseName;
+    const load = barSetLoad(set, session, displayUnit);
+    if (load === null) loads.delete(name);
+    else loads.set(name, load);
+  }
+  if (liveBar !== null) loads.set(session.exerciseName, liveBar);
+  return loads;
+}
+
+/**
  * The session rail's exercise list. With a plan attached (VW-49) the FULL ordered list
  * renders: exercises already done, the active one (rich live detail), and dimmed
  * `upcoming` ones. Without a plan the store cannot honestly list more than one, so only
@@ -920,7 +967,13 @@ function buildUpcomingRow(
 export function deriveRailExercises(
   model: DashboardModel,
   displayUnit: MassUnit = 'lbs',
+  barLoads: ReadonlyMap<string, BarLoad> = new Map(),
 ): SessionRailExercise[] {
+  return railRows(model, displayUnit).map((row) => withRailBarLoad(row, barLoads.get(row.name)));
+}
+
+/** The rail's rows, each at its own load; {@link deriveRailExercises} puts the bar loads on. */
+function railRows(model: DashboardModel, displayUnit: MassUnit): SessionRailExercise[] {
   const { session, live } = model;
   // NO SESSION at all — no `snapshot.session`, no plan, nothing logged, nothing streaming
   // (VW-68). Emit an EMPTY list so the rail shows an honest empty treatment rather than a stub

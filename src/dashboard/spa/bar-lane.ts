@@ -206,13 +206,17 @@ function rigMassText(massLbs: number, unit: MassUnit): string {
   return `${massLbs < 0 ? '−' : '+'} ${value} bar`;
 }
 
+/**
+ * The rig a bar's load is read against: null when the bar names none, `'not_carried'` when the
+ * snapshot does not say which rig it was, so nothing may be claimed about its weight.
+ */
+export type BarRigSource = SnapshotBarRig | null | 'not_carried';
+
 /** Both settings known: the estimate on a weighed bar, else the cables with the bar unknown. */
-function knownBarLoad(
-  cableLbs: number,
-  sum: string,
-  unit: MassUnit,
-  rig: SnapshotBarRig | null,
-): BarLoad {
+function knownBarLoad(cableLbs: number, sum: string, unit: MassUnit, rig: BarRigSource): BarLoad {
+  if (rig === 'not_carried') {
+    return { total: formatMass(cableLbs, unit), caption: `${sum} · cables only` };
+  }
   const estimate = estimateFromCables(cableLbs, rig ?? undefined);
   if (estimate.kind !== 'estimate') {
     return {
@@ -233,14 +237,14 @@ function knownBarLoad(
 /**
  * The load readout from two per-unit settings in lbs (null = unknown or not reporting).
  * `silent` names the units not reporting; an unknown setting on a reporting unit is still
- * unknown, so it never reads as an unloaded cable. `rig` is the bar's rig, null when none is
- * named; only a weighed rig adds a bar weight.
+ * unknown, so it never reads as an unloaded cable. `rig` is the bar's rig; only a weighed
+ * rig adds a bar weight.
  */
 export function barLoadFrom(
   parts: readonly [number | null, number | null],
   silent: readonly LimbSide[],
   unit: MassUnit,
-  rig: SnapshotBarRig | null = null,
+  rig: BarRigSource = null,
 ): BarLoad {
   const sum = `${partsText(parts, unit)} ${unit}`;
   const [left, right] = parts;

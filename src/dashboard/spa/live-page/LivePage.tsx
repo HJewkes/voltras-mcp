@@ -18,6 +18,7 @@ import {
   derivePaceMetrics,
   derivePaceSuggestion,
   deriveRailExercises,
+  railBarLoads,
   deriveRailMetrics,
   liveRepCount,
   stageIsEmpty,
@@ -28,10 +29,10 @@ import {
 } from './model';
 import { FATIGUE_PANEL_CHROME, FATIGUE_PANEL_FALLBACK_BODY } from './panel-geometry';
 import type { DivergingHeroModel, LimbAsymmetry, LiveFatigueModel } from './fatigue-model';
-import { BarUnitsChip } from './BarUnits';
+import { BarLoadCaption, BarUnitsChip } from './BarUnits';
 import { AlertCue } from './LiveControlsRow';
 import { exertionMessage } from './live-copy';
-import { type BarView } from '../bar-lane';
+import { type BarLoad, type BarView } from '../bar-lane';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
 
@@ -219,7 +220,8 @@ export function LivePage({
     setStartMs,
     nowMs,
   });
-  const exercises = deriveRailExercises(model, displayUnit);
+  const barLoads = railBarLoads(model.session, displayUnit, bar?.load ?? null);
+  const exercises = deriveRailExercises(model, displayUnit, barLoads);
   // Volume/Tonnage rollup (VW-52), plus a "Missed: N" tile (VW-262) when at
   // least one set missed its rep floor — appended, never replacing, so a
   // session with nothing to flag keeps the plain rollup.
@@ -268,6 +270,7 @@ export function LivePage({
           // than showing zeros. No Fatigue tile — no honest session-wide signal to source it.
           metrics={metrics.length > 0 ? metrics : undefined}
         />
+        <RailBarCaptions loads={barLoads} shown={exercises.map((exercise) => exercise.name)} />
         <PaceSuggestionCaption
           sentence={derivePaceSuggestion(pace, model.session.plannedExercises)}
         />
@@ -339,6 +342,28 @@ export function LivePage({
       <IsometricWalkthrough signal={isometric} />
       <IsometricVerdictCard card={verdict.visible ? verdict.card : null} />
     </Surface>
+  );
+}
+
+/**
+ * What each bar row's load covers, under the rail and named by exercise (VW-1114): titan's
+ * `SessionRail` rows take a load but no caption. Renders nothing with no bar on the rail.
+ */
+function RailBarCaptions({
+  loads,
+  shown,
+}: {
+  loads: ReadonlyMap<string, BarLoad>;
+  shown: readonly string[];
+}) {
+  const captions = [...loads].filter(([name]) => shown.includes(name));
+  if (captions.length === 0) return null;
+  return (
+    <View testID="rail-bar-captions" style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 6 }}>
+      {captions.map(([name, load]) => (
+        <BarLoadCaption key={name} caption={`${name} · ${load.caption}`} />
+      ))}
+    </View>
   );
 }
 
