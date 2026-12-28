@@ -1,0 +1,167 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "show the session row's exercise",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "    setIds: closed.map((row) => row.id),\n",
+      "replace": "    setIds: closed.map((row) => row.id),\n    ...(session.exerciseId !== undefined ? { exerciseId: session.exerciseId } : {}),\n",
+      "kills": [
+        "the last exercise named by t comes from the set, with its time, for a session recorded before auditing",
+        "one past, two futures says nothing the other future would contradict: a set started by a call"
+      ]
+    },
+    {
+      "name": "pass the session's lifter through",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "    setIds: closed.map((row) => row.id),\n",
+      "replace": "    setIds: closed.map((row) => row.id),\n    ...(session.lifter !== undefined ? { lifter: session.lifter } : {}),\n",
+      "kills": [
+        "the last exercise named by t comes from the set, with its time, for a session recorded before auditing"
+      ]
+    },
+    {
+      "name": "pass a set's lifter through",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "    startedAt: row.startedAt,\n",
+      "replace": "    startedAt: row.startedAt,\n    ...(row.lifter !== undefined ? { lifter: row.lifter } : {}),\n",
+      "kills": [
+        "one past, two futures says nothing the other future would contradict: a set started by a call"
+      ]
+    },
+    {
+      "name": "drop the sample cut",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "stored.samples.filter((sample) => sample.timestamp <= ms)",
+      "replace": "stored.samples.filter((sample) => sample.timestamp <= Infinity || ms < 0)",
+      "kills": [
+        "a replay at t cuts a rep under way at t and leaves out what came after",
+        "a replay at t is right or unknown at every frame of a run whose settings keep moving"
+      ]
+    },
+    {
+      "name": "show every unit rep event of an open set",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "    ...unitRepsUpTo(row, at.ms),",
+      "replace": "    ...unitRepsUpTo(row, Infinity),",
+      "kills": ["a replay at t cuts a rep under way at t and leaves out what came after"]
+    },
+    {
+      "name": "copy the row's weight into the open device",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "    device: { connected: false },",
+      "replace": "    device: {\n      connected: false,\n      ...(covering[0]?.weightLbs !== undefined ? { weightLbs: covering[0].weightLbs } : {}),\n    },",
+      "kills": [
+        "a replay at t does not show a load dialled in after set.start before it was dialled in",
+        "a replay at t gives a guided load its settings at the close and none before it",
+        "one past, two futures says nothing the other future would contradict: a set started by a call"
+      ]
+    },
+    {
+      "name": "treat a session with no end as endless",
+      "file": "src/store/sqlite-store.ts",
+      "find": "(ended_at > ? OR (ended_at IS NULL AND ? <= coalesce(",
+      "replace": "(ended_at > ? OR (ended_at IS NULL AND ? IS NOT coalesce(",
+      "kills": ["a replay at t shows a session nobody ended up to its last set and not after it"]
+    },
+    {
+      "name": "show an upgraded set's exercise while it is open",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "autoArmed && row.upgraded === true",
+      "replace": "autoArmed && row.upgraded === undefined",
+      "kills": [
+        "a replay at t shows no exercise or purpose for an auto-armed set that was later upgraded",
+        "one past, two futures says nothing the other future would contradict: a set the bridge opened with no exercise id"
+      ]
+    },
+    {
+      "name": "show an auto-armed set's purpose while it is open",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "...(autoArmed ? {} : purposeFields(row))",
+      "replace": "...purposeFields(row)",
+      "kills": [
+        "a replay at t shows no exercise or purpose for an auto-armed set that was later upgraded"
+      ]
+    },
+    {
+      "name": "leave a missing open set unnamed",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "open === undefined ? ['set'] : []",
+      "replace": "open === undefined ? [] : []",
+      "kills": ["a replay at t names the set as unknown when no row covers t"]
+    },
+    {
+      "name": "leave a missing effort context unnamed",
+      "file": "src/state/replay-unknown.ts",
+      "find": "    'effortContext',\n    'settingChangedAtRep',\n  ],",
+      "replace": "    'settingChangedAtRep',\n  ],",
+      "kills": [
+        "a replay at t shows a row without an effort context as the row once closed, and no setting while open"
+      ]
+    },
+    {
+      "name": "take the weight reported after t",
+      "file": "src/state/replay-last-known.ts",
+      "find": "rep.targetWeightTenths > 0 && rep.ts <= ms",
+      "replace": "rep.targetWeightTenths > 0 && ms > 0",
+      "kills": [
+        "a replay at t keeps the last reported weight, with its time, when the load moves during a rep"
+      ]
+    },
+    {
+      "name": "believe a call that never completed",
+      "file": "src/state/replay-last-known.ts",
+      "find": "row.resultStatus === 'ok' && row.completedAt! <= at",
+      "replace": "row.createdAt <= at",
+      "kills": [
+        "the last exercise named by t stays the older one, with its older time, when completeUiAction fails for a switch"
+      ]
+    },
+    {
+      "name": "pair a set before its partner closed",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "partner === undefined || partner.endedAt > at.iso",
+      "replace": "partner === undefined",
+      "kills": ["two units fills each slot, and pairs the sets only once both have closed"]
+    },
+    {
+      "name": "ignore the slot a switch named",
+      "file": "src/state/replay-last-known.ts",
+      "find": "      slots.has(slotOf(row)),",
+      "replace": "      slots.size > 0,",
+      "kills": [
+        "two units does not take the other unit's switch, recorded under this session, for its own"
+      ]
+    },
+    {
+      "name": "ignore a slot swap",
+      "file": "src/state/replay-last-known.ts",
+      "find": " || rows.some((row) => row.actionName === 'slot.swap')",
+      "replace": "",
+      "kills": ["two units takes no switch from the trail once the slots were swapped"]
+    },
+    {
+      "name": "ignore a session that began in the same call",
+      "file": "src/state/replay-last-known.ts",
+      "find": "rivals.length === 0 ? start : undefined",
+      "replace": "start",
+      "kills": [
+        "two units does not take the other unit's session.start for its own when that row was lost"
+      ]
+    },
+    {
+      "name": "show the last of two sessions on one slot",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "claims.length === 1) return claims[0]!",
+      "replace": "claims.length > 0) return claims.at(-1)!",
+      "kills": ["two units shows neither of two sessions recorded on one slot at once"]
+    },
+    {
+      "name": "keep per-rep figures in old units",
+      "file": "src/state/live-state-hydrate.ts",
+      "find": "if (!hasDeviceNativeUnits(row)) return",
+      "replace": "if (row.id !== '') return",
+      "kills": ["a replay at t does not show the per-rep figures of a row kept in the old units"]
+    }
+  ]
+}
