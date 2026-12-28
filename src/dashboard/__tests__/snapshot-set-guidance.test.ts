@@ -97,6 +97,7 @@ interface Fixture {
   noSession?: boolean;
   /** What the store holds for the last set (VW-499). */
   reportedRir?: number | '4+';
+  open?: ActiveSet;
 }
 
 function planStore(fixture: Fixture) {
@@ -128,7 +129,7 @@ function dashboardState(fixture: Fixture): DashboardServerState {
           live: {
             snapshotDevice: (): DeviceSnapshot => ({ connected: true }),
             snapshotSession: () => (fixture.noSession ? undefined : session),
-            snapshotSet: () => undefined,
+            snapshotSet: () => fixture.open,
             snapshotCompletedSets: () =>
               fixture.sets.map((set) => ({ set, device: { connected: true } })),
           },
@@ -223,6 +224,11 @@ describe('snapshot effort question (VW-499)', () => {
     [
       'asks nothing after a warm-up',
       { sets: [closedSet('w', [1], { setPurpose: 'warmup' })] },
+      null,
+    ],
+    [
+      'asks nothing while the next set is open',
+      { sets: DROPPING, open: closedSet('open', [], { endedAt: undefined, status: 'active' }) },
       null,
     ],
     [

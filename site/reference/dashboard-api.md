@@ -361,7 +361,9 @@ snapshot again:
 - `rest_limit`: the rest already has 10 added minutes.
 
 In `/api/snapshot`, `rest.seconds` is the length with the changes in it, `rest.elapsedMs` is
-the time already rested, and `rest.addedSeconds` is the time added. A change lasts for one
+the time already rested, and `rest.addedSeconds` is the time added. While a set is open, and
+before the first set with reps, no rest is running: `rest.restId`, `rest.elapsedMs` and
+`rest.effort` are `null` and `rest.seconds` is the planned length. A change lasts for one
 rest, and a server restart drops it. `rest.effort` is `{ reported }`, the reps in reserve
 saved for the set before the rest (0 to 10, `"4+"` or `null`), or `null` when that set takes no
 answer. The page saves one through the action route as `report_effort`, and removes it as
