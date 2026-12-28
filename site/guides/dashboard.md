@@ -46,7 +46,7 @@ shows what the server records.
 - **No effort reading yet.** The live page and the session summary show velocity loss and a
   fatigue verdict, but no measured RPE or reps in reserve. The live page does show an effort
   target under the prescription: the plan's RPE, or your tier's default target
-  (`src/dashboard/spa/live-page/model.ts:557-574`<!-- anchor: function deriveEffort -->). The
+  (`src/dashboard/spa/live-page/model.ts:583-600`<!-- anchor: function deriveEffort -->). The
   [effort readout](/coming-soon/effort-readout) is coming soon.
 
 No capture on this site comes from a real Voltra. Most captures come from the real MCP
@@ -108,7 +108,7 @@ At phone width the stepper becomes a step count and the buttons stack:
 turns the dashboard on, and how to find its address. In short: call
 [`server.health`](/reference/server) and open the `dashboardUrl` it returns. The port is
 `7723` unless that port was busy, so read the address rather than typing it
-(`src/tools/server-tools.ts:262-264`<!-- anchor: falls back to an OS-assigned one -->).
+(`src/tools/server-tools.ts:260-261`<!-- anchor: falls back to an OS-assigned one -->).
 
 You can open the page at any point in a session. While a session is open, the server sends
 its finished sets with every update, so a page opened or reloaded mid-session shows them

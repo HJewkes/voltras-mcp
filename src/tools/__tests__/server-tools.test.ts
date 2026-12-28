@@ -6,7 +6,16 @@
 // `adapter`/`dbPath`/`logLevel` from config.
 import { describe, expect, it, vi } from 'vitest';
 
+import type * as WhisperPaths from '../../voice/whisper-paths.js';
+
 vi.mock('@voltras/node-sdk', () => ({}));
+
+const { readVoiceReady } = vi.hoisted(() => ({ readVoiceReady: vi.fn() }));
+vi.mock('../../voice/whisper-paths.js', async (importOriginal) => {
+  const original = await importOriginal<typeof WhisperPaths>();
+  readVoiceReady.mockImplementation(() => original.readVoiceReady());
+  return { ...original, readVoiceReady };
+});
 
 const { registerServerTools } = await import('../server-tools.js');
 const { noopChannelPublisher, McpChannelPublisher } =
@@ -358,7 +367,7 @@ describe('server.health', () => {
   });
 
   it('reports voiceReady for both whisper artifacts', async () => {
-    // Arrange: the probe reads the real node_modules at module load, so assert
+    // Arrange: the probe reads the real node_modules, so assert
     // the shape rather than the values — CI installs nodejs-whisper without
     // building it, a bench machine has both (VW-155).
     const { placeholders, invoke } = makePlaceholders(['server.health']);
@@ -377,6 +386,29 @@ describe('server.health', () => {
     expect(typeof body.voiceReady.addon).toBe('boolean');
     expect(typeof body.voiceReady.whisperCli).toBe('boolean');
     expect(typeof body.voiceReady.model).toBe('boolean');
+  });
+
+  it('reports the voice model ready once it downloads, without a restart', async () => {
+    // Arrange
+    const { placeholders, invoke } = makePlaceholders(['server.health']);
+    const state = {
+      lease: new WriteLease(),
+      cueSettings: { enabled: false, midSetEnabled: false, midSetMode: 'off' },
+      config: { adapter: 'node', dbPath: '/x', logLevel: 'info' },
+    } as never;
+    registerServerTools({} as never, state, placeholders as never);
+    const readModel = async (): Promise<boolean> =>
+      JSON.parse((await invoke('server.health', {})).content[0].text).voiceReady.model;
+
+    // Act: the model lands on disk between the two calls.
+    readVoiceReady.mockReturnValueOnce({ addon: true, whisperCli: true, model: false });
+    const before = await readModel();
+    readVoiceReady.mockReturnValueOnce({ addon: true, whisperCli: true, model: true });
+    const after = await readModel();
+
+    // Assert
+    expect(before).toBe(false);
+    expect(after).toBe(true);
   });
 
   it('throws if the placeholder is missing', () => {

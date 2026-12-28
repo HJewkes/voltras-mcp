@@ -110,7 +110,7 @@ with no reload. The workout you have selected stays selected across those refres
 
 The plan builder is the one page that writes. Each of its edits needs a same-origin request
 that carries a per-boot write token (`src/dashboard/server.ts:96-99`<!-- anchor: per-boot write token -->,
-`src/dashboard/write-guard.ts:85-95`<!-- anchor: checkToken(headers.token, expectedToken) -->). A page from another site, open in a browser on the same
+`src/dashboard/write-guard.ts:86-96`<!-- anchor: checkToken(headers.token, expectedToken) -->). A page from another site, open in a browser on the same
 machine, cannot make that request, so it cannot change your plan
 (`src/dashboard/write-guard.ts:3-31`<!-- anchor: What this defends against -->). The guard does not stop another program running as your
 user, which can read the token the way it can read the store itself
