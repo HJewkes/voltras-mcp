@@ -80,7 +80,7 @@ When a set closes, the live page switches to its rest stage.
   shot="live-rest"
   :callouts='[
     {"quote": "SET VERDICT 5 Reps 140 lbs 12%", "text": "The set you just finished: reps, load and velocity loss."},
-    {"quote": "Next: Cable Chest Press, set 2 of 3", "text": "What comes next in the plan, under the rest ring."},
+    {"quote": "Next: Cable Chest Press, set 2 of 3", "text": "What comes next in the plan, beside the rest ring."},
     {"quote": "VOLUME 5 TONNAGE 700 lbs", "text": "The session so far, in the rail on the left."},
     {"quote": "1/8 sets", "text": "Working sets done out of every set the plan holds."},
     {"quote": "PACE on pace", "text": "Where the session stands against the plan, in the pace footer."}
@@ -88,25 +88,29 @@ When a set closes, the live page switches to its rest stage.
 />
 
 The **rest ring** counts down the rest length for this exercise
-(`src/dashboard/spa/live-page/RestView.tsx:243-276`<!-- anchor: function RestCountdown -->). In this capture that is the plan's own
+(`src/dashboard/spa/live-page/RestCountdown.tsx:190-212`<!-- anchor: function RestCountdown -->). In this capture that is the plan's own
 rest, 90 seconds for Cable Chest Press (`scripts/dashboard-plan-drive.mjs:115-123`<!-- anchor: restSec: 90 -->). When the
 plan sets no rest, the ring counts down a default for the exercise's training intent and says
-"Default rest" under it, so a default never reads as your coach's number
+"Default rest" beside it, so a default never reads as your coach's number
 (`src/coach-copy/dashboard.ts`, `src/analytics/rest-defaults.ts:145-155`<!-- anchor: 'intent_default' -->).
 With no rest length at all, a clock counts up from the end of the set instead
-(`src/dashboard/spa/live-page/RestView.tsx:293-301`<!-- anchor: mode="up" -->).
+(`src/dashboard/spa/live-page/RestCountdown.tsx:203`<!-- anchor: mode="up" -->).
 [Rest between sets](/concepts/fatigue-and-pacing#rest-between-sets) explains the defaults.
+
+**+30 s** and **Skip** change this rest on every open screen. +30 s adds time from where the
+clock stands, up to 10 extra minutes in one rest, and it still works after a skip. Neither button
+touches the Voltra or a timer your agent has started.
 
 The **pace footer** sits at the bottom of the rail. It shows **Left**, the planned sets still
 to do, **ETA**, the time the plan projects the session to end, and, once the first set starts,
 **Pace**: `on pace`, or how many minutes behind or ahead of the plan you are
-(`src/dashboard/spa/live-page/model.ts:1106-1134`<!-- anchor: export function derivePaceMetrics -->). When you are behind or ahead and the plan has
+(`src/dashboard/spa/live-page/model.ts:1142-1170`<!-- anchor: export function derivePaceMetrics -->). When you are behind or ahead and the plan has
 sets left to change, a sentence under the rail suggests sets to trim or add
 (`src/dashboard/spa/live-page/LivePage.tsx:275-277`<!-- anchor: derivePaceSuggestion(pace -->,
 `src/dashboard/read-models/session-pace.ts:281-296`<!-- anchor: export function suggestPaceAdjustment -->). The same estimate drives the clock and
 pace marker at the top of the rail (`src/dashboard/spa/live-page/LivePage.tsx:260-267`<!-- anchor: budgetMs: pace.plannedMinutes -->). Without
 an attached plan there is no footer at all, rather than a guessed finish time
-(`src/dashboard/spa/live-page/LivePage.tsx:223-232`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:1134`<!-- anchor: if (pace === null) return [] -->).
+(`src/dashboard/spa/live-page/LivePage.tsx:223-232`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:1143`<!-- anchor: if (pace === null) return [] -->).
 The capture does not pin the ETA, because it is wall-clock time.
 
 ## 4. Left and right

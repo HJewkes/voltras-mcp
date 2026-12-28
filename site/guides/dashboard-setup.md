@@ -82,7 +82,7 @@ so another computer or a phone on your network cannot reach it
 You can open it at any point in a session. While a session is open, the server sends that
 session's finished sets with every update, so a page opened or reloaded mid-session shows
 the sets already done (`src/state/live-state.ts:1471-1482`<!-- anchor: snapshotCompletedSets -->,
-`src/dashboard/spa/adapter.ts:828-838`<!-- anchor: function summariseCompletedEntry -->). When the session ends, the live page clears its set
+`src/dashboard/spa/adapter.ts:844-854`<!-- anchor: function summariseCompletedEntry -->). When the session ends, the live page clears its set
 log; the **review** screen shows the finished session.
 
 Before a Voltra connects, the live page says so instead of showing empty panels:
