@@ -315,3 +315,69 @@ describe('SqliteSessionStore — RIR-velocity fit', () => {
     }
   });
 });
+
+describe('reported reps in reserve across re-harvests (VW-499)', () => {
+  const EASY = [0.45, 0.44, 0.43, 0.42, 0.41, 0.4] as const;
+  const key = { userId: LOCAL_USER_ID, exerciseId: 'row' };
+
+  function reportOf(store: SqliteSessionStore, setId: string): unknown {
+    return (store as unknown as { db: DatabaseSync }).db
+      .prepare(`SELECT self_reported_rir AS rir, lifter FROM failure_anchors WHERE set_id = ?`)
+      .all(setId)
+      .map((row) => ({ ...row }));
+  }
+
+  it.each([
+    ['a set the filter never labelled', EASY],
+    ['a set harvested as a failure', DECAY],
+  ])('keeps the report on %s', async (_name, velocities) => {
+    const set = failureSet('row-1', 'sess-1', 'row', velocities);
+    const store = await storeWith([set]);
+    try {
+      await store.harvestFailureAnchor(set, 3);
+
+      await store.harvestFailureAnchor(set);
+      await store.reharvestExercise(key);
+
+      expect(reportOf(store, 'row-1')).toEqual([{ rir: 3, lifter: null }]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it('keeps the report through a relabel to a guest and back', async () => {
+    const set = failureSet('row-1', 'sess-1', 'row', EASY);
+    const store = await storeWith([set]);
+    try {
+      await store.harvestFailureAnchor(set, 3);
+
+      await store.harvestFailureAnchor((await store.patchSetLifter('row-1', 'Jordan'))!);
+      expect(reportOf(store, 'row-1')).toEqual([{ rir: 3, lifter: 'Jordan' }]);
+      await store.harvestFailureAnchor((await store.patchSetLifter('row-1', null))!);
+
+      expect(reportOf(store, 'row-1')).toEqual([{ rir: 3, lifter: null }]);
+    } finally {
+      await store.close();
+    }
+  });
+
+  it('carries the report onto the row a newer filter version writes', async () => {
+    const set = failureSet('row-1', 'sess-1', 'row', EASY);
+    const store = await storeWith([set]);
+    try {
+      await store.harvestFailureAnchor(set, 3);
+      (store as unknown as { db: DatabaseSync }).db.exec(
+        `UPDATE failure_anchors SET filter_version = 'failure-harvest@0.0.1'`,
+      );
+
+      await store.reharvestExercise(key);
+
+      expect(reportOf(store, 'row-1')).toEqual([
+        { rir: 3, lifter: null },
+        { rir: 3, lifter: null },
+      ]);
+    } finally {
+      await store.close();
+    }
+  });
+});
