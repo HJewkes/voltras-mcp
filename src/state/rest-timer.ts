@@ -80,6 +80,7 @@ export const defaultScheduler: Scheduler = (callback, delayMs) => {
 export type RestTimerCancelReason =
   | 'next_set'
   | 'disconnect'
+  | 'skipped'
   | 'dispose'
   | 'replaced'
   | 'cap_reached';
