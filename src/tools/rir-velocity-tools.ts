@@ -22,6 +22,7 @@ import {
   rirForVelocity,
   velocityForRir,
   type RirModelVelocityMps,
+  type RirPointsUsed,
   type RirVelocityModel,
 } from '../analytics/rir-velocity.js';
 import { RirVelocityFitInput, RirVelocityTargetInput } from '../schemas/rir-velocity.js';
@@ -38,12 +39,14 @@ const FIT_DESCRIPTION =
   "Re-fit this lifter's own RIR-velocity curve for one exercise from their recorded working " +
   'sets done at a constant load (Weight Training with no chains, eccentric or damper setting), ' +
   'and store it. Qualifying sets are those in the 70-90% band of estimated 1RM that ended ' +
-  'at failure or carry a self-reported reps-in-reserve; every rep in such a set is one point, ' +
+  'at failure or carry reps in reserve reported with `set.update`; every rep in such a set is one point, ' +
   'with reps in reserve counted back from the last rep. Returns `fitted`, a `reason` naming ' +
   'either what the fit stands on or which minimum was not met, the `model` itself when one ' +
   'stands (a linear fit, with `r2` and `rirErrorReps` — the residual error expressed in reps, ' +
   'the unit the source paper reports), and a `qualification` count of sets, sessions and reps ' +
-  'considered. A fit that fails its minimums DELETES any previously stored curve rather than ' +
+  'considered. `pointsUsed` counts the reps fitted by kind: `failure` and `reported`, which ' +
+  'weigh half. `trusted` never rests on reported sets: the failure sets have to earn it alone. ' +
+  'A fit that fails its minimums DELETES any previously stored curve rather than ' +
   'leaving a stale one readable. Individual curves are the whole point: ' +
   JUKIC_2024_FINDING;
 
@@ -109,18 +112,31 @@ async function fit(
 ): Promise<{
   exerciseId: string;
   fitted: boolean;
+  trusted: boolean;
   reason: string;
-  model: RirVelocityModel | null;
+  pointsUsed: RirPointsUsed;
+  model: Omit<RirVelocityModel, 'failureOnly'> | null;
   qualification: Record<string, number>;
 }> {
   const result = await state.store.refitRirVelocityModel(LOCAL_USER_ID, input.exerciseId);
   return {
     exerciseId: input.exerciseId,
     fitted: result.model !== null,
+    trusted: isTrustedRirModel(result.model ?? undefined),
     reason: result.reason,
-    model: result.model,
+    pointsUsed: result.pointsUsed,
+    model: withoutFailureOnly(result.model),
     qualification: { ...result.qualification },
   };
+}
+
+/** The curve as the tool reports it: the failure-only fit inside it is for the live cue. */
+function withoutFailureOnly(
+  model: RirVelocityModel | null,
+): Omit<RirVelocityModel, 'failureOnly'> | null {
+  if (model === null) return null;
+  const { failureOnly: _liveOnly, ...curve } = model;
+  return curve;
 }
 
 /** What a caller gets when asking a reps-in-reserve prescription for a velocity. */

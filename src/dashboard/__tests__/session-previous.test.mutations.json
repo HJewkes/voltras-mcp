@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a lighter stated working set is dropped",
+      "file": "src/dashboard/read-models/session-previous.ts",
+      "find": "selectReportedWorkingSets(session)",
+      "replace": "selectReportedWorkingSets(session.map((s) => ({ ...s, purposeStated: false })))",
+      "kills": [
+        "the session before, per exercise (VW-930) lists a lighter set the lifter stated as working, through to the line"
+      ]
+    },
+    {
+      "name": "test and unreviewed sessions count as last time",
+      "file": "src/dashboard/read-models/session-previous.ts",
+      "find": "getSetsForExercise({ ...key, ...lifter })",
+      "replace": "getSetsForExercise({ ...key, ...lifter, kind: 'any' })",
+      "kills": [
+        "the session before, per exercise (VW-930) skips a test session",
+        "the session before, per exercise (VW-930) skips a session nobody has reviewed"
+      ]
+    },
+    {
+      "name": "a later session answers for an older summary",
+      "file": "src/dashboard/read-models/session-previous.ts",
+      "find": "set.startedAt < session.startedAt && ",
+      "replace": "",
+      "kills": [
+        "the session before, per exercise (VW-930) never reads a later session into an older summary"
+      ]
+    },
+    {
+      "name": "a shared bar reads one unit's load",
+      "file": "src/dashboard/read-models/session-previous.ts",
+      "find": "asBarEfforts(earlier, await statedCardCoupling(store, key)).sets.filter(",
+      "replace": "earlier.filter(",
+      "kills": [
+        "the session before, on two units (VW-930) reads a shared bar at the total of both units, whichever unit started first"
+      ]
+    }
+  ]
+}

@@ -31,7 +31,7 @@ rated low confidence (`src/tools/rir-velocity-tools.ts:216-240`<!-- anchor: expo
 
 **A velocity target for a given RIR needs your own curve.** `rir_velocity.target` returns no
 target, with a caveat, until `rir_velocity.fit` has fitted a curve for that lift
-(`src/tools/rir-velocity-tools.ts:148-163`<!-- anchor: resolveRirVelocityTarget -->). It never falls back to the general model.
+(`src/tools/rir-velocity-tools.ts:164-179`<!-- anchor: resolveRirVelocityTarget -->). It never falls back to the general model.
 
 **The verdict words work.** The live card and the session summary show a verdict such as Good,
 Slowing, Grinding or Form breaking down. That verdict comes from velocity loss, range of

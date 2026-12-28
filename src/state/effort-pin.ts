@@ -8,7 +8,7 @@
 // dropped if any of them changed while the store reads were in flight: a later
 // pin with the newer inputs is already on its way.
 
-import type { RirVelocityModel } from '../analytics/rir-velocity.js';
+import { failureOnlyModel, type RirVelocityModel } from '../analytics/rir-velocity.js';
 import { log } from '../logger.js';
 import { findPlannedExerciseForSession } from '../store/planned-exercise-for-session.js';
 import { LOCAL_USER_ID, type SessionStore } from '../store/types.js';
@@ -96,7 +96,8 @@ async function loadProfile(
   if (set.exerciseId === undefined) return 'no_exercise';
   const stored = await store.getRirVelocityModel(LOCAL_USER_ID, set.exerciseId);
   const model = stored?.model as unknown as RirVelocityModel | undefined;
-  const profile = profileToPin(model, deviceResistanceFamily(device), now);
+  // VW-499: a live cue never acts on reported reps in reserve.
+  const profile = profileToPin(failureOnlyModel(model), deviceResistanceFamily(device), now);
   if (typeof profile === 'string') return profile;
   const relativeIntensity = await relativeIntensityOf(store, set.exerciseId, device.weightLbs);
   return { profile, relativeIntensity };

@@ -64,6 +64,7 @@ import {
   type StoredSide,
 } from '../store/types.js';
 import { assertLimbCorrectable, assertLimbOnOneUnit } from './set-limb.js';
+import { assertRirReportable, assertSetNotOpen } from './reported-rir.js';
 import { CURRENT_VELOCITY_UNITS } from '../store/velocity-units.js';
 
 import { deviceRepCount } from '../state/device-rep-count.js';
@@ -287,7 +288,9 @@ const SET_UPDATE_DESCRIPTION =
   "`{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or " +
   "leg did it, so its volume moves to that side; `'both'` says both did it together; " +
   '`limb: null` clears it. `limb` is refused on ' +
-  'one side of a two-unit pair. `note` adds a note to the set. Pass at least one of the three. Only the lifter and limb are ' +
+  'one side of a two-unit pair. `note` adds a note to the set. `rir` records the reps in ' +
+  'reserve the lifter reported for a closed working set, for `rir_velocity.fit`; a second one ' +
+  'replaces the first. Pass at least one of the four. Reps and load are never ' +
   'editable — nothing else about a closed set is a matter of intent.';
 
 const SET_GET_DESCRIPTION =
@@ -1744,15 +1747,22 @@ async function updateStoredSet(
   limb: StoredLimb | null;
   exerciseId: string | null;
   notes: SetNote[];
+  rir?: number;
 }> {
-  if (input.lifter === undefined && input.limb === undefined && input.note === undefined) {
-    throw new ToolError('INVALID_INPUT', 'Pass lifter, limb or note: there is nothing to change.');
+  const { lifter, limb, note, rir } = input;
+  if ([lifter, limb, note, rir].every((field) => field === undefined)) {
+    throw new ToolError(
+      'INVALID_INPUT',
+      'Pass lifter, limb, note or rir: there is nothing to change.',
+    );
   }
+  if (rir !== undefined) assertSetNotOpen(state, input.setId);
   const before = await state.store.getSet(input.setId);
   if (before === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(input.setId)}.`);
   }
   if (input.limb !== undefined && input.limb !== null) assertLimbCorrectable(before);
+  if (rir !== undefined) assertRirReportable(before);
   let updated: StoredSet | undefined = before;
   if (input.limb !== undefined) updated = await state.store.patchSetLimb(before.id, input.limb);
   if (input.lifter !== undefined)
@@ -1764,12 +1774,14 @@ async function updateStoredSet(
   if (input.lifter !== undefined || input.limb !== undefined) {
     await resyncOwnerBaseline(state, updated, baselineSideOf(before));
   }
+  if (rir !== undefined) await state.store.harvestFailureAnchor(updated, rir);
   return {
     setId: updated.id,
     lifter: updated.lifter ?? null,
     limb: updated.limb ?? null,
     exerciseId: updated.exerciseId ?? null,
     notes: await notesForSets(state.store, [updated]),
+    ...(rir !== undefined ? { rir } : {}),
   };
 }
 

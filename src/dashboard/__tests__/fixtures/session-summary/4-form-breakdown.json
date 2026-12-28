@@ -109,6 +109,7 @@
         "targetWeightLbs": 90
       },
       "progressionNote": null,
+      "previous": null,
       "loadDrift": null
     },
     {
@@ -169,6 +170,7 @@
         "targetWeightLbs": null
       },
       "progressionNote": null,
+      "previous": null,
       "loadDrift": null
     }
   ]

@@ -118,6 +118,22 @@ export const RIR_VELOCITY_MODEL_UNTRUSTED_CALIBRATION_CONFIDENCE: ConfidenceIndi
     `its error (\`rirErrorReps\`) is ${String(TRUSTED_RIR_ERROR_REPS)} reps or under.`,
 };
 
+/** A curve tight enough by its own error, whose failure sets alone do not earn trust (VW-499). */
+export const RIR_VELOCITY_MODEL_REPORTED_CALIBRATION_CONFIDENCE: ConfidenceIndicator = {
+  axis: 'model-calibration',
+  level: 'medium',
+  reasoning:
+    "reading comes from the lifter's own fitted RIR-velocity curve (VW-298), but that curve " +
+    'leans on reps in reserve the lifter reported, and its sets taken to failure do not pass ' +
+    'the trust bound by themselves',
+  userMessage:
+    'This RIR estimate comes from a curve fitted partly to the reps in reserve you reported, ' +
+    'so read it as a range rather than a count.',
+  improvementPath:
+    'Reported reps in reserve shape the curve but never make it trusted; that takes enough ' +
+    'recorded sets that ended at failure.',
+};
+
 /**
  * The input-domain axis: whether this particular estimate's inputs land inside
  * the regression's calibration window.

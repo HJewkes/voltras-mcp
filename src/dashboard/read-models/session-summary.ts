@@ -54,6 +54,7 @@ import {
   type LoadDriftStore,
 } from '../../analytics/load-drift.js';
 import type { DashboardPlanStore } from '../plan-api.js';
+import { resolvePrevious, type PreviousSetsStore } from './session-previous.js';
 import type { ExerciseNameLookup } from './plan-tree.js';
 import type {
   SessionSummaryExercise,
@@ -81,7 +82,7 @@ export type {
 };
 
 /** The `SessionStore` slice the summary needs beyond the planning methods. */
-export interface DashboardSessionStore extends LoadDriftStore {
+export interface DashboardSessionStore extends LoadDriftStore, PreviousSetsStore {
   getSession(id: string): Promise<StoredSession | undefined>;
   getSetsForSession(sessionId: string): Promise<StoredSet[]>;
   listSessions(filter: {
@@ -176,7 +177,7 @@ export async function buildSessionSummary(
     exercises.push(
       await buildExerciseSummary(
         { store, nameOf },
-        { exerciseId, sets, sessionId, programId: program?.id },
+        { exerciseId, sets, session, programId: program?.id },
       ),
     );
   }
@@ -220,11 +221,11 @@ async function buildExerciseSummary(
   args: {
     exerciseId: string | null;
     sets: StoredSet[];
-    sessionId: string;
+    session: StoredSession;
     programId: string | undefined;
   },
 ): Promise<SessionSummaryExercise> {
-  const { exerciseId, sets, sessionId, programId } = args;
+  const { exerciseId, sets, session, programId } = args;
   const expectedRangeFor = await resolveExpectedRepRanges(deps.store, { exerciseId, programId });
   const setViews = sets.map((set, index) => toSetView(set, index, expectedRangeFor));
   const weights = sets.map((s) => s.weightLbs).filter((w): w is number => w !== undefined);
@@ -236,7 +237,7 @@ async function buildExerciseSummary(
   const { progression, progressionNote } = await resolveProgression(deps.store, {
     exerciseId,
     sets,
-    sessionId,
+    sessionId: session.id,
     programId,
   });
   const loadDrift = await resolveLoadDrift(deps.store, { exerciseId, sets, programId });
@@ -264,6 +265,7 @@ async function buildExerciseSummary(
     progression,
     progressionNote,
     loadDrift,
+    previous: await resolvePrevious(deps.store, { exerciseId, session, sets }),
   };
 }
 

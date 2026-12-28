@@ -3618,6 +3618,7 @@ const EMPTY_RIR_VELOCITY_FIT: RirVelocityFit = {
     rirSpread: 0,
   },
   reason: 'no recorded set carries both a load and a rep, so there is no reference 1RM',
+  pointsUsed: { failure: 0, reported: 0 },
 };
 
 /** A stored set's resistance settings, as the family classifier reads them. */
@@ -7036,25 +7037,42 @@ export class SqliteSessionStore implements SessionStore {
    * (VW-204), because the clustering stamps the row and the caller may be
    * holding a copy made before that ran. Absent stays absent: an unstamped set
    * is not evidence about any bench.
+   *
+   * A set carrying reported reps in reserve is written whatever the verdict, and keeps
+   * the report: the row is the only place it is stored (VW-499).
    */
-  async harvestFailureAnchor(set: StoredSet): Promise<FailureVerdict> {
+  async harvestFailureAnchor(set: StoredSet, reportedRir?: number): Promise<FailureVerdict> {
     if (set.exerciseId === undefined || set.userId === undefined) {
       return Promise.resolve('not_candidate');
     }
     const evaluation = evaluateFailureCandidate(set, this.harvestContext(set));
-    if (evaluation.verdict === 'not_candidate') return evaluation.verdict;
+    const reported = reportedRir ?? this.reportedRirOf(set.id);
+    if (evaluation.verdict === 'not_candidate' && reported === undefined) return evaluation.verdict;
     const setupId = this.storedSetupIdOf(set);
+    const anchor = toFailureAnchor(
+      set,
+      set.userId,
+      set.exerciseId,
+      randomUUID(),
+      evaluation,
+      setupId === undefined ? {} : { setupId },
+    );
     await this.putFailureAnchor(
-      toFailureAnchor(
-        set,
-        set.userId,
-        set.exerciseId,
-        randomUUID(),
-        evaluation,
-        setupId === undefined ? {} : { setupId },
-      ),
+      reported === undefined ? anchor : { ...anchor, selfReportedRir: reported },
     );
     return evaluation.verdict;
+  }
+
+  /** The report on a set: the current filter version's row first, else the newest older one. */
+  private reportedRirOf(setId: string): number | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT self_reported_rir FROM failure_anchors
+          WHERE set_id = ? AND self_reported_rir IS NOT NULL
+          ORDER BY filter_version = ? DESC, rowid DESC LIMIT 1`,
+      )
+      .get(setId, FAILURE_FILTER_VERSION) as { self_reported_rir: number } | undefined;
+    return row?.self_reported_rir;
   }
 
   /** The setup currently stamped on a set row, or the caller's if there is no row. */
