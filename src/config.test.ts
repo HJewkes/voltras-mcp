@@ -39,6 +39,9 @@ describe('loadConfig', () => {
         cacheDir: '/home/test/.voltras/truecoach-cache',
       },
       loadLimitLbs: undefined,
+      remoteHost: undefined,
+      remotePort: 7724,
+      pairedDevicesPath: expect.stringMatching(/\.voltras\/paired-devices\.json$/),
       journal: expect.objectContaining({ enabled: false, retentionDays: 90 }),
     });
     expect(Object.isFrozen(cfg)).toBe(true);
@@ -52,6 +55,19 @@ describe('loadConfig', () => {
   it('honors VMCP_SLOT_BINDINGS_PATH when provided', () => {
     const cfg = loadConfig({ VMCP_SLOT_BINDINGS_PATH: '/elsewhere/b.json', HOME: '/home/t' });
     expect(cfg.slotBindingsPath).toBe('/elsewhere/b.json');
+  });
+
+  it('keeps remote access off until VMCP_REMOTE_HOST names a host', () => {
+    expect(loadConfig({ VMCP_REMOTE_HOST: ' ' }).remoteHost).toBeUndefined();
+    expect(loadConfig({ VMCP_REMOTE_HOST: 'mac.example.ts.net' }).remoteHost).toBe(
+      'mac.example.ts.net',
+    );
+  });
+
+  it('never swaps a bad VMCP_REMOTE_PORT for the default', () => {
+    const port = (raw: string) => loadConfig({ VMCP_REMOTE_PORT: raw }).remotePort;
+    expect(port('8443')).toBe(8443);
+    expect(['0', '-1', '65536', '77x4', 'off'].map(port)).toEqual([null, null, null, null, null]);
   });
 
   it('defaults to the "node" adapter when VOLTRA_ADAPTER is unset', () => {

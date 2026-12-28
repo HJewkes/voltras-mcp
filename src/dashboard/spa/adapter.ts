@@ -448,6 +448,16 @@ export function pickRepresentativeDevice(snapshot: Snapshot): SnapshotDevice | n
   return entries[0]?.device ?? null;
 }
 
+/**
+ * Whether any unit has a set in progress. The top-level `sets.active` is the first slot's
+ * alone, so a second unit still mid-set shows only on its own entry (VW-71).
+ */
+export function hasOpenSet(snapshot: Snapshot): boolean {
+  return (
+    snapshot.sets.active !== null || snapshot.devices.some((entry) => entry.sets?.active != null)
+  );
+}
+
 /** Read the configured rep target from the set's `watch.notifyOn` triggers. */
 function resolveRepTarget(set: SnapshotActiveSet): number | null {
   const triggers = set.watch?.notifyOn;

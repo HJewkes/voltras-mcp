@@ -43,7 +43,7 @@ A few terms first.
 The server sums up a set in one word: **good**, **slowing**, **grinding** or **form breakdown**.
 You can ask for it with the `fatigue.verdict` pipeline of [`metrics.compute`](/reference/metrics).
 It returns the same verdict the live fatigue card on the dashboard shows
-(`src/tools/metrics-tools.ts:2588-2591`<!-- anchor: the same multi-dimension fatigue verdict -->, `src/dashboard/spa/panels/fatigue-view.ts:448-451`<!-- anchor: getSetFatigueVerdict -->).
+(`src/tools/metrics-tools.ts:2588-2591`<!-- anchor: the same multi-dimension fatigue verdict -->, `src/dashboard/spa/panels/fatigue-view.ts:462-465`<!-- anchor: getSetFatigueVerdict -->).
 
 The verdict looks at three things: velocity loss, ROM and tempo. Each one gets its own grade of
 ok, warn or alarm, and the response lists all three (`src/tools/metrics-tools.ts:2590-2592`<!-- anchor: three per-dimension tones -->).
@@ -64,7 +64,7 @@ What counts as an alarm, in that library's defaults:
 - **ROM.** Each rep is compared with the set's own working range, not with a population figure.
   A rep cut below 75% of that range is an alarm, and one below 90% is a warning. A rep longer than
   usual raises nothing. The live card draws the same 75% line on its ROM chart
-  (`src/dashboard/spa/panels/fatigue-view.ts:458-459`<!-- anchor: workingStandard * 0.75 -->).
+  (`src/dashboard/spa/panels/fatigue-view.ts:472-473`<!-- anchor: workingStandard * 0.75 -->).
 - **Tempo.** A lowering phase that speeds up sharply is a loss of control and can reach an alarm.
   A slow, effortful lift is a sign of tiredness, not bad form, so it can only reach a warning.
 - **Velocity loss.** The verdict grades loss on fixed bands: a warning from 20% and an alarm from
@@ -72,7 +72,7 @@ What counts as an alarm, in that library's defaults:
 
 With fewer than two reps there is nothing to compare against, so the verdict is empty. The card
 shows "warming up" instead of a guess (`src/tools/metrics-tools.ts:2596`<!-- anchor: `null` below 2 reps -->,
-`src/dashboard/spa/panels/fatigue-view.ts:448-451`<!-- anchor: warming up -->).
+`src/dashboard/spa/panels/fatigue-view.ts:462-465`<!-- anchor: warming up -->).
 
 ## When the live card says stop
 
@@ -140,7 +140,7 @@ exercises override their pattern, and a loaded carry has no rep tempo at all
 
 The live card tints each rep by how far its lifting time sat from the target lifting time
 (`src/dashboard/spa/panels/fatigue-view.ts:145-154`<!-- anchor: function tempoDeviationFor -->,
-`src/dashboard/spa/panels/fatigue-view.ts:432-434`<!-- anchor: per-rep tempo-deviation tint -->). That tint is about pace. The tempo grade in
+`src/dashboard/spa/panels/fatigue-view.ts:453-455`<!-- anchor: per-rep tempo-deviation tint -->). That tint is about pace. The tempo grade in
 the fatigue verdict is a different check: it compares your reps with each other, not with a
 target.
 
@@ -153,9 +153,9 @@ drive the other.
 
 After a set closes, the dashboard counts down a rest length. It uses the rest from your plan when
 there is one. Otherwise it uses a default for the exercise's training goal and labels it "Default
-rest", so it never reads as your coach's number (`src/dashboard/spa/live-page/RestView.tsx:63-65`<!-- anchor: captioned as a default -->,
+rest", so it never reads as your coach's number (`src/dashboard/spa/live-page/RestView.tsx:65-67`<!-- anchor: captioned as a default -->,
 `src/coach-copy/dashboard.ts`). With no rest target at all, it counts up from
-the end of the set instead (`src/dashboard/spa/live-page/RestView.tsx:293-301`<!-- anchor: mode="up" -->).
+the end of the set instead (`src/dashboard/spa/live-page/RestView.tsx:302-310`<!-- anchor: mode="up" -->).
 
 The goal defaults are 150 seconds for strength, 105 seconds for hypertrophy, and 120 seconds for
 any other goal or when no goal is known (`src/analytics/rest-defaults.ts`). A default rest can grow. If your last
@@ -171,7 +171,7 @@ length, and its result says where the length came from (`src/tools/timer-tools.t
 ### The server's rest status messages
 
 Separately, the server can send Claude a `rest_status` push event while you rest. This is off by
-default and turned on with `VMCP_REST_TIMER=on` (`src/config.ts:310-312`<!-- anchor: VMCP_REST_TIMER ?? 'off' -->,
+default and turned on with `VMCP_REST_TIMER=on` (`src/config.ts:318-320`<!-- anchor: VMCP_REST_TIMER ?? 'off' -->,
 `src/tools/set-tools.ts:1432-1441`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
 seconds, and stops at five minutes with a final message (`src/state/rest-timer.ts:9-12`<!-- anchor: `final: true` -->,
 `src/state/rest-timer.ts:45`<!-- anchor: REST_STATUS_INTERVAL_MS = 15_000 -->, `src/state/rest-timer.ts:55`<!-- anchor: REST_STATUS_CAP_MS = 300_000 -->). Starting the next set cancels it

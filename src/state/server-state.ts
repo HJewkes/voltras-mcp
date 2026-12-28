@@ -257,6 +257,20 @@ export function isDeviceEngaged(state: ServerState): boolean {
   return false;
 }
 
+/** Whether paired devices can reach the dashboard, and why not when they cannot (VW-854). */
+export interface RemoteAccessStatus {
+  listening: boolean;
+  port: number | null;
+  reason:
+    | 'not_configured'
+    | 'dashboard_off'
+    | 'invalid_host'
+    | 'invalid_port'
+    | 'port_in_use'
+    | 'bind_failed'
+    | null;
+}
+
 export interface ServerState {
   config: Config;
   manager: VoltraManager;
@@ -454,6 +468,8 @@ export interface ServerState {
    * transient port conflict doesn't read the same as an intentional opt-out.
    */
   dashboard?: { available: boolean; url: string | null; disabledReason: 'disabled' | null };
+  /** The remote listener's one bind attempt (VW-854). Set beside `dashboard`. */
+  remoteAccess?: RemoteAccessStatus;
   /**
    * Tool schemas and handlers the dashboard action layer runs (VW-502), taken
    * once at boot by `captureActionHandlers`. Set by `runServer`, so a bootstrap
