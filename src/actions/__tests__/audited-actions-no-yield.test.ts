@@ -30,6 +30,7 @@ import {
   reorderPlannedExercises,
   updatePlannedExercise,
 } from '../../dashboard/plan-api.js';
+import { executeRestTap } from '../../dashboard/rest-routes.js';
 import { log } from '../../logger.js';
 import { bootstrapState, type ServerState } from '../../state/server-state.js';
 import { LOCAL_USER_ID, type StoredRep } from '../../store/types.js';
@@ -312,6 +313,28 @@ describe('every plan-builder route settles inside one event-loop turn', () => {
           run,
         },
         { store: state.store, tools, now: () => new Date() },
+      ),
+    );
+
+    expect(outcome.body, JSON.stringify(outcome.body)).toMatchObject({ ok: true });
+  });
+});
+
+describe('every rest route settles inside one event-loop turn', () => {
+  it.each(['rest.extend', 'rest.skip'] as const)('%s', async (name) => {
+    const input = { restId: 'set-1', skipped: false };
+
+    const outcome = await runInOneTurn(() =>
+      executeRestTap(
+        name,
+        { name, actionId: nextActionId(), actor: 'user', surface: 'wall', input },
+        input,
+        {
+          store: state.store,
+          adjustment: state.restAdjustment,
+          currentRest: () => ({ restId: 'set-1', endedAtMs: Date.parse(TODAY) }),
+          cancelRestTicks: () => undefined,
+        },
       ),
     );
 
