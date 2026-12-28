@@ -470,6 +470,66 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",
     "text": "Default rest for {{intent}}",
   },
+  "live.rest.adjusted": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
+    "text": "Rest is now {{total}} (+{{added}} s)",
+  },
+  "live.rest.derived-adjusted": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",
+    "text": "{{base}} · now {{total}} (+{{added}} s)",
+  },
+  "live.rest.derived-total": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",
+    "text": "{{base}} · {{total}}",
+  },
+  "live.rest.extend.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names what one tap adds.",
+    "text": "+30 s",
+  },
+  "live.rest.next-set": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names the set the rest leads into, from the plan.",
+    "text": "Next: {{exercise}}, set {{set}} of {{sets}}",
+  },
+  "live.rest.skip.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names what the tap does.",
+    "text": "Skip",
+  },
+  "live.rest.skipped": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
+    "text": "Rest skipped",
+  },
+  "live.rest.tap.changed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "The rest was skipped just before that tap. Tap again to add time.",
+  },
+  "live.rest.tap.failed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "That tap may not have counted. Check the clock.",
+  },
+  "live.rest.tap.limit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "This rest is at its limit of added time.",
+  },
+  "live.rest.tap.over": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "That rest is already over.",
+  },
+  "live.rest.total": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
+    "text": "Rest {{total}}",
+  },
   "summary.absent.no-bar-speed.label": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says why a column is empty, so a missing verdict never reads as a good or a bad one.",

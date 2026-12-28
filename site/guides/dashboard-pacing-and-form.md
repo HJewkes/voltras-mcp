@@ -80,7 +80,7 @@ When a set closes, the live page switches to its rest stage.
   shot="live-rest"
   :callouts='[
     {"quote": "SET VERDICT 5 Reps 140 lbs 12%", "text": "The set you just finished: reps, load and velocity loss."},
-    {"quote": "Next · Cable Chest Press · set 2 of 3", "text": "What comes next in the plan, under the rest ring."},
+    {"quote": "Next: Cable Chest Press, set 2 of 3", "text": "What comes next in the plan, under the rest ring."},
     {"quote": "VOLUME 5 TONNAGE 700 lbs", "text": "The session so far, in the rail on the left."},
     {"quote": "1/8 sets", "text": "Working sets done out of every set the plan holds."},
     {"quote": "PACE on pace", "text": "Where the session stands against the plan, in the pace footer."}

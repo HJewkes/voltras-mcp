@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the ring reads the client's own start time",
+      "file": "src/dashboard/spa/adapter.ts",
+      "find": "  const startMs = nowMs - elapsedMs;",
+      "replace": "  const startMs = state.restStartMs ?? nowMs;",
+      "kills": ["the rest ring (VW-1128) shows the remaining time on a page opened mid-rest"]
+    },
+    {
+      "name": "a tap never says the screen shows a skip",
+      "file": "src/dashboard/spa/live-page/rest-taps.ts",
+      "find": "{ restId, skipped });",
+      "replace": "{ restId, skipped: skipped && false });",
+      "kills": ["the rest buttons (VW-1128) skips, then adds time from the skipped screen"]
+    },
+    {
+      "name": "a refused tap leaves the old snapshot on screen",
+      "file": "src/dashboard/spa/live-page/rest-taps.ts",
+      "find": "  await refreshSnapshot();",
+      "replace": "  if (failure === null) await refreshSnapshot();",
+      "kills": [
+        "the rest buttons (VW-1128) re-reads the snapshot on a rest_changed refusal, says so, and does not resend"
+      ]
+    }
+  ]
+}

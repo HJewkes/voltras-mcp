@@ -1,9 +1,8 @@
 // Font mapping: font-heading=Space Grotesk, font-body=Nunito Sans (UI), font-sans=Inter (body)
 import { type ReactElement } from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, useWindowDimensions } from 'react-native';
 import { useStore } from 'zustand';
 import {
-  TimerReadout,
   Metric,
   MetricGroup,
   Surface,
@@ -11,14 +10,12 @@ import {
   type MetricProps,
 } from '@titan-design/react-ui';
 import {
-  RestTimer,
   ExerciseCardHeading,
   SetRow,
   SetTableHeader,
   type SetRowProps,
 } from '@titan-design/react-ui/workout';
 import {
-  activeCompletedSets,
   AUTO_ARM_BADGE_TEXT,
   autoArmedBadge,
   barSetLoad,
@@ -36,7 +33,8 @@ import {
   type SetPurpose,
 } from './model';
 import { setFatigueState } from './fatigue-state';
-import { restBasisCaption, setCountLine } from './live-copy';
+import { RestCountdown } from './RestCountdown';
+import { isOneColumnRest } from './rest-layout';
 import { EffortCaption } from './ExerciseHeader';
 import { type MassUnit, formatMass } from './mass';
 import { deriveCoachLineCaption, type CoachLineCaption } from './coach-line-model';
@@ -63,11 +61,9 @@ import { BarSetRow } from './BarSetRow';
  *   - RPE: the specimen fabricated `8 + i*0.5`; the store has no RPE → omitted from rows.
  *   - The countdown ring counts down the resolved rest (`session.restSec`, VW-441): the
  *     coach's, else the training-goal default `timer.start` uses, captioned as a default so
- *     it never reads as coach-set. With no session it falls back to the honest count-UP.
+ *     it never reads as coach-set, plus the lifter's own +30 s and skip (see
+ *     `RestCountdown.tsx`). With no session it falls back to the honest count-UP.
  */
-
-/** Rest countdown ring diameter (px) — the across-the-room wall treatment. */
-const RING_SIZE = 220;
 
 /**
  * Height the coach caption always occupies (px), spoken line or not. RESERVED, not
@@ -75,6 +71,17 @@ const RING_SIZE = 220;
  * back up mid-rest, and a timer that jumps is worse than a gap that is sometimes empty.
  */
 const CAPTION_HEIGHT = 72;
+
+const TWO_COLUMNS = { flex: 1, flexDirection: 'row', padding: 20, gap: 20 } as const;
+/** Scrolls, and ends clear of the unit switch in the corner. */
+const ONE_COLUMN = {
+  flex: 1,
+  minHeight: 0,
+  padding: 20,
+  paddingBottom: 64,
+  gap: 20,
+  overflow: 'scroll',
+} as const;
 
 /** A verdict metric to render, or null to hide it (no honest source). */
 type MetricSpec = Pick<MetricProps, 'value' | 'unit' | 'label' | 'trend'> | null;
@@ -231,74 +238,11 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
-/**
- * The honest "next up" line, or undefined when the store can't name one. Same exercise while
- * sets remain; otherwise the next planned exercise (VW-49). Never invented.
- */
-function nextSetInfo(model: DashboardModel): string | undefined {
-  const { session } = model;
-  const doneCount = activeCompletedSets(session).length;
-  if (session.plannedSets !== null && doneCount < session.plannedSets) {
-    const line = `Next · ${session.exerciseName} · set ${doneCount + 1} of ${session.plannedSets}`;
-    return setCountLine(line, session);
-  }
-  const activeIndex = session.plannedExercises.findIndex((e) => e.active);
-  const next = activeIndex >= 0 ? session.plannedExercises[activeIndex + 1] : undefined;
-  if (next) return `Next · ${next.name} · set 1 of ${next.plannedSets}`;
-  return undefined;
-}
-
 /** A section eyebrow label — the specimen's tertiary all-caps caption. */
 function Eyebrow({ children }: { children: string }): ReactElement {
   const color = useOnSurfaceColor('tertiary');
   return (
     <Text style={{ color, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>{children}</Text>
-  );
-}
-
-/**
- * The rest countdown. A draining ring whenever a rest length resolved
- * ({@link DashboardModel.session.restSec}: the plan's, else the goal default, VW-441), with a
- * caption under it when that length is derived rather than coach-set. Without one (no
- * session) an honest count-UP readout. Hidden entirely before any rest clock is running.
- */
-function RestCountdown({ model }: { model: DashboardModel }): ReactElement | null {
-  const { session, restElapsedMs } = model;
-  const info = nextSetInfo(model);
-  // Hoisted above the early returns so the hook count stays stable (rules of hooks).
-  const nextInfoColor = useOnSurfaceColor('secondary');
-  const basisColor = useOnSurfaceColor('tertiary');
-  if (session.restSec !== null) {
-    const caption = session.restBasis === null ? null : restBasisCaption(session.restBasis);
-    return (
-      <View style={{ gap: 8, alignItems: 'center' }}>
-        <RestTimer
-          variant="ring"
-          size={RING_SIZE}
-          totalSeconds={session.restSec}
-          elapsedMs={restElapsedMs ?? 0}
-          visible
-          displayOnly
-          nextSetInfo={info}
-          onSkip={() => {}}
-          onAddTime={() => {}}
-        />
-        {caption && (
-          <Text testID="rest-basis-caption" style={{ color: basisColor, fontSize: 13 }}>
-            {caption}
-          </Text>
-        )}
-      </View>
-    );
-  }
-  if (restElapsedMs === null) return null;
-  // No prescribed target → count up from the set close, the legacy RestTimerPanel behaviour.
-  return (
-    <View style={{ gap: 8 }}>
-      <Eyebrow>REST</Eyebrow>
-      <TimerReadout mode="up" elapsedMs={restElapsedMs} running />
-      {info && <Text style={{ color: nextInfoColor, fontSize: 13 }}>{info}</Text>}
-    </View>
   );
 }
 
@@ -442,6 +386,7 @@ export function RestView({
   displayUnit?: MassUnit;
 }): ReactElement {
   const { session } = model;
+  const isOneColumn = isOneColumnRest(useWindowDimensions());
   // SSE-fed independently of `model` (VW-289), like the isometric walkthrough a level up:
   // the store's 1 s tick is what expires the caption, so no timer lives in the component.
   const coachLine = useStore(dashboardStore, (s) => s.coachLine);
@@ -466,9 +411,9 @@ export function RestView({
   return (
     // The rest stage's charcoal plane (surface-base) + on-surface colour context for the
     // eyebrows/next-set text below — same charcoal it sat on before, now context-seeded.
-    <Surface level="base" style={{ flex: 1, flexDirection: 'row', padding: 20, gap: 20 }}>
+    <Surface level="base" style={isOneColumn ? ONE_COLUMN : TWO_COLUMNS}>
       {/* left: the countdown + the just-completed exercise recap. */}
-      <View style={{ flex: 2, gap: 20 }}>
+      <View style={{ ...(isOneColumn ? {} : { flex: 2 }), gap: 20 }}>
         <CoachCaption caption={deriveCoachLineCaption({ line: coachLine, nowMs })} />
         <RestCountdown model={model} />
         {rows.length > 0 && (
@@ -487,7 +432,7 @@ export function RestView({
 
       {/* right: the finished set's verdict (only the metrics the store can honestly source). */}
       {metrics.length > 0 && (
-        <View style={{ flex: 1, gap: 24 }}>
+        <View style={{ ...(isOneColumn ? {} : { flex: 1 }), gap: 24 }}>
           <View style={{ gap: 6 }}>
             <Eyebrow>SET VERDICT</Eyebrow>
             {chunk(metrics, 2).map((pair, i) => (

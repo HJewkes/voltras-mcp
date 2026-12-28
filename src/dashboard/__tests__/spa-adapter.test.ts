@@ -430,7 +430,7 @@ describe('reduceSnapshot — completed-set accumulation', () => {
     state = reduceSnapshot(state, snapshot({ sessionId: 's1', device, activeSet }), 1_500);
     expect(state.setLog).toHaveLength(0);
 
-    // Tick 3: set closed — one completed set logged, rest timer starts.
+    // Tick 3: set closed — one completed set logged.
     state = reduceSnapshot(state, snapshot({ sessionId: 's1', device }), 2_000);
     expect(state.setLog).toHaveLength(1);
     expect(state.setLog[0]).toEqual({
@@ -451,7 +451,6 @@ describe('reduceSnapshot — completed-set accumulation', () => {
       // No `autoCreatedBy` on this snapshot's `activeSet` → defaults to null (VW-265).
       autoCreatedBy: null,
     });
-    expect(state.restStartMs).toBe(2_000);
   });
 
   it('tags each closed set with the exercise active when it closed (VW-50)', () => {
@@ -504,16 +503,6 @@ describe('reduceSnapshot — completed-set accumulation', () => {
       600,
     );
     expect(state.setLog[0].weightLbs).toBe(185);
-  });
-
-  it('clears rest timer when a new set starts', () => {
-    let state = initialAccumulatorState();
-    const set: SnapshotActiveSet = { reps: [rep(1, 700)] };
-    state = reduceSnapshot(state, snapshot({ sessionId: 's1', activeSet: set }), 0);
-    state = reduceSnapshot(state, snapshot({ sessionId: 's1' }), 500); // closed → rest starts
-    expect(state.restStartMs).toBe(500);
-    state = reduceSnapshot(state, snapshot({ sessionId: 's1', activeSet: set }), 1_000); // new set
-    expect(state.restStartMs).toBeNull();
   });
 
   it('clears the log when the session changes', () => {
@@ -580,17 +569,74 @@ describe('reduceSnapshot — server-provided completed sets (VW-70)', () => {
     );
     expect(state.setLog).toHaveLength(1);
   });
+});
 
-  it('still starts the rest timer on the active→null transition alongside server completed', () => {
-    let state = initialAccumulatorState();
-    const active: SnapshotActiveSet = { reps: [rep(1, 700)] };
-    state = reduceSnapshot(state, snapshot({ sessionId: 's1', device, activeSet: active }), 0);
-    state = reduceSnapshot(
-      state,
-      snapshot({ sessionId: 's1', device, completed: [completed([rep(1, 700)])] }),
-      500,
-    );
-    expect(state.restStartMs).toBe(500);
+describe('reduceSnapshot — the rest clock comes from the server (VW-1128)', () => {
+  const REST = {
+    seconds: 90,
+    source: 'explicit_plan',
+    intent: null,
+    prevRepsToThreshold: null,
+    currRepsToThreshold: null,
+    extensionSeconds: 0,
+    restId: 'set-1',
+    elapsedMs: 40_000,
+    addedSeconds: 0,
+    skipped: false,
+  } as const;
+  const resting = (over: object = {}) => ({
+    ...snapshot({ sessionId: 's1' }),
+    rest: { ...REST, ...over },
+  });
+  const lifting = snapshot({ sessionId: 's1', activeSet: { reps: [rep(1, 700)] } });
+
+  it('dates a rest already running when the page opened from the elapsed time sent', () => {
+    const state = reduceSnapshot(initialAccumulatorState(), resting(), 100_000);
+    expect(state.restStartMs).toBe(60_000);
+  });
+
+  it('does not start a rest because it saw a set close', () => {
+    let state = reduceSnapshot(initialAccumulatorState(), lifting, 0);
+    state = reduceSnapshot(state, resting({ restId: null, elapsedMs: null }), 500);
+    expect(state.restStartMs).toBeNull();
+  });
+
+  it('has no rest clock while a set is open', () => {
+    let state = reduceSnapshot(initialAccumulatorState(), resting(), 100_000);
+    state = reduceSnapshot(state, { ...lifting, rest: { ...REST, elapsedMs: null } }, 101_000);
+    expect(state.restStartMs).toBeNull();
+  });
+
+  it('never steps the countdown back when a snapshot of the same rest arrives late', () => {
+    let state = reduceSnapshot(initialAccumulatorState(), resting(), 100_000);
+    state = reduceSnapshot(state, resting({ elapsedMs: 42_000 }), 102_300);
+    expect(state.restStartMs).toBe(60_000);
+  });
+
+  it('follows the server when the same rest reads a second or more apart', () => {
+    let state = reduceSnapshot(initialAccumulatorState(), resting(), 100_000);
+    state = reduceSnapshot(state, resting({ elapsedMs: 42_000 }), 200_000);
+    expect(state.restStartMs).toBe(158_000);
+  });
+
+  it('starts over for a new rest', () => {
+    let state = reduceSnapshot(initialAccumulatorState(), resting({ elapsedMs: 500 }), 1_000);
+    state = reduceSnapshot(state, resting({ restId: 'set-2', elapsedMs: 0 }), 1_200);
+    expect(state.restStartMs).toBe(1_200);
+  });
+
+  it('keeps the clock when the session ends mid-rest, so the page can say it ended', () => {
+    const ended = { ...snapshot({}), session: null, rest: null };
+    let state = reduceSnapshot(initialAccumulatorState(), resting(), 100_000);
+    state = reduceSnapshot(state, ended, 101_000);
+    expect(state.restStartMs).toBe(60_000);
+  });
+
+  it('says a session ended when it closed with a set still open', () => {
+    const ended = { ...snapshot({}), session: null, rest: null };
+    let state = reduceSnapshot(initialAccumulatorState(), lifting, 0);
+    state = reduceSnapshot(state, ended, 700);
+    expect(state.restStartMs).toBe(700);
   });
 });
 
