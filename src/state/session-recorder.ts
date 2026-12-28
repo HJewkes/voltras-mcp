@@ -133,6 +133,11 @@ export function getSessionRecorder(): SessionRecorder {
   return singleton;
 }
 
+/** Capture nothing for the rest of this process, whatever the environment asks (VW-1060). */
+export function disableSessionRecorder(): void {
+  singleton = new SessionRecorder({ enabled: false, dir: '' });
+}
+
 /** Test seam: drop the singleton so the next `getSessionRecorder()` re-reads env. */
 export function __resetSessionRecorder(): void {
   singleton = null;
