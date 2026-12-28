@@ -343,7 +343,7 @@ A tool that reports an error has its writes rolled back, and the error is still 
 
 These change the rest that is running. The server holds the change, so every open screen
 shows the same countdown (`src/dashboard/rest-routes.ts`, `src/state/rest-adjustment.ts`).
-No page has buttons for them yet. Neither runs a timer tool or touches a device.
+The live page's +30 s and Skip buttons send them. Neither runs a timer tool or touches a device.
 
 The body is `{ actionId, restId, skipped }`, plus optional `surface` and `deviceId`.
 `restId` and `skipped` are the values the screen is showing, from `rest` in `/api/snapshot`.
@@ -361,7 +361,9 @@ snapshot again:
 - `rest_limit`: the rest already has 10 added minutes.
 
 In `/api/snapshot`, `rest.seconds` is the length with the changes in it, `rest.elapsedMs` is
-the time already rested, and `rest.addedSeconds` is the time added. A change lasts for one
+the time already rested, and `rest.addedSeconds` is the time added. While a set is open, and
+before the first set with reps, no rest is running: `rest.restId` and `rest.elapsedMs` are
+`null` and `rest.seconds` is the planned length. A change lasts for one
 rest, and a server restart drops it. Each accepted tap sends a `rest` event and a fresh
 snapshot on `/api/stream`.
 
