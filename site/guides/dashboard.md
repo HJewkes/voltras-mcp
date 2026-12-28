@@ -37,9 +37,9 @@ shows what the server records.
 - **Local.** The dashboard binds `127.0.0.1` only, so you open it on the machine that runs the
   server and no other machine can reach it (`src/dashboard/server.ts`).
 - **One per session.** Each Claude Code session runs its own server, and each server starts
-  its own dashboard on its own port (`src/server.ts:148-157`<!-- anchor: resolveDashboardPort -->).
+  its own dashboard on its own port (`src/server.ts:152-161`<!-- anchor: resolveDashboardPort -->).
 - **Mostly read-only.** The session summary only reads. On the live page, +30 s and Skip change
-  the running rest. The plan builder and the check-in page write too, and each write needs a same-origin request that carries a per-boot
+  the running rest, and an answer to the effort question is saved with the set. The plan builder and the check-in page write too, and each write needs a same-origin request that carries a per-boot
   write token (`src/dashboard/server.ts`, `src/dashboard/write-guard.ts`). The check-in page
   writes only through a short allowlist of store-only tools, so no page drives the device
   (`src/actions/allowlist.ts`).
