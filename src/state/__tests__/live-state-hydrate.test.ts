@@ -1,15 +1,15 @@
 // VW-1060: a store cut at t hydrates to what a driven mock run held at t.
 //
 // The run goes through the real tools on the mock adapter, over a real store, with the audit
-// trail recording: the only stand-ins are the clock, the motor start, and samples fed
-// straight to the live state. All names, ids and numbers are synthetic.
+// trail recording, and through the real event bridge: the only stand-ins are the clock, the
+// motor start, and the unit's own frames, settings and rep events. All names, ids and numbers are synthetic.
 
 import type * as ChildProcess from 'node:child_process';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { MovementPhase, type WorkoutSample } from '@voltras/workout-analytics';
+import { MovementPhase } from '@voltras/workout-analytics';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createClientConnection, type ClientConnection } from '../../client-connection.js';
@@ -22,6 +22,7 @@ import {
   type HydratedSlot,
   type HydrationSource,
 } from '../live-state-hydrate.js';
+import { wireBridgeForSlot } from '../event-bridge.js';
 import type { LiveState } from '../live-state.js';
 import { prepareReplay } from '../replay-boot.js';
 import { bootstrapState, getSlot, type ServerState } from '../server-state.js';
@@ -42,6 +43,11 @@ let config: Config;
 let state: ServerState;
 let connection: ClientConnection;
 let sequence = 0;
+let unwire: () => void;
+/** The listeners the bridge put on the client, by name. */
+let unit: Record<string, (payload: unknown) => void>;
+/** Every live state worth checking, when a test asks for one per frame. */
+let sweep: Recorded[] | undefined;
 
 const live = (): LiveState => getSlot(state).live;
 const source = (): HydrationSource => state.store as unknown as HydrationSource;
@@ -60,10 +66,27 @@ async function call(name: string, args: Record<string, unknown> = {}): Promise<u
   return JSON.parse(text);
 }
 
-function sample(phase: WorkoutSample['phase'], position: number, velocity: number): void {
+function sample(phase: MovementPhase, metres: number, metresPerSecond: number): void {
   wait(100);
   sequence += 1;
-  live().processSample({ sequence, timestamp: Date.now(), phase, position, velocity, force: 50 });
+  unit.onFrame!({
+    sequence,
+    timestamp: Date.now(),
+    phase,
+    position: metres * 1000,
+    velocity: metresPerSecond * 1000,
+    force: 500,
+  });
+  sweep?.push(record());
+}
+
+/** A setting moved, on the unit or by a tool: either way the bridge hears the unit's echo. */
+async function dial(settings: Record<string, unknown>): Promise<void> {
+  wait(100);
+  unit.onSettingsUpdate!(settings);
+  // The bridge pins the effort context again without waiting for it.
+  await new Promise((resolve) => setImmediate(resolve));
+  sweep?.push(record());
 }
 
 function lift(): void {
@@ -74,19 +97,21 @@ function lower(): void {
   for (const at of [0.4, 0.2, 0]) sample(MovementPhase.ECCENTRIC, at, 0.4);
 }
 
-function deviceRep(repNumber: number): void {
-  live().appendFirmwareRep({
-    ts: Date.now(),
-    repNumber,
-    setCounter: 1,
-    frameCounter: 0,
-    targetWeightTenths: 500,
+function deviceRep(repNumber: number, setCounter = 1): void {
+  // Its own instant, so a moment recorded at the frame before it is before it.
+  wait(10);
+  unit.onPerRep!({
+    phase: 'return',
+    repCount: repNumber,
+    setCounter,
+    frameCounter: sequence,
+    targetWeightTenths: (live().snapshotDevice().weightLbs ?? 0) * 10,
   });
 }
 
-function rep(repNumber: number): void {
+function rep(repNumber: number, setCounter = 1): void {
   lift();
-  deviceRep(repNumber);
+  deviceRep(repNumber, setCounter);
   lower();
 }
 
@@ -126,9 +151,39 @@ async function hydrate(at: Date): Promise<HydratedSlot> {
   return slot!;
 }
 
+type Fields = Record<string, unknown>;
+
+/**
+ * Each field is what the run held, or absent and named. Nothing else is honest. One name
+ * covers every finished set, so there a set that can answer still has to be right.
+ */
+function expectHonest(owner: string, got: Fields, ran: Fields, named: readonly string[]): void {
+  for (const field of new Set([...Object.keys(got), ...Object.keys(ran)])) {
+    const path = `${owner}.${field}`;
+    const mayBeAbsent = named.includes(path) && !(field in got);
+    if (!mayBeAbsent) expect(got[field], path).toEqual(ran[field]);
+    if (!owner.startsWith('completedSets') && named.includes(path)) {
+      expect(got, path).not.toHaveProperty([field]);
+    }
+  }
+}
+
 async function expectSameAs(recorded: Recorded): Promise<HydratedSlot> {
   const slot = await hydrate(recorded.at);
-  expect({ ...record(slot.live), at: recorded.at }).toEqual(recorded);
+  const got = record(slot.live);
+  const named = slot.unreconstructed;
+  expectHonest('device', got.device, recorded.device, named);
+  expectHonest('session', got.session ?? {}, recorded.session ?? {}, named);
+  expectHonest('set', got.set ?? {}, recorded.set ?? {}, named);
+  expect(got.completedSets).toHaveLength(recorded.completedSets.length);
+  got.completedSets.forEach((done, index) => {
+    const { set, device, ...rest } = done as Record<string, Fields>;
+    const ran = recorded.completedSets[index] as Record<string, Fields>;
+    expectHonest('completedSets.set', set!, ran.set!, named);
+    expectHonest('completedSets.device', device!, ran.device!, named);
+    expect(rest).toEqual({ ...ran, set: undefined, device: undefined });
+  });
+  expect(got.repCount).toBe(recorded.repCount);
   return slot;
 }
 
@@ -146,6 +201,15 @@ beforeEach(async () => {
   const { client } = getSlot(state);
   vi.spyOn(client, 'startRecording').mockResolvedValue(undefined);
   vi.spyOn(client, 'connectedDeviceId', 'get').mockReturnValue('unit-a');
+  unit = {};
+  sweep = undefined;
+  for (const name of ['onFrame', 'onPerRep', 'onSettingsUpdate'] as const) {
+    vi.spyOn(client, name).mockImplementation((listener: unknown) => {
+      unit[name] = listener as (payload: unknown) => void;
+      return () => undefined;
+    });
+  }
+  unwire = wireBridgeForSlot(state, getSlot(state));
   live().applySettings({
     connected: true,
     deviceId: 'unit-a',
@@ -158,6 +222,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  unwire();
   vi.useRealTimers();
   vi.restoreAllMocks();
   await connection.server.close();
@@ -173,15 +238,15 @@ describe('a store cut at t', () => {
     rep(1);
     await call('set.end');
     await call('set.start', { setPurpose: 'working' });
-    rep(1);
+    rep(1, 2);
     lift();
     const midRep = record();
     lower();
-    deviceRep(2);
-    rep(3);
+    deviceRep(2, 2);
+    rep(3, 2);
     await call('set.end');
     await call('set.start');
-    rep(1);
+    rep(1, 3);
     await call('set.end');
     await call('session.end');
 
@@ -220,7 +285,7 @@ describe('a store cut at t', () => {
       lift();
       lower();
     }
-    deviceRep(1);
+    deviceRep(1, 2);
     const resumed = record();
     await call('set.end');
 
@@ -261,10 +326,10 @@ describe('a store cut at t', () => {
     const atFirst = await hydrate(first.at);
 
     expect(record(atName.live).session).toEqual(named.session);
-    expect(record(atName.live).completedSets).toEqual(named.completedSets);
+    await expectSameAs(named);
     expect(record(atFirst.live).session).toEqual(first.session);
     expect(atFirst.live.session?.exerciseId).toBe(FIRST);
-    expect(record(atFirst.live).completedSets).toEqual(first.completedSets);
+    await expectSameAs(first);
   });
 
   it('knows no device settings between sets, and says so', async () => {
@@ -276,7 +341,8 @@ describe('a store cut at t', () => {
     const slot = await hydrate(now());
 
     expect(slot.live.snapshotDevice()).toEqual({ connected: false });
-    expect(slot.unreconstructed).toContain('device: settings');
+    expect(slot.unreconstructed).toContain('device.weightLbs');
+    expect(slot.unreconstructed).toContain('device.damperLevel');
   });
 
   it('is empty before the session starts and after it ends', async () => {
@@ -363,6 +429,210 @@ describe('a store cut at t', () => {
     expect(before.live.snapshotSet()?.exerciseId).toBe(FIRST);
     expect(before.unreconstructed).toContain('set.setPurpose');
     expect((await hydrate(upgraded.at)).live.snapshotSet()?.setPurpose).toBe('warmup');
+  });
+});
+
+describe('device settings at t', () => {
+  const settingsAt = async (at: Date): Promise<Fields> =>
+    (await hydrate(at)).live.snapshotDevice() as unknown as Fields;
+
+  async function startSet(): Promise<void> {
+    await call('session.start', { exerciseId: FIRST });
+    await call('set.start');
+  }
+
+  it('is right or silent at every frame of a run whose settings keep moving', async () => {
+    await startSet();
+    sweep = [record()];
+    await dial({ weight: 60 });
+    rep(1);
+    rep(2);
+    lift();
+    await dial({ chains: 25 });
+    deviceRep(3);
+    lower();
+    await dial({ weight: 70, battery: 70 });
+    rep(4);
+    await call('set.end');
+    sweep.push(record());
+    await dial({ weight: 40, chains: 0 });
+    await call('set.start');
+    rep(1, 2);
+    await dial({ weight: 45 });
+    rep(2, 2);
+    rep(3, 2);
+    await call('set.end');
+    sweep.push(record());
+
+    for (const moment of sweep) await expectSameAs(moment);
+  });
+
+  it('does not show a load dialled in after set.start before it was dialled in', async () => {
+    await startSet();
+    const armed = record();
+    await dial({ chains: 35 });
+    await dial({ weight: 90 });
+    rep(1);
+    const lifting = now();
+    rep(2);
+    await call('set.end');
+
+    const before = await expectSameAs(armed);
+
+    expect(before.live.snapshotDevice()).not.toHaveProperty('weightLbs');
+    expect(before.live.snapshotSet()).not.toHaveProperty('effortContext');
+    expect(before.live.snapshotDevice()).not.toHaveProperty('chainSettingLbs');
+    expect(before.unreconstructed).toContain('device.weightLbs');
+    expect(before.unreconstructed).toContain('device.chainSettingLbs');
+    expect(before.unreconstructed).toContain('set.effortContext');
+    const after = await hydrate(lifting);
+    expect(after.live.snapshotDevice().weightLbs).toBe(90);
+    expect(after.live.snapshotSet()).toHaveProperty('effortContext');
+  });
+
+  it('knows a setting up to the rep it changed in, and not from there on', async () => {
+    await startSet();
+    rep(1);
+    const before = record();
+    lift();
+    await dial({ chains: 30 });
+    const during = record();
+    lower();
+    rep(3);
+    const closed = record();
+    await call('set.end');
+
+    expect((await expectSameAs(before)).live.snapshotDevice().chainSettingLbs).toBe(10);
+    const inside = await expectSameAs(during);
+    expect(inside.live.snapshotDevice()).not.toHaveProperty('chainSettingLbs');
+    expect(inside.unreconstructed).toContain('device.chainSettingLbs');
+    expect(inside.live.snapshotSet()).not.toHaveProperty('settingChangedAtRep');
+    expect((await expectSameAs(closed)).live.snapshotSet()?.settingChangedAtRep).toBe(2);
+    const done = await hydrate(now());
+    expect(done.live.snapshotCompletedSets()[0]?.device).not.toHaveProperty('chainSettingLbs');
+    expect(done.unreconstructed).toContain('completedSets.device.chainSettingLbs');
+  });
+
+  it('knows a weight only while the unit went on reporting it', async () => {
+    await startSet();
+    rep(1);
+    const steady = now();
+    rep(2);
+    await dial({ weight: 80 });
+    const moved = record();
+    rep(3);
+    await call('set.end');
+    const ended = record();
+
+    expect((await settingsAt(steady)).weightLbs).toBe(50);
+    expect((await expectSameAs(moved)).live.snapshotDevice()).not.toHaveProperty('weightLbs');
+    const done = await expectSameAs(ended);
+    expect(done.live.snapshotCompletedSets()[0]?.device).not.toHaveProperty('weightLbs');
+    expect(done.unreconstructed).toContain('completedSets.device.weightLbs');
+  });
+
+  it('names every setting of a row that cannot record a change', async () => {
+    await startSet();
+    rep(1);
+    const at = now();
+    rep(2);
+    await call('set.end');
+    const [row] = await state.store.getSetsForSession(live().snapshotSession()!.sessionId);
+    const { effortContext: _dropped, ...older } = row!;
+    await state.store.putSet(older);
+
+    const open = await hydrate(at);
+    const done = await hydrate(now());
+
+    expect(open.live.snapshotDevice()).not.toHaveProperty('chainSettingLbs');
+    expect(open.unreconstructed).toContain('device.chainSettingLbs');
+    expect(open.unreconstructed).toContain('set.settingChangedAtRep');
+    expect(done.live.snapshotCompletedSets()[0]?.device).toEqual({
+      connected: true,
+      deviceId: 'unit-a',
+    });
+    expect(done.unreconstructed).toContain('completedSets.device.chainSettingLbs');
+  });
+
+  it('does not take a rep an auto-armed set adopted for the start of its lifting', async () => {
+    await call('session.start', { exerciseId: FIRST });
+    for (let n = 0; n < 2; n += 1) {
+      lift();
+      lower();
+    }
+    lift();
+    expect(live().snapshotSet()?.autoCreatedBy).toBe('idle_rep');
+    const adopted = record();
+    await dial({ chains: 35 });
+    await dial({ weight: 90 });
+    lower();
+    lift();
+    const lifting = now();
+    lower();
+    await call('set.end');
+
+    const before = await expectSameAs(adopted);
+
+    expect(before.live.snapshotDevice()).not.toHaveProperty('chainSettingLbs');
+    expect(before.unreconstructed).toContain('device.chainSettingLbs');
+    expect((await settingsAt(lifting)).chainSettingLbs).toBe(35);
+  });
+
+  it('keeps the change mark of an auto-armed set whose upgrade is still ahead', async () => {
+    await call('session.start', { exerciseId: FIRST });
+    for (let n = 0; n < 3; n += 1) {
+      lift();
+      lower();
+    }
+    expect(live().snapshotSet()?.autoCreatedBy).toBe('idle_rep');
+    lift();
+    await dial({ chains: 30 });
+    const during = record();
+    lower();
+    lift();
+    const closed = record();
+    await call('set.start', { setPurpose: 'warmup' });
+    lower();
+    await call('set.end');
+
+    expect((await expectSameAs(during)).live.snapshotDevice()).not.toHaveProperty(
+      'chainSettingLbs',
+    );
+    const marked = await expectSameAs(closed);
+    expect(marked.live.snapshotSet()).toHaveProperty('settingChangedAtRep');
+    expect(marked.live.snapshotSet()).not.toHaveProperty('effortContext');
+    expect(marked.live.snapshotDevice()).not.toHaveProperty('chainSettingLbs');
+  });
+
+  it('gives a guided load its settings at the close and none before it', async () => {
+    const at = (ms: number): string => new Date(T0 + ms).toISOString();
+    const id = 'guided';
+    await state.store.putSession({ id, startedAt: at(0), exerciseId: FIRST });
+    await state.store.putSet({
+      id: 'guided-set',
+      sessionId: id,
+      startedAt: at(1000),
+      endedAt: at(5000),
+      partial: false,
+      autoCreatedBy: 'guided_load',
+      exerciseId: FIRST,
+      weightLbs: 120,
+      trainingMode: 'Weight Training',
+      reps: [],
+    });
+    // Any recorded call shows the trail was being kept.
+    wait(10_000);
+    await call('session.start', { exerciseId: SECOND });
+
+    const open = await hydrate(new Date(T0 + 3000));
+    const done = await hydrate(new Date(T0 + 6000));
+
+    expect(open.live.snapshotDevice()).toEqual({ connected: false });
+    expect(open.unreconstructed).toContain('device.weightLbs');
+    expect(done.live.snapshotCompletedSets()[0]?.device.weightLbs).toBe(120);
+    // Its session opened with no call, so only the set dates the exercise, by id alone.
+    expect(open.live.session?.exerciseId).toBe(FIRST);
+    expect(open.unreconstructed).toContain('session.exerciseName');
   });
 });
 

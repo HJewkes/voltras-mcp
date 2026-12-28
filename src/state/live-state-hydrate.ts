@@ -28,8 +28,8 @@ import {
   type ActiveSet,
   type CompletedSetRecord,
   type DeviceSnapshot,
-  type FirmwareRep,
 } from './live-state.js';
+import { readingAt, ROW_SETTINGS, unitReps, type SettingsReading } from './replay-settings.js';
 import {
   exerciseTimeline,
   readAuditTrail,
@@ -65,7 +65,7 @@ export const NEVER_STORED = [
   'set.watch',
   'idleRepCount',
   'idleReps',
-  'liveRepCount: whether the unit counted reps before this session',
+  'liveRepCount: whether the unit counted reps in this mode before',
 ] as const;
 
 export interface HydrationSource extends Pick<
@@ -157,9 +157,10 @@ async function restoredState(
   const open = sets.filter((set) => set.endedAt > context.at.iso).at(-1);
   const completedSets: CompletedSetRecord[] = [];
   for (const set of closed) completedSets.push(await completedRecord(context, set));
-  const set = open === undefined ? undefined : openSet(context, open);
+  const reading = open === undefined ? undefined : readingAt(open, context.at.ms);
+  const set = open && reading && openSet(context, open, reading);
   return {
-    device: openDevice(context, open, set),
+    device: openDevice(context, open, reading),
     session: activeSession(
       context,
       closed.map((row) => row.id),
@@ -172,7 +173,8 @@ async function restoredState(
 function activeSession(context: SessionContext, setIds: string[]): ActiveSession {
   const { session, at, trail, gaps } = context;
   const exercise = context.exerciseAt(at.iso);
-  if (exercise === undefined) gaps.add('session.exerciseId').add('session.exerciseName');
+  if (exercise === undefined) gaps.add('session.exerciseId');
+  if (exercise?.nameKnown !== true) gaps.add('session.exerciseName');
   const lifterMoved = trail.mayHaveRunAfter('session.set_lifter', at.iso);
   if (lifterMoved) gaps.add('session.lifter');
   const carbsMoved = trail.mayHaveRunAfter('session.checkin', at.iso);
@@ -182,7 +184,7 @@ function activeSession(context: SessionContext, setIds: string[]): ActiveSession
     startedAt: session.startedAt,
     setIds,
     status: 'active',
-    ...exercise,
+    ...exercise?.pointer,
     ...(session.lifter !== undefined && !lifterMoved ? { lifter: session.lifter } : {}),
     ...(session.preSessionCarbs !== undefined && !carbsMoved
       ? { preSessionCarbs: session.preSessionCarbs }
@@ -202,6 +204,8 @@ async function completedRecord(
       context.gaps.add(`completedSets.${field}`);
     }
   }
+  const reading = readingAt(stored, 'close');
+  nameGaps(context, 'completedSets.set', reading.effortGaps);
   const set: ActiveSet = {
     ...baseSet(stored),
     reps: normalised(stored).reps.map(wholeRep),
@@ -211,7 +215,7 @@ async function completedRecord(
       : {}),
     ...statedFields(stored),
     ...(relabelled ? {} : labelFields(stored)),
-    ...effortFields(stored, Infinity),
+    ...reading.effort,
     // The ring keeps every close as 'ended': a partial reason is stamped on the row only.
     status: 'ended',
     endedAt: stored.endedAt,
@@ -219,7 +223,7 @@ async function completedRecord(
   const side = relabelled ? undefined : bodySideOf(stored);
   return {
     set,
-    device: closingDevice(context, stored),
+    device: closingDevice(context, stored, reading),
     ...(stored.exerciseId !== undefined ? { exerciseId: stored.exerciseId } : {}),
     ...exerciseNameAtClose(context, stored),
     ...(side !== undefined ? { side } : {}),
@@ -232,9 +236,10 @@ function exerciseNameAtClose(
   stored: StoredSet,
 ): Pick<CompletedSetRecord, 'exerciseName'> {
   const exercise = context.exerciseAt(stored.endedAt);
-  if (exercise === undefined) context.gaps.add('completedSets.exerciseName');
-  if (exercise?.exerciseName === undefined) return {};
-  return exercise.exerciseId === stored.exerciseId ? { exerciseName: exercise.exerciseName } : {};
+  if (exercise?.nameKnown !== true) context.gaps.add('completedSets.exerciseName');
+  const pointer = exercise?.pointer;
+  if (pointer?.exerciseName === undefined) return {};
+  return pointer.exerciseId === stored.exerciseId ? { exerciseName: pointer.exerciseName } : {};
 }
 
 /** A pair is stamped on both sides when the second one closes, so it shows only from then. */
@@ -252,13 +257,20 @@ async function pairingAt(
   };
 }
 
-function openSet(context: SessionContext, stored: StoredSet): ActiveSet {
+function openSet(
+  context: SessionContext,
+  stored: StoredSet,
+  { effort, effortGaps }: SettingsReading,
+): ActiveSet {
   const { at, gaps } = context;
   const reps = normalised(stored).reps;
   const dated = reps.flatMap((rep) => repUpTo(rep, at.ms));
   if (reps.some((rep) => !hasSamples(rep))) gaps.add('set.reps');
   const settled = upgradeSettled(context, stored);
-  if (!settled) for (const field of UPGRADE_FIELDS) gaps.add(`set.${field}`);
+  if (!settled) nameGaps(context, 'set', UPGRADE_FIELDS);
+  nameGaps(context, 'set', effortGaps);
+  // An upgrade pins the context again. It never touches the settings or their change mark.
+  const { effortContext: _upgraded, ...unpinned } = effort;
   const relabelled = context.trail.mayHaveRunAfter('set.update', stored.endedAt);
   if (relabelled) gaps.add('set.lifter').add('set.limb');
   return {
@@ -267,7 +279,7 @@ function openSet(context: SessionContext, stored: StoredSet): ActiveSet {
     ...deviceReps(stored, at.ms),
     ...(settled ? statedFields(stored) : {}),
     ...(settled && !relabelled ? labelFields(stored) : {}),
-    ...(settled ? effortFields(stored, dated.length - 1) : {}),
+    ...(settled ? effort : unpinned),
     status: 'active',
   };
 }
@@ -291,7 +303,7 @@ function upgradeSettled({ at, trail, slotId }: SessionContext, stored: StoredSet
 /** The set auto-arm opened: it took the session's exercise at that instant. */
 function beforeUpgrade(context: SessionContext, stored: StoredSet): StoredSet {
   const { exerciseId: _upgraded, ...armed } = stored;
-  const exerciseId = context.exerciseAt(stored.startedAt)?.exerciseId;
+  const exerciseId = context.exerciseAt(stored.startedAt)?.pointer.exerciseId;
   if (exerciseId === undefined) context.gaps.add('set.exerciseId');
   return exerciseId === undefined ? armed : { ...armed, exerciseId };
 }
@@ -326,24 +338,6 @@ function labelFields(stored: StoredSet): Pick<ActiveSet, 'lifter' | 'limb'> {
     ...(stored.lifter !== undefined ? { lifter: stored.lifter } : {}),
     ...(stored.limb !== undefined ? { limb: stored.limb } : {}),
   };
-}
-
-/** The pinned context, with the changed-setting rep it is stored beside taken back out. */
-function effortFields(stored: StoredSet, closedReps: number): Partial<ActiveSet> {
-  if (stored.effortContext === undefined) return {};
-  const { settingChangedAtRep: _stored, ...effortContext } = stored.effortContext;
-  const changedAt = settingChangedAtRep(stored);
-  return {
-    effortContext,
-    ...(changedAt !== undefined && changedAt <= closedReps
-      ? { settingChangedAtRep: changedAt }
-      : {}),
-  };
-}
-
-function settingChangedAtRep(stored: StoredSet): number | undefined {
-  const value = stored.effortContext?.settingChangedAtRep;
-  return typeof value === 'number' ? value : undefined;
 }
 
 // --- reps ---
@@ -381,64 +375,41 @@ function repUpTo(rep: Rep, ms: number): Rep[] {
 
 /** The unit's own rep events up to `ms`. */
 function deviceReps(stored: StoredSet, ms: number): Pick<ActiveSet, 'firmwareReps'> {
-  if (stored.firmwareRepsJson === undefined) return {};
-  const events = JSON.parse(stored.firmwareRepsJson) as FirmwareRep[];
-  const firmwareReps = events.filter((rep) => rep.ts <= ms);
+  const firmwareReps = unitReps(stored).filter((rep) => rep.ts <= ms);
   return firmwareReps.length === 0 ? {} : { firmwareReps };
 }
 
 // --- device ---
 
-/** The settings the row recorded: at set start, or at close for a guided load. */
-function recordedSettings(stored: StoredSet): Partial<DeviceSnapshot> {
-  const assistMode = stored.assistMode === undefined ? NaN : Number(stored.assistMode);
-  return {
-    ...(stored.weightLbs !== undefined ? { weightLbs: stored.weightLbs } : {}),
-    ...(stored.trainingMode !== undefined
-      ? { trainingMode: stored.trainingMode as NonNullable<DeviceSnapshot['trainingMode']> }
-      : {}),
-    ...(stored.batteryPct !== undefined ? { batteryPercent: stored.batteryPct } : {}),
-    ...(stored.damperLevel !== undefined ? { damperLevel: stored.damperLevel } : {}),
-    ...(stored.chainsLbs !== undefined ? { chainSettingLbs: stored.chainsLbs } : {}),
-    ...(stored.inverseChainsLbs !== undefined
-      ? { inverseChainSettingLbs: stored.inverseChainsLbs }
-      : {}),
-    ...(stored.eccentricPct !== undefined
-      ? { eccentricPercentTenths: Math.round(stored.eccentricPct * 10) }
-      : {}),
-    ...(Number.isFinite(assistMode) ? { assistMode } : {}),
-  };
-}
-
 /** The device at a set's close. A row with a device id was written with the unit connected. */
-function closingDevice(context: SessionContext, stored: StoredSet): DeviceSnapshot {
-  const changed =
-    settingChangedAtRep(stored) !== undefined && stored.autoCreatedBy !== 'guided_load';
-  if (changed) context.gaps.add('completedSets.device: settings changed during the set');
+function closingDevice(
+  context: SessionContext,
+  stored: StoredSet,
+  reading: SettingsReading,
+): DeviceSnapshot {
+  nameGaps(context, 'completedSets.device', reading.settingGaps);
   return {
     connected: stored.deviceId !== undefined,
     ...(stored.deviceId !== undefined ? { deviceId: stored.deviceId } : {}),
-    ...(changed ? {} : recordedSettings(stored)),
+    ...reading.settings,
   };
 }
 
-/**
- * The device now. Settings are known only while a set is open: between sets they can change
- * unrecorded. A guided load's row holds its closing settings, which are still ahead of it.
- */
+/** The device now. Between sets nothing records its settings, so all of them are gaps. */
 function openDevice(
   context: SessionContext,
   stored: StoredSet | undefined,
-  set: ActiveSet | undefined,
+  reading: SettingsReading | undefined,
 ): DeviceSnapshot {
-  const known =
-    stored !== undefined &&
-    stored.autoCreatedBy !== 'guided_load' &&
-    set?.settingChangedAtRep === undefined;
-  if (!known) context.gaps.add('device: settings');
+  nameGaps(context, 'device', reading?.settingGaps ?? ROW_SETTINGS);
+  if (stored === undefined) context.gaps.add('device.deviceId');
   return {
     connected: false,
     ...(stored?.deviceId !== undefined ? { deviceId: stored.deviceId } : {}),
-    ...(known ? recordedSettings(stored) : {}),
+    ...reading?.settings,
   };
+}
+
+function nameGaps(context: SessionContext, owner: string, fields: readonly string[]): void {
+  for (const field of fields) context.gaps.add(`${owner}.${field}`);
 }

@@ -19,8 +19,14 @@ export interface ExercisePointer {
   exerciseName?: string;
 }
 
+export interface DatedExercise {
+  pointer: ExercisePointer;
+  /** False when only a set dates it: a set keeps the exercise's id, never a name shown with it. */
+  nameKnown: boolean;
+}
+
 /** `undefined` means the store cannot say. */
-export type ExerciseAt = (iso: string) => ExercisePointer | undefined;
+export type ExerciseAt = (iso: string) => DatedExercise | undefined;
 
 const PAGE_ROWS = 1000;
 /** A call is claimed before it stamps the session's start, by however long its checks take. */
@@ -115,10 +121,13 @@ export function exerciseTimeline(
   }
   events.sort((a, b) => a.at.localeCompare(b.at) || a.rank - b.rank);
   return (iso) => {
-    const last = events.filter((event) => event.at <= iso).at(-1);
+    const past = events.filter((event) => event.at <= iso);
+    const last = past.at(-1);
     // With no trail, a switch after the set would have left no mark.
-    if (last === undefined || (last.fromSet && !recorded)) return undefined;
-    return last.pointer;
+    if (last?.pointer === undefined || (last.fromSet && !recorded)) return undefined;
+    const called = past.filter((event) => !event.fromSet).at(-1)?.pointer;
+    const nameKnown = !last.fromSet || called?.exerciseId === last.pointer.exerciseId;
+    return { pointer: last.pointer, nameKnown };
   };
 }
 
