@@ -2397,6 +2397,24 @@ describe('set.end', () => {
     expect(events).toHaveLength(0);
   });
 
+  it('does NOT publish weight_implied_mismatch for an isokinetic set with a large gap', async () => {
+    startSession(h.live);
+    h.live.applySettings({ connected: true, weightLbs: 5, trainingMode: 'Isokinetic' });
+    await h.invoke('set.start', {});
+    for (const f of [150, 151, 152]) {
+      h.live.appendRep(makeRepWithForce(1, f));
+    }
+    h.channels.publish.mockClear();
+
+    await h.invoke('set.end', {});
+
+    const types = h.channels.publish.mock.calls.map(
+      (c: unknown[]) => (c[0] as { meta: Record<string, string> }).meta.event_type,
+    );
+    expect(types).toContain('set_ended');
+    expect(types).not.toContain('weight_implied_mismatch');
+  });
+
   // ── VMCP-02.67 — bilateral rep-count divergence at finalize ─────────────
   it('publishes bilateral_divergence when this set pairs with an opposite-slot close of a different rep count', async () => {
     // Pre-seed the reconciler with the OTHER side's close (12 reps) whose

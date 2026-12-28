@@ -1490,8 +1490,9 @@ function publishTerminalRepFinalized(
 /**
  * VMCP-02.68: publish a `weight_implied_mismatch` event when the set's
  * force-implied weight disagrees with the stored header weight past the
- * configured ratio. No-op when the set has no positive force telemetry or the
- * disagreement is within tolerance (`evaluateWeightImplied` returns null / an
+ * configured ratio. No-op when the set has no positive force telemetry, ran in
+ * an effort-driven mode (Isokinetic, Isometric), or the disagreement is within
+ * tolerance (`evaluateWeightImplied` returns null / an
  * unflagged result).
  */
 function publishWeightImpliedMismatch(
@@ -1504,7 +1505,7 @@ function publishWeightImpliedMismatch(
   if (stored.weightLbs === undefined) {
     return;
   }
-  const result = evaluateWeightImplied(stored.weightLbs, stored.reps);
+  const result = evaluateWeightImplied(stored.weightLbs, stored.reps, stored.trainingMode);
   if (result === null || !result.flagged) {
     return;
   }
