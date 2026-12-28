@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a TCP forward to the dashboard port is reported as fine",
+      "file": "scripts/check-serve.mjs",
+      "find": "if (ports.dashboard.has(port)) {",
+      "replace": "if (entry.kind !== 'tcp' && ports.dashboard.has(port)) {",
+      "kills": ["something reaches the dashboard port refuses a TCP forward to 127.0.0.1:7723"]
+    },
+    {
+      "name": "only the background setup is searched",
+      "file": "scripts/check-serve.mjs",
+      "find": "else yield* entriesIn(value, [...path, key]);",
+      "replace": "else if (key !== 'Foreground') yield* entriesIn(value, [...path, key]);",
+      "kills": [
+        "something reaches the dashboard port refuses a TCP forward nested under Foreground"
+      ]
+    },
+    {
+      "name": "Funnel is allowed",
+      "file": "scripts/check-serve.mjs",
+      "find": "return entry.count === 0",
+      "replace": "return entry.count >= 0",
+      "kills": ["other unsafe entries refuses Funnel on any address"]
+    },
+    {
+      "name": "a missing handler is allowed",
+      "file": "scripts/check-serve.mjs",
+      "find": "if (!hasRemoteHandler(status, ports.remote)) {",
+      "replace": "if (status === undefined) {",
+      "kills": ["no usable handler to the remote port refuses an empty setup"]
+    }
+  ]
+}

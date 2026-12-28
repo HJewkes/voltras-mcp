@@ -93,6 +93,16 @@ next write instead of needing a human to reload it.
 real page in a browser, which picks the token up from `index.html` like any
 other client.
 
+## The remote listener (VW-854)
+
+`remote/listener.ts` opens a second loopback port for `tailscale serve` when
+`VMCP_REMOTE_HOST` is set. The port a request arrives on decides its rules. On
+this one, `remote/gate.ts` refuses everything except the pairing page, the
+pairing post and five exact install files until the request carries a paired
+device's cookie and the login it was paired with. An open stream is re-checked
+every 5 seconds, so a revoke ends it. A paired device's writes also need its own
+`Origin`, its own token, and a name on the list in `remote/device-writes.ts`.
+
 ## The action layer (VW-502)
 
 `POST /api/actions/:name` runs an allowlisted tool's own zod schema and its own

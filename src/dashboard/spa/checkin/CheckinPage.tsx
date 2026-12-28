@@ -73,8 +73,9 @@ export function createFlowContext(post: Post, now: Date, suffix: string): FlowCo
   };
 }
 
-async function send<T>(
-  ctx: FlowContext,
+/** Posts one step under its attempt id, and maps a throw to the state the form shows. */
+export async function send<T>(
+  ctx: Pick<FlowContext, 'post' | 'ids' | 'flowId'>,
   flowStep: CheckinFlowStep,
   tool: string,
   input: Record<string, unknown>,

@@ -22,17 +22,19 @@ import type {
 import type { SetEffort } from '@voltras/workout-analytics';
 
 import { effortForSet } from '../../analytics/effort-for-set.js';
-import type { ResolvedRest } from '../../analytics/rest-defaults.js';
 import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
 import { headlineRepCount } from '../../state/device-rep-count.js';
+import type { ReplayRecord } from '../../state/replay-record.js';
+import type { AdjustedRest } from '../../state/rest-adjustment.js';
 import { exerciseFatigueStop, type FatigueStop } from '../../state/velocity-loss-intent.js';
 import type { RigMethod, SetupCard, StoredRig, UnitCoupling } from '../../store/types.js';
 import type { SessionPaceView } from './session-pace.js';
 
 /**
  * A set as the snapshot sends it: the live set plus its resolved effort (VW-543). `null`
- * only when the resolver failed on it. Nothing in the SPA reads `effort` yet.
+ * only when the resolver failed on it, or in a replay (see {@link replayedOpenSet}).
+ * Nothing in the SPA reads `effort` yet.
  */
 export type SnapshotSet = ActiveSet & { effort: SetEffort | null; repCount?: number };
 
@@ -79,6 +81,42 @@ export function recordWithEffort(record: CompletedSetRecord): SnapshotCompletedS
     ...(barCount?.unitsDisagree === true ? { barNote: describeBarCount(barCount) } : {}),
     ...(barCount !== undefined ? { coupling: 'rigid' as const } : {}),
   };
+}
+
+/**
+ * An open set in a replay (VW-1060). Its settings and training mode are unknown, and the
+ * effort resolver and the headline count would each fill them with a default.
+ */
+export function replayedOpenSet(set: ActiveSet): SnapshotSet {
+  return { ...set, effort: null };
+}
+
+/** A finished set in a replay: with no stored effort context, its effort would be a default. */
+export function replayedRecord(record: CompletedSetRecord): SnapshotCompletedSet {
+  const shown = recordWithEffort(record);
+  return record.set.effortContext === undefined ? { ...shown, effort: null } : shown;
+}
+
+/**
+ * Snapshot fields a replay cannot answer, by their path in {@link SnapshotResponse}. Each one
+ * rests on the session's exercise, the plan as it reads now, or this machine's clock.
+ */
+export const REPLAY_UNKNOWN_FIELDS = [
+  'activeExercise',
+  'expectedSetupCard',
+  'sessionPace',
+  'fatigueStop',
+  'rest',
+  'unitCoupling',
+  'barRig',
+  'sets.active.effort',
+  'sets.active.repCount',
+] as const satisfies readonly (keyof SnapshotResponse | `sets.active.${keyof SnapshotSet}`)[];
+
+/** What a replayed snapshot does not know, so no reader takes a default for a fact. */
+export interface SnapshotReplay extends ReplayRecord {
+  /** Fields of the snapshot itself. Each slot's own list names the live state's. */
+  unknown: typeof REPLAY_UNKNOWN_FIELDS;
 }
 
 /** One slot's device snapshot, tagged with its slot id. */
@@ -139,9 +177,10 @@ export interface SnapshotResponse {
   fatigueStop: FatigueStop;
   /**
    * The rest to count down after the last set (VW-441), from the same resolver
-   * `timer.start` uses, with its provenance. Null with no session open.
+   * `timer.start` uses, with its provenance, and the lifter's +30 s and skip taps on top
+   * (VW-1128): `seconds` is the adjusted total. Null with no session open.
    */
-  rest: ResolvedRest | null;
+  rest: AdjustedRest | null;
   /**
    * How the active exercise's two units are joined (VW-1105): the card's stated coupling,
    * else `rigid` for a catalog bar lift. `rigid` with two units bound draws one lane, one
@@ -154,6 +193,12 @@ export interface SnapshotResponse {
    * `movingMassLbs`. The wall never shows a bar number without one.
    */
   barRig: SnapshotBarRig | null;
+  /**
+   * Set only while the server replays a stored moment (VW-1060): the moment, every field the
+   * store cannot answer, and the dated facts it can. A field named here is missing, null or a
+   * default, so check it before reading absence as "the owner", "a working set" or "lost".
+   */
+  replay: SnapshotReplay | null;
 }
 
 /** The rig fields the wall reads (VW-1112). Absent fields are unknown, never 0. */
@@ -211,11 +256,13 @@ export interface SnapshotInput {
   /** The active exercise's stop threshold (VW-440); the named default when absent. */
   fatigueStop?: FatigueStop;
   /** The resolved rest (VW-441), if a session is open. */
-  rest?: ResolvedRest;
+  rest?: AdjustedRest;
   /** How the active exercise's two units are joined (VW-1105), if it resolves. */
   unitCoupling?: UnitCoupling;
   /** The shared bar's rig (VW-1112); null on a bar naming none. */
   barRig?: SnapshotBarRig | null;
+  /** What the replay recorded about its slots (VW-1060); absent on a live server. */
+  replay?: ReplayRecord;
 }
 
 /**
@@ -287,5 +334,6 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     rest: input.rest ?? null,
     unitCoupling: input.unitCoupling ?? null,
     barRig: input.barRig ?? null,
+    replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },
   };
 }

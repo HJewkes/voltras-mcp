@@ -16,6 +16,9 @@ const PLAN_ROUTES = [
   'plan.exercise.delete',
 ];
 
+/** Bodyweight, the weekly check-in and the session check-in, sorted. */
+const SELF_REPORTS = ['profile.log_bodyweight', 'profile.log_weekly_checkin', 'session.checkin'];
+
 const deviceNamespaces: readonly string[] = DEVICE_NAMESPACES;
 const deviceTools = Object.keys(TOOL_ACCESS).filter((name) =>
   deviceNamespaces.includes(toolNamespace(name)),
@@ -33,16 +36,22 @@ describe.each(['phone', 'ipad'] as const)('a paired %s', (kind) => {
     expect(allowed(deviceTools)).toEqual([]);
   });
 
-  it('may call no other registered tool', () => {
-    expect(allowed(Object.keys(TOOL_ACCESS))).toEqual([]);
+  it('may call no registered tool but the three self-reports', () => {
+    expect(allowed(Object.keys(TOOL_ACCESS)).sort()).toEqual(SELF_REPORTS);
   });
 
   it('may use none of the six plan routes', () => {
     expect(allowed(PLAN_ROUTES)).toEqual([]);
   });
 
-  it('may run no dashboard action, self-reports included', () => {
-    expect(allowed(Object.keys(ACTION_ALLOWLIST))).toEqual([]);
+  it('may run only the self-report dashboard actions', () => {
+    expect(allowed(Object.keys(ACTION_ALLOWLIST)).sort()).toEqual(SELF_REPORTS);
+  });
+
+  it('may not review a day or answer a goal', () => {
+    const refused = ['session.mark_kind', 'goal.accept_target', 'goal.weekly_review'];
+    expect(Object.keys(ACTION_ALLOWLIST)).toEqual(expect.arrayContaining(refused));
+    expect(allowed(refused)).toEqual([]);
   });
 
   it('is refused a name that only resembles an allowed one', () => {

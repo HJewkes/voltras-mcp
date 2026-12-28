@@ -339,6 +339,32 @@ person's tap, so a body that claims another actor answers 400. `actionId` makes 
 
 A tool that reports an error has its writes rolled back, and the error is still recorded.
 
+## Rest routes (`POST /api/rest/extend`, `POST /api/rest/skip`)
+
+These change the rest that is running. The server holds the change, so every open screen
+shows the same countdown (`src/dashboard/rest-routes.ts`, `src/state/rest-adjustment.ts`).
+No page has buttons for them yet. Neither runs a timer tool or touches a device.
+
+The body is `{ actionId, restId, skipped }`, plus optional `surface` and `deviceId`.
+`restId` and `skipped` are the values the screen is showing, from `rest` in `/api/snapshot`.
+`skipped` is `false` when left out. An `actionId` makes a retry safe, as on the action route.
+
+- `extend` adds 30 seconds. After the rest has run out it gives 30 seconds from now.
+- `skip` ends the rest now. An `extend` sent by a screen that shows the skip starts another
+  30 seconds.
+
+A tap that no longer fits answers 409 and changes nothing. The screen should read the
+snapshot again:
+
+- `rest_over`: the rest is a different one, a set is open, or no session is open.
+- `rest_changed`: another screen skipped the rest and this one had not seen it.
+- `rest_limit`: the rest already has 10 added minutes.
+
+In `/api/snapshot`, `rest.seconds` is the length with the changes in it, `rest.elapsedMs` is
+the time already rested, and `rest.addedSeconds` is the time added. A change lasts for one
+rest, and a server restart drops it. Each accepted tap sends a `rest` event and a fresh
+snapshot on `/api/stream`.
+
 ## Plan builder write routes
 
 The plan builder page writes through a small REST
@@ -351,7 +377,7 @@ which unplans one exercise and closes the gap it leaves in the template's order
 `src/store/sqlite-store.ts:5403`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
 session that was actually trained against it: the assignment linking a past session to that
 plan entry falls back to unlinked rather than disappearing. So: the live view is read-only;
-the plan builder and the check-in page are not.
+the plan builder, the check-in page and the rest routes are not.
 
 Every request, read or write, must name a loopback `Host` (`127.0.0.1`, `localhost` or
 `[::1]`) and carry no `X-Forwarded-*` or `Tailscale-*` header. Anything else answers 403
@@ -360,6 +386,17 @@ Every request, read or write, must name a loopback `Host` (`127.0.0.1`, `localho
 Every write route, the action route included, passes the same guard before it runs: a
 loopback `Host`, a matching `Origin`, a JSON content type and the per-boot write token
 (`src/dashboard/server.ts`, `src/dashboard/write-guard.ts`).
+
+### The remote port
+
+Setting [`VMCP_REMOTE_HOST`](/reference/environment-variables) opens a second port on
+`127.0.0.1` for `tailscale serve` to forward to (`src/dashboard/remote/listener.ts`). It serves
+the same routes to paired devices only. Until a device is paired, every route answers 401
+`not_paired` except the pairing page at `/` and `/app`, `POST /api/pair`, the web manifest and
+the app icons (`src/dashboard/remote/gate.ts`). A paired device may extend or skip a rest and
+save bodyweight, the weekly check-in and the session check-in; any other write answers 403 `device_not_allowed`
+(`src/dashboard/remote/device-writes.ts`). There is no page yet that makes a pairing code, so
+no device can be paired today.
 
 ## Seeing a PR star on the goals page
 

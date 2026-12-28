@@ -63,7 +63,9 @@ import { SetWatchdog } from './set-watchdog.js';
 import { ModeRevertGuard } from './mode-revert-guard.js';
 import { CoercionWatch } from './coercion-watch.js';
 import { BilateralReconciler } from './bilateral-reconciler.js';
+import { RestAdjustment } from './rest-adjustment.js';
 import { RestTimerRegistry } from './rest-timer.js';
+import type { ReplayRecord } from './replay-record.js';
 import type { CableRestTracker } from './cable-rest.js';
 import type { MotorReleaseRecord } from './motor-release.js';
 import type { StallWatch } from './stall-watch.js';
@@ -256,6 +258,20 @@ export function isDeviceEngaged(state: ServerState): boolean {
   return false;
 }
 
+/** Whether paired devices can reach the dashboard, and why not when they cannot (VW-854). */
+export interface RemoteAccessStatus {
+  listening: boolean;
+  port: number | null;
+  reason:
+    | 'not_configured'
+    | 'dashboard_off'
+    | 'invalid_host'
+    | 'invalid_port'
+    | 'port_in_use'
+    | 'bind_failed'
+    | null;
+}
+
 export interface ServerState {
   config: Config;
   manager: VoltraManager;
@@ -357,6 +373,8 @@ export interface ServerState {
    * cap. Tests inject a fake scheduler via the constructor.
    */
   restTimers: RestTimerRegistry;
+  /** The lifter's +30 s and skip taps on the running rest (VW-1128). */
+  restAdjustment: RestAdjustment;
   /**
    * Live `McpServer` handle, set by `runServer` once the server is
    * constructed. The event bridge needs this to publish
@@ -451,6 +469,10 @@ export interface ServerState {
    * transient port conflict doesn't read the same as an intentional opt-out.
    */
   dashboard?: { available: boolean; url: string | null; disabledReason: 'disabled' | null };
+  /** The remote listener's one bind attempt (VW-854). Set beside `dashboard`. */
+  remoteAccess?: RemoteAccessStatus;
+  /** Set only while replaying a stored moment (VW-1060): the moment, and what is unknown. */
+  replay?: ReplayRecord;
   /**
    * Tool schemas and handlers the dashboard action layer runs (VW-502), taken
    * once at boot by `captureActionHandlers`. Set by `runServer`, so a bootstrap
@@ -542,6 +564,7 @@ export async function bootstrapState(config: Config): Promise<ServerState> {
       lastIdleRepAtMs: new Map<string, number>(),
       setWatchdog,
       restTimers,
+      restAdjustment: new RestAdjustment(),
       voice: makeVoiceHolder(),
       cueSettings: makeCueSettings(config),
       slotBindings,

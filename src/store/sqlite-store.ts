@@ -7272,6 +7272,26 @@ export class SqliteSessionStore implements SessionStore {
       .all(setId) as unknown as RepRow[];
     return rows.map((row) => JSON.parse(row.payload) as StoredRep);
   }
+
+  /**
+   * Every device session whose recorded span covers `at` (VW-1060), oldest first, whoever the
+   * lifter and whatever the kind. A row with no end, as a crash leaves it, spans only to its
+   * last set's end, or to its own start when it has no sets. Not on the port: only a replay
+   * asks. The free-weight day session is left out because no slot ever held it.
+   */
+  listSessionsSpanning(at: string): Promise<StoredSession[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sessions
+          WHERE started_at <= ?
+            AND (ended_at > ? OR (ended_at IS NULL AND ? <= coalesce(
+                  (SELECT MAX(ended_at) FROM sets WHERE session_id = sessions.id), started_at)))
+            AND NOT (exercise_id IS NULL AND coalesce(exercise_name, '') = ?)
+          ORDER BY started_at ASC`,
+      )
+      .all(at, at, at, LOGGED_DAY_SESSION_NAME) as unknown as SessionRow[];
+    return Promise.resolve(rows.map(rowToSession));
+  }
 }
 
 /**

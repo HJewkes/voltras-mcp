@@ -127,7 +127,18 @@ export interface SessionSummaryExercise {
   previous: SessionSummaryPrevious | null;
 }
 
+/** A session's stored check-in, and whether the week-one questions may be asked yet (VW-1131). */
+export interface SessionCheckinView {
+  /** The latest answer per question code, so a correction replaces what it corrects. */
+  answers: Record<string, string>;
+  notes: string | null;
+  /** False until the lifter has a training day before today: the write withholds those answers. */
+  gatedOpen: boolean;
+}
+
 export interface SessionSummaryView {
+  /** Absent when no check-in applies: a guest's session, or one still open (VW-1131). */
+  checkin?: SessionCheckinView;
   session: {
     id: string;
     startedAt: string;

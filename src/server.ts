@@ -31,6 +31,7 @@ import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
 import { startSessionJournal } from './state/journal-install.js';
+import { prepareReplay } from './state/replay-boot.js';
 import { installCueLayer } from './voice/cue-delivery/install.js';
 import {
   createClientConnection,
@@ -48,6 +49,7 @@ import {
   DASHBOARD_SPA_PATH,
   type DashboardServerHandle,
 } from './dashboard/server.js';
+import { startRemoteAccess } from './dashboard/remote/listener.js';
 
 /**
  * Resolve the dashboard sidecar port from `VMCP_DASHBOARD_PORT`. Returns
@@ -135,7 +137,10 @@ export async function runServer(): Promise<void> {
 
   try {
     // Bootstrap may take measurable time (BLE init, SQLite open).
-    const state = await bootstrapState(config);
+    // Undefined unless VMCP_REPLAY_AT is set (VW-1060): then a mock-only server on a copy.
+    const replay = await prepareReplay(config);
+    const state = await bootstrapState(replay?.config ?? config);
+    replay?.install(state);
     // Once, at boot, before any connection: the dashboard action layer must
     // work with zero MCP clients attached, and must not run the lease-wrapped
     // callbacks a connection installs (VW-502, `actions/capture-handlers.ts`).
@@ -191,13 +196,21 @@ export async function runServer(): Promise<void> {
       disabledReason: dashboardHandle === undefined && dashboardPort === null ? 'disabled' : null,
     };
 
+    const remote = await startRemoteAccess(state.config, state, dashboardHandle !== undefined);
+    state.remoteAccess = remote.status;
+    const listeners = {
+      close: async () => {
+        await Promise.all([dashboardHandle?.close(), remote.close()]);
+      },
+    };
+
     // Register the shutdown hook regardless of whether the dashboard came
     // up — the process still needs to exit on SIGINT/SIGTERM and on stdin
     // EOF, even when the dashboard is disabled (`VMCP_DASHBOARD_PORT=off`)
     // or failed to bind. See VMCP-01.25 (F11): Claude Code abandons the
     // stdio pipe on reconnect rather than closing it cleanly, so we can't
     // rely on stdio teardown to propagate exit.
-    installShutdownHook(dashboardHandle, () => connection.close(state));
+    installShutdownHook(listeners, () => connection.close(state));
 
     // Single-line ready signal emitted once bootstrap is fully done and
     // the shutdown hook is armed. Used by the spawn-based lifecycle
@@ -252,7 +265,7 @@ export const SHUTDOWN_HARD_TIMEOUT_MS = 6000;
  * Exported for tests; `installShutdownHook` is the production caller.
  */
 export function runShutdown(
-  handle: DashboardServerHandle | undefined,
+  handle: Pick<DashboardServerHandle, 'close'> | undefined,
   closeConnection: () => Promise<void>,
   exit: (code: number) => void,
 ): void {
@@ -271,7 +284,7 @@ export function runShutdown(
 }
 
 function installShutdownHook(
-  handle: DashboardServerHandle | undefined,
+  handle: Pick<DashboardServerHandle, 'close'> | undefined,
   closeConnection: () => Promise<void>,
 ): void {
   let shuttingDown = false;

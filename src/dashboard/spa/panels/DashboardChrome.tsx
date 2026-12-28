@@ -38,6 +38,7 @@ import { buildSessionState, buildTopBarDevices } from '../adapter';
 import { routeHash, type Route } from '../routing';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage';
 import { PinnedLiveStripSlot } from './PinnedLiveStripSlot';
+import { StopLine } from './StopLine';
 
 /**
  * Nav key ⇄ route. The nav rail renders exactly these, in this order: what is
@@ -205,17 +206,22 @@ export function DashboardChrome(props: {
           if (target !== undefined) window.location.hash = routeHash(target);
         }}
       >
-        {props.scroll === true ? (
-          <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-            {props.header != null && <PinnedHeader>{props.header}</PinnedHeader>}
-            <PinnedLiveStripSlot route={props.route} />
-            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+        <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+          <StopLine />
+          {props.scroll === true ? (
+            <>
+              {props.header != null && <PinnedHeader>{props.header}</PinnedHeader>}
+              <PinnedLiveStripSlot route={props.route} />
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+                {props.children}
+              </div>
+            </>
+          ) : (
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
               {props.children}
             </div>
-          </div>
-        ) : (
-          props.children
-        )}
+          )}
+        </div>
       </DashboardShell>
     </div>
   );

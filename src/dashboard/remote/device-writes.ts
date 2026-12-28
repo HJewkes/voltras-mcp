@@ -9,11 +9,19 @@ import type { DeviceKind } from './paired-devices.js';
 /** The slot for the effort action. `null` until that action has a name, so nothing matches. */
 const EFFORT_ACTION: string | null = null;
 
-const REST_AND_EFFORT: readonly (string | null)[] = ['rest.extend', 'rest.skip', EFFORT_ACTION];
+/** What the lifter reports about themselves. The owner allowed these from a paired device. */
+const SELF_REPORTS = ['profile.log_bodyweight', 'profile.log_weekly_checkin', 'session.checkin'];
+
+const ALLOWED: readonly (string | null)[] = [
+  'rest.extend',
+  'rest.skip',
+  EFFORT_ACTION,
+  ...SELF_REPORTS,
+];
 
 const DEVICE_WRITES: Readonly<Record<DeviceKind, ReadonlySet<string | null>>> = {
-  phone: new Set(REST_AND_EFFORT),
-  ipad: new Set(REST_AND_EFFORT),
+  phone: new Set(ALLOWED),
+  ipad: new Set(ALLOWED),
 };
 
 /** May a paired device of this kind make the write called `action`? */

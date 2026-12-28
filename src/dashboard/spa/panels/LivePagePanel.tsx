@@ -23,7 +23,11 @@ import { DashboardChrome } from './DashboardChrome';
 import { LivePage, type LivePageProps, type LivePageVariant } from '../live-page/LivePage';
 import { ColdBootView } from '../live-page/ColdBootView';
 import { mapStoreToDashboardModel, type LiveViewSources } from './live-view';
-import { mapStoreToDivergingHeroModel, mapStoreToFatigueModel } from './fatigue-view';
+import {
+  mapLastSetToFatigueModel,
+  mapStoreToDivergingHeroModel,
+  mapStoreToFatigueModel,
+} from './fatigue-view';
 import { selectLiveVariant } from '../live-page/stage-variant';
 import { deriveBarView } from '../bar-lane';
 import { useScreenWakeLock } from '../use-screen-wake-lock';
@@ -59,7 +63,10 @@ export function deriveLivePageProps(
   // Two units sharing one bar (VW-1105): one lane, its agreement chip, and the bar's load.
   const bar = deriveBarView(sources.snapshot, sources.displayUnit ?? 'lbs');
 
-  return { variant, model, hero, asymmetry, fatigue, bar };
+  // Read only between sets: the open set's own model replaces it.
+  const lastSet = fatigue === null ? mapLastSetToFatigueModel(sources) : null;
+
+  return { variant, model, hero, asymmetry, fatigue, lastSet, bar };
 }
 
 /**

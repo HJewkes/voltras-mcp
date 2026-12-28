@@ -7,7 +7,11 @@
 // Types and defaults only for anything that touches the device session: the
 // capture variables name a path, never what a capture holds.
 
-export type OnInvalid = 'stops startup' | 'uses the default' | 'not checked';
+export type OnInvalid =
+  | 'stops startup'
+  | 'uses the default'
+  | 'turns the feature off'
+  | 'not checked';
 
 export interface EnvironmentVariable {
   readonly name: string;
@@ -92,6 +96,26 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     purpose:
       'Port of the local dashboard. `off` or `0` turns it off. A busy port falls back to one the OS picks, so read the URL from `server.health`.',
     source: 'src/server.ts',
+  },
+  {
+    name: 'VMCP_REMOTE_HOST',
+    section: 'Dashboard and voice',
+    defaultValue: '_unset_',
+    accepts: 'host name',
+    onInvalid: 'turns the feature off',
+    purpose:
+      'The full Tailscale name of this computer. Setting it opens a second local port for `tailscale serve`, which answers only paired devices. Unset, there is no remote access. `server.health` reports whether it is listening.',
+    source: CONFIG,
+  },
+  {
+    name: 'VMCP_REMOTE_PORT',
+    section: 'Dashboard and voice',
+    defaultValue: '`7724`',
+    accepts: 'port number',
+    onInvalid: 'turns the feature off',
+    purpose:
+      'The local port `tailscale serve` forwards to. Never the dashboard port. If it is busy, remote access stays off; it does not move to another port.',
+    source: CONFIG,
   },
   {
     name: 'VMCP_CUES',
@@ -280,6 +304,16 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     onInvalid: 'not checked',
     purpose: 'Where the session capture is written. Keep it outside any repository.',
     source: 'src/state/session-recorder.ts',
+  },
+  {
+    name: 'VMCP_REPLAY_AT',
+    section: 'Diagnostics',
+    defaultValue: '_unset_',
+    accepts: 'ISO 8601 instant with `Z` or an offset',
+    onInvalid: 'stops startup',
+    purpose:
+      'Starts the server on what the store had recorded by that moment: the session, the finished sets, and the reps so far of an open set. What the store cannot answer is left out, and `/api/snapshot` names it under `replay`. It works on a temporary copy of the store and slot bindings, with the journal, the frame recorder, TrueCoach and remote access off, and it refuses to start unless `VOLTRA_ADAPTER=mock`.',
+    source: 'src/state/replay-boot.ts',
   },
   {
     name: 'VMCP_TRUECOACH_USERNAME',

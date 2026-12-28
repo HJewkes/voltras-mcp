@@ -27,7 +27,7 @@ sourced: 2026-09-30
 
 The body map is the `#/body` page of the wall dashboard. It shows how many working sets each
 muscle got this week, which lifts are getting stronger, and what your plan still owes. The
-page is in the dashboard's side rail as "body" (`src/dashboard/spa/panels/DashboardChrome.tsx:45-53`<!-- anchor: body: { name: 'body' } -->).
+page is in the dashboard's side rail as "body" (`src/dashboard/spa/panels/DashboardChrome.tsx:47-54`<!-- anchor: body: { name: 'body' } -->).
 
 ## What the page shows <Badge type="warning" text="Coming soon" />
 
@@ -61,9 +61,9 @@ Three more things can leave the page empty after real training:
   (`src/dashboard/read-models/muscle-set-scope.ts:81-89`<!-- anchor: export function titanMusclesFor -->). Name the exercise with
   `session.set_exercise` before you lift.
 - The page always shows the current week (`src/dashboard/spa/body/body-client.ts:31-33`<!-- anchor: json('/api/muscle-week') -->,
-  `src/dashboard/server.ts:1011-1014`<!-- anchor: if (raw === null || raw === '') return new Date() -->). If you have not trained this week, the figure is blank.
+  `src/dashboard/server.ts:1093-1096`<!-- anchor: if (raw === null || raw === '') return new Date() -->). If you have not trained this week, the figure is blank.
 - Next up is empty unless a program week is active today
-  (`src/dashboard/server.ts:955-958`<!-- anchor: findActiveWeek -->, `src/dashboard/spa/body/body-client.ts:44-47`<!-- anchor: no training week is active -->).
+  (`src/dashboard/server.ts:1037-1040`<!-- anchor: findActiveWeek -->, `src/dashboard/spa/body/body-client.ts:44-47`<!-- anchor: no training week is active -->).
 
 <CaptureCallouts
   shot="body-week"
@@ -116,7 +116,7 @@ this page is waiting on.
 Tapping a muscle opens a side sheet over the figures
 (`src/dashboard/spa/body/BodyView.tsx:165-167`<!-- anchor: onMusclePress -->, `src/dashboard/spa/body/BodyView.tsx:216-227`<!-- anchor: function MuscleSheet -->).
 Recovery shows up there as a "Last trained" line, built from `/api/muscle-recovery`
-(`src/dashboard/server.ts:705-707`<!-- anchor: /api/muscle-recovery -->, `src/dashboard/spa/body/body-sheet-model.ts:121`<!-- anchor: recoveryLine( -->). The line
+(`src/dashboard/server.ts:760-762`<!-- anchor: /api/muscle-recovery -->, `src/dashboard/spa/body/body-sheet-model.ts:121`<!-- anchor: recoveryLine( -->). The line
 states what happened, when you last trained the muscle and how that session went against the
 one before, and never a recovery verdict or a countdown
 (`src/dashboard/spa/body/body-sheet-model.ts:71-73`<!-- anchor: never a recovery verdict or countdown -->). After a

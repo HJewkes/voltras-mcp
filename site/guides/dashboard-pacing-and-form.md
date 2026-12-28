@@ -53,8 +53,8 @@ With none, the header shows no tempo rather than an invented one
 />
 
 The tint compares each rep with the target (`src/dashboard/spa/panels/fatigue-view.ts:145-154`<!-- anchor: function tempoDeviationFor -->,
-`src/dashboard/spa/panels/fatigue-view.ts:432-434`<!-- anchor: per-rep tempo-deviation tint -->). The card also shows the set's own tempo
-next to the target (`src/dashboard/spa/panels/fatigue-view.ts:463-464`<!-- anchor: targetTempoSeconds -->).
+`src/dashboard/spa/panels/fatigue-view.ts:453-455`<!-- anchor: per-rep tempo-deviation tint -->). The card also shows the set's own tempo
+next to the target (`src/dashboard/spa/panels/fatigue-view.ts:477-478`<!-- anchor: targetTempoSeconds -->).
 
 ## 2. The tempo and form lights
 
@@ -66,7 +66,7 @@ alarm.
   the target does not by itself change this light.
 - The **form light** compares each rep's range of motion with the set's own working range. The
   card draws a line at 75% of that range on its range-of-motion chart
-  (`src/dashboard/spa/panels/fatigue-view.ts:458-459`<!-- anchor: workingStandard * 0.75 -->).
+  (`src/dashboard/spa/panels/fatigue-view.ts:472-473`<!-- anchor: workingStandard * 0.75 -->).
 
 A form or tempo alarm turns the verdict to form breakdown, even when the bars look fast.
 [The fatigue verdict](/concepts/fatigue-and-pacing#the-fatigue-verdict) gives the thresholds.
@@ -94,7 +94,7 @@ plan sets no rest, the ring counts down a default for the exercise's training in
 "Default rest" under it, so a default never reads as your coach's number
 (`src/coach-copy/dashboard.ts`, `src/analytics/rest-defaults.ts:145-155`<!-- anchor: 'intent_default' -->).
 With no rest length at all, a clock counts up from the end of the set instead
-(`src/dashboard/spa/live-page/RestView.tsx:293-301`<!-- anchor: mode="up" -->).
+(`src/dashboard/spa/live-page/RestView.tsx:302-310`<!-- anchor: mode="up" -->).
 [Rest between sets](/concepts/fatigue-and-pacing#rest-between-sets) explains the defaults.
 
 The **pace footer** sits at the bottom of the rail. It shows **Left**, the planned sets still
@@ -102,11 +102,11 @@ to do, **ETA**, the time the plan projects the session to end, and, once the fir
 **Pace**: `on pace`, or how many minutes behind or ahead of the plan you are
 (`src/dashboard/spa/live-page/model.ts:1106-1134`<!-- anchor: export function derivePaceMetrics -->). When you are behind or ahead and the plan has
 sets left to change, a sentence under the rail suggests sets to trim or add
-(`src/dashboard/spa/live-page/LivePage.tsx:275-277`<!-- anchor: derivePaceSuggestion(pace -->,
+(`src/dashboard/spa/live-page/LivePage.tsx:278-280`<!-- anchor: derivePaceSuggestion(pace -->,
 `src/dashboard/read-models/session-pace.ts:281-296`<!-- anchor: export function suggestPaceAdjustment -->). The same estimate drives the clock and
 pace marker at the top of the rail (`src/dashboard/spa/live-page/LivePage.tsx:260-267`<!-- anchor: budgetMs: pace.plannedMinutes -->). Without
 an attached plan there is no footer at all, rather than a guessed finish time
-(`src/dashboard/spa/live-page/LivePage.tsx:223-232`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:1134`<!-- anchor: if (pace === null) return [] -->).
+(`src/dashboard/spa/live-page/LivePage.tsx:233-242`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts:1134`<!-- anchor: if (pace === null) return [] -->).
 The capture does not pin the ETA, because it is wall-clock time.
 
 ## 4. Left and right

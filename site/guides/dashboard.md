@@ -35,13 +35,15 @@ shows what the server records.
 ## What it is
 
 - **Local.** The dashboard binds `127.0.0.1` only, so you open it on the machine that runs the
-  server and no other machine can reach it (`src/dashboard/server.ts`).
+  server and no other machine can reach that address (`src/dashboard/server.ts`). Phones and
+  tablets use a second port, off by default, that answers only paired devices. Pairing is not
+  available yet (`docs/remote-access.md`).
 - **One per session.** Each Claude Code session runs its own server, and each server starts
-  its own dashboard on its own port (`src/server.ts:148-157`<!-- anchor: resolveDashboardPort -->).
-- **Mostly read-only.** The live page and the session summary only read. The plan builder and
-  the check-in page write, and each write needs a same-origin request that carries a per-boot
-  write token (`src/dashboard/server.ts`, `src/dashboard/write-guard.ts`). The check-in page
-  writes only through a short allowlist of store-only tools, so no page drives the device
+  its own dashboard on its own port (`src/server.ts:152-161`<!-- anchor: resolveDashboardPort -->).
+- **Mostly read-only.** The live page only reads. The plan builder, the check-in page and the
+  session summary's check-in write, and each write needs a same-origin request that carries a
+  per-boot write token (`src/dashboard/server.ts`, `src/dashboard/write-guard.ts`). Both
+  check-ins write only through a short allowlist of store-only tools, so no page drives the device
   (`src/actions/allowlist.ts`).
 - **No effort reading yet.** The live page and the session summary show velocity loss and a
   fatigue verdict, but no measured RPE or reps in reserve. The live page does show an effort
@@ -87,6 +89,14 @@ verdict, and a rest ring.
 ### Plan builder
 
 ![The plan builder, showing a seeded workout template and the exercise catalog.](/captures/plan-builder.png)
+
+### Session check-in
+
+Under the exercise bands, the session summary has an optional check-in for a finished session.
+It stays closed until you press **Add check-in**, and every question can be left blank. Once
+saved, it shows your answers with a **Change** button. You can change a saved answer but not
+remove it. Soreness, joint discomfort and motivation are asked only from your second training
+day on (`src/dashboard/spa/planner/summary/SessionCheckinCard.tsx`).
 
 ### Weekly check-in
 

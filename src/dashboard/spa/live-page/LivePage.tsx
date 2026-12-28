@@ -6,7 +6,7 @@ import { LiveFatiguePanel, Surface, useOnSurfaceColor } from '@titan-design/reac
 import { SessionRail } from '@titan-design/react-ui/workout';
 import { ExerciseHeader } from './ExerciseHeader';
 import { DivergingLiveStage } from './DivergingLiveStage';
-import { hasBoundSide } from './diverging-stage-model';
+import { hasBoundSide, settledOnBothSides } from './diverging-stage-model';
 import { RestView } from './RestView';
 import { EmptyLiveView, SessionEndedView } from './EmptyLiveView';
 import { setFatigueState } from './fatigue-state';
@@ -35,6 +35,10 @@ import { exertionMessage } from './live-copy';
 import { type BarLoad, type BarView } from '../bar-lane';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
+import { useIsPhoneViewport } from '../use-viewport';
+import { OpenSetLine, PhoneFatigueStage } from './PhoneFatigue';
+import { PhoneSessionStrip } from './PhoneSessionStrip';
+import { type MassUnit } from './mass';
 
 export type LivePageVariant = 'live' | 'live-dual';
 
@@ -166,6 +170,11 @@ export interface LivePageProps {
    */
   fatigue?: LiveFatigueModel | null;
   /**
+   * The set just finished, off `mapLastSetToFatigueModel`. The phone's rest screen reads its
+   * line and charts from it (VW-1118); null while a set is open or before one has closed.
+   */
+  lastSet?: LiveFatigueModel | null;
+  /**
    * A bar two units share (VW-1105), off `deriveBarView`: one lane with the agreement chip,
    * and the cables' total in place of one unit's load. Null for one unit or two handles,
    * which render exactly as before.
@@ -198,8 +207,9 @@ export function LivePage({
   variant = 'live',
   model,
   hero,
-  asymmetry,
-  fatigue,
+  asymmetry = null,
+  fatigue = null,
+  lastSet = null,
   bar = null,
 }: LivePageProps) {
   // The wall's DISPLAY unit (VW-63) — a store slice so it persists across reloads
@@ -239,6 +249,75 @@ export function LivePage({
   // don't advance the header's "sets done" pace figure.
   const completedSets = workingCompletedSets(model.session).length;
   const isLive = model.live !== null;
+  const isPhone = useIsPhoneViewport();
+  const rail = {
+    title: model.session.title ?? UNTITLED_SESSION,
+    exercises,
+    // Fractional credit for the set in progress — the lab's 0.75 stood in for
+    // "part-way through"; with real reps we know how far.
+    setsDone: completedSets + liveSetProgress(model),
+    running: isLive,
+    // The pace estimate's minutes half (VW-290): the header's ⏱ readout and
+    // its pace marker. Both omitted without a plan, so the rail renders
+    // exactly as it did before rather than clocking against nothing.
+    ...(pace
+      ? {
+          elapsedMs: pace.elapsedMinutes * MS_PER_MINUTE,
+          budgetMs: pace.plannedMinutes * MS_PER_MINUTE,
+        }
+      : {}),
+    // Session rollup tiles (Volume / Load), folded from the exercise-tagged set log
+    // (VW-52). Undefined before the first set closes, so the header hides them rather
+    // than showing zeros. No Fatigue tile — no honest session-wide signal to source it.
+    metrics: metrics.length > 0 ? metrics : undefined,
+  };
+  const railNotes = (
+    <>
+      <RailBarCaptions loads={barLoads} shown={exercises.map((exercise) => exercise.name)} />
+      <PaceSuggestionCaption
+        sentence={derivePaceSuggestion(pace, model.session.plannedExercises)}
+      />
+    </>
+  );
+  const stage = (
+    <LiveStage
+      {...{ variant, model, hero, asymmetry, fatigue, lastSet, bar, displayUnit, isPhone }}
+    />
+  );
+  const overlays = (
+    <>
+      <IsometricWalkthrough signal={isometric} />
+      <IsometricVerdictCard card={verdict.visible ? verdict.card : null} />
+    </>
+  );
+
+  if (isPhone) {
+    // The strip carries the session's title, and the rest screen names the next set itself.
+    const untitled = { ...model, session: { ...model.session, title: null } };
+    const isResting = !(isLive && fatigue) && !stageIsEmpty(model) && !stageIsEnded(model);
+    return (
+      <Surface level="base" style={{ flex: 1 }}>
+        <PhoneSessionStrip
+          rail={rail}
+          isPlanned={model.session.plannedExercises.length > 0}
+          below={
+            <>
+              {railNotes}
+              {/* The corner spot would cover the fatigue line, so the switch lives in here. */}
+              <View style={{ alignItems: 'flex-end', padding: 16 }}>
+                <UnitToggle unit={displayUnit} onChange={setDisplayUnit} placement="inline" />
+              </View>
+            </>
+          }
+        />
+        {!isResting && (
+          <ExerciseHeader model={untitled} displayUnit={displayUnit} barLoad={bar?.load ?? null} />
+        )}
+        <View style={{ flex: 1, minHeight: 0 }}>{stage}</View>
+        {overlays}
+      </Surface>
+    );
+  }
 
   return (
     // The page's charcoal plane (surface-base) and the on-surface colour context root: every
@@ -246,34 +325,9 @@ export function LivePage({
     // of grabbing a token. Layout still via `style` — see the PORTING RULE above.
     <Surface level="base" style={{ flex: 1, flexDirection: 'row' }}>
       <View style={{ width: 272 }}>
-        <SessionRail
-          title={model.session.title ?? UNTITLED_SESSION}
-          exercises={exercises}
-          // Fractional credit for the set in progress — the lab's 0.75 stood in for
-          // "part-way through"; with real reps we know how far.
-          setsDone={completedSets + liveSetProgress(model)}
-          running={isLive}
-          width={272}
-          // Fills the wrapper's height the way it filled the page row before the caption.
-          style={{ flex: 1 }}
-          // The pace estimate's minutes half (VW-290): the header's ⏱ readout and
-          // its pace marker. Both omitted without a plan, so the rail renders
-          // exactly as it did before rather than clocking against nothing.
-          {...(pace
-            ? {
-                elapsedMs: pace.elapsedMinutes * MS_PER_MINUTE,
-                budgetMs: pace.plannedMinutes * MS_PER_MINUTE,
-              }
-            : {})}
-          // Session rollup tiles (Volume / Load), folded from the exercise-tagged set log
-          // (VW-52). Undefined before the first set closes, so the header hides them rather
-          // than showing zeros. No Fatigue tile — no honest session-wide signal to source it.
-          metrics={metrics.length > 0 ? metrics : undefined}
-        />
-        <RailBarCaptions loads={barLoads} shown={exercises.map((exercise) => exercise.name)} />
-        <PaceSuggestionCaption
-          sentence={derivePaceSuggestion(pace, model.session.plannedExercises)}
-        />
+        {/* Fills the wrapper's height the way it filled the page row before the caption. */}
+        <SessionRail {...rail} width={272} style={{ flex: 1 }} />
+        {railNotes}
       </View>
       {/* The lab hardcoded 76% / 7.3k / MOD here; the tiles above are the real rollup. */}
 
@@ -283,65 +337,87 @@ export function LivePage({
         {/* workout title + targets + the active exercise's set strip — page-level, always
             visible, independent of single/dual. */}
         <ExerciseHeader model={model} displayUnit={displayUnit} barLoad={bar?.load ?? null} />
-        <View style={{ flex: 1 }}>
-          {variant === 'live-dual' &&
-          model.live !== null &&
-          fatigue &&
-          hero &&
-          hasBoundSide(hero) ? (
-            // Dual + a set streaming + at least one BOUND slot ⇒ the diverging hero
-            // (VMCP-04.05). Three guards worth keeping straight:
-            //   - a LIVE set, because rest and idle are SESSION-level rather than
-            //     per-limb, so both variants fall through to the same stages below
-            //     instead of each growing a bilateral copy of them. `fatigue` is what
-            //     actually carries "a set is OPEN" — see the note on the single stage
-            //     below for why `model.live` alone does not;
-            //   - a bound side, because an ordinary single-Voltra session runs on the
-            //     `primary` slot and leaves BOTH sides null — drawing the diverging
-            //     stage there gives an empty axis and an "awaiting both" note while the
-            //     athlete is mid-set and the single view would have shown the lift.
-            <DivergingLiveStage
-              model={model as LiveDashboardModel}
-              hero={hero}
-              asymmetry={asymmetry ?? null}
-              asymmetrySetup={fatigue?.asymmetrySetup ?? null}
-              fatigueVerdict={fatigue?.verdict ?? null}
-            />
-          ) : model.live !== null && fatigue ? (
-            // The single-Voltra stage (VMCP-05.02) — velocity hero + the real fatigue card.
-            // It needs no display unit: the body is velocity/RPE/ROM only, and the page
-            // header + rest stage are the mass consumers.
-            //
-            // `fatigue` is the ACTIVE-SET signal here, not decoration. It is derived from
-            // `snapshot.sets.active`, which ends when the set ends. `model.live` does NOT:
-            // on `set ended` the SSE controller deliberately keeps the terminal rep's
-            // readout and only drops the motion anchor (`live-stream.ts`, VW-57), so the
-            // overlay stays non-null for the WHOLE rest period. Gating a "is a set
-            // streaming" decision on it alone reads "streamed recently" as "streaming now".
-            <SingleFatigueStage model={model as LiveDashboardModel} fatigue={fatigue} bar={bar} />
-          ) : stageIsEmpty(model) ? (
-            // Nothing streaming, logged, or resting ⇒ the designed idle stage, not a blank
-            // RestView (the barren no-session / pre-first-set view).
-            <EmptyLiveView model={model} barLoad={bar?.load ?? null} />
-          ) : stageIsEnded(model) ? (
-            // The session that produced this recap has since ended (VW-261) ⇒ route to the
-            // summary instead of leaving the rest recap on screen with no session behind it.
-            <SessionEndedView />
-          ) : (
-            // No OPEN set, session still open ⇒ the rest stage: recap of the set just
-            // finished + countdown. Reachable again as of an earlier change: while the stage
-            // was gated on the stale `model.live` overlay, this branch was effectively dead
-            // between sets and the wall showed a frozen velocity stage for the whole rest
-            // period instead.
-            <RestView model={model} displayUnit={displayUnit} />
-          )}
-        </View>
+        <View style={{ flex: 1 }}>{stage}</View>
       </View>
       {/* Subtle wall-corner unit toggle — overlays the stage, out of the reading path. */}
       <UnitToggle unit={displayUnit} onChange={setDisplayUnit} />
-      <IsometricWalkthrough signal={isometric} />
-      <IsometricVerdictCard card={verdict.visible ? verdict.card : null} />
+      {overlays}
     </Surface>
+  );
+}
+
+/** The main region's one stage: the open set (two-sided or single), idle, ended or rest. */
+function LiveStage({
+  variant,
+  model,
+  hero,
+  asymmetry,
+  fatigue,
+  lastSet,
+  bar,
+  displayUnit,
+  isPhone,
+}: Omit<Required<LivePageProps>, 'hero'> &
+  Pick<LivePageProps, 'hero'> & { displayUnit: MassUnit; isPhone: boolean }) {
+  return variant === 'live-dual' && model.live !== null && fatigue && hero && hasBoundSide(hero) ? (
+    // Dual + a set streaming + at least one BOUND slot ⇒ the diverging hero
+    // (VMCP-04.05). Three guards worth keeping straight:
+    //   - a LIVE set, because rest and idle are SESSION-level rather than
+    //     per-limb, so both variants fall through to the same stages below
+    //     instead of each growing a bilateral copy of them. `fatigue` is what
+    //     actually carries "a set is OPEN" — see the note on the single stage
+    //     below for why `model.live` alone does not;
+    //   - a bound side, because an ordinary single-Voltra session runs on the
+    //     `primary` slot and leaves BOTH sides null — drawing the diverging
+    //     stage there gives an empty axis and an "awaiting both" note while the
+    //     athlete is mid-set and the single view would have shown the lift.
+    <DivergingLiveStage
+      model={model as LiveDashboardModel}
+      hero={hero}
+      asymmetry={asymmetry ?? null}
+      asymmetrySetup={fatigue?.asymmetrySetup ?? null}
+      fatigueVerdict={fatigue?.verdict ?? null}
+      phoneLine={
+        isPhone ? (
+          <OpenSetLine
+            model={model as LiveDashboardModel}
+            fatigue={fatigue}
+            settledReps={settledOnBothSides(hero)}
+          />
+        ) : null
+      }
+    />
+  ) : model.live !== null && fatigue ? (
+    // The single-Voltra stage (VMCP-05.02) — velocity hero + the real fatigue card.
+    // It needs no display unit: the body is velocity/RPE/ROM only, and the page
+    // header + rest stage are the mass consumers.
+    //
+    // `fatigue` is the ACTIVE-SET signal here, not decoration. It is derived from
+    // `snapshot.sets.active`, which ends when the set ends. `model.live` does NOT:
+    // on `set ended` the SSE controller deliberately keeps the terminal rep's
+    // readout and only drops the motion anchor (`live-stream.ts`, VW-57), so the
+    // overlay stays non-null for the WHOLE rest period. Gating a "is a set
+    // streaming" decision on it alone reads "streamed recently" as "streaming now".
+    isPhone ? (
+      <PhoneFatigueStage model={model as LiveDashboardModel} fatigue={fatigue} bar={bar} />
+    ) : (
+      <SingleFatigueStage model={model as LiveDashboardModel} fatigue={fatigue} bar={bar} />
+    )
+  ) : stageIsEmpty(model) ? (
+    // Nothing streaming, logged, or resting ⇒ the designed idle stage, not a blank
+    // RestView (the barren no-session / pre-first-set view).
+    <EmptyLiveView model={model} barLoad={bar?.load ?? null} />
+  ) : stageIsEnded(model) ? (
+    // The session that produced this recap has since ended (VW-261) ⇒ route to the
+    // summary instead of leaving the rest recap on screen with no session behind it.
+    <SessionEndedView />
+  ) : (
+    // No OPEN set, session still open ⇒ the rest stage: recap of the set just
+    // finished + countdown. Reachable again as of an earlier change: while the stage
+    // was gated on the stale `model.live` overlay, this branch was effectively dead
+    // between sets and the wall showed a frozen velocity stage for the whole rest
+    // period instead.
+    <RestView model={model} displayUnit={displayUnit} isPhone={isPhone} lastSet={lastSet} />
   );
 }
 

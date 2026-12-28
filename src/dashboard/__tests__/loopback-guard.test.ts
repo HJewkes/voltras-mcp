@@ -29,6 +29,8 @@ const READS = [
 const WRITES = [
   ['POST', '/api/actions/bodyweight.log'],
   ['POST', '/api/plan/programs'],
+  ['POST', '/api/rest/extend'],
+  ['POST', '/api/rest/skip'],
   ['PATCH', '/api/plan/exercises/x'],
   ['DELETE', '/api/plan/exercises/x'],
 ] as const;

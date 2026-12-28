@@ -47,7 +47,7 @@ know which slot it's bound to.
 
 Once you've confirmed a side, [`slot.bind`](/reference/slot) persists the deviceId ↔
 `left`/`right` mapping to `~/.voltras/slot-bindings.json`
-(`VMCP_SLOT_BINDINGS_PATH`, `src/tools/slot-tools.ts:103-108`<!-- anchor: ~/.voltras/slot-bindings.json -->, `src/config.ts:367`<!-- anchor: env.VMCP_SLOT_BINDINGS_PATH -->), so a later
+(`VMCP_SLOT_BINDINGS_PATH`, `src/tools/slot-tools.ts:103-108`<!-- anchor: ~/.voltras/slot-bindings.json -->, `src/config.ts:375`<!-- anchor: env.VMCP_SLOT_BINDINGS_PATH -->), so a later
 `device.connect {slot: 'auto'}` against the same device routes it to the same side
 without repeating the identify ritual. [`slot.bindings_list`](/reference/slot) shows what's
 persisted, and [`slot.unbind`](/reference/slot) removes an entry. [`slot.swap`](/reference/slot)
@@ -143,7 +143,7 @@ if you're filtering programmatically.
 
 If a cascade stops partway because another client took the write lease, the
 `lease_lost` event names both the tool and the slot it stopped on
-(`docs/push-events.md:688-712`<!-- anchor: `meta` carries `event_type: lease_lost` and `tool` -->).
+(`docs/push-events.md:714-738`<!-- anchor: `meta` carries `event_type: lease_lost` and `tool` -->).
 
 ## Watching it on the dashboard
 

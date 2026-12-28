@@ -18,9 +18,13 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+
+import type { SnapshotResponse } from '../dashboard/read-models/index.js';
+import { openTestStore } from '../store/__tests__/open-test-store.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '../..');
@@ -122,6 +126,16 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     expect(result.durationMs).toBeLessThan(2000);
   });
 
+  it('exits cleanly on SIGTERM with a bad remote host configured', async () => {
+    const child = spawnServer({
+      VMCP_DASHBOARD_PORT: '45723',
+      VMCP_REMOTE_HOST: 'https://mac.example.ts.net',
+    });
+    await waitForReady(child);
+    child.kill('SIGTERM');
+    expect((await waitForExit(child)).code).toBe(0);
+  });
+
   it('exits cleanly when stdin closes (EOF path)', async () => {
     const child = spawnServer({ VMCP_DASHBOARD_PORT: '0' });
     await waitForReady(child);
@@ -145,5 +159,49 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     const result = await waitForExit(child);
     expect(result.code).toBe(0);
     expect(result.durationMs).toBeLessThan(2000);
+  });
+
+  it('refuses to replay a stored moment against a real adapter (VW-1060)', async () => {
+    const child = spawnServer({
+      VOLTRA_ADAPTER: 'node',
+      VMCP_REPLAY_AT: '2026-01-05T10:00:00Z',
+      VMCP_DASHBOARD_PORT: 'off',
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    const result = await waitForExit(child);
+    expect(result.code).toBe(1);
+    expect(stderr).toContain('Set VOLTRA_ADAPTER=mock');
+  });
+
+  it('replays on a copy, serves it, and opens no port for paired devices (VW-1141)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'vmcp-replay-spawn-'));
+    const dbPath = join(home, 'store.sqlite');
+    const store = openTestStore({ path: dbPath });
+    await store.putSession({ id: 'past', startedAt: '2026-01-05T10:00:00.000Z' });
+    await store.close();
+    const child = spawnServer({
+      HOME: home,
+      TMPDIR: home,
+      VMCP_DB_PATH: dbPath,
+      VMCP_REPLAY_AT: '2026-01-05T10:00:00Z',
+      VMCP_REMOTE_HOST: 'wall.example.ts.net',
+      VMCP_DASHBOARD_PORT: '45724',
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    await waitForReady(child);
+    const url = /http:\/\/[\d.]+:\d+/.exec(stderr)![0];
+    const snapshot = (await (await fetch(`${url}/api/snapshot`)).json()) as SnapshotResponse;
+    child.kill('SIGTERM');
+    const result = await waitForExit(child);
+
+    expect(snapshot.replay?.at).toBe('2026-01-05T10:00:00.000Z');
+    expect(snapshot.session?.sessionId).toBe('past');
+    expect(stderr).not.toContain('remote access listening');
+    expect(result.code).toBe(0);
+    // Its copy is gone, and it left no journal, binding or paired-device file.
+    expect(readdirSync(home)).toEqual(['store.sqlite']);
+    rmSync(home, { recursive: true, force: true });
   });
 });

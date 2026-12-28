@@ -139,6 +139,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'dashboardAvailable',
   'dashboardDisabledReason',
   'dashboardUrl',
+  // VW-854: whether `server.health` says paired devices can connect.
+  'remoteAccess',
   // VW-505: when the lifter declared the commitment `accountability.state` reports.
   'declaredAt',
   // VW-1022: the counts and rep table `set.get` returns.
