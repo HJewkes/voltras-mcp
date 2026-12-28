@@ -166,14 +166,14 @@ function adviseVerdict(confirmed: string[]): Verdict {
       status: 'advise',
       rung: 'recovery_half_week',
       reasoning: `${confirmed.length} muscles (${names}) each came in below their own performance a week earlier on two consecutive sessions, inside the same rolling ${days} days.`,
-      userMessage: `${names} have each fallen below the week before on two sessions in a row. A recovery half-week is a few days of lighter training that usually buys one and a half to two and a half more weeks of productive work. Whether to take it is your call.`,
+      userMessage: `${names} have each fallen below the week before on two sessions in a row. A short recovery stretch is a few days of lighter training that usually buys more weeks of productive work. Whether to take it is your call.`,
     };
   }
   return {
     status: 'advise',
     rung: 'recovery_session',
     reasoning: `${names} came in below its own performance a week earlier on two consecutive sessions inside the rolling ${days} days; it is the only muscle confirmed there.`,
-    userMessage: `${names} has fallen below the week before on two sessions in a row. A recovery session is one session at about half the usual volume, load and reps, with more reps in reserve. Whether to take it is your call.`,
+    userMessage: `${names} has fallen below the week before on two sessions in a row. A recovery session is a lighter session: fewer sets than usual at the same loads. Whether to take it is your call.`,
   };
 }
 

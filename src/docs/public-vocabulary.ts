@@ -144,6 +144,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // VW-1022: the counts and rep table `set.get` returns.
   'device_reps',
   'rep_table',
+  // VW-1088: whose count a pushed rep target used.
+  'rep_count_source',
   // VW-1084: the server's own count, beside the device's headline count on `set.end`
   // and `set.live_metrics`.
   'server_reps',
@@ -190,6 +192,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // without knowing whether it extrapolates, and the fit's error is quoted in
   // reps because that is the unit the source paper reports.
   'rirErrorReps',
+  // VW-499: how many fitted reps came from failures and how many from the lifter's reports.
+  'pointsUsed',
   'rirVelocityTarget',
   'velocityTargetMps',
   'withinFittedRange',

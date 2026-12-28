@@ -53,7 +53,7 @@ On a `pull` exercise the velocity-loss watch is suppressed: peak velocity does n
 
 ```
 rir_velocity.fit {exerciseId}
-   → fitted, reason, model {…, r2, rirErrorReps}, qualification {sets, sessions, reps considered}
+   → fitted, trusted, reason, pointsUsed {failure, reported}, model {…, r2, rirErrorReps}, qualification {sets, sessions, reps considered}
 ```
 
 A set qualifies when **all** of these hold:
@@ -61,12 +61,13 @@ A set qualifies when **all** of these hold:
 - It is a `working` set. A `probe`, `warmup` or `technique` set never qualifies.
 - Its load sits at **70 to 90%** of the lifter's rep-based estimated 1RM for that lift. That is roughly a 5 to 12 rep load.
 - It has **at least 4 reps**.
-- Something says how many reps were left at the end. Today only one thing can: the server **harvested** the set as a failure from its rep record. A self-reported reps-in-reserve column exists in the store, but **no tool writes it yet**.
+- Something says how many reps were left at the end. Either the server **harvested** the set as a failure from its rep record, or the lifter told you and you stored it with `set.update {setId, rir}`. A harvested failure outranks a report on the same set.
 
 A fit needs: **3 qualifying sets, over 2 sessions, 12 reps in all, covering a spread of at least 3 reps in reserve**, with velocity rising as reps in reserve rise.
 
 - A failed fit **deletes** any stored curve for that lift. It leaves no stale one.
 - `reason` names what the fit stands on, or which minimum was unmet. Read it out.
+- A reported set weighs half and shapes readouts only. The curve is `trusted` only when its failure sets earn it alone, and live cues ignore reports.
 - One session can never qualify. Say that after the first failure session; do not promise a fit.
 
 The owner's chosen protocol is stricter than the server's floor: **4 to-failure sets per lift, over 2 sessions, at least 72 hours apart.**
@@ -113,7 +114,7 @@ After the set:
 
 1. `set_ended` arrives. Read reps, load and velocity loss back. No effort number.
 2. Ask one question: **"How many more reps did you have?"** For a true failure the answer is zero; a different answer is useful to know.
-3. No tool stores that answer per set. Put it in the session check-in notes at the end: `session.checkin {answers: [...], notes: "Row set 3 at 120 lb: said 0 left. Press set 3 at 80 lb: said 1 left."}`.
+3. Store the answer on the set: `set.update {setId, rir: 0}`, a whole number from 0 to 10. A second call replaces the first.
 4. **Do not celebrate.** A harvested failure is a measurement. No praise for reaching failure, no count of them, no encouragement to produce more.
 5. Rest longer than usual before the next lift.
 

@@ -43,7 +43,7 @@ separate write-back tool reads it, when the lifter runs it or turns on automatic
 ([TrueCoach guide](/guides/truecoach#the-outbox) and "TrueCoach write-back"). Used in [Read a session report](/coaches/read-a-session-report).
 
 **RIR.** Reps in reserve: how many more reps the lifter could have done when the set
-stopped. 0 is the last rep of a set taken to failure (`src/analytics/rir-velocity.ts:131`<!-- anchor: 0 is the last rep of a set taken to failure -->).
+stopped. 0 is the last rep of a set taken to failure (`src/analytics/rir-velocity.ts:156`<!-- anchor: 0 is the last rep of a set taken to failure -->).
 The weekly report adds an RIR line for an exercise only when the RIR-estimate baseline gate
 has enough history, and nothing converts a velocity-loss percentage straight into RIR. Used
 in [Read the weekly report](/coaches/read-the-weekly-report) and

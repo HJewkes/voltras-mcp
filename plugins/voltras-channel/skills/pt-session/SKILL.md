@@ -136,6 +136,8 @@ Set the weight, verify, **then** `set.start`, **then** tell the user to lift. If
 
 After every set, 2 to 4 sentences. Read `set_ended.vbt_summary` (`first_rep_v`, `last_rep_v`, `velocity_loss_pct`). Say reps, load and velocity loss. **Do not turn velocity loss into an RPE or a reps-in-reserve number.** The wall shows a dash for effort for the same reason. `vbt.rir` is stated only on the terms in `13`. `fatigue.verdict` gives the same good / slowing / grinding / form-breakdown call the wall shows.
 
+Ask "how many more could you have done?" after a working set, never mid-set, and store the answer with `set.update {setId, rir}`.
+
 Depth: **`references/06-analytics-and-coaching.md`** and **`references/13-effort-rir-and-failure-sets.md`**.
 
 ### Phase 7: End the session

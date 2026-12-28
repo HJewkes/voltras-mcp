@@ -233,8 +233,9 @@ export const SetGetInput = z.object({
 });
 
 /**
- * Input for `set.update` (VW-169, VW-1055, VW-1102) — correct the intent on a STORED set:
- * the lifter who performed it, the limb that did it, or both, or keep a note on it. At
+ * Input for `set.update` (VW-169, VW-1055, VW-1102, VW-499) — correct the intent on a STORED set:
+ * the lifter who performed it, the limb that did it, or both, keep a note on it,
+ * or record the reps in reserve the lifter reported for a closed working set. At
  * least one is required. Re-derives the owner's baseline for its exercise.
  *
  * The recovery path for a set that ran under the wrong label: a guest's set
@@ -255,6 +256,7 @@ export const SetUpdateInput = z.object({
     .max(500)
     .optional()
     .describe('A note kept with the set (VW-1102). Adds to earlier notes; never replaces one.'),
+  rir: z.number().int().min(0).max(10).optional(),
 });
 
 /**
