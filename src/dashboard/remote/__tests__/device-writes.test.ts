@@ -41,8 +41,11 @@ describe.each(['phone', 'ipad'] as const)('a paired %s', (kind) => {
     expect(allowed(PLAN_ROUTES)).toEqual([]);
   });
 
-  it('may run no dashboard action, self-reports included', () => {
-    expect(allowed(Object.keys(ACTION_ALLOWLIST))).toEqual([]);
+  it('may answer the effort question and undo it, and run no other dashboard action', () => {
+    expect(allowed(Object.keys(ACTION_ALLOWLIST))).toEqual([
+      'set.report_effort',
+      'set.clear_effort',
+    ]);
   });
 
   it('is refused a name that only resembles an allowed one', () => {

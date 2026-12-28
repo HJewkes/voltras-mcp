@@ -43,7 +43,7 @@ import {
   toRirVelocityObservations,
   type RirAnchorRow,
 } from './rir-velocity-candidates.js';
-import type { TrainingIntent } from '../schemas/set.js';
+import { RIR_FOUR_OR_MORE, type ReportedRir, type TrainingIntent } from '../schemas/set.js';
 import type { AccountabilityState, ProactiveSend } from '../accountability/types.js';
 import { fitOptimalMvt } from '../analytics/optimal-mvt.js';
 import { BODY_FAT_SOURCES, isBodyFatSource } from '../analytics/body-fat-sources.js';
@@ -92,6 +92,8 @@ import {
   LEARNED_REST_INTENTS,
   LEARNED_REST_STATES,
   LOCAL_USER_ID,
+  RIR_AT_LEAST,
+  RIR_REPORT_KIND,
   PLAN_GOAL_KINDS,
   UI_ACTION_ACTORS,
   UI_ACTION_STATUSES,
@@ -7073,6 +7075,50 @@ export class SqliteSessionStore implements SessionStore {
       )
       .get(setId, FAILURE_FILTER_VERSION) as { self_reported_rir: number } | undefined;
     return row?.self_reported_rir;
+  }
+
+  async getReportedRir(setId: string): Promise<ReportedRir | undefined> {
+    const exact = this.reportedRirOf(setId);
+    if (exact !== undefined) return exact;
+    const bound = this.db
+      .prepare(`SELECT 1 FROM self_reports WHERE set_id = ? AND kind = ? AND question_code = ?`)
+      .get(setId, RIR_REPORT_KIND, RIR_AT_LEAST);
+    return bound === undefined ? undefined : RIR_FOUR_OR_MORE;
+  }
+
+  async putReportedRir(set: StoredSet, rir: ReportedRir | null): Promise<void> {
+    await this.transaction(async () => {
+      this.clearReportedRir(set.id);
+      if (rir === null) return;
+      if (rir !== RIR_FOUR_OR_MORE) {
+        await this.harvestFailureAnchor(set, rir);
+        return;
+      }
+      await this.putSelfReport({
+        id: randomUUID(),
+        userId: set.userId ?? LOCAL_USER_ID,
+        sessionId: set.sessionId,
+        setId: set.id,
+        kind: RIR_REPORT_KIND,
+        questionCode: RIR_AT_LEAST,
+        valueNum: 4,
+        recordedAt: new Date().toISOString(),
+      });
+    });
+  }
+
+  /** Every filter version's row, since a re-harvest carries a report forward from an older one. */
+  private clearReportedRir(setId: string): void {
+    this.db
+      .prepare(`DELETE FROM self_reports WHERE set_id = ? AND kind = ?`)
+      .run(setId, RIR_REPORT_KIND);
+    this.db
+      .prepare(`UPDATE failure_anchors SET self_reported_rir = NULL WHERE set_id = ?`)
+      .run(setId);
+    // Written only to hold the report, so it goes with it.
+    this.db
+      .prepare(`DELETE FROM failure_anchors WHERE set_id = ? AND filter_verdict = 'not_candidate'`)
+      .run(setId);
   }
 
   /** The setup currently stamped on a set row, or the caller's if there is no row. */

@@ -38,6 +38,7 @@ import { registerPlanScheduleTools } from '../tools/plan-schedule-tools.js';
 import { registerPlanTools } from '../tools/plan-tools.js';
 import { registerProfileTools } from '../tools/profile-tools.js';
 import { registerSessionTools } from '../tools/session-tools.js';
+import { registerSetTools } from '../tools/set-tools.js';
 import type { ServerState } from '../state/server-state.js';
 import type { ToolResult } from '../tools/helpers.js';
 
@@ -63,6 +64,8 @@ const CAPTURED_MODULES = [
   // For `plan.respond_deload_advisory` (VW-594); the allowlist names no other tool here.
   registerPlanTools,
   registerSessionTools,
+  // For `set.update` (VW-499); the allowlist names no other tool here.
+  registerSetTools,
 ];
 
 /**

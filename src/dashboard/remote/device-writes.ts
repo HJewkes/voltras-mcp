@@ -6,12 +6,12 @@
 
 import type { DeviceKind } from './paired-devices.js';
 
-/** The slot for the effort action. `null` until that action has a name, so nothing matches. */
-const EFFORT_ACTION: string | null = null;
+/** Answering the effort question on the rest screen, and undoing the answer (VW-499). */
+const EFFORT_ACTIONS = ['set.report_effort', 'set.clear_effort'];
 
-const REST_AND_EFFORT: readonly (string | null)[] = ['rest.extend', 'rest.skip', EFFORT_ACTION];
+const REST_AND_EFFORT: readonly string[] = ['rest.extend', 'rest.skip', ...EFFORT_ACTIONS];
 
-const DEVICE_WRITES: Readonly<Record<DeviceKind, ReadonlySet<string | null>>> = {
+const DEVICE_WRITES: Readonly<Record<DeviceKind, ReadonlySet<string>>> = {
   phone: new Set(REST_AND_EFFORT),
   ipad: new Set(REST_AND_EFFORT),
 };

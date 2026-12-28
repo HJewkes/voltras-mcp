@@ -56,8 +56,10 @@ async function update(args: object, openSetId?: string) {
   return { isError: result.isError === true, text: result.content[0].text };
 }
 
+const db = (): DatabaseSync => (store as unknown as { db: DatabaseSync }).db;
+
 function storedReports(): unknown[] {
-  return (store as unknown as { db: DatabaseSync }).db
+  return db()
     .prepare('SELECT self_reported_rir AS rir, source FROM failure_anchors')
     .all()
     .map((row) => ({ ...row }));
@@ -72,6 +74,47 @@ describe('set.update { rir }', () => {
 
     expect(JSON.parse(first.text)).toMatchObject({ setId: 'set-1', rir: 3 });
     expect(storedReports()).toEqual([{ rir: 0, source: 'harvested' }]);
+  });
+
+  it('clears the report with null, and the set reads as never answered', async () => {
+    await seed();
+    await update({ rir: 3 });
+
+    const cleared = await update({ rir: null });
+
+    expect(JSON.parse(cleared.text)).toMatchObject({ setId: 'set-1', rir: null });
+    expect(storedReports()).toEqual([]);
+    expect(await store.getReportedRir('set-1')).toBeUndefined();
+  });
+
+  it('does not bring a cleared report back when the set is harvested again', async () => {
+    await seed();
+    await update({ rir: 3 });
+    db().exec(
+      `INSERT INTO failure_anchors SELECT 'older', user_id, set_id, exercise_id, setup_id, side,
+         lifter, observed_at, source, terminal_velocity_mps, load_lbs, rep_count,
+         set_index_in_session, session_position_sec, filter_inputs_json, 'abort', 'older-filter',
+         self_reported_rir FROM failure_anchors`,
+    );
+
+    await update({ rir: null });
+    await store.harvestFailureAnchor((await store.getSet('set-1'))!);
+
+    expect(await store.getReportedRir('set-1')).toBeUndefined();
+  });
+
+  it('keeps "4 or more" out of the rows the fit reads, and replaces an exact count', async () => {
+    await seed();
+    await update({ rir: 2 });
+
+    await update({ rir: '4+' });
+
+    expect(storedReports()).toEqual([]);
+    expect(await store.getReportedRir('set-1')).toBe('4+');
+
+    await update({ rir: 1 });
+    expect(await store.getReportedRir('set-1')).toBe(1);
+    expect(await store.getSelfReportsForSession('sess-1')).toEqual([]);
   });
 
   it('keeps the report when a later call only corrects the lifter', async () => {
@@ -105,7 +148,7 @@ describe('set.update { rir }', () => {
     expect(result.text).toContain('still open');
   });
 
-  it.each([-1, 11, 2.5, '2', null])('refuses %s as a value', async (rir) => {
+  it.each([-1, 11, 2.5, '2', '5+'])('refuses %s as a value', async (rir) => {
     await seed();
 
     const result = await update({ rir });

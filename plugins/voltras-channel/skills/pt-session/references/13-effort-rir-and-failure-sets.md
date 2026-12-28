@@ -114,7 +114,7 @@ After the set:
 
 1. `set_ended` arrives. Read reps, load and velocity loss back. No effort number.
 2. Ask one question: **"How many more reps did you have?"** For a true failure the answer is zero; a different answer is useful to know.
-3. Store the answer on the set: `set.update {setId, rir: 0}`, a whole number from 0 to 10. A second call replaces the first.
+3. Store the answer on the set: `set.update {setId, rir: 0}`, a whole number from 0 to 10. A second call replaces the first, and `rir: null` clears it. For "four or more", store `rir: '4+'`, never 4: it is kept but not fitted. If the lifter already tapped an answer on the rest screen, `set.get` shows it as `rir`; do not ask again.
 4. **Do not celebrate.** A harvested failure is a measurement. No praise for reaching failure, no count of them, no encouragement to produce more.
 5. Rest longer than usual before the next lift.
 

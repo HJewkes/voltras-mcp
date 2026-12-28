@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 79859 |
-| live-workout responses | 4366 |
-| live-workout push events | 8468 |
-| live-workout total | 12834 |
+| tools/list | 79946 |
+| live-workout responses | 4364 |
+| live-workout push events | 8497 |
+| live-workout total | 12861 |
 | sunday-sitting responses | 9542 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9542 |
@@ -131,8 +131,8 @@ grows more than 5% over this table, or when a row is new.
 | `report.weekly` | 2808 | 834 |
 | `rir_velocity.fit` | 1595 | 486 |
 | `rir_velocity.target` | 1250 | 411 |
-| `server.health` | 2211 | 629 |
-| `session.checkin` | 2843 | 972 |
+| `server.health` | 2286 | 649 |
+| `session.checkin` | 2857 | 976 |
 | `session.end` | 1409 | 542 |
 | `session.get` | 1135 | 359 |
 | `session.list` | 1722 | 800 |
@@ -143,12 +143,12 @@ grows more than 5% over this table, or when a row is new.
 | `session.start` | 2677 | 877 |
 | `set.bar_disagreements` | 519 | 211 |
 | `set.end` | 2032 | 600 |
-| `set.get` | 947 | 327 |
+| `set.get` | 979 | 335 |
 | `set.live_metrics` | 845 | 290 |
 | `set.log` | 1034 | 454 |
 | `set.log_undo` | 337 | 157 |
 | `set.start` | 6280 | 1961 |
-| `set.update` | 1384 | 502 |
+| `set.update` | 1523 | 557 |
 | `slot.bind` | 669 | 258 |
 | `slot.bindings_list` | 391 | 151 |
 | `slot.identify` | 1045 | 362 |
@@ -183,7 +183,7 @@ grows more than 5% over this table, or when a row is new.
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
 | `set.end` | 2 | 638 | 235 | 118 |
-| `set.get` | 1 | 1675 | 877 | 877 |
+| `set.get` | 1 | 1671 | 875 | 875 |
 | `set.start` | 2 | 356 | 165 | 83 |
 
 ## live-workout: push events
@@ -193,7 +193,7 @@ grows more than 5% over this table, or when a row is new.
 | `rep_finalized` | 16 | 5133 | 2546 | 159 |
 | `set_ended` | 2 | 2132 | 1080 | 540 |
 | `set_started` | 2 | 1807 | 867 | 462 |
-| `set_target_reached` | 2 | 2250 | 1144 | 572 |
+| `set_target_reached` | 2 | 2306 | 1173 | 587 |
 | `settings_update` | 2 | 1064 | 537 | 268 |
 | `velocity_loss_exceeded` | 2 | 3036 | 1543 | 771 |
 | `weight_implied_mismatch` | 2 | 1654 | 751 | 376 |
