@@ -202,9 +202,10 @@ describe('the open set on a phone', () => {
 
   it('gives two handles the same line, without the other arm’s rep in progress', async () => {
     const midRep = [...EVEN, { mps: 0.6, rom: 0.1, isPartial: true }];
-    await mount(snapshotOf(unit('left', EVEN, []), unit('right', midRep, [])));
+    const aheadByOne = [...EVEN, { mps: 0.66 }];
+    await mount(snapshotOf(unit('left', aheadByOne, []), unit('right', midRep, [])));
 
-    expect(text('fatigue-line')).toBe('Good4% slower · Full range on every rep');
+    expect(text('fatigue-line')).toBe('Good6% slower · Full range on every rep');
   });
 });
 
