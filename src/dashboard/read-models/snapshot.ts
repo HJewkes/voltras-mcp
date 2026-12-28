@@ -33,8 +33,8 @@ import type { SessionPaceView } from './session-pace.js';
 
 /**
  * A set as the snapshot sends it: the live set plus its resolved effort (VW-543). `null`
- * only when the resolver failed on it, or in a replay (see {@link replayedOpenSet}). Nothing
- * in the SPA reads `effort` yet.
+ * only when the resolver failed on it, or in a replay (see {@link replayedOpenSet}).
+ * Nothing in the SPA reads `effort` yet.
  */
 export type SnapshotSet = ActiveSet & { effort: SetEffort | null; repCount?: number };
 
