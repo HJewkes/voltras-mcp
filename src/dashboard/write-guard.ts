@@ -36,6 +36,7 @@
 // directly. The boundary here is the browser, not the OS account.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import type { IncomingHttpHeaders } from 'node:http';
 
 /** Request header carrying the per-boot write token. */
 export const WRITE_TOKEN_HEADER = 'x-vmcp-dashboard-token';
@@ -99,7 +100,7 @@ function checkHost(host: string | undefined): WriteGuardRejection | null {
   return {
     status: 403,
     error: 'foreign_host',
-    message: 'the dashboard answers writes only on a loopback host',
+    message: 'the dashboard answers only on a loopback host',
   };
 }
 
@@ -200,4 +201,39 @@ export function bootstrapFetchSiteAllowed(secFetchSite: string | undefined): boo
 /** Substitute the real token into the served `index.html`. */
 export function injectWriteToken(html: string, token: string): string {
   return html.split(WRITE_TOKEN_PLACEHOLDER).join(token);
+}
+
+/**
+ * What a request may do, decided by the listener it arrived on and never by a
+ * header. Loopback is the only listener today.
+ */
+export interface RequestAccess {
+  readonly via: 'loopback';
+  /** The token this listener's page is served, and its writes must carry. */
+  readonly writeToken: string;
+}
+
+/** Header families only a proxy adds. Names are lower-cased by `node:http`. */
+const PROXY_HEADER_PREFIXES = ['x-forwarded-', 'tailscale-'];
+
+/**
+ * Check any request, read or write, on the loopback listener (VW-854). The host
+ * must be a loopback name, and nothing may show the request came through a
+ * proxy: a proxied client chooses its own `Host`, so the host alone proves
+ * nothing there. Presence is what refuses; the header's value is never read.
+ */
+export function checkLoopbackRequest(headers: IncomingHttpHeaders): WriteGuardRejection | null {
+  return checkNotProxied(headers) ?? checkHost(headers.host);
+}
+
+function checkNotProxied(headers: IncomingHttpHeaders): WriteGuardRejection | null {
+  const proxied = Object.keys(headers).some((name) =>
+    PROXY_HEADER_PREFIXES.some((prefix) => name.startsWith(prefix)),
+  );
+  if (!proxied) return null;
+  return {
+    status: 403,
+    error: 'proxied_request',
+    message: 'the dashboard does not answer requests forwarded by a proxy',
+  };
 }

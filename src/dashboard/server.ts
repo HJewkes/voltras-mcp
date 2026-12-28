@@ -197,10 +197,13 @@ import {
 import { fetchMuscleStrength, type MuscleStrengthStore } from './muscle-strength-api.js';
 import {
   bootstrapFetchSiteAllowed,
+  checkLoopbackRequest,
   checkWriteRequest,
   injectWriteToken,
   mintWriteToken,
   WRITE_TOKEN_HEADER,
+  type RequestAccess,
+  type WriteGuardRejection,
 } from './write-guard.js';
 import type { CapturedTools } from '../actions/capture-handlers.js';
 import type { UiActionSurface } from '../store/types.js';
@@ -452,7 +455,10 @@ export async function startDashboardServer(
   const host = opts.host ?? DEFAULT_DASHBOARD_HOST;
   // Minted before the bind so the ephemeral-port retry below reuses it: a
   // browser tab that survives the fallback must not need a new token.
-  const runtime: DashboardRuntime = { startedAt: Date.now(), writeToken: mintWriteToken() };
+  const runtime: DashboardRuntime = {
+    startedAt: Date.now(),
+    access: { via: 'loopback', writeToken: mintWriteToken() },
+  };
   try {
     return await listenOnPort(port, host, opts.state, runtime);
   } catch (err) {
@@ -467,11 +473,12 @@ export async function startDashboardServer(
 
 /**
  * Per-boot facts the request handler needs beyond the live state: the uptime
- * clock and the write token. One object so the handler's arity stops growing.
+ * clock and what a request on this listener may do. One object so the handler's
+ * arity stops growing.
  */
 interface DashboardRuntime {
   readonly startedAt: number;
-  readonly writeToken: string;
+  readonly access: RequestAccess;
 }
 
 /** One bind attempt: a fresh `http.Server` listening on exactly `port`. */
@@ -501,7 +508,7 @@ function listenOnPort(
       server.removeListener('error', onListenError);
       const address = server.address();
       const boundPort = typeof address === 'object' && address !== null ? address.port : port;
-      resolve(makeHandle(server, boundPort, runtime.writeToken));
+      resolve(makeHandle(server, boundPort, runtime.access.writeToken));
     };
     server.once('error', onListenError);
     server.once('listening', onListening);
@@ -593,6 +600,13 @@ async function handleRequest(
   state: DashboardServerState,
   runtime: DashboardRuntime,
 ): Promise<void> {
+  // Before anything else, so no read, static file or stream can skip it.
+  const refusal = checkLoopbackRequest(req.headers);
+  if (refusal !== null) {
+    sendRejection(res, refusal);
+    return;
+  }
+  const { access } = runtime;
   const method = req.method ?? 'GET';
   if (method !== 'GET' && method !== 'POST' && method !== 'PATCH' && method !== 'DELETE') {
     sendJson(res, 405, { error: 'method_not_allowed' });
@@ -608,27 +622,7 @@ async function handleRequest(
   // Mutating plan routes are handled first: they are the only non-GET surface,
   // so everything below can assume a read.
   if (method === 'POST' || method === 'PATCH' || method === 'DELETE') {
-    // Every write passes the same guard before any route matching, so a new
-    // write route cannot be added unguarded (VW-500).
-    const rejection = checkWriteRequest(
-      {
-        host: req.headers.host,
-        origin: headerValue(req.headers.origin),
-        contentType: req.headers['content-type'],
-        token: headerValue(req.headers[WRITE_TOKEN_HEADER]),
-      },
-      runtime.writeToken,
-    );
-    if (rejection !== null) {
-      sendJson(res, rejection.status, { error: rejection.error, message: rejection.message });
-      return;
-    }
-    const actionMatch = /^\/api\/actions\/([^/]+)$/.exec(pathname);
-    if (actionMatch !== null) {
-      await handleAction(req, res, state, method, decodeURIComponent(actionMatch[1]));
-      return;
-    }
-    await handlePlanMutation(req, res, state, method, pathname);
+    await handleWrite(req, res, state, access, method, pathname);
     return;
   }
 
@@ -644,7 +638,7 @@ async function handleRequest(
   // React SPA (VMCP-01.44), served read-only under `/app` from the vite-built
   // bundle in `dist/spa` — the sole dashboard surface.
   if (pathname === DASHBOARD_SPA_PATH || pathname === `${DASHBOARD_SPA_PATH}/`) {
-    serveSpaIndex(res, runtime.writeToken);
+    serveSpaIndex(res, access.writeToken);
     return;
   }
   if (pathname.startsWith(`${DASHBOARD_SPA_PATH}/`)) {
@@ -669,7 +663,7 @@ async function handleRequest(
       sendJson(res, 403, { error: 'foreign_origin', message: 'bootstrap is same-origin only' });
       return;
     }
-    sendJson(res, 200, { token: runtime.writeToken, version: VMCP_VERSION });
+    sendJson(res, 200, { token: access.writeToken, version: VMCP_VERSION });
     return;
   }
   if (pathname === '/api/snapshot') {
@@ -744,6 +738,49 @@ async function handleRequest(
     return;
   }
   sendJson(res, 404, { error: 'not_found' });
+}
+
+/**
+ * Every write passes the same guard before any route matching, so a new write
+ * route cannot be added unguarded (VW-500). The path is then matched once, and
+ * the matched route is what gets dispatched, so a check on the route and the
+ * handler that runs it cannot disagree about an encoded path.
+ */
+async function handleWrite(
+  req: IncomingMessage,
+  res: ServerResponse,
+  state: DashboardServerState,
+  access: RequestAccess,
+  method: PlanMutationMethod,
+  pathname: string,
+): Promise<void> {
+  const rejection = checkWriteRequest(
+    {
+      host: req.headers.host,
+      origin: headerValue(req.headers.origin),
+      contentType: req.headers['content-type'],
+      token: headerValue(req.headers[WRITE_TOKEN_HEADER]),
+    },
+    access.writeToken,
+  );
+  if (rejection !== null) {
+    sendRejection(res, rejection);
+    return;
+  }
+  const route = matchWriteRoute(method, pathname);
+  if (route === null) {
+    sendJson(res, 404, { error: 'not_found' });
+    return;
+  }
+  if (route.kind === 'action') {
+    await handleAction(req, res, state, route);
+    return;
+  }
+  await handlePlanMutation(req, res, state, route);
+}
+
+function sendRejection(res: ServerResponse, rejection: WriteGuardRejection): void {
+  sendJson(res, rejection.status, { error: rejection.error, message: rejection.message });
 }
 
 // ── Plan builder + session completion (VW-120) ────────────────────────────
@@ -1340,8 +1377,7 @@ async function handleAction(
   req: IncomingMessage,
   res: ServerResponse,
   state: DashboardServerState,
-  method: PlanMutationMethod,
-  name: string,
+  { method, name }: ActionRoute,
 ): Promise<void> {
   if (method !== 'POST') {
     sendJson(res, 405, { error: 'method_not_allowed', message: 'actions are POSTed' });
@@ -1496,14 +1532,8 @@ async function handlePlanMutation(
   req: IncomingMessage,
   res: ServerResponse,
   state: DashboardServerState,
-  method: PlanMutationMethod,
-  pathname: string,
+  route: PlanRoute,
 ): Promise<void> {
-  const route = matchPlanRoute(method, pathname);
-  if (route === null) {
-    sendJson(res, 404, { error: 'not_found' });
-    return;
-  }
   if (!hasPlanStore(state.store)) {
     sendJson(res, 501, { error: 'plan_store_unavailable' });
     return;
@@ -1643,6 +1673,22 @@ type PlanRoute =
         | 'deleteExercise';
       id: string;
     };
+
+/** `/api/actions/:name`. Carries the method so `handleAction` can answer 405. */
+interface ActionRoute {
+  kind: 'action';
+  method: PlanMutationMethod;
+  name: string;
+}
+
+type WriteRoute = ActionRoute | PlanRoute;
+
+/** The one path → route match every write goes through. Null means no match. */
+function matchWriteRoute(method: PlanMutationMethod, pathname: string): WriteRoute | null {
+  const action = /^\/api\/actions\/([^/]+)$/.exec(pathname);
+  if (action !== null) return { kind: 'action', method, name: decodeURIComponent(action[1]) };
+  return matchPlanRoute(method, pathname);
+}
 
 /** Path → route match for the six plan-write endpoints. Null means no match. */
 function matchPlanRoute(method: PlanMutationMethod, pathname: string): PlanRoute | null {

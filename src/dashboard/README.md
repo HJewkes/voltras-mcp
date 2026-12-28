@@ -53,7 +53,14 @@ be added unguarded.
 None of the six touches the device, so none takes the single-writer lease. A
 route that ever does must take it under the dashboard's own client id.
 
-The four checks, in the order a refusal names them:
+Reads pass a check of their own first, and so do writes: `checkLoopbackRequest`
+runs on every request before the method or path is looked at. It refuses a
+`Host` that is not a loopback name (403 `foreign_host`) and any `X-Forwarded-*`
+or `Tailscale-*` header (403 `proxied_request`), so this port never answers
+through a proxy. The live stream, the static files and `/api/bootstrap` are
+covered too.
+
+The four write checks, in the order a refusal names them:
 
 | Check                                                        | Refusal                                  | Why                                                                                                                               |
 | ------------------------------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
