@@ -64,7 +64,7 @@ describe('selectDeloadRung', () => {
     expect(advisory.status).toBe('advise');
     expect(advisory.rung).toBe('recovery_session');
     expect(advisory.respondWith).toBe('plan.respond_deload_advisory');
-    expect(advisory.userMessage).toContain('half the usual volume');
+    expect(advisory.userMessage).toContain('fewer sets than usual at the same loads');
   });
 
   it('advises a recovery half-week when two muscles are confirmed within the rolling week', () => {
@@ -230,6 +230,22 @@ describe('selectDeloadRung', () => {
 
     expect(advisory.status).toBe('clear');
     expect(withMotivation.muscles).toHaveLength(1);
+  });
+});
+
+/** A fraction, a percentage or a set count, in digits or words. */
+const VOLUME_SIZE =
+  /half|1\/2|%|\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(\w+\s+)?sets?\b/i;
+
+describe('selectDeloadRung rung messages', () => {
+  it.each([
+    ['recovery_session', [confirmed('quads', 1)]],
+    ['recovery_half_week', [confirmed('quads', 1), confirmed('lats', 2)]],
+  ])('names no volume size in the %s message', (rung, muscles) => {
+    const advisory = selectDeloadRung(input({ muscles }));
+
+    expect(advisory.rung).toBe(rung);
+    expect(advisory.userMessage).not.toMatch(VOLUME_SIZE);
   });
 });
 
