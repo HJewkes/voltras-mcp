@@ -1,8 +1,9 @@
 import { type ReactNode } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
-import { Surface, useOnSurfaceColor } from '@titan-design/react-ui';
+import { Surface, getSemanticColors, useOnSurfaceColor } from '@titan-design/react-ui';
 
 const CLOSE_SIZE = 44;
+const SCRIM = getSemanticColors('dark')['scrim-default'];
 
 /**
  * A bottom sheet for the phone live page (VW-1118). Titan's `Drawer` dims the whole screen;
@@ -30,8 +31,15 @@ export function PhoneSheet({
       <Pressable {...closer} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }}>
         <View
           testID="phone-sheet-scrim"
-          className="bg-scrim"
-          style={{ position: 'absolute', top: clearTop, left: 0, right: 0, bottom: 0 }}
+          style={{
+            position: 'absolute',
+            top: clearTop,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            // Inline: react-native-web's own View background beats a `bg-*` class.
+            backgroundColor: SCRIM,
+          }}
         />
       </Pressable>
       <Surface

@@ -176,6 +176,7 @@ describe('the session strip', () => {
     await press(byId('session-strip'));
 
     expect(byId('phone-sheet-scrim')?.style.top).toBe('88px');
+    expect(byId('phone-sheet-scrim')?.style.backgroundColor).toBe('rgba(0, 0, 0, 0.5)');
   });
 });
 
