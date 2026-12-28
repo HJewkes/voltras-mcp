@@ -1,11 +1,18 @@
 import { Text, View, useWindowDimensions } from 'react-native';
 import { useStore } from 'zustand';
-import { Surface, primitiveBreakpoints, useOnSurfaceColor } from '@titan-design/react-ui';
+import {
+  Surface,
+  getSemanticColors,
+  primitiveBreakpoints,
+  useOnSurfaceColor,
+} from '@titan-design/react-ui';
 
 import { hasOpenSet } from '../adapter';
 import { dashboardStore } from '../store';
 
 const WALL_MIN_WIDTH = 1600;
+/** Inline, because react-native-web's own border colour beats a `border-*` class. */
+const HAIRLINE = getSemanticColors('dark')['hairline-default'];
 
 function fontSizeFor(width: number): number {
   if (width < primitiveBreakpoints.sm) return 18;
@@ -30,12 +37,12 @@ function StopBand(): React.JSX.Element {
     <Surface level="background">
       <View
         testID="stop-line"
-        className="border-hairline"
         style={{
           pointerEvents: 'none',
           paddingHorizontal: isPhone ? 16 : 24,
           paddingVertical: isPhone ? 9 : 12,
           borderBottomWidth: 1,
+          borderBottomColor: HAIRLINE,
         }}
       >
         <StopText fontSize={fontSize} />
