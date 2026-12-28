@@ -27,7 +27,7 @@ import { dirname } from 'node:path';
 
 import { log } from '../../logger.js';
 
-/** How long a pairing lasts. The owner has not confirmed 90 days yet. */
+/** How long a pairing lasts. */
 export const PAIRING_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000;
 
 export const DEVICE_LABEL_MAX_LENGTH = 40;

@@ -8,6 +8,8 @@
  * nothing could assert on an inline template literal. The wording and its source live in
  * `coach-copy/dashboard.ts`.
  */
+import type { FatigueVerdict } from '@voltras/workout-analytics';
+
 import { LIVE_FRAGMENTS as LINES, REST_LINES } from '../../../coach-copy/dashboard.js';
 import type { ReportedRir } from '../../../schemas/set.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
@@ -33,6 +35,57 @@ export function exertionMessage(velocityLossPct: number | null, stopPct: number)
     stopPct: String(Math.round(stopPct)),
   });
 }
+
+/** What the phone's fatigue line reads: one set's verdict, its loss and its settled reps' range. */
+export interface FatigueLineInput {
+  verdict: FatigueVerdict | null;
+  lossPct: number | null;
+  /** Per-rep range, metres. Mid-set, settled reps only: a rep in progress is always short. */
+  romM: readonly number[];
+  /** Under this a rep is short; null before the set has a standard to judge by. */
+  shortThresholdM: number | null;
+}
+
+/** `rom` comes from the last rep alone and warns earlier than the threshold a short rep misses. */
+function rangePhrase(input: FatigueLineInput, isTempoOff: boolean): string | null {
+  const { shortThresholdM, romM, verdict } = input;
+  if (shortThresholdM === null || romM.length === 0) return null;
+  const short = romM.filter((m) => m < shortThresholdM).length;
+  if (short === 1) return LINES.fatigueShortRepOne.text;
+  if (short > 1) return fillSlots(LINES.fatigueShortRepMany.text, { count: String(short) });
+  if (verdict !== null && verdict.dimensions.rom !== 'ok') return LINES.fatigueLastRepShort.text;
+  return isTempoOff ? LINES.fatigueFullRangeShort.text : LINES.fatigueFullRange.text;
+}
+
+/**
+ * What stands behind the phone's verdict word (VW-1118): how much slower, whether range held,
+ * and the tempo whenever it is off. Tempo leads when it is the only thing off, so the word
+ * never changes without its reason. Empty before a second rep lands.
+ */
+export function fatigueLineDetail(input: FatigueLineInput): string {
+  const { verdict, lossPct } = input;
+  const isTempoOff = verdict !== null && verdict.dimensions.tempo !== 'ok';
+  const isTempoAlone =
+    isTempoOff && verdict.dimensions.velocityLoss === 'ok' && verdict.dimensions.rom === 'ok';
+  const tempo = isTempoOff ? LINES.fatigueTempoOff.text : null;
+  const slower =
+    lossPct === null
+      ? null
+      : fillSlots(LINES.fatigueSlower.text, { lossPct: String(Math.round(lossPct)) });
+  const range = rangePhrase(input, isTempoOff);
+  const parts = isTempoAlone ? [tempo, slower, range] : [slower, range, tempo];
+  return parts.filter((part) => part !== null).join(' · ');
+}
+
+/** `Set 3 done: 8 reps at 100 lbs`; the load is left out when it is not one plain number. */
+export function lastSetDoneLine(set: number, repCount: number, load: string | null): string {
+  const reps = `${repCount} ${repCount === 1 ? 'rep' : 'reps'}`;
+  if (load === null) return fillSlots(LINES.lastSetDone.text, { set: String(set), reps });
+  return fillSlots(LINES.lastSetDoneAtLoad.text, { set: String(set), reps, load });
+}
+
+export const RANGE_CHART_LABEL = LINES.lastSetRangeChart.text;
+export const CURVE_CHART_LABEL = LINES.lastSetCurveChart.text;
 
 /**
  * The caption that marks a derived rest (VW-441), so a goal default never reads as the

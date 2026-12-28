@@ -122,6 +122,16 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     expect(result.durationMs).toBeLessThan(2000);
   });
 
+  it('exits cleanly on SIGTERM with a bad remote host configured', async () => {
+    const child = spawnServer({
+      VMCP_DASHBOARD_PORT: '45723',
+      VMCP_REMOTE_HOST: 'https://mac.example.ts.net',
+    });
+    await waitForReady(child);
+    child.kill('SIGTERM');
+    expect((await waitForExit(child)).code).toBe(0);
+  });
+
   it('exits cleanly when stdin closes (EOF path)', async () => {
     const child = spawnServer({ VMCP_DASHBOARD_PORT: '0' });
     await waitForReady(child);

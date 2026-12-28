@@ -14,16 +14,16 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 79946 |
-| live-workout responses | 4364 |
+| tools/list | 79979 |
+| live-workout responses | 4403 |
 | live-workout push events | 8497 |
-| live-workout total | 12861 |
-| sunday-sitting responses | 9542 |
+| live-workout total | 12900 |
+| sunday-sitting responses | 9581 |
 | sunday-sitting push events | 0 |
-| sunday-sitting total | 9542 |
-| weekly-review responses | 2592 |
+| sunday-sitting total | 9581 |
+| weekly-review responses | 2631 |
 | weekly-review push events | 0 |
-| weekly-review total | 2592 |
+| weekly-review total | 2631 |
 
 ## tools/list
 
@@ -131,7 +131,7 @@ grows more than 5% over this table, or when a row is new.
 | `report.weekly` | 2808 | 834 |
 | `rir_velocity.fit` | 1595 | 486 |
 | `rir_velocity.target` | 1250 | 411 |
-| `server.health` | 2286 | 649 |
+| `server.health` | 2414 | 682 |
 | `session.checkin` | 2857 | 976 |
 | `session.end` | 1409 | 542 |
 | `session.get` | 1135 | 359 |
@@ -179,7 +179,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.next_workout` | 1 | 501 | 196 | 196 |
 | `progression.get_for_exercise` | 1 | 2615 | 1080 | 1080 |
 | `report.session_results` | 1 | 215 | 105 | 105 |
-| `server.health` | 1 | 498 | 262 | 262 |
+| `server.health` | 1 | 571 | 301 | 301 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
 | `set.end` | 2 | 638 | 235 | 118 |
@@ -215,7 +215,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.get_training_background` | 1 | 16 | 8 | 8 |
 | `profile.log_bodyweight` | 1 | 132 | 69 | 69 |
 | `profile.log_weekly_checkin` | 1 | 92 | 48 | 48 |
-| `server.health` | 1 | 498 | 262 | 262 |
+| `server.health` | 1 | 571 | 301 | 301 |
 | `session.mark_kind` | 1 | 413 | 217 | 217 |
 | `session.review_list` | 1 | 812 | 412 | 412 |
 
@@ -233,7 +233,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.log_bodyweight` | 1 | 132 | 69 | 69 |
 | `profile.log_weekly_checkin` | 1 | 92 | 48 | 48 |
 | `report.weekly` | 1 | 1704 | 457 | 457 |
-| `server.health` | 1 | 498 | 262 | 262 |
+| `server.health` | 1 | 571 | 301 | 301 |
 | `session.review_list` | 1 | 812 | 412 | 412 |
 
 ## weekly-review: push events

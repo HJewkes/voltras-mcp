@@ -34,6 +34,9 @@ import {
 } from './model';
 import { setFatigueState } from './fatigue-state';
 import { EffortBox } from './EffortBox';
+import { lastSetDoneLine } from './live-copy';
+import type { LiveFatigueModel } from './fatigue-model';
+import { PhoneLastSet } from './PhoneFatigue';
 import { RestCountdown } from './RestCountdown';
 import { isOneColumnRest } from './rest-layout';
 import { EffortCaption } from './ExerciseHeader';
@@ -232,6 +235,13 @@ function withBarTotal(
   return { ...heading, load: bar.total?.value ?? NO_VALUE, unit: displayUnit };
 }
 
+/** The set's own load as text. Null for a bar two units share, whose load needs its caption. */
+function plainLoad(set: CompletedSet, displayUnit: MassUnit): string | null {
+  if (set.weightLbs === null || set.coupling === 'rigid') return null;
+  const load = formatMass(set.weightLbs, displayUnit);
+  return `${load.value} ${load.unit}`;
+}
+
 /** Chunk a flat list into fixed-size groups (the specimen's MetricGroup pairs). */
 function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
@@ -300,11 +310,14 @@ function RecapCard({
   heading,
   rows,
   tempo,
+  hasTable = true,
 }: {
   name: string;
   heading: PrescriptionCells;
   rows: RecapRow[];
   tempo?: [number, number, number, number];
+  /** Off on the phone: titan's table always draws an RPE column, and there is no RPE to show. */
+  hasTable?: boolean;
 }): ReactElement {
   return (
     <View className="bg-surface-elevated border-hairline" style={{ borderWidth: 1 }}>
@@ -324,30 +337,32 @@ function RecapCard({
           <EffortCaption effort={heading.effort} />
         </View>
       )}
-      <View style={{ borderTopWidth: 1 }}>
-        <SetTableHeader unit={heading.unit} showPrevious={false} />
-        {rows.map(({ row, weight, bar }, i) => (
-          // `SetRow` has no muted variant of its own `done` state (VW-260) — `setType` (set
-          // above) already labels a non-working row, and this opacity wrapper is the extra
-          // "look muted, not just labelled" cue, applied from OUTSIDE the titan component
-          // rather than reimplementing it. An AUTO-only marker (VW-265) is excluded: an
-          // auto-armed set is a real working set (VMCP-02.84) and must not read as muted.
-          <View
-            key={i}
-            style={
-              row.setType !== undefined && row.setType !== AUTO_ARM_BADGE_TEXT
-                ? { opacity: 0.55 }
-                : undefined
-            }
-          >
-            {bar !== null ? (
-              <BarSetRow row={row} load={bar} />
-            ) : (
-              <SetRow {...row} weight={weight} />
-            )}
-          </View>
-        ))}
-      </View>
+      {hasTable && (
+        <View style={{ borderTopWidth: 1 }}>
+          <SetTableHeader unit={heading.unit} showPrevious={false} />
+          {rows.map(({ row, weight, bar }, i) => (
+            // `SetRow` has no muted variant of its own `done` state (VW-260) — `setType` (set
+            // above) already labels a non-working row, and this opacity wrapper is the extra
+            // "look muted, not just labelled" cue, applied from OUTSIDE the titan component
+            // rather than reimplementing it. An AUTO-only marker (VW-265) is excluded: an
+            // auto-armed set is a real working set (VMCP-02.84) and must not read as muted.
+            <View
+              key={i}
+              style={
+                row.setType !== undefined && row.setType !== AUTO_ARM_BADGE_TEXT
+                  ? { opacity: 0.55 }
+                  : undefined
+              }
+            >
+              {bar !== null ? (
+                <BarSetRow row={row} load={bar} />
+              ) : (
+                <SetRow {...row} weight={weight} />
+              )}
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -381,10 +396,16 @@ export function BarUnitsNotes({ sets }: { sets: CompletedSet[] }): ReactElement 
 export function RestView({
   model,
   displayUnit = 'lbs',
+  isPhone = false,
+  lastSet = null,
 }: {
   model: DashboardModel;
   /** Client DISPLAY unit for weight / load / peak-force readouts (VW-63). Store stays lbs. */
   displayUnit?: MassUnit;
+  /** One column, with the finished set's line under the countdown (VW-1118). */
+  isPhone?: boolean;
+  /** The finished set's fatigue read, behind that line and its charts. */
+  lastSet?: LiveFatigueModel | null;
 }): ReactElement {
   const { session } = model;
   const isOneColumn = isOneColumnRest(useWindowDimensions());
@@ -409,42 +430,74 @@ export function RestView({
   // The session's tempo is the current exercise's; a recap of the one just left omits it.
   const tempo = recapName === session.exerciseName ? session.tempo : null;
 
+  const caption = deriveCoachLineCaption({ line: coachLine, nowMs });
+  const recap = rows.length > 0 && (
+    <View style={{ gap: 8 }}>
+      <Eyebrow>SET JUST COMPLETED</Eyebrow>
+      <RecapCard
+        name={recapName}
+        heading={heading}
+        rows={rows}
+        hasTable={!isPhone}
+        {...(tempo ? { tempo } : {})}
+      />
+      <BarUnitsNotes sets={recapCompletedSets(session)} />
+    </View>
+  );
+  const verdict = metrics.length > 0 && (
+    <View style={{ gap: 6 }}>
+      <Eyebrow>SET VERDICT</Eyebrow>
+      {chunk(metrics, 2).map((pair, i) => (
+        <MetricGroup key={i}>
+          {pair.map((m, j) => (
+            <Metric key={j} size="md" {...m} />
+          ))}
+        </MetricGroup>
+      ))}
+    </View>
+  );
+
+  if (isPhone) {
+    return (
+      <Surface level="base" style={{ flex: 1, minHeight: 0 }}>
+        <div style={{ height: '100%', overflowY: 'auto', overflowX: 'hidden' }}>
+          <View style={{ padding: 16, gap: 20 }}>
+            <RestCountdown model={model} />
+            {set && lastSet && (
+              <PhoneLastSet
+                set={set}
+                fatigue={lastSet}
+                doneLine={lastSetDoneLine(rows.length, set.repCount, plainLoad(set, displayUnit))}
+                targetReps={lastSet.plannedReps}
+              />
+            )}
+            <EffortBox model={model} />
+            {/* Under the countdown, so a line that comes and goes never moves the clock. */}
+            {caption && <CoachCaption caption={caption} />}
+            {recap}
+            {verdict}
+          </View>
+        </div>
+      </Surface>
+    );
+  }
+
   return (
     // The rest stage's charcoal plane (surface-base) + on-surface colour context for the
     // eyebrows/next-set text below — same charcoal it sat on before, now context-seeded.
     <Surface level="base" style={isOneColumn ? ONE_COLUMN : TWO_COLUMNS}>
       {/* left: the countdown + the just-completed exercise recap. */}
       <View style={{ ...(isOneColumn ? {} : { flex: 2 }), gap: 20 }}>
-        <CoachCaption caption={deriveCoachLineCaption({ line: coachLine, nowMs })} />
+        <CoachCaption caption={caption} />
         <RestCountdown model={model} />
         {isOneColumn && <EffortBox model={model} />}
-        {rows.length > 0 && (
-          <View style={{ gap: 8 }}>
-            <Eyebrow>SET JUST COMPLETED</Eyebrow>
-            <RecapCard
-              name={recapName}
-              heading={heading}
-              rows={rows}
-              {...(tempo ? { tempo } : {})}
-            />
-            <BarUnitsNotes sets={recapCompletedSets(session)} />
-          </View>
-        )}
+        {recap}
       </View>
 
       {/* right: the finished set's verdict (only the metrics the store can honestly source). */}
-      {metrics.length > 0 && (
+      {verdict && (
         <View style={{ ...(isOneColumn ? {} : { flex: 1 }), gap: 24 }}>
-          <View style={{ gap: 6 }}>
-            <Eyebrow>SET VERDICT</Eyebrow>
-            {chunk(metrics, 2).map((pair, i) => (
-              <MetricGroup key={i}>
-                {pair.map((m, j) => (
-                  <Metric key={j} size="md" {...m} />
-                ))}
-              </MetricGroup>
-            ))}
-          </View>
+          {verdict}
           {!isOneColumn && <EffortBox model={model} />}
         </View>
       )}

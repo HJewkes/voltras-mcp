@@ -490,6 +490,61 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Velocity loss is a ratio against the first rep, so one rep has nothing to compare yet.",
     "text": "warming up — velocity loss needs a second rep",
   },
+  "live.fatigue-line.full-range": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States what the verdict word rests on (speed lost, range held) in one line on a phone, where the wall’s separate lights do not fit.",
+    "text": "Full range on every rep",
+  },
+  "live.fatigue-line.full-range-short": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "The same reading, shortened where the line also names the tempo so it stays one line.",
+    "text": "full range",
+  },
+  "live.fatigue-line.last-rep-short": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "The verdict reacts to a last rep under 90% of the set’s range while a short rep is under 75%, so without this the line would claim full range beside a word range had changed.",
+    "text": "last rep a bit short",
+  },
+  "live.fatigue-line.short-rep.many": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States what the verdict word rests on (speed lost, range held) in one line on a phone, where the wall’s separate lights do not fit.",
+    "text": "{{count}} short reps",
+  },
+  "live.fatigue-line.short-rep.one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States what the verdict word rests on (speed lost, range held) in one line on a phone, where the wall’s separate lights do not fit.",
+    "text": "1 short rep",
+  },
+  "live.fatigue-line.slower": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States what the verdict word rests on (speed lost, range held) in one line on a phone, where the wall’s separate lights do not fit.",
+    "text": "{{lossPct}}% slower",
+  },
+  "live.fatigue-line.tempo-off": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Tempo alone can change the verdict word, so the line names it whenever it is off.",
+    "text": "Tempo off",
+  },
+  "live.last-set.curve-chart": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says which rep the bright curve is and what the faint ones are.",
+    "text": "Speed through the last rep, earlier reps behind",
+  },
+  "live.last-set.done": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says which set the line under it reads.",
+    "text": "Set {{set}} done: {{reps}}",
+  },
+  "live.last-set.done-at-load": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says which set the line under it reads, with the load it was done at.",
+    "text": "Set {{set}} done: {{reps}} at {{load}}",
+  },
+  "live.last-set.range-chart": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "The range bars look like the speed bars above them, so they carry a label.",
+    "text": "Range of each rep",
+  },
   "live.rest-basis.default": {
     "sourceKind": "engineering-default",
     "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",

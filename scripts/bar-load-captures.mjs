@@ -56,9 +56,20 @@ function railOverflow(page) {
   });
 }
 
+async function pageText(page) {
+  return (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+}
+
 async function findingsFor(page, state, size) {
-  const text = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
-  const wanted = size.name === 'wall' ? [...state.rail, ...state.stage] : state.rail;
+  const isPhone = size.name === 'phone';
+  let text = await pageText(page);
+  if (isPhone) {
+    // The rail is behind the one-line strip on a phone (VW-1118).
+    await page.getByTestId('session-strip').click();
+    await page.getByTestId('phone-sheet').waitFor({ timeout: RENDER_TIMEOUT_MS });
+    text = `${text} ${await pageText(page)}`;
+  }
+  const wanted = [...state.rail, ...(isPhone ? state.stage.slice(-1) : state.stage)];
   const overflow = await railOverflow(page);
   return [
     ...wanted.filter((s) => !text.includes(s)).map((s) => `missing "${s}"`),
