@@ -18,12 +18,15 @@
 
 import { describe, it, expect, beforeAll } from 'vitest';
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
 import type { SnapshotResponse } from '../dashboard/read-models/index.js';
+import { PairedDevices } from '../dashboard/remote/paired-devices.js';
+import type { DevicesReply } from '../dashboard/remote/pairing-routes.js';
+import { WRITE_TOKEN_HEADER } from '../dashboard/write-guard.js';
 import { openTestStore } from '../store/__tests__/open-test-store.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -203,5 +206,54 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     // Its copy is gone, and it left no journal, binding or paired-device file.
     expect(readdirSync(home)).toEqual(['store.sqlite']);
     rmSync(home, { recursive: true, force: true });
+  });
+
+  // Fails when `runServer` builds the pairing list from `config` instead of `state.config`.
+  // It runs `dist`, so rebuild before trying that.
+  it('cannot pair or revoke a real phone from the page of a replay (VW-854)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'vmcp-replay-pairing-'));
+    const dbPath = join(home, 'store.sqlite');
+    await openTestStore({ path: dbPath }).close();
+    const realFile = join(home, '.voltras', 'paired-devices.json');
+    const { device } = new PairedDevices(realFile).pair({
+      kind: 'phone',
+      label: 'Phone',
+      login: 'owner@example.com',
+    });
+    const before = readFileSync(realFile, 'utf8');
+    const child = spawnServer({
+      HOME: home,
+      TMPDIR: home,
+      VMCP_DB_PATH: dbPath,
+      VMCP_REPLAY_AT: '2026-01-05T10:00:00Z',
+      VMCP_REMOTE_HOST: 'mac.example.ts.net',
+      VMCP_DASHBOARD_PORT: '45725',
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    try {
+      await waitForReady(child);
+      const url = /http:\/\/[\d.]+:\d+/.exec(stderr)![0];
+      const { token } = (await (await fetch(`${url}/api/bootstrap`)).json()) as { token: string };
+      const write = (method: string, path: string, body: object): Promise<Response> =>
+        fetch(`${url}${path}`, {
+          method,
+          headers: { origin: url, 'content-type': 'application/json', [WRITE_TOKEN_HEADER]: token },
+          body: JSON.stringify(body),
+        });
+
+      const listed = (await (await fetch(`${url}/api/devices`)).json()) as DevicesReply;
+      const made = await write('POST', '/api/devices/code', { kind: 'phone' });
+      const revoked = await write('DELETE', `/api/devices/${device.id}`, {});
+
+      expect(listed.devices).toEqual([]);
+      expect(listed.remoteAccess).toEqual({ listening: false, reason: 'not_configured' });
+      expect([made.status, revoked.status]).toEqual([409, 404]);
+      expect(readFileSync(realFile, 'utf8')).toBe(before);
+    } finally {
+      child.kill('SIGTERM');
+      await waitForExit(child);
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
