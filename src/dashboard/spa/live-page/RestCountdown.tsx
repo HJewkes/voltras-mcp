@@ -8,7 +8,7 @@ import { BigButton } from './BigButton';
 import { nextSetLine, restCaption, setCountLine } from './live-copy';
 import { activeCompletedSets, type DashboardModel, type RestTapModel } from './model';
 import { restLayout, type RestLayout } from './rest-layout';
-import { sendRestTap, type RestTapKind } from './rest-taps';
+import { sendRestTap, type RestTapFailure, type RestTapKind } from './rest-taps';
 
 /**
  * The honest "next up" line, or undefined when the store can't name one. Same exercise while
@@ -28,16 +28,19 @@ function nextSetInfo(model: DashboardModel): string | undefined {
   return next && nextSetLine(next.name, 1, next.plannedSets);
 }
 
-/** +30 s and Skip, and the line to show when the last tap on this rest did not count. */
+/**
+ * +30 s and Skip, and the line to show when the last tap did not count. The line stays until
+ * the next tap or until another rest is on screen.
+ */
 function useRestTaps(rest: RestTapModel | null) {
-  const [failure, setFailure] = useState<{ restId: string; line: string | null } | null>(null);
+  const [failure, setFailure] = useState<RestTapFailure | null>(null);
   const tap = (kind: RestTapKind): void => {
     if (rest === null) return;
-    const { restId } = rest;
     setFailure(null);
-    void sendRestTap(kind, rest).then((line) => setFailure({ restId, line }));
+    void sendRestTap(kind, rest).then(setFailure);
   };
-  return { tap, failure: failure?.restId === rest?.restId ? (failure?.line ?? null) : null };
+  const isCurrent = failure?.shownRestId === (rest?.restId ?? null);
+  return { tap, failure: isCurrent ? (failure?.line ?? null) : null };
 }
 
 function RestButtons({

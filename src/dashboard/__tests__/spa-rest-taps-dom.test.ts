@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 //
 // +30 s and Skip from the live page's own store to the wire and back (VW-1128): the page is
-// mounted for real, and a fake server answers `fetch`. Every value is synthetic.
+// mounted for real, and a stand-in server answers `fetch` by the real rest rules
+// (`RestAdjustment`), so it can refuse only what the server would. Every value is synthetic.
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { RestAdjustment, adjustRest, type CurrentRest } from '../../state/rest-adjustment.js';
 import type { Snapshot } from '../spa/adapter.js';
 import { LivePagePanel } from '../spa/panels/LivePagePanel.js';
 import { mapStoreToLiveStrip } from '../spa/panels/live-strip-view.js';
@@ -26,27 +28,25 @@ vi.hoisted(() => {
   Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
 });
 
-const REST = {
+const PLANNED = {
   seconds: 120,
   source: 'explicit_plan' as const,
   intent: null,
   prevRepsToThreshold: null,
   currRepsToThreshold: null,
   extensionSeconds: 0,
-  restId: 'set-1' as string | null,
-  elapsedMs: 47_000 as number | null,
-  addedSeconds: 0,
-  skipped: false,
 };
+const ELAPSED_MS = 47_000;
 
 interface Tap {
   path: string;
-  body: Record<string, unknown>;
+  body: { actionId: string; restId: string; skipped: boolean };
 }
 
-let rest: typeof REST;
+let adjustment: RestAdjustment;
+/** The rest the server is in; undefined while a set is open. */
+let current: CurrentRest | undefined;
 let taps: Tap[];
-let refusal: { status: number; error: string } | null;
 let snapshotReads: number;
 let rev: number;
 let root: Root;
@@ -54,13 +54,12 @@ let page: HTMLElement;
 
 function snapshot(): Snapshot {
   const completed = [{ set: { setId: 'set-1', reps: [], repCount: 8 }, device: {} }];
+  const active = current === undefined ? { setId: 'set-open', reps: [] } : null;
   return {
     session: { sessionId: 's1', exerciseName: 'Cable Row' },
-    devices: [
-      { slotId: 'primary', device: { connected: true }, sets: { active: null, completed } },
-    ],
-    sets: { active: null, completed },
-    rest,
+    devices: [{ slotId: 'primary', device: { connected: true }, sets: { active, completed } }],
+    sets: { active, completed },
+    rest: adjustRest(PLANNED, adjustment.read(current)),
     rev: ++rev,
   } as unknown as Snapshot;
 }
@@ -71,21 +70,31 @@ function answer(url: string, init?: RequestInit): Response {
     snapshotReads += 1;
     return Response.json(snapshot());
   }
-  const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+  const body = JSON.parse(String(init?.body)) as Tap['body'];
   taps.push({ path: url, body });
-  if (refusal !== null) {
-    return Response.json(
-      { ok: false, error: refusal.error, message: 'server words', actionId: body.actionId },
-      { status: refusal.status },
-    );
+  const kind = url === '/api/rest/skip' ? 'skip' : 'extend';
+  const error = tapOnServer(kind, body);
+  if (error === null) {
+    return Response.json({ ok: true, actionId: body.actionId, replayed: false, result: {} });
   }
-  return Response.json({ ok: true, actionId: body.actionId, replayed: false, result: {} });
+  return Response.json(
+    { ok: false, error, message: 'server words', actionId: body.actionId },
+    { status: 409 },
+  );
 }
 
+/** Apply a tap as the server does, whichever screen sent it. */
+function tapOnServer(kind: 'extend' | 'skip', body: Partial<Tap['body']> = {}): string | null {
+  const { actionId = 'other-screen', restId = 'set-1', skipped = false } = body;
+  return adjustment.apply({ kind, actionId, restId, sawSkip: skipped }, current);
+}
+
+const restAfter = (restId: string): CurrentRest => ({ restId, endedAtMs: 0 });
+
 beforeEach(async () => {
-  rest = { ...REST };
+  adjustment = new RestAdjustment(() => ELAPSED_MS);
+  current = restAfter('set-1');
   taps = [];
-  refusal = null;
   snapshotReads = 0;
   rev = 0;
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
@@ -117,10 +126,9 @@ async function press(...labels: string[]): Promise<void> {
   });
 }
 
-async function push(over: Partial<typeof REST>): Promise<void> {
-  rest = { ...rest, ...over };
-  await act(async () => dashboardStore.getState().applySnapshot(snapshot(), 1_000_000));
-}
+/** Tell the page what the server holds now. */
+const push = (): Promise<void> =>
+  act(async () => dashboardStore.getState().applySnapshot(snapshot(), 1_000_000));
 
 describe('the rest ring (VW-1128)', () => {
   it('shows the remaining time on a page opened mid-rest', () => {
@@ -133,7 +141,8 @@ describe('the rest ring (VW-1128)', () => {
   });
 
   it('agrees with the strip on the other pages after a tap', async () => {
-    await push({ seconds: 150, addedSeconds: 30 });
+    tapOnServer('extend');
+    await push();
 
     const strip = mapStoreToLiveStrip(dashboardStore.getState(), { name: 'goals' });
     expect(strip).toMatchObject({ restRemainingMs: 103_000, restDurationMs: 150_000 });
@@ -141,8 +150,9 @@ describe('the rest ring (VW-1128)', () => {
     expect(page.textContent).toContain('Rest is now 2:30 (+30 s)');
   });
 
-  it('has no buttons without a rest to change', async () => {
-    await push({ restId: null });
+  it('has no buttons while a set is open', async () => {
+    current = undefined;
+    await push();
     expect(button('+30 s')).toBeNull();
     expect(button('Skip')).toBeNull();
   });
@@ -169,7 +179,7 @@ describe('the rest buttons (VW-1128)', () => {
 
   it('skips, then adds time from the skipped screen', async () => {
     await press('Skip');
-    await push({ seconds: 47, skipped: true });
+    await push();
     expect(page.textContent).toContain('0:00');
     expect(page.textContent).toContain('Rest skipped');
 
@@ -180,12 +190,21 @@ describe('the rest buttons (VW-1128)', () => {
     ]);
   });
 
-  it.each([
-    ['rest_over', 'That rest is already over.'],
-    ['rest_changed', 'The rest was skipped just before that tap.'],
-    ['rest_limit', 'This rest is at its limit of added time.'],
-  ])('re-reads the snapshot on a %s refusal, says so, and does not resend', async (error, line) => {
-    refusal = { status: 409, error };
+  it.each<[string, () => void, string]>([
+    ['the next rest began', () => (current = restAfter('set-2')), 'That rest is already over.'],
+    ['a set was opened', () => (current = undefined), 'That rest is already over.'],
+    [
+      'another screen skipped it',
+      () => void tapOnServer('skip'),
+      'The rest was skipped just before that tap.',
+    ],
+    [
+      'other screens added the most time allowed',
+      () => Array.from({ length: 20 }, () => tapOnServer('extend')),
+      'This rest is at its limit of added time.',
+    ],
+  ])('says why a tap did not count after %s, and does not resend', async (_name, change, line) => {
+    change();
     await press('+30 s');
 
     expect(taps).toHaveLength(1);
@@ -193,11 +212,14 @@ describe('the rest buttons (VW-1128)', () => {
     expect(page.textContent).toContain(line);
   });
 
-  it('drops the refusal once the next rest starts', async () => {
-    refusal = { status: 409, error: 'rest_limit' };
+  it('drops the line once a later rest starts', async () => {
+    current = restAfter('set-2');
     await press('+30 s');
-    await push({ restId: 'set-2', elapsedMs: 0 });
+    await push();
+    expect(page.textContent).toContain('already over');
 
-    expect(page.textContent).not.toContain('limit of added time');
+    current = restAfter('set-3');
+    await push();
+    expect(page.textContent).not.toContain('already over');
   });
 });
