@@ -37,6 +37,8 @@ const SIZES = {
 };
 /** The server looks every 5 s; one more for a busy machine. */
 const STREAM_CLOSE_MS = 6000;
+const STEP_TIMEOUT_MS = 10_000;
+const RUN_TIMEOUT_MS = 60_000;
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--out');
@@ -86,6 +88,7 @@ async function openDevice(browser, port, size, isApp) {
     return route.fulfill({ status: reply.res.statusCode, headers, body: reply.body });
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(STEP_TIMEOUT_MS);
   await page.goto(APP_URL);
   return page;
 }
@@ -131,7 +134,7 @@ function openStream(port, cookie) {
     const req = http.request({ ...target, headers: { ...SERVED, cookie } }, (res) => {
       const closed = new Promise((done) => res.once('close', () => done(Date.now())));
       res.on('error', () => undefined);
-      res.once('data', () => resolve(closed));
+      res.once('data', () => resolve({ closed }));
     });
     req.on('error', reject);
     req.end();
@@ -140,8 +143,9 @@ function openStream(port, cookie) {
 
 async function openMac(browser, port) {
   const page = await browser.newPage({ viewport: SIZES.mac });
+  page.setDefaultTimeout(STEP_TIMEOUT_MS);
   await page.goto(`http://127.0.0.1:${port}/app#/devices`);
-  await page.getByText('Phones and iPads').waitFor();
+  await page.getByText('Phones and iPads', { exact: true }).waitFor();
   await page.evaluate(() => document.fonts.ready);
   return page;
 }
@@ -162,8 +166,11 @@ async function pairingRun(browser, scene, remotePort) {
   await pair(phone, first);
   await shoot(phone, 'phone-paired');
   await phone.getByRole('button', { name: 'Open the workout' }).click();
-  await phone.getByRole('tab', { name: 'Live' }).waitFor();
-  check((await phone.getByRole('tab', { name: 'Phones' }).count()) === 0, 'no Phones on a phone');
+  await phone.getByRole('button', { name: 'Live' }).waitFor();
+  check(
+    (await phone.getByRole('button', { name: 'Phones' }).count()) === 0,
+    'no Phones on a phone',
+  );
   await mac.getByText('no longer works').waitFor();
   await shoot(mac, 'mac-code-used');
 
@@ -177,7 +184,7 @@ async function pairingRun(browser, scene, remotePort) {
   await mac.getByRole('button', { name: 'Revoke iPad' }).waitFor();
   await shoot(mac, 'mac');
 
-  const closed = await openStream(remotePort, await cookieOf(phone));
+  const { closed } = await openStream(remotePort, await cookieOf(phone));
   const revokedAt = Date.now();
   await mac.getByRole('button', { name: 'Revoke Phone' }).click();
   await phone.getByText('Pair this phone').waitFor();
@@ -223,6 +230,12 @@ async function main() {
     await browser.close();
   }
 }
+
+// A step waiting on plain HTTP has no timeout of its own.
+setTimeout(() => {
+  console.error('[pairing] FAIL: timed out');
+  process.exit(1);
+}, RUN_TIMEOUT_MS).unref();
 
 main().catch((err) => {
   console.error('[pairing] FAIL:', err.message);

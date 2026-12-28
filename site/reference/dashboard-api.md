@@ -395,8 +395,20 @@ the same routes to paired devices only. Until a device is paired, every route an
 `not_paired` except the pairing page at `/` and `/app`, `POST /api/pair`, the web manifest and
 the app icons (`src/dashboard/remote/gate.ts`). A paired device may extend or skip a rest and
 save bodyweight, the weekly check-in and the session check-in; any other write answers 403 `device_not_allowed`
-(`src/dashboard/remote/device-writes.ts`). There is no page yet that makes a pairing code, so
-no device can be paired today.
+(`src/dashboard/remote/device-writes.ts`).
+
+### Pairing a phone or iPad
+
+These routes answer only on the dashboard's own port, behind the guards above. On the remote port
+they answer 401 or 404 (`src/dashboard/remote/pairing-routes.ts`). The `#/devices` page uses them.
+
+- `GET /api/devices` returns `remoteAccess` (`listening`, and the `reason` when it is off), the
+  `address` a device opens, `codeExpiresAt` for the live code, and the paired `devices`.
+- `POST /api/devices/code` takes `{ kind }`, `phone` or `ipad`, and returns `{ code, expiresAt }`.
+  The code works once and lasts 5 minutes. A new one replaces it. It answers 409
+  `remote_access_off` when nothing could use a code.
+- `DELETE /api/devices/:id` revokes a device. Its next request answers 401, and a stream it has
+  open closes within 5 seconds.
 
 ## Seeing a PR star on the goals page
 

@@ -103,6 +103,16 @@ device's cookie and the login it was paired with. An open stream is re-checked
 every 5 seconds, so a revoke ends it. A paired device's writes also need its own
 `Origin`, its own token, and a name on the list in `remote/device-writes.ts`.
 
+Devices are paired on the Mac at `#/devices` (`spa/devices/`), through three routes in
+`remote/pairing-routes.ts`. `startDashboardServer` takes them as `loopbackRoutes`, so
+they answer before the shared routes and the remote listener never has them. The QR
+code holds only the address. The 8-character code is in the reply to the POST that made
+it and nowhere else.
+
+The pairing page (`remote/pair-page.ts`) guesses whether it is in a browser or in the
+installed app. A browser gets the Add to Home Screen steps and a button to the code
+field, so a wrong guess never blocks pairing.
+
 ## The action layer (VW-502)
 
 `POST /api/actions/:name` runs an allowlisted tool's own zod schema and its own

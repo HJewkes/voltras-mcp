@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "every refused request reloads the page",
+      "file": "src/dashboard/spa/api-client.ts",
+      "find": "  if (leaving) return;\n",
+      "replace": "",
+      "kills": [
+        "on a paired phone (VW-854) reloads once when the pairing has ended, however many requests are refused"
+      ]
+    }
+  ]
+}

@@ -47,6 +47,7 @@ that says what does not work.
 | [Coming soon](/coming-soon/goals-page) | `#/goals`   | **goals** in the nav rail.                                                              | `/api/goals`, `/api/goal-progress`                                                     |
 | Available                              | `#/checkin` | **check-in** in the nav rail.                                                           | none; each step posts to `/api/actions/:name`                                          |
 | [Coming soon](/coming-soon/body-map)   | `#/body`    | **body** in the nav rail.                                                               | `/api/muscle-week`, `/api/muscle-strength`, `/api/muscle-plan`, `/api/muscle-recovery` |
+| Available                              | `#/devices` | **phones** in the nav rail, on the Mac only.                                            | `/api/devices`                                                                         |
 | Available                              | `#/weight`  | The link under the bodyweight card on `#/goals`; not in the rail.                       | `/api/weight`                                                                          |
 
 ## What each page shows
@@ -82,6 +83,11 @@ trend per muscle, and planned against done for the current week. Pressing a musc
 side sheet whose "Last trained" line says when it was last worked. It has only been shown on
 seeded data so far. The landmarks are population defaults, not values fitted to you. Sets
 recorded against the mock adapter never count on this page.
+
+**Phones (`#/devices`).** Pairs a phone or iPad, lists the paired ones and revokes them. It shows a
+QR code that holds only the dashboard's address, and a code to type into the device. When remote
+access is off it says so, and why. A paired device can see the workout, change the rest, and save
+effort, bodyweight and check-ins. It cannot load or release a unit.
 
 **Weight (`#/weight`).** One chart of the bodyweight over 3 months, a year or all of it: each
 counted reading as a dot and the 7-day trend as a line (the mean of the counted readings, drawn

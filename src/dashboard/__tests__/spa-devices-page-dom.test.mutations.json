@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the QR code carries the pairing code",
+      "file": "src/dashboard/spa/devices/AddDevice.tsx",
+      "find": "<QrCode text={address} ",
+      "replace": "<QrCode text={`${address}?code=${page.code?.code}`} ",
+      "kills": ["the Phones page draws a QR code that reads back as the address alone"]
+    },
+    {
+      "name": "a used code stays on the page",
+      "file": "src/dashboard/spa/devices/devices-model.ts",
+      "find": "reply.codeExpiresAt === code.expiresAt ? 'live' : 'spent'",
+      "replace": "reply.codeExpiresAt === code.expiresAt ? 'live' : 'live'",
+      "kills": ["the Phones page stops showing a used code, and makes another only when asked"]
+    },
+    {
+      "name": "a hidden tab keeps a code alive",
+      "file": "src/dashboard/spa/devices/use-devices.ts",
+      "find": "due && document.visibilityState !== 'hidden'",
+      "replace": "due",
+      "kills": ["the Phones page makes no new code while nobody can see the page"]
+    }
+  ]
+}

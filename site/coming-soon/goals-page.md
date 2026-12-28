@@ -30,7 +30,7 @@ declared with your coach, the committed and stretch bands for each target, a wee
 trajectory chart, and whole-body cards for bodyweight and training days.
 
 The page is in the dashboard's side rail as "Goals"
-(`src/dashboard/spa/panels/DashboardChrome.tsx:49-53`<!-- anchor: label: 'Goals' -->).
+(`src/dashboard/spa/panels/DashboardChrome.tsx:51-55`<!-- anchor: label: 'Goals' -->).
 
 The goal tools themselves work today. `goal.declare_priorities`, `goal.propose_targets` and
 `goal.accept_target` set goals, and `profile.log_bodyweight` logs a weigh-in. This page is only
@@ -68,7 +68,7 @@ review them, a line at the top of the page says how many
 A page that lets you review those days so they count is VW-901.
 
 **The block week is served but not drawn.** The dashboard sends the current block week
-(`src/dashboard/server.ts:1218-1223`<!-- anchor: fetchMesocycle -->), and the page chrome has a slot for a header, but the
+(`src/dashboard/server.ts:1237-1242`<!-- anchor: fetchMesocycle -->), and the page chrome has a slot for a header, but the
 goals route passes none (`src/dashboard/spa/goals/GoalsRoute.tsx:14-20`<!-- anchor: <DashboardChrome route={{ name: 'goals' }} scroll> -->). So the page cannot
 yet tell you which block week you are in as a header. Each goal card already shows its own
 week cells. The header is VW-655.

@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the management routes are on both listeners",
+      "file": "src/dashboard/remote/listener.ts",
+      "find": "      return serveDashboardRequest(req, res, url, context.state, runtime);",
+      "replace": "      const { pairingRoutes } = await import('./pairing-routes.js');\n      const status = () => ({ listening: true, port: null, reason: null });\n      const routes = pairingRoutes({ ...context, remoteHost: context.host, status });\n      if (await routes(req, res, url, access)) return;\n      return serveDashboardRequest(req, res, url, context.state, runtime);",
+      "kills": ["a paired phone has none of these routes"]
+    },
+    {
+      "name": "the management routes skip the write guard",
+      "file": "src/dashboard/remote/pairing-routes.ts",
+      "find": "  if (rejection !== null) return sendRejection(res, rejection);\n",
+      "replace": "",
+      "kills": ["the guard on the Mac routes refuses a write with no token"]
+    },
+    {
+      "name": "a revoke answers ok and revokes nothing",
+      "file": "src/dashboard/remote/pairing-routes.ts",
+      "find": "options.devices.revoke(id)",
+      "replace": "id !== 'nobody'",
+      "kills": [
+        "pairing a phone from the Mac pairs, uses, revokes, closes the stream within 5 s and pairs again"
+      ]
+    },
+    {
+      "name": "a code is made while remote access is off",
+      "file": "src/dashboard/remote/pairing-routes.ts",
+      "find": "status()?.listening !== true",
+      "replace": "status() === undefined",
+      "kills": [
+        "with remote access off for VMCP_REMOTE_HOST=undefined, gives the reason, no address and no code"
+      ]
+    }
+  ]
+}

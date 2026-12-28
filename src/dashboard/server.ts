@@ -109,6 +109,10 @@
 //                          pass the write guard above and are audited. See
 //                          `rest-routes.ts`.
 //
+//   ── Phones and iPads (VW-854) ───────────────────────────────────────────
+//   `/api/devices*` pairs, lists and revokes devices. Only this listener has
+//   it, through `loopbackRoutes`; see `remote/pairing-routes.ts`.
+//
 //   GET /api/bootstrap    — `{ token, version }`. The SPA's recovery path for
 //                          the write token when its page predates a restart.
 //                          Same-origin only, and unreadable cross-origin
