@@ -9,6 +9,7 @@
  * `coach-copy/dashboard.ts`.
  */
 import { LIVE_FRAGMENTS as LINES, REST_LINES } from '../../../coach-copy/dashboard.js';
+import type { ReportedRir } from '../../../schemas/set.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { localDate } from '../../../analytics/training-days.js';
 
@@ -74,6 +75,19 @@ export function restCaption(
   }
   const line = base === null ? REST_LINES.adjusted : REST_LINES.derivedAdjusted;
   return fillSlots(line.text, { ...slots, added: String(rest.addedSeconds) });
+}
+
+/** What the number in an effort answer counts. */
+export function effortAnswerLabel(rir: ReportedRir): string {
+  return (rir === 1 ? REST_LINES.effortRep : REST_LINES.effortReps).text;
+}
+
+export function effortSavedLine(set: number): string {
+  return fillSlots(REST_LINES.effortSaved.text, { set: String(set) });
+}
+
+export function effortUndoLine(seconds: number): string {
+  return fillSlots(REST_LINES.effortUndoFor.text, { seconds: String(seconds) });
 }
 
 /** The exercise and set the rest leads into. */

@@ -39,3 +39,80 @@ export function restLayout(size: WindowSize): RestLayout {
   if (width < BESIDE_MIN_WIDTH) return { ...TABLET, isBeside: false, ring: 320 };
   return { ...TABLET, isBeside: true, ring: width < LARGE_RING_MIN_WIDTH ? 320 : 360 };
 }
+
+/** Every size the effort question draws at (px). */
+export interface EffortLayout {
+  pad: number;
+  gap: number;
+  /** Room for either the question or the answer, so swapping them moves nothing. */
+  height: number;
+  questionText: number;
+  tile: number;
+  tileText: number;
+  answerText: number;
+  bodyText: number;
+  smallText: number;
+  undo: number;
+  undoWidth: number;
+  undoText: number;
+}
+
+const PHONE_EFFORT: EffortLayout = {
+  pad: 12,
+  gap: 10,
+  height: 104,
+  questionText: 18,
+  tile: 64,
+  tileText: 26,
+  answerText: 44,
+  bodyText: 17,
+  smallText: 14,
+  undo: 64,
+  undoWidth: 116,
+  undoText: 22,
+};
+const TABLET_EFFORT: EffortLayout = {
+  pad: 24,
+  gap: 16,
+  height: 172,
+  questionText: 28,
+  tile: 120,
+  tileText: 44,
+  answerText: 72,
+  bodyText: 24,
+  smallText: 18,
+  undo: 104,
+  undoWidth: 200,
+  undoText: 36,
+};
+/** Beside the rail on a small tablet the full-size words wrap, which would change the height. */
+const NARROW_TABLET_EFFORT: EffortLayout = {
+  ...TABLET_EFFORT,
+  questionText: 24,
+  answerText: 56,
+  bodyText: 20,
+  smallText: 16,
+  undoWidth: 130,
+  undoText: 28,
+};
+const NARROW_TABLET_WIDTH = 1000;
+/** The wall's box sits in the narrow right column. */
+const WALL_EFFORT: EffortLayout = {
+  ...TABLET_EFFORT,
+  pad: 16,
+  height: 152,
+  questionText: 22,
+  tile: 104,
+  tileText: 36,
+  answerText: 56,
+  bodyText: 20,
+  smallText: 16,
+  undoWidth: 130,
+  undoText: 28,
+};
+
+export function effortLayout(size: WindowSize): EffortLayout {
+  if (!isOneColumnRest(size)) return WALL_EFFORT;
+  if (Math.min(size.width, size.height) < PHONE_MAX_SIDE) return PHONE_EFFORT;
+  return size.width < NARROW_TABLET_WIDTH ? NARROW_TABLET_EFFORT : TABLET_EFFORT;
+}

@@ -343,7 +343,7 @@ A tool that reports an error has its writes rolled back, and the error is still 
 
 These change the rest that is running. The server holds the change, so every open screen
 shows the same countdown (`src/dashboard/rest-routes.ts`, `src/state/rest-adjustment.ts`).
-No page has buttons for them yet. Neither runs a timer tool or touches a device.
+The live page's +30 s and Skip buttons send them. Neither runs a timer tool or touches a device.
 
 The body is `{ actionId, restId, skipped }`, plus optional `surface` and `deviceId`.
 `restId` and `skipped` are the values the screen is showing, from `rest` in `/api/snapshot`.
@@ -362,7 +362,10 @@ snapshot again:
 
 In `/api/snapshot`, `rest.seconds` is the length with the changes in it, `rest.elapsedMs` is
 the time already rested, and `rest.addedSeconds` is the time added. A change lasts for one
-rest, and a server restart drops it. Each accepted tap sends a `rest` event and a fresh
+rest, and a server restart drops it. `rest.effort` is `{ reported }`, the reps in reserve
+saved for the set before the rest (0 to 10, `"4+"` or `null`), or `null` when that set takes no
+answer. The page saves one through the action route as `report_effort`, and removes it as
+`clear_effort`, both under `set`. Each accepted tap sends a `rest` event and a fresh
 snapshot on `/api/stream`.
 
 ## Plan builder write routes
@@ -374,7 +377,7 @@ same `SessionStore` methods the `plan.*` MCP tools call, not a reimplementation
 (`src/dashboard/README.md`). That surface also includes `DELETE /api/plan/exercises/:id`,
 which unplans one exercise and closes the gap it leaves in the template's order
 (`src/dashboard/server.ts:93`<!-- anchor: DELETE /api/plan/exercises/:id -->, `SessionStore.deletePlannedExercise`,
-`src/store/sqlite-store.ts:5403`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
+`src/store/sqlite-store.ts:5405`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
 session that was actually trained against it: the assignment linking a past session to that
 plan entry falls back to unlinked rather than disappearing. So: the live view is read-only;
 the plan builder, the check-in page and the rest routes are not.

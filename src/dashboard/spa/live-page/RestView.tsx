@@ -33,6 +33,7 @@ import {
   type SetPurpose,
 } from './model';
 import { setFatigueState } from './fatigue-state';
+import { EffortBox } from './EffortBox';
 import { RestCountdown } from './RestCountdown';
 import { isOneColumnRest } from './rest-layout';
 import { EffortCaption } from './ExerciseHeader';
@@ -416,6 +417,7 @@ export function RestView({
       <View style={{ ...(isOneColumn ? {} : { flex: 2 }), gap: 20 }}>
         <CoachCaption caption={deriveCoachLineCaption({ line: coachLine, nowMs })} />
         <RestCountdown model={model} />
+        {isOneColumn && <EffortBox model={model} />}
         {rows.length > 0 && (
           <View style={{ gap: 8 }}>
             <Eyebrow>SET JUST COMPLETED</Eyebrow>
@@ -443,6 +445,7 @@ export function RestView({
               </MetricGroup>
             ))}
           </View>
+          {!isOneColumn && <EffortBox model={model} />}
         </View>
       )}
     </Surface>

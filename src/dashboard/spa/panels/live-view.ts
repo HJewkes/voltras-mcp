@@ -287,6 +287,7 @@ function mapRestTap(rest: Snapshot['rest']): RestTapModel | null {
     restId: rest.restId,
     addedSeconds: rest.addedSeconds ?? 0,
     skipped: rest.skipped ?? false,
+    effort: rest.effort ?? null,
   };
 }
 

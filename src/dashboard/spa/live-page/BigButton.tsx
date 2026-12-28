@@ -15,6 +15,8 @@ export interface BigButtonProps {
   fontSize: number;
   tone?: keyof typeof TONES;
   isDisabled?: boolean;
+  /** What a screen reader says, when the label alone is not enough. */
+  accessibilityLabel?: string;
 }
 
 /** titan's Button at a gym touch size, which its `lg` (48px) does not reach. Fills its row. */
@@ -26,7 +28,7 @@ export function BigButton(props: BigButtonProps): ReactElement {
       variant="ghost"
       onPress={onPress}
       isDisabled={isDisabled}
-      accessibilityLabel={label}
+      accessibilityLabel={props.accessibilityLabel ?? label}
       style={{
         flexGrow: 1,
         flexShrink: 1,
