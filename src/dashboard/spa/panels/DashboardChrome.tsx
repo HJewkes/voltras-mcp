@@ -23,8 +23,14 @@
  * truthful TopBar.
  */
 import React, { useEffect, useRef } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { useStore } from 'zustand';
-import { ScaleIcon, TargetIcon, type SideNavItem } from '@titan-design/react-ui';
+import {
+  ScaleIcon,
+  TargetIcon,
+  primitiveBreakpoints,
+  type SideNavItem,
+} from '@titan-design/react-ui';
 import { DashboardShell, workoutNavItems, type SessionState } from '@titan-design/react-ui/workout';
 
 import { dashboardStore } from '../store';
@@ -130,6 +136,27 @@ function useNavSelectedShim(activeKey: string): React.RefObject<HTMLDivElement> 
   return ref;
 }
 
+/**
+ * The one-screen frame, padded clear of the notch and the home indicator (VW-1127). Every inset
+ * is 0 on a desktop. On a phone titan's bottom nav bar pads itself by the bottom inset, so the
+ * frame adds it only where the nav is a side rail; the test is titan's `navPlacementForWidth`.
+ */
+export function frameStyle(windowWidth: number): React.CSSProperties {
+  const isBottomBar = windowWidth > 0 && windowWidth < primitiveBreakpoints.sm;
+  return {
+    height: '100vh',
+    width: '100vw',
+    display: 'flex',
+    overflow: 'hidden',
+    boxSizing: 'border-box',
+    backgroundColor: 'var(--color-background-base)',
+    paddingTop: 'env(safe-area-inset-top)',
+    paddingRight: 'env(safe-area-inset-right)',
+    paddingBottom: isBottomBar ? 0 : 'env(safe-area-inset-bottom)',
+    paddingLeft: 'env(safe-area-inset-left)',
+  };
+}
+
 /** Inset on the page gutter, the same as the live strip, so both pinned rows line up. */
 function PinnedHeader({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <div style={{ padding: `${PAGE_PADDING}px ${PAGE_PADDING}px 0` }}>{children}</div>;
@@ -160,12 +187,10 @@ export function DashboardChrome(props: {
   const activeKey = navKeyForRoute(props.route);
   const liveKey = liveNavKey(sessionState, activeKey);
   const shellRef = useNavSelectedShim(activeKey);
+  const { width } = useWindowDimensions();
 
   return (
-    <div
-      ref={shellRef}
-      style={{ height: '100vh', width: '100vw', display: 'flex', overflow: 'hidden' }}
-    >
+    <div ref={shellRef} style={frameStyle(width)}>
       {/* Every route sets its own page gutter, so titan's default content padding would double it. */}
       <DashboardShell
         contentPadding="none"

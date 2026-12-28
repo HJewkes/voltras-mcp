@@ -79,6 +79,12 @@ Open `dashboardUrl` in a browser on the same machine. The dashboard binds `127.0
 so another computer or a phone on your network cannot reach it
 (`src/dashboard/server.ts:280`<!-- anchor: DEFAULT_DASHBOARD_HOST = '127.0.0.1' -->).
 
+If you publish the dashboard to a phone or tablet yourself, for example through your own HTTPS
+proxy, Safari's **Share > Add to Home Screen** installs it as a full-screen app
+(`src/dashboard/spa/public/manifest.webmanifest`). The live page keeps the screen on while it
+is open. Safari allows that only over HTTPS and after a tap, so tap the page once when you
+open it (`src/dashboard/spa/use-screen-wake-lock.ts`).
+
 You can open it at any point in a session. While a session is open, the server sends that
 session's finished sets with every update, so a page opened or reloaded mid-session shows
 the sets already done (`src/state/live-state.ts:1471-1482`<!-- anchor: snapshotCompletedSets -->,

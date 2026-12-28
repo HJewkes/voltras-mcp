@@ -26,6 +26,7 @@ import { mapStoreToDashboardModel, type LiveViewSources } from './live-view';
 import { mapStoreToDivergingHeroModel, mapStoreToFatigueModel } from './fatigue-view';
 import { selectLiveVariant } from '../live-page/stage-variant';
 import { deriveBarView } from '../bar-lane';
+import { useScreenWakeLock } from '../use-screen-wake-lock';
 
 /**
  * Everything the live page renders from, off the store slices (pure). Null on cold boot,
@@ -69,6 +70,7 @@ export function LivePagePanel({
 }: {
   variantOverride?: LivePageVariant | null;
 }): React.JSX.Element | null {
+  useScreenWakeLock();
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
   const accumulator = useStore(dashboardStore, (s) => s.accumulator);
   const prescription = useStore(dashboardStore, (s) => s.prescription);
