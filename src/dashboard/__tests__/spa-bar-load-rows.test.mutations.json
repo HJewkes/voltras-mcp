@@ -32,7 +32,7 @@
     {
       "name": "an exercise already left borrows the current bar's weight",
       "file": "src/dashboard/spa/live-page/model.ts",
-      "find": "current ? (session.barRig ?? null) : null",
+      "find": "current ? (session.barRig ?? null) : 'not_carried'",
       "replace": "session.barRig ?? null",
       "kills": [
         "one bar load in the recap rows and the rail (VW-1114) never puts the current bar's weight on an exercise the session has left"
@@ -73,6 +73,15 @@
       "replace": "  if (bar === null || bar.total === null) return heading;",
       "kills": [
         "a finished bar set whose partner setting is missing (VW-1111) does not head the recap with one unit's planned load"
+      ]
+    },
+    {
+      "name": "a rig the snapshot does not carry reads as a bar nobody weighed",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": ": 'not_carried';",
+      "replace": ": null;",
+      "kills": [
+        "one bar load in the recap rows and the rail (VW-1114) says cables only, never that the bar was not measured, once its rig is no longer sent"
       ]
     }
   ]

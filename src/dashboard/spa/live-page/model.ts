@@ -464,7 +464,7 @@ export function barSetTotalLbs(set: CompletedSet, session: SessionModel): number
  * and says to treat the bar as loaded (VW-1111). Null off a bar.
  *
  * The session's rig is the current exercise's, so a set of an exercise the session has left
- * never borrows it: its load stays the cables only.
+ * never borrows it: its load is the cables only, with nothing said about the bar's weight.
  */
 export function barSetLoad(
   set: CompletedSet,
@@ -474,7 +474,7 @@ export function barSetLoad(
   const parts = barSetPartsLbs(set, session);
   if (parts === null) return null;
   const current = (set.exerciseName ?? session.exerciseName) === session.exerciseName;
-  return barLoadFrom(parts, [], unit, current ? (session.barRig ?? null) : null);
+  return barLoadFrom(parts, [], unit, current ? (session.barRig ?? null) : 'not_carried');
 }
 
 /** The recapped exercise's completed sets, oldest-first. See {@link recapExerciseName}. */

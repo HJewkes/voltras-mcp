@@ -117,6 +117,22 @@ export const BAR_LOAD_STATES = [
     absent: ['@ 40 lbs', '3 40 —', '3 Reps 40 lbs'],
   },
   {
+    // The snapshot carries only the current exercise's rig, so the recap may not say whether
+    // the bar just left was weighed.
+    name: 'bar-exercise-left',
+    snapshot: {
+      ...barSnapshot(SETTING_LBS, null),
+      session: { sessionId: 'capture', exerciseName: 'VTS Curl' },
+      unitCoupling: null,
+    },
+    rail: ['2 × 3 @ 80 lbs', `${EXERCISE} · 40 + 40 lbs · cables only`],
+    stage: [
+      '1 3 80 — 40 + 40 lbs · cables only 2 3 80',
+      '3 Reps 80 lbs · 40 + 40 lbs · cables only',
+    ],
+    absent: ['≈', 'not measured'],
+  },
+  {
     name: 'ordinary-lift',
     snapshot: snapshot([slot('primary', SETTING_LBS, false)], {
       unitCoupling: null,

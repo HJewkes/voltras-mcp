@@ -149,8 +149,24 @@ describe('one bar load in the recap rows and the rail (VW-1114)', () => {
     const { text } = render(restOnBar(WEIGHED, ['VTS Row', 'VTS Squat']));
 
     expect(text).toContain('VTS Row 1 × 3 @ 80 lbs');
-    expect(text).toContain(`VTS Row · ${CABLES_ONLY}`);
+    expect(text).toMatch(/VTS Row · 40 \+ 40 lbs · cables only(?!, bar)/);
     expect(text).toContain('VTS Squat 1 × 3 @ ≈ 94 lbs');
+  });
+
+  it('says cables only, never that the bar was not measured, once its rig is no longer sent', () => {
+    const session = { sessionId: 'sess-bar', exerciseName: 'VTS Curl' };
+
+    const { text } = render({
+      ...restOnBar(WEIGHED),
+      session,
+      unitCoupling: null,
+      barRig: null,
+    });
+
+    expect(text).toContain('SET REPS LBS RPE 1 3 80 — 40 + 40 lbs · cables only');
+    expect(text).toContain('3 Reps 80 lbs · 40 + 40 lbs · cables only');
+    expect(text).toContain('VTS Squat · 40 + 40 lbs · cables only');
+    expect(text).not.toContain('not measured');
   });
 
   it("shows a finished planned bar exercise at the bar's load, not one unit's plan", () => {
