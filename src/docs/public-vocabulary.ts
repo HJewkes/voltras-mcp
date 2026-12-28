@@ -190,6 +190,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // without knowing whether it extrapolates, and the fit's error is quoted in
   // reps because that is the unit the source paper reports.
   'rirErrorReps',
+  // VW-499: how many fitted reps came from failures and how many from the lifter's reports.
+  'pointsUsed',
   'rirVelocityTarget',
   'velocityTargetMps',
   'withinFittedRange',
