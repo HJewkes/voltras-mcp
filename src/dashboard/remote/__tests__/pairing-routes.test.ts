@@ -217,6 +217,30 @@ describe('pairing a phone from the Mac', () => {
   });
 });
 
+describe('a refusal that leaves the body unread', () => {
+  // The browser sends a body with every write and reuses the connection for the next one.
+  it.each([
+    ['PATCH', '/api/actions/profile.log_bodyweight', 405],
+    ['POST', '/api/no-such-route', 404],
+    ['DELETE', '/api/devices/nobody', 404],
+  ])('does not break the next request after %s %s', async (method, path, status) => {
+    const origin = `http://127.0.0.1:${mac.port}`;
+    for (let i = 0; i < 3; i += 1) {
+      const reply = await fetch(`${origin}${path}`, {
+        method,
+        headers: {
+          origin,
+          'content-type': 'application/json',
+          [WRITE_TOKEN_HEADER]: mac.writeToken,
+        },
+        body: JSON.stringify({ actionId: 'act-1' }),
+      });
+      await reply.text();
+      expect(reply.status).toBe(status);
+    }
+  });
+});
+
 describe('the address', () => {
   it('is the app address and holds no code', async () => {
     const { code } = await newCode();

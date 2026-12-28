@@ -332,13 +332,17 @@ export interface DashboardServerOptions {
   loopbackRoutes?: LoopbackRoutes;
 }
 
-/** Resolves true when it answered the request. It checks its own writes. */
+/**
+ * Null when the path is not one of its own. It checks its own writes. The null comes at once
+ * rather than from a promise: a refusal that waits a tick and leaves the body unread breaks the
+ * next request on the same connection.
+ */
 export type LoopbackRoutes = (
   req: IncomingMessage,
   res: ServerResponse,
   url: URL,
   access: RequestAccess,
-) => Promise<boolean>;
+) => Promise<void> | null;
 
 /**
  * Narrow slice of `ServerState` the dashboard actually needs. Defining this
@@ -651,8 +655,8 @@ async function handleLoopbackRequest(
     return;
   }
   const url = requestUrl(req);
-  if ((await loopbackRoutes?.(req, res, url, runtime.access)) === true) return;
-  await serveDashboardRequest(req, res, url, state, runtime);
+  await (loopbackRoutes?.(req, res, url, runtime.access) ??
+    serveDashboardRequest(req, res, url, state, runtime));
 }
 
 /** Parsed once per request, so a check on the path and its handler read the same one. */

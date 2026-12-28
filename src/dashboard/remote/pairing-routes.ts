@@ -57,18 +57,24 @@ export interface ListedDevice extends PairedDevice {
 /** `POST /api/devices/code`. */
 export type CodeReply = IssuedPairingCode;
 
-/** Answers true when the request was one of these routes. */
 export function pairingRoutes(options: PairingRoutesOptions): LoopbackRoutes {
-  return async (req, res, url, access) => {
-    const { pathname } = url;
-    if (pathname !== DEVICES_PATH && !pathname.startsWith(`${DEVICES_PATH}/`)) return false;
-    if (req.method === 'GET' && pathname === DEVICES_PATH) {
-      sendJson(res, 200, listDevices(options));
-      return true;
-    }
-    await changeDevices(req, res, pathname, access, options);
-    return true;
-  };
+  return (req, res, { pathname }, access) =>
+    pathname === DEVICES_PATH || pathname.startsWith(`${DEVICES_PATH}/`)
+      ? answer(req, res, pathname, access, options)
+      : null;
+}
+
+async function answer(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  access: RequestAccess,
+  options: PairingRoutesOptions,
+): Promise<void> {
+  if (req.method === 'GET' && pathname === DEVICES_PATH) {
+    return sendJson(res, 200, listDevices(options));
+  }
+  return changeDevices(req, res, pathname, access, options);
 }
 
 async function changeDevices(

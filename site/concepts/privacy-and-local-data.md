@@ -77,10 +77,10 @@ can forward to, for phones and tablets you have paired. It is off unless you set
 Most of its routes only read: the live view, your history, your plan, and your goals
 (`src/dashboard/server.ts:28-85`<!-- anchor: GET /api/snapshot -->). A small set of routes can change things: six routes that edit
 your training plan, and an action route that runs only tools on a fixed list
-(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1439-1447`<!-- anchor: allowlist -->).
+(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1443-1451`<!-- anchor: allowlist -->).
 
 Every change request passes a guard before anything else happens
-(`src/dashboard/server.ts:809-825`<!-- anchor: checkWriteAccess -->). The guard requires all of these
+(`src/dashboard/server.ts:813-829`<!-- anchor: checkWriteAccess -->). The guard requires all of these
 (`src/dashboard/write-guard.ts:12-32`<!-- anchor: Origin must be the sidecar's own origin -->):
 
 - the request is addressed to your own machine by name;

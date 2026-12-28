@@ -5,7 +5,7 @@
       "name": "the management routes are on both listeners",
       "file": "src/dashboard/remote/listener.ts",
       "find": "      return serveDashboardRequest(req, res, url, context.state, runtime);",
-      "replace": "      const { pairingRoutes } = await import('./pairing-routes.js');\n      const status = () => ({ listening: true, port: null, reason: null });\n      const routes = pairingRoutes({ ...context, remoteHost: context.host, status });\n      if (await routes(req, res, url, access)) return;\n      return serveDashboardRequest(req, res, url, context.state, runtime);",
+      "replace": "      const { pairingRoutes } = await import('./pairing-routes.js');\n      const status = () => ({ listening: true, port: null, reason: null });\n      const routes = pairingRoutes({ ...context, remoteHost: context.host, status });\n      const own = routes(req, res, url, access);\n      if (own !== null) return own;\n      return serveDashboardRequest(req, res, url, context.state, runtime);",
       "kills": ["a paired phone has none of these routes"]
     },
     {
