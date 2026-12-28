@@ -14,7 +14,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 type ConnState = 'disconnected' | 'connected';
-type MotorState = 'unknown' | 'engaged' | 'unloaded';
+type MotorState = 'unknown' | 'pending' | 'engaged' | 'unloaded';
+
+/** What the unit answers when a connect asks for its motor state; `unknown` is no answer. */
+let connectReport: MotorState = 'unloaded';
 
 class FakeVoltraSDKError extends Error {
   readonly code: string;
@@ -37,6 +40,7 @@ class FakeVoltraClient {
   guidedLoadState = { phase: 'idle', countdownRemainingMs: null, fitnessModeRaw: null };
   readonly motorWrites: string[] = [];
   private connListeners = new Set<(s: ConnState) => void>();
+  private frameListeners = new Set<(frame: unknown) => void>();
 
   onConnectionStateChange(listener: (s: ConnState) => void): () => void {
     this.connListeners.add(listener);
@@ -47,7 +51,10 @@ class FakeVoltraClient {
   onSummary = noopListener;
   onSetSummary = noopListener;
   onSettingsUpdate = noopListener;
-  onFrame = noopListener;
+  onFrame(listener: (frame: unknown) => void): () => void {
+    this.frameListeners.add(listener);
+    return () => this.frameListeners.delete(listener);
+  }
   onStateDump = noopListener;
   onGuidedLoadState = noopListener;
   setWeight = resolved;
@@ -62,6 +69,7 @@ class FakeVoltraClient {
 
   async connect(device: { id: string }): Promise<void> {
     this.connectedDeviceId = device.id;
+    this.motorState = connectReport;
     this.setConn('connected');
   }
   async disconnect(): Promise<void> {
@@ -92,9 +100,13 @@ class FakeVoltraClient {
     this.motorState = 'unknown';
     this.setConn('disconnected');
   }
-  /** The SDK's own auto-reconnect: the same client object comes back. */
-  relink(): void {
+  /** The SDK's own auto-reconnect: the same client object, and any answer the unit gives. */
+  relink(report: MotorState = 'unknown'): void {
+    this.motorState = report;
     this.setConn('connected');
+  }
+  fireFrame(frame: Record<string, number>): void {
+    for (const listener of this.frameListeners) listener(frame);
   }
   private setConn(state: ConnState): void {
     this.isConnected = state === 'connected';
@@ -151,13 +163,14 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-const { bootstrapState, getSlot } = await import('../../state/server-state.js');
+const { bootstrapState, getSlot, isDeviceEngaged } = await import('../../state/server-state.js');
 const { wireEventBridge } = await import('../../state/event-bridge.js');
 const { errorResult } = await import('../../tools/helpers.js');
 const { registerDeviceTools, isSafetyUnloadWarranted } =
   await import('../../tools/device-tools.js');
 const { registerSessionTools } = await import('../../tools/session-tools.js');
 const { registerSetTools } = await import('../../tools/set-tools.js');
+const { makeVoiceSafety } = await import('../../tools/voice-safety.js');
 
 import type { ServerState } from '../../state/server-state.js';
 import type { ChannelPublisher } from '../../state/channel-publisher.js';
@@ -219,6 +232,7 @@ async function buildHarness(): Promise<Harness> {
     adapter: 'mock',
     dbPath: join(dbDir, 'it.sqlite'),
     logLevel: 'error',
+    autoArm: 'on',
   });
   const channels: ChannelPublisher = { publish: () => undefined, forSlot: () => channels };
   state.channels = channels;
@@ -337,12 +351,127 @@ describe('a reconnect during a set leaves the load unknown, never silent (VW-101
 
   it('raises no warning for a reconnect with nothing loaded before the drop', async () => {
     device.dropLink();
-    device.relink();
+    device.relink('unloaded');
 
     const state = await call(h.mcp, 'device.get_state');
 
     expect(state.load_state).toBe('unloaded');
     expect(state).not.toHaveProperty('load_note');
     expect(isSafetyUnloadWarranted(h.state, 'primary').warranted).toBe(false);
+  });
+});
+
+// VW-1026: a new server process holds no mark and no set, so the unit's own
+// report is the only evidence of what the cable is doing.
+describe('a fresh server reads the load from what the unit reports (VW-1026)', () => {
+  let h: Harness;
+  let device: FakeVoltraClient;
+
+  beforeEach(async () => {
+    h = await buildHarness();
+  });
+
+  afterEach(async () => {
+    connectReport = 'unloaded';
+    await h.cleanup();
+  });
+
+  async function connectReporting(report: MotorState): Promise<Record<string, unknown>> {
+    connectReport = report;
+    await call(h.mcp, 'device.scan', { timeoutMs: 1000 });
+    await call(h.mcp, 'device.connect', { deviceId: 'mock-voltra-001' });
+    device = getSlot(h.state).client as unknown as FakeVoltraClient;
+    return call(h.mcp, 'device.get_state');
+  }
+
+  /** Two complete working reps and the frame that closes the second. */
+  function feedTwoReps(): void {
+    let sequence = 0;
+    const frame = (phase: number, position: number, velocity: number): void => {
+      sequence += 1;
+      device.fireFrame({
+        sequence,
+        timestamp: 1000 + sequence * 100,
+        phase,
+        position,
+        velocity,
+        force: 50,
+      });
+    };
+    for (let rep = 0; rep < 2; rep += 1) {
+      for (const position of [0, 250, 500]) frame(1, position, 850);
+      for (const position of [500, 250, 0]) frame(3, position, 500);
+    }
+    frame(1, 0, 850);
+  }
+
+  it('a unit already engaged reads loaded, and the spoken stop acts on it', async () => {
+    const state = await connectReporting('engaged');
+
+    expect(state.load_state).toBe('loaded');
+    expect(state.active_set).toBeNull();
+    expect(isDeviceEngaged(h.state)).toBe(true);
+    const voice = makeVoiceSafety(h.state);
+    expect(voice.evaluate('primary')).toMatchObject({ warranted: true, reason: 'loaded' });
+    await voice.unload('primary');
+    expect(device.motorWrites).toEqual(['unload']);
+  });
+
+  it('a released unit reads unloaded with no note, no stop and no lease pin', async () => {
+    const state = await connectReporting('unloaded');
+
+    expect(state.load_state).toBe('unloaded');
+    expect(state).not.toHaveProperty('load_note');
+    expect(isSafetyUnloadWarranted(h.state, 'primary').warranted).toBe(false);
+    expect(isDeviceEngaged(h.state)).toBe(false);
+  });
+
+  it('a silent unit reads unknown and says how to check, claiming no drop', async () => {
+    const state = await connectReporting('unknown');
+
+    expect(state.load_state).toBe('unknown');
+    expect(state.load_note).toMatch(/unit's own screen.*device\.unload/s);
+    expect(state.load_note).not.toMatch(/dropped|reconnect/i);
+    expect(isSafetyUnloadWarranted(h.state, 'primary')).toEqual({
+      warranted: true,
+      reason: 'load_unknown',
+    });
+  });
+
+  it('a late released report ends the unknown on the next read', async () => {
+    expect((await connectReporting('unknown')).load_state).toBe('unknown');
+    device.motorState = 'unloaded';
+
+    const state = await call(h.mcp, 'device.get_state');
+
+    expect(state.load_state).toBe('unloaded');
+    expect(state).not.toHaveProperty('load_note');
+  });
+
+  it('a motor still pending after set.start reads unknown, never unloaded', async () => {
+    await connectReporting('unloaded');
+    getSlot(h.state).live.applySettings({ weightLbs: 20, trainingMode: 'WeightTraining' });
+    await call(h.mcp, 'session.start', { exerciseName: 'Bench Press' });
+    await call(h.mcp, 'set.start');
+    device.motorState = 'pending';
+
+    expect((await call(h.mcp, 'device.get_state')).load_state).toBe('unknown');
+  });
+
+  it.each<[MotorState, RegExp]>([
+    ['engaged', /motor engaged.*sent no release.*device\.unload/s],
+    ['unknown', /sent no release.*unit's own screen.*device\.unload/s],
+  ])('set.end on a set auto-armed on a unit reading %s says it sent none', async (motor, note) => {
+    await connectReporting(motor);
+    getSlot(h.state).live.applySettings({ weightLbs: 20, trainingMode: 'WeightTraining' });
+    await call(h.mcp, 'session.start', { exerciseName: 'Bench Press' });
+    feedTwoReps();
+    expect(getSlot(h.state).live.set?.autoCreatedBy).toBe('idle_rep');
+
+    const setEnd = await call(h.mcp, 'set.end');
+
+    expect(setEnd.motor_stop).toBe('not_recording');
+    expect(setEnd.motor_stop_note).toMatch(note);
+    expect(device.motorWrites).toEqual([]);
   });
 });

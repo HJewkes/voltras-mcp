@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 79722 |
-| live-workout responses | 4206 |
+| tools/list | 79751 |
+| live-workout responses | 4366 |
 | live-workout push events | 8468 |
-| live-workout total | 12674 |
+| live-workout total | 12834 |
 | sunday-sitting responses | 9542 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9542 |
@@ -48,7 +48,7 @@ grows more than 5% over this table, or when a row is new.
 | `device.disconnect` | 1289 | 407 |
 | `device.enter_row_mode` | 726 | 260 |
 | `device.exit_guided_load` | 1650 | 504 |
-| `device.get_state` | 2359 | 689 |
+| `device.get_state` | 2505 | 727 |
 | `device.scan` | 683 | 249 |
 | `device.set_assist_mode` | 834 | 306 |
 | `device.set_band_max_force` | 1024 | 358 |
@@ -65,7 +65,7 @@ grows more than 5% over this table, or when a row is new.
 | `device.set_weight` | 1935 | 596 |
 | `device.start_guided_load` | 6417 | 2070 |
 | `device.start_row` | 832 | 311 |
-| `device.unload` | 2751 | 791 |
+| `device.unload` | 2715 | 782 |
 | `driftguard.check` | 1017 | 384 |
 | `exercise.confirm_setup` | 2995 | 1025 |
 | `exercise.get` | 382 | 162 |
@@ -171,10 +171,10 @@ grows more than 5% over this table, or when a row is new.
 | Call | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
 | `device.connect` | 1 | 62 | 33 | 33 |
-| `device.get_state` | 2 | 1221 | 566 | 352 |
+| `device.get_state` | 2 | 1517 | 646 | 434 |
 | `device.scan` | 1 | 67 | 35 | 35 |
 | `device.set_mode` | 1 | 11 | 6 | 6 |
-| `device.set_weight` | 2 | 407 | 126 | 106 |
+| `device.set_weight` | 2 | 715 | 206 | 106 |
 | `exercise.search` | 1 | 1144 | 487 | 487 |
 | `plan.next_workout` | 1 | 501 | 196 | 196 |
 | `progression.get_for_exercise` | 1 | 2615 | 1080 | 1080 |
