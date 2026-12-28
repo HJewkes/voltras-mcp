@@ -287,6 +287,7 @@ function summaryExercise(overrides: Partial<SessionSummaryExercise> = {}): Sessi
     progression: progression(),
     progressionNote: null,
     loadDrift: null,
+    previous: null,
     ...overrides,
   };
 }

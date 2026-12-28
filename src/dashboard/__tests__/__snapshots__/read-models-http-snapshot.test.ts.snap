@@ -73,6 +73,7 @@ exports[`dashboard route JSON — byte-identical before/after the read-model ext
       "loadDrift": null,
       "maxVelocityLossPct": 33.333333333333336,
       "name": "Bench Press",
+      "previous": null,
       "progression": {
         "basedOnSessionId": "sess-S",
         "delta": 0,
@@ -152,6 +153,7 @@ exports[`dashboard route JSON — byte-identical before/after the read-model ext
       "loadDrift": null,
       "maxVelocityLossPct": 33.333333333333336,
       "name": "row",
+      "previous": null,
       "progression": {
         "basedOnSessionId": "sess-S",
         "delta": 0,

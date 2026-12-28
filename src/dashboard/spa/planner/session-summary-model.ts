@@ -21,10 +21,12 @@ import {
   isRealSummarySet,
   nextTargetWeightLbs,
   sessionRollup,
+  setLoad,
   type SessionRollup,
 } from './planner-model';
 import type {
   SessionSummaryExercise,
+  SessionSummaryPreviousSet,
   SessionSummarySet,
   SessionSummaryView,
 } from '../../read-models/session-summary-view';
@@ -214,6 +216,59 @@ export function repScheme(exercise: SessionSummaryExercise): string | null {
   const { targetSets, targetRepsLow: low, targetRepsHigh: high } = progression;
   const reps = high === null || high === low ? `${low}` : `${low}–${high}`;
   return `${targetSets}×${reps}`;
+}
+
+/** Most differing rep counts listed one by one; past this the line gives their range. */
+const LISTED_REPS_MAX = 5;
+
+/**
+ * "Last: 3×15 @ 100 lb": the session before, on one line. Differing reps are listed
+ * ("15, 15, 12 @ 100 lb"), or given as a range past five sets. Each change of load
+ * starts a new part ("15 @ 100 lb · 12 @ 90 lb"). Two sides that match read "per
+ * side"; two that differ are named. Null when there is no session before.
+ */
+export function lastSessionLine(exercise: SessionSummaryExercise, unit: MassUnit): string | null {
+  const previous = exercise.previous;
+  if (previous === null) return null;
+  return fillSlots(LINES.lastSessionLabel.text, { sets: setsText(previous.sets, unit) });
+}
+
+function setsText(sets: readonly SessionSummaryPreviousSet[], unit: MassUnit): string {
+  const left = loadRuns(
+    sets.filter((set) => set.side === 'left'),
+    unit,
+  );
+  const right = loadRuns(
+    sets.filter((set) => set.side === 'right'),
+    unit,
+  );
+  if (left === '' || right === '') return loadRuns(sets, unit);
+  return left === right ? `${left} per side` : `L ${left} · R ${right}`;
+}
+
+function loadRuns(sets: readonly SessionSummaryPreviousSet[], unit: MassUnit): string {
+  const runs: { load: string; reps: number[] }[] = [];
+  for (const set of sets) {
+    const load = previousLoad(set, unit);
+    const run = runs.at(-1);
+    if (run?.load === load) run.reps.push(set.repCount);
+    else runs.push({ load, reps: [set.repCount] });
+  }
+  return runs.map(({ load, reps }) => `${repsText(reps)}${load}`).join(' · ');
+}
+
+/** " @ 100 lb"; a shared bar says "total", since the rest of the band is per unit. */
+function previousLoad(set: SessionSummaryPreviousSet, unit: MassUnit): string {
+  const load = setLoad(set, unit);
+  if (load === '—') return ' reps';
+  return ` @ ${load}${set.isBarTotal ? ' total' : ''}`;
+}
+
+function repsText(reps: readonly number[]): string {
+  const low = Math.min(...reps);
+  const high = Math.max(...reps);
+  if (low === high) return `${reps.length}×${low}`;
+  return reps.length > LISTED_REPS_MAX ? `${reps.length}×${low}–${high}` : reps.join(', ');
 }
 
 /** "Add 5 lb", "Hold" or "Back off 3 kg", worded from the displayed loads. */

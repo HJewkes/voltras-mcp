@@ -14,6 +14,7 @@ import {
 } from '../../docs/summary-preview-seed.js';
 import { PREVIEW_PAGES } from '../../docs/preview-seeds.js';
 import { buildSessionSummary, type SessionSummaryView } from '../read-models/session-summary.js';
+import { lastSessionLine } from '../spa/planner/session-summary-model.js';
 import { openTestStore } from '../../store/__tests__/open-test-store.js';
 
 const nameOf = (id: string): string | undefined =>
@@ -54,6 +55,17 @@ describe('summary preview seed', () => {
       'good',
     ]);
     expect(summary.exercises.map((e) => e.progression?.delta ?? null)).toEqual([0, 5, -5, null]);
+  });
+
+  it('gives three lifts a session before and the chest press none (VW-930)', async () => {
+    const summary = await seededSummary();
+
+    expect(summary.exercises.map((e) => lastSessionLine(e, 'lbs'))).toEqual([
+      'Last: 12, 12, 11 @ 115 lb',
+      'Last: 3×15 @ 95 lb',
+      null,
+      'Last: 2×15 @ damper 5',
+    ]);
   });
 
   it('keeps warm-ups out of the working count on every loaded lift', async () => {
