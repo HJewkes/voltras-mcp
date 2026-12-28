@@ -334,8 +334,8 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   },
   'set.update': {
     job: 'record',
-    when: 'A set ran under the wrong lifter label, or with the wrong or no limb, or needs a note',
-    rule: "Only the lifter and limb are editable; `note` adds a note and never replaces one. A lifter or limb change re-derives the owner's baseline",
+    when: 'A set ran under the wrong lifter label, or with the wrong or no limb, or needs a note, or the lifter said how many reps were left',
+    rule: "Only the lifter and limb are editable; `note` adds a note and never replaces one; `rir` is for a closed working set. A lifter or limb change re-derives the owner's baseline",
   },
   'session.checkin': {
     job: 'record',

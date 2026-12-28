@@ -2179,6 +2179,7 @@ export interface StoredFailureAnchor {
   filterVerdict: 'failure' | 'abort' | 'not_candidate';
   /** Which filter produced `filterVerdict`, thresholds included. */
   filterVersion: string;
+  /** Reps in reserve the lifter reported (VW-499). Present means reported, whatever `source` says. */
   selfReportedRir?: number;
 }
 
@@ -3140,8 +3141,12 @@ export interface SessionStore extends ExerciseSetupStore {
    *
    * Retrospective by construction: it reads reps that were recorded anyway and
    * never asks for a set to be taken anywhere.
+   *
+   * `reportedRir` stores the lifter's own reps in reserve with the verdict (VW-499),
+   * replacing an earlier report. Left out, a stored report is kept. A set with a report is
+   * written even when it is `'not_candidate'`.
    */
-  harvestFailureAnchor(set: StoredSet): Promise<FailureVerdict>;
+  harvestFailureAnchor(set: StoredSet, reportedRir?: number): Promise<FailureVerdict>;
 
   /**
    * Re-run the harvest filter over every working set for one key. Idempotent

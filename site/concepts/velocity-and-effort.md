@@ -46,9 +46,9 @@ per second. The fitted effort curve described below reads this number and no oth
 
 **Velocity loss** is how much slower your reps have become within one set. It is a percentage.
 The per-set summary in [`metrics.compute`](/reference/metrics) reports it on mean velocity
-(`src/tools/metrics-tools.ts:2577`<!-- anchor: single-set velocity summary -->, `src/tools/metrics-tools.ts:2401-2402`<!-- anchor: PEAK-BASED -->). Some internal readings compare peak speeds instead. Those
+(`src/tools/metrics-tools.ts:2585`<!-- anchor: single-set velocity summary -->, `src/tools/metrics-tools.ts:2405-2406`<!-- anchor: PEAK-BASED -->). Some internal readings compare peak speeds instead. Those
 give a different percentage for the same set, and both are correct for their own question
-(`src/tools/metrics-tools.ts:2403-2407`<!-- anchor: both correct for their own question -->).
+(`src/tools/metrics-tools.ts:2407-2411`<!-- anchor: both correct for their own question -->).
 
 ## Why slowing down tracks effort
 
@@ -74,7 +74,7 @@ described under [Where the curve comes from](#where-the-curve-comes-from).
 It is tempting to convert velocity loss straight into RIR with one formula for everyone. The
 server does not trust that. Its own tool description cites a 2023 study that found agreement
 between velocity loss and RIR "unacceptable at every load tested" for a general model
-(`src/tools/metrics-tools.ts:2593-2598`<!-- anchor: unacceptable at every load tested -->).
+(`src/tools/metrics-tools.ts:2601-2606`<!-- anchor: unacceptable at every load tested -->).
 
 What works better is a curve fitted to one lifter on one exercise. A 2024 study found individual
 curves predicted a later session within under two reps of error across 70% to 90% of 1RM. General
@@ -90,14 +90,14 @@ reps in reserve (`src/analytics/rir-velocity.ts:20-32`<!-- anchor: as a straight
 (`src/tools/rir-velocity-tools.ts:37-48`<!-- anchor: FIT_DESCRIPTION -->). A set only counts if it meets all of these:
 
 - It was done at a constant load, with no chains, eccentric or damper setting
-  (`src/tools/rir-velocity-tools.ts:38-39`<!-- anchor: no chains, eccentric or damper -->).
-- Its load was between 70% and 90% of your estimated 1RM (`src/analytics/rir-velocity.ts:173-174`<!-- anchor: maxRelativeIntensity: 0.9 -->).
+  (`src/tools/rir-velocity-tools.ts:39-40`<!-- anchor: no chains, eccentric or damper -->).
+- Its load was between 70% and 90% of your estimated 1RM (`src/analytics/rir-velocity.ts:198-199`<!-- anchor: maxRelativeIntensity: 0.9 -->).
 - Something says how many reps you had left when it ended (`src/store/rir-velocity-candidates.ts:4-9`<!-- anchor: were LEFT when it ended -->).
 
 A fit also needs at least 3 such sets, from at least 2 sessions, giving at least 12 rep points. The
 points must span at least 3 reps of RIR, and speed must rise as RIR rises
-(`src/analytics/rir-velocity.ts:181-208`<!-- anchor: minSessions: 2 -->). If the fit misses a minimum, it deletes any older
-curve rather than leave a stale one readable (`src/tools/rir-velocity-tools.ts:46-47`<!-- anchor: DELETES any previously stored curve -->).
+(`src/analytics/rir-velocity.ts:206-233`<!-- anchor: minSessions: 2 -->). If the fit misses a minimum, it deletes any older
+curve rather than leave a stale one readable (`src/tools/rir-velocity-tools.ts:49-50`<!-- anchor: DELETES any previously stored curve -->).
 
 How does the server know how many reps you had left? Mostly from **failure anchors**. When a set
 closes, the server checks whether it already ended in a genuine stall
@@ -123,10 +123,12 @@ self-report, and a measured failure outranks it on the same set
 because lifters rate the same measured speed differently
 (`src/store/rir-velocity-candidates.ts:15-20`<!-- anchor: Paulsen et al. -->).
 
-Today no tool records a per-set self-reported RIR. The reader exists, but nothing writes the value
-it reads (VW-499). The one place that writes an anchor row is the failure harvest, and it stores no
-self-report (`src/store/sqlite-store.ts:6948-6995`<!-- anchor: putFailureAnchor -->, `src/store/sqlite-store.ts:7034-7052`<!-- anchor: harvestFailureAnchor -->). So in
-practice every curve rests on failure anchors.
+You report it after the set, and your coach stores it with `set.update` as a whole number from 0
+to 10. Only a closed working set takes one, and a second report replaces the first.
+
+A reported set shapes the curve behind readouts, at half the weight of a failure set
+(`src/analytics/rir-velocity.ts:69-73`<!-- anchor: REPORTED_POINT_WEIGHT -->). It never makes a curve trusted: the failure sets have to earn
+that by themselves. Nothing that acts during a set, such as a live cue or its voice, uses reported sets.
 
 ## When the server will state a number
 
@@ -138,7 +140,7 @@ handles effort in three layers, and each layer behaves differently.
 (`src/tools/metrics-tools.ts:333-338`<!-- anchor: case 'vbt.rir' -->). It always answers, and it says which curve answered. With
 no fitted curve it uses a general formula, grades its model confidence low, and carries a caveat
 that the reading is not a proximity-to-failure claim (`src/tools/rir-velocity-tools.ts:216-240`<!-- anchor: export function estimateRepRir -->,
-`src/tools/metrics-tools.ts:2586-2599`<!-- anchor: NOT a proximity-to-failure claim -->). Read that as a rough direction, not a rep count.
+`src/tools/metrics-tools.ts:2594-2607`<!-- anchor: NOT a proximity-to-failure claim -->). Read that as a rough direction, not a rep count.
 
 [`report.weekly`](/reference/report) includes a final-rep RIR line only when the RIR feature's
 baseline gate allows it. The line names its basis, for example "general model, not a
@@ -149,7 +151,7 @@ turns an RIR prescription into your own velocity target. With no fitted curve it
 number. It returns a caveat instead, and says it will not substitute a group curve
 (`src/tools/rir-velocity-tools.ts:50-59`<!-- anchor: does not substitute a group -->, `src/tools/rir-velocity-tools.ts:148-175`<!-- anchor: resolveRirVelocityTarget -->). With a
 curve, it also says whether the answer lies outside the range the curve was fitted over
-(`src/tools/rir-velocity-tools.ts:52-54`<!-- anchor: withinFittedRange -->).
+(`src/tools/rir-velocity-tools.ts:55-57`<!-- anchor: withinFittedRange -->).
 
 **The dashboard waits for a trusted curve.** A curve is **trusted** only when its error is 1.5
 reps or less and it was fitted under the current model version
@@ -159,7 +161,7 @@ until then.
 
 The optional effort cue asks for more. It uses a curve only if it also has a failure anchor,
 predicted a held-out set within 1.5 reps, was fitted in the last 42 days, and came from
-constant-load sets (`src/analytics/rir-velocity.ts:108-124`<!-- anchor: firstFailedTrustGate -->, `src/state/effort-context.ts:253-265`<!-- anchor: export function profileToPin -->).
+constant-load sets (`src/analytics/rir-velocity.ts:133-149`<!-- anchor: firstFailedTrustGate -->, `src/state/effort-context.ts:253-265`<!-- anchor: export function profileToPin -->).
 That cue is off by default (`src/config.ts:354`<!-- anchor: 'VOLTRAS_EFFORT_CUE', 'off' -->).
 
 ## What the dashboard shows today
@@ -168,7 +170,7 @@ The live fatigue card shows velocity loss against your set's stop threshold
 (`src/dashboard/spa/panels/fatigue-view.ts:495-496`<!-- anchor: getSetVelocityLossPct -->, `src/dashboard/spa/live-page/fatigue-state.ts:1-10`<!-- anchor: velocity_loss_exceeded -->).
 It also shows a verdict word: good, slowing, grinding or form breakdown. That verdict comes from
 velocity loss, range of motion and tempo, not from an RIR estimate
-(`src/dashboard/spa/panels/fatigue-view.ts:448-451`<!-- anchor: velocity/ROM/tempo -->, `src/tools/metrics-tools.ts:2578-2584`<!-- anchor: fatigue.verdict -->).
+(`src/dashboard/spa/panels/fatigue-view.ts:448-451`<!-- anchor: velocity/ROM/tempo -->, `src/tools/metrics-tools.ts:2586-2592`<!-- anchor: fatigue.verdict -->).
 
 It shows no RPE or RIR number yet. The card has a place for an RPE number, but the dashboard
 passes it no value, so it shows a dash. The RPE and RIR values are withheld until a trusted fitted profile reaches the wall (VW-485)

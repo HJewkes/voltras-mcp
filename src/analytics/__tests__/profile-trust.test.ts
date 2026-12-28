@@ -28,7 +28,7 @@ const TRUSTED: RirVelocityModel = {
   sessionCount: 4,
   rirRange: [0, 5],
   intensityRange: [0.75, 0.85],
-  anchorSources: { failure: 1, selfReport: 3 },
+  anchorSources: { failure: 4, selfReport: 0 },
   observedFrom: '2026-08-20T10:00:00.000Z',
   observedTo: '2026-09-14T10:00:00.000Z',
   heldOutErrorReps: 0.8,

@@ -44,7 +44,7 @@ Poll rolling metrics for the in-progress set on a slot (reps so far, current vel
 
 Correct who or what did a stored set, or keep a note on it, and re-derive the owner's baseline for that exercise.
 
-The fix for a set that ran under the wrong label: `{ setId, lifter: 'Jordan' }` moves a guest's set out of the owner's history; `{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or leg did it, so its volume moves to that side; `'both'` says both did it together; `limb: null` clears it. `limb` is refused on one side of a two-unit pair. `note` adds a note to the set. Pass at least one of the three. Only the lifter and limb are editable — nothing else about a closed set is a matter of intent.
+The fix for a set that ran under the wrong label: `{ setId, lifter: 'Jordan' }` moves a guest's set out of the owner's history; `{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or leg did it, so its volume moves to that side; `'both'` says both did it together; `limb: null` clears it. `limb` is refused on one side of a two-unit pair. `note` adds a note to the set. `rir` records the reps in reserve the lifter reported for a closed working set, for `rir_velocity.fit`; a second one replaces the first. Pass at least one of the four. Reps and load are never editable — nothing else about a closed set is a matter of intent.
 
 **Parameters**
 
@@ -52,6 +52,7 @@ The fix for a set that ran under the wrong label: `{ setId, lifter: 'Jordan' }` 
 - `lifter` — `any`, optional.
 - `limb` — `any`, optional.
 - `note` — `string`, optional. A note kept with the set (VW-1102). Adds to earlier notes; never replaces one.
+- `rir` — `integer` (0–10), optional.
 
 ## `set.get`
 
