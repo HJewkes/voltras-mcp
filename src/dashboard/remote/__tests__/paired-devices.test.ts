@@ -185,11 +185,11 @@ describe('a file that cannot be trusted', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it.each([0o640, 0o604, 0o620, 0o644, 0o666])(
-    'pairs no device when the file mode is %o',
+  it.each(['640', '604', '620', '644', '666'])(
+    'pairs no device when the file mode is %s',
     (mode) => {
       const { credential } = devices.pair(PHONE);
-      chmodSync(path, mode);
+      chmodSync(path, parseInt(mode, 8));
       expect(devices.authenticate(credential, LOGIN)).toBeNull();
       expect(devices.list()).toEqual([]);
     },
