@@ -38,6 +38,8 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingHttpHeaders } from 'node:http';
 
+import type { PairedDevice } from './remote/paired-devices.js';
+
 /** Request header carrying the per-boot write token. */
 export const WRITE_TOKEN_HEADER = 'x-vmcp-dashboard-token';
 
@@ -205,12 +207,46 @@ export function injectWriteToken(html: string, token: string): string {
 
 /**
  * What a request may do, decided by the listener it arrived on and never by a
- * header. Loopback is the only listener today.
+ * header.
  */
-export interface RequestAccess {
+export type RequestAccess = LoopbackAccess | RemoteAccess;
+
+export interface LoopbackAccess {
   readonly via: 'loopback';
   /** The token this listener's page is served, and its writes must carry. */
   readonly writeToken: string;
+}
+
+/** A paired device on the remote listener (VW-854). Only `remote/listener.ts` makes one. */
+export interface RemoteAccess {
+  readonly via: 'remote';
+  /** This device's own token, never the loopback one. */
+  readonly writeToken: string;
+  /** The one `Origin` its writes may come from. */
+  readonly origin: string;
+  readonly device: PairedDevice;
+}
+
+/** Check a write against the rules of the listener it arrived on. */
+export function checkWriteAccess(
+  headers: WriteGuardHeaders,
+  access: RequestAccess,
+): WriteGuardRejection | null {
+  if (access.via === 'loopback') return checkWriteRequest(headers, access.writeToken);
+  return checkRemoteOrigin(headers, access.origin) ?? checkToken(headers.token, access.writeToken);
+}
+
+/** The browser half of a remote write check. Pairing uses it alone: it has no token yet. */
+export function checkRemoteOrigin(
+  headers: Pick<WriteGuardHeaders, 'origin' | 'contentType'>,
+  expectedOrigin: string,
+): WriteGuardRejection | null {
+  if (headers.origin === expectedOrigin) return checkContentType(headers.contentType);
+  return {
+    status: 403,
+    error: 'foreign_origin',
+    message: 'a write must come from the dashboard itself, not another origin',
+  };
 }
 
 /** Header families only a proxy adds. Names are lower-cased by `node:http`. */

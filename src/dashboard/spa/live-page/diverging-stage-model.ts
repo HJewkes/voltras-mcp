@@ -61,6 +61,18 @@ export function missingSides(hero: DivergingHeroModel): ('left' | 'right')[] {
  * ONE bound side is different and still renders: that is a genuine bilateral
  * session with a slot missing, and the gap is the message.
  */
+/**
+ * Reps both limbs have finished: the slower limb's count. The folded range progression can hold
+ * the other limb's rep in progress past this point, and that would read as a short rep. A limb
+ * with no rep yet, or whose set has closed, does not hold the count at zero.
+ */
+export function settledOnBothSides(hero: DivergingHeroModel): number {
+  const counts = [hero.left, hero.right]
+    .map((side) => side?.repVelocitiesMps.length ?? 0)
+    .filter((count) => count > 0);
+  return counts.length === 0 ? 0 : Math.min(...counts);
+}
+
 export function hasBoundSide(hero: DivergingHeroModel): boolean {
   return hero.left !== null || hero.right !== null;
 }
