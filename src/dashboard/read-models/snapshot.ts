@@ -22,10 +22,10 @@ import type {
 import type { SetEffort } from '@voltras/workout-analytics';
 
 import { effortForSet } from '../../analytics/effort-for-set.js';
-import type { ResolvedRest } from '../../analytics/rest-defaults.js';
 import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
 import { headlineRepCount } from '../../state/device-rep-count.js';
+import type { AdjustedRest } from '../../state/rest-adjustment.js';
 import { exerciseFatigueStop, type FatigueStop } from '../../state/velocity-loss-intent.js';
 import type { RigMethod, SetupCard, StoredRig, UnitCoupling } from '../../store/types.js';
 import type { SessionPaceView } from './session-pace.js';
@@ -139,9 +139,10 @@ export interface SnapshotResponse {
   fatigueStop: FatigueStop;
   /**
    * The rest to count down after the last set (VW-441), from the same resolver
-   * `timer.start` uses, with its provenance. Null with no session open.
+   * `timer.start` uses, with its provenance, and the lifter's +30 s and skip taps on top
+   * (VW-1128): `seconds` is the adjusted total. Null with no session open.
    */
-  rest: ResolvedRest | null;
+  rest: AdjustedRest | null;
   /**
    * How the active exercise's two units are joined (VW-1105): the card's stated coupling,
    * else `rigid` for a catalog bar lift. `rigid` with two units bound draws one lane, one
@@ -211,7 +212,7 @@ export interface SnapshotInput {
   /** The active exercise's stop threshold (VW-440); the named default when absent. */
   fatigueStop?: FatigueStop;
   /** The resolved rest (VW-441), if a session is open. */
-  rest?: ResolvedRest;
+  rest?: AdjustedRest;
   /** How the active exercise's two units are joined (VW-1105), if it resolves. */
   unitCoupling?: UnitCoupling;
   /** The shared bar's rig (VW-1112); null on a bar naming none. */
