@@ -109,8 +109,9 @@ fell short of it.
 If you have trained the exercise before, a "Last:" line gives the working sets of the session
 before this one, such as "Last: 3×15 @ 100 lb"
 (`src/dashboard/read-models/session-previous.ts`). Reps that differ are listed, or given as a
-range past five sets. On a bar two units share, the load is both units added and says "total".
-Test sessions and sessions you have not marked as training never count, and an older session's
+range past five sets. A lighter set shows only if it was started as a working set by name;
+otherwise it is taken for a warm-up and left out. On a bar two units share, the load is both
+units added and says "total". Test sessions and sessions you have not marked as training never count, and an older session's
 page keeps comparing with the one before it.
 
 The step comes from the same rule that [`plan.suggest_progression`](/reference/plan) runs

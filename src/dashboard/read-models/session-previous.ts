@@ -23,7 +23,7 @@ import {
   type StoredSession,
   type StoredSet,
 } from '../../store/types.js';
-import { selectWorkingSets } from '../../store/working-sets.js';
+import { selectReportedWorkingSets } from '../../store/working-sets.js';
 import type { SessionSummaryPrevious, SessionSummaryPreviousSet } from './session-summary-view.js';
 
 /** A store with no setup cards or chapters reads none stated. */
@@ -67,7 +67,8 @@ function latestWorkingSets(
     const latest = remaining.reduce((a, b) => (b.startedAt > a.startedAt ? b : a));
     const ids = pairedSessionIds(rows, latest.sessionId);
     const session = remaining.filter((set) => ids.has(set.sessionId));
-    const working = selectWorkingSets(session);
+    // This line lists sets, so a lighter one the lifter stated as working stays (VW-1053).
+    const working = selectReportedWorkingSets(session);
     const [first] = working;
     if (first !== undefined) {
       return { startedAt: first.startedAt, sets: working.map(toPreviousSet) };

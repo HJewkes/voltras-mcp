@@ -2,6 +2,15 @@
   "v": 1,
   "mutations": [
     {
+      "name": "a lighter stated working set is dropped",
+      "file": "src/dashboard/read-models/session-previous.ts",
+      "find": "selectReportedWorkingSets(session)",
+      "replace": "selectReportedWorkingSets(session.map((s) => ({ ...s, purposeStated: false })))",
+      "kills": [
+        "the session before, per exercise (VW-930) lists a lighter set the lifter stated as working, through to the line"
+      ]
+    },
+    {
       "name": "test and unreviewed sessions count as last time",
       "file": "src/dashboard/read-models/session-previous.ts",
       "find": "getSetsForExercise({ ...key, ...lifter })",

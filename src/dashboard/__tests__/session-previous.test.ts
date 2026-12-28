@@ -8,7 +8,11 @@ import { pairRows, putRows, unitRow } from '../../store/__tests__/fixtures/bar-p
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID, type StoredSet } from '../../store/types.js';
 import { buildSessionSummary } from '../read-models/session-summary.js';
-import type { SessionSummaryPrevious } from '../read-models/session-summary-view.js';
+import type {
+  SessionSummaryExercise,
+  SessionSummaryPrevious,
+} from '../read-models/session-summary-view.js';
+import { lastSessionLine } from '../spa/planner/session-summary-model.js';
 
 const ROW = 'cable-row';
 
@@ -25,6 +29,8 @@ interface SessionSpec {
   lifter?: string;
   loads?: readonly number[];
   purpose?: StoredSet['setPurpose'];
+  /** The lifter named the purpose, rather than it being a default. */
+  stated?: boolean;
 }
 
 /** One session of three rows of 10 reps, or one row per load given. */
@@ -47,17 +53,22 @@ async function putRowSession(spec: SessionSpec): Promise<void> {
       ...row,
       sessionId: spec.id,
       setPurpose: spec.purpose ?? 'working',
+      ...(spec.stated === undefined ? {} : { purposeStated: spec.stated }),
       ...lifter,
       ...kind,
     });
   }
 }
 
-async function previousOf(sessionId: string): Promise<SessionSummaryPrevious | null> {
+async function exerciseOn(sessionId: string): Promise<SessionSummaryExercise> {
   const summary = await buildSessionSummary({ store, nameOf: () => undefined }, sessionId);
   const [exercise] = summary?.exercises ?? [];
   if (exercise === undefined) throw new Error(`no exercise on ${sessionId}`);
-  return exercise.previous;
+  return exercise;
+}
+
+async function previousOf(sessionId: string): Promise<SessionSummaryPrevious | null> {
+  return (await exerciseOn(sessionId)).previous;
 }
 
 const loadsOf = (previous: SessionSummaryPrevious | null): (number | null)[] | undefined =>
@@ -85,6 +96,17 @@ describe('the session before, per exercise (VW-930)', () => {
       [90, 10],
       [90, 10],
     ]);
+  });
+
+  it('lists a lighter set the lifter stated as working, through to the line', async () => {
+    const last = { id: 'last', day: '2026-07-03', kind: 'training', stated: true } as const;
+    await putRowSession({ ...last, loads: [100, 100, 90] });
+    await training('today', '2026-07-10');
+
+    const exercise = await exerciseOn('today');
+
+    expect(loadsOf(exercise.previous)).toEqual([100, 100, 90]);
+    expect(lastSessionLine(exercise, 'lbs')).toBe('Last: 2×10 @ 100 lb · 1×10 @ 90 lb');
   });
 
   it('skips a test session', async () => {
