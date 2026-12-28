@@ -292,6 +292,16 @@ beside the regenerated published PNGs. A new shot without `variesBy` fails the s
 the Linux baseline are refreshed separately, so nothing proves they show the same page; both
 are checked against the same definition and assertions.
 
+## The bar-load check (VW-1114)
+
+`npm run captures:bar-load -- --out <dir>` (`scripts/bar-load-captures.mjs`) renders the rest
+stage and the session rail for each state in `scripts/lib/bar-load-states.mjs`, at 1920 and 390
+px wide. Each state names the text that must and must not show, and no rail text may run past
+the rail. It exits 1 on a miss, after writing every PNG. The page has no phone layout, so at
+390 px only the rail's text is required. The snapshots are canned: this proves what the page
+draws from a snapshot, not how the server builds one. The captures check runs it, and its PNGs
+are not published.
+
 ## Callouts on a capture
 
 `site/.vitepress/theme/CaptureCallouts.vue` renders one capture with a numbered legend

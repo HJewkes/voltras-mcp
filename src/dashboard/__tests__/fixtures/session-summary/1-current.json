@@ -65,6 +65,7 @@
         "targetWeightLbs": 140
       },
       "progressionNote": null,
+      "previous": null,
       "loadDrift": null
     }
   ]

@@ -96,6 +96,21 @@ describe('the session-complete ledger (VW-944)', () => {
     expect(rows[3]).toMatch(/Face Pull.*Good.*No recommendation/);
   });
 
+  it('shows the session before on the band that has one, and nothing on the rest', async () => {
+    const rows = bands(await mountFixture('2-full-session')).map((band) => band.textContent);
+
+    expect(rows[1]).toContain('Last: 3×15 @ 95 lb');
+    expect(rows.filter((row) => row?.includes('Last:'))).toHaveLength(1);
+  });
+
+  it('shows the session before in kg when the lifter reads kg', async () => {
+    dashboardStore.getState().setDisplayUnit('kg');
+
+    const text = (await mountFixture('2-full-session')).textContent ?? '';
+
+    expect(text).toContain('Last: 3×15 @ 43 kg');
+  });
+
   it('claims no effort reading and no all-time record', async () => {
     const text = (await mountFixture('2-full-session')).textContent ?? '';
 

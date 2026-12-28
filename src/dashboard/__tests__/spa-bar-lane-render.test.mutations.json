@@ -40,8 +40,8 @@
     {
       "name": "the rest recap shows one cable's load",
       "file": "src/dashboard/spa/live-page/RestView.tsx",
-      "find": "  return barSetTotalLbs(set, session) ?? set.weightLbs;",
-      "replace": "  return set.weightLbs;",
+      "find": "    return { row, weight: load.value, bar: barSetLoad(set, session, displayUnit) };",
+      "replace": "    return { row, weight: load.value, bar: null };",
       "kills": [
         "the rest recap on a bar two units share (VW-1105) shows the set at the cables total, with the sum in small text"
       ]
@@ -76,8 +76,8 @@
     {
       "name": "the rest recap keeps the cables' total on a weighed bar (VW-1112)",
       "file": "src/dashboard/spa/live-page/RestView.tsx",
-      "find": "  return { value: String(bar.total.value), label: `${load.unit} · ${bar.caption}` };",
-      "replace": "  return { value: String(load.value), label: `${load.unit} · ${bar.caption}` };",
+      "find": "      value: String(bar.total?.value ?? NO_VALUE),",
+      "replace": "      value: String((set.weightLbs ?? 0) * 2),",
       "kills": ["recaps a weighed bar set at the estimate on the bar"]
     },
     {

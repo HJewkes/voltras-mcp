@@ -9,6 +9,7 @@ sources:
   - src/dashboard/spa/panels/DashboardChrome.tsx
   - src/dashboard/spa/routing.ts
   - src/dashboard/read-models/session-summary.ts
+  - src/dashboard/read-models/session-previous.ts
   - src/dashboard/read-models/session-summary-view.ts
   - src/tools/plan-tools.ts
   - src/docs/capture-shots.ts
@@ -37,7 +38,7 @@ Click **review** in the nav rail. It opens `#/summary`
 With no session named, the page shows the session that ended most recently, looking among the
 20 that started most recently. If none of those has ended, it shows the one that started most
 recently, the title reads "Session in progress" instead of "Session complete", and a "Session
-still open" tag replaces the duration (`src/dashboard/read-models/session-summary.ts:114-144`<!-- anchor: LATEST_SCAN_LIMIT -->,
+still open" tag replaces the duration (`src/dashboard/read-models/session-summary.ts:115-145`<!-- anchor: LATEST_SCAN_LIMIT -->,
 `src/dashboard/spa/planner/summary/SummaryHeader.tsx`).
 
 The page loads once and does not poll, because a finished session's numbers do not change
@@ -73,8 +74,8 @@ Each band opens on the left with the fatigue verdict: the same word and the same
 the live page shows mid-set (`src/dashboard/spa/planner/summary/VerdictColumn.tsx`). The line
 above the word names the set it read and that set's velocity loss. The verdict reads the
 exercise's worst working set, measured by velocity loss
-(`src/dashboard/read-models/session-summary-view.ts:80-86`<!-- anchor: Worst within-set velocity loss -->). On a tie it reads the later set
-(`src/dashboard/read-models/session-summary.ts:281-286`<!-- anchor: Ties go to the LATER set -->). What the verdict words mean is
+(`src/dashboard/read-models/session-summary-view.ts:97-103`<!-- anchor: Worst within-set velocity loss -->). On a tie it reads the later set
+(`src/dashboard/read-models/session-summary.ts:283-288`<!-- anchor: Ties go to the LATER set -->). What the verdict words mean is
 explained in [Fatigue and pacing](/concepts/fatigue-and-pacing).
 
 With no verdict, the band says why instead: no working sets to score, or no bar-speed data.
@@ -97,7 +98,7 @@ score, are greyed and labelled.
 
 The right of the band gives next time's load in large type, and the step that lands on it:
 "Add 5 lb", "Hold" or "Back off 5 lb". The load is the heaviest working load of this session
-plus the step (`src/dashboard/spa/planner/session-summary-model.ts:32-39`<!-- anchor: export function nextLoad -->). The step is never
+plus the step (`src/dashboard/spa/planner/session-summary-model.ts:34-41`<!-- anchor: export function nextLoad -->). The step is never
 coloured as an alarm. Hover it for the rule's own reasoning; in kg that text keeps its lb
 numbers and says so.
 
@@ -105,8 +106,16 @@ Under the load, the plan's sets and rep range and one chip per scored set show t
 recommendation counted. A chip with an arrow up reached the top of the range; an arrow down
 fell short of it.
 
+If you have trained the exercise before, a "Last:" line gives the working sets of the session
+before this one, such as "Last: 3×15 @ 100 lb"
+(`src/dashboard/read-models/session-previous.ts`). Reps that differ are listed, or given as a
+range past five sets. A lighter set shows only if it was started as a working set by name;
+otherwise it is taken for a warm-up and left out. On a bar two units share, the load is both
+units added and says "total". Test sessions and sessions you have not marked as training never count, and an older session's
+page keeps comparing with the one before it.
+
 The step comes from the same rule that [`plan.suggest_progression`](/reference/plan) runs
-(`src/tools/plan-tools.ts:2094-2100`<!-- anchor: session-completion screen computes its -->, `src/dashboard/read-models/session-summary.ts:433`<!-- anchor: computeProgressionDelta(planned, args.sets, args.sessionId) -->).
+(`src/tools/plan-tools.ts:2094-2100`<!-- anchor: session-completion screen computes its -->, `src/dashboard/read-models/session-summary.ts:435`<!-- anchor: computeProgressionDelta(planned, args.sets, args.sessionId) -->).
 The page runs that rule with a default intermediate tier and no diet phase. The tool reads
 your own tier and declared diet phase, so the two can disagree
 (`src/tools/plan-tools.ts:1232-1235`<!-- anchor: tier: 'intermediate' -->, `src/tools/plan-tools.ts:1851-1856`<!-- anchor: readDietPhaseState(state) -->). By default the
@@ -114,14 +123,14 @@ tool also reads the most recent session that trained the exercise, while the pag
 session on screen. When they do, ask Claude for the tool's answer.
 
 When the verdict and the step point opposite ways, a short label says so, for example "Moved
-well · missed reps" (`src/dashboard/spa/planner/session-summary-model.ts:83-99`<!-- anchor: export function disagreement -->). It also
+well · missed reps" (`src/dashboard/spa/planner/session-summary-model.ts:85-101`<!-- anchor: export function disagreement -->). It also
 shows your usual rep range at this load, once your history has enough sets for one, and flags a
 load whose effort has drifted from the plan. Hover any of these for the detail.
 
 The recommendation needs a plan. The band reads "No recommendation" when the sets named no
 exercise, when there is no active training program, or when the current program does not
 prescribe the exercise; hover it for which
-(`src/dashboard/read-models/session-summary.ts:400-421`<!-- anchor: No active training program -->). To get one, build the workout first:
+(`src/dashboard/read-models/session-summary.ts:402-423`<!-- anchor: No active training program -->). To get one, build the workout first:
 see [Build a plan on the dashboard](/guides/dashboard-plan-builder).
 
 ## 6. Read the set table

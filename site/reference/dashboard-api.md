@@ -353,6 +353,10 @@ session that was actually trained against it: the assignment linking a past sess
 plan entry falls back to unlinked rather than disappearing. So: the live view is read-only;
 the plan builder and the check-in page are not.
 
+Every request, read or write, must name a loopback `Host` (`127.0.0.1`, `localhost` or
+`[::1]`) and carry no `X-Forwarded-*` or `Tailscale-*` header. Anything else answers 403
+`foreign_host` or `proxied_request` (`src/dashboard/write-guard.ts`).
+
 Every write route, the action route included, passes the same guard before it runs: a
 loopback `Host`, a matching `Origin`, a JSON content type and the per-boot write token
 (`src/dashboard/server.ts`, `src/dashboard/write-guard.ts`).

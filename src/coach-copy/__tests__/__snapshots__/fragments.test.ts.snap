@@ -545,6 +545,11 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Names the one set the verdict read, the working set with the most velocity loss.",
     "text": "WORST SET #{{set}} · VL{{lossPct}}%",
   },
+  "summary.last-session.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States the working sets of the session before as recorded, beside next time’s load.",
+    "text": "Last: {{sets}}",
+  },
   "summary.rir.calibrating.label": {
     "sourceKind": "engineering-default",
     "sourceRef": "Shows that reps in reserve exist as a reading but are not shown yet.",

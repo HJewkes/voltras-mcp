@@ -855,7 +855,11 @@ async function buildFlags(
       }
 
       if (set.weightLbs !== undefined) {
-        const implied = evaluateWeightImplied(set.weightLbs, normaliseVelocityToMps(set).reps);
+        const implied = evaluateWeightImplied(
+          set.weightLbs,
+          normaliseVelocityToMps(set).reps,
+          set.trainingMode,
+        );
         if (implied?.flagged === true) {
           flags.weightImpliedMismatch.push({ ...ref, ratio: implied.ratio });
         }

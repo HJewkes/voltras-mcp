@@ -61,6 +61,8 @@ jobs:
         run: >-
           npm run docs:captures -- --stills --check
           --baseline .github/captures-linux --diff-dir captures-diff
+      - name: Check the bar-load states at wall and phone width
+        run: npm run captures:bar-load -- --out captures-diff/bar-load
       - name: Upload differing captures
         if: failure()
         uses: actions/upload-artifact@v7

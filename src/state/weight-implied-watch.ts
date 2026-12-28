@@ -15,6 +15,7 @@
 
 import type { Rep } from '@voltras/workout-analytics';
 import { median } from '../analytics/stats.js';
+import type { TrainingModeName } from '../schemas/common.js';
 
 /**
  * Overshoot of a plateau set's median concentric peak force (in POUNDS, after
@@ -45,8 +46,23 @@ export const PEAK_OVERSHOOT_FACTOR = 1.017;
  */
 export const WEIGHT_IMPLIED_MISMATCH_RATIO = 0.1;
 
+/**
+ * Absolute disagreement (lb) below which the set is never flagged. At light
+ * loads an ordinary offset of a pound or two clears the ratio on its own.
+ */
+export const WEIGHT_IMPLIED_MIN_DIFF_LBS = 2;
+
+/**
+ * Modes where the header weight does not set the force: the lifter's effort
+ * does, so a gap between the two says nothing about the header.
+ */
+const EFFORT_DRIVEN_MODES: ReadonlySet<TrainingModeName> = new Set(['Isokinetic', 'Isometric']);
+
 export interface WeightImpliedResult {
-  /** True when the relative disagreement exceeds `WEIGHT_IMPLIED_MISMATCH_RATIO`. */
+  /**
+   * True when the disagreement exceeds `WEIGHT_IMPLIED_MISMATCH_RATIO` and is
+   * at least `WEIGHT_IMPLIED_MIN_DIFF_LBS`.
+   */
   flagged: boolean;
   /** Median of the per-rep concentric peak force across the set. */
   medianConcentricPeakForce: number;
@@ -73,20 +89,26 @@ export function medianConcentricPeakForce(reps: readonly Rep[]): number | null {
  * Compute the force-implied weight for a set and compare it to the header
  * weight. Returns `null` (no signal, no event) when the header weight is
  * non-positive or the set carries no positive force telemetry — a zero-force
- * median means "no force data", not "the device is lying".
+ * median means "no force data", not "the device is lying" — or when the set ran
+ * in a mode whose force the header weight does not set.
  */
 export function evaluateWeightImplied(
   headerWeightLbs: number,
   reps: readonly Rep[],
+  trainingMode: TrainingModeName | undefined,
 ): WeightImpliedResult | null {
+  if (trainingMode !== undefined && EFFORT_DRIVEN_MODES.has(trainingMode)) {
+    return null;
+  }
   const median = medianConcentricPeakForce(reps);
   if (median === null || median <= 0 || headerWeightLbs <= 0) {
     return null;
   }
   const impliedWeightLbs = median / PEAK_OVERSHOOT_FACTOR;
-  const ratio = Math.abs(impliedWeightLbs - headerWeightLbs) / headerWeightLbs;
+  const diffLbs = Math.abs(impliedWeightLbs - headerWeightLbs);
+  const ratio = diffLbs / headerWeightLbs;
   return {
-    flagged: ratio > WEIGHT_IMPLIED_MISMATCH_RATIO,
+    flagged: ratio > WEIGHT_IMPLIED_MISMATCH_RATIO && diffLbs >= WEIGHT_IMPLIED_MIN_DIFF_LBS,
     medianConcentricPeakForce: median,
     impliedWeightLbs,
     ratio,
