@@ -63,6 +63,7 @@ import { SetWatchdog } from './set-watchdog.js';
 import { ModeRevertGuard } from './mode-revert-guard.js';
 import { CoercionWatch } from './coercion-watch.js';
 import { BilateralReconciler } from './bilateral-reconciler.js';
+import { RestAdjustment } from './rest-adjustment.js';
 import { RestTimerRegistry } from './rest-timer.js';
 import type { CableRestTracker } from './cable-rest.js';
 import type { MotorReleaseRecord } from './motor-release.js';
@@ -371,6 +372,8 @@ export interface ServerState {
    * cap. Tests inject a fake scheduler via the constructor.
    */
   restTimers: RestTimerRegistry;
+  /** The lifter's +30 s and skip taps on the running rest (VW-1128). */
+  restAdjustment: RestAdjustment;
   /**
    * Live `McpServer` handle, set by `runServer` once the server is
    * constructed. The event bridge needs this to publish
@@ -558,6 +561,7 @@ export async function bootstrapState(config: Config): Promise<ServerState> {
       lastIdleRepAtMs: new Map<string, number>(),
       setWatchdog,
       restTimers,
+      restAdjustment: new RestAdjustment(),
       voice: makeVoiceHolder(),
       cueSettings: makeCueSettings(config),
       slotBindings,

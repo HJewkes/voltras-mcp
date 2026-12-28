@@ -103,6 +103,12 @@
 //                          no device I/O. The route table is in
 //                          site/reference/dashboard-api.md.
 //
+//   ── Rest taps (VW-1128) ─────────────────────────────────────────────────
+//   POST /api/rest/extend — add 30 s to the running rest.
+//   POST /api/rest/skip   — end it now. Both take `{ actionId, restId, skipped }`,
+//                          pass the write guard above and are audited. See
+//                          `rest-routes.ts`.
+//
 //   GET /api/bootstrap    — `{ token, version }`. The SPA's recovery path for
 //                          the write token when its page predates a restart.
 //                          Same-origin only, and unreadable cross-origin
@@ -234,6 +240,20 @@ import { readOnlyTestSessions } from './read-models/test-only-sessions.js';
 import { log } from '../logger.js';
 import { getTierSignal, type TierSignalState } from '../tools/tier-signal.js';
 import type { LiveSignalHub } from '../state/live-signal.js';
+import {
+  adjustRest,
+  RestAdjustment,
+  type AdjustedRest,
+  type CurrentRest,
+  type RestReading,
+} from '../state/rest-adjustment.js';
+import type { RestTimerRegistry } from '../state/rest-timer.js';
+import {
+  executeRestTap,
+  matchRestRoute,
+  readRestTapInput,
+  type RestActionName,
+} from './rest-routes.js';
 import type {
   DeviceSnapshot,
   ActiveSession,
@@ -257,11 +277,7 @@ import {
   type UnitCoupling,
 } from '../store/types.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
-import {
-  completedSetsForExercise,
-  resolveRestLength,
-  type ResolvedRest,
-} from '../analytics/rest-defaults.js';
+import { completedSetsForExercise, resolveRestLength } from '../analytics/rest-defaults.js';
 import {
   getReferenceSetupCard,
   getStatedCoupling,
@@ -418,6 +434,10 @@ export interface DashboardServerState {
    * serves a valid, heartbeat-only `text/event-stream` in that case.
    */
   liveSignals?: LiveSignalHub;
+  /** The taps on the running rest (VW-1128). Optional: the rest routes answer 501 without it. */
+  restAdjustment?: RestAdjustment;
+  /** The opt-in `rest_status` ticks, which a skip cancels. */
+  restTimers?: Pick<RestTimerRegistry, 'cancel'>;
   /**
    * Tool schemas and handlers for `POST /api/actions/:name` (VW-502), captured
    * once at boot. Optional so every existing test fake and the preview harness
@@ -804,6 +824,10 @@ async function handleWrite(
   }
   if (route.kind === 'action') {
     await handleAction(req, res, state, access, route);
+    return;
+  }
+  if (route.kind === 'rest') {
+    await handleRestTap(req, res, state, access, route);
     return;
   }
   await handlePlanMutation(req, res, state, access, route);
@@ -1447,6 +1471,55 @@ async function handleAction(
   sendActionOutcome(res, outcome);
 }
 
+/** `POST /api/rest/extend` and `/api/rest/skip`: the action envelope around a rest tap (VW-1128). */
+async function handleRestTap(
+  req: IncomingMessage,
+  res: ServerResponse,
+  state: DashboardServerState,
+  access: RequestAccess,
+  { name }: RestRoute,
+): Promise<void> {
+  const { store, restAdjustment } = state;
+  if (restAdjustment === undefined || !hasActionStore(store)) {
+    sendJson(res, 501, { error: 'rest_unavailable' });
+    return;
+  }
+  let body: Record<string, unknown>;
+  try {
+    body = await readWriteBody(req, access);
+  } catch (err) {
+    sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });
+    return;
+  }
+  const input = readRestTapInput(body);
+  if ('error' in input) {
+    sendJson(res, 400, { error: 'invalid_input', message: input.error });
+    return;
+  }
+  const request = readActionRequest(name, { ...body, input });
+  if ('error' in request) {
+    sendJson(res, 400, { error: 'invalid_input', message: request.error });
+    return;
+  }
+  const { sessionId } = activeSessionContext(state);
+  const outcome = await executeRestTap(name, { ...request, sessionId }, input, {
+    store,
+    adjustment: restAdjustment,
+    currentRest: () => runningRest(state),
+    cancelRestTicks: () => {
+      for (const slotId of state.slots.keys()) state.restTimers?.cancel(slotId, 'skipped');
+    },
+    liveSignals: state.liveSignals,
+  });
+  sendActionOutcome(res, outcome);
+}
+
+/** The rest a tap may change: none while a set is open on any unit. */
+function runningRest(state: DashboardServerState): CurrentRest | undefined {
+  const { activeSet, completedSets } = gatherSnapshotState(state);
+  return activeSet === undefined ? findCurrentRest(completedSets) : undefined;
+}
+
 function sendActionOutcome(res: ServerResponse, outcome: ActionOutcome): void {
   sendJson(res, outcome.status, outcome.body);
 }
@@ -1718,12 +1791,19 @@ interface ActionRoute {
   name: string;
 }
 
-type WriteRoute = ActionRoute | PlanRoute;
+interface RestRoute {
+  kind: 'rest';
+  name: RestActionName;
+}
+
+type WriteRoute = ActionRoute | RestRoute | PlanRoute;
 
 /** The one path → route match every write goes through. Null means no match. */
 function matchWriteRoute(method: PlanMutationMethod, pathname: string): WriteRoute | null {
   const action = /^\/api\/actions\/([^/]+)$/.exec(pathname);
   if (action !== null) return { kind: 'action', method, name: decodeURIComponent(action[1]) };
+  const rest = method === 'POST' ? matchRestRoute(pathname) : null;
+  if (rest !== null) return { kind: 'rest', name: rest };
   return matchPlanRoute(method, pathname);
 }
 
@@ -1815,6 +1895,8 @@ const STREAM_HEARTBEAT_MS = 1000;
  * slow, ~2 s) reconciliation poll. The poll stays the correctness backstop;
  * losing the stream only costs latency on those transitions, never data.
  *
+ * A `rest` event (VW-1128) pushes one too, so every open screen shows a +30 s or a skip.
+ *
  * Multi-client-safe (the hub's subscriber set costs nothing) and self-cleaning:
  * the heartbeat timer and hub subscription are torn down when the socket
  * closes. Fitness-units-only payloads — no protocol data crosses the wire
@@ -1846,7 +1928,7 @@ function serveStream(res: ServerResponse, state: DashboardServerState): void {
     writeSseEvent(res, event.type, event.data);
     // A set lifecycle boundary is a structural transition: push the fresh
     // snapshot so the client updates structure without waiting for the poll.
-    if (event.type === 'set') {
+    if (event.type === 'set' || event.type === 'rest') {
       pushSnapshot(res, state);
     }
   });
@@ -1885,6 +1967,8 @@ interface GatheredSnapshotState {
   completedSets: SnapshotCompletedSet[];
   activeExercise: ReturnType<NonNullable<DashboardServerState['exercises']>['getById']>;
   exerciseId: string | undefined;
+  /** Read with the sets, so `rev` orders a rest tap like any other live state (VW-1128). */
+  restReading: RestReading;
 }
 
 /**
@@ -1933,7 +2017,25 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
   }
   const exerciseId = session?.exerciseId;
   const activeExercise = catalogEntry(state, exerciseId);
-  return { devices, session, activeSet, completedSets, activeExercise, exerciseId };
+  const restReading = (state.restAdjustment ?? new RestAdjustment()).read(
+    findCurrentRest(completedSets),
+  );
+  return { devices, session, activeSet, completedSets, activeExercise, exerciseId, restReading };
+}
+
+/** The last completed set with reps, which is the set a rest follows. */
+function lastSetWithReps(completedSets: readonly SnapshotCompletedSet[]): ActiveSet | undefined {
+  return completedSets
+    .map((record) => record.set)
+    .filter((set) => set.endedAt !== undefined && set.reps.length > 0)
+    .at(-1);
+}
+
+/** The rest after {@link lastSetWithReps}, or undefined before the session's first one. */
+function findCurrentRest(completedSets: readonly SnapshotCompletedSet[]): CurrentRest | undefined {
+  const last = lastSetWithReps(completedSets);
+  if (last?.endedAt === undefined) return undefined;
+  return { restId: last.setId, endedAtMs: Date.parse(last.endedAt) };
 }
 
 /** The catalog entry for an exercise id, or undefined with no id, no catalog, or no match. */
@@ -2054,13 +2156,14 @@ async function resolveSessionPace(
 /**
  * The active exercise's stop threshold (VW-440) and the rest to count down (VW-441).
  * Rest follows `timer.start`'s rule exactly: the exercise of the last completed set,
- * else the session's, through the same {@link resolveRestLength}.
+ * else the session's, through the same {@link resolveRestLength}. The lifter's taps go on
+ * top (VW-1128).
  */
 async function resolveSetGuidance(
   state: DashboardServerState,
   gathered: GatheredSnapshotState,
-): Promise<{ fatigueStop: FatigueStop; rest?: ResolvedRest }> {
-  const { session, completedSets } = gathered;
+): Promise<{ fatigueStop: FatigueStop; rest?: AdjustedRest }> {
+  const { session, completedSets, restReading } = gathered;
   if (session === undefined) return { fatigueStop: exerciseFatigueStop(undefined) };
   const planned = (exerciseId: string | undefined) =>
     exerciseId === undefined
@@ -2068,16 +2171,16 @@ async function resolveSetGuidance(
       : findPlannedForDashboard(state.store, session.sessionId, exerciseId);
   const fatigueStop = exerciseFatigueStop((await planned(session.exerciseId))?.trainingIntent);
   const sets = completedSets.map((record) => record.set);
-  const withReps = sets.filter((set) => set.endedAt !== undefined && set.reps.length > 0);
-  const restExerciseId = withReps[withReps.length - 1]?.exerciseId ?? session.exerciseId;
+  const restExerciseId = lastSetWithReps(completedSets)?.exerciseId ?? session.exerciseId;
   if (restExerciseId === undefined) {
-    return { fatigueStop, rest: resolveRestLength({ planned: undefined, exerciseSets: [] }) };
+    const unplanned = resolveRestLength({ planned: undefined, exerciseSets: [] });
+    return { fatigueStop, rest: adjustRest(unplanned, restReading) };
   }
   const rest = resolveRestLength({
     planned: await planned(restExerciseId),
     exerciseSets: completedSetsForExercise(sets, session.exerciseId, restExerciseId),
   });
-  return { fatigueStop, rest };
+  return { fatigueStop, rest: adjustRest(rest, restReading) };
 }
 
 /** The shared planned-exercise lookup, when the store slice carries all three reads it needs. */

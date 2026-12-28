@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a rest tap pushes no snapshot to the open streams",
+      "file": "src/dashboard/server.ts",
+      "find": "    if (event.type === 'set' || event.type === 'rest') {",
+      "replace": "    if (event.type === 'set') {",
+      "kills": ["a rest tap pushes the new rest to every open stream"]
+    },
+    {
+      "name": "a failed transaction keeps its tap",
+      "file": "src/dashboard/rest-routes.ts",
+      "find": "    if (applied) deps.adjustment.remove(request.actionId);",
+      "replace": "",
+      "kills": ["a rest tap leaves no change when its transaction fails"]
+    }
+  ]
+}

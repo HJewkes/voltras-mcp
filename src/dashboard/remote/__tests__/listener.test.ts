@@ -1,16 +1,17 @@
 // The remote listener against real HTTP on loopback (VW-854), beside the loopback one on
-// the same state. The read walk is built from the routes `server.ts` declares, so a new
+// the same state. The walks are built from the paths the dashboard's sources match, so a new
 // route is covered without editing this.
 //
 // Mock adapter, synthetic host names and logins.
 //
 // MUTATIONS (listener.test.mutations.json).
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { request as httpRequest, type IncomingHttpHeaders } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createRep } from '@voltras/workout-analytics';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { captureActionHandlers } from '../../../actions/capture-handlers.js';
@@ -34,21 +35,26 @@ const HOST = 'mac.example.ts.net';
 const LOGIN = 'owner@example.com';
 const RECHECK_MS = 25;
 
-const SERVER_SOURCE = readFileSync(
-  fileURLToPath(new URL('../../server.ts', import.meta.url)),
-  'utf8',
-);
-/** Paths matched by a pattern or constant rather than an exact literal. */
-const NON_LITERAL_READS = ['/app/', '/app/assets/x.js', '/api/session-summary/latest'];
-const PRIVATE_READS = [
+const DASHBOARD_DIR = fileURLToPath(new URL('../../', import.meta.url));
+const ROUTING_SOURCE = readdirSync(DASHBOARD_DIR)
+  .filter((name) => name.endsWith('.ts'))
+  .map((name) => readFileSync(join(DASHBOARD_DIR, name), 'utf8'))
+  .join('\n');
+
+/** Every path the dashboard matches: exact literals, and patterns with `x` for each id. */
+const DECLARED_PATHS = [
   ...new Set([
-    ...[...SERVER_SOURCE.matchAll(/pathname === '(\/[^']*)'/g)].map((match) => match[1]),
-    ...NON_LITERAL_READS,
-    '/api/no-such-route',
-    '/app/icons/',
-    '/app/icons/other.png',
+    ...[...ROUTING_SOURCE.matchAll(/pathname === '(\/[^']*)'/g)].map((match) => match[1]),
+    ...[...ROUTING_SOURCE.matchAll(/\/\^(\S+)\$\/\.exec\(pathname\)/g)].map((match) =>
+      match[1].replaceAll('\\/', '/').replaceAll('([^/]+)', 'x'),
+    ),
   ]),
-].filter((path) => path !== '/');
+];
+const API_PATHS = DECLARED_PATHS.filter((path) => path.startsWith('/api/'));
+
+/** Paths no declared match names, or that match a constant or a prefix. */
+const OTHER_READS = ['/app/', '/app/assets/x.js', '/app/icons/', '/app/icons/other.png'];
+const PRIVATE_READS = [...API_PATHS, ...OTHER_READS, '/api/no-such-route'];
 
 const savedEnv = { ...process.env };
 let state: ServerState;
@@ -171,11 +177,37 @@ async function writeHeaders({ cookie }: Paired): Promise<Headers> {
 }
 
 describe('an unpaired device', () => {
-  it('has a walk that covers the stream, bootstrap and the bundle', () => {
+  it('has walks that cover every kind of route', () => {
+    expect(API_PATHS).toEqual(
+      expect.arrayContaining([
+        '/api/actions/x',
+        '/api/plan/programs',
+        '/api/plan/programs/x/workouts',
+        '/api/plan/templates/x/exercises',
+        '/api/plan/templates/x/reorder',
+        '/api/plan/exercises/x',
+        '/api/rest/extend',
+        '/api/rest/skip',
+        '/api/session-summary/x',
+      ]),
+    );
+    expect(API_PATHS.every((path) => /^[\w/-]+$/.test(path))).toBe(true);
+    // A matcher spelled some other way would escape the walks.
+    const matchers = ROUTING_SOURCE.match(/\.exec\(pathname\)|pathname === '/g) ?? [];
+    const read = ROUTING_SOURCE.match(/\$\/\.exec\(pathname\)|pathname === '\//g) ?? [];
+    expect(read).toHaveLength(matchers.length);
     expect(PRIVATE_READS).toEqual(
       expect.arrayContaining(['/api/stream', '/api/bootstrap', '/app/assets/x.js']),
     );
     expect(PRIVATE_READS.length).toBeGreaterThan(20);
+  });
+
+  it.each(API_PATHS)('cannot write to %s', async (path) => {
+    const headers = { ...ORIGIN, [WRITE_TOKEN_HEADER]: loopback.writeToken };
+    for (const method of ['POST', 'PATCH', 'DELETE']) {
+      const reply = await send(path, { method, headers });
+      expect([method, reply.status]).toEqual([method, 401]);
+    }
   });
 
   it.each(PRIVATE_READS)('gets 401 on %s', async (path) => {
@@ -395,6 +427,53 @@ describe('a paired device', () => {
       expect(row).toMatchObject({ surface, deviceId: paired.id, actor: 'user' });
     }
   });
+
+  it('can write to the rest routes and nothing else without a named action', async () => {
+    const headers = await writeHeaders(pairDirectly());
+    const open: string[] = [];
+    for (const path of API_PATHS) {
+      for (const method of ['POST', 'PATCH', 'DELETE']) {
+        const reply = await send(path, { method, headers });
+        const closed = reply.status === 404 || errorOf(reply) === 'device_not_allowed';
+        if (!closed) open.push(`${method} ${path}`);
+      }
+    }
+    expect(open.sort()).toEqual(['POST /api/rest/extend', 'POST /api/rest/skip']);
+  });
+
+  it.each(['extend', 'skip'])(
+    'taps %s on a rest as itself, whatever the body claims',
+    async (tap) => {
+      const { live } = state.slots.get('primary')!;
+      const at = '2026-09-18T12:00:00.000Z';
+      const set = { setId: 'set-1', sessionId: 'sess-1', startedAt: at, endedAt: at };
+      vi.spyOn(live, 'snapshotSession').mockReturnValue({
+        sessionId: 'sess-1',
+        startedAt: at,
+        setIds: [],
+        status: 'active',
+      });
+      vi.spyOn(live, 'snapshotCompletedSets').mockReturnValue([
+        { set: { ...set, status: 'ended', reps: [createRep(1)] }, device: { connected: true } },
+      ]);
+      const paired = pairDirectly();
+      const actionId = `rest-${tap}`;
+      const reply = await post(`/api/rest/${tap}`, await writeHeaders(paired), {
+        actionId,
+        restId: 'set-1',
+        surface: 'wall',
+        deviceId: 'someone-else',
+      });
+      expect(reply.status).toBe(200);
+      const row = (await state.store.listUiActions()).find((r) => r.actionId === actionId);
+      expect(row).toMatchObject({
+        actionName: `rest.${tap}`,
+        surface: 'phone',
+        deviceId: paired.id,
+        actor: 'user',
+      });
+    },
+  );
 
   it.each(SELF_REPORTS)('may send %s', async (name) => {
     const reply = await post(`/api/actions/${name}`, await writeHeaders(pairDirectly()));

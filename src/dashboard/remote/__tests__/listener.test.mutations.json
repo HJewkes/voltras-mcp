@@ -48,6 +48,13 @@
       "kills": ["a paired device logs bodyweight as itself, whatever the body claims"]
     },
     {
+      "name": "a rest tap names its own device",
+      "file": "src/dashboard/server.ts",
+      "find": "    body = await readWriteBody(req, access);\n  } catch (err) {\n    sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });\n    return;\n  }\n  const input = readRestTapInput",
+      "replace": "    body = await readJsonBody(req);\n  } catch (err) {\n    sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });\n    return;\n  }\n  const input = readRestTapInput",
+      "kills": ["a paired device taps extend on a rest as itself, whatever the body claims"]
+    },
+    {
       "name": "every device shares one write token",
       "file": "src/dashboard/remote/listener.ts",
       "find": ".update(device.id)",
