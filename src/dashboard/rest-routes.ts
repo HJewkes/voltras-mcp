@@ -20,7 +20,12 @@ import {
 } from '../state/rest-adjustment.js';
 
 /** Audit names, and the names the paired-device policy lists. */
-export type RestActionName = 'rest.extend' | 'rest.skip';
+export const REST_ACTION_NAMES = ['rest.extend', 'rest.skip'] as const;
+export type RestActionName = (typeof REST_ACTION_NAMES)[number];
+
+export function isRestAction(name: string): name is RestActionName {
+  return (REST_ACTION_NAMES as readonly string[]).includes(name);
+}
 
 /** What a rest tap's body says about the ring the client was showing. */
 export interface RestTapInput {

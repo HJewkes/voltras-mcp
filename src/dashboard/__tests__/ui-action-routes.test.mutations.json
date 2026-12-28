@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a replayed write publishes again",
+      "file": "src/dashboard/server.ts",
+      "find": "!body.ok || body.replayed !== false",
+      "replace": "!body.ok",
+      "kills": ["a dashboard write tells the coach sends nothing more for a replay"]
+    },
+    {
+      "name": "a dry run is announced as a change",
+      "file": "src/dashboard/server.ts",
+      "find": "?.dryRun === true) return;",
+      "replace": "?.dryRun === null) return;",
+      "kills": [
+        "a dashboard write tells the coach sends nothing for a dry run, and one event for the real write after it"
+      ]
+    }
+  ]
+}

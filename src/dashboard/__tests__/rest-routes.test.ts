@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Rep } from '@voltras/workout-analytics';
 
+import type { ChannelEvent } from '../../state/channel-publisher.js';
 import { LiveSignalHub, type LiveSignalEvent } from '../../state/live-signal.js';
 import type { ActiveSet } from '../../state/live-state.js';
 import { RestAdjustment } from '../../state/rest-adjustment.js';
@@ -302,13 +303,30 @@ describe('a rest tap', () => {
     expect(await snapshotRest()).toMatchObject({ addedSeconds: 30 });
   });
 
-  it('reaches no timer tool, no device and no channel', async () => {
+  it('tells the coach once per tap, with the seconds left on the ring', async () => {
+    await extend('a1', { surface: 'phone' });
+    await extend('a1', { surface: 'phone' });
+    await skip('a2');
+    await extend('a3', { restId: 'set-0' });
+
+    const metas = channelCalls.mock.calls.map(([event]) => (event as ChannelEvent).meta);
+    expect(metas).toEqual([
+      expect.objectContaining({
+        action: 'rest.extend',
+        surface: 'phone',
+        session_id: 'sess-1',
+        rest_remaining_s: '110',
+      }),
+      expect.objectContaining({ action: 'rest.skip', surface: 'wall', rest_remaining_s: '0' }),
+    ]);
+  });
+
+  it('reaches no timer tool and no device', async () => {
     await extend('a1');
     await skip('a2');
 
     expect(toolCalls).not.toHaveBeenCalled();
     expect(deviceCalls).not.toHaveBeenCalled();
-    expect(channelCalls).not.toHaveBeenCalled();
   });
 
   it('pushes the new rest to every open stream', async () => {

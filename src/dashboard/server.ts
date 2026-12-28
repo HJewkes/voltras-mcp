@@ -251,8 +251,11 @@ import {
 } from '../state/rest-adjustment.js';
 import type { ReplayRecord } from '../state/replay-record.js';
 import type { RestTimerRegistry } from '../state/rest-timer.js';
+import type { ChannelPublisher } from '../state/channel-publisher.js';
+import { publishUiAction } from '../state/ui-action-event.js';
 import {
   executeRestTap,
+  isRestAction,
   matchRestRoute,
   readRestTapInput,
   type RestActionName,
@@ -441,6 +444,8 @@ export interface DashboardServerState {
   restAdjustment?: RestAdjustment;
   /** The opt-in `rest_status` ticks, which a skip cancels. */
   restTimers?: Pick<RestTimerRegistry, 'cancel'>;
+  /** Where the coach hears a dashboard write (VW-1129). Optional: without it none is published. */
+  channels?: ChannelPublisher;
   /**
    * Tool schemas and handlers for `POST /api/actions/:name` (VW-502), captured
    * once at boot. Optional so every existing test fake and the preview harness
@@ -1473,6 +1478,7 @@ async function handleAction(
       now: () => new Date(),
     },
   );
+  await tellCoach(state, { ...request, sessionId }, outcome);
   sendActionOutcome(res, outcome);
 }
 
@@ -1516,7 +1522,34 @@ async function handleRestTap(
     },
     liveSignals: state.liveSignals,
   });
+  await tellCoach(state, { ...request, sessionId }, outcome);
   sendActionOutcome(res, outcome);
+}
+
+/**
+ * Push one `ui_action` event for a write that changed something (VW-1129): not a replay, a
+ * refusal or a dry run. A failure here is logged, because the write itself already holds.
+ */
+async function tellCoach(
+  state: DashboardServerState,
+  { name, surface, sessionId }: Pick<ActionRequest, 'name' | 'surface' | 'sessionId'>,
+  { body }: ActionOutcome,
+): Promise<void> {
+  if (state.channels === undefined || !body.ok || body.replayed !== false) return;
+  if ((body.result as { dryRun?: unknown } | null)?.dryRun === true) return;
+  try {
+    const restRemainingS = isRestAction(name) ? await restSecondsLeft(state) : undefined;
+    publishUiAction(state.channels, { action: name, surface, sessionId, restRemainingS });
+  } catch (err) {
+    log.warn(`dashboard: ${name} saved, but its ui_action event failed`, err);
+  }
+}
+
+/** What the ring shows now, or undefined with no rest running. */
+async function restSecondsLeft(state: DashboardServerState): Promise<number | undefined> {
+  const { rest } = await resolveSetGuidance(state, gatherSnapshotState(state));
+  if (rest === undefined || rest.elapsedMs === null) return undefined;
+  return Math.max(0, Math.ceil(rest.seconds - rest.elapsedMs / 1000));
 }
 
 /** The rest a tap may change: none while a set is open on any unit. */
@@ -1711,6 +1744,7 @@ async function handlePlanMutation(
     },
     { store, tools: state.actionTools ?? new Map(), now: () => new Date() },
   );
+  await tellCoach(state, { name: actionName, surface, sessionId }, outcome);
   // The plan routes keep their ORIGINAL response shape — the plan-api payload,
   // not the action envelope — because the SPA reads it directly and this PR
   // does not change what any route returns.
@@ -1718,7 +1752,7 @@ async function handlePlanMutation(
 }
 
 /** Audit names for the six plan routes. Not tools, so not in the allowlist. */
-const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
+export const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
   createProgram: 'plan.program.create',
   createWorkout: 'plan.workout.create',
   createExercise: 'plan.exercise.create',
