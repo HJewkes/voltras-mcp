@@ -78,8 +78,8 @@
     {
       "name": "a rig the snapshot does not carry reads as a bar nobody weighed",
       "file": "src/dashboard/spa/live-page/model.ts",
-      "find": ": 'not_carried';",
-      "replace": ": null;",
+      "find": "(session.barRig ?? null) : 'not_carried'",
+      "replace": "(session.barRig ?? null) : null",
       "kills": [
         "one bar load in the recap rows and the rail (VW-1114) says cables only, never that the bar was not measured, once its rig is no longer sent"
       ]
