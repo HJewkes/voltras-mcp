@@ -60,6 +60,7 @@ const SLOT_FREE_EVENTS = [
   'debug.push_test_channel',
   'isometric_result',
   'coach_line',
+  'ui_action',
 ];
 
 const BARE_CHANNELS = '(?<![\\w.])channels';
@@ -209,6 +210,14 @@ const SITES: Record<string, Site[]> = {
       event: 'doc comment',
       category: 'not-a-channel',
       pattern: /\* `state\.channels\.publish\(\.\.\.\)`/g,
+      count: 1,
+    },
+  ],
+  'state/ui-action-event.ts': [
+    {
+      event: 'ui_action',
+      category: 'slot-free',
+      pattern: bare('\\.publish\\(buildUiActionPayload\\('),
       count: 1,
     },
   ],

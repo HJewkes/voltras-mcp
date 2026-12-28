@@ -38,6 +38,13 @@ The server can publish `rest_status` every 15 s after a natural set close, cappe
 
 The wall's live page now counts rest down after every set, from the same rule `timer.start` uses, so the lifter can see it without you.
 
+## When the lifter changes the rest on a screen
+
+A tap on the dashboard adds 30 s or skips the rest. It moves the countdown on every screen, but **not your `timer.start` timer**. You hear about it as `ui_action` with `action` and `rest_remaining_s`. Re-time quietly; do not announce it.
+
+- `rest.extend`: `timer.cancel {timer_id}`, then `timer.start {durationMs: rest_remaining_s * 1000, label}` with the same label.
+- `rest.skip`: `timer.cancel {timer_id}`. They are ready now, so have the weight verified and be ready to arm.
+
 ## Pre-arming across a rest
 
 The inactivity net closes a set with no activity at about 90 s. A longer `watch.inactivityTimeoutMs` is now honoured, up to 600 s (VW-164). So you have two honest patterns:

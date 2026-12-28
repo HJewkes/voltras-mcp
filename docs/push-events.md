@@ -71,6 +71,7 @@ which is worse than an absent one:
   form publishes the same way, so the event has one shape rather than two.
 - `coach_line` — a spoken line is addressed to the person, not to a device. Even a cue
   triggered by one slot's set is heard by the whole room.
+- `ui_action` — a tap on the dashboard comes from a person, not from a unit.
 
 Four events also carry `slot_id`, and all four carry `slot` too. Filter on `slot`;
 `slot_id` repeats it:
@@ -107,6 +108,7 @@ Four events also carry `slot_id`, and all four carry `slot` too. Filter on `slot
 | `lease_lost`                     | A multi-step device write stopped partway because another client took the lease. See [below](#lease_lost).                                                                                      | —                      |
 | `coach_line`                     | A coaching line was spoken aloud, by `system.speak` or by a deterministic cue. See [the coach line](#the-coach-line).                                                                           | —                      |
 | `return_window_set`              | A set the server did not start (auto-arm, guided load) opened in Isokinetic or Isometric inside a return window. Recorded as usual; the coach is told once.                                     | —                      |
+| `ui_action`                      | A change was saved from the dashboard on any screen. See [dashboard changes](#dashboard-changes).                                                                                               | —                      |
 
 This table covers the events a coaching flow is built around; it is not guaranteed
 exhaustive. The authoritative inventory is `src/tools/__tests__/channel-publish-sites.test.ts`,
@@ -372,6 +374,30 @@ default (`VMCP_CUES`), so `speak` is the common case.
 Nothing is published for a line that never played: off macOS `system.speak` fails with
 `TTS_NOT_SUPPORTED` before this point, and a missing `say` binary fails the same way.
 Empty text is also dropped, since it makes no sound.
+
+## Dashboard changes
+
+A tap on the dashboard writes to the store without a tool call, so the coach would not know
+about it. `ui_action` (VW-1129) says so, once per saved change:
+
+```jsonc
+// meta: event_type: ui_action, action: rest.extend, surface: phone,
+//       session_id: 00000042-…, rest_remaining_s: 110
+{ "summary": "Rest extended by 30 s from the phone; 110 s of rest left" }
+```
+
+- `action` names the write: an allowlisted dashboard action, a plan-builder edit
+  (`plan.exercise.update`, …), `rest.extend` or `rest.skip`.
+- `surface` is the label the screen sent: `phone` or `wall`. `wall` covers every other
+  screen, an iPad or a browser on the Mac included, so the summary says "the dashboard".
+- `session_id` is there only when a session was open.
+- `rest_remaining_s` is on the two rest actions: the seconds left on the ring after the tap.
+
+The event never carries a submitted value. A bodyweight tap says a bodyweight was logged,
+not the number; read it with the matching tool if you need it. Nothing is published for a
+replayed tap, a refused or failed one, a dry run, or the same tool called over MCP, and no
+spoken cue follows from it. It carries no `slot` — see the
+[slot-exception list](#events) above.
 
 ## The stall release
 
