@@ -83,8 +83,8 @@ const TREAT_AS_LOADED = '40 + ? lbs · unit setting unknown: treat the bar as lo
 const ON_BAR = 'on the bar · 40 + 40 lbs cables + 14 bar';
 
 /**
- * `rail` must show at every width. `stage` must show at wall width: the page has no phone
- * layout, so the stage runs off a phone's right edge.
+ * `rail` must show at every width, on a phone in the session sheet. `stage` must show on the
+ * wall; a phone shows its last entry, the verdict, and leaves the recap table out.
  */
 export const BAR_LOAD_STATES = [
   {

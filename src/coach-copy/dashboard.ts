@@ -13,6 +13,9 @@ const NOT_A_READING =
 const MARKS_DERIVED_REST =
   'Marks a rest derived from the training goal so it never reads as the coach’s number; the ' +
   'rest lengths carry their own citations.';
+const PHONE_FATIGUE_LINE =
+  'States what the verdict word rests on (speed lost, range held) in one line on a phone, where ' +
+  'the wall’s separate lights do not fit.';
 const MARKS_LAST_TIME =
   'Marks targets copied from the lifter’s last session of the exercise so they never read as ' +
   'the coach’s prescription; the date shows how old they are.';
@@ -42,6 +45,62 @@ export const LIVE_FRAGMENTS = {
     'VL{{lossPct}}% · stop at VL{{stopPct}}%',
     'Shows the measured loss beside the stop threshold and nothing else, since a reps-left ' +
       'claim read off velocity loss is a conversion the wall does not make.',
+  ),
+  fatigueSlower: engineeringDefault(
+    'live.fatigue-line.slower',
+    '{{lossPct}}% slower',
+    PHONE_FATIGUE_LINE,
+  ),
+  fatigueFullRange: engineeringDefault(
+    'live.fatigue-line.full-range',
+    'Full range on every rep',
+    PHONE_FATIGUE_LINE,
+  ),
+  fatigueFullRangeShort: engineeringDefault(
+    'live.fatigue-line.full-range-short',
+    'full range',
+    'The same reading, shortened where the line also names the tempo so it stays one line.',
+  ),
+  fatigueShortRepOne: engineeringDefault(
+    'live.fatigue-line.short-rep.one',
+    '1 short rep',
+    PHONE_FATIGUE_LINE,
+  ),
+  fatigueShortRepMany: engineeringDefault(
+    'live.fatigue-line.short-rep.many',
+    '{{count}} short reps',
+    PHONE_FATIGUE_LINE,
+  ),
+  fatigueLastRepShort: engineeringDefault(
+    'live.fatigue-line.last-rep-short',
+    'last rep a bit short',
+    'The verdict reacts to a last rep under 90% of the set’s range while a short rep is under ' +
+      '75%, so without this the line would claim full range beside a word range had changed.',
+  ),
+  fatigueTempoOff: engineeringDefault(
+    'live.fatigue-line.tempo-off',
+    'Tempo off',
+    'Tempo alone can change the verdict word, so the line names it whenever it is off.',
+  ),
+  lastSetDone: engineeringDefault(
+    'live.last-set.done',
+    'Set {{set}} done: {{reps}}',
+    'Says which set the line under it reads.',
+  ),
+  lastSetDoneAtLoad: engineeringDefault(
+    'live.last-set.done-at-load',
+    'Set {{set}} done: {{reps}} at {{load}}',
+    'Says which set the line under it reads, with the load it was done at.',
+  ),
+  lastSetRangeChart: engineeringDefault(
+    'live.last-set.range-chart',
+    'Range of each rep',
+    'The range bars look like the speed bars above them, so they carry a label.',
+  ),
+  lastSetCurveChart: engineeringDefault(
+    'live.last-set.curve-chart',
+    'Speed through the last rep, earlier reps behind',
+    'Says which rep the bright curve is and what the faint ones are.',
   ),
   restDefault: engineeringDefault('live.rest-basis.default', 'Default rest', MARKS_DERIVED_REST),
   restDefaultForIntent: engineeringDefault(
