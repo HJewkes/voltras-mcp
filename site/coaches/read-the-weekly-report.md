@@ -68,7 +68,7 @@ Adherence: planned 2 / done 1 (trend: no-prior-data)
   trained reads `done 0` instead of vanishing. A held or extended week gets its own line
   under it. With no dated block, adherence appears only when at least one session in range
   was attached to a planned workout template, and `N` is every template in the week(s) those
-  sessions touched (`src/tools/report-tools.ts:882-986`<!-- anchor: async function adherenceOver -->). Either way `M` is how many of those
+  sessions touched (`src/tools/report-tools.ts:886-990`<!-- anchor: async function adherenceOver -->). Either way `M` is how many of those
   templates got an ended session attached — regardless of which calendar day that session
   actually landed on. A session run on a named fallback day still counts as done; this model
   was never checking the exact day in the first place.

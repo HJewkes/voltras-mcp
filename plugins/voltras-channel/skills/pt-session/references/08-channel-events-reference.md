@@ -112,7 +112,7 @@ The voice fast-path needs `system.listen_start`. Weight phrases it handles, wake
 - **The mic is deaf while any line plays.** Every spoken cue, automatic or `system.speak`, mutes the listener for its whole playback (hard cap 8 s). Frames are discarded, not buffered, and an utterance already in progress is dropped. A "stop" said during a cue is lost **with no event at all** (VW-173, open).
 - So: keep cues short. Keep `midSet` cues off. Never speak while you wait for a spoken reply. During a heavy or to-failure set, stay silent and have the lifter keep a hand near the stop.
 - `system.speak` and the automatic cues share **one queue**. Lines no longer play over each other. A call may return late because it waited its turn. `interrupt: true` cuts the line playing, drops the waiting lines, and speaks now; a dropped line returns `ok: true, spoken: false`. Use it only when the new line makes the queued ones pointless ("Stop. Don't lift.").
-- `server.health.voiceReady` false means speech will not transcribe at all. Say so before relying on voice.
+- `server.health.voiceReady.model` false means the default speech model is not on disk yet. `system.listen_start` downloads it; read `server.health` again after arming, and do not rely on voice until it reads true. `voiceReady.addon` false means the speech engine is not installed: say so before relying on voice.
 - Call `system.listen_stop` yourself; a spoken request over a cue never arrives.
 
 ## How to react
