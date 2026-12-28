@@ -115,18 +115,21 @@ function RestLines({
   layout: RestLayout;
 }): ReactElement {
   const { nextText, captionText } = layout;
+  const nextLine = next !== undefined && (
+    <Line key="next" size={nextText} tone="primary">
+      {next}
+    </Line>
+  );
+  const captionLine = (
+    <View key="caption" testID="rest-caption">
+      <Line size={captionText} tone="secondary">
+        {caption}
+      </Line>
+    </View>
+  );
   return (
     <View style={{ gap: 4, alignItems: layout.isBeside ? 'flex-start' : 'center' }}>
-      {next !== undefined && (
-        <Line size={nextText} tone="primary">
-          {next}
-        </Line>
-      )}
-      <View testID="rest-caption">
-        <Line size={captionText} tone="secondary">
-          {caption}
-        </Line>
-      </View>
+      {layout.isBeside ? [nextLine, captionLine] : [captionLine, nextLine]}
       {failure !== null && (
         <View testID="rest-tap-failure" role="alert">
           <Line size={captionText} tone="primary">
