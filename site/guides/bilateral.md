@@ -167,7 +167,8 @@ the session rail all show that same load. A
 on speed or cable travel over three reps
 (`src/dashboard/spa/bar-lane.ts:153`<!-- anchor: export function barChip( -->). If either unit stops
 reporting, the chip and the load both say to treat the bar as loaded: the wall never falls
-back to the reporting unit's lighter number.
+back to the reporting unit's lighter number. A finished set whose partner never reported its
+setting reads the same way in the rest recap: a dash, and treat the bar as loaded.
 
 Here it is moving. The right side starts late and finishes short, so the gap between the
 two columns opens while the set is still running, and each side closes on its own reps

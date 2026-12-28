@@ -460,7 +460,8 @@ export function barSetTotalLbs(set: CompletedSet, session: SessionModel): number
 
 /**
  * A finished bar set's load on the bar (VW-1112): the estimate on a weighed bar, else the
- * cables with the bar weight not measured. Null off a bar, or when either setting is unknown.
+ * cables with the bar weight not measured. With either unit's setting unknown it has no total
+ * and says to treat the bar as loaded (VW-1111). Null off a bar.
  *
  * The session's rig is the current exercise's, so a set of an exercise the session has left
  * never borrows it: its load stays the cables only.
@@ -471,7 +472,7 @@ export function barSetLoad(
   unit: MassUnit,
 ): BarLoad | null {
   const parts = barSetPartsLbs(set, session);
-  if (parts === null || parts[0] === null || parts[1] === null) return null;
+  if (parts === null) return null;
   const current = (set.exerciseName ?? session.exerciseName) === session.exerciseName;
   return barLoadFrom(parts, [], unit, current ? (session.barRig ?? null) : null);
 }

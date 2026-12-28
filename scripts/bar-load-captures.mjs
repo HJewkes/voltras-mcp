@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // bar-load-captures: the rest stage and the session rail in each state a shared bar's load can
-// be in, at wall and phone width (VW-1114).
+// be in, at wall and phone width (VW-1114, VW-1111).
 //
 // Usage:
 //   npm run build && npm run build:dashboard

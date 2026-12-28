@@ -24,6 +24,7 @@ import {
   barSetLoad,
   completedSetVerdict,
   deriveRecapPrescription,
+  NO_VALUE,
   recapCompletedSets,
   recapExerciseName,
   velocityLossPct,
@@ -165,15 +166,14 @@ function verdictMetrics(
     loss === null
       ? null
       : setFatigueState({ lossPct: loss, stop: set.fatigueStop, verdict: set.fatigueVerdict });
-  // The load's UNIT is its label (e.g. value "20", label "lbs"/"kg") — no separate "Load"
-  // caption. Converted to the client display unit (VW-63); the store stays lbs.
-  const load = set.weightLbs !== null ? formatMass(set.weightLbs, displayUnit) : null;
   // Same rule `report.session_results`' "missed: X of Y" line uses (VW-262);
   // `no-target` (no plan attached, or an untargeted exercise) hides the tile.
   const target = completedSetVerdict(set, session);
   return [
     { value: String(set.repCount), label: 'Reps' },
-    load !== null ? verdictLoad(set, session, load) : null,
+    // The load's UNIT is its label (e.g. value "20", label "lbs"/"kg") — no separate "Load"
+    // caption. Converted to the client display unit (VW-63); the store stays lbs.
+    verdictLoad(set, session, displayUnit),
     loss !== null ? { value: `${Math.round(loss)}%`, label: 'Vel loss', trend: 'down' } : null,
     verdict !== null
       ? {
@@ -189,24 +189,29 @@ function verdictMetrics(
 }
 
 /**
- * The verdict's load tile. On a bar two units share whose settings are known: the total on a
- * weighed bar, `≈ 94` over `lbs on the bar · 40 + 40 lbs cables + 14 bar`, else the cables'
- * total over `lbs · 40 + 40 lbs · cables only, bar weight not measured` (VW-1105, VW-1112).
+ * The verdict's load tile, or null when an ordinary set has no weight. On a bar two units
+ * share: `≈ 94` over `lbs · on the bar · 40 + 40 lbs cables + 14 bar` on a weighed bar, the
+ * cables' total over `lbs · 40 + 40 lbs · cables only, bar weight not measured` on any other
+ * (VW-1105, VW-1112), and a dash over the treat-as-loaded text while either unit's setting is
+ * unknown (VW-1111).
  */
-function verdictLoad(
-  set: CompletedSet,
-  session: SessionModel,
-  load: { value: number; unit: MassUnit },
-): NonNullable<MetricSpec> {
-  const bar = barSetLoad(set, session, load.unit);
-  if (bar === null || bar.total === null) return { value: String(load.value), label: load.unit };
-  return { value: String(bar.total.value), label: `${load.unit} · ${bar.caption}` };
+function verdictLoad(set: CompletedSet, session: SessionModel, displayUnit: MassUnit): MetricSpec {
+  const bar = barSetLoad(set, session, displayUnit);
+  if (bar !== null) {
+    return {
+      value: String(bar.total?.value ?? NO_VALUE),
+      label: `${displayUnit} · ${bar.caption}`,
+    };
+  }
+  if (set.weightLbs === null) return null;
+  const load = formatMass(set.weightLbs, displayUnit);
+  return { value: String(load.value), label: load.unit };
 }
 
 /**
  * The recap heading on a bar two units share (VW-1105, VW-1112): the just-finished set's load
- * on the bar, or its cables' total while the bar weight is not measured, in place of one
- * unit's load. Unchanged for any other set.
+ * on the bar, its cables' total while the bar weight is not measured, or a dash while either
+ * unit's setting is unknown (VW-1111), in place of one unit's load. Unchanged for any other set.
  */
 function withBarTotal(
   heading: PrescriptionCells,
@@ -214,9 +219,9 @@ function withBarTotal(
   session: SessionModel,
   displayUnit: MassUnit,
 ): PrescriptionCells {
-  const total = set === null ? null : barSetLoad(set, session, displayUnit)?.total;
-  if (total === null || total === undefined) return heading;
-  return { ...heading, load: total.value, unit: total.unit };
+  const bar = set === null ? null : barSetLoad(set, session, displayUnit);
+  if (bar === null) return heading;
+  return { ...heading, load: bar.total?.value ?? NO_VALUE, unit: displayUnit };
 }
 
 /** Chunk a flat list into fixed-size groups (the specimen's MetricGroup pairs). */

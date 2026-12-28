@@ -1,4 +1,4 @@
-// The load states `scripts/bar-load-captures.mjs` renders (VW-1114).
+// The load states `scripts/bar-load-captures.mjs` renders (VW-1114, VW-1111).
 // Synthetic numbers only: two finished sets of three reps at a made-up setting.
 
 const SETTING_LBS = 40;
@@ -79,6 +79,7 @@ function barSnapshot(partnerLbs, barRig) {
 }
 
 const CABLES_ONLY = '40 + 40 lbs · cables only, bar weight not measured';
+const TREAT_AS_LOADED = '40 + ? lbs · unit setting unknown: treat the bar as loaded';
 const ON_BAR = 'on the bar · 40 + 40 lbs cables + 14 bar';
 
 /**
@@ -104,6 +105,16 @@ export const BAR_LOAD_STATES = [
     rail: ['2 × 3 @ 80 lbs', `${EXERCISE} · ${CABLES_ONLY}`],
     stage: [`1 3 80 — ${CABLES_ONLY} 2 3 80 — ${CABLES_ONLY}`, `3 Reps 80 lbs · ${CABLES_ONLY}`],
     absent: ['≈'],
+  },
+  {
+    name: 'partner-setting-missing',
+    snapshot: barSnapshot(null, null),
+    rail: ['2 × 3 @ — lbs', `${EXERCISE} · ${TREAT_AS_LOADED}`],
+    stage: [
+      `1 3 — — ${TREAT_AS_LOADED} 2 3 — — ${TREAT_AS_LOADED}`,
+      `3 Reps — lbs · ${TREAT_AS_LOADED}`,
+    ],
+    absent: ['@ 40 lbs', '3 40 —', '3 Reps 40 lbs'],
   },
   {
     name: 'ordinary-lift',

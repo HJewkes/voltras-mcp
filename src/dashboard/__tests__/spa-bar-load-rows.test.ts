@@ -30,14 +30,10 @@ const ON_BAR = 'on the bar · 40 + 40 lbs cables + 14 bar';
 
 type Side = 'left' | 'right';
 
-function finished(
-  side: Side,
-  exerciseName: string,
-  weightLbs: number | undefined = 40,
-): SnapshotCompletedSet {
+function finished(side: Side, exerciseName: string): SnapshotCompletedSet {
   return {
     set: { setId: `${exerciseName}-${side}`, reps: repsAt([0.6, 0.58, 0.56]), repCount: 3 },
-    device: { connected: true, weightLbs },
+    device: { connected: true, weightLbs: 40 },
     exerciseName,
     bilateralGroupId: `pair-${exerciseName}`,
     side,
@@ -68,6 +64,17 @@ function restOnOneUnit(): Snapshot {
     ...snapshotOf([{ ...unit('primary', null), sets: { active: null, completed } }], null),
     sets: { active: null, completed },
   };
+}
+
+/** The same rest with the right unit's finished set at `right`: no setting, or no set at all. */
+function restWithPartner(right: SnapshotCompletedSet | null): Snapshot {
+  const base = restOnBar(WEIGHED);
+  const devices = base.devices.map((slot) =>
+    slot.slotId === 'right'
+      ? { ...slot, sets: { active: null, completed: right === null ? [] : [right] } }
+      : slot,
+  );
+  return { ...base, devices };
 }
 
 /** Two units on their own handles: a pair, but not a bar. */
@@ -162,5 +169,42 @@ describe('one bar load in the recap rows and the rail (VW-1114)', () => {
     expect(text).toContain('VTS Row 1 × 3 @ 80 lbs');
     expect(text).toContain('VTS Curl 1 × 3 @ 40 lbs');
     expect(text).not.toContain('VTS Curl ·');
+  });
+});
+
+describe('a finished bar set whose partner setting is missing (VW-1111)', () => {
+  const UNKNOWN = '40 + ? lbs · unit setting unknown: treat the bar as loaded';
+  const noSetting = { ...finished('right', 'VTS Squat'), device: { connected: true } };
+
+  it("shows a dash and treat-as-loaded in the row, verdict and heading, never one cable's load", () => {
+    for (const partner of [noSetting, null]) {
+      const { text } = render(restWithPartner(partner));
+
+      expect(text).toContain(`SET REPS LBS RPE 1 3 — — ${UNKNOWN}`);
+      expect(text).toContain(`3 Reps — lbs · ${UNKNOWN}`);
+      expect(text).toContain('VTS Squat 1 × — @ — lbs');
+      expect(text).not.toMatch(/3 40 —|3 Reps 40/);
+    }
+  });
+
+  it("does not head the recap with one unit's planned load", () => {
+    const prescription: PrescriptionView = { sets: 3, repsLow: 3, weightLbs: 40 };
+
+    const { text } = render(restWithPartner(noSetting), {
+      ...prescription,
+      exercises: [{ ...prescription, name: 'VTS Squat', order: 0, active: true, sets: 3 }],
+    });
+
+    expect(text).toContain('SET JUST COMPLETED VTS Squat 3 × 3 @ — lbs');
+  });
+
+  it('keeps an exercise the session has left at a dash on the rail', () => {
+    const base = restWithPartner(noSetting);
+    const session = { sessionId: 'sess-bar', exerciseName: 'VTS Curl' };
+
+    const { text } = render({ ...base, session, unitCoupling: null, barRig: null });
+
+    expect(text).toContain('VTS Squat 1 × 3 @ — lbs');
+    expect(text).toContain(`VTS Squat · ${UNKNOWN}`);
   });
 });

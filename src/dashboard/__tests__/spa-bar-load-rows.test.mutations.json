@@ -55,6 +55,25 @@
       "kills": [
         "one bar load in the recap rows and the rail (VW-1114) leaves an ordinary lift on its own load with no caption"
       ]
+    },
+    {
+      "name": "a missing partner setting falls back to one cable (VW-1111)",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "  if (parts === null) return null;\n  const current",
+      "replace": "  if (parts === null || parts[0] === null || parts[1] === null) return null;\n  const current",
+      "kills": [
+        "a finished bar set whose partner setting is missing (VW-1111) shows a dash and treat-as-loaded in the row, verdict and heading, never one cable's load",
+        "a finished bar set whose partner setting is missing (VW-1111) keeps an exercise the session has left at a dash on the rail"
+      ]
+    },
+    {
+      "name": "the heading keeps one unit's plan when the bar's total is unknown (VW-1111)",
+      "file": "src/dashboard/spa/live-page/RestView.tsx",
+      "find": "  if (bar === null) return heading;",
+      "replace": "  if (bar === null || bar.total === null) return heading;",
+      "kills": [
+        "a finished bar set whose partner setting is missing (VW-1111) does not head the recap with one unit's planned load"
+      ]
     }
   ]
 }
