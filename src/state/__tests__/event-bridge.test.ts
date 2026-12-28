@@ -1748,8 +1748,13 @@ describe('wireEventBridge', () => {
      */
     function startWatchedSet(
       watch?: WatchSpec,
-      opts: { movementClass?: MovementClass; eccentricPercentTenths?: number } = {},
+      opts: {
+        movementClass?: MovementClass;
+        eccentricPercentTenths?: number;
+        setId?: string;
+      } = {},
     ): void {
+      const setId = opts.setId ?? 'set-trig';
       live.applySettings({ connected: true, weightLbs: 100, trainingMode: 'WeightTraining' });
       if (opts.eccentricPercentTenths !== undefined) {
         live.applyStateDump({ eccentricPercentTenths: opts.eccentricPercentTenths });
@@ -1761,7 +1766,7 @@ describe('wireEventBridge', () => {
         status: 'active',
       });
       live.startSet({
-        setId: 'set-trig',
+        setId,
         sessionId: 'sess-trig',
         startedAt: '2025-01-01T00:00:00.000Z',
         reps: [],
@@ -1776,7 +1781,7 @@ describe('wireEventBridge', () => {
             }
           : {}),
       });
-      fakeState.setStartDeviceSnapshots.set('set-trig', {
+      fakeState.setStartDeviceSnapshots.set(setId, {
         connected: true,
         weightLbs: 100,
         trainingMode: 'WeightTraining',
@@ -1935,6 +1940,40 @@ describe('wireEventBridge', () => {
         client.fire.perRep(makePerRepEvent({ phase: 'return', setCounter: 2, repCount: 1 }));
         expect(live.liveRepCount()).toBe(1);
         expect(targetEvents()).toHaveLength(1);
+      });
+
+      it('a late rep event from the previous unit set does not count into the next set', async () => {
+        startWatchedSet();
+        for (const rep of [1, 2, 3]) deviceRep(rep);
+        live.endSet();
+        startWatchedSet(
+          { notifyOn: [{ type: 'rep_count_reached', value: 3 }] },
+          { setId: 'set-next' },
+        );
+        deviceRep(4); // the previous unit set's last rep, delivered after set.end
+        await flushMicrotasks();
+
+        expect(live.liveRepCount()).toBe(0);
+        expect(live.snapshotSet()?.firmwareReps).toBeUndefined();
+        expect(targetEvents()).toHaveLength(0);
+
+        client.fire.perRep(makePerRepEvent({ phase: 'return', setCounter: 2, repCount: 1 }));
+        deviceRep(5);
+        expect(live.liveRepCount()).toBe(1);
+        expect(targetEvents()).toHaveLength(0);
+      });
+
+      it('after a reconnect a reused unit set number counts again', () => {
+        startWatchedSet();
+        deviceRep(1);
+        live.endSet();
+        client.fire.connectionStateChange('disconnected');
+        client.fire.connectionStateChange('connected');
+        startWatchedSet(undefined, { setId: 'set-next' });
+        deviceRep(1);
+        deviceRep(2);
+
+        expect(live.liveRepCount()).toBe(2);
       });
     });
 

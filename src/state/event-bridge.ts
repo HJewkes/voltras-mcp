@@ -947,6 +947,8 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       if (payload.phase !== 'return') return;
       const activeSet = live.snapshotSet();
       if (activeSet === undefined) return;
+      // VW-1087: a late event from the unit's previous set must not count here.
+      if (live.belongsToEarlierSet(payload.setCounter)) return;
       const key = `${payload.setCounter}:${payload.repCount}`;
       if (key === lastFirmwareKey) return;
       lastFirmwareKey = key;

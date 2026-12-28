@@ -718,6 +718,11 @@ export class LiveState {
    * stepping back when the unit's first rep arrives.
    */
   private deviceCountedModes = new Set<string>();
+  /**
+   * Which of our sets each of the unit's own sets was counted into, by the unit's set
+   * counter (VW-1087). Cleared on disconnect, when the unit may number its sets afresh.
+   */
+  private unitSetOwners = new Map<number, string>();
 
   /**
    * Merge partial device fields. Coerces `batteryPercent: null` to absent so
@@ -1096,6 +1101,16 @@ export class LiveState {
     const existing = this.set.firmwareReps ?? [];
     this.set = { ...this.set, firmwareReps: [...existing, rep] };
     this.deviceCountedModes.add(modeKey(this.device));
+    this.unitSetOwners.set(rep.setCounter, this.set.setId);
+  }
+
+  /**
+   * True when the unit's set `setCounter` was already counted into a set other than the
+   * open one, so a rep event carrying it is a late one (VW-1087).
+   */
+  belongsToEarlierSet(setCounter: number): boolean {
+    const owner = this.unitSetOwners.get(setCounter);
+    return owner !== undefined && owner !== this.set?.setId;
   }
 
   /**
@@ -1324,6 +1339,7 @@ export class LiveState {
   markDisconnected(at: string): void {
     this.device = { ...this.device, connected: false, disconnectedAt: at };
     this._staleSinceDisconnect = at;
+    this.unitSetOwners.clear();
     if (this.session !== undefined) {
       this.session = { ...this.session, disconnectedAt: at };
     }
