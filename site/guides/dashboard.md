@@ -38,10 +38,11 @@ shows what the server records.
   server and no other machine can reach it (`src/dashboard/server.ts`).
 - **One per session.** Each Claude Code session runs its own server, and each server starts
   its own dashboard on its own port (`src/server.ts:152-161`<!-- anchor: resolveDashboardPort -->).
-- **Mostly read-only.** The session summary only reads. On the live page, +30 s and Skip change
-  the running rest, and an answer to the effort question is saved with the set. The plan builder and the check-in page write too, and each write needs a same-origin request that carries a per-boot
-  write token (`src/dashboard/server.ts`, `src/dashboard/write-guard.ts`). The check-in page
-  writes only through a short allowlist of store-only tools, so no page drives the device
+- **Mostly read-only.** Four places write: the live page's rest buttons and effort question, the plan
+  builder, the check-in page and the session summary's check-in. Each write needs a same-origin
+  request that carries a per-boot write token (`src/dashboard/server.ts`,
+  `src/dashboard/write-guard.ts`). The rest buttons change only the countdown. The effort
+  question and both check-ins write only through a short allowlist of store-only tools, so no page drives the device
   (`src/actions/allowlist.ts`).
 - **No effort reading yet.** The live page and the session summary show velocity loss and a
   fatigue verdict, but no measured RPE or reps in reserve. The live page does show an effort
@@ -87,6 +88,14 @@ verdict, and a rest ring.
 ### Plan builder
 
 ![The plan builder, showing a seeded workout template and the exercise catalog.](/captures/plan-builder.png)
+
+### Session check-in
+
+Under the exercise bands, the session summary has an optional check-in for a finished session.
+It stays closed until you press **Add check-in**, and every question can be left blank. Once
+saved, it shows your answers with a **Change** button. You can change a saved answer but not
+remove it. Soreness, joint discomfort and motivation are asked only from your second training
+day on (`src/dashboard/spa/planner/summary/SessionCheckinCard.tsx`).
 
 ### Weekly check-in
 

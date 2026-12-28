@@ -19,9 +19,19 @@
       "name": "a refused tap leaves the old snapshot on screen",
       "file": "src/dashboard/spa/live-page/rest-taps.ts",
       "find": "  await refreshSnapshot();",
-      "replace": "  if (failure === null) await refreshSnapshot();",
+      "replace": "  if (line === null) await refreshSnapshot();",
       "kills": [
-        "the rest buttons (VW-1128) re-reads the snapshot on a rest_changed refusal, says so, and does not resend"
+        "the rest buttons (VW-1128) says why a tap did not count after another screen skipped it, and does not resend"
+      ]
+    },
+    {
+      "name": "a refusal is tied to the rest that was tapped",
+      "file": "src/dashboard/spa/live-page/rest-taps.ts",
+      "find": "shownRestId: dashboardStore.getState().snapshot?.rest?.restId ?? null };",
+      "replace": "shownRestId: restId || (dashboardStore.getState().snapshot?.rest?.restId ?? null) };",
+      "kills": [
+        "the rest buttons (VW-1128) says why a tap did not count after the next rest began, and does not resend",
+        "the rest buttons (VW-1128) says why a tap did not count after a set was opened, and does not resend"
       ]
     }
   ]

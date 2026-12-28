@@ -2,6 +2,8 @@ import { REST_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { RIR_FOUR_OR_MORE, type ReportedRir } from '../../../schemas/set.js';
 import { postAction } from '../api-client';
 import { refreshSnapshot } from '../refresh-snapshot';
+import { dashboardStore } from '../store';
+import type { RestTapFailure } from './rest-taps';
 
 export const EFFORT_ANSWERS: readonly ReportedRir[] = [0, 1, 2, 3, RIR_FOUR_OR_MORE];
 
@@ -10,17 +12,21 @@ export const UNDO_SECONDS = 8;
 
 /**
  * Save the lifter's answer for one set, or clear it with `null` (VW-499), then re-read the
- * snapshot. Resolves to the line to show when nothing was saved, else null.
+ * snapshot. Resolves to the failure to show when nothing was saved, else null.
  */
-export async function sendEffort(setId: string, rir: ReportedRir | null): Promise<string | null> {
-  let failure: string | null = null;
+export async function sendEffort(
+  setId: string,
+  rir: ReportedRir | null,
+): Promise<RestTapFailure | null> {
+  let line: string | null = null;
   try {
     await postAction(rir === null ? 'set.clear_effort' : 'set.report_effort', { setId, rir });
   } catch {
-    failure = LINES.effortFailed.text;
+    line = LINES.effortFailed.text;
   }
   await refreshSnapshot();
-  return failure;
+  if (line === null) return null;
+  return { line, shownRestId: dashboardStore.getState().snapshot?.rest?.restId ?? null };
 }
 
 /** Whole seconds left to undo an answer given at `savedAtMs`; 0 once the offer is over. */

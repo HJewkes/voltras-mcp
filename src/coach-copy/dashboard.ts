@@ -227,7 +227,7 @@ export const REST_LINES = {
   ),
   effortFailed: engineeringDefault(
     'live.effort.failed',
-    'That was not saved. Tap again.',
+    'Your last answer was not saved.',
     TAP_DID_NOT_COUNT,
   ),
 } as const satisfies Record<string, Fragment>;

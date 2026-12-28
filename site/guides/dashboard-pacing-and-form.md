@@ -94,7 +94,7 @@ plan sets no rest, the ring counts down a default for the exercise's training in
 "Default rest" beside it, so a default never reads as your coach's number
 (`src/coach-copy/dashboard.ts`, `src/analytics/rest-defaults.ts:145-155`<!-- anchor: 'intent_default' -->).
 With no rest length at all, a clock counts up from the end of the set instead
-(`src/dashboard/spa/live-page/RestCountdown.tsx:206`<!-- anchor: mode="up" -->).
+(`src/dashboard/spa/live-page/RestCountdown.tsx:209`<!-- anchor: mode="up" -->).
 [Rest between sets](/concepts/fatigue-and-pacing#rest-between-sets) explains the defaults.
 
 **+30 s** and **Skip** change this rest on every open screen. +30 s adds time from where the

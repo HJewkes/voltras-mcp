@@ -453,7 +453,7 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
   "live.effort.failed": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
-    "text": "That was not saved. Tap again.",
+    "text": "Your last answer was not saved.",
   },
   "live.effort.plan-target": {
     "sourceKind": "engineering-default",

@@ -33,6 +33,8 @@ import {
 } from './checkin-model.js';
 
 export const CARD_MAX_WIDTH = 560;
+/** The smallest height a finger hits reliably. */
+export const TOUCH_TARGET_PX = 44;
 export const NOT_SAVED_TITLE = 'Not saved: the dashboard server did not answer';
 
 const STEP_LABELS: Record<CheckinStep, string> = {
@@ -94,7 +96,7 @@ export function StepCard(props: {
   );
 }
 
-function Footer(props: { narrow: boolean; children: React.ReactNode }): React.JSX.Element {
+export function Footer(props: { narrow: boolean; children: React.ReactNode }): React.JSX.Element {
   return (
     <View
       style={{
@@ -108,7 +110,7 @@ function Footer(props: { narrow: boolean; children: React.ReactNode }): React.JS
   );
 }
 
-function PrimaryButton(props: {
+export function PrimaryButton(props: {
   label: string;
   busy: boolean;
   narrow: boolean;
@@ -245,6 +247,30 @@ const QUESTIONS: readonly { key: CheckinAnswerKey; label: string }[] = [
 ];
 const SCALE = ['low', 'medium', 'high'] as const;
 
+/** One question on the coarse low / medium / high scale. */
+export function ScaleQuestion(props: {
+  label: string;
+  orientation: 'vertical' | 'horizontal';
+  value: string | null;
+  onChange: (value: string) => void;
+}): React.JSX.Element {
+  return (
+    <RadioGroup
+      label={props.label}
+      size="lg"
+      orientation={props.orientation}
+      value={props.value}
+      onChange={props.onChange}
+    >
+      {SCALE.map((level) => (
+        <Radio key={level} value={level} style={{ minHeight: TOUCH_TARGET_PX }}>
+          {level[0].toUpperCase() + level.slice(1)}
+        </Radio>
+      ))}
+    </RadioGroup>
+  );
+}
+
 export interface WeeklyCheckinStepProps {
   narrow: boolean;
   answers: CheckinAnswers;
@@ -259,20 +285,13 @@ export function WeeklyCheckinStep(props: WeeklyCheckinStepProps): React.JSX.Elem
   return (
     <StepCard title="Weekly check-in" narrow={props.narrow}>
       {QUESTIONS.map((question) => (
-        <RadioGroup
+        <ScaleQuestion
           key={question.key}
           label={question.label}
-          size="lg"
           orientation={props.narrow ? 'vertical' : 'horizontal'}
           value={props.answers[question.key]}
           onChange={(value) => props.onAnswer(question.key, value)}
-        >
-          {SCALE.map((level) => (
-            <Radio key={level} value={level}>
-              {level[0].toUpperCase() + level.slice(1)}
-            </Radio>
-          ))}
-        </RadioGroup>
+        />
       ))}
       <StepErrorAlert error={props.error} onRetry={props.onNext} />
       <Footer narrow={props.narrow}>

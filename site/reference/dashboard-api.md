@@ -381,8 +381,8 @@ which unplans one exercise and closes the gap it leaves in the template's order
 (`src/dashboard/server.ts:93`<!-- anchor: DELETE /api/plan/exercises/:id -->, `SessionStore.deletePlannedExercise`,
 `src/store/sqlite-store.ts:5405`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
 session that was actually trained against it: the assignment linking a past session to that
-plan entry falls back to unlinked rather than disappearing. So: the live view is read-only;
-the plan builder, the check-in page and the rest routes are not.
+plan entry falls back to unlinked rather than disappearing. So: the snapshot
+and the stream are read-only; the plan, action and rest routes are not.
 
 Every request, read or write, must name a loopback `Host` (`127.0.0.1`, `localhost` or
 `[::1]`) and carry no `X-Forwarded-*` or `Tailscale-*` header. Anything else answers 403

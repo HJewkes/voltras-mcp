@@ -11,6 +11,7 @@ import { EFFORT_ANSWERS, UNDO_SECONDS, sendEffort, undoSecondsLeft } from './eff
 import { effortAnswerLabel, effortSavedLine, effortUndoLine } from './live-copy';
 import { recapCompletedSets, type DashboardModel } from './model';
 import { effortLayout, type EffortLayout } from './rest-layout';
+import type { RestTapFailure } from './rest-taps';
 
 const t = getSemanticColors('dark');
 
@@ -41,21 +42,21 @@ function Line({
 /** One tap at a time, and the moment this screen's own answer landed, which starts the undo. */
 function useEffortTaps(setId: string) {
   const [saved, setSaved] = useState<{ setId: string; atMs: number } | null>(null);
-  const [failure, setFailure] = useState<{ setId: string; line: string } | null>(null);
+  const [failure, setFailure] = useState<RestTapFailure | null>(null);
   const isBusy = useRef(false);
   const send = async (rir: ReportedRir | null): Promise<void> => {
     if (isBusy.current) return;
     isBusy.current = true;
     setFailure(null);
-    const line = await sendEffort(setId, rir);
-    if (line !== null) setFailure({ setId, line });
+    const failed = await sendEffort(setId, rir);
+    if (failed !== null) setFailure(failed);
     else setSaved(rir === null ? null : { setId, atMs: Date.now() });
     isBusy.current = false;
   };
   return {
     send: (rir: ReportedRir | null) => void send(rir),
     savedAtMs: saved?.setId === setId ? saved.atMs : null,
-    failure: failure?.setId === setId ? failure.line : null,
+    failure: failure?.shownRestId === setId ? failure.line : null,
   };
 }
 

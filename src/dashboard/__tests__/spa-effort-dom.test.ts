@@ -161,8 +161,18 @@ describe('the effort question (VW-499)', () => {
     isRefusing = true;
     await press('2 reps in reserve');
 
-    expect(page.textContent).toContain('That was not saved. Tap again.');
+    expect(page.textContent).toContain('Your last answer was not saved.');
     expect(page.textContent).toContain(QUESTION);
+  });
+
+  it('still says so when the next rest has begun', async () => {
+    isRefusing = true;
+    rest = { ...rest, restId: 'set-2' };
+    await press('2 reps in reserve');
+    expect(page.textContent).toContain('Your last answer was not saved.');
+
+    await push({ restId: 'set-3' });
+    expect(page.textContent).not.toContain('Your last answer was not saved.');
   });
 
   it('asks again about the next set', async () => {
