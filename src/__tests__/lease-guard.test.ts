@@ -248,8 +248,14 @@ function unloadReporting(slot: { client: unknown }, motorState: 'unloaded' | 'un
 /** Override the SDK client's connection/guided-load getters for one test. */
 function fakeClientState(
   slot: { client: unknown },
-  opts: { connected: boolean; guidedLoadPhase: string; rowing?: boolean },
+  opts: { connected: boolean; guidedLoadPhase: string; rowing?: boolean; motorState?: string },
 ): void {
+  if (opts.motorState !== undefined) {
+    Object.defineProperty(slot.client, 'motorState', {
+      get: () => opts.motorState,
+      configurable: true,
+    });
+  }
   Object.defineProperty(slot.client, 'isConnected', {
     get: () => opts.connected,
     configurable: true,
@@ -640,9 +646,18 @@ describe('the pin', () => {
     // The negative control for the two positives above: without it, a pin that
     // always returned true would pass every other test in this block.
     const slot = state.slots.get('primary')!;
-    fakeClientState(slot, { connected: true, guidedLoadPhase: 'idle' });
+    fakeClientState(slot, { connected: true, guidedLoadPhase: 'idle', motorState: 'unloaded' });
     expect(isDeviceEngaged(state)).toBe(false);
   });
+
+  it.each(['engaged', 'pending', 'unknown'])(
+    'pins a connected unit with no set open while its motor reads %s (VW-1026)',
+    (motorState) => {
+      const slot = state.slots.get('primary')!;
+      fakeClientState(slot, { connected: true, guidedLoadPhase: 'idle', motorState });
+      expect(isDeviceEngaged(state)).toBe(true);
+    },
+  );
 
   it('lets the lease expire while an offline unit may still be loaded', async () => {
     // The lease captures the clock when it is built, so build one under a fake clock.
@@ -681,6 +696,25 @@ describe('disconnect', () => {
     expect((await call(b, 'timer.start', { durationMs: 60000, label: 'rest' })).isError).toBe(
       false,
     );
+  });
+
+  // VW-1026: the surrender rule for open sets now also covers a unit that may be
+  // loaded with no set open, and still leaves a released one alone.
+  it.each([
+    ['engaged', 1],
+    ['unknown', 1],
+    ['unloaded', 0],
+  ])('with no set open and the motor %s, writes %i unload(s) on close', async (motor, writes) => {
+    await call(a, 'timer.start', { durationMs: 60000, label: 'rest' });
+    const slot = state.slots.get('primary')!;
+    fakeClientState(slot, { connected: true, guidedLoadPhase: 'idle', motorState: motor });
+    const unload = vi.fn(() => Promise.resolve());
+    Object.defineProperty(slot.client, 'unloadDevice', { value: unload, configurable: true });
+
+    await a.close(state);
+
+    expect(unload).toHaveBeenCalledTimes(writes);
+    expect(state.lease.status()).toBeNull();
   });
 
   it('warns about a possibly loaded offline unit when the holder goes away', async () => {

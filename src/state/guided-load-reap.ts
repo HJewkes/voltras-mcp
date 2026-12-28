@@ -5,7 +5,8 @@
 // Three callers converge here so the teardown shape stays identical:
 //   * `device.exit_guided_load` / `device.unload` (tool paths) — the caller
 //     has already asserted a guided-load teardown, so the active set is
-//     finalized unconditionally.
+//     finalized. The exception is an exit after the poll window timed out,
+//     which passes `onlyGuidedLoadSet`: a later set may be open by then.
 //   * the event-bridge's `timeout` transition (VMCP-02.62) — an autonomous
 //     failure path, so it passes `requireAutoCreated` to guarantee a
 //     legitimately-active explicit set is never torn down.
@@ -29,6 +30,12 @@ export interface GuidedLoadReapOptions {
    * has already committed to a guided-load teardown.
    */
   requireAutoCreated?: boolean;
+  /**
+   * VW-1016: when true, finalize only the set tagged `autoCreatedBy:
+   * 'guided_load'`. The `timeout` phase has no time limit, so the open set may
+   * be one the lifter started afterwards.
+   */
+  onlyGuidedLoadSet?: boolean;
 }
 
 /**
@@ -53,7 +60,9 @@ export async function reapGuidedLoadScaffold(
   if (opts.requireAutoCreated === true && !isAutoCreated) {
     return;
   }
-  if (slot.live.set !== undefined) {
+  const isForeignSet =
+    opts.onlyGuidedLoadSet === true && slot.live.set?.autoCreatedBy !== 'guided_load';
+  if (slot.live.set !== undefined && !isForeignSet) {
     try {
       await finalizeSet(state, slotId, {
         cause: 'tool',

@@ -249,7 +249,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'device.unload': {
     job: 'load',
     when: 'Stop the load; recover from anything uncertain',
-    rule: 'Read `read_back.verdict`. `unconfirmed` means the cable is unverified: call again and confirm by eye. `load_state: unloaded` also appears during ordinary reps, so it proves nothing',
+    rule: 'Read `read_back.verdict`. `unconfirmed` means the cable is unverified: call again and confirm by eye. Go by the verdict, not by `observed_load_state`',
   },
   'bilateral.unload': {
     job: 'load',

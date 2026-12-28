@@ -177,7 +177,7 @@ describe('isSafetyUnloadWarranted', () => {
   });
 
   it('ended set does not count as active → not warranted when idle+unloaded', () => {
-    const { state } = makeFixture({ activeSet: { status: 'ended' } });
+    const { state } = makeFixture({ activeSet: { status: 'ended' }, motorState: 'unloaded' });
     expect(isSafetyUnloadWarranted(state as never, 'primary')).toEqual({
       warranted: false,
       reason: 'none',
@@ -185,7 +185,7 @@ describe('isSafetyUnloadWarranted', () => {
   });
 
   it('connected + idle + no set → not warranted', () => {
-    const { state } = makeFixture({ activeSet: undefined });
+    const { state } = makeFixture({ activeSet: undefined, motorState: 'unloaded' });
     expect(isSafetyUnloadWarranted(state as never, 'primary')).toEqual({
       warranted: false,
       reason: 'none',

@@ -46,6 +46,9 @@ class FakeVoltraClient {
   connectionState: 'disconnected' | 'connecting' | 'authenticating' | 'connected' = 'disconnected';
   connectedDeviceId: string | null = null;
   settings: Record<string, unknown> | undefined = undefined;
+  isRowingActive = false;
+  motorState = 'unloaded';
+  guidedLoadState = { phase: 'idle', countdownRemainingMs: null, fitnessModeRaw: null };
 
   onPerRep(_cb: (event: unknown) => void): () => void {
     return () => undefined;
