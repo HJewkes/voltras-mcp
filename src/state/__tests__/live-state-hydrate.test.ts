@@ -6,7 +6,7 @@
 
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { MovementPhase, type WorkoutSample } from '@voltras/workout-analytics';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -399,5 +399,7 @@ describe('the replay flag', () => {
     expect(readFileSync(config.dbPath).equals(before)).toBe(true);
     replaying.manager.dispose();
     await replaying.store.close();
+    // The server removes the copy on process exit, which a test worker never reaches.
+    rmSync(dirname(replay.config.dbPath), { recursive: true, force: true });
   });
 });
