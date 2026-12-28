@@ -56,6 +56,7 @@ const { makeVoiceWeight } = await import('../voice-weight-context.js');
 const { createWeightFastPath } = await import('../voice-weight.js');
 const { makeFakeLease, makeRecordingChannels } =
   await import('../../state/__tests__/fixtures/lease-fence.js');
+const { DeviceCommandGate } = await import('../../state/device-command-gate.js');
 
 const LIMIT = 100;
 
@@ -130,7 +131,7 @@ function makeHarness(slots: Record<string, DeviceSettings>, limit: number | null
   const state = {
     slots: slotMap,
     manager: { devices: [], scan: vi.fn(), connect: vi.fn(), disconnect: vi.fn() },
-    lease: makeFakeLease(),
+    lease: { ...makeFakeLease(), isLent: () => false, commands: new DeviceCommandGate() },
     channels: makeRecordingChannels(),
     config: { mountRatingLbs: undefined, loadLimitLbs: limit ?? undefined },
     store: { listTrainingDayInstants: async () => [], getTrainingProfile: async () => null },
