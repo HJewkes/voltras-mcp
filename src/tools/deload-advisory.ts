@@ -204,8 +204,14 @@ function findAnswer(
   );
 }
 
+/** What a `userMessage` calls a rung; the half-week code would name a volume size (VW-972). */
+function spokenRung(verdict: string): string {
+  return verdict === 'recovery_half_week' ? 'short recovery stretch' : verdict.replaceAll('_', ' ');
+}
+
 function answeredVerdict(answer: StoredAdvisoryDecision): DeloadAdvisoryRead {
   const rung = answer.verdict.replaceAll('_', ' ');
+  const spoken = spokenRung(answer.verdict);
   const day = answer.issuedAt.slice(0, 10);
   return {
     status: 'suppressed',
@@ -213,8 +219,8 @@ function answeredVerdict(answer: StoredAdvisoryDecision): DeloadAdvisoryRead {
     reasoning: `The lifter ${answer.userResponse ?? 'answered'} the ${rung} advised on ${day} on this same evidence, so it is not offered again until a newer session of a confirmed muscle comes in.`,
     userMessage:
       answer.userResponse === 'declined'
-        ? `You turned down the ${rung} on this evidence. It comes back only if a newer session shows the decline again.`
-        : `You already said yes to the ${rung} on this evidence. Nothing in the plan was changed for you.`,
+        ? `You turned down the ${spoken} on this evidence. It comes back only if a newer session shows the decline again.`
+        : `You already said yes to the ${spoken} on this evidence. Nothing in the plan was changed for you.`,
   };
 }
 

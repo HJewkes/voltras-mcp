@@ -190,7 +190,7 @@ describe('compact trigger events (VW-1022)', () => {
   const midSet: ActiveSet = { ...activeSet, reps: peaks.map((peak, i) => rep(i + 1, peak)) };
 
   const triggers: Array<[string, () => ChannelEvent]> = [
-    ['set_target_reached', () => buildSetTargetReachedPayload(midSet, device, 8, 8)],
+    ['set_target_reached', () => buildSetTargetReachedPayload(midSet, device, 8, 8, 'server')],
     [
       'velocity_loss_exceeded',
       () =>

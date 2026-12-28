@@ -385,7 +385,7 @@ function eventBridgeSites(): Site[] {
       event: 'set_target_reached (unit rep count)',
       category: 'scoped-param',
       pattern: bare(
-        '\\.publish\\(buildSetTargetReachedPayload\\(set, device, spec\\.value, count\\)\\)',
+        "\\.publish\\(buildSetTargetReachedPayload\\(set, device, spec\\.value, count, 'device'\\)\\)",
       ),
       count: 1,
       helpers: [
