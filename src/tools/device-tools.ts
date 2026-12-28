@@ -2404,7 +2404,7 @@ async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promi
   const slot = getSlot(state, slotId);
   const release = await unloadSlot(state, slotId);
   await slot.client.exitGuidedLoad();
-  await reapGuidedLoadScaffold(state, slotId);
+  await reapGuidedLoadScaffold(state, slotId, { onlyGuidedLoadSet: true });
   return readBackUnload({
     slotId,
     phase: slot.client.guidedLoadState.phase,
