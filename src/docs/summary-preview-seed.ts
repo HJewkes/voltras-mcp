@@ -6,6 +6,9 @@
 // load, and an add, a hold and a back-off. Three lifts are prescribed in a dated
 // block that is in force today; the face pull is not, so its card says so.
 //
+// A session a week earlier holds three of the four lifts, so those bands show a "Last:"
+// line and the chest press shows none (VW-930).
+//
 // Only the recorded sets are written. Every verdict, delta and reasoning line the
 // page shows is the server's own, derived at read time by `buildSessionSummary`
 // and `computeProgressionDelta`; `src/dashboard/__tests__/summary-preview-seed.test.ts`
@@ -19,6 +22,7 @@ import { LOCAL_USER_ID, type SessionStore, type StoredSet } from '../store/types
 import { rep } from './personas/rep.js';
 
 export const SUMMARY_PREVIEW_SESSION_ID = 'preview-summary-session';
+const LAST_WEEK_SESSION_ID = 'preview-summary-last-week';
 
 /** One recorded set: its load (absent on the damper), its rep count and its velocity decay. */
 interface SummaryPreviewSet {
@@ -36,6 +40,8 @@ interface SummaryPreviewExercise {
   readonly planned?: { readonly repsLow: number; readonly repsHigh: number; readonly lbs: number };
   readonly damperLevel?: number;
   readonly sets: readonly SummaryPreviewSet[];
+  /** Last week's working sets, or absent for a lift with no session before (VW-930). */
+  readonly lastWeek?: { readonly lbs?: number; readonly reps: readonly number[] };
 }
 
 const warmup = (weightLbs: number, reps: number, bestMps: number): SummaryPreviewSet => ({
@@ -50,6 +56,7 @@ export const SUMMARY_PREVIEW_EXERCISES: readonly SummaryPreviewExercise[] = [
   {
     exercise: { id: 'cable-romanian-deadlift', name: 'Cable Romanian Deadlift' },
     planned: { repsLow: 10, repsHigh: 12, lbs: 120 },
+    lastWeek: { lbs: 115, reps: [12, 12, 11] },
     sets: [
       warmup(60, 8, 0.78),
       warmup(90, 6, 0.7),
@@ -61,6 +68,7 @@ export const SUMMARY_PREVIEW_EXERCISES: readonly SummaryPreviewExercise[] = [
   {
     exercise: { id: 'cable-row', name: 'Cable Row' },
     planned: { repsLow: 12, repsHigh: 14, lbs: 100 },
+    lastWeek: { lbs: 95, reps: [15, 15, 15] },
     sets: [
       warmup(60, 10, 0.84),
       { purpose: 'working', weightLbs: 100, reps: 15, bestMps: 0.71, lossPct: 9 },
@@ -81,6 +89,7 @@ export const SUMMARY_PREVIEW_EXERCISES: readonly SummaryPreviewExercise[] = [
   {
     exercise: { id: 'cable-face-pull', name: 'Cable Face Pull' },
     damperLevel: 5,
+    lastWeek: { reps: [15, 15] },
     sets: [
       { purpose: 'working', reps: 15, bestMps: 0.88, lossPct: 8 },
       { purpose: 'working', reps: 15, bestMps: 0.86, lossPct: 10 },
@@ -105,6 +114,7 @@ const MINUTE_MS = 60_000;
 const SET_SPACING_MS = 2.5 * MINUTE_MS;
 const SET_DURATION_MS = 45_000;
 const BLOCK_WEEKS = 4;
+const WEEK_MS = 7 * 24 * 60 * MINUTE_MS;
 
 /**
  * Write the ended session into `store`, which must be the ONLY holder of its
@@ -118,23 +128,46 @@ export async function seedSummaryPreview(
   await seedPrescription(store, now);
   const sets = SUMMARY_PREVIEW_EXERCISES.flatMap((lift) => lift.sets.map((set) => ({ lift, set })));
   const startMs = now.getTime() - 5 * MINUTE_MS - sets.length * SET_SPACING_MS;
-  const last = SUMMARY_PREVIEW_EXERCISES[SUMMARY_PREVIEW_EXERCISES.length - 1]!;
-  await store.putSession({
-    id: SUMMARY_PREVIEW_SESSION_ID,
-    startedAt: new Date(startMs).toISOString(),
-    endedAt: new Date(startMs + sets.length * SET_SPACING_MS).toISOString(),
-    exerciseId: last.exercise.id,
-    exerciseName: last.exercise.name,
-    kind: 'training',
-  });
-  for (const [index, { lift, set }] of sets.entries()) {
-    await store.putSet(recordedSet(lift, set, index, startMs + index * SET_SPACING_MS));
-  }
+  await seedLastWeek(store, startMs - WEEK_MS);
+  await putEndedSession(store, SUMMARY_PREVIEW_SESSION_ID, startMs, sets);
   return {
     sessionId: SUMMARY_PREVIEW_SESSION_ID,
     exercises: SUMMARY_PREVIEW_EXERCISES.length,
     sets: sets.length,
   };
+}
+
+type LiftedSet = { readonly lift: SummaryPreviewExercise; readonly set: SummaryPreviewSet };
+
+/** Last week's session, for the "Last:" line on every lift that names one. */
+async function seedLastWeek(store: SummaryPreviewStore, startMs: number): Promise<void> {
+  const sets = SUMMARY_PREVIEW_EXERCISES.flatMap((lift) =>
+    (lift.lastWeek?.reps ?? []).map((reps): LiftedSet => {
+      const load = lift.lastWeek?.lbs === undefined ? {} : { weightLbs: lift.lastWeek.lbs };
+      return { lift, set: { purpose: 'working', ...load, reps, bestMps: 0.65, lossPct: 12 } };
+    }),
+  );
+  await putEndedSession(store, LAST_WEEK_SESSION_ID, startMs, sets);
+}
+
+async function putEndedSession(
+  store: SummaryPreviewStore,
+  id: string,
+  startMs: number,
+  sets: readonly LiftedSet[],
+): Promise<void> {
+  const last = sets[sets.length - 1]!.lift.exercise;
+  await store.putSession({
+    id,
+    startedAt: new Date(startMs).toISOString(),
+    endedAt: new Date(startMs + sets.length * SET_SPACING_MS).toISOString(),
+    exerciseId: last.id,
+    exerciseName: last.name,
+    kind: 'training',
+  });
+  for (const [index, { lift, set }] of sets.entries()) {
+    await store.putSet(recordedSet(id, lift, set, index, startMs + index * SET_SPACING_MS));
+  }
 }
 
 /** A dated block in force today, one template prescribing every planned lift. */
@@ -194,15 +227,16 @@ async function seedPrescription(store: SummaryPreviewStore, now: Date): Promise<
  * `preview-seeds.ts` gives: these stand in for the lifter's own work.
  */
 function recordedSet(
+  sessionId: string,
   lift: SummaryPreviewExercise,
   set: SummaryPreviewSet,
   index: number,
   startMs: number,
 ): StoredSet {
-  const id = `preview-summary-set-${index + 1}`;
+  const id = `${sessionId}-set-${index + 1}`;
   return {
     id,
-    sessionId: SUMMARY_PREVIEW_SESSION_ID,
+    sessionId,
     userId: LOCAL_USER_ID,
     startedAt: new Date(startMs).toISOString(),
     endedAt: new Date(startMs + SET_DURATION_MS).toISOString(),

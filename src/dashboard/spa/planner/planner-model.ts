@@ -274,7 +274,10 @@ function sessionDurationMin(summary: SessionSummaryView): number | null {
  * `loadLabel` (VMCP-02.74, `describeLoad`) passes through unconverted — a
  * label with no number in it is never a mass to convert.
  */
-export function setLoad(set: SessionSummarySet, unit: MassUnit = 'lbs'): string {
+export function setLoad(
+  set: Pick<SessionSummarySet, 'weightLbs' | 'loadLabel'>,
+  unit: MassUnit = 'lbs',
+): string {
   return set.weightLbs === null ? set.loadLabel : formatWeightLbs(set.weightLbs, unit);
 }
 

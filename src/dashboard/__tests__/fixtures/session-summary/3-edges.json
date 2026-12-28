@@ -57,6 +57,7 @@
       ],
       "progression": null,
       "progressionNote": "These sets named no exercise, so there is no plan row to score them against.",
+      "previous": null,
       "loadDrift": null
     },
     {
@@ -109,6 +110,7 @@
         "targetWeightLbs": 40
       },
       "progressionNote": null,
+      "previous": null,
       "loadDrift": null
     },
     {
@@ -153,6 +155,7 @@
       ],
       "progression": null,
       "progressionNote": "Technique sets only; progression reads working sets.",
+      "previous": null,
       "loadDrift": null
     }
   ]

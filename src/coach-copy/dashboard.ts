@@ -205,6 +205,11 @@ export const SUMMARY_FRAGMENTS = {
     'Says why no reps-in-reserve figure shows yet, so its absence never reads as a missing ' +
       'measurement.',
   ),
+  lastSessionLabel: engineeringDefault(
+    'summary.last-session.label',
+    'Last: {{sets}}',
+    'States the working sets of the session before as recorded, beside next time’s load.',
+  ),
   usualRangeLabel: engineeringDefault(
     'summary.usual-range.label',
     'Your usual here · {{low}}–{{high}} reps',

@@ -11,6 +11,7 @@ import {
   e1rmBySet,
   fatigueFact,
   headerTotals,
+  lastSessionLine,
   nextLoad,
   nextTimeChip,
   repMarks,
@@ -22,7 +23,10 @@ import {
   usualRange,
   verdictKicker,
 } from '../spa/planner/session-summary-model.js';
-import type { SessionSummaryExercise } from '../read-models/session-summary-view.js';
+import type {
+  SessionSummaryExercise,
+  SessionSummaryPreviousSet,
+} from '../read-models/session-summary-view.js';
 import { loadSummary, summaryExercise } from './fixtures/session-summary/load.js';
 
 const chestFly = (): SessionSummaryExercise => summaryExercise('1-current', 'Cable Chest Fly');
@@ -39,6 +43,73 @@ function withRepCounts(exercise: SessionSummaryExercise, counts: number[]): Sess
 function withDelta(exercise: SessionSummaryExercise, delta: number): SessionSummaryExercise {
   return { ...exercise, progression: { ...exercise.progression!, delta } };
 }
+
+const pastSet = (
+  weightLbs: number | null,
+  repCount: number,
+  extra: Partial<SessionSummaryPreviousSet> = {},
+): SessionSummaryPreviousSet => ({
+  weightLbs,
+  loadLabel: weightLbs === null ? '—' : `${weightLbs} lb`,
+  repCount,
+  side: null,
+  isBarTotal: false,
+  ...extra,
+});
+
+function lineFor(sets: SessionSummaryPreviousSet[], unit: 'lbs' | 'kg' = 'lbs'): string | null {
+  const previous = { startedAt: '2026-07-01T10:00:00.000Z', sets };
+  return lastSessionLine({ ...chestFly(), previous }, unit);
+}
+
+describe('last session line (VW-930)', () => {
+  it('reads matching sets as sets by reps at the load', () => {
+    expect(lineFor([pastSet(100, 15), pastSet(100, 15), pastSet(100, 15)])).toBe(
+      'Last: 3×15 @ 100 lb',
+    );
+  });
+
+  it('converts the load to kg', () => {
+    expect(lineFor([pastSet(100, 15)], 'kg')).toBe('Last: 1×15 @ 45 kg');
+  });
+
+  it('lists differing reps, and gives their range past five sets', () => {
+    expect(lineFor([15, 15, 12].map((reps) => pastSet(100, reps)))).toBe(
+      'Last: 15, 15, 12 @ 100 lb',
+    );
+    expect(lineFor([10, 10, 9, 8, 8, 7].map((reps) => pastSet(100, reps)))).toBe(
+      'Last: 6×7–10 @ 100 lb',
+    );
+  });
+
+  it('starts a new part where the load changes', () => {
+    expect(lineFor([pastSet(100, 12), pastSet(100, 12), pastSet(90, 15)])).toBe(
+      'Last: 2×12 @ 100 lb · 1×15 @ 90 lb',
+    );
+  });
+
+  it('says a shared bar’s load is the total', () => {
+    const bar = { isBarTotal: true };
+    expect(lineFor([pastSet(80, 8, bar), pastSet(80, 8, bar)])).toBe('Last: 2×8 @ 80 lb total');
+  });
+
+  it('reads matching sides per side, and names sides that differ', () => {
+    const left = pastSet(40, 10, { side: 'left' });
+    expect(lineFor([left, pastSet(40, 10, { side: 'right' })])).toBe('Last: 1×10 @ 40 lb per side');
+    expect(lineFor([left, pastSet(45, 9, { side: 'right' })])).toBe(
+      'Last: L 1×10 @ 40 lb · R 1×9 @ 45 lb',
+    );
+  });
+
+  it('shows a mode with no weight by its setting, and no load as reps alone', () => {
+    expect(lineFor([pastSet(null, 15, { loadLabel: 'damper 5' })])).toBe('Last: 1×15 @ damper 5');
+    expect(lineFor([pastSet(null, 15), pastSet(null, 15)])).toBe('Last: 2×15 reps');
+  });
+
+  it('is null with no session before', () => {
+    expect(lastSessionLine(chestFly(), 'lbs')).toBeNull();
+  });
+});
 
 describe('next load', () => {
   it('moves from the top working load, not from the planned load', () => {

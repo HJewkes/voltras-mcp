@@ -67,6 +67,23 @@ export interface SessionSummaryProgression {
   targetWeightLbs: number | null;
 }
 
+/** One working set of the session before, as the "Last:" line reads it (VW-930). */
+export interface SessionSummaryPreviousSet {
+  weightLbs: number | null;
+  /** Same label rule as {@link SessionSummarySet.loadLabel}. */
+  loadLabel: string;
+  repCount: number;
+  side: StoredSide | null;
+  /** `weightLbs` is both units' settings added, for a bar they share (VW-1106). */
+  isBarTotal: boolean;
+}
+
+export interface SessionSummaryPrevious {
+  startedAt: string;
+  /** Working sets in the order lifted; never empty. */
+  sets: SessionSummaryPreviousSet[];
+}
+
 export interface SessionSummaryExercise {
   /** Catalog id, or null for sets that recorded no exercise. */
   exerciseId: string | null;
@@ -103,6 +120,11 @@ export interface SessionSummaryExercise {
    * under threshold. See `analytics/load-drift.ts`.
    */
   loadDrift: LoadDriftFlag | null;
+  /**
+   * The most recent comparable training session of this exercise before this one
+   * (VW-930), or null when there is none. See `session-previous.ts`.
+   */
+  previous: SessionSummaryPrevious | null;
 }
 
 export interface SessionSummaryView {

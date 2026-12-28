@@ -15,6 +15,7 @@ import { type MassUnit } from '../../live-page/mass';
 import { formatWeightLbs } from '../planner-model';
 import {
   disagreement,
+  lastSessionLine,
   nextLoad,
   nextTimeChip,
   repMarks,
@@ -71,8 +72,19 @@ export function NextTimeColumn(props: ColumnProps & { narrow: boolean }): React.
       ) : (
         <Recommendation {...props} progression={progression} />
       )}
+      <LastSession {...props} />
       <Caveats {...props} />
     </div>
+  );
+}
+
+function LastSession(props: ColumnProps): React.JSX.Element | null {
+  const line = lastSessionLine(props.exercise, props.displayUnit);
+  if (line === null) return null;
+  return (
+    <Caption color="secondary" style={TABULAR}>
+      {line}
+    </Caption>
   );
 }
 

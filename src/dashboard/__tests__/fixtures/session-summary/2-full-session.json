@@ -122,6 +122,7 @@
         "targetWeightLbs": 120
       },
       "progressionNote": null,
+      "previous": null,
       "loadDrift": null
     },
     {
@@ -208,6 +209,32 @@
         "targetWeightLbs": 100
       },
       "progressionNote": null,
+      "previous": {
+        "startedAt": "2026-10-13T17:00:00.000Z",
+        "sets": [
+          {
+            "weightLbs": 95,
+            "loadLabel": "95 lb",
+            "repCount": 15,
+            "side": null,
+            "isBarTotal": false
+          },
+          {
+            "weightLbs": 95,
+            "loadLabel": "95 lb",
+            "repCount": 15,
+            "side": null,
+            "isBarTotal": false
+          },
+          {
+            "weightLbs": 95,
+            "loadLabel": "95 lb",
+            "repCount": 15,
+            "side": null,
+            "isBarTotal": false
+          }
+        ]
+      },
       "loadDrift": {
         "programmedPct": 70,
         "impliedPct": 58,
@@ -299,6 +326,7 @@
         "targetWeightLbs": 80
       },
       "progressionNote": null,
+      "previous": null,
       "loadDrift": null
     },
     {
@@ -351,6 +379,7 @@
       ],
       "progression": null,
       "progressionNote": "Not in your current program, so there is no load to progress.",
+      "previous": null,
       "loadDrift": null
     }
   ]
