@@ -65,6 +65,7 @@ export const NEVER_STORED = [
   'set.watch',
   'idleRepCount',
   'idleReps',
+  'liveRepCount: whether the unit counted reps before this session',
 ] as const;
 
 export interface HydrationSource extends Pick<

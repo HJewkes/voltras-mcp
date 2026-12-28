@@ -1674,12 +1674,34 @@ export class LiveState {
     this.session = state.session;
     this.set = state.set;
     this.completedSets = state.completedSets.slice(-COMPLETED_SET_RING_CAP);
-    const counted = state.completedSets.map(({ set, device }) => ({ set, device }));
-    if (state.set !== undefined) counted.push({ set: state.set, device: state.device });
-    for (const { set, device } of counted) {
-      if ((set.firmwareReps ?? []).length > 0) this.deviceCountedModes.add(modeKey(device));
+    for (const { set, device } of state.completedSets) this.recallUnitReps(set, device);
+    if (state.set === undefined) return;
+    this.fallbackRepCount = this.recalledFallback(state.set);
+    this.recallUnitReps(state.set, state.device);
+  }
+
+  /** What {@link appendFirmwareRep} noted about the unit while `set` ran. */
+  private recallUnitReps(set: ActiveSet, device: DeviceSnapshot): void {
+    for (const rep of unitRepEvents(set)) {
+      this.deviceCountedModes.add(modeKey(device));
+      this.unitSetOwners.set(rep.setCounter, set.setId);
     }
   }
+
+  /** The count {@link holdFallbackCount} held when the unit first reported in `set`. */
+  private recalledFallback(set: ActiveSet): number {
+    const first = unitRepEvents(set)[0];
+    if (first === undefined || !this.deviceCountedModes.has(modeKey(this.device))) return 0;
+    const begun = set.reps.filter((rep) =>
+      [...rep.concentric.samples, ...rep.eccentric.samples].some((s) => s.timestamp <= first.ts),
+    ).length;
+    return begun - 1 >= DEVICE_SILENT_AFTER_SERVER_REPS ? begun : 0;
+  }
+}
+
+/** The reps the unit announced, without the one a close adds itself (both counters 0). */
+function unitRepEvents(set: ActiveSet): FirmwareRep[] {
+  return (set.firmwareReps ?? []).filter((rep) => rep.setCounter !== 0 || rep.frameCounter !== 0);
 }
 
 /** What {@link LiveState.restore} installs, already cut to one moment. */

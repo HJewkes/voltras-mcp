@@ -288,7 +288,7 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     accepts: 'ISO 8601 instant with `Z` or an offset',
     onInvalid: 'stops startup',
     purpose:
-      'Starts the server as it stood at that moment, rebuilt from the store: the session, its exercise then, the finished sets, and the open set so far. It works on a temporary copy, so the store at `VMCP_DB_PATH` is never written, and it refuses to start unless `VOLTRA_ADAPTER=mock`.',
+      'Starts the server as it stood at that moment, rebuilt from the store: the session, its exercise then, the finished sets, and the open set so far. It works on a temporary copy of the store and slot bindings, with the journal, the frame recorder and TrueCoach off, and it refuses to start unless `VOLTRA_ADAPTER=mock`.',
     source: 'src/state/replay-boot.ts',
   },
   {

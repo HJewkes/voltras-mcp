@@ -4,7 +4,9 @@
 // trail recording: the only stand-ins are the clock, the motor start, and samples fed
 // straight to the live state. All names, ids and numbers are synthetic.
 
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import type * as ChildProcess from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { MovementPhase, type WorkoutSample } from '@voltras/workout-analytics';
@@ -12,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createClientConnection, type ClientConnection } from '../../client-connection.js';
 import { loadConfig, type Config } from '../../config.js';
+import { isTrueCoachConfigured } from '../../integrations/truecoach/client.js';
 import type { ToolResult } from '../../tools/helpers.js';
 import {
   hydrateLiveStates,
@@ -22,6 +25,13 @@ import {
 import type { LiveState } from '../live-state.js';
 import { prepareReplay } from '../replay-boot.js';
 import { bootstrapState, getSlot, type ServerState } from '../server-state.js';
+import { __resetSessionRecorder, getSessionRecorder } from '../session-recorder.js';
+
+// A regression here must fail the test, never start the real TrueCoach submitter.
+vi.mock('node:child_process', async (original) => ({
+  ...(await original<typeof ChildProcess>()),
+  spawn: vi.fn(() => ({ on: vi.fn(), unref: vi.fn() })),
+}));
 
 const FIRST = 'cable-chest-press';
 const SECOND = 'cable-row';
@@ -198,6 +208,42 @@ describe('a store cut at t', () => {
     const { live: hydrated } = await expectSameAs(waiting);
 
     expect(hydrated.liveRepCount()).toBe(0);
+  });
+
+  it('keeps the count a silent unit fell back to once it reports again', async () => {
+    await call('session.start', { exerciseId: FIRST });
+    await call('set.start');
+    rep(1);
+    await call('set.end');
+    await call('set.start');
+    for (let n = 0; n < 6; n += 1) {
+      lift();
+      lower();
+    }
+    deviceRep(1);
+    const resumed = record();
+    await call('set.end');
+
+    const { live: hydrated } = await expectSameAs(resumed);
+
+    expect(hydrated.liveRepCount()).toBe(6);
+  });
+
+  it('still knows which set the unit counted its earlier reps into', async () => {
+    await call('session.start', { exerciseId: FIRST });
+    await call('set.start');
+    rep(1);
+    await call('set.end');
+    await call('set.start');
+    lift();
+    const at = now();
+    lower();
+    await call('set.end');
+
+    const { live: hydrated } = await hydrate(at);
+
+    expect(hydrated.belongsToEarlierSet(1)).toBe(true);
+    expect(hydrated.belongsToEarlierSet(2)).toBe(false);
   });
 
   it('shows the exercise the session was on at t, not the one it ended on', async () => {
@@ -401,5 +447,62 @@ describe('the replay flag', () => {
     await replaying.store.close();
     // The server removes the copy on process exit, which a test worker never reaches.
     rmSync(dirname(replay.config.dbPath), { recursive: true, force: true });
+  });
+
+  /** Every file under the test's home directory, with its bytes. */
+  function homeFiles(): Record<string, string> {
+    const paths = readdirSync(dir, { recursive: true, encoding: 'utf8' });
+    const files = paths.filter((path) => statSync(join(dir, path)).isFile()).sort();
+    return Object.fromEntries(files.map((p) => [p, readFileSync(join(dir, p)).toString('base64')]));
+  }
+
+  it('ends a replayed session without touching anything outside its copy', async () => {
+    vi.stubEnv('VMCP_RECORD_SESSION', '1');
+    vi.stubEnv('VMCP_CAPTURE_DIR', join(dir, 'captures'));
+    __resetSessionRecorder();
+    const live = loadConfig({
+      VOLTRA_ADAPTER: 'mock',
+      HOME: dir,
+      VMCP_DB_PATH: config.dbPath,
+      VMCP_JOURNAL_DIR: join(dir, 'journal'),
+      VMCP_TRUECOACH_OUTBOX: 'on',
+      VMCP_TRUECOACH_SUBMIT_ON_END: 'on',
+      VMCP_TRUECOACH_USERNAME: 'someone',
+      VMCP_TRUECOACH_PASSWORD: 'synthetic',
+    });
+    state.slotBindings.bind('unit-a', 'left');
+    await call('session.start', { exerciseId: FIRST });
+    await call('set.start', { setPurpose: 'working' });
+    rep(1);
+    await call('set.end');
+    const before = homeFiles();
+
+    const replay = (await prepareReplay(live, env()))!;
+    const replaying = await bootstrapState(replay.config);
+    replay.install(replaying);
+    const client = createClientConnection();
+    client.activate(replaying);
+    const end = client.placeholders.get('session.end')!.handler as (
+      args: unknown,
+      extra: unknown,
+    ) => Promise<ToolResult>;
+    const ended = await end({}, {});
+    const boundTo = replaying.slotBindings.get('unit-a')?.physicalSide;
+    replaying.slotBindings.bind('unit-a', 'right');
+    getSessionRecorder().record(new Uint8Array(1));
+
+    expect(ended.isError).toBeFalsy();
+    expect(boundTo).toBe('left');
+    expect(homeFiles()).toEqual(before);
+    expect(spawn).not.toHaveBeenCalled();
+    // Any path added to the config later has to be moved too.
+    expect(JSON.stringify(replay.config)).not.toContain(dir);
+    expect(isTrueCoachConfigured(replay.config.trueCoach)).toBe(false);
+    await client.server.close();
+    replaying.manager.dispose();
+    await replaying.store.close();
+    rmSync(dirname(replay.config.dbPath), { recursive: true, force: true });
+    __resetSessionRecorder();
+    vi.unstubAllEnvs();
   });
 });
