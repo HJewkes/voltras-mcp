@@ -31,6 +31,7 @@ interface Advisory {
   status: string;
   rung: string | null;
   reasoning: string;
+  userMessage: string;
 }
 
 interface RespondResult {
@@ -219,6 +220,24 @@ describe('plan.respond_deload_advisory', () => {
     // Assert
     expect(advisory).toMatchObject({ status: 'advise', rung: 'recovery_half_week' });
   });
+
+  it.each(['accepted', 'declined'] as const)(
+    'names no volume size in the message once a two-muscle rung is %s',
+    async (response) => {
+      // Arrange
+      await recorder.recordWeekly([6, 4, 3]);
+      await recorder.recordWeekly([6, 4, 3], 'synthetic-curl');
+
+      // Act
+      await respond(response);
+      const advisory = await nextAdvisory();
+
+      // Assert
+      expect(advisory.status).toBe('suppressed');
+      expect(advisory.userMessage).toContain('short recovery stretch');
+      expect(advisory.userMessage).not.toMatch(/half|1\/2|%/i);
+    },
+  );
 
   it('suppresses the same evidence after an accept too', async () => {
     // Arrange
