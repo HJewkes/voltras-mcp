@@ -1963,6 +1963,87 @@ describe('wireEventBridge', () => {
         expect(targetEvents()).toHaveLength(0);
       });
 
+      /** A set the unit counted, closed, then a watched set in the same mode. */
+      const startSetInCountedMode = (target: number): void => {
+        startWatchedSet();
+        deviceRep(1);
+        live.endSet();
+        startWatchedSet(
+          { notifyOn: [{ type: 'rep_count_reached', value: target }] },
+          { setId: 'set-next' },
+        );
+      };
+
+      const nextSetDeviceRep = (repCount: number): void =>
+        client.fire.perRep(makePerRepEvent({ phase: 'return', setCounter: 2, repCount }));
+
+      it('a silent unit in a mode it has counted reaches the target on the server count', async () => {
+        startSetInCountedMode(5);
+        for (let rep = 1; rep <= 3; rep++) driveRep(rep, 0.6);
+        expect(live.liveRepCount()).toBe(0);
+        driveRep(4, 0.6);
+        expect(live.liveRepCount()).toBe(4);
+        driveRep(5, 0.6);
+        await flushMicrotasks();
+        expect(targetEvents()).toHaveLength(0);
+
+        startNextRep(6, 0.6);
+        await flushMicrotasks();
+
+        expect(live.liveRepCount()).toBe(6);
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta).toMatchObject({
+          target_rep_count: '5',
+          actual_rep_count: '5',
+          rep_count_source: 'server',
+        });
+      });
+
+      it('a target passed while the count was held fires once when the fallback starts', async () => {
+        startSetInCountedMode(2);
+        for (let rep = 1; rep <= 6; rep++) driveRep(rep, 0.6);
+        await flushMicrotasks();
+
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta).toMatchObject({
+          actual_rep_count: '3',
+          rep_count_source: 'server',
+        });
+      });
+
+      it('unit reps that start after the fallback never lower the count', async () => {
+        startSetInCountedMode(6);
+        for (let rep = 1; rep <= 6; rep++) driveRep(rep, 0.6);
+        expect(live.liveRepCount()).toBe(6);
+
+        const counts = [4, 5, 6, 7].map((rep) => {
+          nextSetDeviceRep(rep);
+          return live.liveRepCount();
+        });
+        await flushMicrotasks();
+
+        expect(counts).toEqual([6, 6, 6, 7]);
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta).toMatchObject({
+          actual_rep_count: '6',
+          rep_count_source: 'device',
+        });
+      });
+
+      it('a target fired on the server count does not fire again on the unit count', async () => {
+        startSetInCountedMode(4);
+        for (let rep = 1; rep <= 5; rep++) driveRep(rep, 0.6);
+        await flushMicrotasks();
+        expect(targetEvents()).toHaveLength(1);
+
+        for (const rep of [3, 4, 5]) nextSetDeviceRep(rep);
+        driveRep(6, 0.6);
+        await flushMicrotasks();
+
+        expect(targetEvents()).toHaveLength(1);
+        expect(targetEvents()[0]?.meta.rep_count_source).toBe('server');
+      });
+
       it('after a reconnect a reused unit set number counts again', () => {
         startWatchedSet();
         deviceRep(1);

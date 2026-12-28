@@ -40,7 +40,7 @@ import type { MovementClass } from '../exercises/movement-class.js';
 import type { TrainingModeName } from '../schemas/common.js';
 import type { ResolvedWatchConfig } from '../schemas/set.js';
 import type { ArmDefaults, ArmDefaultsSource } from './arm-defaults.js';
-import { deviceRepCount } from './device-rep-count.js';
+import { DEVICE_SILENT_AFTER_SERVER_REPS, deviceRepCount } from './device-rep-count.js';
 import type { BarCount } from './bar-count.js';
 import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
 import type {
@@ -723,6 +723,11 @@ export class LiveState {
    * counter (VW-1087). Cleared on disconnect, when the unit may number its sets afresh.
    */
   private unitSetOwners = new Map<number, string>();
+  /**
+   * The server count on show when the unit's first rep event ended a fallback (VW-1088).
+   * The open set's count holds here until the unit's own count passes it. 0 otherwise.
+   */
+  private fallbackRepCount = 0;
 
   /**
    * Merge partial device fields. Coerces `batteryPercent: null` to absent so
@@ -877,6 +882,7 @@ export class LiveState {
       ...(s.watch !== undefined ? { watch: s.watch, firedTriggers: new Set<string>() } : {}),
     };
     this._analyticsSet = createSet();
+    this.fallbackRepCount = 0;
   }
 
   /**
@@ -1098,6 +1104,7 @@ export class LiveState {
     if (this.set === undefined) {
       return;
     }
+    this.holdFallbackCount();
     const existing = this.set.firmwareReps ?? [];
     this.set = { ...this.set, firmwareReps: [...existing, rep] };
     this.deviceCountedModes.add(modeKey(this.device));
@@ -1115,22 +1122,46 @@ export class LiveState {
 
   /**
    * True when the open set counts on the unit's reps: the unit reported a rep in it, or
-   * has reported reps in this training mode before (VW-1084). False with no open set.
+   * has reported reps in this training mode before (VW-1084) and is not overdue in this
+   * set (VW-1088). False with no open set.
    */
   countsDeviceReps(): boolean {
     if (this.set === undefined) return false;
+    if (deviceRepCount(this.set) !== undefined) return true;
+    return this.deviceCountedModes.has(modeKey(this.device)) && !this.deviceRepsOverdue();
+  }
+
+  /**
+   * True when the unit has counted reps in this training mode before but has reported none
+   * in the open set within {@link DEVICE_SILENT_AFTER_SERVER_REPS}, so the set has fallen
+   * back to the server's count (VW-1088). The last server rep is still in progress, so it
+   * is not one the unit owes. Turns false again on the unit's first rep event.
+   */
+  deviceRepsOverdue(): boolean {
+    if (this.set === undefined || deviceRepCount(this.set) !== undefined) return false;
     return (
-      deviceRepCount(this.set) !== undefined || this.deviceCountedModes.has(modeKey(this.device))
+      this.deviceCountedModes.has(modeKey(this.device)) &&
+      this.set.reps.length - 1 >= DEVICE_SILENT_AFTER_SERVER_REPS
     );
+  }
+
+  /** Keep the fallback count on show as a floor, just before the unit's count takes over. */
+  private holdFallbackCount(): void {
+    if (this.set !== undefined && this.deviceRepsOverdue()) {
+      this.fallbackRepCount = this.set.reps.length;
+    }
   }
 
   /**
    * The open set's headline rep count (VW-1084): the unit's count, 0 while a set that
-   * counts on the unit waits for its first rep, else the server's count as before.
+   * counts on the unit waits for its first rep, else the server's count. A unit that starts
+   * reporting after the fallback never lowers it (VW-1088).
    */
   liveRepCount(): number | undefined {
     if (this.set === undefined) return undefined;
-    return deviceRepCount(this.set) ?? (this.countsDeviceReps() ? 0 : this.set.reps.length);
+    const counted = deviceRepCount(this.set);
+    if (counted !== undefined) return Math.max(counted, this.fallbackRepCount);
+    return this.countsDeviceReps() ? 0 : this.set.reps.length;
   }
 
   /**
@@ -1162,6 +1193,7 @@ export class LiveState {
     if (this.set === undefined) {
       return;
     }
+    this.holdFallbackCount();
     const existing = this.set.firmwareReps ?? [];
     const needsTerminalRep = existing.length < deviceReportedTotal;
     const firmwareReps = needsTerminalRep

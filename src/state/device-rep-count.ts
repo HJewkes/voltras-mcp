@@ -7,6 +7,18 @@
 
 import type { ActiveSet } from './live-state.js';
 
+/** Which count a pushed rep number came from: the unit's own, or the server's. */
+export type RepCountSource = 'device' | 'server';
+
+/**
+ * How many reps the server may finish in a set with no rep event from the unit before the
+ * set counts on the server instead (VW-1088). Three covers two settling movements and one
+ * real rep the unit should have reported. Counted in reps, not seconds, so a pause between
+ * settling in and rep 1 cannot trip it. SOFTWARE DEFAULT, not a measured value: it stands
+ * until the bench rep check (VW-16).
+ */
+export const DEVICE_SILENT_AFTER_SERVER_REPS = 3;
+
 type DeviceRepFields = Pick<ActiveSet, 'firmwareReps' | 'firmwareTotalRepCount'>;
 
 /**

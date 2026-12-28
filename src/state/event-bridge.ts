@@ -1631,9 +1631,13 @@ function evaluateRepTriggers(
     if (spec.type === 'rep_count_reached') {
       // VW-1084: a set that counts on the unit fires its target from the unit's rep events.
       if (live.countsDeviceReps()) continue;
-      if (actualReps !== spec.value) continue;
+      // VW-1088: a fallback starts several reps in, so a target already passed fires late.
+      const reached = live.deviceRepsOverdue()
+        ? actualReps >= spec.value
+        : actualReps === spec.value;
+      if (!reached) continue;
       if (!live.tryFireTrigger(key)) continue;
-      const payload = buildSetTargetReachedPayload(set, device, spec.value, actualReps);
+      const payload = buildSetTargetReachedPayload(set, device, spec.value, actualReps, 'server');
       channels.publish(payload);
       continue;
     }
@@ -1675,7 +1679,8 @@ function evaluateRepTriggers(
  * Fire `rep_count_reached` on the unit's own rep count (VW-1084). Called on each rep the
  * unit reports, so a target of N fires on the unit's rep N, including the last rep of a
  * set of exactly N. A skipped rep number that jumps past N still fires, once: the dedupe
- * ledger is shared with the server-count path, which stands down for such a set.
+ * ledger is shared with the server-count path, which stands down for such a set. A target
+ * that path fired during a fallback (VW-1088) is in the ledger too, so it stays fired.
  */
 function evaluateDeviceRepTarget(
   live: LiveState,
@@ -1688,7 +1693,7 @@ function evaluateDeviceRepTarget(
   for (const spec of set.watch.notifyOn) {
     if (spec.type !== 'rep_count_reached' || count < spec.value) continue;
     if (!live.tryFireTrigger(triggerDedupeKey(spec))) continue;
-    channels.publish(buildSetTargetReachedPayload(set, device, spec.value, count));
+    channels.publish(buildSetTargetReachedPayload(set, device, spec.value, count, 'device'));
   }
 }
 
