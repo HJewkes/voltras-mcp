@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ChannelEvent, ChannelPublisher } from '../../../state/channel-publisher.js';
 import { LiveState } from '../../../state/live-state.js';
+import { buildUiActionPayload } from '../../../state/ui-action-event.js';
 import { openTestStore, type SessionStore } from '../../../store/__tests__/open-test-store.js';
 import { makeCueSettings } from '../../cue-settings.js';
 import { FOCUS_LINE_SOURCE } from '../delivery-emitter.js';
@@ -115,4 +116,22 @@ describe('installCueLayer speech', () => {
     expect(spokenSources).toEqual(['set_intro', 'slowdown']);
     expect(spawned.lines).toHaveLength(2);
   });
+
+  it.each(['off', 'on'] as const)(
+    'flag %s: a dashboard tap mid-set says nothing (VW-1129)',
+    async (flag) => {
+      const tee = install(flag);
+      tee.publish(started(SET_ID));
+      await settle();
+      const before = [...spawned.lines];
+
+      tee.publish(
+        buildUiActionPayload({ action: 'rest.skip', surface: 'phone', restRemainingS: 0 }),
+      );
+      await settle();
+
+      expect(before).toHaveLength(1);
+      expect(spawned.lines).toEqual(before);
+    },
+  );
 });
