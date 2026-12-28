@@ -169,6 +169,8 @@ import {
   composeSessionTitle,
   deriveExerciseTargets,
   recordWithEffort,
+  replayedOpenSet,
+  replayedRecord,
   resolveCompletedSetName,
   withEffort,
   resolveSummarySessionId,
@@ -247,6 +249,7 @@ import {
   type CurrentRest,
   type RestReading,
 } from '../state/rest-adjustment.js';
+import type { ReplayRecord } from '../state/replay-record.js';
 import type { RestTimerRegistry } from '../state/rest-timer.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import { publishUiAction } from '../state/ui-action-event.js';
@@ -449,6 +452,8 @@ export interface DashboardServerState {
    * keep working — the action route answers 501 without it, rather than 500.
    */
   actionTools?: CapturedTools;
+  /** Set only while replaying a stored moment (VW-1060). */
+  replay?: ReplayRecord;
 }
 
 /** Default `?limit=` for `/api/exercises`; the seed catalog is ~30 entries. */
@@ -2022,10 +2027,16 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
     // top-level `sets` below still reports the primary slot's for the single view.
     const device = slot.live.snapshotDevice();
     const liveSet = slot.live.snapshotSet();
+    const replayed = state.replay?.slots[slotId] !== undefined;
     const slotActive =
-      liveSet === undefined ? undefined : withEffort(liveSet, device, slot.live.liveRepCount?.());
+      liveSet === undefined
+        ? undefined
+        : replayed
+          ? replayedOpenSet(liveSet)
+          : withEffort(liveSet, device, slot.live.liveRepCount?.());
+    const shape = replayed ? replayedRecord : recordWithEffort;
     const slotCompleted = (slot.live.snapshotCompletedSets?.() ?? []).map((record) =>
-      resolveCompletedSetName(recordWithEffort(record), catalogEntry(state, record.exerciseId)),
+      resolveCompletedSetName(shape(record), catalogEntry(state, record.exerciseId)),
     );
     devices.push({
       slotId,
@@ -2279,6 +2290,10 @@ type RevSnapshot = SnapshotResponse & { rev: number };
 async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSnapshot> {
   const gathered = gatherSnapshotState(state);
   const rev = ++snapshotRev;
+  // Every field resolved below is one a replay names as unknown (VW-1060).
+  if (state.replay !== undefined) {
+    return { ...buildSnapshotView({ ...gathered, replay: state.replay }), rev };
+  }
   const expectedSetupCard = await resolveExpectedSetupCard(state, gathered.exerciseId);
   const sessionPace = await resolveSessionPace(state, gathered);
   const guidance = await resolveSetGuidance(state, gathered);
