@@ -27,7 +27,7 @@ sourced: 2026-09-30
 
 The body map is the `#/body` page of the wall dashboard. It shows how many working sets each
 muscle got this week, which lifts are getting stronger, and what your plan still owes. The
-page is in the dashboard's side rail as "body" (`src/dashboard/spa/panels/DashboardChrome.tsx:38-46`<!-- anchor: body: { name: 'body' } -->).
+page is in the dashboard's side rail as "body" (`src/dashboard/spa/panels/DashboardChrome.tsx:41-48`<!-- anchor: body: { name: 'body' } -->).
 
 ## What the page shows <Badge type="warning" text="Coming soon" />
 
