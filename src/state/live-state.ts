@@ -1619,6 +1619,28 @@ export class LiveState {
     }
     return null;
   }
+
+  /** Install a state rebuilt from the store (VW-1060); see `live-state-hydrate.ts`. */
+  restore(state: RestoredLiveState): void {
+    this.device = { ...state.device };
+    this.session = state.session;
+    this.set = state.set;
+    this.completedSets = state.completedSets.slice(-COMPLETED_SET_RING_CAP);
+    const counted = state.completedSets.map(({ set, device }) => ({ set, device }));
+    if (state.set !== undefined) counted.push({ set: state.set, device: state.device });
+    for (const { set, device } of counted) {
+      if ((set.firmwareReps ?? []).length > 0) this.deviceCountedModes.add(modeKey(device));
+    }
+  }
+}
+
+/** What {@link LiveState.restore} installs, already cut to one moment. */
+export interface RestoredLiveState {
+  device: DeviceSnapshot;
+  session: ActiveSession;
+  set: ActiveSet | undefined;
+  /** In closing order, oldest first. */
+  completedSets: readonly CompletedSetRecord[];
 }
 
 /**

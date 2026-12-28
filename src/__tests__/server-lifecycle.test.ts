@@ -146,4 +146,17 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     expect(result.code).toBe(0);
     expect(result.durationMs).toBeLessThan(2000);
   });
+
+  it('refuses to replay a stored moment against a real adapter (VW-1060)', async () => {
+    const child = spawnServer({
+      VOLTRA_ADAPTER: 'node',
+      VMCP_REPLAY_AT: '2026-01-05T10:00:00Z',
+      VMCP_DASHBOARD_PORT: 'off',
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    const result = await waitForExit(child);
+    expect(result.code).toBe(1);
+    expect(stderr).toContain('Set VOLTRA_ADAPTER=mock');
+  });
 });
