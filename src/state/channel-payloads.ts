@@ -47,6 +47,7 @@ import { selectEligibleReps, type VelocityLossExclusion } from './rep-eligibilit
 import type { WeightImpliedResult } from './weight-implied-watch.js';
 import type { BilateralDivergence } from './bilateral-reconciler.js';
 import { countedReps } from '../store/rep-count.js';
+import type { RepCountSource } from './device-rep-count.js';
 
 /**
  * Round an m/s velocity to three decimal places for serialization.
@@ -1022,6 +1023,7 @@ export function buildSetTargetReachedPayload(
   device: DeviceSnapshot,
   target: number,
   actualReps: number,
+  countSource: RepCountSource,
 ): { meta: Record<string, string>; content: string } {
   const setIdShort = set.setId.slice(0, 8);
   const meta: Record<string, string> = {
@@ -1031,6 +1033,7 @@ export function buildSetTargetReachedPayload(
     session_id: set.sessionId,
     target_rep_count: String(target),
     actual_rep_count: String(actualReps),
+    rep_count_source: countSource,
   };
   const summary = `Target reached: ${actualReps}/${target} reps on set ${setIdShort}.`;
   const content = JSON.stringify({
