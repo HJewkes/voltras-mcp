@@ -564,12 +564,10 @@ function summaryLoad(
   return { weight: load.value, unit: load.unit };
 }
 
-/** A rail summary's `weight` + `unit` for a bar two units share: the heading's own total. */
-function barSummaryLoad(
-  load: BarLoad,
-  displayUnit: MassUnit,
-): { weight: number | string; unit: MassUnit } {
-  return { weight: load.total?.value ?? NO_VALUE, unit: displayUnit };
+/** A rail row at the heading's own total when its exercise is on a bar two units share. */
+function withRailBarLoad(row: SessionRailExercise, bar: BarLoad | undefined): SessionRailExercise {
+  if (bar === undefined) return row;
+  return { ...row, summary: { ...row.summary, weight: bar.total?.value ?? NO_VALUE } };
 }
 
 /** One prescription lockup's cells, in the shape titan's `SetsRepsLoad` takes. */
@@ -841,11 +839,7 @@ export function deriveActiveSetStates(model: DashboardModel): SessionRailExercis
  * `weight` shows the live value, or `—` when no weight is set yet (never a faked 0).
  * On real hardware it is the live cascade value.
  */
-function buildActiveRow(
-  model: DashboardModel,
-  displayUnit: MassUnit,
-  bar: BarLoad | undefined,
-): SessionRailExercise {
+function buildActiveRow(model: DashboardModel, displayUnit: MassUnit): SessionRailExercise {
   const { session, live } = model;
   const done = activeCompletedSets(session);
 
@@ -866,7 +860,7 @@ function buildActiveRow(
         workingCompletedSets(session).filter((set) => set.exerciseName === session.exerciseName)
           .length + (live ? 1 : 0),
       reps: bestRepsSoFar(done, live) ?? NO_VALUE,
-      ...(bar ? barSummaryLoad(bar, displayUnit) : summaryLoad(session.weightLbs, displayUnit)),
+      ...summaryLoad(session.weightLbs, displayUnit),
     },
     ...(session.tempo ? { tempo: session.tempo } : {}),
     indicator: 'velocity-loss',
@@ -899,7 +893,6 @@ function buildDoneRow(
   planned: PlannedExerciseModel,
   session: SessionModel,
   displayUnit: MassUnit,
-  bar: BarLoad | undefined,
 ): SessionRailExercise {
   const logged = session.completedSets.filter((s) => s.exerciseName === planned.name);
   return {
@@ -908,7 +901,7 @@ function buildDoneRow(
     summary: {
       sets: planned.plannedSets,
       reps: planned.repsLabel,
-      ...(bar ? barSummaryLoad(bar, displayUnit) : summaryLoad(planned.weightLbs, displayUnit)),
+      ...summaryLoad(planned.weightLbs, displayUnit),
     },
     indicator: 'velocity-loss',
     setStates: logged.map((set) => ({ status: 'done', velocities: velocityRatios(set.reps) })),
@@ -976,6 +969,11 @@ export function deriveRailExercises(
   displayUnit: MassUnit = 'lbs',
   barLoads: ReadonlyMap<string, BarLoad> = new Map(),
 ): SessionRailExercise[] {
+  return railRows(model, displayUnit).map((row) => withRailBarLoad(row, barLoads.get(row.name)));
+}
+
+/** The rail's rows, each at its own load; {@link deriveRailExercises} puts the bar loads on. */
+function railRows(model: DashboardModel, displayUnit: MassUnit): SessionRailExercise[] {
   const { session, live } = model;
   // NO SESSION at all — no `snapshot.session`, no plan, nothing logged, nothing streaming
   // (VW-68). Emit an EMPTY list so the rail shows an honest empty treatment rather than a stub
@@ -989,16 +987,15 @@ export function deriveRailExercises(
   ) {
     return [];
   }
-  const activeRow = () => buildActiveRow(model, displayUnit, barLoads.get(session.exerciseName));
   if (session.plannedExercises.length === 0) {
-    return [...leftExerciseRows(session, displayUnit, barLoads), activeRow()];
+    return [...leftExerciseRows(session, displayUnit), buildActiveRow(model, displayUnit)];
   }
 
   const activeIndex = session.plannedExercises.findIndex((e) => e.active);
   return session.plannedExercises.map((planned, i) => {
-    if (planned.active) return activeRow();
+    if (planned.active) return buildActiveRow(model, displayUnit);
     if (activeIndex === -1 || i > activeIndex) return buildUpcomingRow(planned, displayUnit);
-    return buildDoneRow(planned, session, displayUnit, barLoads.get(planned.name));
+    return buildDoneRow(planned, session, displayUnit);
   });
 }
 
@@ -1007,11 +1004,7 @@ export function deriveRailExercises(
  * each was first logged. Without these, a `session.set_exercise` took the earlier exercise's
  * sets off the rail entirely, and the header total stopped counting them.
  */
-function leftExerciseRows(
-  session: SessionModel,
-  displayUnit: MassUnit,
-  barLoads: ReadonlyMap<string, BarLoad>,
-): SessionRailExercise[] {
+function leftExerciseRows(session: SessionModel, displayUnit: MassUnit): SessionRailExercise[] {
   const names = new Set<string>();
   for (const set of session.completedSets) {
     if (set.exerciseName !== null && set.exerciseName !== session.exerciseName) {
@@ -1023,7 +1016,6 @@ function leftExerciseRows(
       name,
       session.completedSets.filter((s) => s.exerciseName === name),
       displayUnit,
-      barLoads.get(name),
     ),
   );
 }
@@ -1033,7 +1025,6 @@ function buildLoggedRow(
   name: string,
   logged: CompletedSet[],
   displayUnit: MassUnit,
-  bar: BarLoad | undefined,
 ): SessionRailExercise {
   return {
     name,
@@ -1041,9 +1032,7 @@ function buildLoggedRow(
     summary: {
       sets: logged.length,
       reps: Math.max(...logged.map((set) => set.repCount)),
-      ...(bar
-        ? barSummaryLoad(bar, displayUnit)
-        : summaryLoad(logged[logged.length - 1].weightLbs, displayUnit)),
+      ...summaryLoad(logged[logged.length - 1].weightLbs, displayUnit),
     },
     indicator: 'velocity-loss',
     setStates: logged.map((set) => ({ status: 'done', velocities: velocityRatios(set.reps) })),

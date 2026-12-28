@@ -214,6 +214,32 @@ describe('a finished bar set whose partner setting is missing (VW-1111)', () => 
     expect(text).toContain('SET JUST COMPLETED VTS Squat 3 × 3 @ — lbs');
   });
 
+  it('shows the same load on the rail for a finished exercise still ahead in the plan', () => {
+    const planned = { sets: 1, repsLow: 3, weightLbs: 40 };
+    const prescription: PrescriptionView = {
+      ...planned,
+      exercises: [
+        { ...planned, name: 'VTS Curl', order: 0, active: true },
+        { ...planned, name: 'VTS Squat', order: 1, active: false },
+        { ...planned, name: 'VTS Row', order: 2, active: false },
+      ],
+    };
+    const states = [
+      { base: restOnBar(WEIGHED), load: '80', caption: '40 + 40 lbs · cables only' },
+      { base: restWithPartner(noSetting), load: '—', caption: UNKNOWN },
+    ];
+    for (const { base, load, caption } of states) {
+      const session = { sessionId: 'sess-bar', exerciseName: 'VTS Curl' };
+
+      const { text } = render({ ...base, session, unitCoupling: null, barRig: null }, prescription);
+
+      expect(text).toContain(`VTS Squat 1 × 3 @ ${load} lbs`);
+      expect(text).toContain(`VTS Squat · ${caption}`);
+      expect(text).toContain('VTS Row 1 × 3 @ 40 lbs');
+      expect(text).not.toContain('VTS Squat 1 × 3 @ 40 lbs');
+    }
+  });
+
   it('keeps an exercise the session has left at a dash on the rail', () => {
     const base = restWithPartner(noSetting);
     const session = { sessionId: 'sess-bar', exerciseName: 'VTS Curl' };

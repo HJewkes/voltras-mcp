@@ -41,8 +41,8 @@
     {
       "name": "a finished planned bar exercise shows one unit's plan",
       "file": "src/dashboard/spa/live-page/model.ts",
-      "find": "barLoads.get(planned.name)",
-      "replace": "undefined",
+      "find": "  return railRows(model, displayUnit).map((row) => withRailBarLoad(row, barLoads.get(row.name)));",
+      "replace": "  return railRows(model, displayUnit).map((row) =>\n    withRailBarLoad(row, row.name === model.session.exerciseName ? barLoads.get(row.name) : undefined),\n  );",
       "kills": [
         "one bar load in the recap rows and the rail (VW-1114) shows a finished planned bar exercise at the bar's load, not one unit's plan"
       ]
@@ -82,6 +82,15 @@
       "replace": "(session.barRig ?? null) : null",
       "kills": [
         "one bar load in the recap rows and the rail (VW-1114) says cables only, never that the bar was not measured, once its rig is no longer sent"
+      ]
+    },
+    {
+      "name": "a finished bar exercise still ahead in the plan keeps one unit's load",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "  return railRows(model, displayUnit).map((row) => withRailBarLoad(row, barLoads.get(row.name)));",
+      "replace": "  return railRows(model, displayUnit).map((row) =>\n    row.upcoming ? row : withRailBarLoad(row, barLoads.get(row.name)),\n  );",
+      "kills": [
+        "a finished bar set whose partner setting is missing (VW-1111) shows the same load on the rail for a finished exercise still ahead in the plan"
       ]
     }
   ]
