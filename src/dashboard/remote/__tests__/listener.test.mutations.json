@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the live stream is on the public list",
+      "file": "src/dashboard/remote/gate.ts",
+      "find": "  '/app/manifest.webmanifest',\n",
+      "replace": "  '/api/stream',\n  '/app/manifest.webmanifest',\n",
+      "kills": ["an unpaired device gets 401 on /api/stream"]
+    },
+    {
+      "name": "the public list is a prefix",
+      "file": "src/dashboard/remote/gate.ts",
+      "find": "PUBLIC_ASSETS.has(pathname)",
+      "replace": "pathname.startsWith('/app/')",
+      "kills": ["an unpaired device gets 401 on /app/assets/x.js"]
+    },
+    {
+      "name": "the Funnel header is ignored",
+      "file": "src/dashboard/remote/gate.ts",
+      "find": "headers['tailscale-funnel-request'] !== undefined",
+      "replace": "headers['tailscale-funnel-request'] === 'never'",
+      "kills": [
+        "a request the proxy did not vouch for, with a valid cookie is refused with the Funnel header"
+      ]
+    },
+    {
+      "name": "a revoke does not close an open stream",
+      "file": "src/dashboard/remote/listener.ts",
+      "find": "    if (!stillPaired()) res.destroy();\n",
+      "replace": "",
+      "kills": [
+        "ending a pairing refuses the next request and closes the open stream after a revoke"
+      ]
+    },
+    {
+      "name": "the device policy is not asked",
+      "file": "src/dashboard/server.ts",
+      "find": "access.via === 'remote' && !isDeviceWriteAllowed",
+      "replace": "access.via !== 'remote' && !isDeviceWriteAllowed",
+      "kills": ["a paired device may change no plan"]
+    },
+    {
+      "name": "the body names its own device",
+      "file": "src/dashboard/server.ts",
+      "find": "  if (access.via === 'loopback') return body;",
+      "replace": "  if (access.via !== undefined) return body;",
+      "kills": ["a paired device logs bodyweight as itself, whatever the body claims"]
+    },
+    {
+      "name": "every device shares one write token",
+      "file": "src/dashboard/remote/listener.ts",
+      "find": ".update(device.id)",
+      "replace": ".update('device')",
+      "kills": ["a paired device gets its own write token, never the loopback one"]
+    },
+    {
+      "name": "a remote write needs no Origin",
+      "file": "src/dashboard/write-guard.ts",
+      "find": "  if (headers.origin === expectedOrigin)",
+      "replace": "  if (headers.origin === expectedOrigin || headers.origin === undefined)",
+      "kills": ["a paired device cannot write with no Origin"]
+    }
+  ]
+}

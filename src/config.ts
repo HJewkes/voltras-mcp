@@ -25,6 +25,9 @@
 //     pounds; unset (default) means the rating is UNKNOWN, not unlimited (VW-274).
 //   - VMCP_LOAD_LIMIT_LBS              — the lifter's load limit in pounds; unset
 //     (default) means no limit (VW-1052). Read here only, so no tool can raise it.
+//   - VMCP_REMOTE_HOST                 — the name paired devices reach the dashboard by;
+//     unset (default) means no remote access (VW-854).
+//   - VMCP_REMOTE_PORT                 — its loopback port, default 7724.
 //   - VMCP_JOURNAL, VMCP_JOURNAL_DIR, VMCP_JOURNAL_RETENTION_DAYS — the session
 //     journal, see `state/journal-config.ts` (VW-1059).
 //
@@ -284,6 +287,11 @@ export interface Config {
    * limit off.
    */
   readonly loadLimitLbs: number | undefined;
+  /** As set. The remote listener checks it, so a bad name turns only that off (VW-854). */
+  readonly remoteHost: string | undefined;
+  /** `null` when set to something that is not a port. No default then: Serve points at one port. */
+  readonly remotePort: number | null;
+  readonly pairedDevicesPath: string;
   readonly journal: JournalConfig;
 }
 
@@ -383,8 +391,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trueCoach: loadTrueCoachConfig(env, home),
     mountRatingLbs,
     loadLimitLbs,
+    remoteHost: env.VMCP_REMOTE_HOST?.trim() || undefined,
+    remotePort: parseRemotePort(env.VMCP_REMOTE_PORT),
+    pairedDevicesPath: `${home}/.voltras/paired-devices.json`,
     journal: loadJournalConfig(env, raw, home),
   }) satisfies Config;
+}
+
+const DEFAULT_REMOTE_PORT = 7724;
+
+function parseRemotePort(raw: string | undefined): number | null {
+  if (raw === undefined || raw === '') return DEFAULT_REMOTE_PORT;
+  const port = /^\d{1,5}$/.test(raw) ? Number(raw) : 0;
+  return port >= 1 && port <= 65535 ? port : null;
 }
 
 /** `undefined` when unset; throws on anything that is not a positive finite number. */

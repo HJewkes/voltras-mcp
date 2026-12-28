@@ -361,6 +361,17 @@ Every write route, the action route included, passes the same guard before it ru
 loopback `Host`, a matching `Origin`, a JSON content type and the per-boot write token
 (`src/dashboard/server.ts`, `src/dashboard/write-guard.ts`).
 
+### The remote port
+
+Setting [`VMCP_REMOTE_HOST`](/reference/environment-variables) opens a second port on
+`127.0.0.1` for `tailscale serve` to forward to (`src/dashboard/remote/listener.ts`). It serves
+the same routes to paired devices only. Until a device is paired, every route answers 401
+`not_paired` except the pairing page at `/` and `/app`, `POST /api/pair`, the web manifest and
+the app icons (`src/dashboard/remote/gate.ts`). A paired device may save bodyweight, the weekly
+check-in and the session check-in; any other write answers 403 `device_not_allowed`
+(`src/dashboard/remote/device-writes.ts`). There is no page yet that makes a pairing code, so
+no device can be paired today.
+
 ## Seeing a PR star on the goals page
 
 `dashboard-mock-drive.mjs --goal=<exerciseId>` drives the whole goal-coach loop with no
