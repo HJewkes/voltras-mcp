@@ -135,9 +135,9 @@ const SESSION_END_DESCRIPTION =
 const SESSION_CHECKIN_DESCRIPTION =
   'Record a check-in against a session (RP corpus, "Client Check Ins"): "How did it go?" ' +
   '(`went`), "How did you feel?" (`felt`), "Did anything feel off?" (`off`), "Any questions?" ' +
-  '(`questions`) — all free text — and "How are you feeling about the next session/week?" ' +
-  "(`next`), plus `soreness`/`joint`/`motivation`, on RP's coarse 3-point scale (`low`/`medium`/" +
-  '`high`, never 5- or 10-point). Completion (loads, reps, sets) is already telemetry-derivable ' +
+  '(`questions`) take free text. `next` ("How are you feeling about the next session/week?"), ' +
+  '`soreness`, `joint` and `motivation` accept only `low`, `medium` or `high`; any other text ' +
+  'is rejected, so put the detail in `notes`. Completion (loads, reps, sets) is already telemetry-derivable ' +
   '— show the lifter their own numbers back rather than asking `went` as a prompt; it exists ' +
   'only to store whatever they volunteer, and like every other code it is optional, never ' +
   'required. `soreness`, `joint` and `motivation` are withheld until the lifter has a training ' +

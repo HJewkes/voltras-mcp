@@ -69,7 +69,8 @@ Upgrade Node and restart the server.
 
 Call `server.health` and read `voiceReady`. A false `addon` (`whisperCli` is an alias) means the
 `nodejs-whisper` native addon is not installed; run `npm ci`. A false `model` means the
-speech model has not been downloaded yet.
+speech model has not been downloaded yet. `system.listen_start` downloads it, which needs a
+network connection; call `server.health` again to see it turn true.
 
 ### No spoken cues
 
