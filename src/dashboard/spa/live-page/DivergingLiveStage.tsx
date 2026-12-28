@@ -23,7 +23,7 @@
  * never a mirrored or fabricated limb. That rule comes from VW-71 and it is the
  * reason the model's sides are nullable at all.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View, Text, type LayoutChangeEvent } from 'react-native';
 import { DualGhostSpark, useOnSurfaceColor } from '@titan-design/react-ui';
 import { DualVelocityStrip, LiveAuraFrame } from '@titan-design/react-ui/workout';
@@ -161,6 +161,7 @@ export function DivergingLiveStage({
   asymmetry,
   asymmetrySetup = null,
   fatigueVerdict = null,
+  phoneLine = null,
 }: {
   model: LiveDashboardModel;
   hero: DivergingHeroModel;
@@ -168,6 +169,11 @@ export function DivergingLiveStage({
   asymmetrySetup?: SetupComparabilityVerdict | null;
   /** WA's combined verdict over the folded limbs, off the page's one fatigue model. */
   fatigueVerdict?: FatigueVerdict | null;
+  /**
+   * The phone's one line (VW-1118). It takes the place of the controls row and the curves, whose
+   * reading it carries, so the bars keep the height.
+   */
+  phoneLine?: ReactNode;
 }) {
   const { live, session } = model;
   const [contentW, setContentW] = useState(0);
@@ -186,16 +192,18 @@ export function DivergingLiveStage({
     <LiveAuraFrame category={verdict} style={{ flex: 1, borderRadius: 0, borderWidth: 0 }}>
       <View
         onLayout={(e: LayoutChangeEvent) => setContentW(e.nativeEvent.layout.width)}
-        style={{ flex: 1, padding: 24, gap: 10 }}
+        style={{ flex: 1, padding: phoneLine === null ? 24 : 16, gap: 10 }}
       >
-        <LiveControlsRow
-          tempo={session.tempo}
-          verdict={verdict}
-          message={message}
-          containerWidth={contentW}
-          livePhase={live.phase}
-          phaseElapsedMs={live.phaseElapsedMs}
-        />
+        {phoneLine === null && (
+          <LiveControlsRow
+            tempo={session.tempo}
+            verdict={verdict}
+            message={message}
+            containerWidth={contentW}
+            livePhase={live.phase}
+            phaseElapsedMs={live.phaseElapsedMs}
+          />
+        )}
 
         <View
           style={{ flex: STRIP_FLEX }}
@@ -224,12 +232,13 @@ export function DivergingLiveStage({
         {/* Only when there is real per-sample shape to draw. A summary-only rep stream
             yields sample-less curves, and spending a fifth of the stage on a bare axis
             would be worse than leaving the strip full height. */}
-        {hasGhostCurves(hero) ? (
+        {phoneLine === null && hasGhostCurves(hero) ? (
           <GhostSparkBlock hero={hero} targetTempoSeconds={session.tempo ?? null} />
         ) : null}
 
         <AsymmetryCallout asymmetry={asymmetry} setup={asymmetrySetup} />
         <AwaitingSides hero={hero} />
+        {phoneLine}
       </View>
     </LiveAuraFrame>
   );

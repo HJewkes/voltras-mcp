@@ -429,10 +429,6 @@ export function mapStoreToFatigueModel(sources: LiveViewSources): LiveFatigueMod
   const verdictReps = isDual
     ? foldLimitingReps(limbs.map((limb) => ({ ...limb, reps: settledReps(limb.reps) })))
     : settledReps(reps);
-  const workingStandard = workingRomMetres(reps);
-  // Prescribed concentric duration (seconds) — the [ecc, pauseBottom, con, pauseTop]
-  // tuple's index 2 — is the reference the per-rep tempo-deviation tint compares to.
-  const targetConcSec = prescription?.tempo?.[2] ?? null;
   // VW-272: the geometry gate runs before the imbalance it governs, so the card
   // carries both the verdict and the reason it was allowed or withheld. On a bar two
   // units share (VW-1105) there is no left/right to compare: the cables move together, so
@@ -440,6 +436,24 @@ export function mapStoreToFatigueModel(sources: LiveViewSources): LiveFatigueMod
   const onBar = sharedBarUnits(snapshot) !== null;
   const asymmetrySetup = onBar ? null : buildAsymmetrySetup(limbs);
 
+  return {
+    ...fatigueOfReps(reps, verdictReps, prescription),
+    contributingLimbCount: limbs.length,
+    asymmetrySetup,
+    asymmetry: onBar ? null : buildAsymmetry(limbs, asymmetrySetup),
+  };
+}
+
+/** The half of the model that reads one rep stream, open or finished. */
+function fatigueOfReps(
+  reps: readonly Rep[],
+  verdictReps: readonly Rep[],
+  prescription: LiveViewSources['prescription'],
+): Omit<LiveFatigueModel, 'contributingLimbCount' | 'asymmetrySetup' | 'asymmetry'> {
+  const workingStandard = workingRomMetres(reps);
+  // Prescribed concentric duration (seconds) — the [ecc, pauseBottom, con, pauseTop]
+  // tuple's index 2 — is the reference the per-rep tempo-deviation tint compares to.
+  const targetConcSec = prescription?.tempo?.[2] ?? null;
   return {
     // Withheld until a trusted fitted profile reaches the wall: a stated effort read off
     // velocity loss is the conversion VW-302 forbids (VW-485).
@@ -462,9 +476,25 @@ export function mapStoreToFatigueModel(sources: LiveViewSources): LiveFatigueMod
     ),
     tempoSeconds: getSetTempoSeconds({ reps: reps as Rep[] }),
     targetTempoSeconds: prescription?.tempo ?? null,
-    contributingLimbCount: limbs.length,
-    asymmetrySetup,
-    asymmetry: onBar ? null : buildAsymmetry(limbs, asymmetrySetup),
+  };
+}
+
+/**
+ * The set just finished, read the way the open one was (VW-1118), for the phone's rest screen.
+ * Null when there is none, or its reps never arrived. The plan is the current exercise's, so a set from the
+ * exercise just left is read without its targets.
+ */
+export function mapLastSetToFatigueModel(sources: LiveViewSources): LiveFatigueModel | null {
+  const { snapshot, accumulator, prescription } = sources;
+  // The set the recap shows: one that counted no reps never reaches the wall.
+  const last = accumulator.setLog.filter((set) => set.repCount > 0).at(-1);
+  if (!last || last.reps.length === 0) return null;
+  const isCurrentExercise = last.exerciseName === (snapshot?.session?.exerciseName ?? null);
+  return {
+    ...fatigueOfReps(last.reps, last.reps, isCurrentExercise ? prescription : null),
+    contributingLimbCount: 1,
+    asymmetrySetup: null,
+    asymmetry: null,
   };
 }
 
