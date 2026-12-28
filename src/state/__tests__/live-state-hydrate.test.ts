@@ -22,6 +22,7 @@ import {
   type HydrationSource,
 } from '../live-state-hydrate.js';
 import type { LiveState } from '../live-state.js';
+import { ALWAYS_UNKNOWN } from '../replay-unknown.js';
 import { bootstrapState, getSlot, type ServerState } from '../server-state.js';
 
 const FIRST = 'cable-chest-press';
@@ -309,6 +310,16 @@ describe('one past, two futures', () => {
     return { fields: JSON.parse(text) as Record<string, Fields>, slot };
   }
 
+  /** A name covers every finished set, so there only the names no row can answer are checked. */
+  function expectNamedAbsent(slot: HydratedSlot): void {
+    for (const [part, fields] of Object.entries(parts(slot))) {
+      const owner = part.split('#')[0]!;
+      const named: readonly string[] = part.includes('#') ? ALWAYS_UNKNOWN : slot.unknown;
+      const shown = present(fields).map((field) => `${owner}.${field}`);
+      expect(shown.filter((path) => named.includes(path))).toEqual([]);
+    }
+  }
+
   function expectNoClash(a: HydratedSlot, b: HydratedSlot): void {
     const [left, right] = [comparable(a), comparable(b)];
     expect(Object.keys(left.fields)).toEqual(Object.keys(right.fields));
@@ -348,6 +359,8 @@ describe('one past, two futures', () => {
       true,
     ]);
     moments.forEach((_at, index) => {
+      expectNamedAbsent(calm[index]!);
+      expectNamedAbsent(busy[index]!);
       expectNoClash(calm[index]!, busy[index]!);
       const [later, facts] = [busy[index]!.lastKnown, calm[index]!.lastKnown];
       expect(later.weight).toEqual(facts.weight);
@@ -677,6 +690,19 @@ describe('the last exercise named by t', () => {
       });
     },
   );
+
+  it('ignores a switch the tool refused', async () => {
+    await call('session.start', { exerciseId: FIRST });
+    const refused = connection.placeholders.get('session.set_exercise')!.handler as (
+      args: unknown,
+      extra: unknown,
+    ) => Promise<ToolResult>;
+    expect((await refused({ exerciseId: 'no-such-exercise' }, {})).isError).toBe(true);
+    const at = now();
+    await call('session.end');
+
+    expect((await hydrate(at)).lastKnown.exercise?.exercise).toBe(FIRST);
+  });
 
   it('names what session.start named until a set or a switch names another', async () => {
     await call('session.start', { exerciseName: 'Band Pull' });

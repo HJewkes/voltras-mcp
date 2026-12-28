@@ -70,8 +70,7 @@
       "find": "autoArmed && row.upgraded === true",
       "replace": "autoArmed && row.upgraded === undefined",
       "kills": [
-        "a replay at t shows no exercise or purpose for an auto-armed set that was later upgraded",
-        "one past, two futures says nothing the other future would contradict: a set the bridge opened with no exercise id"
+        "a replay at t shows no exercise or purpose for an auto-armed set that was later upgraded"
       ]
     },
     {
@@ -111,11 +110,18 @@
     {
       "name": "believe a call that never completed",
       "file": "src/state/replay-last-known.ts",
-      "find": "row.resultStatus === 'ok' && row.completedAt! <= at",
-      "replace": "row.createdAt <= at",
+      "find": "  const done = rows.filter((row) => row.resultStatus === 'ok' && row.completedAt! <= at);",
+      "replace": "  const done = rows\n    .filter((row) => row.resultStatus !== 'error')\n    .map((row) => ({ ...row, completedAt: row.completedAt ?? row.createdAt }));",
       "kills": [
         "the last exercise named by t stays the older one, with its older time, when completeUiAction fails for a switch"
       ]
+    },
+    {
+      "name": "believe a call the tool refused",
+      "file": "src/state/replay-last-known.ts",
+      "find": "row.resultStatus === 'ok' && ",
+      "replace": "",
+      "kills": ["the last exercise named by t ignores a switch the tool refused"]
     },
     {
       "name": "pair a set before its partner closed",
