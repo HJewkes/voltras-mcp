@@ -42,7 +42,7 @@ still open" tag replaces the duration (`src/dashboard/read-models/session-summar
 `src/dashboard/spa/planner/summary/SummaryHeader.tsx`).
 
 The page loads once and does not poll, because a finished session's numbers do not change
-(`src/dashboard/spa/planner/SessionSummaryPage.tsx:14-15`<!-- anchor: does not poll -->). If you opened it on a session in
+(`src/dashboard/spa/planner/SessionSummaryPage.tsx:15-16`<!-- anchor: does not poll -->). If you opened it on a session in
 progress, reload the page after [`session.end`](/reference/session) to see the final numbers.
 
 <CaptureCallouts
