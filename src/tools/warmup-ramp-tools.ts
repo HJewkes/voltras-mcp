@@ -39,7 +39,7 @@ import {
 import { getTierSignal, type Tier } from './tier-signal.js';
 import { wrapHandler } from './helpers.js';
 import { readLoadUnknown, type LoadUnknown } from './warmup-load-unknown.js';
-import type { UnitLadder } from '../analytics/bar-target.js';
+import { UNIT_LADDER } from '../analytics/bar-target.js';
 import {
   barRungSettings,
   onBarLbs,
@@ -49,27 +49,7 @@ import {
   type WarmupBar,
 } from './warmup-bar.js';
 
-/**
- * The device takes integer pounds — `device.set_weight` is
- * `z.number().int().min(5).max(200)` (src/schemas/device.ts). The SDK's
- * `getAvailableWeights()` enumerates the same integer ladder, so 1 lb is the
- * real step rather than a fallback.
- */
-export const DEVICE_LOAD_STEP_LBS = 1;
-
-/** `device.set_weight`'s own floor. A rung below it is not settable. */
-const DEVICE_MIN_LOAD_LBS = 5;
-
-/** `device.set_weight`'s own ceiling. A rung converted from a bar load never passes it. */
-const DEVICE_MAX_LOAD_LBS = 200;
-
-const UNIT_LADDER: UnitLadder = {
-  stepLbs: DEVICE_LOAD_STEP_LBS,
-  minLbs: DEVICE_MIN_LOAD_LBS,
-  maxLbs: DEVICE_MAX_LOAD_LBS,
-};
-
-const CABLE_LADDER: LoadLadder = { stepLbs: DEVICE_LOAD_STEP_LBS, minLbs: DEVICE_MIN_LOAD_LBS };
+const CABLE_LADDER: LoadLadder = { stepLbs: UNIT_LADDER.stepLbs, minLbs: UNIT_LADDER.minLbs };
 
 /**
  * What rep-max the working load is treated as, to anchor the ramp's e1RM.
@@ -259,9 +239,9 @@ function rungsForTier(
  * reason, and up to the device's minimum settable weight.
  */
 function toDeviceLoad(raw: number, workingWeightLbs: number): number {
-  const ceiling = workingWeightLbs - DEVICE_LOAD_STEP_LBS;
-  const stepped = Math.floor(raw / DEVICE_LOAD_STEP_LBS) * DEVICE_LOAD_STEP_LBS;
-  return Math.max(DEVICE_MIN_LOAD_LBS, Math.min(stepped, ceiling));
+  const ceiling = workingWeightLbs - UNIT_LADDER.stepLbs;
+  const stepped = Math.floor(raw / UNIT_LADDER.stepLbs) * UNIT_LADDER.stepLbs;
+  return Math.max(UNIT_LADDER.minLbs, Math.min(stepped, ceiling));
 }
 
 /**

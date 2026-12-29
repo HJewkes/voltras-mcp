@@ -16,7 +16,7 @@
 
 import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 
-import { barLiftKind } from '../exercises/bar-lift.js';
+import { couplingAtClose } from '../exercises/bar-lift.js';
 import {
   asBarEfforts,
   readsAsBarRow,
@@ -150,8 +150,8 @@ function near(value: number, reading: number): boolean {
 }
 
 export const BAR_TOTAL_NOTE =
-  'Loads in this target are the total on the bar, both cables together, as history shows ' +
-  'them. Each unit is set to its share: two units at 40 lb is 80 lb.';
+  "Loads in this target are both cables together, without the bar's own weight, as history " +
+  'shows them. Each unit is set to its share: two units at 40 lb is 80 lb.';
 
 /**
  * The note a proposed lift target on a shared bar carries, so its number is never read as
@@ -166,6 +166,5 @@ export async function barTotalNoteFor(
     return undefined;
   }
   const card = await statedCardCoupling(store, { userId: LOCAL_USER_ID, exerciseId });
-  const bar = card === 'rigid' || (card === undefined && barLiftKind(exerciseId) !== null);
-  return bar ? BAR_TOTAL_NOTE : undefined;
+  return couplingAtClose(card, exerciseId, false) === 'rigid' ? BAR_TOTAL_NOTE : undefined;
 }

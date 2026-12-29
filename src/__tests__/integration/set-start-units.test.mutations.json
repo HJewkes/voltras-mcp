@@ -48,7 +48,7 @@
     },
     {
       "name": "no catalog default at close",
-      "file": "src/tools/set-coupling.ts",
+      "file": "src/exercises/bar-lift.ts",
       "find": "  return barLiftKind(exerciseId) === null ? undefined : 'rigid';",
       "replace": "  return undefined;",
       "kills": [
