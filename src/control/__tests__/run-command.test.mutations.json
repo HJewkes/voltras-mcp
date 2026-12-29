@@ -42,7 +42,7 @@
       "replace": "    const loan = await this.state.lease.borrow(() => Promise.resolve());\n    return loan.ok ? runSafely(command, input) : refused(loan.reason);\n",
       "kills": [
         "the loan leaves the coach holding the lease, and ends after a throw",
-        "the loan passes LEASE_LOST through when another client starts a handover"
+        "the loan passes LEASE_LOST through when another client starts a handover and gives it up"
       ]
     },
     {

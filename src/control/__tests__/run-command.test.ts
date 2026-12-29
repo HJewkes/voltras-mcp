@@ -214,12 +214,13 @@ describe('the loan', () => {
   it('leaves the coach holding the lease, and ends after a throw', async () => {
     state.lease.tryAcquire('coach');
     const generation = state.lease.generation();
+    let lentDuringRun = false;
     run.mockImplementation(() => {
-      expect(state.lease.isLent()).toBe(true);
+      lentDuringRun = state.lease.isLent();
       return Promise.reject(new Error('synthetic failure'));
     });
     expect(await submit(body('tap-1'))).toEqual(report({ outcome: 'failed' }));
-    expect(state.lease.isLent()).toBe(false);
+    expect([lentDuringRun, state.lease.isLent()]).toEqual([true, false]);
     expect([state.lease.isHeldBy('coach'), state.lease.generation()]).toEqual([true, generation]);
   });
 
@@ -251,7 +252,13 @@ describe('the loan', () => {
 
   it.each([
     ['takes a free lease', () => state.lease.tryAcquire('other')],
-    ['starts a handover', () => state.lease.beginTransfer()],
+    [
+      'starts a handover and gives it up',
+      () => {
+        state.lease.beginTransfer();
+        state.lease.abortTransfer();
+      },
+    ],
   ])('passes LEASE_LOST through when another client %s', async (_name, interrupt) => {
     run.mockImplementation(async () => {
       const held = fence(state, 'control.test');
