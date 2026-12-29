@@ -1,0 +1,259 @@
+// A planned weight from the write to the coach's reading, through the tool and the dashboard API
+// (VW-1176). A wrong reading can double the load on a person. Every lift and load is invented.
+//
+// MUTATION CONTROL: see the sibling `.mutations.json`.
+
+import { setCatalog } from '@voltras/workout-analytics';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createPlannedExercise, updatePlannedExercise } from '../../dashboard/plan-api.js';
+import { ExerciseService } from '../../exercises/exercise-service.js';
+import { HISTORY_SEED_EXERCISES } from '../../exercises/history-seed-catalog.js';
+import { SEED_CABLE_EXERCISES } from '../../exercises/seed-catalog.js';
+import type { PlannedLoad } from '../../plan/planned-load-read.js';
+import type { ServerState } from '../../state/server-state.js';
+import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
+import { LOCAL_USER_ID, type SetupCard, type StoredPlannedExercise } from '../../store/types.js';
+import { CORE_TOOL_NAMES } from '../../tool-registry.js';
+
+vi.mock('@voltras/node-sdk', () => ({ VoltraSDKError: class extends Error {} }));
+
+const { registerPlanTools } = await import('../plan-tools.js');
+
+type Callback = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
+type Row = StoredPlannedExercise & { plannedLoad?: PlannedLoad };
+
+const BAR = 'vts-squat';
+const CABLE = 'cable-chest-press';
+const AT = '2026-03-02T12:00:00.000Z';
+
+let store: SessionStore;
+let state: ServerState;
+let callbacks: Map<string, Callback>;
+
+beforeAll(() => {
+  setCatalog([...SEED_CABLE_EXERCISES, ...HISTORY_SEED_EXERCISES]);
+});
+
+beforeEach(async () => {
+  store = openTestStore();
+  await store.putTrainingProgram({ id: 'p', name: 'p', createdAt: AT });
+  await store.putTrainingBlock({
+    id: 'b',
+    programId: 'p',
+    name: 'b',
+    orderIndex: 0,
+    weeksCount: 1,
+  });
+  await store.putTrainingWeek({ id: 'w', blockId: 'b', orderIndex: 0, isDeload: false });
+  await store.putWorkoutTemplate({ id: 't', weekId: 'w', name: 't', orderIndex: 0 });
+  state = {
+    config: { adapter: 'node' },
+    store,
+    exercises: new ExerciseService(),
+    slots: new Map(),
+  } as unknown as ServerState;
+  callbacks = new Map();
+  const placeholders = new Map(
+    CORE_TOOL_NAMES.filter((name) => name.startsWith('plan.')).map((name) => [
+      name,
+      { update: (u: { callback: Callback }) => callbacks.set(name, u.callback), remove: () => {} },
+    ]),
+  );
+  registerPlanTools({} as never, state, placeholders as never);
+});
+
+afterEach(async () => {
+  await store.close();
+});
+
+async function call<T>(tool: string, args: unknown): Promise<T> {
+  const result = await callbacks.get(tool)!(args);
+  expect(result.isError, result.content[0]!.text).not.toBe(true);
+  return JSON.parse(result.content[0]!.text) as T;
+}
+
+async function create(fields: Partial<StoredPlannedExercise>): Promise<Row> {
+  const row = { workoutTemplateId: 't', exerciseId: BAR, orderIndex: 0, targetSets: 3 };
+  const reply = await call<{ plannedExercise: Row }>('plan.exercise.create', { ...row, ...fields });
+  return reply.plannedExercise;
+}
+
+async function seedOldRow(fields: Partial<StoredPlannedExercise> = {}): Promise<void> {
+  const row = { id: 'old', workoutTemplateId: 't', exerciseId: BAR, orderIndex: 0, targetSets: 3 };
+  await store.putPlannedExercise({ ...row, targetWeightLbs: 80, ...fields });
+}
+
+const stored = async (id: string): Promise<string | undefined> =>
+  (await store.getPlannedExercise(id))?.targetWeightScale;
+
+async function confirmCard(exerciseId: string, card: Partial<SetupCard>): Promise<void> {
+  await store.putExerciseSetup({
+    id: `setup-${exerciseId}`,
+    userId: LOCAL_USER_ID,
+    exerciseId,
+    label: 'synthetic',
+    detectedAt: AT,
+    confirmedAt: AT,
+    clusterVersion: 'setup@1.0.0',
+    card: { anchor: 'high', ...card },
+  });
+}
+
+describe('plan.exercise.create (VW-1176)', () => {
+  it('stores a new weight on a shared bar as a total and reads it back per unit', async () => {
+    const row = await create({ targetWeightLbs: 145 });
+
+    expect(await stored(row.id)).toBe('bar_total');
+    expect(row.plannedLoad).toEqual({
+      kind: 'set',
+      perUnitLbs: 72,
+      totalLbs: 144,
+      leftOffLbs: 1,
+      note: '144 lb both cables together, 72 lb each unit',
+    });
+  });
+
+  it("stores another cable lift's weight as one unit's, and says no card states the joining", async () => {
+    const row = await create({ exerciseId: CABLE, targetWeightLbs: 40 });
+
+    expect(await stored(row.id)).toBe('each_unit');
+    expect(row.plannedLoad).toMatchObject({ perUnitLbs: 40, joining: 'not_stated' });
+  });
+
+  it('says nothing about the joining once a card states it', async () => {
+    await confirmCard(CABLE, { units: 2, coupling: 'independent' });
+
+    const row = await create({ exerciseId: CABLE, targetWeightLbs: 40 });
+
+    expect(row.plannedLoad).not.toHaveProperty('joining');
+  });
+
+  it('leaves an old weight unknown when the row is sent again to change its reps', async () => {
+    await seedOldRow();
+
+    const row = await create({ id: 'old', targetWeightLbs: 80, targetRepsLow: 5 });
+
+    expect(await stored('old')).toBeUndefined();
+    expect(row.plannedLoad).toMatchObject({ kind: 'no_load', reason: 'scale_unknown' });
+  });
+
+  it('marks a confirmed weight sent again after a write without it', async () => {
+    await seedOldRow();
+
+    await create({ id: 'old' });
+    await create({ id: 'old', targetWeightLbs: 80 });
+
+    expect(await stored('old')).toBe('bar_total');
+  });
+
+  it('keeps an imported row imported, so its unclear weight still gives no load', async () => {
+    await seedOldRow({ exerciseId: CABLE, externalId: 'synthetic-item' });
+
+    const row = await create({ id: 'old', exerciseId: CABLE, targetWeightLbs: 80 });
+
+    expect((await store.getPlannedExercise('old'))?.externalId).toBe('synthetic-item');
+    expect(row.plannedLoad).toMatchObject({ kind: 'no_load', reason: 'scale_unknown' });
+  });
+});
+
+describe('the dashboard plan API (VW-1176)', () => {
+  it('stamps a new row by the lift', async () => {
+    const onBar = { exerciseId: BAR, targetWeightLbs: 80 };
+    const offBar = { exerciseId: CABLE, targetWeightLbs: 40 };
+
+    const bar = await createPlannedExercise(store, state, 't', onBar);
+    const cable = await createPlannedExercise(store, state, 't', offBar);
+
+    expect(await stored(bar.plannedExercise.id)).toBe('bar_total');
+    expect(await stored(cable.plannedExercise.id)).toBe('each_unit');
+  });
+
+  it('leaves an old weight unknown when an edit sends it unchanged, or not at all', async () => {
+    await seedOldRow();
+
+    await updatePlannedExercise(store, state, 'old', { targetWeightLbs: 80, targetSets: 4 });
+    await updatePlannedExercise(store, state, 'old', { targetSets: 5 });
+
+    expect(await stored('old')).toBeUndefined();
+  });
+
+  it('stamps a changed weight, and keeps it through an edit with no weight', async () => {
+    await seedOldRow();
+
+    await updatePlannedExercise(store, state, 'old', { targetWeightLbs: 90 });
+    await updatePlannedExercise(store, state, 'old', { targetSets: 4 });
+
+    expect(await stored('old')).toBe('bar_total');
+  });
+
+  it('leaves a new weight unmarked when the card cannot be read', async () => {
+    await seedOldRow();
+    const failing = { listExerciseSetups: () => Promise.reject(new Error('synthetic failure')) };
+    const units = { store: failing, exercises: state.exercises };
+
+    await updatePlannedExercise(store, units, 'old', { targetWeightLbs: 90 });
+
+    expect(await stored('old')).toBeUndefined();
+  });
+
+  it('leaves a new weight unmarked when the lift changed while the card was read', async () => {
+    await seedOldRow({ exerciseId: CABLE });
+    const swapping = {
+      listExerciseSetups: async () => {
+        await seedOldRow({ exerciseId: BAR });
+        return [];
+      },
+    };
+    const units = { store: swapping, exercises: state.exercises };
+
+    await updatePlannedExercise(store, units, 'old', { targetWeightLbs: 90 });
+
+    expect(await stored('old')).toBeUndefined();
+  });
+});
+
+describe('what the coach reads (VW-1176)', () => {
+  async function seedThreeRows(): Promise<void> {
+    await create({ id: 'new', targetWeightLbs: 140 });
+    await seedOldRow({ orderIndex: 1 });
+    await seedOldRow({ id: 'none', orderIndex: 2, targetWeightLbs: undefined });
+  }
+
+  it.each([
+    ['plan.next_workout', {}],
+    ['plan.exercise.list_for_template', { workoutTemplateId: 't' }],
+  ])('%s carries the reading on each row with a weight', async (tool, args) => {
+    await seedThreeRows();
+
+    const { plannedExercises } = await call<{ plannedExercises: Row[] }>(tool, args);
+
+    const loads = plannedExercises.map((row) => row.plannedLoad);
+    expect(loads[0]).toMatchObject({ kind: 'set', perUnitLbs: 70, totalLbs: 140 });
+    expect(loads[1]).toMatchObject({ kind: 'no_load', reason: 'scale_unknown' });
+    expect(loads[1]?.note).toMatch(/set no load/);
+    expect(plannedExercises[2]).not.toHaveProperty('plannedLoad');
+  });
+
+  it('plan.suggest_progression carries it on the planned row', async () => {
+    await create({ targetWeightLbs: 140 });
+
+    const reply = await call<{ plannedExercise: Row }>('plan.suggest_progression', {
+      exerciseId: BAR,
+    });
+
+    expect(reply.plannedExercise.plannedLoad).toMatchObject({ perUnitLbs: 70, totalLbs: 140 });
+  });
+
+  it('gives no load once the card no longer matches what the plan was written for', async () => {
+    await create({ id: 'new', targetWeightLbs: 140 });
+    await confirmCard(BAR, { units: 2, coupling: 'independent' });
+
+    const reply = await call<{ plannedExercises: Row[] }>('plan.next_workout', {});
+
+    expect(reply.plannedExercises[0]?.plannedLoad).toMatchObject({
+      kind: 'no_load',
+      reason: 'scale_mismatch',
+    });
+  });
+});

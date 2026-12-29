@@ -134,6 +134,9 @@ import { getTierSignal, type Tier, type TierConfidence, type TierSource } from '
 import { lintTemplateBlockRotation, type RotationWrite } from './plan-rotation-lint.js';
 import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
 import { rowOrLoggedReps } from '../store/rep-count.js';
+import { readLiftUnits } from '../plan/lift-units.js';
+import { withPlannedLoad, type RowWithLoad } from '../plan/planned-load-read.js';
+import { stampWeightScale } from '../plan/planned-scale.js';
 import { deviceRowsOnly, lintFreeWeightWindow, logOnlyRows } from './plan-free-weight.js';
 import {
   judgedByStatedRir,
@@ -213,7 +216,10 @@ const PLAN_TEMPLATE_LIST_DESCRIPTION =
 const PLAN_EXERCISE_CREATE_DESCRIPTION =
   'Add a planned exercise to a workout template — takes the parent workoutTemplateId. This is ' +
   'the leaf of the plan hierarchy: the actual prescribed exercise/sets/reps/load for one slot ' +
-  'in one template. Also returns `warnings[]`: tier-aware RP volume ceilings re-checked over ' +
+  'in one template. `targetWeightLbs` on a shared bar is both cables together, without the ' +
+  "bar's own weight; on any other cable lift it is one unit's setting. The reply's " +
+  '`plannedLoad` reads it back per unit (VW-1176). Re-sending an unchanged weight leaves what ' +
+  'it counts as it was. Also returns `warnings[]`: tier-aware RP volume ceilings re-checked over ' +
   'the WHOLE template after the insert (sets per exercise, and hard sets per muscle per ' +
   "session, counted in full toward each TARGET muscle slug of the exercise's weight table: " +
   'an overhead press counts toward `front_delts` only, a row toward both `lats` and ' +
@@ -251,7 +257,8 @@ const PLAN_EXERCISE_CREATE_DESCRIPTION =
   "existing planned exercise's lift changes; a swap made by adding new ids to later templates " +
   'is not checked.';
 const PLAN_EXERCISE_LIST_DESCRIPTION =
-  'List the planned exercises belonging to one workout template (takes workoutTemplateId).';
+  'List the planned exercises belonging to one workout template (takes workoutTemplateId). ' +
+  'Each row with a weight carries `plannedLoad`, as in plan.next_workout.';
 
 const PLAN_CURRENT_BLOCK_DESCRIPTION =
   'Which block and program are in force today, by their dates (VW-475). `state` is `current` ' +
@@ -297,7 +304,11 @@ const PLAN_BLOCK_PLANNING_BRIEF_DESCRIPTION =
   '`freeWeightSafety` is the line to say before planning a free-weight lift.';
 
 const PLAN_NEXT_WORKOUT_DESCRIPTION =
-  'Get the next un-completed workout template. With `programId`, that program is walked in ' +
+  'Get the next un-completed workout template. Each row with a weight carries `plannedLoad` ' +
+  '(VW-1176): `kind: "set"` gives `perUnitLbs` and, on a shared bar, `totalLbs`; ' +
+  '`kind: "no_load"` means set nothing from the plan and ask what `note` says; ' +
+  '`joining: "not_stated"` means no card says how two units are joined, so ask before two units ' +
+  'use it. With `programId`, that program is walked in ' +
   'order. Without it, the plan in force today decides (plan.current_block): in a CURRENT ' +
   'dated block only that block is walked; when no block is dated, the newest program with ' +
   'workouts left is walked. In a GAP (a dated block ended and none is current) or BEFORE ' +
@@ -879,13 +890,13 @@ async function createPlannedExercise(
   state: ServerState,
   input: z.infer<typeof PlanExerciseCreateInput>,
 ): Promise<{
-  plannedExercise: StoredPlannedExercise;
+  plannedExercise: RowWithLoad;
   warnings: PlanWarning[];
   swapCheck?: SwapCheck;
 }> {
   const replaced =
     input.id === undefined ? undefined : await state.store.getPlannedExercise(input.id);
-  const plannedExercise: StoredPlannedExercise = {
+  const written: StoredPlannedExercise = {
     id: input.id ?? randomUUID(),
     workoutTemplateId: input.workoutTemplateId,
     exerciseId: input.exerciseId,
@@ -901,7 +912,11 @@ async function createPlannedExercise(
     ...(input.targetTempo !== undefined ? { targetTempo: input.targetTempo } : {}),
     ...(input.trainingIntent !== undefined ? { trainingIntent: input.trainingIntent } : {}),
     ...prescriptionGoalAndRest(input),
+    // An imported row stays imported: without the link its weight would read as one written here.
+    ...(replaced?.externalId !== undefined ? { externalId: replaced.externalId } : {}),
   };
+  const units = await readLiftUnits(state, written.exerciseId);
+  const plannedExercise = stampWeightScale(written, replaced, units);
   const refusal = validatePrescription(plannedExercise);
   if (refusal !== null) throw new ToolError('INVALID_INPUT', refusal.message, refusal.field);
   await state.store.putPlannedExercise(plannedExercise);
@@ -911,7 +926,11 @@ async function createPlannedExercise(
     ...(replaced !== undefined ? { replacedExerciseId: replaced.exerciseId } : {}),
   });
   const swapCheck = await swapCheckForEdit(state, replaced, plannedExercise);
-  return { plannedExercise, warnings, ...(swapCheck !== null ? { swapCheck } : {}) };
+  return {
+    plannedExercise: await withPlannedLoad(state, plannedExercise),
+    warnings,
+    ...(swapCheck !== null ? { swapCheck } : {}),
+  };
 }
 
 /** The goal and rest fields as stored: an omitted kind takes the default, and learning states itself. */
@@ -1102,11 +1121,9 @@ function toLintExercise(state: ServerState, e: StoredPlannedExercise): LintPlanE
 async function listPlannedExercisesForTemplate(
   state: ServerState,
   input: z.infer<typeof PlanExerciseListForTemplateInput>,
-): Promise<{ plannedExercises: StoredPlannedExercise[] }> {
-  const plannedExercises = await state.store.getPlannedExercisesForTemplate(
-    input.workoutTemplateId,
-  );
-  return { plannedExercises };
+): Promise<{ plannedExercises: RowWithLoad[] }> {
+  const rows = await state.store.getPlannedExercisesForTemplate(input.workoutTemplateId);
+  return { plannedExercises: await Promise.all(rows.map((row) => withPlannedLoad(state, row))) };
 }
 
 // --- progression / session-link tools ---
@@ -1476,7 +1493,7 @@ async function resolveCompleteWorkoutBlockBoundary(
 type NextWorkoutResult =
   | {
       template: StoredWorkoutTemplate;
-      plannedExercises: StoredPlannedExercise[];
+      plannedExercises: RowWithLoad[];
       block: StoredTrainingBlock;
       week: StoredTrainingWeek;
       blockBoundary: BlockBoundary | null;
@@ -1505,7 +1522,7 @@ export async function nextWorkout(
   const now = new Date();
   const today = todayLocal();
   const read = await resolveCurrentBlock(state.store, today);
-  const result = await nextWorkoutFor(state, read, input.programId);
+  const result = await withRowLoads(state, await nextWorkoutFor(state, read, input.programId));
   const reEntry = await readReEntry(
     state.store,
     today,
@@ -1523,6 +1540,16 @@ export async function nextWorkout(
     reEntry,
     deloadAdvisory,
   };
+}
+
+/** The next workout with each row's reading beside it; any other result unchanged. */
+async function withRowLoads(
+  state: ServerState,
+  result: NextWorkoutResult,
+): Promise<NextWorkoutResult> {
+  if (!('plannedExercises' in result)) return result;
+  const rows = result.plannedExercises.map((row) => withPlannedLoad(state, row));
+  return { ...result, plannedExercises: await Promise.all(rows) };
 }
 
 /**
@@ -1790,7 +1817,7 @@ async function suggestProgression(
   state: ServerState,
   input: z.infer<typeof PlanSuggestProgressionInput>,
 ): Promise<{
-  plannedExercise: StoredPlannedExercise;
+  plannedExercise: RowWithLoad;
   suggestion: ProgressionSuggestion & { tier: SuggestionTier };
 }> {
   // VW-92 consumer 1 of 3: the tier is read HERE, once, and passed into the
@@ -1810,6 +1837,8 @@ async function suggestProgression(
     );
   }
 
+  const plannedExercise = await withPlannedLoad(state, planned);
+
   // Pick the basis session: caller-supplied wins; otherwise the most-recent
   // session for the exercise (any program — progression tracking is
   // exercise-scoped, not program-scoped).
@@ -1817,7 +1846,7 @@ async function suggestProgression(
 
   if (basisSessionId === null) {
     return {
-      plannedExercise: planned,
+      plannedExercise,
       suggestion: {
         delta: PROGRESSION_HOLD_LBS,
         repDelta: 0,
@@ -1859,7 +1888,7 @@ async function suggestProgression(
   const staleRead = applyStaleBasis(suggestion, basisAge);
   const returnLoad = await readFreshReturnLoad(state, input, basisAge);
   return {
-    plannedExercise: planned,
+    plannedExercise,
     suggestion: { ...applyReturnLoad(staleRead, returnLoad, basisAge?.topLoadLbs), tier },
   };
 }

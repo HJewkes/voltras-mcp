@@ -365,7 +365,7 @@ describe('plan.next_workout', () => {
     expect(body.template).toEqual(TMPL_2);
     expect(body.block).toEqual(BLOCK_1);
     expect(body.week).toEqual(WEEK_1);
-    expect(body.plannedExercises).toEqual([PE_BENCH]);
+    expect(body.plannedExercises).toMatchObject([PE_BENCH]);
   });
 
   it('defaults to the most-recent non-archived program when programId is omitted', async () => {
@@ -917,7 +917,7 @@ describe('plan.suggest_progression', () => {
       plannedExercise: StoredPlannedExercise;
       suggestion: { delta: number; reasoning: string; basedOnSessionId: string | null };
     };
-    expect(body.plannedExercise).toEqual(PE_BENCH);
+    expect(body.plannedExercise).toMatchObject(PE_BENCH);
     expect(body.suggestion.delta).toBe(0);
     expect(body.suggestion.basedOnSessionId).toBeNull();
     expect(body.suggestion.reasoning.length).toBeGreaterThan(0);

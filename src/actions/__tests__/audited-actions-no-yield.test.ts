@@ -278,7 +278,7 @@ async function seedPlanTree(): Promise<PlanFixture> {
   const templateId = scaffold.template.id;
   const plannedExerciseIds: string[] = [];
   for (const exerciseId of ['bench-press', 'lat-pulldown']) {
-    const created = await createPlannedExercise(state.store, templateId, { exerciseId });
+    const created = await createPlannedExercise(state.store, state, templateId, { exerciseId });
     plannedExerciseIds.push(created.plannedExercise.id);
   }
   return { programId: scaffold.program.id, templateId, plannedExerciseIds };
@@ -288,13 +288,13 @@ const PLAN_ROUTE_CASES: Record<string, (plan: PlanFixture) => Promise<unknown>> 
   'plan.program.create': () => createProgramWithScaffold(state.store, { name: 'Another plan' }),
   'plan.workout.create': (plan) => createWorkout(state.store, plan.programId, { name: 'B' }),
   'plan.exercise.create': (plan) =>
-    createPlannedExercise(state.store, plan.templateId, { exerciseId: 'row' }),
+    createPlannedExercise(state.store, state, plan.templateId, { exerciseId: 'row' }),
   'plan.exercise.reorder': (plan) =>
     reorderPlannedExercises(state.store, plan.templateId, {
       plannedExerciseIds: [...plan.plannedExerciseIds].reverse(),
     }),
   'plan.exercise.update': (plan) =>
-    updatePlannedExercise(state.store, plan.plannedExerciseIds[0], { targetSets: 4 }),
+    updatePlannedExercise(state.store, state, plan.plannedExerciseIds[0], { targetSets: 4 }),
   'plan.exercise.delete': (plan) => deletePlannedExercise(state.store, plan.plannedExerciseIds[1]),
 };
 

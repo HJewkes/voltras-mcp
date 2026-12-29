@@ -588,6 +588,14 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'sourceRef',
   // VW-982: the day-1 session `plan.next_workout` offers after a break.
   'baselineSession',
+  // VW-1176: a planned load read back per unit, and the lifts with no load to set.
+  'plannedLoad',
+  'perUnitLbs',
+  'totalLbs',
+  'leftOffLbs',
+  'no_load',
+  'not_stated',
+  'scale_unknown',
   'startFrom',
   // VW-593: `plan.next_workout`'s fatigue-reduction ladder read and its rungs.
   'deloadAdvisory',

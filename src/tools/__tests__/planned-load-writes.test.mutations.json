@@ -1,0 +1,76 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the tool stamps without looking at the row it replaces",
+      "file": "src/tools/plan-tools.ts",
+      "find": "stampWeightScale(written, replaced, units)",
+      "replace": "stampWeightScale(written, undefined, units)",
+      "kills": [
+        "plan.exercise.create (VW-1176) leaves an old weight unknown when the row is sent again to change its reps"
+      ]
+    },
+    {
+      "name": "the tool does not stamp",
+      "file": "src/tools/plan-tools.ts",
+      "find": "stampWeightScale(written, replaced, units)",
+      "replace": "written",
+      "kills": [
+        "plan.exercise.create (VW-1176) stores a new weight on a shared bar as a total and reads it back per unit"
+      ]
+    },
+    {
+      "name": "a rewrite drops the link to the import",
+      "file": "src/tools/plan-tools.ts",
+      "find": "    ...(replaced?.externalId !== undefined ? { externalId: replaced.externalId } : {}),\n",
+      "replace": "",
+      "kills": [
+        "plan.exercise.create (VW-1176) keeps an imported row imported, so its unclear weight still gives no load"
+      ]
+    },
+    {
+      "name": "the API stamps an edit without looking at the row",
+      "file": "src/dashboard/plan-api.ts",
+      "find": "stampWeightScale(row, existing, (readThisLift",
+      "replace": "stampWeightScale(row, undefined, (readThisLift",
+      "kills": [
+        "the dashboard plan API (VW-1176) leaves an old weight unknown when an edit sends it unchanged, or not at all"
+      ]
+    },
+    {
+      "name": "the API uses another lift's card",
+      "file": "src/dashboard/plan-api.ts",
+      "find": "(readThisLift && lift) || 'unreadable'",
+      "replace": "lift ?? 'unreadable'",
+      "kills": [
+        "the dashboard plan API (VW-1176) leaves a new weight unmarked when the lift changed while the card was read"
+      ]
+    },
+    {
+      "name": "the API does not stamp a new row",
+      "file": "src/dashboard/plan-api.ts",
+      "find": "stampWeightScale(written, undefined, lift)",
+      "replace": "written",
+      "kills": ["the dashboard plan API (VW-1176) stamps a new row by the lift"]
+    },
+    {
+      "name": "the next workout carries no reading",
+      "file": "src/tools/plan-tools.ts",
+      "find": "await withRowLoads(state, await nextWorkoutFor(state, read, input.programId))",
+      "replace": "await nextWorkoutFor(state, read, input.programId)",
+      "kills": [
+        "what the coach reads (VW-1176) plan.next_workout carries the reading on each row with a weight",
+        "what the coach reads (VW-1176) gives no load once the card no longer matches what the plan was written for"
+      ]
+    },
+    {
+      "name": "the reply hides that no card states the joining",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "lift === 'not_stated' ? { joining",
+      "replace": "lift === 'unreadable' ? { joining",
+      "kills": [
+        "plan.exercise.create (VW-1176) stores another cable lift's weight as one unit's, and says no card states the joining"
+      ]
+    }
+  ]
+}

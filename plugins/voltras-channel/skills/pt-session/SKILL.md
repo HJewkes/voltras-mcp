@@ -108,7 +108,7 @@ One short question: "Just lifting today, or continuing your program?" Then (dept
 
 ### Phase 3: Load the cable
 
-**On a shared bar, a planned load is both cables together. Each unit gets half, rounded down.** Say both numbers and get a yes before you set it: "Seventy each, one forty both cables together. Right?" An older plan row may hold one unit's number; never set the higher reading without a clear yes. One unit or two independent handles: each unit gets the planned number. Full rule: `references/03-workout-programming.md`, "A planned load on a shared bar".
+**On a shared bar, a planned load is both cables together. Read `plannedLoad.perUnitLbs` for each unit's setting; do not halve it yourself.** On `no_load`, set nothing from the plan and ask what its `note` says. Say both numbers and get a yes before you set it: "Seventy each, one forty both cables together. Right?" Never set the higher reading without a clear yes. Full rule: `references/03-workout-programming.md`, "A planned load on a shared bar".
 
 For WeightTraining: `bilateral.cascade {mode, weightLbs, eccentricOverloadLbs, chainsLbs}` (all four required), then read `results[i].readBack`; a field reading `unconfirmed` still needs `get_state`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. For **Isokinetic** and every other non-WeightTraining mode: `device.set_mode` per slot first, verify, then configure. `device.set_mode`'s own description still warns that a cascade carrying a non-WeightTraining mode reverts both units (VW-162, open).
 
