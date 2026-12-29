@@ -318,7 +318,7 @@ The coordinator can rehearse this script against a scratch store: a mock-adapter
 
 Workout first. Signal block of at most 10 minutes.
 
-1. Connect (`01`). `plan.next_workout` → expect the block's first week, "Upper A": chest press, row, shoulder press (3 sets of 6 to 10 each), bicep curl, tricep pushdown (3 sets of 10 to 15 each). Read the exact list from the tool. `session.start`, `plan.attach_to_session`.
+1. Connect (`01`). `plan.next_workout` → expect the block's first week, "Upper A": chest press, row, shoulder press (3 sets of 6 to 10 each), bicep curl, tricep pushdown (3 sets of 10 to 15 each). Read the exact list from the tool. If a row's `plannedLoad` asks what its number counts, ask now, before you link the session (`03`). `session.start`, `plan.attach_to_session`.
 2. If the owner runs the VW-173 bench check (a spoken "stop" during a cue, three times), that is their bench procedure on their bench build. Your part: keep `midSet` cues off, and do not speak over a loaded cable.
 3. Per lift: ascending loads. `plan.warmup_ramp` rungs as `setPurpose: "warmup"` (on a shared bar, read `plannedLoad.perUnitLbs` and confirm it first, `03`); discovery rungs as `probe`; the sets that count as `working`. Verify every weight change with `get_state`.
 4. Inside a return window (section R), skip this step: these sets move to the first Upper A after the window. Otherwise take the last set of **row** and of **chest press** to failure, as familiarisation. Follow the failure-set recipe in `13`. It must be a `working` set of 5 to 12 reps. Not shoulder press: overhead work is excluded.

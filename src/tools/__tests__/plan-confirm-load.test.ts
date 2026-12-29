@@ -72,6 +72,12 @@ async function confirmCard(exerciseId: string, card: Partial<SetupCard>): Promis
   });
 }
 
+/** Links a session to the workout, which is what makes `plan.next_workout` pass over it. */
+async function finish(workoutTemplateId: string): Promise<void> {
+  await store.putSession({ id: 's', startedAt: AT });
+  await store.putProgramAssignment({ id: 'x', sessionId: 's', workoutTemplateId, assignedAt: AT });
+}
+
 const confirm = async (input: unknown): Promise<ConfirmLoadResult> =>
   confirmPlannedLoad(state, PlanExerciseConfirmLoadInput.parse(input));
 
@@ -236,8 +242,10 @@ describe('plan.exercise.confirm_load rows (VW-1176)', () => {
   it.each([
     ['another lift', { exerciseId: CABLE }],
     ['another program', { workoutTemplateId: 'old-t0' }],
+    ['a finished workout', { workoutTemplateId: 'now-t1' }],
   ])('refuses a row of %s', async (_case, fields) => {
     await seedRow('stranger', fields);
+    await finish('now-t1');
     const rows = [told('a'), told('b'), told('stranger')];
 
     const total = confirm({ exerciseId: BAR, answer: 'bar_total', rows });

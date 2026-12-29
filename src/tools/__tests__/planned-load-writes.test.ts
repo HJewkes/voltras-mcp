@@ -12,6 +12,7 @@ import { HISTORY_SEED_EXERCISES } from '../../exercises/history-seed-catalog.js'
 import { SEED_CABLE_EXERCISES } from '../../exercises/seed-catalog.js';
 import type { PlannedLoad } from '../../plan/planned-load-read.js';
 import type { ServerState } from '../../state/server-state.js';
+import type { ConfirmLoadResult } from '../plan-confirm-load.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID, type SetupCard, type StoredPlannedExercise } from '../../store/types.js';
 import { CORE_TOOL_NAMES } from '../../tool-registry.js';
@@ -313,6 +314,25 @@ describe('what the coach reads (VW-1176)', () => {
     await call('plan.exercise.confirm_load', { exerciseId: BAR, answer: 'bar_total', rows });
 
     expect(await readBack('old')).toMatchObject({ kind: 'set', perUnitLbs: 40, totalLbs: 80 });
+  });
+
+  it('plan.exercise.confirm_load leaves out the workout plan.next_workout calls done', async () => {
+    await store.putWorkoutTemplate({ id: 't2', weekId: 'w', name: 't2', orderIndex: 1 });
+    await seedOldRow({ id: 'done' });
+    await seedOldRow({ id: 'ahead', workoutTemplateId: 't2' });
+    await store.putSession({ id: 's', startedAt: AT });
+    await call('plan.attach_to_session', { sessionId: 's', workoutTemplateId: 't' });
+
+    const next = await call<{ plannedExercises: Row[] }>('plan.next_workout', {});
+    const list = await call<ConfirmLoadResult>('plan.exercise.confirm_load', { exerciseId: BAR });
+    const rows = [{ plannedExerciseId: 'ahead', targetWeightLbs: 80 }];
+    await call('plan.exercise.confirm_load', { exerciseId: BAR, answer: 'each_unit', rows });
+
+    expect(next.plannedExercises.map((row) => row.id)).toEqual(['ahead']);
+    expect(list.stillUnmarked.map((row) => row.plannedExerciseId)).toEqual(['ahead']);
+    expect(await stored('done')).toBeUndefined();
+    expect((await store.getPlannedExercise('done'))?.targetWeightLbs).toBe(80);
+    expect((await store.getPlannedExercise('ahead'))?.targetWeightLbs).toBe(160);
   });
 
   it('plan.suggest_progression carries it on the planned row', async () => {

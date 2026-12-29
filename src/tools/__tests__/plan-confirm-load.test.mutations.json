@@ -157,6 +157,13 @@
       "kills": [
         "plan.exercise.confirm_load on a shared bar (VW-1176) writes no row when a later write fails"
       ]
+    },
+    {
+      "name": "a finished workout's rows are answered too",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "        if (await isWorkoutDone(store, template.id)) continue;\n",
+      "replace": "",
+      "kills": ["plan.exercise.confirm_load rows (VW-1176) refuses a row of a finished workout"]
     }
   ]
 }

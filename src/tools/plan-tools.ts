@@ -125,6 +125,7 @@ import { REDUCED_SCOPE_MINUTES } from '../coach-copy/composer.js';
 import { defaultGoalKind, validatePrescription } from '../plan/goal-kind.js';
 import type { BlockCalendar } from '../plan/block-calendar.js';
 import {
+  isWorkoutDone,
   resolveCurrentBlock,
   type CurrentBlockRead,
   type PlanningRead,
@@ -261,7 +262,8 @@ const PLAN_EXERCISE_CREATE_DESCRIPTION =
   'is not checked.';
 const PLAN_EXERCISE_CONFIRM_LOAD_DESCRIPTION =
   "Store the lifter's answer about what a lift's unmarked planned weights count (VW-1176), once " +
-  'for every such row of the lift in the active program. Without `answer` it writes nothing and ' +
+  'for every such row of the lift in the workouts still ahead in the active program (a workout ' +
+  'linked to a session is no longer ahead, so ask before linking). Without `answer` it writes nothing and ' +
   'lists the rows in `stillUnmarked`, each with its weight and text; `textsDiffer: true` means ' +
   'one answer may not fit them all. With `answer`, every unmarked row must be in `rows` (with ' +
   'the weight the lifter was told) or in `skip`. On a shared bar `bar_total` keeps the number ' +
@@ -1723,7 +1725,7 @@ async function walkForNextWorkout(
       const templates = await state.store.getWorkoutTemplatesForWeek(week.id);
       for (let templateIndex = 0; templateIndex < templates.length; templateIndex++) {
         const template = templates[templateIndex];
-        if ((await state.store.getAssignmentsForTemplate(template.id)).length > 0) continue;
+        if (await isWorkoutDone(state.store, template.id)) continue;
         const plannedExercises = await state.store.getPlannedExercisesForTemplate(template.id);
         const blockBoundary = await resolveNextWorkoutBlockBoundary(
           state,
