@@ -539,8 +539,9 @@ plan entry falls back to unlinked rather than disappearing. So: the snapshot
 and the stream are read-only; the plan, action, rest and release routes are not.
 
 Every request, read or write, must name a loopback `Host` (`127.0.0.1`, `localhost` or
-`[::1]`) and carry no `X-Forwarded-*` or `Tailscale-*` header. Anything else answers 403
-`foreign_host` or `proxied_request` (`src/dashboard/write-guard.ts`).
+`[::1]`) and carry no `X-Forwarded-*`, `Tailscale-*`, `Forwarded` or `Via` header. Anything
+else answers 403 `foreign_host` or `proxied_request` (`src/dashboard/write-guard.ts`). A proxy
+that adds no such header and rewrites `Host` to a loopback name is not detected.
 
 Every write route, the action route included, passes the same guard before it runs: a
 loopback `Host`, a matching `Origin`, a JSON content type and the per-boot write token

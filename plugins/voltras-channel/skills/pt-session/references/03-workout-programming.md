@@ -22,6 +22,22 @@ Sessions and sets are stored independently. A **ProgramAssignment** row, written
 
 `targetRpe` on a planned exercise is a prescription the plan's author wrote. It is not a reading. You still state no RPE for a set the lifter performed (`13`).
 
+## A planned load on a shared bar
+
+When two units share one bar or handle (a `vts-*` lift on two units, or a card with `coupling: "rigid"`), `targetWeightLbs` is the total of **both cables together**. The bar's own weight is not in it.
+
+- **Per unit = planned total / 2, rounded DOWN to a whole pound.** A planned 140 is 70 each; 145 is 72 each. Never send the planned number itself to a unit.
+- **One unit, or two independent handles:** the planned number is what each unit gets. Do not halve it. Joining not stated on a two-unit lift: ask first.
+- **Confirm before you set it.** An older row may hold one unit's number, and nothing on the row says which. Before the ramp, and always before the first working set, say both numbers: "Seventy each, one forty both cables together. Right?" Set nothing from the plan until you get a yes.
+- **If the lifter says the plan number was per unit,** say what that makes ("One forty each, two eighty both cables together"). Use it only on a clear yes, then correct the row to the total. An unclear answer keeps the lower reading. Never set the higher one without a clear yes.
+- **If recent history disagrees with the halved number,** say so and ask. `progression.get_for_exercise` reads one unit's load, so compare it with the per-unit number.
+- **To correct a row,** call `plan.exercise.create` with its `id` and every other field as it was: a field you leave out is cleared. For a row with an `externalId` (imported), ask the lifter to change it in the dashboard plan builder instead, or it loses its link.
+
+Which numbers are which, on a shared bar:
+
+- **Both cables together:** `targetWeightLbs` on a planned exercise, a goal target whose note says so, `metrics.compute` `history.trend`, the first number in a `report.session_results` line.
+- **One unit:** every setter, `bilateral.cascade`, `targetWeightLbs` on a guided load, `workingWeightLbs`, `feeler`, `progression.get_for_exercise`, every load from `plan.suggest_progression`, and `reEntry.baselineSession`. Do not halve these. Double one before you write it into a plan.
+
 ## Tool inventory
 
 | Tool                                                                                                                                                                                                                                      | What it does                                                                                                                                                                                                     |
@@ -71,12 +87,13 @@ Confirm before writing rows; programs accumulate.
 plan.next_workout
     → a template, or completed, or unplanned (above); read planning
 exercise.get {id: plannedExercises[0].exerciseId}
-plan.warmup_ramp {exerciseId, workingWeightLbs: targetWeightLbs}     # offer the ramp
-bilateral.cascade {mode: "WeightTraining", weightLbs, eccentricOverloadLbs: 0, chainsLbs: 0}
+perUnit = targetWeightLbs, or on a shared bar targetWeightLbs / 2 rounded down   # say both, get a yes (above)
+plan.warmup_ramp {exerciseId, workingWeightLbs: perUnit}             # offer the ramp
+bilateral.cascade {mode: "WeightTraining", weightLbs: <the rung, then perUnit>, eccentricOverloadLbs: 0, chainsLbs: 0}
 device.get_state per slot
 session.start {exerciseId: plannedExercises[0].exerciseId, slot}     # per slot you will record on
 plan.attach_to_session {sessionId, workoutTemplateId: template.id}   # or plannedExerciseId for one exercise
-(set loop; session.set_exercise {exerciseId, slot} before each new planned exercise)
+(set loop; session.set_exercise {exerciseId, slot} and a new perUnit before each new planned exercise)
 session.end {slot, checkin?}
 plan.complete_workout {workoutTemplateId: template.id, sessionId}
     → read current; relay blockBoundary if present
@@ -107,6 +124,8 @@ plan.exercise.create {workoutTemplateId: T, exerciseId, orderIndex: 0, targetSet
     → read warnings[] out
 ```
 
+`targetWeightLbs` on a shared bar is both cables together: for 55 each, write 110. Ask which one the lifter means when they give a number.
+
 Build week 1 fully, run it, then copy forward. Date blocks ahead of when they start (`11`).
 
 ### Flow D — pure one-off
@@ -117,6 +136,7 @@ No `plan.*` at all. Still `session.start {exerciseId}` and `session.set_exercise
 
 `plan.warmup_ramp` returns rows and writes nothing. You start each row yourself with `set.start {setPurpose: "warmup"}`. You may skip or shorten it if the lifter says they are already warm.
 
+- **`workingWeightLbs` is one unit's setting**, and so is every row's `weightLbs`. On a shared bar pass half the planned total ("A planned load on a shared bar").
 - The shape: 12 reps, then 8, then 4, at rising loads, before the FIRST exercise for a muscle group. For a later exercise on a muscle that is already warm, one 3 to 6 rep feel set (`feelSetOnly: true`, with `reason`).
 - **The loads are a population estimate, not personal.** They assume the working load is about a 5RM: roughly 58, 70 and 88 percent of it. That reads light on purpose. If the lifter says a rung felt too easy or too heavy, believe them.
 - The tier changes only the number of rungs. The signal cannot report `advanced` yet, so you will see 3 or 4 rungs.
@@ -145,6 +165,8 @@ It reads the most recent session for the exercise (or `completedSessionId`), kee
 | Neither majority                                                    | **hold**   | In band                                              |
 | No completed sets                                                   | **-5 lb**  | The session bailed                                   |
 | No rep band on the plan, or no prior session                        | **hold**   | Nothing to learn from                                |
+
+**On a shared bar these are one unit's pounds**, read from one unit's sets: +5 is 5 each, 10 both cables together. Settle the planned number first ("A planned load on a shared bar"), then say both numbers. An accepted +5 adds 10 to the planned total.
 
 "Most" is a strict majority; ties hold. Above about a 15-rep prescription the rep is the finer dial, so the suggestion adds a rep (`repDelta`) instead of weight.
 
@@ -179,7 +201,7 @@ Attachment is per session, at template or planned-exercise granularity. There is
 - **`complete_workout` on a bilateral rig with two sessions throws `AMBIGUOUS_SESSION`.** Pass `sessionId`.
 - **`exerciseId` is the catalog id.** Look it up. `exerciseName` on `session.start` is the free-text escape hatch, but a name-only `session.set_exercise` into a session that already has an id-attributed exercise is rejected (`AMBIGUOUS_EXERCISE_SWITCH`) unless the name matches the catalog exactly.
 - **A lift on the VTS bar has its own id.** `vts-bench-press`, `vts-overhead-press`, `vts-row`, `vts-squat` and `vts-romanian-deadlift` are the bar on the rack; the `cable-*` lifts of the same name are handles. They are separate strength series. Label a set on the bar with the `vts-*` id even when the template row says `cable-*`. Sets recorded before these ids existed keep their cable id; never relabel them.
-- **Switching a template row from a cable id to a VTS id.** No tool changes a planned exercise's `exerciseId`. Add the VTS row with `plan.exercise.create` at the same `orderIndex` with the same targets, then ask the lifter to remove the cable row in the dashboard plan builder. Until they do, the template lists both.
+- **Switching a template row from a cable id to a VTS id.** No tool changes a planned exercise's `exerciseId`. Add the VTS row with `plan.exercise.create` at the same `orderIndex` with the same targets, but do not copy the load: the cable row's number is what each unit got, and the VTS row's is both cables together. Agree the new total with the lifter, saying both numbers. Then ask the lifter to remove the cable row in the dashboard plan builder. Until they do, the template lists both.
 - **Don't auto-create programs or blocks.** Confirm first.
 - **`progression.get_for_exercise` does not validate `exerciseId`.** A typo returns an empty history, not an error.
 - **Relaying a bare "+5".** Relay the reasoning, and the diet-phase clause when there is one.

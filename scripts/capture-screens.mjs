@@ -72,6 +72,7 @@ import { createHash } from 'node:crypto';
 import { chromium } from 'playwright-core';
 
 import { POLL_MS, getJson, sleep, startScenario } from './lib/dashboard-launch.mjs';
+import { openAsNewDocument } from './lib/open-route.mjs';
 import { pixelDiff } from './lib/pixel-diff.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -363,9 +364,8 @@ async function waitForText(page, expected, label) {
  * `prefers-reduced-motion` media query set to `reduce`, and a stylesheet
  * forcing every animation/transition to complete instantly. The stylesheet is
  * an init script rather than a one-off `addStyleTag` because `captureShot`
- * navigates this same page repeatedly (`page.goto`/`page.reload`) and an init
- * script re-applies on each one; a style tag added once would not survive the
- * first reload.
+ * navigates this same page repeatedly (`openAsNewDocument`) and an init script
+ * re-applies on each one; a style tag added once would not survive the first.
  */
 async function installShotDeterminism(page, fixedTimeIso) {
   await page.clock.setFixedTime(fixedTimeIso);
@@ -492,26 +492,11 @@ async function captureShot(page, origin, port, shot, defs, mode) {
   // cropped at the default size. Set unconditionally so the shot AFTER an
   // override goes back to the default rather than inheriting it.
   await page.setViewportSize({ ...defs.viewportFor(shot) });
-  // `domcontentloaded`, NOT `networkidle` — same reason `recordClip` picks it
-  // (below): the live page holds `/api/stream` (SSE) open for as long as it is
-  // mounted, so a busy stream (two slots, VW-389's `live-dual-mid-set`) can keep
-  // bytes flowing past `networkidle`'s 500ms quiet window and time the goto out
-  // at 30s. Nothing is lost — `waitForState` and `waitForText` below are the
-  // real gates; this `waitUntil` only needed to get the initial bundle running.
-  const open = async () => {
-    if (page.url() === target) {
-      await page.reload({ waitUntil: 'domcontentloaded' });
-      return;
-    }
-    await page.goto(target, { waitUntil: 'domcontentloaded' });
-    // A goto that changes only the hash stays in the same document; `loadsFresh` needs a new one.
-    if (shot.loadsFresh) await page.reload({ waitUntil: 'domcontentloaded' });
-  };
 
   const expected = [...shot.expectText, ...shot.expectValues];
-  if (shot.holdsPageOpen && page.url() !== target) await open();
+  if (shot.holdsPageOpen && page.url() !== target) await openAsNewDocument(page, target);
   const observed = await waitForState(port, shot.waitFor, shot.name);
-  if (!shot.holdsPageOpen) await open();
+  if (!shot.holdsPageOpen) await openAsNewDocument(page, target);
   await waitForText(page, expected, shot.name);
   await settlePaint(page);
   if (shot.clockDrivenAnimationMs !== undefined) {
