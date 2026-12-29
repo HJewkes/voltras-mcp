@@ -1,0 +1,58 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the event is published for a repeat",
+      "file": "src/control/run-command.ts",
+      "find": "    return { kind: 'report', report: await earlier.finished, replayed: true };\n",
+      "replace": "    this.tellCoach(command, parsed.data, source, await earlier.finished);\n    return { kind: 'report', report: await earlier.finished, replayed: true };\n",
+      "kills": ["nothing is sent for a repeat of the same id, whether it worked or not"]
+    },
+    {
+      "name": "a failed command is not told",
+      "file": "src/control/run-command.ts",
+      "find": "    if (outcome !== 'ok' && outcome !== 'failed') return;\n",
+      "replace": "    if (outcome !== 'ok') return;\n",
+      "kills": [
+        "a command that may have changed something is one not-confirmed event after link_failed"
+      ]
+    },
+    {
+      "name": "a refusal is told",
+      "file": "src/control/run-command.ts",
+      "find": "    if (outcome !== 'ok' && outcome !== 'failed') return;\n",
+      "replace": "    if (outcome === 'unknown') return;\n",
+      "kills": ["nothing is sent for a refusal or a stale screen"]
+    },
+    {
+      "name": "an id an earlier run took is told",
+      "file": "src/control/run-command.ts",
+      "find": "    if (outcome !== 'ok' && outcome !== 'failed') return;\n",
+      "replace": "    if (outcome === 'refused') return;\n",
+      "kills": ["nothing is sent for an id an earlier server run already took"]
+    },
+    {
+      "name": "a failed command reads as a success",
+      "file": "src/control/run-command.ts",
+      "find": "      confirmed: outcome === 'ok',\n",
+      "replace": "      confirmed: true,\n",
+      "kills": [
+        "a command that may have changed something is one not-confirmed event after end_failed"
+      ]
+    },
+    {
+      "name": "an ended session is not named",
+      "file": "src/control/run-command.ts",
+      "find": "this.readFreshness().sessionId ?? freshness.sessionId ?? undefined",
+      "replace": "this.readFreshness().sessionId ?? undefined",
+      "kills": ["a command that worked is one event each, with the session it opened or ended"]
+    },
+    {
+      "name": "a failed publish escapes",
+      "file": "src/state/ui-action-event.ts",
+      "find": "    log.warn('control: a command finished, but its ui_action event failed', err);\n",
+      "replace": "    throw err;\n",
+      "kills": ["a publisher that throws changes neither the answer nor the record, and is logged"]
+    }
+  ]
+}

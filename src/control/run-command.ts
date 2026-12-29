@@ -15,6 +15,7 @@ import type { DashboardControlLevel } from '../config.js';
 import { mapSdkError } from '../errors.js';
 import { log } from '../logger.js';
 import type { ServerState } from '../state/server-state.js';
+import { publishCommandEvent } from '../state/ui-action-event.js';
 import type { LoanRefusal } from '../state/write-lease.js';
 import { FreshnessSchema, readFreshness, staleReason, type StaleReason } from './freshness.js';
 
@@ -86,7 +87,9 @@ const MAX_KEPT_RUNS = 200;
 const COMMAND_INPUT_HASH = createHash('sha256').update('control-command').digest('hex');
 
 export type RunnerStore = Pick<ActionStore, 'claimUiAction' | 'completeUiAction'>;
-export type RunnerState = Pick<ServerState, 'slots' | 'lease'> & { store: RunnerStore };
+export type RunnerState = Pick<ServerState, 'slots' | 'lease' | 'channels'> & {
+  store: RunnerStore;
+};
 
 export class CommandRunner {
   private readonly runs = new Map<string, Run>();
@@ -139,7 +142,10 @@ export class CommandRunner {
     const finished = this.claimRunComplete(command, body, source);
     const run: Run = { deviceId: source.deviceId, requestHash, command: command.name, finished };
     this.runs.set(body.actionId, run);
-    void finished.then((report) => (run.report = report));
+    void finished.then((report) => {
+      run.report = report;
+      this.tellCoach(command, body, source, report);
+    });
     const [oldest] = this.runs.keys();
     if (this.runs.size > MAX_KEPT_RUNS && oldest !== undefined) this.runs.delete(oldest);
     return run;
@@ -158,6 +164,23 @@ export class CommandRunner {
       claim === 'failed' ? refused('not_recorded') : await this.runOnLoan(command, body);
     if (claim === 'claimed') await this.complete(actionId, result);
     return { actionId, command: command.name, ...result };
+  }
+
+  /** Called once per run, so a repeat adds no event. A refusal sent nothing, so it has none. */
+  private tellCoach(
+    { name }: ControlCommand,
+    { freshness }: CommandBody,
+    { surface }: CommandSource,
+    { outcome }: CommandReport,
+  ): void {
+    if (outcome !== 'ok' && outcome !== 'failed') return;
+    publishCommandEvent(this.state.channels, () => ({
+      action: name,
+      surface,
+      // The session open now, or the one this command ended.
+      sessionId: this.readFreshness().sessionId ?? freshness.sessionId ?? undefined,
+      confirmed: outcome === 'ok',
+    }));
   }
 
   private async claim(

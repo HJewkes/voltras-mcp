@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { startDashboardServer } from '../../dashboard/server.js';
 import { log } from '../../logger.js';
+import type { ChannelEvent } from '../../state/channel-publisher.js';
 import { readFreshness } from '../freshness.js';
 import { createNextExercise } from '../next-exercise.js';
 import { createDashboardControl } from '../release-load.js';
@@ -136,6 +137,24 @@ describe('next exercise', () => {
     const set = { setId: 's', startedAt: new Date().toISOString(), reps: [], status: 'active' };
     bench.live('right').startSet(set as never);
     await refuses(FLY, 'set_open');
+  });
+});
+
+describe('the coach', () => {
+  it('hears one event for each tap, and whether both units moved', async () => {
+    await openBoth();
+    const heard: Record<string, string>[] = [];
+    const channels = { publish: ({ meta }: ChannelEvent) => void heard.push(meta) };
+    bench.state.channels = { ...channels, forSlot: () => bench.state.channels };
+    failRightOnce();
+    await tap(FLY);
+    await tap(FLY);
+    const taps = heard.filter(({ event_type: type }) => type === 'ui_action');
+    const action = 'control.next_exercise';
+    expect(taps).toMatchObject([
+      { action, confirmed: 'false' },
+      { action, confirmed: 'true' },
+    ]);
   });
 });
 

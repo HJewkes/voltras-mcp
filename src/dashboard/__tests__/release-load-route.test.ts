@@ -12,8 +12,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureActionHandlers } from '../../actions/capture-handlers.js';
 import { loadConfig, type DashboardControlLevel } from '../../config.js';
 import { log } from '../../logger.js';
-import { addUnit, type Unit } from '../../control/__tests__/fixtures/release-units.js';
+import {
+  addUnit,
+  dropWhileLoaded,
+  type Unit,
+} from '../../control/__tests__/fixtures/release-units.js';
 import { createDashboardControl } from '../../control/release-load.js';
+import type { ChannelEvent } from '../../state/channel-publisher.js';
 import { bootstrapState, type ServerState } from '../../state/server-state.js';
 import { startRemoteListener } from '../remote/listener.js';
 import { PairedDevices, type DeviceKind } from '../remote/paired-devices.js';
@@ -239,6 +244,96 @@ describe('a release', () => {
     const ids = (await auditRows(2)).map((row) => row.actionId);
     expect(new Set(ids).size).toBe(2);
     expect(ids).toContain('tap-1');
+  });
+});
+
+describe('what the coach hears about a release', () => {
+  let heard: ChannelEvent[];
+
+  beforeEach(async () => {
+    await start('release');
+    heard = [];
+    const publish = (event: ChannelEvent): void => {
+      heard.push(event);
+      events.push('event');
+    };
+    state.channels = { publish, forSlot: () => state.channels };
+    vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+  });
+
+  const summaries = () =>
+    heard.map(({ content }) => (JSON.parse(content) as { summary: string }).summary);
+  const heardOnce = () => vi.waitFor(() => expect(heard).toHaveLength(1));
+
+  it('is one event, sent after the writes and the answers', async () => {
+    const left = addUnit(state, 'left', events, { held: true });
+    const reply = tap(await pair('phone'));
+    await vi.waitFor(() => expect(events).toContain('write:left'));
+    expect(events).toEqual(['write:left']);
+    left.answer();
+
+    expect((await reply).body).toEqual(RELEASED);
+    await heardOnce();
+    expect(events).toEqual(['write:left', 'answer:left', 'event']);
+    expect(heard[0]!.meta).toEqual({
+      source: 'voltras',
+      event_type: 'ui_action',
+      action: 'control.release_load',
+      surface: 'phone',
+      confirmed: 'true',
+    });
+    expect(summaries()).toEqual(['Load released on every unit from the phone']);
+  });
+
+  it.each(['stays_silent', 'fails'] as const)(
+    'says not confirmed, and on which unit, when one of two %s',
+    async (answer) => {
+      addUnit(state, 'left', events);
+      addUnit(state, 'right', events, { held: true }).answer(answer);
+      await tap(laptop());
+
+      await heardOnce();
+      expect(heard[0]!.meta.confirmed).toBe('false');
+      expect(summaries()).toEqual([
+        'Not confirmed: "release load" was tapped from the dashboard, and it may have changed ' +
+          'something. No confirmation from: right. Read the current state before you do anything.',
+      ]);
+    },
+  );
+
+  it('adds nothing for a repeated id, unless that release was not confirmed', async () => {
+    addUnit(state, 'left', events);
+    await tap(laptop(), { actionId: 'tap-1' });
+    await tap(laptop(), { actionId: 'tap-1' });
+    await auditRows(2);
+    expect(heard).toHaveLength(1);
+
+    Object.assign(state.slots.get('left')!.client, { isConnected: false });
+    dropWhileLoaded(state, 'left');
+    await tap(laptop(), { actionId: 'tap-1' });
+    await vi.waitFor(() => expect(heard).toHaveLength(2));
+    expect(heard[1]!.meta.confirmed).toBe('false');
+  });
+
+  it('is nothing for a refused body', async () => {
+    addUnit(state, 'left', events);
+    expect((await tap(laptop(), { weightLbs: 20 })).status).toBe(400);
+    expect(events).toEqual([]);
+  });
+
+  it('may fail without changing the answer or the audit row', async () => {
+    addUnit(state, 'left', events);
+    state.channels.publish = () => {
+      throw new Error('synthetic publish failure');
+    };
+    expect(await tap(laptop())).toEqual({ status: 200, body: RELEASED });
+    expect((await auditRows())[0]).toMatchObject({ resultStatus: 'ok', result: RELEASED });
+    await vi.waitFor(() =>
+      expect(log.warn).toHaveBeenCalledWith(
+        expect.stringContaining('ui_action event failed'),
+        expect.anything(),
+      ),
+    );
   });
 });
 

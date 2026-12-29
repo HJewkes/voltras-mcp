@@ -270,14 +270,14 @@ import type { ChannelPublisher } from '../state/channel-publisher.js';
 import { readFreshness, type Freshness } from '../control/freshness.js';
 import { controlIncludes, type DashboardControl } from '../control/release-load.js';
 import type { CommandReport, CommandSource, ControlCommand } from '../control/run-command.js';
-import { publishUiAction } from '../state/ui-action-event.js';
+import { publishCommandEvent, publishUiAction } from '../state/ui-action-event.js';
 import {
   matchCommandLookup,
   matchControlRoute,
   readReleaseRequest,
   recordRelease,
   submissionReply,
-  type RELEASE_LOAD_ACTION,
+  RELEASE_LOAD_ACTION,
 } from './control-routes.js';
 import {
   executeRestTap,
@@ -1619,7 +1619,7 @@ async function handleRestTap(
 
 /**
  * `POST /api/control/release-load` (VW-848). The answer goes out before the audit row, so a
- * slow or failed audit cannot hold it up or change it.
+ * slow or failed audit cannot hold it up or change it. The coach hears last.
  */
 async function handleReleaseLoad(
   req: IncomingMessage,
@@ -1636,9 +1636,20 @@ async function handleReleaseLoad(
   }
   const report = await control.releaseLoad();
   sendJson(res, 200, report);
-  if (!hasActionStore(store)) return;
   const { sessionId } = activeSessionContext(state);
-  await recordRelease(store, actionId, { ...tapSource(access), sessionId }, report);
+  const source = { ...tapSource(access), sessionId };
+  const isRepeat = hasActionStore(store) && (await recordRelease(store, actionId, source, report));
+  // A repeated id released again, so a repeat that was not confirmed is still news.
+  if (isRepeat && report.ok) return;
+  publishCommandEvent(state.channels, () => ({
+    action: RELEASE_LOAD_ACTION,
+    surface: source.surface,
+    sessionId,
+    confirmed: report.ok,
+    unconfirmedSlots: report.sides
+      .filter(({ verdict }) => verdict !== 'confirmed')
+      .map(({ slot }) => slot),
+  }));
 }
 
 /** One control command (VW-1143). The run does not depend on the connection staying open. */
