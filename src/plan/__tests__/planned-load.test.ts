@@ -46,7 +46,7 @@ describe('plannedUnitSetting (VW-1176)', () => {
     });
   });
 
-  it.each(['separate', 'one_unit'] as const)(
+  it.each(['separate', 'not_stated', 'one_unit'] as const)(
     'sets an each-unit number on %s, rounded down',
     (lift) => {
       expect(read(40, 'each_unit', lift)).toEqual(perUnit(40));
@@ -66,14 +66,17 @@ describe('plannedUnitSetting (VW-1176)', () => {
 
   it('reads an unmarked number written here for separate units as today', () => {
     expect(read(30.5, undefined, 'separate')).toEqual(perUnit(30, 0.5));
+    expect(read(30.5, undefined, 'not_stated')).toEqual(perUnit(30, 0.5));
   });
 
   it('gives no load for an unmarked imported number on separate units', () => {
     expect(read(30, undefined, 'separate', 'synthetic-import')).toEqual(noLoad('scale_unknown'));
+    expect(read(30, undefined, 'not_stated', 'synthetic-import')).toEqual(noLoad('scale_unknown'));
   });
 
   it.each([
     ['bar_total', 'separate'],
+    ['bar_total', 'not_stated'],
     ['bar_total', 'one_unit'],
     ['each_unit', 'shared_bar'],
   ] as const)('gives no load for %s on %s, and never converts', (scale, lift) => {

@@ -17,8 +17,13 @@ import { LOCAL_USER_ID, type SessionStore, type StoredExerciseSetup } from '../s
 export type LiftUnits =
   /** Two units pull one bar. */
   | 'shared_bar'
-  /** Each unit has its own handle, or nobody said how many units there are. */
+  /** A card says each unit has its own handle. */
   | 'separate'
+  /**
+   * A cable lift whose card does not say how two units are joined, so it could be a bar nobody
+   * described. One unit reads it as `separate`; do not put its number on two units.
+   */
+  | 'not_stated'
   | 'one_unit'
   /** A free-weight lift: no unit holds its load. */
   | 'no_unit'
@@ -27,7 +32,9 @@ export type LiftUnits =
 
 export interface LiftUnitsSource {
   readonly store: Pick<SessionStore, 'listExerciseSetups'>;
-  readonly exercises: { getById(id: string): Exercise | undefined };
+  readonly exercises: {
+    getById(id: string): Pick<Exercise, 'id' | 'cableEquivalent'> | undefined;
+  };
 }
 
 export async function readLiftUnits(
@@ -44,6 +51,7 @@ export async function readLiftUnits(
       return joinedAfterOneUnit(setups) ? 'unreadable' : 'one_unit';
     }
     const coupling = couplingAtClose(await getStatedCoupling(cards, key), exerciseId, false);
+    if (coupling === undefined) return 'not_stated';
     return coupling === 'rigid' ? 'shared_bar' : 'separate';
   } catch (err) {
     log.warn('setup card could not be read; no planned load is offered for the lift', err);

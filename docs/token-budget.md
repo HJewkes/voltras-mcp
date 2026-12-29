@@ -14,16 +14,16 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 79979 |
-| live-workout responses | 4403 |
+| tools/list | 80272 |
+| live-workout responses | 4418 |
 | live-workout push events | 8497 |
-| live-workout total | 12900 |
-| sunday-sitting responses | 9581 |
+| live-workout total | 12915 |
+| sunday-sitting responses | 9594 |
 | sunday-sitting push events | 0 |
-| sunday-sitting total | 9581 |
-| weekly-review responses | 2631 |
+| sunday-sitting total | 9594 |
+| weekly-review responses | 2644 |
 | weekly-review push events | 0 |
-| weekly-review total | 2631 |
+| weekly-review total | 2644 |
 
 ## tools/list
 
@@ -35,7 +35,7 @@ grows more than 5% over this table, or when a row is new.
 | `baselines.get` | 3314 | 962 |
 | `baselines.recalc` | 3276 | 969 |
 | `bilateral.cascade` | 4401 | 1338 |
-| `bilateral.start_guided_load` | 1468 | 589 |
+| `bilateral.start_guided_load` | 1518 | 602 |
 | `bilateral.unload` | 565 | 217 |
 | `coaching.explain` | 2956 | 1062 |
 | `debug.compare_rep_streams` | 820 | 281 |
@@ -97,9 +97,9 @@ grows more than 5% over this table, or when a row is new.
 | `plan.block.update` | 1110 | 411 |
 | `plan.complete_workout` | 2900 | 846 |
 | `plan.current_block` | 1044 | 323 |
-| `plan.exercise.create` | 4749 | 1638 |
-| `plan.exercise.list_for_template` | 370 | 171 |
-| `plan.next_workout` | 2861 | 812 |
+| `plan.exercise.create` | 5194 | 1759 |
+| `plan.exercise.list_for_template` | 441 | 190 |
+| `plan.next_workout` | 3269 | 920 |
 | `plan.program.archive` | 322 | 148 |
 | `plan.program.create` | 472 | 206 |
 | `plan.program.get` | 262 | 131 |
@@ -131,7 +131,7 @@ grows more than 5% over this table, or when a row is new.
 | `report.weekly` | 2808 | 834 |
 | `rir_velocity.fit` | 1595 | 486 |
 | `rir_velocity.target` | 1250 | 411 |
-| `server.health` | 2414 | 682 |
+| `server.health` | 2533 | 714 |
 | `session.checkin` | 2857 | 976 |
 | `session.end` | 1409 | 542 |
 | `session.get` | 1135 | 359 |
@@ -179,11 +179,11 @@ grows more than 5% over this table, or when a row is new.
 | `plan.next_workout` | 1 | 501 | 196 | 196 |
 | `progression.get_for_exercise` | 1 | 2615 | 1080 | 1080 |
 | `report.session_results` | 1 | 215 | 105 | 105 |
-| `server.health` | 1 | 571 | 301 | 301 |
+| `server.health` | 1 | 596 | 314 | 314 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
 | `set.end` | 2 | 638 | 235 | 118 |
-| `set.get` | 1 | 1671 | 875 | 875 |
+| `set.get` | 1 | 1675 | 877 | 877 |
 | `set.start` | 2 | 356 | 165 | 83 |
 
 ## live-workout: push events
@@ -215,7 +215,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.get_training_background` | 1 | 16 | 8 | 8 |
 | `profile.log_bodyweight` | 1 | 132 | 69 | 69 |
 | `profile.log_weekly_checkin` | 1 | 92 | 48 | 48 |
-| `server.health` | 1 | 571 | 301 | 301 |
+| `server.health` | 1 | 596 | 314 | 314 |
 | `session.mark_kind` | 1 | 413 | 217 | 217 |
 | `session.review_list` | 1 | 812 | 412 | 412 |
 
@@ -233,7 +233,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.log_bodyweight` | 1 | 132 | 69 | 69 |
 | `profile.log_weekly_checkin` | 1 | 92 | 48 | 48 |
 | `report.weekly` | 1 | 1704 | 457 | 457 |
-| `server.health` | 1 | 571 | 301 | 301 |
+| `server.health` | 1 | 596 | 314 | 314 |
 | `session.review_list` | 1 | 812 | 412 | 412 |
 
 ## weekly-review: push events

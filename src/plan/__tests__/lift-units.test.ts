@@ -55,8 +55,8 @@ describe('readLiftUnits (VW-1176)', () => {
     expect(await readLiftUnits(cards, 'vts-row')).toBe('separate');
   });
 
-  it('reads any other cable lift with nothing stated as separate', async () => {
-    expect(await readLiftUnits(source(), 'cable-row')).toBe('separate');
+  it('says so when no card states how a cable lift is joined', async () => {
+    expect(await readLiftUnits(source(), 'cable-row')).toBe('not_stated');
   });
 
   it('reads a latest unit count of 1 as one unit, even on a catalog bar lift', async () => {
@@ -83,10 +83,14 @@ describe('readLiftUnits (VW-1176)', () => {
     expect(await readLiftUnits(cards, 'cable-row')).toBe('unreadable');
   });
 
+  it('says so when a card gives two units and not how they are joined', async () => {
+    expect(await readLiftUnits(source(setup(1, { units: 2 })), 'cable-row')).toBe('not_stated');
+  });
+
   it('ignores a card nobody confirmed', async () => {
     const cards = source(setup(1, { units: 2, coupling: 'rigid' }, false));
 
-    expect(await readLiftUnits(cards, 'cable-row')).toBe('separate');
+    expect(await readLiftUnits(cards, 'cable-row')).toBe('not_stated');
   });
 
   it.each(['cable-row', 'vts-squat'])(

@@ -66,10 +66,12 @@ export function plannedUnitSetting(
   };
 }
 
+type LiftOnUnits = Exclude<LiftUnits, 'no_unit' | 'unreadable'>;
+
 /** Why the row's scale cannot be read on this lift, or `undefined` when it can. */
 function scaleProblem(
   row: PlannedLoadRow,
-  lift: 'shared_bar' | 'separate' | 'one_unit',
+  lift: LiftOnUnits,
 ): 'scale_unknown' | 'scale_mismatch' | undefined {
   if (row.targetWeightScale === undefined) return unknownScaleProblem(row, lift);
   const fits = lift === 'shared_bar' ? 'bar_total' : 'each_unit';
@@ -80,12 +82,9 @@ function scaleProblem(
  * A row with no scale. One unit has one meaning, and a row written here for separate units was
  * always one unit's number. A trainer's imported figure for two handles may be their sum.
  */
-function unknownScaleProblem(
-  row: PlannedLoadRow,
-  lift: 'shared_bar' | 'separate' | 'one_unit',
-): 'scale_unknown' | undefined {
+function unknownScaleProblem(row: PlannedLoadRow, lift: LiftOnUnits): 'scale_unknown' | undefined {
   if (lift === 'one_unit') return undefined;
-  if (lift === 'separate' && row.externalId === undefined) return undefined;
+  if (lift !== 'shared_bar' && row.externalId === undefined) return undefined;
   return 'scale_unknown';
 }
 

@@ -146,7 +146,7 @@ Rules:
 
 Once it is lifted, use `bilateral.start_guided_load`, never two `device.start_guided_load` calls: those start apart, and nothing calls off the other side. Each unit still engages on its own, and the two can behave differently.
 
-- **Load.** `targetWeightLbs` here, like `weightLbs` in a cascade, is one unit's setting. The planned field of the same name is both cables together on a shared bar: halve and confirm it first (`03`, "A planned load on a shared bar").
+- **Load.** `targetWeightLbs` here, like `weightLbs` in a cascade, is one unit's setting. The planned field of the same name is both cables together on a shared bar: never send it. Read `plannedLoad.perUnitLbs` and confirm it first (`03`, "A planned load on a shared bar").
 - **Before.** Bar racked, on the safety stops. The call unloads each unit before it triggers (except from Idle). It takes `isWarmup` but not `watch`.
 - **Start.** One call prepares both units, sends both triggers together and waits until each reports `active`. For up to 2 s (`engageSkewMs`) one side can be loaded and the other slack. The lifter takes the bar's weight only after `ok: true`.
 - **`ok: true`** means both units entered guided load, not that the load is on. Nothing watches them as a pair after that. If one side is off, say "Rack it, one side is off", wait for "racked", then release both.

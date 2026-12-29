@@ -26,12 +26,16 @@ Sessions and sets are stored independently. A **ProgramAssignment** row, written
 
 When two units share one bar or handle (a `vts-*` lift on two units, or a card with `coupling: "rigid"`), `targetWeightLbs` is the total of **both cables together**. The bar's own weight is not in it.
 
-- **Per unit = planned total / 2, rounded DOWN to a whole pound.** A planned 140 is 70 each; 145 is 72 each. Never send the planned number itself to a unit.
-- **One unit, or two independent handles:** the planned number is what each unit gets. Do not halve it. Joining not stated on a two-unit lift: ask first.
-- **Confirm before you set it.** An older row may hold one unit's number, and nothing on the row says which. Before the ramp, and always before the first working set, say both numbers: "Seventy each, one forty both cables together. Right?" Set nothing from the plan until you get a yes.
+Each planned row with a weight carries `plannedLoad`. **Read the unit's setting from it; do not halve the number yourself.**
+
+- **`kind: "set"`:** `perUnitLbs` is what each unit gets, already rounded down. On a shared bar `totalLbs` is both cables together. `leftOffLbs` is what the rounding dropped. Never send `targetWeightLbs` itself to a unit.
+- **`kind: "no_load"`:** set nothing from the plan. `note` says what to ask. `scale_unknown` is an older or imported row: nobody said whether its number is each unit or both cables together. Do not guess from recent sets.
+- **`joining: "not_stated"`:** no card says how two units are joined on this lift. With one unit, carry on. With two, ask first: one bar or handle, or one each? Record the answer on the setup card (`exercise.confirm_setup`), then ask what the plan number counts and mark it as in "To correct a row" below. Nothing is marked before a card says how the units are joined.
+- **`scale: "not_stored"`:** the card says two handles, but the row never said what its number counts. Say the number and ask before the first set: "Forty. Is that each side, or both together?"
+- **Confirm before you set it.** Before the ramp, and always before the first working set, say both numbers: "Seventy each, one forty both cables together. Right?" Set nothing from the plan until you get a yes.
 - **If the lifter says the plan number was per unit,** say what that makes ("One forty each, two eighty both cables together"). Use it only on a clear yes, then correct the row to the total. An unclear answer keeps the lower reading. Never set the higher one without a clear yes.
-- **If recent history disagrees with the halved number,** say so and ask. `progression.get_for_exercise` reads one unit's load, so compare it with the per-unit number.
-- **To correct a row,** call `plan.exercise.create` with its `id` and every other field as it was: a field you leave out is cleared. For a row with an `externalId` (imported), ask the lifter to change it in the dashboard plan builder instead, or it loses its link.
+- **If recent history disagrees with `perUnitLbs`,** say so and ask. `progression.get_for_exercise` reads one unit's load, so compare it with the per-unit number.
+- **To correct a row,** call `plan.exercise.create` with its `id` and every other field as it was: a field you leave out is cleared. A new weight on a shared bar is stored as both cables together. The same weight sent again changes nothing about what it counts. So when the lifter confirms the number as it stands, send the row once without `targetWeightLbs`, then again with it. Read `plannedLoad` in the reply back to the lifter. An import that runs later can clear the answer: check `plannedLoad` again.
 
 Which numbers are which, on a shared bar:
 
@@ -136,7 +140,7 @@ No `plan.*` at all. Still `session.start {exerciseId}` and `session.set_exercise
 
 `plan.warmup_ramp` returns rows and writes nothing. You start each row yourself with `set.start {setPurpose: "warmup"}`. You may skip or shorten it if the lifter says they are already warm.
 
-- **`workingWeightLbs` is one unit's setting**, and so is every row's `weightLbs`. On a shared bar pass half the planned total ("A planned load on a shared bar").
+- **`workingWeightLbs` is one unit's setting**, and so is every row's `weightLbs`. Pass the row's `perUnitLbs`, once confirmed ("A planned load on a shared bar").
 - The shape: 12 reps, then 8, then 4, at rising loads, before the FIRST exercise for a muscle group. For a later exercise on a muscle that is already warm, one 3 to 6 rep feel set (`feelSetOnly: true`, with `reason`).
 - **The loads are a population estimate, not personal.** They assume the working load is about a 5RM: roughly 58, 70 and 88 percent of it. That reads light on purpose. If the lifter says a rung felt too easy or too heavy, believe them.
 - The tier changes only the number of rungs. The signal cannot report `advanced` yet, so you will see 3 or 4 rungs.
