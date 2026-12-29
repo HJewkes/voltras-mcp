@@ -73,7 +73,7 @@ tempo. `set.start`'s `setPurpose` (`working` / `warmup` / `probe` / `technique`)
 applies the same way it does off-plan.
 
 If you want a warm-up ramp before the first working set, `plan.warmup_ramp` proposes one
-for a given exercise and working load — it's read-only, writes nothing, and never starts
+for a given exercise and its planned row, or a working load you give it — it's read-only, writes nothing, and never starts
 a set itself; you start each proposed row yourself with
 `set.start { setPurpose: "warmup" }`, and you're free to skip or shorten it if the lifter
 says they're already warm. The rep scheme is RP's. The loads are this server's population
