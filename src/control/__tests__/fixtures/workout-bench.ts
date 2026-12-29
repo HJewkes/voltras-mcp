@@ -14,7 +14,7 @@ const BOOT = 'boot-1';
 
 export type Bench = Awaited<ReturnType<typeof setUpBench>>;
 
-/** One planned workout, `day-a`. */
+/** Two planned workouts, `day-a` first. Its first lift is a free-weight one. */
 export async function setUpBench() {
   const config = loadConfig({ VOLTRA_ADAPTER: 'mock', VMCP_DB_PATH: ':memory:' });
   const state = await bootstrapState(config);
@@ -49,8 +49,26 @@ async function seedPlan(state: ServerState): Promise<void> {
   const block = { id: 'block', programId: 'prog', orderIndex: 0, name: 'Block', weeksCount: 1 };
   await store.putTrainingBlock(block);
   await store.putTrainingWeek({ id: 'week', blockId: 'block', orderIndex: 0, isDeload: false });
-  await store.putWorkoutTemplate({ id: 'day-a', weekId: 'week', name: 'Day A', orderIndex: 0 });
+  for (const [orderIndex, id] of ['day-a', 'day-b'].entries()) {
+    await store.putWorkoutTemplate({ id, weekId: 'week', name: id, orderIndex });
+  }
+  await planLift(state, 'day-a', 'barbell-row', 0);
+  await planLift(state, 'day-a', 'cable-chest-press', 1);
 }
+
+export const planLift = (
+  state: ServerState,
+  workoutTemplateId: string,
+  exerciseId: string,
+  orderIndex: number,
+) =>
+  state.store.putPlannedExercise({
+    id: `${workoutTemplateId}-${orderIndex}`,
+    workoutTemplateId,
+    exerciseId,
+    orderIndex,
+    targetSets: 3,
+  });
 
 function connect(state: ServerState, slotId: string, writes: string[]): void {
   addUnit(state, slotId, writes, { motorState: 'unloaded' });

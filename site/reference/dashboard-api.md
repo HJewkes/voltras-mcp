@@ -16,6 +16,7 @@ sources:
   - src/control/release-load.ts
   - src/control/run-command.ts
   - src/control/workout-sessions.ts
+  - src/control/start-workout.ts
   - src/control/end-workout.ts
   - src/control/freshness.ts
   - src/store/sqlite-store.ts
@@ -406,8 +407,8 @@ else, no answer included, as still loaded.
 ## Control commands
 
 Every other control route is a command: one `POST` for one thing a tap may do between sets.
-**[End workout](#end-workout) is the only one so far**, and no page has a button for it yet. This
-is what they share (`src/control/run-command.ts`).
+**[Start workout](#start-workout) and [End workout](#end-workout) are the only ones so far**, and
+no page has a button for either yet. This is what they share (`src/control/run-command.ts`).
 
 The body is `{ actionId, freshness }`, and any fields of the command's own. An unknown field
 answers 400 `invalid_input`. `freshness` is the object of that name in `/api/snapshot`, sent back
@@ -428,6 +429,30 @@ A command does not stop when the screen that sent it goes away. `GET /api/contro
 answer, or `outcome: "running"`. Only the screen that sent a command can read it, and every other
 caller gets `unknown`. So does everyone after the server restarts, and the command does not run
 again.
+
+### Start workout
+
+`POST /api/control/start-workout` takes `workoutId`, the workout the screen showed. It opens a
+session on each connected unit, on the workout's first cable lift, and links each one to the plan
+(`src/control/start-workout.ts`). It never switches a motor on: your own reps open each set. It
+needs `VMCP_DASHBOARD_CONTROL` at `workout` or higher.
+
+`result` is the same as for End workout below. Linking marks the workout done in the plan, as
+[`plan.attach_to_session`](/reference/plan) does.
+
+| `outcome` | `error`              | What is left                                                       |
+| --------- | -------------------- | ------------------------------------------------------------------ |
+| `refused` | `workout_changed`    | Nothing changed. It is not the workout the server offers today     |
+| `refused` | `session_open`       | Nothing changed. A repeat after a success gets this                |
+| `refused` | `RETURN_NOT_CLEARED` | Nothing changed. `message` says why                                |
+| `refused` | `no_unit`            | Nothing changed. No unit is connected                              |
+| `refused` | `no_cable_lift`      | Nothing changed. The units cannot record any lift in it            |
+| `failed`  | `start_failed`       | Every session it opened has ended, and it can start again          |
+| `failed`  | `start_not_undone`   | A session is still open where `sessionOpen` is `true`. End it      |
+| `failed`  | `link_failed`        | Every session is open, but one is not linked. End workout links it |
+
+A session nobody ended does not block a start once it has been idle for 6 hours: the start replaces
+it. After `start_failed` such a session can still read `sessionOpen: true`.
 
 ### End workout
 
@@ -479,7 +504,7 @@ the same routes to paired devices only. Until a device is paired, every route an
 the app icons (`src/dashboard/remote/gate.ts`). A paired device may extend or skip a rest and
 save bodyweight, the weekly check-in and the session check-in. `VMCP_DASHBOARD_CONTROL` decides
 the rest: at `release` or higher it may [release the load](#release-load), and at `workout` or
-higher it may [end the workout](#end-workout). Any other write answers 403 `device_not_allowed`
+higher it may [start](#start-workout) and [end](#end-workout) the workout. Any other write answers 403 `device_not_allowed`
 (`src/dashboard/remote/device-writes.ts`).
 
 ### Pairing a phone or iPad

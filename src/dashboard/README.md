@@ -129,7 +129,8 @@ action layer, for the same reason as above. The runner claims the id, checks tha
 is fresh, takes a loan of the device, runs the command and completes the row. The row holds no
 load, so results live in memory and are gone after a restart. "Release load" does not use it.
 To add a command, pass one built with `controlCommand` to `createDashboardControl`, and list
-its name in `remote/device-writes.ts`. "End workout" (`control/end-workout.ts`) is the first.
+its name in `remote/device-writes.ts`. "Start workout" and "End workout"
+(`control/start-workout.ts`, `control/end-workout.ts`) are the first two.
 
 ## The action layer (VW-502)
 

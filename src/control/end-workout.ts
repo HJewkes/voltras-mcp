@@ -44,7 +44,7 @@ async function planEnd(state: ServerState): Promise<EndPlan> {
     }),
   );
   const workoutId = open.find(({ own }) => own !== undefined)?.own ?? null;
-  // A workout linked on one unit only is linked on the other here. A guest's session is never linked.
+  // A start that linked only one unit is finished here. A guest's session is never linked.
   const links = open.flatMap(({ slotId, sessionId, lifter, own }) => {
     const workoutTemplateId = own ?? (lifter === undefined ? workoutId : null);
     return workoutTemplateId === null ? [] : [{ slotId, sessionId, workoutTemplateId }];
