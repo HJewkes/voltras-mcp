@@ -96,7 +96,7 @@ Confirm before writing rows; programs accumulate.
 plan.next_workout
     → a template, or completed, or unplanned (above); read planning
 exercise.get {id: plannedExercises[0].exerciseId}
-plan.exercise.confirm_load {exerciseId}                                    # only if plannedLoad asks what the number counts; read the plan again after
+plan.exercise.confirm_load {exerciseId}                                    # only if plannedLoad asks what the number counts; `answered` has the new plannedLoad
 perUnit = plannedExercises[0].plannedLoad.perUnitLbs                       # say both, get a yes; on no_load, set nothing (above)
 plan.warmup_ramp {exerciseId, plannedExerciseId: plannedExercises[0].id}   # offer the ramp
 bilateral.cascade {mode: "WeightTraining", weightLbs: <the rung, then perUnit>, eccentricOverloadLbs: 0, chainsLbs: 0}
