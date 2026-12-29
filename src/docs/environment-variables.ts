@@ -118,6 +118,16 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     source: CONFIG,
   },
   {
+    name: 'VMCP_DASHBOARD_CONTROL',
+    section: 'Dashboard and voice',
+    defaultValue: '`off`',
+    accepts: '`off` \\| `release` \\| `workout` \\| `load`',
+    onInvalid: 'stops startup',
+    purpose:
+      "What a dashboard screen may do to the units, on this computer and on a paired device. Each level includes the ones before it. `release` allows [Release load](/reference/dashboard-api#release-load); `workout` and `load` add nothing yet. Read once at startup, and `server.health` shows it. The unit's own controls are the stop.",
+    source: CONFIG,
+  },
+  {
     name: 'VMCP_CUES',
     section: 'Dashboard and voice',
     defaultValue: '`off`',

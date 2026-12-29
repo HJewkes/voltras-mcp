@@ -42,6 +42,7 @@ describe('loadConfig', () => {
       remoteHost: undefined,
       remotePort: 7724,
       pairedDevicesPath: expect.stringMatching(/\.voltras\/paired-devices\.json$/),
+      dashboardControl: 'off',
       journal: expect.objectContaining({ enabled: false, retentionDays: 90 }),
     });
     expect(Object.isFrozen(cfg)).toBe(true);
@@ -55,6 +56,16 @@ describe('loadConfig', () => {
   it('honors VMCP_SLOT_BINDINGS_PATH when provided', () => {
     const cfg = loadConfig({ VMCP_SLOT_BINDINGS_PATH: '/elsewhere/b.json', HOME: '/home/t' });
     expect(cfg.slotBindingsPath).toBe('/elsewhere/b.json');
+  });
+
+  it('keeps dashboard control off until VMCP_DASHBOARD_CONTROL names a level', () => {
+    expect(loadConfig({}).dashboardControl).toBe('off');
+    for (const level of ['off', 'release', 'workout', 'load']) {
+      expect(loadConfig({ VMCP_DASHBOARD_CONTROL: level }).dashboardControl).toBe(level);
+    }
+    for (const level of ['on', 'LOAD', '']) {
+      expect(() => loadConfig({ VMCP_DASHBOARD_CONTROL: level })).toThrow(/VMCP_DASHBOARD_CONTROL/);
+    }
   });
 
   it('keeps remote access off until VMCP_REMOTE_HOST names a host', () => {

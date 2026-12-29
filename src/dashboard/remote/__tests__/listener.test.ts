@@ -191,6 +191,7 @@ describe('an unpaired device', () => {
     expect(API_PATHS).toEqual(
       expect.arrayContaining([
         '/api/actions/x',
+        '/api/control/release-load',
         '/api/plan/programs',
         '/api/plan/programs/x/workouts',
         '/api/plan/templates/x/exercises',
@@ -456,7 +457,9 @@ describe('a paired device', () => {
     for (const path of API_PATHS) {
       for (const method of ['POST', 'PATCH', 'DELETE']) {
         const reply = await send(path, { method, headers });
-        const closed = reply.status === 404 || errorOf(reply) === 'device_not_allowed';
+        // This server has no control level, so the control route is closed too (VW-848).
+        const refusals = ['device_not_allowed', 'control_off'];
+        const closed = reply.status === 404 || refusals.includes(String(errorOf(reply)));
         if (!closed) open.push(`${method} ${path}`);
       }
     }

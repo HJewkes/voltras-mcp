@@ -256,4 +256,31 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
       rmSync(home, { recursive: true, force: true });
     }
   });
+
+  // Fails when `runServer` stops wiring the control level into the dashboard. It runs `dist`.
+  it.each([
+    [undefined, { error: 'control_off' }],
+    ['release', { ok: false, sides: [] }],
+  ])('answers a release with VMCP_DASHBOARD_CONTROL=%s (VW-848)', async (level, answer) => {
+    const child = spawnServer({
+      VMCP_DASHBOARD_PORT: '45726',
+      ...(level === undefined ? {} : { VMCP_DASHBOARD_CONTROL: level }),
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    try {
+      await waitForReady(child);
+      const url = /http:\/\/[\d.]+:\d+/.exec(stderr)![0];
+      const { token } = (await (await fetch(`${url}/api/bootstrap`)).json()) as { token: string };
+      const reply = await fetch(`${url}/api/control/release-load`, {
+        method: 'POST',
+        headers: { origin: url, 'content-type': 'application/json', [WRITE_TOKEN_HEADER]: token },
+        body: '{}',
+      });
+      expect(await reply.json()).toMatchObject(answer);
+    } finally {
+      child.kill('SIGTERM');
+      await waitForExit(child);
+    }
+  });
 });
