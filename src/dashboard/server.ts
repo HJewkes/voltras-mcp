@@ -1476,7 +1476,7 @@ async function serveSessionSummary(
     return;
   }
   const summary = await buildSessionSummary(
-    { store: state.store, nameOf: catalogNameLookup(state) },
+    { store: state.store, nameOf: catalogNameLookup(state), units: liftUnitsSource(state) },
     sessionId,
   );
   if (summary === undefined) {

@@ -116,8 +116,8 @@ export interface SessionSummaryExercise {
    * VW-300: set when a WORKING set at this exercise's programmed absolute
    * load implies a %1RM that has drifted materially from the programmed one,
    * per the lifter's own load-velocity profile. Null when nothing is
-   * prescribed, no set matched the prescribed load, or the drift (if any) is
-   * under threshold. See `analytics/load-drift.ts`.
+   * prescribed, no set matched the planned setting for one unit, that setting
+   * is not known, or the drift (if any) is under threshold. See `analytics/load-drift.ts`.
    */
   loadDrift: LoadDriftFlag | null;
   /**

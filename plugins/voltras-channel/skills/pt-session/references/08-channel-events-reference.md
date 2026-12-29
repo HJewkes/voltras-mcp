@@ -146,7 +146,7 @@ A `ui_action` named `control.start_workout`, `control.end_workout`, `control.nex
 
 ### Bilateral demux
 
-`left` and `right` are independent: separate sets, sessions, setters, coercion history. Report both or the one that just finished; never merge them into one number except through `bilateral_divergence`. A bar the two units share is the exception: its set has one count, `bar_count` on the second unit's `set_ended`, `set.end` and `set.get`. On a shared bar, do not relay `load_drift`: it compares the planned number with one unit's load (`03`).
+`left` and `right` are independent: separate sets, sessions, setters, coercion history. Report both or the one that just finished; never merge them into one number except through `bilateral_divergence`. A bar the two units share is the exception: its set has one count, `bar_count` on the second unit's `set_ended`, `set.end` and `set.get`. On a shared bar `load_drift` is about one unit's setting, half the planned total; it is absent when the plan's number is not clear.
 
 ### Late `set_ended`
 
