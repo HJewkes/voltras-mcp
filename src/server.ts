@@ -35,6 +35,7 @@ import { captureDeviceHandlers } from './control/capture-device-handlers.js';
 import { endWorkoutCommand } from './control/end-workout.js';
 import { createNextExercise } from './control/next-exercise.js';
 import { createDashboardControl } from './control/release-load.js';
+import { readOfferedLoad } from './control/read-offer.js';
 import { startWorkoutCommand } from './control/start-workout.js';
 import { prepareReplay } from './state/replay-boot.js';
 import { installCueLayer } from './voice/cue-delivery/install.js';
@@ -160,6 +161,7 @@ export async function runServer(): Promise<void> {
       state,
       [startWorkoutCommand(controlDeps), endWorkoutCommand(controlDeps), next.command],
       next.read,
+      () => readOfferedLoad(state),
     );
     registerClient(state, connection);
     wireProcessState(state, connection);
