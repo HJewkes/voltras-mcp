@@ -2514,12 +2514,14 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   const unitCoupling = await resolveUnitCoupling(state, gathered.exerciseId);
   const barRig = await resolveBarRig(state, gathered.exerciseId, unitCoupling);
   const nextExercise = await state.control?.nextExercise();
+  const offeredLoad = await state.control?.offeredLoad();
   return {
     ...buildSnapshotView({
       ...gathered,
       ...guidance,
       freshness,
       nextExercise,
+      offeredLoad,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),
       ...(barRig !== undefined ? { barRig } : {}),
       ...(expectedSetupCard !== undefined ? { expectedSetupCard } : {}),

@@ -1,0 +1,258 @@
+// What an offered load is read from (VW-1143): a real store, real cards and synthetic units.
+//
+// MUTATION CONTROL: `read-offer.test.mutations.json`.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { startDashboardServer } from '../../dashboard/server.js';
+import { log } from '../../logger.js';
+import { LOCAL_USER_ID, type SetupCard, type StoredPlannedExercise } from '../../store/types.js';
+import { toppedOutSet } from '../../tools/__tests__/fixtures/stale-basis.js';
+import type { LoadOffer } from '../offered-load.js';
+import { readOfferedLoad } from '../read-offer.js';
+import { createDashboardControl } from '../release-load.js';
+import { dropWhileLoaded } from './fixtures/release-units.js';
+import { setUpBench, type Bench } from './fixtures/workout-bench.js';
+
+const PRESS = 'cable-chest-press';
+const NOW = '2026-03-20T12:00:00.000Z';
+const BAR: SetupCard = { anchor: 'low', units: 2, coupling: 'rigid' };
+const HANDLES: SetupCard = { anchor: 'low', units: 2, coupling: 'independent' };
+
+let bench: Bench;
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) });
+  vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+  bench = await setUpBench();
+  await plan({ targetWeightLbs: 90, targetWeightScale: 'bar_total' });
+  await card(BAR);
+  await trained(3, 60);
+  await openBoth();
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  await bench.state.store.close();
+});
+
+/** The press's own row in `day-a`, in place of the one with no weight. */
+const plan = (changes: Partial<StoredPlannedExercise>, id = 'day-a-1') =>
+  bench.state.store.putPlannedExercise({
+    id,
+    workoutTemplateId: 'day-a',
+    exerciseId: PRESS,
+    orderIndex: 1,
+    targetSets: 3,
+    ...changes,
+  });
+
+const card = (stated: SetupCard, confirmedAt = '2026-01-01T00:00:00.000Z') =>
+  bench.state.store.putExerciseSetup({
+    id: 'synthetic-setup',
+    userId: LOCAL_USER_ID,
+    exerciseId: PRESS,
+    label: 'setup 1',
+    setCount: 0,
+    detectedAt: '2026-01-01T00:00:00.000Z',
+    confirmedAt,
+    card: stated,
+  });
+
+const daysAgo = (days: number) =>
+  new Date(Date.parse(NOW) - days * 24 * 60 * 60 * 1000).toISOString();
+
+/** One training session of the press, at `weightLbs` on the unit. */
+async function trained(days: number, weightLbs: number, exerciseId = PRESS): Promise<void> {
+  const id = `trained-${String(days)}`;
+  const startedAt = daysAgo(days);
+  const { store } = bench.state;
+  await store.putSession({ kind: 'training', id, startedAt, endedAt: startedAt });
+  const set = toppedOutSet(1, { startedAt, weightLbs });
+  const own = { id: `${id}-set`, sessionId: id, exerciseId, userId: LOCAL_USER_ID };
+  const reps = set.reps.map((rep, i) => ({ ...rep, id: `${id}-${String(i)}`, setId: own.id }));
+  await store.putSet({ ...set, ...own, reps });
+}
+
+async function open(slot: string): Promise<void> {
+  bench.connect(slot);
+  await bench.deps.handlers['session.start']({ slot, exerciseId: PRESS });
+  const { sessionId } = bench.live(slot).session!;
+  await bench.deps.handlers['plan.attach_to_session']({ sessionId, workoutTemplateId: 'day-a' });
+}
+
+const openBoth = async () => [await open('left'), await open('right')];
+const read = () => readOfferedLoad(bench.state, 'boot-1');
+const idNow = async () => ((await read()) as LoadOffer).id;
+
+describe('the offer read from the store', () => {
+  it('is half a planned bar total on each unit, and the same until something changes', async () => {
+    const offer = await read();
+    expect(offer).toMatchObject({ kind: 'offer', perUnitLbs: 45, totalLbs: 90 });
+    expect(offer).toMatchObject({ basis: 'planned', slots: ['left', 'right'] });
+    expect(await read()).toEqual(offer);
+    expect(bench.writes).toEqual([]);
+  });
+
+  it('changes its id with the row, and with the card', async () => {
+    const first = await idNow();
+    await plan({ targetWeightLbs: 91, targetWeightScale: 'bar_total' });
+    const second = await idNow();
+    await card(BAR, '2026-01-02T00:00:00.000Z');
+    expect(new Set([first, second, await idNow()]).size).toBe(3);
+  });
+
+  it('is gone once the card says the handles are separate', async () => {
+    await card(HANDLES);
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'scale_mismatch' });
+  });
+
+  it('is not made for two units from a row with no scale', async () => {
+    await plan({ targetWeightLbs: 140 });
+    await card(HANDLES);
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'scale_not_stored' });
+  });
+
+  it('is gone when a unit drops, or leaves the workout', async () => {
+    bench.live('right').endSession();
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'session_missing' });
+    bench.state.slots.get('right')!.client = { isConnected: false } as never;
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'unit_missing' });
+  });
+
+  it('uses the lifter limit for each unit', async () => {
+    const { config } = bench.state;
+    bench.state.config = { ...config, loadLimitLbs: 44 };
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'over_load_limit' });
+  });
+});
+
+describe('the lift in hand', () => {
+  it('has no offer when it is planned twice, or not at all', async () => {
+    await plan({ targetWeightLbs: 40, targetWeightScale: 'bar_total', orderIndex: 5 }, 'again');
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'repeated_exercise' });
+    for (const slot of ['left', 'right']) {
+      bench.live(slot).setSessionExercise('cable-crunch', undefined);
+    }
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'not_in_plan' });
+  });
+
+  it('has no offer when the units are on different lifts', async () => {
+    bench.live('right').setSessionExercise('cable-crunch', undefined);
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'units_differ' });
+  });
+
+  it('has no offer for a guest, or with no session', async () => {
+    bench.live('right').setSessionLifter('guest');
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'guest_session' });
+    for (const slot of ['left', 'right']) bench.live(slot).endSession();
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'no_session' });
+  });
+
+  it('has no offer, and no error on the screen, when the store cannot be read', async () => {
+    vi.spyOn(bench.state.store, 'getPlannedExercisesForTemplate').mockRejectedValue(new Error('x'));
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'offer_unreadable' });
+  });
+});
+
+describe('one unit, with nothing said about how two are joined', () => {
+  beforeEach(async () => {
+    await card({ anchor: 'low' });
+    await plan({ targetWeightLbs: 40, targetWeightScale: 'each_unit' });
+    bench.state.slots.delete('right');
+  });
+
+  it('is offered while no other unit is known', async () => {
+    expect(await read()).toMatchObject({ kind: 'offer', perUnitLbs: 40, slots: ['left'] });
+  });
+
+  it.each<[string, () => void]>([
+    ['was lost while it may have been loaded', () => dropWhileLoaded(bench.state, 'right')],
+    ['was met and is now gone', () => bench.live('right').applySettings({ deviceId: 'synthetic' })],
+  ])('is not offered when another unit %s', async (_what, lose) => {
+    bench.connect('right');
+    lose();
+    const { client } = bench.state.slots.get('right')!;
+    Object.assign(client, { isConnected: false });
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'units_not_stated' });
+  });
+});
+
+describe('a return from a break', () => {
+  /** Back after two months: `trained(3)` closed the break. */
+  const window = () => trained(65, 90);
+  /** The same break, closed long enough ago that the climb back is running. */
+  const ramp = async () => {
+    await trained(80, 60);
+    for (const days of [20, 17, 14, 11, 8]) await trained(days, 30);
+  };
+  const sore = () =>
+    bench.state.store.putSelfReport({
+      id: 'synthetic-report',
+      userId: LOCAL_USER_ID,
+      sessionId: 'trained-3',
+      recordedAt: daysAgo(3),
+      kind: 'checkin',
+      questionCode: 'soreness',
+      valueText: 'high',
+    } as never);
+
+  it('offers the window load when the plan is heavier, and a new id for it', async () => {
+    const planned = await idNow();
+    await window();
+    const offer = await read();
+    expect(offer).toMatchObject({ perUnitLbs: 30, totalLbs: 60, basis: 'return_load' });
+    expect((offer as LoadOffer).id).not.toBe(planned);
+  });
+
+  it('offers the plan when it is the lighter one', async () => {
+    await window();
+    await plan({ targetWeightLbs: 50, targetWeightScale: 'bar_total' });
+    expect(await read()).toMatchObject({ perUnitLbs: 25, basis: 'planned' });
+  });
+
+  it('offers the week of the climb back, unless the lifter rated the last sessions badly', async () => {
+    await ramp();
+    expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
+    await sore();
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+  });
+
+  it('gives no offer in a window or a climb back with no earlier load for the lift', async () => {
+    await trained(65, 90, 'cable-crunch');
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
+    for (const days of [20, 17, 14, 11, 8]) await trained(days, 30, 'cable-crunch');
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
+  });
+
+  it('gives no offer on the first day back, before any set', async () => {
+    vi.setSystemTime(new Date(Date.parse(NOW) + 40 * 24 * 60 * 60 * 1000));
+    for (const slot of ['left', 'right']) {
+      bench.live(slot).session!.startedAt = new Date().toISOString();
+    }
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
+  });
+});
+
+describe('the snapshot', () => {
+  const offeredAt = async (level: 'off' | 'workout' | 'load'): Promise<unknown> => {
+    const { state } = bench;
+    const config = { ...state.config, dashboardControl: level };
+    const readOffer = (bootId: string) => readOfferedLoad(state, bootId);
+    state.control = createDashboardControl(config, state, [], undefined, readOffer);
+    const server = await startDashboardServer({ port: 0, state });
+    try {
+      const response = await fetch(`http://127.0.0.1:${server.port}/api/snapshot`);
+      return ((await response.json()) as { offeredLoad: unknown }).offeredLoad;
+    } finally {
+      await server.close();
+    }
+  };
+
+  it('carries the offer at level load only', async () => {
+    expect(await offeredAt('off')).toBeNull();
+    expect(await offeredAt('workout')).toBeNull();
+    expect(await offeredAt('load')).toMatchObject({ kind: 'offer', perUnitLbs: 45 });
+  });
+});

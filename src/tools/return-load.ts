@@ -20,6 +20,7 @@ import {
   localMidnightIso,
   readTrainingDaysMatching,
 } from '../analytics/training-days.js';
+import { profileBreakDays } from '../analytics/re-entry-window.js';
 import { CheckinScaleValue } from '../schemas/session.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
 import { LOCAL_USER_ID, type SessionStore, type StoredSelfReport } from '../store/types.js';
@@ -29,6 +30,9 @@ import { reEntryLoad, type StaleBasisReEntry } from './re-entry-read.js';
 export type ReturnLoad =
   | { readonly kind: 'window'; readonly reEntry: StaleBasisReEntry }
   | { readonly kind: 'ramp'; readonly ramp: ReturnRamp; readonly stepGate: ReturnStepGate };
+
+/** `none`: no return is in force. `no_load`: one is, and nothing says how heavy it may be. */
+export type ReturnState = ReturnLoad | { readonly kind: 'none' } | { readonly kind: 'no_load' };
 
 type ReturnLoadStore = Pick<
   SessionStore,
@@ -49,6 +53,37 @@ export async function readReturnLoad(
   nowIso: string,
 ): Promise<ReturnLoad | null> {
   const trainingDays = await readTrainingDaysMatching(store, { to: nowIso });
+  return readFromDays(store, exerciseId, trainingDays, today, nowIso);
+}
+
+/**
+ * The same read for a caller that is about to offer a load, where "no return" and "a return with
+ * no load known" must not look alike. An open break, a long one, a declared one, and a window or
+ * ramp for a lift with no load from before the break all read `no_load`.
+ */
+export async function readReturnState(
+  store: ReturnLoadStore & Pick<SessionStore, 'getTrainingProfile'>,
+  exerciseId: string,
+  today: string,
+  nowIso: string,
+): Promise<ReturnState> {
+  const trainingDays = await readTrainingDaysMatching(store, { to: nowIso });
+  const load = await readFromDays(store, exerciseId, trainingDays, today, nowIso);
+  if (load !== null) return load;
+  const declaredBreakDays = profileBreakDays(await store.getTrainingProfile(LOCAL_USER_ID));
+  const read = selectReEntry({ trainingDays, today, declaredBreakDays });
+  // The ramp's dates do not depend on the load, so any load shows whether one is running.
+  const isRamp = selectReturnRamp({ trainingDays, today, preBreakLoadLbs: 1 }) !== null;
+  return { kind: read.rule !== null || isRamp ? 'no_load' : 'none' };
+}
+
+async function readFromDays(
+  store: ReturnLoadStore,
+  exerciseId: string,
+  trainingDays: readonly string[],
+  today: string,
+  nowIso: string,
+): Promise<ReturnLoad | null> {
   const closed = lastClosedBreak(trainingDays);
   if (closed === null) return null;
   const preBreakLoadLbs = await readTopWorkingLoadBefore(
