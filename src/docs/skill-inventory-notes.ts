@@ -169,7 +169,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'bilateral.cascade': {
     job: 'load',
     when: 'Weight Training, one or both units',
-    rule: 'All four are required: `mode`, `weightLbs`, `eccentricOverloadLbs`, `chainsLbs`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. Read `results[i].readBack` and clear anything in `leftover` before the lifter lifts. Do not send a non-WeightTraining mode through it (VW-162, open). A positive `eccentricOverloadLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; send 0 or less until the date it names',
+    rule: 'All four are required: `mode`, `weightLbs`, `eccentricOverloadLbs`, `chainsLbs`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. Read `results[i].readBack` and clear anything in `leftover` before the lifter lifts. Do not send a non-WeightTraining mode through it (VW-162, open). A positive `eccentricOverloadLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; send 0 or less until the date it names. `weightLbs` is per unit: on a shared bar, halve and confirm the planned load first (`03`)',
   },
   'device.set_mode': {
     job: 'load',
@@ -259,7 +259,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'bilateral.start_guided_load': {
     job: 'load',
     when: 'Guided load on two units sharing one bar; never two single-slot calls',
-    rule: 'On `ok: false` read `warning` to the lifter at once; a side whose `load_state` is `unknown` may still be loaded. Do not retry until both read released',
+    rule: 'On `ok: false` read `warning` to the lifter at once; a side whose `load_state` is `unknown` may still be loaded. Do not retry until both read released. `targetWeightLbs` is per unit: halve and confirm the planned load first (`03`)',
   },
   'device.start_guided_load': {
     job: 'load',
@@ -412,7 +412,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'plan.next_workout': {
     job: 'planRead',
     when: '"What do I do today?"',
-    rule: 'Three shapes: a template, `{completed: true}`, or `{unplanned: true}`. On unplanned, say training continues unplanned and never present a workout from the ended block. Relay `blockBoundary.realignment` and `recompReAsk`; neither writes. Every shape carries `reEntry` with `phase`; in a break or the window after one it adds `band` (short, medium, long), `windowEndsOn`, the `rule` with its `source`, and `clearance` (the latest return clearance answer, or `null` if never asked); on `not_yet` it adds `blocked`, the reason working sessions are held. It reads only and changes no prescription. On a break or its window, follow section R of `14`: never say how long the gap was, even though the result counts it. On an open break or the first day back, `reEntry` adds `baselineSession`: offer it as the short baseline session for today, sets in order, last set lightest. Its lifts come from the template, or, on an unplanned or completed result, from the last training day before today. `null` with `startFrom` means begin at `profile.get_starting_prescription`. Every shape carries `deloadAdvisory`: on `advise`, relay `userMessage` as a suggestion and ask; never apply the rung or change set count from it, and pass the yes or no the lifter gives to `plan.respond_deload_advisory`. `watching` means a single session below the week before, which is noise and asks nothing',
+    rule: 'On a shared bar a planned load is both cables together: halve and confirm it (`03`). Three shapes: a template, `{completed: true}`, or `{unplanned: true}`. On unplanned, say training continues unplanned and never present a workout from the ended block. Relay `blockBoundary.realignment` and `recompReAsk`; neither writes. Every shape carries `reEntry` with `phase`; in a break or the window after one it adds `band` (short, medium, long), `windowEndsOn`, the `rule` with its `source`, and `clearance` (the latest return clearance answer, or `null` if never asked); on `not_yet` it adds `blocked`, the reason working sessions are held. It reads only and changes no prescription. On a break or its window, follow section R of `14`: never say how long the gap was, even though the result counts it. On an open break or the first day back, `reEntry` adds `baselineSession`: offer it as the short baseline session for today, sets in order, last set lightest. Its lifts come from the template, or, on an unplanned or completed result, from the last training day before today. `null` with `startFrom` means begin at `profile.get_starting_prescription`. Every shape carries `deloadAdvisory`: on `advise`, relay `userMessage` as a suggestion and ask; never apply the rung or change set count from it, and pass the yes or no the lifter gives to `plan.respond_deload_advisory`. `watching` means a single session below the week before, which is noise and asks nothing',
   },
   'plan.respond_deload_advisory': {
     job: 'planWrite',
@@ -508,7 +508,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'plan.exercise.create': {
     job: 'planWrite',
     when: 'Add a prescribed exercise',
-    rule: '`warnings[]` are suggestions. The write always succeeds. Read a warning out, offer its fix, drop it after a decline',
+    rule: '`warnings[]` are suggestions. The write always succeeds. Read a warning out, offer its fix, drop it after a decline. On a shared bar `targetWeightLbs` is both cables together; passing an `id` replaces the whole row (`03`)',
   },
   'plan.program.create': {
     job: 'planWrite',
@@ -533,23 +533,23 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'truecoach.import_week': {
     job: 'planWrite',
     when: 'The owner asks to pull their coach-assigned week',
-    rule: "A by-hand read of the user's own data. Never present it as a sanctioned integration. `dryRun: true` first",
+    rule: "A by-hand read of the user's own data. Never present it as a sanctioned integration. `dryRun: true` first. Nothing says whether a coach's bar load is per unit, so confirm it before you set it (`03`)",
   },
 
   'plan.suggest_progression': {
     job: 'planSuggest',
     when: '"What next time?"',
-    rule: 'An estimated 1RM never moves load. An asymmetry never prescribes single-limb work. When the diet phase changed the answer, relay that clause, not the bare delta. When `lastTime` is stale, or the basis sits inside the return window, use the `loadLbs` in `reEntry` (none after a long break: use the starting prescription). After the window, `returnRamp` gives the climb-back load for this week; offer it as the next step back, never as a test. When it carries `setDelta: -1`, plan one working set fewer. Never say how long the lifter was gone, even where the reasoning line counts it; do not count missed sessions or weeks, and never ask why',
+    rule: 'An estimated 1RM never moves load. An asymmetry never prescribes single-limb work. When the diet phase changed the answer, relay that clause, not the bare delta. When `lastTime` is stale, or the basis sits inside the return window, use the `loadLbs` in `reEntry` (none after a long break: use the starting prescription). After the window, `returnRamp` gives the climb-back load for this week; offer it as the next step back, never as a test. When it carries `setDelta: -1`, plan one working set fewer. On a shared bar every load here is for one unit: settle the planned number first (`03`). Never say how long the lifter was gone, even where the reasoning line counts it; do not count missed sessions or weeks, and never ask why',
   },
   'plan.warmup_ramp': {
     job: 'planSuggest',
     when: 'Before the first working set of a lift',
-    rule: 'A population estimate, not personal. Start each rung yourself as `warmup`. Run the last rung. When it asks for a feeler, run that one row, ask reps in reserve, and call again with `feeler`; never warm up from the template load instead. Rest each rung as returned',
+    rule: '`workingWeightLbs` is one unit: on a shared bar, halve and confirm the planned load first (`03`). A population estimate, not personal. Start each rung yourself as `warmup`. Run the last rung. When it asks for a feeler, run that one row, ask reps in reserve, and call again with `feeler`; never warm up from the template load instead. Rest each rung as returned',
   },
   'progression.get_for_exercise': {
     job: 'planSuggest',
     when: '"What did I hit last time?"',
-    rule: 'If `comparability` says `noValidComparison`, say what changed. On `setup_confounded`, do not read a left/right gap as an imbalance',
+    rule: 'On a shared bar the loads are for one unit. If `comparability` says `noValidComparison`, say what changed. On `setup_confounded`, do not read a left/right gap as an imbalance',
   },
   'profile.get_starting_prescription': {
     job: 'planSuggest',

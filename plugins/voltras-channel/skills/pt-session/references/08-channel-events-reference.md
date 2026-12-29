@@ -136,7 +136,7 @@ A `ui_action` named `control.start_workout`, `control.end_workout`, `control.nex
 
 - Read the current state first: `device.get_state {slot}` per unit, and the resource `voltra://session/active` for what is open. Read the current load before you set one. The event never carries a load.
 - Do not undo the tap, and do not ask again about what was tapped. After a confirmed start, do not call `session.start` again; after a confirmed end, do not reopen the session.
-- After a confirmed `control.next_exercise`, every open session of the workout is on the next planned cable lift, so do not call `session.set_exercise` again. **The load was NOT changed**: each unit still holds the last lift's weight. Read it, and set the load for the new lift between sets, before the lifter's next pull. When it is not confirmed, read each unit's exercise: one may have moved without the other.
+- After a confirmed `control.next_exercise`, every open session of the workout is on the next planned cable lift, so do not call `session.set_exercise` again. **The load was NOT changed**: each unit still holds the last lift's weight. Read it, and set the load for the new lift between sets, before the lifter's next pull. On a shared bar, halve and confirm the planned load first (`03`). When it is not confirmed, read each unit's exercise: one may have moved without the other.
 - `confirmed: "false"` means some of it may have happened. Do not call it done. Tell the lifter to use the unit's own controls and check the unit's screen. Treat a unit named in the summary as loaded until its read-back and the lifter say otherwise.
 - "Release load" on a screen does not replace the unit's own controls. Never point the lifter to it for stopping a set.
 
@@ -146,7 +146,7 @@ A `ui_action` named `control.start_workout`, `control.end_workout`, `control.nex
 
 ### Bilateral demux
 
-`left` and `right` are independent: separate sets, sessions, setters, coercion history. Report both or the one that just finished; never merge them into one number except through `bilateral_divergence`. A bar the two units share is the exception: its set has one count, `bar_count` on the second unit's `set_ended`, `set.end` and `set.get`.
+`left` and `right` are independent: separate sets, sessions, setters, coercion history. Report both or the one that just finished; never merge them into one number except through `bilateral_divergence`. A bar the two units share is the exception: its set has one count, `bar_count` on the second unit's `set_ended`, `set.end` and `set.get`. On a shared bar, do not relay `load_drift`: it compares the planned number with one unit's load (`03`).
 
 ### Late `set_ended`
 
