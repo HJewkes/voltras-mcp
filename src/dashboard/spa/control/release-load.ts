@@ -87,14 +87,16 @@ function openSetIds(snapshot: Snapshot | null): string[] {
   return sets.flatMap((set) => (set?.setId === undefined ? [] : [set.setId]));
 }
 
-/** The result to show, or null once a set has opened that it says nothing about. */
-export function currentResult(
-  { result, resultSetIds }: ReleaseState,
-  snapshot: Snapshot | null,
-): ReleaseResult | null {
-  const isAboutThisSet = openSetIds(snapshot).every((id) => resultSetIds.includes(id));
-  return isAboutThisSet ? result : null;
-}
+/**
+ * A result ends for good when a set opens that it says nothing about. Removed, not hidden: it
+ * would otherwise come back as soon as that set closes.
+ */
+dashboardStore.subscribe(({ snapshot }) => {
+  const { result, resultSetIds } = releaseStore.getState();
+  if (result === null) return;
+  if (openSetIds(snapshot).every((id) => resultSetIds.includes(id))) return;
+  releaseStore.setState({ result: null });
+});
 
 /**
  * During a set, and between sets unless the server reads every unit as unloaded. A screen the
@@ -107,5 +109,5 @@ export function isReleaseShown(
 ): boolean {
   if (snapshot !== null && hasOpenSet(snapshot)) return true;
   if (status !== 'ok' || snapshot?.mayBeLoaded !== false) return true;
-  return state.isHolding || state.isSending || currentResult(state, snapshot) !== null;
+  return state.isHolding || state.isSending || state.result !== null;
 }

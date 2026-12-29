@@ -73,7 +73,7 @@
     {
       "name": "the answer goes with the set",
       "file": "src/dashboard/spa/control/release-load.ts",
-      "find": "return state.isHolding || state.isSending || currentResult(state, snapshot) !== null;",
+      "find": "return state.isHolding || state.isSending || state.result !== null;",
       "replace": "return false;",
       "kills": ["what it says afterwards keeps the answer on screen when the release ends the set"]
     },
@@ -100,6 +100,22 @@
       "find": "snapshot?.mayBeLoaded !== false",
       "replace": "snapshot !== null",
       "kills": ["where the button shows is absent between sets once every unit reads unloaded"]
+    },
+    {
+      "name": "an old answer is only hidden while the new set is open",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "  releaseStore.setState({ result: null });\n});",
+      "replace": "  releaseStore.setState({ result: null });\n  const stop = dashboardStore.subscribe((next) => {\n    if (openSetIds(next.snapshot).length > 0) return;\n    stop();\n    releaseStore.setState({ result });\n  });\n});",
+      "kills": [
+        "an answer from an earlier set does not come back in the next rest when it was not confirmed"
+      ]
+    },
+    {
+      "name": "an answer ends with its own set",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "  if (openSetIds(snapshot).every((id) => resultSetIds.includes(id))) return;",
+      "replace": "  if (openSetIds(snapshot).some((id) => resultSetIds.includes(id))) return;",
+      "kills": ["an answer from an earlier set stays through the rest after its own set"]
     }
   ]
 }

@@ -365,6 +365,30 @@ describe('what it says afterwards', () => {
   });
 });
 
+describe('an answer from an earlier set', () => {
+  it.each([
+    ['not confirmed', { ok: false, sides: [side('left', 'failed')] }],
+    ['released', CONFIRMED],
+  ])('does not come back in the next rest when it was %s', async (_name, body) => {
+    answers = [reply(body)];
+    await tap();
+    expect(result()).not.toBeNull();
+
+    await show(LIVE, snapshot('set-2', 'release'));
+    await show(LIVE, UNLOADED);
+
+    expect(result()).toBeNull();
+    expect(button()).toBeNull();
+  });
+
+  it('stays through the rest after its own set', async () => {
+    answers = [reply({ ok: false, sides: [side('left', 'failed')] })];
+    await tap();
+    await show(LIVE, UNLOADED);
+    expect(result()).toBe(NOT_CONFIRMED);
+  });
+});
+
 describe('three seconds without an answer', () => {
   it('gives up, cancels the request and never sends another', async () => {
     let answerLate: (res: Response) => void = () => undefined;

@@ -7,8 +7,7 @@ import { RELEASE_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { BUTTON_TONES, BigButton } from '../live-page/BigButton';
 import { limbSide } from '../limb';
-import { dashboardStore } from '../store';
-import { currentResult, releaseStore, sendRelease, type ReleaseResult } from './release-load';
+import { releaseStore, sendRelease, type ReleaseResult } from './release-load';
 import { HOLD_MS, needsHold, useHold } from './use-hold';
 
 const HAIRLINE = getSemanticColors('dark')['hairline-default'];
@@ -159,10 +158,8 @@ function HoldProgress(): ReactElement {
 }
 
 function ResultLines({ size }: { size: Size }): ReactElement | null {
-  const snapshot = useStore(dashboardStore, (s) => s.snapshot);
-  const state = useStore(releaseStore);
-  const result = currentResult(state, snapshot);
-  const lines = state.isSending ? [LINES.sending.text] : result === null ? [] : wordsFor(result);
+  const { isSending, result } = useStore(releaseStore);
+  const lines = isSending ? [LINES.sending.text] : result === null ? [] : wordsFor(result);
   const color = useOnSurfaceColor('primary');
   if (lines.length === 0) return null;
   return (
