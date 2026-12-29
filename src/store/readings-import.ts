@@ -438,7 +438,7 @@ function storeProblem(db: DatabaseSync): string | null {
 }
 
 /** A plain copy beside the store, taken before the first write; never over an earlier one. */
-function backupStore(storePath: string, now: Date): string {
+export function backupStore(storePath: string, now: Date): string {
   const stem = `${storePath}.backup-${now.toISOString().replace(/[:.]/g, '-')}`;
   let dest = stem;
   for (let n = 1; existsSync(dest); n += 1) dest = `${stem}-${n}`;

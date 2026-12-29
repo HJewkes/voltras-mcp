@@ -132,6 +132,23 @@ For contributors: after any schema change, rebase onto `main` and rerun the roun
 table-level. A new table fails loudly, but a new column on an existing table does not, so
 extend the fixture by hand for one.
 
+## Go back from schema 56
+
+Schema 56 records whether a planned weight is one unit's setting or the total of both cables
+on a shared bar. An older build refuses a store at 56. To run one, stop every `voltras-mcp`
+process, then restore the copy you made before the update, or step the store back with the
+newer build:
+
+```bash
+npm run store -- step-back-to-55 <store-file>            # dry run: counts, writes nothing
+npm run store -- step-back-to-55 <store-file> --apply    # copies the file beside itself first
+```
+
+Restoring the copy loses the workouts recorded since. The step back keeps them. It empties
+every planned weight stored as a bar total, because an older build would read the total as one
+unit's setting and double the load. Do not remove the column by hand. Older builds suggest
+deleting a store they cannot open. Do not: that file is your training history.
+
 ## Make a private anonymised fixture
 
 `anonymize` turns an export into a fixture shaped like your own training, for running the
