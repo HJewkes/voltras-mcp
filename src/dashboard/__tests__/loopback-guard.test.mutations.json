@@ -22,6 +22,28 @@
         "loopback port, writes refuses a forwarded POST /api/plan/programs that is otherwise valid",
         "loopback port, reads refuses a forwarded request with a loopback Host on /api/stream"
       ]
+    },
+    {
+      "name": "the Forwarded header is not refused",
+      "file": "src/dashboard/write-guard.ts",
+      "find": "new Set(['forwarded', 'via'])",
+      "replace": "new Set(['via'])",
+      "kills": [
+        "loopback port, reads refuses a read carrying forwarded: \"for=100.64.0.1;host=127.0.0.1;proto=https\"",
+        "loopback port, reads refuses a read carrying forwarded: \"\"",
+        "loopback port, writes refuses a write carrying forwarded: \"for=100.64.0.1;host=127.0.0.1;proto=https\""
+      ]
+    },
+    {
+      "name": "the Via header is not refused",
+      "file": "src/dashboard/write-guard.ts",
+      "find": "new Set(['forwarded', 'via'])",
+      "replace": "new Set(['forwarded'])",
+      "kills": [
+        "loopback port, reads refuses a read carrying via: \"1.1 proxy.example\"",
+        "loopback port, reads refuses a read carrying via: \"\"",
+        "loopback port, writes refuses a write carrying via: \"1.1 proxy.example\""
+      ]
     }
   ]
 }

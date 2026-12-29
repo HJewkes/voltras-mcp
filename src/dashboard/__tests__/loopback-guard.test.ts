@@ -42,6 +42,10 @@ const PROXY_HEADERS = [
   ['tailscale-user-login', 'someone@example.com'],
   ['tailscale-funnel-request', '?1'],
   ['x-forwarded-for', ''],
+  ['forwarded', 'for=100.64.0.1;host=127.0.0.1;proto=https'],
+  ['forwarded', ''],
+  ['via', '1.1 proxy.example'],
+  ['via', ''],
 ] as const;
 
 let handle: DashboardServerHandle | undefined;
@@ -155,6 +159,14 @@ describe('loopback port, writes', () => {
 
     const forwarded = { ...valid, 'x-forwarded-for': '100.64.0.1' };
     const reply = await send(started.port, path, forwarded, method);
+    expect(reply.status).toBe(403);
+    expect(JSON.parse(reply.body)).toMatchObject({ error: 'proxied_request' });
+  });
+
+  it.each(PROXY_HEADERS)('refuses a write carrying %s: "%s"', async (name, value) => {
+    const started = await start();
+    const headers = { ...writeHeaders(started), [name]: value };
+    const reply = await send(started.port, '/api/plan/programs', headers, 'POST');
     expect(reply.status).toBe(403);
     expect(JSON.parse(reply.body)).toMatchObject({ error: 'proxied_request' });
   });
