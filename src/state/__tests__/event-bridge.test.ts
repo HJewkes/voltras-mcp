@@ -4001,15 +4001,15 @@ describe('wireEventBridge — guided-load auto-create', () => {
     expect(readSlotLoadState(slot)).toBe('unloaded');
   });
 
-  it('VW-998: a disconnect keeps the timeout unresolved but makes the next report fresh', () => {
+  it('VW-1193: after a timeout and a drop, a reported release alone does not settle it', () => {
     const slot = timedOutSlot('unloaded');
     client.fire.connectionStateChange('disconnected');
     Object.assign(client, { isConnected: false, motorState: 'unknown' });
     expect(readSlotLoadState(slot)).toBe('unknown');
 
     Object.assign(client, { isConnected: true, motorState: 'unloaded' });
-    expect(readSlotLoadState(slot)).toBe('unloaded');
-    expect(slot.loadUncertainty).toBeUndefined();
+    expect(readSlotLoadState(slot)).toBe('unknown');
+    expect(slot.loadUncertainty?.flowMayRun).toBe(true);
   });
 
   // ── VW-1012: the SDK resets its readings before it reports a drop ──
