@@ -30,7 +30,7 @@ declared with your coach, the committed and stretch bands for each target, a wee
 trajectory chart, and whole-body cards for bodyweight and training days.
 
 The page is in the dashboard's side rail as "Goals"
-(`src/dashboard/spa/panels/DashboardChrome.tsx:51-55`<!-- anchor: label: 'Goals' -->).
+(`src/dashboard/spa/panels/DashboardChrome.tsx:57-61`<!-- anchor: label: 'Goals' -->).
 
 The goal tools themselves work today. `goal.declare_priorities`, `goal.propose_targets` and
 `goal.accept_target` set goals, and `profile.log_bodyweight` logs a weigh-in. This page is only

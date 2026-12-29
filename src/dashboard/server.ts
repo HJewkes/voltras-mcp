@@ -2679,6 +2679,10 @@ function contentTypeFor(filePath: string): string {
       return 'application/json; charset=utf-8';
     case '.svg':
       return 'image/svg+xml';
+    case '.png':
+      return 'image/png';
+    case '.webmanifest':
+      return 'application/manifest+json; charset=utf-8';
     case '.woff2':
       return 'font/woff2';
     default:

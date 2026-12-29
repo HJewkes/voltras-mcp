@@ -2,8 +2,22 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- `viewport-fit=cover` turns on the safe-area insets `DashboardChrome` pads by (VW-1127). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Voltras Dashboard (SPA)</title>
+    <!--
+      Home Screen install (VW-1127). Vite prefixes these `public/` paths with `/app/`. There is
+      no service worker on purpose: this page carries a per-boot write token and live data, so a
+      cached copy would be wrong, and iOS installs without one.
+    -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Voltras" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- titan's `--color-background-base`, the colour the page frame paints behind the insets. -->
+    <meta name="theme-color" content="#1c1916" />
     <!--
       Per-boot write token (VW-500). The server substitutes the real value at
       serve time; this literal is never usable, and a bundle served without
@@ -15,8 +29,8 @@
       `--color-background-base` (#101010) and `--color-text-primary` (#f3f4f6)
       so the first frame matches the theme before the bundle loads
       `theme/global.css` (which then owns every colour via `var(--color-*)` —
-      see spa/colors.ts). They are the ONLY hard-coded colours in the SPA, kept
-      here because the CSS variables do not exist until the bundle mounts.
+      see spa/colors.ts). With `theme-color` above they are the ONLY hard-coded
+      colours in the SPA, kept here because the CSS variables do not exist until the bundle mounts.
     -->
     <style>
       * {

@@ -35,7 +35,9 @@ shows what the server records.
 ## What it is
 
 - **Local.** The dashboard binds `127.0.0.1` only, so you open it on the machine that runs the
-  server and no other machine can reach it (`src/dashboard/server.ts`).
+  server and no other machine can reach that address (`src/dashboard/server.ts`). Phones and
+  tablets use a second port, off by default, that answers only paired devices
+  (`docs/remote-access.md`).
 - **One per session.** Each Claude Code session runs its own server, and each server starts
   its own dashboard on its own port (`src/server.ts:155-164`<!-- anchor: resolveDashboardPort -->).
 - **Mostly read-only.** Four places write: the live page's rest buttons and effort question, the plan
