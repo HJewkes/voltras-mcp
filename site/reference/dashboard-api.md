@@ -504,7 +504,7 @@ the same routes to paired devices only. Until a device is paired, every route an
 the app icons (`src/dashboard/remote/gate.ts`). A paired device may extend or skip a rest and
 save bodyweight, the weekly check-in and the session check-in. `VMCP_DASHBOARD_CONTROL` decides
 the rest: at `release` or higher it may [release the load](#release-load), and at `workout` or
-higher it may [end the workout](#end-workout). Any other write answers 403 `device_not_allowed`
+higher it may [start](#start-workout) and [end](#end-workout) the workout. Any other write answers 403 `device_not_allowed`
 (`src/dashboard/remote/device-writes.ts`).
 
 ### Pairing a phone or iPad

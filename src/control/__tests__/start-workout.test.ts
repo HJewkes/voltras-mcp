@@ -126,6 +126,22 @@ describe('start workout', () => {
     expect(ended).toMatchObject({ endedAt: idle.startedAt, closedBy: 'rule:idle' });
   });
 
+  it('never counts an old session on a disconnected unit as part of the new workout', async () => {
+    bench.connect('left', 'right');
+    const lift = { slot: 'right', exerciseId: 'cable-chest-press' };
+    await bench.deps.handlers['session.start'](lift);
+    const old = bench.live('right').session!;
+    old.startedAt = new Date(Date.now() - 7 * HOUR_MS).toISOString();
+    Object.assign(bench.state.slots.get('right')!.client, { isConnected: false });
+
+    expect(await start()).toMatchObject({ outcome: 'ok' });
+    const { sessionId } = bench.live('left').session!;
+    expect(await end()).toMatchObject({ outcome: 'ok', result: { workoutId: 'day-a' } });
+    expect((await bench.linked()).map((link) => link.sessionId)).toEqual([sessionId]);
+    const ended = await bench.state.store.getSession(old.sessionId);
+    expect(ended).toMatchObject({ endedAt: old.startedAt, closedBy: 'rule:idle' });
+  });
+
   it('ends the first session when the second unit fails, and can be tapped again', async () => {
     bench.connect('left', 'right');
     failStore(bench.state, 'putSession', 2);
