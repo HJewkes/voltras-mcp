@@ -71,6 +71,22 @@
       "kills": [
         "plan.exercise.create (VW-1176) stores another cable lift's weight as one unit's, and says no card states the joining"
       ]
+    },
+    {
+      "name": "the reply hides that the row never said what its number counts",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "row.targetWeightScale === undefined && lift !== 'one_unit'",
+      "replace": "false",
+      "kills": [
+        "what the coach reads (VW-1176) says so when a row on two handles never said what its number counts"
+      ]
+    },
+    {
+      "name": "one unit is asked about too",
+      "file": "src/plan/planned-load-read.ts",
+      "find": " && lift !== 'one_unit'",
+      "replace": "",
+      "kills": ["what the coach reads (VW-1176) does not ask about an unmarked number on one unit"]
     }
   ]
 }

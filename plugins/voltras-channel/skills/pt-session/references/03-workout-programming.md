@@ -31,6 +31,7 @@ Each planned row with a weight carries `plannedLoad`. **Read the unit's setting 
 - **`kind: "set"`:** `perUnitLbs` is what each unit gets, already rounded down. On a shared bar `totalLbs` is both cables together. `leftOffLbs` is what the rounding dropped. Never send `targetWeightLbs` itself to a unit.
 - **`kind: "no_load"`:** set nothing from the plan. `note` says what to ask. `scale_unknown` is an older or imported row: nobody said whether its number is each unit or both cables together. Do not guess from recent sets.
 - **`joining: "not_stated"`:** no card says how two units are joined on this lift. With one unit, carry on. With two, ask first: one bar or handle, or one each? If one bar, the plan number needs an answer too.
+- **`scale: "not_stored"`:** the row never said what its number counts. Say the number and ask before the first set: "Forty. Is that each side, or both together?"
 - **Confirm before you set it.** Before the ramp, and always before the first working set, say both numbers: "Seventy each, one forty both cables together. Right?" Set nothing from the plan until you get a yes.
 - **If the lifter says the plan number was per unit,** say what that makes ("One forty each, two eighty both cables together"). Use it only on a clear yes, then correct the row to the total. An unclear answer keeps the lower reading. Never set the higher one without a clear yes.
 - **If recent history disagrees with `perUnitLbs`,** say so and ask. `progression.get_for_exercise` reads one unit's load, so compare it with the per-unit number.

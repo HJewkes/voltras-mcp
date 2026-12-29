@@ -594,7 +594,7 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'totalLbs',
   'leftOffLbs',
   'no_load',
-  'not_stated',
+  'not_stored',
   'scale_unknown',
   'startFrom',
   // VW-593: `plan.next_workout`'s fatigue-reduction ladder read and its rungs.

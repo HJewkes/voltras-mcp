@@ -16,6 +16,8 @@ export type PlannedLoad = PlannedUnitSetting & {
   note: string;
   /** Present when no card says how two units are joined on this lift. */
   joining?: 'not_stated';
+  /** Present on two handles when the row never said what its number counts: ask before a set. */
+  scale?: 'not_stored';
 };
 
 export type RowWithLoad = StoredPlannedExercise & { plannedLoad?: PlannedLoad };
@@ -27,6 +29,8 @@ const ASK: Record<Exclude<NoLoadReason, 'no_weight'>, string> = {
   not_on_units: 'A free-weight lift: no unit holds this load.',
   out_of_range: 'A unit cannot be set to this. Ask for another number; set no load.',
 };
+
+const ASK_UNMARKED = 'The row never said if that is each unit or both; ask before the first set.';
 
 /** The row with its reading beside it. A row with no planned weight carries none. */
 export async function withPlannedLoad(
@@ -41,7 +45,11 @@ export async function withPlannedLoad(
 export function describePlannedLoad(row: PlannedLoadRow, lift: LiftUnits): PlannedLoad | undefined {
   const setting = plannedUnitSetting(row, lift, UNIT_LADDER);
   const joining = lift === 'not_stated' ? { joining: 'not_stated' as const } : {};
-  if (setting.kind === 'set') return { ...setting, note: settingNote(setting), ...joining };
+  if (setting.kind === 'set') {
+    const unmarked = row.targetWeightScale === undefined && lift !== 'one_unit';
+    const note = unmarked ? `${settingNote(setting)}. ${ASK_UNMARKED}` : settingNote(setting);
+    return { ...setting, note, ...joining, ...(unmarked ? { scale: 'not_stored' as const } : {}) };
+  }
   if (setting.reason === 'no_weight') return undefined;
   return { ...setting, note: ASK[setting.reason], ...joining };
 }

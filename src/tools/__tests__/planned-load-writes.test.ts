@@ -235,6 +235,27 @@ describe('what the coach reads (VW-1176)', () => {
     expect(plannedExercises[2]).not.toHaveProperty('plannedLoad');
   });
 
+  it('says so when a row on two handles never said what its number counts', async () => {
+    await seedOldRow({ exerciseId: CABLE });
+    await create({ id: 'new', exerciseId: CABLE, targetWeightLbs: 40, orderIndex: 1 });
+
+    const reply = await call<{ plannedExercises: Row[] }>('plan.next_workout', {});
+    const [old, marked] = reply.plannedExercises.map((row) => row.plannedLoad);
+
+    expect(old).toMatchObject({ kind: 'set', perUnitLbs: 80, scale: 'not_stored' });
+    expect(old?.note).toMatch(/ask before the first set/);
+    expect(marked).not.toHaveProperty('scale');
+  });
+
+  it('does not ask about an unmarked number on one unit', async () => {
+    await seedOldRow({ exerciseId: CABLE });
+    await confirmCard(CABLE, { units: 1, unitSlot: 'left' });
+
+    const reply = await call<{ plannedExercises: Row[] }>('plan.next_workout', {});
+
+    expect(reply.plannedExercises[0]?.plannedLoad).not.toHaveProperty('scale');
+  });
+
   it('plan.suggest_progression carries it on the planned row', async () => {
     await create({ targetWeightLbs: 140 });
 

@@ -308,7 +308,8 @@ const PLAN_NEXT_WORKOUT_DESCRIPTION =
   '(VW-1176): `kind: "set"` gives `perUnitLbs` and, on a shared bar, `totalLbs`; ' +
   '`kind: "no_load"` means set nothing from the plan and ask what `note` says; ' +
   '`joining: "not_stated"` means no card says how two units are joined, so ask before two units ' +
-  'use it. With `programId`, that program is walked in ' +
+  'use it; `scale: "not_stored"` means the row never said what its number counts, so ask before ' +
+  'the first set. With `programId`, that program is walked in ' +
   'order. Without it, the plan in force today decides (plan.current_block): in a CURRENT ' +
   'dated block only that block is walked; when no block is dated, the newest program with ' +
   'workouts left is walked. In a GAP (a dated block ended and none is current) or BEFORE ' +
