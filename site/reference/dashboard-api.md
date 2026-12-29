@@ -21,6 +21,7 @@ sources:
   - src/control/end-workout.ts
   - src/control/next-exercise.ts
   - src/control/offered-load.ts
+  - src/control/apply-load.ts
   - src/control/read-offer.ts
   - src/control/freshness.ts
   - src/store/sqlite-store.ts
@@ -423,8 +424,9 @@ hides the button only on a fresh `false`: when updates stop arriving, the button
 ## Control commands
 
 Every other control route is a command: one `POST` for one thing a tap may do between sets.
-**[Start workout](#start-workout), [End workout](#end-workout) and [Next exercise](#next-exercise)
-are the only ones so far**, and no page has a button for any of them yet. This is what they share (`src/control/run-command.ts`).
+**[Start workout](#start-workout), [End workout](#end-workout), [Next exercise](#next-exercise),
+[Apply planned load](#apply-planned-load) and [Step the load](#step-the-load)**. No page has a button
+for any of them yet. This is what they share (`src/control/run-command.ts`).
 
 The body is `{ actionId, freshness }`, and any fields of the command's own. An unknown field
 answers 400 `invalid_input`. `freshness` is the object of that name in `/api/snapshot`, sent back
@@ -539,7 +541,7 @@ A session idle for 6 hours is not part of the workout, and is left alone.
 
 `offeredLoad` in `/api/snapshot` is the load the server would put on each unit for the exercise in
 hand (`src/control/offered-load.ts`). It is `null` below `VMCP_DASHBOARD_CONTROL=load` and in a
-replay. **No command applies it yet, and it sends nothing to a unit.**
+replay. **Reading it sends nothing to a unit.** Only [Apply planned load](#apply-planned-load) does.
 
 An offer is `{ kind: "offer", id, perUnitLbs, totalLbs, basis, slots }`:
 
@@ -571,6 +573,57 @@ one line for the lifter. The last working load is never offered in place of a pl
 | `no_session`, `guest_session`, `no_linked_plan`, `not_in_plan`, `units_differ`, `repeated_exercise`, `unknown_exercise` | As in [Next exercise](#next-exercise)                                                                                                                    |
 | `exercise_changed`                                                                                                      | The exercise changed while the offer was being read                                                                                                      |
 | `offer_unreadable`                                                                                                      | The store could not be read                                                                                                                              |
+
+### Apply planned load
+
+`POST /api/control/apply-offered-load` takes `offerId` and `shownLbs`, the `offeredLoad.id` and
+`offeredLoad.perUnitLbs` the screen showed (`src/control/apply-load.ts`). It needs
+`VMCP_DASHBOARD_CONTROL=load`. The server works the offer out again and only compares the two.
+
+**It sets a number and never switches the load on.** The lifter does that on the unit. It runs the
+coach's own [`bilateral.cascade`](/reference/bilateral) once, on every unit in the offer.
+
+- `ok` means every unit reported the setting and still reads `unloaded`.
+- `failed` means **not confirmed**, on every side, even if only one unit had the problem. The message is
+  "Not confirmed. Do not lift. Check the unit's screen." There is no retry and no undo.
+- `result` is `{ perUnitLbs, slots }` on both: what was asked, not what a unit holds.
+
+Before anything is written, every unit the load goes to must have reported all of this since it last
+connected. What it has not reported counts against it:
+
+- Weight Training mode;
+- chains, inverse chains and eccentric, each at zero.
+
+No cable on any unit may be loaded, and `unknown` counts as loaded.
+
+### Step the load
+
+`POST /api/control/step-load` takes `deltaLbs`, `5` or `-5` for each unit, and `shownLbs`, the load
+each unit holds. It makes the same checks and ends the same way.
+
+- A step up may go 10 lb over `offeredLoad.perUnitLbs` as it is now, for each unit, and no further.
+  With no offer there is no step up.
+- A step down needs no offer, and passes that ceiling and `VMCP_LOAD_LIMIT_LBS`. It still makes every
+  other check.
+- Two units that report different loads are not stepped. Apply planned load may still set both.
+- Two quick taps on `+5` move the load once, because the second still names the old number.
+
+Either command may be refused with a `reason` of [the offered load](#the-offered-load), or with:
+
+| `error`                           | Why nothing was written                                                    |
+| --------------------------------- | -------------------------------------------------------------------------- |
+| `offer_changed`                   | The offer is not the one the screen showed                                 |
+| `load_changed`                    | The units hold another load than the screen showed                         |
+| `loads_differ`                    | The two units hold different loads                                         |
+| `over_tap_ceiling`                | More than 10 lb over the offered load, on one unit                         |
+| `out_of_range`, `over_load_limit` | A unit cannot be set to it, or it is over the lifter's limit               |
+| `set_open`                        | "Finish the set first."                                                    |
+| `may_be_loaded`                   | A cable may be loaded                                                      |
+| `other_mode`                      | A unit is not in Weight Training, or fell out of the mode it was asked for |
+| `extra_load`                      | A unit has chains, inverse chains or eccentric set                         |
+| `settings_unknown`                | A unit has not reported one of these since it connected. Ask the coach     |
+
+`failed` may also carry `CASCADE_FAILED`, `READ_BACK_MISMATCH` or `LEASE_LOST`.
 
 ## Plan builder write routes
 
@@ -605,7 +658,8 @@ the app icons (`src/dashboard/remote/gate.ts`). A paired device may extend or sk
 save bodyweight, the weekly check-in and the session check-in. `VMCP_DASHBOARD_CONTROL` decides
 the rest: at `release` or higher it may [release the load](#release-load), and at `workout` or
 higher it may [start](#start-workout) and [end](#end-workout) the workout and move to the
-[next exercise](#next-exercise). Any other write answers 403 `device_not_allowed`
+[next exercise](#next-exercise), and at `load` it may [apply the planned load](#apply-planned-load)
+and [step it](#step-the-load). Any other write answers 403 `device_not_allowed`
 (`src/dashboard/remote/device-writes.ts`).
 
 ### Pairing a phone or iPad

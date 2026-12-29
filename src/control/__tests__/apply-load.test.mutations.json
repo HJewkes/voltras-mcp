@@ -242,10 +242,10 @@
       ]
     },
     {
-      "name": "a failed write is tried again",
+      "name": "the cascade is run twice",
       "file": "src/control/apply-load.ts",
-      "find": "    return notConfirmed(answer.error, plan);",
-      "replace": "    return setLoad({ state, handlers }, plan);",
+      "find": "  const answer = await handlers['bilateral.cascade']({",
+      "replace": "  await handlers['bilateral.cascade']({\n    slots,\n    mode: 'WeightTraining',\n    weightLbs: perUnitLbs,\n    chainsLbs: 0,\n    eccentricOverloadLbs: 0,\n  });\n  const answer = await handlers['bilateral.cascade']({",
       "kills": ["a load that is not confirmed is a write that fails on the left unit"]
     },
     {
