@@ -54,16 +54,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.pw-cache.outputs.cache-primary-key }}
       - name: Install Chromium system dependencies
-        # Takes 10 to 30 seconds, but a stalled mirror once held it past 15 minutes
-        # (VW-1187). Run as root so `timeout` can stop apt itself.
-        run: |
-          for attempt in 1 2 3; do
-            sudo env "PATH=$PATH" timeout --kill-after=10 120 \
-              npx playwright-core install-deps chromium && exit 0
-            echo "::warning::install-deps attempt $attempt failed or ran past 120 s"
-            sudo dpkg --configure -a || true
-          done
-          exit 1
+        run: bash scripts/install-chromium-deps.sh
       - run: npm run build
       - run: npm run build:dashboard
       - name: Check stills against the Linux baseline

@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "let a stalled try run without a limit",
+      "file": "scripts/install-chromium-deps.sh",
+      "find": "timeout --kill-after=10 \"$limit\" \\\n    npx",
+      "replace": "npx",
+      "kills": [
+        "stops a stalled try, repairs dpkg and tries again",
+        "fails after three stalled tries"
+      ]
+    },
+    {
+      "name": "report success after the last failed try",
+      "file": "scripts/install-chromium-deps.sh",
+      "find": "done\nexit 1",
+      "replace": "done\nexit 0",
+      "kills": ["fails after three stalled tries"]
+    },
+    {
+      "name": "call the installer straight from the workflow",
+      "file": ".github/workflows/captures-check.yml",
+      "find": "run: bash scripts/install-chromium-deps.sh",
+      "replace": "run: npx playwright-core install-deps chromium",
+      "kills": ["installs the system packages through the retrying script only"]
+    }
+  ]
+}
