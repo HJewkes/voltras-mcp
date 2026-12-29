@@ -276,13 +276,34 @@ describe('what the coach reads (VW-1176)', () => {
     expect(marked).not.toHaveProperty('scale');
   });
 
-  it('does not ask about an unmarked number on one unit', async () => {
-    await seedOldRow({ exerciseId: CABLE });
+  it('asks about an unmarked number on a bar lift once its card says one unit', async () => {
+    await seedOldRow();
+    await confirmCard(BAR, { units: 1, unitSlot: 'left' });
+
+    expect(await readBack('old')).toMatchObject({
+      kind: 'set',
+      scale: 'not_stored',
+      note: '80 lb each unit. Say the number and ask if it is right.',
+    });
+  });
+
+  it('asks about an unmarked number moved from a shared bar to a one-unit lift', async () => {
+    await seedOldRow();
     await confirmCard(CABLE, { units: 1, unitSlot: 'left' });
 
-    const reply = await call<{ plannedExercises: Row[] }>('plan.next_workout', {});
+    const moved = await create({ id: 'old', exerciseId: CABLE, targetWeightLbs: 80 });
 
-    expect(reply.plannedExercises[0]?.plannedLoad).not.toHaveProperty('scale');
+    expect(moved.plannedLoad).toMatchObject({ kind: 'set', scale: 'not_stored' });
+    expect(await readBack('old')).toMatchObject({ kind: 'set', scale: 'not_stored' });
+  });
+
+  it('does not ask about a number written for one unit', async () => {
+    await confirmCard(CABLE, { units: 1, unitSlot: 'left' });
+
+    const row = await create({ exerciseId: CABLE, targetWeightLbs: 40 });
+
+    expect(row.plannedLoad).toMatchObject({ kind: 'set', perUnitLbs: 40 });
+    expect(row.plannedLoad).not.toHaveProperty('scale');
   });
 
   it('plan.suggest_progression carries it on the planned row', async () => {

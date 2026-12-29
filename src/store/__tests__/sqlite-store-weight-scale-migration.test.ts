@@ -157,7 +157,12 @@ describe('v55 -> v56 migration (VW-1176)', () => {
     await store.importPlanTree(tree);
     const first = await store.getPlannedExerciseByExternalId('synthetic-e');
     await store.putPlannedExercise({ ...first!, targetWeightScale: 'bar_total' });
-    await store.importPlanTree(tree);
+    await store.importPlanTree(
+      tree.map((t) => ({
+        ...t,
+        exercises: t.exercises.map((e) => ({ ...e, targetWeightLbs: 90 })),
+      })),
+    );
     const again = await store.getPlannedExerciseByExternalId('synthetic-e');
     await store.close();
 
