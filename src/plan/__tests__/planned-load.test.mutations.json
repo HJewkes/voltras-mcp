@@ -200,6 +200,18 @@
       "find": "  if (lift === 'shared_bar') return 'bar_total';\n",
       "replace": "  if (lift === 'shared_bar') return 'each_unit';\n",
       "kills": ["stampWeightScale (VW-1176) stamps a new weight on shared_bar as bar_total"]
+    },
+    {
+      "name": "a new number inherits the mark of the one it replaces",
+      "file": "src/plan/planned-scale.ts",
+      "find": "    return scaleOf(lift);",
+      "replace": "    return previous?.targetWeightScale ?? scaleOf(lift);",
+      "kills": [
+        "stampWeightScale (VW-1176) never lets a new number inherit bar_total on separate",
+        "stampWeightScale (VW-1176) never lets a new number inherit each_unit on shared_bar",
+        "stampWeightScale (VW-1176) never lets a new number inherit bar_total on not_stated",
+        "stampWeightScale (VW-1176) never lets a new number inherit each_unit on unreadable"
+      ]
     }
   ]
 }

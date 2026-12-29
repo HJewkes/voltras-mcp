@@ -1,0 +1,61 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a changed imported weight keeps the old scale",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  if (stored !== said && !answered) return next;\n",
+      "replace": "  if (stored !== said && !answered) return { ...next, targetWeightScale: row.target_weight_scale };\n",
+      "kills": [
+        "a re-import over an answered weight (VW-1176) takes the trainer's number unmarked when only the weight changes",
+        "a re-import over an answered weight (VW-1176) takes the trainer's number over a weight edited to something else"
+      ]
+    },
+    {
+      "name": "a re-import undoes the answer",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  return { ...next, targetWeightLbs: stored, targetWeightScale: row.target_weight_scale };\n",
+      "replace": "  return next;\n",
+      "kills": [
+        "a re-import over an answered weight (VW-1176) keeps an answer of 80 for the same text",
+        "a re-import over an answered weight (VW-1176) keeps an answer of 160 for the same text"
+      ]
+    },
+    {
+      "name": "a re-import keeps the scale and loses the doubled weight",
+      "file": "src/store/sqlite-store.ts",
+      "find": "  return { ...next, targetWeightLbs: stored, targetWeightScale: row.target_weight_scale };\n",
+      "replace": "  return { ...next, targetWeightScale: row.target_weight_scale };\n",
+      "kills": [
+        "a re-import over an answered weight (VW-1176) keeps an answer of 160 for the same text"
+      ]
+    },
+    {
+      "name": "the trainer's changed text is ignored",
+      "file": "src/store/sqlite-store.ts",
+      "find": "!sameText || next",
+      "replace": "next",
+      "kills": [
+        "a re-import over an answered weight (VW-1176) takes the trainer's number unmarked when only the text changes"
+      ]
+    },
+    {
+      "name": "a change of lift is ignored",
+      "file": "src/store/sqlite-store.ts",
+      "find": "row.exercise_id !== next.exerciseId || !sameText",
+      "replace": "!sameText",
+      "kills": [
+        "a re-import over an answered weight (VW-1176) takes the trainer's number unmarked when the lift changes"
+      ]
+    },
+    {
+      "name": "a doubled number counts as an answer with no text",
+      "file": "src/store/sqlite-store.ts",
+      "find": "next.notes !== undefined && (stored === said * 2",
+      "replace": "(stored === said * 2",
+      "kills": [
+        "a re-import over an answered weight (VW-1176) does not take a doubled number for an answer when there is no text to compare"
+      ]
+    }
+  ]
+}

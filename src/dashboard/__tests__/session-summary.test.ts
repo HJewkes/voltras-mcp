@@ -517,6 +517,12 @@ describe('buildSessionSummary', () => {
     return store;
   }
 
+  /** No setup card, and a lift the catalog does not know: the planned number is one unit's. */
+  const units = {
+    store: { listExerciseSetups: async () => [] },
+    exercises: { getById: () => undefined },
+  };
+
   it('flags load drift on the Jimenez-Reyes pattern: programmed 80%, measured velocity implies ~64%', async () => {
     const measured = makeSet('measured', 'cable-row', 3, {
       weightLbs: 186,
@@ -524,7 +530,7 @@ describe('buildSessionSummary', () => {
       reps: buildDecayingReps(3, 0.5048, 0.5048) as StoredSet['reps'],
     });
     const summary = await buildSessionSummary(
-      { store: loadDriftStore(measured, 186), nameOf },
+      { store: loadDriftStore(measured, 186), nameOf, units },
       'sess-1',
     );
     const loadDrift = summary?.exercises[0]?.loadDrift;
@@ -541,7 +547,7 @@ describe('buildSessionSummary', () => {
       reps: buildDecayingReps(3, 0.356, 0.356) as StoredSet['reps'],
     });
     const summary = await buildSessionSummary(
-      { store: loadDriftStore(measured, 186), nameOf },
+      { store: loadDriftStore(measured, 186), nameOf, units },
       'sess-1',
     );
     expect(summary?.exercises[0]?.loadDrift).toBeNull();
@@ -550,7 +556,7 @@ describe('buildSessionSummary', () => {
   it('is null when no set in the session matches the prescribed load', async () => {
     const measured = makeSet('s1', 'cable-row', 3, { weightLbs: 90 });
     const summary = await buildSessionSummary(
-      { store: loadDriftStore(measured, 186), nameOf },
+      { store: loadDriftStore(measured, 186), nameOf, units },
       'sess-1',
     );
     expect(summary?.exercises[0]?.loadDrift).toBeNull();

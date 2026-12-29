@@ -31,11 +31,11 @@ Each planned row with a weight carries `plannedLoad`. **Read the unit's setting 
 - **`kind: "set"`:** `perUnitLbs` is what each unit gets, already rounded down. On a shared bar `totalLbs` is both cables together. `leftOffLbs` is what the rounding dropped. Never send `targetWeightLbs` itself to a unit.
 - **`kind: "no_load"`:** set nothing from the plan. `note` says what to ask. `scale_unknown` is an older or imported row: nobody said whether its number is each unit or both cables together. Do not guess from recent sets.
 - **`joining: "not_stated"`:** no card says how two units are joined on this lift. With one unit, carry on. With two, ask first: one bar or handle, or one each? Record the answer on the setup card (`exercise.confirm_setup`), then ask what the plan number counts and mark it as in "To correct a row" below. Nothing is marked before a card says how the units are joined.
-- **`scale: "not_stored"`:** the card says two handles, but the row never said what its number counts. Say the number and ask before the first set: "Forty. Is that each side, or both together?"
+- **`scale: "not_stored"`:** the card says two handles or one unit, but the row never said what its number counts. With two handles, ask before the first set: "Forty. Is that each side, or both together?" With one unit, just check it: "Forty. Is that right?"
 - **Confirm before you set it.** Before the ramp, and always before the first working set, say both numbers: "Seventy each, one forty both cables together. Right?" Set nothing from the plan until you get a yes.
 - **If the lifter says the plan number was per unit,** say what that makes ("One forty each, two eighty both cables together"). Use it only on a clear yes, then correct the row to the total. An unclear answer keeps the lower reading. Never set the higher one without a clear yes.
 - **If recent history disagrees with `perUnitLbs`,** say so and ask. `progression.get_for_exercise` reads one unit's load, so compare it with the per-unit number.
-- **To correct a row,** call `plan.exercise.create` with its `id` and every other field as it was: a field you leave out is cleared. A new weight on a shared bar is stored as both cables together. The same weight sent again changes nothing about what it counts. So when the lifter confirms the number as it stands, send the row once without `targetWeightLbs`, then again with it. Read `plannedLoad` in the reply back to the lifter. An import that runs later can clear the answer: check `plannedLoad` again.
+- **To correct a row,** call `plan.exercise.create` with its `id` and every other field as it was: a field you leave out is cleared. A new weight on a shared bar is stored as both cables together. The same weight sent again changes nothing about what it counts. So when the lifter confirms the number as it stands, send the row once without `targetWeightLbs`, then again with it. Read `plannedLoad` in the reply back to the lifter. A later import keeps the answer unless the trainer changed the lift, the weight or the text; then ask again.
 
 Which numbers are which, on a shared bar:
 
@@ -140,7 +140,7 @@ No `plan.*` at all. Still `session.start {exerciseId}` and `session.set_exercise
 
 `plan.warmup_ramp` returns rows and writes nothing. You start each row yourself with `set.start {setPurpose: "warmup"}`. You may skip or shorten it if the lifter says they are already warm.
 
-- **From a plan, pass `plannedExerciseId`.** The server works out one unit's setting and returns it as `plannedLoad`: say both numbers and get a yes before the first rung ("A planned load on a shared bar"). Every row's `weightLbs` is one unit's setting.
+- **From a plan, pass `plannedExerciseId`.** The server works out one unit's setting and returns it as `plannedLoad`. Say it, ask anything its `note` asks, and get a yes before the first rung ("A planned load on a shared bar"). Every row's `weightLbs` is one unit's setting.
 - **`basis: "load_unknown"` has no rungs.** Set nothing and ask what `reason` says.
 - **With no plan row, pass `workingWeightLbs`.** On a shared bar also say what the lifter's number counts: `workingWeightIs: "each_unit"` or `"bar_total"`. If they did not say, ask. Never convert it yourself.
 - The shape: 12 reps, then 8, then 4, at rising loads, before the FIRST exercise for a muscle group. For a later exercise on a muscle that is already warm, one 3 to 6 rep feel set (`feelSetOnly: true`, with `reason`).

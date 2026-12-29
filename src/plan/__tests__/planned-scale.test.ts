@@ -27,6 +27,17 @@ describe('stampWeightScale (VW-1176)', () => {
     expect(changed.targetWeightScale).toBe(scale);
   });
 
+  it.each([
+    ['bar_total', 'separate', 'each_unit'],
+    ['each_unit', 'shared_bar', 'bar_total'],
+    ['bar_total', 'not_stated', undefined],
+    ['each_unit', 'unreadable', undefined],
+  ] as const)('never lets a new number inherit %s on %s', (old, lift, scale) => {
+    const previous = { ...bar, targetWeightLbs: 70, targetWeightScale: old };
+
+    expect(stampWeightScale(bar, previous, lift).targetWeightScale).toBe(scale);
+  });
+
   it('leaves an unknown weight unknown when it is sent again unchanged', () => {
     expect(stampWeightScale({ ...bar }, bar, 'shared_bar')).not.toHaveProperty('targetWeightScale');
   });

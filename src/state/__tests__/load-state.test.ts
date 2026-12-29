@@ -112,13 +112,20 @@ describe('load state after a guided-load timeout', () => {
     expect(readSlotLoadState(slot)).toBe('unknown');
   });
 
-  it('after a disconnect, stays unknown until the next connection reports a release', () => {
+  it('after a disconnect, stays unknown through a reported release until an exit is sent', () => {
     const slot = timedOutSlot('unloaded');
     noteSlotDisconnect(slot, false);
-    setMotor(slot, 'unknown');
-    expect(readSlotLoadState(slot)).toBe('unknown');
     setMotor(slot, 'unloaded');
+    expect(readSlotLoadState(slot)).toBe('unknown');
+    noteGuidedLoadExitSent(slot, true);
     expect(readSlotLoadState(slot)).toBe('unloaded');
+  });
+
+  it('a timeout already settled raises no doubt on a later disconnect', () => {
+    const slot = timedOutSlot('unloaded');
+    noteMotorCommandResult(slot);
+    noteSlotDisconnect(slot, false);
+    expect(slot.loadUncertainty).toBeUndefined();
   });
 
   it('is settled by a confirmed unload even when the old report also read unloaded', () => {

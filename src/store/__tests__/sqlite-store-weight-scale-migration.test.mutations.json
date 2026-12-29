@@ -42,8 +42,8 @@
     {
       "name": "an import marks the trainer's number as a bar total",
       "file": "src/store/sqlite-store.ts",
-      "find": "      // The import takes the trainer's number, and nothing in it says what that counts.\n      null,\n",
-      "replace": "      'bar_total',\n",
+      "find": "      next.targetWeightScale ?? null,\n",
+      "replace": "      next.targetWeightScale ?? 'bar_total',\n",
       "kills": [
         "v55 -> v56 migration (VW-1176) leaves an imported weight unknown, even over a row that had a scale"
       ]

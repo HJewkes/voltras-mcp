@@ -89,6 +89,24 @@
       "kills": [
         "plan.warmup_ramp from a planned row (VW-1176) refuses a row planned for another lift, and an id that is not a row"
       ]
+    },
+    {
+      "name": "a second connected unit blocks a one-unit lift",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "lift !== 'one_unit' && twoUnitsInUse",
+      "replace": "twoUnitsInUse",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) gives the rungs on a one-unit lift with two units connected, and asks for a check"
+      ]
+    },
+    {
+      "name": "the ramp drops the row's reading and its question",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "perUnitLbs: read.perUnitLbs, plannedLoad: read",
+      "replace": "perUnitLbs: read.perUnitLbs",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) gives the rungs on a one-unit lift with two units connected, and asks for a check"
+      ]
     }
   ]
 }

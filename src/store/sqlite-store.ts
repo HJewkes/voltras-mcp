@@ -5391,7 +5391,11 @@ export class SqliteSessionStore implements SessionStore {
       .prepare(`SELECT * FROM planned_exercises WHERE external_id = ?`)
       .get(exercise.externalId) as PlannedExerciseRow | undefined;
     const id = existing?.id ?? randomUUID();
-    const next: StoredPlannedExercise = { ...exercise, id, workoutTemplateId: templateId };
+    const next = keepAnsweredWeight(existing, {
+      ...exercise,
+      id,
+      workoutTemplateId: templateId,
+    });
     bump(result, existing === undefined, sameExercise(existing, next), 'exercises');
     upsert.run(
       id,
@@ -5418,8 +5422,8 @@ export class SqliteSessionStore implements SessionStore {
       next.externalId ?? null,
       // TrueCoach carries no reps-in-reserve target either; keep a local one.
       existing?.target_rir ?? null,
-      // The import takes the trainer's number, and nothing in it says what that counts.
-      null,
+      // Set only when the lifter's earlier answer still stands (`keepAnsweredWeight`).
+      next.targetWeightScale ?? null,
     );
   }
 
@@ -8651,6 +8655,31 @@ function importedRestLearning(
 ): number {
   if (existing === undefined) return next.restLearning === false ? 0 : 1;
   return existing.rest_learning === 0 && next.restSec === undefined ? 1 : existing.rest_learning;
+}
+
+/**
+ * The imported row, holding the stored weight and scale when someone already said what the
+ * trainer's number counts and the trainer has not changed it since (VW-1176). An answer may have
+ * doubled or halved the number, which only the trainer's unchanged text can vouch for. In every
+ * other case the trainer's number comes in unmarked: nothing in it says what it counts.
+ */
+function keepAnsweredWeight(
+  row: PlannedExerciseRow | undefined,
+  imported: StoredPlannedExercise,
+): StoredPlannedExercise {
+  const { targetWeightScale: _never, ...next } = imported;
+  const stored = row?.target_weight_lbs;
+  if (row === undefined || stored == null || !isPlannedWeightScale(row.target_weight_scale)) {
+    return next;
+  }
+  const sameText = (row.notes ?? undefined) === next.notes;
+  if (row.exercise_id !== next.exerciseId || !sameText || next.targetWeightLbs === undefined) {
+    return next;
+  }
+  const said = next.targetWeightLbs;
+  const answered = next.notes !== undefined && (stored === said * 2 || stored === said / 2);
+  if (stored !== said && !answered) return next;
+  return { ...next, targetWeightLbs: stored, targetWeightScale: row.target_weight_scale };
 }
 
 function sameExercise(row: PlannedExerciseRow | undefined, next: StoredPlannedExercise): boolean {
