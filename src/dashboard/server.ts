@@ -115,7 +115,7 @@
 //                          `{ ok, sides }`. See `control/release-load.ts`.
 //   GET /api/control/:id  — what became of a command this caller sent (VW-1143).
 //                          Every other control route is a command handed to
-//                          `control/run-command.ts`; none exists yet.
+//                          `control/run-command.ts`, as `control/end-workout.ts` is.
 //
 //   ── Phones and iPads (VW-854) ───────────────────────────────────────────
 //   `/api/devices*` pairs, lists and revokes devices. Only this listener has
