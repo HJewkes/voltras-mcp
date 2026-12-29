@@ -267,3 +267,15 @@ it('says so when the open set on a removed slot could not be saved', async () =>
   expect(answer).toMatchObject({ ok: true, warning: expect.stringContaining('not be saved') });
   expect(state.slots.has('left')).toBe(false);
 });
+
+it('still tears the slot down when the SDK fails and the link does not close', async () => {
+  await connect('left');
+  vi.spyOn(state.manager, 'disconnect').mockRejectedValue(new Error('synthetic SDK failure'));
+  vi.spyOn(slotOf('left').client.getAdapter()!, 'disconnect').mockImplementation(
+    () => new Promise(() => {}),
+  );
+
+  await settled('device.disconnect', { slot: 'left' }, DISCONNECT_WRITES_MS + LINK_CLOSE_MS);
+
+  expect(state.slots.has('left')).toBe(false);
+});

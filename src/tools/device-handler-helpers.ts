@@ -7,6 +7,7 @@
 // code exactly. See the anchor comments in `device-tools.ts` for the firmware
 // rationale behind each decision.
 
+import { LINK_CLOSE_MS, endsWithin } from './device-disconnect.js';
 import type { TrainingModeName } from '../schemas/common.js';
 import type { DeviceSnapshot } from '../state/live-state.js';
 import type { TrackedFieldSpec } from '../state/coercion-watch.js';
@@ -72,7 +73,8 @@ export async function teardownBleResources(
 ): Promise<void> {
   if (adapterRef !== null) {
     try {
-      await adapterRef.disconnect();
+      // The link is normally closed by now. If the SDK's disconnect failed, this must not hang.
+      await endsWithin(adapterRef.disconnect(), LINK_CLOSE_MS);
     } catch (e) {
       log.info('device.disconnect: adapter force-close failed (best-effort, proceeding)', e);
     }

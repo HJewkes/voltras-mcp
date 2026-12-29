@@ -74,6 +74,13 @@
       "find": "setSaved ? { ok: true } : { ok: true, warning: SET_NOT_SAVED }",
       "replace": "{ ok: true }",
       "kills": ["says so when the open set on a removed slot could not be saved"]
+    },
+    {
+      "name": "the second close of the adapter has no limit",
+      "file": "src/tools/device-handler-helpers.ts",
+      "find": "await endsWithin(adapterRef.disconnect(), LINK_CLOSE_MS);",
+      "replace": "await adapterRef.disconnect();",
+      "kills": ["still tears the slot down when the SDK fails and the link does not close"]
     }
   ]
 }
