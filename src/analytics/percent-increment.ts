@@ -10,7 +10,7 @@
 // until a cited note states a number; this function is exercised directly by
 // its own tests with illustrative percents.
 
-/** Smallest weekly load step the device can apply; mirrors `DEVICE_LOAD_STEP_LBS` in `src/tools/warmup-ramp-tools.ts`. */
+/** Smallest weekly load step the device can apply; `UNIT_LADDER` in `bar-target.ts` reads it. */
 export const DEVICE_LOAD_STEP_LBS = 1;
 
 /** Fixed load-increment floor `computePercentIncrement` falls back to by default. */

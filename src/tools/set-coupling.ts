@@ -5,24 +5,12 @@
 // Only the record reads it: arming, release, unload and the stall release never do.
 
 import { getStatedCoupling } from '../analytics/setup-cards.js';
-import { barLiftKind } from '../exercises/bar-lift.js';
+import { barLiftKind, couplingAtClose } from '../exercises/bar-lift.js';
 import { log } from '../logger.js';
 import type { ServerState } from '../state/server-state.js';
 import { LOCAL_USER_ID, type UnitCoupling } from '../store/types.js';
 
-/**
- * The coupling a closing set keeps. Pure. A one-unit set has no partner, so it keeps none;
- * otherwise the card's answer wins, then the catalog's bar-lift default; else none.
- */
-export function couplingAtClose(
-  stated: UnitCoupling | undefined,
-  exerciseId: string | undefined,
-  oneUnit: boolean,
-): UnitCoupling | undefined {
-  if (oneUnit) return undefined;
-  if (stated !== undefined) return stated;
-  return barLiftKind(exerciseId) === null ? undefined : 'rigid';
-}
+export { couplingAtClose };
 
 /**
  * The card's stated coupling, or `undefined`. A failed read is logged and reads as not
