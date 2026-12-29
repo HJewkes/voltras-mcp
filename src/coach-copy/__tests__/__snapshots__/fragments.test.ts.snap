@@ -545,6 +545,41 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "The range bars look like the speed bars above them, so they carry a label.",
     "text": "Range of each rep",
   },
+  "live.release.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",
+    "text": "Release load",
+  },
+  "live.release.hold": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A phone sits in a pocket during a set, so one touch must do nothing.",
+    "text": "Hold 1 second",
+  },
+  "live.release.not-confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",
+    "text": "Not confirmed. Use the unit's controls.",
+  },
+  "live.release.released": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",
+    "text": "Released",
+  },
+  "live.release.sending": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",
+    "text": "Releasing…",
+  },
+  "live.release.side-not-confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "With two units, names the one that may still be loaded.",
+    "text": "{{side}} unit not confirmed",
+  },
+  "live.release.sides-not-confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "With two units, names both when either may still be loaded.",
+    "text": "{{sides}} units not confirmed",
+  },
   "live.rest-basis.default": {
     "sourceKind": "engineering-default",
     "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",

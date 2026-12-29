@@ -2502,11 +2502,13 @@ type RevSnapshot = SnapshotResponse & { rev: number };
 async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSnapshot> {
   const gathered = gatherSnapshotState(state);
   const rev = ++snapshotRev;
-  // Before any wait, so its time is when the live state was read, not when it is sent.
+  const control = state.control?.level ?? 'off';
+  // Both before any wait, so they are as old as the live state above.
   const freshness = snapshotFreshness(state);
+  const mayBeLoaded = state.control?.mayBeLoaded();
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
-    return { ...buildSnapshotView({ ...gathered, replay: state.replay }), rev };
+    return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
   }
   const expectedSetupCard = await resolveExpectedSetupCard(state, gathered.exerciseId);
   const sessionPace = await resolveSessionPace(state, gathered);
@@ -2518,6 +2520,8 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
     ...buildSnapshotView({
       ...gathered,
       ...guidance,
+      control,
+      mayBeLoaded,
       freshness,
       nextExercise,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),
