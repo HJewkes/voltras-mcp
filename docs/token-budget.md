@@ -14,7 +14,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 80235 |
+| tools/list | 80248 |
 | live-workout responses | 4418 |
 | live-workout push events | 8497 |
 | live-workout total | 12915 |
@@ -35,7 +35,7 @@ grows more than 5% over this table, or when a row is new.
 | `baselines.get` | 3314 | 962 |
 | `baselines.recalc` | 3276 | 969 |
 | `bilateral.cascade` | 4401 | 1338 |
-| `bilateral.start_guided_load` | 1468 | 589 |
+| `bilateral.start_guided_load` | 1518 | 602 |
 | `bilateral.unload` | 565 | 217 |
 | `coaching.explain` | 2956 | 1062 |
 | `debug.compare_rep_streams` | 820 | 281 |

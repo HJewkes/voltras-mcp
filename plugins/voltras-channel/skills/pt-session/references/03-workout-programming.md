@@ -140,7 +140,7 @@ No `plan.*` at all. Still `session.start {exerciseId}` and `session.set_exercise
 
 `plan.warmup_ramp` returns rows and writes nothing. You start each row yourself with `set.start {setPurpose: "warmup"}`. You may skip or shorten it if the lifter says they are already warm.
 
-- **`workingWeightLbs` is one unit's setting**, and so is every row's `weightLbs`. On a shared bar pass half the planned total ("A planned load on a shared bar").
+- **`workingWeightLbs` is one unit's setting**, and so is every row's `weightLbs`. Pass the row's `perUnitLbs`, once confirmed ("A planned load on a shared bar").
 - The shape: 12 reps, then 8, then 4, at rising loads, before the FIRST exercise for a muscle group. For a later exercise on a muscle that is already warm, one 3 to 6 rep feel set (`feelSetOnly: true`, with `reason`).
 - **The loads are a population estimate, not personal.** They assume the working load is about a 5RM: roughly 58, 70 and 88 percent of it. That reads light on purpose. If the lifter says a rung felt too easy or too heavy, believe them.
 - The tier changes only the number of rungs. The signal cannot report `advanced` yet, so you will see 3 or 4 rungs.

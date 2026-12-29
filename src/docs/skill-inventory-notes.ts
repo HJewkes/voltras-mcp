@@ -169,7 +169,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'bilateral.cascade': {
     job: 'load',
     when: 'Weight Training, one or both units',
-    rule: 'All four are required: `mode`, `weightLbs`, `eccentricOverloadLbs`, `chainsLbs`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. Read `results[i].readBack` and clear anything in `leftover` before the lifter lifts. Do not send a non-WeightTraining mode through it (VW-162, open). A positive `eccentricOverloadLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; send 0 or less until the date it names. `weightLbs` is per unit: on a shared bar, halve and confirm the planned load first (`03`)',
+    rule: 'All four are required: `mode`, `weightLbs`, `eccentricOverloadLbs`, `chainsLbs`. Read `results[i].modeEcho`; on `timeout` that slot failed and its other setters never went out. Read `results[i].readBack` and clear anything in `leftover` before the lifter lifts. Do not send a non-WeightTraining mode through it (VW-162, open). A positive `eccentricOverloadLbs` is refused with `RE_ENTRY_WINDOW` in the window after a medium or longer break; send 0 or less until the date it names. `weightLbs` is per unit: from a plan, `perUnitLbs`, confirmed first (`03`)',
   },
   'device.set_mode': {
     job: 'load',
@@ -544,7 +544,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'plan.warmup_ramp': {
     job: 'planSuggest',
     when: 'Before the first working set of a lift',
-    rule: '`workingWeightLbs` is one unit: on a shared bar, halve and confirm the planned load first (`03`). A population estimate, not personal. Start each rung yourself as `warmup`. Run the last rung. When it asks for a feeler, run that one row, ask reps in reserve, and call again with `feeler`; never warm up from the template load instead. Rest each rung as returned',
+    rule: '`workingWeightLbs` is one unit: from a plan, `perUnitLbs`, confirmed first (`03`). A population estimate, not personal. Start each rung yourself as `warmup`. Run the last rung. When it asks for a feeler, run that one row, ask reps in reserve, and call again with `feeler`; never warm up from the template load instead. Rest each rung as returned',
   },
   'progression.get_for_exercise': {
     job: 'planSuggest',
