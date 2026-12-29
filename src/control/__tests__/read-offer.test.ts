@@ -11,7 +11,6 @@ import { toppedOutSet } from '../../tools/__tests__/fixtures/stale-basis.js';
 import type { LoadOffer } from '../offered-load.js';
 import { readOfferedLoad } from '../read-offer.js';
 import { createDashboardControl } from '../release-load.js';
-import { dropWhileLoaded } from './fixtures/release-units.js';
 import { setUpBench, type Bench } from './fixtures/workout-bench.js';
 
 const PRESS = 'cable-chest-press';
@@ -64,15 +63,36 @@ const daysAgo = (days: number) =>
   new Date(Date.parse(NOW) - days * 24 * 60 * 60 * 1000).toISOString();
 
 /** One training session of the press, at `weightLbs` on the unit. */
-async function trained(days: number, weightLbs: number, exerciseId = PRESS): Promise<void> {
+async function trained(
+  days: number,
+  weightLbs: number,
+  exerciseId = PRESS,
+  how: { hard?: boolean; shrinking?: boolean } = {},
+): Promise<void> {
   const id = `trained-${String(days)}`;
   const startedAt = daysAgo(days);
-  const { store } = bench.state;
-  await store.putSession({ kind: 'training', id, startedAt, endedAt: startedAt });
-  const set = toppedOutSet(1, { startedAt, weightLbs });
-  const own = { id: `${id}-set`, sessionId: id, exerciseId, userId: LOCAL_USER_ID };
-  const reps = set.reps.map((rep, i) => ({ ...rep, id: `${id}-${String(i)}`, setId: own.id }));
-  await store.putSet({ ...set, ...own, reps });
+  await bench.state.store.putSession({ kind: 'training', id, startedAt, endedAt: startedAt });
+  await lifted(id, startedAt, weightLbs, exerciseId, how);
+}
+
+/** One working set, stored in the session `sessionId`. */
+async function lifted(
+  sessionId: string,
+  startedAt: string,
+  weightLbs: number,
+  exerciseId = PRESS,
+  { hard = false, shrinking = false } = {},
+): Promise<void> {
+  const set = toppedOutSet(1, { startedAt, weightLbs, hard });
+  const own = { id: `${sessionId}-set`, sessionId, exerciseId, userId: LOCAL_USER_ID };
+  const reps = set.reps.map((rep, i) => {
+    const row = { ...rep, id: `${sessionId}-${String(i)}`, setId: own.id };
+    if (!shrinking) return row;
+    const endPosition = 0.4 - (0.1 * i) / 11;
+    const concentric = { ...rep.concentric, endPosition, _movementSampleCount: 4 };
+    return { ...row, concentric, eccentric: { ...concentric } } as typeof row;
+  });
+  await bench.state.store.putSet({ ...set, ...own, reps });
 }
 
 async function open(slot: string): Promise<void> {
@@ -119,6 +139,19 @@ describe('the offer read from the store', () => {
     expect(await read()).toMatchObject({ kind: 'none', reason: 'session_missing' });
     bench.state.slots.get('right')!.client = { isConnected: false } as never;
     expect(await read()).toMatchObject({ kind: 'none', reason: 'unit_missing' });
+  });
+
+  it.each<[string, () => void]>([
+    ['on the same lift', () => undefined],
+    ['on another lift', () => bench.live('right').setSessionExercise('cable-crunch', undefined)],
+    ['with a guest', () => bench.live('right').setSessionLifter('guest')],
+  ])('does not count a unit whose session has been idle for hours, %s', async (_what, change) => {
+    change();
+    bench.live('right').session!.startedAt = new Date(Date.now() - 7 * 3_600_000).toISOString();
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'session_missing' });
+    await card({ anchor: 'low', units: 1, unitSlot: 'right' });
+    await plan({ targetWeightLbs: 40, targetWeightScale: 'each_unit' });
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'session_missing' });
   });
 
   it('uses the lifter limit for each unit', async () => {
@@ -175,26 +208,24 @@ describe('the lift in hand', () => {
   });
 });
 
-describe('one unit, with nothing said about how two are joined', () => {
-  beforeEach(async () => {
-    await card({ anchor: 'low' });
-    // As it is stored for such a lift: nobody said what the number counts.
-    await plan({ targetWeightLbs: 40 });
-    bench.state.slots.delete('right');
-  });
+describe('one unit alone', () => {
+  beforeEach(() => void bench.state.slots.delete('right'));
 
-  it('is offered while no other unit is known', async () => {
+  it('is offered a marked number, when a card says the lift uses it', async () => {
+    await card({ anchor: 'low', units: 1, unitSlot: 'left' });
+    await plan({ targetWeightLbs: 40, targetWeightScale: 'each_unit' });
     expect(await read()).toMatchObject({ kind: 'offer', perUnitLbs: 40, slots: ['left'] });
   });
 
-  it.each<[string, () => void]>([
-    ['was lost while it may have been loaded', () => dropWhileLoaded(bench.state, 'right')],
-    ['was met and is now gone', () => bench.live('right').applySettings({ deviceId: 'synthetic' })],
-  ])('is not offered when another unit %s', async (_what, lose) => {
-    bench.connect('right');
-    lose();
-    const { client } = bench.state.slots.get('right')!;
-    Object.assign(client, { isConnected: false });
+  it('is not offered an old number that may have been a bar total', async () => {
+    await card({ anchor: 'low', units: 1, unitSlot: 'left' });
+    await plan({ targetWeightLbs: 140 });
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'scale_not_stored' });
+  });
+
+  it('is not offered anything when no card says how the lift uses the units', async () => {
+    await card({ anchor: 'low' });
+    await plan({ targetWeightLbs: 140 });
     expect(await read()).toMatchObject({ kind: 'none', reason: 'units_not_stated' });
   });
 });
@@ -237,6 +268,45 @@ describe('a return from a break', () => {
     expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
     await sore();
     expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+  });
+
+  /** Week 4 of the climb, whose own load is 60, after a last session at 20. */
+  const lateRamp = async (how: { hard?: boolean; shrinking?: boolean } = {}) => {
+    await trained(95, 60);
+    for (const days of [35, 28, 21, 14, 7]) await trained(days, 20);
+    await trained(3, 20, PRESS, how);
+  };
+
+  it('goes one step over the last session, however far on the calendar is', async () => {
+    await lateRamp();
+    expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
+  });
+
+  it('does not go up another step for a set lifted today', async () => {
+    await lateRamp();
+    const { sessionId } = bench.live('left').session!;
+    await bench.state.store.putSession({
+      kind: 'training',
+      id: sessionId,
+      startedAt: daysAgo(0),
+      exerciseId: PRESS,
+    });
+    await lifted(sessionId, daysAgo(0), 30);
+    expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
+  });
+
+  it.each([
+    ['near failure', { hard: true }],
+    ['with unstable technique', { shrinking: true }],
+  ])('gives no offer in the climb back after a last session %s', async (_what, how) => {
+    await lateRamp(how);
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+  });
+
+  it('is lighter for a lift left out for weeks, while others were trained', async () => {
+    for (const days of [12, 3]) await trained(days, 90, 'cable-crunch');
+    await trained(20, 50);
+    expect(await read()).toMatchObject({ perUnitLbs: 40, basis: 'return_load' });
   });
 
   it('gives no offer in a window or a climb back with no earlier load for the lift', async () => {

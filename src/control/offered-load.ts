@@ -19,28 +19,18 @@ import {
   type PlannedUnitSetting,
 } from '../plan/planned-load.js';
 import { PRIMARY_SLOT } from '../state/server-state.js';
+import type { ReturnCap } from '../tools/plan-tools.js';
 
 /** One unit as the offer sees it. `sessionId` is absent on a unit that is not in the workout. */
 export interface OfferUnit {
   slotId: string;
   connected: boolean;
-  /** Connected, in a session, perhaps loaded, or a unit this server has met and lost. */
-  known: boolean;
   deviceId?: string | undefined;
   sessionId?: string | undefined;
   exerciseId?: string | undefined;
   lastSetId?: string | undefined;
   openSetId?: string | undefined;
 }
-
-/** What a return from a break allows on one unit today. */
-export type ReturnLimit =
-  | { kind: 'none' }
-  | { kind: 'load'; loadLbs: number }
-  /** The lifter's own ratings hold the climb back, so its next step is the coach's to judge. */
-  | { kind: 'held' }
-  /** A return is in force, and no load from before the break says how heavy. */
-  | { kind: 'unknown' };
 
 /** The lift in hand and the units, as they are now. */
 export interface LiftFacts {
@@ -56,7 +46,7 @@ export interface OfferFacts extends LiftFacts {
   /** New on every server start. */
   bootId: string;
   row: PlannedLoadRow & { id: string; exerciseId: string };
-  returnLimit: ReturnLimit;
+  returnLimit: ReturnCap;
   /** The lifter's own limit, for one unit. */
   limitLbs: number | undefined;
 }
@@ -99,12 +89,12 @@ const WHY: Readonly<Record<NoOfferReason, string>> = {
   lift_unreadable: 'The setup card for this exercise cannot be read.',
   not_on_units: 'This exercise is not done on the units.',
   out_of_range: 'A unit cannot be set to the planned weight.',
-  units_not_stated: 'Nobody has said how the two units are joined on this exercise.',
+  units_not_stated: 'No setup card says how this exercise uses the units.',
   unit_missing: 'A unit this exercise uses is not connected.',
   session_missing: 'A unit this exercise uses is not in this workout.',
   which_unit_unclear: 'It is not clear which unit this exercise uses.',
   return_held: 'The last sessions back from the break say to hold the load.',
-  return_load_unknown: 'You are back from a break, and no earlier load says how heavy to start.',
+  return_load_unknown: 'It has been a while, and no earlier load says how heavy to start.',
   over_load_limit: 'The planned weight is over your load limit.',
 };
 
@@ -114,14 +104,14 @@ export function noOffer(reason: NoOfferReason): NoOffer {
 
 export function workOutOffer(facts: OfferFacts): OfferedLoad {
   const { row, lift, returnLimit, limitLbs } = facts;
+  // First, because a setup card is what the lifter has to add before anything else can help.
+  if (lift === 'not_stated') return noOffer('units_not_stated');
   const planned = plannedUnitSetting(row, lift, UNIT_LADDER);
   if (planned.kind === 'no_load') return noOffer(planned.reason);
+  // Even on one unit: the card may have changed since, and 140 may have been meant for a bar.
+  if (row.targetWeightScale === undefined) return noOffer('scale_not_stored');
   const target = targetUnits(facts);
   if ('reason' in target) return noOffer(target.reason);
-  // Whatever the card says now, a number nobody marked may have been meant for both together.
-  if (target.slots.length > 1 && row.targetWeightScale === undefined) {
-    return noOffer('scale_not_stored');
-  }
   if (returnLimit.kind === 'unknown') return noOffer('return_load_unknown');
   if (returnLimit.kind === 'held') return noOffer('return_held');
   const { perUnitLbs, basis } = lowerOf(planned, returnLimit);
@@ -147,14 +137,10 @@ export function targetUnits({
   units,
 }: Pick<LiftFacts, 'lift' | 'stated' | 'units'>): { slots: string[] } | { reason: UnitsReason } {
   const connected = units.filter((unit) => unit.connected);
-  const usesTwo = lift === 'shared_bar' || lift === 'separate' || stated?.units === 2;
+  if (lift === 'not_stated') return { reason: 'units_not_stated' };
   if (lift === 'unreadable' || lift === 'no_unit') return { reason: 'which_unit_unclear' };
   if (lift === 'one_unit') return namedUnit(stated, connected);
-  if (usesTwo && connected.length !== 2) return { reason: 'unit_missing' };
-  if (lift === 'not_stated' && units.filter((unit) => unit.known).length > 1) {
-    return { reason: 'units_not_stated' };
-  }
-  if (connected.length === 0) return { reason: 'unit_missing' };
+  if (connected.length !== 2) return { reason: 'unit_missing' };
   return inWorkout(connected);
 }
 
@@ -179,7 +165,7 @@ function inWorkout(
 
 function lowerOf(
   planned: Extract<PlannedUnitSetting, { kind: 'set' }>,
-  returnLimit: Extract<ReturnLimit, { kind: 'none' | 'load' }>,
+  returnLimit: Extract<ReturnCap, { kind: 'none' | 'load' }>,
 ): Pick<LoadOffer, 'perUnitLbs' | 'basis'> {
   const { perUnitLbs } = planned;
   if (returnLimit.kind === 'none') return { perUnitLbs, basis: 'planned' };
@@ -198,10 +184,14 @@ function offerId({ bootId, row, lift, stated, cards, units, ...rest }: OfferFact
     [id, exerciseId, targetWeightLbs, targetWeightScale, externalId],
     [lift, stated?.units, stated?.units === 1 ? stated.unitSlot : null, cards],
     units.map((unit) => [
-      [unit.slotId, unit.connected, unit.known, unit.deviceId],
+      [unit.slotId, unit.connected, unit.deviceId],
       [unit.sessionId, unit.exerciseId, unit.lastSetId, unit.openSetId],
     ]),
-    [rest.returnLimit.kind, rest.returnLimit.kind === 'load' ? rest.returnLimit.loadLbs : null],
+    [
+      rest.returnLimit.kind,
+      rest.returnLimit.kind === 'load' ? rest.returnLimit.loadLbs : null,
+      rest.returnLimit.basisSessionId,
+    ],
     rest.limitLbs,
   ];
   return createHash('sha256').update(JSON.stringify(facts)).digest('hex').slice(0, 32);

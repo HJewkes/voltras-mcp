@@ -16,7 +16,6 @@ import {
 const unit = (slotId: string, changes: Partial<OfferUnit> = {}): OfferUnit => ({
   slotId,
   connected: true,
-  known: true,
   deviceId: `synthetic-${slotId}`,
   sessionId: `session-${slotId}`,
   exerciseId: 'lift',
@@ -41,7 +40,7 @@ const BAR: OfferFacts = {
   stated: undefined,
   cards: [['card', '2026-01-01']],
   units: PAIR,
-  returnLimit: { kind: 'none' },
+  returnLimit: { kind: 'none', basisSessionId: 'basis' },
   limitLbs: undefined,
 };
 const HANDLES: OfferFacts = { ...BAR, lift: 'separate', row: EACH };
@@ -110,15 +109,23 @@ describe('a plan whose number cannot be read', () => {
     expect(offer(BAR, changes)).toEqual(none(reason));
   });
 
-  it('gives no offer for two units when the row has no scale, whatever the card says', () => {
+  it('gives no offer when the row has no scale, whatever the card says and on one unit too', () => {
     expect(offer(HANDLES, { row: UNMARKED })).toEqual(none('scale_not_stored'));
-    expect(offer(ONE, { row: UNMARKED })).toMatchObject({ kind: 'offer', perUnitLbs: 140 });
+    expect(offer(ONE, { row: UNMARKED })).toEqual(none('scale_not_stored'));
+  });
+
+  it('gives no offer, and asks for a card first, when no card says how the units are used', () => {
+    for (const row of [EACH, UNMARKED, { ...UNMARKED, externalId: 'synthetic' }]) {
+      const alone = { units: [unit('left')], lift: 'not_stated', row } as const;
+      expect(offer(HANDLES, alone)).toEqual(none('units_not_stated'));
+      expect(offer(HANDLES, { ...alone, units: PAIR })).toEqual(none('units_not_stated'));
+    }
   });
 });
 
 describe('a return from a break', () => {
   const back = (loadLbs: number): Partial<OfferFacts> => ({
-    returnLimit: { kind: 'load', loadLbs },
+    returnLimit: { kind: 'load', loadLbs, basisSessionId: 'basis' },
   });
 
   it('offers the lower of the plan and the return load, both for one unit', () => {
@@ -135,25 +142,21 @@ describe('a return from a break', () => {
   });
 
   it('gives no offer when the load is not known, or is held, and says which', () => {
-    expect(offer(BAR, { returnLimit: { kind: 'unknown' } })).toEqual(none('return_load_unknown'));
-    expect(offer(BAR, { returnLimit: { kind: 'held' } })).toEqual(none('return_held'));
+    expect(offer(BAR, { returnLimit: { kind: 'unknown', basisSessionId: 'basis' } })).toEqual(
+      none('return_load_unknown'),
+    );
+    expect(offer(BAR, { returnLimit: { kind: 'held', basisSessionId: 'basis' } })).toEqual(
+      none('return_held'),
+    );
   });
 });
 
 describe('the units a load goes to', () => {
   const lost = unit('right', { connected: false });
   const outside = unit('right', { sessionId: undefined });
-  const stranger = unit('spare', {
-    connected: false,
-    known: false,
-    deviceId: undefined,
-    sessionId: undefined,
-  });
-
   it.each<[string, OfferFacts]>([
     ['a shared bar', BAR],
     ['two handles', HANDLES],
-    ['a card that says two units', { ...HANDLES, lift: 'not_stated', stated: { units: 2 } }],
   ])('are both or neither on %s', (_lift, facts) => {
     expect(offer(facts, { units: [unit('left'), lost] })).toEqual(none('unit_missing'));
     expect(offer(facts, { units: [unit('left')] })).toEqual(none('unit_missing'));
@@ -180,13 +183,9 @@ describe('the units a load goes to', () => {
     expect(offer(ONE, { units: [primary, unit('left')] })).toEqual(none('unit_missing'));
   });
 
-  it('are none when nobody said how two units are joined, even with one of them lost', () => {
-    const facts: OfferFacts = { ...HANDLES, lift: 'not_stated' };
-    expect(offer(facts)).toEqual(none('units_not_stated'));
-    expect(offer(facts, { units: [unit('left'), lost] })).toEqual(none('units_not_stated'));
-    const alone = { units: [unit('left'), stranger] };
-    expect(offer(facts, alone)).toMatchObject({ kind: 'offer', slots: ['left'] });
-    expect(offer(facts, { units: [stranger] })).toEqual(none('unit_missing'));
+  it('are none when no card says how the units are used', () => {
+    const facts = { ...BAR, lift: 'not_stated', units: [unit('left')] } as const;
+    expect(targetUnits(facts)).toEqual({ reason: 'units_not_stated' });
   });
 
   it('are none for a lift that cannot be read or is on no unit', () => {
@@ -214,10 +213,10 @@ describe('the id of an offer', () => {
     ['the plan row', { row: { ...EACH, id: 'row-2' } }],
     ['the lift on the row', { row: { ...EACH, exerciseId: 'other' } }],
     ['the planned number', { ...weighing(EACH, 40.5) }],
-    ['what the number counts', { row: { ...UNMARKED, targetWeightLbs: 40 } }],
     ['where the row came from', { row: { ...EACH, externalId: 'synthetic' } }],
     ['the setup card', { cards: [['card', '2026-01-02']] }],
-    ['a return beginning', { returnLimit: { kind: 'load', loadLbs: 60 } }],
+    ['a return beginning', { returnLimit: { kind: 'load', loadLbs: 60, basisSessionId: 'basis' } }],
+    ['the session a return is judged from', { returnLimit: { kind: 'none', basisSessionId: 'x' } }],
     ['the load limit', { limitLbs: 100 }],
     ['a unit dropping', left({ connected: false })],
     ['another unit in the same place', left({ deviceId: 'synthetic-other' })],
@@ -233,7 +232,8 @@ describe('the id of an offer', () => {
   });
 
   it('changes with the return load, even when the plan is still the lower one', () => {
-    const back = (loadLbs: number) => idOf({ returnLimit: { kind: 'load', loadLbs } });
+    const back = (loadLbs: number) =>
+      idOf({ returnLimit: { kind: 'load', loadLbs, basisSessionId: 'basis' } });
     expect(back(60)).not.toBe(back(65));
   });
 });

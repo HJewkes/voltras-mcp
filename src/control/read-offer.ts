@@ -6,18 +6,16 @@
 import { randomUUID } from 'node:crypto';
 
 import { getStatedUnits } from '../analytics/setup-cards.js';
-import { todayLocal } from '../analytics/training-days.js';
 import { log } from '../logger.js';
 import { readLiftUnits } from '../plan/lift-units.js';
 import { loadCeilingLbs } from '../state/load-ceiling.js';
-import { readSlotLoadState } from '../state/load-state.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
 import {
   LOCAL_USER_ID,
   type StoredExerciseSetup,
   type StoredPlannedExercise,
 } from '../store/types.js';
-import { readReturnState } from '../tools/return-load.js';
+import { readReturnCap } from '../tools/plan-tools.js';
 import { exerciseIdOf, ownerSessions, sharedWorkouts } from './next-exercise.js';
 import {
   workOutOffer,
@@ -25,7 +23,6 @@ import {
   type OfferedLoad,
   type OfferFacts,
   type OfferUnit,
-  type ReturnLimit,
 } from './offered-load.js';
 import { Refusal } from './workout-sessions.js';
 
@@ -46,7 +43,8 @@ export async function readOfferedLoad(state: ServerState): Promise<OfferedLoad> 
 /** Throws a `Refusal` when no one plan row belongs to the lift in hand. */
 export async function readOfferFacts(state: ServerState): Promise<OfferFacts> {
   const row = await currentRow(state);
-  const returnLimit = await readReturnLimit(state, row.exerciseId);
+  const openIds = ownerSessions(state).map(({ live }) => live.session!.sessionId);
+  const returnLimit = await readReturnCap(state, row, openIds);
   const limitLbs = loadCeilingLbs({ lifterLimitLbs: state.config.loadLimitLbs });
   // Last, with no wait after it, so the units are as they are now.
   const lift = await readLiftFacts(state);
@@ -67,7 +65,7 @@ export async function readLiftFacts(state: ServerState): Promise<LiftFacts> {
   const lift = await readLiftUnits({ store, exercises: state.exercises }, exerciseId);
   const stated = await getStatedUnits(store, key);
   const cards = setups.filter(({ confirmedAt }) => confirmedAt !== undefined).map(cardKey);
-  return { lift, stated, cards, units: [...state.slots.values()].map(readUnit) };
+  return { lift, stated, cards, units: readUnits(state) };
 }
 
 /** The exercise every open session is on. */
@@ -102,35 +100,24 @@ async function currentRow(state: ServerState): Promise<StoredPlannedExercise> {
   return row;
 }
 
-async function readReturnLimit(state: ServerState, exerciseId: string): Promise<ReturnLimit> {
-  const now = new Date().toISOString();
-  const read = await readReturnState(state.store, exerciseId, todayLocal(), now);
-  if (read.kind === 'none') return { kind: 'none' };
-  if (read.kind === 'no_load') return { kind: 'unknown' };
-  if (read.kind === 'window') return { kind: 'load', loadLbs: read.reEntry.loadLbs };
-  if (read.stepGate.kind === 'hold') return { kind: 'held' };
-  return { kind: 'load', loadLbs: read.ramp.loadLbs };
-}
-
 function cardKey({ id, confirmedAt, card }: StoredExerciseSetup): unknown[] {
   return [id, confirmedAt, card?.units, card?.unitSlot, card?.coupling, card?.rigId];
 }
 
-function readUnit(slot: SlotState): OfferUnit {
-  const { slotId, client, live } = slot;
-  const { deviceId } = live.snapshotDevice();
-  const session = live.snapshotSession();
-  const connected = client.isConnected;
-  const mayBeInUse =
-    deviceId !== undefined || session !== undefined || readSlotLoadState(slot) !== 'unloaded';
-  return {
-    slotId,
-    connected,
-    known: connected || mayBeInUse,
-    deviceId,
-    sessionId: session?.sessionId,
-    exerciseId: session?.exerciseId,
-    lastSetId: live.snapshotCompletedSets().at(-1)?.set.setId,
-    openSetId: live.snapshotSet()?.setId,
-  };
+/** A session idle for hours is not in the workout, so its unit reads as having none. */
+function readUnits(state: ServerState): OfferUnit[] {
+  const members = new Set(ownerSessions(state));
+  return [...state.slots.values()].map((slot) => {
+    const { slotId, client, live } = slot;
+    const session = members.has(slot) ? live.snapshotSession() : undefined;
+    return {
+      slotId,
+      connected: client.isConnected,
+      deviceId: live.snapshotDevice().deviceId,
+      sessionId: session?.sessionId,
+      exerciseId: session?.exerciseId,
+      lastSetId: live.snapshotCompletedSets().at(-1)?.set.setId,
+      openSetId: live.snapshotSet()?.setId,
+    };
+  });
 }

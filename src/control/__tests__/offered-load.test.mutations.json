@@ -30,7 +30,7 @@
       "name": "a return with no load known is no return",
       "file": "src/control/offered-load.ts",
       "find": "if (returnLimit.kind === 'unknown') return noOffer('return_load_unknown');",
-      "replace": "if (returnLimit.kind === 'unknown') return workOutOffer({ ...facts, returnLimit: { kind: 'none' } });",
+      "replace": "if (returnLimit.kind === 'unknown') return workOutOffer({ ...facts, returnLimit: { kind: 'none', basisSessionId: null } });",
       "kills": [
         "a return from a break gives no offer when the load is not known, or is held, and says which"
       ]
@@ -39,7 +39,7 @@
       "name": "a held return is no return",
       "file": "src/control/offered-load.ts",
       "find": "if (returnLimit.kind === 'held') return noOffer('return_held');",
-      "replace": "if (returnLimit.kind === 'held') return workOutOffer({ ...facts, returnLimit: { kind: 'none' } });",
+      "replace": "if (returnLimit.kind === 'held') return workOutOffer({ ...facts, returnLimit: { kind: 'none', basisSessionId: null } });",
       "kills": [
         "a return from a break gives no offer when the load is not known, or is held, and says which"
       ]
@@ -51,15 +51,6 @@
       "replace": "if (perUnitLbs < 0)",
       "kills": [
         "a return from a break rounds the return load down, and never raises it to the lightest setting"
-      ]
-    },
-    {
-      "name": "an unmarked row is offered on two units",
-      "file": "src/control/offered-load.ts",
-      "find": "target.slots.length > 1 && row.targetWeightScale === undefined",
-      "replace": "target.slots.length > 2",
-      "kills": [
-        "a plan whose number cannot be read gives no offer for two units when the row has no scale, whatever the card says"
       ]
     },
     {
@@ -79,36 +70,11 @@
     {
       "name": "one unit of a pair is enough",
       "file": "src/control/offered-load.ts",
-      "find": "usesTwo && connected.length !== 2",
-      "replace": "usesTwo && connected.length === 0",
+      "find": "if (connected.length !== 2)",
+      "replace": "if (connected.length === 0)",
       "kills": [
         "the units a load goes to are both or neither on a shared bar",
         "the units a load goes to are both or neither on two handles"
-      ]
-    },
-    {
-      "name": "a card that says two units is ignored",
-      "file": "src/control/offered-load.ts",
-      "find": " || stated?.units === 2;",
-      "replace": ";",
-      "kills": ["the units a load goes to are both or neither on a card that says two units"]
-    },
-    {
-      "name": "units nobody said how to join are offered",
-      "file": "src/control/offered-load.ts",
-      "find": "units.filter((unit) => unit.known).length > 1",
-      "replace": "units.length > 9",
-      "kills": [
-        "the units a load goes to are none when nobody said how two units are joined, even with one of them lost"
-      ]
-    },
-    {
-      "name": "a lost unit is forgotten",
-      "file": "src/control/offered-load.ts",
-      "find": "units.filter((unit) => unit.known).length > 1",
-      "replace": "connected.length > 1",
-      "kills": [
-        "the units a load goes to are none when nobody said how two units are joined, even with one of them lost"
       ]
     },
     {
@@ -139,8 +105,7 @@
       "replace": "",
       "kills": [
         "the id of an offer changes with the plan row",
-        "the id of an offer changes with the planned number",
-        "the id of an offer changes with what the number counts"
+        "the id of an offer changes with the planned number"
       ]
     },
     {
@@ -174,12 +139,53 @@
     {
       "name": "the id leaves out the connection",
       "file": "src/control/offered-load.ts",
-      "find": "[unit.slotId, unit.connected, unit.known, unit.deviceId]",
+      "find": "[unit.slotId, unit.connected, unit.deviceId]",
       "replace": "[unit.slotId]",
       "kills": [
         "the id of an offer changes with a unit dropping",
         "the id of an offer changes with another unit in the same place"
       ]
+    },
+    {
+      "name": "an unmarked row is refused on two units only",
+      "file": "src/control/offered-load.ts",
+      "find": "if (row.targetWeightScale === undefined) return noOffer('scale_not_stored');\n  const target = targetUnits(facts);\n  if ('reason' in target) return noOffer(target.reason);",
+      "replace": "const target = targetUnits(facts);\n  if ('reason' in target) return noOffer(target.reason);\n  if (target.slots.length > 1 && row.targetWeightScale === undefined) {\n    return noOffer('scale_not_stored');\n  }",
+      "kills": [
+        "a plan whose number cannot be read gives no offer when the row has no scale, whatever the card says and on one unit too"
+      ]
+    },
+    {
+      "name": "an unmarked row is offered",
+      "file": "src/control/offered-load.ts",
+      "find": "if (row.targetWeightScale === undefined) return noOffer('scale_not_stored');\n",
+      "replace": "",
+      "kills": [
+        "a plan whose number cannot be read gives no offer when the row has no scale, whatever the card says and on one unit too"
+      ]
+    },
+    {
+      "name": "a missing card is not named first",
+      "file": "src/control/offered-load.ts",
+      "find": "if (lift === 'not_stated') return noOffer('units_not_stated');\n",
+      "replace": "",
+      "kills": [
+        "a plan whose number cannot be read gives no offer, and asks for a card first, when no card says how the units are used"
+      ]
+    },
+    {
+      "name": "a lift with no card has target units",
+      "file": "src/control/offered-load.ts",
+      "find": "if (lift === 'not_stated') return { reason: 'units_not_stated' };\n",
+      "replace": "",
+      "kills": ["the units a load goes to are none when no card says how the units are used"]
+    },
+    {
+      "name": "the id leaves out the session a return is judged from",
+      "file": "src/control/offered-load.ts",
+      "find": "      rest.returnLimit.basisSessionId,\n",
+      "replace": "",
+      "kills": ["the id of an offer changes with the session a return is judged from"]
     }
   ]
 }
