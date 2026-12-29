@@ -39,6 +39,7 @@ const FIXTURES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
     targetWeightLbs: 135,
     notes: 'keep it smooth',
   },
+  'plan.exercise.confirm_load': { exerciseId: 'squat', answer: 'bar_total', skip: ['row-2'] },
   'truecoach.import_week': { from: '2026-10-05', to: '2026-10-11', mapping: { a: 'b' } },
   'profile.set_diet_phase': { phase: 'recomposition', recompMode: 'hold' },
   'profile.log_bodyweight': { bodyweightLbs: 182.4, note: 'after breakfast', waistIn: 33 },

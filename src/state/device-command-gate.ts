@@ -82,6 +82,7 @@ export const DEVICE_COMMANDS: Readonly<Record<WriteToolName, boolean>> = {
   'plan.week.skip': false,
   'plan.template.create': false,
   'plan.exercise.create': false,
+  'plan.exercise.confirm_load': false,
   'plan.respond_deload_advisory': false,
   'plan.complete_workout': false,
   'plan.attach_to_session': false,
