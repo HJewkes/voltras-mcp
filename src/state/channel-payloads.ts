@@ -2102,6 +2102,7 @@ export type VoiceCommandRejectReason =
   | 'out_of_range'
   | 'unknown_current_weight'
   | 'nothing_to_undo'
+  | 'device_lent'
   | 'set_failed';
 
 const COMMAND_REJECT_DETAIL: Record<VoiceCommandRejectReason, string> = {
@@ -2112,6 +2113,9 @@ const COMMAND_REJECT_DETAIL: Record<VoiceCommandRejectReason, string> = {
   out_of_range: 'the requested weight is outside the device range (5-200 lb)',
   unknown_current_weight: 'the slot has not reported a weight yet, so a relative step has no base',
   nothing_to_undo: 'no local voice weight change has been made to revert',
+  device_lent:
+    'the lifter is changing something from a paired screen; retry in a moment, and read the ' +
+    'current load first',
   set_failed: 'the weight write to the device failed',
 };
 

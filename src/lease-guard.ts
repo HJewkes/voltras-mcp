@@ -25,6 +25,8 @@
 import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { errorResult, type ToolResult } from './tools/helpers.js';
 import { toolAccess, type ToolName } from './tool-registry.js';
+import type { WriteToolName } from './actions/command-summary.js';
+import { isDeviceCommand } from './state/device-command-gate.js';
 import type { ServerState } from './state/server-state.js';
 import type { ClientId } from './client-connection.js';
 import type { LeaseDenied } from './state/write-lease.js';
@@ -124,14 +126,33 @@ function leaseErrorCode(denied: LeaseDenied): string {
   return denied.pinned ? 'LEASE_HELD_ENGAGED' : 'LEASE_HELD';
 }
 
+/** The refusal while a paired screen has the device on loan (VW-1143). */
+function lentResult(name: string): ToolResult {
+  return errorResult({
+    code: 'BUSY',
+    message:
+      `${name} was not run: the lifter is changing something from a paired screen. ` +
+      `Retry in a moment, and read the current load first. device.unload, ` +
+      `device.exit_guided_load and bilateral.unload remain available.`,
+  });
+}
+
+/** Count a device command as running for as long as its handler does. */
+function counted(name: WriteToolName, inner: ToolHandler, state: ServerState): ToolHandler {
+  if (!isDeviceCommand(name)) return inner;
+  return (args, extra) => state.lease.commands.run(() => inner(args, extra));
+}
+
 /** Wrap one handler so it acquires the lease before running. */
 function leaseGuarded(
-  name: string,
+  name: WriteToolName,
   inner: ToolHandler,
   state: ServerState,
   self: ClientId,
 ): ToolHandler {
   return async (args: unknown, extra?: unknown): Promise<ToolResult> => {
+    // Before `tryAcquire`: taking a free lease would revoke the loan.
+    if (isDeviceCommand(name) && state.lease.isLent()) return lentResult(name);
     const decision = state.lease.tryAcquire(self);
     if (!decision.ok) {
       // Distinct code for the engaged case so a host can require explicit user
@@ -147,7 +168,8 @@ function leaseGuarded(
 }
 
 /**
- * Wrap every gated WRITE tool on this connection.
+ * Wrap every gated WRITE tool on this connection, and count every device
+ * command as it runs. An exempt tool is only counted, never refused.
  *
  * Call once, after the real handlers are installed — wrapping a placeholder
  * would gate the `STARTING` response instead of the real work, and wrapping
@@ -163,8 +185,11 @@ export function applyLeaseGuard(
     // is sound. The set is keyed on `ToolName` so a typo'd entry in
     // LEASE_EXEMPT_TOOLS is a tsc error rather than a silently gated tool.
     if (toolAccess(name) !== 'write') continue;
-    if (LEASE_EXEMPT_TOOLS.has(name as ToolName)) continue;
-    const inner = tool.handler as ToolHandler;
-    tool.update({ callback: leaseGuarded(name, inner, state, self) as never });
+    const write = name as WriteToolName;
+    const inner = counted(write, tool.handler as ToolHandler, state);
+    const callback = LEASE_EXEMPT_TOOLS.has(write)
+      ? inner
+      : leaseGuarded(write, inner, state, self);
+    tool.update({ callback: callback as never });
   }
 }

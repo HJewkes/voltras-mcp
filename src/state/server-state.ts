@@ -258,6 +258,15 @@ export function isDeviceEngaged(state: ServerState): boolean {
   return false;
 }
 
+/**
+ * Whether any unit is engaged or may hold a load. Unlike {@link isDeviceEngaged}
+ * this counts an offline unit whose link dropped while it may have been loaded.
+ */
+export function mayAnyUnitBeLoaded(state: ServerState): boolean {
+  if (isDeviceEngaged(state)) return true;
+  return [...state.slots.values()].some((slot) => readSlotLoadState(slot) !== 'unloaded');
+}
+
 /** Whether paired devices can reach the dashboard, and why not when they cannot (VW-854). */
 export interface RemoteAccessStatus {
   listening: boolean;
@@ -547,6 +556,7 @@ export async function bootstrapState(config: Config): Promise<ServerState> {
     const stateRef: { value?: ServerState } = {};
     const lease = new WriteLease({
       isPinned: () => (stateRef.value === undefined ? false : isDeviceEngaged(stateRef.value)),
+      mayBeLoaded: () => stateRef.value === undefined || mayAnyUnitBeLoaded(stateRef.value),
     });
     const state: ServerState = {
       config,

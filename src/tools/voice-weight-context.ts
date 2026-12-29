@@ -14,6 +14,11 @@ import type { VoiceWeightContext } from './voice-weight.js';
  * Build the fast-path hooks over live server state. Weight writes go through
  * the same coercion-tracked setter as `device.set_weight` so a firmware
  * rewrite still surfaces as `setting_coerced`.
+ *
+ * A spoken change does not pass `lease-guard.ts`, so the two halves of that
+ * guard a loan relies on are repeated here: `isLent` refuses the change while
+ * a loan is out, and the write is counted so no loan starts during it
+ * (VW-1163). The spoken stop is `voice-safety.ts` and has neither.
  */
 export function makeVoiceWeight(state: ServerState): VoiceWeightContext {
   return {
@@ -26,7 +31,8 @@ export function makeVoiceWeight(state: ServerState): VoiceWeightContext {
           lastSetEndedAtMs: state.lastSetEndedAtMs.get(slot.slotId) ?? null,
           currentWeightLbs: slot.live.snapshotDevice().weightLbs ?? null,
         })),
-    setWeight: (slotId, lbs) => setSlotWeight(state, slotId, lbs),
+    isLent: () => state.lease.isLent(),
+    setWeight: (slotId, lbs) => state.lease.commands.run(() => setSlotWeight(state, slotId, lbs)),
     weightChangeWarning: (slotId) => weightChangeWarning(state, slotId),
   };
 }
