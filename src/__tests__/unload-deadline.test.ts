@@ -267,6 +267,71 @@ describe('a side whose release is still queued', () => {
   });
 });
 
+describe('two units on one bar with one side held', () => {
+  /** Both sides are in a session on `exerciseId`; no set is open. `left` is the held side. */
+  const onExercise = async (exerciseId: string) => {
+    connect('right');
+    const held = await heldUnit();
+    await call('session.start', { slot: 'left', exerciseId });
+    await call('session.start', { slot: 'right', exerciseId });
+    return held;
+  };
+
+  it.each([
+    ['set.start', { slot: 'right' }],
+    ['device.set_weight', { slot: 'right', lbs: 50 }],
+    ['device.start_guided_load', { slot: 'right', targetWeightLbs: 50 }],
+  ])('refuses %s on the other side, and names the held one', async (name, args) => {
+    await onExercise('vts-bench-press');
+    const refused = await call(name, args);
+    expect(refused.code).toBe('RELEASE_PENDING');
+    expect(refused.message).toContain('`left`');
+    expect(refused.message).toContain('one bar');
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses a spoken weight on the other side', async () => {
+    await onExercise('vts-bench-press');
+    expect(await makeVoiceWeight(state).isReleaseHeld('right')).toBe(true);
+  });
+
+  it('refuses a guided load that names the bar lift itself, with no session open', async () => {
+    connect('right');
+    await heldUnit();
+    const args = { slot: 'right', targetWeightLbs: 50, exerciseId: 'vts-squat' };
+    expect((await call('device.start_guided_load', args)).code).toBe('RELEASE_PENDING');
+  });
+
+  it('keeps two separate handles independent', async () => {
+    await onExercise('cable-chest-press');
+    expect((await call('set.start', { slot: 'right' })).code).toBeUndefined();
+    expect(writes).toEqual(['startRecording:right']);
+    expect(await makeVoiceWeight(state).isReleaseHeld('right')).toBe(false);
+  });
+
+  it('allows the other side again once the late release has finished', async () => {
+    const { older } = await onExercise('vts-bench-press');
+    older.finish();
+    await pass(0);
+    expect((await call('set.start', { slot: 'right' })).code).toBeUndefined();
+  });
+
+  it('waits for the other side to finish before it starts a motor', async () => {
+    const left = connect('left');
+    connect('right');
+    await call('session.start', { slot: 'left', exerciseId: 'vts-bench-press' });
+    await call('session.start', { slot: 'right', exerciseId: 'vts-bench-press' });
+    const older = left.hang();
+    start('device.unload', { slot: 'left' });
+    const set = start('set.start', { slot: 'right' });
+    await pass(1000);
+    expect(set.answer).toBeUndefined();
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left', 'startRecording:right']);
+  });
+});
+
 describe('a command that starts the motor while an unload is still running', () => {
   const startSet = async () => {
     await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });

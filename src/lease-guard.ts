@@ -24,6 +24,7 @@
 
 import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { errorResult, type ToolResult } from './tools/helpers.js';
+import { slotsWithTheirBar } from './tools/held-bar.js';
 import { toolAccess, type ToolName } from './tool-registry.js';
 import type { WriteToolName } from './actions/command-summary.js';
 import { isDeviceCommand } from './state/device-command-gate.js';
@@ -188,13 +189,29 @@ export const MOTOR_START_COMMANDS: ReadonlySet<ToolName> = new Set<ToolName>([
   'isometric.measure_imbalance',
 ]);
 
-/** The slots a call would reach. One that names no slot may reach every one. */
-function slotsInReach(args: unknown, state: ServerState): SlotState[] {
-  const { slot: one, slots } = (args ?? {}) as { slot?: unknown; slots?: unknown };
-  const named = one !== undefined ? [one] : Array.isArray(slots) ? slots : undefined;
-  return [...state.slots.values()].filter(
-    (slot) => named === undefined || named.includes(slot.slotId),
-  );
+/**
+ * The slots a call would load, with the other side of a shared bar. A call that names no slot
+ * may reach every one.
+ */
+async function slotsInReach(args: unknown, state: ServerState): Promise<SlotState[]> {
+  const all = [...state.slots.values()];
+  const { slot: one, slots, exerciseId } = (args ?? {}) as Record<string, unknown>;
+  const ids = one !== undefined ? [one] : Array.isArray(slots) ? slots : undefined;
+  if (ids === undefined) return all;
+  const named = all.filter((slot) => ids.includes(slot.slotId));
+  return slotsWithTheirBar(state, named, typeof exerciseId === 'string' ? exerciseId : undefined);
+}
+
+function releasePendingResult(held: SlotState, args: unknown): ToolResult {
+  const { slot } = (args ?? {}) as Record<string, unknown>;
+  const onItsBar = slot !== undefined && slot !== held.slotId;
+  const message = releasePendingMessage(held.slotId);
+  return errorResult({
+    code: 'RELEASE_PENDING',
+    message: onItsBar
+      ? `${message} Slot \`${String(slot)}\` is on one bar with it, so it must not be loaded either.`
+      : message,
+  });
 }
 
 /** Count a device command as running for as long as its handler does. */
@@ -211,10 +228,9 @@ function leaseGuarded(
   self: ClientId,
 ): ToolHandler {
   return async (args: unknown, extra?: unknown): Promise<ToolResult> => {
-    // First, so that nothing below is stale by the time the command runs.
-    if (MOTOR_START_COMMANDS.has(name)) {
-      await Promise.all(slotsInReach(args, state).map(unloadsAnswered));
-    }
+    // First, so that no await below lets the lease move before the command runs.
+    const reach = LOAD_COMMANDS.has(name) ? await slotsInReach(args, state) : [];
+    if (MOTOR_START_COMMANDS.has(name)) await Promise.all(reach.map(unloadsAnswered));
     // Before `tryAcquire`: taking a free lease would revoke the loan.
     if (isDeviceCommand(name) && state.lease.isLent()) return lentResult(name);
     const decision = state.lease.tryAcquire(self);
@@ -227,12 +243,8 @@ function leaseGuarded(
         message: deniedMessage(name, decision),
       });
     }
-    const held = LOAD_COMMANDS.has(name)
-      ? slotsInReach(args, state).find(isReleaseHeld)
-      : undefined;
-    if (held !== undefined) {
-      return errorResult({ code: 'RELEASE_PENDING', message: releasePendingMessage(held.slotId) });
-    }
+    const held = reach.find(isReleaseHeld);
+    if (held !== undefined) return releasePendingResult(held, args);
     return inner(args, extra);
   };
 }

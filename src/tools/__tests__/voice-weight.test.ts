@@ -72,7 +72,7 @@ function buildHarness(
   const context = {
     slots: () => live,
     isLent: () => false,
-    isReleaseHeld: () => false,
+    isReleaseHeld: async () => false,
     setWeight,
     weightChangeWarning: opts.weightChangeWarning,
   };
@@ -428,7 +428,7 @@ describe('createWeightFastPath — lease fence', () => {
       {
         slots: () => [slotSpec('primary')],
         isLent: () => false,
-        isReleaseHeld: () => false,
+        isReleaseHeld: async () => false,
         setWeight,
       } as never,
       fence({ lease, channels }, 'voice.weight'),

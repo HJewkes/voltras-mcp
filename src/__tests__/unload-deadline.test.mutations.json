@@ -87,15 +87,15 @@
     {
       "name": "the guard lets a held slot be loaded",
       "file": "src/lease-guard.ts",
-      "find": "slotsInReach(args, state).find(isReleaseHeld)",
-      "replace": "undefined",
+      "find": "reach.find(isReleaseHeld)",
+      "replace": "undefined as SlotState | undefined",
       "kills": ["refuses device.set_weight { slot: 'left', lbs: 50 } before anything is queued"]
     },
     {
       "name": "a call that names no slot is let through",
       "file": "src/lease-guard.ts",
-      "find": "(slot) => named === undefined || named.includes(slot.slotId)",
-      "replace": "(slot) => named?.includes(slot.slotId) === true",
+      "find": "  if (ids === undefined) return all;",
+      "replace": "  if (ids === undefined) return [];",
       "kills": ["refuses set.start {} before anything is queued"]
     },
     {
@@ -110,8 +110,8 @@
     {
       "name": "the other unit is refused too",
       "file": "src/lease-guard.ts",
-      "find": "(slot) => named === undefined || named.includes(slot.slotId)",
-      "replace": "() => true",
+      "find": "  const named = all.filter((slot) => ids.includes(slot.slotId));",
+      "replace": "  const named = all;",
       "kills": ["leaves the other unit usable by name"]
     },
     {
@@ -155,22 +155,22 @@
     {
       "name": "a motor start does not wait for a running unload",
       "file": "src/lease-guard.ts",
-      "find": "await Promise.all(slotsInReach(args, state).map(unloadsAnswered));",
+      "find": "if (MOTOR_START_COMMANDS.has(name)) await Promise.all(reach.map(unloadsAnswered));",
       "replace": "",
       "kills": ["follows the release once it has settled, as it does after any unload"]
     },
     {
       "name": "a running unload refuses a motor start outright",
       "file": "src/lease-guard.ts",
-      "find": "await Promise.all(slotsInReach(args, state).map(unloadsAnswered));",
-      "replace": "if (slotsInReach(args, state).some((slot) => slot.unloadHold !== undefined)) return errorResult({ code: 'RELEASE_PENDING', message: '' });",
+      "find": "if (MOTOR_START_COMMANDS.has(name)) await Promise.all(reach.map(unloadsAnswered));",
+      "replace": "if (MOTOR_START_COMMANDS.has(name) && reach.some((slot) => slot.unloadHold !== undefined)) return errorResult({ code: 'RELEASE_PENDING', message: '' });",
       "kills": ["follows the release once it has settled, as it does after any unload"]
     },
     {
       "name": "a setter waits for a running unload too",
       "file": "src/lease-guard.ts",
-      "find": "if (MOTOR_START_COMMANDS.has(name)) {",
-      "replace": "if (LOAD_COMMANDS.has(name)) {",
+      "find": "if (MOTOR_START_COMMANDS.has(name)) await",
+      "replace": "if (LOAD_COMMANDS.has(name)) await",
       "kills": ["starts at once with no unload running, and a setter never waits for one"]
     },
     {
@@ -196,6 +196,31 @@
         "keeps the guided-load exit owed when its unload was already answered",
         "keeps the guided-load exit owed when its unload was not answered yet"
       ]
+    },
+    {
+      "name": "the other side of a shared bar may be loaded",
+      "file": "src/tools/held-bar.ts",
+      "find": "  return [...named, ...others.filter((_, i) => sharing[i])];",
+      "replace": "  return [...named];",
+      "kills": [
+        "refuses set.start on the other side, and names the held one",
+        "refuses a spoken weight on the other side",
+        "waits for the other side to finish before it starts a motor"
+      ]
+    },
+    {
+      "name": "two separate handles count as one bar",
+      "file": "src/tools/held-bar.ts",
+      "find": "(await sharedBarFor(state, slotIds)) !== undefined",
+      "replace": "true",
+      "kills": ["keeps two separate handles independent"]
+    },
+    {
+      "name": "the lift named by the call is ignored",
+      "file": "src/tools/held-bar.ts",
+      "find": "  if (barLiftKind(exerciseId) !== null) return true;\n",
+      "replace": "",
+      "kills": ["refuses a guided load that names the bar lift itself, with no session open"]
     }
   ]
 }
