@@ -66,9 +66,9 @@ export function startBarUnload(state: ServerState, slotId: string): BarUnload {
   return { partnerIds, named, partners };
 }
 
-function releaseOrThrow({ outcome, error }: SideUnload): MotorRelease {
-  if (outcome === 'failed') throw error;
-  return outcome === 'confirmed' ? 'confirmed' : 'unconfirmed';
+function releaseOrThrow(side: SideUnload): MotorRelease {
+  if (side.outcome === 'failed') throw side.error;
+  return side.outcome === 'confirmed' ? 'confirmed' : 'unconfirmed';
 }
 
 /**
@@ -188,7 +188,7 @@ function logPartnerSides(sides: SideUnload[]): void {
  */
 export async function unloadSingleSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
   const slot = getSlot(state, slotId);
-  const exitOwed = flowMayRun(slot) || timedOut(slot);
+  const exitOwed = owesEarlierExit(slot);
   const needsExit = needsGuidedLoadExit(slot);
   const { outcome, error } = await settleRelease(slotId, releaseSlotMotor(state, slotId));
   if (needsExit && (await tryGuidedLoadExit(slot, outcome === 'confirmed'))) {
@@ -201,8 +201,12 @@ export async function unloadSingleSlot(state: ServerState, slotId: string): Prom
 
 /** Whether an unload of this slot has to end a guided load as well. */
 function needsGuidedLoadExit(slot: SlotState): boolean {
-  const { phase } = slot.client.guidedLoadState;
-  return flowMayRun(slot) || timedOut(slot) || GUIDED_LOAD_ACTIVE_PHASES.has(phase);
+  return owesEarlierExit(slot) || GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase);
+}
+
+/** Whether a guided load that is over for the SDK may still be running on the unit. */
+function owesEarlierExit(slot: SlotState): boolean {
+  return flowMayRun(slot) || timedOut(slot);
 }
 
 /**
