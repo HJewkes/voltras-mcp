@@ -202,6 +202,42 @@
       "kills": [
         "a lift left out for weeks while others were trained (VW-1207) is still held after a session from earlier today reached the old load"
       ]
+    },
+    {
+      "name": "a rating given today lifts a hold",
+      "file": "src/tools/return-load.ts",
+      "find": "if (beforeToday.kind === 'step') return withToday;",
+      "replace": "if (beforeToday.kind !== undefined) return withToday;",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) is not freed from a hold by a rating given today, and is the next day"
+      ]
+    },
+    {
+      "name": "a rating given today adds no hold",
+      "file": "src/tools/return-load.ts",
+      "find": "if (beforeToday.kind === 'step') return withToday;",
+      "replace": "if (beforeToday.kind === 'step') return beforeToday;",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) is held by a bad rating given today"
+      ]
+    },
+    {
+      "name": "the next day's load ignores today's rating",
+      "file": "src/tools/return-load.ts",
+      "find": "if (loadFor === 'next_day') return withToday;",
+      "replace": "",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) counts a rating from today in the suggestion for the next training day"
+      ]
+    },
+    {
+      "name": "the climb step replaces the plain one for ever",
+      "file": "src/tools/plan-tools.ts",
+      "find": "onRule || climbWeeksPassed(liftGap.gap, todayLocal())",
+      "replace": "onRule",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) suggests the plain step once the weeks of the climb have passed"
+      ]
     }
   ]
 }

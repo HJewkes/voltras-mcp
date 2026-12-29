@@ -66,6 +66,7 @@ import {
   readReturnLoad,
   readReturnState,
   type LiftGapRead,
+  type LoadFor,
   type ReturnLoad,
   type ReturnState,
 } from './return-load.js';
@@ -114,7 +115,7 @@ import {
 } from '../store/types.js';
 import { wrapHandler } from './helpers.js';
 import { assertCreateKeepsSchedule, calendarOf, datingRow } from './plan-schedule-tools.js';
-import { nextLiftGapLoad } from '../analytics/lift-gap.js';
+import { climbWeeksPassed, nextLiftGapLoad } from '../analytics/lift-gap.js';
 import { localDate, localMidnightIso, todayLocal } from '../analytics/training-days.js';
 import {
   cappedRampLoad,
@@ -1900,7 +1901,8 @@ async function suggestProgression(
   const returning = applyReturnLoad(staleRead, returnLoad, basisAge?.topLoadLbs);
   const liftGap = await readFreshLiftGap(state, input, basisAge);
   const gapped = applyLiftGap(returning, liftGap, basisAge?.topLoadLbs);
-  const onReturn = liftGap !== null || returnLoad !== null || staleRead.reEntry !== undefined;
+  // The plain progression may pass the plan's number; a load on the way back may not.
+  const onReturn = gapped !== staleRead || staleRead.reEntry !== undefined;
   if (!onReturn) return { plannedExercise, suggestion: { ...gapped, tier } };
   const capped = capAtPlan(gapped, plannedExercise, basisAge?.topLoadLbs);
   // Today's load was settled by the work before today, so a step this session earned waits.
@@ -1921,7 +1923,13 @@ async function readFreshReturnLoad(
   basisAge: BasisAge | null,
 ): Promise<ReturnLoad | null> {
   if (input.lifter !== undefined || basisAge === null || basisAge.lastTime.stale) return null;
-  return readReturnLoad(state.store, input.exerciseId, todayLocal(), new Date().toISOString());
+  return readReturnLoad(
+    state.store,
+    input.exerciseId,
+    todayLocal(),
+    new Date().toISOString(),
+    loadForOf(basisAge),
+  );
 }
 
 /** VW-1207: read under the same conditions as the return load, and for the same reasons. */
@@ -1931,7 +1939,13 @@ async function readFreshLiftGap(
   basisAge: BasisAge | null,
 ): Promise<LiftGapRead | null> {
   if (input.lifter !== undefined || basisAge === null || basisAge.lastTime.stale) return null;
-  return readLiftGap(state.store, input.exerciseId, todayLocal(), new Date().toISOString());
+  return readLiftGap(state.store, input.exerciseId, todayLocal(), new Date().toISOString(), {
+    loadFor: loadForOf(basisAge),
+  });
+}
+
+function loadForOf({ lastTime }: BasisAge): LoadFor {
+  return lastTime.daysAgo === 0 ? 'next_day' : 'today';
 }
 
 interface BasisAge {
@@ -2218,7 +2232,8 @@ function climbBack(
 
 /**
  * VW-1207: a lift left out on its own climbs one step per session, in place of the plain
- * progression and never above a window or ramp that is also in force.
+ * progression for as many weeks as that climb takes, and as a cap on it after that. Never above
+ * a window or ramp that is also in force.
  */
 function applyLiftGap(
   suggestion: ProgressionSuggestion,
@@ -2228,7 +2243,9 @@ function applyLiftGap(
   if (liftGap === null || topLoadLbs === undefined) return suggestion;
   const { loadLbs, hold, heldLoad } = decideGapLoad(suggestion.gates, liftGap, topLoadLbs);
   const onRule = suggestion.reEntry !== undefined || suggestion.returnRamp !== undefined;
-  if (onRule && topLoadLbs + suggestion.delta <= loadLbs) return suggestion;
+  // Past the climb's own weeks this is steady training again, and only a cap on its next step.
+  const isCap = onRule || climbWeeksPassed(liftGap.gap, todayLocal());
+  if (isCap && topLoadLbs + suggestion.delta <= loadLbs) return suggestion;
   const { targetLbs } = liftGap.gap;
   const goal = targetLbs === undefined ? '' : ` until a session reaches ${targetLbs} lb`;
   const step = heldLoad

@@ -51,6 +51,11 @@ export function openLiftGap(days: readonly LiftDay[]): LiftGap | null {
   return gap;
 }
 
+/** Whether the weeks a climb back from a break of this length takes are over. */
+export function climbWeeksPassed({ gapDays, endsOn }: LiftGap, today: string): boolean {
+  return daysBetween(endsOn, today) >= returnRampWeeks(gapDays) * 7;
+}
+
 /**
  * The most the next session may lift after one at `liftedLbs`: the next step the climb back from
  * a break of this length has, and never further than one such step from what was lifted.

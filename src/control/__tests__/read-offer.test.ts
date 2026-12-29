@@ -436,6 +436,15 @@ describe('a lift left out for weeks while others were trained (VW-1207)', () => 
     expect(await read()).toMatchObject({ perUnitLbs: 90, basis: 'planned' });
   });
 
+  it('suggests the plain step once the weeks of the climb have passed', async () => {
+    const steady = Array.from({ length: 10 }, () => 60);
+    await backAt(steady);
+    expect(await read()).toMatchObject({ perUnitLbs: 70, basis: 'return_load' });
+    expect((await suggested()).delta).toBe(5);
+    await plan({ targetRepsLow: 8 });
+    expect((await suggested()).delta).toBe(5);
+  });
+
   it('never passes the plan, and neither does the suggestion', async () => {
     await backAt([30]);
     await plan({ targetWeightLbs: 40, targetWeightScale: 'each_unit', targetRepsLow: 8 });
@@ -456,18 +465,54 @@ describe('a lift left out for weeks while others were trained (VW-1207)', () => 
     expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'planned' });
   });
 
-  it('gives no offer after a last session the lifter rated badly', async () => {
-    await backAt([30]);
-    await bench.state.store.putSelfReport({
-      id: 'synthetic-report',
+  const rated = (days: number, soreness: string) =>
+    bench.state.store.putSelfReport({
+      id: `synthetic-report-${String(days)}`,
       userId: LOCAL_USER_ID,
       sessionId: 'trained-3',
-      recordedAt: daysAgo(3),
+      recordedAt: daysAgo(days),
       kind: 'checkin',
       questionCode: 'soreness',
-      valueText: 'high',
+      valueText: soreness,
     } as never);
+
+  it('gives no offer after a last session the lifter rated badly', async () => {
+    await backAt([30]);
+    await rated(3, 'high');
     expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+  });
+
+  it('is not freed from a hold by a rating given today, and is the next day', async () => {
+    await backAt([30]);
+    await rated(3, 'high');
+    await rated(0.1, 'low');
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+    expect((await suggested()).delta).toBe(0);
+    await bench.state.store.putSelfReport({
+      id: 'synthetic-report-1',
+      userId: LOCAL_USER_ID,
+      sessionId: 'trained-3',
+      recordedAt: daysAgo(1),
+      kind: 'checkin',
+      questionCode: 'soreness',
+      valueText: 'low',
+    } as never);
+    expect(await read()).toMatchObject({ perUnitLbs: 50 });
+  });
+
+  it('is held by a bad rating given today', async () => {
+    await backAt([30]);
+    await rated(3, 'low');
+    await rated(0.1, 'high');
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+  });
+
+  it('counts a rating from today in the suggestion for the next training day', async () => {
+    await backAt([30]);
+    await rated(3, 'high');
+    await trained(0.1, 30);
+    await rated(0.1, 'low');
+    expect((await suggested()).delta).toBe(20);
   });
 
   it('does not go up another step for a session from earlier today', async () => {

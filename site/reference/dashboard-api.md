@@ -548,7 +548,8 @@ An offer is `{ kind: "offer", id, perUnitLbs, totalLbs, basis, slots }`:
 - `basis` is `planned`, or `return_load` when a return from a break allows less than the plan. It
   follows the rules of [`plan.suggest_progression`](/reference/plan): one step at most over the last
   session, whatever week it is. A lift left out for weeks starts lighter, then goes up one step a
-  session until it reaches its load from before the gap. Today's sets do not count.
+  session until it reaches its load from before the gap. Today's sets do not count. A
+  rating given today can hold today's step but never free it; it counts in full from the next day.
 - `id` changes when anything the offer was worked out from does: the plan row, a confirmed setup
   card, the return from a break, the load limit, or a unit's connection, session, exercise or sets.
 
