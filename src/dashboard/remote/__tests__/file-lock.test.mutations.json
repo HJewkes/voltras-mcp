@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the lock is not exclusive",
+      "file": "src/dashboard/remote/file-lock.ts",
+      "find": "this.db.exec('BEGIN IMMEDIATE');",
+      "replace": "this.db.exec('BEGIN');",
+      "kills": [
+        "two holders of one lock file never hold it together when both found the same leftover file"
+      ]
+    },
+    {
+      "name": "release deletes the lock file",
+      "file": "src/dashboard/remote/file-lock.ts",
+      "find": "    this.db.close();",
+      "replace": "    const path = this.db.location() as string;\n    this.db.close();\n    process.getBuiltinModule('node:fs').rmSync(path, { force: true });",
+      "kills": [
+        "two holders of one lock file never hold it together when both found the same leftover file"
+      ]
+    },
+    {
+      "name": "a read-only lock file is accepted",
+      "file": "src/dashboard/remote/file-lock.ts",
+      "find": "    accessSync(path, constants.W_OK);\n",
+      "replace": "",
+      "kills": ["a lock file that cannot lock is refused when it is read-only"]
+    }
+  ]
+}
