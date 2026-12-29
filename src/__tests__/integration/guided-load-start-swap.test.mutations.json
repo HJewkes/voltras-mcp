@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a start is not held as one piece of work",
+      "file": "src/tools/device-tools.ts",
+      "find": "      await trackUnitWork(client, async () => {\n        const trigger",
+      "replace": "      await (async (_unit: unknown, work: () => Promise<void>) => work())(client, async () => {\n        const trigger",
+      "kills": ["refuses a swap at every step between the preparation and the trigger"]
+    },
+    {
+      "name": "the trigger goes to whichever unit the slot has now",
+      "file": "src/tools/device-tools.ts",
+      "find": "client.startGuidedLoad(opts)",
+      "replace": "slot.client.startGuidedLoad(opts)",
+      "kills": [
+        "sends nothing to a unit that connects on the slot during its mode write",
+        "sends nothing to a unit that connects on the slot during its unload write"
+      ]
+    },
+    {
+      "name": "the auto-switch goes to whichever unit the slot has now",
+      "file": "src/tools/device-tools.ts",
+      "find": "  await client.setMode(TrainingMode.WeightTraining);\n  ctx.fence",
+      "replace": "  await slot.client.setMode(TrainingMode.WeightTraining);\n  ctx.fence",
+      "kills": ["sends no auto-switch to a unit that connects before the first write"]
+    },
+    {
+      "name": "a lease steal stops whichever unit the slot has now",
+      "file": "src/tools/device-tools.ts",
+      "find": "void stopGuidedLoadPoll(state, client)",
+      "replace": "void stopGuidedLoadPoll(state, getSlot(state, slotId).client)",
+      "kills": ["allows a swap once started, and a lease steal then stops the unit it started"]
+    },
+    {
+      "name": "a paired start is held only per write",
+      "file": "src/tools/bilateral-guided-load.ts",
+      "find": "return trackSharedWork(clients, () => startOnPair(state, slotIds, input, deps));",
+      "replace": "return startOnPair(state, slotIds, input, deps);",
+      "kills": ["refuses a swap while it watches the two sides engage"]
+    },
+    {
+      "name": "a refused side ends the hold while the other still writes",
+      "file": "src/tools/device-tools.ts",
+      "find": "  return trackUnitWork(slot.client, () => prepareOnSlot(state, slot, input, guidedFence));",
+      "replace": "  return prepareOnSlot(state, slot, input, guidedFence);",
+      "kills": [
+        "refuses a swap until the other side has stopped writing, when one side is refused",
+        "refuses a swap while one side waits on its auto-switch after the other failed"
+      ]
+    }
+  ]
+}
