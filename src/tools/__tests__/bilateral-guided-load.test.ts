@@ -422,7 +422,7 @@ describe('bilateral.start_guided_load called off with a failed guided-load exit'
     // As after a reconnect: nothing in the phase says a flow was ever running.
     rig.client('right').guidedLoadState.phase = 'idle';
 
-    await expect(unloadSingleSlot(rig.state as never, 'right')).rejects.toThrow('exit failed');
+    await expect(unloadSingleSlot(rig.state as never, 'right')).resolves.toBe('unconfirmed');
     expect(rig.client('right').motorState).toBe('unloaded');
     expect(verdict(rig, 'right')).toBe('unknown');
     expect(loadUnknownNote(rig.state.slots.get('right') as never)).toContain('may still engage');

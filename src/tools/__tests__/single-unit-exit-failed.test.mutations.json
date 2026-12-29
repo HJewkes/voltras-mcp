@@ -1,0 +1,73 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a failed exit sets no mark",
+      "file": "src/state/device-exit.ts",
+      "find": "    markGuidedLoadExitFailed(slot);\n    throw err;",
+      "replace": "    throw err;",
+      "kills": [
+        "reads unconfirmed and marks the slot when the exit rejects",
+        "leaves an offline unit reading unknown when a failed unload write took the link down",
+        "marks the slot from phase active",
+        "marks the slot from phase timeout"
+      ]
+    },
+    {
+      "name": "a reported release reads confirmed while the unit may still engage",
+      "file": "src/state/device-exit.ts",
+      "find": "  return outcome === 'confirmed' && !flowMayRun(slot) ? 'confirmed' : 'unconfirmed';",
+      "replace": "  return outcome === 'confirmed' ? 'confirmed' : 'unconfirmed';",
+      "kills": [
+        "reads unconfirmed and marks the slot when the exit rejects",
+        "a lease surrender does not count the unit as released"
+      ]
+    },
+    {
+      "name": "a failed unload write skips the exit",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (needsExit && (await",
+      "replace": "  if (needsExit && outcome !== 'failed' && (await",
+      "kills": [
+        "still tries the exit when the unload write fails, and rejects with the unload error"
+      ]
+    },
+    {
+      "name": "a failed unload write is swallowed",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (outcome === 'failed') throw error;\n",
+      "replace": "",
+      "kills": [
+        "still tries the exit when the unload write fails, and rejects with the unload error"
+      ]
+    },
+    {
+      "name": "a failed scaffold clean-up fails the unload",
+      "file": "src/state/device-exit.ts",
+      "find": "  await reapGuidedLoadScaffold(state, slotId, opts).catch((err: unknown) => {\n    log.warn(`could not reap the guided-load scaffold on slot ${slotId}`, err);\n  });",
+      "replace": "  await reapGuidedLoadScaffold(state, slotId, opts);",
+      "kills": ["does not turn a failed scaffold clean-up into a failed unload"]
+    },
+    {
+      "name": "a side that may still engage keeps the plain unconfirmed note",
+      "file": "src/tools/bar-unload.ts",
+      "find": "  if (!flowMayRun(slot)) return",
+      "replace": "  if (verdict !== 'offline') return",
+      "kills": ["bilateral.unload reports the side as unconfirmed with the hands-off warning"]
+    },
+    {
+      "name": "the exit after a timeout is skipped when the unload write fails",
+      "file": "src/tools/device-tools.ts",
+      "find": "    await tryGuidedLoadExit(slot);\n    throw err;",
+      "replace": "    throw err;",
+      "kills": ["tries the exit after a timeout even when the unload write fails"]
+    },
+    {
+      "name": "a marked slot refuses device.exit_guided_load after a reconnect",
+      "file": "src/tools/device-tools.ts",
+      "find": "      if (phase === 'timeout' || flowMayRun(slot)) {",
+      "replace": "      if (phase === 'timeout') {",
+      "kills": ["can be retried on a marked slot after a reconnect, and then reads unloaded"]
+    }
+  ]
+}
