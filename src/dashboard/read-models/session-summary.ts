@@ -29,6 +29,8 @@
 
 import { todayLocal } from '../../analytics/training-days.js';
 import { resolveCurrentBlock } from '../../plan/current-block.js';
+import { driftSetFor } from '../../plan/drift-set.js';
+import type { LiftUnitsSource } from '../../plan/lift-units.js';
 import {
   getSetFatigueVerdict,
   getSetVelocitySummary,
@@ -49,7 +51,6 @@ import { selectWorkingSets } from '../../store/working-sets.js';
 import type { SessionKindFilter } from '../../store/session-kind.js';
 import {
   checkLoadDrift,
-  loadMatchesPrescription,
   type LoadDriftFlag,
   type LoadDriftStore,
 } from '../../analytics/load-drift.js';
@@ -156,12 +157,19 @@ export async function resolveSummarySessionId(
   return ended[0]?.id ?? recent[0]?.id;
 }
 
+export interface SessionSummaryDeps {
+  store: DashboardSessionStore & DashboardPlanStore;
+  nameOf: ExerciseNameLookup;
+  /** How a lift uses the units, for the planned load. Without it no load drift is flagged. */
+  units?: LiftUnitsSource;
+}
+
 /**
  * Build the completion screen for one session: every exercise it touched, that
  * exercise's VBT rollup, and its progression recommendation.
  */
 export async function buildSessionSummary(
-  deps: { store: DashboardSessionStore & DashboardPlanStore; nameOf: ExerciseNameLookup },
+  deps: SessionSummaryDeps,
   sessionId: string,
 ): Promise<SessionSummaryView | undefined> {
   const { store, nameOf } = deps;
@@ -175,10 +183,7 @@ export async function buildSessionSummary(
   for (const exerciseId of groupExerciseIds(allSets, session.exerciseId)) {
     const sets = exerciseId === null ? allSets : scopeSessionSetsToExerciseId(allSets, exerciseId);
     exercises.push(
-      await buildExerciseSummary(
-        { store, nameOf },
-        { exerciseId, sets, session, programId: program?.id },
-      ),
+      await buildExerciseSummary(deps, { exerciseId, sets, session, programId: program?.id }),
     );
   }
 
@@ -217,7 +222,7 @@ function groupExerciseIds(
 }
 
 async function buildExerciseSummary(
-  deps: { store: DashboardSessionStore & DashboardPlanStore; nameOf: ExerciseNameLookup },
+  deps: SessionSummaryDeps,
   args: {
     exerciseId: string | null;
     sets: StoredSet[];
@@ -240,7 +245,7 @@ async function buildExerciseSummary(
     sessionId: session.id,
     programId,
   });
-  const loadDrift = await resolveLoadDrift(deps.store, { exerciseId, sets, programId });
+  const loadDrift = await resolveLoadDrift(deps, { exerciseId, sets, programId });
 
   return {
     exerciseId,
@@ -451,23 +456,26 @@ async function resolveProgression(
  * VW-300: whether this exercise's WORKING set at its programmed absolute load
  * still sits at the %1RM it was prescribed as. `null` — nothing to flag, not
  * an error — when the exercise isn't prescribed in the current program, no
- * set in THIS session matches the prescribed load, or the lifter's own
- * profile can't anchor an e1RM yet. See `analytics/load-drift.ts`.
+ * set in THIS session matches the planned setting for one unit, that setting is
+ * not known (VW-1176), or the lifter's own profile can't anchor an e1RM yet.
+ * See `analytics/load-drift.ts`.
  */
 async function resolveLoadDrift(
-  store: DashboardPlanStore & LoadDriftStore,
+  { store, units }: SessionSummaryDeps,
   args: { exerciseId: string | null; sets: StoredSet[]; programId: string | undefined },
 ): Promise<LoadDriftFlag | null> {
+  if (units === undefined) return null;
   if (args.exerciseId === null || args.programId === undefined) return null;
   const planned = await findPlannedExercise(store, args.programId, args.exerciseId);
-  const prescribedLoadLbs = planned?.targetWeightLbs;
-  if (prescribedLoadLbs === undefined) return null;
-  const workingIds = new Set(selectWorkingSets(args.sets));
-  const measuredSet = args.sets.find(
-    (s) => workingIds.has(s) && loadMatchesPrescription(s.weightLbs, prescribedLoadLbs),
+  if (planned === undefined) return null;
+  const working = new Set(selectWorkingSets(args.sets));
+  const drift = await driftSetFor(
+    { units, history: store },
+    planned,
+    args.sets.filter((s) => working.has(s)),
   );
-  if (measuredSet === undefined) return null;
-  return checkLoadDrift(store, { exerciseId: args.exerciseId, prescribedLoadLbs, measuredSet });
+  if (drift === undefined) return null;
+  return checkLoadDrift(store, { exerciseId: args.exerciseId, ...drift });
 }
 
 /**

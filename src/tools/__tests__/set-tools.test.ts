@@ -305,7 +305,7 @@ function setup(
     manager: {} as never,
     slots,
     store,
-    exercises: {} as never,
+    exercises: { getById: () => undefined } as never,
     channels,
     setStartDeviceSnapshots: new Map(),
     // v7: finalizeSet records each close here so the next set can measure its
