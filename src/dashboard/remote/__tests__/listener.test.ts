@@ -28,7 +28,8 @@ import {
 import { WRITE_TOKEN_HEADER } from '../../write-guard.js';
 import { PAIR_PAGE_PATHS, PUBLIC_ASSETS } from '../gate.js';
 import { PAIRING_RECHECK_MS, startRemoteAccess, startRemoteListener } from '../listener.js';
-import { PAIRING_LIFETIME_MS, PairedDevices, type DeviceKind } from '../paired-devices.js';
+import { PairedDevices, type DeviceKind } from '../paired-devices.js';
+import { PAIRING_LIFETIME_MS } from '../pairing-lifetime.js';
 import { PairingCodes } from '../pairing-codes.js';
 
 const HOST = 'mac.example.ts.net';

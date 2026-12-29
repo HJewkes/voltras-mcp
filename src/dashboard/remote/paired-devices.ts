@@ -26,9 +26,7 @@ import { dirname } from 'node:path';
 
 import { log } from '../../logger.js';
 import { FileLock } from './file-lock.js';
-
-/** How long a pairing lasts. */
-export const PAIRING_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000;
+import { PAIRING_LIFETIME_MS } from './pairing-lifetime.js';
 
 export const DEVICE_LABEL_MAX_LENGTH = 40;
 

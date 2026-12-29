@@ -26,7 +26,8 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PAIRING_LIFETIME_MS, PairedDevices } from '../paired-devices.js';
+import { PairedDevices } from '../paired-devices.js';
+import { PAIRING_LIFETIME_MS } from '../pairing-lifetime.js';
 
 const LOGIN = 'lifter@example.com';
 const PHONE = { kind: 'phone', label: 'Example phone', login: LOGIN } as const;
