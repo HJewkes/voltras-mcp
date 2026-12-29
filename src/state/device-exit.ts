@@ -9,6 +9,13 @@
 import type { VoltraClient } from '@voltras/node-sdk';
 
 import { log } from '../logger.js';
+import {
+  bindUnit,
+  isStillBound,
+  mayUnitEngage,
+  raiseLoadDoubt,
+  type BoundUnit,
+} from './device-load-marks.js';
 import { reapGuidedLoadScaffold, type GuidedLoadReapOptions } from './guided-load-reap.js';
 import {
   flowMayRun,
@@ -18,6 +25,7 @@ import {
 } from './load-state.js';
 import { getSlot, type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
+import { trackUnitWork } from './unit-work.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
 export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engaging', 'active']);
@@ -128,17 +136,22 @@ function logPartnerSides(sides: SideUnload[]): void {
  * whether the release is confirmed and stands; rejects when the unload write fails.
  */
 export async function unloadSingleSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
-  const slot = getSlot(state, slotId);
-  const { phase } = slot.client.guidedLoadState;
+  const unit = bindUnit(getSlot(state, slotId));
+  return trackUnitWork(unit.client, () => unloadAndEndFlow(state, unit));
+}
+
+async function unloadAndEndFlow(state: ServerState, unit: BoundUnit): Promise<MotorRelease> {
+  const { slot, client } = unit;
   const exitOwed = flowMayRun(slot) || timedOut(slot);
-  const needsExit = exitOwed || GUIDED_LOAD_ACTIVE_PHASES.has(phase);
-  const { outcome, error } = await settleRelease(slotId, releaseSlotMotor(state, slotId));
-  if (needsExit && (await tryGuidedLoadExit(slot, outcome === 'confirmed'))) {
+  const needsExit = exitOwed || GUIDED_LOAD_ACTIVE_PHASES.has(client.guidedLoadState.phase);
+  const { outcome, error } = await settleRelease(slot.slotId, releaseSlotMotor(state, slot.slotId));
+  if (needsExit && (await tryGuidedLoadExit(state, unit, outcome === 'confirmed'))) {
     // A set opened since that flow is the lifter's own, so only the scaffold's is closed.
-    await reapAfterExit(state, slotId, { onlyGuidedLoadSet: exitOwed });
+    await reapAfterExit(state, slot.slotId, { onlyGuidedLoadSet: exitOwed });
   }
   if (outcome === 'failed') throw error;
-  return outcome === 'confirmed' && !flowMayRun(slot) ? 'confirmed' : 'unconfirmed';
+  const stands = isStillBound(unit) && !mayUnitEngage(state, unit);
+  return outcome === 'confirmed' && stands ? 'confirmed' : 'unconfirmed';
 }
 
 /**
@@ -162,37 +175,49 @@ export async function releaseSlotMotor(state: ServerState, slotId: string): Prom
   const slot = getSlot(state, slotId);
   // Unload acts now; a between-sets release still waiting on the lifter is moot (VW-1001).
   delete slot.motorRelease;
-  await slot.client.unloadDevice();
-  noteMotorCommandResult(slot);
-  return readRelease(slot.client);
+  const { client } = slot;
+  await trackUnitWork(client, () => client.unloadDevice());
+  if (slot.client === client) noteMotorCommandResult(slot);
+  return readRelease(client);
 }
 
 /**
  * Write the guided-load exit and lift any mark an earlier failed exit left; a
- * failed write marks the slot as one that may still engage, then rejects.
+ * failed write marks the unit as one that may still engage, then rejects.
  * Resolving means the write went out: the SDK waits for no report from the
  * unit. `releaseConfirmed` says the device confirmed an unload just before.
+ *
+ * The exit goes only to the client the unit was bound on. When that link is gone
+ * the SDK rejects without writing, and the doubt is raised on the unit wherever
+ * it is now, never on another unit that took the slot.
  */
-export async function sendGuidedLoadExit(slot: SlotState, releaseConfirmed = false): Promise<void> {
-  try {
-    await slot.client.exitGuidedLoad();
-  } catch (err) {
-    markGuidedLoadExitFailed(slot);
-    throw err;
-  }
-  noteGuidedLoadExitSent(slot, releaseConfirmed);
+export async function sendGuidedLoadExit(
+  state: ServerState,
+  unit: BoundUnit,
+  releaseConfirmed = false,
+): Promise<void> {
+  await trackUnitWork(unit.client, async () => {
+    try {
+      await unit.client.exitGuidedLoad();
+    } catch (err) {
+      raiseLoadDoubt(state, unit, markGuidedLoadExitFailed);
+      throw err;
+    }
+    if (isStillBound(unit)) noteGuidedLoadExitSent(unit.slot, releaseConfirmed);
+  });
 }
 
 /** {@link sendGuidedLoadExit} for a caller with more to report: resolves with whether it went out. */
 export async function tryGuidedLoadExit(
-  slot: SlotState,
+  state: ServerState,
+  unit: BoundUnit,
   releaseConfirmed = false,
 ): Promise<boolean> {
   try {
-    await sendGuidedLoadExit(slot, releaseConfirmed);
+    await sendGuidedLoadExit(state, unit, releaseConfirmed);
     return true;
   } catch (err) {
-    log.warn(`could not end the guided load on slot ${slot.slotId}; it may still engage`, err);
+    log.warn(`could not end the guided load on slot ${unit.slot.slotId}; it may still engage`, err);
     return false;
   }
 }
@@ -242,6 +267,6 @@ export async function stopMotorForRest(client: VoltraClient): Promise<SetStopOut
 export async function stopGuidedLoadPoll(state: ServerState, slotId: string): Promise<void> {
   const slot = getSlot(state, slotId);
   if (!GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase)) return;
-  await sendGuidedLoadExit(slot);
+  await sendGuidedLoadExit(state, bindUnit(slot));
   await reapGuidedLoadScaffold(state, slotId);
 }

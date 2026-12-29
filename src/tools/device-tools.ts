@@ -42,6 +42,7 @@ import {
   loadUnknownNote,
   noteMotorCommandResult,
   readSlotLoadState,
+  trackGuidedLoadTrigger,
   type LoadState,
 } from '../state/load-state.js';
 import { z } from 'zod';
@@ -136,7 +137,9 @@ import {
   teardownBleResources,
 } from './device-handler-helpers.js';
 import { waitForModeEcho } from '../state/mode-echo.js';
+import { bindUnit, handOverLoadMark } from '../state/device-load-marks.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
+import { trackUnitWork } from '../state/unit-work.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
   sendGuidedLoadExit,
@@ -595,6 +598,7 @@ const UNLOAD_DESCRIPTION =
   'SHARED BAR (VW-1005): when the slot shares a bar with a live partner (sets started together, or releases pending for both), both units are unloaded in the same call, written together, and the result adds `sides`, one verdict per side with any side not confirmed first, and a `warning` to read to the lifter at once. ' +
   'Idempotent — safe to call on an already-unloaded device. Note: `device.start_guided_load` auto-invokes unload before triggering the direct-load flow, so explicit `device.unload` is only needed for callers driving custom flows that bypass `start_guided_load`. ' +
   'After a guided-load timeout, a reconnect from a drop while the cable may have been loaded, or a connect with no motor report, `load_state` reads `unknown` until the device reports a release; a confirmed unload here is that report (VW-998, VW-1012, VW-1026). ' +
+  'It also ends a guided load that timed out or was cut off by a drop; after such a drop a reported release alone does not settle `load_state`, so call this (VW-1193). ' +
   'When called while a guided-load flow is active (phase armed/countdown/engaging/active), this also drives `exitGuidedLoad` and reaps the auto-created session/set, so `device.get_state` reports `load_state: unloaded` / `guided_load.phase: exited` and a terminal `guided_load_state` channel event (outcome: ended) is published — no separate `device.exit_guided_load` call is needed (VMCP-02.41). ' +
   '**Read-back (VMCP-02.88):** `read_back.verdict` is `confirmed` with `source: "device"` when the device reported the motor release, and `unconfirmed` when it did not. Unconfirmed means the cable is unverified: call again, and confirm by eye before loading a lifter; go by the verdict, not by `observed_load_state`. When the call tore down a live guided-load flow and the phase is still inside the active set afterwards, that is an `UNLOAD_UNCONFIRMED` error rather than a success.';
 
@@ -798,7 +802,9 @@ export function registerDeviceTools(
         // on the stale handle can't fire mid-rebind, then re-wire against
         // the freshly-connected client.
         slot.unwireBridge?.();
+        handOverLoadMark(state, slot, client);
         slot.client = client;
+        delete slot.releaseInFlight;
         slot.unwireBridge = wireBridgeForSlot(state, slot);
         // The bridge's onConnectionStateChange listener wires AFTER
         // `manager.connect` already fired the SDK's initial 'connected'
@@ -1475,7 +1481,7 @@ export function registerDeviceTools(
       // back GUIDED_LOAD_EXIT_UNCONFIRMED, which names the device as the
       // problem when the problem is that the lease moved.
       const exitFence = fenceHolderOnly(state, 'device.exit_guided_load', self);
-      await sendGuidedLoadExit(slot);
+      await sendGuidedLoadExit(state, bindUnit(slot));
       // Reap before the fence check: it is local bookkeeping, not a device
       // write, and skipping it would strand the auto-created session and set.
       await reapGuidedLoadScaffold(state, slotId);
@@ -1730,7 +1736,7 @@ export function registerDeviceTools(
       swapSlots(state);
       return { ok: true, bindings: snapshotSlotBindings(state) };
     }),
-    'Swap the device bindings between the two connected slots in place. No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Returns the new binding map.',
+    'Swap the device bindings between the two connected slots in place. No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Refused with `RELEASE_PENDING` while a release or guided-load write to either unit is in flight. Returns the new binding map.',
   );
 }
 
@@ -2287,7 +2293,7 @@ export async function prepareGuidedLoad(
       // an auto-switch: the memory rule is Damper → WeightTraining → guided
       // load FROM AN UNLOADED STATE, and the mode write alone leaves any
       // residual cable tension in place.
-      await slot.client.unloadDevice();
+      await trackUnitWork(slot.client, () => slot.client.unloadDevice());
       noteMotorCommandResult(slot);
     }
   }
@@ -2323,7 +2329,7 @@ export async function prepareGuidedLoad(
       slot.coercionWatch,
       'device.start_guided_load',
       fields,
-      () => slot.client.startGuidedLoad(opts),
+      () => trackGuidedLoadTrigger(slot.client, () => slot.client.startGuidedLoad(opts)),
       { windowMs: COERCION_WINDOW_MS_GUIDED_LOAD },
     );
   };
