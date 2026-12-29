@@ -43,7 +43,7 @@ export function createDashboardControl(
   state: ServerState,
   commands: readonly ControlCommand[] = [],
   nextExercise: DashboardControl['nextExercise'] = () => Promise.resolve(null),
-  readOffer: (bootId: string) => Promise<OfferedLoad | null> = () => Promise.resolve(null),
+  readOffer: DashboardControl['offeredLoad'] = () => Promise.resolve(null),
 ): DashboardControl {
   const bootId = randomUUID();
   const isLoadOn = controlIncludes(config.dashboardControl, 'load');
@@ -53,7 +53,7 @@ export function createDashboardControl(
     releaseLoad: () => releaseLoad(state),
     commands: new CommandRunner(state, bootId, commands),
     nextExercise,
-    offeredLoad: () => (isLoadOn ? readOffer(bootId) : Promise.resolve(null)),
+    offeredLoad: () => (isLoadOn ? readOffer() : Promise.resolve(null)),
   });
 }
 

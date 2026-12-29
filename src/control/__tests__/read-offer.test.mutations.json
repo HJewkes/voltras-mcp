@@ -1,0 +1,100 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a lift planned twice takes the first row",
+      "file": "src/control/read-offer.ts",
+      "find": "if (repeats.length > 0) {",
+      "replace": "if (repeats.length > 9) {",
+      "kills": ["the lift in hand has no offer when it is planned twice, or not at all"]
+    },
+    {
+      "name": "units on different lifts are offered the first one's load",
+      "file": "src/control/read-offer.ts",
+      "find": "if (others.length > 0) {",
+      "replace": "if (others.length > 9) {",
+      "kills": ["the lift in hand has no offer when the units are on different lifts"]
+    },
+    {
+      "name": "a return with no load known reads as no return",
+      "file": "src/control/read-offer.ts",
+      "find": "if (read.kind === 'no_load') return { kind: 'unknown' };",
+      "replace": "if (read.kind === 'no_load') return { kind: 'none' };",
+      "kills": [
+        "a return from a break gives no offer in a window or a climb back with no earlier load for the lift",
+        "a return from a break gives no offer on the first day back, before any set"
+      ]
+    },
+    {
+      "name": "a held climb back is offered",
+      "file": "src/control/read-offer.ts",
+      "find": "if (read.stepGate.kind === 'hold') return { kind: 'held' };\n",
+      "replace": "",
+      "kills": [
+        "a return from a break offers the week of the climb back, unless the lifter rated the last sessions badly"
+      ]
+    },
+    {
+      "name": "a unit that may be loaded is not known",
+      "file": "src/control/read-offer.ts",
+      "find": " || readSlotLoadState(slot) !== 'unloaded';",
+      "replace": ";",
+      "kills": [
+        "one unit, with nothing said about how two are joined is not offered when another unit was lost while it may have been loaded"
+      ]
+    },
+    {
+      "name": "a unit that was met is not known",
+      "file": "src/control/read-offer.ts",
+      "find": "deviceId !== undefined || session",
+      "replace": "session",
+      "kills": [
+        "one unit, with nothing said about how two are joined is not offered when another unit was met and is now gone"
+      ]
+    },
+    {
+      "name": "the lifter limit is not read",
+      "file": "src/control/read-offer.ts",
+      "find": "lifterLimitLbs: state.config.loadLimitLbs",
+      "replace": "lifterLimitLbs: undefined",
+      "kills": ["the offer read from the store uses the lifter limit for each unit"]
+    },
+    {
+      "name": "an open break reads as no return",
+      "file": "src/tools/return-load.ts",
+      "find": "read.rule !== null || isRamp",
+      "replace": "isRamp",
+      "kills": ["a return from a break gives no offer on the first day back, before any set"]
+    },
+    {
+      "name": "a climb back with no load reads as no return",
+      "file": "src/tools/return-load.ts",
+      "find": "read.rule !== null || isRamp",
+      "replace": "read.rule !== null",
+      "kills": [
+        "a return from a break gives no offer in a window or a climb back with no earlier load for the lift"
+      ]
+    },
+    {
+      "name": "the offer is shown below level load",
+      "file": "src/control/release-load.ts",
+      "find": "isLoadOn ? readOffer()",
+      "replace": "bootId ? readOffer()",
+      "kills": ["the snapshot carries the offer at level load only"]
+    },
+    {
+      "name": "the snapshot drops the offer",
+      "file": "src/dashboard/server.ts",
+      "find": "      offeredLoad,\n",
+      "replace": "",
+      "kills": ["the snapshot carries the offer at level load only"]
+    },
+    {
+      "name": "a lift that changed during the read keeps the old number",
+      "file": "src/control/read-offer.ts",
+      "find": "currentExercise(ownerSessions(state)) !== row.exerciseId",
+      "replace": "row.exerciseId === ''",
+      "kills": ["the lift in hand has no offer when it changes while the offer is being read"]
+    }
+  ]
+}

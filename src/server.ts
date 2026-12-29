@@ -161,7 +161,7 @@ export async function runServer(): Promise<void> {
       state,
       [startWorkoutCommand(controlDeps), endWorkoutCommand(controlDeps), next.command],
       next.read,
-      (bootId) => readOfferedLoad(state, bootId),
+      () => readOfferedLoad(state),
     );
     registerClient(state, connection);
     wireProcessState(state, connection);

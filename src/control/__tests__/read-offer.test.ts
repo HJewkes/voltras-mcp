@@ -83,7 +83,7 @@ async function open(slot: string): Promise<void> {
 }
 
 const openBoth = async () => [await open('left'), await open('right')];
-const read = () => readOfferedLoad(bench.state, 'boot-1');
+const read = () => readOfferedLoad(bench.state);
 const idNow = async () => ((await read()) as LoadOffer).id;
 
 describe('the offer read from the store', () => {
@@ -141,6 +141,25 @@ describe('the lift in hand', () => {
   it('has no offer when the units are on different lifts', async () => {
     bench.live('right').setSessionExercise('cable-crunch', undefined);
     expect(await read()).toMatchObject({ kind: 'none', reason: 'units_differ' });
+  });
+
+  it('has no offer when it changes while the offer is being read', async () => {
+    const { store } = bench.state;
+    const real = store.listExerciseSetups.bind(store);
+    vi.spyOn(store, 'listExerciseSetups').mockImplementation(async (key) => {
+      for (const slot of ['left', 'right']) {
+        bench.live(slot).setSessionExercise('cable-crunch', undefined);
+      }
+      return real(key);
+    });
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'exercise_changed' });
+  });
+
+  it('has no offer when it was started by name, with no catalog entry', async () => {
+    for (const slot of ['left', 'right']) {
+      bench.live(slot).setSessionExercise(undefined, 'Synthetic press');
+    }
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'unknown_exercise' });
   });
 
   it('has no offer for a guest, or with no session', async () => {
@@ -239,8 +258,7 @@ describe('the snapshot', () => {
   const offeredAt = async (level: 'off' | 'workout' | 'load'): Promise<unknown> => {
     const { state } = bench;
     const config = { ...state.config, dashboardControl: level };
-    const readOffer = (bootId: string) => readOfferedLoad(state, bootId);
-    state.control = createDashboardControl(config, state, [], undefined, readOffer);
+    state.control = createDashboardControl(config, state, [], undefined, read);
     const server = await startDashboardServer({ port: 0, state });
     try {
       const response = await fetch(`http://127.0.0.1:${server.port}/api/snapshot`);

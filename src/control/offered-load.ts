@@ -42,15 +42,20 @@ export type ReturnLimit =
   /** A return is in force, and no load from before the break says how heavy. */
   | { kind: 'unknown' };
 
-export interface OfferFacts {
-  bootId: string;
-  row: PlannedLoadRow & { id: string; exerciseId: string };
+/** The lift in hand and the units, as they are now. */
+export interface LiftFacts {
   lift: LiftUnits | 'not_stated';
   /** How many units the setup card says, when it says. */
   stated: StatedUnits | undefined;
   /** Whatever changes when a confirmed setup card does. Only the id reads it. */
   cards: readonly unknown[];
   units: readonly OfferUnit[];
+}
+
+export interface OfferFacts extends LiftFacts {
+  /** New on every server start. */
+  bootId: string;
+  row: PlannedLoadRow & { id: string; exerciseId: string };
   returnLimit: ReturnLimit;
   /** The lifter's own limit, for one unit. */
   limitLbs: number | undefined;
@@ -140,7 +145,7 @@ export function targetUnits({
   lift,
   stated,
   units,
-}: Pick<OfferFacts, 'lift' | 'stated' | 'units'>): { slots: string[] } | { reason: UnitsReason } {
+}: Pick<LiftFacts, 'lift' | 'stated' | 'units'>): { slots: string[] } | { reason: UnitsReason } {
   const connected = units.filter((unit) => unit.connected);
   const usesTwo = lift === 'shared_bar' || lift === 'separate' || stated?.units === 2;
   if (lift === 'unreadable' || lift === 'no_unit') return { reason: 'which_unit_unclear' };

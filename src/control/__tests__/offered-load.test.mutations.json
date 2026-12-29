@@ -1,0 +1,185 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a bar total is sent to each unit",
+      "file": "src/control/offered-load.ts",
+      "find": "const { perUnitLbs } = planned;",
+      "replace": "const perUnitLbs = planned.totalLbs ?? planned.perUnitLbs;",
+      "kills": ["the number offered is half the total on each unit of a shared bar"]
+    },
+    {
+      "name": "the return load is ignored",
+      "file": "src/control/offered-load.ts",
+      "find": "if (returnLimit.kind === 'none') return",
+      "replace": "if (returnLimit.kind !== 'held') return",
+      "kills": [
+        "a return from a break offers the lower of the plan and the return load, both for one unit"
+      ]
+    },
+    {
+      "name": "the return load replaces a lighter plan",
+      "file": "src/control/offered-load.ts",
+      "find": "if (perUnitLbs <= returnLbs) return",
+      "replace": "if (perUnitLbs < 0) return",
+      "kills": [
+        "a return from a break offers the lower of the plan and the return load, both for one unit"
+      ]
+    },
+    {
+      "name": "a return with no load known is no return",
+      "file": "src/control/offered-load.ts",
+      "find": "if (returnLimit.kind === 'unknown') return noOffer('return_load_unknown');",
+      "replace": "if (returnLimit.kind === 'unknown') return workOutOffer({ ...facts, returnLimit: { kind: 'none' } });",
+      "kills": [
+        "a return from a break gives no offer when the load is not known, or is held, and says which"
+      ]
+    },
+    {
+      "name": "a held return is no return",
+      "file": "src/control/offered-load.ts",
+      "find": "if (returnLimit.kind === 'held') return noOffer('return_held');",
+      "replace": "if (returnLimit.kind === 'held') return workOutOffer({ ...facts, returnLimit: { kind: 'none' } });",
+      "kills": [
+        "a return from a break gives no offer when the load is not known, or is held, and says which"
+      ]
+    },
+    {
+      "name": "a return load under the range is offered",
+      "file": "src/control/offered-load.ts",
+      "find": "if (!(perUnitLbs >= UNIT_LADDER.minLbs))",
+      "replace": "if (perUnitLbs < 0)",
+      "kills": [
+        "a return from a break rounds the return load down, and never raises it to the lightest setting"
+      ]
+    },
+    {
+      "name": "an unmarked row is offered on two units",
+      "file": "src/control/offered-load.ts",
+      "find": "target.slots.length > 1 && row.targetWeightScale === undefined",
+      "replace": "target.slots.length > 2",
+      "kills": [
+        "a plan whose number cannot be read gives no offer for two units when the row has no scale, whatever the card says"
+      ]
+    },
+    {
+      "name": "the limit is held against both units together",
+      "file": "src/control/offered-load.ts",
+      "find": "perUnitLbs > limitLbs)",
+      "replace": "perUnitLbs * target.slots.length > limitLbs)",
+      "kills": ["the number offered holds the limit against one unit, not the bar"]
+    },
+    {
+      "name": "the limit is ignored",
+      "file": "src/control/offered-load.ts",
+      "find": "limitLbs !== undefined && perUnitLbs > limitLbs",
+      "replace": "limitLbs === 0",
+      "kills": ["the number offered holds the limit against one unit, not the bar"]
+    },
+    {
+      "name": "one unit of a pair is enough",
+      "file": "src/control/offered-load.ts",
+      "find": "usesTwo && connected.length !== 2",
+      "replace": "usesTwo && connected.length === 0",
+      "kills": [
+        "the units a load goes to are both or neither on a shared bar",
+        "the units a load goes to are both or neither on two handles"
+      ]
+    },
+    {
+      "name": "a card that says two units is ignored",
+      "file": "src/control/offered-load.ts",
+      "find": " || stated?.units === 2;",
+      "replace": ";",
+      "kills": ["the units a load goes to are both or neither on a card that says two units"]
+    },
+    {
+      "name": "units nobody said how to join are offered",
+      "file": "src/control/offered-load.ts",
+      "find": "units.filter((unit) => unit.known).length > 1",
+      "replace": "units.length > 9",
+      "kills": [
+        "the units a load goes to are none when nobody said how two units are joined, even with one of them lost"
+      ]
+    },
+    {
+      "name": "a lost unit is forgotten",
+      "file": "src/control/offered-load.ts",
+      "find": "units.filter((unit) => unit.known).length > 1",
+      "replace": "connected.length > 1",
+      "kills": [
+        "the units a load goes to are none when nobody said how two units are joined, even with one of them lost"
+      ]
+    },
+    {
+      "name": "the first connected unit stands in for the named one",
+      "file": "src/control/offered-load.ts",
+      "find": "const named = isLonePrimary ? only :",
+      "replace": "const named = only !== undefined ? only :",
+      "kills": ["the units a load goes to are only the one the card names, with two connected"]
+    },
+    {
+      "name": "a unit outside the workout is a target",
+      "file": "src/control/offered-load.ts",
+      "find": "units.some(({ sessionId }) => sessionId === undefined)",
+      "replace": "units.length === 0",
+      "kills": ["the units a load goes to must both be in the workout"]
+    },
+    {
+      "name": "a lift that cannot be read has targets",
+      "file": "src/control/offered-load.ts",
+      "find": "lift === 'unreadable' || lift === 'no_unit'",
+      "replace": "lift === 'no_unit'",
+      "kills": ["the units a load goes to are none for a lift that cannot be read or is on no unit"]
+    },
+    {
+      "name": "the id leaves out the row",
+      "file": "src/control/offered-load.ts",
+      "find": "    [id, exerciseId, targetWeightLbs, targetWeightScale, externalId],\n",
+      "replace": "",
+      "kills": [
+        "the id of an offer changes with the plan row",
+        "the id of an offer changes with the planned number",
+        "the id of an offer changes with what the number counts"
+      ]
+    },
+    {
+      "name": "the id leaves out the card",
+      "file": "src/control/offered-load.ts",
+      "find": "stated.unitSlot : null, cards]",
+      "replace": "stated.unitSlot : null]",
+      "kills": ["the id of an offer changes with the setup card"]
+    },
+    {
+      "name": "the id leaves out the return load",
+      "file": "src/control/offered-load.ts",
+      "find": "rest.returnLimit.kind === 'load' ? rest.returnLimit.loadLbs : null",
+      "replace": "null",
+      "kills": [
+        "the id of an offer changes with the return load, even when the plan is still the lower one"
+      ]
+    },
+    {
+      "name": "the id leaves out the units' state",
+      "file": "src/control/offered-load.ts",
+      "find": "      [unit.sessionId, unit.exerciseId, unit.lastSetId, unit.openSetId],\n",
+      "replace": "",
+      "kills": [
+        "the id of an offer changes with the session",
+        "the id of an offer changes with the exercise",
+        "the id of an offer changes with a set closing",
+        "the id of an offer changes with a set opening"
+      ]
+    },
+    {
+      "name": "the id leaves out the connection",
+      "file": "src/control/offered-load.ts",
+      "find": "[unit.slotId, unit.connected, unit.known, unit.deviceId]",
+      "replace": "[unit.slotId]",
+      "kills": [
+        "the id of an offer changes with a unit dropping",
+        "the id of an offer changes with another unit in the same place"
+      ]
+    }
+  ]
+}

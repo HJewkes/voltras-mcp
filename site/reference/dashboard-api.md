@@ -534,20 +534,21 @@ An offer is `{ kind: "offer", id, perUnitLbs, totalLbs, basis, slots }`:
 Anything the server does not know gives `{ kind: "none", reason, message }` instead. `message` is
 one line for the lifter. The last working load is never offered in place of a planned one.
 
-| `reason`                                                                                            | What is not known or not allowed                                                                                    |
-| --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `no_weight`                                                                                         | The plan row has no weight                                                                                          |
-| `scale_unknown`, `scale_not_stored`                                                                 | The row does not say if its weight is for each unit or for both together                                            |
-| `scale_mismatch`                                                                                    | The row was written for another setup                                                                               |
-| `lift_unreadable`, `not_on_units`                                                                   | The setup card cannot be read, or the lift is a free-weight one                                                     |
-| `units_not_stated`                                                                                  | Two units are in use and no card says how they are joined                                                           |
-| `unit_missing`, `session_missing`                                                                   | A unit the lift uses is not connected, or has no open session. A lift on two units is offered on both or on neither |
-| `which_unit_unclear`                                                                                | The lift uses one unit, and no card names it                                                                        |
-| `return_load_unknown`                                                                               | A return from a break is on, and no load from before it is known. This covers the first day back                    |
-| `return_held`                                                                                       | The last sessions back were rated badly, so the next step up is the coach's to judge                                |
-| `out_of_range`, `over_load_limit`                                                                   | One unit cannot be set to it, or it is over `VMCP_LOAD_LIMIT_LBS`, which is a limit for one unit                    |
-| `no_session`, `guest_session`, `no_linked_plan`, `not_in_plan`, `units_differ`, `repeated_exercise` | As in [Next exercise](#next-exercise)                                                                               |
-| `offer_unreadable`                                                                                  | The store could not be read                                                                                         |
+| `reason`                                                                                                                | What is not known or not allowed                                                                                    |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `no_weight`                                                                                                             | The plan row has no weight                                                                                          |
+| `scale_unknown`, `scale_not_stored`                                                                                     | The row does not say if its weight is for each unit or for both together                                            |
+| `scale_mismatch`                                                                                                        | The row was written for another setup                                                                               |
+| `lift_unreadable`, `not_on_units`                                                                                       | The setup card cannot be read, or the lift is a free-weight one                                                     |
+| `units_not_stated`                                                                                                      | Two units are in use and no card says how they are joined                                                           |
+| `unit_missing`, `session_missing`                                                                                       | A unit the lift uses is not connected, or has no open session. A lift on two units is offered on both or on neither |
+| `which_unit_unclear`                                                                                                    | The lift uses one unit, and no card names it                                                                        |
+| `return_load_unknown`                                                                                                   | A return from a break is on, and no load from before it is known. This covers the first day back                    |
+| `return_held`                                                                                                           | The last sessions back were rated badly, so the next step up is the coach's to judge                                |
+| `out_of_range`, `over_load_limit`                                                                                       | One unit cannot be set to it, or it is over `VMCP_LOAD_LIMIT_LBS`, which is a limit for one unit                    |
+| `no_session`, `guest_session`, `no_linked_plan`, `not_in_plan`, `units_differ`, `repeated_exercise`, `unknown_exercise` | As in [Next exercise](#next-exercise)                                                                               |
+| `exercise_changed`                                                                                                      | The exercise changed while the offer was being read                                                                 |
+| `offer_unreadable`                                                                                                      | The store could not be read                                                                                         |
 
 ## Plan builder write routes
 
