@@ -38,8 +38,8 @@
     {
       "name": "the command runs outside the loan",
       "file": "src/control/run-command.ts",
-      "find": "    const loan = await this.state.lease.borrow(() => runSafely(command, input));\n    return loan.ok ? loan.value : refused(loan.reason);\n",
-      "replace": "    const loan = await this.state.lease.borrow(() => Promise.resolve());\n    return loan.ok ? runSafely(command, input) : refused(loan.reason);\n",
+      "find": ".borrow(() => runSafely(command, input))",
+      "replace": ".borrow(() => Promise.resolve())\n      .then(() => runSafely(command, input))\n      .then((value) => ({ ok: true as const, value }))",
       "kills": [
         "the loan leaves the coach holding the lease, and ends after a throw",
         "the loan passes LEASE_LOST through when another client starts a handover and gives it up"
@@ -79,8 +79,8 @@
     {
       "name": "a lost lease reads as any other failure",
       "file": "src/control/run-command.ts",
-      "find": "    return { outcome: 'failed', error: code, message };\n",
-      "replace": "    return { outcome: 'failed', error: 'HANDLER_THREW', message: code && message };\n",
+      "find": "  return { outcome: 'failed', error: code, message };\n",
+      "replace": "  return { outcome: 'failed', error: 'HANDLER_THREW', message: code && message };\n",
       "kills": ["the loan passes LEASE_LOST through when another client takes a free lease"]
     }
   ]

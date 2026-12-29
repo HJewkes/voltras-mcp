@@ -117,6 +117,7 @@ import {
   VELOCITY_LOSS_NO_THRESHOLD_MESSAGE,
 } from '../state/velocity-loss-intent.js';
 import { fence, type LeaseFence } from '../state/lease-fence.js';
+import { isOnLoan } from '../state/loan-scope.js';
 import { checkMountLoad, modeMountLoadWarning } from '../state/mount-load-gate.js';
 import {
   assertEngagedLoadWithinLimit,
@@ -1689,6 +1690,7 @@ export function registerDeviceTools(
       // fired instead of driving a device this session no longer owns.
       const results = await cascadeAcrossSlots(targets, plan, input.abortOnFirstFailure, {
         fence: fence(state, 'bilateral.cascade'),
+        oneAtATime: isOnLoan(),
       });
       const out: Record<string, unknown> = { ok: cascadeAllOk(results), results };
       const barLoad = await cascadeBarLoad(state, results);
