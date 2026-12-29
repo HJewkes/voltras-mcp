@@ -375,11 +375,14 @@ async function startSetTool(
   }
   const pair = await startOnSlots(state, plan.armed, startOne);
   const armed = pair.sets.map((s) => s.slot);
+  const started = { ...pair, units: { ...plan, armed } };
+  // A half start waits on an unload, and the slot can be gone by then (VW-1217).
+  const present = armed.find((slotId) => state.slots.has(slotId));
+  if (present === undefined) return started;
   return {
-    ...pair,
-    units: { ...plan, armed },
-    stall_release: stallCoverageFor(state, armed[0] ?? PRIMARY_SLOT),
-    ...(await stallReleaseNote(state, armed[0] ?? PRIMARY_SLOT)),
+    ...started,
+    stall_release: stallCoverageFor(state, present),
+    ...(await stallReleaseNote(state, present)),
   };
 }
 
