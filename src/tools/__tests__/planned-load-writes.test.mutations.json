@@ -75,7 +75,7 @@
     {
       "name": "the reply hides that the row never said what its number counts",
       "file": "src/plan/planned-load-read.ts",
-      "find": "row.targetWeightScale === undefined && lift === 'separate'",
+      "find": "row.targetWeightScale === undefined && (lift === 'separate' || lift === 'one_unit');",
       "replace": "false",
       "kills": [
         "what the coach reads (VW-1176) says so when a row on two handles never said what its number counts",
@@ -83,13 +83,13 @@
       ]
     },
     {
-      "name": "one unit is asked about too",
+      "name": "an unmarked number on one unit is not asked about",
       "file": "src/plan/planned-load-read.ts",
-      "find": "undefined && lift === 'separate'",
-      "replace": "undefined && lift !== 'shared_bar'",
+      "find": "(lift === 'separate' || lift === 'one_unit')",
+      "replace": "lift === 'separate'",
       "kills": [
-        "what the coach reads (VW-1176) does not ask about an unmarked number on one unit",
-        "plan.exercise.create (VW-1176) leaves a weight unmarked while no card says how two units are joined"
+        "what the coach reads (VW-1176) asks about an unmarked number on a bar lift once its card says one unit",
+        "what the coach reads (VW-1176) asks about an unmarked number moved from a shared bar to a one-unit lift"
       ]
     },
     {
@@ -103,6 +103,22 @@
         "plan.exercise.create (VW-1176) gives no load for a weight written before a card said one bar",
         "stampWeightScale (VW-1176) stamps a new weight on not_stated as undefined"
       ]
+    },
+    {
+      "name": "a lift with no card is asked about twice",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "(lift === 'separate' || lift === 'one_unit')",
+      "replace": "lift !== 'shared_bar'",
+      "kills": [
+        "plan.exercise.create (VW-1176) leaves a weight unmarked while no card says how two units are joined"
+      ]
+    },
+    {
+      "name": "a marked number is asked about",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "row.targetWeightScale === undefined && (lift",
+      "replace": "(lift",
+      "kills": ["what the coach reads (VW-1176) does not ask about a number written for one unit"]
     }
   ]
 }
