@@ -6,10 +6,7 @@
       "file": "src/tools/device-tools.ts",
       "find": "      await trackUnitWork(client, async () => {\n        const trigger",
       "replace": "      await (async (_unit: unknown, work: () => Promise<void>) => work())(client, async () => {\n        const trigger",
-      "kills": [
-        "refuses a swap while its mode write is in flight",
-        "refuses a swap while it waits for the unit to confirm an auto-switch"
-      ]
+      "kills": ["refuses a swap at every step between the preparation and the trigger"]
     },
     {
       "name": "the trigger goes to whichever unit the slot has now",
@@ -40,10 +37,7 @@
       "file": "src/tools/bilateral-guided-load.ts",
       "find": "return trackSharedWork(clients, () => startOnPair(state, units, input, deps));",
       "replace": "return startOnPair(state, units, input, deps);",
-      "kills": [
-        "refuses a swap after one side is prepared while the other is not",
-        "refuses a swap while it watches the two sides engage"
-      ]
+      "kills": ["refuses a swap while it watches the two sides engage"]
     },
     {
       "name": "a missing side throws instead of reading offline",
@@ -93,6 +87,25 @@
       "find": "settleUnitUnload(state, unit)",
       "replace": "settleUnitUnload(state, bindUnit(getSlot(state, unit.slot.slotId)))",
       "kills": ["a two-unit set start unloads the side that started"]
+    },
+    {
+      "name": "a refused side ends the hold while the other still writes",
+      "file": "src/tools/device-tools.ts",
+      "find": "  return trackUnitWork(slot.client, () => prepareOnSlot(state, slot, input, guidedFence));",
+      "replace": "  return prepareOnSlot(state, slot, input, guidedFence);",
+      "kills": [
+        "refuses a swap until the other side has stopped writing, when one side is refused",
+        "refuses a swap while one side waits on its auto-switch after the other failed"
+      ]
+    },
+    {
+      "name": "an aborted isometric test releases one side after the other",
+      "file": "src/tools/isometric-tools.ts",
+      "find": "  await Promise.all(\n    units.map(async (unit) => {",
+      "replace": "  let previous: Promise<void> = Promise.resolve();\n  await Promise.all(\n    units.toReversed().map(async (unit) => {\n      const before = previous;\n      let done = (): void => undefined;\n      previous = new Promise((resolve) => (done = resolve));\n      await before;\n      setTimeout(done, 4000);",
+      "kills": [
+        "an isometric test cut off by a lost lease releases one side at once while the other hangs"
+      ]
     }
   ]
 }

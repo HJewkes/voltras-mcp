@@ -47,6 +47,11 @@ export interface VoiceWeightContext {
   slots(): VoiceWeightSlot[];
   /** Whether a paired screen has the device on loan, so nothing here may write (VW-1163). */
   isLent(): boolean;
+  /**
+   * Whether an earlier release is still queued on this slot, or on the other side of its bar, so
+   * it must not be loaded (VW-1198).
+   */
+  isReleaseHeld(slot: string): Promise<boolean>;
   setWeight(slot: string, lbs: number): Promise<void>;
   /**
    * The under-tension caveat for a change about to be made on this slot, or
@@ -137,6 +142,9 @@ export function createWeightFastPath(
     if ('reason' in choice) return reject(channels, event, choice.reason);
     const plan = planWeight(event.command, choice.slot, undoLedger.get(choice.slot.slot));
     if ('reason' in plan) return reject(channels, event, plan.reason, choice.slot.slot);
+    if (await context.isReleaseHeld(choice.slot.slot)) {
+      return reject(channels, event, 'release_pending', choice.slot.slot);
+    }
     // VMCP-01.65: the fence was taken when the mic was armed, which is when
     // this session last proved it held the device. Everything since — the
     // wake phrase, the STT round-trip — happened off that proof, so re-check

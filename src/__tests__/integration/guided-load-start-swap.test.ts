@@ -98,9 +98,10 @@ vi.mock('@voltras/node-sdk', () => ({
 }));
 
 const { bootstrapState, getSlot } = await import('../../state/server-state.js');
-const { createSlot } = await import('../../state/slot-manager.js');
+const { createSlot, swapSlots } = await import('../../state/slot-manager.js');
 const { registerDeviceTools } = await import('../../tools/device-tools.js');
 const { registerIsometricTools } = await import('../../tools/isometric-tools.js');
+const { UNLOAD_ANSWER_MS, isReleaseHeld } = await import('../../state/unload-hold.js');
 const { startOnSlots } = await import('../../tools/set-start-units.js');
 
 import type { ServerState } from '../../state/server-state.js';
@@ -185,6 +186,23 @@ describe('a guided-load start keeps every write on the unit it named (VW-1216)',
       },
     );
 
+    it('refuses a swap at every step between the preparation and the trigger', async () => {
+      setMode('left', 'WeightTraining');
+      const letEnd = left.hold('unload');
+      const start = call('device.start_guided_load', START);
+      await written(left, 'unload');
+
+      letEnd();
+      for (let step = 0; step < 1000 && !left.writes.includes('trigger'); step += 1) {
+        expect(() => swapSlots(state)).toThrow(/Not swapped/);
+        await Promise.resolve();
+      }
+
+      expect(left.writes).toEqual(['unload', 'trigger']);
+      left.setPhase('active');
+      await start;
+    });
+
     it('refuses a swap while it waits for the unit to confirm an auto-switch', async () => {
       setMode('left', 'Damper');
       const start = call('device.start_guided_load', { ...START, autoSwitchMode: true });
@@ -263,6 +281,43 @@ describe('a guided-load start keeps every write on the unit it named (VW-1216)',
 
       expect((await start).payload.ok).toBe(true);
       expect((await call('slot.swap')).isError).toBe(false);
+    });
+
+    it('refuses a swap until the other side has stopped writing, when one side is refused', async () => {
+      setMode('left', 'WeightTraining');
+      setMode('right', 'Damper');
+      const letEnd = left.hold('unload');
+
+      const { payload } = await call('bilateral.start_guided_load', { targetWeightLbs: 20 });
+
+      expect(payload.code).toBe('GUIDED_LOAD_MODE_MISMATCH');
+      expect(left.writes).toEqual(['unload']);
+      await expectSwapRefused();
+      letEnd();
+      await vi.waitFor(async () => expect((await call('slot.swap')).isError).toBe(false));
+      expect([...left.writes, ...right.writes]).toEqual(['unload']);
+    });
+
+    it('refuses a swap while one side waits on its auto-switch after the other failed', async () => {
+      setMode('left', 'Damper');
+      setMode('right', 'Damper');
+      right.setMode = () => Promise.reject(new Error('mode write failed'));
+      const letEnd = left.hold('mode');
+
+      const { isError } = await call('bilateral.start_guided_load', {
+        targetWeightLbs: 20,
+        autoSwitchMode: true,
+      });
+
+      expect(isError).toBe(true);
+      await expectSwapRefused();
+      letEnd();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await expectSwapRefused();
+      getSlot(state, 'left').modeRevertGuard.onSettingsUpdate(1 as never);
+      await vi.waitFor(async () => expect((await call('slot.swap')).isError).toBe(false));
+      expect(left.writes).toEqual(['mode', 'unload']);
+      expect(right.writes).toEqual([]);
     });
 
     it('refuses a swap while it watches the two sides engage', async () => {
@@ -397,6 +452,34 @@ describe('a guided-load start keeps every write on the unit it named (VW-1216)',
 
       expect((await run).payload.code).toBe('LEASE_LOST');
       expect(right.writes).toEqual(['unload']);
+    });
+
+    it('an isometric test cut off by a lost lease releases one side at once while the other hangs', async () => {
+      left.hold('unload');
+      vi.useFakeTimers();
+      try {
+        let answer: unknown;
+        const run = call('isometric.measure_imbalance', {
+          primarySlot: 'left',
+          secondarySlot: 'right',
+          primarySide: 'left',
+        }).then(({ payload }) => (answer = payload.code));
+        await vi.advanceTimersByTimeAsync(50);
+
+        state.lease.steal();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(left.writes).toEqual(['unload']);
+        expect(right.writes).toEqual(['unload']);
+        expect(getSlot(state, 'right').unloadHold).toBeUndefined();
+        expect(answer).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(UNLOAD_ANSWER_MS);
+        await run;
+        expect(answer).toBe('LEASE_LOST');
+        expect(isReleaseHeld(getSlot(state, 'left'))).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('a two-unit set start unloads the side that started', async () => {

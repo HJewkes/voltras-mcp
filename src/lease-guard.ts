@@ -24,10 +24,12 @@
 
 import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { errorResult, type ToolResult } from './tools/helpers.js';
+import { slotsWithTheirBar } from './tools/held-bar.js';
 import { toolAccess, type ToolName } from './tool-registry.js';
 import type { WriteToolName } from './actions/command-summary.js';
 import { isDeviceCommand } from './state/device-command-gate.js';
-import type { ServerState } from './state/server-state.js';
+import type { ServerState, SlotState } from './state/server-state.js';
+import { isReleaseHeld, releasePendingMessage, unloadsAnswered } from './state/unload-hold.js';
 import type { ClientId } from './client-connection.js';
 import type { LeaseDenied } from './state/write-lease.js';
 
@@ -65,6 +67,40 @@ export const LEASE_EXEMPT_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>([
   // BLE link does not drop the load, it removes the ability to command the
   // motor. Ungating it would let one session strand another's loaded cable
   // with no way to release it.
+]);
+
+/**
+ * Tools that load a unit, start its motor or move it to another slot: refused on a slot whose release is still queued
+ * (VW-1198). Everything that releases, ends or disconnects stays available there.
+ */
+export const LOAD_COMMANDS: ReadonlySet<ToolName> = new Set<ToolName>([
+  'device.set_weight',
+  'device.set_mode',
+  'device.set_chains',
+  'device.set_eccentric',
+  'device.set_damper_level',
+  'device.set_assist_mode',
+  'device.set_band_max_force',
+  'device.set_isokinetic_target_speed',
+  'device.set_isokinetic_ecc_mode',
+  'device.set_isokinetic_ecc_speed_limit',
+  'device.set_isokinetic_ecc_const_weight',
+  'device.set_isokinetic_ecc_overload_weight',
+  'device.configure_isokinetic',
+  'device.start_guided_load',
+  'device.enter_row_mode',
+  'device.start_row',
+  'device.send_raw',
+  'bilateral.cascade',
+  'bilateral.start_guided_load',
+  'set.start',
+  // Switches the unit's mode and back, to show which one it is.
+  'slot.identify',
+  // Exchanges the clients but not what is recorded on each slot, the hold included.
+  'slot.swap',
+  'isometric.measure_hold',
+  'isometric.measure_max',
+  'isometric.measure_imbalance',
 ]);
 
 // The load-REDUCING tools (`device.unload`, `device.exit_guided_load`) are
@@ -137,6 +173,47 @@ function lentResult(name: string): ToolResult {
   });
 }
 
+/**
+ * The load commands that can switch a motor on. They also wait for an unload that is still
+ * running, because one queued behind a release would run after it.
+ */
+export const MOTOR_START_COMMANDS: ReadonlySet<ToolName> = new Set<ToolName>([
+  'set.start',
+  'device.start_guided_load',
+  'bilateral.start_guided_load',
+  'device.enter_row_mode',
+  'device.start_row',
+  'device.send_raw',
+  'isometric.measure_hold',
+  'isometric.measure_max',
+  'isometric.measure_imbalance',
+]);
+
+/**
+ * The slots a call would load, with the other side of a shared bar. A call that names no slot
+ * may reach every one.
+ */
+async function slotsInReach(args: unknown, state: ServerState): Promise<SlotState[]> {
+  const all = [...state.slots.values()];
+  const { slot: one, slots, exerciseId } = (args ?? {}) as Record<string, unknown>;
+  const ids = one !== undefined ? [one] : Array.isArray(slots) ? slots : undefined;
+  if (ids === undefined) return all;
+  const named = all.filter((slot) => ids.includes(slot.slotId));
+  return slotsWithTheirBar(state, named, typeof exerciseId === 'string' ? exerciseId : undefined);
+}
+
+function releasePendingResult(held: SlotState, args: unknown): ToolResult {
+  const { slot } = (args ?? {}) as Record<string, unknown>;
+  const onItsBar = slot !== undefined && slot !== held.slotId;
+  const message = releasePendingMessage(held.slotId);
+  return errorResult({
+    code: 'RELEASE_PENDING',
+    message: onItsBar
+      ? `${message} Slot \`${String(slot)}\` is on one bar with it, so it must not be loaded either.`
+      : message,
+  });
+}
+
 /** Count a device command as running for as long as its handler does. */
 function counted(name: WriteToolName, inner: ToolHandler, state: ServerState): ToolHandler {
   if (!isDeviceCommand(name)) return inner;
@@ -151,6 +228,9 @@ function leaseGuarded(
   self: ClientId,
 ): ToolHandler {
   return async (args: unknown, extra?: unknown): Promise<ToolResult> => {
+    // First, so that no await below lets the lease move before the command runs.
+    const reach = LOAD_COMMANDS.has(name) ? await slotsInReach(args, state) : [];
+    if (MOTOR_START_COMMANDS.has(name)) await Promise.all(reach.map(unloadsAnswered));
     // Before `tryAcquire`: taking a free lease would revoke the loan.
     if (isDeviceCommand(name) && state.lease.isLent()) return lentResult(name);
     const decision = state.lease.tryAcquire(self);
@@ -163,6 +243,8 @@ function leaseGuarded(
         message: deniedMessage(name, decision),
       });
     }
+    const held = reach.find(isReleaseHeld);
+    if (held !== undefined) return releasePendingResult(held, args);
     return inner(args, extra);
   };
 }
