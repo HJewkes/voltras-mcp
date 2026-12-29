@@ -427,18 +427,25 @@ describe.each(['primary', 'left'])('a disconnect of %s in the middle of a cascad
     expect(weight).not.toHaveBeenCalled();
   });
 
-  it('after its last write was sent, does not let it answer ok', async () => {
-    await connect(slot);
-    slowWrites();
-    const chains = vi.spyOn(slotOf(slot).client, 'setChains');
-    const cascade = start('bilateral.cascade', { slots: [slot], ...settings });
-    while (chains.mock.calls.length === 0) await pass(10);
-    expect(cascade.answer).toBeUndefined();
+  it.each(['is on its way', 'was taken and the read-back is awaited'])(
+    'when its last write %s, does not let it answer ok',
+    async (when) => {
+      await connect(slot);
+      slowWrites();
+      const chains = vi.spyOn(slotOf(slot).client, 'setChains');
+      const cascade = start('bilateral.cascade', { slots: [slot], ...settings });
+      const reached = () =>
+        when === 'is on its way'
+          ? chains.mock.calls.length > 0
+          : chains.mock.settledResults[0]?.type === 'fulfilled';
+      while (!reached()) await pass(1);
+      expect(cascade.answer).toBeUndefined();
 
-    const disconnect = start('device.disconnect', { slot });
-    await pass(30_000);
+      const disconnect = start('device.disconnect', { slot });
+      await pass(30_000);
 
-    expect(disconnect.answer).toEqual({ ok: true });
-    expect(cascade.answer).toMatchObject({ ok: false, stopped: { code: 'UNIT_CHANGED' } });
-  });
+      expect(disconnect.answer).toEqual({ ok: true });
+      expect(cascade.answer).toMatchObject({ ok: false, stopped: { code: 'UNIT_CHANGED' } });
+    },
+  );
 });

@@ -150,7 +150,9 @@
       "file": "src/tools/cascade-stop.ts",
       "find": "      if (gone !== undefined) reason ??= unitChanged(gone.slot.slotId);\n",
       "replace": "",
-      "kills": ["after its last write was sent, does not let it answer ok"]
+      "kills": [
+        "when its last write was taken and the read-back is awaited, does not let it answer ok"
+      ]
     }
   ]
 }
