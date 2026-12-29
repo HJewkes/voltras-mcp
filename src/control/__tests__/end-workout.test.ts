@@ -113,6 +113,28 @@ describe('end workout', () => {
     expect((await bench.linked()).length - before).toBe(added);
   });
 
+  it.each([
+    ['unlinked', undefined],
+    ['linked to another workout', 'day-old'],
+  ])('ends an idle session %s at its last rep, apart from this workout', async (_name, old) => {
+    await bench.deps.handlers['session.end']({ slot: 'left' });
+    await coachStarts('left', {}, false);
+    const idle = bench.live('left').session!;
+    idle.startedAt = new Date(Date.now() - 7 * 3_600_000).toISOString();
+    Object.assign(bench.state.slots.get('left')!.client, { isConnected: false });
+    if (old !== undefined) {
+      const template = { id: old, weekId: 'week', name: 'Old', orderIndex: 1 };
+      await bench.state.store.putWorkoutTemplate(template);
+      const link = { sessionId: idle.sessionId, workoutTemplateId: old };
+      await bench.deps.handlers['plan.attach_to_session'](link);
+    }
+    const before = await bench.linked();
+    expect(await end()).toMatchObject({ outcome: 'ok', result: { workoutId: 'day-a' } });
+    const ended = await bench.state.store.getSession(idle.sessionId);
+    expect(ended).toMatchObject({ endedAt: idle.startedAt, closedBy: 'rule:idle' });
+    expect(await bench.linked()).toEqual(before);
+  });
+
   it('is refused, not failed, when the plan cannot be read', async () => {
     failStore(bench.state, 'getAssignmentsForSession', 1);
     expect(await end()).toMatchObject({ outcome: 'refused' });

@@ -1,5 +1,6 @@
 // "End workout" from a dashboard screen (VW-1143): mark it done, then end each session.
 
+import { readStaleLiveSession } from '../state/idle-session-close.js';
 import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import {
@@ -31,8 +32,11 @@ interface EndPlan {
 async function planEnd(state: ServerState): Promise<EndPlan> {
   const slots = [...state.slots.values()].filter(({ live }) => live.session !== undefined);
   if (slots.length === 0) throw new Refusal('no_session', 'No session is open.');
+  // One idle for hours is not part of this workout: it is ended, but neither links nor is linked.
+  const now = new Date();
+  const current = slots.filter(({ slotId }) => !readStaleLiveSession(state, slotId, now));
   const open = await Promise.all(
-    slots.map(async ({ slotId, live }) => {
+    current.map(async ({ slotId, live }) => {
       const { sessionId, lifter } = live.session!;
       const links = await state.store.getAssignmentsForSession(sessionId);
       const own = links.find((link) => link.workoutTemplateId !== undefined)?.workoutTemplateId;

@@ -470,6 +470,7 @@ end.
 | `failed`  | `end_failed`      | Marked done, with a session still open where `sessionOpen` is `true`  |
 | `failed`  | `may_be_loaded`   | Every session ended, but a unit may hold a load. Use its own controls |
 
+A session idle for 6 hours is ended at its last rep, and is not counted as part of this workout.
 After `complete_failed` or `end_failed`, a new tap with a new `actionId` finishes the job.
 
 ## Plan builder write routes
@@ -501,8 +502,9 @@ Setting [`VMCP_REMOTE_HOST`](/reference/environment-variables) opens a second po
 the same routes to paired devices only. Until a device is paired, every route answers 401
 `not_paired` except the pairing page at `/` and `/app`, `POST /api/pair`, the web manifest and
 the app icons (`src/dashboard/remote/gate.ts`). A paired device may extend or skip a rest and
-save bodyweight, the weekly check-in and the session check-in. It may release the load when
-`VMCP_DASHBOARD_CONTROL` allows it. Any other write answers 403 `device_not_allowed`
+save bodyweight, the weekly check-in and the session check-in. `VMCP_DASHBOARD_CONTROL` decides
+the rest: at `release` or higher it may [release the load](#release-load), and at `workout` or
+higher it may [end the workout](#end-workout). Any other write answers 403 `device_not_allowed`
 (`src/dashboard/remote/device-writes.ts`).
 
 ### Pairing a phone or iPad
