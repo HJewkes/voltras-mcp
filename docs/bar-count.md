@@ -72,7 +72,8 @@ the series, never doubled. A rigid set's baseline has no side.
 
 What a unit is set to stays per unit: `progression.get_for_exercise`,
 `plan.suggest_progression`, warm-up ramps, relative intensity and load drift read each
-unit's own row.
+unit's own row. Load drift compares that row with the unit's setting from the plan, half of
+a planned total; where the plan's number is not clear, it says nothing (VW-1176).
 
 A goal target set before this reads one unit's load. Its own start set decides its scale
 (`src/analytics/bar-goal-scale.ts`): one unit's load reads its progress at one unit's load;
