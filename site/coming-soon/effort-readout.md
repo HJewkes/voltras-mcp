@@ -52,7 +52,7 @@ to you (`src/dashboard/spa/panels/fatigue-view.ts:458-459`<!-- anchor: conversio
 
 Each live and finished set in the dashboard snapshot already carries a resolved effort (RIR
 and RPE once a fitted profile exists), and the analytics compute it
-(`src/dashboard/read-models/snapshot.ts:32-40`<!-- anchor: Nothing in the SPA reads -->). The wall does not read it yet. It never shows a
+(`src/dashboard/read-models/snapshot.ts:33-41`<!-- anchor: Nothing in the SPA reads -->). The wall does not read it yet. It never shows a
 number here until a trusted curve exists.
 
 No spoken cue says an RPE or RIR number either. The cue rules only speak at the start of a set,

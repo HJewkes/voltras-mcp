@@ -67,7 +67,7 @@ their writes then fail.
 
 The server runs a small web dashboard next to itself. It listens on `127.0.0.1`, the address that
 only your own computer can reach, so a phone or another computer on your network cannot open it
-(`src/dashboard/server.ts:4-11`<!-- anchor: deliberate security posture -->, `src/dashboard/server.ts:327`<!-- anchor: loopback only -->). It sends no headers that
+(`src/dashboard/server.ts:4-11`<!-- anchor: deliberate security posture -->, `src/dashboard/server.ts:328`<!-- anchor: loopback only -->). It sends no headers that
 would let another website read its data (`src/dashboard/server.ts:14-17`<!-- anchor: CORS headers are intentionally absent -->).
 
 One setting changes that. `VMCP_REMOTE_HOST` opens a second local port that `tailscale serve`
@@ -78,10 +78,10 @@ Most of its routes only read: the live readings, your history, your plan, and yo
 (`src/dashboard/server.ts:28-85`<!-- anchor: GET /api/snapshot -->). A small set of routes can change things: six routes that edit
 your training plan, two that extend or skip the running rest, and an action route that runs only
 tools on a fixed list
-(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1499-1507`<!-- anchor: allowlist -->).
+(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1500-1508`<!-- anchor: allowlist -->).
 
 Every change request passes a guard before anything else happens
-(`src/dashboard/server.ts:844-860`<!-- anchor: checkWriteAccess -->). The guard requires all of these
+(`src/dashboard/server.ts:845-861`<!-- anchor: checkWriteAccess -->). The guard requires all of these
 (`src/dashboard/write-guard.ts:12-32`<!-- anchor: Origin must be the sidecar's own origin -->):
 
 - the request is addressed to your own machine by name;

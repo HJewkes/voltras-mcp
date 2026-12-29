@@ -33,7 +33,7 @@ npm run build && npm run build:dashboard
 ```
 
 `npm run build` alone gives you a working server whose `/app` page shows only a "SPA not
-built" placeholder (`src/dashboard/server.ts:2699-2702`<!-- anchor: SPA_NOT_BUILT_HTML -->). The plugin
+built" placeholder (`src/dashboard/server.ts:2707-2710`<!-- anchor: SPA_NOT_BUILT_HTML -->). The plugin
 launcher runs `npm run build:dashboard` for you when the built dashboard is missing or older
 than its source (`plugins/voltras-channel/bin/voltras-mcp-launch.sh:80-87`<!-- anchor: npm run build:dashboard -->).
 
@@ -67,9 +67,9 @@ answer the question:
 - `dashboardDisabledReason` is `"disabled"` when `VMCP_DASHBOARD_PORT` set to `off` or `0`
   turned the dashboard off, and `null` otherwise (`src/server.ts:68`<!-- anchor: raw === 'off' || raw === '0' -->, `src/server.ts:211`<!-- anchor: disabledReason -->).
 
-The default port is `7723` (`src/dashboard/server.ts:326`<!-- anchor: DEFAULT_DASHBOARD_PORT = 7723 -->). When another process already
+The default port is `7723` (`src/dashboard/server.ts:327`<!-- anchor: DEFAULT_DASHBOARD_PORT = 7723 -->). When another process already
 holds it, for example a second Claude Code session, the dashboard binds a port the operating
-system picks instead of failing (`src/server.ts:163-177`<!-- anchor: Fall back -->, `src/dashboard/server.ts:544-547`<!-- anchor: listen(EPHEMERAL_PORT -->). So read `dashboardUrl` rather than
+system picks instead of failing (`src/server.ts:163-177`<!-- anchor: Fall back -->, `src/dashboard/server.ts:545-548`<!-- anchor: listen(EPHEMERAL_PORT -->). So read `dashboardUrl` rather than
 typing `7723`. The server also writes the address it bound to stderr, as an `info` log
 line (`src/server.ts:188`<!-- anchor: dashboard sidecar listening at -->).
 
@@ -77,7 +77,7 @@ line (`src/server.ts:188`<!-- anchor: dashboard sidecar listening at -->).
 
 Open `dashboardUrl` in a browser on the same machine. The dashboard binds `127.0.0.1` only,
 so another computer or a phone on your network cannot reach it
-(`src/dashboard/server.ts:328`<!-- anchor: DEFAULT_DASHBOARD_HOST = '127.0.0.1' -->).
+(`src/dashboard/server.ts:329`<!-- anchor: DEFAULT_DASHBOARD_HOST = '127.0.0.1' -->).
 
 Phones and tablets use a second port, through Tailscale, that answers only devices you have
 paired. It is off until you set `VMCP_REMOTE_HOST`. You pair a device from the **phones** page on
@@ -110,12 +110,12 @@ Read `dashboardDisabledReason`. If it is `"disabled"`, `VMCP_DASHBOARD_PORT` is 
 dashboard failed to start. Either the port was held and the fallback port the operating
 system picked failed too, or the bind failed for another reason, which gets no fallback. The
 server logs the reason to stderr and keeps running without a dashboard
-(`src/server.ts:179-196`<!-- anchor: isAddressInUse(err) -->, `src/dashboard/server.ts:544-546`<!-- anchor: if (!retryable) throw err -->).
+(`src/server.ts:179-196`<!-- anchor: isAddressInUse(err) -->, `src/dashboard/server.ts:545-547`<!-- anchor: if (!retryable) throw err -->).
 
 ### The page says "SPA not built"
 
 The server is built but the dashboard is not. Run `npm run build:dashboard` and reload the
-page (`src/dashboard/server.ts:2699-2702`<!-- anchor: SPA_NOT_BUILT_HTML -->).
+page (`src/dashboard/server.ts:2707-2710`<!-- anchor: SPA_NOT_BUILT_HTML -->).
 
 ### The page shows a different session
 
