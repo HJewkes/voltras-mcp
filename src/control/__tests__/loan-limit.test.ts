@@ -17,7 +17,7 @@ import { MAX_SLOTS } from '../../state/server-state.js';
 import { LOAN_LIMIT_MS } from '../../state/write-lease.js';
 import { BUSY_TIMEOUT_MS } from '../../store/busy-timeout.js';
 import { endWorkoutCommand } from '../end-workout.js';
-import { releaseLoad } from '../release-load.js';
+import { RELEASE_ANSWER_MS, releaseLoad } from '../release-load.js';
 import { controlCommand, type CommandResult } from '../run-command.js';
 import { setUpBench, type Bench } from './fixtures/workout-bench.js';
 
@@ -273,7 +273,7 @@ it('a loan does not block "Release load", while it is out or after the limit', a
   expect((await releaseLoad(bench.state)).sides).toMatchObject(released);
 });
 
-it('"Release load" waits on a unit whose own write hangs, and releases the other at once', async () => {
+it('"Release load" answers in time for a unit whose own write hangs, and releases the other', async () => {
   const { step, finish } = held();
   // As in the SDK: a unit's writes go out one at a time, each once the one before has settled.
   const release = bench.state.slots.get('left')!.client.unloadDevice.bind(undefined);
@@ -285,14 +285,17 @@ it('"Release load" waits on a unit whose own write hangs, and releases the other
   void bench.tap(cascade());
   await pass(LOAN_LIMIT_MS);
   const answered = vi.fn();
-  const report = releaseLoad(bench.state);
-  void report.then(answered);
-  await pass(LOAN_LIMIT_MS);
-  expect(bench.writes).toContain('write:right');
-  expect(bench.writes).not.toContain('write:left');
-  expect(answered).not.toHaveBeenCalled();
+  void releaseLoad(bench.state).then(answered);
+  await pass(RELEASE_ANSWER_MS);
 
+  const sides = [
+    { slot: 'left', verdict: 'unconfirmed' },
+    { slot: 'right', verdict: 'confirmed' },
+  ];
+  expect(answered).toHaveBeenCalledWith({ ok: false, sides });
+  expect(bench.writes).toContain('write:right');
+  // Behind the hung write, never beside it.
+  expect(bench.writes).not.toContain('write:left');
   await finish();
-  expect((await report).sides).toHaveLength(2);
   expect(bench.writes).toContain('write:left');
 });

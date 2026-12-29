@@ -123,12 +123,12 @@
       ]
     },
     {
-      "name": "one unit's release waits for the other's",
-      "file": "src/tools/bar-unload.ts",
-      "find": "  const sides = await Promise.all(slotIds.map((slotId) => settleSideUnload(state, slotId)));\n",
-      "replace": "  const sides: SideUnload[] = [];\n  for (const slotId of slotIds) sides.push(await settleSideUnload(state, slotId));\n",
+      "name": "the release answer waits for a hung write",
+      "file": "src/control/release-load.ts",
+      "find": "Promise.race([result, deadline])",
+      "replace": "result",
       "kills": [
-        "\"Release load\" waits on a unit whose own write hangs, and releases the other at once"
+        "\"Release load\" answers in time for a unit whose own write hangs, and releases the other"
       ]
     }
   ]

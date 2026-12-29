@@ -394,8 +394,8 @@ higher. While it is off, both ports answer 403 `control_off`.
   (`src/control/release-load.ts`).
 - Every write goes out before any unit has answered, so one side never waits for the other.
 - A unit takes its Bluetooth writes in turn. If an earlier write to a unit hangs, the release to
-  that unit waits behind it, and there is no answer until that write ends or the link drops. The
-  other unit is still released. Use the unit's own controls.
+  that unit waits behind it until that write ends or the link drops, and the answer for that unit
+  is `unconfirmed`. The other unit is still released. Use the unit's own controls.
 - The body is `{ actionId }`, and may be empty. Any other field answers 400 `invalid_input`. A
   body that is broken, or has not arrived within 0.2 seconds, does not hold the release back
   (`src/dashboard/control-routes.ts`).
@@ -404,7 +404,7 @@ higher. While it is off, both ports answer 403 `control_off`.
 The answer is 200 with `{ ok, sides }`. Each side is `{ slot, verdict }`, any not confirmed first:
 
 - `confirmed`: the unit reported the release.
-- `unconfirmed`: the release was sent, and the unit did not report it in time.
+- `unconfirmed`: the unit did not report the release in time. It may not have been sent yet.
 - `failed`: the release could not be sent.
 - `offline`: the unit is not connected, and may still be loaded.
 
