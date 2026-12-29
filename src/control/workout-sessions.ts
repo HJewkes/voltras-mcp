@@ -8,6 +8,7 @@
 
 import { mapSdkError, UserFacingError } from '../errors.js';
 import { log } from '../logger.js';
+import { endStaleLiveSession } from '../state/idle-session-close.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
 import type { ControlHandlers } from './capture-device-handlers.js';
 import type { CommandResult } from './run-command.js';
@@ -49,12 +50,16 @@ export async function checkThen<P>(
   return act(plan);
 }
 
-/** End every session on `slots`, and name the slots where one is still open. */
+/**
+ * End every session on `slots`, and name the slots where one is still open. One idle for hours is
+ * ended at its last rep, not now.
+ */
 export async function endSessions(
-  { handlers }: WorkoutDeps,
+  { state, handlers }: WorkoutDeps,
   slots: readonly SlotState[],
 ): Promise<string[]> {
   for (const { slotId, live } of slots) {
+    await endStaleLiveSession(state, slotId, new Date());
     const { session } = live;
     if (session === undefined) continue;
     const ended = await handlers['session.end']({ slot: slotId });

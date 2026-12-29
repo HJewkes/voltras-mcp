@@ -42,6 +42,24 @@
       "find": "lifter === undefined ? workoutId : null",
       "replace": "lifter === undefined || lifter ? workoutId : null",
       "kills": ["end workout never links a guest"]
+    },
+    {
+      "name": "an idle session is credited to this workout",
+      "file": "src/control/end-workout.ts",
+      "find": "!readStaleLiveSession(state, slotId, now)",
+      "replace": "slotId !== '' || !readStaleLiveSession(state, slotId, now)",
+      "kills": [
+        "end workout ends an idle session unlinked at its last rep, apart from this workout"
+      ]
+    },
+    {
+      "name": "an idle session is ended as if it were now",
+      "file": "src/control/workout-sessions.ts",
+      "find": "    await endStaleLiveSession(state, slotId, new Date());\n",
+      "replace": "",
+      "kills": [
+        "end workout ends an idle session unlinked at its last rep, apart from this workout"
+      ]
     }
   ]
 }
