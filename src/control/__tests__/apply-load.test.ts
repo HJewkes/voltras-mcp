@@ -151,6 +151,13 @@ describe('apply planned load', () => {
     await refuses(bench.tap(apply, before), 'scale_not_stored');
   });
 
+  it('is refused on one unit too, for an old number that may have been a bar total', async () => {
+    const before = await shown();
+    await planPress(bench, { targetWeightLbs: 140 });
+    await confirmCard(bench, { anchor: 'low', units: 1, unitSlot: 'right' });
+    await refuses(bench.tap(apply, before), 'scale_not_stored');
+  });
+
   it('is refused over the load limit, for one unit', async () => {
     const before = await shown();
     limit(44);
@@ -236,10 +243,10 @@ describe('-5 and +5', () => {
     expect(await tapStep(-5, 20)).toMatchObject({ outcome: 'ok', result: { perUnitLbs: 15 } });
   });
 
-  it('go nowhere when nobody said how the two units are joined', async () => {
+  it('go nowhere when no card says how the units are used', async () => {
     await confirmCard(bench, { anchor: 'low' });
     await refuses(tapStep(-5, 20), 'units_not_stated');
-    await refuses(tapStep(5, 20), 'scale_mismatch');
+    await refuses(tapStep(5, 20), 'units_not_stated');
   });
 
   it('are refused when a pair reports two loads, and apply may still set both', async () => {

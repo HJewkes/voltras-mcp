@@ -603,7 +603,7 @@ each unit holds. It makes the same checks and ends the same way.
 
 - A step up may go 10 lb over `offeredLoad.perUnitLbs` as it is now, for each unit, and no further.
   With no offer there is no step up.
-- A step down needs no offer, and passes that ceiling and `VMCP_LOAD_LIMIT_LBS`. It still makes every
+- A step down needs no offer, only a lift whose units are known, and passes that ceiling and `VMCP_LOAD_LIMIT_LBS`. It still makes every
   other check.
 - Two units that report different loads are not stepped. Apply planned load may still set both.
 - Two quick taps on `+5` move the load once, because the second still names the old number.

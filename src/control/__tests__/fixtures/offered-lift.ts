@@ -5,7 +5,7 @@ import { LOCAL_USER_ID, type SetupCard, type StoredPlannedExercise } from '../..
 import { toppedOutSet } from '../../../tools/__tests__/fixtures/stale-basis.js';
 import type { Bench } from './workout-bench.js';
 
-const PRESS = 'cable-chest-press';
+export const PRESS = 'cable-chest-press';
 
 export const BAR: SetupCard = { anchor: 'low', units: 2, coupling: 'rigid' };
 export const HANDLES: SetupCard = { anchor: 'low', units: 2, coupling: 'independent' };
