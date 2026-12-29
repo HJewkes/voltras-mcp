@@ -14,7 +14,8 @@ import {
   type WriteGuardHeaders,
   type WriteGuardRejection,
 } from '../write-guard.js';
-import { PAIRING_LIFETIME_MS, type PairedDevice } from './paired-devices.js';
+import type { PairedDevice } from './paired-devices.js';
+import { PAIRING_LIFETIME_MS } from './pairing-lifetime.js';
 
 const DEVICE_COOKIE = '__Host-vmcp_device';
 

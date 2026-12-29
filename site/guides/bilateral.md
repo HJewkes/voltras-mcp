@@ -127,6 +127,14 @@ trigger, because engagement waits for the lifter's pull and the unit's own count
 (`src/state/pair-engagement.ts`<!-- anchor: export const PAIR_ENGAGE_SKEW_MS -->). A side
 whose release was not confirmed reads `unknown` until the device reports it released.
 
+Each side of a called-off start also carries `flow_end`. `sent` means the command that ends
+the guided load went out, not that the unit confirmed it. `failed` means the unit may still
+engage on its own, even after a confirmed release: that side comes first, reads `unknown`,
+and the `warning` says so. Keep hands off the bar once it is racked, use the unit's own
+controls, then call `bilateral.unload`. The side reads `unloaded` again only once an unload
+has ended the guided load and the device has reported the release
+(`src/tools/pair-call-off.ts`<!-- anchor: export async function callOffPair( -->).
+
 ## Reading per-slot events
 
 Most push events carry a `slot` meta key: `primary` for a single-device flow, `left` /

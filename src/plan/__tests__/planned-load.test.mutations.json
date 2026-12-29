@@ -1,0 +1,146 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a failed card read is treated as separate",
+      "file": "src/plan/lift-units.ts",
+      "find": "    return 'unreadable';\n",
+      "replace": "    return 'separate';\n",
+      "kills": [
+        "readLiftUnits (VW-1176) reads cable-row as unreadable when the card fails to read",
+        "readLiftUnits (VW-1176) reads vts-squat as unreadable when the card fails to read"
+      ]
+    },
+    {
+      "name": "a failed card read falls back to the catalog",
+      "file": "src/plan/lift-units.ts",
+      "find": "    return 'unreadable';\n",
+      "replace": "    return couplingAtClose(undefined, exerciseId, false) === 'rigid' ? 'shared_bar' : 'separate';\n",
+      "kills": ["readLiftUnits (VW-1176) reads vts-squat as unreadable when the card fails to read"]
+    },
+    {
+      "name": "a free-weight lift is read as on a unit",
+      "file": "src/plan/lift-units.ts",
+      "find": "  if (isLoggedLift(source.exercises.getById(exerciseId))) return 'no_unit';\n",
+      "replace": "",
+      "kills": ["readLiftUnits (VW-1176) reads a free-weight lift as on no unit"]
+    },
+    {
+      "name": "an older one-unit card wins over a later coupling",
+      "file": "src/plan/lift-units.ts",
+      "find": "joinedAfterOneUnit(setups) ? 'unreadable' : 'one_unit'",
+      "replace": "'one_unit'",
+      "kills": [
+        "readLiftUnits (VW-1176) refuses to choose when a coupling was stated after a one-unit card"
+      ]
+    },
+    {
+      "name": "any coupling on file blocks a later one-unit card",
+      "file": "src/plan/lift-units.ts",
+      "find": "b.confirmedAt!.localeCompare(a.confirmedAt!)",
+      "replace": "a.confirmedAt!.localeCompare(b.confirmedAt!)",
+      "kills": [
+        "readLiftUnits (VW-1176) reads a latest unit count of 1 as one unit, even on a catalog bar lift"
+      ]
+    },
+    {
+      "name": "the unit count on the card is ignored",
+      "file": "src/plan/lift-units.ts",
+      "find": "?.units === 1)",
+      "replace": "?.units === undefined && false)",
+      "kills": [
+        "readLiftUnits (VW-1176) reads a latest unit count of 1 as one unit, even on a catalog bar lift"
+      ]
+    },
+    {
+      "name": "the catalog's bar default is ignored",
+      "file": "src/plan/lift-units.ts",
+      "find": "couplingAtClose(await getStatedCoupling(cards, key), exerciseId, false)",
+      "replace": "await getStatedCoupling(cards, key)",
+      "kills": ["readLiftUnits (VW-1176) reads vts-squat with nothing stated as a shared bar"]
+    },
+    {
+      "name": "a total is rounded up",
+      "file": "src/plan/planned-load.ts",
+      "find": "Math.floor(planned",
+      "replace": "Math.ceil(planned",
+      "kills": ["plannedUnitSetting (VW-1176) rounds an odd total down and says what was left off"]
+    },
+    {
+      "name": "a total is rounded to the nearest setting",
+      "file": "src/plan/planned-load.ts",
+      "find": "Math.floor(planned",
+      "replace": "Math.round(planned",
+      "kills": ["plannedUnitSetting (VW-1176) rounds an odd total down and says what was left off"]
+    },
+    {
+      "name": "an unknown scale on a shared bar gives a number",
+      "file": "src/plan/planned-load.ts",
+      "find": "  if (lift === 'one_unit') return undefined;\n",
+      "replace": "  if (lift !== 'separate') return undefined;\n",
+      "kills": [
+        "plannedUnitSetting (VW-1176) gives no load on a shared bar when nobody said what the number counts"
+      ]
+    },
+    {
+      "name": "an imported number for two handles gives a load",
+      "file": "src/plan/planned-load.ts",
+      "find": "lift === 'separate' && row.externalId === undefined",
+      "replace": "lift === 'separate'",
+      "kills": [
+        "plannedUnitSetting (VW-1176) gives no load for an unmarked imported number on separate units"
+      ]
+    },
+    {
+      "name": "a scale that does not fit the lift is read anyway",
+      "file": "src/plan/planned-load.ts",
+      "find": "row.targetWeightScale === fits ? undefined : 'scale_mismatch'",
+      "replace": "row.targetWeightScale === fits ? undefined : undefined",
+      "kills": [
+        "plannedUnitSetting (VW-1176) gives no load for bar_total on separate, and never converts",
+        "plannedUnitSetting (VW-1176) gives no load for bar_total on one_unit, and never converts",
+        "plannedUnitSetting (VW-1176) gives no load for each_unit on shared_bar, and never converts"
+      ]
+    },
+    {
+      "name": "a shared bar's total is set on each unit",
+      "file": "src/plan/planned-load.ts",
+      "find": "lift === 'shared_bar' ? 2 : 1",
+      "replace": "1",
+      "kills": ["plannedUnitSetting (VW-1176) sets each unit to half a bar total"]
+    },
+    {
+      "name": "an unreadable card gives a load",
+      "file": "src/plan/planned-load.ts",
+      "find": "  if (lift === 'unreadable') return noLoad('lift_unreadable');\n",
+      "replace": "  if (lift === 'unreadable') lift = 'separate';\n",
+      "kills": [
+        "plannedUnitSetting (VW-1176) gives no load when the card cannot be read, with scale undefined",
+        "plannedUnitSetting (VW-1176) gives no load when the card cannot be read, with scale each_unit"
+      ]
+    },
+    {
+      "name": "a free-weight load is set on a unit",
+      "file": "src/plan/planned-load.ts",
+      "find": "  if (lift === 'no_unit') return noLoad('not_on_units');\n",
+      "replace": "  if (lift === 'no_unit') lift = 'separate';\n",
+      "kills": [
+        "plannedUnitSetting (VW-1176) gives no load for a free-weight lift, with scale undefined"
+      ]
+    },
+    {
+      "name": "a load out of range is clamped into it",
+      "file": "src/plan/planned-load.ts",
+      "find": "  const perUnitLbs = Math.floor(planned / units / ladder.stepLbs) * ladder.stepLbs;\n",
+      "replace": "  const stepped = Math.floor(planned / units / ladder.stepLbs) * ladder.stepLbs;\n  const perUnitLbs = Math.min(ladder.maxLbs, Math.max(ladder.minLbs, stepped));\n",
+      "kills": ["plannedUnitSetting (VW-1176) never moves a number into the range a unit can take"]
+    },
+    {
+      "name": "the heaviest setting is not checked",
+      "file": "src/plan/planned-load.ts",
+      "find": " && perUnitLbs <= ladder.maxLbs",
+      "replace": "",
+      "kills": ["plannedUnitSetting (VW-1176) never moves a number into the range a unit can take"]
+    }
+  ]
+}

@@ -34,7 +34,7 @@ Omit `slots` for every bound slot. `sides` gives one `verdict` per slot, any not
 
 Guided load on the two units of one bar.
 
-Both are prepared as `device.start_guided_load` prepares one, then both triggers go out at once and both are watched together until each reports `active`. Both sides pass the load limit (as `device.start_guided_load`) before either is prepared, so an over-limit target writes nothing on either side. If a trigger fails, a side stops without engaging, or one side engages and the other has not within `engageSkewMs` (default 2000) of it, both are unloaded together and the result gives `reason`, `warning` first, and a `load_state` per side: `unknown` unless the release was confirmed. Omit `slots` for the two connected slots. Waits up to `pollDurationMs`.
+Both are prepared as `device.start_guided_load` prepares one, then both triggers go out at once and both are watched together until each reports `active`. Both sides pass the load limit (as `device.start_guided_load`) before either is prepared, so an over-limit target writes nothing on either side. If a trigger fails, a side stops without engaging, or one side engages and the other has not within `engageSkewMs` (default 2000) of it, both are unloaded together and the result gives `reason`, `warning` first, and per side `release`, `flow_end` and `load_state`: `unknown` unless the release was confirmed and the flow end was sent. Omit `slots` for the two connected slots. Waits up to `pollDurationMs`.
 
 **Parameters**
 
