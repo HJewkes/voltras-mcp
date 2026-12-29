@@ -12,6 +12,7 @@ import { loadConfig } from '../config.js';
 import { log } from '../logger.js';
 import { readSlotLoadState } from '../state/load-state.js';
 import { bootstrapState, type ServerState } from '../state/server-state.js';
+import { createSlot } from '../state/slot-manager.js';
 import { UNLOAD_ANSWER_MS, isReleaseHeld } from '../state/unload-hold.js';
 import { DISCONNECT_WRITES_MS, LINK_CLOSE_MS } from '../tools/device-disconnect.js';
 
@@ -278,4 +279,114 @@ it('still tears the slot down when the SDK fails and the link does not close', a
   await settled('device.disconnect', { slot: 'left' }, DISCONNECT_WRITES_MS + LINK_CLOSE_MS);
 
   expect(state.slots.has('left')).toBe(false);
+});
+
+/** A second unit, on the slot `right`. */
+async function connectOther(): Promise<void> {
+  const connecting = state.manager.connect({ id: 'mock-other', name: 'VTR-OTHER' } as never);
+  await pass(30_000);
+  createSlot(state, 'right', await connecting);
+}
+
+/** The adapter drops the link, but its call never ends. */
+function dropWithoutEnding(slot: string): void {
+  const adapter = slotOf(slot).client.getAdapter()!;
+  const close = adapter.disconnect.bind(adapter);
+  vi.spyOn(adapter, 'disconnect').mockImplementation(async () => {
+    await close();
+    await new Promise(() => {});
+  });
+}
+
+describe.each(['primary', 'left'])('while a disconnect of %s is still waiting', (slot) => {
+  it.each(['its writes', 'its link'])('on %s, a swap is refused', async (wait) => {
+    await connect(slot);
+    await connectOther();
+    const [mine, other] = [slotOf(slot).client, slotOf('right').client];
+    if (wait === 'its writes') hangWrites(slot);
+    else {
+      const adapter = mine.getAdapter()!;
+      vi.spyOn(adapter, 'disconnect').mockImplementationOnce(
+        () => new Promise((resolve) => setTimeout(resolve, 1000)),
+      );
+    }
+    const disconnect = start('device.disconnect', { slot });
+    await pass(500);
+    expect(disconnect.answer).toBeUndefined();
+
+    expect(await settled('slot.swap', {}, 0)).toMatchObject({ code: 'RELEASE_PENDING' });
+
+    await pass(DISCONNECT_WRITES_MS);
+    expect(disconnect.answer).toEqual({ ok: true });
+    expect(mine.isConnected).toBe(false);
+    expect(slotOf('right').client).toBe(other);
+    expect(other.isConnected).toBe(true);
+  });
+
+  it('a second one joins it, and nothing is torn down twice', async () => {
+    await connect(slot);
+    await startLifting(slot);
+    const { client } = slotOf(slot);
+    const adapter = client.getAdapter()!;
+    const link = hangWrites(slot);
+    const drop = vi.spyOn(adapter, 'disconnect');
+    const closed = vi.spyOn(state.manager, 'disconnect');
+    const first = start('device.disconnect', { slot });
+    await pass(DISCONNECT_WRITES_MS / 2);
+    const asked = link.asked.mock.calls.length;
+
+    const second = start('device.disconnect', { slot });
+    await pass(DISCONNECT_WRITES_MS / 2);
+
+    expect(first.answer).toEqual({ ok: true });
+    expect(second.answer).toEqual({ ok: true });
+    expect(link.asked).toHaveBeenCalledTimes(asked);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(drop).toHaveBeenCalledTimes(2);
+  });
+
+  it('a new connection on the slot is left alone when it ends', async () => {
+    await connect(slot);
+    reportReleased(slot);
+    hangWrites(slot);
+    dropWithoutEnding(slot);
+    const { client: old } = slotOf(slot);
+    const disconnect = start('device.disconnect', { slot });
+    await pass(DISCONNECT_WRITES_MS + 1);
+    expect(old.isConnected).toBe(false);
+    const reconnect = start('device.connect', { deviceId, slot });
+    await pass(LINK_CLOSE_MS - 100);
+    expect(reconnect.answer).toMatchObject({ ok: true });
+    const fresh = slotOf(slot).client;
+    expect(fresh).not.toBe(old);
+    expect(disconnect.answer).toBeUndefined();
+
+    await pass(2 * LINK_CLOSE_MS);
+
+    expect(disconnect.answer).toEqual({ ok: true });
+    expect(slotOf(slot).client).toBe(fresh);
+    expect(fresh.isConnected).toBe(true);
+    expect(slotOf(slot).loadUncertainty).toBeDefined();
+  });
+
+  it('a connect that ends after it still gets its slot', async () => {
+    await connect(slot);
+    hangWrites(slot);
+    dropWithoutEnding(slot);
+    const disconnect = start('device.disconnect', { slot });
+    await pass(DISCONNECT_WRITES_MS + 1);
+    const { connect: dial } = state.manager;
+    vi.spyOn(state.manager, 'connect').mockImplementation(async (device) => {
+      const client = await dial.call(state.manager, device);
+      await new Promise((resolve) => setTimeout(resolve, 3 * LINK_CLOSE_MS));
+      return client;
+    });
+
+    const reconnect = await settled('device.connect', { deviceId, slot });
+
+    expect(disconnect.answer).toEqual({ ok: true });
+    expect(reconnect).toMatchObject({ ok: true });
+    expect(slotOf(slot).client.isConnected).toBe(true);
+    expect(slotOf(slot).loadUncertainty).toBeDefined();
+  });
 });
