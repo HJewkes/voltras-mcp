@@ -158,9 +158,8 @@ export const PLAN_WARMUP_RAMP_DESCRIPTION =
   "`topSet` at what the feeler supports at the window's reps-in-reserve floor, 180 s rest " +
   'before it. Stop climbing at 3-4 in reserve or when rep 1 slows. Otherwise the loads are ' +
   'unchanged and `feeler` is ignored. ' +
-  'LOAD (VW-1176): pass `plannedExerciseId` and the server works out one unit setting from the ' +
-  'plan row; `plannedLoad` gives both numbers. Or pass `workingWeightLbs`, one unit setting; on a ' +
-  'shared bar add `workingWeightIs` (`each_unit` or `bar_total`) or it is refused. ' +
+  'LOAD (VW-1176): pass `plannedExerciseId` for a plan row; `plannedLoad` reads it back. A bare ' +
+  '`workingWeightLbs` on a shared bar is refused unless `workingWeightIs` says what it counts. ' +
   '`basis: "load_unknown"` has no rows: ask what `reason` says and set nothing. ' +
   'SHARED BAR (VW-1112): row loads are unit settings. On a weighed bar each rung of ' +
   'the full ramp is a share of the load on the bar and each unit is set to (rung - bar) / 2, ' +
