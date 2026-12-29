@@ -26,6 +26,7 @@ import {
   type PairAbortReason,
 } from '../state/pair-engagement.js';
 import { getSlot, type ServerState } from '../state/server-state.js';
+import { trackSharedWork } from '../state/unit-work.js';
 import { callOffError, callOffPair, callOffWarning } from './pair-call-off.js';
 
 /** The SDK's default guided-load poll window: the pair's overall limit. */
@@ -77,13 +78,27 @@ interface Watch {
 type Outcome = { kind: 'engaged' } | { kind: 'abort'; reason: AbortReason; notEngaged: string[] };
 type AbortReason = PairAbortReason | 'trigger_rejected';
 
+/**
+ * Held as one piece of work on both units until both have engaged or been called
+ * off, so `slot.swap` cannot exchange the sides part-way (VW-1216).
+ */
 export async function startPairedGuidedLoad(
   state: ServerState,
   input: PairInput,
   deps: PairedGuidedLoadDeps,
 ): Promise<Record<string, unknown>> {
-  const now = deps.now ?? Date.now;
   const slotIds = resolvePairSlots(state, input.slots);
+  const clients = slotIds.map((slotId) => getSlot(state, slotId).client);
+  return trackSharedWork(clients, () => startOnPair(state, slotIds, input, deps));
+}
+
+async function startOnPair(
+  state: ServerState,
+  slotIds: readonly string[],
+  input: PairInput,
+  deps: PairedGuidedLoadDeps,
+): Promise<Record<string, unknown>> {
+  const now = deps.now ?? Date.now;
   // VW-1052: both sides pass the load limit before either side's preparation writes.
   for (const slotId of slotIds) deps.checkLoadLimit(slotInput(input, slotId));
   // One fence per side: the poll fence is disposed when that side's flow ends.

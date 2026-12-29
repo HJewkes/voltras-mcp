@@ -145,8 +145,7 @@ export function resetPrimarySlot(state: ServerState): void {
   // A teardown that failed part-way may have reported no drop, so end a held release here too.
   noteSlotDisconnect(slot, false);
   slot.client = new VoltraClient();
-  // A stop or a start still on the wire belongs to the outgoing client and must not hold up the next one.
-  delete slot.releaseInFlight;
+  // A start still on the wire belongs to the outgoing client and must not hold up the next one.
   cancelSetStart(slot);
   slot.live.markDisconnected(new Date().toISOString());
   slot.modeRevertGuard = new ModeRevertGuard();
@@ -269,8 +268,8 @@ function refuseWhileReleasing(slot: SlotState): void {
   if (!busy) return;
   throw makeCodedError(
     'RELEASE_PENDING',
-    `Not swapped: a release or guided-load write to slot \`${slot.slotId}\` is still in flight. ` +
-      'Try again when it has ended. If it never ends, release the load with the ' +
+    `Not swapped: a release or a guided-load start on slot \`${slot.slotId}\` has not ended. ` +
+      'Try again when it has. If it never ends, release the load with the ' +
       "unit's own controls, then disconnect and connect that unit.",
   );
 }

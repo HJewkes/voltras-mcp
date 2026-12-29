@@ -275,6 +275,27 @@
       "find": "    await slot.client.startRecording();\n    assertStartStands(slot, latch);\n",
       "replace": "    await slot.client.startRecording();\n",
       "kills": ["acceptLoadedDevice still moves the lease, and the late start opens no set"]
+    },
+    {
+      "name": "a cancelled start still starts the motor",
+      "file": "src/tools/set-tools.ts",
+      "find": "    assertNoUnloadRunning(slot, slotId);\n    assertStartStands(slot, latch);\n",
+      "replace": "    assertNoUnloadRunning(slot, slotId);\n",
+      "kills": ["a set.start still waiting to begin does not start the motor after the takeover"]
+    },
+    {
+      "name": "a drop leaves the start in flight",
+      "file": "src/state/event-bridge.ts",
+      "find": "        cancelSetStart(slot);\n",
+      "replace": "",
+      "kills": ["a set.start cut off by a drop does not block the next connection"]
+    },
+    {
+      "name": "a reset leaves the start in flight",
+      "file": "src/state/slot-manager.ts",
+      "find": "  cancelSetStart(slot);\n",
+      "replace": "",
+      "kills": ["a reset of the primary slot ends a start still on its old client"]
     }
   ]
 }

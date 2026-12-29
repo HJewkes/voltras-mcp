@@ -185,8 +185,10 @@ const LEASE_ACQUIRE_DESCRIPTION =
   'call acquires it for you. If another client holds it, this returns acquired:false with a ' +
   "hint unless `force: true` is passed, which unloads the current holder's device first " +
   '(surrendering any in-progress set) and steals the lease. If the cable cannot be confirmed ' +
-  'unloaded, this refuses unless `acceptLoadedDevice: true` is ALSO passed — do not pass that ' +
-  'unless the device is confirmed unattended, since it accepts the risk of a still-loaded cable.';
+  'unloaded, or a set was still being started, this refuses unless `acceptLoadedDevice: true` is ALSO passed — do not pass that ' +
+  'unless the device is confirmed unattended, since it accepts the risk of a still-loaded cable. ' +
+  'It answers within about 8 seconds even when a write to a unit hangs. A unit whose release is ' +
+  'still waiting then stays refused (`RELEASE_PENDING`) to the new holder too (VW-1198).';
 
 const LEASE_RELEASE_DESCRIPTION =
   'Release the device lease you hold. Surrenders (unloads) the device first if it is still ' +

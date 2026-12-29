@@ -13,7 +13,8 @@ import { log } from '../logger.js';
 import { LOAD_COMMANDS } from '../lease-guard.js';
 import { noteSlotDisconnect, readSlotLoadState } from '../state/load-state.js';
 import { bootstrapState, type ServerState } from '../state/server-state.js';
-import { createSlot, removeSlot, swapSlots } from '../state/slot-manager.js';
+import { beginSetStart } from '../state/set-start-latch.js';
+import { createSlot, removeSlot, resetPrimarySlot, swapSlots } from '../state/slot-manager.js';
 import { isReleaseHeld, UNLOAD_ANSWER_MS } from '../state/unload-hold.js';
 import { isDeviceCommand } from '../state/device-command-gate.js';
 import { createWeightFastPath } from '../tools/voice-weight.js';
@@ -466,7 +467,7 @@ it('refuses a slot swap while an unload is still running on either side', async 
   const older = left.hang();
   start('device.unload', { slot: 'left' });
   await pass(1000);
-  expect(() => swapSlots(state)).toThrow('is still in flight');
+  expect(() => swapSlots(state)).toThrow('has not ended');
   expect((await call('slot.swap')).code).toBe('RELEASE_PENDING');
   expect(slotOf('left').client).toBe(leftClient);
   expect(slotOf('right').client).toBe(rightClient);
@@ -745,6 +746,32 @@ describe('a handover with a write to one unit hung', () => {
       expect(writes).toEqual(['startRecording:left', 'unload:left']);
       expect(loadOf('left')).toBe('unloaded');
     });
+  });
+
+  it('a set.start still waiting to begin does not start the motor after the takeover', async () => {
+    connect('left');
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    let release!: () => void;
+    slotOf('left').releaseInFlight = new Promise((resolve) => (release = resolve));
+    const setStart = start('set.start', { slot: 'left' });
+    await pass(0);
+
+    const takeover = onNext('system.lease_acquire', { force: true, acceptLoadedDevice: true });
+    await pass(SET_START_SETTLE_MS + UNLOAD_ANSWER_MS);
+    expect(takeover.answer).toMatchObject({ acquired: true });
+    release();
+    await pass(0);
+
+    expect(setStart.answer?.code).toBe('LEASE_LOST');
+    expect(writes).toEqual(['unload:left']);
+  });
+
+  it('a reset of the primary slot ends a start still on its old client', () => {
+    beginSetStart(slotOf('primary'));
+
+    resetPrimarySlot(state);
+
+    expect(slotOf('primary').setStartInFlight).toBe(false);
   });
 
   it('a set.start cut off by a drop does not block the next connection', async () => {
