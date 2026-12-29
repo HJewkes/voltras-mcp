@@ -60,6 +60,16 @@ async function settled(page) {
   throw new Error('the stage never settled');
 }
 
+/** A disconnected page has no load and no heading to wait for, so it has its own title. */
+async function stageShown(page, state) {
+  if (state.load === null) {
+    await page.getByText('No Voltra connected').waitFor({ timeout: RENDER_TIMEOUT_MS });
+    return;
+  }
+  await page.getByText('Loaded', { exact: true }).waitFor({ timeout: RENDER_TIMEOUT_MS });
+  await page.getByTestId('exercise-header').getByText('8', { exact: true }).waitFor();
+}
+
 async function openState(browser, port, state, { width, height }) {
   const page = await browser.newPage({ viewport: { width, height } });
   await page.route('**/api/snapshot', (route) => route.fulfill({ json: state.snapshot }));
@@ -69,8 +79,7 @@ async function openState(browser, port, state, { width, height }) {
   // The live stream would push the server's own empty snapshot over the state's.
   await page.route('**/api/stream', (route) => route.abort());
   await page.goto(`http://127.0.0.1:${port}/app`);
-  await page.getByText('Loaded', { exact: true }).waitFor({ timeout: RENDER_TIMEOUT_MS });
-  await page.getByTestId('exercise-header').getByText('8', { exact: true }).waitFor();
+  await stageShown(page, state);
   await page.evaluate(() => document.fonts.ready);
   await settled(page);
   return page;
@@ -105,11 +114,30 @@ function hiddenTexts(page) {
   });
 }
 
+/**
+ * The value above "Loaded" and the caption under it, each null when not shown. Read from the
+ * readout itself: the stage's other words hold a dash too.
+ */
+function loadShown(page) {
+  return page.getByTestId('empty-live-stage').evaluate((stage) => {
+    const leaves = (root) =>
+      [...root.querySelectorAll('*')].filter(
+        (el) => el.childElementCount === 0 && el.textContent.trim() !== '',
+      );
+    const label = leaves(stage).find((el) => el.textContent === 'Loaded');
+    return {
+      load: label === undefined ? null : leaves(label.parentElement)[0].textContent,
+      caption: stage.querySelector('[data-testid="bar-load-caption"]')?.textContent ?? null,
+    };
+  });
+}
+
 async function findingsFor(page, state) {
-  const text = (await page.getByTestId('empty-live-stage').innerText()).replace(/\s+/g, ' ');
-  const wanted = [state.load, ...(state.caption === null ? [] : [state.caption])];
+  const shown = await loadShown(page);
   return [
-    ...wanted.filter((s) => !text.includes(s)).map((s) => `missing "${s}"`),
+    ...['load', 'caption']
+      .filter((part) => shown[part] !== state[part])
+      .map((part) => `${part} reads ${shown[part]}, not ${state[part]}`),
     ...(await hiddenTexts(page)).map((s) => `cut off or covered: "${s}"`),
   ];
 }

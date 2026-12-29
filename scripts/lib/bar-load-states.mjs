@@ -157,7 +157,21 @@ function beforeFirstSet(state) {
 
 const waitingAs = (name) => beforeFirstSet(BAR_LOAD_STATES.find((state) => state.name === name));
 
-/** The loads `scripts/loaded-weight-captures.mjs` looks for before the first set. */
+/** One unit known to be disconnected, still carrying the weight it last reported. */
+function disconnected(snapshot) {
+  return {
+    ...snapshot,
+    devices: snapshot.devices.map((entry) => ({
+      ...entry,
+      device: { ...entry.device, connected: false },
+    })),
+  };
+}
+
+/**
+ * What `scripts/loaded-weight-captures.mjs` looks for before the first set: the value above
+ * "Loaded", and `null` where no load may show.
+ */
 export const WAITING_STATES = [
   { name: 'one-unit', snapshot: waitingAs('ordinary-lift'), load: '40', caption: null },
   { name: 'two-units', snapshot: waitingAs('unweighed-bar'), load: '80', caption: CABLES_ONLY },
@@ -167,6 +181,12 @@ export const WAITING_STATES = [
     snapshot: waitingAs('partner-setting-missing'),
     load: '—',
     caption: TREAT_AS_LOADED,
+  },
+  {
+    name: 'one-unit-disconnected',
+    snapshot: disconnected(waitingAs('ordinary-lift')),
+    load: null,
+    caption: null,
   },
 ];
 

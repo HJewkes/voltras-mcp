@@ -244,4 +244,15 @@ describe('EmptyLiveView "Loaded" metric follows the display toggle (VW-63)', () 
     expect(html).toContain('kg');
     expect(html).not.toMatch(/>\s*100\s*</);
   });
+
+  it('hides the last weight of one unit known to be disconnected (VW-1176)', () => {
+    const session = sessionModel({ weightLbs: 100 });
+    const stage = (connected: boolean): string =>
+      renderToStaticMarkup(
+        createElement(EmptyLiveView, { model: model({ session, connection: { connected } }) }),
+      );
+
+    expect(stage(true)).toContain('Loaded');
+    expect(stage(false)).not.toMatch(/Loaded|>\s*100\s*</);
+  });
 });
