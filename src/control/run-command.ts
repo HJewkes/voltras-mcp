@@ -208,7 +208,12 @@ export class CommandRunner {
     const stale = staleReason(freshness, this.readFreshness());
     if (stale !== null) return refused(stale);
     const loan = await this.state.lease.borrow(() => runSafely(command, input));
-    return loan.ok ? loan.value : refused(loan.reason);
+    if (loan.ok) return loan.value;
+    return refused(loan.reason === 'engaged' && this.isSetOpen() ? 'set_open' : loan.reason);
+  }
+
+  private isSetOpen(): boolean {
+    return [...this.state.slots.values()].some(({ live }) => live.set !== undefined);
   }
 
   private readFreshness() {
@@ -229,18 +234,20 @@ async function runSafely(
   }
 }
 
-const REFUSALS: Readonly<Record<StaleReason | LoanRefusal | 'not_recorded', string>> = {
-  server_restarted: 'the server restarted since this screen was drawn; read the snapshot again',
-  session_changed: 'the session changed since this screen was drawn; read the snapshot again',
-  exercise_changed: 'the exercise changed since this screen was drawn; read the snapshot again',
-  set_changed: 'a set closed since this screen was drawn; read the snapshot again',
-  screen_too_old: 'this screen is too old to act on; read the snapshot again',
-  engaged: 'a set is open, or a cable may be loaded',
-  transferring: 'the units are being handed to another coach session',
-  command_in_flight: 'the coach is changing something',
-  already_lent: 'another screen is changing something',
-  not_recorded: 'the command could not be recorded, so it was not run',
-};
+const REFUSALS: Readonly<Record<StaleReason | LoanRefusal | 'not_recorded' | 'set_open', string>> =
+  {
+    server_restarted: 'the server restarted since this screen was drawn; read the snapshot again',
+    session_changed: 'the session changed since this screen was drawn; read the snapshot again',
+    exercise_changed: 'the exercise changed since this screen was drawn; read the snapshot again',
+    set_changed: 'a set closed since this screen was drawn; read the snapshot again',
+    screen_too_old: 'this screen is too old to act on; read the snapshot again',
+    set_open: 'Finish the set first.',
+    engaged: 'a cable may be loaded',
+    transferring: 'the units are being handed to another coach session',
+    command_in_flight: 'the coach is changing something',
+    already_lent: 'another screen is changing something',
+    not_recorded: 'the command could not be recorded, so it was not run',
+  };
 
 function refused(error: keyof typeof REFUSALS): CommandResult {
   return { outcome: 'refused', error, message: REFUSALS[error] };

@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a set opened after the first check is cut off",
+      "file": "src/control/end-workout.ts",
+      "find": "slots.some(({ live }) => live.set !== undefined)",
+      "replace": "slots.length === 0",
+      "kills": ["end workout is refused when a rep opens a set after the first check"]
+    },
+    {
+      "name": "an open set reads as a loaded cable",
+      "file": "src/control/run-command.ts",
+      "find": "loan.reason === 'engaged' && this.isSetOpen()",
+      "replace": "loan.reason !== loan.reason",
+      "kills": ["end workout is refused with a set open, and the set goes on"]
+    },
+    {
+      "name": "a failed end forgets the session",
+      "file": "src/control/workout-sessions.ts",
+      "find": "if (!succeeded('session.end', slotId, ended)) live.startSession(session);",
+      "replace": "succeeded('session.end', slotId, ended);",
+      "kills": ["end workout leaves one session open when its end fails, and a new tap finishes"]
+    },
+    {
+      "name": "the sessions end though the workout is not marked done",
+      "file": "src/control/end-workout.ts",
+      "find": "if (succeeded('plan.complete_workout', slotId, done)) continue;",
+      "replace": "if (succeeded('plan.complete_workout', slotId, done) || slotId) continue;",
+      "kills": ["end workout ends no session when the workout cannot be marked done"]
+    },
+    {
+      "name": "a unit that may be loaded is not mentioned",
+      "file": "src/control/end-workout.ts",
+      "find": "if (mayAnyUnitBeLoaded(deps.state)) {",
+      "replace": "if (mayAnyUnitBeLoaded(deps.state) && slots.length === 0) {",
+      "kills": ["end workout says so when a unit may still be loaded afterwards"]
+    },
+    {
+      "name": "a guest is linked to the owner's plan",
+      "file": "src/control/end-workout.ts",
+      "find": "lifter === undefined ? workoutId : null",
+      "replace": "lifter === undefined || lifter ? workoutId : null",
+      "kills": ["end workout never links a guest"]
+    }
+  ]
+}

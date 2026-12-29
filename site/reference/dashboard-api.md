@@ -15,6 +15,8 @@ sources:
   - src/dashboard/control-routes.ts
   - src/control/release-load.ts
   - src/control/run-command.ts
+  - src/control/workout-sessions.ts
+  - src/control/end-workout.ts
   - src/control/freshness.ts
   - src/store/sqlite-store.ts
   - src/dashboard/muscle-strength-api.ts
@@ -404,8 +406,8 @@ else, no answer included, as still loaded.
 ## Control commands
 
 Every other control route is a command: one `POST` for one thing a tap may do between sets.
-**None exists yet**, so each of their paths answers 404. This is what they will share
-(`src/control/run-command.ts`).
+**[End workout](#end-workout) is the only one so far**, and no page has a button for it yet. This
+is what they share (`src/control/run-command.ts`).
 
 The body is `{ actionId, freshness }`, and any fields of the command's own. An unknown field
 answers 400 `invalid_input`. `freshness` is the object of that name in `/api/snapshot`, sent back
@@ -426,6 +428,24 @@ A command does not stop when the screen that sent it goes away. `GET /api/contro
 answer, or `outcome: "running"`. Only the screen that sent a command can read it, and every other
 caller gets `unknown`. So does everyone after the server restarts, and the command does not run
 again.
+
+### End workout
+
+`POST /api/control/end-workout` marks the workout done, then ends the session on each unit
+(`src/control/end-workout.ts`). It takes no field of its own, and needs `VMCP_DASHBOARD_CONTROL`
+at `workout` or higher. `result` is `{ workoutId, units: [{ slot, sessionOpen }] }`, on `ok` and on
+`failed`. `workoutId` is `null` when no session was linked to a planned workout; the sessions still
+end.
+
+| `outcome` | `error`           | What is left                                                          |
+| --------- | ----------------- | --------------------------------------------------------------------- |
+| `refused` | `set_open`        | Nothing changed. "Finish the set first."                              |
+| `refused` | `no_session`      | Nothing changed. A repeat after a success gets this                   |
+| `failed`  | `complete_failed` | Every session is still open                                           |
+| `failed`  | `end_failed`      | Marked done, with a session still open where `sessionOpen` is `true`  |
+| `failed`  | `may_be_loaded`   | Every session ended, but a unit may hold a load. Use its own controls |
+
+After `complete_failed` or `end_failed`, a new tap with a new `actionId` finishes the job.
 
 ## Plan builder write routes
 
