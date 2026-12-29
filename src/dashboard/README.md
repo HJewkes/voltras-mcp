@@ -55,10 +55,11 @@ route that ever does must take it under the dashboard's own client id.
 
 Reads pass a check of their own first, and so do writes: `checkLoopbackRequest`
 runs on every request before the method or path is looked at. It refuses a
-`Host` that is not a loopback name (403 `foreign_host`) and any `X-Forwarded-*`
-or `Tailscale-*` header (403 `proxied_request`), so this port never answers
-through a proxy. The live stream, the static files and `/api/bootstrap` are
-covered too.
+`Host` that is not a loopback name (403 `foreign_host`) and any `X-Forwarded-*`,
+`Tailscale-*`, `Forwarded` or `Via` header (403 `proxied_request`). The live
+stream, the static files and `/api/bootstrap` are covered too. A proxy that adds
+no such header and rewrites `Host` to a loopback name is not detected, so never
+point one at this port.
 
 The four write checks, in the order a refusal names them:
 

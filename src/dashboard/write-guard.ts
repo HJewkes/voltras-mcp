@@ -249,22 +249,28 @@ export function checkRemoteOrigin(
   };
 }
 
-/** Header families only a proxy adds. Names are lower-cased by `node:http`. */
+/** Headers only a proxy adds, by family or exact name. `node:http` lower-cases names. */
 const PROXY_HEADER_PREFIXES = ['x-forwarded-', 'tailscale-'];
+const PROXY_HEADER_NAMES: ReadonlySet<string> = new Set(['forwarded', 'via']);
 
 /**
  * Check any request, read or write, on the loopback listener (VW-854). The host
- * must be a loopback name, and nothing may show the request came through a
+ * must be a loopback name, and no header may show the request came through a
  * proxy: a proxied client chooses its own `Host`, so the host alone proves
  * nothing there. Presence is what refuses; the header's value is never read.
+ *
+ * NOT detected: a proxy that adds none of these headers and rewrites `Host` to a
+ * loopback name. Its requests look exactly like the browser on this machine.
  */
 export function checkLoopbackRequest(headers: IncomingHttpHeaders): WriteGuardRejection | null {
   return checkNotProxied(headers) ?? checkHost(headers.host);
 }
 
 function checkNotProxied(headers: IncomingHttpHeaders): WriteGuardRejection | null {
-  const proxied = Object.keys(headers).some((name) =>
-    PROXY_HEADER_PREFIXES.some((prefix) => name.startsWith(prefix)),
+  const proxied = Object.keys(headers).some(
+    (name) =>
+      PROXY_HEADER_NAMES.has(name) ||
+      PROXY_HEADER_PREFIXES.some((prefix) => name.startsWith(prefix)),
   );
   if (!proxied) return null;
   return {
