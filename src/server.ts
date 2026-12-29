@@ -33,6 +33,7 @@ import { installPushDetail } from './state/push-detail.js';
 import { startSessionJournal } from './state/journal-install.js';
 import { captureDeviceHandlers } from './control/capture-device-handlers.js';
 import { endWorkoutCommand } from './control/end-workout.js';
+import { createNextExercise } from './control/next-exercise.js';
 import { createDashboardControl } from './control/release-load.js';
 import { startWorkoutCommand } from './control/start-workout.js';
 import { prepareReplay } from './state/replay-boot.js';
@@ -153,10 +154,13 @@ export async function runServer(): Promise<void> {
     // callbacks a connection installs (VW-502, `actions/capture-handlers.ts`).
     state.actionTools = captureActionHandlers(state);
     const controlDeps = { state, handlers: captureDeviceHandlers(state) };
-    state.control = createDashboardControl(state.config, state, [
-      startWorkoutCommand(controlDeps),
-      endWorkoutCommand(controlDeps),
-    ]);
+    const next = createNextExercise(controlDeps);
+    state.control = createDashboardControl(
+      state.config,
+      state,
+      [startWorkoutCommand(controlDeps), endWorkoutCommand(controlDeps), next.command],
+      next.read,
+    );
     registerClient(state, connection);
     wireProcessState(state, connection);
     // Before activation, so the first real tool call is journaled (VW-1059).

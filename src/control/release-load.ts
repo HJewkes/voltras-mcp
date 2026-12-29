@@ -13,6 +13,7 @@ import { log } from '../logger.js';
 import { unloadBar, type SideVerdictName } from '../tools/bar-unload.js';
 import { readSlotLoadState } from '../state/load-state.js';
 import type { ServerState } from '../state/server-state.js';
+import type { NextExercise } from './next-exercise.js';
 import { CommandRunner, type ControlCommand } from './run-command.js';
 
 export interface ReleaseLoadReport {
@@ -30,12 +31,15 @@ export interface DashboardControl {
   /** Never goes through `commands`: it needs no loan, no fresh screen and no record first. */
   releaseLoad(): Promise<ReleaseLoadReport>;
   readonly commands: CommandRunner;
+  /** What a "Next exercise" tap would move to (VW-1162), or null when it would be refused. */
+  nextExercise(): Promise<NextExercise | null>;
 }
 
 export function createDashboardControl(
   config: Pick<Config, 'dashboardControl'>,
   state: ServerState,
   commands: readonly ControlCommand[] = [],
+  nextExercise: DashboardControl['nextExercise'] = () => Promise.resolve(null),
 ): DashboardControl {
   const bootId = randomUUID();
   return Object.freeze({
@@ -43,6 +47,7 @@ export function createDashboardControl(
     bootId,
     releaseLoad: () => releaseLoad(state),
     commands: new CommandRunner(state, bootId, commands),
+    nextExercise,
   });
 }
 

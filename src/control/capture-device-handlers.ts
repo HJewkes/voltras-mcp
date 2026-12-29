@@ -16,6 +16,7 @@ export const CONTROL_TOOLS = [
   'bilateral.cascade',
   'session.start',
   'session.end',
+  'session.set_exercise',
   'plan.attach_to_session',
   'plan.complete_workout',
 ] as const;

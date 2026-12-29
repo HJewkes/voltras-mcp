@@ -18,6 +18,7 @@ sources:
   - src/control/workout-sessions.ts
   - src/control/start-workout.ts
   - src/control/end-workout.ts
+  - src/control/next-exercise.ts
   - src/control/freshness.ts
   - src/store/sqlite-store.ts
   - src/dashboard/muscle-strength-api.ts
@@ -407,8 +408,8 @@ else, no answer included, as still loaded.
 ## Control commands
 
 Every other control route is a command: one `POST` for one thing a tap may do between sets.
-**[Start workout](#start-workout) and [End workout](#end-workout) are the only ones so far**, and
-no page has a button for either yet. This is what they share (`src/control/run-command.ts`).
+**[Start workout](#start-workout), [End workout](#end-workout) and [Next exercise](#next-exercise)
+are the only ones so far**, and no page has a button for any of them yet. This is what they share (`src/control/run-command.ts`).
 
 The body is `{ actionId, freshness }`, and any fields of the command's own. An unknown field
 answers 400 `invalid_input`. `freshness` is the object of that name in `/api/snapshot`, sent back
@@ -473,6 +474,47 @@ end.
 A session idle for 6 hours is ended at its last rep, and is not counted as part of this workout.
 After `complete_failed` or `end_failed`, a new tap with a new `actionId` finishes the job.
 
+### Next exercise
+
+`POST /api/control/next-exercise` takes `exerciseId`, the `nextExercise.id` the screen showed. It
+points every open session of the workout at the next planned lift, through the coach's own
+[`session.set_exercise`](/reference/session) (`src/control/next-exercise.ts`). It needs
+`VMCP_DASHBOARD_CONTROL` at `workout` or higher. The server works out the next lift itself and only
+compares the id.
+
+**It never changes the load.** Each unit still holds the last lift's weight, so a screen must say
+so. `result` is `{ workoutId, loadChanged: false, units: [{ slot, exerciseId, exerciseName }] }`, on
+`ok` and on `failed`.
+
+`nextExercise` in `/api/snapshot` is `{ id, name }`, from the same function. It is `null` when the
+command would refuse whatever id it was sent; an open set does not make it `null`.
+
+"Next" is the first cable lift after the current one in the plan's order:
+
+- A free-weight lift is passed over, because the units never record it.
+- The two lifts of a superset are two rows, so it moves from the first to the second and then on. It
+  never goes back for another round.
+- A lift that was skipped is not offered again.
+- A lift planned twice in a row counts as one. If it is planned twice with others between, and its
+  places lead to different lifts, the command is refused.
+
+| `outcome` | `error`             | What is left                                                          |
+| --------- | ------------------- | --------------------------------------------------------------------- |
+| `refused` | `next_changed`      | Nothing changed. The next lift is not the one the screen showed       |
+| `refused` | `set_open`          | Nothing changed. "Finish the set first."                              |
+| `refused` | `no_session`        | Nothing changed. No session is open                                   |
+| `refused` | `no_linked_plan`    | Nothing changed. No session is linked to a planned workout            |
+| `refused` | `not_in_plan`       | Nothing changed. The current lift is not in that workout              |
+| `refused` | `last_exercise`     | Nothing changed. No cable lift comes after this one                   |
+| `refused` | `repeated_exercise` | Nothing changed. The current lift is planned more than once           |
+| `refused` | `unknown_exercise`  | Nothing changed. The next lift is not in the catalog                  |
+| `refused` | `guest_session`     | Nothing changed. A guest is lifting on a unit                         |
+| `refused` | `units_differ`      | Nothing changed. The coach set the units to different lifts           |
+| `failed`  | `move_failed`       | Every unit is still on the old lift                                   |
+| `failed`  | `half_moved`        | One unit moved. `units` says where each is, and a new tap finishes it |
+
+A session idle for 6 hours is not part of the workout, and is left alone.
+
 ## Plan builder write routes
 
 The plan builder page writes through a small REST
@@ -504,7 +546,8 @@ the same routes to paired devices only. Until a device is paired, every route an
 the app icons (`src/dashboard/remote/gate.ts`). A paired device may extend or skip a rest and
 save bodyweight, the weekly check-in and the session check-in. `VMCP_DASHBOARD_CONTROL` decides
 the rest: at `release` or higher it may [release the load](#release-load), and at `workout` or
-higher it may [start](#start-workout) and [end](#end-workout) the workout. Any other write answers 403 `device_not_allowed`
+higher it may [start](#start-workout) and [end](#end-workout) the workout and move to the
+[next exercise](#next-exercise). Any other write answers 403 `device_not_allowed`
 (`src/dashboard/remote/device-writes.ts`).
 
 ### Pairing a phone or iPad

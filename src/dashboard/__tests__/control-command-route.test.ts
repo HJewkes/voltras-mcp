@@ -224,7 +224,8 @@ const stale = () => readFreshness(state.slots.values(), 'another-boot', Date.now
 describe('what this version ships', () => {
   it('opens no command, and no way to a captured handler', async () => {
     await start('load', []);
-    const slugs = ['apply-offered-load', 'step-load', 'start-workout', 'end-workout'];
+    const workout = ['start-workout', 'end-workout', 'next-exercise'];
+    const slugs = ['apply-offered-load', 'step-load', ...workout];
     for (const caller of [laptop(), await pair('phone')]) {
       for (const slug of [...slugs, ...CONTROL_TOOLS]) {
         expect((await tap(caller, `/api/control/${slug}`).reply).status).toBe(404);
