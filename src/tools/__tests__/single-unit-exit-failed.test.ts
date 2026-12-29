@@ -235,11 +235,14 @@ describe('unloading a unit whose guided load timed out', () => {
 
   it('leaves a set the lifter opened afterwards alone', async () => {
     exit = 'sends';
-    const set = { setId: 'later-set' };
-    slot.live.set = set;
+    slot.live.set = { setId: 'later-set' };
+    // The first thing closing a set does.
+    const closing = vi.fn();
+    Object.assign(state, { setWatchdog: { cancel: closing } });
 
     await unloadSingleSlot(state as never, 'primary');
 
-    expect(slot.live.set).toBe(set);
+    expect(writes).toContain('exit');
+    expect(closing).not.toHaveBeenCalled();
   });
 });
