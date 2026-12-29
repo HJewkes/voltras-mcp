@@ -1,5 +1,6 @@
 // `POST /api/control/release-load` (VW-848): what the route reads, and what it records.
-// The release itself is `control/release-load.ts`.
+// The release itself is `control/release-load.ts`. The other control routes (VW-1143) are
+// `control/run-command.ts`; only their paths and answers are here.
 
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -12,6 +13,7 @@ import {
 } from '../actions/execute.js';
 import { log } from '../logger.js';
 import type { ReleaseLoadReport } from '../control/release-load.js';
+import type { Submission } from '../control/run-command.js';
 
 /** The audit name, and the name the paired-device policy lists. Not a tool. */
 export const RELEASE_LOAD_ACTION = 'control.release_load';
@@ -25,6 +27,27 @@ export const RELEASE_BODY_WAIT_MS = 200;
 const MAX_RELEASE_BODY_BYTES = 4 * 1024;
 const MAX_ACTION_ID_LENGTH = 128;
 const RELEASE_FIELDS: ReadonlySet<string> = new Set(['actionId']);
+
+/** The command id in `GET /api/control/:id`, or null when the path is something else. */
+export function matchCommandLookup(pathname: string): string | null {
+  return /^\/api\/control\/([^/]+)$/.exec(pathname)?.[1] ?? null;
+}
+
+/** 200 for a command that ran, or may have. `outcome` says which, so read it and not the status. */
+export function submissionReply(submission: Submission): { status: number; body: unknown } {
+  switch (submission.kind) {
+    case 'invalid':
+      return { status: 400, body: { error: 'invalid_input', message: submission.message } };
+    case 'id_reused': {
+      const message = 'that action id was already used for a different request; use a new id';
+      return { status: 409, body: { error: 'action_id_reused', message } };
+    }
+    case 'report': {
+      const { report, replayed } = submission;
+      return { status: report.outcome === 'refused' ? 409 : 200, body: { ...report, replayed } };
+    }
+  }
+}
 
 export function matchControlRoute(pathname: string): typeof RELEASE_LOAD_ACTION | null {
   return pathname === '/api/control/release-load' ? RELEASE_LOAD_ACTION : null;

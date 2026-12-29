@@ -13,6 +13,7 @@ import { log } from '../logger.js';
 import { unloadBar, type SideVerdictName } from '../tools/bar-unload.js';
 import { readSlotLoadState } from '../state/load-state.js';
 import type { ServerState } from '../state/server-state.js';
+import { CommandRunner, type ControlCommand } from './run-command.js';
 
 export interface ReleaseLoadReport {
   /** Every side reads `confirmed`, and there was at least one side. */
@@ -26,17 +27,22 @@ export interface DashboardControl {
   readonly level: DashboardControlLevel;
   /** New on every server start, so a screen drawn before a restart can be told (VW-1143). */
   readonly bootId: string;
+  /** Never goes through `commands`: it needs no loan, no fresh screen and no record first. */
   releaseLoad(): Promise<ReleaseLoadReport>;
+  readonly commands: CommandRunner;
 }
 
 export function createDashboardControl(
   config: Pick<Config, 'dashboardControl'>,
   state: ServerState,
+  commands: readonly ControlCommand[] = [],
 ): DashboardControl {
+  const bootId = randomUUID();
   return Object.freeze({
     level: config.dashboardControl,
-    bootId: randomUUID(),
+    bootId,
     releaseLoad: () => releaseLoad(state),
+    commands: new CommandRunner(state, bootId, commands),
   });
 }
 
