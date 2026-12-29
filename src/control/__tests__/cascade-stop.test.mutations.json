@@ -62,7 +62,7 @@
       "find": "if (changed !== undefined) return unitChanged(changed.slot.slotId);",
       "replace": "",
       "kills": [
-        "a slot that changes hands between two writes gets no more writes, and neither does the other, when it takes another client"
+        "a slot that changes hands between two writes gets none at all when it changed before the first one"
       ]
     },
     {
