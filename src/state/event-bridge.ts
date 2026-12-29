@@ -175,6 +175,7 @@ import { armIdleWatchdog, finalizeSet, resetIdleWatchdog } from '../tools/set-to
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
 import {
   clientMayHoldLoad,
+  markGuidedLoadCutOff,
   markGuidedLoadTimeout,
   noteSlotDisconnect,
   observeMotorState,
@@ -1482,6 +1483,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       if (connState === 'disconnected') {
         // VW-1012: read before the release record is cleared below.
         noteSlotDisconnect(slot, mayHoldLoadWhileLinked || mayBeLoadedBySlot(slot));
+        if (isGuidedLoadPreEngaged(lastGuidedLoadPhase)) markGuidedLoadCutOff(slot);
         mayHoldLoadWhileLinked = false;
         live.markDisconnected(new Date().toISOString());
         notifySlot(server, slotId, SESSION_URI, sessionUriForSlot);
@@ -2085,6 +2087,10 @@ const GUIDED_LOAD_PRE_ENGAGED_PHASES: ReadonlySet<string> = new Set([
   'engaging',
 ]);
 
+function isGuidedLoadPreEngaged(phase: string | undefined): boolean {
+  return phase !== undefined && GUIDED_LOAD_PRE_ENGAGED_PHASES.has(phase);
+}
+
 function observeSettingsUpdateCoercions(
   settings: SdkSettingsUpdate,
   watch: CoercionWatch,
@@ -2103,8 +2109,7 @@ function observeSettingsUpdateCoercions(
   // (observed 150→115 on a 150 lb guided-load). At `active` the settled
   // echo either clears the check (echo === target) or surfaces a genuine
   // coercion. Damper is never touched by guided-load, so it stays observed.
-  const rampingGuidedLoad =
-    guidedLoadPhase !== undefined && GUIDED_LOAD_PRE_ENGAGED_PHASES.has(guidedLoadPhase);
+  const rampingGuidedLoad = isGuidedLoadPreEngaged(guidedLoadPhase);
   if (typeof settings.chains === 'number' && !rampingGuidedLoad) {
     observeCoercion('chains', settings.chains, watch, live, channels, slotId);
   }

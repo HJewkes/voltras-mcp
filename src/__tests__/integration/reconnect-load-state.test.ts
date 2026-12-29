@@ -56,12 +56,26 @@ class FakeVoltraClient {
     return () => this.frameListeners.delete(listener);
   }
   onStateDump = noopListener;
-  onGuidedLoadState = noopListener;
+  private guidedListeners = new Set<(state: unknown) => void>();
+  onGuidedLoadState(listener: (state: unknown) => void): () => void {
+    this.guidedListeners.add(listener);
+    return () => this.guidedListeners.delete(listener);
+  }
   setWeight = resolved;
   setMode = resolved;
   setChains = resolved;
   setEccentric = resolved;
-  exitGuidedLoad = resolved;
+  exitFails = false;
+  async exitGuidedLoad(): Promise<void> {
+    this.motorWrites.push('exit');
+    if (this.exitFails) throw new Error('exit failed');
+    this.setGuidedPhase('exited');
+  }
+  /** The SDK's phase, which a drop leaves as it was; a fresh client starts at `idle`. */
+  setGuidedPhase(phase: string): void {
+    this.guidedLoadState = { phase, countdownRemainingMs: null, fitnessModeRaw: null };
+    for (const listener of this.guidedListeners) listener(this.guidedLoadState);
+  }
   getAdapter(): null {
     return null;
   }
@@ -473,5 +487,59 @@ describe('a fresh server reads the load from what the unit reports (VW-1026)', (
     expect(setEnd.motor_stop).toBe('not_recording');
     expect(setEnd.motor_stop_note).toMatch(note);
     expect(device.motorWrites).toEqual([]);
+  });
+});
+
+// VW-1193: the unit runs its guided load without the link, so a drop before it
+// engaged ends nothing, and the client a reconnect brings has never heard of it.
+describe('a link drop while a guided load waits to engage (VW-1193)', () => {
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await buildHarness();
+    await call(h.mcp, 'device.scan', { timeoutMs: 1000 });
+    await call(h.mcp, 'device.connect', { deviceId: 'mock-voltra-001' });
+  });
+
+  afterEach(async () => {
+    await h.cleanup();
+  });
+
+  const unit = (): FakeVoltraClient => getSlot(h.state).client as unknown as FakeVoltraClient;
+  const readState = (): Promise<Record<string, unknown>> => call(h.mcp, 'device.get_state');
+
+  async function dropAndReconnect(phase: string): Promise<void> {
+    unit().setGuidedPhase(phase);
+    unit().dropLink();
+    await call(h.mcp, 'device.connect', { deviceId: 'mock-voltra-001' });
+    expect(unit().guidedLoadState.phase).toBe('idle');
+  }
+
+  it.each(['armed', 'countdown', 'engaging'])(
+    'dropped at %s, reads unknown until an unload has ended the guided load',
+    async (phase) => {
+      await dropAndReconnect(phase);
+
+      const before = await readState();
+      expect(before.load_state).toBe('unknown');
+      expect(before.load_note).toMatch(/connection dropped.*may still engage/s);
+
+      unit().exitFails = true;
+      await call(h.mcp, 'device.unload');
+      expect(unit().motorWrites).toEqual(['unload', 'exit']);
+      expect((await readState()).load_state).toBe('unknown');
+
+      unit().exitFails = false;
+      await call(h.mcp, 'device.unload');
+      expect((await readState()).load_state).toBe('unloaded');
+    },
+  );
+
+  it('raises no doubt when the guided load had been ended before the drop', async () => {
+    unit().setGuidedPhase('countdown');
+    await call(h.mcp, 'device.unload');
+    await dropAndReconnect('exited');
+
+    expect((await readState()).load_note ?? '').not.toContain('may still engage');
   });
 });

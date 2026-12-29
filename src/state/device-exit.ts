@@ -116,8 +116,9 @@ function logPartnerSides(sides: SideUnload[]): void {
  *
  * A reported release also settles a timed-out guided load's `unknown` load
  * state (VW-998); an unconfirmed one leaves it standing. While an earlier exit
- * is on record as failed (VW-1180) the exit is retried here whatever the phase
- * reads, and only then can the release settle the mark.
+ * is on record as failed (VW-1180), or the link dropped before the load engaged
+ * (VW-1193), the exit is sent here whatever the phase reads, and only then can the
+ * release settle the mark. A timed-out flow is ended the same way.
  *
  * A failed exit is not a failed unload (VW-1188): it leaves the mark, and the
  * result reads `unconfirmed` even after a reported release, because the unit may
@@ -128,16 +129,28 @@ function logPartnerSides(sides: SideUnload[]): void {
  */
 export async function unloadSingleSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
   const slot = getSlot(state, slotId);
-  const exitFailedBefore = flowMayRun(slot);
-  const needsExit =
-    exitFailedBefore || GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase);
+  const { phase } = slot.client.guidedLoadState;
+  const exitOwed = flowMayRun(slot) || timedOut(slot);
+  const needsExit = exitOwed || GUIDED_LOAD_ACTIVE_PHASES.has(phase);
   const { outcome, error } = await settleRelease(slotId, releaseSlotMotor(state, slotId));
   if (needsExit && (await tryGuidedLoadExit(slot, outcome === 'confirmed'))) {
-    // A set opened since the failed exit is the lifter's own, so only the scaffold's is closed.
-    await reapAfterExit(state, slotId, { onlyGuidedLoadSet: exitFailedBefore });
+    // A set opened since that flow is the lifter's own, so only the scaffold's is closed.
+    await reapAfterExit(state, slotId, { onlyGuidedLoadSet: exitOwed });
   }
   if (outcome === 'failed') throw error;
   return outcome === 'confirmed' && !flowMayRun(slot) ? 'confirmed' : 'unconfirmed';
+}
+
+/**
+ * Whether the slot's last guided load ended on the SDK's poll window, which ends
+ * nothing on the unit (VW-1193). The mark still says so after a reconnect has
+ * brought a client whose phase is back at `idle`.
+ */
+function timedOut(slot: SlotState): boolean {
+  return (
+    slot.client.guidedLoadState.phase === 'timeout' ||
+    slot.loadUncertainty?.reason === 'guided_load_timeout'
+  );
 }
 
 /**

@@ -56,18 +56,44 @@
       "kills": ["bilateral.unload reports the side as unconfirmed with the hands-off warning"]
     },
     {
-      "name": "the exit after a timeout is skipped when the unload write fails",
-      "file": "src/tools/device-tools.ts",
-      "find": "    await tryGuidedLoadExit(slot);\n    throw err;",
-      "replace": "    throw err;",
-      "kills": ["tries the exit after a timeout even when the unload write fails"]
-    },
-    {
       "name": "a marked slot refuses device.exit_guided_load after a reconnect",
       "file": "src/tools/device-tools.ts",
       "find": "      if (phase === 'timeout' || flowMayRun(slot)) {",
       "replace": "      if (phase === 'timeout') {",
       "kills": ["can be retried on a marked slot after a reconnect, and then reads unloaded"]
+    },
+    {
+      "name": "an unload in phase timeout sends no exit",
+      "file": "src/state/device-exit.ts",
+      "find": "  const exitOwed = flowMayRun(slot) || timedOut(slot);",
+      "replace": "  const exitOwed = flowMayRun(slot);",
+      "kills": [
+        "ends the flow as well as releasing the motor",
+        "ends it after a reconnect, when only the mark still says it timed out",
+        "stays unknown when the release is confirmed but the exit fails",
+        "tries the exit after a timeout even when the unload write fails"
+      ]
+    },
+    {
+      "name": "a timeout is forgotten once a reconnect resets the phase",
+      "file": "src/state/device-exit.ts",
+      "find": "    slot.client.guidedLoadState.phase === 'timeout' ||\n    slot.loadUncertainty?.reason === 'guided_load_timeout'",
+      "replace": "    slot.client.guidedLoadState.phase === 'timeout'",
+      "kills": ["ends it after a reconnect, when only the mark still says it timed out"]
+    },
+    {
+      "name": "the exit after a timeout closes a set the lifter opened later",
+      "file": "src/state/device-exit.ts",
+      "find": "{ onlyGuidedLoadSet: exitOwed }",
+      "replace": "{ onlyGuidedLoadSet: flowMayRun(slot) }",
+      "kills": ["leaves a set the lifter opened afterwards alone"]
+    },
+    {
+      "name": "device.exit_guided_load passes a failed exit after a timeout",
+      "file": "src/tools/device-tools.ts",
+      "find": "  if (flowMayRun(slot)) throwSdkLike('GUIDED_LOAD_EXIT_UNCONFIRMED', loadUnknownNote(slot));\n",
+      "replace": "",
+      "kills": ["marks the slot from phase timeout"]
     }
   ]
 }

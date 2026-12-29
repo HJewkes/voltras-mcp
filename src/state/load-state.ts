@@ -47,8 +47,9 @@ export interface LoadUncertainty {
    */
   motorStateAtTimeout: MotorState;
   /**
-   * The guided-load exit failed, so the unit's own flow may still be running and
-   * can engage after any release (VW-1180). While set, no release settles the
+   * The guided-load exit failed, or the link dropped before the load engaged, so
+   * the unit's own flow may still be running and can engage after any release
+   * (VW-1180, VW-1193). While set, no release settles the
    * mark; only an exit that goes out lifts it ({@link noteGuidedLoadExitSent}).
    */
   flowMayRun?: true;
@@ -143,6 +144,16 @@ export function markGuidedLoadExitFailed(slot: LoadStateSlot, now: number = Date
     since: now,
     motorStateAtTimeout: slot.client.motorState,
   };
+  slot.loadUncertainty.flowMayRun = true;
+}
+
+/**
+ * Record that the link dropped while a guided load was waiting to engage. The
+ * unit runs that flow without the link, and the client a reconnect brings knows
+ * nothing of it, so only the mark can say an exit is still owed (VW-1193).
+ */
+export function markGuidedLoadCutOff(slot: LoadStateSlot, now: number = Date.now()): void {
+  slot.loadUncertainty ??= { reason: 'disconnect', since: now, motorStateAtTimeout: 'unknown' };
   slot.loadUncertainty.flowMayRun = true;
 }
 
@@ -249,15 +260,23 @@ const LOAD_UNKNOWN_CAUSE: Record<LoadUncertaintyReason | 'no_motor_report', stri
     'cable may still be loaded.',
 };
 
-const FLOW_MAY_RUN_NOTE =
-  'A guided load was called off but the command to end it failed, so the unit may still engage. ' +
+const FLOW_CUT_OFF_CAUSE =
+  'The connection dropped before a guided load had been ended, so the unit may still engage. ';
+
+const FLOW_NOT_ENDED_CAUSE =
+  'A guided load was called off but the command to end it failed, so the unit may still engage. ';
+
+const FLOW_MAY_RUN_GUIDANCE =
   "Keep hands off the bar or handle once it is racked, use the unit's own controls, then call " +
   'bilateral.unload or device.unload (reconnect the unit first if its link dropped). load_state ' +
   'reads unloaded again only once that has ended the guided load and the device reports the release.';
 
 /** The guidance every surface gives while the load state is `unknown`. */
 export function loadUnknownNote(slot: LoadStateSlot): string {
-  if (flowMayRun(slot)) return FLOW_MAY_RUN_NOTE;
   const reason = slot.loadUncertainty?.reason ?? 'no_motor_report';
+  if (flowMayRun(slot)) {
+    const cause = reason === 'disconnect' ? FLOW_CUT_OFF_CAUSE : FLOW_NOT_ENDED_CAUSE;
+    return cause + FLOW_MAY_RUN_GUIDANCE;
+  }
   return `${LOAD_UNKNOWN_CAUSE[reason]} ${RELEASE_GUIDANCE}`;
 }

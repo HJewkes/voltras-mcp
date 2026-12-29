@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a drop before engagement leaves no flow mark",
+      "file": "src/state/event-bridge.ts",
+      "find": "        if (isGuidedLoadPreEngaged(lastGuidedLoadPhase)) markGuidedLoadCutOff(slot);\n",
+      "replace": "",
+      "kills": [
+        "dropped at armed, reads unknown until an unload has ended the guided load",
+        "dropped at countdown, reads unknown until an unload has ended the guided load",
+        "dropped at engaging, reads unknown until an unload has ended the guided load"
+      ]
+    },
+    {
+      "name": "every drop leaves the flow mark",
+      "file": "src/state/event-bridge.ts",
+      "find": "        if (isGuidedLoadPreEngaged(lastGuidedLoadPhase)) markGuidedLoadCutOff(slot);",
+      "replace": "        markGuidedLoadCutOff(slot);",
+      "kills": ["raises no doubt when the guided load had been ended before the drop"]
+    }
+  ]
+}

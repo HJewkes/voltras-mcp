@@ -100,10 +100,10 @@ Mode-config setters (isokinetic, damper, band, assist) produce no confirmation e
 
 `device.unload` returns `read_back`:
 
-| `verdict`                       | Meaning                                                   | Do                                                                     |
-| ------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `confirmed`, `source: "device"` | The device reported the motor release                     | Proceed                                                                |
-| `unconfirmed`                   | The device did not report it. **The cable is unverified** | Call `device.unload` again, and confirm by eye before loading a lifter |
+| `verdict`                       | Meaning                                                                                                                                                        | Do                                                                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `confirmed`, `source: "device"` | The device reported the motor release                                                                                                                          | Proceed                                                                                             |
+| `unconfirmed`                   | The device did not report it, or a guided load could not be ended and the unit may still engage (`unconfirmed_reason` says which). **The cable is unverified** | Hands off once it is racked. Call `device.unload` again, and confirm by eye before loading a lifter |
 
 Go by the verdict, not by `observed_load_state`. When an unload tore down a live guided load and the phase is still active afterwards, the call returns the error `UNLOAD_UNCONFIRMED` instead of a success.
 
