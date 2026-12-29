@@ -109,6 +109,10 @@
 //                          pass the write guard above and are audited. See
 //                          `rest-routes.ts`.
 //
+//   ── Phones and iPads (VW-854) ───────────────────────────────────────────
+//   `/api/devices*` pairs, lists and revokes devices. Only this listener has
+//   it, through `loopbackRoutes`; see `remote/pairing-routes.ts`.
+//
 //   GET /api/bootstrap    — `{ token, version }`. The SPA's recovery path for
 //                          the write token when its page predates a restart.
 //                          Same-origin only, and unreadable cross-origin
@@ -213,6 +217,7 @@ import {
   mintWriteToken,
   WRITE_TOKEN_HEADER,
   type RequestAccess,
+  type WriteGuardHeaders,
   type WriteGuardRejection,
 } from './write-guard.js';
 import { isDeviceWriteAllowed } from './remote/device-writes.js';
@@ -332,7 +337,21 @@ export interface DashboardServerOptions {
   fallbackToEphemeralPort?: boolean;
   /** Live server state. Snapshot/history endpoints read from this. */
   state: DashboardServerState;
+  /** Routes only this Mac may use, such as pairing a phone. The remote listener takes none. */
+  loopbackRoutes?: LoopbackRoutes;
 }
+
+/**
+ * Null when the path is not one of its own. It checks its own writes. The null comes at once
+ * rather than from a promise: a refusal that waits a tick and leaves the body unread breaks the
+ * next request on the same connection.
+ */
+export type LoopbackRoutes = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  access: RequestAccess,
+) => Promise<void> | null;
 
 /**
  * Narrow slice of `ServerState` the dashboard actually needs. Defining this
@@ -499,7 +518,7 @@ export async function startDashboardServer(
   };
   const listen = async (onPort: number): Promise<DashboardServerHandle> => {
     const listener = await listenOnPort(onPort, host, (req, res) =>
-      handleLoopbackRequest(req, res, opts.state, runtime),
+      handleLoopbackRequest(req, res, opts, runtime),
     );
     return { ...listener, writeToken: runtime.access.writeToken };
   };
@@ -642,7 +661,7 @@ function makeHandle(server: Server, port: number): ListenerHandle {
 async function handleLoopbackRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  state: DashboardServerState,
+  { state, loopbackRoutes }: DashboardServerOptions,
   runtime: DashboardRuntime,
 ): Promise<void> {
   // Before anything else, so no read, static file or stream can skip it.
@@ -651,7 +670,9 @@ async function handleLoopbackRequest(
     sendRejection(res, refusal);
     return;
   }
-  await serveDashboardRequest(req, res, requestUrl(req), state, runtime);
+  const url = requestUrl(req);
+  await (loopbackRoutes?.(req, res, url, runtime.access) ??
+    serveDashboardRequest(req, res, url, state, runtime));
 }
 
 /** Parsed once per request, so a check on the path and its handler read the same one. */
@@ -813,15 +834,7 @@ async function handleWrite(
   method: PlanMutationMethod,
   pathname: string,
 ): Promise<void> {
-  const rejection = checkWriteAccess(
-    {
-      host: req.headers.host,
-      origin: headerValue(req.headers.origin),
-      contentType: req.headers['content-type'],
-      token: headerValue(req.headers[WRITE_TOKEN_HEADER]),
-    },
-    access,
-  );
+  const rejection = checkWriteAccess(writeGuardHeaders(req), access);
   if (rejection !== null) {
     sendRejection(res, rejection);
     return;
@@ -852,6 +865,16 @@ async function handleWrite(
 /** The name a write is audited under, and the one the device policy checks. */
 function actionNameOf(route: WriteRoute): string {
   return 'name' in route ? route.name : PLAN_ROUTE_ACTION_NAMES[route.kind];
+}
+
+/** The headers every write is judged by. */
+export function writeGuardHeaders(req: IncomingMessage): WriteGuardHeaders {
+  return {
+    host: req.headers.host,
+    origin: headerValue(req.headers.origin),
+    contentType: req.headers['content-type'],
+    token: headerValue(req.headers[WRITE_TOKEN_HEADER]),
+  };
 }
 
 export function sendRejection(res: ServerResponse, rejection: WriteGuardRejection): void {

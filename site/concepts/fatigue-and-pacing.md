@@ -49,7 +49,7 @@ The verdict looks at three things: velocity loss, ROM and tempo. Each one gets i
 ok, warn or alarm, and the response lists all three (`src/tools/metrics-tools.ts:2590-2592`<!-- anchor: three per-dimension tones -->).
 The calculation comes from
 [`@voltras/workout-analytics`](https://www.npmjs.com/package/@voltras/workout-analytics), the
-published analytics library this server depends on (`package.json:66`). Its function
+published analytics library this server depends on (`package.json:67`). Its function
 `getSetFatigueVerdict` combines the three grades in a fixed order.
 
 1. A ROM or tempo alarm gives **form breakdown**. This check runs first, so a fast-looking rep

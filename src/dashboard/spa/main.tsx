@@ -57,6 +57,7 @@ import { CheckinPage } from './checkin/CheckinPage';
 import { WeightPage } from './weight/WeightPage';
 import { BodyPage } from './body/BodyPage';
 import { DaysPage } from './days/DaysPage';
+import { DevicesPage } from './devices/DevicesPage';
 import type { PrescriptionView } from './adapter';
 
 // Reconciliation backstop (VMCP-03.04): structural changes now arrive instantly via
@@ -161,6 +162,8 @@ function RoutePage(): React.JSX.Element | null {
       return <CheckinPage />;
     case 'weight':
       return <WeightPage />;
+    case 'devices':
+      return <DevicesPage />;
     // Both render their own chrome in `App`.
     case 'goals':
     case 'live':

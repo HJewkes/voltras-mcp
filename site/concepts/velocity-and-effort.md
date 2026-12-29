@@ -183,13 +183,13 @@ The session summary works the same way. It shows each exercise's fatigue verdict
 figures, shows no RPE or RIR figure, and marks the gap "RIR · Calibrating"
 (`src/dashboard/read-models/session-summary.ts:10-14`<!-- anchor: No RIR or RPE -->,
 `src/dashboard/spa/planner/summary/SummaryHeader.tsx`). The verdict's three lights come from
-the titan design library the dashboard depends on (`package.json:83`).
+the titan design library the dashboard depends on (`package.json:84`).
 
 ## Where the maths lives
 
 The velocity summaries and fatigue verdicts come from
 [`@voltras/workout-analytics`](https://www.npmjs.com/package/@voltras/workout-analytics), the
-published analytics library this server depends on (`package.json:66`). The per-lifter curve, its
+published analytics library this server depends on (`package.json:67`). The per-lifter curve, its
 trust rules and the failure harvest live in this repo (`src/analytics/rir-velocity.ts`,
 `src/store/rir-velocity-candidates.ts`).
 

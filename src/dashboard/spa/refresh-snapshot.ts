@@ -1,12 +1,13 @@
 import type { Snapshot } from './adapter';
+import { readJson } from './api-client';
 import { dashboardStore } from './store';
 
 /** Read `/api/snapshot` into the store, or mark the poll failed. Never throws. */
 export async function refreshSnapshot(): Promise<void> {
   try {
-    const res = await fetch('/api/snapshot', { cache: 'no-store' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    dashboardStore.getState().applySnapshot((await res.json()) as Snapshot, Date.now());
+    // `readJson` is also what sends a revoked phone back to the pairing page, on every route.
+    const data = await readJson<Snapshot>('/api/snapshot');
+    dashboardStore.getState().applySnapshot(data, Date.now());
   } catch {
     dashboardStore.getState().markError();
   }

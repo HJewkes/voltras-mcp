@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a wrong guess hides the code field for good",
+      "file": "src/dashboard/remote/pair-page.ts",
+      "find": "  show('enter');\n  at('code').focus();",
+      "replace": "  at('code').focus();",
+      "kills": [
+        "the pairing page leaves a way to the code field when the app is mistaken for a browser"
+      ]
+    },
+    {
+      "name": "a browser is asked for the code",
+      "file": "src/dashboard/remote/pair-page.ts",
+      "find": "show(isApp ? 'enter' : 'install');",
+      "replace": "show('enter');",
+      "kills": ["the pairing page explains Add to Home Screen in a browser and shows no code field"]
+    }
+  ]
+}
