@@ -228,6 +228,8 @@ export function readBackUnload(ctx: {
   loadState: LoadState;
   guidedLoadWasActive: boolean;
   release: 'confirmed' | 'unconfirmed';
+  /** Why the release does not stand, when it is not simply unreported (VW-1188). */
+  unconfirmedReason?: string | undefined;
 }): UnloadReadBack {
   if (ctx.guidedLoadWasActive && GUIDED_LOAD_ACTIVE_PHASES.has(ctx.phase)) {
     readBackError(
@@ -251,6 +253,6 @@ export function readBackUnload(ctx: {
     source: 'server',
     observed_phase: ctx.phase,
     observed_load_state: ctx.loadState,
-    unconfirmed_reason: UNLOAD_UNCONFIRMED_REASON,
+    unconfirmed_reason: ctx.unconfirmedReason ?? UNLOAD_UNCONFIRMED_REASON,
   };
 }
