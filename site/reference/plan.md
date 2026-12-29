@@ -227,7 +227,7 @@ This is the leaf of the plan hierarchy: the actual prescribed exercise/sets/reps
 
 ## `plan.exercise.confirm_load`
 
-Store the lifter's answer about what a lift's unmarked planned weights count (VW-1176), once for every such row of the lift in the workouts still ahead in the active program (a workout linked to a session is no longer ahead, so ask before linking).
+Store the lifter's answer about what a lift's unmarked planned weights count (VW-1176), once for every such row of the lift in the active program, finished workouts left out.
 
 Without `answer` it writes nothing and lists the rows in `stillUnmarked`, each with its weight and text; `textsDiffer: true` means one answer may not fit them all. With `answer`, every unmarked row must be in `rows` (with the weight the lifter was told) or in `skip`. On a shared bar `bar_total` keeps the number and `each_unit` DOUBLES it, because a shared bar is stored as both cables together. On two handles or one unit only `each_unit` is taken. Say both numbers and get a clear yes first. All or nothing: refused when a weight has changed, a row is missing or already marked, the setup card does not say how the units are joined, or a number to double is over what one unit holds. `answered` gives each old and new number and its `plannedLoad`.
 

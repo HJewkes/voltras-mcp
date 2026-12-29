@@ -262,8 +262,7 @@ const PLAN_EXERCISE_CREATE_DESCRIPTION =
   'is not checked.';
 const PLAN_EXERCISE_CONFIRM_LOAD_DESCRIPTION =
   "Store the lifter's answer about what a lift's unmarked planned weights count (VW-1176), once " +
-  'for every such row of the lift in the workouts still ahead in the active program (a workout ' +
-  'linked to a session is no longer ahead, so ask before linking). Without `answer` it writes nothing and ' +
+  'for every such row of the lift in the active program, finished workouts left out. Without `answer` it writes nothing and ' +
   'lists the rows in `stillUnmarked`, each with its weight and text; `textsDiffer: true` means ' +
   'one answer may not fit them all. With `answer`, every unmarked row must be in `rows` (with ' +
   'the weight the lifter was told) or in `skip`. On a shared bar `bar_total` keeps the number ' +

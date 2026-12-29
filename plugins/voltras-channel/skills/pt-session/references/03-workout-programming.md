@@ -35,10 +35,10 @@ Each planned row with a weight carries `plannedLoad`. **Read the unit's setting 
 - **Confirm before you set it.** Before the ramp, and always before the first working set, say both numbers: "Seventy each, one forty both cables together. Right?" Set nothing from the plan until you get a yes.
 - **If the lifter says the plan number was per unit,** say what that makes ("One forty each, two eighty both cables together"). Use it only on a clear yes. Then store the answer (`scale_unknown`), or correct a row that was already marked to the total: one or the other, never both. An unclear answer keeps the lower reading. Never set the higher one without a clear yes.
 - **If recent history disagrees with `perUnitLbs`,** say so and ask. `progression.get_for_exercise` reads one unit's load, so compare it with the per-unit number.
-- **To store the answer,** ask once per lift, not once per row. Call `plan.exercise.confirm_load` with only the `exerciseId`: it lists every unmarked row of the lift in the workouts still ahead. Say the distinct numbers ("forty, forty-five and fifty"), not every row, and any text the trainer wrote. If `textsDiffer`, ask whether one answer fits them all; put the rows it does not fit in `skip`.
+- **To store the answer,** ask once per lift, not once per row. Call `plan.exercise.confirm_load` with only the `exerciseId`: it lists every unmarked row of the lift in the workouts still ahead or under way. Say the distinct numbers ("forty, forty-five and fifty"), not every row, and any text the trainer wrote. If `textsDiffer`, ask whether one answer fits them all; put the rows it does not fit in `skip`.
   - Before you write, say both numbers: "One forty each, two eighty both cables together. Right?" Call it with `answer` only on a clear yes. An unclear answer writes nothing.
   - On a shared bar `each_unit` doubles the stored number. Off one, "both together" is refused: ask for each unit's number and write that instead.
-  - Ask right after `plan.next_workout`, before you link a session. A linked workout counts as done, so its rows are no longer listed. If you meet an unmarked row after that, get the same clear yes, then send that row with `plan.exercise.create`: once without `targetWeightLbs`, then with it (on a shared bar, both cables together).
+  - Ask early, right after `plan.next_workout`, so nobody waits at the bar. It works in the middle of a workout too. A workout whose session has ended is left out.
   - Read the new numbers in `answered` back to the lifter. If the call is refused, nothing was written: list again and ask again.
 - **To correct a row,** call `plan.exercise.create` with its `id` and every other field as it was: a field you leave out is cleared. A new weight on a shared bar is stored as both cables together. The same weight sent again changes nothing about what it counts. To say what an unchanged number counts, use `plan.exercise.confirm_load` above. Read `plannedLoad` in the reply back to the lifter. A later import keeps the answer unless the trainer changed the lift, the weight or the text; then ask again.
 
@@ -96,7 +96,7 @@ Confirm before writing rows; programs accumulate.
 plan.next_workout
     → a template, or completed, or unplanned (above); read planning
 exercise.get {id: plannedExercises[0].exerciseId}
-plan.exercise.confirm_load {exerciseId}     # for each lift whose plannedLoad asks what the number counts; before you link a session
+plan.exercise.confirm_load {exerciseId}     # for each lift whose plannedLoad asks what the number counts
 perUnit = plannedLoad.perUnitLbs            # on no_load set nothing; say both numbers, get a yes (above)
 plan.warmup_ramp {exerciseId, workingWeightLbs: perUnit}             # offer the ramp
 bilateral.cascade {mode: "WeightTraining", weightLbs: <the rung, then perUnit>, eccentricOverloadLbs: 0, chainsLbs: 0}

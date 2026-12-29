@@ -316,11 +316,11 @@ describe('what the coach reads (VW-1176)', () => {
     expect(await readBack('old')).toMatchObject({ kind: 'set', perUnitLbs: 40, totalLbs: 80 });
   });
 
-  it('plan.exercise.confirm_load leaves out the workout plan.next_workout calls done', async () => {
+  it('plan.exercise.confirm_load leaves out a workout trained and over', async () => {
     await store.putWorkoutTemplate({ id: 't2', weekId: 'w', name: 't2', orderIndex: 1 });
     await seedOldRow({ id: 'done' });
     await seedOldRow({ id: 'ahead', workoutTemplateId: 't2' });
-    await store.putSession({ id: 's', startedAt: AT });
+    await store.putSession({ id: 's', startedAt: AT, endedAt: AT });
     await call('plan.attach_to_session', { sessionId: 's', workoutTemplateId: 't' });
 
     const next = await call<{ plannedExercises: Row[] }>('plan.next_workout', {});

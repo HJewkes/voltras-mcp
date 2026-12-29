@@ -161,9 +161,22 @@
     {
       "name": "a finished workout's rows are answered too",
       "file": "src/tools/plan-confirm-load.ts",
-      "find": "        if (await isWorkoutDone(store, template.id)) continue;\n",
+      "find": "        if (await isBehind(store, template.id)) continue;\n",
       "replace": "",
-      "kills": ["plan.exercise.confirm_load rows (VW-1176) refuses a row of a finished workout"]
+      "kills": [
+        "plan.exercise.confirm_load rows (VW-1176) refuses a row of a finished workout",
+        "plan.exercise.confirm_load during a workout (VW-1176) does neither once the session has ended"
+      ]
+    },
+    {
+      "name": "a workout under way is left out",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "if (session !== undefined && session.endedAt === undefined) return false;",
+      "replace": "if (session === undefined) return false;",
+      "kills": [
+        "plan.exercise.confirm_load during a workout (VW-1176) lists and answers a linked workout while its session is open",
+        "plan.exercise.confirm_load during a workout (VW-1176) keeps a workout trained before while a second session on it is open"
+      ]
     }
   ]
 }

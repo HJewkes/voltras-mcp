@@ -73,8 +73,8 @@ async function confirmCard(exerciseId: string, card: Partial<SetupCard>): Promis
 }
 
 /** Links a session to the workout, which is what makes `plan.next_workout` pass over it. */
-async function finish(workoutTemplateId: string): Promise<void> {
-  await store.putSession({ id: 's', startedAt: AT });
+async function link(workoutTemplateId: string, endedAt?: string): Promise<void> {
+  await store.putSession({ id: 's', startedAt: AT, ...(endedAt ? { endedAt } : {}) });
   await store.putProgramAssignment({ id: 'x', sessionId: 's', workoutTemplateId, assignedAt: AT });
 }
 
@@ -245,12 +245,49 @@ describe('plan.exercise.confirm_load rows (VW-1176)', () => {
     ['a finished workout', { workoutTemplateId: 'now-t1' }],
   ])('refuses a row of %s', async (_case, fields) => {
     await seedRow('stranger', fields);
-    await finish('now-t1');
+    await link('now-t1', AT);
     const rows = [told('a'), told('b'), told('stranger')];
 
     const total = confirm({ exerciseId: BAR, answer: 'bar_total', rows });
 
     await expect(total).rejects.toThrow(/"stranger" is not an unmarked row/);
+  });
+});
+
+describe('plan.exercise.confirm_load during a workout (VW-1176)', () => {
+  const LATER = '2026-03-02T13:00:00.000Z';
+
+  it('lists and answers a linked workout while its session is open', async () => {
+    await seedRow('a');
+    await link('now-t0');
+
+    const list = await confirm({ exerciseId: BAR });
+    await confirm({ exerciseId: BAR, answer: 'each_unit', rows: [told('a')] });
+
+    expect(list.stillUnmarked.map((row) => row.plannedExerciseId)).toEqual(['a']);
+    expect(await stored('a')).toEqual([160, 'bar_total']);
+  });
+
+  it('does neither once the session has ended', async () => {
+    await seedRow('a');
+    await link('now-t0', LATER);
+
+    const list = await confirm({ exerciseId: BAR });
+    const each = confirm({ exerciseId: BAR, answer: 'each_unit', rows: [told('a')] });
+
+    expect(list.stillUnmarked).toEqual([]);
+    await expect(each).rejects.toThrow(/not an unmarked row/);
+    expect(await stored('a')).toEqual([80, undefined]);
+  });
+
+  it('keeps a workout trained before while a second session on it is open', async () => {
+    await seedRow('a');
+    await link('now-t0', LATER);
+    await store.putSession({ id: 's2', startedAt: LATER });
+    const again = { id: 'x2', sessionId: 's2', workoutTemplateId: 'now-t0', assignedAt: LATER };
+    await store.putProgramAssignment(again);
+
+    expect((await confirm({ exerciseId: BAR })).stillUnmarked).toHaveLength(1);
   });
 });
 

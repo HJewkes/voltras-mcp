@@ -1,7 +1,7 @@
 // The lifter's answer about what a lift's old planned weights count (VW-1176).
 //
 // A plan holds one lift on many rows, so the coach asks once and the answer covers every unmarked
-// row of the lift in the workouts still ahead. "Each" on a shared bar doubles the stored number, so a
+// row of the lift in the workouts ahead or under way. "Each" on a shared bar doubles the stored number, so a
 // wrong write here can double the load on a person:
 // - every unmarked row must be named, to answer or to skip, with the weight the lifter was told;
 // - only an unmarked row can be answered, so a repeated call cannot double twice;
@@ -104,7 +104,7 @@ function listing(input: Input, open: OpenRow[], lift: LiftUnits): ConfirmLoadRes
   }
   const found = result(input, open, lift);
   if (open.length === 0)
-    return { ...found, note: 'No unmarked weight on this lift in the workouts still ahead.' };
+    return { ...found, note: 'No unmarked weight on this lift, finished workouts left out.' };
   return { ...found, note: found.textsDiffer ? `${LISTED[lift]} ${TEXTS_DIFFER}` : LISTED[lift] };
 }
 
@@ -138,7 +138,7 @@ function wording(text: string | undefined): string {
     .trim();
 }
 
-/** Every row of the lift with a weight nobody said the meaning of, in the workouts still ahead. */
+/** Every row of the lift with an unmarked weight, in the workouts still ahead or under way. */
 async function unmarkedRows({ store }: Source, exerciseId: string): Promise<OpenRow[]> {
   const { program } = await resolveCurrentBlock(store, todayLocal());
   if (program === null) throw new ToolError('NO_PROGRAM_FOUND', 'No training program is active.');
@@ -146,7 +146,7 @@ async function unmarkedRows({ store }: Source, exerciseId: string): Promise<Open
   for (const block of await store.getTrainingBlocksForProgram(program.id)) {
     for (const week of await store.getTrainingWeeksForBlock(block.id)) {
       for (const template of await store.getWorkoutTemplatesForWeek(week.id)) {
-        if (await isWorkoutDone(store, template.id)) continue;
+        if (await isBehind(store, template.id)) continue;
         const rows = await store.getPlannedExercisesForTemplate(template.id);
         const found = rows.filter((row) => row.exerciseId === exerciseId).filter(isUnmarked);
         open.push(...found.map((row) => ({ row, workout: template.name })));
@@ -154,6 +154,20 @@ async function unmarkedRows({ store }: Source, exerciseId: string): Promise<Open
     }
   }
   return open;
+}
+
+/**
+ * Trained and over. `plan.next_workout` passes over a workout as soon as a session is linked, but
+ * its rows are still being lifted until that session has ended. Read from the store, so a restart
+ * in the middle of a workout changes nothing.
+ */
+async function isBehind(store: Source['store'], templateId: string): Promise<boolean> {
+  if (!(await isWorkoutDone(store, templateId))) return false;
+  for (const { sessionId } of await store.getAssignmentsForTemplate(templateId)) {
+    const session = await store.getSession(sessionId);
+    if (session !== undefined && session.endedAt === undefined) return false;
+  }
+  return true;
 }
 
 function isUnmarked(row: StoredPlannedExercise): row is WeightedRow {
@@ -173,7 +187,7 @@ function checkedRows(input: Input, open: OpenRow[]): OpenRow[] {
   if (stranger !== undefined) {
     throw refused(
       'ROW_NOT_UNMARKED',
-      `"${stranger}" is not an unmarked row of this lift in a workout still ahead`,
+      `"${stranger}" is not an unmarked row of this lift in a workout ahead or under way`,
     );
   }
   const missing = open.filter(({ row }) => !named.includes(row.id)).map(({ row }) => row.id);
