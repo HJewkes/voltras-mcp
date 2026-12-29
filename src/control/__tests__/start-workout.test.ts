@@ -1,0 +1,140 @@
+// "Start workout" (VW-1143, slice C5) through the real runner and the real tool handlers, on
+// synthetic units.
+//
+// MUTATION CONTROL: `start-workout.test.mutations.json`.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { seedTrainingDay } from '../../__tests__/fixtures/training-day.js';
+import { log } from '../../logger.js';
+import { LOCAL_USER_ID } from '../../store/types.js';
+import { endWorkoutCommand } from '../end-workout.js';
+import { startWorkoutCommand } from '../start-workout.js';
+import { failStore, planLift, setUpBench, units, type Bench } from './fixtures/workout-bench.js';
+
+const HOUR_MS = 3_600_000;
+
+let bench: Bench;
+
+beforeEach(async () => {
+  bench = await setUpBench();
+  vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await bench.state.store.close();
+});
+
+const start = (workoutId = 'day-a') => bench.tap(startWorkoutCommand(bench.deps), { workoutId });
+const end = () => bench.tap(endWorkoutCommand(bench.deps));
+
+/** The owner's last training was long ago, and the return is not cleared. */
+async function holdTheReturn(): Promise<void> {
+  Object.assign(bench.state, { config: { ...bench.state.config, adapter: 'node' } });
+  const longAgo = new Date(Date.now() - 60 * 24 * HOUR_MS).toISOString();
+  await seedTrainingDay(bench.state.store, { id: 'old', startedAt: longAgo, endedAt: longAgo });
+  await bench.state.store.putTrainingProfile({
+    userId: LOCAL_USER_ID,
+    updatedAt: longAgo,
+    returnClearance: { answer: 'not_yet', answeredOn: longAgo.slice(0, 10) },
+  });
+}
+
+describe('start workout', () => {
+  it('opens one session on each connected unit, on the first cable lift, linked to the plan', async () => {
+    bench.connect('left', 'right');
+    const result = { workoutId: 'day-a', units: units(true, true) };
+    expect(await start()).toMatchObject({ outcome: 'ok', result });
+    const sessions = ['left', 'right'].map((slotId) => bench.live(slotId).session!);
+    expect(new Set(sessions.map(({ sessionId }) => sessionId)).size).toBe(2);
+    expect(sessions.map(({ exerciseId }) => exerciseId)).toEqual(
+      Array(2).fill('cable-chest-press'),
+    );
+    const ids = (await bench.linked()).map(({ sessionId }) => sessionId);
+    expect(ids.sort()).toEqual(sessions.map(({ sessionId }) => sessionId).sort());
+  });
+
+  it('sends nothing to a unit, startRecording included, and opens no set', async () => {
+    bench.connect('left', 'right');
+    expect(await start()).toMatchObject({ outcome: 'ok' });
+    expect(await end()).toMatchObject({ outcome: 'ok' });
+    expect(bench.writes).toEqual([]);
+    expect([bench.live('left').set, bench.live('right').set]).toEqual([undefined, undefined]);
+  });
+
+  it('is refused for any workout but the one offered today', async () => {
+    bench.connect('left');
+    expect(await start('day-b')).toMatchObject({ outcome: 'refused', error: 'workout_changed' });
+    expect(await bench.openRows()).toEqual([]);
+  });
+
+  it('is refused with no unit connected, or no cable lift in the workout', async () => {
+    expect(await start()).toMatchObject({ outcome: 'refused', error: 'no_unit' });
+    bench.connect('left');
+    await bench.state.store.deletePlannedExercise('day-a-1');
+    expect(await start()).toMatchObject({ outcome: 'refused', error: 'no_cable_lift' });
+    expect(await bench.openRows()).toEqual([]);
+  });
+
+  it('is refused before anything starts while a return is not cleared', async () => {
+    bench.connect('left', 'right');
+    await holdTheReturn();
+    expect(await start()).toMatchObject({ outcome: 'refused', error: 'RETURN_NOT_CLEARED' });
+    expect(await bench.openRows()).toEqual([]);
+  });
+
+  it('is harmless when repeated', async () => {
+    bench.connect('left', 'right');
+    await start();
+    const before = [await bench.openRows(), await bench.linked()];
+    expect(await start()).toMatchObject({ outcome: 'refused', error: 'session_open' });
+    expect([await bench.openRows(), await bench.linked()]).toEqual(before);
+  });
+
+  it('replaces a session nobody ended, as session.start does', async () => {
+    bench.connect('left');
+    await start();
+    const forgotten = bench.live('left').session!;
+    forgotten.startedAt = new Date(Date.now() - 7 * HOUR_MS).toISOString();
+    await planLift(bench.state, 'day-b', 'cable-chest-fly', 0);
+    expect(await start('day-b')).toMatchObject({ outcome: 'ok' });
+    expect(bench.live('left').session!.sessionId).not.toBe(forgotten.sessionId);
+  });
+
+  it('ends the first session when the second unit fails, and can be tapped again', async () => {
+    bench.connect('left', 'right');
+    failStore(bench.state, 'putSession', 2);
+    const result = { workoutId: 'day-a', units: units(false, false) };
+    expect(await start()).toMatchObject({ outcome: 'failed', error: 'start_failed', result });
+    expect([await bench.openRows(), await bench.linked()]).toEqual([[], []]);
+    expect(await start()).toMatchObject({ outcome: 'ok' });
+  });
+
+  it('says so when the first session cannot be ended either, and End workout finishes', async () => {
+    bench.connect('left', 'right');
+    // The second start, then the end of the first.
+    failStore(bench.state, 'putSession', 2, 2);
+    const result = { units: units(true, false) };
+    expect(await start()).toMatchObject({ outcome: 'failed', error: 'start_not_undone', result });
+    expect(await end()).toMatchObject({ outcome: 'ok', result: { workoutId: null } });
+    expect([await bench.openRows(), await bench.linked()]).toEqual([[], []]);
+  });
+
+  it('ends both sessions when neither can be linked to the plan', async () => {
+    bench.connect('left');
+    failStore(bench.state, 'putProgramAssignmentIfAbsent', 1);
+    expect(await start()).toMatchObject({ outcome: 'failed', error: 'start_failed' });
+    expect(await bench.openRows()).toEqual([]);
+  });
+
+  it('keeps both sessions when one is not linked, and End workout links it', async () => {
+    bench.connect('left', 'right');
+    failStore(bench.state, 'putProgramAssignmentIfAbsent', 2);
+    const result = { units: units(true, true) };
+    expect(await start()).toMatchObject({ outcome: 'failed', error: 'link_failed', result });
+    expect(await bench.linked()).toHaveLength(1);
+    expect(await end()).toMatchObject({ outcome: 'ok' });
+    expect(await bench.linked()).toHaveLength(2);
+  });
+});
