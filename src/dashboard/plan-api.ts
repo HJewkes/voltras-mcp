@@ -31,6 +31,8 @@
 import { randomUUID } from 'node:crypto';
 
 import { todayLocal } from '../analytics/training-days.js';
+import { readLiftUnits, type LiftUnitsSource } from '../plan/lift-units.js';
+import { stampWeightScale } from '../plan/planned-scale.js';
 import { resolveCurrentBlock, type CurrentBlockRead } from '../plan/current-block.js';
 
 import {
@@ -323,6 +325,7 @@ export interface CreatePlannedExerciseBody extends TargetFieldsBody {
 /** Append a planned exercise to a template, at the end of its current order. */
 export async function createPlannedExercise(
   store: DashboardPlanStore,
+  units: LiftUnitsSource,
   templateId: string,
   body: CreatePlannedExerciseBody,
 ): Promise<{ plannedExercise: StoredPlannedExercise }> {
@@ -331,7 +334,7 @@ export async function createPlannedExercise(
   }
   const exerciseId = requireString(body.exerciseId, 'exerciseId');
   const siblings = await store.getPlannedExercisesForTemplate(templateId);
-  const plannedExercise: StoredPlannedExercise = {
+  const written: StoredPlannedExercise = {
     id: randomUUID(),
     workoutTemplateId: templateId,
     exerciseId,
@@ -341,10 +344,12 @@ export async function createPlannedExercise(
     ...targetPatch(body),
     ...goalAndRestPatch(body),
   };
-  if (plannedExercise.goalKind === undefined) {
-    const goalKind = defaultGoalKind(plannedExercise);
-    if (goalKind !== null) plannedExercise.goalKind = goalKind;
+  if (written.goalKind === undefined) {
+    const goalKind = defaultGoalKind(written);
+    if (goalKind !== null) written.goalKind = goalKind;
   }
+  const lift = await readLiftUnits(units, exerciseId);
+  const plannedExercise = stampWeightScale(written, undefined, lift);
   assertRowIsValid(plannedExercise);
   await store.putPlannedExercise(plannedExercise);
   return { plannedExercise };
@@ -361,14 +366,21 @@ export interface UpdatePlannedExerciseBody extends TargetFieldsBody {
  */
 export async function updatePlannedExercise(
   store: DashboardPlanStore,
+  units: LiftUnitsSource,
   plannedExerciseId: string,
   body: UpdatePlannedExerciseBody,
 ): Promise<{ plannedExercise: StoredPlannedExercise }> {
   const targetSets = optionalNumber(body.targetSets, 'targetSets');
   const orderIndex = optionalNumber(body.orderIndex, 'orderIndex');
-  const updated = await store.patchPlannedExercise(plannedExerciseId, (existing) =>
-    applyUpdate(existing, body, { targetSets, orderIndex }),
-  );
+  // The card is read before the patch, whose callback cannot wait. If the row's lift changed in
+  // between, the reading is another lift's, so the new weight is left unmarked.
+  const before = await store.getPlannedExercise(plannedExerciseId);
+  const lift = before && (await readLiftUnits(units, before.exerciseId));
+  const updated = await store.patchPlannedExercise(plannedExerciseId, (existing) => {
+    const readThisLift = before?.exerciseId === existing.exerciseId;
+    const row = applyUpdate(existing, body, { targetSets, orderIndex });
+    return stampWeightScale(row, existing, (readThisLift && lift) || 'unreadable');
+  });
   if (updated === undefined) {
     throw new PlanApiError(
       'not_found',

@@ -6,9 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DASHBOARD_CONTROL_LEVELS, loadConfig } from '../../config.js';
 import { log } from '../../logger.js';
-import { controlIncludes, createDashboardControl, releaseLoad } from '../release-load.js';
+import {
+  controlIncludes,
+  createDashboardControl,
+  RELEASE_ANSWER_MS,
+  releaseLoad,
+} from '../release-load.js';
 import { bootstrapState, type ServerState } from '../../state/server-state.js';
-import { addUnit, dropWhileLoaded } from './fixtures/release-units.js';
+import { RELEASE_BODY_WAIT_MS } from '../../dashboard/control-routes.js';
+import { addUnit, connectSlowUnit, dropWhileLoaded } from './fixtures/release-units.js';
 
 let state: ServerState;
 let events: string[];
@@ -60,6 +66,70 @@ describe('the writes', () => {
     });
   });
 });
+
+describe('the deadline on the answer', () => {
+  const SILENT = { slot: 'left', verdict: 'unconfirmed' };
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('names a silent unit in time, and keeps what the other one confirmed', async () => {
+    addUnit(state, 'left', events, { held: true });
+    addUnit(state, 'right', events);
+
+    const released = releaseLoad(state);
+    await vi.advanceTimersByTimeAsync(RELEASE_ANSWER_MS);
+
+    expect(await released).toEqual({
+      ok: false,
+      sides: [SILENT, { slot: 'right', verdict: 'confirmed' }],
+    });
+    expect(RELEASE_ANSWER_MS + RELEASE_BODY_WAIT_MS).toBeLessThanOrEqual(2500);
+  });
+
+  it('leaves a unit that confirms at 2 s confirmed', async () => {
+    const left = addUnit(state, 'left', events, { held: true });
+
+    const released = releaseLoad(state);
+    await vi.advanceTimersByTimeAsync(2000);
+    left.answer();
+
+    expect(await released).toEqual({ ok: true, sides: [{ slot: 'left', verdict: 'confirmed' }] });
+  });
+
+  it('logs a unit that confirms after it, and counts the release until then', async () => {
+    const left = addUnit(state, 'left', events, { held: true });
+    const released = releaseLoad(state);
+    await vi.advanceTimersByTimeAsync(RELEASE_ANSWER_MS);
+    expect((await released).sides).toEqual([SILENT]);
+    expect(state.lease.commands.isBusy()).toBe(true);
+
+    left.answer();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(state.lease.commands.isBusy()).toBe(false);
+    expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('later read confirmed'));
+  });
+});
+
+// The SDK's own client, on real time: it asks a silent unit a second time by itself.
+it('answers before a slow unit is asked again, and the second ask still goes out', async () => {
+  vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+  const { write } = await connectSlowUnit(state, 'left');
+
+  expect((await releaseLoad(state)).sides).toEqual([{ slot: 'left', verdict: 'unconfirmed' }]);
+  expect(write).toHaveBeenCalledTimes(1);
+
+  await vi.waitFor(() => expect(write).toHaveBeenCalledTimes(2), { timeout: 2000 });
+  await vi.waitFor(() => expect(state.lease.commands.isBusy()).toBe(false), { timeout: 4000 });
+}, 20_000);
 
 describe('which units', () => {
   it('releases a unit that already reads unloaded', async () => {

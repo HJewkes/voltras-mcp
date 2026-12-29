@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a confirmed unload clears the mark while the flow may run",
+      "file": "src/state/load-state.ts",
+      "find": "  if (!flowMayRun(slot)) delete slot.loadUncertainty;",
+      "replace": "  delete slot.loadUncertainty;",
+      "kills": [
+        "stays unknown through a confirmed unload",
+        "stays unknown through a confirmed set stop"
+      ]
+    }
+  ]
+}

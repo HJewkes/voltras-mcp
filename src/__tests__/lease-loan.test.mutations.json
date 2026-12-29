@@ -4,8 +4,8 @@
     {
       "name": "advance the lease counter when the loan goes out",
       "file": "src/state/write-lease.ts",
-      "find": "    this.loan = loan;\n    try {",
-      "replace": "    this.loan = loan;\n    this.generationCounter += 1;\n    this.notifyWatchers();\n    try {",
+      "find": "    this.loan = loan;\n    let timer",
+      "replace": "    this.loan = loan;\n    this.generationCounter += 1;\n    this.notifyWatchers();\n    let timer",
       "kills": [
         "keeps the holder and the counter, during it and after it",
         "does not cut the coach's running timer.wait short"
@@ -24,8 +24,8 @@
     {
       "name": "keep the loan out after a throw",
       "file": "src/state/write-lease.ts",
-      "find": "    } finally {\n      // A write the body left running is not covered once the loan is back.\n      loan.revoked = true;\n      if (this.loan === loan) this.loan = null;\n    }",
-      "replace": "    } finally {\n      loan.revoked = true;\n    }",
+      "find": "      clearTimeout(timer);\n      this.endLoan(loan);\n",
+      "replace": "      clearTimeout(timer);\n      loan.revoked = true;\n",
       "kills": [
         "returns it after the body throws",
         "keeps the holder and the counter, during it and after it"
@@ -34,7 +34,7 @@
     {
       "name": "fence a loan on the counter alone",
       "file": "src/state/write-lease.ts",
-      "find": "this.transferring || this.loanScope.getStore()?.revoked === true",
+      "find": "this.transferring || isLoanRevoked()",
       "replace": "this.transferring",
       "kills": [
         "stops the remaining writes even when the handover is abandoned",

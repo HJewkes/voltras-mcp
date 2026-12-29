@@ -315,6 +315,7 @@ import {
   getStatedCoupling,
   getStatedRigId,
 } from '../analytics/setup-cards.js';
+import type { LiftUnitsSource } from '../plan/lift-units.js';
 import { couplingAtClose } from '../tools/set-coupling.js';
 import { exerciseFatigueStop, type FatigueStop } from '../state/velocity-loss-intent.js';
 import { findPlannedExerciseForSession } from '../store/planned-exercise-for-session.js';
@@ -462,6 +463,8 @@ export interface DashboardServerState {
           muscleGroups: string[];
           secondaryMuscleGroups?: string[];
           movementPattern?: string;
+          /** False for a lift no unit measures (VW-1176). */
+          cableEquivalent?: boolean;
           /** Feeds the digest-seeded {@link SetupCard} default (VW-275) when nothing is confirmed. */
           cableSetup?: { cablePath: string };
         }
@@ -1880,7 +1883,8 @@ async function handlePlanMutation(
     sendJson(res, 400, { error: 'invalid_input', message: device.error });
     return;
   }
-  const run = (): Promise<HandlerOutcome> => runPlanRoute(store, route, payload);
+  const units = liftUnitsSource(state);
+  const run = (): Promise<HandlerOutcome> => runPlanRoute(store, units, route, payload);
   const actionName = PLAN_ROUTE_ACTION_NAMES[route.kind];
   const summaryJson = commandSummaryJson(actionName, payload);
   const { sessionId } = activeSessionContext(state);
@@ -1926,9 +1930,27 @@ export const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
   deleteExercise: 'plan.exercise.delete',
 };
 
+/** What a planned weight's reading needs. No card store reads as unreadable, never as no card. */
+function liftUnitsSource(state: DashboardServerState): LiftUnitsSource {
+  const list = state.store.listExerciseSetups?.bind(state.store);
+  return {
+    store: {
+      listExerciseSetups:
+        list ?? (() => Promise.reject(new Error('this store holds no setup cards'))),
+    },
+    exercises: {
+      getById: (id) => {
+        const cableEquivalent = state.exercises?.getById(id)?.cableEquivalent;
+        return cableEquivalent === undefined ? undefined : { id, cableEquivalent };
+      },
+    },
+  };
+}
+
 /** Run one plan route, mapping `PlanApiError` onto the status it always had. */
 async function runPlanRoute(
   store: DashboardServerState['store'] & DashboardPlanStore,
+  units: LiftUnitsSource,
   route: PlanRoute,
   body: Record<string, unknown>,
 ): Promise<HandlerOutcome> {
@@ -1939,11 +1961,11 @@ async function runPlanRoute(
       case 'createWorkout':
         return created(await createWorkout(store, route.id, body));
       case 'createExercise':
-        return created(await createPlannedExercise(store, route.id, body));
+        return created(await createPlannedExercise(store, units, route.id, body));
       case 'reorderExercises':
         return { ok: true, result: await reorderPlannedExercises(store, route.id, body) };
       case 'updateExercise':
-        return { ok: true, result: await updatePlannedExercise(store, route.id, body) };
+        return { ok: true, result: await updatePlannedExercise(store, units, route.id, body) };
       case 'deleteExercise':
         return { ok: true, result: await deletePlannedExercise(store, route.id) };
     }
@@ -2502,11 +2524,13 @@ type RevSnapshot = SnapshotResponse & { rev: number };
 async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSnapshot> {
   const gathered = gatherSnapshotState(state);
   const rev = ++snapshotRev;
-  // Before any wait, so its time is when the live state was read, not when it is sent.
+  const control = state.control?.level ?? 'off';
+  // Both before any wait, so they are as old as the live state above.
   const freshness = snapshotFreshness(state);
+  const mayBeLoaded = state.control?.mayBeLoaded();
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
-    return { ...buildSnapshotView({ ...gathered, replay: state.replay }), rev };
+    return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
   }
   const expectedSetupCard = await resolveExpectedSetupCard(state, gathered.exerciseId);
   const sessionPace = await resolveSessionPace(state, gathered);
@@ -2519,6 +2543,8 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
     ...buildSnapshotView({
       ...gathered,
       ...guidance,
+      control,
+      mayBeLoaded,
       freshness,
       nextExercise,
       offeredLoad,

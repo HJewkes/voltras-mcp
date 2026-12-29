@@ -21,7 +21,7 @@
     {
       "name": "the route ignores the control level",
       "file": "src/dashboard/server.ts",
-      "find": "!controlIncludes(state.control?.level ?? 'off', 'release')",
+      "find": "!controlIncludes(state.control?.level ?? 'off', neededLevel)",
       "replace": "state.control === undefined",
       "kills": [
         "with the level off refuses on the local port, and writes to no unit",
@@ -91,6 +91,31 @@
       "replace": "  if (isRepeat) return;\n",
       "kills": [
         "what the coach hears about a release adds nothing for a repeated id, unless that release was not confirmed"
+      ]
+    },
+    {
+      "name": "an unknown load reads as unloaded, which hides the button",
+      "file": "src/control/release-load.ts",
+      "find": "mayBeLoaded: () => mayAnyUnitBeLoaded(state)",
+      "replace": "mayBeLoaded: () =>\n      [...state.slots.values()].some((slot) => readSlotLoadState(slot) === 'loaded')",
+      "kills": [
+        "with the level at release says in the snapshot whether a unit that has not reported its load may be loaded",
+        "with the level at workout says in the snapshot whether a unit that has not reported its load may be loaded",
+        "with the level at load says in the snapshot whether a unit that has not reported its load may be loaded",
+        "with the level at release counts one unit that went offline loaded, beside one that reads unloaded",
+        "with the level at workout counts one unit that went offline loaded, beside one that reads unloaded",
+        "with the level at load counts one unit that went offline loaded, beside one that reads unloaded"
+      ]
+    },
+    {
+      "name": "an offline unit that may be loaded is left out",
+      "file": "src/control/release-load.ts",
+      "find": "mayBeLoaded: () => mayAnyUnitBeLoaded(state)",
+      "replace": "mayBeLoaded: () =>\n      [...state.slots.values()].some(\n        (slot) => slot.client.isConnected && readSlotLoadState(slot) !== 'unloaded',\n      )",
+      "kills": [
+        "with the level at release counts one unit that went offline loaded, beside one that reads unloaded",
+        "with the level at workout counts one unit that went offline loaded, beside one that reads unloaded",
+        "with the level at load counts one unit that went offline loaded, beside one that reads unloaded"
       ]
     }
   ]

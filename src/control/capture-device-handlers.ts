@@ -37,7 +37,8 @@ export function captureDeviceHandlers(state: ServerState): ControlHandlers {
   const handlers = CONTROL_TOOLS.map((name) => {
     const tool = tools.get(name);
     if (tool === undefined) throw new Error(`${name} was not captured`);
-    const run = (args: unknown) => runHandler(tool.handler, args);
+    const run = async (args: unknown): Promise<HandlerOutcome> =>
+      state.lease.isTransferring() ? LEASE_LOST : runHandler(tool.handler, args);
     const isCascade = name === 'bilateral.cascade';
     return [
       name,
@@ -46,6 +47,13 @@ export function captureDeviceHandlers(state: ServerState): ControlHandlers {
   });
   return Object.freeze(Object.fromEntries(handlers) as ControlHandlers);
 }
+
+/** A command whose loan is over starts nothing more, not even in the store. */
+const LEASE_LOST: HandlerOutcome = {
+  ok: false,
+  code: 'LEASE_LOST',
+  result: { message: 'This command no longer has the units, so nothing more was changed.' },
+};
 
 /**
  * The cascade's own lease checks end at its last write. A handover while it waits for the

@@ -97,6 +97,8 @@ function isolated(config: Config, dir: string): Config {
     slotBindingsPath: join(dir, 'slot-bindings.json'),
     // Without a host the paired-device listener never opens, nor reads its file.
     remoteHost: undefined,
+    // A replayed set reads as open, and its page must offer no button for it (VW-848).
+    dashboardControl: 'off',
     pairedDevicesPath: join(dir, 'paired-devices.json'),
     journal: { ...config.journal, enabled: false, dir: join(dir, 'journal') },
     trueCoachOutbox: 'off',

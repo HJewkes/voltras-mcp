@@ -32,6 +32,7 @@ import type { ReportedRir } from '../../schemas/set.js';
 import type { ReplayRecord } from '../../state/replay-record.js';
 import type { AdjustedRest } from '../../state/rest-adjustment.js';
 import { exerciseFatigueStop, type FatigueStop } from '../../state/velocity-loss-intent.js';
+import type { DashboardControlLevel } from '../../config.js';
 import type { RigMethod, SetupCard, StoredRig, UnitCoupling } from '../../store/types.js';
 import type { SessionPaceView } from './session-pace.js';
 
@@ -232,6 +233,16 @@ export interface SnapshotResponse {
    * default, so check it before reading absence as "the owner", "a working set" or "lost".
    */
   replay: SnapshotReplay | null;
+  /**
+   * What a screen may do to the units (VW-848). `off` means every control route refuses, so
+   * the page draws no button.
+   */
+  control: DashboardControlLevel;
+  /**
+   * Whether any unit may hold a load (VW-848). False only when every unit reads unloaded: an
+   * unknown load, and an offline unit that may have dropped loaded, are both true.
+   */
+  mayBeLoaded: boolean;
 }
 
 /** The rig fields the wall reads (VW-1112). Absent fields are unknown, never 0. */
@@ -302,6 +313,10 @@ export interface SnapshotInput {
   offeredLoad?: OfferedLoad | null | undefined;
   /** What the replay recorded about its slots (VW-1060); absent on a live server. */
   replay?: ReplayRecord;
+  /** The control level this server runs at (VW-848); `off` when the caller names none. */
+  control?: DashboardControlLevel;
+  /** Whether any unit may hold a load (VW-848); true when the caller cannot say. */
+  mayBeLoaded?: boolean | undefined;
 }
 
 /**
@@ -377,5 +392,7 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     nextExercise: input.nextExercise ?? null,
     offeredLoad: input.offeredLoad ?? null,
     replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },
+    control: input.control ?? 'off',
+    mayBeLoaded: input.mayBeLoaded ?? true,
   };
 }

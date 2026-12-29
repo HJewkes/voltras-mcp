@@ -9,6 +9,7 @@
 import { mapSdkError, UserFacingError } from '../errors.js';
 import { log } from '../logger.js';
 import { endStaleLiveSession } from '../state/idle-session-close.js';
+import { isLoanRevoked } from '../state/loan-scope.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
 import type { ControlHandlers } from './capture-device-handlers.js';
 import type { CommandResult } from './run-command.js';
@@ -59,13 +60,16 @@ export async function endSessions(
   slots: readonly SlotState[],
 ): Promise<string[]> {
   for (const { slotId, live } of slots) {
+    if (isLoanRevoked()) break;
     await endStaleLiveSession(state, slotId, new Date());
     const { session } = live;
     if (session === undefined) continue;
     const ended = await handlers['session.end']({ slot: slotId });
     // `session.end` forgets the session before it stores the end. Put it back, so that the
     // screen still shows it and the next "End workout" can finish.
-    if (!succeeded('session.end', slotId, ended)) live.startSession(session);
+    // Not once the loan is over: the coach may have ended it, or opened another.
+    const isMine = !isLoanRevoked();
+    if (!succeeded('session.end', slotId, ended) && isMine) live.startSession(session);
   }
   return slots.filter(({ live }) => live.session !== undefined).map(({ slotId }) => slotId);
 }

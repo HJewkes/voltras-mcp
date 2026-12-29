@@ -54,7 +54,7 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.pw-cache.outputs.cache-primary-key }}
       - name: Install Chromium system dependencies
-        run: npx playwright-core install-deps chromium
+        run: bash scripts/install-chromium-deps.sh
       - run: npm run build
       - run: npm run build:dashboard
       - name: Check stills against the Linux baseline

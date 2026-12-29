@@ -201,7 +201,12 @@ export const PlanExerciseCreateInput = z
     targetSets: z.number().int().min(1),
     targetRepsLow: z.number().int().min(1).optional(),
     targetRepsHigh: z.number().int().min(1).optional(),
-    targetWeightLbs: z.number().min(0).optional(),
+    /** On a shared bar, both cables together without the bar's own weight (VW-1176). */
+    targetWeightLbs: z
+      .number()
+      .min(0)
+      .describe("Shared bar: both cables together. Any other cable lift: one unit's setting.")
+      .optional(),
     targetRpe: z.number().min(0).max(10).optional(),
     /** Reps in reserve each working set should stop at (VW-1042). */
     targetRir: z.number().min(0).max(10).optional(),

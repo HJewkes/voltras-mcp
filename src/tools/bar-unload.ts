@@ -15,8 +15,14 @@ import {
   settleSideUnload,
   type SideUnload,
 } from '../state/device-exit.js';
-import { readSlotLoadState, type LoadState } from '../state/load-state.js';
+import {
+  flowMayRun,
+  loadUnknownNote,
+  readSlotLoadState,
+  type LoadState,
+} from '../state/load-state.js';
 import { getSlot, type ServerState } from '../state/server-state.js';
+import { mayEngageText } from './pair-call-off.js';
 
 export const BilateralUnloadInput = z
   .object({
@@ -83,7 +89,7 @@ export function reportBar(state: ServerState, sides: readonly SideUnload[]): Bar
   const open = verdicts.filter((side) => side.verdict !== 'confirmed');
   const confirmed = verdicts.filter((side) => side.verdict === 'confirmed');
   if (open.length === 0) return { ok: true, sides: confirmed };
-  return { ok: false, warning: lifterWarning(open), sides: [...open, ...confirmed] };
+  return { ok: false, warning: lifterWarning(state, open), sides: [...open, ...confirmed] };
 }
 
 function sideVerdict(state: ServerState, side: SideUnload): SideVerdict {
@@ -94,13 +100,20 @@ function sideVerdict(state: ServerState, side: SideUnload): SideVerdict {
   const base = { slot: side.slotId, verdict, observed_load_state: readSlotLoadState(slot) };
   if (verdict === 'confirmed') return base;
   const reason = verdict === 'failed' ? ` ${mapSdkError(side.error).message}` : '';
-  return { ...base, note: SIDE_NOTES[verdict] + reason };
+  if (!flowMayRun(slot)) return { ...base, note: SIDE_NOTES[verdict] + reason };
+  // `unconfirmed` here can follow a release the device did report, so its usual note may be false.
+  const lead = verdict === 'unconfirmed' ? 'Treat this side as loaded.' : SIDE_NOTES[verdict];
+  return { ...base, note: `${lead}${reason} ${loadUnknownNote(slot)}` };
 }
 
-function lifterWarning(open: readonly SideVerdict[]): string {
+function lifterWarning(state: ServerState, open: readonly SideVerdict[]): string {
+  const engaging = open.filter((side) => flowMayRun(getSlot(state, side.slot)));
+  const mayEngage =
+    engaging.length === 0 ? '' : `${mayEngageText(engaging.map((side) => side.slot).join(', '))} `;
   const names = open.map((side) => `${side.slot} (${side.verdict})`).join(', ');
   return (
     `Not confirmed released: ${names}. Tell the lifter now that this side may still be loaded: ` +
-    'keep hold of the bar and rack it. Then call bilateral.unload again and check each cable by eye.'
+    `keep hold of the bar and rack it. ${mayEngage}Then call bilateral.unload again and check ` +
+    'each cable by eye.'
   );
 }

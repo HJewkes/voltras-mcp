@@ -1,0 +1,135 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the limit is shorter than a slow end",
+      "file": "src/state/write-lease.ts",
+      "find": "LOAN_LIMIT_MS = 20_000",
+      "replace": "LOAN_LIMIT_MS = 10_000",
+      "kills": ["the limit is longer than the slowest command that still works"]
+    },
+    {
+      "name": "the tap never hears of the limit",
+      "file": "src/state/write-lease.ts",
+      "find": "        reject(new LoanExpiredError());\n",
+      "replace": "        void reject;\n",
+      "kills": [
+        "a command that was given up stays failed when it ends well later, and the coach hears it is not confirmed"
+      ]
+    },
+    {
+      "name": "the old body keeps its loan after the limit",
+      "file": "src/state/loan-scope.ts",
+      "find": "scope.getStore()?.revoked === true",
+      "replace": "false",
+      "kills": [
+        "a command that was given up writes nothing more when its mode write settles, and arms no guard",
+        "a command that was given up starts no other handler"
+      ]
+    },
+    {
+      "name": "a waiting body is not told of the limit",
+      "file": "src/state/write-lease.ts",
+      "find": "        this.notifyWatchers();\n        reject",
+      "replace": "        reject",
+      "kills": ["the limit leaves the holder and its counter alone, and lets the next tap run"]
+    },
+    {
+      "name": "a watcher runs as whoever caused the change",
+      "file": "src/state/write-lease.ts",
+      "find": "AsyncResource.bind(listener)",
+      "replace": "(): void => listener()",
+      "kills": ["the limit leaves the holder and its counter alone, and lets the next tap run"]
+    },
+    {
+      "name": "an old loan ends a later one",
+      "file": "src/state/write-lease.ts",
+      "find": "    if (this.loan === loan) this.loan = null;\n",
+      "replace": "    this.loan = null;\n",
+      "kills": ["the limit does not end a later loan when an earlier one, taken over, reaches it"]
+    },
+    {
+      "name": "the coach's rest is told the lease is lost for a loan",
+      "file": "src/state/lease-fence.ts",
+      "find": "reported || isLoanRevoked()",
+      "replace": "reported",
+      "kills": [
+        "a command that was given up writes nothing more when its mode write settles, and arms no guard"
+      ]
+    },
+    {
+      "name": "writes to a unit are queued behind each other on a loan",
+      "file": "src/tools/device-tools.ts",
+      "find": "        oneAtATime: isOnLoan(),\n",
+      "replace": "",
+      "kills": ["a command that was given up has no write queued behind the one that hung"]
+    },
+    {
+      "name": "a late mode write arms the guard",
+      "file": "src/state/bilateral-cascade.ts",
+      "find": "  options.fence?.check(target.slotId);\n  // Arm even",
+      "replace": "  // Arm even",
+      "kills": [
+        "a command that was given up writes nothing more when its mode write settles, and arms no guard"
+      ]
+    },
+    {
+      "name": "a late write is checked against the coach's setting",
+      "file": "src/state/bilateral-cascade.ts",
+      "find": "    if (options.fence?.intact() === false) return;\n",
+      "replace": "",
+      "kills": ["a command that was given up has no write queued behind the one that hung"]
+    },
+    {
+      "name": "a late command starts another handler",
+      "file": "src/control/capture-device-handlers.ts",
+      "find": "state.lease.isTransferring() ? LEASE_LOST : runHandler",
+      "replace": "false ? LEASE_LOST : runHandler",
+      "kills": ["a command that was given up starts no other handler"]
+    },
+    {
+      "name": "a late end closes the coach's next session",
+      "file": "src/tools/session-tools.ts",
+      "find": "  if (isLoanRevoked()) throw new LeaseLostError('session.end', resolvedSlotId);\n",
+      "replace": "",
+      "kills": [
+        "\"End workout\" given up while a unit is confirming its stop does not end the coach's next session, or the other unit's"
+      ]
+    },
+    {
+      "name": "a late end brings an ended session back",
+      "file": "src/control/workout-sessions.ts",
+      "find": " && isMine",
+      "replace": "",
+      "kills": [
+        "\"End workout\" given up while a unit is confirming its stop does not bring back a session the coach ended"
+      ]
+    },
+    {
+      "name": "a command that lost the units reads as done",
+      "file": "src/control/run-command.ts",
+      "find": "result.outcome !== 'ok' || !isLoanRevoked()",
+      "replace": "result.outcome !== 'never'",
+      "kills": ["a command that ends well after another client took the units is not confirmed"]
+    },
+    {
+      "name": "a command that was given up reads as refused",
+      "file": "src/control/run-command.ts",
+      "find": "value: failedBy(err) }",
+      "replace": "value: refused('engaged') }",
+      "kills": [
+        "the limit gives the holder its device commands back, and not before",
+        "a command that was given up stays failed when it ends well later, and the coach hears it is not confirmed"
+      ]
+    },
+    {
+      "name": "the release answer waits for a hung write",
+      "file": "src/control/release-load.ts",
+      "find": "Promise.race([result, deadline])",
+      "replace": "result",
+      "kills": [
+        "\"Release load\" answers in time for a unit whose own write hangs, and releases the other"
+      ]
+    }
+  ]
+}

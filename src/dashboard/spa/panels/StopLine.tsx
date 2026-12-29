@@ -7,7 +7,9 @@ import {
   useOnSurfaceColor,
 } from '@titan-design/react-ui';
 
-import { hasOpenSet } from '../adapter';
+import { allowsRelease, hasOpenSet } from '../adapter';
+import { ReleaseLoad } from '../control/ReleaseLoad';
+import { isReleaseShown, releaseStore } from '../control/release-load';
 import { dashboardStore } from '../store';
 
 const WALL_MIN_WIDTH = 1600;
@@ -22,11 +24,23 @@ function fontSizeFor(width: number): number {
 /**
  * How to stop, on every route while any unit has a set open (VW-1130). Deliberately not a
  * control: a plain full-width band with no handler, icon or alarm colour, because the page
- * cannot stop a unit and must not look as if it can.
+ * cannot stop a unit and must not look as if it can. Where the server allows it, "Release load"
+ * sits beside the line, and both stay between sets while a unit may be loaded (VW-848).
  */
 export function StopLine(): React.JSX.Element | null {
-  const isSetOpen = useStore(dashboardStore, (s) => s.snapshot !== null && hasOpenSet(s.snapshot));
-  return isSetOpen ? <StopBand /> : null;
+  const snapshot = useStore(dashboardStore, (s) => s.snapshot);
+  const status = useStore(dashboardStore, (s) => s.status);
+  const isReleaseDue = useStore(releaseStore, (s) => isReleaseShown(s, { snapshot, status }));
+  const { width } = useWindowDimensions();
+  if (allowsRelease(snapshot)) {
+    const line = (
+      <View testID="stop-line">
+        <StopText fontSize={fontSizeFor(width)} />
+      </View>
+    );
+    return isReleaseDue ? <ReleaseLoad stopLine={line} /> : null;
+  }
+  return snapshot !== null && hasOpenSet(snapshot) ? <StopBand /> : null;
 }
 
 function StopBand(): React.JSX.Element {
