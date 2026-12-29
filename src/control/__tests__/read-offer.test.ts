@@ -178,7 +178,8 @@ describe('the lift in hand', () => {
 describe('one unit, with nothing said about how two are joined', () => {
   beforeEach(async () => {
     await card({ anchor: 'low' });
-    await plan({ targetWeightLbs: 40, targetWeightScale: 'each_unit' });
+    // As it is stored for such a lift: nobody said what the number counts.
+    await plan({ targetWeightLbs: 40 });
     bench.state.slots.delete('right');
   });
 

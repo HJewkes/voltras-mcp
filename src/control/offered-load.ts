@@ -44,7 +44,7 @@ export type ReturnLimit =
 
 /** The lift in hand and the units, as they are now. */
 export interface LiftFacts {
-  lift: LiftUnits | 'not_stated';
+  lift: LiftUnits;
   /** How many units the setup card says, when it says. */
   stated: StatedUnits | undefined;
   /** Whatever changes when a confirmed setup card does. Only the id reads it. */
@@ -114,7 +114,7 @@ export function noOffer(reason: NoOfferReason): NoOffer {
 
 export function workOutOffer(facts: OfferFacts): OfferedLoad {
   const { row, lift, returnLimit, limitLbs } = facts;
-  const planned = plannedUnitSetting(row, lift === 'not_stated' ? 'separate' : lift, UNIT_LADDER);
+  const planned = plannedUnitSetting(row, lift, UNIT_LADDER);
   if (planned.kind === 'no_load') return noOffer(planned.reason);
   const target = targetUnits(facts);
   if ('reason' in target) return noOffer(target.reason);
