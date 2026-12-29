@@ -11,7 +11,6 @@ import {
   MetricGroup,
   Surface,
   getSemanticColors,
-  panelBodySplit,
   panelLayout,
   useOnSurfaceColor,
 } from '@titan-design/react-ui';
@@ -21,7 +20,13 @@ import { formatMass } from './mass';
 import { BarLoadCaption } from './BarUnits';
 import { type BarLoad } from '../bar-lane';
 import { LATEST_SESSION, routeHash } from '../routing';
-import { panelBodyHeight } from './panel-geometry';
+import {
+  IDLE_BAR_LOAD_HEIGHT,
+  IDLE_COPY_GAP,
+  IDLE_LOAD_HEIGHT,
+  idleStageSplit,
+  panelBodyHeight,
+} from './panel-geometry';
 
 /*
  * ⚠ PORTING RULE (see LivePage.tsx): layout via `style`, colour via className / tokens.
@@ -40,10 +45,11 @@ import { panelBodyHeight } from './panel-geometry';
  * `LiveFatiguePanel` (see `SingleFatigueStage`): an aura frame around a padded two-column
  * row — flexible velocity hero on the left, fatigue card on the right (stacked on a narrow
  * stage). The idle stage reproduces that skeleton from the SAME geometry (titan's `panelLayout`
- * and `panelBodySplit`, plus `panel-geometry.ts`), down to
+ * and `panelBodySplit`, through `panel-geometry.ts`), down to
  * measuring the stage height the way `SingleFatigueStage` does, so the first set of a session
  * POPULATES the panel rather than replacing a centred blob with one. What the idle skeleton
- * holds are labels and placeholder rules, never numbers: a gap must read as a gap.
+ * holds are labels and placeholder rules, never numbers: a gap must read as a gap. On a stage too
+ * short for all of it the skeleton gives way, never the loaded weight (`idleStageSplit`).
  *
  * READ-ONLY WALL: sets start on the machine / via MCP, never from this mirror, so there is no
  * button — the affordance is an instruction line. Battery + the connection glyph live in the
@@ -176,7 +182,28 @@ function idleCopy(model: DashboardModel, disconnected: boolean) {
   };
 }
 
-/** The designed idle stage — replaces the blank `RestView` when `stageIsEmpty` (VW-68). */
+/** The idle copy on a stage too short for titan's `EmptyState`: the same words, no icon. */
+function CompactIdleCopy({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}): ReactElement {
+  const titleColor = useOnSurfaceColor('primary');
+  const descriptionColor = useOnSurfaceColor('secondary');
+  return (
+    <View style={{ alignItems: 'center', gap: 4 }}>
+      <Text style={{ color: titleColor, fontSize: 18, lineHeight: 24, fontWeight: '600' }}>
+        {title}
+      </Text>
+      <Text style={{ color: descriptionColor, fontSize: 14, lineHeight: 20, textAlign: 'center' }}>
+        {description}
+      </Text>
+    </View>
+  );
+}
+
 /**
  * The "Loaded" echo for a bar two units share (VW-1105): the cables' total large, their sum
  * small. Never hidden on a disconnect, because a silent unit may still hold its load: with
@@ -198,6 +225,7 @@ function BarLoadedReadout({ load }: { load: BarLoad }): ReactElement {
   );
 }
 
+/** The designed idle stage — replaces the blank `RestView` when `stageIsEmpty` (VW-68). */
 export function EmptyLiveView({
   model,
   barLoad = null,
@@ -216,17 +244,26 @@ export function EmptyLiveView({
   // stage gets the same `bodyHeight` and the geometry does not jump on the first rep.
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const layout = panelLayout(stageSize.width);
-  const { heroHeight, cardHeight } = panelBodySplit(panelBodyHeight(stageSize.height), layout);
 
   const axisColor = useOnSurfaceColor('tertiary');
 
   // The "Loaded" echo, converted to the wall's chosen display unit (VW-63) —
   // `session.weightLbs` stays lbs; only this readout's value/label change.
-  const load = session.weightLbs !== null ? formatMass(session.weightLbs, session.unit) : null;
+  const load =
+    session.weightLbs !== null && !disconnected
+      ? formatMass(session.weightLbs, session.unit)
+      : null;
+  const oneUnitHeight = load === null ? 0 : IDLE_LOAD_HEIGHT;
+  const { heroHeight, cardHeight, hasFullCopy } = idleStageSplit(
+    panelBodyHeight(stageSize.height),
+    layout,
+    barLoad === null ? oneUnitHeight : IDLE_BAR_LOAD_HEIGHT,
+  );
 
   return (
     <View
-      style={{ flex: 1 }}
+      // No taller than its slot, so the height measured is the height there is.
+      style={{ flex: 1, minHeight: 0 }}
       onLayout={(e: LayoutChangeEvent) => setStageSize(e.nativeEvent.layout)}
     >
       {/* `productive` = no flood: the same quiet ground the panel sits on before a verdict
@@ -249,8 +286,22 @@ export function EmptyLiveView({
             <View style={{ flex: 1, gap: 8 }}>
               <PanelEyebrow>VELOCITY · this set</PanelEyebrow>
               <View style={{ height: heroHeight, justifyContent: 'space-between' }}>
-                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                  <EmptyState icon={icon} title={title} description={description} />
+                <View
+                  style={{
+                    flex: 1,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: IDLE_COPY_GAP,
+                  }}
+                >
+                  {/* The copy is what gets cut if a stage is shorter than any we plan for. */}
+                  <View style={{ flexShrink: 1, minHeight: 0, overflow: 'hidden' }}>
+                    {hasFullCopy ? (
+                      <EmptyState icon={icon} title={title} description={description} />
+                    ) : (
+                      <CompactIdleCopy title={title} description={description} />
+                    )}
+                  </View>
                   {/* Loaded weight — a real device echo (the plates currently on the cable).
                       Shown only when the settings cascade reported one; hidden under the mock
                       adapter, never a fabricated 0. Suppressed on a known disconnect (a stale
@@ -258,7 +309,6 @@ export function EmptyLiveView({
                   {barLoad !== null ? (
                     <BarLoadedReadout load={barLoad} />
                   ) : (
-                    !disconnected &&
                     load !== null && (
                       <MetricGroup>
                         <Metric
@@ -291,7 +341,9 @@ export function EmptyLiveView({
               </View>
             </View>
             {/* SECONDARY — the fatigue card's outline. */}
-            <IdleFatigueCard width={layout.cardWidth} height={cardHeight} />
+            {cardHeight !== null && (
+              <IdleFatigueCard width={layout.cardWidth} height={cardHeight} />
+            )}
           </View>
         </View>
       </LiveAuraFrame>

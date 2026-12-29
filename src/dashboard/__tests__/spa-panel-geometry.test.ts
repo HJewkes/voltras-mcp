@@ -4,6 +4,8 @@
 // and `panelBodySplit` — so entering the first set of a session does not relayout the wall.
 // `panel-geometry.ts` keeps only the stage-side body-height rule; the rows below pin the values
 // titan hands both stages, so a titan bump that moves them is a visible diff here.
+//
+// MUTATION CONTROL: see the sibling `.mutations.json`.
 
 import { HERO_EYEBROW_ALLOWANCE, panelBodySplit, panelLayout } from '@titan-design/react-ui';
 import { describe, expect, it } from 'vitest';
@@ -11,6 +13,9 @@ import { describe, expect, it } from 'vitest';
 import {
   FATIGUE_PANEL_CHROME,
   FATIGUE_PANEL_FALLBACK_BODY,
+  IDLE_BAR_LOAD_HEIGHT,
+  IDLE_LOAD_HEIGHT,
+  idleStageSplit,
   panelBodyHeight,
 } from '../spa/live-page/panel-geometry.js';
 
@@ -50,5 +55,52 @@ describe('titan panel geometry the idle stage prefigures', () => {
     expect(layout.stacked).toBe(true);
     expect(layout.cardWidth).toBe(390 - layout.padding * 2);
     expect(split.cardHeight).toBeGreaterThan(split.heroHeight);
+  });
+});
+
+describe('idleStageSplit: the loaded weight always has its room (VW-1176)', () => {
+  const stacked = panelLayout(390);
+  const CARD = panelBodySplit(508, stacked).cardHeight;
+
+  it('keeps titan’s own split where everything fits', () => {
+    for (const layout of [stacked, panelLayout(1920)]) {
+      const { heroHeight, cardHeight } = panelBodySplit(900, layout);
+
+      expect(idleStageSplit(900, layout, IDLE_BAR_LOAD_HEIGHT)).toEqual({
+        heroHeight,
+        cardHeight,
+        hasFullCopy: true,
+      });
+    }
+  });
+
+  it('gives up the icon before the card', () => {
+    const split = idleStageSplit(530, stacked, IDLE_LOAD_HEIGHT);
+
+    expect(split).toMatchObject({ cardHeight: CARD, hasFullCopy: false });
+  });
+
+  it('gives up the card rather than cover the load', () => {
+    expect(idleStageSplit(440, stacked, IDLE_BAR_LOAD_HEIGHT)).toEqual({
+      heroHeight: 440 - HERO_EYEBROW_ALLOWANCE,
+      cardHeight: null,
+      hasFullCopy: true,
+    });
+    expect(idleStageSplit(300, stacked, IDLE_BAR_LOAD_HEIGHT)).toMatchObject({
+      cardHeight: null,
+      hasFullCopy: false,
+    });
+  });
+
+  it('drops the icon beside a card on a short, wide stage', () => {
+    expect(idleStageSplit(300, panelLayout(1920), IDLE_LOAD_HEIGHT)).toMatchObject({
+      cardHeight: 300,
+      hasFullCopy: false,
+    });
+  });
+
+  it('needs no room for a load nobody has reported', () => {
+    expect(idleStageSplit(330, panelLayout(1920), 0).hasFullCopy).toBe(true);
+    expect(idleStageSplit(330, panelLayout(1920), IDLE_LOAD_HEIGHT).hasFullCopy).toBe(false);
   });
 });
