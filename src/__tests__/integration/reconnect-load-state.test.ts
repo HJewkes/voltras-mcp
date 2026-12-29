@@ -77,9 +77,17 @@ class FakeVoltraClient {
     throw new Error('write failed');
   }
   exitFails = false;
+  /** While set, the stop and unload writes wait on it, and so stay in flight. */
+  held: Promise<void> | undefined;
+  /** Hold the next motor writes; the returned function lets them end. */
+  hold(): () => void {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.held = promise;
+    return resolve;
+  }
   async exitGuidedLoad(): Promise<void> {
     this.motorWrites.push('exit');
-    if (this.exitFails) throw new Error('exit failed');
+    if (this.exitFails || !this.isConnected) throw new Error('exit failed');
     this.setGuidedPhase('exited');
   }
   /** The SDK's phase, which a drop leaves as it was; a fresh client starts at `idle`. */
@@ -109,12 +117,14 @@ class FakeVoltraClient {
   async endSet(): Promise<void> {
     if (!this.isRecording) return;
     this.motorWrites.push('stop');
+    await this.held;
     this.isRecording = false;
     this.motorState = 'unloaded';
   }
   /** As in the SDK: always writes, and confirms on the device's report. */
   async unloadDevice(): Promise<void> {
     this.motorWrites.push('unload');
+    await this.held;
     this.isRecording = false;
     this.motorState = 'unloaded';
   }
@@ -204,6 +214,9 @@ const { registerDeviceTools, isSafetyUnloadWarranted } =
 const { registerSessionTools } = await import('../../tools/session-tools.js');
 const { registerSetTools } = await import('../../tools/set-tools.js');
 const { makeVoiceSafety } = await import('../../tools/voice-safety.js');
+const { surrenderDevice } = await import('../../tools/device-surrender.js');
+const { requestReleaseWhenStill } = await import('../../state/motor-release.js');
+const { markGuidedLoadTimeout } = await import('../../state/load-state.js');
 
 import type { ServerState } from '../../state/server-state.js';
 import type { ChannelPublisher } from '../../state/channel-publisher.js';
@@ -742,6 +755,106 @@ describe('a unit in doubt keeps it wherever it reconnects (VW-1200)', () => {
       expect(right.motorRelease).toMatchObject({ setId: 'set-1', partner: { slotId: 'left' } });
       expect(left.cableRest).toBeUndefined();
       expect(right.cableRest).toEqual({ stillSince: 1 });
+    });
+
+    it('is refused while a between-sets release is being sent, and settles only its own unit', async () => {
+      const [left, right] = [getSlot(h.state, 'left'), getSlot(h.state, 'right')];
+      markGuidedLoadTimeout(right);
+      unit('left').isRecording = true;
+      const letEnd = unit('left').hold();
+      left.cableRest = { stillSince: Date.now() - 60_000, lastFrameAt: Date.now() };
+      const release = requestReleaseWhenStill(h.state, left, {
+        setId: 'set-1',
+        startedAt: new Date().toISOString(),
+      });
+      expect(left.motorRelease?.status).toBe('sending');
+
+      expect(await swapRefusal()).toBe('RELEASE_PENDING');
+      letEnd();
+      await expect(release).resolves.toBe('confirmed');
+
+      expect(left.motorRelease).toBeUndefined();
+      expect(await loadOf('right')).toBe('unknown');
+      await call(h.mcp, 'slot.swap');
+      expect(await loadOf('left')).toBe('unknown');
+    });
+
+    it('is refused while an unload is in flight, so the exit reaches its own unit', async () => {
+      const [leftUnit, rightUnit] = [unit('left'), unit('right')];
+      markGuidedLoadTimeout(getSlot(h.state, 'right'));
+      leftUnit.setGuidedPhase('active');
+      const letEnd = leftUnit.hold();
+      const unload = call(h.mcp, 'device.unload', { slot: 'left' });
+      await vi.waitFor(() => expect(leftUnit.motorWrites).toEqual(['unload']));
+
+      expect(await swapRefusal()).toBe('RELEASE_PENDING');
+      letEnd();
+      await unload;
+
+      expect(leftUnit.motorWrites).toEqual(['unload', 'exit']);
+      expect(rightUnit.motorWrites).toEqual([]);
+      expect(await loadOf('right')).toBe('unknown');
+    });
+
+    async function swapRefusal(): Promise<unknown> {
+      const result = await h.mcp.callTool({ name: 'slot.swap', arguments: {} });
+      return JSON.parse((result.content as Array<{ text: string }>)[0]!.text).code;
+    }
+  });
+
+  // A disconnect is never refused, so a write can outlive its slot or its connection.
+  describe('when the unit leaves while an unload is in flight', () => {
+    it('a surrender still reports every slot, and what the removed one may do', async () => {
+      await connect('left', UNIT_1);
+      await connect('right', UNIT_2);
+      unit('left').setGuidedPhase('countdown');
+      const letEnd = unit('left').hold();
+      const surrender = surrenderDevice(h.state);
+      await vi.waitFor(() => expect(unit('left').motorWrites).toEqual(['unload']));
+
+      await call(h.mcp, 'device.disconnect', { slot: 'left' });
+      letEnd();
+
+      const { slots, anyUnloadFailed } = await surrender;
+      expect(anyUnloadFailed).toBe(true);
+      expect(slots.find((slot) => slot.slotId === 'right')?.unloaded).toBe(true);
+      const left = slots.find((slot) => slot.slotId === 'left');
+      expect(left?.unloaded).toBe(false);
+      expect(left?.error).toMatch(/may still engage.*hands off/s);
+    });
+
+    it('an exit that fails after the slot is gone still marks the unit where it is now', async () => {
+      await connect('left', UNIT_1);
+      unit('left').setGuidedPhase('active');
+      const letEnd = unit('left').hold();
+      const unload = h.mcp.callTool({ name: 'device.unload', arguments: { slot: 'left' } });
+      await vi.waitFor(() => expect(unit('left').motorWrites).toEqual(['unload']));
+      await call(h.mcp, 'device.disconnect', { slot: 'left' });
+      await connect('right', UNIT_1);
+
+      letEnd();
+      await unload;
+
+      expect(getSlot(h.state, 'right').loadUncertainty?.flowMayRun).toBe(true);
+      expect(await loadOf('right')).toBe('unknown');
+    });
+
+    it('sends no exit to another unit connected on the slot, and does not settle its mark', async () => {
+      await connect('left', UNIT_1);
+      const old = unit('left');
+      old.setGuidedPhase('countdown');
+      const letEnd = old.hold();
+      const unload = h.mcp.callTool({ name: 'device.unload', arguments: { slot: 'left' } });
+      await vi.waitFor(() => expect(old.motorWrites).toEqual(['unload']));
+      old.dropLink();
+      await connect('left', UNIT_2);
+      markGuidedLoadTimeout(getSlot(h.state, 'left'));
+
+      letEnd();
+      await unload;
+
+      expect(unit('left').motorWrites).toEqual([]);
+      expect(await loadOf('left')).toBe('unknown');
     });
   });
 });

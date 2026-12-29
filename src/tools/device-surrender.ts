@@ -41,7 +41,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { settleSideUnload, type SideUnload } from '../state/device-exit.js';
 import type { StoredSet } from '../store/types.js';
 import { flowMayRun } from '../state/load-state.js';
-import { getSlot, isDeviceEngaged, type ServerState } from '../state/server-state.js';
+import { isDeviceEngaged, type ServerState, type SlotState } from '../state/server-state.js';
 import { log } from '../logger.js';
 import { mapSdkError } from '../errors.js';
 
@@ -127,12 +127,16 @@ export async function surrenderDevice(state: ServerState): Promise<SurrenderResu
   // Every finalize first, then every unload write in this same tick: see the
   // header for why neither loop may await.
   const slotIds = [...state.slots.keys()];
+  // Kept now: a disconnect during the waits below can remove a slot from the state.
+  const slotsAtStart = [...state.slots.values()];
   const heldOffline = new Set(slotIds.filter((slotId) => mayHoldLoadOffline(state, slotId)));
   const saves = slotIds.map((slotId) => startFinalize(state, slotId));
   const sides = slotIds.map((slotId) => settleSideUnload(state, slotId));
   const [saved, released] = await Promise.all([Promise.all(saves), Promise.all(sides)]);
 
-  const slots = released.map((side, i) => toSlotSurrender(state, saved[i]!, side, heldOffline));
+  const slots = released.map((side, i) =>
+    toSlotSurrender(slotsAtStart[i]!, saved[i]!, side, heldOffline),
+  );
   const unloadFailures = slots.filter((slot) => !slot.unloaded).length;
   const mayHoldLoad = released.filter((side) => isReleaseOutstanding(side, heldOffline)).length;
   return {
@@ -206,7 +210,7 @@ function startFinalize(state: ServerState, slotId: string): Promise<SaveOutcome>
 
 /** Fold one slot's save and release into its report, the save's error first. */
 function toSlotSurrender(
-  state: ServerState,
+  slot: SlotState,
   save: SaveOutcome,
   side: SideUnload,
   heldOffline: ReadonlySet<string>,
@@ -219,7 +223,7 @@ function toSlotSurrender(
   if ('error' in save) {
     appendError(outcome, `failed to finalize the active set: ${mapSdkError(save.error).message}`);
   }
-  const mayEngage = flowMayRun(getSlot(state, side.slotId));
+  const mayEngage = flowMayRun(slot);
   if (side.outcome === 'unconfirmed') {
     if (!mayEngage) {
       appendError(outcome, 'the unload was sent but the device did not confirm the release');

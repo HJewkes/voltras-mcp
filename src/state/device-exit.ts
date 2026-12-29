@@ -18,6 +18,7 @@ import {
 } from './load-state.js';
 import { getSlot, type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
+import { trackUnitWork } from './unit-work.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
 export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engaging', 'active']);
@@ -129,16 +130,23 @@ function logPartnerSides(sides: SideUnload[]): void {
  */
 export async function unloadSingleSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
   const slot = getSlot(state, slotId);
+  return trackUnitWork(slot.client, () => unloadAndEndFlow(state, slot));
+}
+
+async function unloadAndEndFlow(state: ServerState, slot: SlotState): Promise<MotorRelease> {
+  const { slotId, client } = slot;
   const { phase } = slot.client.guidedLoadState;
   const exitOwed = flowMayRun(slot) || timedOut(slot);
   const needsExit = exitOwed || GUIDED_LOAD_ACTIVE_PHASES.has(phase);
   const { outcome, error } = await settleRelease(slotId, releaseSlotMotor(state, slotId));
-  if (needsExit && (await tryGuidedLoadExit(slot, outcome === 'confirmed'))) {
+  // Another connection took the slot over: the exit must not go to it, nor its mark be settled.
+  const replaced = slot.client !== client;
+  if (needsExit && !replaced && (await tryGuidedLoadExit(slot, outcome === 'confirmed'))) {
     // A set opened since that flow is the lifter's own, so only the scaffold's is closed.
     await reapAfterExit(state, slotId, { onlyGuidedLoadSet: exitOwed });
   }
   if (outcome === 'failed') throw error;
-  return outcome === 'confirmed' && !flowMayRun(slot) ? 'confirmed' : 'unconfirmed';
+  return outcome === 'confirmed' && !replaced && !flowMayRun(slot) ? 'confirmed' : 'unconfirmed';
 }
 
 /**
@@ -162,9 +170,10 @@ export async function releaseSlotMotor(state: ServerState, slotId: string): Prom
   const slot = getSlot(state, slotId);
   // Unload acts now; a between-sets release still waiting on the lifter is moot (VW-1001).
   delete slot.motorRelease;
-  await slot.client.unloadDevice();
-  noteMotorCommandResult(slot);
-  return readRelease(slot.client);
+  const { client } = slot;
+  await trackUnitWork(client, () => client.unloadDevice());
+  if (slot.client === client) noteMotorCommandResult(slot);
+  return readRelease(client);
 }
 
 /**
@@ -174,13 +183,20 @@ export async function releaseSlotMotor(state: ServerState, slotId: string): Prom
  * unit. `releaseConfirmed` says the device confirmed an unload just before.
  */
 export async function sendGuidedLoadExit(slot: SlotState, releaseConfirmed = false): Promise<void> {
-  try {
-    await slot.client.exitGuidedLoad();
-  } catch (err) {
-    markGuidedLoadExitFailed(slot);
-    throw err;
-  }
-  noteGuidedLoadExitSent(slot, releaseConfirmed);
+  const { client } = slot;
+  const unit = client.connectedDeviceId;
+  await trackUnitWork(client, async () => {
+    try {
+      await client.exitGuidedLoad();
+    } catch (err) {
+      // A new connection to the same unit keeps the doubt; another unit never takes it.
+      if (slot.client === client || slot.client.connectedDeviceId === unit) {
+        markGuidedLoadExitFailed(slot);
+      }
+      throw err;
+    }
+    if (slot.client === client) noteGuidedLoadExitSent(slot, releaseConfirmed);
+  });
 }
 
 /** {@link sendGuidedLoadExit} for a caller with more to report: resolves with whether it went out. */

@@ -139,6 +139,7 @@ import {
 import { waitForModeEcho } from '../state/mode-echo.js';
 import { handOverLoadMark } from '../state/device-load-marks.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
+import { trackUnitWork } from '../state/unit-work.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
   sendGuidedLoadExit,
@@ -1734,7 +1735,7 @@ export function registerDeviceTools(
       swapSlots(state);
       return { ok: true, bindings: snapshotSlotBindings(state) };
     }),
-    'Swap the device bindings between the two connected slots in place. No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Returns the new binding map.',
+    'Swap the device bindings between the two connected slots in place. No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Refused with `RELEASE_PENDING` while a release or guided-load write to either unit is in flight. Returns the new binding map.',
   );
 }
 
@@ -2291,7 +2292,7 @@ export async function prepareGuidedLoad(
       // an auto-switch: the memory rule is Damper → WeightTraining → guided
       // load FROM AN UNLOADED STATE, and the mode write alone leaves any
       // residual cable tension in place.
-      await slot.client.unloadDevice();
+      await trackUnitWork(slot.client, () => slot.client.unloadDevice());
       noteMotorCommandResult(slot);
     }
   }

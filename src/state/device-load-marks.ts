@@ -11,16 +11,24 @@ import type { VoltraClient } from '@voltras/node-sdk';
 import type { LoadUncertainty } from './load-state.js';
 import type { ServerState, SlotState } from './server-state.js';
 
-/** Keep the slot's mark under its unit's id, for a slot that is being removed. */
+/**
+ * Keep the mark of a unit that is leaving its slot: under its id, or on the slot
+ * it is already connected to again. The slot keeps its own copy, for a caller
+ * that still has to report on it.
+ */
 export function stowLoadMark(state: ServerState, slot: SlotState): void {
   const deviceId = deviceIdOf(slot);
-  if (deviceId === undefined || slot.loadUncertainty === undefined) return;
-  state.stowedLoadMarks ??= new Map();
-  state.stowedLoadMarks.set(
-    deviceId,
-    mergeMarks(slot.loadUncertainty, state.stowedLoadMarks.get(deviceId)),
+  const mark = slot.loadUncertainty;
+  if (deviceId === undefined || mark === undefined) return;
+  const holder = [...state.slots.values()].find(
+    (other) => other !== slot && other.client.connectedDeviceId === deviceId,
   );
-  delete slot.loadUncertainty;
+  if (holder !== undefined) {
+    holder.loadUncertainty = mergeMarks(mark, holder.loadUncertainty);
+    return;
+  }
+  state.stowedLoadMarks ??= new Map();
+  state.stowedLoadMarks.set(deviceId, mergeMarks(mark, state.stowedLoadMarks.get(deviceId)));
 }
 
 /**
@@ -36,7 +44,10 @@ export function handOverLoadMark(
   const deviceId = incoming.connectedDeviceId;
   if (typeof deviceId !== 'string') return;
   const previous = deviceIdOf(slot);
-  if (previous !== undefined && previous !== deviceId) stowLoadMark(state, slot);
+  if (previous !== undefined && previous !== deviceId) {
+    stowLoadMark(state, slot);
+    delete slot.loadUncertainty;
+  }
   const carried = [takeStowed(state, deviceId), ...takeFromOtherSlots(state, slot, deviceId)];
   for (const mark of carried) {
     if (mark !== undefined) slot.loadUncertainty = mergeMarks(mark, slot.loadUncertainty);

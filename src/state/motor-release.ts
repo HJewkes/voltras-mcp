@@ -22,6 +22,7 @@ import {
 } from './cable-rest.js';
 import { stopMotorForRest, type SetStopOutcome } from './device-exit.js';
 import { noteSetStopResult } from './load-state.js';
+import { trackUnitWork } from './unit-work.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { findPartnerSet } from './slot-pair.js';
 import { log } from '../logger.js';
@@ -165,8 +166,9 @@ function fireRelease(slot: SlotState): Promise<SetStopOutcome> {
  * also settles an uncertain load (VW-998, VW-1012).
  */
 export async function stopSlotMotorForRest(slot: SlotState): Promise<SetStopOutcome> {
-  const outcome = await stopMotorForRest(slot.client);
-  noteSetStopResult(slot, outcome === 'confirmed');
+  const { client } = slot;
+  const outcome = await trackUnitWork(client, () => stopMotorForRest(client));
+  if (slot.client === client) noteSetStopResult(slot, outcome === 'confirmed');
   return outcome;
 }
 
