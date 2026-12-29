@@ -235,6 +235,46 @@
       "find": "  noteSlotDisconnect(slot, false);\n  stowLoadMark(state, slot);\n",
       "replace": "  stowLoadMark(state, slot);\n",
       "kills": ["keeps the doubt about a held unit whose slot goes with no drop reported"]
+    },
+    {
+      "name": "a handover puts no limit on an unload",
+      "file": "src/state/device-exit.ts",
+      "find": "  return answerInTime(state, slotId);\n",
+      "replace": "  return settleRelease(slotId, unloadSingleSlot(state, slotId));\n",
+      "kills": [
+        "a forced takeover ends in time, and names the side that may be loaded",
+        "with no side released it is refused in time, and the holder can go on",
+        "acceptLoadedDevice moves the lease, and the held side stays refused to its new holder",
+        "lease_release and a client that goes away let go in time"
+      ]
+    },
+    {
+      "name": "a start the handover gave up on still opens its set",
+      "file": "src/tools/device-surrender.ts",
+      "find": "    if (slot.setStartInFlight === true) cancelSetStart(slot);\n",
+      "replace": "",
+      "kills": ["acceptLoadedDevice still moves the lease, and the late start opens no set"]
+    },
+    {
+      "name": "a hung start blocks a takeover that accepts the risk",
+      "file": "src/tools/lease-tools.ts",
+      "find": "!surrender.setStartsSettled && input.acceptLoadedDevice !== true",
+      "replace": "!surrender.setStartsSettled",
+      "kills": ["acceptLoadedDevice still moves the lease, and the late start opens no set"]
+    },
+    {
+      "name": "a refused takeover does not say the side may be loaded",
+      "file": "src/tools/lease-tools.ts",
+      "find": "(surrender.anyUnloadFailed ? ` ${UNLOAD_UNCONFIRMED_WARNING}` : '')",
+      "replace": "''",
+      "kills": ["the takeover is refused in time, and says the side may be loaded"]
+    },
+    {
+      "name": "a cancelled start is not noticed after the motor write",
+      "file": "src/tools/set-tools.ts",
+      "find": "    await slot.client.startRecording();\n    assertStartStands(slot, latch);\n",
+      "replace": "    await slot.client.startRecording();\n",
+      "kills": ["acceptLoadedDevice still moves the lease, and the late start opens no set"]
     }
   ]
 }

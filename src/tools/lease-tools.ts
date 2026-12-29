@@ -91,9 +91,9 @@ async function acquire(
     throw err;
   }
 
-  // A `set.start` never settled, so its continuation will install a set on a
-  // device the victim no longer owns. Refuse rather than create that orphan.
-  if (!surrender.setStartsSettled) {
+  // A `set.start` never settled. It was cancelled, so it opens no set, but the motor
+  // may have started: the caller has to accept that risk, as below.
+  if (!surrender.setStartsSettled && input.acceptLoadedDevice !== true) {
     state.lease.abortTransfer();
     return {
       ...(leaseView(state, self) as object),
@@ -102,7 +102,8 @@ async function acquire(
       surrender: surrender.slots,
       warning:
         'A set was still being started on the other session when the handover ' +
-        'timed out, so the lease was NOT transferred. Retry shortly.',
+        'timed out, so the lease was NOT transferred. The start was called off. Retry shortly.' +
+        (surrender.anyUnloadFailed ? ` ${UNLOAD_UNCONFIRMED_WARNING}` : ''),
     };
   }
 
