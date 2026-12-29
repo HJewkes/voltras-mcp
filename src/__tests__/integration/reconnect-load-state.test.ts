@@ -227,6 +227,8 @@ const { makeVoiceSafety } = await import('../../tools/voice-safety.js');
 const { surrenderDevice } = await import('../../tools/device-surrender.js');
 const { requestReleaseWhenStill } = await import('../../state/motor-release.js');
 const { callOffPair } = await import('../../tools/pair-call-off.js');
+const { tryGuidedLoadExit } = await import('../../state/device-exit.js');
+const { bindUnit } = await import('../../state/device-load-marks.js');
 const { markGuidedLoadTimeout } = await import('../../state/load-state.js');
 
 import type { ServerState } from '../../state/server-state.js';
@@ -938,6 +940,40 @@ describe('a unit in doubt keeps it wherever it reconnects (VW-1200)', () => {
         await expectExitStillOwed('right');
       },
     );
+
+    // An unload past its deadline records the exit it owes at the drop (VW-1198). A bare exit
+    // has no such record, so only its own failure can raise the doubt.
+    describe('during a bare exit', () => {
+      async function exitCutOffByDisconnect(): Promise<() => Promise<boolean>> {
+        await connect('left', UNIT_1);
+        const letEnd = unit('left').holdExit();
+        const exit = tryGuidedLoadExit(h.state, bindUnit(getSlot(h.state, 'left')));
+        await call(h.mcp, 'device.disconnect', { slot: 'left' });
+        return async () => {
+          letEnd();
+          return exit;
+        };
+      }
+
+      it('a unit on another slot by then takes the doubt there', async () => {
+        const end = await exitCutOffByDisconnect();
+        await connect('right', UNIT_1);
+        expect(getSlot(h.state, 'right').loadUncertainty?.flowMayRun).toBeUndefined();
+
+        expect(await end()).toBe(false);
+
+        expect(getSlot(h.state, 'right').loadUncertainty?.flowMayRun).toBe(true);
+      });
+
+      it('a unit on no slot by then has the doubt when it returns', async () => {
+        const end = await exitCutOffByDisconnect();
+
+        expect(await end()).toBe(false);
+
+        await connect('right', UNIT_1);
+        expect(getSlot(h.state, 'right').loadUncertainty?.flowMayRun).toBe(true);
+      });
+    });
 
     it('a between-sets release that never ends does not outlive a reconnect on primary', async () => {
       await connect('primary', UNIT_1);

@@ -1,0 +1,610 @@
+// VW-1198: a hung write to one unit must not hold back the answer to an unload, or the
+// other unit. Synthetic units whose writes go out one at a time, as in the SDK's
+// `NoblePeripheral.write`: each waits for the one before it to settle.
+//
+// MUTATION CONTROL: `unload-deadline.test.mutations.json`.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createClientConnection, type ClientConnection } from '../client-connection.js';
+import { loadConfig } from '../config.js';
+import { addUnit } from '../control/__tests__/fixtures/release-units.js';
+import { log } from '../logger.js';
+import { LOAD_COMMANDS } from '../lease-guard.js';
+import { noteSlotDisconnect, readSlotLoadState } from '../state/load-state.js';
+import { bootstrapState, type ServerState } from '../state/server-state.js';
+import { createSlot, removeSlot, swapSlots } from '../state/slot-manager.js';
+import { isReleaseHeld, UNLOAD_ANSWER_MS } from '../state/unload-hold.js';
+import { isDeviceCommand } from '../state/device-command-gate.js';
+import { createWeightFastPath } from '../tools/voice-weight.js';
+import { makeVoiceWeight } from '../tools/voice-weight-context.js';
+import type { WriteToolName } from '../actions/command-summary.js';
+
+interface QueuedUnit {
+  /** Queue a write that never settles until `finish`, as a stalled radio write would. */
+  hang(): { finish: () => void };
+  drop(): void;
+}
+
+const slotOf = (slotId: string) => state.slots.get(slotId)!;
+const loadOf = (slotId: string) => readSlotLoadState(slotOf(slotId));
+
+let state: ServerState;
+let coach: ClientConnection;
+let writes: string[];
+
+type Payload = Record<string, unknown> & { code?: string; sides?: Record<string, unknown>[] };
+
+async function call(name: string, args: object = {}): Promise<Payload> {
+  const handler = coach.placeholders.get(name)!.handler as (
+    args: unknown,
+    extra: unknown,
+  ) => Promise<{ content: { text: string }[] }>;
+  return JSON.parse((await handler(args, {})).content[0].text) as Payload;
+}
+
+/** The call's answer, or `undefined` while it has none. */
+function start(name: string, args: object = {}): { answer: Payload | undefined } {
+  const seen: { answer: Payload | undefined } = { answer: undefined };
+  void call(name, args).then((answer) => (seen.answer = answer));
+  return seen;
+}
+
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+function connect(slotId: string, answer: 'confirms' | 'fails' = 'confirms'): QueuedUnit {
+  addUnit(state, slotId, writes, { motorState: 'engaged' });
+  const client = state.slots.get(slotId)!.client as unknown as Record<string, unknown>;
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = (write: () => unknown): Promise<unknown> => {
+    const mine = queue.then(write);
+    queue = mine.catch(() => undefined);
+    return mine;
+  };
+  const record = (name: string) => () => inTurn(() => writes.push(`${name}:${slotId}`));
+  for (const name of ['setMode', 'setWeight', 'startRecording', 'startGuidedLoad']) {
+    client[name] = record(name);
+  }
+  client.exitGuidedLoad = async () => {
+    await record('exit')();
+    client.guidedLoadState = { phase: 'exited' };
+  };
+  client.unloadDevice = () =>
+    inTurn(() => {
+      writes.push(`unload:${slotId}`);
+      if (answer === 'fails') throw new Error('synthetic write failure');
+      client.motorState = 'unloaded';
+    });
+  return {
+    hang: () => {
+      let finish!: () => void;
+      void inTurn(() => new Promise<void>((resolve) => (finish = resolve)));
+      return { finish: () => finish() };
+    },
+    // What the event bridge does on a drop.
+    drop: () => {
+      client.isConnected = false;
+      noteSlotDisconnect(slotOf(slotId), false);
+    },
+  };
+}
+
+beforeEach(async () => {
+  writes = [];
+  vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+  state = await bootstrapState(loadConfig({ VOLTRA_ADAPTER: 'mock', VMCP_DB_PATH: ':memory:' }));
+  coach = createClientConnection('coach', { debugTools: 'off' });
+  coach.activate(state);
+  vi.useFakeTimers();
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await state.store.close();
+});
+
+describe('with a write to one unit hung', () => {
+  it('device.unload answers unconfirmed in time and says to use the unit itself', async () => {
+    connect('left').hang();
+
+    const unload = start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+
+    expect(unload.answer?.read_back).toMatchObject({
+      verdict: 'unconfirmed',
+      observed_load_state: 'unknown',
+      unconfirmed_reason: expect.stringContaining("the unit's own controls") as string,
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it('bilateral.unload names that side and releases the other at once', async () => {
+    connect('left').hang();
+    connect('right');
+
+    const unload = start('bilateral.unload', { slots: ['left', 'right'] });
+    await pass(0);
+    expect(writes).toEqual(['unload:right']);
+    await pass(UNLOAD_ANSWER_MS);
+
+    expect(unload.answer).toMatchObject({
+      ok: false,
+      sides: [
+        { slot: 'left', verdict: 'unconfirmed', observed_load_state: 'unknown' },
+        { slot: 'right', verdict: 'confirmed' },
+      ],
+    });
+  });
+});
+
+/** A unit whose write hangs, with an unload already answered as unconfirmed. */
+async function heldUnit(answer?: 'confirms' | 'fails') {
+  const unit = connect('left', answer);
+  const older = unit.hang();
+  const unload = start('device.unload', { slot: 'left' });
+  await pass(UNLOAD_ANSWER_MS);
+  expect(unload.answer).toBeDefined();
+  return { ...unit, older };
+}
+
+describe('a side whose release is still queued', () => {
+  it('is held until the release itself has finished, not an older write', async () => {
+    const unit = connect('left');
+    const first = unit.hang();
+    const second = unit.hang();
+    start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+
+    first.finish();
+    await pass(0);
+    expect(loadOf('left')).toBe('unknown');
+    expect(isReleaseHeld(slotOf('left'))).toBe(true);
+
+    second.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+    expect(loadOf('left')).toBe('unloaded');
+    expect(isReleaseHeld(slotOf('left'))).toBe(false);
+  });
+
+  it('is held until the guided-load exit behind the release has finished too', async () => {
+    const { hang } = connect('left');
+    const client = slotOf('left').client as unknown as Record<string, unknown>;
+    client.guidedLoadState = { phase: 'active' };
+    const older = hang();
+    const unload = start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+    expect(unload.answer?.read_back).toMatchObject({ verdict: 'unconfirmed' });
+    // The exit is queued only once the release has finished: hang the queue between the two.
+    const between = hang();
+
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+    expect(isReleaseHeld(slotOf('left'))).toBe(true);
+    between.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left', 'exit:left']);
+    expect(isReleaseHeld(slotOf('left'))).toBe(false);
+  });
+
+  it('stays unknown when the late release fails, even over an older released report', async () => {
+    const { older } = await heldUnit('fails');
+    (slotOf('left').client as { motorState: string }).motorState = 'unloaded';
+    older.finish();
+    await pass(0);
+
+    expect(isReleaseHeld(slotOf('left'))).toBe(false);
+    expect(loadOf('left')).toBe('unknown');
+  });
+
+  it.each([
+    ['device.set_weight', { slot: 'left', lbs: 50 }],
+    ['set.start', { slot: 'left' }],
+    ['bilateral.cascade', { slots: ['left', 'right'] }],
+    ['set.start', {}],
+    ['slot.swap', {}],
+  ])('refuses %s %o before anything is queued', async (name, args) => {
+    connect('right');
+    const { older } = await heldUnit();
+
+    const refused = await call(name, args);
+    expect(refused.code).toBe('RELEASE_PENDING');
+    expect(refused.message).toContain('from its own screen either');
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+  });
+
+  it('leaves the other unit usable by name', async () => {
+    connect('right');
+    await heldUnit();
+    expect((await call('device.set_weight', { slot: 'right', lbs: 50 })).code).toBeUndefined();
+    expect(writes).toContain('setWeight:right');
+  });
+
+  it('answers a second unload at once and queues no second release', async () => {
+    const { older } = await heldUnit();
+    const again = start('bilateral.unload', { slots: ['left'] });
+    await pass(0);
+    expect(again.answer).toMatchObject({ ok: false, sides: [{ verdict: 'unconfirmed' }] });
+    expect(again.answer?.warning).toContain('Do not load this unit again');
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+  });
+
+  it('refuses a spoken weight', async () => {
+    await heldUnit();
+    const publish = vi.fn();
+    const spoken = createWeightFastPath({ publish } as never, makeVoiceWeight(state));
+    await spoken({
+      command: { kind: 'absolute', lbs: 50 },
+      transcript: 'set it to fifty',
+      sttModel: 'synthetic',
+      latencyMs: 1,
+      audioDurationMs: 1,
+    } as never);
+
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({ reason: 'release_pending' }) as object,
+      }),
+    );
+  });
+
+  it('can be disconnected without waiting on the hung write', async () => {
+    await heldUnit();
+    Object.assign(slotOf('left').client, {
+      connectedDeviceId: 'unit-left',
+      getAdapter: () => null,
+      dispose: () => undefined,
+    });
+    const gone = start('device.disconnect', { slot: 'left' });
+    await pass(0);
+    expect(gone.answer).toEqual({ ok: true });
+  });
+});
+
+describe('two units on one bar with one side held', () => {
+  /** Both sides are in a session on `exerciseId`; no set is open. `left` is the held side. */
+  const onExercise = async (exerciseId: string) => {
+    connect('right');
+    const held = await heldUnit();
+    await call('session.start', { slot: 'left', exerciseId });
+    await call('session.start', { slot: 'right', exerciseId });
+    return held;
+  };
+
+  it.each([
+    ['set.start', { slot: 'right' }],
+    ['device.set_weight', { slot: 'right', lbs: 50 }],
+    ['device.start_guided_load', { slot: 'right', targetWeightLbs: 50 }],
+  ])('refuses %s on the other side, and names the held one', async (name, args) => {
+    await onExercise('vts-bench-press');
+    const refused = await call(name, args);
+    expect(refused.code).toBe('RELEASE_PENDING');
+    expect(refused.message).toContain('`left`');
+    expect(refused.message).toContain('one bar');
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses a spoken weight on the other side', async () => {
+    await onExercise('vts-bench-press');
+    expect(await makeVoiceWeight(state).isReleaseHeld('right')).toBe(true);
+  });
+
+  it('refuses a guided load that names the bar lift itself, with no session open', async () => {
+    connect('right');
+    await heldUnit();
+    const args = { slot: 'right', targetWeightLbs: 50, exerciseId: 'vts-squat' };
+    expect((await call('device.start_guided_load', args)).code).toBe('RELEASE_PENDING');
+  });
+
+  it('keeps two separate handles independent', async () => {
+    await onExercise('cable-chest-press');
+    expect((await call('set.start', { slot: 'right' })).code).toBeUndefined();
+    expect(writes).toEqual(['startRecording:right']);
+    expect(await makeVoiceWeight(state).isReleaseHeld('right')).toBe(false);
+  });
+
+  it('allows the other side again once the late release has finished', async () => {
+    const { older } = await onExercise('vts-bench-press');
+    older.finish();
+    await pass(0);
+    expect((await call('set.start', { slot: 'right' })).code).toBeUndefined();
+  });
+
+  it('waits for the other side to finish before it starts a motor', async () => {
+    const left = connect('left');
+    connect('right');
+    await call('session.start', { slot: 'left', exerciseId: 'vts-bench-press' });
+    await call('session.start', { slot: 'right', exerciseId: 'vts-bench-press' });
+    const older = left.hang();
+    start('device.unload', { slot: 'left' });
+    const set = start('set.start', { slot: 'right' });
+    await pass(1000);
+    expect(set.answer).toBeUndefined();
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left', 'startRecording:right']);
+  });
+});
+
+describe('a command that starts the motor while an unload is still running', () => {
+  const startSet = async () => {
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    const { hang } = connectedLeft;
+    const older = hang();
+    const unload = start('device.unload', { slot: 'left' });
+    const set = start('set.start', { slot: 'left' });
+    return { older, unload, set };
+  };
+  let connectedLeft: QueuedUnit;
+  beforeEach(() => {
+    connectedLeft = connect('left');
+  });
+
+  it('follows the release once it has settled, as it does after any unload', async () => {
+    const { older, unload, set } = await startSet();
+    await pass(3000);
+    expect(set.answer).toBeUndefined();
+
+    older.finish();
+    await pass(0);
+    expect(unload.answer?.read_back).toMatchObject({ verdict: 'confirmed' });
+    expect(set.answer?.code).toBeUndefined();
+    expect(set.answer).toBeDefined();
+    expect(writes).toEqual(['unload:left', 'startRecording:left']);
+  });
+
+  it('waits for every unload, not only the latest, when a later one finishes first', async () => {
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    const client = slotOf('left').client as unknown as Record<string, unknown>;
+    const release = client.unloadDevice as () => Promise<void>;
+    let settleFirst!: () => void;
+    client.unloadDevice = vi
+      .fn(release)
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (settleFirst = resolve)));
+    start('device.unload', { slot: 'left' });
+    start('device.unload', { slot: 'left' });
+    const set = start('set.start', { slot: 'left' });
+    await pass(1000);
+    expect(set.answer).toBeUndefined();
+
+    settleFirst();
+    await pass(0);
+    expect(set.answer).toBeDefined();
+    expect(writes).toEqual(['unload:left', 'startRecording:left']);
+  });
+
+  it('is refused when the release does not settle in time', async () => {
+    const { older, set } = await startSet();
+    await pass(UNLOAD_ANSWER_MS);
+    expect(set.answer?.code).toBe('RELEASE_PENDING');
+
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+  });
+
+  it('starts at once with no unload running, and a setter never waits for one', async () => {
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    await call('device.unload', { slot: 'left' });
+    expect((await call('set.start', { slot: 'left' })).code).toBeUndefined();
+    expect(writes).toEqual(['unload:left', 'startRecording:left']);
+
+    connectedLeft.hang();
+    start('device.unload', { slot: 'left' });
+    const setWeight = vi.spyOn(slotOf('left').client, 'setWeight');
+    start('device.set_weight', { slot: 'left', lbs: 50 });
+    await pass(0);
+    expect(setWeight).toHaveBeenCalled();
+  });
+});
+
+describe('a call already running when the release is held', () => {
+  it('does not trigger a guided load once its own earlier writes come through', async () => {
+    const unit = connect('left');
+    const older = unit.hang();
+    const guided = start('device.start_guided_load', { slot: 'left', targetWeightLbs: 50 });
+    await pass(0);
+    const between = unit.hang();
+    start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+
+    older.finish();
+    await pass(0);
+    expect(guided.answer?.code).toBe('RELEASE_PENDING');
+    between.finish();
+    await pass(0);
+    expect(writes).not.toContain('startGuidedLoad:left');
+  });
+
+  it.each([
+    ['still running', 0],
+    ['held', UNLOAD_ANSWER_MS],
+  ])('does not start the motor for a waiting set while a later unload is %s', async (_, ms) => {
+    const unit = connect('left');
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    let stopped!: () => void;
+    slotOf('left').releaseInFlight = new Promise<void>((resolve) => (stopped = resolve));
+    unit.hang();
+    const set = start('set.start', { slot: 'left' });
+    await pass(0);
+    start('device.unload', { slot: 'left' });
+    await pass(ms);
+
+    stopped();
+    await pass(0);
+    expect(set.answer?.code).toBe('RELEASE_PENDING');
+    expect(writes).not.toContain('startRecording:left');
+  });
+});
+
+it('refuses a slot swap while an unload is still running on either side', async () => {
+  const left = connect('left');
+  connect('right');
+  // A swap wires the event bridge to each client, so every listener the bridge asks for must exist.
+  for (const slotId of ['left', 'right']) {
+    slotOf(slotId).client = new Proxy(slotOf(slotId).client, {
+      get: (target, key) =>
+        key in target ? (Reflect.get(target, key) as unknown) : () => () => undefined,
+    });
+    Object.assign(slotOf(slotId).client, { connectedDeviceId: null });
+  }
+  const [leftClient, rightClient] = [slotOf('left').client, slotOf('right').client];
+  const older = left.hang();
+  start('device.unload', { slot: 'left' });
+  await pass(1000);
+  expect(() => swapSlots(state)).toThrow('is still in flight');
+  expect((await call('slot.swap')).code).toBe('RELEASE_PENDING');
+  expect(slotOf('left').client).toBe(leftClient);
+  expect(slotOf('right').client).toBe(rightClient);
+
+  await pass(UNLOAD_ANSWER_MS);
+  expect(isReleaseHeld(slotOf('left'))).toBe(true);
+  expect(isReleaseHeld(slotOf('right'))).toBe(false);
+  older.finish();
+});
+
+describe('a link drop', () => {
+  it('ends the hold, leaves the load unknown, and a late result does not settle it', async () => {
+    const { older, drop } = await heldUnit();
+    drop();
+    expect(isReleaseHeld(slotOf('left'))).toBe(false);
+    expect(loadOf('left')).toBe('unknown');
+    (slotOf('left').client as { isConnected: boolean }).isConnected = true;
+    (slotOf('left').client as { motorState: string }).motorState = 'unknown';
+    expect(loadOf('left')).toBe('unknown');
+    // A hold that belongs to the new connection must outlive the old connection's result.
+    const next = { running: 1, held: true, exitOwed: false, answered: Promise.resolve() };
+    slotOf('left').unloadHold = next;
+    older.finish();
+    await pass(0);
+    expect(slotOf('left').unloadHold).toBe(next);
+  });
+
+  /** Run a tool on the SDK's own mock device, which takes its time to scan and connect. */
+  const settled = async (name: string, args: object = {}): Promise<Payload> => {
+    const work = call(name, args);
+    await pass(30_000);
+    return work;
+  };
+
+  it.each([
+    ['already answered', 'left', 'left', UNLOAD_ANSWER_MS],
+    ['already answered', 'left', 'right', UNLOAD_ANSWER_MS],
+    ['already answered', 'primary', 'primary', UNLOAD_ANSWER_MS],
+    ['not answered yet', 'left', 'left', 1000],
+    ['not answered yet', 'primary', 'primary', 1000],
+  ])(
+    'keeps the exit owed through a real disconnect, unload %s, from %s to %s',
+    async (_, from, backOn, ms) => {
+      await settled('device.scan');
+      const deviceId = state.manager.devices[0].id;
+      await settled('device.connect', { deviceId, slot: from });
+      const before = slotOf(from).client;
+      Object.assign(before, { _guidedLoadState: { phase: 'active' } });
+      const hung: (() => void)[] = [];
+      vi.spyOn(before.getAdapter()!, 'write').mockImplementation(
+        () => new Promise((resolve) => hung.push(resolve)),
+      );
+      start('device.unload', { slot: from });
+      await pass(ms);
+
+      if (ms < UNLOAD_ANSWER_MS) await state.manager.disconnect(deviceId);
+      expect(await settled('device.disconnect', { slot: from })).toEqual({ ok: true });
+      expect(state.slots.has(from)).toBe(from === 'primary');
+      await settled('device.scan');
+      await settled('device.connect', { deviceId, slot: backOn });
+
+      const after = slotOf(backOn).client;
+      expect(after).not.toBe(before);
+      expect(loadOf(backOn)).not.toBe('unloaded');
+      expect(slotOf(backOn).loadUncertainty?.flowMayRun).toBe(true);
+      // The old link's write ends only now, and says nothing about the new one.
+      expect(hung.length).toBeGreaterThan(0);
+      hung.forEach((end) => end());
+      await pass(1000);
+      expect(loadOf(backOn)).not.toBe('unloaded');
+      expect(slotOf(backOn).loadUncertainty?.flowMayRun).toBe(true);
+      const exit = vi.spyOn(after, 'exitGuidedLoad');
+      await settled('device.unload', { slot: backOn });
+      expect(exit).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('keeps the doubt about a held unit whose slot goes with no drop reported', async () => {
+    const unit = connect('left');
+    unit.hang();
+    const { client } = slotOf('left');
+    client.guidedLoadState.phase = 'active';
+    Object.assign(client, { connectedDeviceId: 'unit-a' });
+    start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+
+    removeSlot(state, 'left');
+
+    expect(state.stowedLoadMarks?.get('unit-a')).toMatchObject({ flowMayRun: true });
+  });
+
+  it('before the deadline starts no hold on the next connection', async () => {
+    const unit = connect('left');
+    unit.hang();
+    start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS - 1);
+    unit.drop();
+    (slotOf('left').client as { isConnected: boolean }).isConnected = true;
+    await pass(1);
+    expect(isReleaseHeld(slotOf('left'))).toBe(false);
+  });
+});
+
+it('a reconnect gets a new client and link, and does not read released', async () => {
+  /** The mock device takes its own time to scan and connect. */
+  const soon = async <T>(work: Promise<T>): Promise<T> => {
+    await pass(30_000);
+    return work;
+  };
+  const [device] = await soon(state.manager.scan());
+  const before = await soon(state.manager.connect(device));
+  const oldLink = before.getAdapter();
+  await soon(state.manager.disconnect(device.id));
+  const [again] = await soon(state.manager.scan());
+  const after = await soon(state.manager.connect(again));
+
+  expect(after).not.toBe(before);
+  expect(after.getAdapter()).not.toBe(oldLink);
+  await expect(before.unloadDevice()).rejects.toThrow();
+  createSlot(state, 'left', after);
+  // The mock reports an engaged motor as it connects; what matters is that nothing reads clean.
+  expect(loadOf('left')).not.toBe('unloaded');
+});
+
+it('every device command is either refused on a held slot or known to be safe there', () => {
+  const allowed = [...coach.placeholders.keys()].filter(
+    (name) => isDeviceCommand(name as WriteToolName) && !LOAD_COMMANDS.has(name as WriteToolName),
+  );
+  expect(allowed.sort()).toEqual(
+    [
+      'bilateral.unload',
+      'device.connect',
+      'device.disconnect',
+      'device.exit_guided_load',
+      'device.scan',
+      'device.set_passive_scan',
+      'device.unload',
+      'session.checkin',
+      'session.end',
+      'session.mark_kind',
+      'session.set_exercise',
+      'session.set_lifter',
+      'session.start',
+      'set.end',
+      'slot.bind',
+      'slot.unbind',
+    ].sort(),
+  );
+});

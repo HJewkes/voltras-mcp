@@ -686,6 +686,7 @@ describe('system.listen_start — weight fast-path wiring', () => {
         { slot: 'right', activeSetStartedAtMs: 1, lastSetEndedAtMs: null, currentWeightLbs },
       ],
       isLent: () => false,
+      isReleaseHeld: async () => false,
       setWeight,
     };
     return { context, setWeight };

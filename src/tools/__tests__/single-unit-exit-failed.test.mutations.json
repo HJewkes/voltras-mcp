@@ -65,8 +65,8 @@
     {
       "name": "an unload in phase timeout sends no exit",
       "file": "src/state/device-exit.ts",
-      "find": "  const exitOwed = flowMayRun(slot) || timedOut(slot);",
-      "replace": "  const exitOwed = flowMayRun(slot);",
+      "find": "  return flowMayRun(slot) || timedOut(slot);",
+      "replace": "  return flowMayRun(slot);",
       "kills": [
         "ends the flow as well as releasing the motor",
         "ends it after a reconnect, when only the mark still says it timed out",

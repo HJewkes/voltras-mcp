@@ -161,13 +161,8 @@
       "find": "  if (isStillBound(unit) && state.slots.get(slot.slotId) === slot) return;",
       "replace": "  return;",
       "kills": [
-        "an exit that fails after the slot is gone still marks the unit where it is now",
-        "disconnecting primary during the unload keeps the exit owed",
-        "disconnecting primary during the exit keeps the exit owed",
-        "another unit on primary during the unload takes no doubt, and the first keeps its own",
-        "another unit on primary during the exit takes no doubt, and the first keeps its own",
-        "another unit on left during the unload takes no doubt, and the first keeps its own",
-        "another unit on left during the exit takes no doubt, and the first keeps its own"
+        "a unit on another slot by then takes the doubt there",
+        "a unit on no slot by then has the doubt when it returns"
       ]
     },
     {
@@ -175,14 +170,7 @@
       "file": "src/state/device-load-marks.ts",
       "find": "  if (absent.loadUncertainty !== undefined) stow(state, deviceId, absent.loadUncertainty);\n",
       "replace": "",
-      "kills": [
-        "disconnecting left during the unload keeps the exit owed",
-        "disconnecting left during the exit keeps the exit owed",
-        "another unit on primary during the unload takes no doubt, and the first keeps its own",
-        "another unit on primary during the exit takes no doubt, and the first keeps its own",
-        "another unit on left during the unload takes no doubt, and the first keeps its own",
-        "another unit on left during the exit takes no doubt, and the first keeps its own"
-      ]
+      "kills": ["a unit on no slot by then has the doubt when it returns"]
     },
     {
       "name": "a late doubt lands on whatever unit the slot has now",
