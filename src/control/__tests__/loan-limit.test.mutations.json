@@ -67,8 +67,8 @@
     {
       "name": "a late mode write arms the guard",
       "file": "src/state/bilateral-cascade.ts",
-      "find": "  options.fence?.check(target.slotId);\n  // Arm even",
-      "replace": "  // Arm even",
+      "find": "  options.fence?.check(target.slotId);\n  if (target.isBound?.() === false) return { outcome, echo: 'skipped', proceed: false };\n",
+      "replace": "  if (target.isBound?.() === false) return { outcome, echo: 'skipped', proceed: false };\n",
       "kills": [
         "a command that was given up writes nothing more when its mode write settles, and arms no guard"
       ]
@@ -76,8 +76,8 @@
     {
       "name": "a late write is checked against the coach's setting",
       "file": "src/state/bilateral-cascade.ts",
-      "find": "    if (options.fence?.intact() === false) return;\n",
-      "replace": "",
+      "find": "if (options.fence?.intact() === false || target.isBound?.() === false) return;",
+      "replace": "if (target.isBound?.() === false) return;",
       "kills": ["a command that was given up has no write queued behind the one that hung"]
     },
     {

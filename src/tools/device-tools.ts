@@ -140,6 +140,7 @@ import {
 import { waitForModeEcho } from '../state/mode-echo.js';
 import { assertNoUnloadRunning, isReleaseHeld } from '../state/unload-hold.js';
 import { bindUnit, handOverLoadMark } from '../state/device-load-marks.js';
+import { watchCascade } from './cascade-stop.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import { trackUnitWork } from '../state/unit-work.js';
 import { closeLink, leaveIdle } from './device-disconnect.js';
@@ -493,6 +494,7 @@ const BILATERAL_CASCADE_DESCRIPTION =
   'Each `results[i]` reports `modeEcho`: `confirmed` (with `echoedAfterMs`), `skipped` (mode unchanged, nothing to wait for), or `timeout`. On `timeout` the slot FAILS and its other setters are never issued — re-issue `device.set_mode` for that slot and read `device.get_state` before retrying. ' +
   `\`results[i].readBack\` (VW-1031) is what each unit reported after the writes, both units waited on in parallel for up to ${CASCADE_READ_BACK_TIMEOUT_MS} ms: \`mode\`, \`weightLbs\`, \`eccentricOverloadLbs\`, \`chainsLbs\`, any one \`unconfirmed\` if unreported, and \`timeout: true\` if a written field never came back. \`leftover\` lists load settings for the target mode that read non-zero though the request did not ask for them (eccentric, chains, inverse chains, damper); \`unconfirmed\` lists those unreported. Nothing clears a leftover: clear it before the lifter takes the handle. ` +
   'SHARED BAR (VW-1112): when the two units are on one bar, `barLoad` says the load from what each unit read back, the unit setting first: `40 lb each, ≈ 94 lb on the bar` on a weighed bar, `(stated)` when nobody weighed it at the rack, `40 lb each, bar weight not measured` with no bar number when the bar was never weighed, and no total when a unit read back nothing. Say the per-unit setting first and the total only with "on the bar". The load limit stays per unit; a refusal on a bar adds what the limit comes to on it. ' +
+  '`stopped` means a release started, or a slot changed units, partway: `ok` is false, no unit got another write, and it lists per unit which settings were written and which were not, so the two sides may differ. ' +
   'When `abortOnFirstFailure: true`, setters within each slot run sequentially and the first rejection on any slot prevents subsequent setters from firing. ' +
   'Defaults `slots` to every currently-connected slot. Returns one `results[i]` entry per requested slot, with an `applied.<setter>` outcome for each of the four setters. ' +
   'Eccentric param: `eccentricOverloadLbs` is the preferred name (pounds added on the eccentric phase, -195..+195). The legacy alias `eccentricPercent` is accepted with a deprecation warning logged on use and will be removed in the next release. Isokinetic or Isometric adds `mountLoadWarning`. Isokinetic, Isometric and a positive eccentric overload are guarded, both sides checked before any write: ' +
@@ -1680,20 +1682,21 @@ export function registerDeviceTools(
     BilateralCascadeInput,
     wrapHandler(BilateralCascadeInput, async (input) => {
       const targetSlotIds = resolveCascadeSlotIds(state, input.slots);
+      // Before the first wait: a slot can lose its unit, or take another one, in any of them.
+      const units = targetSlotIds.map((slotId) => bindUnit(getSlot(state, slotId)));
       const plan = buildCascadePlan(input);
       await refusingWithBarNote(state, targetSlotIds, limitRefusal(state), () =>
         assertCascadeWithinLoadLimit(state, plan, targetSlotIds),
       );
       await assertCascadeOutsideWindow(state, plan, targetSlotIds);
-      const targets = targetSlotIds.map((slotId) => {
-        const slot = getSlot(state, slotId);
-        return {
-          slotId,
-          client: slot.client,
-          coercionWatch: slot.coercionWatch,
-          modeRevertGuard: slot.modeRevertGuard,
-        };
-      });
+      const stop = await watchCascade(state, units);
+      const targets = units.map((unit) => ({
+        slotId: unit.slot.slotId,
+        client: unit.client,
+        coercionWatch: unit.slot.coercionWatch,
+        modeRevertGuard: unit.slot.modeRevertGuard,
+        isBound: () => stop.isBound(unit),
+      }));
       // VMCP-01.65: one fence for the whole cascade, taken before the first
       // BLE write. Every slot re-checks it after the mode-echo wait and before
       // each setter, so a steal mid-cascade stops the writes that have not
@@ -1701,8 +1704,12 @@ export function registerDeviceTools(
       const results = await cascadeAcrossSlots(targets, plan, input.abortOnFirstFailure, {
         fence: fence(state, 'bilateral.cascade'),
         oneAtATime: isOnLoan(),
+        mayWrite: stop.mayWrite,
       });
-      const out: Record<string, unknown> = { ok: cascadeAllOk(results), results };
+      const stopped = stop.report(plan, results);
+      const ok = stopped === undefined && cascadeAllOk(results);
+      const out: Record<string, unknown> = { ok, results };
+      if (stopped !== undefined) out.stopped = stopped;
       const barLoad = await cascadeBarLoad(state, results);
       if (barLoad !== undefined) out.barLoad = barLoad;
       const mountLoadWarning = modeMountLoadWarning(state.config.mountRatingLbs, input.mode ?? '');
@@ -1760,7 +1767,8 @@ function drainCascadeDisconnectNotices(
 ): Record<string, PendingDisconnectNotice> | undefined {
   const notices: Record<string, PendingDisconnectNotice> = {};
   for (const slotId of slotIds) {
-    const notice = getSlot(state, slotId).live.takePendingDisconnectNotice();
+    // A slot can be removed while the cascade runs.
+    const notice = state.slots.get(slotId)?.live.takePendingDisconnectNotice();
     if (notice !== undefined) {
       notices[slotId] = notice;
     }
