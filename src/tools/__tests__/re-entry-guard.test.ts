@@ -468,8 +468,10 @@ describe('the isokinetic writers', () => {
     expect(writersOf(MODE_WRITE)).toEqual([
       // bilateral.cascade's mode step, guarded in its handler before any slot runs
       'state/bilateral-cascade.ts x1',
-      // device.set_mode (guarded), disconnect to Idle, guided load to WeightTraining x2
-      'tools/device-tools.ts x4',
+      // disconnect to Idle
+      'tools/device-disconnect.ts x1',
+      // device.set_mode (guarded), guided load to WeightTraining x2
+      'tools/device-tools.ts x3',
       // slot.identify: Damper, then back to the mode the unit was already in
       'tools/slot-tools.ts x2',
     ]);

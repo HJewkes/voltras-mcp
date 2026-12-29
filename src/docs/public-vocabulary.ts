@@ -308,6 +308,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'legacyFirstRep',
   // VW-1200: `slot.swap`'s refusal while a release or guided-load write is in flight.
   'RELEASE_PENDING',
+  // VW-1228: `device.disconnect`'s answer when the link itself did not close.
+  'DISCONNECT_TIMEOUT',
   // VW-1180: whether the call-off of a paired guided load could end each side's flow.
   'flow_end',
   // VW-998: `device.get_state`'s guidance while `load_state` reads `unknown`.
