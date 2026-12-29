@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a gap never closes",
+      "file": "src/analytics/lift-gap.ts",
+      "find": "if (gap?.targetLbs !== undefined && (current.topLoadLbs ?? 0) >= gap.targetLbs) gap = null;",
+      "replace": "",
+      "kills": [
+        "the gap still being climbed back from closes when a session reaches that load, and stays closed"
+      ]
+    },
+    {
+      "name": "a second gap takes the light load as its target",
+      "file": "src/analytics/lift-gap.ts",
+      "find": "gap === null ? previous.topLoadLbs : gap.targetLbs",
+      "replace": "previous.topLoadLbs",
+      "kills": ["the gap still being climbed back from keeps the first target through a second gap"]
+    },
+    {
+      "name": "the reach of one step is ignored",
+      "file": "src/analytics/lift-gap.ts",
+      "find": "return Math.min(reach, nextStep,",
+      "replace": "return Math.min(nextStep,",
+      "kills": ["the most the next session may lift is one step over a session far below the first"]
+    },
+    {
+      "name": "the target is passed",
+      "file": "src/analytics/lift-gap.ts",
+      "find": "nextStep, targetLbs ?? reach)",
+      "replace": "nextStep)",
+      "kills": ["the most the next session may lift is the target at most after such a gap"]
+    }
+  ]
+}

@@ -112,7 +112,14 @@ export async function seedIntermediate(store: SessionStore): Promise<void> {
 }
 
 /** Register the plan tools on `store` and return a `plan.suggest_progression` caller. */
-export function suggestProgressionOn(store: SessionStore): () => Promise<Record<string, unknown>> {
+export function suggestProgressionOn(
+  store: SessionStore,
+  lift: { programId: string; exerciseId: string } = {
+    programId: 'prog-1',
+    exerciseId: 'bench-press',
+  },
+  state = { store, slots: new Map() } as unknown as ServerState,
+): () => Promise<Record<string, unknown>> {
   const callbacks = new Map<string, Callback>();
   const placeholders = new Map(
     CORE_TOOL_NAMES.filter((name) => name.startsWith('plan.')).map((name) => [
@@ -120,13 +127,9 @@ export function suggestProgressionOn(store: SessionStore): () => Promise<Record<
       { update: (u: { callback: Callback }) => callbacks.set(name, u.callback), remove: () => {} },
     ]),
   );
-  const state = { store, slots: new Map() } as unknown as ServerState;
   registerPlanTools({} as never, state, placeholders as never);
   return async () => {
-    const result = await callbacks.get('plan.suggest_progression')!({
-      programId: 'prog-1',
-      exerciseId: 'bench-press',
-    });
+    const result = await callbacks.get('plan.suggest_progression')!(lift);
     if (result.isError === true) throw new Error(result.content[0].text);
     return (JSON.parse(result.content[0].text) as { suggestion: Record<string, unknown> })
       .suggestion;

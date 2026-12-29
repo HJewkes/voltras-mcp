@@ -180,6 +180,8 @@ It reads the most recent session for the exercise (or `completedSessionId`), kee
 
 **On a shared bar these are one unit's pounds**, read from one unit's sets: +5 is 5 each, 10 both cables together. Settle the planned number first ("A planned load on a shared bar"), then say both numbers. An accepted +5 adds 10 to the planned total.
 
+**A lift left out for more than two weeks climbs back on its own**, even while other lifts were trained: a lighter first day, then one step per session until a session reaches the load from before the gap, and never above the plan. A hard, unstable or badly rated session holds the step. `reasoning` says so.
+
 "Most" is a strict majority; ties hold. Above about a 15-rep prescription the rep is the finer dial, so the suggestion adds a rep (`repDelta`) instead of weight.
 
 `gates` reports three ordered gates: `technique` (`stable`, `unstable`, `unknown`), `effort` (`hard`, `easy`, `unknown`), and `setsUnlocked`. Technique is read from the working sets' own range-of-motion integrity. `unknown` never holds the load: an unproven technique is not a failed one. Every hold says in words which reading caused it. On a `pull` exercise, `effort` reads `unknown` and the velocity hold never applies.

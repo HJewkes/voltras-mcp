@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startDashboardServer } from '../../dashboard/server.js';
 import { log } from '../../logger.js';
 import { LOCAL_USER_ID, type SetupCard, type StoredPlannedExercise } from '../../store/types.js';
-import { toppedOutSet } from '../../tools/__tests__/fixtures/stale-basis.js';
+import { suggestProgressionOn, toppedOutSet } from '../../tools/__tests__/fixtures/stale-basis.js';
 import type { LoadOffer } from '../offered-load.js';
 import { readOfferedLoad } from '../read-offer.js';
 import { createDashboardControl } from '../release-load.js';
@@ -282,6 +282,24 @@ describe('a return from a break', () => {
     expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
   });
 
+  it('goes one step over the last session even after one that reached the old load', async () => {
+    await lateRamp();
+    await trained(21, 60);
+    expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
+  });
+
+  it.each([
+    ['near failure', { hard: true }],
+    ['with unstable technique', { shrinking: true }],
+  ])(
+    'gives no offer after a last session %s, though the plan is no step up',
+    async (_what, how) => {
+      await lateRamp(how);
+      await plan({ targetWeightLbs: 40, targetWeightScale: 'bar_total' });
+      expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+    },
+  );
+
   it('does not go up another step for a session from earlier today that has ended', async () => {
     await lateRamp();
     await trained(0.1, 30);
@@ -375,5 +393,146 @@ describe('the snapshot', () => {
     expect(await offeredAt('off')).toBeNull();
     expect(await offeredAt('workout')).toBeNull();
     expect(await offeredAt('load')).toMatchObject({ kind: 'offer', perUnitLbs: 45 });
+  });
+});
+
+describe('a lift left out for weeks while others were trained (VW-1207)', () => {
+  /** 90 before the gap, then one day back at each load, three days apart, the last 3 days ago. */
+  const backAt = async (loads: number[], how: { hard?: boolean; shrinking?: boolean } = {}) => {
+    const first = 3 * loads.length;
+    for (const days of [first + 30, first + 20, first + 10])
+      await trained(days, 40, 'cable-crunch');
+    await trained(first + 37, 90);
+    for (const [i, lbs] of loads.entries()) {
+      const last = i === loads.length - 1;
+      await trained(first - 3 * i, lbs, PRESS, last ? how : {});
+    }
+  };
+  const suggested = async () => {
+    const lift = { programId: 'prog', exerciseId: PRESS };
+    const suggestion = await suggestProgressionOn(bench.state.store, lift, bench.state)();
+    return suggestion as { delta: number; reasoning: string };
+  };
+
+  beforeEach(async () => {
+    await card(HANDLES);
+    await plan({ targetWeightLbs: 90, targetWeightScale: 'each_unit', targetRepsLow: 8 });
+  });
+
+  it.each([
+    ['one light day', [30], 50],
+    ['a second session', [30, 50], 70],
+    ['a session that repeated a step', [30, 50, 50], 70],
+    ['a session under the first step', [10], 30],
+  ])('goes up one step after %s, and suggests the same', async (_what, loads, lbs) => {
+    await backAt(loads);
+    expect(await read()).toMatchObject({ perUnitLbs: lbs, basis: 'return_load' });
+    expect(loads.at(-1)! + (await suggested()).delta).toBe(lbs);
+  });
+
+  it('is the plan again once a session reaches the load from before the gap', async () => {
+    await backAt([30, 50, 70, 90]);
+    await trained(1, 60);
+    expect(await read()).toMatchObject({ perUnitLbs: 90, basis: 'planned' });
+  });
+
+  it('suggests the plain step once the weeks of the climb have passed', async () => {
+    const steady = Array.from({ length: 10 }, () => 60);
+    await backAt(steady);
+    expect(await read()).toMatchObject({ perUnitLbs: 70, basis: 'return_load' });
+    expect((await suggested()).delta).toBe(5);
+    await plan({ targetRepsLow: 8 });
+    expect((await suggested()).delta).toBe(5);
+  });
+
+  it('never passes the plan, and neither does the suggestion', async () => {
+    await backAt([30]);
+    await plan({ targetWeightLbs: 40, targetWeightScale: 'each_unit', targetRepsLow: 8 });
+    expect(await read()).toMatchObject({ perUnitLbs: 40, basis: 'planned' });
+    const { delta, reasoning } = await suggested();
+    expect(delta).toBe(10);
+    expect(reasoning).toContain('40 lb planned');
+  });
+
+  it.each([
+    ['near failure', { hard: true }],
+    ['with unstable technique', { shrinking: true }],
+  ])('gives no offer after a last session %s, unless it is no step up', async (_what, how) => {
+    await backAt([30], how);
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+    expect((await suggested()).delta).toBe(0);
+    await plan({ targetWeightLbs: 30, targetWeightScale: 'each_unit' });
+    expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'planned' });
+  });
+
+  const rated = (days: number, soreness: string) =>
+    bench.state.store.putSelfReport({
+      id: `synthetic-report-${String(days)}`,
+      userId: LOCAL_USER_ID,
+      sessionId: 'trained-3',
+      recordedAt: daysAgo(days),
+      kind: 'checkin',
+      questionCode: 'soreness',
+      valueText: soreness,
+    } as never);
+
+  it('gives no offer after a last session the lifter rated badly', async () => {
+    await backAt([30]);
+    await rated(3, 'high');
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+  });
+
+  it('is not freed from a hold by a rating given today, and is the next day', async () => {
+    await backAt([30]);
+    await rated(3, 'high');
+    await rated(0.1, 'low');
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+    expect((await suggested()).delta).toBe(0);
+    await bench.state.store.putSelfReport({
+      id: 'synthetic-report-1',
+      userId: LOCAL_USER_ID,
+      sessionId: 'trained-3',
+      recordedAt: daysAgo(1),
+      kind: 'checkin',
+      questionCode: 'soreness',
+      valueText: 'low',
+    } as never);
+    expect(await read()).toMatchObject({ perUnitLbs: 50 });
+  });
+
+  it('is held by a bad rating given today', async () => {
+    await backAt([30]);
+    await rated(3, 'low');
+    await rated(0.1, 'high');
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+  });
+
+  it('counts a rating from today in the suggestion for the next training day', async () => {
+    await backAt([30]);
+    await rated(3, 'high');
+    await trained(0.1, 30);
+    await rated(0.1, 'low');
+    expect((await suggested()).delta).toBe(20);
+  });
+
+  it('does not go up another step for a session from earlier today', async () => {
+    await backAt([30]);
+    await trained(0.1, 50);
+    expect(await read()).toMatchObject({ perUnitLbs: 50, basis: 'return_load' });
+    expect((await suggested()).reasoning).toContain('not another set today');
+  });
+
+  it('is still held after a session from earlier today reached the old load', async () => {
+    await backAt([30]);
+    await trained(0.1, 90);
+    expect(await read()).toMatchObject({ perUnitLbs: 50, basis: 'return_load' });
+  });
+
+  it('is held to its own step inside a window whose load is heavier', async () => {
+    await trained(40, 90);
+    await trained(23, 40, 'cable-crunch');
+    await trained(3, 30);
+    expect(await read()).toMatchObject({ perUnitLbs: 50, basis: 'return_load' });
+    expect(30 + (await suggested()).delta).toBe(50);
   });
 });
