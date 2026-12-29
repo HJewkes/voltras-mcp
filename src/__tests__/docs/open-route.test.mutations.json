@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "go straight to the route, without the blank page",
+      "file": "scripts/lib/open-route.mjs",
+      "find": "  await page.goto('about:blank');\n",
+      "replace": "",
+      "kills": [
+        "loads a new document for another hash route on the same server",
+        "loads a new document for a hash route after the bare page"
+      ]
+    }
+  ]
+}
