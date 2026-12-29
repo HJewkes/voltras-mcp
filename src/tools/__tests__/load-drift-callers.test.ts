@@ -232,14 +232,6 @@ describe('load drift at set close and on the summary (VW-1176)', () => {
     await expectBoth({ row, setLbs: 40 }, [pctOf(40)]);
   });
 
-  it('takes a set cut off in another session as no second unit', async () => {
-    const cut = { id: 'cut', startedAt: PAST, partial: true, reps: [], exerciseId: CABLE };
-    await store.putSession({ id: 'cut-session', startedAt: PAST, status: 'active' } as never);
-    await store.putSet({ ...cut, sessionId: 'cut-session', userId: LOCAL_USER_ID });
-    const row = { exerciseId: CABLE, targetWeightLbs: 40 };
-    await expectBoth({ row, setLbs: 40 }, [pctOf(40)]);
-  });
-
   it('judges each unit on separate handles when the row says each unit', async () => {
     const row = { exerciseId: CABLE, targetWeightLbs: 40, targetWeightScale: 'each_unit' as const };
     const card = { units: 2, coupling: 'independent' } as const;

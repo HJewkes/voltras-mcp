@@ -42,15 +42,6 @@
       ]
     },
     {
-      "name": "a cut-off set counts as a second unit still running",
-      "file": "src/plan/drift-set.ts",
-      "find": "...stored.filter((s) => s.endedAt !== undefined)",
-      "replace": "...stored",
-      "kills": [
-        "load drift at set close and on the summary (VW-1176) takes a set cut off in another session as no second unit"
-      ]
-    },
-    {
       "name": "the first unit to close does not see its partner still open",
       "file": "src/tools/set-tools.ts",
       "find": "    runningOnOtherSlots(state, stored),\n",

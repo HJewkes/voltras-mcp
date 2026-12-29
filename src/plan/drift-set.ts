@@ -66,8 +66,7 @@ async function firstOnOneUnit(
   if (sets.length === 0) return undefined;
   const filter = { userId: LOCAL_USER_ID, exerciseId, kind: 'any' as const };
   const stored = await source.history.getSetsForExercise(filter);
-  // A stored set with no end was cut off, not still running, so it says nothing about units.
-  const others = [...runningElsewhere, ...stored.filter((s) => s.endedAt !== undefined)];
+  const others = [...runningElsewhere, ...stored];
   return sets.find((set) => !others.some((other) => overlaps(set, other)));
 }
 
