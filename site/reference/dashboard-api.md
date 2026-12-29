@@ -15,6 +15,7 @@ sources:
   - src/dashboard/control-routes.ts
   - src/control/release-load.ts
   - src/control/run-command.ts
+  - src/state/write-lease.ts
   - src/control/workout-sessions.ts
   - src/control/start-workout.ts
   - src/control/end-workout.ts
@@ -390,6 +391,9 @@ higher. While it is off, both ports answer 403 `control_off`.
 - It works while another client holds the device, during a handover, and with a set open
   (`src/control/release-load.ts`).
 - Every write goes out before any unit has answered, so one side never waits for the other.
+- A unit takes its Bluetooth writes in turn. If an earlier write to a unit hangs, the release to
+  that unit waits behind it, and there is no answer until that write ends or the link drops. The
+  other unit is still released. Use the unit's own controls.
 - The body is `{ actionId }`, and may be empty. Any other field answers 400 `invalid_input`. A
   body that is broken, or has not arrived within 0.2 seconds, does not hold the release back
   (`src/dashboard/control-routes.ts`).
@@ -430,6 +434,11 @@ A command does not stop when the screen that sent it goes away. `GET /api/contro
 answer, or `outcome: "running"`. Only the screen that sent a command can read it, and every other
 caller gets `unknown`. So does everyone after the server restarts, and the command does not run
 again.
+
+A command is given up after 20 seconds (`src/state/write-lease.ts`), and answers `failed` with
+`LOAN_EXPIRED`. It may have changed something, and its last write may still reach the unit, so read
+the snapshot and check the units. A command that loses the units to another client answers
+`LEASE_LOST`.
 
 ### Start workout
 

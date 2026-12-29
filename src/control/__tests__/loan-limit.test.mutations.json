@@ -121,6 +121,15 @@
         "the limit gives the holder its device commands back, and not before",
         "a command that was given up stays failed when it ends well later, and the coach hears it is not confirmed"
       ]
+    },
+    {
+      "name": "one unit's release waits for the other's",
+      "file": "src/tools/bar-unload.ts",
+      "find": "  const sides = await Promise.all(slotIds.map((slotId) => settleSideUnload(state, slotId)));\n",
+      "replace": "  const sides: SideUnload[] = [];\n  for (const slotId of slotIds) sides.push(await settleSideUnload(state, slotId));\n",
+      "kills": [
+        "\"Release load\" waits on a unit whose own write hangs, and releases the other at once"
+      ]
     }
   ]
 }

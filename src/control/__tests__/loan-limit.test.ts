@@ -262,7 +262,7 @@ it('a command that ends well after another client took the units is not confirme
   expect(await bench.tap(command(run))).toMatchObject(lost);
 });
 
-it('Release load works while a command hangs, and after it was given up', async () => {
+it('a loan does not block "Release load", while it is out or after the limit', async () => {
   void bench.tap(command(held().step as never));
   const released = [
     { slot: 'left', verdict: 'confirmed' },
@@ -271,4 +271,28 @@ it('Release load works while a command hangs, and after it was given up', async 
   expect((await releaseLoad(bench.state)).sides).toMatchObject(released);
   await pass(LOAN_LIMIT_MS);
   expect((await releaseLoad(bench.state)).sides).toMatchObject(released);
+});
+
+it('"Release load" waits on a unit whose own write hangs, and releases the other at once', async () => {
+  const { step, finish } = held();
+  // As in the SDK: a unit's writes go out one at a time, each once the one before has settled.
+  const release = bench.state.slots.get('left')!.client.unloadDevice.bind(undefined);
+  let queue = Promise.resolve();
+  const inTurn = (write: () => Promise<unknown>) =>
+    (queue = queue.then(write).then(() => undefined));
+  stub('left', { setMode: () => inTurn(step), unloadDevice: () => inTurn(release) });
+
+  void bench.tap(cascade());
+  await pass(LOAN_LIMIT_MS);
+  const answered = vi.fn();
+  const report = releaseLoad(bench.state);
+  void report.then(answered);
+  await pass(LOAN_LIMIT_MS);
+  expect(bench.writes).toContain('write:right');
+  expect(bench.writes).not.toContain('write:left');
+  expect(answered).not.toHaveBeenCalled();
+
+  await finish();
+  expect((await report).sides).toHaveLength(2);
+  expect(bench.writes).toContain('write:left');
 });

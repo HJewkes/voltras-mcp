@@ -353,8 +353,9 @@ export class WriteLease {
    * revokes the loan, and every fence the body holds or takes then trips.
    *
    * So does {@link LOAN_LIMIT_MS}. The body cannot be stopped, so this rejects with
-   * {@link LoanExpiredError} and leaves it behind: the holder can work again at once, and
-   * whatever the body still tries finds its loan revoked.
+   * {@link LoanExpiredError} and leaves it behind: the holder's commands are accepted
+   * again at once, and whatever the body still tries finds its loan revoked. But a unit's writes
+   * go out in turn, so on a unit whose write hangs every later one waits, a release included.
    */
   async borrow<T>(body: () => Promise<T>): Promise<LoanResult<T>> {
     const reason = this.loanRefusal();
