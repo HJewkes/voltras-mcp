@@ -215,9 +215,7 @@ describe('the Phones page', () => {
     };
     dashboardStore.getState().applySnapshot(live, 0);
     await mount();
-    expect(text()).toContain(
-      'They can also release the load during a set. They cannot load a unit.',
-    );
+    expect(text()).toContain('They can also release the load. They cannot load a unit.');
     dashboardStore.setState(dashboardStore.getInitialState(), true);
   });
 

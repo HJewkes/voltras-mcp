@@ -2503,8 +2503,9 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   const gathered = gatherSnapshotState(state);
   const rev = ++snapshotRev;
   const control = state.control?.level ?? 'off';
-  // Before any wait, so its time is when the live state was read, not when it is sent.
+  // Both before any wait, so they are as old as the live state above.
   const freshness = snapshotFreshness(state);
+  const mayBeLoaded = state.control?.mayBeLoaded();
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
     return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
@@ -2520,6 +2521,7 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
       ...gathered,
       ...guidance,
       control,
+      mayBeLoaded,
       freshness,
       nextExercise,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),

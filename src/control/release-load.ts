@@ -12,7 +12,7 @@ import { DASHBOARD_CONTROL_LEVELS, type Config, type DashboardControlLevel } fro
 import { log } from '../logger.js';
 import { unloadBar, type SideVerdictName } from '../tools/bar-unload.js';
 import { readSlotLoadState } from '../state/load-state.js';
-import type { ServerState } from '../state/server-state.js';
+import { mayAnyUnitBeLoaded, type ServerState } from '../state/server-state.js';
 import type { NextExercise } from './next-exercise.js';
 import { CommandRunner, type ControlCommand } from './run-command.js';
 
@@ -30,6 +30,8 @@ export interface DashboardControl {
   readonly bootId: string;
   /** Never goes through `commands`: it needs no loan, no fresh screen and no record first. */
   releaseLoad(): Promise<ReleaseLoadReport>;
+  /** False only when every unit reads unloaded; `unknown` counts as loaded (VW-848). */
+  mayBeLoaded(): boolean;
   readonly commands: CommandRunner;
   /** What a "Next exercise" tap would move to (VW-1162), or null when it would be refused. */
   nextExercise(): Promise<NextExercise | null>;
@@ -46,6 +48,7 @@ export function createDashboardControl(
     level: config.dashboardControl,
     bootId,
     releaseLoad: () => releaseLoad(state),
+    mayBeLoaded: () => mayAnyUnitBeLoaded(state),
     commands: new CommandRunner(state, bootId, commands),
     nextExercise,
   });

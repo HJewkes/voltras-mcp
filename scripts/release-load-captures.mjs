@@ -8,8 +8,9 @@
 //
 // The server, the tools and the page are real, over the mock device and a scratch store. The
 // answers to the button are canned here, so one run can show each of them; a third server gets
-// one release through the real route. Exits 1 when a state does not show its words, or when the band
-// is clipped or off the screen.
+// one release through the real route. The mock never reports a release, so "every unit unloaded"
+// is canned too, in the snapshot the page polls. Exits 1 when a state does not show its words, or
+// when the band is clipped, off the screen, or there when it should not be.
 
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -68,10 +69,15 @@ async function until(port, what, isTrue) {
   throw new Error(`never reached: ${what}`);
 }
 
-async function open(browser, port, size, answer) {
+async function newPage(browser, size) {
   const context = await browser.newContext(SIZES[size]);
   const page = await context.newPage();
   page.setDefaultTimeout(TIMEOUT_MS);
+  return page;
+}
+
+async function open(browser, port, size, answer) {
+  const page = await newPage(browser, size);
   if (answer !== null) {
     await page.route('**/api/control/release-load', (route) => route.fulfill({ json: answer }));
   }
@@ -79,6 +85,23 @@ async function open(browser, port, size, answer) {
   await page.getByTestId('release-load').waitFor();
   await page.evaluate(() => document.fonts.ready);
   return page;
+}
+
+/** The rest screen as it is once every unit reads unloaded: no band at all. */
+async function shootUnloaded(browser, port, size) {
+  const page = await newPage(browser, size);
+  await page.route('**/api/stream*', (route) => route.abort());
+  await page.route('**/api/snapshot', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ json: { ...(await response.json()), mayBeLoaded: false } });
+  });
+  await page.goto(`http://127.0.0.1:${port}/app`);
+  await page.getByRole('button', { name: 'Skip' }).waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: path.join(out, `${size}-6-between-sets-unloaded.png`) });
+  const bands = await page.getByTestId('release-load').count();
+  if (bands !== 0) throw new Error(`${size}: the button shows with every unit unloaded`);
+  console.log(`ok ${size}-6-between-sets-unloaded`);
 }
 
 /** Anything in the band that is cut off, off the screen, or too small to read at arm's length. */
@@ -99,7 +122,6 @@ function bandFaults(page) {
 
 async function shoot(page, name) {
   await page.screenshot({ path: path.join(out, `${name}.png`) });
-  if ((await page.getByTestId('release-load').count()) === 0) return;
   const faults = await bandFaults(page);
   if (faults.length > 0) throw new Error(`${name}: clipped, off screen or tiny: ${faults}`);
   console.log(`ok ${name}`);
@@ -143,20 +165,26 @@ async function plannedRun(browser, port) {
       await page.evaluate(() => (location.hash = '#/plan'));
       await page.getByText('Push A').first().waitFor();
       await page.getByText('Released', { exact: true }).waitFor({ state: 'detached' });
-      await shoot(page, `${size}-6-plan-page`);
+      await shoot(page, `${size}-7-plan-page`);
       await page.evaluate(() => (location.hash = '#/'));
       await until(port, 'the rest', (s) => setsOf(s).every((set) => set === null));
       await page.getByRole('button', { name: 'Skip' }).waitFor();
-      await shoot(page, `${size}-5-rest`);
+      await shoot(page, `${size}-5-between-sets-loaded`);
+      await shootUnloaded(browser, port, size);
     }),
   );
 }
 
-async function twoUnitRun(browser, port) {
-  await until(port, 'both units mid-set', (s) => {
+/** The button is there from the first unit's connection, so a tap must wait for the second. */
+function untilBothMidSet(port) {
+  return until(port, 'both units mid-set', (s) => {
     const repsOf = (id) => s.devices.find((unit) => unit.slotId === id)?.sets?.active?.reps.length;
     return repsOf('left') === 6 && repsOf('right') === 4;
   });
+}
+
+async function twoUnitRun(browser, port) {
+  await untilBothMidSet(port);
   await Promise.all(
     Object.keys(SIZES).map(async (size) => {
       const page = await open(browser, port, size, RIGHT_OPEN);
@@ -171,17 +199,19 @@ async function twoUnitRun(browser, port) {
 
 /**
  * One release through the real route and the mock device, with nothing canned. The mock never
- * reports a release, so the page must give up, say so, and send nothing more.
+ * reports a release, so the page must say so, name both units, and send nothing more.
  */
 async function realRun(browser, port) {
+  await untilBothMidSet(port);
   const page = await open(browser, port, 'laptop', null);
   let sent = 0;
   page.on('request', (request) => (sent += request.url().endsWith('/release-load') ? 1 : 0));
   await press(page, 'laptop');
   await page.getByText(NOT_CONFIRMED).waitFor();
+  await page.getByText('Left and right units not confirmed').waitFor({ timeout: 1000 });
   await sleep(2000);
   if (sent !== 1) throw new Error(`the real route got ${sent} requests, not 1`);
-  console.log('ok a unit that stays silent reads as not confirmed, after one request');
+  console.log('ok two silent units are named as not confirmed, after one request');
 }
 
 async function withScene(scenario, dbDir, use) {

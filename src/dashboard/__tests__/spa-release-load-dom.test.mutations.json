@@ -76,6 +76,30 @@
       "find": "return state.isHolding || state.isSending || currentResult(state, snapshot) !== null;",
       "replace": "return false;",
       "kills": ["what it says afterwards keeps the answer on screen when the release ends the set"]
+    },
+    {
+      "name": "a stale snapshot hides the button",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "status !== 'ok' || ",
+      "replace": "",
+      "kills": [
+        "where the button shows comes back when the snapshot is stale, and goes again with a fresh snapshot",
+        "where the button shows comes back when the last poll failed, and goes again with a fresh snapshot"
+      ]
+    },
+    {
+      "name": "a server that does not say hides the button",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "snapshot?.mayBeLoaded !== false",
+      "replace": "snapshot?.mayBeLoaded === true",
+      "kills": ["where the button shows stays between sets when the server does not say"]
+    },
+    {
+      "name": "the button shows between sets with every unit unloaded",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "snapshot?.mayBeLoaded !== false",
+      "replace": "snapshot !== null",
+      "kills": ["where the button shows is absent between sets once every unit reads unloaded"]
     }
   ]
 }

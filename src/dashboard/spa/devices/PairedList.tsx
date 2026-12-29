@@ -31,7 +31,7 @@ export function PairedList(props: {
       <DevicesText dim>
         They can see the workout, change the rest, and save effort, bodyweight and check-ins.{' '}
         {canRelease
-          ? 'They can also release the load during a set. They cannot load a unit.'
+          ? 'They can also release the load. They cannot load a unit.'
           : 'They cannot load or release a unit.'}
       </DevicesText>
       {props.devices.map((device) => (

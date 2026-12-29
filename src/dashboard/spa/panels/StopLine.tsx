@@ -25,11 +25,12 @@ function fontSizeFor(width: number): number {
  * How to stop, on every route while any unit has a set open (VW-1130). Deliberately not a
  * control: a plain full-width band with no handler, icon or alarm colour, because the page
  * cannot stop a unit and must not look as if it can. Where the server allows it, "Release load"
- * sits beside the line (VW-848).
+ * sits beside the line, and both stay between sets while a unit may be loaded (VW-848).
  */
 export function StopLine(): React.JSX.Element | null {
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
-  const isReleaseDue = useStore(releaseStore, (s) => isReleaseShown(s, snapshot));
+  const status = useStore(dashboardStore, (s) => s.status);
+  const isReleaseDue = useStore(releaseStore, (s) => isReleaseShown(s, { snapshot, status }));
   const { width } = useWindowDimensions();
   if (allowsRelease(snapshot)) {
     const line = (

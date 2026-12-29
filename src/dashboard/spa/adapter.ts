@@ -369,6 +369,11 @@ export interface Snapshot {
    */
   control?: DashboardControlLevel;
   /**
+   * Whether any unit may hold a load (VW-848), as the server reads it. Absent on an older
+   * server or a hand-built test snapshot, which reads as true.
+   */
+  mayBeLoaded?: boolean;
+  /**
    * Monotonic server send-order stamp (VMCP-03.04). Present on both the poll
    * response and the `snapshot` SSE push; the store applies a snapshot only when
    * its `rev` is strictly newer, so the fast push and slow poll can't clobber

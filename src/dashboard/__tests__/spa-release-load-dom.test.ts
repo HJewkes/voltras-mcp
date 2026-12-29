@@ -72,7 +72,11 @@ function serve(url: string, init?: RequestInit): Promise<Response> {
   return answers[Math.min(sent.length, answers.length) - 1]();
 }
 
-function snapshot(setId: string | null, control?: Snapshot['control']): Snapshot {
+function snapshot(
+  setId: string | null,
+  control?: Snapshot['control'],
+  mayBeLoaded?: boolean,
+): Snapshot {
   const active = setId === null ? null : { setId, reps: [], repCount: 0 };
   const unit = (slotId: string): SnapshotDeviceEntry => ({
     slotId,
@@ -84,6 +88,7 @@ function snapshot(setId: string | null, control?: Snapshot['control']): Snapshot
     devices: [unit('left'), unit('right')],
     sets: { active: null, completed: [] },
     ...(control === undefined ? {} : { control }),
+    ...(mayBeLoaded === undefined ? {} : { mayBeLoaded }),
   };
 }
 
@@ -104,6 +109,7 @@ function useDevice(width: number, height: number, isTouch: boolean): void {
     removeEventListener: () => undefined,
   })) as unknown as typeof window.matchMedia;
 }
+const UNLOADED = snapshot(null, 'release', false);
 const usePhone = () => useDevice(390, 844, true);
 const useIpad = () => useDevice(1180, 820, true);
 
@@ -163,8 +169,44 @@ describe('where the button shows', () => {
     expect(document.body.textContent).toContain("Stop: use the unit's controls");
   });
 
-  it('is absent between sets', async () => {
+  it.each(Object.values(EVERY_ROUTE))(
+    'is on the $name page between sets while a unit may be loaded',
+    async (route) => {
+      await show(route, snapshot(null, 'release', true));
+      expect(button()).not.toBeNull();
+      expect(document.body.textContent!.match(/Stop: use the unit's controls/g)).toHaveLength(1);
+    },
+  );
+
+  it('is absent between sets once every unit reads unloaded', async () => {
+    await show(LIVE, UNLOADED);
+    expect(button()).toBeNull();
+  });
+
+  it('stays during a set that reads unloaded', async () => {
+    await show(LIVE, snapshot('set-1', 'release', false));
+    expect(button()).not.toBeNull();
+  });
+
+  it('stays between sets when the server does not say', async () => {
     await show(LIVE, snapshot(null, 'release'));
+    expect(button()).not.toBeNull();
+  });
+
+  it.each([
+    ['the last poll failed', () => store.getState().markError()],
+    ['the snapshot is stale', () => store.getState().tick(Date.now() + 6000)],
+  ])('comes back when %s, and goes again with a fresh snapshot', async (_name, lose) => {
+    await show(LIVE, UNLOADED);
+    await act(async () => lose());
+    expect(button()).not.toBeNull();
+    await show(LIVE, UNLOADED);
+    expect(button()).toBeNull();
+  });
+
+  it('is absent when control is off, with a unit loaded or the feed down', async () => {
+    await show(LIVE, snapshot(null, 'off', true));
+    await act(async () => store.getState().markError());
     expect(button()).toBeNull();
   });
 });
@@ -244,7 +286,7 @@ describe('a hold on a phone', () => {
   it('is not cut short by the set closing under it', async () => {
     await point('pointerdown');
     await pass(500);
-    await show(LIVE, snapshot(null, 'release'));
+    await show(LIVE, UNLOADED);
     await pass(500);
     expect(sent).toHaveLength(1);
   });
@@ -294,10 +336,20 @@ describe('what it says afterwards', () => {
   it('keeps the answer on screen when the release ends the set', async () => {
     answers = [never];
     await tap();
-    await show(LIVE, snapshot(null, 'release'));
+    await show(LIVE, UNLOADED);
     expect(result()).toBe('Releasing…');
     await pass(3000);
     expect(result()).toBe(NOT_CONFIRMED);
+    expect(button()).not.toBeNull();
+  });
+
+  it('shows "Released" for its full time on units that now read unloaded', async () => {
+    await tap();
+    await show(LIVE, UNLOADED);
+    await pass(5999);
+    expect(result()).toBe('Released');
+    await pass(1);
+    expect(button()).toBeNull();
   });
 
   it('drops "Released" after a few seconds, and "not confirmed" only for a new set', async () => {

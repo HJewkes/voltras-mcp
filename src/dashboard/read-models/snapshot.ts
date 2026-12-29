@@ -231,6 +231,11 @@ export interface SnapshotResponse {
    * the page draws no button.
    */
   control: DashboardControlLevel;
+  /**
+   * Whether any unit may hold a load (VW-848). False only when every unit reads unloaded: an
+   * unknown load, and an offline unit that may have dropped loaded, are both true.
+   */
+  mayBeLoaded: boolean;
 }
 
 /** The rig fields the wall reads (VW-1112). Absent fields are unknown, never 0. */
@@ -301,6 +306,8 @@ export interface SnapshotInput {
   replay?: ReplayRecord;
   /** The control level this server runs at (VW-848); `off` when the caller names none. */
   control?: DashboardControlLevel;
+  /** Whether any unit may hold a load (VW-848); true when the caller cannot say. */
+  mayBeLoaded?: boolean | undefined;
 }
 
 /**
@@ -376,5 +383,6 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     nextExercise: input.nextExercise ?? null,
     replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },
     control: input.control ?? 'off',
+    mayBeLoaded: input.mayBeLoaded ?? true,
   };
 }

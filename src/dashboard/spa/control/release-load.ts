@@ -2,7 +2,7 @@ import { createStore } from 'zustand/vanilla';
 
 import { hasOpenSet, type Snapshot } from '../adapter';
 import { writeJson } from '../api-client';
-import { dashboardStore } from '../store';
+import { dashboardStore, type DashboardState } from '../store';
 
 /** With no answer by then, the screen gives up and cancels the request (VW-848). */
 export const RELEASE_TIMEOUT_MS = 3000;
@@ -97,10 +97,15 @@ export function currentResult(
 }
 
 /**
- * During a set, and after it for as long as a hold, a request or a result is unfinished: a
- * release usually ends the set, and its answer must not go with it.
+ * During a set, and between sets unless the server reads every unit as unloaded. A screen the
+ * server is not reaching cannot know, so it keeps the button. So does a hold, a request or a
+ * result that is unfinished: a release unloads the unit, and its answer must not go with it.
  */
-export function isReleaseShown(state: ReleaseState, snapshot: Snapshot | null): boolean {
+export function isReleaseShown(
+  state: ReleaseState,
+  { snapshot, status }: Pick<DashboardState, 'snapshot' | 'status'>,
+): boolean {
   if (snapshot !== null && hasOpenSet(snapshot)) return true;
+  if (status !== 'ok' || snapshot?.mayBeLoaded !== false) return true;
   return state.isHolding || state.isSending || currentResult(state, snapshot) !== null;
 }

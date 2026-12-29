@@ -173,6 +173,27 @@ describe.each(['release', 'workout', 'load'] as const)('with the level at %s', (
     expect(replies.map(({ body }) => body.control)).toEqual([level, level]);
   });
 
+  it.each([
+    ['a loaded unit', { motorState: 'engaged' }, true],
+    ['a unit that has not reported its load', { motorState: 'unknown' }, true],
+    ['an unloaded unit', { motorState: 'unloaded' }, false],
+    ['a unit that went offline unloaded', { connected: false, motorState: 'unknown' }, false],
+  ] as const)('says in the snapshot whether %s may be loaded', async (_name, unit, expected) => {
+    await start(level);
+    addUnit(state, 'left', events, unit);
+    const { body } = await tap(laptop(), '', { path: '/api/snapshot', method: 'GET' });
+    expect(body.mayBeLoaded).toBe(expected);
+  });
+
+  it('counts one unit that went offline loaded, beside one that reads unloaded', async () => {
+    await start(level);
+    addUnit(state, 'left', events, { motorState: 'unloaded' });
+    addUnit(state, 'right', events, { connected: false, motorState: 'unknown' });
+    dropWhileLoaded(state, 'right');
+    const { body } = await tap(laptop(), '', { path: '/api/snapshot', method: 'GET' });
+    expect(body.mayBeLoaded).toBe(true);
+  });
+
   it('releases from the local port and from a paired device', async () => {
     await start(level);
     addUnit(state, 'left', events);
@@ -327,6 +348,16 @@ describe('what the coach hears about a release', () => {
       ]);
     },
   );
+
+  it('says not confirmed for a unit that confirms only after the deadline', async () => {
+    const left = addUnit(state, 'left', events, { held: true });
+    expect((await tap(laptop())).body.ok).toBe(false);
+    left.answer();
+
+    await heardOnce();
+    expect(heard[0]!.meta.confirmed).toBe('false');
+    expect(summaries()[0]).toContain('No confirmation from: left.');
+  });
 
   it('adds nothing for a repeated id, unless that release was not confirmed', async () => {
     addUnit(state, 'left', events);
