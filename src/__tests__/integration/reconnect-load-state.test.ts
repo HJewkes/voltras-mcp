@@ -85,8 +85,17 @@ class FakeVoltraClient {
     this.held = promise;
     return resolve;
   }
+  exitHeld: Promise<void> | undefined;
+  holdExit(): () => void {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.exitHeld = promise;
+    return resolve;
+  }
+  /** As in the SDK: a client with no link rejects before it writes. */
   async exitGuidedLoad(): Promise<void> {
+    if (!this.isConnected) throw new Error('not connected');
     this.motorWrites.push('exit');
+    await this.exitHeld;
     if (this.exitFails || !this.isConnected) throw new Error('exit failed');
     this.setGuidedPhase('exited');
   }
@@ -165,6 +174,7 @@ class FakeVoltraManager {
   readonly devices = [
     { id: 'mock-voltra-001', name: 'VTR-Mock', rssi: -50 },
     { id: 'mock-voltra-002', name: 'VTR-Mock-2', rssi: -55 },
+    { id: 'mock-voltra-003', name: 'VTR-Mock-3', rssi: -60 },
   ];
   readonly clients = new Map<string, FakeVoltraClient>();
   static forMock(): FakeVoltraManager {
@@ -216,6 +226,7 @@ const { registerSetTools } = await import('../../tools/set-tools.js');
 const { makeVoiceSafety } = await import('../../tools/voice-safety.js');
 const { surrenderDevice } = await import('../../tools/device-surrender.js');
 const { requestReleaseWhenStill } = await import('../../state/motor-release.js');
+const { callOffPair } = await import('../../tools/pair-call-off.js');
 const { markGuidedLoadTimeout } = await import('../../state/load-state.js');
 
 import type { ServerState } from '../../state/server-state.js';
@@ -613,6 +624,7 @@ describe('a link drop while a guided load waits to engage (VW-1193)', () => {
 describe('a unit in doubt keeps it wherever it reconnects (VW-1200)', () => {
   const UNIT_1 = 'mock-voltra-001';
   const UNIT_2 = 'mock-voltra-002';
+  const UNIT_3 = 'mock-voltra-003';
   let h: Harness;
 
   beforeEach(async () => {
@@ -855,6 +867,162 @@ describe('a unit in doubt keeps it wherever it reconnects (VW-1200)', () => {
 
       expect(unit('left').motorWrites).toEqual([]);
       expect(await loadOf('left')).toBe('unknown');
+    });
+
+    /** Start an unload of an engaged guided load, and hold its unload or its exit write. */
+    async function heldTeardown(
+      slot: string,
+      during: 'unload' | 'exit',
+    ): Promise<() => Promise<void>> {
+      const old = unit(slot);
+      old.setGuidedPhase('active');
+      const letEnd = during === 'unload' ? old.hold() : old.holdExit();
+      const teardown = h.mcp.callTool({ name: 'device.unload', arguments: { slot } });
+      await vi.waitFor(() => expect(old.motorWrites).toContain(during));
+      return async () => {
+        letEnd();
+        await teardown;
+      };
+    }
+
+    /** Connected on `slot`, the unit is in doubt until an unload has sent the exit. */
+    async function expectExitStillOwed(slot: string): Promise<void> {
+      expect(await loadOf(slot)).toBe('unknown');
+      await call(h.mcp, 'device.unload', { slot });
+      expect(unit(slot).motorWrites).toEqual(['unload', 'exit']);
+      expect(await loadOf(slot)).toBe('unloaded');
+    }
+
+    const WRITES = ['unload', 'exit'] as const;
+    const IN_FLIGHT = ['primary', 'left'].flatMap((slot) => WRITES.map((w) => [slot, w] as const));
+
+    it.each(IN_FLIGHT)(
+      'disconnecting %s during the %s keeps the exit owed',
+      async (slot, during) => {
+        await connect(slot, UNIT_1);
+        const end = await heldTeardown(slot, during);
+        await call(h.mcp, 'device.disconnect', { slot });
+        await end();
+
+        await connect(slot, UNIT_1);
+
+        await expectExitStillOwed(slot);
+      },
+    );
+
+    it.each(IN_FLIGHT)(
+      'the same unit back on %s before the old %s ends still owes the exit',
+      async (slot, during) => {
+        await connect(slot, UNIT_1);
+        const end = await heldTeardown(slot, during);
+        await call(h.mcp, 'device.disconnect', { slot });
+        await connect(slot, UNIT_1);
+        await end();
+
+        await expectExitStillOwed(slot);
+      },
+    );
+
+    it.each(IN_FLIGHT)(
+      'another unit on %s during the %s takes no doubt, and the first keeps its own',
+      async (slot, during) => {
+        await connect(slot, UNIT_1);
+        const end = await heldTeardown(slot, during);
+        unit(slot).dropLink();
+        await connect(slot, UNIT_2);
+        await end();
+
+        expect(unit(slot).motorWrites).toEqual([]);
+        expect(await loadOf(slot)).toBe('unloaded');
+        await connect('right', UNIT_1);
+        await expectExitStillOwed('right');
+      },
+    );
+
+    it('a between-sets release that never ends does not outlive a reconnect on primary', async () => {
+      await connect('primary', UNIT_1);
+      await connect('right', UNIT_2);
+      const slot = getSlot(h.state, 'primary');
+      unit('primary').isRecording = true;
+      unit('primary').hold();
+      slot.cableRest = { stillSince: Date.now() - 60_000, lastFrameAt: Date.now() };
+      void requestReleaseWhenStill(h.state, slot, {
+        setId: 'set-1',
+        startedAt: new Date().toISOString(),
+      });
+      expect(slot.releaseInFlight).toBeDefined();
+
+      await call(h.mcp, 'device.disconnect', { slot: 'primary' });
+      await connect('primary', UNIT_1);
+
+      expect(slot.releaseInFlight).toBeUndefined();
+      await call(h.mcp, 'slot.swap');
+    });
+
+    describe('in a paired call-off', () => {
+      async function heldCallOff(during: 'unload' | 'exit') {
+        await connect('left', UNIT_1);
+        await connect('right', UNIT_2);
+        unit('left').setGuidedPhase('active');
+        unit('right').setGuidedPhase('active');
+        const letEnd = during === 'unload' ? unit('left').hold() : unit('left').holdExit();
+        const old = unit('left');
+        const sides = callOffPair(h.state, ['left', 'right']);
+        await vi.waitFor(() => expect(old.motorWrites).toContain(during));
+        return async () => {
+          letEnd();
+          return sides;
+        };
+      }
+
+      it.each(WRITES)(
+        'a side removed during its %s is reported, and still owes the exit',
+        async (during) => {
+          const end = await heldCallOff(during);
+          await call(h.mcp, 'device.disconnect', { slot: 'left' });
+
+          const sides = await end();
+
+          expect(sides[0]).toMatchObject({
+            slot: 'left',
+            flow_end: 'failed',
+            load_state: 'unknown',
+          });
+          expect(sides[1]).toMatchObject({ slot: 'right', release: 'confirmed', flow_end: 'sent' });
+          await connect('left', UNIT_1);
+          await expectExitStillOwed('left');
+        },
+      );
+
+      it.each(WRITES)(
+        'another unit on the slot during the %s gets no exit and no doubt',
+        async (during) => {
+          const end = await heldCallOff(during);
+          unit('left').dropLink();
+          await connect('left', UNIT_3);
+
+          const sides = await end();
+
+          expect(sides[0]).toMatchObject({
+            slot: 'left',
+            flow_end: 'failed',
+            load_state: 'unknown',
+          });
+          expect(unit('left').motorWrites).toEqual([]);
+          expect(await loadOf('left')).toBe('unloaded');
+          await call(h.mcp, 'device.disconnect', { slot: 'left' });
+          await connect('left', UNIT_1);
+          await expectExitStillOwed('left');
+        },
+      );
+
+      it("slot.swap is refused until both of a side's writes have ended", async () => {
+        const end = await heldCallOff('exit');
+        const refused = await h.mcp.callTool({ name: 'slot.swap', arguments: {} });
+        expect(refused.isError).toBe(true);
+        await end();
+        await call(h.mcp, 'slot.swap');
+      });
     });
   });
 });

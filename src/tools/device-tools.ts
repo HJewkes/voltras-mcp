@@ -137,7 +137,7 @@ import {
   teardownBleResources,
 } from './device-handler-helpers.js';
 import { waitForModeEcho } from '../state/mode-echo.js';
-import { handOverLoadMark } from '../state/device-load-marks.js';
+import { bindUnit, handOverLoadMark } from '../state/device-load-marks.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import { trackUnitWork } from '../state/unit-work.js';
 import {
@@ -804,6 +804,7 @@ export function registerDeviceTools(
         slot.unwireBridge?.();
         handOverLoadMark(state, slot, client);
         slot.client = client;
+        delete slot.releaseInFlight;
         slot.unwireBridge = wireBridgeForSlot(state, slot);
         // The bridge's onConnectionStateChange listener wires AFTER
         // `manager.connect` already fired the SDK's initial 'connected'
@@ -1480,7 +1481,7 @@ export function registerDeviceTools(
       // back GUIDED_LOAD_EXIT_UNCONFIRMED, which names the device as the
       // problem when the problem is that the lease moved.
       const exitFence = fenceHolderOnly(state, 'device.exit_guided_load', self);
-      await sendGuidedLoadExit(slot);
+      await sendGuidedLoadExit(state, bindUnit(slot));
       // Reap before the fence check: it is local bookkeeping, not a device
       // write, and skipping it would strand the auto-created session and set.
       await reapGuidedLoadScaffold(state, slotId);

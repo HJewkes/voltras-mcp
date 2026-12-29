@@ -29,8 +29,8 @@
     {
       "name": "a removed slot drops its mark",
       "file": "src/state/slot-manager.ts",
-      "find": "  stowLoadMark(state, slot);\n  // A write",
-      "replace": "  // A write",
+      "find": "  stowLoadMark(state, slot);\n",
+      "replace": "",
       "kills": [
         "through device.disconnect on a slot that is removed, until an unload has sent the exit"
       ]
@@ -149,32 +149,80 @@
       "kills": ["is refused while an unload is in flight, so the exit reaches its own unit"]
     },
     {
-      "name": "a removed slot passes on no later doubt",
-      "file": "src/state/slot-manager.ts",
-      "find": "  onUnitWorkDone(slot.client, () => stowLoadMark(state, slot));\n",
-      "replace": "",
-      "kills": ["an exit that fails after the slot is gone still marks the unit where it is now"]
-    },
-    {
-      "name": "a late doubt is stored though the unit is already on a slot",
-      "file": "src/state/device-load-marks.ts",
-      "find": "  if (holder !== undefined) {",
-      "replace": "  if (holder === undefined && holder !== undefined) {",
-      "kills": ["an exit that fails after the slot is gone still marks the unit where it is now"]
-    },
-    {
-      "name": "the exit goes to whichever unit the slot has now",
-      "file": "src/state/device-exit.ts",
-      "find": "needsExit && !replaced && ",
-      "replace": "needsExit && ",
-      "kills": ["sends no exit to another unit connected on the slot, and does not settle its mark"]
-    },
-    {
       "name": "an old unload settles the new unit's mark",
       "file": "src/state/device-exit.ts",
       "find": "  if (slot.client === client) noteMotorCommandResult(slot);",
       "replace": "  noteMotorCommandResult(slot);",
       "kills": ["sends no exit to another unit connected on the slot, and does not settle its mark"]
+    },
+    {
+      "name": "a late doubt is raised only on the slot the write started on",
+      "file": "src/state/device-load-marks.ts",
+      "find": "  if (isStillBound(unit) && state.slots.get(slot.slotId) === slot) return;",
+      "replace": "  return;",
+      "kills": [
+        "an exit that fails after the slot is gone still marks the unit where it is now",
+        "disconnecting primary during the unload keeps the exit owed",
+        "disconnecting primary during the exit keeps the exit owed",
+        "another unit on primary during the unload takes no doubt, and the first keeps its own",
+        "another unit on primary during the exit takes no doubt, and the first keeps its own",
+        "another unit on left during the unload takes no doubt, and the first keeps its own",
+        "another unit on left during the exit takes no doubt, and the first keeps its own"
+      ]
+    },
+    {
+      "name": "a late doubt about a unit on no slot is dropped",
+      "file": "src/state/device-load-marks.ts",
+      "find": "  if (absent.loadUncertainty !== undefined) stow(state, deviceId, absent.loadUncertainty);\n",
+      "replace": "",
+      "kills": [
+        "disconnecting left during the unload keeps the exit owed",
+        "disconnecting left during the exit keeps the exit owed",
+        "another unit on primary during the unload takes no doubt, and the first keeps its own",
+        "another unit on primary during the exit takes no doubt, and the first keeps its own",
+        "another unit on left during the unload takes no doubt, and the first keeps its own",
+        "another unit on left during the exit takes no doubt, and the first keeps its own"
+      ]
+    },
+    {
+      "name": "a late doubt lands on whatever unit the slot has now",
+      "file": "src/state/device-load-marks.ts",
+      "find": "  if (isStillBound(unit)) raise(slot);\n",
+      "replace": "  raise(slot);\n",
+      "kills": [
+        "another unit on primary during the unload takes no doubt, and the first keeps its own",
+        "another unit on primary during the exit takes no doubt, and the first keeps its own",
+        "another unit on left during the unload takes no doubt, and the first keeps its own",
+        "another unit on left during the exit takes no doubt, and the first keeps its own"
+      ]
+    },
+    {
+      "name": "the exit goes to whichever unit the slot has now",
+      "file": "src/state/device-exit.ts",
+      "find": "      await unit.client.exitGuidedLoad();",
+      "replace": "      await unit.slot.client.exitGuidedLoad();",
+      "kills": [
+        "another unit on primary during the unload takes no doubt, and the first keeps its own",
+        "another unit on left during the unload takes no doubt, and the first keeps its own",
+        "another unit on the slot during the unload gets no exit and no doubt"
+      ]
+    },
+    {
+      "name": "the called-off side is looked up again after the unload",
+      "file": "src/tools/pair-call-off.ts",
+      "find": "tryGuidedLoadExit(state, unit, release",
+      "replace": "tryGuidedLoadExit(state, bindUnit(getSlot(state, unit.slot.slotId)), release",
+      "kills": [
+        "a side removed during its unload is reported, and still owes the exit",
+        "another unit on the slot during the unload gets no exit and no doubt"
+      ]
+    },
+    {
+      "name": "a hung stop outlives the primary slot's client",
+      "file": "src/state/slot-manager.ts",
+      "find": "  delete slot.releaseInFlight;\n",
+      "replace": "",
+      "kills": ["a between-sets release that never ends does not outlive a reconnect on primary"]
     }
   ]
 }

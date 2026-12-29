@@ -22,7 +22,7 @@
 
 import { handOverLoadMark, stowLoadMark } from './device-load-marks.js';
 import { isGuidedLoadTriggerInFlight } from './load-state.js';
-import { hasUnitWork, onUnitWorkDone } from './unit-work.js';
+import { hasUnitWork } from './unit-work.js';
 import { UserFacingError } from '../user-facing-error.js';
 import { VoltraClient } from '@voltras/node-sdk';
 
@@ -94,8 +94,6 @@ export function removeSlot(state: ServerState, slotId: string): void {
   }
   slot.unwireBridge?.();
   stowLoadMark(state, slot);
-  // A write still in flight can raise the doubt after the slot is gone.
-  onUnitWorkDone(slot.client, () => stowLoadMark(state, slot));
   // Defensive dispose: even if the BLE-level disconnect path didn't reach
   // this client (manager.disconnect skipped, adapter teardown errored), the
   // disposed flag prevents subsequent stray writes from routing through a
@@ -141,6 +139,8 @@ export function resetPrimarySlot(state: ServerState): void {
     // Non-fatal — dispose is documented as idempotent.
   }
   slot.client = new VoltraClient();
+  // A stop still on the wire belongs to the outgoing client and must not hold up the next one.
+  delete slot.releaseInFlight;
   slot.live.markDisconnected(new Date().toISOString());
   slot.modeRevertGuard = new ModeRevertGuard();
   // Drop any pending coercion checks from the outgoing client so they can't
