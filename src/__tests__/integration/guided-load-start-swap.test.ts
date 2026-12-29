@@ -491,13 +491,21 @@ describe('a guided-load start keeps every write on the unit it named (VW-1216)',
         } as never);
       }
 
-      await startOnSlots(state, ['left', 'right'], async (slotId) => {
+      const result = await startOnSlots(state, ['left', 'right'], async (slotId) => {
         if (slotId === 'right') return { setId: 'set-1' };
         removeLeft();
         throw new Error('the unit was disconnected');
-      }).catch(() => undefined);
+      });
 
       expect(right.writes).toEqual(['unload']);
+      expect(result.sets).toEqual([{ slot: 'right', setId: 'set-1' }]);
+      expect(result.unload?.sides).toMatchObject([
+        { slot: 'left', verdict: 'offline', observed_load_state: 'unknown' },
+        { slot: 'right', verdict: 'confirmed' },
+      ]);
+      expect(result.warning).toContain('Not confirmed released: left (offline)');
+      expect(result.warning).toContain('The set on right is still open');
+      expect(result.warning).not.toContain('the cable is released');
     });
   });
 });

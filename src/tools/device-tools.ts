@@ -2443,9 +2443,10 @@ async function reportPairedUnload(
   bar: BarUnload,
   unloadFence: LeaseFence | undefined,
 ): Promise<BarUnloadReport & { read_back?: unknown }> {
+  const units = [slotId, ...bar.partnerIds].map((id) => bindUnit(getSlot(state, id)));
   const sides = [await settleRelease(slotId, bar.named), ...(await bar.partners)];
   for (const side of sides) unloadFence?.check(side.slotId);
-  const report = reportBar(state, sides);
+  const report = reportBar(state, units, sides);
   return { ...report, read_back: report.sides.find((side) => side.slot === slotId) };
 }
 
