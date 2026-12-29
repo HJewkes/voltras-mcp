@@ -1,0 +1,72 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the planned total is passed into checkLoadDrift",
+      "file": "src/plan/drift-set.ts",
+      "find": "{ measuredSet: judged, prescribedLoadLbs };",
+      "replace": "{\n    measuredSet: judged,\n    prescribedLoadLbs: row.targetWeightLbs,\n  };",
+      "kills": [
+        "load drift at set close and on the summary (VW-1176) matches 80 planned on a bar with 40 on each unit",
+        "load drift at set close and on the summary (VW-1176) matches an odd total with the rounded-down setting"
+      ]
+    },
+    {
+      "name": "the planned total is what one unit's set must match",
+      "file": "src/plan/drift-set.ts",
+      "find": "  const prescribedLoadLbs = setting.perUnitLbs;",
+      "replace": "  const prescribedLoadLbs = row.targetWeightLbs;",
+      "kills": [
+        "load drift at set close and on the summary (VW-1176) matches 80 planned on a bar with 40 on each unit",
+        "load drift at set close and on the summary (VW-1176) does not match 40 planned on a bar with 40 on each unit"
+      ]
+    },
+    {
+      "name": "a load that is not known is judged at the bare number",
+      "file": "src/plan/drift-set.ts",
+      "find": "  if (setting.kind === 'no_load') return undefined;\n  const prescribedLoadLbs = setting.perUnitLbs;",
+      "replace": "  const prescribedLoadLbs =\n    setting.kind === 'no_load' ? row.targetWeightLbs : setting.perUnitLbs;",
+      "kills": [
+        "load drift at set close and on the summary (VW-1176) flags nothing for an unmarked row on a bar",
+        "load drift at set close and on the summary (VW-1176) flags nothing for a card changed since",
+        "load drift at set close and on the summary (VW-1176) flags nothing for a card that contradicts the row"
+      ]
+    },
+    {
+      "name": "an unmarked row is judged on two units",
+      "file": "src/plan/drift-set.ts",
+      "find": "    row.targetWeightScale === undefined\n",
+      "replace": "    row.targetWeightScale !== undefined\n",
+      "kills": [
+        "load drift at set close and on the summary (VW-1176) flags nothing on either unit for an unmarked row used on two units"
+      ]
+    },
+    {
+      "name": "a cut-off set counts as a second unit still running",
+      "file": "src/plan/drift-set.ts",
+      "find": "...stored.filter((s) => s.endedAt !== undefined)",
+      "replace": "...stored",
+      "kills": [
+        "load drift at set close and on the summary (VW-1176) takes a set cut off in another session as no second unit"
+      ]
+    },
+    {
+      "name": "the first unit to close does not see its partner still open",
+      "file": "src/tools/set-tools.ts",
+      "find": "    runningOnOtherSlots(state, stored),\n",
+      "replace": "    [],\n",
+      "kills": [
+        "load drift at set close and on the summary (VW-1176) flags nothing on either unit for an unmarked row used on two units"
+      ]
+    },
+    {
+      "name": "the summary route passes no way to read the setup card",
+      "file": "src/dashboard/server.ts",
+      "find": "nameOf: catalogNameLookup(state), units: liftUnitsSource(state) }",
+      "replace": "nameOf: catalogNameLookup(state) }",
+      "kills": [
+        "load drift at set close and on the summary (VW-1176) matches 80 planned on a bar with 40 on each unit"
+      ]
+    }
+  ]
+}

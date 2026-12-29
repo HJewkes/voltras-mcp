@@ -47,11 +47,8 @@ import {
 } from '../state/velocity-loss-intent.js';
 import { planTrainingIntentFor } from './plan-tools.js';
 import { resolvePlannedExercise } from './timer-tools.js';
-import {
-  checkLoadDrift,
-  loadMatchesPrescription,
-  type LoadDriftFlag,
-} from '../analytics/load-drift.js';
+import { checkLoadDrift, type LoadDriftFlag } from '../analytics/load-drift.js';
+import { driftSetFor, type SetSpan } from '../plan/drift-set.js';
 import { inferExerciseSetups } from '../store/exercise-setups.js';
 import { purposeStatedFields, setPurposeFields, setPurposeOf } from '../store/set-purpose.js';
 import { baselineSideOf, bodySideField, bodySideOf } from '../store/body-side.js';
@@ -1654,8 +1651,9 @@ async function recalcBaselineForSet(state: ServerState, stored: StoredSet): Prom
  *
  * `null` — nothing to flag, not an error — when the set carries no exercise,
  * isn't a working set, nothing is prescribed for this exercise in the
- * attached plan, the set's own load doesn't match the prescribed one, or the
- * lifter's profile can't anchor an e1RM yet.
+ * attached plan, the set's own load doesn't match the planned setting for one
+ * unit or that setting is not known (VW-1176), or the lifter's profile can't
+ * anchor an e1RM yet.
  */
 async function resolveLoadDriftForClose(
   state: ServerState,
@@ -1663,12 +1661,23 @@ async function resolveLoadDriftForClose(
 ): Promise<LoadDriftFlag | null> {
   if (stored.exerciseId === undefined || setPurposeOf(stored) !== 'working') return null;
   const planned = await resolvePlannedExercise(state, stored.sessionId, stored.exerciseId);
-  if (planned?.targetWeightLbs === undefined) return null;
-  if (!loadMatchesPrescription(stored.weightLbs, planned.targetWeightLbs)) return null;
-  return checkLoadDrift(state.store, {
-    exerciseId: stored.exerciseId,
-    prescribedLoadLbs: planned.targetWeightLbs,
-    measuredSet: stored,
+  if (planned === undefined) return null;
+  const drift = await driftSetFor(
+    { units: state, history: state.store },
+    planned,
+    [stored],
+    runningOnOtherSlots(state, stored),
+  );
+  if (drift === undefined) return null;
+  return checkLoadDrift(state.store, { exerciseId: stored.exerciseId, ...drift });
+}
+
+/** This lift's sets still open on other slots: one unit of a pair closes before the other. */
+function runningOnOtherSlots(state: ServerState, stored: StoredSet): SetSpan[] {
+  return [...state.slots.values()].flatMap((slot) => {
+    const open = slot.live.snapshotSet();
+    if (open?.exerciseId !== stored.exerciseId || open?.status !== 'active') return [];
+    return [{ sessionId: open.sessionId, startedAt: open.startedAt }];
   });
 }
 
