@@ -40,7 +40,8 @@ import { finalizeSet } from './set-tools.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { settleSideUnload, type SideUnload } from '../state/device-exit.js';
 import type { StoredSet } from '../store/types.js';
-import { isDeviceEngaged, type ServerState } from '../state/server-state.js';
+import { flowMayRun } from '../state/load-state.js';
+import { getSlot, isDeviceEngaged, type ServerState } from '../state/server-state.js';
 import { log } from '../logger.js';
 import { mapSdkError } from '../errors.js';
 
@@ -131,7 +132,7 @@ export async function surrenderDevice(state: ServerState): Promise<SurrenderResu
   const sides = slotIds.map((slotId) => settleSideUnload(state, slotId));
   const [saved, released] = await Promise.all([Promise.all(saves), Promise.all(sides)]);
 
-  const slots = released.map((side, i) => toSlotSurrender(saved[i]!, side, heldOffline));
+  const slots = released.map((side, i) => toSlotSurrender(state, saved[i]!, side, heldOffline));
   const unloadFailures = slots.filter((slot) => !slot.unloaded).length;
   const mayHoldLoad = released.filter((side) => isReleaseOutstanding(side, heldOffline)).length;
   return {
@@ -176,6 +177,10 @@ const OFFLINE_MAY_BE_LOADED =
   'the unit is offline and its connection dropped while the cable may have been loaded, ' +
   "so it may still hold the load; release it with the unit's own controls before lifting";
 
+const MAY_STILL_ENGAGE =
+  'the unload was sent but the guided load could not be ended, so the unit may still engage; ' +
+  "use the unit's own controls before lifting";
+
 /** One slot's save: the finalized set's id, or why it could not be saved. */
 type SaveOutcome = { setId: string | null } | { error: unknown };
 
@@ -201,6 +206,7 @@ function startFinalize(state: ServerState, slotId: string): Promise<SaveOutcome>
 
 /** Fold one slot's save and release into its report, the save's error first. */
 function toSlotSurrender(
+  state: ServerState,
   save: SaveOutcome,
   side: SideUnload,
   heldOffline: ReadonlySet<string>,
@@ -214,7 +220,13 @@ function toSlotSurrender(
     appendError(outcome, `failed to finalize the active set: ${mapSdkError(save.error).message}`);
   }
   if (side.outcome === 'unconfirmed') {
-    appendError(outcome, 'the unload was sent but the device did not confirm the release');
+    const mayEngage = flowMayRun(getSlot(state, side.slotId));
+    appendError(
+      outcome,
+      mayEngage
+        ? MAY_STILL_ENGAGE
+        : 'the unload was sent but the device did not confirm the release',
+    );
   } else if (side.outcome === 'offline' && heldOffline.has(side.slotId)) {
     appendError(outcome, OFFLINE_MAY_BE_LOADED);
   } else if (side.outcome === 'failed') {

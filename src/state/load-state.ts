@@ -118,13 +118,18 @@ export function readSlotLoadState(slot: LoadStateSlot): LoadState {
   return verdict;
 }
 
+/** Whether the unit's guided-load flow may still be running after a failed exit (VW-1180). */
+export function flowMayRun(slot: Pick<LoadStateSlot, 'loadUncertainty'>): boolean {
+  return slot.loadUncertainty?.flowMayRun === true;
+}
+
 /** Record a guided-load timeout: the cable is unknown until the device says otherwise. */
 export function markGuidedLoadTimeout(slot: LoadStateSlot, now: number = Date.now()): void {
   slot.loadUncertainty = {
     reason: 'guided_load_timeout',
     since: now,
     motorStateAtTimeout: slot.client.motorState,
-    ...(slot.loadUncertainty?.flowMayRun === true ? { flowMayRun: true } : {}),
+    ...(flowMayRun(slot) ? { flowMayRun: true } : {}),
   };
 }
 
@@ -187,7 +192,7 @@ export function noteSetStopResult(slot: LoadStateSlot, releaseConfirmed: boolean
 
 /** A confirmed release settles the mark, unless a running flow could load the cable again. */
 function settleByRelease(slot: LoadStateSlot): void {
-  if (slot.loadUncertainty?.flowMayRun !== true) delete slot.loadUncertainty;
+  if (!flowMayRun(slot)) delete slot.loadUncertainty;
 }
 
 /**
@@ -252,7 +257,7 @@ const FLOW_MAY_RUN_NOTE =
 
 /** The guidance every surface gives while the load state is `unknown`. */
 export function loadUnknownNote(slot: LoadStateSlot): string {
-  if (slot.loadUncertainty?.flowMayRun === true) return FLOW_MAY_RUN_NOTE;
+  if (flowMayRun(slot)) return FLOW_MAY_RUN_NOTE;
   const reason = slot.loadUncertainty?.reason ?? 'no_motor_report';
   return `${LOAD_UNKNOWN_CAUSE[reason]} ${RELEASE_GUIDANCE}`;
 }

@@ -9,8 +9,13 @@
 import type { VoltraClient } from '@voltras/node-sdk';
 
 import { log } from '../logger.js';
-import { reapGuidedLoadScaffold } from './guided-load-reap.js';
-import { noteGuidedLoadExitSent, noteMotorCommandResult } from './load-state.js';
+import { reapGuidedLoadScaffold, type GuidedLoadReapOptions } from './guided-load-reap.js';
+import {
+  flowMayRun,
+  markGuidedLoadExitFailed,
+  noteGuidedLoadExitSent,
+  noteMotorCommandResult,
+} from './load-state.js';
 import { getSlot, type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
 
@@ -114,20 +119,25 @@ function logPartnerSides(sides: SideUnload[]): void {
  * is on record as failed (VW-1180) the exit is retried here whatever the phase
  * reads, and only then can the release settle the mark.
  *
+ * A failed exit is not a failed unload (VW-1188): it leaves the mark, and the
+ * result reads `unconfirmed` even after a reported release, because the unit may
+ * load the cable again. The exit is still tried when the unload write fails.
+ *
  * The unload write is issued before this function first yields. Resolves with
- * whether the device reported the release; rejects when the write fails.
+ * whether the release is confirmed and stands; rejects when the unload write fails.
  */
 export async function unloadSingleSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
   const slot = getSlot(state, slotId);
-  const flowMayRun = slot.loadUncertainty?.flowMayRun === true;
-  const wasGuidedLoadActive = GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase);
-  const release = await releaseSlotMotor(state, slotId);
-  if (wasGuidedLoadActive || flowMayRun) {
-    await sendGuidedLoadExit(slot, release === 'confirmed');
+  const exitFailedBefore = flowMayRun(slot);
+  const needsExit =
+    exitFailedBefore || GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase);
+  const { outcome, error } = await settleRelease(slotId, releaseSlotMotor(state, slotId));
+  if (needsExit && (await tryGuidedLoadExit(slot, outcome === 'confirmed'))) {
     // A set opened since the failed exit is the lifter's own, so only the scaffold's is closed.
-    await reapGuidedLoadScaffold(state, slotId, { onlyGuidedLoadSet: flowMayRun });
+    await reapAfterExit(state, slotId, { onlyGuidedLoadSet: exitFailedBefore });
   }
-  return release;
+  if (outcome === 'failed') throw error;
+  return outcome === 'confirmed' && !flowMayRun(slot) ? 'confirmed' : 'unconfirmed';
 }
 
 /**
@@ -145,13 +155,44 @@ export async function releaseSlotMotor(state: ServerState, slotId: string): Prom
 }
 
 /**
- * Write the guided-load exit and lift any mark an earlier failed exit left.
+ * Write the guided-load exit and lift any mark an earlier failed exit left; a
+ * failed write marks the slot as one that may still engage, then rejects.
  * Resolving means the write went out: the SDK waits for no report from the
  * unit. `releaseConfirmed` says the device confirmed an unload just before.
  */
 export async function sendGuidedLoadExit(slot: SlotState, releaseConfirmed = false): Promise<void> {
-  await slot.client.exitGuidedLoad();
+  try {
+    await slot.client.exitGuidedLoad();
+  } catch (err) {
+    markGuidedLoadExitFailed(slot);
+    throw err;
+  }
   noteGuidedLoadExitSent(slot, releaseConfirmed);
+}
+
+/** {@link sendGuidedLoadExit} for a caller with more to report: resolves with whether it went out. */
+export async function tryGuidedLoadExit(
+  slot: SlotState,
+  releaseConfirmed = false,
+): Promise<boolean> {
+  try {
+    await sendGuidedLoadExit(slot, releaseConfirmed);
+    return true;
+  } catch (err) {
+    log.warn(`could not end the guided load on slot ${slot.slotId}; it may still engage`, err);
+    return false;
+  }
+}
+
+/** Bookkeeping after an exit: a failure leaves no load risk, so it is only logged. */
+export async function reapAfterExit(
+  state: ServerState,
+  slotId: string,
+  opts: GuidedLoadReapOptions = {},
+): Promise<void> {
+  await reapGuidedLoadScaffold(state, slotId, opts).catch((err: unknown) => {
+    log.warn(`could not reap the guided-load scaffold on slot ${slotId}`, err);
+  });
 }
 
 /** Whether the device reported a motor release after a stop, or left it unknown. */

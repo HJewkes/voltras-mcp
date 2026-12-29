@@ -8,13 +8,13 @@
 import { mapSdkError, UserFacingError } from '../errors.js';
 import { log } from '../logger.js';
 import {
+  reapAfterExit,
   releaseSlotMotor,
-  sendGuidedLoadExit,
   settleSideUnload,
+  tryGuidedLoadExit,
   type SideUnload,
 } from '../state/device-exit.js';
-import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
-import { markGuidedLoadExitFailed, markGuidedLoadTimeout } from '../state/load-state.js';
+import { flowMayRun, markGuidedLoadTimeout } from '../state/load-state.js';
 import { getSlot, type ServerState } from '../state/server-state.js';
 
 /** `sent` means the write went out; the SDK has no report that the unit acted on it. */
@@ -72,18 +72,9 @@ async function endFlow(
   const slot = getSlot(state, slotId);
   // After a failed trigger write, `exited` can date from an earlier flow and proves nothing.
   const alreadyEnded = slot.client.guidedLoadState.phase === 'exited' && !untriggered;
-  if (alreadyEnded && slot.loadUncertainty?.flowMayRun !== true) return 'sent';
-  try {
-    await sendGuidedLoadExit(slot, release === 'confirmed');
-  } catch (err) {
-    log.warn(`bilateral.start_guided_load: could not end the flow on slot ${slotId}`, err);
-    markGuidedLoadExitFailed(slot);
-    return 'failed';
-  }
-  // Bookkeeping only: a failure here leaves no load risk, so it is not reported as one.
-  await reapGuidedLoadScaffold(state, slotId).catch((err: unknown) => {
-    log.warn(`bilateral.start_guided_load: could not reap the scaffold on slot ${slotId}`, err);
-  });
+  if (alreadyEnded && !flowMayRun(slot)) return 'sent';
+  if (!(await tryGuidedLoadExit(slot, release === 'confirmed'))) return 'failed';
+  await reapAfterExit(state, slotId);
   return 'sent';
 }
 
@@ -108,10 +99,7 @@ export function callOffWarning(why: string, sides: readonly CalledOffSide[]): st
     );
   }
   if (mayEngage !== '') {
-    parts.push(
-      `May still engage: ${mayEngage}. The guided load could not be ended there, so this side ` +
-        "may still load the bar. Tell the lifter now: hands off the bar once it is racked, and use the unit's own controls.",
-    );
+    parts.push(mayEngageText(mayEngage));
   }
   return `${parts.join(' ')} Then call bilateral.unload.`;
 }
@@ -129,6 +117,15 @@ export function callOffError(err: unknown, sides: readonly CalledOffSide[]): Use
     ? ' Do not start another guided load until bilateral.unload confirms both sides.'
     : '';
   return Object.assign(new UserFacingError(`${warning}${hold} Cause: ${message}`), { code });
+}
+
+/** The warning for sides whose guided load could not be ended. */
+export function mayEngageText(slots: string): string {
+  return (
+    `May still engage: ${slots}. The guided load could not be ended there, so this side ` +
+    'may still load the bar. Tell the lifter now: hands off the bar once it is racked, and use ' +
+    "the unit's own controls."
+  );
 }
 
 function names(sides: readonly CalledOffSide[]): string {
