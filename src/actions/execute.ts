@@ -319,7 +319,7 @@ export interface HandlerOutcome {
  * — but a throw is still recorded rather than escaping into the HTTP layer,
  * because an escaping throw would roll back the claim and leave no record.
  */
-async function runHandler(
+export async function runHandler(
   handler: CapturedTool['handler'],
   input: unknown,
 ): Promise<HandlerOutcome> {

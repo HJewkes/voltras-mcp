@@ -14,6 +14,8 @@ sources:
   - src/dashboard/write-guard.ts
   - src/dashboard/control-routes.ts
   - src/control/release-load.ts
+  - src/control/run-command.ts
+  - src/control/freshness.ts
   - src/store/sqlite-store.ts
   - src/dashboard/muscle-strength-api.ts
   - src/analytics/side-comparison.ts
@@ -398,6 +400,32 @@ The answer is 200 with `{ ok, sides }`. Each side is `{ slot, verdict }`, any no
 
 `ok` is `true` only when there is at least one side and every one is `confirmed`. Treat anything
 else, no answer included, as still loaded.
+
+## Control commands
+
+Every other control route is a command: one `POST` for one thing a tap may do between sets.
+**None exists yet**, so each of their paths answers 404. This is what they will share
+(`src/control/run-command.ts`).
+
+The body is `{ actionId, freshness }`, and any fields of the command's own. An unknown field
+answers 400 `invalid_input`. `freshness` is the object of that name in `/api/snapshot`, sent back
+untouched. The server compares it with the live state and its own clock, and refuses a screen
+over 10 seconds old (`src/control/freshness.ts`).
+
+The answer is `{ actionId, command, outcome, replayed }`. Read `outcome`, not the status:
+
+- `ok`: it ran, and `result` says what it did.
+- `failed`: it ran and stopped, perhaps part way. `error` is a code and `message` says why.
+- `refused`: it did not run, with an `error` and a `message`. The status is 409.
+- `unknown`: this server cannot tell whether it ran.
+
+An `actionId` never runs twice. A repeat gets the first answer, with `replayed: true`. The same
+id with a different body, or from another screen, answers 409 `action_id_reused`.
+
+A command does not stop when the screen that sent it goes away. `GET /api/control/:id` returns its
+answer, or `outcome: "running"`. Only the screen that sent a command can read it, and every other
+caller gets `unknown`. So does everyone after the server restarts, and the command does not run
+again.
 
 ## Plan builder write routes
 

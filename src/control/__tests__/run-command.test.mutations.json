@@ -1,0 +1,87 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a pending command is run again",
+      "file": "src/control/run-command.ts",
+      "find": "    if (claim === 'taken') return { actionId, outcome: 'unknown' };\n",
+      "replace": "",
+      "kills": [
+        "one id never runs again when its record is still pending from an earlier run",
+        "one id reads unknown after a restart, and does not run again"
+      ]
+    },
+    {
+      "name": "an id already running here is forgotten",
+      "file": "src/control/run-command.ts",
+      "find": "    this.runs.set(body.actionId, run);\n",
+      "replace": "    void finished.then(() => this.runs.set(body.actionId, run));\n",
+      "kills": ["one id runs once when it is sent twice at once, and both get the first result"]
+    },
+    {
+      "name": "a command runs with no record of it",
+      "file": "src/control/run-command.ts",
+      "find": "claim === 'failed' ? refused('not_recorded') : await this.runOnLoan(command, body)",
+      "replace": "await this.runOnLoan(command, body)",
+      "kills": ["the record must be claimed first, or nothing runs"]
+    },
+    {
+      "name": "a stale screen is accepted",
+      "file": "src/control/run-command.ts",
+      "find": "    if (stale !== null) return refused(stale);\n",
+      "replace": "",
+      "kills": [
+        "a stale screen is refused as set_changed, and nothing runs",
+        "a stale screen is refused as screen_too_old, and nothing runs"
+      ]
+    },
+    {
+      "name": "the command runs outside the loan",
+      "file": "src/control/run-command.ts",
+      "find": "    const loan = await this.state.lease.borrow(() => runSafely(command, input));\n    return loan.ok ? loan.value : refused(loan.reason);\n",
+      "replace": "    const loan = await this.state.lease.borrow(() => Promise.resolve());\n    return loan.ok ? runSafely(command, input) : refused(loan.reason);\n",
+      "kills": [
+        "the loan leaves the coach holding the lease, and ends after a throw",
+        "the loan passes LEASE_LOST through when another client starts a handover and gives it up"
+      ]
+    },
+    {
+      "name": "another device is given the first result",
+      "file": "src/control/run-command.ts",
+      "find": "earlier.deviceId !== source.deviceId || ",
+      "replace": "",
+      "kills": ["one id is refused for a different body or another device, which learn nothing"]
+    },
+    {
+      "name": "the result is stored in the row",
+      "file": "src/control/run-command.ts",
+      "find": "        result: null,\n",
+      "replace": "        result: outcome,\n",
+      "kills": ["the record names the command and who sent it, and holds no load"]
+    },
+    {
+      "name": "the body is hashed into the row",
+      "file": "src/control/run-command.ts",
+      "find": "        inputHash: COMMAND_INPUT_HASH,\n",
+      "replace": "        inputHash: hashInput(actionId),\n",
+      "kills": ["the record names the command and who sent it, and holds no load"]
+    },
+    {
+      "name": "an unknown field is dropped instead of refused",
+      "file": "src/control/run-command.ts",
+      "find": "z.strictObject({ ...spec.input, ...ENVELOPE })",
+      "replace": "z.object({ ...spec.input, ...ENVELOPE })",
+      "kills": [
+        "the body is refused with an unknown field, and leaves no record",
+        "the body is refused with a device id, and leaves no record"
+      ]
+    },
+    {
+      "name": "a lost lease reads as any other failure",
+      "file": "src/control/run-command.ts",
+      "find": "    return { outcome: 'failed', error: code, message };\n",
+      "replace": "    return { outcome: 'failed', error: 'HANDLER_THREW', message: code && message };\n",
+      "kills": ["the loan passes LEASE_LOST through when another client takes a free lease"]
+    }
+  ]
+}
