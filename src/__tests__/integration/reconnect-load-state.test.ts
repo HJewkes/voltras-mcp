@@ -515,14 +515,19 @@ describe('a link drop while a guided load waits to engage (VW-1193)', () => {
     expect(unit().guidedLoadState.phase).toBe('idle');
   }
 
-  it.each(['armed', 'countdown', 'engaging'])(
+  it.each([
+    ['armed', /connection dropped.*may still engage/s],
+    ['countdown', /connection dropped.*may still engage/s],
+    ['engaging', /connection dropped.*may still engage/s],
+    ['timeout', /timed out and has not been ended.*may still engage/s],
+  ])(
     'dropped at %s, reads unknown until an unload has ended the guided load',
-    async (phase) => {
+    async (phase, note) => {
       await dropAndReconnect(phase);
 
       const before = await readState();
       expect(before.load_state).toBe('unknown');
-      expect(before.load_note).toMatch(/connection dropped.*may still engage/s);
+      expect(before.load_note).toMatch(note);
 
       unit().exitFails = true;
       await call(h.mcp, 'device.unload');
