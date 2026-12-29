@@ -4,7 +4,10 @@
 // - Ignoring the file mode fails "pairs no device when the file mode is ...".
 // - Ignoring the login fails "refuses a stolen credential used from another login".
 // - Ignoring the expiry fails "stops working after 90 days".
+// - Removing an old lock file fails "is not taken from a holder that is still working ...".
 
+import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import {
   chmodSync,
   existsSync,
@@ -23,7 +26,8 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PAIRING_LIFETIME_MS, PairedDevices } from '../paired-devices.js';
+import { PairedDevices } from '../paired-devices.js';
+import { PAIRING_LIFETIME_MS } from '../pairing-lifetime.js';
 
 const LOGIN = 'lifter@example.com';
 const PHONE = { kind: 'phone', label: 'Example phone', login: LOGIN } as const;
@@ -44,6 +48,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  holderProcess?.kill('SIGKILL');
+  holderProcess = undefined;
   vi.restoreAllMocks();
   rmSync(dir, { recursive: true, force: true });
 });
@@ -53,6 +59,31 @@ function editFile(edit: (file: { version: number; devices: Record<string, unknow
   const file = JSON.parse(readFileSync(path, 'utf8'));
   edit(file);
   writeFileSync(path, JSON.stringify(file));
+}
+
+/** Give the lock file the age at which a lock used to count as abandoned. */
+function ageLockFile() {
+  const longAgo = new Date(Date.now() - 60_000);
+  utimesSync(`${path}.lock`, longAgo, longAgo);
+}
+
+const HOLDER_SCRIPT = `
+const { DatabaseSync } = require('node:sqlite');
+const db = new DatabaseSync(process.argv[1]);
+db.exec('BEGIN IMMEDIATE');
+process.stdout.write('held');
+setInterval(() => {}, 1000);
+`;
+
+let holderProcess: ChildProcess | undefined;
+
+async function holdLockInAnotherProcess(lock: string): Promise<ChildProcess> {
+  const child = spawn(process.execPath, ['-e', HOLDER_SCRIPT, lock], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  holderProcess = child;
+  await once(child.stdout, 'data');
+  return child;
 }
 
 describe('pairing a device', () => {
@@ -76,11 +107,16 @@ describe('pairing a device', () => {
     expect(phone.credential).not.toBe(tablet.credential);
   });
 
-  it('writes an owner-only file and leaves nothing else behind', () => {
+  it('writes owner-only files and leaves only an empty lock file beside them', () => {
     devices.pair(PHONE);
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(statSync(join(dir, 'state')).mode & 0o777).toBe(0o700);
-    expect(readdirSync(join(dir, 'state'))).toEqual(['paired-devices.json']);
+    expect(readdirSync(join(dir, 'state')).sort()).toEqual([
+      'paired-devices.json',
+      'paired-devices.json.lock',
+    ]);
+    expect(statSync(`${path}.lock`)).toMatchObject({ size: 0 });
+    expect(statSync(`${path}.lock`).mode & 0o777).toBe(0o600);
   });
 
   it.each(['', '   ', 'x'.repeat(41), 'two\nlines'])('refuses the label %j', (label) => {
@@ -160,21 +196,40 @@ describe('revoking', () => {
 });
 
 describe('the lock on the file', () => {
-  it('refuses a change while another process holds it', () => {
+  it('refuses a change while another process holds it, and not once that process dies', async () => {
     const { device } = devices.pair(PHONE);
-    writeFileSync(`${path}.lock`, '');
+    const holder = await holdLockInAnotherProcess(`${path}.lock`);
     expect(() => devices.revoke(device.id)).toThrow('another process is writing');
     expect(devices.list()).toEqual([device]);
-    expect(existsSync(`${path}.lock`)).toBe(true);
+
+    const exited = once(holder, 'exit');
+    holder.kill('SIGKILL');
+    await exited;
+    expect(devices.revoke(device.id)).toBe(true);
   });
 
-  it('is taken over when the process holding it died', () => {
+  it('is not held by an old file that a dead process left behind', () => {
     const { device } = devices.pair(PHONE);
-    writeFileSync(`${path}.lock`, '');
-    const longAgo = new Date(Date.now() - 60_000);
-    utimesSync(`${path}.lock`, longAgo, longAgo);
+    ageLockFile();
     expect(devices.revoke(device.id)).toBe(true);
-    expect(existsSync(`${path}.lock`)).toBe(false);
+  });
+
+  it('is not taken from a holder that is still working, however old the file is', () => {
+    const { device } = devices.pair(PHONE);
+    const other = new PairedDevices(path, () => now);
+    let refusal: unknown;
+    // `slow` reads its clock while it holds the lock, so `other` runs inside its change.
+    const slow = new PairedDevices(path, () => {
+      ageLockFile();
+      try {
+        other.revoke(device.id);
+      } catch (err) {
+        refusal ??= err;
+      }
+      return now;
+    });
+    expect(slow.revoke(device.id)).toBe(true);
+    expect(refusal).toEqual(new Error('paired-devices: another process is writing'));
   });
 });
 

@@ -10,8 +10,8 @@ import type { VoltraClient } from '@voltras/node-sdk';
 
 import { log } from '../logger.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
-import { noteMotorCommandResult } from './load-state.js';
-import { getSlot, type ServerState } from './server-state.js';
+import { noteGuidedLoadExitSent, noteMotorCommandResult } from './load-state.js';
+import { getSlot, type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
@@ -60,13 +60,17 @@ export function startBarUnload(state: ServerState, slotId: string): BarUnload {
 }
 
 /** Unload one side for a pair, reporting instead of throwing. The write is issued synchronously. */
-export function settleSideUnload(state: ServerState, slotId: string): Promise<SideUnload> {
+export function settleSideUnload(
+  state: ServerState,
+  slotId: string,
+  unload: typeof unloadSingleSlot = unloadSingleSlot,
+): Promise<SideUnload> {
   const slot = getSlot(state, slotId);
   if (!slot.client.isConnected) {
     delete slot.motorRelease;
     return Promise.resolve({ slotId, outcome: 'offline' });
   }
-  return settleRelease(slotId, unloadSingleSlot(state, slotId));
+  return settleRelease(slotId, unload(state, slotId));
 }
 
 /** A side's release as a report: a rejected write becomes `failed`, never a throw. */
@@ -106,24 +110,48 @@ function logPartnerSides(sides: SideUnload[]): void {
  * release is a redundant write to a slack cable.
  *
  * A reported release also settles a timed-out guided load's `unknown` load
- * state (VW-998); an unconfirmed one leaves it standing.
+ * state (VW-998); an unconfirmed one leaves it standing. While an earlier exit
+ * is on record as failed (VW-1180) the exit is retried here whatever the phase
+ * reads, and only then can the release settle the mark.
  *
  * The unload write is issued before this function first yields. Resolves with
  * whether the device reported the release; rejects when the write fails.
  */
 export async function unloadSingleSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
   const slot = getSlot(state, slotId);
-  // Unload acts now; a between-sets release still waiting on the lifter is moot (VW-1001).
-  delete slot.motorRelease;
+  const flowMayRun = slot.loadUncertainty?.flowMayRun === true;
   const wasGuidedLoadActive = GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase);
-  await slot.client.unloadDevice();
-  const release = readRelease(slot.client);
-  noteMotorCommandResult(slot);
-  if (wasGuidedLoadActive) {
-    await slot.client.exitGuidedLoad();
-    await reapGuidedLoadScaffold(state, slotId);
+  const release = await releaseSlotMotor(state, slotId);
+  if (wasGuidedLoadActive || flowMayRun) {
+    await sendGuidedLoadExit(slot, release === 'confirmed');
+    // A set opened since the failed exit is the lifter's own, so only the scaffold's is closed.
+    await reapGuidedLoadScaffold(state, slotId, { onlyGuidedLoadSet: flowMayRun });
   }
   return release;
+}
+
+/**
+ * The unload write and its read-back alone, with no guided-load teardown: for a
+ * caller that ends the flow itself and reports the two apart. The write is
+ * issued before this first yields.
+ */
+export async function releaseSlotMotor(state: ServerState, slotId: string): Promise<MotorRelease> {
+  const slot = getSlot(state, slotId);
+  // Unload acts now; a between-sets release still waiting on the lifter is moot (VW-1001).
+  delete slot.motorRelease;
+  await slot.client.unloadDevice();
+  noteMotorCommandResult(slot);
+  return readRelease(slot.client);
+}
+
+/**
+ * Write the guided-load exit and lift any mark an earlier failed exit left.
+ * Resolving means the write went out: the SDK waits for no report from the
+ * unit. `releaseConfirmed` says the device confirmed an unload just before.
+ */
+export async function sendGuidedLoadExit(slot: SlotState, releaseConfirmed = false): Promise<void> {
+  await slot.client.exitGuidedLoad();
+  noteGuidedLoadExitSent(slot, releaseConfirmed);
 }
 
 /** Whether the device reported a motor release after a stop, or left it unknown. */
@@ -160,6 +188,6 @@ export async function stopMotorForRest(client: VoltraClient): Promise<SetStopOut
 export async function stopGuidedLoadPoll(state: ServerState, slotId: string): Promise<void> {
   const slot = getSlot(state, slotId);
   if (!GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase)) return;
-  await slot.client.exitGuidedLoad();
+  await sendGuidedLoadExit(slot);
   await reapGuidedLoadScaffold(state, slotId);
 }
