@@ -21,7 +21,7 @@
     {
       "name": "the first session is left open when the second fails",
       "file": "src/control/start-workout.ts",
-      "find": "if (!succeeded('session.start', slotId, started)) return undoStart(deps, plan);",
+      "find": "if (!succeeded('session.start', slotId, started)) return undoStart(deps, plan, earlier);",
       "replace": "if (!succeeded('session.start', slotId, started)) break;",
       "kills": [
         "start workout ends the first session when the second unit fails, and can be tapped again"
@@ -48,6 +48,15 @@
       "replace": "if (unlinked.length >= 0) return",
       "kills": [
         "start workout keeps both sessions when one is not linked, and End workout links it"
+      ]
+    },
+    {
+      "name": "an undone start ends an idle session it did not open",
+      "file": "src/control/start-workout.ts",
+      "find": "slots.filter(({ live }) => !earlier.has(live.session?.sessionId))",
+      "replace": "slots.filter(() => earlier.size > 0)",
+      "kills": [
+        "start workout leaves an idle session alone when the other unit fails, and says it is open"
       ]
     }
   ]

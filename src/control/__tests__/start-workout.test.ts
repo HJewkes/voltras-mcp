@@ -102,6 +102,30 @@ describe('start workout', () => {
     expect(bench.live('left').session!.sessionId).not.toBe(forgotten.sessionId);
   });
 
+  it('leaves an idle session alone when the other unit fails, and says it is open', async () => {
+    bench.connect('right');
+    await start();
+    const idle = bench.live('right').session!;
+    idle.startedAt = new Date(Date.now() - 7 * HOUR_MS).toISOString();
+    await planLift(bench.state, 'day-b', 'cable-chest-fly', 0);
+    await bench.state.store.putSession({ id: idle.sessionId, startedAt: idle.startedAt });
+    // The slots are tried in the order they were added, so the new unit goes first.
+    const right = bench.state.slots.get('right')!;
+    bench.state.slots.delete('right');
+    bench.connect('left');
+    bench.state.slots.set('right', right);
+
+    failStore(bench.state, 'putSession', 1);
+    const message = 'The workout did not start. Every session it opened has ended.';
+    const failed = { error: 'start_failed', message, result: { units: units(false, true) } };
+    expect(await start('day-b')).toMatchObject(failed);
+    expect((await bench.openRows()).map(({ id }) => id)).toEqual([idle.sessionId]);
+
+    expect(await start('day-b')).toMatchObject({ outcome: 'ok' });
+    const ended = await bench.state.store.getSession(idle.sessionId);
+    expect(ended).toMatchObject({ endedAt: idle.startedAt, closedBy: 'rule:idle' });
+  });
+
   it('ends the first session when the second unit fails, and can be tapped again', async () => {
     bench.connect('left', 'right');
     failStore(bench.state, 'putSession', 2);

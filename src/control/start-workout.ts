@@ -62,9 +62,11 @@ async function firstCableLift(state: ServerState, workoutId: string): Promise<st
 
 async function startWorkout(deps: WorkoutDeps, plan: StartPlan): Promise<CommandResult> {
   const { workoutId, exerciseId, slots } = plan;
+  // An idle session nobody ended may still be here. `session.start` replaces it.
+  const earlier = new Set(slots.map(({ live }) => live.session?.sessionId));
   for (const { slotId } of slots) {
     const started = await deps.handlers['session.start']({ slot: slotId, exerciseId });
-    if (!succeeded('session.start', slotId, started)) return undoStart(deps, plan);
+    if (!succeeded('session.start', slotId, started)) return undoStart(deps, plan, earlier);
   }
   const unlinked: string[] = [];
   for (const { slotId, live } of slots) {
@@ -72,22 +74,27 @@ async function startWorkout(deps: WorkoutDeps, plan: StartPlan): Promise<Command
     const linked = await deps.handlers['plan.attach_to_session'](link);
     if (!succeeded('plan.attach_to_session', slotId, linked)) unlinked.push(slotId);
   }
-  if (unlinked.length === slots.length) return undoStart(deps, plan);
+  if (unlinked.length === slots.length) return undoStart(deps, plan, earlier);
   const result = report(workoutId, slots);
   if (unlinked.length === 0) return { outcome: 'ok', result };
   const message = `The workout started, but ${unlinked.join(' and ')} is not linked to the plan. End workout links it.`;
   return { outcome: 'failed', error: 'link_failed', message, result };
 }
 
-/** Nothing is linked to the plan yet, so once the sessions end the workout is offered again. */
+/**
+ * End the sessions this start opened. Nothing is linked to the plan yet, so the workout is then
+ * offered again. An `earlier` session is left for the idle close, which dates its end correctly.
+ */
 async function undoStart(
   deps: WorkoutDeps,
   { workoutId, slots }: StartPlan,
+  earlier: ReadonlySet<string | undefined>,
 ): Promise<CommandResult> {
-  const left = await endSessions(deps, slots);
+  const opened = slots.filter(({ live }) => !earlier.has(live.session?.sessionId));
+  const left = await endSessions(deps, opened);
   const result = report(workoutId, slots);
   if (left.length === 0) {
-    const message = 'The workout did not start. No session is open.';
+    const message = 'The workout did not start. Every session it opened has ended.';
     return { outcome: 'failed', error: 'start_failed', message, result };
   }
   const message = `The workout did not start, but a session is still open on ${left.join(' and ')}. Use End workout.`;

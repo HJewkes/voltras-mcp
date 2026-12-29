@@ -440,16 +440,19 @@ needs `VMCP_DASHBOARD_CONTROL` at `workout` or higher.
 `result` is the same as for End workout below. Linking marks the workout done in the plan, as
 [`plan.attach_to_session`](/reference/plan) does.
 
-| `outcome` | `error`              | What is left                                                        |
-| --------- | -------------------- | ------------------------------------------------------------------- |
-| `refused` | `workout_changed`    | Nothing changed. It is not the workout the server offers today      |
-| `refused` | `session_open`       | Nothing changed. A repeat after a success gets this                 |
-| `refused` | `RETURN_NOT_CLEARED` | Nothing changed. `message` says why                                 |
-| `refused` | `no_unit`            | Nothing changed. No unit is connected                               |
-| `refused` | `no_cable_lift`      | Nothing changed. The units cannot record any lift in it             |
-| `failed`  | `start_failed`       | No session is open and the plan is unchanged, so it can start again |
-| `failed`  | `start_not_undone`   | A session is still open where `sessionOpen` is `true`. End it       |
-| `failed`  | `link_failed`        | Every session is open, but one is not linked. End workout links it  |
+| `outcome` | `error`              | What is left                                                       |
+| --------- | -------------------- | ------------------------------------------------------------------ |
+| `refused` | `workout_changed`    | Nothing changed. It is not the workout the server offers today     |
+| `refused` | `session_open`       | Nothing changed. A repeat after a success gets this                |
+| `refused` | `RETURN_NOT_CLEARED` | Nothing changed. `message` says why                                |
+| `refused` | `no_unit`            | Nothing changed. No unit is connected                              |
+| `refused` | `no_cable_lift`      | Nothing changed. The units cannot record any lift in it            |
+| `failed`  | `start_failed`       | Every session it opened has ended, and it can start again          |
+| `failed`  | `start_not_undone`   | A session is still open where `sessionOpen` is `true`. End it      |
+| `failed`  | `link_failed`        | Every session is open, but one is not linked. End workout links it |
+
+A session nobody ended does not block a start once it has been idle for 6 hours: the start replaces
+it. After `start_failed` such a session can still read `sessionOpen: true`.
 
 ### End workout
 
