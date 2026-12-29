@@ -32,12 +32,13 @@
 // accept `timeoutMs` on the input schema (per spec R11) and forward it as
 // the SDK's `timeout` field.
 
-import { UserFacingError } from '../errors.js';
+import { mapSdkError, UserFacingError } from '../errors.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { TrainingMode, TrainingModeNames } from '@voltras/node-sdk';
 import type { DiscoveredDevice, GuidedLoadState, VoltraClient } from '@voltras/node-sdk';
 import { activeMode } from '../state/active-mode.js';
 import {
+  flowMayRun,
   loadUnknownNote,
   noteMotorCommandResult,
   readSlotLoadState,
@@ -142,6 +143,7 @@ import {
   settleRelease,
   startBarUnload,
   stopGuidedLoadPoll,
+  tryGuidedLoadExit,
   unloadSlot,
   type BarUnload,
 } from '../state/device-exit.js';
@@ -1340,6 +1342,7 @@ export function registerDeviceTools(
           loadState: readSlotLoadState(slot),
           guidedLoadWasActive,
           release,
+          unconfirmedReason: flowMayRun(slot) ? loadUnknownNote(slot) : undefined,
         }),
       };
     }),
@@ -1388,7 +1391,9 @@ export function registerDeviceTools(
       const trigger = await prepareGuidedLoad(state, input, guidedFence);
       guidedFence.check(guidedSlotId);
       await trigger();
-      await fenceGuidedLoadPoll(state, guidedSlotId, guidedFence);
+      await fenceGuidedLoadPoll(state, guidedSlotId, guidedFence).catch((err: unknown) => {
+        throw flowMayRun(slot) ? withLoadNote(err, slot) : err;
+      });
       // VMCP-02.88: the trigger is written; now look. `ok` alone only ever
       // said the write did not throw, which on a load-applying device is not
       // the same claim as "the flow started".
@@ -1454,7 +1459,8 @@ export function registerDeviceTools(
       const slotId = input.slot ?? PRIMARY_SLOT;
       const slot = getSlot(state, slotId);
       const { phase } = slot.client.guidedLoadState;
-      if (phase === 'timeout') {
+      // After a failed exit (VW-1188) the phase can read anything; it needs the same teardown.
+      if (phase === 'timeout' || flowMayRun(slot)) {
         const timeoutFence = fenceHolderOnly(state, 'device.exit_guided_load', self);
         const readBack = await exitTimedOutGuidedLoad(state, slotId);
         timeoutFence?.check(slotId);
@@ -2351,7 +2357,10 @@ async function fenceGuidedLoadPoll(
 ): Promise<void> {
   const slot = getSlot(state, slotId);
   if (!guidedFence.intact()) {
-    await stopGuidedLoadPoll(state, slotId);
+    // The lease loss is what the caller must hear; a failed exit leaves its mark on the slot.
+    await stopGuidedLoadPoll(state, slotId).catch((err: unknown) => {
+      log.warn(`device.start_guided_load: could not stop the poll on slot ${slotId}`, err);
+    });
     guidedFence.dispose();
     guidedFence.check(slotId);
     return;
@@ -2406,7 +2415,10 @@ async function reportPairedUnload(
  */
 async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promise<UnloadReadBack> {
   const slot = getSlot(state, slotId);
-  const release = await unloadSlot(state, slotId);
+  const release = await unloadSlot(state, slotId).catch(async (err: unknown) => {
+    await tryGuidedLoadExit(slot);
+    throw err;
+  });
   await sendGuidedLoadExit(slot);
   await reapGuidedLoadScaffold(state, slotId, { onlyGuidedLoadSet: true });
   return readBackUnload({
@@ -2416,6 +2428,12 @@ async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promi
     guidedLoadWasActive: false,
     release,
   });
+}
+
+/** `err` with its own code, led by what the lifter must hear about the load. */
+function withLoadNote(err: unknown, slot: SlotState): UserFacingError {
+  const { code, message } = mapSdkError(err);
+  return Object.assign(new UserFacingError(`${loadUnknownNote(slot)} ${message}`), { code });
 }
 
 /** `device.get_state`'s load fields; `load_note` appears only while the state is `unknown`. */
