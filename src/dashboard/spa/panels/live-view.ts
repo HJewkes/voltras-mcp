@@ -258,6 +258,7 @@ function mapPlannedExercises(prescription: PrescriptionView | null): PlannedExer
     repsHigh: e.repsHigh ?? null,
     repsLabel: formatRepsRange(e.repsLow, e.repsHigh),
     weightLbs: e.weightLbs ?? null,
+    ...(e.weightReading !== undefined && { weightReading: e.weightReading }),
     active: e.active,
   }));
 }

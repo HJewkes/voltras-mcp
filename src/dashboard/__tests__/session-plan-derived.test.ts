@@ -32,6 +32,7 @@ interface SeedSet {
   weightLbs: number;
   setPurpose?: SetPurpose;
   lifter?: string;
+  bar?: Pick<StoredSet, 'bilateralGroupId' | 'side' | 'coupling'>;
 }
 
 const PHASE: Phase = {
@@ -78,6 +79,7 @@ function storedSet(sessionId: string, index: number, at: string, seed: SeedSet):
     reps: reps(id, seed.reps),
     ...(seed.setPurpose !== undefined && { setPurpose: seed.setPurpose }),
     ...(seed.lifter !== undefined && { lifter: seed.lifter }),
+    ...seed.bar,
   };
 }
 
@@ -194,6 +196,41 @@ describe('/api/session-plan derived fallback (VW-642)', () => {
     for (const key of ['rpe', 'restSec', 'goalKind', 'velocityLossPct', 'tempo', 'title']) {
       expect(plan).not.toHaveProperty(key);
     }
+  });
+
+  describe('on a bar two units share (VW-1176)', () => {
+    const half = (side: 'left' | 'right', weightLbs: number, group = 'g1'): SeedSet => ({
+      reps: 8,
+      weightLbs,
+      bar: { bilateralGroupId: group, side, coupling: 'rigid' },
+    });
+    const lastTime = async (sets: SeedSet[]): Promise<PrescriptionView | null> => {
+      await seed(store, 'sess-last', LAST_START, sets);
+      return fetchPlan(stateFor(store, [liveSession(LIVE_ID, LIVE_START)]));
+    };
+
+    it('gives the total of the heaviest pair and counts each pair once', async () => {
+      const plan = await lastTime([
+        half('left', 40),
+        half('right', 40),
+        half('left', 45, 'g2'),
+        half('right', 40, 'g2'),
+      ]);
+
+      expect(plan).toMatchObject({ sets: 2, repsLow: 8, weightLbs: 85 });
+      expect(plan?.exercises?.[0]).toMatchObject({
+        weightLbs: 85,
+        weightReading: { counts: 'total' },
+      });
+    });
+
+    it("gives no load when only one unit's row was kept", async () => {
+      const plan = await lastTime([half('left', 40)]);
+
+      expect(plan).toMatchObject({ sets: 1, repsLow: 8 });
+      expect(plan).not.toHaveProperty('weightLbs');
+      expect(plan?.exercises?.[0]).not.toHaveProperty('weightLbs');
+    });
   });
 
   it('marks last time stale when the live session starts 26 days after it', async () => {

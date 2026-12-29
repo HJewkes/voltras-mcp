@@ -17,6 +17,12 @@ import {
 import { LivePage } from '../spa/live-page/LivePage.js';
 import { repsAt, snapshotOf, unit } from '../spa/live-page/__tests__/bar-snapshot-fixture.js';
 import { deriveLivePageProps } from '../spa/panels/LivePagePanel.js';
+import {
+  deriveRailExercises,
+  deriveRecapPrescription,
+  railPlannedCaptions,
+  type SessionModel,
+} from '../spa/live-page/model.js';
 
 const WEIGHED: SnapshotBarRig = {
   id: 'synthetic-rig',
@@ -248,5 +254,101 @@ describe('a finished bar set whose partner setting is missing (VW-1111)', () => 
 
     expect(text).toContain('VTS Squat 1 × 3 @ — lbs');
     expect(text).toContain(`VTS Squat · ${UNKNOWN}`);
+  });
+});
+
+describe('what a planned load counts (VW-1176)', () => {
+  type Reading = NonNullable<PrescriptionView['exercises']>[number]['weightReading'];
+  /** `VTS Squat` is on the bar now, `VTS Row` comes next, both planned at `weightLbs`. */
+  const planOf = (weightLbs: number, weightReading?: Reading): PrescriptionView => {
+    const row = { sets: 3, repsLow: 8, weightLbs, ...(weightReading && { weightReading }) };
+    return {
+      ...row,
+      exercises: [
+        { ...row, name: 'VTS Squat', order: 0, active: true },
+        { ...row, name: 'VTS Row', order: 1, active: false },
+      ],
+    };
+  };
+  const TOTAL: Reading = { counts: 'total', eachLbs: 40 };
+
+  it('shows a planned total on the scale of the live bar, with each unit under it', () => {
+    const { text } = render(restOnBar(UNWEIGHED), planOf(80, TOTAL));
+
+    expect(text).toContain('VTS Squat 3 × 8 @ 80 lbs');
+    expect(text).toContain('VTS Row 3 × 8 @ 80 lbs');
+    expect(text).toContain('VTS Row · 80 lbs total (40 each)');
+    expect(text).not.toContain('VTS Squat · 80 lbs total');
+  });
+
+  it('marks a number nobody explained and asks about it', () => {
+    const { text } = render(restOnBar(UNWEIGHED), planOf(80, { counts: 'unclear' }));
+
+    expect(text).toContain('VTS Row 3 × 8 @ 80? lbs');
+    expect(text).toContain('VTS Row · 80 lbs, each or total?');
+  });
+
+  it("marks one unit's number on a wall that shows totals", () => {
+    const { text } = render(restOnBar(UNWEIGHED), planOf(40, { counts: 'each' }));
+
+    expect(text).toContain('VTS Row 3 × 8 @ 40? lbs');
+    expect(text).toContain('VTS Row · 40 lbs each');
+  });
+
+  it('converts both numbers to kilograms', () => {
+    const plannedExercises = [
+      { name: 'VTS Row', plannedSets: 3, targetReps: 8, repsLabel: 8, weightLbs: 80 },
+    ].map((row) => ({ ...row, weightReading: TOTAL, active: false }));
+    const session = { plannedExercises } as Partial<SessionModel> as SessionModel;
+
+    expect(railPlannedCaptions(session, 'kg', new Map()).get('VTS Row')).toBe(
+      '36 kg total (18 each)',
+    );
+  });
+
+  it('says what the number counts beside the heading before the bar is live', () => {
+    const { text } = render(restOnOneUnit(), planOf(80, { counts: 'unclear' }));
+
+    expect(text).toContain('@ 80? lbs 80 lbs, each or total?');
+  });
+
+  it('leaves a plain planned number alone', () => {
+    const { html, text } = render(restOnOneUnit(), planOf(40));
+
+    expect(text).toContain('VTS Row 3 × 8 @ 40 lbs');
+    expect(html).not.toContain('rail-bar-captions');
+  });
+});
+
+describe('an exercise already left, with no planned weight (VW-1176)', () => {
+  const sessionAfter = (snapshot: Snapshot): SessionModel =>
+    deriveLivePageProps(
+      {
+        snapshot: { ...snapshot, session: { sessionId: 'sess-bar', exerciseName: 'VTS Curl' } },
+        accumulator: reduceSnapshot(initialAccumulatorState(), snapshot, 0),
+        live: null,
+        prescription: null,
+      },
+      null,
+    )!.model.session;
+  const loads = (snapshot: Snapshot) => {
+    const session = sessionAfter(snapshot);
+    const model = { session, live: null } as Parameters<typeof deriveRailExercises>[0];
+    return [
+      deriveRecapPrescription(session, 1).load,
+      deriveRailExercises(model).find((row) => row.name === 'VTS Squat')?.summary?.weight,
+    ];
+  };
+
+  it('falls back to both units together', () => {
+    expect(loads(restOnBar(UNWEIGHED))).toEqual([80, 80]);
+  });
+
+  it("shows a dash, never one unit's load, while the other is unknown", () => {
+    expect(loads(restWithPartner(null))).toEqual(['—', '—']);
+  });
+
+  it("falls back to an ordinary lift's own load", () => {
+    expect(loads(restOnOneUnit())).toEqual([40, 40]);
   });
 });

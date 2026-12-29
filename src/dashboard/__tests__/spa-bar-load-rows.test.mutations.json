@@ -92,6 +92,54 @@
       "kills": [
         "a finished bar set whose partner setting is missing (VW-1111) shows the same load on the rail for a finished exercise still ahead in the plan"
       ]
+    },
+    {
+      "name": "an exercise already left falls back to one unit's load",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "set.coupling === 'rigid' ? barSetTotalLbs(set, session) : set.weightLbs",
+      "replace": "set.weightLbs",
+      "kills": [
+        "an exercise already left, with no planned weight (VW-1176) falls back to both units together",
+        "an exercise already left, with no planned weight (VW-1176) shows a dash, never one unit's load, while the other is unknown"
+      ]
+    },
+    {
+      "name": "an unexplained number shows unmarked",
+      "file": "src/dashboard/spa/planned-weight-text.ts",
+      "find": "return reading === undefined || reading.counts === 'total' || reading.counts === 'plain';",
+      "replace": "return true;",
+      "kills": [
+        "what a planned load counts (VW-1176) marks a number nobody explained and asks about it",
+        "what a planned load counts (VW-1176) marks one unit's number on a wall that shows totals"
+      ]
+    },
+    {
+      "name": "the rail does not say what a planned number counts",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "if (caption !== null) captions.set(planned.name, caption);",
+      "replace": "",
+      "kills": [
+        "what a planned load counts (VW-1176) shows a planned total on the scale of the live bar, with each unit under it",
+        "what a planned load counts (VW-1176) converts both numbers to kilograms"
+      ]
+    },
+    {
+      "name": "the page drops what the server says a number counts",
+      "file": "src/dashboard/spa/panels/live-view.ts",
+      "find": "    ...(e.weightReading !== undefined && { weightReading: e.weightReading }),\n",
+      "replace": "",
+      "kills": [
+        "what a planned load counts (VW-1176) marks a number nobody explained and asks about it"
+      ]
+    },
+    {
+      "name": "the heading is silent about a planned number",
+      "file": "src/dashboard/spa/live-page/ExerciseHeader.tsx",
+      "find": "barLoad?.caption ?? plannedLoadCaption(active, displayUnit)",
+      "replace": "barLoad?.caption ?? null",
+      "kills": [
+        "what a planned load counts (VW-1176) says what the number counts beside the heading before the bar is live"
+      ]
     }
   ]
 }

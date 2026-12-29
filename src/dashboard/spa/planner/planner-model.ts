@@ -11,6 +11,7 @@ import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 
 import { formatMass, type MassUnit } from '../live-page/mass';
 import { selectWorkingSets } from '../../../store/working-sets.js';
+import { withWeightReading } from '../planned-weight-text';
 import type { PlannedWeightReading } from '../../../plan/planned-weight-view';
 import type { PlanExerciseView, PlanTemplateView, PlanTreeView } from '../../read-models/plan-tree';
 import type {
@@ -121,12 +122,7 @@ export function plannedWeightText(
   reading: PlannedWeightReading | undefined,
   unit: MassUnit = 'lbs',
 ): string {
-  const value = formatWeightLbs(valueLbs, unit);
-  if (reading?.counts === 'unclear') return `${value}, each or total?`;
-  if (reading?.counts === 'each') return `${value} each`;
-  if (reading?.counts !== 'total') return value;
-  if (reading.eachLbs === undefined) return `${value} total`;
-  return `${value} total (${formatMass(reading.eachLbs, unit).value} each)`;
+  return withWeightReading(formatWeightLbs(valueLbs, unit), reading, unit);
 }
 
 /**

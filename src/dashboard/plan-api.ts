@@ -182,7 +182,7 @@ export async function fetchPlanTree(
 }
 
 /** How each planned lift uses the units, read once per lift however many rows it is on. */
-async function readLifts(
+export async function readLifts(
   units: LiftUnitsSource,
   rows: readonly StoredPlannedExercise[],
 ): Promise<Map<string, LiftUnits>> {

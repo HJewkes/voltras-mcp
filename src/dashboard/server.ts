@@ -180,6 +180,7 @@ import {
   type SnapshotBarRig,
   composeSessionTitle,
   deriveExerciseTargets,
+  lastTimeEfforts,
   recordWithEffort,
   replayedOpenSet,
   replayedRecord,
@@ -212,6 +213,7 @@ import {
   deletePlannedExercise,
   fetchPlanTree,
   PlanApiError,
+  readLifts,
   reorderPlannedExercises,
   updatePlannedExercise,
   type DashboardPlanStore,
@@ -308,6 +310,7 @@ import {
   type SessionStore,
   type UnitCoupling,
 } from '../store/types.js';
+import { statedCardCoupling } from '../store/bar-efforts.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
 import { completedSetsForExercise, resolveRestLength } from '../analytics/rest-defaults.js';
 import {
@@ -2603,6 +2606,7 @@ async function fetchSessionPlan(state: DashboardServerState): Promise<Prescripti
     activeExerciseId: exerciseId,
     match: attached.match,
     planned: attached.planned,
+    liftUnits: await readLifts(liftUnitsSource(state), attached.planned),
     title: await resolveSessionTitle(store, attached.match.workoutTemplateId),
     ...(tier !== undefined && { tier }),
   };
@@ -2663,7 +2667,8 @@ async function fetchDerivedPrescription(
   if (last === undefined) return null;
   const sessionSets = await getSetsForSession.call(store, lastId);
   const sets = scopeSetsToLifter(scopeSessionSetsToExerciseId(sessionSets, exerciseId), lifter);
-  const targets = deriveExerciseTargets(sets);
+  const card = await statedCardCoupling(store, { userId: LOCAL_USER_ID, exerciseId });
+  const targets = deriveExerciseTargets(lastTimeEfforts(sets, card));
   if (targets === null) return null;
   return buildDerivedPrescriptionView(
     {

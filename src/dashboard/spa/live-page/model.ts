@@ -37,6 +37,8 @@ import type { ResolvedRest } from '../../../analytics/rest-defaults.js';
 import type { ReportedRir } from '../../../schemas/set.js';
 import type { SnapshotBarRig } from '../adapter';
 import { barLoadFrom, type BarLoad } from '../bar-lane';
+import { isWallNumberClear, withWeightReading } from '../planned-weight-text';
+import type { PlannedWeightReading } from '../../../plan/planned-weight-view.js';
 
 export type { SetPurpose, SetupCard, SessionPaceView };
 
@@ -185,6 +187,8 @@ export interface PlannedExerciseModel {
   repsLabel: number | string;
   /** Null when the plan prescribes no working weight. */
   weightLbs: number | null;
+  /** What `weightLbs` counts (VW-1176); absent when it needs no word beside it. */
+  weightReading?: PlannedWeightReading;
   /** True for the exercise the live session is currently on. */
   active: boolean;
 }
@@ -576,6 +580,54 @@ function summaryLoad(
   return { weight: load.value, unit: load.unit };
 }
 
+/**
+ * A planned weight for a load cell (VW-1176). The wall's bar loads are totals, so a number that
+ * is not known to be on that scale is marked: `80?`, never a bare `80`.
+ */
+function plannedLoad(
+  planned: PlannedExerciseModel,
+  displayUnit: MassUnit,
+): { weight: number | string; unit: MassUnit } {
+  const load = summaryLoad(planned.weightLbs, displayUnit);
+  if (planned.weightLbs === null || isWallNumberClear(planned.weightReading)) return load;
+  return { ...load, weight: `${load.weight}?` };
+}
+
+/**
+ * What a planned weight counts, in full (VW-1176): `80 lbs total (40 each)`. Null when the load
+ * cell needs no word beside it.
+ */
+export function plannedLoadCaption(
+  planned: PlannedExerciseModel | undefined,
+  displayUnit: MassUnit,
+): string | null {
+  if (planned?.weightReading === undefined || planned.weightLbs === null) return null;
+  const { value, unit } = formatMass(planned.weightLbs, displayUnit);
+  return withWeightReading(`${value} ${unit}`, planned.weightReading, displayUnit);
+}
+
+/** The planned rows' captions for the rail, by exercise name; a row with a bar load has its own. */
+export function railPlannedCaptions(
+  session: SessionModel,
+  displayUnit: MassUnit,
+  barLoads: ReadonlyMap<string, BarLoad>,
+): Map<string, string> {
+  const captions = new Map<string, string>();
+  for (const planned of session.plannedExercises) {
+    // The active row shows the live load, not the plan's.
+    if (planned.active || barLoads.has(planned.name)) continue;
+    const caption = plannedLoadCaption(planned, displayUnit);
+    if (caption !== null) captions.set(planned.name, caption);
+  }
+  return captions;
+}
+
+/** A finished set's load: both units on a shared bar, null while either is unknown (VW-1176). */
+function finishedLoadLbs(set: CompletedSet | undefined, session: SessionModel): number | null {
+  if (set === undefined) return null;
+  return set.coupling === 'rigid' ? barSetTotalLbs(set, session) : set.weightLbs;
+}
+
 /** A rail row at the heading's own total when its exercise is on a bar two units share. */
 function withRailBarLoad(row: SessionRailExercise, bar: BarLoad | undefined): SessionRailExercise {
   if (bar === undefined) return row;
@@ -734,7 +786,7 @@ export function derivePrescription(
   const { plannedSets } = session;
   const reps = plannedRepTarget(session) ?? session.targetReps;
   if (plannedSets === null || reps === null) return null;
-  const { weight, unit } = summaryLoad(prescribedLoadLbs(session), displayUnit);
+  const { weight, unit } = prescribedLoad(session, displayUnit);
   return { sets: plannedSets, reps, load: weight, unit, effort: deriveEffort(session) };
 }
 
@@ -743,8 +795,15 @@ export function derivePrescription(
  * the live cascade weight, else `null` for "genuinely unknown". Shared so the page header and
  * the rest recap cannot disagree about the same set's load.
  */
-function prescribedLoadLbs(session: SessionModel): number | null {
-  return session.plannedExercises.find((e) => e.active)?.weightLbs ?? session.weightLbs;
+function prescribedLoad(
+  session: SessionModel,
+  displayUnit: MassUnit,
+): { weight: number | string; unit: MassUnit } {
+  const planned = session.plannedExercises.find((e) => e.active);
+  if (planned === undefined || planned.weightLbs === null) {
+    return summaryLoad(session.weightLbs, displayUnit);
+  }
+  return plannedLoad(planned, displayUnit);
 }
 
 /**
@@ -771,7 +830,7 @@ export function deriveRecapPrescription(
   }
   const prescribed = derivePrescription(session, displayUnit);
   if (prescribed !== null) return prescribed;
-  const { weight, unit } = summaryLoad(prescribedLoadLbs(session), displayUnit);
+  const { weight, unit } = prescribedLoad(session, displayUnit);
   return {
     sets: session.plannedSets ?? loggedSets,
     reps: plannedRepTarget(session) ?? session.targetReps ?? NO_VALUE,
@@ -795,8 +854,10 @@ function leftExercisePrescription(
 ): PrescriptionCells {
   const planned = session.plannedExercises.find((e) => e.name === exerciseName);
   const logged = recapCompletedSets(session);
-  const lastLoadLbs = logged[logged.length - 1]?.weightLbs ?? null;
-  const { weight, unit } = summaryLoad(planned?.weightLbs ?? lastLoadLbs, displayUnit);
+  const { weight, unit } =
+    planned !== undefined && planned.weightLbs !== null
+      ? plannedLoad(planned, displayUnit)
+      : summaryLoad(finishedLoadLbs(logged[logged.length - 1], session), displayUnit);
   return {
     sets: planned?.plannedSets ?? loggedSets,
     reps: planned !== undefined && planned.targetReps !== null ? planned.repsLabel : NO_VALUE,
@@ -913,7 +974,7 @@ function buildDoneRow(
     summary: {
       sets: planned.plannedSets,
       reps: planned.repsLabel,
-      ...summaryLoad(planned.weightLbs, displayUnit),
+      ...plannedLoad(planned, displayUnit),
     },
     indicator: 'velocity-loss',
     setStates: logged.map((set) => ({ status: 'done', velocities: velocityRatios(set.reps) })),
@@ -941,7 +1002,7 @@ function buildUpcomingRow(
     summary: {
       sets: planned.plannedSets,
       reps: planned.repsLabel,
-      ...summaryLoad(planned.weightLbs, displayUnit),
+      ...plannedLoad(planned, displayUnit),
     },
     indicator: 'velocity-loss',
     upcoming: true,
@@ -1025,6 +1086,7 @@ function leftExerciseRows(session: SessionModel, displayUnit: MassUnit): Session
   }
   return [...names].map((name) =>
     buildLoggedRow(
+      session,
       name,
       session.completedSets.filter((s) => s.exerciseName === name),
       displayUnit,
@@ -1034,6 +1096,7 @@ function leftExerciseRows(session: SessionModel, displayUnit: MassUnit): Session
 
 /** A done row from what was logged alone: its set count, best reps and last load. */
 function buildLoggedRow(
+  session: SessionModel,
   name: string,
   logged: CompletedSet[],
   displayUnit: MassUnit,
@@ -1044,7 +1107,7 @@ function buildLoggedRow(
     summary: {
       sets: logged.length,
       reps: Math.max(...logged.map((set) => set.repCount)),
-      ...summaryLoad(logged[logged.length - 1].weightLbs, displayUnit),
+      ...summaryLoad(finishedLoadLbs(logged[logged.length - 1], session), displayUnit),
     },
     indicator: 'velocity-loss',
     setStates: logged.map((set) => ({ status: 'done', velocities: velocityRatios(set.reps) })),

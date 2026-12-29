@@ -28,6 +28,7 @@ import type { Device, DeviceRowState, SessionState } from '@titan-design/react-u
 // (VMCP-02.84) without pulling the store's runtime (sqlite, node:sqlite) into
 // this browser bundle.
 import type { DashboardControlLevel } from '../../config.js';
+import type { PlannedWeightReading } from '../../plan/planned-weight-view.js';
 import type { SetPurpose } from '../../store/types.js';
 import type { Tier, TierConfidence, TierSource } from '../../tools/tier-signal.js';
 // Type-only, same rationale: the declared setup card (VW-275) mirrors
@@ -139,6 +140,8 @@ export interface PlannedExerciseView {
   repsLow?: number;
   repsHigh?: number;
   weightLbs?: number;
+  /** What `weightLbs` counts (VW-1176); absent when it needs no word beside it. */
+  weightReading?: PlannedWeightReading;
   /** True for the exercise the live session is currently on. */
   active: boolean;
 }
