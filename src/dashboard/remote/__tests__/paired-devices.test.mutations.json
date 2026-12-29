@@ -11,8 +11,8 @@
     {
       "name": "the login is not checked",
       "file": "src/dashboard/remote/paired-devices.ts",
-      "find": "secretOk && loginOk ?",
-      "replace": "secretOk || (secretOk && loginOk) ?",
+      "find": "if (!secretOk || !loginOk) return null;",
+      "replace": "if (!secretOk) return null;",
       "kills": ["authenticating refuses a stolen credential used from another login"]
     },
     {
