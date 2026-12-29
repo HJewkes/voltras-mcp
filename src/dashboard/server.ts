@@ -264,6 +264,7 @@ import {
 import type { ReplayRecord } from '../state/replay-record.js';
 import type { RestTimerRegistry } from '../state/rest-timer.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
+import { readFreshness, type Freshness } from '../control/freshness.js';
 import { controlIncludes, type DashboardControl } from '../control/release-load.js';
 import { publishUiAction } from '../state/ui-action-event.js';
 import {
@@ -2425,6 +2426,8 @@ type RevSnapshot = SnapshotResponse & { rev: number };
 async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSnapshot> {
   const gathered = gatherSnapshotState(state);
   const rev = ++snapshotRev;
+  // Before any wait, so its time is when the live state was read, not when it is sent.
+  const freshness = snapshotFreshness(state);
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
     return { ...buildSnapshotView({ ...gathered, replay: state.replay }), rev };
@@ -2438,6 +2441,7 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
     ...buildSnapshotView({
       ...gathered,
       ...guidance,
+      freshness,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),
       ...(barRig !== undefined ? { barRig } : {}),
       ...(expectedSetupCard !== undefined ? { expectedSetupCard } : {}),
@@ -2445,6 +2449,10 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
     }),
     rev,
   };
+}
+
+function snapshotFreshness({ control, slots }: DashboardServerState): Freshness | undefined {
+  return control && readFreshness(slots.values(), control.bootId, Date.now());
 }
 
 async function fetchHistory(

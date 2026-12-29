@@ -21,6 +21,7 @@ import type {
 } from '../../state/live-state.js';
 import type { SetEffort } from '@voltras/workout-analytics';
 
+import type { Freshness } from '../../control/freshness.js';
 import { effortForSet } from '../../analytics/effort-for-set.js';
 import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
@@ -207,6 +208,11 @@ export interface SnapshotResponse {
    */
   barRig: SnapshotBarRig | null;
   /**
+   * What this snapshot was read from and when (VW-1143). A screen sends it back untouched
+   * with a command. Null in a replay, or with no dashboard control wired.
+   */
+  freshness: Freshness | null;
+  /**
    * Set only while the server replays a stored moment (VW-1060): the moment, every field the
    * store cannot answer, and the dated facts it can. A field named here is missing, null or a
    * default, so check it before reading absence as "the owner", "a working set" or "lost".
@@ -274,6 +280,8 @@ export interface SnapshotInput {
   unitCoupling?: UnitCoupling;
   /** The shared bar's rig (VW-1112); null on a bar naming none. */
   barRig?: SnapshotBarRig | null;
+  /** What the snapshot was read from (VW-1143), when dashboard control is wired. */
+  freshness?: Freshness | undefined;
   /** What the replay recorded about its slots (VW-1060); absent on a live server. */
   replay?: ReplayRecord;
 }
@@ -347,6 +355,7 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     rest: input.rest ?? null,
     unitCoupling: input.unitCoupling ?? null,
     barRig: input.barRig ?? null,
+    freshness: input.freshness ?? null,
     replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },
   };
 }

@@ -6,6 +6,8 @@
 // No lease, no loan and no snapshot: a release must work while another client holds the
 // device, during a handover and while a screen has it on loan.
 
+import { randomUUID } from 'node:crypto';
+
 import { DASHBOARD_CONTROL_LEVELS, type Config, type DashboardControlLevel } from '../config.js';
 import { log } from '../logger.js';
 import { unloadBar, type SideVerdictName } from '../tools/bar-unload.js';
@@ -22,6 +24,8 @@ export interface ReleaseLoadReport {
 /** What a dashboard screen may do to the units, fixed at startup. */
 export interface DashboardControl {
   readonly level: DashboardControlLevel;
+  /** New on every server start, so a screen drawn before a restart can be told (VW-1143). */
+  readonly bootId: string;
   releaseLoad(): Promise<ReleaseLoadReport>;
 }
 
@@ -31,6 +35,7 @@ export function createDashboardControl(
 ): DashboardControl {
   return Object.freeze({
     level: config.dashboardControl,
+    bootId: randomUUID(),
     releaseLoad: () => releaseLoad(state),
   });
 }
