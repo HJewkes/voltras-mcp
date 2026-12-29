@@ -135,13 +135,8 @@ function sideVerdict({ source: slot, departed }: UnitReading, side: SideUnload):
 
 function lifterWarning(open: readonly ReadSide[]): string {
   const engaging = slotNames(open.filter(({ source }) => flowMayRun(source)));
-  const departed = slotNames(open.filter((side) => side.departed));
   const mayEngage = engaging === '' ? '' : `${mayEngageText(engaging)} `;
-  const gone =
-    departed === ''
-      ? ''
-      : `No longer on its slot: ${departed}. bilateral.unload cannot reach that unit, so release ` +
-        "it with the unit's own controls. ";
+  const gone = departedText(open.filter((side) => side.departed));
   const held = open.some(({ source }) => isReleaseHeld(source));
   const names = open.map(({ verdict }) => `${verdict.slot} (${verdict.verdict})`).join(', ');
   return (
@@ -149,6 +144,16 @@ function lifterWarning(open: readonly ReadSide[]): string {
     `keep hold of the bar and rack it. ${mayEngage}${gone}Then call bilateral.unload again and check ` +
     `each cable by eye.${held ? ` ${RELEASE_PENDING_NOTE}` : ''}`
   );
+}
+
+function departedText(sides: readonly ReadSide[]): string {
+  if (sides.length === 0) return '';
+  const names = sides.map(({ verdict }) => verdict.slot).join(' and ');
+  return sides.length === 1
+    ? `The unit on ${names} is no longer connected here, so bilateral.unload cannot reach it. ` +
+        "Release it with the unit's own controls. "
+    : `The units on ${names} are no longer connected here, so bilateral.unload cannot reach ` +
+        "them. Release them with the units' own controls. ";
 }
 
 function slotNames(sides: readonly ReadSide[]): string {

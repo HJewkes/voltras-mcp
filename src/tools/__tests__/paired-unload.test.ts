@@ -345,7 +345,10 @@ describe('a unit that leaves its slot during the unload', () => {
         { slot: 'left', verdict: 'confirmed', observed_load_state: 'unloaded' },
       ]);
       expect(payload.warning).toContain('Not confirmed released: right (failed)');
-      expect(payload.warning).toMatch(/No longer on its slot: right\..*unit's own controls/s);
+      expect(payload.warning).toContain(
+        'The unit on right is no longer connected here, so bilateral.unload cannot reach it. ' +
+          "Release it with the unit's own controls.",
+      );
       expect(payload.warning).not.toContain('May still engage');
       if (other !== undefined) expect(other.unloadDevice).not.toHaveBeenCalled();
     });
@@ -358,6 +361,16 @@ describe('a unit that leaves its slot during the unload', () => {
       expect(side).toMatchObject({ slot: 'right', observed_load_state: 'unknown' });
       expect(side.note).toContain('may still engage');
     });
+  });
+
+  it('names both units when both have left', async () => {
+    const rig = makeRig({ left: { unload: 'rejects' }, right: { unload: 'rejects' } });
+    const pending = call(rig, 'bilateral.unload', {});
+    rig.state.slots.clear();
+    expect((await pending).warning).toContain(
+      'The units on left and right are no longer connected here, so bilateral.unload cannot ' +
+        "reach them. Release them with the units' own controls.",
+    );
   });
 
   it('does not report the new unit on the slot as the one that left', async () => {
