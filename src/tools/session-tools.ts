@@ -28,6 +28,8 @@
 // `exerciseName` whenever `exerciseId` is present before persisting.
 
 import { endStaleLiveSession } from '../state/idle-session-close.js';
+import { LeaseLostError } from '../state/lease-fence.js';
+import { isLoanRevoked } from '../state/loan-scope.js';
 import { UserFacingError } from '../errors.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
@@ -642,6 +644,9 @@ async function endSession(
       },
     });
   }
+
+  // VW-1166: the close above can outlast a loan. The slot may hold the coach's next session now.
+  if (isLoanRevoked()) throw new LeaseLostError('session.end', resolvedSlotId);
 
   // VMCP-02.72: clear the mode-revert guard on the session boundary. A latched
   // safety abort must not outlive the session that produced it — the

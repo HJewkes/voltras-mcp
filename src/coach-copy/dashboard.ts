@@ -232,6 +232,37 @@ export const REST_LINES = {
   ),
 } as const satisfies Record<string, Fragment>;
 
+const NAMES_THE_RELEASE =
+  'Says what the button did, or that nobody can tell, and points at the unit’s own controls. The ' +
+  'owner settled the wording in VW-1143.';
+
+// "Release load" on every page during a set (VW-848). It is not how a set is stopped.
+export const RELEASE_LINES = {
+  button: engineeringDefault('live.release.button', 'Release load', NAMES_THE_RELEASE),
+  holdHint: engineeringDefault(
+    'live.release.hold',
+    'Hold 1 second',
+    'A phone sits in a pocket during a set, so one touch must do nothing.',
+  ),
+  sending: engineeringDefault('live.release.sending', 'Releasing…', NAMES_THE_RELEASE),
+  released: engineeringDefault('live.release.released', 'Released', NAMES_THE_RELEASE),
+  notConfirmed: engineeringDefault(
+    'live.release.not-confirmed',
+    "Not confirmed. Use the unit's controls.",
+    NAMES_THE_RELEASE,
+  ),
+  sideNotConfirmed: engineeringDefault(
+    'live.release.side-not-confirmed',
+    '{{side}} unit not confirmed',
+    'With two units, names the one that may still be loaded.',
+  ),
+  sidesNotConfirmed: engineeringDefault(
+    'live.release.sides-not-confirmed',
+    '{{sides}} units not confirmed',
+    'With two units, names both when either may still be loaded.',
+  ),
+} as const satisfies Record<string, Fragment>;
+
 export const CALIBRATION_FRAGMENTS = {
   startingRamp: engineeringDefault(
     'calibration.starting-ramp',
@@ -410,6 +441,7 @@ export const SUMMARY_FRAGMENTS = {
 export const DASHBOARD_FRAGMENT_LIST: readonly Fragment[] = [
   ...Object.values(LIVE_FRAGMENTS),
   ...Object.values(REST_LINES),
+  ...Object.values(RELEASE_LINES),
   ...Object.values(CALIBRATION_FRAGMENTS),
   ...Object.values(SUMMARY_FRAGMENTS),
 ];
