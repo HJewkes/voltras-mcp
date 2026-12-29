@@ -8,6 +8,8 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type * as TitanUi from '@titan-design/react-ui';
+
 import type { SessionSummaryView } from '../read-models/session-summary-view.js';
 import { loadSummary, type SummaryFixture } from './fixtures/session-summary/load.js';
 
@@ -31,6 +33,13 @@ vi.hoisted(() => {
 // layout the band asks for at each width rather than measured geometry.
 vi.mock('../spa/use-viewport.js', () => ({ useIsNarrowViewport: vi.fn(() => false) }));
 
+// Null is titan's own answer before the first layout pass, which happy-dom never runs.
+const measured = vi.hoisted(() => ({ width: null as number | null }));
+vi.mock('@titan-design/react-ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof TitanUi>()),
+  useMeasuredWidth: () => ({ width: measured.width, onLayout: () => {} }),
+}));
+
 const { useIsNarrowViewport } = await import('../spa/use-viewport.js');
 const { SessionSummaryPage } = await import('../spa/planner/SessionSummaryPage.js');
 const { dashboardStore } = await import('../spa/store.js');
@@ -42,6 +51,7 @@ afterEach(() => {
   root = null;
   vi.unstubAllGlobals();
   vi.mocked(useIsNarrowViewport).mockReturnValue(false);
+  measured.width = null;
   dashboardStore.getState().applyPlanner({ sessionSummary: null, plannerError: null });
   dashboardStore.getState().setDisplayUnit('lbs');
 });
@@ -220,5 +230,47 @@ describe('the session-complete ledger on a phone (VW-955)', () => {
     const table = container.querySelector<HTMLElement>('[data-testid="summary-set-table"]');
 
     expect(table?.style.overflowX).toBe('auto');
+  });
+});
+
+describe('the session-complete ledger between phone and wall (VW-1153)', () => {
+  // Band widths, which are the viewport less the nav rail and the page gutters.
+  it.each([
+    { band: 668, viewport: 768 },
+    { band: 720, viewport: 820 },
+    { band: 924, viewport: 1024 },
+    { band: 1000, viewport: 1100 },
+  ])('stacks a $band px band, too narrow for three columns', async ({ band }) => {
+    measured.width = band;
+
+    for (const el of bands(await mountFixture('2-full-session'))) {
+      expect(el.style.flexDirection).toBe('column');
+    }
+  });
+
+  it.each([1080, 1820])('keeps a %i px band in three columns', async (band) => {
+    measured.width = band;
+
+    for (const el of bands(await mountFixture('2-full-session'))) {
+      expect(el.style.flexDirection).toBe('row');
+    }
+  });
+
+  it('leaves the evidence room for two set columns in the narrowest row', async () => {
+    measured.width = 1072;
+    const atLimit = bands(await mountFixture('2-full-session'))[0]!;
+    const [verdict, , nextTime] = [...atLimit.children] as HTMLElement[];
+    const px = (value: string | undefined): number => Number.parseFloat(value ?? '');
+    const { paddingLeft, paddingRight, gap } = atLimit.style;
+    const evidence =
+      1072 -
+      px(paddingLeft) -
+      px(paddingRight) -
+      2 * px(gap) -
+      px(verdict?.style.width) -
+      px(nextTime?.style.width);
+
+    expect(atLimit.style.flexDirection).toBe('row');
+    expect(evidence).toBeGreaterThanOrEqual(2 * 80);
   });
 });

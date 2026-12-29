@@ -126,13 +126,22 @@ export function endStaleLiveSession(
   slotId: string,
   now: Date,
 ): Promise<void> | undefined {
-  const slot = getSlot(state, slotId);
-  const session = slot.live.session;
-  if (session === undefined || slot.live.set !== undefined) return undefined;
+  const stale = readStaleLiveSession(state, slotId, now);
+  if (stale === undefined) return undefined;
+  getSlot(state, slotId).live.endSession();
+  return persistEnd(state.store, stale.sessionId, stale.lastRepAt);
+}
+
+/** The session {@link endStaleLiveSession} would end now, or `undefined`. Changes nothing. */
+export function readStaleLiveSession(
+  state: ServerState,
+  slotId: string,
+  now: Date,
+): { sessionId: string; lastRepAt: string } | undefined {
+  const { session, set } = getSlot(state, slotId).live;
+  if (session === undefined || set !== undefined) return undefined;
   const lastRepAt = liveLastRepAt(state, slotId, session.startedAt);
-  if (!isIdle(lastRepAt, now)) return undefined;
-  slot.live.endSession();
-  return persistEnd(state.store, session.sessionId, lastRepAt);
+  return isIdle(lastRepAt, now) ? { sessionId: session.sessionId, lastRepAt } : undefined;
 }
 
 async function persistEnd(

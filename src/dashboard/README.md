@@ -122,6 +122,17 @@ waits on Bluetooth. It takes no lease and reads no snapshot. The audit row is wr
 after the answer has gone out, and a failed one is only logged. It is not a stop; the
 unit's own controls are. See `control-routes.ts` and `control/release-load.ts`.
 
+## Control commands (VW-1143)
+
+A command that may change a unit runs through `control/run-command.ts`, never through the
+action layer, for the same reason as above. The runner claims the id, checks that the screen
+is fresh, takes a loan of the device, runs the command and completes the row. The row holds no
+load, so results live in memory and are gone after a restart. "Release load" does not use it.
+To add a command, pass one built with `controlCommand` to `createDashboardControl`, and list
+its name in `remote/device-writes.ts`. "Start workout", "End workout" and "Next exercise"
+(`control/start-workout.ts`, `control/end-workout.ts`, `control/next-exercise.ts`) are the first
+three.
+
 ## The action layer (VW-502)
 
 `POST /api/actions/:name` runs an allowlisted tool's own zod schema and its own

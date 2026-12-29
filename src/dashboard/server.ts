@@ -113,6 +113,9 @@
 //   POST /api/control/release-load — release every unit, with no lease. Refused
 //                          unless `VMCP_DASHBOARD_CONTROL` is on. Answers
 //                          `{ ok, sides }`. See `control/release-load.ts`.
+//   GET /api/control/:id  — what became of a command this caller sent (VW-1143).
+//                          Every other control route is a command handed to
+//                          `control/run-command.ts`, as `control/end-workout.ts` is.
 //
 //   ── Phones and iPads (VW-854) ───────────────────────────────────────────
 //   `/api/devices*` pairs, lists and revokes devices. Only this listener has
@@ -264,14 +267,17 @@ import {
 import type { ReplayRecord } from '../state/replay-record.js';
 import type { RestTimerRegistry } from '../state/rest-timer.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
+import { readFreshness, type Freshness } from '../control/freshness.js';
 import { controlIncludes, type DashboardControl } from '../control/release-load.js';
-import { publishUiAction } from '../state/ui-action-event.js';
+import type { CommandReport, CommandSource, ControlCommand } from '../control/run-command.js';
+import { publishCommandEvent, publishUiAction } from '../state/ui-action-event.js';
 import {
+  matchCommandLookup,
   matchControlRoute,
   readReleaseRequest,
   recordRelease,
-  type RELEASE_LOAD_ACTION,
-  type ReleaseSource,
+  submissionReply,
+  RELEASE_LOAD_ACTION,
 } from './control-routes.js';
 import {
   executeRestTap,
@@ -832,6 +838,11 @@ export async function serveDashboardRequest(
     await serveSessionSummary(res, state, decodeURIComponent(summaryMatch[1]));
     return;
   }
+  const actionId = matchCommandLookup(pathname);
+  if (actionId !== null) {
+    serveCommandResult(res, state, access, actionId);
+    return;
+  }
   sendJson(res, 404, { error: 'not_found' });
 }
 
@@ -854,12 +865,13 @@ async function handleWrite(
     sendRejection(res, rejection);
     return;
   }
-  const route = matchWriteRoute(method, pathname);
+  const route = matchWriteRoute(method, pathname, state.control);
   if (route === null) {
     sendJson(res, 404, { error: 'not_found' });
     return;
   }
-  if (route.kind === 'control' && !controlIncludes(state.control?.level ?? 'off', 'release')) {
+  const neededLevel = controlLevelOf(route);
+  if (neededLevel !== null && !controlIncludes(state.control?.level ?? 'off', neededLevel)) {
     sendJson(res, 403, {
       error: 'control_off',
       message: 'dashboard control is switched off on this server',
@@ -877,6 +889,10 @@ async function handleWrite(
     await handleReleaseLoad(req, res, state, access);
     return;
   }
+  if (route.kind === 'command') {
+    await handleCommand(req, res, state, access, route);
+    return;
+  }
   if (route.kind === 'action') {
     await handleAction(req, res, state, access, route);
     return;
@@ -886,6 +902,12 @@ async function handleWrite(
     return;
   }
   await handlePlanMutation(req, res, state, access, route);
+}
+
+/** The control level a write needs, or null for one that is not a control route. */
+function controlLevelOf(route: WriteRoute): 'release' | ControlCommand['level'] | null {
+  if (route.kind === 'control') return 'release';
+  return route.kind === 'command' ? route.command.level : null;
 }
 
 /** The name a write is audited under, and the one the device policy checks. */
@@ -1597,7 +1619,7 @@ async function handleRestTap(
 
 /**
  * `POST /api/control/release-load` (VW-848). The answer goes out before the audit row, so a
- * slow or failed audit cannot hold it up or change it.
+ * slow or failed audit cannot hold it up or change it. The coach hears last.
  */
 async function handleReleaseLoad(
   req: IncomingMessage,
@@ -1614,13 +1636,56 @@ async function handleReleaseLoad(
   }
   const report = await control.releaseLoad();
   sendJson(res, 200, report);
-  if (!hasActionStore(store)) return;
   const { sessionId } = activeSessionContext(state);
-  await recordRelease(store, actionId, { ...tapSource(access), sessionId }, report);
+  const source = { ...tapSource(access), sessionId };
+  const isRepeat = hasActionStore(store) && (await recordRelease(store, actionId, source, report));
+  // A repeated id released again, so a repeat that was not confirmed is still news.
+  if (isRepeat && report.ok) return;
+  publishCommandEvent(state.channels, () => ({
+    action: RELEASE_LOAD_ACTION,
+    surface: source.surface,
+    sessionId,
+    confirmed: report.ok,
+    unconfirmedSlots: report.sides
+      .filter(({ verdict }) => verdict !== 'confirmed')
+      .map(({ slot }) => slot),
+  }));
+}
+
+/** One control command (VW-1143). The run does not depend on the connection staying open. */
+async function handleCommand(
+  req: IncomingMessage,
+  res: ServerResponse,
+  { control }: DashboardServerState,
+  access: RequestAccess,
+  { command }: CommandRoute,
+): Promise<void> {
+  if (control === undefined) throw new Error('a command route ran with no control wired');
+  let body: Record<string, unknown>;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });
+    return;
+  }
+  const submission = await control.commands.submit(command, body, tapSource(access));
+  const reply = submissionReply(submission);
+  sendJson(res, reply.status, reply.body);
+}
+
+/** `GET /api/control/:id`: what became of a command this caller sent. */
+function serveCommandResult(
+  res: ServerResponse,
+  { control }: DashboardServerState,
+  access: RequestAccess,
+  actionId: string,
+): void {
+  const nothing: CommandReport = { actionId, outcome: 'unknown' };
+  sendJson(res, 200, control?.commands.lookup(actionId, tapSource(access)) ?? nothing);
 }
 
 /** Who a tap came from, as far as this server can tell. The body has no say. */
-function tapSource(access: RequestAccess): Pick<ReleaseSource, 'surface' | 'deviceId'> {
+function tapSource(access: RequestAccess): CommandSource {
   if (access.via === 'loopback') return { surface: 'wall' };
   const { id, kind } = access.device;
   return { surface: DEVICE_SURFACES[kind], deviceId: id };
@@ -1940,16 +2005,28 @@ interface ControlRoute {
   name: typeof RELEASE_LOAD_ACTION;
 }
 
-type WriteRoute = ActionRoute | RestRoute | ControlRoute | PlanRoute;
+interface CommandRoute {
+  kind: 'command';
+  name: ControlCommand['name'];
+  command: ControlCommand;
+}
+
+type WriteRoute = ActionRoute | RestRoute | ControlRoute | CommandRoute | PlanRoute;
 
 /** The one path → route match every write goes through. Null means no match. */
-function matchWriteRoute(method: PlanMutationMethod, pathname: string): WriteRoute | null {
+function matchWriteRoute(
+  method: PlanMutationMethod,
+  pathname: string,
+  screenControl: DashboardControl | undefined,
+): WriteRoute | null {
   const action = /^\/api\/actions\/([^/]+)$/.exec(pathname);
   if (action !== null) return { kind: 'action', method, name: decodeURIComponent(action[1]) };
   const rest = method === 'POST' ? matchRestRoute(pathname) : null;
   if (rest !== null) return { kind: 'rest', name: rest };
   const control = method === 'POST' ? matchControlRoute(pathname) : null;
   if (control !== null) return { kind: 'control', name: control };
+  const command = method === 'POST' ? screenControl?.commands.commandAt(pathname) : null;
+  if (command) return { kind: 'command', name: command.name, command };
   return matchPlanRoute(method, pathname);
 }
 
@@ -2426,6 +2503,8 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   const gathered = gatherSnapshotState(state);
   const rev = ++snapshotRev;
   const control = state.control?.level ?? 'off';
+  // Before any wait, so its time is when the live state was read, not when it is sent.
+  const freshness = snapshotFreshness(state);
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
     return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
@@ -2435,11 +2514,14 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   const guidance = await resolveSetGuidance(state, gathered);
   const unitCoupling = await resolveUnitCoupling(state, gathered.exerciseId);
   const barRig = await resolveBarRig(state, gathered.exerciseId, unitCoupling);
+  const nextExercise = await state.control?.nextExercise();
   return {
     ...buildSnapshotView({
       ...gathered,
       ...guidance,
       control,
+      freshness,
+      nextExercise,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),
       ...(barRig !== undefined ? { barRig } : {}),
       ...(expectedSetupCard !== undefined ? { expectedSetupCard } : {}),
@@ -2447,6 +2529,10 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
     }),
     rev,
   };
+}
+
+function snapshotFreshness({ control, slots }: DashboardServerState): Freshness | undefined {
+  return control && readFreshness(slots.values(), control.bootId, Date.now());
 }
 
 async function fetchHistory(

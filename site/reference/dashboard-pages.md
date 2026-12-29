@@ -87,8 +87,8 @@ recorded against the mock adapter never count on this page.
 **Phones (`#/devices`).** Pairs a phone or iPad, lists the paired ones and revokes them. It shows a
 QR code that holds only the dashboard's address, and a code to type into the device. When remote
 access is off it says so, and why. A paired device can see the workout, change the rest, and save
-effort, bodyweight and check-ins. It can release the load only where
-[`VMCP_DASHBOARD_CONTROL`](/reference/environment-variables) allows it, and it can never load a unit.
+effort, bodyweight and check-ins. It cannot load a unit. What else it may do is set by
+[`VMCP_DASHBOARD_CONTROL`](/reference/environment-variables), which is off by default.
 
 **Weight (`#/weight`).** One chart of the bodyweight over 3 months, a year or all of it: each
 counted reading as a dot and the 7-day trend as a line (the mean of the counted readings, drawn

@@ -1,0 +1,278 @@
+// The one path a tap takes to the units, apart from "Release load" (VW-1143).
+//
+// Claim the id, run on a loan, complete. No store transaction spans the run: a handler here
+// waits on Bluetooth, and an open transaction would make every other store call throw.
+//
+// An id runs at most once. Its result is kept in memory, never in the row, because a result
+// may name a load. So after a restart the row still blocks a second run, and the answer is
+// `unknown`.
+
+import { createHash } from 'node:crypto';
+import { z } from 'zod';
+
+import { hashInput, type ActionStore, type AuditedWrite } from '../actions/execute.js';
+import type { DashboardControlLevel } from '../config.js';
+import { mapSdkError } from '../errors.js';
+import { log } from '../logger.js';
+import type { ServerState } from '../state/server-state.js';
+import { publishCommandEvent } from '../state/ui-action-event.js';
+import type { LoanRefusal } from '../state/write-lease.js';
+import { FreshnessSchema, readFreshness, staleReason, type StaleReason } from './freshness.js';
+
+/** What a command did. `refused` promises that nothing was sent to a unit; `failed` does not. */
+export type CommandResult =
+  | { outcome: 'ok'; result: unknown }
+  | { outcome: 'failed'; error: string; message: string; result?: unknown }
+  | { outcome: 'refused'; error: string; message: string };
+
+/** What a screen is told. `unknown` means it may have run, so the screen must not say it did. */
+export type CommandReport = { actionId: string } & (
+  | (CommandResult & { command: string })
+  | { outcome: 'running'; command: string }
+  | { outcome: 'unknown' }
+);
+
+/** One thing a tap may do. Build it with {@link controlCommand}. */
+export interface ControlCommand {
+  /** The audit name, and the name the paired-device policy lists. */
+  readonly name: `control.${string}`;
+  readonly path: `/api/control/${string}`;
+  /** The lowest `VMCP_DASHBOARD_CONTROL` level that switches it on. */
+  readonly level: Exclude<DashboardControlLevel, 'off' | 'release'>;
+  readonly body: z.ZodType<CommandBody>;
+  readonly run: (input: Record<string, unknown>) => Promise<CommandResult>;
+}
+
+type CommandBody = z.infer<z.ZodObject<typeof ENVELOPE>> & Record<string, unknown>;
+
+const ACTION_ID = /^[A-Za-z0-9-]{1,64}$/;
+const ENVELOPE = { actionId: z.string().regex(ACTION_ID), freshness: FreshnessSchema };
+
+/**
+ * Define a command. `input` holds the fields its body takes beside the id and the freshness;
+ * any other field is refused. `run` is called on a loan, at most once per id.
+ */
+export function controlCommand<S extends z.ZodRawShape>(
+  spec: Pick<ControlCommand, 'name' | 'path' | 'level'> & {
+    input: S;
+    run: (input: z.infer<z.ZodObject<S>>) => Promise<CommandResult>;
+  },
+): ControlCommand {
+  const body = z.strictObject({ ...spec.input, ...ENVELOPE });
+  return { ...spec, body, run: spec.run } as unknown as ControlCommand;
+}
+
+/** Who sent it: from the pairing on the remote listener, never from the body. */
+export type CommandSource = Pick<AuditedWrite, 'surface' | 'deviceId'>;
+
+export type Submission =
+  | { kind: 'invalid'; message: string }
+  /** The id belongs to another request. That request's result is not given away. */
+  | { kind: 'id_reused' }
+  | { kind: 'report'; report: CommandReport; replayed: boolean };
+
+interface Run {
+  readonly deviceId: string | undefined;
+  readonly requestHash: string;
+  readonly command: string;
+  readonly finished: Promise<CommandReport>;
+  /** Set once `finished` has resolved. */
+  report?: CommandReport;
+}
+
+/** An id older than this many reads `unknown`. Its row still stops it running again. */
+const MAX_KEPT_RUNS = 200;
+
+/** Stored on every row in place of a hash of the body, which could be guessed back to a load. */
+const COMMAND_INPUT_HASH = createHash('sha256').update('control-command').digest('hex');
+
+export type RunnerStore = Pick<ActionStore, 'claimUiAction' | 'completeUiAction'>;
+export type RunnerState = Pick<ServerState, 'slots' | 'lease' | 'channels'> & {
+  store: RunnerStore;
+};
+
+export class CommandRunner {
+  private readonly runs = new Map<string, Run>();
+
+  constructor(
+    private readonly state: RunnerState,
+    private readonly bootId: string,
+    private readonly commands: readonly ControlCommand[] = [],
+  ) {}
+
+  commandAt(pathname: string): ControlCommand | null {
+    return this.commands.find(({ path }) => path === pathname) ?? null;
+  }
+
+  /** Run a command, or wait for the run its id already has. A caller who leaves cancels nothing. */
+  async submit(
+    command: ControlCommand,
+    rawBody: unknown,
+    source: CommandSource,
+  ): Promise<Submission> {
+    const parsed = command.body.safeParse(rawBody);
+    if (!parsed.success) return { kind: 'invalid', message: parsed.error.message };
+    const { actionId } = parsed.data;
+    const requestHash = hashInput({ command: command.name, body: rawBody });
+    const earlier = this.runs.get(actionId);
+    if (earlier === undefined) {
+      const run = this.start(command, parsed.data, source, requestHash);
+      return { kind: 'report', report: await run.finished, replayed: false };
+    }
+    if (earlier.deviceId !== source.deviceId || earlier.requestHash !== requestHash) {
+      return { kind: 'id_reused' };
+    }
+    return { kind: 'report', report: await earlier.finished, replayed: true };
+  }
+
+  /** One command's result, for the caller that sent it. Anyone else reads `unknown`. */
+  lookup(actionId: string, { deviceId }: Pick<CommandSource, 'deviceId'>): CommandReport {
+    const run = this.runs.get(actionId);
+    if (run === undefined || run.deviceId !== deviceId) return { actionId, outcome: 'unknown' };
+    return run.report ?? { actionId, command: run.command, outcome: 'running' };
+  }
+
+  /** Remember the id before the first wait, so a second request can only find this run. */
+  private start(
+    command: ControlCommand,
+    body: CommandBody,
+    source: CommandSource,
+    requestHash: string,
+  ): Run {
+    const finished = this.claimRunComplete(command, body, source);
+    const run: Run = { deviceId: source.deviceId, requestHash, command: command.name, finished };
+    this.runs.set(body.actionId, run);
+    void finished.then((report) => {
+      run.report = report;
+      this.tellCoach(command, body, source, report);
+    });
+    const [oldest] = this.runs.keys();
+    if (this.runs.size > MAX_KEPT_RUNS && oldest !== undefined) this.runs.delete(oldest);
+    return run;
+  }
+
+  private async claimRunComplete(
+    command: ControlCommand,
+    body: CommandBody,
+    source: CommandSource,
+  ): Promise<CommandReport> {
+    const { actionId } = body;
+    const claim = await this.claim(command.name, actionId, source);
+    // An earlier boot, or another action, has this id. Never run it: it may have run already.
+    if (claim === 'taken') return { actionId, outcome: 'unknown' };
+    const result =
+      claim === 'failed' ? refused('not_recorded') : await this.runOnLoan(command, body);
+    if (claim === 'claimed') await this.complete(actionId, result);
+    return { actionId, command: command.name, ...result };
+  }
+
+  /** Called once per run, so a repeat adds no event. A refusal sent nothing, so it has none. */
+  private tellCoach(
+    { name }: ControlCommand,
+    { freshness }: CommandBody,
+    { surface }: CommandSource,
+    { outcome }: CommandReport,
+  ): void {
+    if (outcome !== 'ok' && outcome !== 'failed') return;
+    publishCommandEvent(this.state.channels, () => ({
+      action: name,
+      surface,
+      // The session open now, or the one this command ended.
+      sessionId: this.readFreshness().sessionId ?? freshness.sessionId ?? undefined,
+      confirmed: outcome === 'ok',
+    }));
+  }
+
+  private async claim(
+    actionName: string,
+    actionId: string,
+    source: CommandSource,
+  ): Promise<'claimed' | 'taken' | 'failed'> {
+    try {
+      const { sessionId } = this.readFreshness();
+      const claim = await this.state.store.claimUiAction({
+        actionId,
+        actionName,
+        actor: 'user',
+        surface: source.surface,
+        ...(source.deviceId === undefined ? {} : { deviceId: source.deviceId }),
+        ...(sessionId === null ? {} : { sessionId }),
+        inputHash: COMMAND_INPUT_HASH,
+        createdAt: new Date().toISOString(),
+      });
+      return claim.kind;
+    } catch (err) {
+      log.warn(`control: ${actionName} was not run, because it could not be recorded`, err);
+      return 'failed';
+    }
+  }
+
+  /** The command has finished whatever happens here, so a failure is only logged. */
+  private async complete(actionId: string, outcome: CommandResult): Promise<void> {
+    try {
+      await this.state.store.completeUiAction({
+        actionId,
+        ...(outcome.outcome === 'ok'
+          ? { resultStatus: 'ok' }
+          : { resultStatus: 'error', resultCode: outcome.error }),
+        result: null,
+        completedAt: new Date().toISOString(),
+      });
+    } catch (err) {
+      log.warn('control: a command ran, but completing its record failed', err);
+    }
+  }
+
+  /** Nothing waits between the freshness check and the loan, so the state cannot move between. */
+  private async runOnLoan(
+    command: ControlCommand,
+    { actionId: _id, freshness, ...input }: CommandBody,
+  ): Promise<CommandResult> {
+    const stale = staleReason(freshness, this.readFreshness());
+    if (stale !== null) return refused(stale);
+    const loan = await this.state.lease.borrow(() => runSafely(command, input));
+    if (loan.ok) return loan.value;
+    return refused(loan.reason === 'engaged' && this.isSetOpen() ? 'set_open' : loan.reason);
+  }
+
+  private isSetOpen(): boolean {
+    return [...this.state.slots.values()].some(({ live }) => live.set !== undefined);
+  }
+
+  private readFreshness() {
+    return readFreshness(this.state.slots.values(), this.bootId, Date.now());
+  }
+}
+
+/** A throw may come after a write, so it is `failed`, and keeps its code (`LEASE_LOST`). */
+async function runSafely(
+  command: ControlCommand,
+  input: Record<string, unknown>,
+): Promise<CommandResult> {
+  try {
+    return await command.run(input);
+  } catch (err) {
+    const { code, message } = mapSdkError(err);
+    return { outcome: 'failed', error: code, message };
+  }
+}
+
+type RefusalCode = StaleReason | LoanRefusal | 'not_recorded' | 'set_open';
+
+const REFUSALS: Readonly<Record<RefusalCode, string>> = {
+  server_restarted: 'the server restarted since this screen was drawn; read the snapshot again',
+  session_changed: 'the session changed since this screen was drawn; read the snapshot again',
+  exercise_changed: 'the exercise changed since this screen was drawn; read the snapshot again',
+  set_changed: 'a set closed since this screen was drawn; read the snapshot again',
+  screen_too_old: 'this screen is too old to act on; read the snapshot again',
+  set_open: 'Finish the set first.',
+  engaged: 'a cable may be loaded',
+  transferring: 'the units are being handed to another coach session',
+  command_in_flight: 'the coach is changing something',
+  already_lent: 'another screen is changing something',
+  not_recorded: 'the command could not be recorded, so it was not run',
+};
+
+function refused(error: RefusalCode): CommandResult {
+  return { outcome: 'refused', error, message: REFUSALS[error] };
+}

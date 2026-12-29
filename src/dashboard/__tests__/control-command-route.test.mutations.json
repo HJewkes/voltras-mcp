@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a command ignores its own level",
+      "file": "src/dashboard/server.ts",
+      "find": "  return route.kind === 'command' ? route.command.level : null;\n",
+      "replace": "  return route.kind === 'command' ? 'release' : null;\n",
+      "kills": ["the level at workout refuses /api/control/step-load from every screen"]
+    },
+    {
+      "name": "any screen can read any result",
+      "file": "src/control/run-command.ts",
+      "find": "run === undefined || run.deviceId !== deviceId",
+      "replace": "run === undefined",
+      "kills": ["a command shows its result to no other screen"]
+    },
+    {
+      "name": "a refusal answers 200",
+      "file": "src/dashboard/control-routes.ts",
+      "find": "report.outcome === 'refused' ? 409 : 200",
+      "replace": "200",
+      "kills": ["a command answers 409 when it is refused, or its id was used for something else"]
+    },
+    {
+      "name": "a paired device is recorded as the wall",
+      "file": "src/dashboard/server.ts",
+      "find": "submit(command, body, tapSource(access))",
+      "replace": "submit(command, body, { surface: 'wall' })",
+      "kills": ["a command is recorded from the pairing of a paired phone"]
+    }
+  ]
+}

@@ -12,6 +12,8 @@ import type {
 } from '../../../read-models/session-summary-view';
 
 const SET_COLUMN_WIDTH = 80;
+/** Two set columns side by side: any less and the facts line breaks to a letter per line. */
+export const EVIDENCE_COLUMN_MIN_WIDTH = 2 * SET_COLUMN_WIDTH + SPACE.xxs;
 
 /**
  * The two session facts, then one column per set: reps, load and velocity loss.

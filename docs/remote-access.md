@@ -6,8 +6,9 @@ have paired. The dashboard's own port, 7723, trusts whoever reaches it, so Serve
 point there.
 
 A paired device can see the workout, change the rest, and save effort, bodyweight and
-check-ins. It cannot load a unit. It cannot release one either, unless you
-set `VMCP_DASHBOARD_CONTROL`, which is off by default. To stop a set, use the unit's own controls.
+check-ins. It cannot load a unit. `VMCP_DASHBOARD_CONTROL`, which is off by default, lets it do
+more: `release` lets it release the load, and `workout` also lets it start and end the workout
+and move to the next exercise. To stop a set, use the unit's own controls.
 
 ## Set up the Mac
 
