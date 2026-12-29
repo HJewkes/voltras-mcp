@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a drop before engagement leaves no flow mark",
+      "file": "src/state/event-bridge.ts",
+      "find": "        if (isGuidedLoadPreEngaged(lastGuidedLoadPhase)) markGuidedLoadCutOff(slot);\n",
+      "replace": "",
+      "kills": [
+        "dropped at armed, reads unknown until an unload has ended the guided load",
+        "dropped at countdown, reads unknown until an unload has ended the guided load",
+        "dropped at engaging, reads unknown until an unload has ended the guided load"
+      ]
+    },
+    {
+      "name": "every drop leaves the flow mark",
+      "file": "src/state/event-bridge.ts",
+      "find": "        if (isGuidedLoadPreEngaged(lastGuidedLoadPhase)) markGuidedLoadCutOff(slot);",
+      "replace": "        markGuidedLoadCutOff(slot);",
+      "kills": ["raises no doubt when the guided load had been ended before the drop"]
+    },
+    {
+      "name": "a drop after an unsettled timeout leaves no flow mark",
+      "file": "src/state/load-state.ts",
+      "find": "    if (slot.loadUncertainty.reason === 'guided_load_timeout') {\n      slot.loadUncertainty.flowMayRun = true;\n    }\n",
+      "replace": "",
+      "kills": ["dropped at timeout, reads unknown until an unload has ended the guided load"]
+    }
+  ]
+}

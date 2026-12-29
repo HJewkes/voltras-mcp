@@ -23,6 +23,8 @@ export interface UnloadHold {
   running: number;
   /** One of them passed its deadline. */
   held: boolean;
+  /** One of them still has a guided-load exit to send, which a link drop would lose. */
+  exitOwed: boolean;
   /** Settles when every one so far has its answer: a result, or the deadline. Never rejects. */
   answered: Promise<unknown>;
 }

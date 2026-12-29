@@ -200,3 +200,49 @@ describe('device.exit_guided_load when the exit fails', () => {
     expect(readSlotLoadState(slot)).toBe('unloaded');
   });
 });
+
+// VW-1193: the poll window is the SDK's, not the unit's, so the unit's own flow
+// can still be running after a timeout.
+describe('unloading a unit whose guided load timed out', () => {
+  beforeEach(() => {
+    client.guidedLoadState.phase = 'timeout';
+    markGuidedLoadTimeout(slot);
+  });
+
+  it('ends the flow as well as releasing the motor', async () => {
+    exit = 'sends';
+
+    await expect(unloadSingleSlot(state as never, 'primary')).resolves.toBe('confirmed');
+
+    expect(writes).toEqual(['unload', 'exit']);
+    expect(readSlotLoadState(slot)).toBe('unloaded');
+  });
+
+  it('ends it after a reconnect, when only the mark still says it timed out', async () => {
+    client.guidedLoadState.phase = 'idle';
+    exit = 'sends';
+
+    await unloadSingleSlot(state as never, 'primary');
+
+    expect(writes).toEqual(['unload', 'exit']);
+  });
+
+  it('stays unknown when the release is confirmed but the exit fails', async () => {
+    await expect(unloadSingleSlot(state as never, 'primary')).resolves.toBe('unconfirmed');
+
+    expect(readSlotLoadState(slot)).toBe('unknown');
+  });
+
+  it('leaves a set the lifter opened afterwards alone', async () => {
+    exit = 'sends';
+    slot.live.set = { setId: 'later-set' };
+    // The first thing closing a set does.
+    const closing = vi.fn();
+    Object.assign(state, { setWatchdog: { cancel: closing } });
+
+    await unloadSingleSlot(state as never, 'primary');
+
+    expect(writes).toContain('exit');
+    expect(closing).not.toHaveBeenCalled();
+  });
+});

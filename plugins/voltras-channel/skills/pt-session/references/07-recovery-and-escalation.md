@@ -114,12 +114,12 @@ If someone is under load and you cannot get the lease, unload first, argue later
 
 ### Mode H — a stop or unload came back `unconfirmed`
 
-`device.unload → read_back.verdict: "unconfirmed"`, a `deterministic_stop_triggered` event whose content carries `release: "unconfirmed"`, the spoken reply "Stopping. Check the cable, the weight may still be on", or the error `UNLOAD_UNCONFIRMED`. All mean the same thing: **the device did not report the release. Treat the cable as loaded.**
+`device.unload → read_back.verdict: "unconfirmed"`, a `deterministic_stop_triggered` event whose content carries `release: "unconfirmed"`, the spoken reply "Stopping. Check the cable, the weight may still be on", or the error `UNLOAD_UNCONFIRMED`. All mean the same thing: **the release is not certain. Treat the cable as loaded.** Either the device did not report it, or a guided load could not be ended and the unit may still engage after a release it did report.
 
 1. Tell the lifter to keep clear of the handle.
 2. `device.unload {slot}` again. Read the verdict.
 3. Ask them to confirm by eye that the cable is slack before anyone loads it.
-4. Read `device.get_state`. While `load_state` is `unknown` or `loaded`, follow `load_note` or call `device.unload`; it reads `unloaded` once the device reports the release.
+4. Read `device.get_state`. While `load_state` is `unknown` or `loaded`, follow `load_note` or call `device.unload`; it reads `unloaded` once the device reports the release and any guided load has been ended.
 
 `RELEASE_PENDING`, or a note that a release is still waiting: rack it, use the unit's own controls, then `device.disconnect` and `device.connect` that unit. Until then nobody loads it, from its own screen either: the late release could drop that load.
 

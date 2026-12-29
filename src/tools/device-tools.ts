@@ -144,7 +144,6 @@ import {
   settleRelease,
   startBarUnload,
   stopGuidedLoadPoll,
-  tryGuidedLoadExit,
   unloadSlot,
   type BarUnload,
 } from '../state/device-exit.js';
@@ -2417,16 +2416,13 @@ async function reportPairedUnload(
  * `device.exit_guided_load` after the poll window closed (VW-998). The unit may
  * have engaged after the window, so this is a teardown of a possibly-loaded
  * cable: unload first, because only the unload waits for the device to report
- * the release, then write the exit so the firmware leaves direct load too.
+ * the release, then write the exit so the firmware leaves direct load too. The
+ * unload does both on such a slot; an exit that failed fails this call.
  */
 async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promise<UnloadReadBack> {
   const slot = getSlot(state, slotId);
-  const release = await unloadSlot(state, slotId).catch(async (err: unknown) => {
-    await tryGuidedLoadExit(slot);
-    throw err;
-  });
-  await sendGuidedLoadExit(slot);
-  await reapGuidedLoadScaffold(state, slotId, { onlyGuidedLoadSet: true });
+  const release = await unloadSlot(state, slotId);
+  if (flowMayRun(slot)) throwSdkLike('GUIDED_LOAD_EXIT_UNCONFIRMED', loadUnknownNote(slot));
   return readBackUnload({
     slotId,
     phase: slot.client.guidedLoadState.phase,

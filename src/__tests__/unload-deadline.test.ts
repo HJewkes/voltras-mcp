@@ -388,11 +388,36 @@ describe('a link drop', () => {
     (slotOf('left').client as { motorState: string }).motorState = 'unknown';
     expect(loadOf('left')).toBe('unknown');
     // A hold that belongs to the new connection must outlive the old connection's result.
-    const next = { running: 1, held: true, answered: Promise.resolve() };
+    const next = { running: 1, held: true, exitOwed: false, answered: Promise.resolve() };
     slotOf('left').unloadHold = next;
     older.finish();
     await pass(0);
     expect(slotOf('left').unloadHold).toBe(next);
+  });
+
+  it.each([
+    ['already answered', UNLOAD_ANSWER_MS],
+    ['not answered yet', 0],
+  ])('keeps the guided-load exit owed when its unload was %s', async (_, ms) => {
+    const unit = connect('left');
+    const client = slotOf('left').client as unknown as Record<string, unknown>;
+    client.guidedLoadState = { phase: 'active' };
+    unit.hang();
+    start('device.unload', { slot: 'left' });
+    await pass(ms);
+    unit.drop();
+
+    // The client a reconnect brings knows nothing of the flow, and reports a released motor.
+    const { loadUncertainty } = slotOf('left');
+    state.slots.delete('left');
+    connect('left');
+    Object.assign(slotOf('left'), { loadUncertainty });
+    (slotOf('left').client as { motorState: string }).motorState = 'unloaded';
+    expect(loadOf('left')).toBe('unknown');
+
+    await call('device.unload', { slot: 'left' });
+    expect(writes).toEqual(['unload:left', 'exit:left']);
+    expect(loadOf('left')).toBe('unloaded');
   });
 
   it('before the deadline starts no hold on the next connection', async () => {

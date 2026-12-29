@@ -186,6 +186,16 @@
       "find": "Promise.all([hold.answered, answered])",
       "replace": "answered",
       "kills": ["waits for every unload, not only the latest, when a later one finishes first"]
+    },
+    {
+      "name": "a drop loses the guided-load exit that was still queued",
+      "file": "src/state/load-state.ts",
+      "find": "  if (slot.unloadHold?.exitOwed === true) markGuidedLoadCutOff(slot, now);\n",
+      "replace": "",
+      "kills": [
+        "keeps the guided-load exit owed when its unload was already answered",
+        "keeps the guided-load exit owed when its unload was not answered yet"
+      ]
     }
   ]
 }

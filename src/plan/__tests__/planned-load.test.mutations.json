@@ -77,7 +77,7 @@
       "name": "an unknown scale on a shared bar gives a number",
       "file": "src/plan/planned-load.ts",
       "find": "  if (lift === 'one_unit') return undefined;\n",
-      "replace": "  if (lift !== 'separate') return undefined;\n",
+      "replace": "  if (lift === 'one_unit' || lift === 'shared_bar') return undefined;\n",
       "kills": [
         "plannedUnitSetting (VW-1176) gives no load on a shared bar when nobody said what the number counts"
       ]
@@ -85,8 +85,8 @@
     {
       "name": "an imported number for two handles gives a load",
       "file": "src/plan/planned-load.ts",
-      "find": "lift === 'separate' && row.externalId === undefined",
-      "replace": "lift === 'separate'",
+      "find": "lift !== 'shared_bar' && row.externalId === undefined",
+      "replace": "lift !== 'shared_bar'",
       "kills": [
         "plannedUnitSetting (VW-1176) gives no load for an unmarked imported number on separate units"
       ]
@@ -141,6 +141,65 @@
       "find": " && perUnitLbs <= ladder.maxLbs",
       "replace": "",
       "kills": ["plannedUnitSetting (VW-1176) never moves a number into the range a unit can take"]
+    },
+    {
+      "name": "a lift nobody described is folded into separate handles",
+      "file": "src/plan/lift-units.ts",
+      "find": "    if (coupling === undefined) return 'not_stated';\n",
+      "replace": "    if (coupling === undefined) return 'separate';\n",
+      "kills": [
+        "readLiftUnits (VW-1176) says so when no card states how a cable lift is joined",
+        "readLiftUnits (VW-1176) says so when a card gives two units and not how they are joined"
+      ]
+    },
+    {
+      "name": "an unchanged weight sent again is stamped",
+      "file": "src/plan/planned-scale.ts",
+      "find": "  if (previous.exerciseId === next.exerciseId) return previous.targetWeightScale;\n",
+      "replace": "  if (previous.exerciseId === next.exerciseId) return scaleOf(lift);\n",
+      "kills": [
+        "stampWeightScale (VW-1176) leaves an unknown weight unknown when it is sent again unchanged",
+        "stampWeightScale (VW-1176) keeps a known scale when the weight is unchanged, whatever the card says now"
+      ]
+    },
+    {
+      "name": "a scale is kept across a change of lift",
+      "file": "src/plan/planned-scale.ts",
+      "find": "  return stillTotal ? 'bar_total' : undefined;",
+      "replace": "  return stillTotal ? 'bar_total' : previous.targetWeightScale;",
+      "kills": [
+        "stampWeightScale (VW-1176) forgets the scale when the lift changes and the weight does not"
+      ]
+    },
+    {
+      "name": "a total carried off the bar loses its mark",
+      "file": "src/plan/planned-scale.ts",
+      "find": "  return stillTotal ? 'bar_total' : undefined;",
+      "replace": "  return stillTotal ? undefined : undefined;",
+      "kills": [
+        "stampWeightScale (VW-1176) never lets a total carried off the bar read as each unit"
+      ]
+    },
+    {
+      "name": "a new weight is stamped when the card could not be read",
+      "file": "src/plan/planned-scale.ts",
+      "find": "  return lift === 'separate' || lift === 'one_unit' ? 'each_unit' : undefined;",
+      "replace": "  return lift === 'no_unit' ? undefined : 'each_unit';",
+      "kills": ["stampWeightScale (VW-1176) stamps a new weight on unreadable as undefined"]
+    },
+    {
+      "name": "a cleared weight keeps its scale",
+      "file": "src/plan/planned-scale.ts",
+      "find": "  if (next.targetWeightLbs === undefined) return undefined;\n",
+      "replace": "  if (next.targetWeightLbs === undefined) return next.targetWeightScale;\n",
+      "kills": ["stampWeightScale (VW-1176) clears the scale with the weight"]
+    },
+    {
+      "name": "a shared bar's weight is stamped as one unit's",
+      "file": "src/plan/planned-scale.ts",
+      "find": "  if (lift === 'shared_bar') return 'bar_total';\n",
+      "replace": "  if (lift === 'shared_bar') return 'each_unit';\n",
+      "kills": ["stampWeightScale (VW-1176) stamps a new weight on shared_bar as bar_total"]
     }
   ]
 }
