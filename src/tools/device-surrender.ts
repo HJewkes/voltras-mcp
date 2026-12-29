@@ -42,6 +42,7 @@ import { settleSideUnload, type SideUnload } from '../state/device-exit.js';
 import type { StoredSet } from '../store/types.js';
 import { bindUnit, mayUnitEngage, type BoundUnit } from '../state/device-load-marks.js';
 import { isDeviceEngaged, type ServerState } from '../state/server-state.js';
+import { RELEASE_PENDING_NOTE, isReleaseHeld } from '../state/unload-hold.js';
 import { log } from '../logger.js';
 import { mapSdkError } from '../errors.js';
 
@@ -226,7 +227,10 @@ function toSlotSurrender(
   }
   const mayEngage = mayUnitEngage(state, unit);
   if (side.outcome === 'unconfirmed') {
-    if (!mayEngage) {
+    // A side can be both held and still able to engage, so both notes are kept.
+    if (isReleaseHeld(unit.slot)) {
+      appendError(outcome, RELEASE_PENDING_NOTE);
+    } else if (!mayEngage) {
       appendError(outcome, 'the unload was sent but the device did not confirm the release');
     }
   } else if (side.outcome === 'offline' && heldOffline.has(side.slotId)) {

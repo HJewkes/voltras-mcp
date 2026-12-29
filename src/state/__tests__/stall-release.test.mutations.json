@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a side with a queued release is written to again",
+      "file": "src/state/stall-release.ts",
+      "find": "  if (isReleaseHeld(slot)) return true;\n",
+      "replace": "",
+      "kills": ["says so in time, without retrying, when a write to one unit hangs"]
+    },
+    {
+      "name": "a side disconnected since stops the report",
+      "file": "src/state/stall-release.ts",
+      "find": "  if (slot === undefined) return true;\n",
+      "replace": "  if (slot === undefined) throw new Error('Unknown slot');\n",
+      "kills": [
+        "still speaks and reports when left is disconnected while the write to right hangs",
+        "still speaks and reports when right is disconnected while the write to right hangs",
+        "still speaks and reports when an unconfirmed side is disconnected before its retry"
+      ]
+    }
+  ]
+}

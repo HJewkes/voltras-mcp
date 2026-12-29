@@ -22,6 +22,7 @@ import {
   type LoadState,
 } from '../state/load-state.js';
 import { getSlot, type ServerState } from '../state/server-state.js';
+import { RELEASE_PENDING_NOTE, isReleaseHeld } from '../state/unload-hold.js';
 import { mayEngageText } from './pair-call-off.js';
 
 export const BilateralUnloadInput = z
@@ -100,6 +101,8 @@ function sideVerdict(state: ServerState, side: SideUnload): SideVerdict {
   const base = { slot: side.slotId, verdict, observed_load_state: readSlotLoadState(slot) };
   if (verdict === 'confirmed') return base;
   const reason = verdict === 'failed' ? ` ${mapSdkError(side.error).message}` : '';
+  if (isReleaseHeld(slot))
+    return { ...base, note: `Treat this side as loaded. ${RELEASE_PENDING_NOTE}` };
   if (!flowMayRun(slot)) return { ...base, note: SIDE_NOTES[verdict] + reason };
   // `unconfirmed` here can follow a release the device did report, so its usual note may be false.
   const lead = verdict === 'unconfirmed' ? 'Treat this side as loaded.' : SIDE_NOTES[verdict];
@@ -110,10 +113,11 @@ function lifterWarning(state: ServerState, open: readonly SideVerdict[]): string
   const engaging = open.filter((side) => flowMayRun(getSlot(state, side.slot)));
   const mayEngage =
     engaging.length === 0 ? '' : `${mayEngageText(engaging.map((side) => side.slot).join(', '))} `;
+  const held = open.some((side) => isReleaseHeld(getSlot(state, side.slot)));
   const names = open.map((side) => `${side.slot} (${side.verdict})`).join(', ');
   return (
     `Not confirmed released: ${names}. Tell the lifter now that this side may still be loaded: ` +
     `keep hold of the bar and rack it. ${mayEngage}Then call bilateral.unload again and check ` +
-    'each cable by eye.'
+    `each cable by eye.${held ? ` ${RELEASE_PENDING_NOTE}` : ''}`
   );
 }

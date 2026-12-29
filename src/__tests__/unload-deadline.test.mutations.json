@@ -1,0 +1,240 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the answer waits for a hung write",
+      "file": "src/state/device-exit.ts",
+      "find": "Promise.race([ended, deadline])",
+      "replace": "ended",
+      "kills": [
+        "device.unload answers unconfirmed in time and says to use the unit itself",
+        "bilateral.unload names that side and releases the other at once"
+      ]
+    },
+    {
+      "name": "a late release does not hold the slot",
+      "file": "src/state/device-exit.ts",
+      "find": "      hold.held = true;\n",
+      "replace": "",
+      "kills": ["refuses a spoken weight"]
+    },
+    {
+      "name": "the hold ends at the answer",
+      "file": "src/state/device-exit.ts",
+      "find": "  clearTimeout(timer);\n  return side;",
+      "replace": "  clearTimeout(timer);\n  delete slot.unloadHold;\n  return side;",
+      "kills": ["is held until the release itself has finished, not an older write"]
+    },
+    {
+      "name": "the hold never ends",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (hold.running === 0) delete slot.unloadHold;\n",
+      "replace": "",
+      "kills": ["is held until the release itself has finished, not an older write"]
+    },
+    {
+      "name": "the hold ends with the release alone",
+      "file": "src/state/device-exit.ts",
+      "find": "    endUnload(slot, hold, side);\n    return side;\n  });\n",
+      "replace": "    return side;\n  });\n  void slot.client.unloadDevice().then(() => endUnload(slot, hold, { slotId, outcome: 'confirmed' }));\n",
+      "kills": ["is held until the guided-load exit behind the release has finished too"]
+    },
+    {
+      "name": "a late failure leaves the older report standing",
+      "file": "src/state/device-exit.ts",
+      "find": "    if (side.outcome !== 'confirmed') markReleaseFailed(slot);\n",
+      "replace": "",
+      "kills": ["stays unknown when the late release fails, even over an older released report"]
+    },
+    {
+      "name": "a result from the old link ends the new hold",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (slot.unloadHold !== hold) return;\n",
+      "replace": "",
+      "kills": ["ends the hold, leaves the load unknown, and a late result does not settle it"]
+    },
+    {
+      "name": "a second unload queues a second release",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (isReleaseHeld(slot)) return pending;\n",
+      "replace": "",
+      "kills": ["answers a second unload at once and queues no second release"]
+    },
+    {
+      "name": "a held side reads by its last report",
+      "file": "src/state/load-state.ts",
+      "find": "  if (isReleaseHeld(slot)) return 'unknown';\n",
+      "replace": "",
+      "kills": ["device.unload answers unconfirmed in time and says to use the unit itself"]
+    },
+    {
+      "name": "a drop keeps the hold",
+      "file": "src/state/load-state.ts",
+      "find": "  delete slot.unloadHold;\n",
+      "replace": "",
+      "kills": [
+        "ends the hold, leaves the load unknown, and a late result does not settle it",
+        "before the deadline starts no hold on the next connection"
+      ]
+    },
+    {
+      "name": "a drop forgets that the side was held",
+      "file": "src/state/load-state.ts",
+      "find": "if (!mayHoldLoad && !releaseHeld) return;",
+      "replace": "if (!mayHoldLoad) return;",
+      "kills": ["ends the hold, leaves the load unknown, and a late result does not settle it"]
+    },
+    {
+      "name": "the guard lets a held slot be loaded",
+      "file": "src/lease-guard.ts",
+      "find": "reach.find(isReleaseHeld)",
+      "replace": "undefined as SlotState | undefined",
+      "kills": ["refuses device.set_weight { slot: 'left', lbs: 50 } before anything is queued"]
+    },
+    {
+      "name": "a call that names no slot is let through",
+      "file": "src/lease-guard.ts",
+      "find": "  if (ids === undefined) return all;",
+      "replace": "  if (ids === undefined) return [];",
+      "kills": ["refuses set.start {} before anything is queued"]
+    },
+    {
+      "name": "a list of slots is not read",
+      "file": "src/lease-guard.ts",
+      "find": "Array.isArray(slots) ? slots : undefined",
+      "replace": "Array.isArray(slots) ? [] : undefined",
+      "kills": [
+        "refuses bilateral.cascade { slots: [ 'left', 'right' ] } before anything is queued"
+      ]
+    },
+    {
+      "name": "the other unit is refused too",
+      "file": "src/lease-guard.ts",
+      "find": "  const named = all.filter((slot) => ids.includes(slot.slotId));",
+      "replace": "  const named = all;",
+      "kills": ["leaves the other unit usable by name"]
+    },
+    {
+      "name": "a running guided load still triggers",
+      "file": "src/tools/device-tools.ts",
+      "find": "    assertNoUnloadRunning(slot, guidedSlotId);\n",
+      "replace": "",
+      "kills": ["does not trigger a guided load once its own earlier writes come through"]
+    },
+    {
+      "name": "a waiting set still starts the motor",
+      "file": "src/tools/set-tools.ts",
+      "find": "    assertNoUnloadRunning(slot, slotId);\n",
+      "replace": "",
+      "kills": [
+        "does not start the motor for a waiting set while a later unload is still running",
+        "does not start the motor for a waiting set while a later unload is held"
+      ]
+    },
+    {
+      "name": "a disconnect waits on the hung write",
+      "file": "src/tools/device-tools.ts",
+      "find": "if (wasConnected && !isReleaseHeld(slot)) {",
+      "replace": "if (wasConnected) {",
+      "kills": ["can be disconnected without waiting on the hung write"]
+    },
+    {
+      "name": "the lifter is not told to leave the unit alone",
+      "file": "src/state/unload-hold.ts",
+      "find": "from its own screen either, ",
+      "replace": "",
+      "kills": ["refuses slot.swap {} before anything is queued"]
+    },
+    {
+      "name": "a spoken weight reaches a held slot",
+      "file": "src/tools/voice-weight.ts",
+      "find": "context.isReleaseHeld(choice.slot.slot)",
+      "replace": "false",
+      "kills": ["refuses a spoken weight"]
+    },
+    {
+      "name": "a motor start does not wait for a running unload",
+      "file": "src/lease-guard.ts",
+      "find": "if (MOTOR_START_COMMANDS.has(name)) await Promise.all(reach.map(unloadsAnswered));",
+      "replace": "",
+      "kills": ["follows the release once it has settled, as it does after any unload"]
+    },
+    {
+      "name": "a running unload refuses a motor start outright",
+      "file": "src/lease-guard.ts",
+      "find": "if (MOTOR_START_COMMANDS.has(name)) await Promise.all(reach.map(unloadsAnswered));",
+      "replace": "if (MOTOR_START_COMMANDS.has(name) && reach.some((slot) => slot.unloadHold !== undefined)) return errorResult({ code: 'RELEASE_PENDING', message: '' });",
+      "kills": ["follows the release once it has settled, as it does after any unload"]
+    },
+    {
+      "name": "a setter waits for a running unload too",
+      "file": "src/lease-guard.ts",
+      "find": "if (MOTOR_START_COMMANDS.has(name)) await",
+      "replace": "if (LOAD_COMMANDS.has(name)) await",
+      "kills": ["starts at once with no unload running, and a setter never waits for one"]
+    },
+    {
+      "name": "only a held release stops a waiting set",
+      "file": "src/state/unload-hold.ts",
+      "find": "  if (slot.unloadHold === undefined) return;",
+      "replace": "  if (!isReleaseHeld(slot)) return;",
+      "kills": ["does not start the motor for a waiting set while a later unload is still running"]
+    },
+    {
+      "name": "a waiting command hears only the latest unload",
+      "file": "src/state/device-exit.ts",
+      "find": "Promise.all([hold.answered, answered])",
+      "replace": "answered",
+      "kills": ["waits for every unload, not only the latest, when a later one finishes first"]
+    },
+    {
+      "name": "a drop loses the guided-load exit that was still queued",
+      "file": "src/state/load-state.ts",
+      "find": "  if (slot.unloadHold?.exitOwed === true) markGuidedLoadCutOff(slot, now);\n",
+      "replace": "",
+      "kills": [
+        "keeps the exit owed through a real disconnect, unload already answered, from left to left",
+        "keeps the exit owed through a real disconnect, unload not answered yet, from left to left"
+      ]
+    },
+    {
+      "name": "the other side of a shared bar may be loaded",
+      "file": "src/tools/held-bar.ts",
+      "find": "  return [...named, ...others.filter((_, i) => sharing[i])];",
+      "replace": "  return [...named];",
+      "kills": [
+        "refuses set.start on the other side, and names the held one",
+        "refuses a spoken weight on the other side",
+        "waits for the other side to finish before it starts a motor"
+      ]
+    },
+    {
+      "name": "two separate handles count as one bar",
+      "file": "src/tools/held-bar.ts",
+      "find": "(await sharedBarFor(state, slotIds)) !== undefined",
+      "replace": "true",
+      "kills": ["keeps two separate handles independent"]
+    },
+    {
+      "name": "the lift named by the call is ignored",
+      "file": "src/tools/held-bar.ts",
+      "find": "  if (barLiftKind(exerciseId) !== null) return true;\n",
+      "replace": "",
+      "kills": ["refuses a guided load that names the bar lift itself, with no session open"]
+    },
+    {
+      "name": "the slots are swapped under a running unload",
+      "file": "src/state/slot-manager.ts",
+      "find": "    hasUnitWork(slot.client) ||\n",
+      "replace": "",
+      "kills": ["refuses a slot swap while an unload is still running on either side"]
+    },
+    {
+      "name": "a removed slot forgets its held release",
+      "file": "src/state/slot-manager.ts",
+      "find": "  noteSlotDisconnect(slot, false);\n  stowLoadMark(state, slot);\n",
+      "replace": "  stowLoadMark(state, slot);\n",
+      "kills": ["keeps the doubt about a held unit whose slot goes with no drop reported"]
+    }
+  ]
+}

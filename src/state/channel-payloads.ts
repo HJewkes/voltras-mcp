@@ -18,6 +18,7 @@
 // are silently dropped on serialization). Values must all be strings —
 // helpers `toFixed(N)` or `String(...)` numbers before assignment.
 
+import { RELEASE_PENDING_NOTE } from './unload-hold.js';
 import type { EffortMarker, EffortRep, Rep, SetEffort } from '@voltras/workout-analytics';
 import {
   getPhaseMeanVelocity,
@@ -2103,6 +2104,7 @@ export type VoiceCommandRejectReason =
   | 'unknown_current_weight'
   | 'nothing_to_undo'
   | 'device_lent'
+  | 'release_pending'
   | 'set_failed';
 
 const COMMAND_REJECT_DETAIL: Record<VoiceCommandRejectReason, string> = {
@@ -2116,6 +2118,7 @@ const COMMAND_REJECT_DETAIL: Record<VoiceCommandRejectReason, string> = {
   device_lent:
     'the lifter is changing something from a paired screen; retry in a moment, and read the ' +
     'current load first',
+  release_pending: RELEASE_PENDING_NOTE,
   set_failed: 'the weight write to the device failed',
 };
 
