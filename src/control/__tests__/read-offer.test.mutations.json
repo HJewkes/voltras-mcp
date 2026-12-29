@@ -100,11 +100,13 @@
       ]
     },
     {
-      "name": "today's sets earn another step",
+      "name": "an open session from before midnight is judged",
       "file": "src/tools/plan-tools.ts",
       "find": "excludeSessionIds: openSessionIds,",
       "replace": "excludeSessionIds: openSessionIds.slice(9),",
-      "kills": ["a return from a break does not go up another step for a set lifted today"]
+      "kills": [
+        "a return from a break does not judge a session that is still open, though it began before midnight"
+      ]
     },
     {
       "name": "a lift left out for weeks is not lighter",
@@ -124,6 +126,34 @@
         "the offer read from the store does not count a unit whose session has been idle for hours, on the same lift",
         "the offer read from the store does not count a unit whose session has been idle for hours, on another lift",
         "the offer read from the store does not count a unit whose session has been idle for hours, with a guest"
+      ]
+    },
+    {
+      "name": "a session from earlier today is judged",
+      "file": "src/tools/plan-tools.ts",
+      "find": "    startedBefore,\n  });\n  const read = await readReturnState",
+      "replace": "  });\n  const read = await readReturnState",
+      "kills": [
+        "a return from a break does not go up another step for a session from earlier today that has ended",
+        "a return from a break stays light for a left-out lift after a session from earlier today has ended"
+      ]
+    },
+    {
+      "name": "sets from after midnight are judged",
+      "file": "src/tools/plan-tools.ts",
+      "find": "(set) => set.startedAt < startedBefore,",
+      "replace": "(set) => set.startedAt !== startedBefore,",
+      "kills": [
+        "a return from a break judges a session that ran past midnight by its sets from before it"
+      ]
+    },
+    {
+      "name": "a declared break is ignored",
+      "file": "src/tools/return-load.ts",
+      "find": "selectReEntry({ trainingDays, today, declaredBreakDays });",
+      "replace": "selectReEntry({ trainingDays, today, declaredBreakDays: declaredBreakDays && undefined });",
+      "kills": [
+        "a return from a break gives no offer in a break the lifter declared, with none in the store"
       ]
     }
   ]

@@ -282,10 +282,38 @@ describe('a return from a break', () => {
     expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
   });
 
-  it('does not go up another step for a set lifted today', async () => {
+  it('does not go up another step for a session from earlier today that has ended', async () => {
+    await lateRamp();
+    await trained(0.1, 30);
+    expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
+  });
+
+  it('stays light for a left-out lift after a session from earlier today has ended', async () => {
+    for (const days of [12, 3]) await trained(days, 90, 'cable-crunch');
+    await trained(20, 50);
+    await trained(0.1, 40);
+    expect(await read()).toMatchObject({ perUnitLbs: 40, basis: 'return_load' });
+  });
+
+  it('stays at the window load after a session from earlier today has ended', async () => {
+    await window();
+    await trained(0.1, 30);
+    expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
+  });
+
+  it('judges a session that ran past midnight by its sets from before it', async () => {
+    await lateRamp();
+    await trained(0.51, 20);
+    const after = toppedOutSet(2, { startedAt: daysAgo(0.49), weightLbs: 30 });
+    const own = { sessionId: 'trained-0.51', exerciseId: PRESS, userId: LOCAL_USER_ID };
+    await bench.state.store.putSet({ ...after, ...own });
+    expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
+  });
+
+  it('does not judge a session that is still open, though it began before midnight', async () => {
     await lateRamp();
     const { sessionId } = bench.live('left').session!;
-    await lifted(sessionId, daysAgo(0), 30);
+    await lifted(sessionId, daysAgo(0.51), 30);
     await bench.state.store.setSessionKind([sessionId], 'training');
     expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
   });
@@ -308,6 +336,15 @@ describe('a return from a break', () => {
     await trained(65, 90, 'cable-crunch');
     expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
     for (const days of [20, 17, 14, 11, 8]) await trained(days, 30, 'cable-crunch');
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
+  });
+
+  it('gives no offer in a break the lifter declared, with none in the store', async () => {
+    const at = daysAgo(1);
+    const declared = { userId: LOCAL_USER_ID, returnBreakMonths: 3, createdAt: at, updatedAt: at };
+    await bench.state.store.putTrainingProfile(declared as never);
+    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
+    await trained(1, 90, 'cable-crunch');
     expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
   });
 

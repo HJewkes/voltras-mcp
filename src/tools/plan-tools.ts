@@ -1949,8 +1949,9 @@ export type ReturnCap = { basisSessionId: string | null } & (
 
 /**
  * The owner's return rules for one planned lift, by the rules `plan.suggest_progression` uses:
- * this lift's own stale basis first, then the window, then the ramp. `openSessionIds` are left
- * out of the basis, or each set today would earn the next ramp step.
+ * this lift's own stale basis first, then the window, then the ramp. Only work from before today
+ * is judged, or a light set this morning would earn the next step, or the whole plan, by noon.
+ * `openSessionIds` are left out too, for a session that runs past midnight.
  */
 export async function readReturnCap(
   state: ServerState,
@@ -1958,20 +1959,25 @@ export async function readReturnCap(
   openSessionIds: readonly string[],
 ): Promise<ReturnCap> {
   const { exerciseId } = planned;
+  const now = new Date().toISOString();
+  const today = localDate(now);
+  const startedBefore = localMidnightIso(today);
   const basisSessionId = await state.store.getMostRecentSessionIdForExercise({
     userId: LOCAL_USER_ID,
     exerciseId,
     excludeSessionIds: openSessionIds,
+    startedBefore,
   });
-  const now = new Date().toISOString();
-  const read = await readReturnState(state.store, exerciseId, todayLocal(), now);
+  const read = await readReturnState(state.store, exerciseId, today, now);
   if (read.kind === 'no_load') return { kind: 'unknown', basisSessionId };
   if (basisSessionId === null) return { kind: 'none', basisSessionId };
   const sessionSets = scopeSetsToLifter(
     await state.store.getSetsForSession(basisSessionId),
     undefined,
   );
-  const sets = scopeSessionSetsToExerciseId(sessionSets, exerciseId);
+  const sets = scopeSessionSetsToExerciseId(sessionSets, exerciseId).filter(
+    (set) => set.startedAt < startedBefore,
+  );
   const basisAge = await readBasisAge(state, basisSessionId, sets);
   // The gates need a rep band to run at all, and never read which one it is.
   const banded = { ...planned, targetRepsLow: planned.targetRepsLow ?? 1 };
