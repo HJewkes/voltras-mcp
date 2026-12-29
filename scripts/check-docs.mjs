@@ -1,17 +1,17 @@
 #!/usr/bin/env node
 // Documentation accuracy check: every claim on a published page must cite a
-// file, a line or a tool that exists on `main`, and no page may carry an
-// encoded device value.
+// file, an anchor in it or a tool that exists on `main`, and no page may carry
+// an encoded device value.
 //
 // Five checks, over `site/**/*.md`, `docs/**/*.md`, the pt-session skill under
 // `plugins/`, `README.md`, `CLAUDE.md`, `CHANGELOG.md` (which
 // `site/changelog.md` now renders) and the `changelog.d/` fragments folded into it:
 //
 //   1. path         a cited repo path resolves                   FAILS
-//   2. line         a cited `file.ts:NNN` is within the file,    FAILS
-//                   and still holds the anchor token recorded
-//                   beside it (VW-925); a site page must anchor
-//                   every line citation
+//   2. anchor       the anchor beside a cited path is on exactly  FAILS
+//                   one line of that file; a site page commits no
+//                   line number, the build adds it (VW-1154).
+//                   Elsewhere a bare `file.ts:NNN` must be in range
 //   3. tool         a cited `namespace.tool` is registered       FAILS
 //   4. protocol     an encoded device value reached a page       FAILS
 //   5. frontmatter  a hand-written site page declares its status,
@@ -26,12 +26,10 @@
 // the skill or listed in `SKILL_IGNORED_TOOLS` with its reason.
 //
 // Check 2 has a second, weaker half: a citation whose target line has CHANGED
-// since the citation was written is stale even though the line still exists.
+// since the citation was written may be stale even though the line still exists.
 // Whether the line still SAYS the right thing is not mechanisable, so this can
-// only ever WARN. It is opt-in behind `--stale-lines`, and not for speed — it
-// costs about four seconds over the 108 line citations in this tree. It is
-// opt-in because it walks history, and CI checks out one commit: under a
-// shallow clone it would quietly find nothing and read as a pass. Run it during
+// only ever WARN. It is opt-in behind `--stale-lines`, and not for speed: it
+// walks history, and CI checks out one commit. Under a shallow clone it would quietly find nothing and read as a pass. Run it during
 // a docs pass, where the warnings are for a human anyway.
 //
 // Usage: node scripts/check-docs.mjs [--stale-lines]
@@ -42,6 +40,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { anchorLines } from './lib/citation-anchors.mjs';
 import {
   checkAnchorPlacement,
   checkPageFrontmatter,
@@ -136,13 +135,19 @@ function resolveInRepo(citation) {
 
 function anchorFindings(page, text, citations) {
   if (historical(page)) return [];
-  return checkAnchorPlacement(text, citations, { required: page.startsWith('site/') });
+  return checkAnchorPlacement(text, citations, { allowLineNumbers: !page.startsWith('site/') });
 }
 
 function gitLines(args) {
   const result = spawnSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8' });
   if (result.status !== 0) return [];
   return result.stdout.split('\n').filter(Boolean);
+}
+
+/** The line a citation points at today, or undefined for a citation of a whole file. */
+function citedLine({ path, lines, anchor }) {
+  if (anchor === undefined) return lines.length > 0 ? Math.min(...lines) : undefined;
+  return anchorLines(resolveInRepo(path).source ?? [], anchor)[0];
 }
 
 /**
@@ -153,7 +158,9 @@ function gitLines(args) {
  */
 function findStaleCitations(page, citations) {
   const warnings = [];
-  for (const citation of citations.filter((entry) => entry.lines.length > 0)) {
+  for (const citation of citations) {
+    const target = citedLine(citation);
+    if (target === undefined) continue;
     const [written] = gitLines([
       'log',
       '-s',
@@ -162,7 +169,6 @@ function findStaleCitations(page, citations) {
       `-L${citation.line},${citation.line}:${page}`,
     ]);
     if (written === undefined) continue;
-    const target = Math.min(...citation.lines);
     const since = gitLines([
       'log',
       '-s',
