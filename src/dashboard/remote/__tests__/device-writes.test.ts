@@ -16,6 +16,8 @@ const PLAN_ROUTES = [
   'plan.exercise.delete',
 ];
 
+const EFFORT = ['set.report_effort', 'set.clear_effort'];
+
 /** Bodyweight, the weekly check-in and the session check-in, sorted. */
 const SELF_REPORTS = ['profile.log_bodyweight', 'profile.log_weekly_checkin', 'session.checkin'];
 
@@ -44,8 +46,10 @@ describe.each(['phone', 'ipad'] as const)('a paired %s', (kind) => {
     expect(allowed(PLAN_ROUTES)).toEqual([]);
   });
 
-  it('may run only the self-report dashboard actions', () => {
-    expect(allowed(Object.keys(ACTION_ALLOWLIST)).sort()).toEqual(SELF_REPORTS);
+  it('may run only the self-report and effort dashboard actions', () => {
+    expect(allowed(Object.keys(ACTION_ALLOWLIST)).sort()).toEqual(
+      [...SELF_REPORTS, ...EFFORT].sort(),
+    );
   });
 
   it('may not review a day or answer a goal', () => {

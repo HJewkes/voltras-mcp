@@ -185,7 +185,9 @@ import {
   type PrescriptionView,
   type SessionPaceView,
   type SessionPlanRows,
+  type RestEffort,
   type SnapshotCompletedSet,
+  type SnapshotRest,
   type SnapshotSet,
   type SnapshotResponse,
   type TierView,
@@ -241,11 +243,11 @@ import { readUnreviewed } from '../analytics/session-review.js';
 import { readOnlyTestSessions } from './read-models/test-only-sessions.js';
 import { log } from '../logger.js';
 import { getTierSignal, type TierSignalState } from '../tools/tier-signal.js';
+import { setPurposeOf } from '../store/set-purpose.js';
 import type { LiveSignalHub } from '../state/live-signal.js';
 import {
   adjustRest,
   RestAdjustment,
-  type AdjustedRest,
   type CurrentRest,
   type RestReading,
 } from '../state/rest-adjustment.js';
@@ -393,6 +395,8 @@ export interface DashboardServerState {
     ): Promise<StoredDietPhase | undefined>;
     /** Self-reported training background, read for the early-phase flag (VW-330). */
     getTrainingProfile?(userId: string): Promise<StoredTrainingProfile | undefined>;
+    /** The reps in reserve reported on a set (VW-499). Without it the question is not asked. */
+    getReportedRir?: SessionStore['getReportedRir'];
     /** Last time's session of an exercise, for the derived prescription (VW-642). */
     getMostRecentSessionIdForExercise?: SessionStore['getMostRecentSessionIdForExercise'];
     /** The action audit trail (VW-502). Optional for the same reason the rest are. */
@@ -2237,7 +2241,7 @@ async function resolveSessionPace(
 async function resolveSetGuidance(
   state: DashboardServerState,
   gathered: GatheredSnapshotState,
-): Promise<{ fatigueStop: FatigueStop; rest?: AdjustedRest }> {
+): Promise<{ fatigueStop: FatigueStop; rest?: SnapshotRest }> {
   const { session, completedSets, restReading } = gathered;
   if (session === undefined) return { fatigueStop: exerciseFatigueStop(undefined) };
   const planned = (exerciseId: string | undefined) =>
@@ -2249,13 +2253,28 @@ async function resolveSetGuidance(
   const restExerciseId = lastSetWithReps(completedSets)?.exerciseId ?? session.exerciseId;
   if (restExerciseId === undefined) {
     const unplanned = resolveRestLength({ planned: undefined, exerciseSets: [] });
-    return { fatigueStop, rest: adjustRest(unplanned, restReading) };
+    return { fatigueStop, rest: { ...adjustRest(unplanned, restReading), effort: null } };
   }
   const rest = resolveRestLength({
     planned: await planned(restExerciseId),
     exerciseSets: completedSetsForExercise(sets, session.exerciseId, restExerciseId),
   });
-  return { fatigueStop, rest: adjustRest(rest, restReading) };
+  const effort = await resolveRestEffort(state, completedSets, restReading);
+  return { fatigueStop, rest: { ...adjustRest(rest, restReading), effort } };
+}
+
+/** The effort question about the set this rest follows, when that set can take an answer. */
+async function resolveRestEffort(
+  state: DashboardServerState,
+  completedSets: readonly SnapshotCompletedSet[],
+  { restId }: RestReading,
+): Promise<RestEffort | null> {
+  const set = lastSetWithReps(completedSets);
+  if (restId === null || set?.exerciseId === undefined || setPurposeOf(set) !== 'working') {
+    return null;
+  }
+  if (state.store.getReportedRir === undefined) return null;
+  return { reported: (await state.store.getReportedRir(restId)) ?? null };
 }
 
 /** The shared planned-exercise lookup, when the store slice carries all three reads it needs. */

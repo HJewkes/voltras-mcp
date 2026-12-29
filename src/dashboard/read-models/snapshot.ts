@@ -25,6 +25,7 @@ import { effortForSet } from '../../analytics/effort-for-set.js';
 import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
 import { headlineRepCount } from '../../state/device-rep-count.js';
+import type { ReportedRir } from '../../schemas/set.js';
 import type { ReplayRecord } from '../../state/replay-record.js';
 import type { AdjustedRest } from '../../state/rest-adjustment.js';
 import { exerciseFatigueStop, type FatigueStop } from '../../state/velocity-loss-intent.js';
@@ -144,6 +145,18 @@ export interface ActiveExerciseMuscles {
   secondaryMuscles: string[];
 }
 
+/** The set a rest follows, as the effort question reads it (VW-499). */
+export interface RestEffort {
+  /** What the lifter already reported, or null before they answer. */
+  reported: ReportedRir | null;
+}
+
+/** The running rest, with the question about the set before it. */
+export interface SnapshotRest extends AdjustedRest {
+  /** Null when that set takes no report: a warm-up, or one with no exercise. */
+  effort: RestEffort | null;
+}
+
 /** The `/api/snapshot` response body. */
 export interface SnapshotResponse {
   session: ActiveSession | null;
@@ -180,7 +193,7 @@ export interface SnapshotResponse {
    * `timer.start` uses, with its provenance, and the lifter's +30 s and skip taps on top
    * (VW-1128): `seconds` is the adjusted total. Null with no session open.
    */
-  rest: AdjustedRest | null;
+  rest: SnapshotRest | null;
   /**
    * How the active exercise's two units are joined (VW-1105): the card's stated coupling,
    * else `rigid` for a catalog bar lift. `rigid` with two units bound draws one lane, one
@@ -256,7 +269,7 @@ export interface SnapshotInput {
   /** The active exercise's stop threshold (VW-440); the named default when absent. */
   fatigueStop?: FatigueStop;
   /** The resolved rest (VW-441), if a session is open. */
-  rest?: AdjustedRest;
+  rest?: SnapshotRest;
   /** How the active exercise's two units are joined (VW-1105), if it resolves. */
   unitCoupling?: UnitCoupling;
   /** The shared bar's rig (VW-1112); null on a bar naming none. */

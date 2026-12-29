@@ -33,6 +33,7 @@ import {
   type SetPurpose,
 } from './model';
 import { setFatigueState } from './fatigue-state';
+import { EffortBox } from './EffortBox';
 import { lastSetDoneLine } from './live-copy';
 import type { LiveFatigueModel } from './fatigue-model';
 import { PhoneLastSet } from './PhoneFatigue';
@@ -470,6 +471,7 @@ export function RestView({
                 targetReps={lastSet.plannedReps}
               />
             )}
+            <EffortBox model={model} />
             {/* Under the countdown, so a line that comes and goes never moves the clock. */}
             {caption && <CoachCaption caption={caption} />}
             {recap}
@@ -488,11 +490,17 @@ export function RestView({
       <View style={{ ...(isOneColumn ? {} : { flex: 2 }), gap: 20 }}>
         <CoachCaption caption={caption} />
         <RestCountdown model={model} />
+        {isOneColumn && <EffortBox model={model} />}
         {recap}
       </View>
 
       {/* right: the finished set's verdict (only the metrics the store can honestly source). */}
-      {verdict && <View style={{ ...(isOneColumn ? {} : { flex: 1 }), gap: 24 }}>{verdict}</View>}
+      {verdict && (
+        <View style={{ ...(isOneColumn ? {} : { flex: 1 }), gap: 24 }}>
+          {verdict}
+          {!isOneColumn && <EffortBox model={model} />}
+        </View>
+      )}
     </Surface>
   );
 }

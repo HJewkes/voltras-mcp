@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { isOneColumnRest, restLayout } from '../spa/live-page/rest-layout.js';
+import { effortLayout, isOneColumnRest, restLayout } from '../spa/live-page/rest-layout.js';
 
 const RAIL_AND_NAV = 332;
 const PADDING = 40;
@@ -25,6 +25,18 @@ describe('restLayout', () => {
       const { isBeside, ring } = restLayout({ width, height: 1000 });
       if (isBeside) expect(width - RAIL_AND_NAV - PADDING - GAP - ring).toBeGreaterThan(150);
     }
+  });
+});
+
+describe('effortLayout (VW-499)', () => {
+  it.each([
+    ['phone', 390, 844, 64, 64],
+    ['small iPad portrait', 820, 1180, 120, 104],
+    ['iPad portrait', 1024, 1366, 120, 104],
+    ['iPad landscape', 1366, 1024, 120, 104],
+    ['wall', 1920, 1080, 104, 104],
+  ])('%s has %s x %s px answers at %s px and Undo at %s px', (_name, width, height, tile, undo) => {
+    expect(effortLayout({ width, height })).toMatchObject({ tile, undo });
   });
 });
 

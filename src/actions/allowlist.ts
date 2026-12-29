@@ -23,6 +23,10 @@
 // The semantic claim rests on reading the handlers, which is a review
 // step, not a test.
 
+import { z } from 'zod';
+
+import { ReportedRirSchema } from '../schemas/set.js';
+
 /** Risk tier, from the chat design's write-path table. */
 export type ActionTier = 'W1' | 'W2';
 
@@ -32,6 +36,11 @@ export interface ActionEntry {
   readonly tier: ActionTier;
   /** One line a reviewer can check the tier against. */
   readonly why: string;
+  /**
+   * The only input this action takes, for one that offers less than its tool does. Checked
+   * before the tool's own schema, and strict, so an extra field is refused rather than run.
+   */
+  readonly input?: z.ZodType;
 }
 
 /**
@@ -39,6 +48,12 @@ export interface ActionEntry {
  * is absent, and its absence is what the test checks.
  */
 export const STORE_ONLY_NAMESPACES = ['profile', 'goal', 'plan', 'session'] as const;
+
+/**
+ * Single store-only tools from a namespace that also drives hardware, each behind an action
+ * whose own `input` narrows it.
+ */
+export const STORE_ONLY_TOOLS: readonly string[] = ['set.update'];
 
 /** Namespaces no allowlist entry may ever name. */
 export const DEVICE_NAMESPACES = [
@@ -72,6 +87,19 @@ export const ACTION_ALLOWLIST: Readonly<Record<string, ActionEntry>> = {
     tool: 'session.checkin',
     tier: 'W1',
     why: 'Per-session self-report. Additive, and reversible by reporting again.',
+  },
+  // Two names, so the trail and the coach can tell an answer from an undo (VW-499).
+  'set.report_effort': {
+    tool: 'set.update',
+    tier: 'W1',
+    why: 'Reps in reserve on one closed set. A second answer replaces it and a clear removes it.',
+    input: z.strictObject({ setId: z.string().min(1), rir: ReportedRirSchema }),
+  },
+  'set.clear_effort': {
+    tool: 'set.update',
+    tier: 'W1',
+    why: 'Removes the reps in reserve reported on one set, and nothing else. Reversible by answering.',
+    input: z.strictObject({ setId: z.string().min(1), rir: z.null() }),
   },
   'goal.accept_target': {
     tool: 'goal.accept_target',

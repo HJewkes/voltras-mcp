@@ -435,15 +435,50 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Puts the basis in the accessible label, because the tooltip that shows it needs a hover.",
     "text": "{{caption}}. Basis: {{basis}}",
   },
+  "live.effort.answer.many": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a measured figure.",
+    "text": "reps in reserve",
+  },
+  "live.effort.answer.one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a measured figure.",
+    "text": "rep in reserve",
+  },
   "live.effort.assumed-tier": {
     "sourceKind": "engineering-default",
     "sourceRef": "Labels the effort figure as a target or an assumption so it never reads as a measured reading.",
     "text": "{{text}} (assumed tier)",
   },
+  "live.effort.failed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "Your last answer was not saved.",
+  },
   "live.effort.plan-target": {
     "sourceKind": "engineering-default",
     "sourceRef": "Labels the effort figure as a target or an assumption so it never reads as a measured reading.",
     "text": "Target {{text}}",
+  },
+  "live.effort.question": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a measured figure.",
+    "text": "How many more reps could you do?",
+  },
+  "live.effort.saved": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names the set the answer went to.",
+    "text": "Saved to set {{set}}",
+  },
+  "live.effort.undo.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names what the tap does.",
+    "text": "Undo",
+  },
+  "live.effort.undo.for": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how long the undo stays, so its going away is no surprise.",
+    "text": "Undo for {{seconds}} s",
   },
   "live.exertion.reading": {
     "sourceKind": "engineering-default",

@@ -153,7 +153,11 @@ const SAYS_REST_LENGTH =
 const TAP_DID_NOT_COUNT =
   'Says why a tap changed nothing, so the lifter never waits on time that was not added.';
 
-// The rest countdown's words and buttons (VW-1128).
+const ASKS_THE_LIFTER =
+  'Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a ' +
+  'measured figure.';
+
+// The rest countdown's words and buttons (VW-1128), and the effort question under it (VW-499).
 export const REST_LINES = {
   total: engineeringDefault('live.rest.total', 'Rest {{total}}', SAYS_REST_LENGTH),
   derivedTotal: engineeringDefault(
@@ -197,6 +201,33 @@ export const REST_LINES = {
   tapFailed: engineeringDefault(
     'live.rest.tap.failed',
     'That tap may not have counted. Check the clock.',
+    TAP_DID_NOT_COUNT,
+  ),
+  effortQuestion: engineeringDefault(
+    'live.effort.question',
+    'How many more reps could you do?',
+    ASKS_THE_LIFTER,
+  ),
+  effortRep: engineeringDefault('live.effort.answer.one', 'rep in reserve', ASKS_THE_LIFTER),
+  effortReps: engineeringDefault('live.effort.answer.many', 'reps in reserve', ASKS_THE_LIFTER),
+  effortSaved: engineeringDefault(
+    'live.effort.saved',
+    'Saved to set {{set}}',
+    'Names the set the answer went to.',
+  ),
+  effortUndoButton: engineeringDefault(
+    'live.effort.undo.button',
+    'Undo',
+    'Names what the tap does.',
+  ),
+  effortUndoFor: engineeringDefault(
+    'live.effort.undo.for',
+    'Undo for {{seconds}} s',
+    'Says how long the undo stays, so its going away is no surprise.',
+  ),
+  effortFailed: engineeringDefault(
+    'live.effort.failed',
+    'Your last answer was not saved.',
     TAP_DID_NOT_COUNT,
   ),
 } as const satisfies Record<string, Fragment>;

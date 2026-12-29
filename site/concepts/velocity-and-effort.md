@@ -123,8 +123,10 @@ self-report, and a measured failure outranks it on the same set
 because lifters rate the same measured speed differently
 (`src/store/rir-velocity-candidates.ts:15-20`<!-- anchor: Paulsen et al. -->).
 
-You report it after the set, and your coach stores it with `set.update` as a whole number from 0
-to 10. Only a closed working set takes one, and a second report replaces the first.
+You report it after the set. Tap an answer on the rest screen, or tell your coach, who stores it
+with `set.update` as a whole number from 0 to 10. Only a closed working set takes one, and a second
+report replaces the first. "4+" means four or more: it is kept with the set, and the curve does not
+use it, because the curve needs an exact number.
 
 A reported set shapes the curve behind readouts, at half the weight of a failure set
 (`src/analytics/rir-velocity.ts:69-73`<!-- anchor: REPORTED_POINT_WEIGHT -->). It never makes a curve trusted: the failure sets have to earn

@@ -34,6 +34,7 @@ import type { TierView } from '../../read-models/session-plan.js';
 import { effortTargetFor } from '../../../profile/effort-target.js';
 import type { FatigueStop } from './fatigue-state';
 import type { ResolvedRest } from '../../../analytics/rest-defaults.js';
+import type { ReportedRir } from '../../../schemas/set.js';
 import type { SnapshotBarRig } from '../adapter';
 import { barLoadFrom, type BarLoad } from '../bar-lane';
 
@@ -289,6 +290,8 @@ export interface RestTapModel {
   restId: string;
   addedSeconds: number;
   skipped: boolean;
+  /** The effort question about the set before this rest (VW-499). Null or absent: not asked. */
+  effort?: { reported: ReportedRir | null } | null;
 }
 
 /** The provenance of a resolved rest (VW-441), from the snapshot's `rest`. */

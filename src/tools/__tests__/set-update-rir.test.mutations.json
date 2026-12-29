@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "four or more is stored as an exact 4",
+      "file": "src/store/sqlite-store.ts",
+      "find": "      if (rir !== RIR_FOUR_OR_MORE) {\n        await this.harvestFailureAnchor(set, rir);",
+      "replace": "      if (rir !== null) {\n        await this.harvestFailureAnchor(set, rir === RIR_FOUR_OR_MORE ? 4 : rir);",
+      "kills": [
+        "set.update { rir } keeps \"4 or more\" out of the rows the fit reads, and replaces an exact count"
+      ]
+    },
+    {
+      "name": "a clear leaves the older filter version's report",
+      "file": "src/store/sqlite-store.ts",
+      "find": "SET self_reported_rir = NULL WHERE set_id = ?`",
+      "replace": "SET self_reported_rir = NULL WHERE set_id = ? AND filter_verdict = 'not_candidate'`",
+      "kills": [
+        "set.update { rir } does not bring a cleared report back when the set is harvested again"
+      ]
+    }
+  ]
+}

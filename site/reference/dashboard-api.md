@@ -362,9 +362,12 @@ snapshot again:
 
 In `/api/snapshot`, `rest.seconds` is the length with the changes in it, `rest.elapsedMs` is
 the time already rested, and `rest.addedSeconds` is the time added. While a set is open, and
-before the first set with reps, no rest is running: `rest.restId` and `rest.elapsedMs` are
-`null` and `rest.seconds` is the planned length. A change lasts for one
-rest, and a server restart drops it. Each accepted tap sends a `rest` event and a fresh
+before the first set with reps, no rest is running: `rest.restId`, `rest.elapsedMs` and
+`rest.effort` are `null` and `rest.seconds` is the planned length. A change lasts for one
+rest, and a server restart drops it. `rest.effort` is `{ reported }`, the reps in reserve
+saved for the set before the rest (0 to 10, `"4+"` or `null`), or `null` when that set takes no
+answer. The page saves one through the action route as `report_effort`, and removes it as
+`clear_effort`, both under `set`. Each accepted tap sends a `rest` event and a fresh
 snapshot on `/api/stream`.
 
 ## Plan builder write routes
@@ -376,7 +379,7 @@ same `SessionStore` methods the `plan.*` MCP tools call, not a reimplementation
 (`src/dashboard/README.md`). That surface also includes `DELETE /api/plan/exercises/:id`,
 which unplans one exercise and closes the gap it leaves in the template's order
 (`src/dashboard/server.ts:93`<!-- anchor: DELETE /api/plan/exercises/:id -->, `SessionStore.deletePlannedExercise`,
-`src/store/sqlite-store.ts:5403`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
+`src/store/sqlite-store.ts:5405`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
 session that was actually trained against it: the assignment linking a past session to that
 plan entry falls back to unlinked rather than disappearing. So: the snapshot
 and the stream are read-only; the plan, action and rest routes are not.

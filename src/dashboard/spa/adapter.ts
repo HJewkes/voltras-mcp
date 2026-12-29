@@ -38,7 +38,7 @@ import type { SessionPaceView } from '../read-models/session-pace.js';
 import type { TrainingIntent, VelocityLossThresholdSource } from '../../schemas/set.js';
 import type { FatigueStop } from '../../state/velocity-loss-intent.js';
 import type { ResolvedRest } from '../../analytics/rest-defaults.js';
-import type { AdjustedRest } from '../../state/rest-adjustment.js';
+import type { SnapshotRest as ServedRest } from '../read-models/snapshot.js';
 // Every user-facing limb/side label goes through here — never off `slotId` inline
 // (VMCP-04.12), so the coming snapshot `side` field is a one-function change.
 import { limbLabel, limbSlotBadge } from './limb';
@@ -762,7 +762,7 @@ export interface CompletedSet {
 }
 
 /** The rest as the wire carries it; a hand-built test snapshot may leave the adjustment out. */
-export type SnapshotRest = ResolvedRest & Partial<Omit<AdjustedRest, keyof ResolvedRest>>;
+export type SnapshotRest = ResolvedRest & Partial<Omit<ServedRest, keyof ResolvedRest>>;
 
 export interface AccumulatorState {
   /** Whether a set was active at the previous tick. */
