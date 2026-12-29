@@ -64,6 +64,10 @@ out sets with no load, such as band or damper sets, and says how many it left ou
 (`src/dashboard/spa/planner/session-summary-model.ts`, `headerTotals`). Below it, the page
 draws one band per exercise the session touched, so a session that moved between lifts shows
 each one (`src/dashboard/spa/planner/SessionSummaryPage.tsx`<!-- anchor: One band per exercise the session TOUCHED -->).
+On a phone, or an iPad held upright, the parts of a band stack top to bottom instead of left to
+right:
+
+![The session summary on an iPad held upright, each band stacked top to bottom.](/captures/session-summary-tablet.png)
 
 The **LBS / KG** toggle in the header switches every load on the page. In kg, a step such as
 "Back off 3 kg" is the difference between the two loads shown, so it always adds up.
