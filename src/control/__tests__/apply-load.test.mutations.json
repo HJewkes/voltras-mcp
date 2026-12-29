@@ -45,7 +45,7 @@
     {
       "name": "the return load is ignored",
       "file": "src/control/offered-load.ts",
-      "find": "if (returnLimit.kind === 'none') return",
+      "find": "if (returnLimit.kind !== 'load') return",
       "replace": "if (returnLimit.kind !== 'held') return",
       "kills": ["apply planned load sets the return load when that is the lower one"]
     },
