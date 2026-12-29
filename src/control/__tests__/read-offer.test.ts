@@ -285,13 +285,8 @@ describe('a return from a break', () => {
   it('does not go up another step for a set lifted today', async () => {
     await lateRamp();
     const { sessionId } = bench.live('left').session!;
-    await bench.state.store.putSession({
-      kind: 'training',
-      id: sessionId,
-      startedAt: daysAgo(0),
-      exerciseId: PRESS,
-    });
     await lifted(sessionId, daysAgo(0), 30);
+    await bench.state.store.setSessionKind([sessionId], 'training');
     expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
   });
 
