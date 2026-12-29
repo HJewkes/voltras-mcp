@@ -290,3 +290,27 @@ export function loadUnknownNote(slot: LoadStateSlot): string {
   if (flowMayRun(slot)) return flowMayRunCause(reason) + FLOW_MAY_RUN_GUIDANCE;
   return `${LOAD_UNKNOWN_CAUSE[reason]} ${RELEASE_GUIDANCE}`;
 }
+
+/** Clients with a guided-load trigger on the wire: held per client, so a swap or a new link is safe. */
+const triggersInFlight = new WeakSet<object>();
+
+/**
+ * Run the guided-load trigger. The client reads `armed` only once the write has
+ * ended, but the unit may have acted on it already, so a drop inside this window
+ * leaves a flow that may be running (VW-1205).
+ */
+export async function trackGuidedLoadTrigger(
+  client: object,
+  trigger: () => Promise<void>,
+): Promise<void> {
+  triggersInFlight.add(client);
+  try {
+    await trigger();
+  } finally {
+    triggersInFlight.delete(client);
+  }
+}
+
+export function isGuidedLoadTriggerInFlight(client: object): boolean {
+  return triggersInFlight.has(client);
+}

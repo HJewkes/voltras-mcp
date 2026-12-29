@@ -4,7 +4,7 @@
     {
       "name": "a drop before engagement leaves no flow mark",
       "file": "src/state/event-bridge.ts",
-      "find": "        if (isGuidedLoadPreEngaged(phaseAtDrop)) markGuidedLoadCutOff(slot);\n",
+      "find": "        if (isGuidedLoadPreEngaged(phaseAtDrop) || isGuidedLoadTriggerInFlight(client)) {\n          markGuidedLoadCutOff(slot);\n        }\n",
       "replace": "",
       "kills": [
         "dropped at armed, reads unknown until an unload has ended the guided load",
@@ -15,7 +15,7 @@
     {
       "name": "every drop leaves the flow mark",
       "file": "src/state/event-bridge.ts",
-      "find": "        if (isGuidedLoadPreEngaged(phaseAtDrop)) markGuidedLoadCutOff(slot);",
+      "find": "        if (isGuidedLoadPreEngaged(phaseAtDrop) || isGuidedLoadTriggerInFlight(client)) {\n          markGuidedLoadCutOff(slot);\n        }",
       "replace": "        markGuidedLoadCutOff(slot);",
       "kills": ["raises no doubt when the guided load had been ended before the drop"]
     },
@@ -119,7 +119,17 @@
       "file": "src/state/event-bridge.ts",
       "find": "lastGuidedLoadPhase ?? client.guidedLoadState?.phase;",
       "replace": "lastGuidedLoadPhase;",
-      "kills": ["still marks a guided load cut off by a drop after the swap"]
+      "kills": ["a drop after a swap at countdown leaves the exit owed by the unit, not the slot"]
+    },
+    {
+      "name": "a drop during the trigger write leaves no flow mark",
+      "file": "src/state/event-bridge.ts",
+      "find": " || isGuidedLoadTriggerInFlight(client)",
+      "replace": "",
+      "kills": [
+        "dropped during the trigger, where the write fails, reads unknown until an unload has sent the exit",
+        "dropped during the trigger, where the write hangs, reads unknown until an unload has sent the exit"
+      ]
     }
   ]
 }

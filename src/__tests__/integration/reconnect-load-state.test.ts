@@ -68,6 +68,14 @@ class FakeVoltraClient {
   setMode = resolved;
   setChains = resolved;
   setEccentric = resolved;
+  /** The link drops while the trigger write is on the wire; the write then fails, or never ends. */
+  triggerDrop: 'write fails' | 'write hangs' | undefined;
+  async startGuidedLoad(): Promise<void> {
+    if (this.triggerDrop === undefined) return this.setGuidedPhase('armed');
+    this.dropLink();
+    if (this.triggerDrop === 'write hangs') await new Promise<never>(() => undefined);
+    throw new Error('write failed');
+  }
   exitFails = false;
   async exitGuidedLoad(): Promise<void> {
     this.motorWrites.push('exit');
@@ -212,6 +220,7 @@ const TOOL_NAMES = [
   'device.set_eccentric',
   'device.get_state',
   'device.unload',
+  'device.start_guided_load',
   'bilateral.cascade',
   'slot.swap',
   'session.start',
@@ -553,6 +562,30 @@ describe('a link drop while a guided load waits to engage (VW-1193)', () => {
     },
   );
 
+  // VW-1205: the client reads `armed` only once the trigger write has ended, but the unit may have it.
+  it.each(['write fails', 'write hangs'] as const)(
+    'dropped during the trigger, where the %s, reads unknown until an unload has sent the exit',
+    async (how) => {
+      getSlot(h.state).live.applySettings({ weightLbs: 20, trainingMode: 'WeightTraining' });
+      const dropped = unit();
+      dropped.triggerDrop = how;
+      const start = h.mcp.callTool({
+        name: 'device.start_guided_load',
+        arguments: { targetWeightLbs: 20 },
+      });
+      await vi.waitFor(() => expect(dropped.isConnected).toBe(false));
+      if (how === 'write fails') expect((await start).isError).toBe(true);
+      else void start.catch(() => undefined);
+
+      await call(h.mcp, 'device.connect', { deviceId: 'mock-voltra-001' });
+
+      expect((await readState()).load_state).toBe('unknown');
+      await call(h.mcp, 'device.unload');
+      expect(unit().motorWrites).toEqual(['unload', 'exit']);
+      expect((await readState()).load_state).toBe('unloaded');
+    },
+  );
+
   it('raises no doubt when the guided load had been ended before the drop', async () => {
     unit().setGuidedPhase('countdown');
     await call(h.mcp, 'device.unload');
@@ -676,14 +709,22 @@ describe('a unit in doubt keeps it wherever it reconnects (VW-1200)', () => {
       expect(await loadOf('left')).toBe('unloaded');
     });
 
-    it('still marks a guided load cut off by a drop after the swap', async () => {
-      unit('left').setGuidedPhase('countdown');
-      await call(h.mcp, 'slot.swap');
+    it.each(['countdown', 'timeout'])(
+      'a drop after a swap at %s leaves the exit owed by the unit, not the slot',
+      async (phase) => {
+        unit('left').setGuidedPhase(phase);
+        await call(h.mcp, 'slot.swap');
+        unit('right').dropLink();
 
-      unit('right').dropLink();
+        await connect('right', UNIT_1);
 
-      expect(getSlot(h.state, 'right').loadUncertainty?.flowMayRun).toBe(true);
-    });
+        expect(await loadOf('right')).toBe('unknown');
+        expect(getSlot(h.state, 'left').loadUncertainty).toBeUndefined();
+        await call(h.mcp, 'device.unload', { slot: 'right' });
+        expect(unit('right').motorWrites).toEqual(['unload', 'exit']);
+        expect(await loadOf('right')).toBe('unloaded');
+      },
+    );
 
     it('moves a pending release and renames its partner', async () => {
       const [left, right] = [getSlot(h.state, 'left'), getSlot(h.state, 'right')];

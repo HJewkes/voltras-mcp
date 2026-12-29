@@ -175,6 +175,7 @@ import { armIdleWatchdog, finalizeSet, resetIdleWatchdog } from '../tools/set-to
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
 import {
   clientMayHoldLoad,
+  isGuidedLoadTriggerInFlight,
   markGuidedLoadCutOff,
   markGuidedLoadTimeout,
   noteSlotDisconnect,
@@ -1485,7 +1486,9 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
         noteSlotDisconnect(slot, mayHoldLoadWhileLinked || mayBeLoadedBySlot(slot));
         // A bridge wired mid-flow (slot.swap) may have seen no phase yet; the client still has it.
         const phaseAtDrop = lastGuidedLoadPhase ?? client.guidedLoadState?.phase;
-        if (isGuidedLoadPreEngaged(phaseAtDrop)) markGuidedLoadCutOff(slot);
+        if (isGuidedLoadPreEngaged(phaseAtDrop) || isGuidedLoadTriggerInFlight(client)) {
+          markGuidedLoadCutOff(slot);
+        }
         mayHoldLoadWhileLinked = false;
         live.markDisconnected(new Date().toISOString());
         notifySlot(server, slotId, SESSION_URI, sessionUriForSlot);
