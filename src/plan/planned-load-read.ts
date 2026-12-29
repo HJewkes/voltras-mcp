@@ -34,8 +34,8 @@ const ASK: Record<Exclude<NoLoadReason, 'no_weight'>, string> = {
   out_of_range: 'A unit cannot be set to this. Ask for another number; set no load.',
 };
 
-const ASK_UNMARKED =
-  "The row never said if that is one unit's load or both together; ask before the first set.";
+const ASK_UNMARKED = 'The row never said if that is each unit or both; ask before the first set.';
+const CHECK_ONE_UNIT = 'Say the number and ask if it is right.';
 
 /** The row with its reading beside it. A row with no planned weight carries none. */
 export async function withPlannedLoad(
@@ -53,7 +53,9 @@ export function describePlannedLoad(row: PlannedLoadRow, lift: LiftUnits): Plann
   if (setting.kind === 'set') {
     const unmarked =
       row.targetWeightScale === undefined && (lift === 'separate' || lift === 'one_unit');
-    const note = unmarked ? `${settingNote(setting)}. ${ASK_UNMARKED}` : settingNote(setting);
+    const note = unmarked
+      ? `${settingNote(setting)}. ${lift === 'one_unit' ? CHECK_ONE_UNIT : ASK_UNMARKED}`
+      : settingNote(setting);
     return { ...setting, note, ...joining, ...(unmarked ? { scale: 'not_stored' as const } : {}) };
   }
   if (setting.reason === 'no_weight') return undefined;

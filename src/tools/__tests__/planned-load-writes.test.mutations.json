@@ -119,6 +119,15 @@
       "find": "row.targetWeightScale === undefined && (lift",
       "replace": "(lift",
       "kills": ["what the coach reads (VW-1176) does not ask about a number written for one unit"]
+    },
+    {
+      "name": "one unit gets the two-handle question",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "lift === 'one_unit' ? CHECK_ONE_UNIT : ASK_UNMARKED",
+      "replace": "ASK_UNMARKED",
+      "kills": [
+        "what the coach reads (VW-1176) asks about an unmarked number on a bar lift once its card says one unit"
+      ]
     }
   ]
 }

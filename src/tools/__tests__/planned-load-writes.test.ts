@@ -280,7 +280,11 @@ describe('what the coach reads (VW-1176)', () => {
     await seedOldRow();
     await confirmCard(BAR, { units: 1, unitSlot: 'left' });
 
-    expect(await readBack('old')).toMatchObject({ kind: 'set', scale: 'not_stored' });
+    expect(await readBack('old')).toMatchObject({
+      kind: 'set',
+      scale: 'not_stored',
+      note: '80 lb each unit. Say the number and ask if it is right.',
+    });
   });
 
   it('asks about an unmarked number moved from a shared bar to a one-unit lift', async () => {
