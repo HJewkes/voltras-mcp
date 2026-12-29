@@ -224,6 +224,7 @@ describe('plan.suggest_progression — set-level scoping', () => {
     'plan.template.get',
     'plan.template.list_for_week',
     'plan.exercise.create',
+    'plan.exercise.confirm_load',
     'plan.exercise.list_for_template',
     'plan.current_block',
     'plan.block.planning_brief',

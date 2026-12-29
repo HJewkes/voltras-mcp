@@ -306,6 +306,15 @@ describe('what the coach reads (VW-1176)', () => {
     expect(row.plannedLoad).not.toHaveProperty('scale');
   });
 
+  it('gives a load once plan.exercise.confirm_load has stored the answer', async () => {
+    await seedOldRow();
+    const rows = [{ plannedExerciseId: 'old', targetWeightLbs: 80 }];
+
+    await call('plan.exercise.confirm_load', { exerciseId: BAR, answer: 'bar_total', rows });
+
+    expect(await readBack('old')).toMatchObject({ kind: 'set', perUnitLbs: 40, totalLbs: 80 });
+  });
+
   it('plan.suggest_progression carries it on the planned row', async () => {
     await create({ targetWeightLbs: 140 });
 
