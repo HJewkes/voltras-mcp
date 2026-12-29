@@ -350,12 +350,18 @@ export const PlanSuggestProgressionInput = z
  *
  * `feeler` is the light test set the lifter has just done (VW-1056). In a
  * return window, or for a lift with no logged load, the ramp scales from it.
+ *
+ * The load is `plannedExerciseId` or `workingWeightLbs`, never both (VW-1176).
+ * On a shared bar a bare number must say in `workingWeightIs` what it counts.
  */
 export const PlanWarmupRampInput = z
   .object({
     exerciseId: IdSchema,
+    /** The planned row to warm up for; the server works out one unit's setting. */
+    plannedExerciseId: IdSchema.optional(),
     /** The load the working sets will be performed at. */
-    workingWeightLbs: z.number().positive(),
+    workingWeightLbs: z.number().positive().optional(),
+    workingWeightIs: z.enum(['each_unit', 'bar_total']).optional(),
     slot: SlotIdSchema,
     feeler: z
       .object({
@@ -368,3 +374,4 @@ export const PlanWarmupRampInput = z
       .optional(),
   })
   .strict();
+export type WarmupRampInput = z.infer<typeof PlanWarmupRampInput>;

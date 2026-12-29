@@ -125,7 +125,7 @@ describe('plan.warmup_ramp on a weighed shared bar (VW-1112)', () => {
   it('makes each rung a share of the load on the bar, rounded down per unit', async () => {
     const ramp = await rampTool(
       { card: ON_RIG, rig: MEASURED },
-      { exerciseId: BAR_LIFT, workingWeightLbs: 40 },
+      { exerciseId: BAR_LIFT, workingWeightLbs: 40, workingWeightIs: 'each_unit' },
     );
 
     // 40 lb a unit and a 14 lb bar is 94 on the bar; the rungs are 58%, 70% and 87.5% of it.
@@ -138,7 +138,7 @@ describe('plan.warmup_ramp on a weighed shared bar (VW-1112)', () => {
   it('is never heavier than the cable-only rung', async () => {
     const ramp = await rampTool(
       { card: ON_RIG, rig: MEASURED },
-      { exerciseId: BAR_LIFT, workingWeightLbs: 40 },
+      { exerciseId: BAR_LIFT, workingWeightLbs: 40, workingWeightIs: 'each_unit' },
     );
 
     const cable = rampRows(40, 'intermediate').map((row) => row.weightLbs);
@@ -148,7 +148,7 @@ describe('plan.warmup_ramp on a weighed shared bar (VW-1112)', () => {
   it("never goes under the unit's lightest setting", async () => {
     const ramp = await rampTool(
       { card: ON_RIG, rig: MEASURED },
-      { exerciseId: BAR_LIFT, workingWeightLbs: 10 },
+      { exerciseId: BAR_LIFT, workingWeightLbs: 10, workingWeightIs: 'each_unit' },
     );
 
     expect(weights(ramp)[0]).toBe(5);
@@ -160,7 +160,7 @@ describe('plan.warmup_ramp on a weighed shared bar (VW-1112)', () => {
 
     const ramp = await rampTool(
       { card: ON_RIG, rig: MEASURED },
-      { exerciseId: BAR_LIFT, workingWeightLbs: 250 },
+      { exerciseId: BAR_LIFT, workingWeightLbs: 250, workingWeightIs: 'each_unit' },
     );
 
     expect(Math.max(...cable)).toBeGreaterThan(200);
@@ -173,7 +173,7 @@ describe('plan.warmup_ramp on a weighed shared bar (VW-1112)', () => {
     for (const mass of [5000, -5000]) {
       const ramp = await rampTool(
         { card: ON_RIG, rig: stated(mass) },
-        { exerciseId: BAR_LIFT, workingWeightLbs: 40 },
+        { exerciseId: BAR_LIFT, workingWeightLbs: 40, workingWeightIs: 'each_unit' },
       );
 
       weights(ramp).forEach((lbs, i) => {
@@ -186,7 +186,7 @@ describe('plan.warmup_ramp on a weighed shared bar (VW-1112)', () => {
   it('says a stated bar weight is stated', async () => {
     const ramp = await rampTool(
       { card: ON_RIG, rig: stated(14) },
-      { exerciseId: BAR_LIFT, workingWeightLbs: 40 },
+      { exerciseId: BAR_LIFT, workingWeightLbs: 40, workingWeightIs: 'each_unit' },
     );
 
     expect(ramp.barNote).toContain('about 14 lb (stated)');
@@ -195,7 +195,7 @@ describe('plan.warmup_ramp on a weighed shared bar (VW-1112)', () => {
   it('keeps a feel set at the working setting and gives the load on the bar beside it', async () => {
     const ramp = await rampTool(
       { card: ON_RIG, rig: MEASURED, warm: true },
-      { exerciseId: BAR_LIFT, workingWeightLbs: 40 },
+      { exerciseId: BAR_LIFT, workingWeightLbs: 40, workingWeightIs: 'each_unit' },
     );
 
     expect(ramp.feelSetOnly).toBe(true);
@@ -208,7 +208,11 @@ describe('plan.warmup_ramp on a bar whose weight is not known (VW-1112)', () => 
     const cable = rampRows(40, 'intermediate').map((row) => row.weightLbs);
 
     for (const rack of [{ card: ON_RIG, rig: {} }, { card: { anchor: 'low' as const } }, {}]) {
-      const ramp = await rampTool(rack, { exerciseId: BAR_LIFT, workingWeightLbs: 40 });
+      const ramp = await rampTool(rack, {
+        exerciseId: BAR_LIFT,
+        workingWeightLbs: 40,
+        workingWeightIs: 'each_unit',
+      });
 
       expect(weights(ramp)).toEqual(cable);
       expect(ramp.rows.some((row) => row.onBarLbs !== undefined)).toBe(false);
@@ -219,7 +223,7 @@ describe('plan.warmup_ramp on a bar whose weight is not known (VW-1112)', () => 
   it('adds nothing off a shared bar', async () => {
     const handles = await rampTool(
       { card: { anchor: 'low', coupling: 'independent', rigId: RIG_ID }, rig: MEASURED },
-      { exerciseId: BAR_LIFT, workingWeightLbs: 40 },
+      { exerciseId: BAR_LIFT, workingWeightLbs: 40, workingWeightIs: 'each_unit' },
     );
     const cableLift = await rampTool({}, { exerciseId: CABLE_LIFT, workingWeightLbs: 40 });
 
