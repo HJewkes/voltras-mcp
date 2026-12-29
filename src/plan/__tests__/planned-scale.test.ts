@@ -16,7 +16,7 @@ describe('stampWeightScale (VW-1176)', () => {
   it.each([
     ['shared_bar', 'bar_total'],
     ['separate', 'each_unit'],
-    ['not_stated', 'each_unit'],
+    ['not_stated', undefined],
     ['one_unit', 'each_unit'],
     ['no_unit', undefined],
     ['unreadable', undefined],

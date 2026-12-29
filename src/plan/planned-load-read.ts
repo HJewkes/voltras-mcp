@@ -16,7 +16,10 @@ export type PlannedLoad = PlannedUnitSetting & {
   note: string;
   /** Present when no card says how two units are joined on this lift. */
   joining?: 'not_stated';
-  /** Present on two handles when the row never said what its number counts: ask before a set. */
+  /**
+   * Present when a card says two handles and the row never said what its number counts: ask
+   * before a set. With no card, `joining` asks alone: on one unit the number has one meaning.
+   */
   scale?: 'not_stored';
 };
 
@@ -46,7 +49,7 @@ export function describePlannedLoad(row: PlannedLoadRow, lift: LiftUnits): Plann
   const setting = plannedUnitSetting(row, lift, UNIT_LADDER);
   const joining = lift === 'not_stated' ? { joining: 'not_stated' as const } : {};
   if (setting.kind === 'set') {
-    const unmarked = row.targetWeightScale === undefined && lift !== 'one_unit';
+    const unmarked = row.targetWeightScale === undefined && lift === 'separate';
     const note = unmarked ? `${settingNote(setting)}. ${ASK_UNMARKED}` : settingNote(setting);
     return { ...setting, note, ...joining, ...(unmarked ? { scale: 'not_stored' as const } : {}) };
   }

@@ -218,8 +218,9 @@ const PLAN_EXERCISE_CREATE_DESCRIPTION =
   'the leaf of the plan hierarchy: the actual prescribed exercise/sets/reps/load for one slot ' +
   'in one template. `targetWeightLbs` on a shared bar is both cables together, without the ' +
   "bar's own weight; on any other cable lift it is one unit's setting. The reply's " +
-  '`plannedLoad` reads it back per unit (VW-1176). Re-sending an unchanged weight leaves what ' +
-  'it counts as it was. Also returns `warnings[]`: tier-aware RP volume ceilings re-checked over ' +
+  '`plannedLoad` reads it back per unit (VW-1176). What a weight counts is ' +
+  'stored only when a setup card or the catalog says how the units are joined; re-sending an ' +
+  'unchanged weight leaves that as it was. Also returns `warnings[]`: tier-aware RP volume ceilings re-checked over ' +
   'the WHOLE template after the insert (sets per exercise, and hard sets per muscle per ' +
   "session, counted in full toward each TARGET muscle slug of the exercise's weight table: " +
   'an overhead press counts toward `front_delts` only, a row toward both `lats` and ' +

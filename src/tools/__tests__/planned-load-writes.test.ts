@@ -87,6 +87,11 @@ async function seedOldRow(fields: Partial<StoredPlannedExercise> = {}): Promise<
 const stored = async (id: string): Promise<string | undefined> =>
   (await store.getPlannedExercise(id))?.targetWeightScale;
 
+async function readBack(id: string): Promise<PlannedLoad | undefined> {
+  const reply = await call<{ plannedExercises: Row[] }>('plan.next_workout', {});
+  return reply.plannedExercises.find((row) => row.id === id)?.plannedLoad;
+}
+
 async function confirmCard(exerciseId: string, card: Partial<SetupCard>): Promise<void> {
   await store.putExerciseSetup({
     id: `setup-${exerciseId}`,
@@ -114,19 +119,41 @@ describe('plan.exercise.create (VW-1176)', () => {
     });
   });
 
-  it("stores another cable lift's weight as one unit's, and says no card states the joining", async () => {
-    const row = await create({ exerciseId: CABLE, targetWeightLbs: 40 });
+  it('leaves a weight unmarked while no card says how two units are joined', async () => {
+    const row = await create({ exerciseId: CABLE, targetWeightLbs: 140 });
 
-    expect(await stored(row.id)).toBe('each_unit');
-    expect(row.plannedLoad).toMatchObject({ perUnitLbs: 40, joining: 'not_stated' });
+    expect(await stored(row.id)).toBeUndefined();
+    expect(row.plannedLoad).toMatchObject({ perUnitLbs: 140, joining: 'not_stated' });
+    expect(row.plannedLoad).not.toHaveProperty('scale');
   });
 
-  it('says nothing about the joining once a card states it', async () => {
+  it('asks about a weight written before a card said separate handles', async () => {
+    const row = await create({ id: 'new', exerciseId: CABLE, targetWeightLbs: 140 });
+    await confirmCard(CABLE, { units: 2, coupling: 'independent' });
+
+    expect(await readBack(row.id)).toMatchObject({ kind: 'set', scale: 'not_stored' });
+    expect(await readBack(row.id)).not.toHaveProperty('joining');
+  });
+
+  it('gives no load for a weight written before a card said one bar', async () => {
+    const row = await create({ id: 'new', exerciseId: CABLE, targetWeightLbs: 140 });
+    await confirmCard(CABLE, { units: 2, coupling: 'rigid' });
+
+    expect(await readBack(row.id)).toMatchObject({ kind: 'no_load', reason: 'scale_unknown' });
+  });
+
+  it("marks a weight as one unit's once a card says separate handles", async () => {
     await confirmCard(CABLE, { units: 2, coupling: 'independent' });
 
     const row = await create({ exerciseId: CABLE, targetWeightLbs: 40 });
 
-    expect(row.plannedLoad).not.toHaveProperty('joining');
+    expect(await stored(row.id)).toBe('each_unit');
+    expect(row.plannedLoad).toEqual({
+      kind: 'set',
+      perUnitLbs: 40,
+      leftOffLbs: 0,
+      note: '40 lb each unit',
+    });
   });
 
   it('leaves an old weight unknown when the row is sent again to change its reps', async () => {
@@ -159,6 +186,7 @@ describe('plan.exercise.create (VW-1176)', () => {
 
 describe('the dashboard plan API (VW-1176)', () => {
   it('stamps a new row by the lift', async () => {
+    await confirmCard(CABLE, { units: 2, coupling: 'independent' });
     const onBar = { exerciseId: BAR, targetWeightLbs: 80 };
     const offBar = { exerciseId: CABLE, targetWeightLbs: 40 };
 
@@ -198,10 +226,10 @@ describe('the dashboard plan API (VW-1176)', () => {
   });
 
   it('leaves a new weight unmarked when the lift changed while the card was read', async () => {
-    await seedOldRow({ exerciseId: CABLE });
+    await seedOldRow({ exerciseId: BAR });
     const swapping = {
       listExerciseSetups: async () => {
-        await seedOldRow({ exerciseId: BAR });
+        await seedOldRow({ exerciseId: CABLE });
         return [];
       },
     };
@@ -236,6 +264,7 @@ describe('what the coach reads (VW-1176)', () => {
   });
 
   it('says so when a row on two handles never said what its number counts', async () => {
+    await confirmCard(CABLE, { units: 2, coupling: 'independent' });
     await seedOldRow({ exerciseId: CABLE });
     await create({ id: 'new', exerciseId: CABLE, targetWeightLbs: 40, orderIndex: 1 });
 

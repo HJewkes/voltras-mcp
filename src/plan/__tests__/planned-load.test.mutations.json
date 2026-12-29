@@ -183,8 +183,8 @@
     {
       "name": "a new weight is stamped when the card could not be read",
       "file": "src/plan/planned-scale.ts",
-      "find": "lift === 'unreadable' || lift === 'no_unit'",
-      "replace": "lift === 'no_unit'",
+      "find": "  return lift === 'separate' || lift === 'one_unit' ? 'each_unit' : undefined;",
+      "replace": "  return lift === 'no_unit' ? undefined : 'each_unit';",
       "kills": ["stampWeightScale (VW-1176) stamps a new weight on unreadable as undefined"]
     },
     {
@@ -197,8 +197,8 @@
     {
       "name": "a shared bar's weight is stamped as one unit's",
       "file": "src/plan/planned-scale.ts",
-      "find": "lift === 'shared_bar' ? 'bar_total' : 'each_unit'",
-      "replace": "'each_unit'",
+      "find": "  if (lift === 'shared_bar') return 'bar_total';\n",
+      "replace": "  if (lift === 'shared_bar') return 'each_unit';\n",
       "kills": ["stampWeightScale (VW-1176) stamps a new weight on shared_bar as bar_total"]
     }
   ]

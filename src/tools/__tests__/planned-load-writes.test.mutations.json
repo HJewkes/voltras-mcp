@@ -69,24 +69,40 @@
       "find": "lift === 'not_stated' ? { joining",
       "replace": "lift === 'unreadable' ? { joining",
       "kills": [
-        "plan.exercise.create (VW-1176) stores another cable lift's weight as one unit's, and says no card states the joining"
+        "plan.exercise.create (VW-1176) leaves a weight unmarked while no card says how two units are joined"
       ]
     },
     {
       "name": "the reply hides that the row never said what its number counts",
       "file": "src/plan/planned-load-read.ts",
-      "find": "row.targetWeightScale === undefined && lift !== 'one_unit'",
+      "find": "row.targetWeightScale === undefined && lift === 'separate'",
       "replace": "false",
       "kills": [
-        "what the coach reads (VW-1176) says so when a row on two handles never said what its number counts"
+        "what the coach reads (VW-1176) says so when a row on two handles never said what its number counts",
+        "plan.exercise.create (VW-1176) asks about a weight written before a card said separate handles"
       ]
     },
     {
       "name": "one unit is asked about too",
       "file": "src/plan/planned-load-read.ts",
-      "find": " && lift !== 'one_unit'",
-      "replace": "",
-      "kills": ["what the coach reads (VW-1176) does not ask about an unmarked number on one unit"]
+      "find": "undefined && lift === 'separate'",
+      "replace": "undefined && lift !== 'shared_bar'",
+      "kills": [
+        "what the coach reads (VW-1176) does not ask about an unmarked number on one unit",
+        "plan.exercise.create (VW-1176) leaves a weight unmarked while no card says how two units are joined"
+      ]
+    },
+    {
+      "name": "a weight is marked as each unit's before any card says so",
+      "file": "src/plan/planned-scale.ts",
+      "find": "lift === 'separate' || lift === 'one_unit'",
+      "replace": "lift === 'separate' || lift === 'one_unit' || lift === 'not_stated'",
+      "kills": [
+        "plan.exercise.create (VW-1176) leaves a weight unmarked while no card says how two units are joined",
+        "plan.exercise.create (VW-1176) asks about a weight written before a card said separate handles",
+        "plan.exercise.create (VW-1176) gives no load for a weight written before a card said one bar",
+        "stampWeightScale (VW-1176) stamps a new weight on not_stated as undefined"
+      ]
     }
   ]
 }
