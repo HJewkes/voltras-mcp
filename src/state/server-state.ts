@@ -296,6 +296,11 @@ export interface ServerState {
    */
   slots: Map<string, SlotState>;
   /**
+   * Load marks of units that are on no slot now, by device id (VW-1200). See
+   * `device-load-marks.ts`. Absent until the first one is stowed.
+   */
+  stowedLoadMarks?: Map<string, LoadUncertainty>;
+  /**
    * Connected MCP clients, keyed by `clientId` (VMCP-01.60). Today `runServer`
    * registers exactly one — the stdio client — but every tool registration
    * already takes this state by reference, so the daemon (VMCP-01.62) can hold

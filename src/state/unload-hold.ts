@@ -60,9 +60,9 @@ export async function unloadsAnswered(slot: HoldableSlot): Promise<void> {
 }
 
 /**
- * Refuse a motor start, or a swap of the slots, while any unload is still running. A motor start
- * waited for earlier ones before it began, so this one was asked for since, and starting the
- * motor behind it would undo it.
+ * Refuse a write that starts the motor while any unload is still running. The call waited for
+ * earlier ones before it began, so this one was asked for since, and starting the motor behind
+ * it would undo it.
  */
 export function assertNoUnloadRunning(slot: HoldableSlot, slotId: string): void {
   if (slot.unloadHold === undefined) return;

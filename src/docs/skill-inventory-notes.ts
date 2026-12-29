@@ -510,6 +510,11 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'Add a prescribed exercise',
     rule: '`warnings[]` are suggestions. The write always succeeds. Read a warning out, offer its fix, drop it after a decline. On a shared bar `targetWeightLbs` is both cables together; passing an `id` replaces the whole row (`03`)',
   },
+  'plan.exercise.confirm_load': {
+    job: 'planWrite',
+    when: 'An old planned weight never said what it counts',
+    rule: 'Call it without `answer` first, ask once, then write on a clear yes only. On a shared bar `each_unit` doubles the stored number (`03`)',
+  },
   'plan.program.create': {
     job: 'planWrite',
     when: 'A new program',
@@ -544,7 +549,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'plan.warmup_ramp': {
     job: 'planSuggest',
     when: 'Before the first working set of a lift',
-    rule: '`workingWeightLbs` is one unit: from a plan, `perUnitLbs`, confirmed first (`03`). A population estimate, not personal. Start each rung yourself as `warmup`. Run the last rung. When it asks for a feeler, run that one row, ask reps in reserve, and call again with `feeler`; never warm up from the template load instead. Rest each rung as returned',
+    rule: 'From a plan pass `plannedExerciseId`, and confirm the `plannedLoad` it returns (`03`). On `load_unknown` set nothing and ask `reason`. A population estimate, not personal. Start each rung yourself as `warmup`. Run the last rung. When it asks for a feeler, run that one row, ask reps in reserve, and call again with `feeler`; never warm up from the template load instead. Rest each rung as returned',
   },
   'progression.get_for_exercise': {
     job: 'planSuggest',

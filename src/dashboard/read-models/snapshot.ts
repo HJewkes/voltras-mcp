@@ -23,6 +23,7 @@ import type { SetEffort } from '@voltras/workout-analytics';
 
 import type { Freshness } from '../../control/freshness.js';
 import type { NextExercise } from '../../control/next-exercise.js';
+import type { OfferedLoad } from '../../control/offered-load.js';
 import { effortForSet } from '../../analytics/effort-for-set.js';
 import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
@@ -114,6 +115,7 @@ export const REPLAY_UNKNOWN_FIELDS = [
   'unitCoupling',
   'barRig',
   'nextExercise',
+  'offeredLoad',
   'sets.active.effort',
   'sets.active.repCount',
 ] as const satisfies readonly (keyof SnapshotResponse | `sets.active.${keyof SnapshotSet}`)[];
@@ -221,6 +223,11 @@ export interface SnapshotResponse {
    */
   nextExercise: NextExercise | null;
   /**
+   * The load a tap could put on each unit for the lift in hand (VW-1143), or why there is none.
+   * Null in a replay, and below `VMCP_DASHBOARD_CONTROL=load`.
+   */
+  offeredLoad: OfferedLoad | null;
+  /**
    * Set only while the server replays a stored moment (VW-1060): the moment, every field the
    * store cannot answer, and the dated facts it can. A field named here is missing, null or a
    * default, so check it before reading absence as "the owner", "a working set" or "lost".
@@ -302,6 +309,8 @@ export interface SnapshotInput {
   freshness?: Freshness | undefined;
   /** The next planned lift (VW-1162), when a tap could move to it. */
   nextExercise?: NextExercise | null | undefined;
+  /** The load a tap could apply, or why there is none (VW-1143). */
+  offeredLoad?: OfferedLoad | null | undefined;
   /** What the replay recorded about its slots (VW-1060); absent on a live server. */
   replay?: ReplayRecord;
   /** The control level this server runs at (VW-848); `off` when the caller names none. */
@@ -381,6 +390,7 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     barRig: input.barRig ?? null,
     freshness: input.freshness ?? null,
     nextExercise: input.nextExercise ?? null,
+    offeredLoad: input.offeredLoad ?? null,
     replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },
     control: input.control ?? 'off',
     mayBeLoaded: input.mayBeLoaded ?? true,

@@ -14,6 +14,7 @@ import { unloadBar, type SideVerdictName } from '../tools/bar-unload.js';
 import { readSlotLoadState } from '../state/load-state.js';
 import { mayAnyUnitBeLoaded, type ServerState } from '../state/server-state.js';
 import type { NextExercise } from './next-exercise.js';
+import type { OfferedLoad } from './offered-load.js';
 import { CommandRunner, type ControlCommand } from './run-command.js';
 
 export interface ReleaseLoadReport {
@@ -35,6 +36,8 @@ export interface DashboardControl {
   readonly commands: CommandRunner;
   /** What a "Next exercise" tap would move to (VW-1162), or null when it would be refused. */
   nextExercise(): Promise<NextExercise | null>;
+  /** The load a tap could apply (VW-1143), or null below level `load`. */
+  offeredLoad(): Promise<OfferedLoad | null>;
 }
 
 export function createDashboardControl(
@@ -42,8 +45,10 @@ export function createDashboardControl(
   state: ServerState,
   commands: readonly ControlCommand[] = [],
   nextExercise: DashboardControl['nextExercise'] = () => Promise.resolve(null),
+  readOffer: DashboardControl['offeredLoad'] = () => Promise.resolve(null),
 ): DashboardControl {
   const bootId = randomUUID();
+  const isLoadOn = controlIncludes(config.dashboardControl, 'load');
   return Object.freeze({
     level: config.dashboardControl,
     bootId,
@@ -51,6 +56,7 @@ export function createDashboardControl(
     mayBeLoaded: () => mayAnyUnitBeLoaded(state),
     commands: new CommandRunner(state, bootId, commands),
     nextExercise,
+    offeredLoad: () => (isLoadOn ? readOffer() : Promise.resolve(null)),
   });
 }
 

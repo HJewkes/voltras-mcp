@@ -13,7 +13,7 @@ import { log } from '../logger.js';
 import { LOAD_COMMANDS } from '../lease-guard.js';
 import { noteSlotDisconnect, readSlotLoadState } from '../state/load-state.js';
 import { bootstrapState, type ServerState } from '../state/server-state.js';
-import { createSlot, swapSlots } from '../state/slot-manager.js';
+import { createSlot, removeSlot, swapSlots } from '../state/slot-manager.js';
 import { isReleaseHeld, UNLOAD_ANSWER_MS } from '../state/unload-hold.js';
 import { isDeviceCommand } from '../state/device-command-gate.js';
 import { createWeightFastPath } from '../tools/voice-weight.js';
@@ -458,7 +458,7 @@ it('refuses a slot swap while an unload is still running on either side', async 
   const older = left.hang();
   start('device.unload', { slot: 'left' });
   await pass(1000);
-  expect(() => swapSlots(state)).toThrow('still releasing its load');
+  expect(() => swapSlots(state)).toThrow('is still in flight');
   expect((await call('slot.swap')).code).toBe('RELEASE_PENDING');
   expect(slotOf('left').client).toBe(leftClient);
   expect(slotOf('right').client).toBe(rightClient);
@@ -486,29 +486,68 @@ describe('a link drop', () => {
     expect(slotOf('left').unloadHold).toBe(next);
   });
 
+  /** Run a tool on the SDK's own mock device, which takes its time to scan and connect. */
+  const settled = async (name: string, args: object = {}): Promise<Payload> => {
+    const work = call(name, args);
+    await pass(30_000);
+    return work;
+  };
+
   it.each([
-    ['already answered', UNLOAD_ANSWER_MS],
-    ['not answered yet', 0],
-  ])('keeps the guided-load exit owed when its unload was %s', async (_, ms) => {
+    ['already answered', 'left', 'left', UNLOAD_ANSWER_MS],
+    ['already answered', 'left', 'right', UNLOAD_ANSWER_MS],
+    ['already answered', 'primary', 'primary', UNLOAD_ANSWER_MS],
+    ['not answered yet', 'left', 'left', 1000],
+    ['not answered yet', 'primary', 'primary', 1000],
+  ])(
+    'keeps the exit owed through a real disconnect, unload %s, from %s to %s',
+    async (_, from, backOn, ms) => {
+      await settled('device.scan');
+      const deviceId = state.manager.devices[0].id;
+      await settled('device.connect', { deviceId, slot: from });
+      const before = slotOf(from).client;
+      Object.assign(before, { _guidedLoadState: { phase: 'active' } });
+      const hung: (() => void)[] = [];
+      vi.spyOn(before.getAdapter()!, 'write').mockImplementation(
+        () => new Promise((resolve) => hung.push(resolve)),
+      );
+      start('device.unload', { slot: from });
+      await pass(ms);
+
+      if (ms < UNLOAD_ANSWER_MS) await state.manager.disconnect(deviceId);
+      expect(await settled('device.disconnect', { slot: from })).toEqual({ ok: true });
+      expect(state.slots.has(from)).toBe(from === 'primary');
+      await settled('device.scan');
+      await settled('device.connect', { deviceId, slot: backOn });
+
+      const after = slotOf(backOn).client;
+      expect(after).not.toBe(before);
+      expect(loadOf(backOn)).not.toBe('unloaded');
+      expect(slotOf(backOn).loadUncertainty?.flowMayRun).toBe(true);
+      // The old link's write ends only now, and says nothing about the new one.
+      expect(hung.length).toBeGreaterThan(0);
+      hung.forEach((end) => end());
+      await pass(1000);
+      expect(loadOf(backOn)).not.toBe('unloaded');
+      expect(slotOf(backOn).loadUncertainty?.flowMayRun).toBe(true);
+      const exit = vi.spyOn(after, 'exitGuidedLoad');
+      await settled('device.unload', { slot: backOn });
+      expect(exit).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('keeps the doubt about a held unit whose slot goes with no drop reported', async () => {
     const unit = connect('left');
-    const client = slotOf('left').client as unknown as Record<string, unknown>;
-    client.guidedLoadState = { phase: 'active' };
     unit.hang();
+    const { client } = slotOf('left');
+    client.guidedLoadState.phase = 'active';
+    Object.assign(client, { connectedDeviceId: 'unit-a' });
     start('device.unload', { slot: 'left' });
-    await pass(ms);
-    unit.drop();
+    await pass(UNLOAD_ANSWER_MS);
 
-    // The client a reconnect brings knows nothing of the flow, and reports a released motor.
-    const { loadUncertainty } = slotOf('left');
-    state.slots.delete('left');
-    connect('left');
-    Object.assign(slotOf('left'), { loadUncertainty });
-    (slotOf('left').client as { motorState: string }).motorState = 'unloaded';
-    expect(loadOf('left')).toBe('unknown');
+    removeSlot(state, 'left');
 
-    await call('device.unload', { slot: 'left' });
-    expect(writes).toEqual(['unload:left', 'exit:left']);
-    expect(loadOf('left')).toBe('unloaded');
+    expect(state.stowedLoadMarks?.get('unit-a')).toMatchObject({ flowMayRun: true });
   });
 
   it('before the deadline starts no hold on the next connection', async () => {

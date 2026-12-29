@@ -1,0 +1,112 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the planned total is used as workingWeightLbs",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "perUnitLbs: read.perUnitLbs, plannedLoad: read",
+      "replace": "perUnitLbs: row.targetWeightLbs!, plannedLoad: read",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) gives 80 planned on a bar the rungs of 40 on each unit"
+      ]
+    },
+    {
+      "name": "a stated bar total is used as workingWeightLbs",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "perUnitLbs: setting.perUnitLbs }",
+      "replace": "perUnitLbs: lbs }",
+      "kills": ["plan.warmup_ramp from a number (VW-1176) takes a number that says what it counts"]
+    },
+    {
+      "name": "a row whose load is not known falls back to its number",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "if (read.kind === 'no_load') return { kind: 'ask', ask: read.note, plannedLoad: read };",
+      "replace": "if (read.kind === 'no_load') return { kind: 'known', perUnitLbs: row.targetWeightLbs! };",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) gives no rungs for a row on a bar that never said what it counts"
+      ]
+    },
+    {
+      "name": "a bare number is taken on a shared bar",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "  if (maybeBar && input.workingWeightIs === undefined) {",
+      "replace": "  if (lift === 'unreadable' && input.workingWeightIs === undefined) {",
+      "kills": [
+        "plan.warmup_ramp from a number (VW-1176) refuses a bare number on a catalog bar lift",
+        "plan.warmup_ramp from a number (VW-1176) refuses a bare number on a lift whose card says one bar"
+      ]
+    },
+    {
+      "name": "a bare number is taken when the card cannot be read",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "lift === 'shared_bar' || lift === 'unreadable'",
+      "replace": "lift === 'shared_bar'",
+      "kills": [
+        "plan.warmup_ramp from a number (VW-1176) refuses a bare number when the card cannot be read"
+      ]
+    },
+    {
+      "name": "a lift no card describes is taken on two units",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "unclear === 'joining' || row",
+      "replace": "row",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) gives no rungs on two units when no card says how they are joined"
+      ]
+    },
+    {
+      "name": "an unmarked row is taken on two units",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": " || row.targetWeightScale === undefined) {",
+      "replace": ") {",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) gives no rungs on two units when the row is unmarked"
+      ]
+    },
+    {
+      "name": "two connected units count as one",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "connectedSlots(state).length > 1",
+      "replace": "false",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) gives no rungs on two units when the row is unmarked"
+      ]
+    },
+    {
+      "name": "naming a slot hides the second open session",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "onLift.length > 1 || ",
+      "replace": "",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) gives no rungs on two units when the row is unmarked"
+      ]
+    },
+    {
+      "name": "a row for another lift is taken",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "row.exerciseId !== input.exerciseId",
+      "replace": "false",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) refuses a row planned for another lift, and an id that is not a row"
+      ]
+    },
+    {
+      "name": "a second connected unit blocks a one-unit lift",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "lift !== 'one_unit' && twoUnitsInUse",
+      "replace": "twoUnitsInUse",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) gives the rungs on a one-unit lift with two units connected, and asks for a check"
+      ]
+    },
+    {
+      "name": "the ramp drops the row's reading and its question",
+      "file": "src/tools/warmup-working-load.ts",
+      "find": "perUnitLbs: read.perUnitLbs, plannedLoad: read",
+      "replace": "perUnitLbs: read.perUnitLbs",
+      "kills": [
+        "plan.warmup_ramp from a planned row (VW-1176) gives the rungs on a one-unit lift with two units connected, and asks for a check"
+      ]
+    }
+  ]
+}

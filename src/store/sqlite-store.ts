@@ -208,6 +208,7 @@ import {
   LOGGED_DAY_SESSION_NAME,
   type LoggedDayRange,
   type LoggedSetRemoval,
+  type WorkingLoad,
 } from './types.js';
 
 export const SCHEMA_VERSION = 56;
@@ -4706,6 +4707,31 @@ export class SqliteSessionStore implements SessionStore {
       )
       .get(...params) as { session_id: string } | undefined;
     return Promise.resolve(row?.session_id ?? null);
+  }
+
+  async listOwnerWorkingLoads(filter: {
+    userId: string;
+    exerciseId: string;
+    startedBefore?: string;
+    excludeSessionIds?: readonly string[];
+  }): Promise<WorkingLoad[]> {
+    const recency = recencyExclusionClause(filter);
+    const rows = this.db
+      .prepare(
+        `SELECT COALESCE(ended_at, started_at) AS ended, weight_lbs FROM sets
+          WHERE user_id = ? AND exercise_id = ? AND lifter IS NULL AND kind = 'training'
+            AND set_purpose = 'working'${recency.sql} ORDER BY started_at ASC`,
+      )
+      .all(filter.userId, filter.exerciseId, ...recency.params) as unknown as {
+      ended: string;
+      weight_lbs: number | null;
+    }[];
+    return Promise.resolve(
+      rows.map(({ ended, weight_lbs: weight }) => ({
+        endedAt: ended,
+        ...(weight === null ? {} : { weightLbs: weight }),
+      })),
+    );
   }
 
   // --- Idle reps (v7 schema) ---

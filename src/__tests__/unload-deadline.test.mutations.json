@@ -193,8 +193,8 @@
       "find": "  if (slot.unloadHold?.exitOwed === true) markGuidedLoadCutOff(slot, now);\n",
       "replace": "",
       "kills": [
-        "keeps the guided-load exit owed when its unload was already answered",
-        "keeps the guided-load exit owed when its unload was not answered yet"
+        "keeps the exit owed through a real disconnect, unload already answered, from left to left",
+        "keeps the exit owed through a real disconnect, unload not answered yet, from left to left"
       ]
     },
     {
@@ -225,9 +225,16 @@
     {
       "name": "the slots are swapped under a running unload",
       "file": "src/state/slot-manager.ts",
-      "find": "  for (const slot of connected) assertNoUnloadRunning(slot, slot.slotId);\n",
+      "find": "    hasUnitWork(slot.client) ||\n",
       "replace": "",
       "kills": ["refuses a slot swap while an unload is still running on either side"]
+    },
+    {
+      "name": "a removed slot forgets its held release",
+      "file": "src/state/slot-manager.ts",
+      "find": "  noteSlotDisconnect(slot, false);\n  stowLoadMark(state, slot);\n",
+      "replace": "  stowLoadMark(state, slot);\n",
+      "kills": ["keeps the doubt about a held unit whose slot goes with no drop reported"]
     }
   ]
 }
