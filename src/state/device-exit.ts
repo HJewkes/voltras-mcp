@@ -332,10 +332,12 @@ export async function stopMotorForRest(client: VoltraClient): Promise<SetStopOut
  * `device.exit_guided_load` performs, minus the tool's "you are not in guided
  * load" refusal. A no-op once the phase has left the active set, so it is safe
  * to call after another session's surrender already tore the flow down.
+ * Named by client, not slot: the flow outlives the call that started it, and a
+ * `slot.swap` can have moved the unit since (VW-1216).
  */
-export async function stopGuidedLoadPoll(state: ServerState, slotId: string): Promise<void> {
-  const slot = getSlot(state, slotId);
-  if (!GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase)) return;
+export async function stopGuidedLoadPoll(state: ServerState, client: VoltraClient): Promise<void> {
+  const slot = [...state.slots.values()].find((held) => held.client === client);
+  if (slot === undefined || !GUIDED_LOAD_ACTIVE_PHASES.has(client.guidedLoadState.phase)) return;
   await sendGuidedLoadExit(state, bindUnit(slot));
-  await reapGuidedLoadScaffold(state, slotId);
+  await reapGuidedLoadScaffold(state, slot.slotId);
 }

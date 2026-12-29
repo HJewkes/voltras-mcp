@@ -808,6 +808,7 @@ export function registerDeviceTools(
         slot.unwireBridge?.();
         handOverLoadMark(state, slot, client);
         slot.client = client;
+        // A stop still on the wire belongs to the old client and must not hold up this one.
         delete slot.releaseInFlight;
         slot.unwireBridge = wireBridgeForSlot(state, slot);
         // The bridge's onConnectionStateChange listener wires AFTER
@@ -1387,9 +1388,13 @@ export function registerDeviceTools(
       // Taken before this handler's first await, so a steal during any of them is seen.
       const guidedFence = fence(state, 'device.start_guided_load');
       const guidedSlotId = input.slot ?? PRIMARY_SLOT;
-      const trigger = await prepareGuidedLoad(state, input, guidedFence);
-      guidedFence.check(guidedSlotId);
-      await trigger();
+      const { client } = slot;
+      // One piece of work from the first write to the last, so no swap lands in a gap (VW-1216).
+      await trackUnitWork(client, async () => {
+        const trigger = await prepareGuidedLoad(state, input, guidedFence);
+        guidedFence.check(guidedSlotId);
+        await trigger();
+      });
       await fenceGuidedLoadPoll(state, guidedSlotId, guidedFence).catch((err: unknown) => {
         throw flowMayRun(slot) ? withLoadNote(err, slot) : err;
       });
@@ -1401,7 +1406,7 @@ export function registerDeviceTools(
         read_back: await readBackGuidedLoadTrigger({
           slotId: guidedSlotId,
           targetWeightLbs: input.targetWeightLbs,
-          readPhase: () => slot.client.guidedLoadState.phase,
+          readPhase: () => client.guidedLoadState.phase,
           checkFence: () => guidedFence.check(guidedSlotId),
         }),
       };
@@ -1730,7 +1735,7 @@ export function registerDeviceTools(
       swapSlots(state);
       return { ok: true, bindings: snapshotSlotBindings(state) };
     }),
-    'Swap the device bindings between the two connected slots in place. No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Refused with `RELEASE_PENDING` while a release or guided-load write to either unit is in flight. Returns the new binding map.',
+    'Swap the device bindings between the two connected slots in place. No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Refused with `RELEASE_PENDING` while a release or a guided-load start on either unit has not ended. Returns the new binding map.',
   );
 }
 
@@ -2134,6 +2139,7 @@ export function weightChangeWarning(state: ServerState, slotId: string | undefin
  */
 async function enterWeightTrainingForGuidedLoad(
   slot: SlotState,
+  client: VoltraClient,
   ctx: { requestedMode: string; autoSwitch: boolean; fence: LeaseFence; slotId: string },
 ): Promise<void> {
   if (!ctx.autoSwitch) {
@@ -2145,7 +2151,7 @@ async function enterWeightTrainingForGuidedLoad(
         `autoSwitchMode: true to have it switched for you.`,
     );
   }
-  await slot.client.setMode(TrainingMode.WeightTraining);
+  await client.setMode(TrainingMode.WeightTraining);
   ctx.fence.check(ctx.slotId);
   slot.modeRevertGuard.arm(TrainingMode.WeightTraining);
   const echoedAfterMs = await waitForModeEcho(slot.modeRevertGuard, TrainingMode.WeightTraining);
@@ -2187,6 +2193,13 @@ function fenceHolderOnly(
  * preflight and the pre-unload. Resolves with the trigger itself, which issues
  * its write before it first yields, so `bilateral.start_guided_load` can fire
  * two of them in the same tick (VW-1005).
+ *
+ * Every write goes to the client the slot had at the call. When that link is gone
+ * the SDK refuses the write, so a unit that connects on the slot meanwhile gets
+ * none of them (VW-1216).
+ *
+ * Held as unit work here as well as by the callers: a paired start ends as soon as
+ * one side is refused, while the other side can still be writing.
  */
 export async function prepareGuidedLoad(
   state: ServerState,
@@ -2194,6 +2207,16 @@ export async function prepareGuidedLoad(
   guidedFence: LeaseFence,
 ): Promise<() => Promise<void>> {
   const slot = getSlot(state, input.slot);
+  return trackUnitWork(slot.client, () => prepareOnSlot(state, slot, input, guidedFence));
+}
+
+async function prepareOnSlot(
+  state: ServerState,
+  slot: SlotState,
+  input: z.infer<typeof DeviceStartGuidedLoadInput>,
+  guidedFence: LeaseFence,
+): Promise<() => Promise<void>> {
+  const { client } = slot;
   assertGuidedLoadWithinLimit(state, slot, input.targetWeightLbs);
   const guidedSlotId = input.slot ?? PRIMARY_SLOT;
   const opts: {
@@ -2287,12 +2310,12 @@ export async function prepareGuidedLoad(
   guidedFence.check(guidedSlotId);
   const requestedMode = slot.live.snapshotDevice().trainingMode;
   if (shouldPreflightWeightTraining(requestedMode)) {
-    await slot.client.setMode(TrainingMode.WeightTraining);
+    await client.setMode(TrainingMode.WeightTraining);
   } else {
     // VMCP-02.90: every other non-WeightTraining mode is a refusal (or an
     // opted-in switch) before anything is written — see the helper.
     if (requestedMode !== undefined && requestedMode !== weightTrainingName()) {
-      await enterWeightTrainingForGuidedLoad(slot, {
+      await enterWeightTrainingForGuidedLoad(slot, client, {
         requestedMode,
         autoSwitch: input.autoSwitchMode === true,
         fence: guidedFence,
@@ -2306,8 +2329,8 @@ export async function prepareGuidedLoad(
       // an auto-switch: the memory rule is Damper → WeightTraining → guided
       // load FROM AN UNLOADED STATE, and the mode write alone leaves any
       // residual cable tension in place.
-      await trackUnitWork(slot.client, () => slot.client.unloadDevice());
-      noteMotorCommandResult(slot);
+      await client.unloadDevice();
+      if (slot.client === client) noteMotorCommandResult(slot);
     }
   }
   // F3 coercion correlation: guided-load runs a firmware safety
@@ -2343,7 +2366,7 @@ export async function prepareGuidedLoad(
       slot.coercionWatch,
       'device.start_guided_load',
       fields,
-      () => trackGuidedLoadTrigger(slot.client, () => slot.client.startGuidedLoad(opts)),
+      () => trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts)),
       { windowMs: COERCION_WINDOW_MS_GUIDED_LOAD },
     );
   };
@@ -2374,17 +2397,17 @@ async function fenceGuidedLoadPoll(
   slotId: string,
   guidedFence: LeaseFence,
 ): Promise<void> {
-  const slot = getSlot(state, slotId);
+  const { client } = getSlot(state, slotId);
   if (!guidedFence.intact()) {
     // The lease loss is what the caller must hear; a failed exit leaves its mark on the slot.
-    await stopGuidedLoadPoll(state, slotId).catch((err: unknown) => {
+    await stopGuidedLoadPoll(state, client).catch((err: unknown) => {
       log.warn(`device.start_guided_load: could not stop the poll on slot ${slotId}`, err);
     });
     guidedFence.dispose();
     guidedFence.check(slotId);
     return;
   }
-  if (typeof slot.client.onGuidedLoadState !== 'function') {
+  if (typeof client.onGuidedLoadState !== 'function') {
     guidedFence.dispose();
     return;
   }
@@ -2399,13 +2422,13 @@ async function fenceGuidedLoadPoll(
     () => {
       guidedFence.report(slotId);
       stopWatching();
-      void stopGuidedLoadPoll(state, slotId).catch((err) => {
+      void stopGuidedLoadPoll(state, client).catch((err) => {
         log.warn(`device.start_guided_load: could not stop the poll on slot ${slotId}`, err);
       });
     },
     { once: true },
   );
-  unsubscribe = slot.client.onGuidedLoadState((gls) => {
+  unsubscribe = client.onGuidedLoadState((gls) => {
     if (!GUIDED_LOAD_ACTIVE_PHASES.has(gls.phase)) stopWatching();
   });
 }

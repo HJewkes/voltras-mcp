@@ -458,7 +458,7 @@ it('refuses a slot swap while an unload is still running on either side', async 
   const older = left.hang();
   start('device.unload', { slot: 'left' });
   await pass(1000);
-  expect(() => swapSlots(state)).toThrow('is still in flight');
+  expect(() => swapSlots(state)).toThrow('has not ended');
   expect((await call('slot.swap')).code).toBe('RELEASE_PENDING');
   expect(slotOf('left').client).toBe(leftClient);
   expect(slotOf('right').client).toBe(rightClient);
