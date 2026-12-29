@@ -86,7 +86,7 @@
       "find": "const { loadLbs, hold } = decideRampLoad(gates, read, topLoadLbs);\n  return",
       "replace": "const { hold } = decideRampLoad(gates, read, topLoadLbs);\n  const { loadLbs } = read.ramp;\n  return",
       "kills": [
-        "a return from a break goes one step over the last session, however far on the calendar is"
+        "a return from a break goes one step over the last session even after one that reached the old load"
       ]
     },
     {
@@ -95,8 +95,8 @@
       "find": "decideRampLoad(gates, read, topLoadLbs);",
       "replace": "decideRampLoad({ technique: 'unknown', effort: 'unknown', setsUnlocked: false }, read, topLoadLbs);",
       "kills": [
-        "a return from a break gives no offer in the climb back after a last session near failure",
-        "a return from a break gives no offer in the climb back after a last session with unstable technique"
+        "a return from a break gives no offer after a last session near failure, though the plan is no step up",
+        "a return from a break gives no offer after a last session with unstable technique, though the plan is no step up"
       ]
     },
     {

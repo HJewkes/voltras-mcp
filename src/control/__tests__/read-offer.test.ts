@@ -282,6 +282,24 @@ describe('a return from a break', () => {
     expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
   });
 
+  it('goes one step over the last session even after one that reached the old load', async () => {
+    await lateRamp();
+    await trained(21, 60);
+    expect(await read()).toMatchObject({ perUnitLbs: 30, basis: 'return_load' });
+  });
+
+  it.each([
+    ['near failure', { hard: true }],
+    ['with unstable technique', { shrinking: true }],
+  ])(
+    'gives no offer after a last session %s, though the plan is no step up',
+    async (_what, how) => {
+      await lateRamp(how);
+      await plan({ targetWeightLbs: 40, targetWeightScale: 'bar_total' });
+      expect(await read()).toMatchObject({ kind: 'none', reason: 'return_held' });
+    },
+  );
+
   it('does not go up another step for a session from earlier today that has ended', async () => {
     await lateRamp();
     await trained(0.1, 30);
