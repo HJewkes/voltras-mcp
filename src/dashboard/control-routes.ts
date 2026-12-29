@@ -114,13 +114,14 @@ export type ReleaseSource = Pick<AuditedWrite, 'surface' | 'deviceId' | 'session
 /**
  * Record a release that has already happened. Never throws, because nothing about the audit
  * may change what the lifter is told. A repeated id released again, so it gets a row of its own.
+ * Returns whether the id was a repeat; false when that could not be read.
  */
 export async function recordRelease(
   store: ActionStore,
   actionId: string,
   source: ReleaseSource,
   report: ReleaseLoadReport,
-): Promise<void> {
+): Promise<boolean> {
   const record = (id: string) =>
     executeAudited(
       {
@@ -141,7 +142,9 @@ export async function recordRelease(
   try {
     const first = await record(actionId);
     if (first.body.replayed !== false) await record(randomUUID());
+    return first.body.replayed === true;
   } catch (err) {
     log.warn('dashboard: the load was released, but recording it failed', err);
+    return false;
   }
 }

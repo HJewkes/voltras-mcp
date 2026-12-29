@@ -108,7 +108,7 @@ Four events also carry `slot_id`, and all four carry `slot` too. Filter on `slot
 | `lease_lost`                     | A multi-step device write stopped partway because another client took the lease. See [below](#lease_lost).                                                                                      | —                      |
 | `coach_line`                     | A coaching line was spoken aloud, by `system.speak` or by a deterministic cue. See [the coach line](#the-coach-line).                                                                           | —                      |
 | `return_window_set`              | A set the server did not start (auto-arm, guided load) opened in Isokinetic or Isometric inside a return window. Recorded as usual; the coach is told once.                                     | —                      |
-| `ui_action`                      | A change was saved from the dashboard on any screen. See [dashboard changes](#dashboard-changes).                                                                                               | —                      |
+| `ui_action`                      | A change was saved, or a control tap ran, on any dashboard screen. See [dashboard changes](#dashboard-changes).                                                                                 | —                      |
 
 This table covers the events a coaching flow is built around; it is not guaranteed
 exhaustive. The authoritative inventory is `src/tools/__tests__/channel-publish-sites.test.ts`,
@@ -387,17 +387,44 @@ about it. `ui_action` (VW-1129) says so, once per saved change:
 ```
 
 - `action` names the write: an allowlisted dashboard action, a plan-builder edit,
-  `rest.extend` or `rest.skip`.
+  `rest.extend`, `rest.skip`, or a [control tap](#control-taps).
 - `surface` is the label the screen sent: `phone` or `wall`. `wall` covers every other
   screen, an iPad or a browser on the Mac included, so the summary says "the dashboard".
 - `session_id` is there only when a session was open.
 - `rest_remaining_s` is on the two rest actions: the seconds left on the ring after the tap.
+- `confirmed` is on control taps only.
 
 The event never carries a submitted value. A bodyweight tap says a bodyweight was logged,
 not the number; read it with the matching tool if you need it. Nothing is published for a
-replayed tap, a refused or failed one, a dry run, or the same tool called over MCP, and no
+replayed tap, a refused one, a failed save, a dry run, or the same tool called over MCP, and no
 spoken cue follows from it. It carries no `slot` — see the
 [slot-exception list](#events) above.
+
+### Control taps
+
+With `VMCP_DASHBOARD_CONTROL` on, a screen can also act on the units (VW-1143). Each command
+that ran sends one `ui_action`, after it has finished: `control.release_load`,
+`control.start_workout` or `control.end_workout`. `confirmed` says how it ended:
+
+```jsonc
+// meta: event_type: ui_action, action: control.start_workout, surface: phone,
+//       session_id: 00000042-…, confirmed: true
+{ "summary": "Workout started from the phone" }
+
+// meta: event_type: ui_action, action: control.release_load, surface: wall, confirmed: false
+{ "summary": "Not confirmed: \"release load\" was tapped from the dashboard, and it may have changed something. No confirmation from: right. Read the current state before you do anything." }
+```
+
+- `confirmed: "true"`: it did what the summary says. For a release, every unit confirmed.
+- `confirmed: "false"`: it failed partway, or one unit did not confirm. Some of it may have
+  happened. Read the current state first.
+- With two units, `session_id` names one of the two sessions.
+- No load or other number is ever in the event. Units are named by slot only.
+- A refused tap, a tap from a stale screen and a repeat of the same action id send nothing.
+  One exception: a repeated release does release again, so it sends an event if that second
+  release was not confirmed.
+
+Do not undo the lifter's tap. "Release load" does not replace the unit's own controls.
 
 ## The stall release
 

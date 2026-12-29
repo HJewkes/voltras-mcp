@@ -225,4 +225,6 @@ Sets carry a `lifter` label (absent = owner). Before a guest lifts on a slot: `s
 
 Push events arrive between turns as `<channel>` tags, but only when Claude Code was launched with `--channels plugin:voltras-channel@voltras-local`. Any other launch degrades to polling with no error. Every event carries `meta.slot`. Always surface: `stall_released`, `set_target_reached`, `velocity_loss_exceeded`, `setting_coerced`, `weight_implied_mismatch`, `bilateral_divergence`, `connection_changed`, `set_aborted_by_mode_revert`, `idle_timeout`, `lease_lost`, `deterministic_stop_triggered`, `deterministic_stop_unavailable`, `voice_command_applied`, `voice_command_rejected`.
 
+**A `ui_action` whose `action` starts with `control.` means the lifter tapped a control on a screen** (start workout, end workout, release load). Read the current state (`device.get_state` per slot, and the resource `voltra://session/active`), and read the current load before you set one. Do not undo the tap, and do not ask again about what was tapped. With `confirmed: "false"`, do not assume it worked: tell the lifter to use the unit's own controls and check the unit's screen, then read the state again before anything else.
+
 Depth: **`references/08-channel-events-reference.md`**.
