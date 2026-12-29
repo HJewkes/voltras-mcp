@@ -112,7 +112,7 @@
 //   ── Release load (VW-848) ───────────────────────────────────────────────
 //   POST /api/control/release-load — release every unit, with no lease. Refused
 //                          unless `VMCP_DASHBOARD_CONTROL` is on. Answers
-//                          `{ ok, sides }`. See `state/release-load.ts`.
+//                          `{ ok, sides }`. See `control/release-load.ts`.
 //
 //   ── Phones and iPads (VW-854) ───────────────────────────────────────────
 //   `/api/devices*` pairs, lists and revokes devices. Only this listener has
@@ -264,7 +264,7 @@ import {
 import type { ReplayRecord } from '../state/replay-record.js';
 import type { RestTimerRegistry } from '../state/rest-timer.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
-import { controlIncludes, type DashboardControl } from '../state/release-load.js';
+import { controlIncludes, type DashboardControl } from '../control/release-load.js';
 import { publishUiAction } from '../state/ui-action-event.js';
 import {
   matchControlRoute,

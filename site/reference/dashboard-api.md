@@ -13,7 +13,7 @@ sources:
   - src/analytics/session-review.ts
   - src/dashboard/write-guard.ts
   - src/dashboard/control-routes.ts
-  - src/state/release-load.ts
+  - src/control/release-load.ts
   - src/store/sqlite-store.ts
   - src/dashboard/muscle-strength-api.ts
   - src/analytics/side-comparison.ts
@@ -382,7 +382,7 @@ It is off unless [`VMCP_DASHBOARD_CONTROL`](/reference/environment-variables) is
 higher. While it is off, both ports answer 403 `control_off`.
 
 - It works while another client holds the device, during a handover, and with a set open
-  (`src/state/release-load.ts`).
+  (`src/control/release-load.ts`).
 - Every write goes out before any unit has answered, so one side never waits for the other.
 - The body is `{ actionId }`, and may be empty. Any other field answers 400 `invalid_input`. A
   body that is broken, or has not arrived within 0.2 seconds, does not hold the release back

@@ -31,7 +31,7 @@ import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
 import { startSessionJournal } from './state/journal-install.js';
-import { createDashboardControl } from './state/release-load.js';
+import { createDashboardControl } from './control/release-load.js';
 import { prepareReplay } from './state/replay-boot.js';
 import { installCueLayer } from './voice/cue-delivery/install.js';
 import {

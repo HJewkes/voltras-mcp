@@ -65,7 +65,7 @@ import { CoercionWatch } from './coercion-watch.js';
 import { BilateralReconciler } from './bilateral-reconciler.js';
 import { RestAdjustment } from './rest-adjustment.js';
 import { RestTimerRegistry } from './rest-timer.js';
-import type { DashboardControl } from './release-load.js';
+import type { DashboardControl } from '../control/release-load.js';
 import type { ReplayRecord } from './replay-record.js';
 import type { CableRestTracker } from './cable-rest.js';
 import type { MotorReleaseRecord } from './motor-release.js';

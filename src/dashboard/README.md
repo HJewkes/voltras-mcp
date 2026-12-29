@@ -120,7 +120,7 @@ field, so a wrong guess never blocks pairing.
 audited action holds a store transaction open while its handler runs, and a release
 waits on Bluetooth. It takes no lease and reads no snapshot. The audit row is written
 after the answer has gone out, and a failed one is only logged. It is not a stop; the
-unit's own controls are. See `control-routes.ts` and `state/release-load.ts`.
+unit's own controls are. See `control-routes.ts` and `control/release-load.ts`.
 
 ## The action layer (VW-502)
 

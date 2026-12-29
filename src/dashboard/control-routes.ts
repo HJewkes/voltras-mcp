@@ -1,5 +1,5 @@
 // `POST /api/control/release-load` (VW-848): what the route reads, and what it records.
-// The release itself is `state/release-load.ts`.
+// The release itself is `control/release-load.ts`.
 
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
@@ -11,7 +11,7 @@ import {
   type AuditedWrite,
 } from '../actions/execute.js';
 import { log } from '../logger.js';
-import type { ReleaseLoadReport } from '../state/release-load.js';
+import type { ReleaseLoadReport } from '../control/release-load.js';
 
 /** The audit name, and the name the paired-device policy lists. Not a tool. */
 export const RELEASE_LOAD_ACTION = 'control.release_load';

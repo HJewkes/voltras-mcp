@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DASHBOARD_CONTROL_LEVELS, loadConfig } from '../../config.js';
 import { log } from '../../logger.js';
 import { controlIncludes, createDashboardControl, releaseLoad } from '../release-load.js';
-import { bootstrapState, type ServerState } from '../server-state.js';
+import { bootstrapState, type ServerState } from '../../state/server-state.js';
 import { addUnit, dropWhileLoaded } from './fixtures/release-units.js';
 
 let state: ServerState;

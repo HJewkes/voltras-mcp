@@ -3,8 +3,8 @@
 
 import type { VoltraClient } from '@voltras/node-sdk';
 
-import type { ServerState } from '../../server-state.js';
-import { createSlot } from '../../slot-manager.js';
+import type { ServerState } from '../../../state/server-state.js';
+import { createSlot } from '../../../state/slot-manager.js';
 
 type MotorState = VoltraClient['motorState'];
 export type Answer = 'confirms' | 'stays_silent' | 'fails';

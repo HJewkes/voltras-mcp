@@ -9,8 +9,8 @@
 import { DASHBOARD_CONTROL_LEVELS, type Config, type DashboardControlLevel } from '../config.js';
 import { log } from '../logger.js';
 import { unloadBar, type SideVerdictName } from '../tools/bar-unload.js';
-import { readSlotLoadState } from './load-state.js';
-import type { ServerState } from './server-state.js';
+import { readSlotLoadState } from '../state/load-state.js';
+import type { ServerState } from '../state/server-state.js';
 
 export interface ReleaseLoadReport {
   /** Every side reads `confirmed`, and there was at least one side. */
