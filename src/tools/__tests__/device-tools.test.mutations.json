@@ -22,8 +22,8 @@
     {
       "name": "a failed exit after a steal is only logged",
       "file": "src/state/device-exit.ts",
-      "find": "    markGuidedLoadExitFailed(slot);\n    throw err;",
-      "replace": "    throw err;",
+      "find": "      raiseLoadDoubt(state, unit, markGuidedLoadExitFailed);\n      throw err;",
+      "replace": "      throw err;",
       "kills": ["a steal whose exit fails leaves the slot reading unknown"]
     }
   ]

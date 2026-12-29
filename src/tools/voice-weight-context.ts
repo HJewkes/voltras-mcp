@@ -6,8 +6,10 @@
 // graph closes a cycle through the device schemas. Only `client-connection`
 // builds this, and only it pays that import cost.
 
-import type { ServerState } from '../state/server-state.js';
+import { getSlot, type ServerState } from '../state/server-state.js';
+import { isReleaseHeld } from '../state/unload-hold.js';
 import { setSlotWeight, weightChangeWarning } from './device-tools.js';
+import { slotsWithTheirBar } from './held-bar.js';
 import type { VoiceWeightContext } from './voice-weight.js';
 
 /**
@@ -32,6 +34,8 @@ export function makeVoiceWeight(state: ServerState): VoiceWeightContext {
           currentWeightLbs: slot.live.snapshotDevice().weightLbs ?? null,
         })),
     isLent: () => state.lease.isLent(),
+    isReleaseHeld: async (slotId) =>
+      (await slotsWithTheirBar(state, [getSlot(state, slotId)])).some(isReleaseHeld),
     setWeight: (slotId, lbs) => state.lease.commands.run(() => setSlotWeight(state, slotId, lbs)),
     weightChangeWarning: (slotId) => weightChangeWarning(state, slotId),
   };

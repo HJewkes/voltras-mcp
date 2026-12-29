@@ -489,6 +489,7 @@ ordinary `voice_input`, so the model can still act on the request:
 | `unknown_current_weight` | A relative step with no reported weight to step from.       |
 | `nothing_to_undo`        | No local voice change on that slot to revert.               |
 | `device_lent`            | A paired screen is changing the device; retry in a moment.  |
+| `release_pending`        | That unit's release is still queued; do not load it.        |
 | `set_failed`             | The device rejected the write; `detail` carries the error.  |
 | `no_weight_context`      | The fast-path is not wired in this server build.            |
 

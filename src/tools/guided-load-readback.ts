@@ -237,7 +237,8 @@ export function readBackUnload(ctx: {
       `Slot \`${ctx.slotId}\` still reports guided-load phase "${ctx.phase}" after the ` +
         'unload was written, so the flow it was meant to tear down is still running ' +
         'and the cable may still be holding load. Call device.exit_guided_load, then ' +
-        'device.unload again.',
+        'device.unload again.' +
+        (ctx.unconfirmedReason === undefined ? '' : ` ${ctx.unconfirmedReason}`),
     );
   }
   if (ctx.release === 'confirmed') {

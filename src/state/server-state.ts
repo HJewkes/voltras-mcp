@@ -43,6 +43,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
 import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
+import type { UnloadHold } from './unload-hold.js';
 
 import type { Config } from '../config.js';
 import type { CapturedTools } from '../actions/capture-handlers.js';
@@ -199,6 +200,8 @@ export interface SlotState {
    * plain `unloaded`. See `readSlotLoadState`.
    */
   loadUncertainty?: LoadUncertainty;
+  /** The unloads still running on this slot (VW-1198). See `unload-hold.ts`. */
+  unloadHold?: UnloadHold;
 }
 
 export const PRIMARY_SLOT = 'primary' as const;
@@ -292,6 +295,11 @@ export interface ServerState {
    * allocation is a later wave.
    */
   slots: Map<string, SlotState>;
+  /**
+   * Load marks of units that are on no slot now, by device id (VW-1200). See
+   * `device-load-marks.ts`. Absent until the first one is stowed.
+   */
+  stowedLoadMarks?: Map<string, LoadUncertainty>;
   /**
    * Connected MCP clients, keyed by `clientId` (VMCP-01.60). Today `runServer`
    * registers exactly one — the stdio client — but every tool registration

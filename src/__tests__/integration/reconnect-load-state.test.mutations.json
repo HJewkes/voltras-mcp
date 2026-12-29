@@ -4,7 +4,7 @@
     {
       "name": "a drop before engagement leaves no flow mark",
       "file": "src/state/event-bridge.ts",
-      "find": "        if (isGuidedLoadPreEngaged(lastGuidedLoadPhase)) markGuidedLoadCutOff(slot);\n",
+      "find": "        if (isGuidedLoadPreEngaged(phaseAtDrop) || isGuidedLoadTriggerInFlight(client)) {\n          markGuidedLoadCutOff(slot);\n        }\n",
       "replace": "",
       "kills": [
         "dropped at armed, reads unknown until an unload has ended the guided load",
@@ -15,7 +15,7 @@
     {
       "name": "every drop leaves the flow mark",
       "file": "src/state/event-bridge.ts",
-      "find": "        if (isGuidedLoadPreEngaged(lastGuidedLoadPhase)) markGuidedLoadCutOff(slot);",
+      "find": "        if (isGuidedLoadPreEngaged(phaseAtDrop) || isGuidedLoadTriggerInFlight(client)) {\n          markGuidedLoadCutOff(slot);\n        }",
       "replace": "        markGuidedLoadCutOff(slot);",
       "kills": ["raises no doubt when the guided load had been ended before the drop"]
     },
@@ -25,6 +25,192 @@
       "find": "    if (slot.loadUncertainty.reason === 'guided_load_timeout') {\n      slot.loadUncertainty.flowMayRun = true;\n    }\n",
       "replace": "",
       "kills": ["dropped at timeout, reads unknown until an unload has ended the guided load"]
+    },
+    {
+      "name": "a removed slot drops its mark",
+      "file": "src/state/slot-manager.ts",
+      "find": "  stowLoadMark(state, slot);\n",
+      "replace": "",
+      "kills": [
+        "through device.disconnect on a slot that is removed, until an unload has sent the exit"
+      ]
+    },
+    {
+      "name": "a new slot takes no mark",
+      "file": "src/state/slot-manager.ts",
+      "find": "  handOverLoadMark(state, slot, client);\n",
+      "replace": "",
+      "kills": [
+        "through device.disconnect on a slot that is removed, until an unload has sent the exit",
+        "moves from an offline slot to the one the unit connects on, and settles there"
+      ]
+    },
+    {
+      "name": "an existing slot takes no mark and gives none up",
+      "file": "src/tools/device-tools.ts",
+      "find": "        handOverLoadMark(state, slot, client);\n",
+      "replace": "",
+      "kills": [
+        "is not given to another unit on the same slot, and waits for its own",
+        "reads unknown on both slots when both are connected to the unit"
+      ]
+    },
+    {
+      "name": "a mark goes to any unit that connects",
+      "file": "src/state/device-load-marks.ts",
+      "find": "    stowLoadMark(state, slot);\n    delete slot.loadUncertainty;\n",
+      "replace": "",
+      "kills": ["is not given to another unit on the same slot, and waits for its own"]
+    },
+    {
+      "name": "the offline slot keeps its copy after the move",
+      "file": "src/state/device-load-marks.ts",
+      "find": "      if (!other.client.isConnected) delete other.loadUncertainty;\n",
+      "replace": "",
+      "kills": ["moves from an offline slot to the one the unit connects on, and settles there"]
+    },
+    {
+      "name": "a slot still connected to the unit gives its mark up",
+      "file": "src/state/device-load-marks.ts",
+      "find": "      if (!other.client.isConnected) delete other.loadUncertainty;",
+      "replace": "      delete other.loadUncertainty;",
+      "kills": ["reads unknown on both slots when both are connected to the unit"]
+    },
+    {
+      "name": "the moved mark loses the running flow",
+      "file": "src/state/device-load-marks.ts",
+      "find": "    ...(flowMayRun ? { flowMayRun: true } : {}),\n",
+      "replace": "",
+      "kills": [
+        "through device.disconnect on a slot that is removed, until an unload has sent the exit",
+        "moves from an offline slot to the one the unit connects on, and settles there"
+      ]
+    },
+    {
+      "name": "slot.swap leaves the mark behind",
+      "file": "src/state/slot-manager.ts",
+      "find": "  exchange(a, b, 'loadUncertainty');\n",
+      "replace": "",
+      "kills": ["moves with its unit, and the other unit does not take it"]
+    },
+    {
+      "name": "slot.swap leaves the pending release behind",
+      "file": "src/state/slot-manager.ts",
+      "find": "  exchange(a, b, 'motorRelease');\n",
+      "replace": "",
+      "kills": ["moves a pending release and renames its partner"]
+    },
+    {
+      "name": "slot.swap leaves the cable stillness behind",
+      "file": "src/state/slot-manager.ts",
+      "find": "  exchange(a, b, 'cableRest');\n",
+      "replace": "",
+      "kills": ["moves a pending release and renames its partner"]
+    },
+    {
+      "name": "the moved release names itself as partner",
+      "file": "src/state/slot-manager.ts",
+      "find": "    if (partner.slotId === a.slotId) partner.slotId = b.slotId;\n    else if (partner.slotId === b.slotId) partner.slotId = a.slotId;\n",
+      "replace": "",
+      "kills": ["moves a pending release and renames its partner"]
+    },
+    {
+      "name": "a drop after a swap forgets the phase",
+      "file": "src/state/event-bridge.ts",
+      "find": "lastGuidedLoadPhase ?? client.guidedLoadState?.phase;",
+      "replace": "lastGuidedLoadPhase;",
+      "kills": ["a drop after a swap at countdown leaves the exit owed by the unit, not the slot"]
+    },
+    {
+      "name": "a drop during the trigger write leaves no flow mark",
+      "file": "src/state/event-bridge.ts",
+      "find": " || isGuidedLoadTriggerInFlight(client)",
+      "replace": "",
+      "kills": [
+        "dropped during the trigger, where the write fails, reads unknown until an unload has sent the exit",
+        "dropped during the trigger, where the write hangs, reads unknown until an unload has sent the exit"
+      ]
+    },
+    {
+      "name": "slot.swap runs during a release or an unload",
+      "file": "src/state/slot-manager.ts",
+      "find": "  refuseWhileReleasing(a);\n  refuseWhileReleasing(b);\n",
+      "replace": "",
+      "kills": [
+        "is refused while a between-sets release is being sent, and settles only its own unit",
+        "is refused while an unload is in flight, so the exit reaches its own unit"
+      ]
+    },
+    {
+      "name": "slot.swap ignores an unload in flight",
+      "file": "src/state/slot-manager.ts",
+      "find": "    hasUnitWork(slot.client) ||\n",
+      "replace": "",
+      "kills": ["is refused while an unload is in flight, so the exit reaches its own unit"]
+    },
+    {
+      "name": "an old unload settles the new unit's mark",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (slot.client === client) noteMotorCommandResult(slot);",
+      "replace": "  noteMotorCommandResult(slot);",
+      "kills": ["sends no exit to another unit connected on the slot, and does not settle its mark"]
+    },
+    {
+      "name": "a late doubt is raised only on the slot the write started on",
+      "file": "src/state/device-load-marks.ts",
+      "find": "  if (isStillBound(unit) && state.slots.get(slot.slotId) === slot) return;",
+      "replace": "  return;",
+      "kills": [
+        "a unit on another slot by then takes the doubt there",
+        "a unit on no slot by then has the doubt when it returns"
+      ]
+    },
+    {
+      "name": "a late doubt about a unit on no slot is dropped",
+      "file": "src/state/device-load-marks.ts",
+      "find": "  if (absent.loadUncertainty !== undefined) stow(state, deviceId, absent.loadUncertainty);\n",
+      "replace": "",
+      "kills": ["a unit on no slot by then has the doubt when it returns"]
+    },
+    {
+      "name": "a late doubt lands on whatever unit the slot has now",
+      "file": "src/state/device-load-marks.ts",
+      "find": "  if (isStillBound(unit)) raise(slot);\n",
+      "replace": "  raise(slot);\n",
+      "kills": [
+        "another unit on primary during the unload takes no doubt, and the first keeps its own",
+        "another unit on primary during the exit takes no doubt, and the first keeps its own",
+        "another unit on left during the unload takes no doubt, and the first keeps its own",
+        "another unit on left during the exit takes no doubt, and the first keeps its own"
+      ]
+    },
+    {
+      "name": "the exit goes to whichever unit the slot has now",
+      "file": "src/state/device-exit.ts",
+      "find": "      await unit.client.exitGuidedLoad();",
+      "replace": "      await unit.slot.client.exitGuidedLoad();",
+      "kills": [
+        "another unit on primary during the unload takes no doubt, and the first keeps its own",
+        "another unit on left during the unload takes no doubt, and the first keeps its own",
+        "another unit on the slot during the unload gets no exit and no doubt"
+      ]
+    },
+    {
+      "name": "the called-off side is looked up again after the unload",
+      "file": "src/tools/pair-call-off.ts",
+      "find": "tryGuidedLoadExit(state, unit, release",
+      "replace": "tryGuidedLoadExit(state, bindUnit(getSlot(state, unit.slot.slotId)), release",
+      "kills": [
+        "a side removed during its unload is reported, and still owes the exit",
+        "another unit on the slot during the unload gets no exit and no doubt"
+      ]
+    },
+    {
+      "name": "a hung stop outlives the primary slot's client",
+      "file": "src/state/slot-manager.ts",
+      "find": "  delete slot.releaseInFlight;\n",
+      "replace": "",
+      "kills": ["a between-sets release that never ends does not outlive a reconnect on primary"]
     }
   ]
 }

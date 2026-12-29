@@ -166,6 +166,28 @@ describe('unloading one unit when the guided-load exit fails', () => {
   });
 });
 
+// VW-1196: the errors on this path carry the same advice as the replies.
+describe('errors after a failed guided-load exit', () => {
+  it('device.unload says hands off when the phase is still active', async () => {
+    client.guidedLoadState.phase = 'countdown';
+
+    const { isError, payload } = await call('device.unload');
+
+    expect(isError).toBe(true);
+    expect(payload.code).toBe('UNLOAD_UNCONFIRMED');
+    expect(payload.message).toMatch(/may still engage.*hands off.*own controls/s);
+  });
+
+  it('a surrender says it may still engage when the unload and the exit both fail', async () => {
+    unload = 'rejects';
+
+    const { slots } = await surrenderDevice(state as never);
+
+    expect(slots[0].unloaded).toBe(false);
+    expect(slots[0].error).toMatch(/failed to unload.*may still engage.*hands off/s);
+  });
+});
+
 describe('device.exit_guided_load when the exit fails', () => {
   it.each(['active', 'timeout'])('marks the slot from phase %s', async (phase) => {
     client.guidedLoadState.phase = phase;
