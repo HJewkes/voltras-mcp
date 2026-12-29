@@ -299,6 +299,37 @@ describe('stall release', () => {
     expect(rig.deps.speak).toHaveBeenCalledWith(expect.stringContaining("unit's own controls"));
   });
 
+  // `device.disconnect` deletes the slot, and the advice for a hung unit is to disconnect it.
+  it.each(['left', 'right'])(
+    'still speaks and reports when %s is disconnected while the write to right hangs',
+    async (gone) => {
+      vi.useFakeTimers();
+      const rig = makeRig({ left: {}, right: { ...PAIR.right, unload: 'hangs' } });
+      feed(rig, stalledSet(7100));
+      await vi.advanceTimersByTimeAsync(1000);
+      rig.state.slots.delete(gone);
+      await vi.advanceTimersByTimeAsync(UNLOAD_ANSWER_MS);
+      vi.useRealTimers();
+
+      expect(rig.pushes).toHaveLength(1);
+      expect(rig.pushes[0].meta.released).toBe('unconfirmed');
+      expect(rig.pushes[0].content).toContain('right');
+      expect(rig.deps.speak).toHaveBeenCalledWith(expect.stringContaining("unit's own controls"));
+    },
+  );
+
+  it('still speaks and reports when an unconfirmed side is disconnected before its retry', async () => {
+    const rig = makeRig({ left: {}, right: { ...PAIR.right, unload: 'unconfirmed' } });
+    rig.deps.sleep = async () => void rig.state.slots.delete('right');
+    feed(rig, stalledSet(7100));
+    await settle();
+
+    expect(writes(rig).sort()).toEqual(['write:left', 'write:right']);
+    expect(rig.pushes).toHaveLength(1);
+    expect(rig.pushes[0].meta.released).toBe('unconfirmed');
+    expect(rig.deps.speak).toHaveBeenCalledWith(expect.stringContaining("unit's own controls"));
+  });
+
   it('releases a single unit on its own', async () => {
     const rig = makeRig({ primary: {} });
     feed(rig, stalledSet(7100), { slotId: 'primary' });

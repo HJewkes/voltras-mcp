@@ -16,7 +16,7 @@ import { log } from '../logger.js';
 import { isFrameStreamStalled } from './cable-rest.js';
 import { buildStallReleasedPayload, type StallReleaseSide } from './channel-payloads.js';
 import { settleRelease, settleSideUnload, startBarUnload, type SideUnload } from './device-exit.js';
-import { getSlot, type ServerState, type SlotState } from './server-state.js';
+import { type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
 import {
   STALL_RELEASE_HOLD_MS,
@@ -167,8 +167,11 @@ function markFired(slot: SlotState | undefined, nowMs: number): void {
 }
 
 function isSettled(state: ServerState, side: SideUnload): boolean {
+  const slot = state.slots.get(side.slotId);
+  // Disconnected since: nothing is left to write to, and the report must still go out.
+  if (slot === undefined) return true;
   // Nothing more can reach a side whose release is still queued.
-  if (isReleaseHeld(getSlot(state, side.slotId))) return true;
+  if (isReleaseHeld(slot)) return true;
   return side.outcome === 'confirmed' || side.outcome === 'offline';
 }
 
