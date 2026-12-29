@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureTools } from '../../actions/capture-handlers.js';
 import { runHandler } from '../../actions/execute.js';
 import { log } from '../../logger.js';
+import { swapSlots } from '../../state/slot-manager.js';
 import type { UnloadHold } from '../../state/unload-hold.js';
 import type { UnitWrites } from '../../tools/cascade-stop.js';
 import { registerDeviceTools } from '../../tools/device-tools.js';
@@ -20,6 +21,11 @@ import { setUpBench, type Bench } from './fixtures/workout-bench.js';
 
 const SIDES = ['left', 'right'] as const;
 type Side = (typeof SIDES)[number];
+const ONLY_MODE = {
+  written: ['mode'],
+  failed: [],
+  notWritten: ['weightLbs', 'eccentricOverloadLbs', 'chainsLbs'],
+};
 type Answer = { ok?: boolean; stopped?: { code: string; units: UnitWrites[] } };
 
 let bench: Bench;
@@ -55,6 +61,18 @@ const afterModes = (change: () => void) => {
     change();
   };
 };
+
+/** The real swap, which listens to each unit again, so the made-up units need the listeners. */
+function swap(): void {
+  const names = ['StateDump', 'SetSummary', 'InProgress', 'PerRep', 'Summary', 'Frame', 'RawFrame'];
+  for (const event of [...names, 'ConnectionStateChange', 'GuidedLoadState']) {
+    for (const side of SIDES) {
+      Object.assign(slotOf(side).client, { [`on${event}`]: () => () => undefined });
+    }
+  }
+  swapSlots(bench.state);
+  for (const side of SIDES) slotOf(side).unwireBridge?.();
+}
 
 async function tap() {
   const { id, perUnitLbs } = (await readOfferedLoad(bench.state)) as LoadOffer;
@@ -102,14 +120,7 @@ describe.each([
     const { ok, stopped } = await coach();
     expect(ok).toBe(false);
     expect(stopped).toMatchObject({ code: 'RELEASE_PENDING' });
-    expect(stopped?.units).toEqual(
-      SIDES.map((slot) => ({
-        slot,
-        written: ['mode'],
-        failed: [],
-        notWritten: ['weightLbs', 'eccentricOverloadLbs', 'chainsLbs'],
-      })),
-    );
+    expect(stopped?.units).toEqual(SIDES.map((slot) => ({ slot, ...ONLY_MODE })));
     expect(bench.writes).toHaveLength(2);
   });
 });
@@ -154,6 +165,27 @@ describe('a slot that changes hands between two writes', () => {
     expect(await coach()).toMatchObject({ ok: false, stopped: { code: 'UNIT_CHANGED' } });
     expect(bench.writes).toHaveLength(2);
     expect(arm).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Side[], () => void]>([
+    ['both slots are swapped', ['left', 'right'], swap],
+    [
+      'the one slot named takes another client',
+      ['right'],
+      () => void (slotOf('right').client = { ...slotOf('right').client } as never),
+    ],
+    ['the one slot named is removed', ['right'], () => void bench.state.slots.delete('right')],
+  ])('says so when %s during the mode write', async (_what, slots, change) => {
+    // The right unit is sent its mode last, so every mode write is still pending here.
+    units.right.answers.setMode = (report) => {
+      report();
+      change();
+    };
+    const { ok, stopped } = await coach(slots);
+    expect(ok).toBe(false);
+    expect(stopped).toMatchObject({ code: 'UNIT_CHANGED' });
+    expect(stopped?.units).toEqual(slots.map((slot) => ({ slot, ...ONLY_MODE })));
+    expect(bench.writes).toHaveLength(slots.length);
   });
 
   it('gets none at all when it changed before the first one', async () => {

@@ -107,6 +107,17 @@
       "find": "unloadHold !== undefined)",
       "replace": "unloadHold === null)",
       "kills": ["refuses a tap while the left unit is still releasing"]
+    },
+    {
+      "name": "a check that ends a slot's writes records no reason",
+      "file": "src/tools/cascade-stop.ts",
+      "find": "      reason ??= unitChanged(unit.slot.slotId);\n",
+      "replace": "",
+      "kills": [
+        "a slot that changes hands between two writes says so when both slots are swapped during the mode write",
+        "a slot that changes hands between two writes says so when the one slot named takes another client during the mode write",
+        "a slot that changes hands between two writes says so when the one slot named is removed during the mode write"
+      ]
     }
   ]
 }

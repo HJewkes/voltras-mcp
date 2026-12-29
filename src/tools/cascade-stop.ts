@@ -29,6 +29,7 @@ export interface StoppedCascade {
 export interface CascadeStop {
   /** Ask right before each write, with no wait in between. Once `false`, always `false`. */
   mayWrite(): boolean;
+  /** Once `false`, it stops every unit like `mayWrite`, so the caller may end a unit's writes. */
   isBound(unit: BoundUnit): boolean;
   /** Undefined when nothing stopped it. */
   report(plan: CascadePlan, results: readonly SlotResult[]): StoppedCascade | undefined;
@@ -42,10 +43,9 @@ export async function watchCascade(
   const named = units.map(({ slot }) => slot);
   const others = [...state.slots.values()].filter((slot) => !named.includes(slot));
   const reach = [...named, ...(await slotsSharingABar(state, named, others))];
-  const isBound = (unit: BoundUnit): boolean => holdsSameUnit(state, unit);
   let reason: { code: string; message: string } | undefined;
   const findReason = (): typeof reason => {
-    const changed = units.find((unit) => !isBound(unit));
+    const changed = units.find((unit) => !holdsSameUnit(state, unit));
     if (changed !== undefined) return unitChanged(changed.slot.slotId);
     try {
       for (const slot of reach) assertNoUnloadRunning(slot, slot.slotId);
@@ -55,7 +55,11 @@ export async function watchCascade(
     }
   };
   return {
-    isBound,
+    isBound: (unit) => {
+      if (holdsSameUnit(state, unit)) return true;
+      reason ??= unitChanged(unit.slot.slotId);
+      return false;
+    },
     mayWrite: () => (reason ??= findReason()) === undefined,
     report: (plan, results) =>
       reason && {
