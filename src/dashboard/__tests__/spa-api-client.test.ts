@@ -296,7 +296,7 @@ describe('on a paired phone (VW-854)', () => {
   /** A fresh module, because the page reloads at most once in its life. */
   async function freshClient(responses: { status: number; body: unknown }[]) {
     const reload = vi.fn();
-    vi.stubGlobal('window', { location: { reload } });
+    vi.stubGlobal('window', { location: { reload }, localStorage: { getItem: () => null } });
     vi.stubGlobal('fetch', fakeFetch(responses).fetch);
     vi.resetModules();
     return { reload, client: await import('../spa/api-client.js') };
@@ -307,6 +307,15 @@ describe('on a paired phone (VW-854)', () => {
     await expect(client.readJson('/api/snapshot')).rejects.toThrow('not paired');
     await expect(client.readJsonOrAbsent('/api/devices')).rejects.toThrow('not paired');
     await expect(client.readJson('/api/snapshot')).rejects.toThrow('not paired');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads when the regular snapshot poll is what finds the pairing ended', async () => {
+    const { reload } = await freshClient([NOT_PAIRED]);
+    const { refreshSnapshot } = await import('../spa/refresh-snapshot.js');
+
+    await refreshSnapshot();
+
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

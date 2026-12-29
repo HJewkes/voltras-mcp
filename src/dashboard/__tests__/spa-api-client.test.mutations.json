@@ -9,6 +9,15 @@
       "kills": [
         "on a paired phone (VW-854) reloads once when the pairing has ended, however many requests are refused"
       ]
+    },
+    {
+      "name": "the snapshot poll reads without the shared helper",
+      "file": "src/dashboard/spa/refresh-snapshot.ts",
+      "find": "    const data = await readJson<Snapshot>('/api/snapshot');\n",
+      "replace": "    const data = (await (await fetch('/api/snapshot')).json()) as Snapshot;\n",
+      "kills": [
+        "on a paired phone (VW-854) reloads when the regular snapshot poll is what finds the pairing ended"
+      ]
     }
   ]
 }
