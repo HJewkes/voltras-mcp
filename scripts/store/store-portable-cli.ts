@@ -7,6 +7,7 @@
 //   npm run store -- import-readings <csv> <store-file> --source <source> [--unit lb|kg] [--apply]
 //   npm run store -- list-imports <store-file>
 //   npm run store -- undo-readings <batch-id> <store-file> [--apply]
+//   npm run store -- step-back-to-55 <store-file> [--apply]
 //
 // Engine-neutral on purpose: it reads and writes SQLite today, and the files it
 // writes are the half of any later move to another engine that has to be proven
@@ -16,8 +17,8 @@
 // an existing file. Rehearse on a COPY; see site/guides/troubleshooting.md.
 // `anonymize` writes a private fixture, by default under ~/.voltras/fixtures/,
 // and refuses any directory inside a git work tree (VW-941).
-// `import-readings` and `undo-readings` are dry runs unless given --apply; an
-// apply copies the store file beside itself before it writes (VW-1009).
+// `import-readings`, `undo-readings` and `step-back-to-55` are dry runs unless given --apply;
+// an apply copies the store file beside itself before it writes (VW-1009).
 
 import { anonymizeExport, defaultFixtureDir } from '../../src/store/portable/anonymize.js';
 import { exportStore } from '../../src/store/portable/export.js';
@@ -37,6 +38,7 @@ import {
   renderDryRun,
   renderUndo,
 } from '../../src/store/readings-report.js';
+import { stepBackToV55 } from '../../src/store/step-back-v56.js';
 import { IMPORTED_BODY_METRIC_SOURCES } from '../../src/store/body-metric-source.js';
 
 const USAGE = [
@@ -48,6 +50,7 @@ const USAGE = [
   `  npm run store -- import-readings <csv> <store-file> --source ${IMPORTED_BODY_METRIC_SOURCES.join('|')} [--unit lb|kg] [--apply]`,
   '  npm run store -- list-imports <store-file>',
   '  npm run store -- undo-readings <batch-id> <store-file> [--apply]',
+  '  npm run store -- step-back-to-55 <store-file> [--apply]',
 ].join('\n');
 
 async function main(argv: readonly string[]): Promise<number> {
@@ -56,6 +59,7 @@ async function main(argv: readonly string[]): Promise<number> {
   if (command === 'import-readings') return runImportReadings(argv.slice(1));
   if (command === 'list-imports') return runListImports(argv.slice(1));
   if (command === 'undo-readings') return runUndoReadings(argv.slice(1));
+  if (command === 'step-back-to-55') return runStepBack(argv.slice(1));
   if (command === undefined || first === undefined || second === undefined) {
     console.error(USAGE);
     return 2;
@@ -180,6 +184,21 @@ function runUndoReadings(args: readonly string[]): number {
   }
   const apply = parsed.flags.has('--apply');
   print(renderUndo(undoReadingsImport(storePath, batchId, { apply }), apply));
+  return 0;
+}
+
+function runStepBack(args: readonly string[]): number {
+  const parsed = parseFlags(args, [], ['--apply']);
+  const [storePath] = parsed?.positional ?? [];
+  if (parsed?.positional.length !== 1 || storePath === undefined) {
+    console.error(USAGE);
+    return 2;
+  }
+  const apply = parsed.flags.has('--apply');
+  const { emptied, backupPath } = stepBackToV55(storePath, { apply });
+  const verb = apply ? 'emptied' : 'would empty';
+  console.error(`step-back-to-55: ${verb} ${emptied} planned bar weights`);
+  if (backupPath !== null) console.error(`step-back-to-55: the store was copied to ${backupPath}`);
   return 0;
 }
 

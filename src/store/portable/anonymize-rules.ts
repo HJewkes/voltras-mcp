@@ -327,6 +327,7 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     target_velocity_loss_pct: keep,
     rest_learning: keep,
     external_id: external,
+    target_weight_scale: keep,
   },
   priorities: {
     id: keep,
