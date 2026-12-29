@@ -44,6 +44,16 @@
         "refuses a swap after one side is prepared while the other is not",
         "refuses a swap while it watches the two sides engage"
       ]
+    },
+    {
+      "name": "a refused side ends the hold while the other still writes",
+      "file": "src/tools/device-tools.ts",
+      "find": "  return trackUnitWork(slot.client, () => prepareOnSlot(state, slot, input, guidedFence));",
+      "replace": "  return prepareOnSlot(state, slot, input, guidedFence);",
+      "kills": [
+        "refuses a swap until the other side has stopped writing, when one side is refused",
+        "refuses a swap while one side waits on its auto-switch after the other failed"
+      ]
     }
   ]
 }

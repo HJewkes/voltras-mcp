@@ -2184,6 +2184,9 @@ function fenceHolderOnly(
  * Every write goes to the client the slot had at the call. When that link is gone
  * the SDK refuses the write, so a unit that connects on the slot meanwhile gets
  * none of them (VW-1216).
+ *
+ * Held as unit work here as well as by the callers: a paired start ends as soon as
+ * one side is refused, while the other side can still be writing.
  */
 export async function prepareGuidedLoad(
   state: ServerState,
@@ -2191,6 +2194,15 @@ export async function prepareGuidedLoad(
   guidedFence: LeaseFence,
 ): Promise<() => Promise<void>> {
   const slot = getSlot(state, input.slot);
+  return trackUnitWork(slot.client, () => prepareOnSlot(state, slot, input, guidedFence));
+}
+
+async function prepareOnSlot(
+  state: ServerState,
+  slot: SlotState,
+  input: z.infer<typeof DeviceStartGuidedLoadInput>,
+  guidedFence: LeaseFence,
+): Promise<() => Promise<void>> {
   const { client } = slot;
   assertGuidedLoadWithinLimit(state, slot, input.targetWeightLbs);
   const guidedSlotId = input.slot ?? PRIMARY_SLOT;

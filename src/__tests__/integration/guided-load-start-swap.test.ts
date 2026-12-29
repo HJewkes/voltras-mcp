@@ -258,6 +258,43 @@ describe('a guided-load start keeps every write on the unit it named (VW-1216)',
       expect((await call('slot.swap')).isError).toBe(false);
     });
 
+    it('refuses a swap until the other side has stopped writing, when one side is refused', async () => {
+      setMode('left', 'WeightTraining');
+      setMode('right', 'Damper');
+      const letEnd = left.hold('unload');
+
+      const { payload } = await call('bilateral.start_guided_load', { targetWeightLbs: 20 });
+
+      expect(payload.code).toBe('GUIDED_LOAD_MODE_MISMATCH');
+      expect(left.writes).toEqual(['unload']);
+      await expectSwapRefused();
+      letEnd();
+      await vi.waitFor(async () => expect((await call('slot.swap')).isError).toBe(false));
+      expect([...left.writes, ...right.writes]).toEqual(['unload']);
+    });
+
+    it('refuses a swap while one side waits on its auto-switch after the other failed', async () => {
+      setMode('left', 'Damper');
+      setMode('right', 'Damper');
+      right.setMode = () => Promise.reject(new Error('mode write failed'));
+      const letEnd = left.hold('mode');
+
+      const { isError } = await call('bilateral.start_guided_load', {
+        targetWeightLbs: 20,
+        autoSwitchMode: true,
+      });
+
+      expect(isError).toBe(true);
+      await expectSwapRefused();
+      letEnd();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await expectSwapRefused();
+      getSlot(state, 'left').modeRevertGuard.onSettingsUpdate(1 as never);
+      await vi.waitFor(async () => expect((await call('slot.swap')).isError).toBe(false));
+      expect(left.writes).toEqual(['mode', 'unload']);
+      expect(right.writes).toEqual([]);
+    });
+
     it('refuses a swap while it watches the two sides engage', async () => {
       const start = call('bilateral.start_guided_load', { targetWeightLbs: 20 });
       await Promise.all([written(left, 'trigger'), written(right, 'trigger')]);
