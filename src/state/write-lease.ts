@@ -11,7 +11,8 @@
 // (`server-state.ts`, `passiveScan`), so per-slot leasing would be a
 // granularity the hardware does not actually have.
 //
-// This class is pure: no timers, no I/O, an injected clock. Expiry is
+// This class does no I/O and takes an injected clock. Its one timer is the limit
+// on a loan (`LOAN_LIMIT_MS`). Expiry is
 // evaluated lazily on each call rather than driven by a `setInterval`, which
 // keeps it deterministic under test and means a lease can never expire between
 // the check and the use.
@@ -19,11 +20,12 @@
 // With a single stdio client — today's only shape — the first WRITE call
 // acquires and nothing ever contends, so behaviour is unchanged.
 
-import { AsyncLocalStorage } from 'node:async_hooks';
+import { AsyncResource } from 'node:async_hooks';
 
 import { UserFacingError } from '../user-facing-error.js';
 import type { ClientId } from '../client-connection.js';
 import { DeviceCommandGate } from './device-command-gate.js';
+import { isLoanRevoked, runOnLoan, type Loan } from './loan-scope.js';
 
 /**
  * How long a holder may sit idle before another client may take the lease
@@ -35,6 +37,17 @@ import { DeviceCommandGate } from './device-command-gate.js';
  * first pick, not a measured one; VW-68 tracks it as an open question.
  */
 export const DEFAULT_LEASE_IDLE_MS = 15 * 60 * 1000;
+
+/**
+ * How long a loan may be out before it is revoked (VW-1166).
+ *
+ * A Bluetooth write has no timeout of its own, so a body can wait on one forever. The limit is
+ * above the slowest command that still works: "End workout" when a rep opened a set on each of
+ * two units after the check. Each unit may take 4 s to confirm its stop (2 s, then 2 s after a
+ * re-read), one unit after the other, and the store may wait 5 s for a lock: 13 s. A cascade
+ * waits 2 s for the mode and 1 s for the read-back. The rest is room for the writes.
+ */
+export const LOAN_LIMIT_MS = 20_000;
 
 export interface LeaseHolder {
   clientId: ClientId;
@@ -71,9 +84,14 @@ export type LoanRefusal = 'engaged' | 'transferring' | 'command_in_flight' | 'al
 
 export type LoanResult<T> = { ok: true; value: T } | { ok: false; reason: LoanRefusal };
 
-/** One loan. `revoked` is one-way: a handover that is later abandoned does not restore it. */
-interface Loan {
-  revoked: boolean;
+/** Raised by {@link WriteLease.borrow} at the limit. The body may have changed something. */
+export class LoanExpiredError extends UserFacingError {
+  readonly code = 'LOAN_EXPIRED';
+
+  constructor() {
+    super('This took too long and was given up, so it is not confirmed. Check the units.');
+    this.name = 'LoanExpiredError';
+  }
 }
 
 /** Raised when a transfer is begun while one is already in progress. */
@@ -150,8 +168,6 @@ export class WriteLease {
   readonly commands = new DeviceCommandGate();
   /** The loan that is out, if any. See {@link borrow}. */
   private loan: Loan | null = null;
-  /** Carries a loan through its own body, so its writes can be told from the holder's. */
-  private readonly loanScope = new AsyncLocalStorage<Loan>();
 
   constructor(options: WriteLeaseOptions = {}) {
     this.now = options.now ?? Date.now;
@@ -203,9 +219,11 @@ export class WriteLease {
    * throw: one bad subscriber would strand the rest.
    */
   onChange(listener: () => void): () => void {
-    this.watchers.add(listener);
+    // Run as the subscriber, so that a loan's own fence reads its own loan.
+    const watcher = AsyncResource.bind(listener);
+    this.watchers.add(watcher);
     return (): void => {
-      this.watchers.delete(listener);
+      this.watchers.delete(watcher);
     };
   }
 
@@ -323,7 +341,7 @@ export class WriteLease {
    * took its fence (the fence would read the new holder's value).
    */
   isTransferring(): boolean {
-    return this.transferring || this.loanScope.getStore()?.revoked === true;
+    return this.transferring || isLoanRevoked();
   }
 
   /**
@@ -333,19 +351,37 @@ export class WriteLease {
    * `timer.wait` survives. While the loan is out the holder's device commands
    * are refused (`lease-guard.ts`); the load-reducing tools are not. A handover
    * revokes the loan, and every fence the body holds or takes then trips.
+   *
+   * So does {@link LOAN_LIMIT_MS}. The body cannot be stopped, so this rejects with
+   * {@link LoanExpiredError} and leaves it behind: the holder can work again at once, and
+   * whatever the body still tries finds its loan revoked.
    */
   async borrow<T>(body: () => Promise<T>): Promise<LoanResult<T>> {
     const reason = this.loanRefusal();
     if (reason !== null) return { ok: false, reason };
     const loan: Loan = { revoked: false };
     this.loan = loan;
+    let timer: NodeJS.Timeout | undefined;
+    const limit = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        this.endLoan(loan);
+        this.notifyWatchers();
+        reject(new LoanExpiredError());
+      }, LOAN_LIMIT_MS);
+      timer.unref();
+    });
     try {
-      return { ok: true, value: await this.loanScope.run(loan, body) };
+      return { ok: true, value: await Promise.race([runOnLoan(loan, body), limit]) };
     } finally {
-      // A write the body left running is not covered once the loan is back.
-      loan.revoked = true;
-      if (this.loan === loan) this.loan = null;
+      clearTimeout(timer);
+      this.endLoan(loan);
     }
+  }
+
+  /** A write the body left running is not covered once the loan is back. */
+  private endLoan(loan: Loan): void {
+    loan.revoked = true;
+    if (this.loan === loan) this.loan = null;
   }
 
   /** Whether a loan is out. */

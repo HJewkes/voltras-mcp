@@ -14,6 +14,7 @@ import { hashInput, type ActionStore, type AuditedWrite } from '../actions/execu
 import type { DashboardControlLevel } from '../config.js';
 import { mapSdkError } from '../errors.js';
 import { log } from '../logger.js';
+import { isLoanRevoked } from '../state/loan-scope.js';
 import type { ServerState } from '../state/server-state.js';
 import { publishCommandEvent } from '../state/ui-action-event.js';
 import type { LoanRefusal } from '../state/write-lease.js';
@@ -230,7 +231,12 @@ export class CommandRunner {
   ): Promise<CommandResult> {
     const stale = staleReason(freshness, this.readFreshness());
     if (stale !== null) return refused(stale);
-    const loan = await this.state.lease.borrow(() => runSafely(command, input));
+    const loan = await this.state.lease
+      .borrow(() => runSafely(command, input))
+      .catch((err: unknown) => {
+        log.warn(`control: ${command.name} did not finish, so its loan was ended`, err);
+        return { ok: true as const, value: failedBy(err) };
+      });
     if (loan.ok) return loan.value;
     return refused(loan.reason === 'engaged' && this.isSetOpen() ? 'set_open' : loan.reason);
   }
@@ -250,11 +256,18 @@ async function runSafely(
   input: Record<string, unknown>,
 ): Promise<CommandResult> {
   try {
-    return await command.run(input);
+    const result = await command.run(input);
+    if (result.outcome !== 'ok' || !isLoanRevoked()) return result;
+    const message = 'Another client took the units, so this is not confirmed.';
+    return { outcome: 'failed', error: 'LEASE_LOST', message, result: result.result };
   } catch (err) {
-    const { code, message } = mapSdkError(err);
-    return { outcome: 'failed', error: code, message };
+    return failedBy(err);
   }
+}
+
+function failedBy(err: unknown): CommandResult {
+  const { code, message } = mapSdkError(err);
+  return { outcome: 'failed', error: code, message };
 }
 
 type RefusalCode = StaleReason | LoanRefusal | 'not_recorded' | 'set_open';

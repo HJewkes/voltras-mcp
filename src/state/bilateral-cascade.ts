@@ -81,6 +81,12 @@ export interface CascadeOptions {
    * cascade behaves exactly as it did before.
    */
   fence?: LeaseFence;
+  /**
+   * Hand each unit one write at a time (VW-1166). The SDK queues the writes to a unit, and a
+   * queued write cannot be taken back. So behind one that hangs, the others would still go out
+   * after the fence has tripped.
+   */
+  oneAtATime?: boolean;
   /** VW-1031: bound on the post-write read-back wait. */
   readBackTimeoutMs?: number;
 }
@@ -317,9 +323,11 @@ async function runFanOut(
   const { abortFlag, abortOnFirstFailure, options } = ctx;
   const record = (step: CascadeStep, outcome: SetterOutcome): void => {
     applied[step.key] = outcome;
+    // A write that settles late must not be checked against the next owner's settings.
+    if (options.fence?.intact() === false) return;
     maybeRegisterCoercion(target.coercionWatch, step, outcome);
   };
-  if (abortOnFirstFailure) {
+  if (abortOnFirstFailure || options.oneAtATime === true) {
     // Sequential within a slot so the next setter can observe the prior
     // one's failure and skip — concurrency would defeat the abort
     // semantic since every setter would already be in-flight by the
@@ -327,7 +335,7 @@ async function runFanOut(
     for (const step of steps) {
       if (abortFlag.aborted) break;
       options.fence?.check(target.slotId);
-      record(step, await runSetter(step.invoke, step.value, true, abortFlag));
+      record(step, await runSetter(step.invoke, step.value, abortOnFirstFailure, abortFlag));
     }
     return;
   }
@@ -432,6 +440,8 @@ async function runModeStep(
     abortFlag,
   );
   if (!outcome.ok) return { outcome, echo: 'skipped', proceed: !abortOnFirstFailure };
+  // Before arming: a write that settles late must not set a guard against the next owner's mode.
+  options.fence?.check(target.slotId);
   // Arm even when the mode is unchanged: it is the same user request
   // `device.set_mode` makes, and arming for a mode the device already echoes
   // is what clears a stale revert latch (VW-163).
