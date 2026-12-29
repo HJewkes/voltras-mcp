@@ -125,67 +125,98 @@ describe('checkPathCitations', () => {
 });
 
 describe('citation anchors', () => {
-  const source = ['// header', 'export const RETRY_LIMIT = 3;', '', 'function backoff() {}'];
-  const resolve = () => ({ kind: 'file', lineCount: source.length, source });
+  const code = ['// header', 'export const RETRY_LIMIT = 3;', '', 'function backoff() {}'];
+  const cited = '(`src/a.ts`<!-- anchor: RETRY_LIMIT -->)';
 
-  function findings(text: string) {
+  function findings(text: string, source: string[] = code) {
+    const resolve = () => ({ kind: 'file', lineCount: source.length, source });
     return checkPathCitations(extractPathCitations(text, REPO_ROOTS), resolve);
   }
 
-  it('reads the anchor recorded directly after a citation', () => {
-    const [citation] = extractPathCitations(
-      '(`src/a.ts:2`<!-- anchor: RETRY_LIMIT -->)',
-      REPO_ROOTS,
+  function placement(text: string, allowLineNumbers: boolean): string[] {
+    const citations = extractPathCitations(text, REPO_ROOTS);
+    return checkAnchorPlacement(text, citations, { allowLineNumbers }).map(
+      (finding: { message: string }) => finding.message,
     );
-    expect(citation.anchor).toBe('RETRY_LIMIT');
-  });
+  }
 
-  it('accepts a cited line that still holds its anchor', () => {
-    expect(findings('(`src/a.ts:2`<!-- anchor: RETRY_LIMIT -->)')).toEqual([]);
-  });
-
-  it('accepts an anchor anywhere in a cited list of ranges', () => {
-    expect(findings('(`src/a.ts:1,3-4`<!-- anchor: function backoff -->)')).toEqual([]);
-  });
-
-  it('reports a cited line that no longer holds its anchor', () => {
-    expect(findings('(`src/a.ts:1`<!-- anchor: RETRY_LIMIT -->)')[0]).toMatchObject({
-      check: 'anchor',
-      message: 'src/a.ts:1 no longer contains "RETRY_LIMIT"',
-    });
-  });
-
-  it('reports an out-of-range citation once, as a line finding', () => {
-    expect(findings('(`src/a.ts:9`<!-- anchor: RETRY_LIMIT -->)')).toMatchObject([
-      { check: 'line' },
+  it('reads the anchor recorded directly after a cited path', () => {
+    expect(extractPathCitations(cited, REPO_ROOTS)).toMatchObject([
+      { path: 'src/a.ts', anchor: 'RETRY_LIMIT', lines: [] },
     ]);
   });
 
-  it('reports a line citation with no anchor where anchors are required', () => {
-    const text = '(`src/a.ts:2`) and (`src/a.ts`)';
-    const placed = checkAnchorPlacement(text, extractPathCitations(text, REPO_ROOTS), {
-      required: true,
-    });
-    expect(placed.map((finding) => finding.message)).toEqual(['src/a.ts:2 has no anchor']);
+  it('passes when the cited code only moves', () => {
+    expect(findings(cited)).toEqual([]);
+    expect(findings(cited, [...Array<string>(20).fill(''), ...code])).toEqual([]);
   });
 
-  it('allows a line citation with no anchor where anchors are not yet required', () => {
-    const text = '(`src/a.ts:2`)';
-    const citations = extractPathCitations(text, REPO_ROOTS);
-    expect(checkAnchorPlacement(text, citations, { required: false })).toEqual([]);
+  it('fails when the cited code is deleted', () => {
+    const without = code.filter((line) => !line.includes('RETRY_LIMIT'));
+    expect(findings(cited, without)).toMatchObject([
+      { check: 'anchor', message: 'src/a.ts does not contain "RETRY_LIMIT"' },
+    ]);
+  });
+
+  it('fails when the anchor text is changed to something the file does not hold', () => {
+    expect(findings('(`src/a.ts`<!-- anchor: RETRY_CEILING -->)')).toMatchObject([
+      { check: 'anchor', message: 'src/a.ts does not contain "RETRY_CEILING"' },
+    ]);
+  });
+
+  it('fails when the anchor is on more than one line, and names the lines', () => {
+    expect(findings(cited, [...code, 'retry(RETRY_LIMIT);'])).toMatchObject([
+      {
+        check: 'anchor',
+        message: '"RETRY_LIMIT" is on lines 2, 5 of src/a.ts; use text found on one line',
+      },
+    ]);
+  });
+
+  it('fails when the anchor holds a double hyphen, which the page would print', () => {
+    expect(findings('(`src/a.ts`<!-- anchor: --pinned -->)', ['--pinned'])[0].message).toContain(
+      'the page would print it',
+    );
+  });
+
+  it('fails when an anchor follows a directory, which has no lines', () => {
+    const citations = extractPathCitations('(`src/tools/`<!-- anchor: x -->)', REPO_ROOTS);
+    expect(checkPathCitations(citations, () => ({ kind: 'directory', lineCount: 0 }))).toHaveLength(
+      1,
+    );
+  });
+
+  it('checks an anchor beside a root file and a file with no extension', () => {
+    const text = '(`package.json`<!-- anchor: gone -->, `scripts/voltra-pt`<!-- anchor: gone -->)';
+    expect(findings(text)).toHaveLength(2);
+  });
+
+  it('ignores a root file named in prose', () => {
+    expect(paths('add it to `package.json` first')).toEqual([]);
+  });
+
+  it('refuses a committed line number on a site page, with or without an anchor', () => {
+    const text = '(`src/a.ts:2`, `src/a.ts:2-4`<!-- anchor: RETRY_LIMIT -->, `package.json:67`)';
+    expect(placement(text, false)).toEqual([
+      'src/a.ts:2 commits a line number; cite the path and an anchor',
+      'src/a.ts:2-4 commits a line number; cite the path and an anchor',
+      'package.json:67 commits a line number; cite the path and an anchor',
+    ]);
+  });
+
+  it('allows a bare line number outside the site, but not beside an anchor', () => {
+    expect(placement('(`src/a.ts:2`)', true)).toEqual([]);
+    expect(placement('(`src/a.ts:2`<!-- anchor: RETRY_LIMIT -->)', true)).toHaveLength(1);
   });
 
   it('reports an anchor that drifted away from its citation', () => {
-    const text = '(`src/a.ts:2`, see above)<!-- anchor: RETRY_LIMIT -->';
-    const citations = extractPathCitations(text, REPO_ROOTS);
-    expect(checkAnchorPlacement(text, citations, { required: false })[0]).toMatchObject({
-      line: 1,
-      check: 'anchor',
-    });
+    expect(placement('(`src/a.ts`, see above)<!-- anchor: RETRY_LIMIT -->', true)).toEqual([
+      'an anchor comment does not directly follow a citation',
+    ]);
   });
 
   it('does not read a dotted anchor as a tool name', () => {
-    expect(toolMessages('(`src/a.ts:2`<!-- anchor: session.lifter -->)')).toEqual([]);
+    expect(toolMessages('(`src/a.ts`<!-- anchor: session.lifter -->)')).toEqual([]);
   });
 });
 

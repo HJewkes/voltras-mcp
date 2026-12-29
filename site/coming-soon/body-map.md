@@ -27,43 +27,43 @@ sourced: 2026-09-30
 
 The body map is the `#/body` page of the wall dashboard. It shows how many working sets each
 muscle got this week, which lifts are getting stronger, and what your plan still owes. The
-page is in the dashboard's side rail as "body" (`src/dashboard/spa/panels/DashboardChrome.tsx:48-56`<!-- anchor: body: { name: 'body' } -->).
+page is in the dashboard's side rail as "body" (`src/dashboard/spa/panels/DashboardChrome.tsx`<!-- anchor: body: { name: 'body' } -->).
 
 ## What the page shows <Badge type="warning" text="Coming soon" />
 
 The page asks the dashboard for four things every 2 seconds, all at once, and shows three of
-them (`src/dashboard/spa/body/BodyPage.tsx:30-38`<!-- anchor: fetchMuscleRecovery() -->). The fourth, recovery, appears only in the muscle side sheet, described
+them (`src/dashboard/spa/body/BodyPage.tsx`<!-- anchor: fetchMuscleRecovery() -->). The fourth, recovery, appears only in the muscle side sheet, described
 [below](#recovery-the-last-trained-line).
 
 - **This week.** Working sets per muscle, set against volume landmarks, from
-  `/api/muscle-week` (`src/dashboard/spa/body/body-client.ts:31-33`<!-- anchor: /api/muscle-week -->, `src/dashboard/spa/body/BodyView.tsx:314-339`<!-- anchor: function ThisWeekPanel -->).
+  `/api/muscle-week` (`src/dashboard/spa/body/body-client.ts`<!-- anchor: /api/muscle-week -->, `src/dashboard/spa/body/BodyView.tsx`<!-- anchor: function ThisWeekPanel -->).
 - **Recent PRs.** Each lift's best estimated one-rep max over 12 weeks and its trend, from
-  `/api/muscle-strength` (`src/dashboard/spa/body/body-client.ts:35-37`<!-- anchor: /api/muscle-strength -->, `src/dashboard/spa/body/BodyView.tsx:286-312`<!-- anchor: function RecentPrsPanel -->). Left and right sides
-  get separate trends, never an average (`src/dashboard/muscle-strength-api.ts:14-18`<!-- anchor: PER SIDE, NEVER POOLED -->).
+  `/api/muscle-strength` (`src/dashboard/spa/body/body-client.ts`<!-- anchor: /api/muscle-strength -->, `src/dashboard/spa/body/BodyView.tsx`<!-- anchor: function RecentPrsPanel -->). Left and right sides
+  get separate trends, never an average (`src/dashboard/muscle-strength-api.ts`<!-- anchor: PER SIDE, NEVER POOLED -->).
 - **Next up.** The planned sets your current program week still owes, from `/api/muscle-plan`
-  (`src/dashboard/spa/body/BodyView.tsx:257-284`<!-- anchor: function NextUpPanel -->).
+  (`src/dashboard/spa/body/BodyView.tsx`<!-- anchor: function NextUpPanel -->).
 
 ## Why it is not ready yet <Badge type="warning" text="Coming soon" />
 
 Every picture of this page so far comes from seeded data. The published screenshot below is
 made by writing a plausible training week straight into the store, not by lifting
-(`scripts/dashboard-body-seed.mjs:1-17`<!-- anchor: writes the STORE directly -->, `src/docs/capture-shots.ts:182-195`<!-- anchor: name: 'body' -->). Nobody has yet
+(`scripts/dashboard-body-seed.mjs`<!-- anchor: writes the STORE directly -->, `src/docs/capture-shots.ts`<!-- anchor: name: 'body' -->). Nobody has yet
 checked the page after a real session on a real Voltra.
 
 The mock adapter cannot fill this page either. Only your own working sets count: a set is left
 out when it has a guest lifter, came from the mock adapter, is not a working set, or has no reps
-(`src/dashboard/read-models/muscle-set-scope.ts:59-63`<!-- anchor: set.source === 'mock' -->). So with `VOLTRA_ADAPTER=mock` the page
+(`src/dashboard/read-models/muscle-set-scope.ts`<!-- anchor: set.source === 'mock' -->). So with `VOLTRA_ADAPTER=mock` the page
 stays empty, on purpose.
 
 Three more things can leave the page empty after real training:
 
 - A set only counts toward a muscle when the set is tied to a known exercise
-  (`src/dashboard/read-models/muscle-set-scope.ts:81-89`<!-- anchor: export function titanMusclesFor -->). Name the exercise with
+  (`src/dashboard/read-models/muscle-set-scope.ts`<!-- anchor: export function titanMusclesFor -->). Name the exercise with
   `session.set_exercise` before you lift.
-- The page always shows the current week (`src/dashboard/spa/body/body-client.ts:31-33`<!-- anchor: json('/api/muscle-week') -->,
-  `src/dashboard/server.ts:1168-1171`<!-- anchor: if (raw === null || raw === '') return new Date() -->). If you have not trained this week, the figure is blank.
+- The page always shows the current week (`src/dashboard/spa/body/body-client.ts`<!-- anchor: json('/api/muscle-week') -->,
+  `src/dashboard/server.ts`<!-- anchor: if (raw === null || raw === '') return new Date() -->). If you have not trained this week, the figure is blank.
 - Next up is empty unless a program week is active today
-  (`src/dashboard/server.ts:1112-1115`<!-- anchor: findActiveWeek -->, `src/dashboard/spa/body/body-client.ts:44-47`<!-- anchor: no training week is active -->).
+  (`src/dashboard/server.ts`<!-- anchor: const active = await findActiveWeek(state.store); -->, `src/dashboard/spa/body/body-client.ts`<!-- anchor: /** `null` when no training week is active — see this module's header. */ -->).
 
 <CaptureCallouts
   shot="body-week"
@@ -91,21 +91,21 @@ npm run dashboard:preview -- body
 The command starts a server on a scratch store, seeds it with the same training week as the
 screenshot above, and prints the page address. Open that address in a browser. Press Ctrl-C
 to stop; that also deletes the scratch store. Your real store at `~/.voltras/vmcp.sqlite` is
-never opened (`scripts/dashboard-preview.mjs:1-8`<!-- anchor: scratch store -->, `scripts/dashboard-preview.mjs:50-53`<!-- anchor: is never opened -->,
-`scripts/dashboard-preview.mjs:165-166`<!-- anchor: scenarioDbPath(dbDir, 'goals') -->, `scripts/dashboard-preview.mjs:188-196`<!-- anchor: scenarioDbPath(dbDir, 'summary') -->, `src/docs/preview-seeds.ts:89-94`<!-- anchor: name: 'body' -->).
+never opened (`scripts/dashboard-preview.mjs`<!-- anchor: // only inside a session. This boots one mock-adapter server on a scratch store, -->, `scripts/dashboard-preview.mjs`<!-- anchor: is never opened -->,
+`scripts/dashboard-preview.mjs`<!-- anchor: scenarioDbPath(dbDir, 'goals') -->, `scripts/dashboard-preview.mjs`<!-- anchor: scenarioDbPath(dbDir, 'summary') -->, `src/docs/preview-seeds.ts`<!-- anchor: name: 'body' -->).
 
 The preview can fill this page only because it writes recorded sets into the store. Mock sets
 never count on this page, so a mock-adapter workout leaves it empty
-(`src/dashboard/read-models/muscle-set-scope.ts:59-63`<!-- anchor: set.source === 'mock' -->).
+(`src/dashboard/read-models/muscle-set-scope.ts`<!-- anchor: set.source === 'mock' -->).
 
 ## Landmarks are population defaults <Badge type="warning" text="Coming soon" />
 
 The landmarks on this page are weekly set counts: the fewest sets that still help a muscle
 grow, the range that helps most, and the most you can recover from. They are the same numbers
 for everyone. They are copied reference values, not numbers
-learned from your training (`src/dashboard/read-models/muscle-week.ts:20-24`<!-- anchor: LANDMARKS ARE POPULATION DEFAULTS -->,
-`src/dashboard/read-models/muscle-week.ts:65-82`<!-- anchor: POPULATION_VOLUME_LANDMARKS -->). The page says so under This week
-(`src/dashboard/spa/body/BodyView.tsx:337-341`<!-- anchor: landmarkBasis -->). Read a muscle's colour as "how this week compares
+learned from your training (`src/dashboard/read-models/muscle-week.ts`<!-- anchor: LANDMARKS ARE POPULATION DEFAULTS -->,
+`src/dashboard/read-models/muscle-week.ts`<!-- anchor: export const POPULATION_VOLUME_LANDMARKS: Readonly<Record<TitanMuscleGroup, VolumeLandmarks>> = { -->). The page says so under This week
+(`src/dashboard/spa/body/BodyView.tsx`<!-- anchor: landmarkBasis -->). Read a muscle's colour as "how this week compares
 to a typical lifter," not as "how this week compares to what you can recover from."
 
 Landmarks fitted to you do not exist yet. That is a known limitation (VW-146), not something
@@ -114,16 +114,16 @@ this page is waiting on.
 ## Recovery: the last-trained line <Badge type="warning" text="Coming soon" />
 
 Tapping a muscle opens a side sheet over the figures
-(`src/dashboard/spa/body/BodyView.tsx:165-167`<!-- anchor: onMusclePress -->, `src/dashboard/spa/body/BodyView.tsx:216-227`<!-- anchor: function MuscleSheet -->).
+(`src/dashboard/spa/body/BodyView.tsx`<!-- anchor: <MuscleStrip data={muscleStripData(data.week)} onMusclePress={drill?.onMusclePress} /> -->, `src/dashboard/spa/body/BodyView.tsx`<!-- anchor: function MuscleSheet -->).
 Recovery shows up there as a "Last trained" line, built from `/api/muscle-recovery`
-(`src/dashboard/server.ts:806-808`<!-- anchor: /api/muscle-recovery -->, `src/dashboard/spa/body/body-sheet-model.ts:121`<!-- anchor: recoveryLine( -->). The line
+(`src/dashboard/server.ts`<!-- anchor: if (pathname === '/api/muscle-recovery') { -->, `src/dashboard/spa/body/body-sheet-model.ts`<!-- anchor: const lastTrained = recoveryLine(rowFor(data.recovery?.muscles, slug)); -->). The line
 states what happened, when you last trained the muscle and how that session went against the
 one before, and never a recovery verdict or a countdown
-(`src/dashboard/spa/body/body-sheet-model.ts:71-73`<!-- anchor: never a recovery verdict or countdown -->). After a
+(`src/dashboard/spa/body/body-sheet-model.ts`<!-- anchor: never a recovery verdict or countdown -->). After a
 break of 15 or more days, the line shows the date of that session in place of the number of
 days. It does not say how long a muscle needs
 before you can train it again, because no per-muscle number for that exists to cite
-(`src/dashboard/read-models/muscle-recovery.ts:9-20`<!-- anchor: WHAT THIS DELIBERATELY DOES NOT COMPUTE -->). The
+(`src/dashboard/read-models/muscle-recovery.ts`<!-- anchor: WHAT THIS DELIBERATELY DOES NOT COMPUTE -->). The
 [dashboard API reference](/reference/dashboard-api) describes what it returns.
 
 ## What is still open <Badge type="warning" text="Coming soon" />
