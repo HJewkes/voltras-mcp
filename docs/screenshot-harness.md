@@ -281,11 +281,11 @@ byte-exact and compares Linux against Linux.
 from one shot's route to the next stays in the same document, and what the last shot drew can
 show in the pixels. VW-1187 was this: once a tablet-sized shot (`session-summary-tablet`) came
 before `plan-builder`, five of ten CI runs drew the header logo with 8 edge pixels up to 4
-levels off the baseline, while every other shot of the same run matched. It is not a
-difference between machines. On one machine, the resize followed by a hash change gave the
-same 8 pixels in 44 of 135 tries; a hash change with no resize gave 0 of 38. VW-735 was the
-same kind of fault on `body-drill`. `openAsNewDocument` (`scripts/lib/open-route.mjs`) now goes
-through a blank page before each route.
+levels off the baseline, while every other shot of the same run matched. It is not a difference
+between machines. On one machine, the resize followed by a hash change gave the same 8 pixels
+in 55 of 162 tries; a hash change with no resize gave 0 of 38, and going through a blank page
+first gave 0 of 104. VW-735 was the same kind of fault on `body-drill`. `openAsNewDocument`
+(`scripts/lib/open-route.mjs`) now goes through a blank page before each route.
 
 If one shot differs in something that the other shots of that run also show and match, look for
 state carried over from the shot before it. Do not refresh the baseline to the other rendering,
