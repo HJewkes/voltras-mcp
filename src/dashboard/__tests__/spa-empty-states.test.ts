@@ -249,7 +249,12 @@ describe('EmptyLiveView "Loaded" metric follows the display toggle (VW-63)', () 
     const session = sessionModel({ weightLbs: 100 });
     const stage = (connected: boolean): string =>
       renderToStaticMarkup(
-        createElement(EmptyLiveView, { model: model({ session, connection: { connected } }) }),
+        createElement(EmptyLiveView, {
+          model: model({
+            session,
+            connection: { connected, label: connected ? 'LIVE' : 'OFFLINE' },
+          }),
+        }),
       );
 
     expect(stage(true)).toContain('Loaded');
