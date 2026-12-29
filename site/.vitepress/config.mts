@@ -1,8 +1,19 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { defineConfig } from 'vitepress';
+import { citationLines } from '../../scripts/lib/citation-anchors.mjs';
 // Emitted by `npm run docs:reference` alongside the reference pages themselves,
 // so a new tool namespace never needs a hand edit here.
 import referenceSidebar from './reference-sidebar.json';
 import { statusSearchOptions } from './search-status';
+
+const REPO_ROOT = new URL('../../', import.meta.url);
+
+function readLines(path: string): string[] | null {
+  const file = fileURLToPath(new URL(path, REPO_ROOT));
+  return existsSync(file) ? readFileSync(file, 'utf8').split('\n') : null;
+}
 
 // GitHub Pages serves this as a project site under /voltras-mcp/, not the
 // repo root, so every asset/link needs that prefix baked in.
@@ -13,6 +24,8 @@ export default defineConfig({
   base: '/voltras-mcp/',
   cleanUrls: true,
   lastUpdated: true,
+  // Pages commit `path` plus an anchor; the reader sees `path:line` (VW-1154).
+  markdown: { config: (md) => void md.use(citationLines, { readLines }) },
   head: [
     ['link', { rel: 'icon', href: '/voltras-mcp/favicon.svg', type: 'image/svg+xml' }],
     ['link', { rel: 'icon', href: '/voltras-mcp/favicon.png', type: 'image/png', sizes: '32x32' }],

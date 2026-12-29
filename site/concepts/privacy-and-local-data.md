@@ -36,14 +36,14 @@ machine. The short answer: it all stays on your machine unless you turn somethin
 ## Your record is one file on your machine
 
 Every session, set and rep goes into one database file: `~/.voltras/vmcp.sqlite` unless you set
-`VMCP_DB_PATH` to move it (`src/config.ts:5`<!-- anchor: VMCP_DB_PATH -->). The database is SQLite, run by Node's own built-in
-module, so there is no database server and no account (`src/store/sqlite-store.ts:24`<!-- anchor: node:sqlite -->).
+`VMCP_DB_PATH` to move it (`src/config.ts`<!-- anchor: //   - VMCP_DB_PATH               (R8) — sqlite path, default ~/.voltras/vmcp.sqlite. -->). The database is SQLite, run by Node's own built-in
+module, so there is no database server and no account (`src/store/sqlite-store.ts`<!-- anchor: import { DatabaseSync, type StatementSync } from 'node:sqlite'; -->).
 
 The same folder can hold a few other files. The device slot assignments sit there
-(`src/config.ts:6`<!-- anchor: slot-bindings.json -->). A TrueCoach login token, cache and outbox appear there only if you use those
-features (`src/config.ts:21`<!-- anchor: truecoach-outbox -->, `src/config.ts:316-317`<!-- anchor: truecoach-cache -->). An opt-in debugging recorder,
+(`src/config.ts`<!-- anchor: //   - VMCP_SLOT_BINDINGS_PATH         — slot-bindings JSON, default ~/.voltras/slot-bindings.json. -->). A TrueCoach login token, cache and outbox appear there only if you use those
+features (`src/config.ts`<!-- anchor: //   - VMCP_TRUECOACH_OUTBOX_DIR        — outbox root, default ~/.voltras/truecoach-outbox. -->, `src/config.ts`<!-- anchor: truecoach-cache -->). An opt-in debugging recorder,
 `VMCP_RECORD_SESSION=1`, writes device captures under `~/.voltras/captures`
-(`src/state/session-recorder.ts:1-20`<!-- anchor: VMCP_RECORD_SESSION=1 -->).
+(`src/state/session-recorder.ts`<!-- anchor: VMCP_RECORD_SESSION=1 -->).
 
 The server also keeps a [session journal](/concepts/session-journal) under `~/.voltras/journal`: one
 file per server process with the live cable signal in fitness units, the updates sent to Claude, and
@@ -67,22 +67,22 @@ their writes then fail.
 
 The server runs a small web dashboard next to itself. It listens on `127.0.0.1`, the address that
 only your own computer can reach, so a phone or another computer on your network cannot open it
-(`src/dashboard/server.ts:4-11`<!-- anchor: deliberate security posture -->, `src/dashboard/server.ts:328`<!-- anchor: loopback only -->). It sends no headers that
-would let another website read its data (`src/dashboard/server.ts:14-17`<!-- anchor: CORS headers are intentionally absent -->).
+(`src/dashboard/server.ts`<!-- anchor: deliberate security posture -->, `src/dashboard/server.ts`<!-- anchor: loopback only -->). It sends no headers that
+would let another website read its data (`src/dashboard/server.ts`<!-- anchor: CORS headers are intentionally absent -->).
 
 One setting changes that. `VMCP_REMOTE_HOST` opens a second local port that `tailscale serve`
 can forward to, for phones and tablets you have paired. It is off unless you set it
 (`src/dashboard/remote/listener.ts`).
 
 Most of its routes only read: the live readings, your history, your plan, and your goals
-(`src/dashboard/server.ts:28-85`<!-- anchor: GET /api/snapshot -->). A small set of routes can change things: six routes that edit
+(`src/dashboard/server.ts`<!-- anchor: GET /api/snapshot -->). A small set of routes can change things: six routes that edit
 your training plan, two that extend or skip the running rest, and an action route that runs only
 tools on a fixed list
-(`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1500-1508`<!-- anchor: allowlist -->).
+(`src/dashboard/server.ts`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts`<!-- anchor: * name is looked up in the allowlist, its tool's own schema validates `input`, -->).
 
 Every change request passes a guard before anything else happens
-(`src/dashboard/server.ts:845-861`<!-- anchor: checkWriteAccess -->). The guard requires all of these
-(`src/dashboard/write-guard.ts:12-32`<!-- anchor: Origin must be the sidecar's own origin -->):
+(`src/dashboard/server.ts`<!-- anchor: const rejection = checkWriteAccess(writeGuardHeaders(req), access); -->). The guard requires all of these
+(`src/dashboard/write-guard.ts`<!-- anchor: Origin must be the sidecar's own origin -->):
 
 - the request is addressed to your own machine by name;
 - it comes from the dashboard's own page, not another website;
@@ -91,17 +91,17 @@ Every change request passes a guard before anything else happens
 
 The guard protects you from other web pages. It does not protect you from another program
 running under your own account, which could read the database file directly anyway
-(`src/dashboard/write-guard.ts:34-36`<!-- anchor: another process running as -->).
+(`src/dashboard/write-guard.ts`<!-- anchor: another process running as -->).
 
 ## What leaves your machine
 
 By default, the server sends nothing to anyone
 ([Consent and the data loop](/coaches/consent-and-data-loop#local-by-default)).
 
-- **Logs** go to your terminal's error stream only (`src/logger.ts:1-4`<!-- anchor: stdio stays reserved -->).
+- **Logs** go to your terminal's error stream only (`src/logger.ts`<!-- anchor: stdio stays reserved -->).
 - **Voice.** Listening runs on your machine: speech detection and transcription run inside the
-  server process (`src/tools/voice-tools.ts:1-5`<!-- anchor: in-process Silero VAD -->). Speaking uses the voice built into macOS
-  (`src/tools/tts-tools.ts:1-8`<!-- anchor: built-in `say` binary -->).
+  server process (`src/tools/voice-tools.ts`<!-- anchor: // The listener runs an in-process Silero VAD (onnxruntime-node) gating -->). Speaking uses the voice built into macOS
+  (`src/tools/tts-tools.ts`<!-- anchor: // we shell out to macOS's built-in `say` binary — it ships with every macOS -->).
 - **Claude.** Tool results do go into your conversation with Claude, because that is how Claude
   reads them. That conversation belongs to your own Claude Code session, which this server does
   not control ([Consent and the data loop](/coaches/consent-and-data-loop#local-by-default)).
@@ -110,9 +110,9 @@ Two TrueCoach features can send or fetch data, and both are opt-in:
 
 - **The TrueCoach import** reads your own assigned workouts, and only when a tool call asks it
   to. Apart from logging in, it only reads, and nothing runs on a timer
-  (`src/integrations/truecoach/client.ts:3-8`<!-- anchor: Nothing runs on a timer -->).
+  (`src/integrations/truecoach/client.ts`<!-- anchor: Nothing runs on a timer -->).
 - **The TrueCoach write-back** is a separate tool that posts results into TrueCoach. It is off by
-  default and not installed with the server (`src/config.ts:20`<!-- anchor: VMCP_TRUECOACH_OUTBOX -->,
+  default and not installed with the server (`src/config.ts`<!-- anchor: //   - VMCP_TRUECOACH_OUTBOX            — 'on' | 'off', default 'off'. -->,
   [Consent and the data loop](/coaches/consent-and-data-loop#truecoach-write-back-experimental-and-gated)).
 
 [Consent and the data loop](/coaches/consent-and-data-loop) covers both features, TrueCoach's
@@ -137,9 +137,9 @@ No raw device messages, byte values or device command codes appear in a log line
 documentation page or a commit. The everyday tools pass Claude only plain values such as
 weights, speeds and counts.
 The exceptions are diagnostic tools for hardware debugging: `device.send_raw` takes and returns
-raw bytes, and `debug.recent_events` can return them (`src/tools/device-tools.ts:1492-1514`<!-- anchor: DeviceSendRawInput -->,
-`src/state/debug-buffer.ts:44-62`<!-- anchor: bytesHex -->). `device.send_raw` and `debug.recent_frames` are not
+raw bytes, and `debug.recent_events` can return them (`src/tools/device-tools.ts`<!-- anchor: wrapHandler(DeviceSendRawInput, async (input) => { -->,
+`src/state/debug-buffer.ts`<!-- anchor: * carries the hex-encoded bytes written (`bytesHex`), the byte count -->). `device.send_raw` and `debug.recent_frames` are not
 registered at all unless the server runs with `VMCP_DEBUG_TOOLS=on`
 ([environment variables](/reference/environment-variables)), so a default session cannot call them. A lint rule checks the source
 code, and a separate guard checks the generated documentation pages for anything shaped like
-device detail (`CLAUDE.md`, "Confidentiality / Privacy"; `src/docs/protocol-guard.ts:1-5`<!-- anchor: Shape-based detector -->).
+device detail (`CLAUDE.md`, "Confidentiality / Privacy"; `src/docs/protocol-guard.ts`<!-- anchor: Shape-based detector -->).
