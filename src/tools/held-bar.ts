@@ -22,10 +22,20 @@ export async function slotsWithTheirBar(
     (slot) => slot.unloadHold !== undefined && !named.includes(slot),
   );
   if (others.length === 0 || named.length === 0) return [...named];
+  return [...named, ...(await slotsSharingABar(state, named, others, exerciseId))];
+}
+
+/** Those of `others` that are on one bar with the named slots, or may be. */
+export async function slotsSharingABar(
+  state: ServerState,
+  named: readonly SlotState[],
+  others: readonly SlotState[],
+  exerciseId?: string,
+): Promise<SlotState[]> {
   const sharing = await Promise.all(
     others.map((other) => sharesBar(state, named, other, exerciseId)),
   );
-  return [...named, ...others.filter((_, i) => sharing[i])];
+  return others.filter((_, i) => sharing[i]);
 }
 
 /** The open or just-ended pair of sets says so, or else the lift: its setup card, or the catalog. */

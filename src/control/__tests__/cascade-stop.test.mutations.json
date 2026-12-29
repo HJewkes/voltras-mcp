@@ -1,0 +1,112 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the one-at-a-time writes are not stopped",
+      "file": "src/state/bilateral-cascade.ts",
+      "find": "      if (options.mayWrite?.() === false) break;\n",
+      "replace": "",
+      "kills": [
+        "a release that is running between two writes stops a tap on both units, when it is on the left one",
+        "a release that is running between two writes stops a tap on both units, when it is on the right one"
+      ]
+    },
+    {
+      "name": "the coach's writes are not stopped",
+      "file": "src/state/bilateral-cascade.ts",
+      "find": "      if (options.mayWrite?.() === false) return;\n",
+      "replace": "",
+      "kills": [
+        "a release that is running between two writes stops the coach on both units, when it is on the left one"
+      ]
+    },
+    {
+      "name": "the first write is not checked",
+      "file": "src/state/bilateral-cascade.ts",
+      "find": "  if (options.mayWrite?.() === false) return result;\n",
+      "replace": "",
+      "kills": [
+        "a slot that changes hands between two writes gets none at all when it changed before the first one"
+      ]
+    },
+    {
+      "name": "a running release is not looked for",
+      "file": "src/tools/cascade-stop.ts",
+      "find": "assertNoUnloadRunning(slot, slot.slotId)",
+      "replace": "slot.unloadHold?.held && assertNoUnloadRunning(slot, slot.slotId)",
+      "kills": [
+        "a release that is running between two writes stops the coach on both units, when it is on the left one"
+      ]
+    },
+    {
+      "name": "the other side of the bar is not looked at",
+      "file": "src/tools/cascade-stop.ts",
+      "find": "...(await slotsSharingABar(state, named, others))",
+      "replace": "",
+      "kills": [
+        "a cascade that one unit alone is named in is stopped by a release on the other side of its bar"
+      ]
+    },
+    {
+      "name": "every other slot counts as on the bar",
+      "file": "src/tools/cascade-stop.ts",
+      "find": "...(await slotsSharingABar(state, named, others))",
+      "replace": "...others",
+      "kills": [
+        "a cascade that one unit alone is named in is not stopped by a release on a separate handle"
+      ]
+    },
+    {
+      "name": "a changed unit is not looked for",
+      "file": "src/tools/cascade-stop.ts",
+      "find": "if (changed !== undefined) return unitChanged(changed.slot.slotId);",
+      "replace": "",
+      "kills": [
+        "a slot that changes hands between two writes gets no more writes, and neither does the other, when it takes another client"
+      ]
+    },
+    {
+      "name": "a removed slot still counts as bound",
+      "file": "src/tools/cascade-stop.ts",
+      "find": " || state.slots.get(slot.slotId) !== slot",
+      "replace": "",
+      "kills": [
+        "a slot that changes hands between two writes gets no more writes, and neither does the other, when it is removed"
+      ]
+    },
+    {
+      "name": "a stopped cascade reads ok",
+      "file": "src/tools/device-tools.ts",
+      "find": "stopped === undefined && cascadeAllOk(results)",
+      "replace": "cascadeAllOk(results)",
+      "kills": [
+        "a release that is running between two writes stops the coach on both units, when it is on the left one"
+      ]
+    },
+    {
+      "name": "the new unit's guard is armed",
+      "file": "src/state/bilateral-cascade.ts",
+      "find": "  if (target.isBound?.() === false) return { outcome, echo: 'skipped', proceed: false };\n",
+      "replace": "",
+      "kills": [
+        "a slot that changes hands between two writes gets no more writes, and neither does the other, when it takes another client"
+      ]
+    },
+    {
+      "name": "a tap does not say what each unit got",
+      "file": "src/control/apply-load.ts",
+      "find": "stopped ? { ...plan, units: stopped.units } : plan",
+      "replace": "plan",
+      "kills": [
+        "a release that is running between two writes stops a tap on both units, when it is on the left one"
+      ]
+    },
+    {
+      "name": "a tap starts while a unit is releasing",
+      "file": "src/control/apply-load.ts",
+      "find": "unloadHold !== undefined)",
+      "replace": "unloadHold === null)",
+      "kills": ["refuses a tap while the left unit is still releasing"]
+    }
+  ]
+}

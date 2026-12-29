@@ -14,6 +14,7 @@ import { UNIT_LADDER } from '../analytics/bar-target.js';
 import { log } from '../logger.js';
 import { loadCeilingLbs } from '../state/load-ceiling.js';
 import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
+import type { StoppedCascade, UnitWrites } from '../tools/cascade-stop.js';
 import { noOffer, targetUnits, workOutOffer, type LoadOffer } from './offered-load.js';
 import { readLiftFacts, readOfferFacts } from './read-offer.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
@@ -26,6 +27,8 @@ const TAP_CEILING_LBS = 10;
 export interface LoadResult {
   perUnitLbs: number;
   slots: string[];
+  /** What each unit got, when the writes were stopped partway. Written is not confirmed. */
+  units?: UnitWrites[];
 }
 
 export function applyLoadCommand(deps: WorkoutDeps): ControlCommand {
@@ -144,7 +147,9 @@ async function setLoad({ state, handlers }: WorkoutDeps, plan: LoadResult): Prom
   if (answer.outcome !== 'ok') {
     // The tool's message goes to the log only: a result makes no claim about any one side.
     log.warn(`control: the load is not confirmed: ${answer.error}. ${answer.message}`);
-    return notConfirmed(answer.error, plan);
+    const result = answer.outcome === 'failed' ? answer.result : undefined;
+    const { stopped } = (result ?? {}) as { stopped?: StoppedCascade };
+    return notConfirmed(answer.error, stopped ? { ...plan, units: stopped.units } : plan);
   }
   const problem = whyNotReady(state, slots);
   const isHeld = slotsOf(state, slots).every(
@@ -163,6 +168,10 @@ function notConfirmed(error: string, result: LoadResult): CommandResult {
 function whyNotReady(state: ServerState, slotIds: readonly string[]): Refusal | null {
   if ([...state.slots.values()].some(({ live }) => live.set !== undefined)) {
     return new Refusal('set_open', 'Finish the set first.');
+  }
+  // Every unit, so a side of the bar that nobody named counts. A load set now would land after it.
+  if ([...state.slots.values()].some(({ unloadHold }) => unloadHold !== undefined)) {
+    return new Refusal('release_pending', 'A unit is still releasing its load.');
   }
   // Every unit, not only these: `unknown` counts as loaded, and so does a release still pending.
   if (mayAnyUnitBeLoaded(state)) return new Refusal('may_be_loaded', 'A cable may be loaded.');

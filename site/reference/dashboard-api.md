@@ -587,6 +587,10 @@ coach's own [`bilateral.cascade`](/reference/bilateral) once, on every unit in t
 - `failed` means **not confirmed**, on every side, even if only one unit had the problem. The message is
   "Not confirmed. Do not lift. Check the unit's screen." There is no retry and no undo.
 - `result` is `{ perUnitLbs, slots }` on both: what was asked, not what a unit holds.
+- A release that starts on any of these units, or on the other side of their bar, stops the writes
+  to every unit (`RELEASE_PENDING`). So does a slot that takes another unit (`UNIT_CHANGED`).
+  `result.units` then lists `written`, `failed` and `notWritten` per unit, because the two sides may
+  differ. Written is not confirmed: the unit's own screen decides.
 
 Before anything is written, every unit the load goes to must have reported all of this since it last
 connected. What it has not reported counts against it:
@@ -603,8 +607,8 @@ each unit holds. It makes the same checks and ends the same way.
 
 - A step up may go 10 lb over `offeredLoad.perUnitLbs` as it is now, for each unit, and no further.
   With no offer there is no step up.
-- A step down needs no offer, only a lift whose units are known, and passes that ceiling and `VMCP_LOAD_LIMIT_LBS`. It still makes every
-  other check.
+- A step down needs no offer, only a lift whose units are known, and passes that ceiling and
+  `VMCP_LOAD_LIMIT_LBS`. It still makes every other check.
 - Two units that report different loads are not stepped. Apply planned load may still set both.
 - Two quick taps on `+5` move the load once, because the second still names the old number.
 
@@ -618,6 +622,7 @@ Either command may be refused with a `reason` of [the offered load](#the-offered
 | `over_tap_ceiling`                | More than 10 lb over the offered load, on one unit                         |
 | `out_of_range`, `over_load_limit` | A unit cannot be set to it, or it is over the lifter's limit               |
 | `set_open`                        | "Finish the set first."                                                    |
+| `release_pending`                 | A unit is still releasing its load                                         |
 | `may_be_loaded`                   | A cable may be loaded                                                      |
 | `other_mode`                      | A unit is not in Weight Training, or fell out of the mode it was asked for |
 | `extra_load`                      | A unit has chains, inverse chains or eccentric set                         |
