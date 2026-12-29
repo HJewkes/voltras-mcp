@@ -28,6 +28,7 @@ import { wireBridgeForSlot } from './event-bridge.js';
 import { noteSlotDisconnect } from './load-state.js';
 import { ModeRevertGuard } from './mode-revert-guard.js';
 import { CoercionWatch } from './coercion-watch.js';
+import { assertNoUnloadRunning } from './unload-hold.js';
 import { PRIMARY_SLOT, MAX_SLOTS, type ServerState, type SlotState } from './server-state.js';
 import { isPhysicalSide, type SlotBindingUpdate } from './slot-bindings.js';
 
@@ -222,6 +223,8 @@ export function swapSlots(state: ServerState): void {
     );
   }
   const [a, b] = connected;
+  // VW-1198: a running unload, and the hold it may leave, stay with the slot it began on.
+  for (const slot of connected) assertNoUnloadRunning(slot, slot.slotId);
   // Persist BEFORE touching memory. The disk write is the only step here
   // that can realistically fail, so doing it first means a failure aborts
   // the swap with both halves still consistent (nothing moved) rather than

@@ -13,7 +13,7 @@ import { log } from '../logger.js';
 import { LOAD_COMMANDS } from '../lease-guard.js';
 import { noteSlotDisconnect, readSlotLoadState } from '../state/load-state.js';
 import { bootstrapState, type ServerState } from '../state/server-state.js';
-import { createSlot } from '../state/slot-manager.js';
+import { createSlot, swapSlots } from '../state/slot-manager.js';
 import { isReleaseHeld, UNLOAD_ANSWER_MS } from '../state/unload-hold.js';
 import { isDeviceCommand } from '../state/device-command-gate.js';
 import { createWeightFastPath } from '../tools/voice-weight.js';
@@ -441,6 +441,32 @@ describe('a call already running when the release is held', () => {
     expect(set.answer?.code).toBe('RELEASE_PENDING');
     expect(writes).not.toContain('startRecording:left');
   });
+});
+
+it('refuses a slot swap while an unload is still running on either side', async () => {
+  const left = connect('left');
+  connect('right');
+  // A swap wires the event bridge to each client, so every listener the bridge asks for must exist.
+  for (const slotId of ['left', 'right']) {
+    slotOf(slotId).client = new Proxy(slotOf(slotId).client, {
+      get: (target, key) =>
+        key in target ? (Reflect.get(target, key) as unknown) : () => () => undefined,
+    });
+    Object.assign(slotOf(slotId).client, { connectedDeviceId: null });
+  }
+  const [leftClient, rightClient] = [slotOf('left').client, slotOf('right').client];
+  const older = left.hang();
+  start('device.unload', { slot: 'left' });
+  await pass(1000);
+  expect(() => swapSlots(state)).toThrow('still releasing its load');
+  expect((await call('slot.swap')).code).toBe('RELEASE_PENDING');
+  expect(slotOf('left').client).toBe(leftClient);
+  expect(slotOf('right').client).toBe(rightClient);
+
+  await pass(UNLOAD_ANSWER_MS);
+  expect(isReleaseHeld(slotOf('left'))).toBe(true);
+  expect(isReleaseHeld(slotOf('right'))).toBe(false);
+  older.finish();
 });
 
 describe('a link drop', () => {

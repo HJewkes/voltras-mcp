@@ -221,6 +221,13 @@
       "find": "  if (barLiftKind(exerciseId) !== null) return true;\n",
       "replace": "",
       "kills": ["refuses a guided load that names the bar lift itself, with no session open"]
+    },
+    {
+      "name": "the slots are swapped under a running unload",
+      "file": "src/state/slot-manager.ts",
+      "find": "  for (const slot of connected) assertNoUnloadRunning(slot, slot.slotId);\n",
+      "replace": "",
+      "kills": ["refuses a slot swap while an unload is still running on either side"]
     }
   ]
 }
