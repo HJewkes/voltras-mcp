@@ -226,9 +226,9 @@ const { registerSetTools } = await import('../../tools/set-tools.js');
 const { makeVoiceSafety } = await import('../../tools/voice-safety.js');
 const { surrenderDevice } = await import('../../tools/device-surrender.js');
 const { requestReleaseWhenStill } = await import('../../state/motor-release.js');
+const { bindUnit } = await import('../../state/device-load-marks.js');
 const { callOffPair } = await import('../../tools/pair-call-off.js');
 const { tryGuidedLoadExit } = await import('../../state/device-exit.js');
-const { bindUnit } = await import('../../state/device-load-marks.js');
 const { markGuidedLoadTimeout } = await import('../../state/load-state.js');
 
 import type { ServerState } from '../../state/server-state.js';
@@ -1003,7 +1003,10 @@ describe('a unit in doubt keeps it wherever it reconnects (VW-1200)', () => {
         unit('right').setGuidedPhase('active');
         const letEnd = during === 'unload' ? unit('left').hold() : unit('left').holdExit();
         const old = unit('left');
-        const sides = callOffPair(h.state, ['left', 'right']);
+        const sides = callOffPair(
+          h.state,
+          ['left', 'right'].map((slotId) => bindUnit(getSlot(h.state, slotId))),
+        );
         await vi.waitFor(() => expect(old.motorWrites).toContain(during));
         return async () => {
           letEnd();

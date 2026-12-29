@@ -40,8 +40,8 @@
     {
       "name": "half-start leaves the started side loaded",
       "file": "src/tools/set-start-units.ts",
-      "find": "  const unload = await unloadBar(state, slots);",
-      "replace": "  const unload = await unloadBar(state, []);",
+      "find": "units.map((unit) => settleUnitUnload(state, unit))",
+      "replace": "units.slice(0, 0).map((unit) => settleUnitUnload(state, unit))",
       "kills": [
         "set.start arms the units the setup card names (VW-1054) unloads both units when one side of a two-unit start fails"
       ]
