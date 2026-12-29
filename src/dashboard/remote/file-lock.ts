@@ -30,18 +30,22 @@ export class FileLock {
     this.db.exec(`PRAGMA busy_timeout = ${waitMs}`);
     // No journal file beside the lock: nothing is ever written.
     this.db.exec('PRAGMA journal_mode = MEMORY');
-    try {
-      this.db.exec('BEGIN IMMEDIATE');
-      return true;
-    } catch (err) {
-      if ((err as { errcode?: number }).errcode === SQLITE_BUSY) return false;
-      throw err;
-    }
+    return takeWriteLock(this.db);
   }
 
   /** Closes this lock. It frees only what this instance holds, which may be nothing. */
   release(): void {
     this.db.close();
+  }
+}
+
+function takeWriteLock(db: DatabaseSync): boolean {
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    return true;
+  } catch (err) {
+    if ((err as { errcode?: number }).errcode === SQLITE_BUSY) return false;
+    throw err;
   }
 }
 

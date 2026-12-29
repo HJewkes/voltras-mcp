@@ -4,8 +4,8 @@
     {
       "name": "the lock is not exclusive",
       "file": "src/dashboard/remote/file-lock.ts",
-      "find": "this.db.exec('BEGIN IMMEDIATE');",
-      "replace": "this.db.exec('BEGIN');",
+      "find": "db.exec('BEGIN IMMEDIATE');",
+      "replace": "db.exec('BEGIN');",
       "kills": [
         "two holders of one lock file never hold it together when both found the same leftover file"
       ]
