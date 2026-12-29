@@ -176,6 +176,30 @@ describe('store export, import and verify', () => {
     expect(set?.coupling).toBe('rigid');
   });
 
+  it('restores what each planned weight counts, unknown included (VW-1176)', async () => {
+    const scales = [undefined, 'bar_total', 'each_unit'] as const;
+    const seeded = openTestStore({ path: source });
+    const [row] = await seeded.getPlannedExercisesForTemplate('tmpl-1');
+    for (const [index, targetWeightScale] of scales.entries()) {
+      const planned = { ...row!, id: `scale-${index}`, orderIndex: index + 1, targetWeightLbs: 80 };
+      await seeded.putPlannedExercise({
+        ...planned,
+        ...(targetWeightScale === undefined ? {} : { targetWeightScale }),
+      });
+    }
+    await seeded.close();
+    const outDir = join(dir, 'out');
+    exportStore(source, outDir);
+    const restored = join(dir, 'restored.sqlite');
+    await importStore(outDir, restored);
+
+    const store = openTestStore({ path: restored });
+    const rows = await store.getPlannedExercisesForTemplate('tmpl-1');
+    await store.close();
+
+    expect(rows.slice(1).map((r) => r.targetWeightScale)).toEqual([...scales]);
+  });
+
   it('restores a weighed and an unweighed rig and the rig a set kept (VW-1107)', async () => {
     const outDir = join(dir, 'out');
     exportStore(source, outDir);

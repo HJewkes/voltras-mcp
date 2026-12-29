@@ -1784,6 +1784,13 @@ export type LearnedRestStateValue = (typeof LEARNED_REST_STATES)[number];
 export const LEARNED_REST_BASE_SOURCES = ['plan', 'lifter_factor', 'intent_default'] as const;
 export type LearnedRestBaseSourceValue = (typeof LEARNED_REST_BASE_SOURCES)[number];
 
+/**
+ * What a planned weight counts (VW-1176): both cables of a shared bar together, without the
+ * bar's own weight, or one unit's setting.
+ */
+export const PLANNED_WEIGHT_SCALES = ['bar_total', 'each_unit'] as const;
+export type PlannedWeightScale = (typeof PLANNED_WEIGHT_SCALES)[number];
+
 /** A planned exercise within a workout template (sets/reps/weight prescription). */
 export interface StoredPlannedExercise {
   id: string;
@@ -1794,6 +1801,8 @@ export interface StoredPlannedExercise {
   targetRepsLow?: number;
   targetRepsHigh?: number;
   targetWeightLbs?: number;
+  /** What `targetWeightLbs` counts. Absent means not known, never one or the other (VW-1176). */
+  targetWeightScale?: PlannedWeightScale;
   targetRpe?: number;
   /**
    * The reps in reserve each working set should stop at (VW-1042). The progression effort gate

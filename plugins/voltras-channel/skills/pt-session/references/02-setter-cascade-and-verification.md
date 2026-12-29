@@ -144,6 +144,7 @@ Rules:
 
 Each unit's guided load engages on its own, and the two can behave differently. No call triggers or releases both units at once today.
 
+- **Load.** `targetWeightLbs` here, like `weightLbs` in a cascade, is one unit's setting. The planned field of the same name is both cables together on a shared bar: halve and confirm it first (`03`, "A planned load on a shared bar").
 - **Start.** Trigger both slots in one batch, never one after the other's read-back. The lifter takes the bar's weight only after `guided_load_state` reports engaged on both. If one side engages and the other does not, say "Rack it, one side is off", wait for "racked", then release both.
 - **Release.** Warn first and wait for "racked"; a lifter stuck under the bar is released at once. Send `device.unload` for both slots in one batch. Read both verdicts and repeat any `unconfirmed` side before the lifter moves. With `system.listen_start` armed and no line playing, a spoken safety stop releases every connected slot at once.
 
