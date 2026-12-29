@@ -268,7 +268,7 @@ const PLAN_EXERCISE_CONFIRM_LOAD_DESCRIPTION =
   'and `each_unit` DOUBLES it, because a shared bar is stored as both cables together. On two ' +
   'handles or one unit only `each_unit` is taken. Say both numbers and get a clear yes first. ' +
   'All or nothing: refused when a weight has changed, a row is missing or already marked, the ' +
-  'setup card does not say how the units are joined, or a doubled number is more than one unit ' +
+  'setup card does not say how the units are joined, or a number to double is over what one unit ' +
   'holds. `answered` gives each old and new number and its `plannedLoad`.';
 
 const PLAN_EXERCISE_LIST_DESCRIPTION =
