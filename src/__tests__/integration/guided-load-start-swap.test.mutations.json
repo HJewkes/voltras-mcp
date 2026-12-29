@@ -38,12 +38,61 @@
     {
       "name": "a paired start is held only per write",
       "file": "src/tools/bilateral-guided-load.ts",
-      "find": "return trackSharedWork(clients, () => startOnPair(state, slotIds, input, deps));",
-      "replace": "return startOnPair(state, slotIds, input, deps);",
+      "find": "return trackSharedWork(clients, () => startOnPair(state, units, input, deps));",
+      "replace": "return startOnPair(state, units, input, deps);",
       "kills": [
         "refuses a swap after one side is prepared while the other is not",
         "refuses a swap while it watches the two sides engage"
       ]
+    },
+    {
+      "name": "a missing side throws instead of reading offline",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (located === undefined) return { slotId, outcome: 'offline' };",
+      "replace": "  if (located === undefined) throw new Error('gone');",
+      "kills": ["a pair unloads and ends the other side, and names the missing one"]
+    },
+    {
+      "name": "a side is found by its slot, whoever is on it now",
+      "file": "src/state/device-load-marks.ts",
+      "find": "    slots.find((slot) => slot.client === unit.client) ??",
+      "replace": "    slots.find((slot) => slot.slotId === unit.slot.slotId) ??",
+      "kills": ["a pair writes nothing to another unit that took the slot"]
+    },
+    {
+      "name": "a unit back on a new connection is not found",
+      "file": "src/state/device-load-marks.ts",
+      "find": "        client.isConnected &&",
+      "replace": "        client.isConnected && slots.length < 0 &&",
+      "kills": ["a pair releases the same unit when it is back on a new connection"]
+    },
+    {
+      "name": "the watch keeps waiting on a side that is gone",
+      "file": "src/tools/bilateral-guided-load.ts",
+      "find": "  const isThere = state.slots.get(slot.slotId)?.client === client && client.isConnected;",
+      "replace": "  const isThere = getSlot(state, slot.slotId).client === client && client.isConnected;",
+      "kills": ["a pair unloads and ends the other side, and names the missing one"]
+    },
+    {
+      "name": "one side's fault fails the whole call-off",
+      "file": "src/tools/pair-call-off.ts",
+      "find": "        faultedSide(unit, err),",
+      "replace": "        Promise.reject(err),",
+      "kills": ["a pair releases the other side when the teardown of one throws"]
+    },
+    {
+      "name": "an aborted isometric test unloads nothing",
+      "file": "src/tools/isometric-tools.ts",
+      "find": "      await unloadAfterAbort(state, units);\n",
+      "replace": "",
+      "kills": ["an isometric test cut off by a lost lease unloads the side that is left"]
+    },
+    {
+      "name": "a half-started set looks its slots up again",
+      "file": "src/tools/set-start-units.ts",
+      "find": "settleUnitUnload(state, unit)",
+      "replace": "settleUnitUnload(state, bindUnit(getSlot(state, unit.slot.slotId)))",
+      "kills": ["a two-unit set start unloads the side that started"]
     }
   ]
 }

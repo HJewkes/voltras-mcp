@@ -34,6 +34,25 @@ export function isStillBound({ slot, client }: BoundUnit): boolean {
 }
 
 /**
+ * The unit as it can be written to now: on the connection it was bound on, on
+ * whichever slot holds that, or on a newer connection to the same device. Never
+ * another unit, and undefined when no slot holds it. Never throws, so a release
+ * can go through here (VW-1217).
+ */
+export function locateUnit(state: ServerState, unit: BoundUnit): BoundUnit | undefined {
+  const slots = [...state.slots.values()];
+  const holder =
+    slots.find((slot) => slot.client === unit.client) ??
+    slots.find(
+      ({ client }) =>
+        client.isConnected &&
+        unit.deviceId !== undefined &&
+        client.connectedDeviceId === unit.deviceId,
+    );
+  return holder === undefined ? undefined : bindUnit(holder);
+}
+
+/**
  * Raise a load doubt about the unit wherever it is now: on the slot it was bound
  * on, on the slot it has moved to, or kept under its id when it is on none. The
  * slot it was bound on never takes a doubt about a unit it no longer has.

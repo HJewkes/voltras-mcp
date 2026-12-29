@@ -58,8 +58,8 @@
     {
       "name": "a watch that throws says nothing per side",
       "file": "src/tools/bilateral-guided-load.ts",
-      "find": "    throw callOffError(err, await callOffPair(state, slotIds));",
-      "replace": "    await callOffPair(state, slotIds);\n    throw err;",
+      "find": "    throw callOffError(err, await callOffPair(state, units));",
+      "replace": "    await callOffPair(state, units);\n    throw err;",
       "kills": [
         "keeps the code and names the side whose exit failed and the one not released",
         "says both releases were confirmed when they were"

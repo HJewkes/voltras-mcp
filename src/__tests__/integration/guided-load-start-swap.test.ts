@@ -21,6 +21,8 @@ class FakeUnit {
   settings: Record<string, unknown> = {};
   guidedLoadState = { phase: 'idle', countdownRemainingMs: null, fitnessModeRaw: null };
   readonly writes: Write[] = [];
+  /** Writes of these kinds go out and then fail. */
+  readonly failing = new Set<Write>();
   /** Writes of these kinds stay in flight until released. */
   private readonly held = new Map<Write, Promise<void>>();
   private readonly guidedListeners = new Set<(state: unknown) => void>();
@@ -37,6 +39,7 @@ class FakeUnit {
     if (!this.isConnected) throw new Error('not connected');
     this.writes.push(kind);
     await this.held.get(kind);
+    if (this.failing.has(kind)) throw new Error(`${kind} failed`);
   }
   setMode = (): Promise<void> => this.write('mode');
   unloadDevice = (): Promise<void> => this.write('unload');
@@ -97,6 +100,8 @@ vi.mock('@voltras/node-sdk', () => ({
 const { bootstrapState, getSlot } = await import('../../state/server-state.js');
 const { createSlot } = await import('../../state/slot-manager.js');
 const { registerDeviceTools } = await import('../../tools/device-tools.js');
+const { registerIsometricTools } = await import('../../tools/isometric-tools.js');
+const { startOnSlots } = await import('../../tools/set-start-units.js');
 
 import type { ServerState } from '../../state/server-state.js';
 
@@ -127,7 +132,9 @@ describe('a guided-load start keeps every write on the unit it named (VW-1216)',
     const placeholder = (name: string): unknown => ({
       update: (spec: { callback: Handler }) => handlers.set(name, spec.callback),
     });
-    registerDeviceTools({} as never, state, { get: placeholder, has: () => true } as never);
+    const placeholders = { get: placeholder, has: () => true } as never;
+    registerDeviceTools({} as never, state, placeholders);
+    registerIsometricTools({} as never, state, placeholders);
     left = new FakeUnit('unit-1');
     right = new FakeUnit('unit-2');
     createSlot(state, 'left', withNoopListeners(left) as never);
@@ -267,6 +274,147 @@ describe('a guided-load start keeps every write on the unit it named (VW-1216)',
       await expectSwapRefused();
       right.setPhase('active');
       await start;
+    });
+  });
+
+  // VW-1217: a side that is gone must never stand between a fault and the other side's release.
+  describe('when one side goes missing', () => {
+    /** What `device.disconnect` leaves: the link is down and the slot is gone. */
+    function removeLeft(): void {
+      left.isConnected = false;
+      state.slots.delete('left');
+    }
+    function putOnLeft(unit: FakeUnit): void {
+      left.isConnected = false;
+      getSlot(state, 'left').client = withNoopListeners(unit) as never;
+    }
+    async function watchedPair() {
+      const start = call('bilateral.start_guided_load', { targetWeightLbs: 20 });
+      await Promise.all([written(left, 'trigger'), written(right, 'trigger')]);
+      right.setPhase('active');
+      return start;
+    }
+    const released = (unit: FakeUnit): Write[] => unit.writes.slice(-2);
+
+    it('a pair unloads and ends the other side, and names the missing one', async () => {
+      const start = watchedPair();
+      await written(right, 'trigger');
+      removeLeft();
+
+      const { payload } = await start;
+
+      expect(released(right)).toEqual(['unload', 'exit']);
+      expect(payload.ok).toBe(false);
+      expect(payload.warning).toMatch(/Not confirmed released: left\..*may still be loaded/s);
+      expect(payload.sides).toMatchObject([
+        { slot: 'left', release: 'offline', flow_end: 'failed', load_state: 'unknown' },
+        { slot: 'right', release: 'confirmed', flow_end: 'sent' },
+      ]);
+    });
+
+    it.each(['unload', 'exit'] as const)(
+      'a pair still tries both writes on the other side when its %s fails too',
+      async (kind) => {
+        right.failing.add(kind);
+        const start = watchedPair();
+        await written(right, 'trigger');
+        removeLeft();
+
+        const { payload } = await start;
+
+        expect(released(right)).toEqual(['unload', 'exit']);
+        expect(payload.warning).toMatch(/left/);
+        expect(payload.warning).toMatch(/right/);
+      },
+    );
+
+    it('a pair releases the other side when the teardown of one throws', async () => {
+      const start = watchedPair();
+      await written(right, 'trigger');
+      removeLeft();
+      Object.defineProperty(left, 'guidedLoadState', {
+        get: () => {
+          throw new Error('unreadable');
+        },
+      });
+
+      const { payload } = await start;
+
+      expect(released(right)).toEqual(['unload', 'exit']);
+      expect(payload.sides).toMatchObject([
+        { slot: 'left', release: 'failed', flow_end: 'failed', load_state: 'unknown' },
+        { slot: 'right', release: 'confirmed', flow_end: 'sent' },
+      ]);
+    });
+
+    it('a pair called off by a lost lease still releases the other side', async () => {
+      const start = watchedPair();
+      await written(right, 'trigger');
+      removeLeft();
+      state.lease.steal();
+
+      const { isError, payload } = await start;
+
+      expect(right.writes).toEqual(expect.arrayContaining(['unload', 'exit']));
+      if (isError) expect(payload.message).toMatch(/left/);
+    });
+
+    it('a pair writes nothing to another unit that took the slot', async () => {
+      const start = watchedPair();
+      await written(right, 'trigger');
+      const other = new FakeUnit('unit-3');
+      putOnLeft(other);
+
+      const { payload } = await start;
+
+      expect(released(right)).toEqual(['unload', 'exit']);
+      expect(other.writes).toEqual([]);
+      expect(payload.sides).toMatchObject([{ slot: 'left', release: 'offline' }, {}]);
+    });
+
+    it('a pair releases the same unit when it is back on a new connection', async () => {
+      const start = watchedPair();
+      await written(right, 'trigger');
+      const back = new FakeUnit('unit-1');
+      putOnLeft(back);
+
+      const { payload } = await start;
+
+      expect(back.writes).toEqual(['unload', 'exit']);
+      expect(released(right)).toEqual(['unload', 'exit']);
+      expect(payload.ok).toBe(false);
+    });
+
+    it('an isometric test cut off by a lost lease unloads the side that is left', async () => {
+      const run = call('isometric.measure_imbalance', {
+        primarySlot: 'right',
+        secondarySlot: 'left',
+        primarySide: 'right',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      removeLeft();
+      state.lease.steal();
+
+      expect((await run).payload.code).toBe('LEASE_LOST');
+      expect(right.writes).toEqual(['unload']);
+    });
+
+    it('a two-unit set start unloads the side that started', async () => {
+      for (const slotId of ['left', 'right']) {
+        getSlot(state, slotId).live.startSession({
+          sessionId: `s-${slotId}`,
+          startedAt: new Date().toISOString(),
+          setIds: [],
+        } as never);
+      }
+
+      await startOnSlots(state, ['left', 'right'], async (slotId) => {
+        if (slotId === 'right') return { setId: 'set-1' };
+        removeLeft();
+        throw new Error('the unit was disconnected');
+      }).catch(() => undefined);
+
+      expect(right.writes).toEqual(['unload']);
     });
   });
 });
