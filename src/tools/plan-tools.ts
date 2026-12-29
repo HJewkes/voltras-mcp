@@ -62,8 +62,10 @@ import {
   type StaleBasisReEntry,
 } from './re-entry-read.js';
 import {
+  readLiftGap,
   readReturnLoad,
   readReturnState,
+  type LiftGapRead,
   type ReturnLoad,
   type ReturnState,
 } from './return-load.js';
@@ -112,6 +114,7 @@ import {
 } from '../store/types.js';
 import { wrapHandler } from './helpers.js';
 import { assertCreateKeepsSchedule, calendarOf, datingRow } from './plan-schedule-tools.js';
+import { nextLiftGapLoad } from '../analytics/lift-gap.js';
 import { localDate, localMidnightIso, todayLocal } from '../analytics/training-days.js';
 import {
   cappedRampLoad,
@@ -1894,10 +1897,18 @@ async function suggestProgression(
   const basisAge = await readBasisAge(state, basisSessionId, sets);
   const staleRead = applyStaleBasis(suggestion, basisAge);
   const returnLoad = await readFreshReturnLoad(state, input, basisAge);
-  return {
-    plannedExercise,
-    suggestion: { ...applyReturnLoad(staleRead, returnLoad, basisAge?.topLoadLbs), tier },
-  };
+  const returning = applyReturnLoad(staleRead, returnLoad, basisAge?.topLoadLbs);
+  const liftGap = await readFreshLiftGap(state, input, basisAge);
+  const gapped = applyLiftGap(returning, liftGap, basisAge?.topLoadLbs);
+  const onReturn = liftGap !== null || returnLoad !== null || staleRead.reEntry !== undefined;
+  if (!onReturn) return { plannedExercise, suggestion: { ...gapped, tier } };
+  const capped = capAtPlan(gapped, plannedExercise, basisAge?.topLoadLbs);
+  // Today's load was settled by the work before today, so a step this session earned waits.
+  const reasoning =
+    basisAge?.lastTime.daysAgo === 0
+      ? `For the next training day, not another set today. ${capped.reasoning}`
+      : capped.reasoning;
+  return { plannedExercise, suggestion: { ...capped, reasoning, tier } };
 }
 
 /**
@@ -1911,6 +1922,16 @@ async function readFreshReturnLoad(
 ): Promise<ReturnLoad | null> {
   if (input.lifter !== undefined || basisAge === null || basisAge.lastTime.stale) return null;
   return readReturnLoad(state.store, input.exerciseId, todayLocal(), new Date().toISOString());
+}
+
+/** VW-1207: read under the same conditions as the return load, and for the same reasons. */
+async function readFreshLiftGap(
+  state: ServerState,
+  input: z.infer<typeof PlanSuggestProgressionInput>,
+  basisAge: BasisAge | null,
+): Promise<LiftGapRead | null> {
+  if (input.lifter !== undefined || basisAge === null || basisAge.lastTime.stale) return null;
+  return readLiftGap(state.store, input.exerciseId, todayLocal(), new Date().toISOString());
 }
 
 interface BasisAge {
@@ -1941,8 +1962,11 @@ async function readBasisAge(
 export type ReturnCap = { basisSessionId: string | null } & (
   | { kind: 'none' }
   | { kind: 'load'; loadLbs: number }
-  /** The last sessions say not to step up, so the next step is the coach's to judge. */
-  | { kind: 'held' }
+  /**
+   * The last sessions say not to step up, so the next step is the coach's to judge. A load up to
+   * `upToLbs` is no step up, and is not held; absent, nothing may be offered.
+   */
+  | { kind: 'held'; upToLbs?: number }
   /** A return is in force, and nothing says how heavy it may be. */
   | { kind: 'unknown' }
 );
@@ -1951,7 +1975,8 @@ export type ReturnCap = { basisSessionId: string | null } & (
  * The owner's return rules for one planned lift, by the rules `plan.suggest_progression` uses:
  * this lift's own stale basis first, then the window, then the ramp. Only work from before today
  * is judged, or a light set this morning would earn the next step, or the whole plan, by noon.
- * `openSessionIds` are left out too, for a session that runs past midnight.
+ * `openSessionIds` are left out too, for a session that runs past midnight. A lift still short of
+ * its load from before it was left out is held to one step over its last session (VW-1207).
  */
 export async function readReturnCap(
   state: ServerState,
@@ -1982,14 +2007,23 @@ export async function readReturnCap(
   // The gates need a rep band to run at all, and never read which one it is.
   const banded = { ...planned, targetRepsLow: planned.targetRepsLow ?? 1 };
   const { gates } = computeProgressionDelta(banded, sets, basisSessionId);
-  return { ...capFrom(read, basisAge, gates), basisSessionId };
+  const cap = capFrom(read, basisAge, gates);
+  if (basisAge === null || basisAge.lastTime.stale) return { ...cap, basisSessionId };
+  const history = { startedBefore, excludeSessionIds: openSessionIds };
+  const liftGap = await readLiftGap(state.store, exerciseId, today, now, history);
+  return { ...lowerCap(cap, liftGap, basisAge.topLoadLbs, gates), basisSessionId };
 }
+
+type LoadCap =
+  | { kind: 'none' | 'unknown' }
+  | { kind: 'load'; loadLbs: number }
+  | { kind: 'held'; upToLbs?: number };
 
 function capFrom(
   read: Exclude<ReturnState, { kind: 'no_load' }>,
   basisAge: BasisAge | null,
   gates: ProgressionGates,
-): { kind: 'none' | 'held' | 'unknown' } | { kind: 'load'; loadLbs: number } {
+): LoadCap {
   if (basisAge === null) return { kind: 'unknown' };
   const { lastTime, topLoadLbs } = basisAge;
   if (lastTime.stale) {
@@ -2001,6 +2035,20 @@ function capFrom(
   if (topLoadLbs === undefined) return { kind: 'unknown' };
   const { loadLbs, hold } = decideRampLoad(gates, read, topLoadLbs);
   return hold === null ? { kind: 'load', loadLbs } : { kind: 'held' };
+}
+
+/** `cap`, or what an open gap on this one lift allows, whichever is less. */
+function lowerCap(
+  cap: LoadCap,
+  liftGap: LiftGapRead | null,
+  topLoadLbs: number | undefined,
+  gates: ProgressionGates,
+): LoadCap {
+  if (liftGap === null || cap.kind === 'held' || cap.kind === 'unknown') return cap;
+  if (topLoadLbs === undefined) return { kind: 'unknown' };
+  const { loadLbs, heldLoad } = decideGapLoad(gates, liftGap, topLoadLbs);
+  if (cap.kind === 'load' && cap.loadLbs <= loadLbs) return cap;
+  return heldLoad ? { kind: 'held', upToLbs: topLoadLbs } : { kind: 'load', loadLbs };
 }
 
 /**
@@ -2115,10 +2163,34 @@ function decideRampLoad(
   gates: ProgressionGates,
   { ramp, stepGate }: Extract<ReturnLoad, { kind: 'ramp' }>,
   topLoadLbs: number,
-): { loadLbs: number; hold: RampHold | null; heldLoad: boolean } {
+): StepDecision {
+  return decideStep(gates, stepGate, cappedRampLoad(ramp, topLoadLbs), topLoadLbs);
+}
+
+/** The same decision for a lift left out on its own, whose steps no calendar times (VW-1207). */
+function decideGapLoad(
+  gates: ProgressionGates,
+  { gap, stepGate }: LiftGapRead,
+  topLoadLbs: number,
+): StepDecision {
+  return decideStep(gates, stepGate, nextLiftGapLoad(gap, topLoadLbs), topLoadLbs);
+}
+
+interface StepDecision {
+  readonly loadLbs: number;
+  readonly hold: RampHold | null;
+  readonly heldLoad: boolean;
+}
+
+function decideStep(
+  gates: ProgressionGates,
+  stepGate: ReturnStepGate,
+  nextLbs: number,
+  topLoadLbs: number,
+): StepDecision {
   const hold = rampStepHold(gates, stepGate);
-  const heldLoad = hold !== null && ramp.loadLbs > topLoadLbs;
-  return { loadLbs: heldLoad ? topLoadLbs : cappedRampLoad(ramp, topLoadLbs), hold, heldLoad };
+  const heldLoad = hold !== null && nextLbs > topLoadLbs;
+  return { loadLbs: heldLoad ? topLoadLbs : nextLbs, hold, heldLoad };
 }
 
 function climbBack(
@@ -2141,6 +2213,63 @@ function climbBack(
       `above it (${brief.source}).${dropSet ? ` Drop one working set: ${hold.reason}.` : ''} ` +
       `The gates read that session: ${gateRead(suggestion)}`,
     returnRamp,
+  };
+}
+
+/**
+ * VW-1207: a lift left out on its own climbs one step per session, in place of the plain
+ * progression and never above a window or ramp that is also in force.
+ */
+function applyLiftGap(
+  suggestion: ProgressionSuggestion,
+  liftGap: LiftGapRead | null,
+  topLoadLbs: number | undefined,
+): ProgressionSuggestion {
+  if (liftGap === null || topLoadLbs === undefined) return suggestion;
+  const { loadLbs, hold, heldLoad } = decideGapLoad(suggestion.gates, liftGap, topLoadLbs);
+  const onRule = suggestion.reEntry !== undefined || suggestion.returnRamp !== undefined;
+  if (onRule && topLoadLbs + suggestion.delta <= loadLbs) return suggestion;
+  const { targetLbs } = liftGap.gap;
+  const goal = targetLbs === undefined ? '' : ` until a session reaches ${targetLbs} lb`;
+  const step = heldLoad
+    ? `hold at ${topLoadLbs} lb because ${hold?.reason ?? ''}`
+    : `${loadLbs} lb, one step above the ${topLoadLbs} lb lifted`;
+  return withLoad(
+    loadOverride(suggestion),
+    loadLbs,
+    topLoadLbs,
+    `Climbing back on this lift after it was left out: ${step}. One step per session at ` +
+      `most${goal}. The gates read that session: ${gateRead(suggestion)}`,
+  );
+}
+
+/** A load on the way back from a break never passes the plan's own number for one unit. */
+function capAtPlan(
+  suggestion: ProgressionSuggestion,
+  { plannedLoad }: RowWithLoad,
+  topLoadLbs: number | undefined,
+): ProgressionSuggestion {
+  if (plannedLoad?.kind !== 'set' || topLoadLbs === undefined) return suggestion;
+  const { perUnitLbs } = plannedLoad;
+  if (topLoadLbs + suggestion.delta <= perUnitLbs) return suggestion;
+  const reasoning = `No more than the ${perUnitLbs} lb planned. ${suggestion.reasoning}`;
+  return withLoad(suggestion, perUnitLbs, topLoadLbs, reasoning);
+}
+
+/** `suggestion` at `loadLbs`, in every field that names the load. */
+function withLoad(
+  suggestion: ProgressionSuggestion,
+  loadLbs: number,
+  topLoadLbs: number,
+  reasoning: string,
+): ProgressionSuggestion {
+  const { reEntry, returnRamp } = suggestion;
+  return {
+    ...suggestion,
+    delta: loadLbs - topLoadLbs,
+    reasoning,
+    ...(reEntry === undefined ? {} : { reEntry: { ...reEntry, loadLbs } }),
+    ...(returnRamp === undefined ? {} : { returnRamp: { ...returnRamp, loadLbs } }),
   };
 }
 

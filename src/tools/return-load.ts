@@ -20,6 +20,7 @@ import {
   localMidnightIso,
   readTrainingDaysMatching,
 } from '../analytics/training-days.js';
+import { openLiftGap, type LiftDay, type LiftGap } from '../analytics/lift-gap.js';
 import { profileBreakDays } from '../analytics/re-entry-window.js';
 import { CheckinScaleValue } from '../schemas/session.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
@@ -102,9 +103,37 @@ async function readFromDays(
   return { kind: 'ramp', ramp, stepGate: returnStepGate(ratings, today) };
 }
 
+/** A lift still short of the load from before it was left out, and what its ratings say. */
+export interface LiftGapRead {
+  readonly gap: LiftGap;
+  readonly stepGate: ReturnStepGate;
+}
+
+/** The owner's open gap on one lift (VW-1207), judged by the sessions `history` leaves in. */
+export async function readLiftGap(
+  store: Pick<SessionStore, 'listOwnerWorkingLoads' | 'getSelfReportsForUser'>,
+  exerciseId: string,
+  today: string,
+  nowIso: string,
+  history: { startedBefore?: string; excludeSessionIds?: readonly string[] } = {},
+): Promise<LiftGapRead | null> {
+  const rows = await store.listOwnerWorkingLoads({ userId: LOCAL_USER_ID, exerciseId, ...history });
+  const topLoads = new Map<string, number | undefined>();
+  for (const { endedAt, weightLbs } of rows) {
+    const day = localDate(endedAt);
+    const top = topLoads.get(day);
+    topLoads.set(day, weightLbs === undefined ? top : Math.max(weightLbs, top ?? 0));
+  }
+  const days: LiftDay[] = [...topLoads].map(([day, topLoadLbs]) => ({ day, topLoadLbs }));
+  const gap = openLiftGap(days);
+  if (gap === null) return null;
+  const ratings = await readReturnRatings(store, gap.endsOn, nowIso);
+  return { gap, stepGate: returnStepGate(ratings, today) };
+}
+
 /** The owner's feel and soreness ratings since the first day back, one per session, oldest first. */
 async function readReturnRatings(
-  store: ReturnLoadStore,
+  store: Pick<SessionStore, 'getSelfReportsForUser'>,
   firstDayBack: string,
   nowIso: string,
 ): Promise<ReturnSessionRating[]> {

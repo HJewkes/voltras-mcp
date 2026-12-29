@@ -155,6 +155,53 @@
       "kills": [
         "a return from a break gives no offer in a break the lifter declared, with none in the store"
       ]
+    },
+    {
+      "name": "an open gap on one lift is ignored",
+      "file": "src/tools/plan-tools.ts",
+      "find": "if (liftGap === null || cap.kind === 'held' || cap.kind === 'unknown') return cap;",
+      "replace": "if (liftGap !== undefined) return cap;",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) goes up one step after one light day, and suggests the same",
+        "a lift left out for weeks while others were trained (VW-1207) is held to its own step inside a window whose load is heavier"
+      ]
+    },
+    {
+      "name": "the suggestion ignores the gap",
+      "file": "src/tools/plan-tools.ts",
+      "find": "if (liftGap === null || topLoadLbs === undefined) return suggestion;",
+      "replace": "if (liftGap !== undefined) return suggestion;",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) goes up one step after one light day, and suggests the same"
+      ]
+    },
+    {
+      "name": "the suggestion passes the plan",
+      "file": "src/tools/plan-tools.ts",
+      "find": "if (topLoadLbs + suggestion.delta <= perUnitLbs) return suggestion;",
+      "replace": "if (perUnitLbs > 0) return suggestion;",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) never passes the plan, and neither does the suggestion"
+      ]
+    },
+    {
+      "name": "a held step on one lift is offered",
+      "file": "src/tools/plan-tools.ts",
+      "find": "return heldLoad ? { kind: 'held', upToLbs: topLoadLbs } : { kind: 'load', loadLbs };",
+      "replace": "return { kind: 'load', loadLbs: heldLoad ? topLoadLbs : loadLbs };",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) gives no offer after a last session near failure, unless it is no step up",
+        "a lift left out for weeks while others were trained (VW-1207) gives no offer after a last session the lifter rated badly"
+      ]
+    },
+    {
+      "name": "today's work closes the gap early",
+      "file": "src/tools/plan-tools.ts",
+      "find": "const history = { startedBefore, excludeSessionIds: openSessionIds };",
+      "replace": "const history = {};",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) is still held after a session from earlier today reached the old load"
+      ]
     }
   ]
 }

@@ -1629,6 +1629,12 @@ export interface SetCountFilter {
   collapseBilateral?: boolean;
 }
 
+/** One working set as its load; see `listOwnerWorkingLoads`. */
+export interface WorkingLoad {
+  endedAt: string;
+  weightLbs?: number;
+}
+
 /**
  * Filter parameters for `getSetsForExercise`. `userId` and `exerciseId` are
  * required because they are the key: a per-exercise history that spans users,
@@ -2476,6 +2482,18 @@ export interface SessionStore extends ExerciseSetupStore {
     excludeSessionIds?: readonly string[];
     startedBefore?: string;
   }): Promise<string | null>;
+
+  /**
+   * Every working set the OWNER did of one exercise in training, oldest first, as its load and
+   * when it ended: no reps, because a caller reading a whole history of loads needs none
+   * (VW-1207). `startedBefore` is exclusive, on the set's start.
+   */
+  listOwnerWorkingLoads(filter: {
+    userId: string;
+    exerciseId: string;
+    startedBefore?: string;
+    excludeSessionIds?: readonly string[];
+  }): Promise<WorkingLoad[]>;
 
   // --- Self-reports (VMCP-06.12 / B41) ---
 
