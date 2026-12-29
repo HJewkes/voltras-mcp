@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a restarted server accepts an old screen",
+      "file": "src/control/freshness.ts",
+      "find": "  if (shown.bootId !== current.bootId) return 'server_restarted';\n",
+      "replace": "",
+      "kills": [
+        "staleReason refuses when only bootId has changed",
+        "the snapshot is stale after a restart"
+      ]
+    },
+    {
+      "name": "a set closed since is ignored",
+      "file": "src/control/freshness.ts",
+      "find": "  if (shown.lastSetId !== current.lastSetId) return 'set_changed';\n",
+      "replace": "",
+      "kills": ["staleReason refuses when only lastSetId has changed"]
+    },
+    {
+      "name": "a time in the future counts as fresh",
+      "file": "src/control/freshness.ts",
+      "find": "ageMs >= 0 && ageMs <= MAX_SCREEN_AGE_MS",
+      "replace": "ageMs <= MAX_SCREEN_AGE_MS",
+      "kills": ["staleReason refuses a time this server cannot have sent: 1800000000001"]
+    },
+    {
+      "name": "only the first unit's sets are read",
+      "file": "src/control/freshness.ts",
+      "find": "    lastSetId: lastSetId(units),",
+      "replace": "    lastSetId: lastSetId(units.slice(0, 1)),",
+      "kills": ["readFreshness takes the last set to close on any unit, not only the first"]
+    },
+    {
+      "name": "an exercise known only by name is not read",
+      "file": "src/control/freshness.ts",
+      "find": "session?.exerciseId ?? session?.exerciseName ?? null",
+      "replace": "session?.exerciseId ?? null",
+      "kills": ["readFreshness tells apart exercises known only by name"]
+    }
+  ]
+}
