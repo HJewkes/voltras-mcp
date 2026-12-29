@@ -24,6 +24,7 @@ import {
   PlanCompleteWorkoutInput,
   PlanCurrentBlockInput,
   PlanBlockPlanningBriefInput,
+  PlanExerciseConfirmLoadInput,
   PlanExerciseCreateInput,
   PlanExerciseListForTemplateInput,
   PlanNextWorkoutInput,
@@ -131,6 +132,7 @@ import {
 import { lintMuscleFrequencyChange, type FrequencyTemplate } from '../plan/muscle-frequency.js';
 import { buildPlanningBrief } from './plan-planning-brief.js';
 import { getTierSignal, type Tier, type TierConfidence, type TierSource } from './tier-signal.js';
+import { confirmPlannedLoad } from './plan-confirm-load.js';
 import { lintTemplateBlockRotation, type RotationWrite } from './plan-rotation-lint.js';
 import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
 import { rowOrLoggedReps } from '../store/rep-count.js';
@@ -257,6 +259,18 @@ const PLAN_EXERCISE_CREATE_DESCRIPTION =
   'supported. Read its text to the lifter before going on. The swap check fires only when an ' +
   "existing planned exercise's lift changes; a swap made by adding new ids to later templates " +
   'is not checked.';
+const PLAN_EXERCISE_CONFIRM_LOAD_DESCRIPTION =
+  "Store the lifter's answer about what a lift's unmarked planned weights count (VW-1176), once " +
+  'for every such row of the lift in the active program. Without `answer` it writes nothing and ' +
+  'lists the rows in `stillUnmarked`, each with its weight and text; `textsDiffer: true` means ' +
+  'one answer may not fit them all. With `answer`, every unmarked row must be in `rows` (with ' +
+  'the weight the lifter was told) or in `skip`. On a shared bar `bar_total` keeps the number ' +
+  'and `each_unit` DOUBLES it, because a shared bar is stored as both cables together. On two ' +
+  'handles or one unit only `each_unit` is taken. Say both numbers and get a clear yes first. ' +
+  'All or nothing: refused when a weight has changed, a row is missing or already marked, the ' +
+  'setup card does not say how the units are joined, or a doubled number is more than one unit ' +
+  'holds. `answered` gives each old and new number and its `plannedLoad`.';
+
 const PLAN_EXERCISE_LIST_DESCRIPTION =
   'List the planned exercises belonging to one workout template (takes workoutTemplateId). ' +
   'Each row with a weight carries `plannedLoad`, as in plan.next_workout.';
@@ -530,6 +544,13 @@ export function registerPlanTools(
     PlanExerciseCreateInput,
     wrapHandler(PlanExerciseCreateInput, (input) => createPlannedExercise(state, input)),
     PLAN_EXERCISE_CREATE_DESCRIPTION,
+  );
+  install(
+    placeholders,
+    'plan.exercise.confirm_load',
+    PlanExerciseConfirmLoadInput,
+    wrapHandler(PlanExerciseConfirmLoadInput, (input) => confirmPlannedLoad(state, input)),
+    PLAN_EXERCISE_CONFIRM_LOAD_DESCRIPTION,
   );
   install(
     placeholders,

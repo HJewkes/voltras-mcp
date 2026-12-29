@@ -510,6 +510,11 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'Add a prescribed exercise',
     rule: '`warnings[]` are suggestions. The write always succeeds. Read a warning out, offer its fix, drop it after a decline. On a shared bar `targetWeightLbs` is both cables together; passing an `id` replaces the whole row (`03`)',
   },
+  'plan.exercise.confirm_load': {
+    job: 'planWrite',
+    when: 'An old planned weight never said what it counts',
+    rule: 'Call it without `answer` first, ask once, then write on a clear yes only. On a shared bar `each_unit` doubles the stored number (`03`)',
+  },
   'plan.program.create': {
     job: 'planWrite',
     when: 'A new program',

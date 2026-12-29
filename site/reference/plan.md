@@ -2,7 +2,7 @@
 
 # `plan.*`
 
-27 tools in the `plan` namespace.
+28 tools in the `plan` namespace.
 
 ## `plan.program.create`
 
@@ -224,6 +224,19 @@ This is the leaf of the plan hierarchy: the actual prescribed exercise/sets/reps
 - `goalKind` — `rep_range` | `target_rpe` | `velocity_loss`, optional.
 - `targetVelocityLossPct` — `number` (1–95), optional.
 - `restLearning` — `boolean`, optional.
+
+## `plan.exercise.confirm_load`
+
+Store the lifter's answer about what a lift's unmarked planned weights count (VW-1176), once for every such row of the lift in the active program.
+
+Without `answer` it writes nothing and lists the rows in `stillUnmarked`, each with its weight and text; `textsDiffer: true` means one answer may not fit them all. With `answer`, every unmarked row must be in `rows` (with the weight the lifter was told) or in `skip`. On a shared bar `bar_total` keeps the number and `each_unit` DOUBLES it, because a shared bar is stored as both cables together. On two handles or one unit only `each_unit` is taken. Say both numbers and get a clear yes first. All or nothing: refused when a weight has changed, a row is missing or already marked, the setup card does not say how the units are joined, or a doubled number is more than one unit holds. `answered` gives each old and new number and its `plannedLoad`.
+
+**Parameters**
+
+- `exerciseId` — `string`, **required**.
+- `answer` — `bar_total` | `each_unit`, optional. What the lifter said the numbers count. Omit to list the lift's unmarked rows.
+- `rows` — `object[]`, optional. Each row the answer covers, with the weight the lifter was told.
+- `skip` — `string[]`, optional. Unmarked rows the answer does not cover. They stay unmarked.
 
 ## `plan.exercise.list_for_template`
 

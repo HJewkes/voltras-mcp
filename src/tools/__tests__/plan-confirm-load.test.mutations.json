@@ -1,0 +1,162 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "each is stored without doubling",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "input.answer === 'each_unit' && scale === 'bar_total' ? 2 : 1",
+      "replace": "1",
+      "kills": [
+        "plan.exercise.confirm_load on a shared bar (VW-1176) doubles the number when the answer is each unit, and reads it back"
+      ]
+    },
+    {
+      "name": "each is doubled off a shared bar",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "input.answer === 'each_unit' && scale === 'bar_total' ? 2 : 1",
+      "replace": "input.answer === 'each_unit' ? 2 : 1",
+      "kills": [
+        "plan.exercise.confirm_load off a shared bar (VW-1176) marks each unit on two handles without doubling, and refuses a total",
+        "plan.exercise.confirm_load off a shared bar (VW-1176) marks each unit on one unit without doubling, and refuses a total"
+      ]
+    },
+    {
+      "name": "a total is doubled too",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "input.answer === 'each_unit' && scale === 'bar_total' ? 2 : 1",
+      "replace": "scale === 'bar_total' ? 2 : 1",
+      "kills": [
+        "plan.exercise.confirm_load on a shared bar (VW-1176) keeps the number and marks it when the answer is both cables together"
+      ]
+    },
+    {
+      "name": "an answered row can be answered again",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "row.targetWeightLbs !== undefined && row.targetWeightScale === undefined;",
+      "replace": "row.targetWeightLbs !== undefined;",
+      "kills": [
+        "plan.exercise.confirm_load on a shared bar (VW-1176) never doubles twice",
+        "plan.exercise.confirm_load listing (VW-1176) lists every unmarked row of the lift in the active program and writes nothing"
+      ]
+    },
+    {
+      "name": "a changed weight is accepted",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "if (entry.row.targetWeightLbs === targetWeightLbs) return entry;",
+      "replace": "if (entry !== undefined) return entry;",
+      "kills": [
+        "plan.exercise.confirm_load rows (VW-1176) writes nothing when a weight has changed"
+      ]
+    },
+    {
+      "name": "a missing row is ignored",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "if (missing.length > 0) {",
+      "replace": "if (missing.length > 99) {",
+      "kills": ["plan.exercise.confirm_load rows (VW-1176) writes nothing when a row is left out"]
+    },
+    {
+      "name": "a row named twice is accepted",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "if (new Set(named).size !== named.length) {",
+      "replace": "if (named.length > 99) {",
+      "kills": [
+        "plan.exercise.confirm_load rows (VW-1176) writes nothing when a row is in both lists",
+        "plan.exercise.confirm_load rows (VW-1176) writes nothing when a row is named twice"
+      ]
+    },
+    {
+      "name": "a skipped row is not reported",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "const left = open.filter(({ row }) => input.skip?.includes(row.id));",
+      "replace": "const left: OpenRow[] = [];",
+      "kills": [
+        "plan.exercise.confirm_load rows (VW-1176) leaves a skipped row unmarked and says so"
+      ]
+    },
+    {
+      "name": "a number over one unit is doubled",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "answer === 'each_unit' && heavy !== undefined",
+      "replace": "answer === 'each_unit' && heavy === null",
+      "kills": [
+        "plan.exercise.confirm_load on a shared bar (VW-1176) writes none of the rows when one is over what a unit holds"
+      ]
+    },
+    {
+      "name": "a heavy total is refused too",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "answer === 'each_unit' && heavy !== undefined",
+      "replace": "heavy !== undefined",
+      "kills": [
+        "plan.exercise.confirm_load on a shared bar (VW-1176) writes none of the rows when one is over what a unit holds"
+      ]
+    },
+    {
+      "name": "the most one unit holds is refused",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "row.targetWeightLbs > UNIT_LADDER.maxLbs",
+      "replace": "row.targetWeightLbs >= UNIT_LADDER.maxLbs",
+      "kills": [
+        "plan.exercise.confirm_load on a shared bar (VW-1176) takes the most one unit holds"
+      ]
+    },
+    {
+      "name": "a total is taken off a shared bar",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "if (answer === 'each_unit') return 'each_unit';",
+      "replace": "if (answer.length > 0) return 'each_unit';",
+      "kills": [
+        "plan.exercise.confirm_load off a shared bar (VW-1176) marks each unit on two handles without doubling, and refuses a total",
+        "plan.exercise.confirm_load off a shared bar (VW-1176) marks each unit on one unit without doubling, and refuses a total"
+      ]
+    },
+    {
+      "name": "a lift no card describes is answered",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "lift === 'not_stated' || lift === 'unreadable' || lift === 'no_unit'",
+      "replace": "lift === 'unreadable' || lift === 'no_unit'",
+      "kills": [
+        "plan.exercise.confirm_load off a shared bar (VW-1176) refuses each_unit until a card says how the units are joined",
+        "plan.exercise.confirm_load off a shared bar (VW-1176) refuses bar_total until a card says how the units are joined"
+      ]
+    },
+    {
+      "name": "rows of other lifts are listed",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "rows.filter((row) => row.exerciseId === exerciseId).filter(isUnmarked)",
+      "replace": "rows.filter(isUnmarked)",
+      "kills": [
+        "plan.exercise.confirm_load listing (VW-1176) lists every unmarked row of the lift in the active program and writes nothing",
+        "plan.exercise.confirm_load rows (VW-1176) refuses a row of another lift"
+      ]
+    },
+    {
+      "name": "the texts are compared with their numbers",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": ".replace(/\\d+(\\.\\d+)?/g, '#')",
+      "replace": ".replace(/~/g, '#')",
+      "kills": [
+        "plan.exercise.confirm_load listing (VW-1176) shows the texts and says if they differ only in their numbers"
+      ]
+    },
+    {
+      "name": "the differing texts are not mentioned",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "found.textsDiffer ?",
+      "replace": "found.written ?",
+      "kills": [
+        "plan.exercise.confirm_load listing (VW-1176) shows the texts and says if they differ in their words"
+      ]
+    },
+    {
+      "name": "the rows are written outside one transaction",
+      "file": "src/tools/plan-confirm-load.ts",
+      "find": "return state.store.transaction(async () => {",
+      "replace": "return (async (run: () => Promise<ConfirmLoadResult>) => run())(async () => {",
+      "kills": [
+        "plan.exercise.confirm_load on a shared bar (VW-1176) writes no row when a later write fails"
+      ]
+    }
+  ]
+}
