@@ -27,7 +27,7 @@ time on the right. It assumes the dashboard is already open; if it is not, start
 
 The capture below comes from a scripted run on the mock adapter. The summary shows the last
 exercise of that run: two sets of Cable Chest Fly, five reps each at 140 lb, against a plan
-that asks for 12 to 15 reps (`src/docs/capture-shots.ts:424-446`<!-- anchor: name: 'session-summary' -->,
+that asks for 12 to 15 reps (`src/docs/capture-shots.ts`<!-- anchor: name: 'session-summary' -->,
 `scripts/dashboard-plan-drive.mjs`).
 
 ## 1. Open the summary
@@ -38,11 +38,11 @@ Click **review** in the nav rail. It opens `#/summary`
 With no session named, the page shows the session that ended most recently, looking among the
 20 that started most recently. If none of those has ended, it shows the one that started most
 recently, the title reads "Session in progress" instead of "Session complete", and a "Session
-still open" tag replaces the duration (`src/dashboard/read-models/session-summary.ts:115-145`<!-- anchor: LATEST_SCAN_LIMIT -->,
+still open" tag replaces the duration (`src/dashboard/read-models/session-summary.ts`<!-- anchor: const LATEST_SCAN_LIMIT = 20; -->,
 `src/dashboard/spa/planner/summary/SummaryHeader.tsx`).
 
 The page loads once and does not poll, because a finished session's numbers do not change
-(`src/dashboard/spa/planner/SessionSummaryPage.tsx:15-16`<!-- anchor: does not poll -->). If you opened it on a session in
+(`src/dashboard/spa/planner/SessionSummaryPage.tsx`<!-- anchor: does not poll -->). If you opened it on a session in
 progress, reload the page after [`session.end`](/reference/session) to see the final numbers.
 
 <CaptureCallouts
@@ -63,7 +63,7 @@ The header counts the whole session: exercises, sets, reps, volume and duration.
 out sets with no load, such as band or damper sets, and says how many it left out
 (`src/dashboard/spa/planner/session-summary-model.ts`, `headerTotals`). Below it, the page
 draws one band per exercise the session touched, so a session that moved between lifts shows
-each one (`src/dashboard/spa/planner/SessionSummaryPage.tsx:4-7`<!-- anchor: One band per exercise the session TOUCHED -->).
+each one (`src/dashboard/spa/planner/SessionSummaryPage.tsx`<!-- anchor: One band per exercise the session TOUCHED -->).
 
 The **LBS / KG** toggle in the header switches every load on the page. In kg, a step such as
 "Back off 3 kg" is the difference between the two loads shown, so it always adds up.
@@ -74,8 +74,8 @@ Each band opens on the left with the fatigue verdict: the same word and the same
 the live page shows mid-set (`src/dashboard/spa/planner/summary/VerdictColumn.tsx`). The line
 above the word names the set it read and that set's velocity loss. The verdict reads the
 exercise's worst working set, measured by velocity loss
-(`src/dashboard/read-models/session-summary-view.ts:97-103`<!-- anchor: Worst within-set velocity loss -->). On a tie it reads the later set
-(`src/dashboard/read-models/session-summary.ts:283-288`<!-- anchor: Ties go to the LATER set -->). What the verdict words mean is
+(`src/dashboard/read-models/session-summary-view.ts`<!-- anchor: Worst within-set velocity loss -->). On a tie it reads the later set
+(`src/dashboard/read-models/session-summary.ts`<!-- anchor: Ties go to the LATER set -->). What the verdict words mean is
 explained in [Fatigue and pacing](/concepts/fatigue-and-pacing).
 
 With no verdict, the band says why instead: no working sets to score, or no bar-speed data.
@@ -98,7 +98,7 @@ score, are greyed and labelled.
 
 The right of the band gives next time's load in large type, and the step that lands on it:
 "Add 5 lb", "Hold" or "Back off 5 lb". The load is the heaviest working load of this session
-plus the step (`src/dashboard/spa/planner/session-summary-model.ts:34-41`<!-- anchor: export function nextLoad -->). The step is never
+plus the step (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function nextLoad -->). The step is never
 coloured as an alarm. Hover it for the rule's own reasoning; in kg that text keeps its lb
 numbers and says so.
 
@@ -115,22 +115,22 @@ units added and says "total". Test sessions and sessions you have not marked as 
 page keeps comparing with the one before it.
 
 The step comes from the same rule that [`plan.suggest_progression`](/reference/plan) runs
-(`src/tools/plan-tools.ts:2094-2100`<!-- anchor: session-completion screen computes its -->, `src/dashboard/read-models/session-summary.ts:435`<!-- anchor: computeProgressionDelta(planned, args.sets, args.sessionId) -->).
+(`src/tools/plan-tools.ts`<!-- anchor: session-completion screen computes its -->, `src/dashboard/read-models/session-summary.ts`<!-- anchor: computeProgressionDelta(planned, args.sets, args.sessionId) -->).
 The page runs that rule with a default intermediate tier and no diet phase. The tool reads
 your own tier and declared diet phase, so the two can disagree
-(`src/tools/plan-tools.ts:1232-1235`<!-- anchor: tier: 'intermediate' -->, `src/tools/plan-tools.ts:1851-1856`<!-- anchor: readDietPhaseState(state) -->). By default the
+(`src/tools/plan-tools.ts`<!-- anchor: tier: 'intermediate' -->, `src/tools/plan-tools.ts`<!-- anchor: readDietPhaseState(state) -->). By default the
 tool also reads the most recent session that trained the exercise, while the page reads the
 session on screen. When they do, ask Claude for the tool's answer.
 
 When the verdict and the step point opposite ways, a short label says so, for example "Moved
-well · missed reps" (`src/dashboard/spa/planner/session-summary-model.ts:85-101`<!-- anchor: export function disagreement -->). It also
+well · missed reps" (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function disagreement -->). It also
 shows your usual rep range at this load, once your history has enough sets for one, and flags a
 load whose effort has drifted from the plan. Hover any of these for the detail.
 
 The recommendation needs a plan. The band reads "No recommendation" when the sets named no
 exercise, when there is no active training program, or when the current program does not
 prescribe the exercise; hover it for which
-(`src/dashboard/read-models/session-summary.ts:402-423`<!-- anchor: No active training program -->). To get one, build the workout first:
+(`src/dashboard/read-models/session-summary.ts`<!-- anchor: No active training program -->). To get one, build the workout first:
 see [Build a plan on the dashboard](/guides/dashboard-plan-builder).
 
 ## 6. Read the set table
