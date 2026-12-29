@@ -95,7 +95,7 @@ vi.mock('@voltras/node-sdk', () => ({
 }));
 
 const { bootstrapState, getSlot } = await import('../../state/server-state.js');
-const { createSlot } = await import('../../state/slot-manager.js');
+const { createSlot, swapSlots } = await import('../../state/slot-manager.js');
 const { registerDeviceTools } = await import('../../tools/device-tools.js');
 
 import type { ServerState } from '../../state/server-state.js';
@@ -177,6 +177,23 @@ describe('a guided-load start keeps every write on the unit it named (VW-1216)',
         expect(right.writes).toEqual([]);
       },
     );
+
+    it('refuses a swap at every step between the preparation and the trigger', async () => {
+      setMode('left', 'WeightTraining');
+      const letEnd = left.hold('unload');
+      const start = call('device.start_guided_load', START);
+      await written(left, 'unload');
+
+      letEnd();
+      for (let step = 0; step < 1000 && !left.writes.includes('trigger'); step += 1) {
+        expect(() => swapSlots(state)).toThrow(/Not swapped/);
+        await Promise.resolve();
+      }
+
+      expect(left.writes).toEqual(['unload', 'trigger']);
+      left.setPhase('active');
+      await start;
+    });
 
     it('refuses a swap while it waits for the unit to confirm an auto-switch', async () => {
       setMode('left', 'Damper');

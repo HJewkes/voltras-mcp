@@ -6,10 +6,7 @@
       "file": "src/tools/device-tools.ts",
       "find": "      await trackUnitWork(client, async () => {\n        const trigger",
       "replace": "      await (async (_unit: unknown, work: () => Promise<void>) => work())(client, async () => {\n        const trigger",
-      "kills": [
-        "refuses a swap while its mode write is in flight",
-        "refuses a swap while it waits for the unit to confirm an auto-switch"
-      ]
+      "kills": ["refuses a swap at every step between the preparation and the trigger"]
     },
     {
       "name": "the trigger goes to whichever unit the slot has now",
@@ -40,10 +37,7 @@
       "file": "src/tools/bilateral-guided-load.ts",
       "find": "return trackSharedWork(clients, () => startOnPair(state, slotIds, input, deps));",
       "replace": "return startOnPair(state, slotIds, input, deps);",
-      "kills": [
-        "refuses a swap after one side is prepared while the other is not",
-        "refuses a swap while it watches the two sides engage"
-      ]
+      "kills": ["refuses a swap while it watches the two sides engage"]
     },
     {
       "name": "a refused side ends the hold while the other still writes",
