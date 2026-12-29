@@ -61,7 +61,12 @@ import {
   type ReturnRampBrief,
   type StaleBasisReEntry,
 } from './re-entry-read.js';
-import { readReturnLoad, type ReturnLoad } from './return-load.js';
+import {
+  readReturnLoad,
+  readReturnState,
+  type ReturnLoad,
+  type ReturnState,
+} from './return-load.js';
 import { readRomIntegrity } from '../analytics/rom-integrity.js';
 import { targetMusclesOf } from './metrics-tools.js';
 import {
@@ -1930,6 +1935,75 @@ async function readBasisAge(
 }
 
 /**
+ * What a return from a break allows on one unit today. `basisSessionId` is the lift's last
+ * session before today's, which the load was judged from.
+ */
+export type ReturnCap = { basisSessionId: string | null } & (
+  | { kind: 'none' }
+  | { kind: 'load'; loadLbs: number }
+  /** The last sessions say not to step up, so the next step is the coach's to judge. */
+  | { kind: 'held' }
+  /** A return is in force, and nothing says how heavy it may be. */
+  | { kind: 'unknown' }
+);
+
+/**
+ * The owner's return rules for one planned lift, by the rules `plan.suggest_progression` uses:
+ * this lift's own stale basis first, then the window, then the ramp. Only work from before today
+ * is judged, or a light set this morning would earn the next step, or the whole plan, by noon.
+ * `openSessionIds` are left out too, for a session that runs past midnight.
+ */
+export async function readReturnCap(
+  state: ServerState,
+  planned: StoredPlannedExercise,
+  openSessionIds: readonly string[],
+): Promise<ReturnCap> {
+  const { exerciseId } = planned;
+  const now = new Date().toISOString();
+  const today = localDate(now);
+  const startedBefore = localMidnightIso(today);
+  const basisSessionId = await state.store.getMostRecentSessionIdForExercise({
+    userId: LOCAL_USER_ID,
+    exerciseId,
+    excludeSessionIds: openSessionIds,
+    startedBefore,
+  });
+  const read = await readReturnState(state.store, exerciseId, today, now);
+  if (read.kind === 'no_load') return { kind: 'unknown', basisSessionId };
+  if (basisSessionId === null) return { kind: 'none', basisSessionId };
+  const sessionSets = scopeSetsToLifter(
+    await state.store.getSetsForSession(basisSessionId),
+    undefined,
+  );
+  const sets = scopeSessionSetsToExerciseId(sessionSets, exerciseId).filter(
+    (set) => set.startedAt < startedBefore,
+  );
+  const basisAge = await readBasisAge(state, basisSessionId, sets);
+  // The gates need a rep band to run at all, and never read which one it is.
+  const banded = { ...planned, targetRepsLow: planned.targetRepsLow ?? 1 };
+  const { gates } = computeProgressionDelta(banded, sets, basisSessionId);
+  return { ...capFrom(read, basisAge, gates), basisSessionId };
+}
+
+function capFrom(
+  read: Exclude<ReturnState, { kind: 'no_load' }>,
+  basisAge: BasisAge | null,
+  gates: ProgressionGates,
+): { kind: 'none' | 'held' | 'unknown' } | { kind: 'load'; loadLbs: number } {
+  if (basisAge === null) return { kind: 'unknown' };
+  const { lastTime, topLoadLbs } = basisAge;
+  if (lastTime.stale) {
+    const reEntry = staleBasisReEntry(lastTime, topLoadLbs);
+    return reEntry === null ? { kind: 'unknown' } : { kind: 'load', loadLbs: reEntry.loadLbs };
+  }
+  if (read.kind === 'none') return { kind: 'none' };
+  if (read.kind === 'window') return { kind: 'load', loadLbs: read.reEntry.loadLbs };
+  if (topLoadLbs === undefined) return { kind: 'unknown' };
+  const { loadLbs, hold } = decideRampLoad(gates, read, topLoadLbs);
+  return hold === null ? { kind: 'load', loadLbs } : { kind: 'held' };
+}
+
+/**
  * A stale basis overrides the delta (owner rule, 2026-09-26): in a short or medium break the
  * delta is the step down to the re-entry load, not a progression off a session that old. With no
  * load to scale (a long break, or a session that recorded none) it holds. Either way no set is
@@ -2032,15 +2106,29 @@ function rampStepHold(
   return stepGate.kind === 'hold' ? { reason: stepGate.reason, dropSet } : null;
 }
 
-function climbBack(
-  suggestion: ProgressionSuggestion,
+/**
+ * What a ramp week lets the lifter lift after a session at `topLoadLbs`: the week's load, one
+ * step at most above that session, and no step up while something holds it. Read `loadLbs` here
+ * and never off the ramp, whose own number is only what the calendar says.
+ */
+function decideRampLoad(
+  gates: ProgressionGates,
   { ramp, stepGate }: Extract<ReturnLoad, { kind: 'ramp' }>,
   topLoadLbs: number,
-): ProgressionSuggestion {
-  const brief = briefReturnRamp(ramp);
-  const hold = rampStepHold(suggestion.gates, stepGate);
+): { loadLbs: number; hold: RampHold | null; heldLoad: boolean } {
+  const hold = rampStepHold(gates, stepGate);
   const heldLoad = hold !== null && ramp.loadLbs > topLoadLbs;
-  const loadLbs = heldLoad ? topLoadLbs : cappedRampLoad(ramp, topLoadLbs);
+  return { loadLbs: heldLoad ? topLoadLbs : cappedRampLoad(ramp, topLoadLbs), hold, heldLoad };
+}
+
+function climbBack(
+  suggestion: ProgressionSuggestion,
+  returnLoad: Extract<ReturnLoad, { kind: 'ramp' }>,
+  topLoadLbs: number,
+): ProgressionSuggestion {
+  const { ramp } = returnLoad;
+  const brief = briefReturnRamp(ramp);
+  const { loadLbs, hold, heldLoad } = decideRampLoad(suggestion.gates, returnLoad, topLoadLbs);
   const dropSet = hold?.dropSet === true;
   const returnRamp: ReturnRampBrief = { ...brief, loadLbs, ...(dropSet ? { setDelta: -1 } : {}) };
   return {

@@ -40,7 +40,7 @@ Each planned row with a weight carries `plannedLoad`. **Read the unit's setting 
 Which numbers are which, on a shared bar:
 
 - **Both cables together:** `targetWeightLbs` on a planned exercise, a goal target whose note says so, `metrics.compute` `history.trend`, the first number in a `report.session_results` line.
-- **One unit:** every setter, `bilateral.cascade`, `targetWeightLbs` on a guided load, `workingWeightLbs`, `feeler`, `progression.get_for_exercise`, every load from `plan.suggest_progression`, and `reEntry.baselineSession`. Do not halve these. Double one before you write it into a plan.
+- **One unit:** every setter, `bilateral.cascade`, `targetWeightLbs` on a guided load, `workingWeightLbs` (unless `workingWeightIs` is `bar_total`), `feeler`, `progression.get_for_exercise`, every load from `plan.suggest_progression`, and `reEntry.baselineSession`. Do not halve these. Double one before you write it into a plan.
 
 ## Tool inventory
 
@@ -56,7 +56,7 @@ Which numbers are which, on a shared bar:
 | `plan.attach_to_session {sessionId, plannedExerciseId XOR workoutTemplateId}`                                                                                                                                                             | Link a session to a plan entity. Idempotent                                                                                                                                                                      |
 | `plan.complete_workout {workoutTemplateId, sessionId?}`                                                                                                                                                                                   | Mark a template done. Returns `current`, and `blockBoundary` on the last workout of a block. Pass `sessionId` explicitly                                                                                         |
 | `plan.suggest_progression {exerciseId, programId?, completedSessionId?, lifter?}`                                                                                                                                                         | A load or rep suggestion with `reasoning`, `gates`, `tier` and `dietPhaseContext`. Advisory; present it, never auto-apply                                                                                        |
-| `plan.warmup_ramp {exerciseId, workingWeightLbs, slot?, feeler?}`                                                                                                                                                                         | A proposed warm-up ramp. Reads only; you start each rung yourself                                                                                                                                                |
+| `plan.warmup_ramp {exerciseId, plannedExerciseId XOR workingWeightLbs, workingWeightIs?, slot?, feeler?}`                                                                                                                                 | A proposed warm-up ramp. Reads only; you start each rung yourself                                                                                                                                                |
 | `progression.get_for_exercise {exerciseId, limit?, lookbackWeeks?, lifter?, side?}`                                                                                                                                                       | "What did I hit last time": top weight and volume across the last 20 sessions / 8 weeks, with `comparability`                                                                                                    |
 | `truecoach.import_week {from?, to?, programId?, dryRun?, mapping?, refresh?}`                                                                                                                                                             | Pulls the owner's coach-assigned week into the plan tree. A by-hand read of the user's own data. **Never present it as a sanctioned integration.** Run `dryRun: true` first                                      |
 | `coaching.explain {topic, tier?}`                                                                                                                                                                                                         | Sourced prose by topic (`onboarding.*`, `live.*`, `meso.*`, `diet.*`) with tier-split values inline                                                                                                              |
@@ -91,8 +91,8 @@ Confirm before writing rows; programs accumulate.
 plan.next_workout
     → a template, or completed, or unplanned (above); read planning
 exercise.get {id: plannedExercises[0].exerciseId}
-perUnit = targetWeightLbs, or on a shared bar targetWeightLbs / 2 rounded down   # say both, get a yes (above)
-plan.warmup_ramp {exerciseId, workingWeightLbs: perUnit}             # offer the ramp
+perUnit = plannedExercises[0].plannedLoad.perUnitLbs                 # say both, get a yes; on no_load, ask (above)
+plan.warmup_ramp {exerciseId, plannedExerciseId: plannedExercises[0].id}   # offer the ramp
 bilateral.cascade {mode: "WeightTraining", weightLbs: <the rung, then perUnit>, eccentricOverloadLbs: 0, chainsLbs: 0}
 device.get_state per slot
 session.start {exerciseId: plannedExercises[0].exerciseId, slot}     # per slot you will record on
@@ -140,7 +140,9 @@ No `plan.*` at all. Still `session.start {exerciseId}` and `session.set_exercise
 
 `plan.warmup_ramp` returns rows and writes nothing. You start each row yourself with `set.start {setPurpose: "warmup"}`. You may skip or shorten it if the lifter says they are already warm.
 
-- **`workingWeightLbs` is one unit's setting**, and so is every row's `weightLbs`. Pass the row's `perUnitLbs`, once confirmed ("A planned load on a shared bar").
+- **From a plan, pass `plannedExerciseId`.** The server works out one unit's setting and returns it as `plannedLoad`. Say it, ask anything its `note` asks, and get a yes before the first rung ("A planned load on a shared bar"). Every row's `weightLbs` is one unit's setting.
+- **`basis: "load_unknown"` has no rungs.** Set nothing and ask what `reason` says.
+- **With no plan row, pass `workingWeightLbs`.** On a shared bar also say what the lifter's number counts: `workingWeightIs: "each_unit"` or `"bar_total"`. If they did not say, ask. Never convert it yourself.
 - The shape: 12 reps, then 8, then 4, at rising loads, before the FIRST exercise for a muscle group. For a later exercise on a muscle that is already warm, one 3 to 6 rep feel set (`feelSetOnly: true`, with `reason`).
 - **The loads are a population estimate, not personal.** They assume the working load is about a 5RM: roughly 58, 70 and 88 percent of it. That reads light on purpose. If the lifter says a rung felt too easy or too heavy, believe them.
 - The tier changes only the number of rungs. The signal cannot report `advanced` yet, so you will see 3 or 4 rungs.
