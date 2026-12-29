@@ -394,13 +394,14 @@ higher. While it is off, both ports answer 403 `control_off`.
 The answer is 200 with `{ ok, sides }`. Each side is `{ slot, verdict }`, any not confirmed first:
 
 - `confirmed`: the unit reported the release.
-- `unconfirmed`: the release was sent, and the unit did not report it.
+- `unconfirmed`: the release was sent, and the unit did not report it in time.
 - `failed`: the release could not be sent.
 - `offline`: the unit is not connected, and may still be loaded.
 
 `ok` is `true` only when there is at least one side and every one is `confirmed`. Treat anything
 else, no answer included, as still loaded. The page gives up after 3 seconds and does not try
-again. A unit that stays silent takes the server longer than that to report.
+again. The server answers within 2.5 seconds. A unit that has not reported by then reads
+`unconfirmed`, and its release carries on.
 
 `control` in `/api/snapshot` is the level the server runs at. A page draws the button only when it
 is not `off`.

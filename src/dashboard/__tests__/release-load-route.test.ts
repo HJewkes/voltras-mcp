@@ -242,6 +242,21 @@ describe('a release', () => {
     });
   });
 
+  it('answers a silent unit by name within 2.5 s, and records that answer', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+    const body = { ok: false, sides: [{ slot: 'left', verdict: 'unconfirmed' }] };
+    const sentAt = performance.now();
+
+    expect(await tap(laptop())).toEqual({ status: 200, body });
+    expect(performance.now() - sentAt).toBeLessThan(2500);
+    left.answer();
+
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenLastCalledWith(expect.stringContaining('later read confirmed')),
+    );
+    expect(await auditRows()).toMatchObject([{ resultStatus: 'error', result: body }]);
+  });
+
   it('runs again for a repeated id, with a row of its own', async () => {
     left.answer();
     await tap(laptop(), { actionId: 'tap-1' });
