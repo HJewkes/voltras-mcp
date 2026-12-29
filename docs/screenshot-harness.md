@@ -277,6 +277,20 @@ on one machine. No pixel threshold separates the two. Two Linux runs on differen
 contrast, rendered all five shots without `variesBy` byte for byte the same. So the check stays
 byte-exact and compares Linux against Linux.
 
+**Every shot opens as a new document.** The dashboard routes on the hash, so a plain `goto`
+from one shot's route to the next stays in the same document, and what the last shot drew can
+show in the pixels. VW-1187 was this: once a tablet-sized shot (`session-summary-tablet`) came
+before `plan-builder`, five of ten CI runs drew the header logo with 8 edge pixels up to 4
+levels off the baseline, while every other shot of the same run matched. It is not a
+difference between machines. On one machine, the resize followed by a hash change gave the
+same 8 pixels in 44 of 135 tries; a hash change with no resize gave 0 of 38. VW-735 was the
+same kind of fault on `body-drill`. `openAsNewDocument` (`scripts/lib/open-route.mjs`) now goes
+through a blank page before each route.
+
+If one shot differs in something that the other shots of that run also show and match, look for
+state carried over from the shot before it. Do not refresh the baseline to the other rendering,
+which only moves the failure, and do not add a tolerance: the check stays byte-exact.
+
 **Wall-clock text on a baselined shot.** A shot without `variesBy` must render no date the
 server derives from its own clock, or its baseline goes stale the week after it is taken. The
 body page prints "Week of" the seeded week's Monday, so the `body` scenario passes
