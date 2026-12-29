@@ -86,12 +86,12 @@ There is **no** separate device-ended event. The generated push-events table sti
 
 ### Timers, rest and spoken lines
 
-| Event            | Fires                                                                                     | Meta / use                                                                                                                                                                                                     |
-| ---------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `timer_complete` | A `timer.start` elapsed                                                                   | `timer_id`, `label`, `duration_ms`, `expected_at`                                                                                                                                                              |
-| `rest_status`    | Every 15 s after a natural set close, capped at 5 min, **only with `VMCP_REST_TIMER=on`** | `set_id`, `elapsed_seconds`, `final: "true"` on the last tick                                                                                                                                                  |
-| `coach_line`     | A coaching line started playing, from `system.speak` or an automatic cue                  | `text` (exactly what was said), `source` (`speak`, or the cue category). The wall captions it. Ignore it for your own lines; use it to know an automatic cue already spoke                                     |
-| `ui_action`      | The lifter saved a change on the dashboard                                                | `action`, `surface` (`phone`, or `wall` for any other screen), `session_id`, and `rest_remaining_s` on `rest.extend` / `rest.skip`. Never carries the value entered: read it with the matching tool. No `slot` |
+| Event            | Fires                                                                                     | Meta / use                                                                                                                                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `timer_complete` | A `timer.start` elapsed                                                                   | `timer_id`, `label`, `duration_ms`, `expected_at`                                                                                                                                                                                            |
+| `rest_status`    | Every 15 s after a natural set close, capped at 5 min, **only with `VMCP_REST_TIMER=on`** | `set_id`, `elapsed_seconds`, `final: "true"` on the last tick                                                                                                                                                                                |
+| `coach_line`     | A coaching line started playing, from `system.speak` or an automatic cue                  | `text` (exactly what was said), `source` (`speak`, or the cue category). The wall captions it. Ignore it for your own lines; use it to know an automatic cue already spoke                                                                   |
+| `ui_action`      | The lifter saved a change on the dashboard                                                | `action`, `surface` (`phone`, or `wall` for any other screen), `session_id`, and `rest_remaining_s` on `rest.extend` / `rest.skip`; `confirmed` on a control tap. Never carries the value entered: read it with the matching tool. No `slot` |
 
 ### Voice
 
@@ -128,7 +128,16 @@ The voice fast-path needs `system.listen_start`. Weight phrases it handles, wake
 
 ### Surface conditionally
 
-`rep_finalized` (only if the user asked for live cues or the rep was notable), `idle_rep_summary` (if it keeps coming with a session open), `voltras_available` (not mid-set), `session_exercise_changed` (confirm the label), `rest_status` at `final`, `velocity_loss_watch_suppressed` (once, so they know why no velocity cue will come), `ui_action` (stay silent unless the change alters what you do next: the lifter made it and can see it. A rest tap means re-timing your own timer, see `05`).
+`rep_finalized` (only if the user asked for live cues or the rep was notable), `idle_rep_summary` (if it keeps coming with a session open), `voltras_available` (not mid-set), `session_exercise_changed` (confirm the label), `rest_status` at `final`, `velocity_loss_watch_suppressed` (once, so they know why no velocity cue will come), `ui_action` (stay silent unless the change alters what you do next: the lifter made it and can see it. A rest tap means re-timing your own timer, see `05`; a control tap has its own rules below).
+
+### After a control tap
+
+A `ui_action` named `control.start_workout`, `control.end_workout` or `control.release_load` means the lifter acted on the units from a screen. `confirmed` says how it ended.
+
+- Read the current state first: `device.get_state {slot}` per unit, and the resource `voltra://session/active` for what is open. Read the current load before you set one. The event never carries a load.
+- Do not undo the tap, and do not ask again about what was tapped. After a confirmed start, do not call `session.start` again; after a confirmed end, do not reopen the session.
+- `confirmed: "false"` means some of it may have happened. Do not call it done. Tell the lifter to use the unit's own controls and check the unit's screen. Treat a unit named in the summary as loaded until its read-back and the lifter say otherwise.
+- "Release load" on a screen does not replace the unit's own controls. Never point the lifter to it for stopping a set.
 
 ### Mostly ignore
 

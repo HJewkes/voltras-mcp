@@ -4,8 +4,8 @@
     {
       "name": "the audit write moved before the release",
       "file": "src/dashboard/server.ts",
-      "find": "  const report = await control.releaseLoad();\n  sendJson(res, 200, report);\n  if (!hasActionStore(store)) return;\n  const { sessionId } = activeSessionContext(state);\n  await recordRelease(store, actionId, { ...tapSource(access), sessionId }, report);\n",
-      "replace": "  const { sessionId } = activeSessionContext(state);\n  if (hasActionStore(store)) {\n    const pending = { ok: true, sides: [] };\n    await recordRelease(store, actionId, { ...tapSource(access), sessionId }, pending);\n  }\n  sendJson(res, 200, await control.releaseLoad());\n",
+      "find": "  const report = await control.releaseLoad();\n  sendJson(res, 200, report);\n  const { sessionId } = activeSessionContext(state);\n  const source = { ...tapSource(access), sessionId };\n  const isRepeat = hasActionStore(store) && (await recordRelease(store, actionId, source, report));\n",
+      "replace": "  const { sessionId } = activeSessionContext(state);\n  const source = { ...tapSource(access), sessionId };\n  const isRepeat = hasActionStore(store) && (await recordRelease(store, actionId, source, { ok: true, sides: [] }));\n  const report = await control.releaseLoad();\n  sendJson(res, 200, report);\n",
       "kills": [
         "a release is recorded only after the unit has answered",
         "a release is answered while its audit row is still waiting"
@@ -14,8 +14,8 @@
     {
       "name": "the answer waits for the audit row",
       "file": "src/dashboard/server.ts",
-      "find": "  sendJson(res, 200, report);\n  if (!hasActionStore(store)) return;\n  const { sessionId } = activeSessionContext(state);\n  await recordRelease(store, actionId, { ...tapSource(access), sessionId }, report);\n",
-      "replace": "  const { sessionId } = activeSessionContext(state);\n  if (hasActionStore(store)) {\n    await recordRelease(store, actionId, { ...tapSource(access), sessionId }, report);\n  }\n  sendJson(res, 200, report);\n",
+      "find": "  sendJson(res, 200, report);\n  const { sessionId } = activeSessionContext(state);\n  const source = { ...tapSource(access), sessionId };\n  const isRepeat = hasActionStore(store) && (await recordRelease(store, actionId, source, report));\n",
+      "replace": "  const { sessionId } = activeSessionContext(state);\n  const source = { ...tapSource(access), sessionId };\n  const isRepeat = hasActionStore(store) && (await recordRelease(store, actionId, source, report));\n  sendJson(res, 200, report);\n",
       "kills": ["a release is answered while its audit row is still waiting"]
     },
     {
@@ -55,6 +55,43 @@
       "find": "  return { surface: DEVICE_SURFACES[kind], deviceId: id };",
       "replace": "  return { surface: 'wall', ...(kind === 'ipad' ? { deviceId: id } : {}) };",
       "kills": ["who may send it records a paired phone from its pairing"]
+    },
+    {
+      "name": "the event moved before the release writes",
+      "file": "src/dashboard/server.ts",
+      "find": "  const report = await control.releaseLoad();\n",
+      "replace": "  publishCommandEvent(state.channels, () => ({\n    action: RELEASE_LOAD_ACTION,\n    surface: 'wall',\n    confirmed: true,\n  }));\n  const report = await control.releaseLoad();\n",
+      "kills": [
+        "what the coach hears about a release is one event, sent after the writes and the answers"
+      ]
+    },
+    {
+      "name": "a partial release is reported as a success",
+      "file": "src/dashboard/server.ts",
+      "find": "    confirmed: report.ok,\n",
+      "replace": "    confirmed: report.sides.some(({ verdict }) => verdict === 'confirmed'),\n",
+      "kills": [
+        "what the coach hears about a release says not confirmed, and on which unit, when one of two stays_silent",
+        "what the coach hears about a release says not confirmed, and on which unit, when one of two fails"
+      ]
+    },
+    {
+      "name": "a repeated release is told again",
+      "file": "src/dashboard/server.ts",
+      "find": "  if (isRepeat && report.ok) return;\n",
+      "replace": "",
+      "kills": [
+        "what the coach hears about a release adds nothing for a repeated id, unless that release was not confirmed"
+      ]
+    },
+    {
+      "name": "a repeated release that was not confirmed is not told",
+      "file": "src/dashboard/server.ts",
+      "find": "  if (isRepeat && report.ok) return;\n",
+      "replace": "  if (isRepeat) return;\n",
+      "kills": [
+        "what the coach hears about a release adds nothing for a repeated id, unless that release was not confirmed"
+      ]
     }
   ]
 }

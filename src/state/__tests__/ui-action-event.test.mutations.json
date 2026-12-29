@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a control command has no summary",
+      "file": "src/state/ui-action-event.ts",
+      "find": "  'control.end_workout': 'Workout ended',\n",
+      "replace": "",
+      "kills": [
+        "the ui_action event has a summary line for every dashboard write and control command, and no other"
+      ]
+    }
+  ]
+}
