@@ -32,7 +32,7 @@ measurement (`src/analytics/optimal-mvt.ts:20`<!-- anchor: less wrong, never a m
 **MEV, MAV, MRV.** Minimum Effective Volume, Maximum Adaptive Volume and Maximum Recoverable
 Volume: weekly working-set landmarks for one muscle group
 (`src/dashboard/read-models/muscle-week.ts:44-51`<!-- anchor: Weekly working-set landmarks -->). The dashboard's landmarks are
-population defaults, not numbers learned from this lifter (`site/reference/dashboard-api.md:86-88`<!-- anchor: population-default -->). Used in
+population defaults, not numbers learned from this lifter (`site/reference/dashboard-api.md:88-90`<!-- anchor: population-default -->). Used in
 [the dashboard API reference](/reference/dashboard-api) and [the `mrvguard.*` reference](/reference/mrvguard).
 
 **Mesocycle.** See Block.
