@@ -113,7 +113,9 @@ export function workOutOffer(facts: OfferFacts): OfferedLoad {
   const target = targetUnits(facts);
   if ('reason' in target) return noOffer(target.reason);
   if (returnLimit.kind === 'unknown') return noOffer('return_load_unknown');
-  if (returnLimit.kind === 'held') return noOffer('return_held');
+  if (returnLimit.kind === 'held' && !(planned.perUnitLbs <= (returnLimit.upToLbs ?? -1))) {
+    return noOffer('return_held');
+  }
   const { perUnitLbs, basis } = lowerOf(planned, returnLimit);
   if (!(perUnitLbs >= UNIT_LADDER.minLbs)) return noOffer('out_of_range');
   if (limitLbs !== undefined && perUnitLbs > limitLbs) return noOffer('over_load_limit');
@@ -165,10 +167,10 @@ function inWorkout(
 
 function lowerOf(
   planned: Extract<PlannedUnitSetting, { kind: 'set' }>,
-  returnLimit: Extract<ReturnCap, { kind: 'none' | 'load' }>,
+  returnLimit: Exclude<ReturnCap, { kind: 'unknown' }>,
 ): Pick<LoadOffer, 'perUnitLbs' | 'basis'> {
   const { perUnitLbs } = planned;
-  if (returnLimit.kind === 'none') return { perUnitLbs, basis: 'planned' };
+  if (returnLimit.kind !== 'load') return { perUnitLbs, basis: 'planned' };
   const { stepLbs } = UNIT_LADDER;
   const returnLbs = Math.floor(returnLimit.loadLbs / stepLbs) * stepLbs;
   // Written so that a return load that is not a number is used, and then refused.
@@ -190,6 +192,7 @@ function offerId({ bootId, row, lift, stated, cards, units, ...rest }: OfferFact
     [
       rest.returnLimit.kind,
       rest.returnLimit.kind === 'load' ? rest.returnLimit.loadLbs : null,
+      rest.returnLimit.kind === 'held' ? rest.returnLimit.upToLbs : null,
       rest.returnLimit.basisSessionId,
     ],
     rest.limitLbs,
