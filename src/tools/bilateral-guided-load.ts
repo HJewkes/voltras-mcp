@@ -8,20 +8,17 @@
 // skew limit, or a side's flow ends without engaging, both are unloaded at
 // once and their flows ended, and the result says why.
 //
-// The abort writes the guided-load exit to every side, whatever phase it
-// reads, so a side that would have engaged late has its firmware flow ended.
-// After that exit the SDK stops polling the unit, so nothing further is
-// reported; the exit is the guard.
+// The abort writes the guided-load exit to every side whose flow has not
+// already been ended, so a side that would have engaged late has its firmware
+// flow ended. After that exit the SDK stops polling the unit, so nothing
+// further is reported; the exit is the guard, and a side whose exit failed is
+// reported as one that may still engage (`pair-call-off.ts`).
 
 import { z } from 'zod';
 
 import { UserFacingError } from '../errors.js';
-import { log } from '../logger.js';
 import { DeviceStartGuidedLoadInput } from '../schemas/device.js';
-import { settleSideUnload, type SideUnload } from '../state/device-exit.js';
-import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import { fence, type LeaseFence } from '../state/lease-fence.js';
-import { markGuidedLoadTimeout } from '../state/load-state.js';
 import {
   PAIR_ENGAGE_SKEW_MS,
   decidePairEngagement,
@@ -29,6 +26,7 @@ import {
   type PairAbortReason,
 } from '../state/pair-engagement.js';
 import { getSlot, type ServerState } from '../state/server-state.js';
+import { callOffError, callOffPair, callOffWarning } from './pair-call-off.js';
 
 /** The SDK's default guided-load poll window: the pair's overall limit. */
 const SDK_POLL_WINDOW_MS = 18_000;
@@ -56,8 +54,9 @@ export const BILATERAL_START_GUIDED_LOAD_DESCRIPTION =
   'either is prepared, so an over-limit target writes nothing on either side. ' +
   'If a trigger fails, a side stops without engaging, or one side engages and ' +
   'the other has not within `engageSkewMs` (default 2000) of it, both are unloaded together and ' +
-  'the result gives `reason`, `warning` first, and a `load_state` per side: `unknown` unless the ' +
-  'release was confirmed. Omit `slots` for the two connected slots. Waits up to `pollDurationMs`.';
+  'the result gives `reason`, `warning` first, and per side `release`, `flow_end` and ' +
+  '`load_state`: `unknown` unless the release was confirmed and the flow end was sent. ' +
+  'Omit `slots` for the two connected slots. Waits up to `pollDurationMs`.';
 
 export interface PairedGuidedLoadDeps {
   /** `prepareGuidedLoad`: resolves with a trigger that writes before it first yields. */
@@ -106,7 +105,7 @@ export async function startPairedGuidedLoad(
   return abortPair(state, slotIds, outcome, input, watch);
 }
 
-/** A watch that throws (a lease steal, say) still leaves both sides unloaded. */
+/** A watch that throws (a lease steal, say) still calls off both sides, and says how each went. */
 async function watchOrUnload(
   state: ServerState,
   slotIds: readonly string[],
@@ -115,9 +114,7 @@ async function watchOrUnload(
   try {
     return await run();
   } catch (err) {
-    await Promise.all(slotIds.map((slotId) => settleSideUnload(state, slotId)));
-    await Promise.all(slotIds.map((slotId) => endFlow(state, slotId)));
-    throw err;
+    throw callOffError(err, await callOffPair(state, slotIds));
   }
 }
 
@@ -151,10 +148,6 @@ async function watchPair(
   }
 }
 
-/**
- * Unload every side in the same tick, then end each side's guided-load flow.
- * A side whose release the device did not confirm is left reading `unknown`.
- */
 async function abortPair(
   state: ServerState,
   slotIds: readonly string[],
@@ -162,47 +155,15 @@ async function abortPair(
   input: PairInput,
   watch: Watch,
 ): Promise<Record<string, unknown>> {
-  const releases = await Promise.all(slotIds.map((slotId) => settleSideUnload(state, slotId)));
-  await Promise.all(slotIds.map((slotId) => endFlow(state, slotId)));
-  for (const side of releases) {
-    const slot = getSlot(state, side.slotId);
-    // A mark already standing (a drop mid-load, VW-1012) keeps its own reason.
-    if (side.outcome !== 'confirmed' && slot.loadUncertainty === undefined) {
-      markGuidedLoadTimeout(slot);
-    }
-  }
-  const sides = releases
-    .map((side) => abortedSide(side, watch))
-    .sort((a, b) => Number(a.release === 'confirmed') - Number(b.release === 'confirmed'));
-  const why = abortReasonText(outcome, input, watch);
-  return { ok: false, warning: abortWarning(why, sides), reason: outcome.reason, sides };
-}
-
-async function endFlow(state: ServerState, slotId: string): Promise<void> {
-  const slot = getSlot(state, slotId);
-  if (slot.client.guidedLoadState.phase === 'exited') return;
-  try {
-    await slot.client.exitGuidedLoad();
-    await reapGuidedLoadScaffold(state, slotId);
-  } catch (err) {
-    log.warn(`bilateral.start_guided_load: could not end the flow on slot ${slotId}`, err);
-  }
-}
-
-interface AbortedSide {
-  slot: string;
-  engaged: boolean;
-  release: SideUnload['outcome'];
-  load_state: 'unloaded' | 'unknown';
-}
-
-function abortedSide(side: SideUnload, watch: Watch): AbortedSide {
-  return {
-    slot: side.slotId,
-    engaged: watch.engagedAtMs.has(side.slotId),
-    release: side.outcome,
-    load_state: side.outcome === 'confirmed' ? 'unloaded' : 'unknown',
-  };
+  const untriggered = outcome.reason === 'trigger_rejected' ? outcome.notEngaged : [];
+  const calledOff = await callOffPair(state, slotIds, untriggered);
+  const warning = callOffWarning(abortReasonText(outcome, input, watch), calledOff);
+  const sides = calledOff.map(({ slot, ...facts }) => ({
+    slot,
+    engaged: watch.engagedAtMs.has(slot),
+    ...facts,
+  }));
+  return { ok: false, warning, reason: outcome.reason, sides };
 }
 
 function abortReasonText(
@@ -222,16 +183,6 @@ function abortReasonText(
     case 'window':
       return `${missing} did not engage within ${windowOf(input) / 1000} s`;
   }
-}
-
-function abortWarning(why: string, sides: readonly AbortedSide[]): string {
-  const open = sides.filter((side) => side.release !== 'confirmed').map((side) => side.slot);
-  const head = `Guided load called off: ${why}. Both units were unloaded together.`;
-  if (open.length === 0) return `${head} Both releases were confirmed.`;
-  return (
-    `${head} Not confirmed released: ${open.join(', ')}. Tell the lifter now that this side ` +
-    'may still be loaded: keep hold of the bar and rack it. Then call bilateral.unload.'
-  );
 }
 
 function engagedReport(

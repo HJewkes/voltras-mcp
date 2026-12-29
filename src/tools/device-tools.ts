@@ -137,6 +137,7 @@ import { waitForModeEcho } from '../state/mode-echo.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
+  sendGuidedLoadExit,
   settleRelease,
   startBarUnload,
   stopGuidedLoadPoll,
@@ -1468,7 +1469,7 @@ export function registerDeviceTools(
       // back GUIDED_LOAD_EXIT_UNCONFIRMED, which names the device as the
       // problem when the problem is that the lease moved.
       const exitFence = fenceHolderOnly(state, 'device.exit_guided_load', self);
-      await slot.client.exitGuidedLoad();
+      await sendGuidedLoadExit(slot);
       // Reap before the fence check: it is local bookkeeping, not a device
       // write, and skipping it would strand the auto-created session and set.
       await reapGuidedLoadScaffold(state, slotId);
@@ -2404,7 +2405,7 @@ async function reportPairedUnload(
 async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promise<UnloadReadBack> {
   const slot = getSlot(state, slotId);
   const release = await unloadSlot(state, slotId);
-  await slot.client.exitGuidedLoad();
+  await sendGuidedLoadExit(slot);
   await reapGuidedLoadScaffold(state, slotId, { onlyGuidedLoadSet: true });
   return readBackUnload({
     slotId,
