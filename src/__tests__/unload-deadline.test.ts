@@ -267,6 +267,78 @@ describe('a side whose release is still queued', () => {
   });
 });
 
+describe('a command that starts the motor while an unload is still running', () => {
+  const startSet = async () => {
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    const { hang } = connectedLeft;
+    const older = hang();
+    const unload = start('device.unload', { slot: 'left' });
+    const set = start('set.start', { slot: 'left' });
+    return { older, unload, set };
+  };
+  let connectedLeft: QueuedUnit;
+  beforeEach(() => {
+    connectedLeft = connect('left');
+  });
+
+  it('follows the release once it has settled, as it does after any unload', async () => {
+    const { older, unload, set } = await startSet();
+    await pass(3000);
+    expect(set.answer).toBeUndefined();
+
+    older.finish();
+    await pass(0);
+    expect(unload.answer?.read_back).toMatchObject({ verdict: 'confirmed' });
+    expect(set.answer?.code).toBeUndefined();
+    expect(set.answer).toBeDefined();
+    expect(writes).toEqual(['unload:left', 'startRecording:left']);
+  });
+
+  it('waits for every unload, not only the latest, when a later one finishes first', async () => {
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    const client = slotOf('left').client as unknown as Record<string, unknown>;
+    const release = client.unloadDevice as () => Promise<void>;
+    let settleFirst!: () => void;
+    client.unloadDevice = vi
+      .fn(release)
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (settleFirst = resolve)));
+    start('device.unload', { slot: 'left' });
+    start('device.unload', { slot: 'left' });
+    const set = start('set.start', { slot: 'left' });
+    await pass(1000);
+    expect(set.answer).toBeUndefined();
+
+    settleFirst();
+    await pass(0);
+    expect(set.answer).toBeDefined();
+    expect(writes).toEqual(['unload:left', 'startRecording:left']);
+  });
+
+  it('is refused when the release does not settle in time', async () => {
+    const { older, set } = await startSet();
+    await pass(UNLOAD_ANSWER_MS);
+    expect(set.answer?.code).toBe('RELEASE_PENDING');
+
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+  });
+
+  it('starts at once with no unload running, and a setter never waits for one', async () => {
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    await call('device.unload', { slot: 'left' });
+    expect((await call('set.start', { slot: 'left' })).code).toBeUndefined();
+    expect(writes).toEqual(['unload:left', 'startRecording:left']);
+
+    connectedLeft.hang();
+    start('device.unload', { slot: 'left' });
+    const setWeight = vi.spyOn(slotOf('left').client, 'setWeight');
+    start('device.set_weight', { slot: 'left', lbs: 50 });
+    await pass(0);
+    expect(setWeight).toHaveBeenCalled();
+  });
+});
+
 describe('a call already running when the release is held', () => {
   it('does not trigger a guided load once its own earlier writes come through', async () => {
     const unit = connect('left');
@@ -285,7 +357,10 @@ describe('a call already running when the release is held', () => {
     expect(writes).not.toContain('startGuidedLoad:left');
   });
 
-  it('does not start the motor for a set that was waiting on an earlier stop', async () => {
+  it.each([
+    ['still running', 0],
+    ['held', UNLOAD_ANSWER_MS],
+  ])('does not start the motor for a waiting set while a later unload is %s', async (_, ms) => {
     const unit = connect('left');
     await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
     let stopped!: () => void;
@@ -294,7 +369,7 @@ describe('a call already running when the release is held', () => {
     const set = start('set.start', { slot: 'left' });
     await pass(0);
     start('device.unload', { slot: 'left' });
-    await pass(UNLOAD_ANSWER_MS);
+    await pass(ms);
 
     stopped();
     await pass(0);
@@ -313,7 +388,7 @@ describe('a link drop', () => {
     (slotOf('left').client as { motorState: string }).motorState = 'unknown';
     expect(loadOf('left')).toBe('unknown');
     // A hold that belongs to the new connection must outlive the old connection's result.
-    const next = { running: 1, held: true };
+    const next = { running: 1, held: true, answered: Promise.resolve() };
     slotOf('left').unloadHold = next;
     older.finish();
     await pass(0);

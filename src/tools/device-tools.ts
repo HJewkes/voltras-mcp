@@ -136,7 +136,7 @@ import {
   teardownBleResources,
 } from './device-handler-helpers.js';
 import { waitForModeEcho } from '../state/mode-echo.js';
-import { assertReleaseNotHeld, isReleaseHeld } from '../state/unload-hold.js';
+import { assertNoUnloadRunning, isReleaseHeld } from '../state/unload-hold.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
@@ -2325,7 +2325,7 @@ export async function prepareGuidedLoad(
   // separate pass moves it onto the echo too.
   const fields = buildGuidedLoadTrackedFields(input.targetWeightLbs, preDevice);
   return async () => {
-    assertReleaseNotHeld(slot, guidedSlotId);
+    assertNoUnloadRunning(slot, guidedSlotId);
     await trackedSetterCall(
       slot.coercionWatch,
       'device.start_guided_load',

@@ -4,8 +4,8 @@
     {
       "name": "the answer waits for a hung write",
       "file": "src/state/device-exit.ts",
-      "find": "Promise.race([settled, deadline])",
-      "replace": "settled",
+      "find": "Promise.race([ended, deadline])",
+      "replace": "ended",
       "kills": [
         "device.unload answers unconfirmed in time and says to use the unit itself",
         "bilateral.unload names that side and releases the other at once"
@@ -35,8 +35,8 @@
     {
       "name": "the hold ends with the release alone",
       "file": "src/state/device-exit.ts",
-      "find": "  void settled.then((side) => endUnload(slot, hold, side));",
-      "replace": "  void slot.client.unloadDevice().then(() => endUnload(slot, hold, { slotId, outcome: 'confirmed' }));",
+      "find": "    endUnload(slot, hold, side);\n    return side;\n  });\n",
+      "replace": "    return side;\n  });\n  void slot.client.unloadDevice().then(() => endUnload(slot, hold, { slotId, outcome: 'confirmed' }));\n",
       "kills": ["is held until the guided-load exit behind the release has finished too"]
     },
     {
@@ -87,15 +87,15 @@
     {
       "name": "the guard lets a held slot be loaded",
       "file": "src/lease-guard.ts",
-      "find": "LOAD_COMMANDS.has(name) ? heldSlotInReach(args, state) : undefined",
+      "find": "slotsInReach(args, state).find(isReleaseHeld)",
       "replace": "undefined",
       "kills": ["refuses device.set_weight { slot: 'left', lbs: 50 } before anything is queued"]
     },
     {
       "name": "a call that names no slot is let through",
       "file": "src/lease-guard.ts",
-      "find": "(named === undefined || named.includes(candidate.slotId))",
-      "replace": "named?.includes(candidate.slotId) === true",
+      "find": "(slot) => named === undefined || named.includes(slot.slotId)",
+      "replace": "(slot) => named?.includes(slot.slotId) === true",
       "kills": ["refuses set.start {} before anything is queued"]
     },
     {
@@ -110,23 +110,26 @@
     {
       "name": "the other unit is refused too",
       "file": "src/lease-guard.ts",
-      "find": "      isReleaseHeld(candidate) && (named === undefined || named.includes(candidate.slotId)),",
-      "replace": "      isReleaseHeld(candidate),",
+      "find": "(slot) => named === undefined || named.includes(slot.slotId)",
+      "replace": "() => true",
       "kills": ["leaves the other unit usable by name"]
     },
     {
       "name": "a running guided load still triggers",
       "file": "src/tools/device-tools.ts",
-      "find": "    assertReleaseNotHeld(slot, guidedSlotId);\n",
+      "find": "    assertNoUnloadRunning(slot, guidedSlotId);\n",
       "replace": "",
       "kills": ["does not trigger a guided load once its own earlier writes come through"]
     },
     {
       "name": "a waiting set still starts the motor",
       "file": "src/tools/set-tools.ts",
-      "find": "    assertReleaseNotHeld(slot, slotId);\n",
+      "find": "    assertNoUnloadRunning(slot, slotId);\n",
       "replace": "",
-      "kills": ["does not start the motor for a set that was waiting on an earlier stop"]
+      "kills": [
+        "does not start the motor for a waiting set while a later unload is still running",
+        "does not start the motor for a waiting set while a later unload is held"
+      ]
     },
     {
       "name": "a disconnect waits on the hung write",
@@ -148,6 +151,41 @@
       "find": "context.isReleaseHeld(choice.slot.slot)",
       "replace": "false",
       "kills": ["refuses a spoken weight"]
+    },
+    {
+      "name": "a motor start does not wait for a running unload",
+      "file": "src/lease-guard.ts",
+      "find": "await Promise.all(slotsInReach(args, state).map(unloadsAnswered));",
+      "replace": "",
+      "kills": ["follows the release once it has settled, as it does after any unload"]
+    },
+    {
+      "name": "a running unload refuses a motor start outright",
+      "file": "src/lease-guard.ts",
+      "find": "await Promise.all(slotsInReach(args, state).map(unloadsAnswered));",
+      "replace": "if (slotsInReach(args, state).some((slot) => slot.unloadHold !== undefined)) return errorResult({ code: 'RELEASE_PENDING', message: '' });",
+      "kills": ["follows the release once it has settled, as it does after any unload"]
+    },
+    {
+      "name": "a setter waits for a running unload too",
+      "file": "src/lease-guard.ts",
+      "find": "if (MOTOR_START_COMMANDS.has(name)) {",
+      "replace": "if (LOAD_COMMANDS.has(name)) {",
+      "kills": ["starts at once with no unload running, and a setter never waits for one"]
+    },
+    {
+      "name": "only a held release stops a waiting set",
+      "file": "src/state/unload-hold.ts",
+      "find": "  if (slot.unloadHold === undefined) return;",
+      "replace": "  if (!isReleaseHeld(slot)) return;",
+      "kills": ["does not start the motor for a waiting set while a later unload is still running"]
+    },
+    {
+      "name": "a waiting command hears only the latest unload",
+      "file": "src/state/device-exit.ts",
+      "find": "Promise.all([hold.answered, answered])",
+      "replace": "answered",
+      "kills": ["waits for every unload, not only the latest, when a later one finishes first"]
     }
   ]
 }

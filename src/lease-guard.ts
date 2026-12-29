@@ -27,8 +27,8 @@ import { errorResult, type ToolResult } from './tools/helpers.js';
 import { toolAccess, type ToolName } from './tool-registry.js';
 import type { WriteToolName } from './actions/command-summary.js';
 import { isDeviceCommand } from './state/device-command-gate.js';
-import type { ServerState } from './state/server-state.js';
-import { isReleaseHeld, releasePendingMessage } from './state/unload-hold.js';
+import type { ServerState, SlotState } from './state/server-state.js';
+import { isReleaseHeld, releasePendingMessage, unloadsAnswered } from './state/unload-hold.js';
 import type { ClientId } from './client-connection.js';
 import type { LeaseDenied } from './state/write-lease.js';
 
@@ -172,14 +172,29 @@ function lentResult(name: string): ToolResult {
   });
 }
 
-/** The held slot this call would reach, if any. A call that names no slot may reach every one. */
-function heldSlotInReach(args: unknown, state: ServerState): string | undefined {
-  const { slot, slots } = (args ?? {}) as { slot?: unknown; slots?: unknown };
-  const named = slot !== undefined ? [slot] : Array.isArray(slots) ? slots : undefined;
-  return [...state.slots.values()].find(
-    (candidate) =>
-      isReleaseHeld(candidate) && (named === undefined || named.includes(candidate.slotId)),
-  )?.slotId;
+/**
+ * The load commands that can switch a motor on. They also wait for an unload that is still
+ * running, because one queued behind a release would run after it.
+ */
+export const MOTOR_START_COMMANDS: ReadonlySet<ToolName> = new Set<ToolName>([
+  'set.start',
+  'device.start_guided_load',
+  'bilateral.start_guided_load',
+  'device.enter_row_mode',
+  'device.start_row',
+  'device.send_raw',
+  'isometric.measure_hold',
+  'isometric.measure_max',
+  'isometric.measure_imbalance',
+]);
+
+/** The slots a call would reach. One that names no slot may reach every one. */
+function slotsInReach(args: unknown, state: ServerState): SlotState[] {
+  const { slot: one, slots } = (args ?? {}) as { slot?: unknown; slots?: unknown };
+  const named = one !== undefined ? [one] : Array.isArray(slots) ? slots : undefined;
+  return [...state.slots.values()].filter(
+    (slot) => named === undefined || named.includes(slot.slotId),
+  );
 }
 
 /** Count a device command as running for as long as its handler does. */
@@ -196,6 +211,10 @@ function leaseGuarded(
   self: ClientId,
 ): ToolHandler {
   return async (args: unknown, extra?: unknown): Promise<ToolResult> => {
+    // First, so that nothing below is stale by the time the command runs.
+    if (MOTOR_START_COMMANDS.has(name)) {
+      await Promise.all(slotsInReach(args, state).map(unloadsAnswered));
+    }
     // Before `tryAcquire`: taking a free lease would revoke the loan.
     if (isDeviceCommand(name) && state.lease.isLent()) return lentResult(name);
     const decision = state.lease.tryAcquire(self);
@@ -208,9 +227,11 @@ function leaseGuarded(
         message: deniedMessage(name, decision),
       });
     }
-    const held = LOAD_COMMANDS.has(name) ? heldSlotInReach(args, state) : undefined;
+    const held = LOAD_COMMANDS.has(name)
+      ? slotsInReach(args, state).find(isReleaseHeld)
+      : undefined;
     if (held !== undefined) {
-      return errorResult({ code: 'RELEASE_PENDING', message: releasePendingMessage(held) });
+      return errorResult({ code: 'RELEASE_PENDING', message: releasePendingMessage(held.slotId) });
     }
     return inner(args, extra);
   };

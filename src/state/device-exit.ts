@@ -99,10 +99,12 @@ async function answerInTime(state: ServerState, slotId: string): Promise<SideUnl
   const slot = getSlot(state, slotId);
   const pending: SideUnload = { slotId, outcome: 'unconfirmed' };
   if (isReleaseHeld(slot)) return pending;
-  const hold = (slot.unloadHold ??= { running: 0, held: false });
+  const hold = (slot.unloadHold ??= { running: 0, held: false, answered: Promise.resolve() });
   hold.running += 1;
-  const settled = settleRelease(slotId, unloadSingleSlot(state, slotId));
-  void settled.then((side) => endUnload(slot, hold, side));
+  const ended = settleRelease(slotId, unloadSingleSlot(state, slotId)).then((side) => {
+    endUnload(slot, hold, side);
+    return side;
+  });
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<SideUnload>((resolve) => {
     timer = setTimeout(() => {
@@ -110,7 +112,10 @@ async function answerInTime(state: ServerState, slotId: string): Promise<SideUnl
       resolve(pending);
     }, UNLOAD_ANSWER_MS);
   });
-  const side = await Promise.race([settled, deadline]);
+  // Settled only once `endUnload` has run, so whoever waits on it reads the slot after the unload.
+  const answered = Promise.race([ended, deadline]);
+  hold.answered = Promise.all([hold.answered, answered]);
+  const side = await answered;
   clearTimeout(timer);
   return side;
 }

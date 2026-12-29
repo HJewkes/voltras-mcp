@@ -23,6 +23,8 @@ export interface UnloadHold {
   running: number;
   /** One of them passed its deadline. */
   held: boolean;
+  /** Settles when every one so far has its answer: a result, or the deadline. Never rejects. */
+  answered: Promise<unknown>;
 }
 
 export interface HoldableSlot {
@@ -44,9 +46,27 @@ export function releasePendingMessage(slotId: string): string {
   return `Refused: slot \`${slotId}\` may still be loaded. ${RELEASE_PENDING_NOTE}`;
 }
 
-/** Refuse a write that would load the slot or start its motor while its release is held. */
-export function assertReleaseNotHeld(slot: HoldableSlot, slotId: string): void {
-  if (!isReleaseHeld(slot)) return;
-  const err = new UserFacingError(releasePendingMessage(slotId));
-  throw Object.assign(err, { code: 'RELEASE_PENDING' });
+/** Wait until every unload running on the slot has its answer, those that start meanwhile too. */
+export async function unloadsAnswered(slot: HoldableSlot): Promise<void> {
+  let waitedFor: Promise<unknown> | undefined;
+  // Each answer is waited for once, so this can never spin on one that has already settled.
+  while (slot.unloadHold !== undefined && slot.unloadHold.answered !== waitedFor) {
+    if (slot.unloadHold.held) return;
+    waitedFor = slot.unloadHold.answered;
+    await waitedFor;
+  }
+}
+
+/**
+ * Refuse a write that starts the motor while any unload is still running. The call waited for
+ * earlier ones before it began, so this one was asked for since, and starting the motor behind
+ * it would undo it.
+ */
+export function assertNoUnloadRunning(slot: HoldableSlot, slotId: string): void {
+  if (slot.unloadHold === undefined) return;
+  const message = isReleaseHeld(slot)
+    ? releasePendingMessage(slotId)
+    : `Refused: slot \`${slotId}\` was asked to release its load while this call was running. ` +
+      'Read load_state before you start again.';
+  throw Object.assign(new UserFacingError(message), { code: 'RELEASE_PENDING' });
 }
