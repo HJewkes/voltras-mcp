@@ -20,15 +20,13 @@ import {
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname } from 'node:path';
 
 import { log } from '../../logger.js';
-
-/** How long a pairing lasts. */
-export const PAIRING_LIFETIME_MS = 90 * 24 * 60 * 60 * 1000;
+import { FileLock } from './file-lock.js';
+import { PAIRING_LIFETIME_MS } from './pairing-lifetime.js';
 
 export const DEVICE_LABEL_MAX_LENGTH = 40;
 
@@ -64,9 +62,6 @@ const OTHER_ACCOUNTS = 0o077;
 const SECRET_BYTES = 32;
 
 const LOCK_WAIT_MS = 1000;
-const LOCK_POLL_MS = 10;
-/** A lock this old was left by a process that died holding it. */
-const LOCK_STALE_MS = 10_000;
 
 export class PairedDevices {
   private lastProblem: string | null = null;
@@ -167,17 +162,19 @@ export class PairedDevices {
   }
 
   /**
-   * Hold a lock file across a read and the write that depends on it. Without it, a pairing
+   * Hold a lock across a read and the write that depends on it. Without it, a pairing
    * in one process could write back a device that another had just revoked.
    */
   private withLock<T>(change: () => T): T {
     mkdirSync(dirname(this.path), { recursive: true, mode: DIR_MODE });
-    const lock = `${this.path}.lock`;
-    acquireLock(lock);
+    const lock = new FileLock(`${this.path}.lock`);
     try {
+      if (!lock.acquire(LOCK_WAIT_MS)) {
+        throw new Error('paired-devices: another process is writing');
+      }
       return change();
     } finally {
-      rmSync(lock, { force: true });
+      lock.release();
     }
   }
 }
@@ -195,27 +192,6 @@ function isDeviceLabel(value: unknown): value is string {
     value.length <= DEVICE_LABEL_MAX_LENGTH &&
     !/\p{C}/u.test(value)
   );
-}
-
-function acquireLock(lock: string): void {
-  // Wall clock, not the injected one: this compares against file times and real waiting.
-  const deadline = Date.now() + LOCK_WAIT_MS;
-  for (;;) {
-    try {
-      closeSync(openSync(lock, 'wx', FILE_MODE));
-      return;
-    } catch (err) {
-      if (errorCode(err) !== 'EEXIST') throw err;
-    }
-    if (isStale(lock)) rmSync(lock, { force: true });
-    else if (Date.now() >= deadline) throw new Error('paired-devices: another process is writing');
-    else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, LOCK_POLL_MS);
-  }
-}
-
-function isStale(lock: string): boolean {
-  const stats = statSync(lock, { throwIfNoEntry: false });
-  return stats !== undefined && Date.now() - stats.mtimeMs > LOCK_STALE_MS;
 }
 
 type ReadResult = { devices: StoredDevice[] } | { problem: string };
