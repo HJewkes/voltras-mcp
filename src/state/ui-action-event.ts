@@ -36,6 +36,7 @@ export const UI_ACTION_SUMMARIES: Readonly<Record<string, string>> = {
   'control.release_load': 'Load released on every unit',
   'control.start_workout': 'Workout started',
   'control.end_workout': 'Workout ended',
+  'control.next_exercise': 'Moved to the next exercise',
 };
 
 /**

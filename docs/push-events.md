@@ -404,7 +404,8 @@ spoken cue follows from it. It carries no `slot` — see the
 
 With `VMCP_DASHBOARD_CONTROL` on, a screen can also act on the units (VW-1143). Each command
 that ran sends one `ui_action`, after it has finished: `control.release_load`,
-`control.start_workout` or `control.end_workout`. `confirmed` says how it ended:
+`control.start_workout`, `control.end_workout` or `control.next_exercise`. `confirmed` says how
+it ended:
 
 ```jsonc
 // meta: event_type: ui_action, action: control.start_workout, surface: phone,
@@ -418,6 +419,7 @@ that ran sends one `ui_action`, after it has finished: `control.release_load`,
 - `confirmed: "true"`: it did what the summary says. For a release, every unit confirmed.
 - `confirmed: "false"`: it failed partway, or one unit did not confirm. Some of it may have
   happened. Read the current state first.
+- `control.next_exercise` never changes the load. Each unit still holds the last lift's weight.
 - With two units, `session_id` names one of the two sessions.
 - No load or other number is ever in the event. Units are named by slot only.
 - A refused tap, a tap from a stale screen and a repeat of the same action id send nothing.

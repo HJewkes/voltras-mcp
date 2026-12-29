@@ -7,8 +7,8 @@ point there.
 
 A paired device can see the workout, change the rest, and save effort, bodyweight and
 check-ins. It cannot load a unit. `VMCP_DASHBOARD_CONTROL`, which is off by default, lets it do
-more: `release` lets it release the load, and `workout` also lets it start and end the workout. To stop a
-set, use the unit's own controls.
+more: `release` lets it release the load, and `workout` also lets it start and end the workout
+and move to the next exercise. To stop a set, use the unit's own controls.
 
 ## Set up the Mac
 

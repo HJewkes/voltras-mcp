@@ -124,7 +124,7 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     accepts: '`off` \\| `release` \\| `workout` \\| `load`',
     onInvalid: 'stops startup',
     purpose:
-      "What a dashboard screen may do to the units, on this computer and on a paired device. Each level includes the ones before it. `release` allows [Release load](/reference/dashboard-api#release-load); `workout` allows [Start workout](/reference/dashboard-api#start-workout), which opens a session on each connected unit and links it to the plan, and [End workout](/reference/dashboard-api#end-workout), which marks the planned workout done and ends every open session; `load` adds nothing yet. Read once at startup, and `server.health` shows it. The unit's own controls are the stop.",
+      "What a dashboard screen may do to the units, on this computer and on a paired device. Each level includes the ones before it. `release` allows [Release load](/reference/dashboard-api#release-load); `workout` allows [Start workout](/reference/dashboard-api#start-workout), which opens a session on each connected unit and links it to the plan, [Next exercise](/reference/dashboard-api#next-exercise), which moves each open session to the next planned lift and leaves the load as it is, and [End workout](/reference/dashboard-api#end-workout), which marks the planned workout done and ends every open session; `load` adds nothing yet. Read once at startup, and `server.health` shows it. The unit's own controls are the stop.",
     source: CONFIG,
   },
   {
