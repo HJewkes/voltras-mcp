@@ -390,3 +390,55 @@ describe.each(['primary', 'left'])('while a disconnect of %s is still waiting', 
     expect(slotOf(slot).loadUncertainty).toBeDefined();
   });
 });
+
+describe.each(['primary', 'left'])('a disconnect of %s in the middle of a cascade', (slot) => {
+  /** Each write takes 100 ms, one after the other. */
+  function slowWrites(): void {
+    const adapter = slotOf(slot).client.getAdapter()!;
+    const write = adapter.write.bind(adapter);
+    let queue: Promise<unknown> = Promise.resolve();
+    vi.spyOn(adapter, 'write').mockImplementation((data) => {
+      const wait = queue.then(() => new Promise((resolve) => setTimeout(resolve, 100)));
+      const mine = wait.then(() => write(data));
+      queue = mine.catch(() => undefined);
+      return mine;
+    });
+  }
+
+  const settings = {
+    mode: 'WeightTraining',
+    weightLbs: 40,
+    eccentricOverloadLbs: 0,
+    chainsLbs: 0,
+  };
+
+  it('before its weight, stops it there', async () => {
+    await connect(slot);
+    slowWrites();
+    const weight = vi.spyOn(slotOf(slot).client, 'setWeight');
+    const cascade = start('bilateral.cascade', { slots: [slot], ...settings });
+    await pass(50);
+
+    const disconnect = start('device.disconnect', { slot });
+    await pass(30_000);
+
+    expect(disconnect.answer).toEqual({ ok: true });
+    expect(cascade.answer).toMatchObject({ ok: false, stopped: { code: 'UNIT_CHANGED' } });
+    expect(weight).not.toHaveBeenCalled();
+  });
+
+  it('after its last write was sent, does not let it answer ok', async () => {
+    await connect(slot);
+    slowWrites();
+    const chains = vi.spyOn(slotOf(slot).client, 'setChains');
+    const cascade = start('bilateral.cascade', { slots: [slot], ...settings });
+    while (chains.mock.calls.length === 0) await pass(10);
+    expect(cascade.answer).toBeUndefined();
+
+    const disconnect = start('device.disconnect', { slot });
+    await pass(30_000);
+
+    expect(disconnect.answer).toEqual({ ok: true });
+    expect(cascade.answer).toMatchObject({ ok: false, stopped: { code: 'UNIT_CHANGED' } });
+  });
+});

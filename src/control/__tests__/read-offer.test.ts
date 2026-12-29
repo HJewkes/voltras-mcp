@@ -11,12 +11,21 @@ import { suggestProgressionOn, toppedOutSet } from '../../tools/__tests__/fixtur
 import type { LoadOffer } from '../offered-load.js';
 import { readOfferedLoad } from '../read-offer.js';
 import { createDashboardControl } from '../release-load.js';
+import {
+  BAR,
+  confirmCard,
+  daysAgo,
+  HANDLES,
+  openPress,
+  planPress,
+  PRESS,
+  seedSet,
+  seedTraining,
+  type Technique,
+} from './fixtures/offered-lift.js';
 import { setUpBench, type Bench } from './fixtures/workout-bench.js';
 
-const PRESS = 'cable-chest-press';
 const NOW = '2026-03-20T12:00:00.000Z';
-const BAR: SetupCard = { anchor: 'low', units: 2, coupling: 'rigid' };
-const HANDLES: SetupCard = { anchor: 'low', units: 2, coupling: 'independent' };
 
 let bench: Bench;
 
@@ -36,72 +45,14 @@ afterEach(async () => {
   await bench.state.store.close();
 });
 
-/** The press's own row in `day-a`, in place of the one with no weight. */
-const plan = (changes: Partial<StoredPlannedExercise>, id = 'day-a-1') =>
-  bench.state.store.putPlannedExercise({
-    id,
-    workoutTemplateId: 'day-a',
-    exerciseId: PRESS,
-    orderIndex: 1,
-    targetSets: 3,
-    ...changes,
-  });
-
-const card = (stated: SetupCard, confirmedAt = '2026-01-01T00:00:00.000Z') =>
-  bench.state.store.putExerciseSetup({
-    id: 'synthetic-setup',
-    userId: LOCAL_USER_ID,
-    exerciseId: PRESS,
-    label: 'setup 1',
-    setCount: 0,
-    detectedAt: '2026-01-01T00:00:00.000Z',
-    confirmedAt,
-    card: stated,
-  });
-
-const daysAgo = (days: number) =>
-  new Date(Date.parse(NOW) - days * 24 * 60 * 60 * 1000).toISOString();
-
-/** One training session of the press, at `weightLbs` on the unit. */
-async function trained(
-  days: number,
-  weightLbs: number,
-  exerciseId = PRESS,
-  how: { hard?: boolean; shrinking?: boolean } = {},
-): Promise<void> {
-  const id = `trained-${String(days)}`;
-  const startedAt = daysAgo(days);
-  await bench.state.store.putSession({ kind: 'training', id, startedAt, endedAt: startedAt });
-  await lifted(id, startedAt, weightLbs, exerciseId, how);
-}
-
-/** One working set, stored in the session `sessionId`. */
-async function lifted(
-  sessionId: string,
-  startedAt: string,
-  weightLbs: number,
-  exerciseId = PRESS,
-  { hard = false, shrinking = false } = {},
-): Promise<void> {
-  const set = toppedOutSet(1, { startedAt, weightLbs, hard });
-  const own = { id: `${sessionId}-set`, sessionId, exerciseId, userId: LOCAL_USER_ID };
-  const reps = set.reps.map((rep, i) => {
-    const row = { ...rep, id: `${sessionId}-${String(i)}`, setId: own.id };
-    if (!shrinking) return row;
-    const endPosition = 0.4 - (0.1 * i) / 11;
-    const concentric = { ...rep.concentric, endPosition, _movementSampleCount: 4 };
-    return { ...row, concentric, eccentric: { ...concentric } } as typeof row;
-  });
-  await bench.state.store.putSet({ ...set, ...own, reps });
-}
-
-async function open(slot: string): Promise<void> {
-  bench.connect(slot);
-  await bench.deps.handlers['session.start']({ slot, exerciseId: PRESS });
-  const { sessionId } = bench.live(slot).session!;
-  await bench.deps.handlers['plan.attach_to_session']({ sessionId, workoutTemplateId: 'day-a' });
-}
-
+const plan = (changes: Partial<StoredPlannedExercise>, id?: string) =>
+  planPress(bench, changes, id);
+const card = (stated: SetupCard, confirmedAt?: string) => confirmCard(bench, stated, confirmedAt);
+const trained = (days: number, weightLbs: number, exerciseId?: string, how?: Technique) =>
+  seedTraining(bench, days, weightLbs, exerciseId, how);
+const lifted = (sessionId: string, startedAt: string, weightLbs: number) =>
+  seedSet(bench, sessionId, startedAt, weightLbs);
+const open = (slot: string) => openPress(bench, slot);
 const openBoth = async () => [await open('left'), await open('right')];
 const read = () => readOfferedLoad(bench.state);
 const idNow = async () => ((await read()) as LoadOffer).id;

@@ -39,6 +39,11 @@ export function disconnectOnce<T>(client: VoltraClient, disconnect: () => Promis
   return mine;
 }
 
+/** Whether a disconnect of this client has begun and not ended. */
+export function isDisconnecting(client: object): boolean {
+  return running.has(client);
+}
+
 /** Whether the slot is still there with the unit the disconnect began on. */
 export function isStillOnSlot(state: ServerState, unit: BoundUnit): boolean {
   return state.slots.get(unit.slot.slotId) === unit.slot && isStillBound(unit);

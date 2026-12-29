@@ -200,7 +200,7 @@
     {
       "name": "the other side of a shared bar may be loaded",
       "file": "src/tools/held-bar.ts",
-      "find": "  return [...named, ...others.filter((_, i) => sharing[i])];",
+      "find": "  return [...named, ...(await slotsSharingABar(state, named, others, exerciseId))];",
       "replace": "  return [...named];",
       "kills": [
         "refuses set.start on the other side, and names the held one",

@@ -502,7 +502,11 @@ describe('release paths never meet the load limit (VW-1052)', () => {
       .map((file) => relative(root, file))
       .sort();
     // An offered load sets a number and releases nothing (VW-1143).
-    expect(importers).toEqual(['control/read-offer.ts', 'tools/device-tools.ts']);
+    expect(importers).toEqual([
+      'control/apply-load.ts',
+      'control/read-offer.ts',
+      'tools/device-tools.ts',
+    ]);
   });
 });
 

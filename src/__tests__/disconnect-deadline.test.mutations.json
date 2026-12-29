@@ -137,6 +137,20 @@
       "find": "if (isNewSlot || !state.slots.has(slotId)) {",
       "replace": "if (isNewSlot) {",
       "kills": ["a connect that ends after it still gets its slot"]
+    },
+    {
+      "name": "a cascade writes on while its unit is being disconnected",
+      "file": "src/tools/cascade-stop.ts",
+      "find": "  if (isDisconnecting(client)) return false;\n",
+      "replace": "",
+      "kills": ["before its weight, stops it there"]
+    },
+    {
+      "name": "a cascade does not look again after its last write",
+      "file": "src/tools/cascade-stop.ts",
+      "find": "      if (gone !== undefined) reason ??= unitChanged(gone.slot.slotId);\n",
+      "replace": "",
+      "kills": ["after its last write was sent, does not let it answer ok"]
     }
   ]
 }
