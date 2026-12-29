@@ -135,7 +135,7 @@ describe('plan.warmup_ramp from a planned row (VW-1176)', () => {
 
   it('gives the rungs on a one-unit lift with two units connected, and asks for a check', async () => {
     await plan({ exerciseId: CABLE, targetWeightLbs: 40 });
-    await confirmCard(CABLE, { units: 1 });
+    await confirmCard(CABLE, { units: 1, unitSlot: 'left' });
 
     const result = await ramp(fromPlan(CABLE), 2);
 
