@@ -50,6 +50,9 @@ import {
   type DashboardServerHandle,
 } from './dashboard/server.js';
 import { startRemoteAccess } from './dashboard/remote/listener.js';
+import { PairedDevices } from './dashboard/remote/paired-devices.js';
+import { PairingCodes } from './dashboard/remote/pairing-codes.js';
+import { pairingRoutes } from './dashboard/remote/pairing-routes.js';
 
 /**
  * Resolve the dashboard sidecar port from `VMCP_DASHBOARD_PORT`. Returns
@@ -159,6 +162,11 @@ export async function runServer(): Promise<void> {
     // but not fatal — the MCP server itself stays up so a stuck dashboard
     // port (e.g., a leftover process) doesn't block all tool use.
     const dashboardPort = resolveDashboardPort();
+    // From `state.config`: a replay has its own, so it cannot revoke a real device.
+    const pairing = {
+      devices: new PairedDevices(state.config.pairedDevicesPath),
+      codes: new PairingCodes(),
+    };
     let dashboardHandle: DashboardServerHandle | undefined;
     if (dashboardPort !== null) {
       try {
@@ -169,6 +177,11 @@ export async function runServer(): Promise<void> {
           port: dashboardPort,
           state,
           fallbackToEphemeralPort: true,
+          loopbackRoutes: pairingRoutes({
+            ...pairing,
+            remoteHost: state.config.remoteHost,
+            status: () => state.remoteAccess,
+          }),
         });
         log.info(`dashboard sidecar listening at ${dashboardUrlFor(dashboardHandle.port)}`);
       } catch (err) {
@@ -196,7 +209,12 @@ export async function runServer(): Promise<void> {
       disabledReason: dashboardHandle === undefined && dashboardPort === null ? 'disabled' : null,
     };
 
-    const remote = await startRemoteAccess(state.config, state, dashboardHandle !== undefined);
+    const remote = await startRemoteAccess(
+      state.config,
+      state,
+      dashboardHandle !== undefined,
+      pairing,
+    );
     state.remoteAccess = remote.status;
     const listeners = {
       close: async () => {

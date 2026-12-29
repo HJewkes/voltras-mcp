@@ -1,5 +1,5 @@
 {
-  "definitionHash": "af0b04dd7171e05a4e9df17878869a6e256303c9a451a19a0f5eb5fd2666d596",
+  "definitionHash": "54afc46a9828eaa2fe945c01e58b5df3580be07ddc1a63219d60a4bd3b18d98b",
   "viewport": {
     "width": 1440,
     "height": 900
@@ -105,13 +105,13 @@
         "1/8 sets",
         "SET REPS LBS RPE 1 5 140 —",
         "SET VERDICT 5 Reps 140 lbs 12%",
-        "Next · Cable Chest Press · set 2 of 3",
+        "Next: Cable Chest Press, set 2 of 3",
         "PACE on pace"
       ],
       "width": 1440,
       "height": 900,
-      "bytes": 118116,
-      "sha256": "d2e8dc792450a94fce1fe91f0f4f63dc2872d5d88c816a860e42e5c45c7f0d61"
+      "bytes": 123533,
+      "sha256": "69fd379da15556e0eb8f09ba65e2ed4bb07825b9470a23753928ed0d2db65618"
     },
     {
       "name": "session-summary",

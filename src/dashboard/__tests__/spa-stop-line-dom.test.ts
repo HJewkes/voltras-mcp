@@ -40,6 +40,7 @@ const EVERY_ROUTE: Record<Route['name'], Route> = {
   days: { name: 'days' },
   checkin: { name: 'checkin' },
   weight: { name: 'weight' },
+  devices: { name: 'devices' },
 };
 const ROUTES = Object.values(EVERY_ROUTE);
 

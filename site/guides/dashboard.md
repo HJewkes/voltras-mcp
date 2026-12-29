@@ -36,19 +36,20 @@ shows what the server records.
 
 - **Local.** The dashboard binds `127.0.0.1` only, so you open it on the machine that runs the
   server and no other machine can reach that address (`src/dashboard/server.ts`). Phones and
-  tablets use a second port, off by default, that answers only paired devices. Pairing is not
-  available yet (`docs/remote-access.md`).
+  tablets use a second port, off by default, that answers only paired devices
+  (`docs/remote-access.md`).
 - **One per session.** Each Claude Code session runs its own server, and each server starts
-  its own dashboard on its own port (`src/server.ts:152-161`<!-- anchor: resolveDashboardPort -->).
-- **Mostly read-only.** The live page only reads. The plan builder, the check-in page and the
-  session summary's check-in write, and each write needs a same-origin request that carries a
-  per-boot write token (`src/dashboard/server.ts`, `src/dashboard/write-guard.ts`). Both
-  check-ins write only through a short allowlist of store-only tools, so no page drives the device
+  its own dashboard on its own port (`src/server.ts:155-164`<!-- anchor: resolveDashboardPort -->).
+- **Mostly read-only.** Four places write: the live page's rest buttons and effort question, the plan
+  builder, the check-in page and the session summary's check-in. Each write needs a same-origin
+  request that carries a per-boot write token (`src/dashboard/server.ts`,
+  `src/dashboard/write-guard.ts`). The rest buttons change only the countdown. The effort
+  question and both check-ins write only through a short allowlist of store-only tools, so no page drives the device
   (`src/actions/allowlist.ts`).
 - **No effort reading yet.** The live page and the session summary show velocity loss and a
   fatigue verdict, but no measured RPE or reps in reserve. The live page does show an effort
   target under the prescription: the plan's RPE, or your tier's default target
-  (`src/dashboard/spa/live-page/model.ts:583-600`<!-- anchor: function deriveEffort -->). The
+  (`src/dashboard/spa/live-page/model.ts:606-623`<!-- anchor: function deriveEffort -->). The
   [effort readout](/coming-soon/effort-readout) is coming soon.
 
 No capture on this site comes from a real Voltra. Most captures come from the real MCP
@@ -60,8 +61,8 @@ rows seeded into the store, because the per-muscle reads leave mock sets out
 
 ## The screens
 
-The dashboard is one page with six hash routes. The nav rail on the left has six entries:
-**live**, **review**, **plan**, **goals**, **check-in** and **body** (`src/dashboard/spa/panels/DashboardChrome.tsx`).
+The dashboard is one page with a hash route for each screen. The nav rail on the left has seven entries:
+**live**, **review**, **plan**, **goals**, **check-in**, **body** and **phones** (`src/dashboard/spa/panels/DashboardChrome.tsx`).
 An unknown route opens the live page (`src/dashboard/spa/routing.ts`).
 
 | Screen          | Status                                 | Route       | How to open it                                  | What you do there                                                                                   |
@@ -72,6 +73,7 @@ An unknown route opens the live page (`src/dashboard/spa/routing.ts`).
 | Goals           | [Coming soon](/coming-soon/goals-page) | `#/goals`   | **goals** in the rail                           | Built but not usable yet. Its page says what is missing.                                            |
 | Check-in        | Available                              | `#/checkin` | **check-in** in the rail                        | Log your bodyweight, rate the week, and answer the weekly bodyweight review, one step at a time.    |
 | Body            | [Coming soon](/coming-soon/body-map)   | `#/body`    | **body** in the rail                            | Built but not usable yet. Its page says what is missing.                                            |
+| Phones          | Available                              | `#/devices` | **phones** in the rail, on the Mac only         | Pair a phone or iPad, see which are paired, and revoke one.                                         |
 
 The [dashboard pages](/reference/dashboard-pages) reference lists the data each screen reads.
 
@@ -128,7 +130,7 @@ set log; the session summary shows the finished session.
 ## How it stays current
 
 The live page polls `/api/snapshot` every 2 seconds as a reconciliation backstop
-(`POLL_INTERVAL_MS`, `src/dashboard/spa/main.tsx:66`<!-- anchor: POLL_INTERVAL_MS = 2000 -->), with `/api/stream` (SSE) layered
+(`POLL_INTERVAL_MS`, `src/dashboard/spa/main.tsx:67`<!-- anchor: POLL_INTERVAL_MS = 2000 -->), with `/api/stream` (SSE) layered
 alongside it as the primary path for live phase/rep/velocity data and instant structural
 pushes (`src/dashboard/spa/live-stream.ts`). The plan builder is on neither the poll nor the
 stream cadence above. It re-polls `/api/plan-tree` on its own 2-second interval

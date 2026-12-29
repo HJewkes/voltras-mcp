@@ -1,13 +1,12 @@
 # Using the dashboard from your phone or iPad
 
-> **Not usable yet.** Pairing needs the "Phones" page on the Mac dashboard, which has not
-> shipped. Until it does, a phone sees only a page asking for a code, and nothing can make
-> one. You can do steps 1 to 5 now. Steps 6 to 11 describe how pairing will work.
-
 Your phone reaches the Mac through Tailscale, a private network between your own devices.
 Tailscale Serve passes requests to port 7724 on the Mac. That port answers only devices you
 have paired. The dashboard's own port, 7723, trusts whoever reaches it, so Serve must never
 point there.
+
+A paired device can see the workout, change the rest, and save effort, bodyweight and
+check-ins. It cannot load or release a unit. To stop a set, use the unit's own controls.
 
 ## Set up the Mac
 
@@ -52,18 +51,19 @@ point there.
 
 ## Pair a phone or iPad
 
-Not available until the "Phones" page ships.
+6. On the Mac dashboard, open **Phones** in the menu. Choose **Phone** or **iPad**. If the page
+   says remote access is off, it also says why.
+7. Scan the QR code with the device's camera. It holds only the address, not the pairing code.
+8. The page that opens shows how to add it to the Home Screen. In Safari, tap **Share**, then
+   **Add to Home Screen**.
+9. Close Safari and open Voltras from the Home Screen. It asks for the code. The Home Screen app
+   and Safari are paired separately, so a code typed in Safari does not pair the app. If the app
+   still shows the Home Screen steps, tap **Enter the code** under them.
+10. Type the 8-character code shown on the Mac. It works once and lasts 5 minutes. The Mac page
+    then shows a new one. Five wrong tries also end a code; press **New code** on the Mac.
+11. Check that the new device appears under **Paired**. Revoke any you do not recognise.
 
-6. On the Mac dashboard, open **Phones**.
-7. Scan the QR code with the phone's camera. It holds only the address, not the pairing code.
-8. In Safari, tap **Share**, then **Add to Home Screen**.
-9. Close Safari and open the dashboard from the Home Screen. Do this before you type the code:
-   the Home Screen app and Safari are paired separately.
-10. Type the 8-character code shown on the Mac. It works once and lasts 5 minutes. If it
-    runs out, make a new one.
-11. Check that the new device appears on the **Phones** page. Revoke any you do not recognise.
-
-A pairing lasts 90 days. After that, pair the device again.
+A pairing lasts 90 days. After that, the device shows the pairing page. Pair it again.
 
 ## If you lose a device
 
@@ -104,7 +104,8 @@ when you run the check, and use your remote port in step 4.
 
 ## If remote access is off
 
-`server.health` gives one of these as `remoteAccess.reason`:
+The **Phones** page says why in words. `server.health` gives the same reason as
+`remoteAccess.reason`:
 
 | Reason           | What to do                                                                         |
 | ---------------- | ---------------------------------------------------------------------------------- |

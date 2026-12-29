@@ -70,6 +70,8 @@ const LOCK_STALE_MS = 10_000;
 
 export class PairedDevices {
   private lastProblem: string | null = null;
+  /** Kept out of the file: writing it could restore a device another process had revoked. */
+  private readonly lastSeen = new Map<string, number>();
 
   constructor(
     private readonly path: string,
@@ -104,12 +106,20 @@ export class PairedDevices {
     if (device === undefined) return null;
     const secretOk = digestMatches(credential.slice(dot + 1), device.secretSha256);
     const loginOk = digestMatches(login, device.loginSha256);
-    return secretOk && loginOk ? withoutDigests(device) : null;
+    if (!secretOk || !loginOk) return null;
+    this.lastSeen.set(id, this.now());
+    return withoutDigests(device);
   }
 
   /** Every device whose pairing has not expired. */
   list(): PairedDevice[] {
     return this.current().map(withoutDigests);
+  }
+
+  /** ISO-8601 of the last request this process accepted from a device, or `null`. */
+  lastSeenAt(id: string): string | null {
+    const seen = this.lastSeen.get(id);
+    return seen === undefined ? null : new Date(seen).toISOString();
   }
 
   /** Remove a device. False when it was not paired. Throws if the file cannot be written. */
@@ -119,6 +129,7 @@ export class PairedDevices {
       const kept = devices.filter((device) => device.id !== id);
       if (kept.length === devices.length) return false;
       this.write(kept);
+      this.lastSeen.delete(id);
       return true;
     });
   }

@@ -36,6 +36,7 @@ import { DashboardShell, workoutNavItems, type SessionState } from '@titan-desig
 import { dashboardStore } from '../store';
 import { buildSessionState, buildTopBarDevices } from '../adapter';
 import { routeHash, type Route } from '../routing';
+import { isOnTheMac } from '../devices/devices-model';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage';
 import { PinnedLiveStripSlot } from './PinnedLiveStripSlot';
 import { StopLine } from './StopLine';
@@ -51,6 +52,7 @@ export const NAV_ROUTES: Record<string, Route> = {
   goals: { name: 'goals' },
   checkin: { name: 'checkin' },
   body: { name: 'body' },
+  phones: { name: 'devices' },
 };
 
 const GOALS_NAV_ITEM: SideNavItem = {
@@ -65,10 +67,36 @@ const CHECKIN_NAV_ITEM: SideNavItem = {
   icon: <ScaleIcon size={20} color="currentColor" />,
 };
 
-/** titan's categories plus Goals and Check-in, keyed and ordered by {@link NAV_ROUTES}. */
+/** titan has no phone icon, so this one is drawn to match its 24-unit stroke set. */
+const PHONES_NAV_ITEM: SideNavItem = {
+  key: 'phones',
+  label: 'Phones',
+  icon: (
+    <svg
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <rect x={6} y={2} width={12} height={20} rx={2.5} />
+      <path d="M11 18h2" strokeLinecap="round" />
+    </svg>
+  ),
+};
+
+/** titan's categories plus this app's own items, keyed and ordered by {@link NAV_ROUTES}. */
 const NAV_ITEMS = Object.keys(NAV_ROUTES).flatMap((key) =>
-  [...workoutNavItems, GOALS_NAV_ITEM, CHECKIN_NAV_ITEM].filter((item) => item.key === key),
+  [...workoutNavItems, GOALS_NAV_ITEM, CHECKIN_NAV_ITEM, PHONES_NAV_ITEM].filter(
+    (item) => item.key === key,
+  ),
 );
+
+/** A paired phone cannot pair or revoke, so its rail has no Phones entry. */
+function navItemsHere(): SideNavItem[] {
+  return isOnTheMac() ? NAV_ITEMS : NAV_ITEMS.filter((item) => item !== PHONES_NAV_ITEM);
+}
 
 /** The nav key a route highlights. Inverse of {@link NAV_ROUTES}. */
 export function navKeyForRoute(route: Route): string {
@@ -88,6 +116,8 @@ export function navKeyForRoute(route: Route): string {
       return 'goals';
     case 'checkin':
       return 'checkin';
+    case 'devices':
+      return 'phones';
   }
 }
 
@@ -106,6 +136,7 @@ export function liveNavKey(state: SessionState, activeKey: string): string | nul
 
 /** Live and body are both read-at-a-distance wall surfaces; the rest are operator documents. */
 function subtitleForRoute(route: Route): string {
+  if (route.name === 'devices') return 'phones and iPads';
   return route.name === 'live' || route.name === 'body' ? 'wall dashboard' : 'planning';
 }
 
@@ -196,7 +227,7 @@ export function DashboardChrome(props: {
       <DashboardShell
         contentPadding="none"
         activeKey={activeKey}
-        navItems={NAV_ITEMS}
+        navItems={navItemsHere()}
         liveKey={liveKey}
         state={sessionState}
         devices={devices}

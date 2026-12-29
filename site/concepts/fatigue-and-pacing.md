@@ -49,7 +49,7 @@ The verdict looks at three things: velocity loss, ROM and tempo. Each one gets i
 ok, warn or alarm, and the response lists all three (`src/tools/metrics-tools.ts:2590-2592`<!-- anchor: three per-dimension tones -->).
 The calculation comes from
 [`@voltras/workout-analytics`](https://www.npmjs.com/package/@voltras/workout-analytics), the
-published analytics library this server depends on (`package.json:66`). Its function
+published analytics library this server depends on (`package.json:67`). Its function
 `getSetFatigueVerdict` combines the three grades in a fixed order.
 
 1. A ROM or tempo alarm gives **form breakdown**. This check runs first, so a fast-looking rep
@@ -105,23 +105,23 @@ asked ([push events](/reference/push-events)). Two of them matter for stopping.
 
 Neither one ends the set. They are advisory cues: the event goes out, and the set keeps running
 until you finish or ask Claude to end it (`site/reference/push-events.md:22-23`<!-- anchor: No — advisory cue only -->,
-`docs/push-events.md:468-472`<!-- anchor: advisory cues only -->). A set can still close without you, for example on the device's
+`docs/push-events.md:469-473`<!-- anchor: advisory cues only -->). A set can still close without you, for example on the device's
 own end-of-set signal or after the inactivity timeout, for when you have walked away
-(`docs/push-events.md:470-474`<!-- anchor: the one remaining -->, `src/state/rest-timer.ts:3-4`<!-- anchor: the inactivity watchdog -->).
+(`docs/push-events.md:471-475`<!-- anchor: the one remaining -->, `src/state/rest-timer.ts:3-4`<!-- anchor: the inactivity watchdog -->).
 
 A few details shape when `velocity_loss_exceeded` fires.
 
 - It measures loss on each rep's peak lifting speed, against the fastest eligible rep in the set.
   A rep far off the set's typical range or speed is not eligible, so a positioning pull or a
-  half rep cannot set the baseline (`docs/push-events.md:603-607`<!-- anchor: ELIGIBLE reps -->).
+  half rep cannot set the baseline (`docs/push-events.md:604-608`<!-- anchor: ELIGIBLE reps -->).
 - With the lowering phase loaded heavier than the lift, the first two reps are left out. They
-  are fast for mechanical reasons, not because you are fresh (`docs/push-events.md:615-620`<!-- anchor: first two reps -->).
+  are fast for mechanical reasons, not because you are fresh (`docs/push-events.md:616-621`<!-- anchor: first two reps -->).
 - On a pulling movement it does not fire at all. Peak speed on a fast pull does not drop with
   fatigue, so the server says at the start that the watch is off
-  (`docs/push-events.md:655-659`<!-- anchor: trigger does not fire -->).
+  (`docs/push-events.md:656-660`<!-- anchor: trigger does not fire -->).
 - The server warns that velocity loss is a volume dial and a poor measure of how close you are
   to failure. Reps completed to a fixed threshold vary by about five either way between sessions
-  (`docs/push-events.md:526-529`<!-- anchor: volume-dial caveat -->).
+  (`docs/push-events.md:527-530`<!-- anchor: volume-dial caveat -->).
 
 ## Pacing each rep
 
@@ -153,9 +153,9 @@ drive the other.
 
 After a set closes, the dashboard counts down a rest length. It uses the rest from your plan when
 there is one. Otherwise it uses a default for the exercise's training goal and labels it "Default
-rest", so it never reads as your coach's number (`src/dashboard/spa/live-page/RestView.tsx:65-67`<!-- anchor: captioned as a default -->,
+rest", so it never reads as your coach's number (`src/dashboard/spa/live-page/RestView.tsx:66-68`<!-- anchor: captioned as a default -->,
 `src/coach-copy/dashboard.ts`). With no rest target at all, it counts up from
-the end of the set instead (`src/dashboard/spa/live-page/RestView.tsx:302-310`<!-- anchor: mode="up" -->).
+the end of the set instead (`src/dashboard/spa/live-page/RestCountdown.tsx:209`<!-- anchor: mode="up" -->).
 
 The goal defaults are 150 seconds for strength, 105 seconds for hypertrophy, and 120 seconds for
 any other goal or when no goal is known (`src/analytics/rest-defaults.ts`). A default rest can grow. If your last
@@ -172,7 +172,7 @@ length, and its result says where the length came from (`src/tools/timer-tools.t
 
 Separately, the server can send Claude a `rest_status` push event while you rest. This is off by
 default and turned on with `VMCP_REST_TIMER=on` (`src/config.ts:318-320`<!-- anchor: VMCP_REST_TIMER ?? 'off' -->,
-`src/tools/set-tools.ts:1432-1441`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
+`src/tools/set-tools.ts:1435-1444`<!-- anchor: config.restTimer === 'on' -->). It sends one message when the set closes, then one every 15
 seconds, and stops at five minutes with a final message (`src/state/rest-timer.ts:9-12`<!-- anchor: `final: true` -->,
 `src/state/rest-timer.ts:45`<!-- anchor: REST_STATUS_INTERVAL_MS = 15_000 -->, `src/state/rest-timer.ts:55`<!-- anchor: REST_STATUS_CAP_MS = 300_000 -->). Starting the next set cancels it
 (`src/state/rest-timer.ts:19-21`<!-- anchor: next set began -->).

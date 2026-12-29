@@ -69,7 +69,12 @@ function buildHarness(
   const channels = { publish: (event: Published) => events.push(event) };
   const setWeight = opts.setWeight ?? vi.fn(async () => undefined);
   const live = [...slots];
-  const context = { slots: () => live, setWeight, weightChangeWarning: opts.weightChangeWarning };
+  const context = {
+    slots: () => live,
+    isLent: () => false,
+    setWeight,
+    weightChangeWarning: opts.weightChangeWarning,
+  };
   const handler = createWeightFastPath(channels as never, context as never);
   return {
     events,
@@ -419,7 +424,7 @@ describe('createWeightFastPath — lease fence', () => {
     const setWeight = vi.fn(async () => undefined);
     const handler = createWeightFastPath(
       channels as never,
-      { slots: () => [slotSpec('primary')], setWeight } as never,
+      { slots: () => [slotSpec('primary')], isLent: () => false, setWeight } as never,
       fence({ lease, channels }, 'voice.weight'),
     );
     return {

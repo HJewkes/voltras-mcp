@@ -343,7 +343,7 @@ A tool that reports an error has its writes rolled back, and the error is still 
 
 These change the rest that is running. The server holds the change, so every open screen
 shows the same countdown (`src/dashboard/rest-routes.ts`, `src/state/rest-adjustment.ts`).
-No page has buttons for them yet. Neither runs a timer tool or touches a device.
+The live page's +30 s and Skip buttons send them. Neither runs a timer tool or touches a device.
 
 The body is `{ actionId, restId, skipped }`, plus optional `surface` and `deviceId`.
 `restId` and `skipped` are the values the screen is showing, from `rest` in `/api/snapshot`.
@@ -361,8 +361,13 @@ snapshot again:
 - `rest_limit`: the rest already has 10 added minutes.
 
 In `/api/snapshot`, `rest.seconds` is the length with the changes in it, `rest.elapsedMs` is
-the time already rested, and `rest.addedSeconds` is the time added. A change lasts for one
-rest, and a server restart drops it. Each accepted tap sends a `rest` event and a fresh
+the time already rested, and `rest.addedSeconds` is the time added. While a set is open, and
+before the first set with reps, no rest is running: `rest.restId`, `rest.elapsedMs` and
+`rest.effort` are `null` and `rest.seconds` is the planned length. A change lasts for one
+rest, and a server restart drops it. `rest.effort` is `{ reported }`, the reps in reserve
+saved for the set before the rest (0 to 10, `"4+"` or `null`), or `null` when that set takes no
+answer. The page saves one through the action route as `report_effort`, and removes it as
+`clear_effort`, both under `set`. Each accepted tap sends a `rest` event and a fresh
 snapshot on `/api/stream`.
 
 ## Plan builder write routes
@@ -374,10 +379,10 @@ same `SessionStore` methods the `plan.*` MCP tools call, not a reimplementation
 (`src/dashboard/README.md`). That surface also includes `DELETE /api/plan/exercises/:id`,
 which unplans one exercise and closes the gap it leaves in the template's order
 (`src/dashboard/server.ts:93`<!-- anchor: DELETE /api/plan/exercises/:id -->, `SessionStore.deletePlannedExercise`,
-`src/store/sqlite-store.ts:5403`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
+`src/store/sqlite-store.ts:5405`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
 session that was actually trained against it: the assignment linking a past session to that
-plan entry falls back to unlinked rather than disappearing. So: the live view is read-only;
-the plan builder, the check-in page and the rest routes are not.
+plan entry falls back to unlinked rather than disappearing. So: the snapshot
+and the stream are read-only; the plan, action and rest routes are not.
 
 Every request, read or write, must name a loopback `Host` (`127.0.0.1`, `localhost` or
 `[::1]`) and carry no `X-Forwarded-*` or `Tailscale-*` header. Anything else answers 403
@@ -395,8 +400,20 @@ the same routes to paired devices only. Until a device is paired, every route an
 `not_paired` except the pairing page at `/` and `/app`, `POST /api/pair`, the web manifest and
 the app icons (`src/dashboard/remote/gate.ts`). A paired device may extend or skip a rest and
 save bodyweight, the weekly check-in and the session check-in; any other write answers 403 `device_not_allowed`
-(`src/dashboard/remote/device-writes.ts`). There is no page yet that makes a pairing code, so
-no device can be paired today.
+(`src/dashboard/remote/device-writes.ts`).
+
+### Pairing a phone or iPad
+
+These routes answer only on the dashboard's own port, behind the guards above. On the remote port
+they answer 401 or 404 (`src/dashboard/remote/pairing-routes.ts`). The `#/devices` page uses them.
+
+- `GET /api/devices` returns `remoteAccess` (`listening`, and the `reason` when it is off), the
+  `address` a device opens, `codeExpiresAt` for the live code, and the paired `devices`.
+- `POST /api/devices/code` takes `{ kind }`, `phone` or `ipad`, and returns `{ code, expiresAt }`.
+  The code works once and lasts 5 minutes. A new one replaces it. It answers 409
+  `remote_access_off` when nothing could use a code.
+- `DELETE /api/devices/:id` revokes a device. Its next request answers 401, and a stream it has
+  open closes within 5 seconds.
 
 ## Seeing a PR star on the goals page
 

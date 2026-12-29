@@ -109,6 +109,10 @@
 //                          pass the write guard above and are audited. See
 //                          `rest-routes.ts`.
 //
+//   ── Phones and iPads (VW-854) ───────────────────────────────────────────
+//   `/api/devices*` pairs, lists and revokes devices. Only this listener has
+//   it, through `loopbackRoutes`; see `remote/pairing-routes.ts`.
+//
 //   GET /api/bootstrap    — `{ token, version }`. The SPA's recovery path for
 //                          the write token when its page predates a restart.
 //                          Same-origin only, and unreadable cross-origin
@@ -185,7 +189,9 @@ import {
   type PrescriptionView,
   type SessionPaceView,
   type SessionPlanRows,
+  type RestEffort,
   type SnapshotCompletedSet,
+  type SnapshotRest,
   type SnapshotSet,
   type SnapshotResponse,
   type TierView,
@@ -211,6 +217,7 @@ import {
   mintWriteToken,
   WRITE_TOKEN_HEADER,
   type RequestAccess,
+  type WriteGuardHeaders,
   type WriteGuardRejection,
 } from './write-guard.js';
 import { isDeviceWriteAllowed } from './remote/device-writes.js';
@@ -241,11 +248,11 @@ import { readUnreviewed } from '../analytics/session-review.js';
 import { readOnlyTestSessions } from './read-models/test-only-sessions.js';
 import { log } from '../logger.js';
 import { getTierSignal, type TierSignalState } from '../tools/tier-signal.js';
+import { setPurposeOf } from '../store/set-purpose.js';
 import type { LiveSignalHub } from '../state/live-signal.js';
 import {
   adjustRest,
   RestAdjustment,
-  type AdjustedRest,
   type CurrentRest,
   type RestReading,
 } from '../state/rest-adjustment.js';
@@ -330,7 +337,21 @@ export interface DashboardServerOptions {
   fallbackToEphemeralPort?: boolean;
   /** Live server state. Snapshot/history endpoints read from this. */
   state: DashboardServerState;
+  /** Routes only this Mac may use, such as pairing a phone. The remote listener takes none. */
+  loopbackRoutes?: LoopbackRoutes;
 }
+
+/**
+ * Null when the path is not one of its own. It checks its own writes. The null comes at once
+ * rather than from a promise: a refusal that waits a tick and leaves the body unread breaks the
+ * next request on the same connection.
+ */
+export type LoopbackRoutes = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  access: RequestAccess,
+) => Promise<void> | null;
 
 /**
  * Narrow slice of `ServerState` the dashboard actually needs. Defining this
@@ -393,6 +414,8 @@ export interface DashboardServerState {
     ): Promise<StoredDietPhase | undefined>;
     /** Self-reported training background, read for the early-phase flag (VW-330). */
     getTrainingProfile?(userId: string): Promise<StoredTrainingProfile | undefined>;
+    /** The reps in reserve reported on a set (VW-499). Without it the question is not asked. */
+    getReportedRir?: SessionStore['getReportedRir'];
     /** Last time's session of an exercise, for the derived prescription (VW-642). */
     getMostRecentSessionIdForExercise?: SessionStore['getMostRecentSessionIdForExercise'];
     /** The action audit trail (VW-502). Optional for the same reason the rest are. */
@@ -495,7 +518,7 @@ export async function startDashboardServer(
   };
   const listen = async (onPort: number): Promise<DashboardServerHandle> => {
     const listener = await listenOnPort(onPort, host, (req, res) =>
-      handleLoopbackRequest(req, res, opts.state, runtime),
+      handleLoopbackRequest(req, res, opts, runtime),
     );
     return { ...listener, writeToken: runtime.access.writeToken };
   };
@@ -638,7 +661,7 @@ function makeHandle(server: Server, port: number): ListenerHandle {
 async function handleLoopbackRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  state: DashboardServerState,
+  { state, loopbackRoutes }: DashboardServerOptions,
   runtime: DashboardRuntime,
 ): Promise<void> {
   // Before anything else, so no read, static file or stream can skip it.
@@ -647,7 +670,9 @@ async function handleLoopbackRequest(
     sendRejection(res, refusal);
     return;
   }
-  await serveDashboardRequest(req, res, requestUrl(req), state, runtime);
+  const url = requestUrl(req);
+  await (loopbackRoutes?.(req, res, url, runtime.access) ??
+    serveDashboardRequest(req, res, url, state, runtime));
 }
 
 /** Parsed once per request, so a check on the path and its handler read the same one. */
@@ -809,15 +834,7 @@ async function handleWrite(
   method: PlanMutationMethod,
   pathname: string,
 ): Promise<void> {
-  const rejection = checkWriteAccess(
-    {
-      host: req.headers.host,
-      origin: headerValue(req.headers.origin),
-      contentType: req.headers['content-type'],
-      token: headerValue(req.headers[WRITE_TOKEN_HEADER]),
-    },
-    access,
-  );
+  const rejection = checkWriteAccess(writeGuardHeaders(req), access);
   if (rejection !== null) {
     sendRejection(res, rejection);
     return;
@@ -848,6 +865,16 @@ async function handleWrite(
 /** The name a write is audited under, and the one the device policy checks. */
 function actionNameOf(route: WriteRoute): string {
   return 'name' in route ? route.name : PLAN_ROUTE_ACTION_NAMES[route.kind];
+}
+
+/** The headers every write is judged by. */
+export function writeGuardHeaders(req: IncomingMessage): WriteGuardHeaders {
+  return {
+    host: req.headers.host,
+    origin: headerValue(req.headers.origin),
+    contentType: req.headers['content-type'],
+    token: headerValue(req.headers[WRITE_TOKEN_HEADER]),
+  };
 }
 
 export function sendRejection(res: ServerResponse, rejection: WriteGuardRejection): void {
@@ -2078,9 +2105,7 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
   }
   const exerciseId = session?.exerciseId;
   const activeExercise = catalogEntry(state, exerciseId);
-  const restReading = (state.restAdjustment ?? new RestAdjustment()).read(
-    findCurrentRest(completedSets),
-  );
+  const restReading = readRest(state, completedSets, activeSet !== undefined);
   return { devices, session, activeSet, completedSets, activeExercise, exerciseId, restReading };
 }
 
@@ -2097,6 +2122,22 @@ function findCurrentRest(completedSets: readonly SnapshotCompletedSet[]): Curren
   const last = lastSetWithReps(completedSets);
   if (last?.endedAt === undefined) return undefined;
   return { restId: last.setId, endedAtMs: Date.parse(last.endedAt) };
+}
+
+/**
+ * The rest as the page may show it: none while a set is open on any unit, the same rule a tap
+ * is held to. The adjustment is read either way, so an armed set that closes with no reps
+ * gives the lifter's taps back.
+ */
+function readRest(
+  state: DashboardServerState,
+  completedSets: readonly SnapshotCompletedSet[],
+  isSetOpen: boolean,
+): RestReading {
+  const reading = (state.restAdjustment ?? new RestAdjustment()).read(
+    findCurrentRest(completedSets),
+  );
+  return isSetOpen ? { restId: null, elapsedMs: null, taps: [] } : reading;
 }
 
 /** The catalog entry for an exercise id, or undefined with no id, no catalog, or no match. */
@@ -2223,7 +2264,7 @@ async function resolveSessionPace(
 async function resolveSetGuidance(
   state: DashboardServerState,
   gathered: GatheredSnapshotState,
-): Promise<{ fatigueStop: FatigueStop; rest?: AdjustedRest }> {
+): Promise<{ fatigueStop: FatigueStop; rest?: SnapshotRest }> {
   const { session, completedSets, restReading } = gathered;
   if (session === undefined) return { fatigueStop: exerciseFatigueStop(undefined) };
   const planned = (exerciseId: string | undefined) =>
@@ -2235,13 +2276,28 @@ async function resolveSetGuidance(
   const restExerciseId = lastSetWithReps(completedSets)?.exerciseId ?? session.exerciseId;
   if (restExerciseId === undefined) {
     const unplanned = resolveRestLength({ planned: undefined, exerciseSets: [] });
-    return { fatigueStop, rest: adjustRest(unplanned, restReading) };
+    return { fatigueStop, rest: { ...adjustRest(unplanned, restReading), effort: null } };
   }
   const rest = resolveRestLength({
     planned: await planned(restExerciseId),
     exerciseSets: completedSetsForExercise(sets, session.exerciseId, restExerciseId),
   });
-  return { fatigueStop, rest: adjustRest(rest, restReading) };
+  const effort = await resolveRestEffort(state, completedSets, restReading);
+  return { fatigueStop, rest: { ...adjustRest(rest, restReading), effort } };
+}
+
+/** The effort question about the set this rest follows, when that set can take an answer. */
+async function resolveRestEffort(
+  state: DashboardServerState,
+  completedSets: readonly SnapshotCompletedSet[],
+  { restId }: RestReading,
+): Promise<RestEffort | null> {
+  const set = lastSetWithReps(completedSets);
+  if (restId === null || set?.exerciseId === undefined || setPurposeOf(set) !== 'working') {
+    return null;
+  }
+  if (state.store.getReportedRir === undefined) return null;
+  return { reported: (await state.store.getReportedRir(restId)) ?? null };
 }
 
 /** The shared planned-exercise lookup, when the store slice carries all three reads it needs. */

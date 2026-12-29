@@ -413,6 +413,7 @@ describe('a paired device', () => {
     ['PATCH', '/api/plan/exercises/e'],
     ['DELETE', '/api/plan/exercises/e'],
   ] as const;
+  const EFFORT = ['set.report_effort', 'set.clear_effort'];
   const SELF_REPORTS = ['profile.log_bodyweight', 'profile.log_weekly_checkin', 'session.checkin'];
   const post = (path: string, headers: Headers, body: unknown = {}): Promise<Reply> =>
     send(path, { method: 'POST', headers, body });
@@ -496,7 +497,7 @@ describe('a paired device', () => {
     },
   );
 
-  it.each(SELF_REPORTS)('may send %s', async (name) => {
+  it.each([...SELF_REPORTS, ...EFFORT])('may send %s', async (name) => {
     const reply = await post(`/api/actions/${name}`, await writeHeaders(pairDirectly()));
     expect(errorOf(reply)).toBe('invalid_input');
   });
@@ -527,7 +528,8 @@ describe('a paired device', () => {
       namespaces.includes(toolNamespace(name)),
     );
     expect(tools.length).toBeGreaterThan(10);
-    const refused = Object.keys(ACTION_ALLOWLIST).filter((name) => !SELF_REPORTS.includes(name));
+    const sendable = [...SELF_REPORTS, ...EFFORT];
+    const refused = Object.keys(ACTION_ALLOWLIST).filter((name) => !sendable.includes(name));
     for (const name of [...tools, ...refused, 'device%2Eset_weight']) {
       const reply = await post(`/api/actions/${name}`, headers);
       expect([name, reply.status, errorOf(reply)]).toEqual([name, 403, 'device_not_allowed']);
@@ -569,7 +571,9 @@ describe('a paired device', () => {
     const headers = await writeHeaders(paired);
     for (const path of ['/api/devices', '/api/devices/code', `/api/devices/${paired.id}`]) {
       for (const method of ['GET', 'POST', 'DELETE']) {
-        expect((await send(path, { method, headers })).status).toBe(404);
+        const body = method === 'POST' ? { kind: 'phone' } : undefined;
+        const reply = await send(path, { method, headers, body });
+        expect([method, path, reply.status]).toEqual([method, path, 404]);
       }
     }
     expect(devices.list()).toHaveLength(1);
@@ -675,11 +679,12 @@ describe('startRemoteAccess', () => {
   const config = () => ({
     remoteHost: HOST as string | undefined,
     remotePort: 0 as number | null,
-    pairedDevicesPath: join(dir, 'started.json'),
   });
+  const start = (over: Partial<ReturnType<typeof config>> = {}, dashboardUp = true) =>
+    startRemoteAccess({ ...config(), ...over }, state, dashboardUp, { devices, codes });
 
   it('listens on loopback when a host is configured', async () => {
-    const access = await startRemoteAccess(config(), state, true);
+    const access = await start();
     expect(access.status).toMatchObject({ listening: true, reason: null });
     const port = access.status.port as number;
     expect((await send('/api/snapshot', { port })).status).toBe(401);
@@ -697,7 +702,7 @@ describe('startRemoteAccess', () => {
     ['the host is one word', { remoteHost: 'localhost' }, true, 'invalid_host'],
   ])('stays off when %s', async (_name, over, dashboardUp, reason) => {
     const error = vi.spyOn(log, 'error').mockImplementation(() => undefined);
-    const access = await startRemoteAccess({ ...config(), ...over }, state, dashboardUp);
+    const access = await start(over, dashboardUp);
     expect(access.status).toEqual({ listening: false, port: null, reason });
     expect(error).toHaveBeenCalledTimes(reason === 'not_configured' ? 0 : 1);
     await access.close();
@@ -705,8 +710,7 @@ describe('startRemoteAccess', () => {
 
   it('stays off, and moves to no other port, when the port is taken', async () => {
     const error = vi.spyOn(log, 'error').mockImplementation(() => undefined);
-    const taken = { ...config(), remotePort: remote.port };
-    const access = await startRemoteAccess(taken, state, true);
+    const access = await start({ remotePort: remote.port });
     expect(access.status).toEqual({ listening: false, port: null, reason: 'port_in_use' });
     expect(String(error.mock.calls[0][0])).toContain('already in use');
   });

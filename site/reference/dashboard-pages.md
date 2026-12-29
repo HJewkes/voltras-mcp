@@ -47,6 +47,7 @@ that says what does not work.
 | [Coming soon](/coming-soon/goals-page) | `#/goals`   | **goals** in the nav rail.                                                              | `/api/goals`, `/api/goal-progress`                                                     |
 | Available                              | `#/checkin` | **check-in** in the nav rail.                                                           | none; each step posts to `/api/actions/:name`                                          |
 | [Coming soon](/coming-soon/body-map)   | `#/body`    | **body** in the nav rail.                                                               | `/api/muscle-week`, `/api/muscle-strength`, `/api/muscle-plan`, `/api/muscle-recovery` |
+| Available                              | `#/devices` | **phones** in the nav rail, on the Mac only.                                            | `/api/devices`                                                                         |
 | Available                              | `#/weight`  | The link under the bodyweight card on `#/goals`; not in the rail.                       | `/api/weight`                                                                          |
 
 ## What each page shows
@@ -82,6 +83,11 @@ trend per muscle, and planned against done for the current week. Pressing a musc
 side sheet whose "Last trained" line says when it was last worked. It has only been shown on
 seeded data so far. The landmarks are population defaults, not values fitted to you. Sets
 recorded against the mock adapter never count on this page.
+
+**Phones (`#/devices`).** Pairs a phone or iPad, lists the paired ones and revokes them. It shows a
+QR code that holds only the dashboard's address, and a code to type into the device. When remote
+access is off it says so, and why. A paired device can see the workout, change the rest, and save
+effort, bodyweight and check-ins. It cannot load or release a unit.
 
 **Weight (`#/weight`).** One chart of the bodyweight over 3 months, a year or all of it: each
 counted reading as a dot and the 7-day trend as a line (the mean of the counted readings, drawn
@@ -149,6 +155,7 @@ one the table above gives for that route.
 | Check-in           | `#/checkin` | Available                              | Your bodyweight, three ratings for the week and the weekly bodyweight review, one step at a time                                          | The page's own taps, through `profile.log_bodyweight`, `profile.log_weekly_checkin` and `goal.weekly_review`; the review reads a bodyweight goal set with `goal.accept_target`                                             |
 | Goals              | `#/goals`   | [Coming soon](/coming-soon/goals-page) | Priorities with committed and stretch bands, the weekly trajectory, and bodyweight and attendance cards                                   | `goal.declare_priorities`, `goal.propose_targets`, `goal.accept_target`, `set.end`, `profile.log_bodyweight`, `profile.set_diet_phase`                                                                                     |
 | Body               | `#/body`    | [Coming soon](/coming-soon/body-map)   | Weekly sets per muscle, a strength trend per muscle, planned against done this week, and a per-muscle sheet with when it was last trained | `set.end` on a real device, `session.set_exercise` to name the lift, `plan.exercise.create` for the week's planned sets, `profile.set_diet_phase`                                                                          |
+| Phones             | `#/devices` | Available                              | A QR code with the address, a code to type into the device, and the paired phones and iPads                                               | Your own taps on the page; nothing in the chat fills it                                                                                                                                                                    |
 | Weight             | `#/weight`  | Available                              | The trend chart with its projection and milestones, the held window, the change each week, waist, and body scans as fat and lean mass     | `profile.log_bodyweight` or the check-in for readings, `profile.set_diet_phase` for the phase, `profile.set_weight_milestones` for the milestones                                                                          |
 
 The `goal.*` tools are available today. The Coming soon label on the Goals row is about the

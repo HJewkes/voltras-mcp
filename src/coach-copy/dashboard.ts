@@ -148,6 +148,90 @@ export const LIVE_FRAGMENTS = {
   ),
 } as const satisfies Record<string, Fragment>;
 
+const SAYS_REST_LENGTH =
+  'States the rest length on the ring and what the lifter’s own taps added to it.';
+const TAP_DID_NOT_COUNT =
+  'Says why a tap changed nothing, so the lifter never waits on time that was not added.';
+
+const ASKS_THE_LIFTER =
+  'Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a ' +
+  'measured figure.';
+
+// The rest countdown's words and buttons (VW-1128), and the effort question under it (VW-499).
+export const REST_LINES = {
+  total: engineeringDefault('live.rest.total', 'Rest {{total}}', SAYS_REST_LENGTH),
+  derivedTotal: engineeringDefault(
+    'live.rest.derived-total',
+    '{{base}} · {{total}}',
+    MARKS_DERIVED_REST,
+  ),
+  adjusted: engineeringDefault(
+    'live.rest.adjusted',
+    'Rest is now {{total}} (+{{added}} s)',
+    SAYS_REST_LENGTH,
+  ),
+  derivedAdjusted: engineeringDefault(
+    'live.rest.derived-adjusted',
+    '{{base}} · now {{total}} (+{{added}} s)',
+    MARKS_DERIVED_REST,
+  ),
+  skipped: engineeringDefault('live.rest.skipped', 'Rest skipped', SAYS_REST_LENGTH),
+  nextSet: engineeringDefault(
+    'live.rest.next-set',
+    'Next: {{exercise}}, set {{set}} of {{sets}}',
+    'Names the set the rest leads into, from the plan.',
+  ),
+  extendButton: engineeringDefault('live.rest.extend.button', '+30 s', 'Names what one tap adds.'),
+  skipButton: engineeringDefault('live.rest.skip.button', 'Skip', 'Names what the tap does.'),
+  tapRestOver: engineeringDefault(
+    'live.rest.tap.over',
+    'That rest is already over.',
+    TAP_DID_NOT_COUNT,
+  ),
+  tapRestChanged: engineeringDefault(
+    'live.rest.tap.changed',
+    'The rest was skipped just before that tap. Tap again to add time.',
+    TAP_DID_NOT_COUNT,
+  ),
+  tapRestLimit: engineeringDefault(
+    'live.rest.tap.limit',
+    'This rest is at its limit of added time.',
+    TAP_DID_NOT_COUNT,
+  ),
+  tapFailed: engineeringDefault(
+    'live.rest.tap.failed',
+    'That tap may not have counted. Check the clock.',
+    TAP_DID_NOT_COUNT,
+  ),
+  effortQuestion: engineeringDefault(
+    'live.effort.question',
+    'How many more reps could you do?',
+    ASKS_THE_LIFTER,
+  ),
+  effortRep: engineeringDefault('live.effort.answer.one', 'rep in reserve', ASKS_THE_LIFTER),
+  effortReps: engineeringDefault('live.effort.answer.many', 'reps in reserve', ASKS_THE_LIFTER),
+  effortSaved: engineeringDefault(
+    'live.effort.saved',
+    'Saved to set {{set}}',
+    'Names the set the answer went to.',
+  ),
+  effortUndoButton: engineeringDefault(
+    'live.effort.undo.button',
+    'Undo',
+    'Names what the tap does.',
+  ),
+  effortUndoFor: engineeringDefault(
+    'live.effort.undo.for',
+    'Undo for {{seconds}} s',
+    'Says how long the undo stays, so its going away is no surprise.',
+  ),
+  effortFailed: engineeringDefault(
+    'live.effort.failed',
+    'Your last answer was not saved.',
+    TAP_DID_NOT_COUNT,
+  ),
+} as const satisfies Record<string, Fragment>;
+
 export const CALIBRATION_FRAGMENTS = {
   startingRamp: engineeringDefault(
     'calibration.starting-ramp',
@@ -325,6 +409,7 @@ export const SUMMARY_FRAGMENTS = {
 
 export const DASHBOARD_FRAGMENT_LIST: readonly Fragment[] = [
   ...Object.values(LIVE_FRAGMENTS),
+  ...Object.values(REST_LINES),
   ...Object.values(CALIBRATION_FRAGMENTS),
   ...Object.values(SUMMARY_FRAGMENTS),
 ];

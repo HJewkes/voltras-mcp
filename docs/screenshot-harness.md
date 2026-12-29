@@ -302,6 +302,14 @@ the rail. It exits 1 on a miss, after writing every PNG. The page has no phone l
 draws from a snapshot, not how the server builds one. The captures check runs it, and its PNGs
 are not published.
 
+## The pairing run (VW-854)
+
+`npm run captures:pairing -- --out <dir>` (`scripts/pairing-captures.mjs`) pairs a phone and an
+iPad with the built server, takes a picture of each step, then revokes the phone and pairs it
+again. It adds the headers `tailscale serve` would, on a synthetic host name, and uses a scratch
+`HOME`, so it reads no real pairing. It also reads the QR code back off the page. CI does not run
+it, and its PNGs are not published.
+
 ## Callouts on a capture
 
 `site/.vitepress/theme/CaptureCallouts.vue` renders one capture with a numbered legend

@@ -34,6 +34,7 @@ import type { TierView } from '../../read-models/session-plan.js';
 import { effortTargetFor } from '../../../profile/effort-target.js';
 import type { FatigueStop } from './fatigue-state';
 import type { ResolvedRest } from '../../../analytics/rest-defaults.js';
+import type { ReportedRir } from '../../../schemas/set.js';
 import type { SnapshotBarRig } from '../adapter';
 import { barLoadFrom, type BarLoad } from '../bar-lane';
 
@@ -284,6 +285,15 @@ export interface SessionModel {
   tier?: TierView | null;
 }
 
+/** The running rest as the server holds it: what a tap names, and what the taps have done. */
+export interface RestTapModel {
+  restId: string;
+  addedSeconds: number;
+  skipped: boolean;
+  /** The effort question about the set before this rest (VW-499). Null or absent: not asked. */
+  effort?: { reported: ReportedRir | null } | null;
+}
+
 /** The provenance of a resolved rest (VW-441), from the snapshot's `rest`. */
 export type RestBasisModel = Pick<ResolvedRest, 'source' | 'intent' | 'extensionSeconds'>;
 
@@ -312,13 +322,15 @@ export interface DashboardModel {
   /** Coarse connection hint for the idle stage (VW-68); absent ⇒ unknown, never disconnected. */
   connection?: ConnectionInfo;
   /**
-   * Elapsed rest time (ms) since the last set closed — the client-tracked count-up the
-   * legacy `RestTimerPanel` reads (`nowMs − restStartMs`). Null before any set has ended
+   * Elapsed rest time (ms) since the last set closed, on the server's clock and advanced
+   * between snapshots (VW-1128). Null before any set with reps has ended
    * (pre-session idle) or once the next set begins. Drives the rest stage's countdown /
    * count-up; it is a CLOCK value, not a plan field, so it ticks between sets and is
    * null otherwise. Never fabricated — sourced from the accumulator's `restStartMs`.
    */
   restElapsedMs: number | null;
+  /** The running rest and the lifter's changes to it (VW-1128). Null or absent: nothing to tap. */
+  rest?: RestTapModel | null;
 }
 
 /**

@@ -27,6 +27,8 @@ export const UI_ACTION_SUMMARIES: Readonly<Record<string, string>> = {
   'plan.exercise.reorder': 'Planned exercises reordered',
   'plan.exercise.update': 'Planned exercise changed',
   'plan.exercise.delete': 'Planned exercise removed',
+  'set.report_effort': 'Reps in reserve recorded',
+  'set.clear_effort': 'Reps in reserve answer removed',
   'rest.extend': 'Rest extended by 30 s',
   'rest.skip': 'Rest skipped',
 };
