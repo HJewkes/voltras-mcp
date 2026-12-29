@@ -2078,9 +2078,7 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
   }
   const exerciseId = session?.exerciseId;
   const activeExercise = catalogEntry(state, exerciseId);
-  const restReading = (state.restAdjustment ?? new RestAdjustment()).read(
-    findCurrentRest(completedSets),
-  );
+  const restReading = readRest(state, completedSets, activeSet !== undefined);
   return { devices, session, activeSet, completedSets, activeExercise, exerciseId, restReading };
 }
 
@@ -2097,6 +2095,22 @@ function findCurrentRest(completedSets: readonly SnapshotCompletedSet[]): Curren
   const last = lastSetWithReps(completedSets);
   if (last?.endedAt === undefined) return undefined;
   return { restId: last.setId, endedAtMs: Date.parse(last.endedAt) };
+}
+
+/**
+ * The rest as the page may show it: none while a set is open on any unit, the same rule a tap
+ * is held to. The adjustment is read either way, so an armed set that closes with no reps
+ * gives the lifter's taps back.
+ */
+function readRest(
+  state: DashboardServerState,
+  completedSets: readonly SnapshotCompletedSet[],
+  isSetOpen: boolean,
+): RestReading {
+  const reading = (state.restAdjustment ?? new RestAdjustment()).read(
+    findCurrentRest(completedSets),
+  );
+  return isSetOpen ? { restId: null, elapsedMs: null, taps: [] } : reading;
 }
 
 /** The catalog entry for an exercise id, or undefined with no id, no catalog, or no match. */

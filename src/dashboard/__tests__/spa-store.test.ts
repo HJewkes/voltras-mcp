@@ -85,11 +85,10 @@ describe('dashboardStore — snapshot slice', () => {
     expect(dashboardStore.getState().accumulator.setLog).toHaveLength(0);
     expect(dashboardStore.getState().accumulator.restStartMs).toBeNull();
 
-    // set closes (active → null) → logged + rest clock starts at `now`
+    // set closes (active → null) → logged
     dashboardStore.getState().applySnapshot(snapshot({ sessionId: 's1', device }), 2000);
     const acc = dashboardStore.getState().accumulator;
     expect(acc.setLog).toHaveLength(1);
-    expect(acc.restStartMs).toBe(2000);
   });
 
   it('markError surfaces the error state but keeps the last-known snapshot', () => {
@@ -174,7 +173,6 @@ describe('dashboardStore — rev-guarded snapshot application (VMCP-03.04)', () 
       .getState()
       .applySnapshot(withRev(snapshot({ sessionId: 's1', device, activeSet }), 10), 2100);
     expect(dashboardStore.getState().accumulator.setLog).toHaveLength(1);
-    expect(dashboardStore.getState().accumulator.restStartMs).toBe(2000);
   });
 
   it('markError resets the guard so the next snapshot applies after a server restart', () => {

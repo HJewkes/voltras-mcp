@@ -10,7 +10,7 @@
  */
 import type { FatigueVerdict } from '@voltras/workout-analytics';
 
-import { LIVE_FRAGMENTS as LINES } from '../../../coach-copy/dashboard.js';
+import { LIVE_FRAGMENTS as LINES, REST_LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { localDate } from '../../../analytics/training-days.js';
 
@@ -105,6 +105,33 @@ export function restBasisCaption(basis: {
     base,
     extensionSeconds: String(basis.extensionSeconds),
   });
+}
+
+const clock = (seconds: number): string =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+/**
+ * The line that says how long this rest is, whose number it is, and what the lifter's taps
+ * added (VW-1128). `totalSeconds` already includes the taps.
+ */
+export function restCaption(
+  totalSeconds: number,
+  basis: Parameters<typeof restBasisCaption>[0] | null,
+  rest: { addedSeconds: number; skipped: boolean } | null,
+): string {
+  if (rest?.skipped === true) return REST_LINES.skipped.text;
+  const base = basis === null ? null : restBasisCaption(basis);
+  const slots = { total: clock(totalSeconds), ...(base === null ? {} : { base }) };
+  if (rest === null || rest.addedSeconds === 0) {
+    return fillSlots((base === null ? REST_LINES.total : REST_LINES.derivedTotal).text, slots);
+  }
+  const line = base === null ? REST_LINES.adjusted : REST_LINES.derivedAdjusted;
+  return fillSlots(line.text, { ...slots, added: String(rest.addedSeconds) });
+}
+
+/** The exercise and set the rest leads into. */
+export function nextSetLine(exercise: string, set: number, sets: number): string {
+  return fillSlots(REST_LINES.nextSet.text, { exercise, set: String(set), sets: String(sets) });
 }
 
 /**

@@ -46,6 +46,7 @@ import {
   type PlannedExerciseModel,
   type RepModel,
   type RestBasisModel,
+  type RestTapModel,
   type SessionModel,
 } from '../live-page/model';
 import { type MassUnit } from '../live-page/mass';
@@ -279,6 +280,16 @@ function mapRestBasis(rest: Snapshot['rest']): RestBasisModel | null {
   return { source: rest.source, intent: rest.intent, extensionSeconds: rest.extensionSeconds };
 }
 
+/** What a tap on the running rest names (VW-1128). Null with no rest to change. */
+function mapRestTap(rest: Snapshot['rest']): RestTapModel | null {
+  if (rest?.restId == null) return null;
+  return {
+    restId: rest.restId,
+    addedSeconds: rest.addedSeconds ?? 0,
+    skipped: rest.skipped ?? false,
+  };
+}
+
 /** Where the prescription came from (VW-643). A view from before `source` existed is the plan's. */
 function mapPrescriptionSource(
   prescription: PrescriptionView | null,
@@ -389,9 +400,8 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
   // reads, so the two views cannot disagree about what landed.
   const repVelocities = bar?.velocitiesMps ?? (currentSet.active ? currentSet.velocitiesMps : []);
 
-  // Elapsed rest = the client-tracked count-up the legacy RestTimerPanel uses (main.tsx):
-  // null until a set has closed, then `nowMs − restStartMs`, clamped so a clock skew never
-  // shows a negative. The accumulator clears restStartMs when the next set starts.
+  // Elapsed rest: the server's figure, advanced by this client's clock between snapshots
+  // (VW-1128). Null until a set has closed and while one is open; never negative.
   const restElapsedMs =
     accumulator.restStartMs == null ? null : Math.max(0, nowMs - accumulator.restStartMs);
 
@@ -408,6 +418,7 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
         )
       : null,
     restElapsedMs,
+    rest: mapRestTap(snapshot.rest),
     connection: mapConnection(snapshot, pollStatus),
     session: mapSession(
       snapshot,

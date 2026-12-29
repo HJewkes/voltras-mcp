@@ -43,8 +43,8 @@ import '@fontsource/inter/latin-600.css';
 import '@fontsource/inter/latin-700.css';
 import '@titan-design/react-ui/theme/global.css';
 
-import { type Snapshot } from './adapter';
 import { dashboardStore, type HistoricalPatch } from './store';
+import { refreshSnapshot } from './refresh-snapshot';
 import { createLiveStreamController } from './live-stream';
 import { LivePagePanel } from './panels/LivePagePanel';
 import { readVariantOverride } from './live-page/stage-variant';
@@ -79,27 +79,11 @@ function useDashboardController(): void {
   const exerciseName = useStore(dashboardStore, (s) => s.snapshot?.session?.exerciseName ?? null);
 
   useEffect(() => {
-    let cancelled = false;
-    const poll = async (): Promise<void> => {
-      try {
-        const res = await fetch('/api/snapshot', { cache: 'no-store' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = (await res.json()) as Snapshot;
-        if (cancelled) return;
-        dashboardStore.getState().applySnapshot(data, Date.now());
-      } catch {
-        if (!cancelled) dashboardStore.getState().markError();
-      }
-    };
-
-    void poll();
-    const pollId = setInterval(() => void poll(), POLL_INTERVAL_MS);
-    const tickId = setInterval(() => {
-      if (!cancelled) dashboardStore.getState().tick(Date.now());
-    }, TICK_INTERVAL_MS);
+    void refreshSnapshot();
+    const pollId = setInterval(() => void refreshSnapshot(), POLL_INTERVAL_MS);
+    const tickId = setInterval(() => dashboardStore.getState().tick(Date.now()), TICK_INTERVAL_MS);
 
     return () => {
-      cancelled = true;
       clearInterval(pollId);
       clearInterval(tickId);
     };

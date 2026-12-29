@@ -90,7 +90,7 @@ Closing a set with [`set.end`](/reference/set) moves the live page into its rest
   :callouts='[
     {"quote": "SET VERDICT 5 Reps 140 lbs 12%", "text": "The set just finished: reps, load and velocity loss."},
     {"quote": "SET REPS LBS RPE 1 5 140 —", "text": "The set log. RPE is a dash here too."},
-    {"quote": "Next · Cable Chest Press · set 2 of 3", "text": "What the plan has next."},
+    {"quote": "Next: Cable Chest Press, set 2 of 3", "text": "What the plan has next."},
     {"quote": "VOLUME 5 TONNAGE 700 lbs", "text": "The session so far: reps, and reps times load."},
     {"quote": "1/8 sets", "text": "One working set done out of eight planned."}
   ]'
@@ -99,7 +99,7 @@ Closing a set with [`set.end`](/reference/set) moves the live page into its rest
 The countdown ring runs down the rest the plan set for this exercise. When the plan sets
 none, it runs a default for the exercise's training intent, captioned "Default rest", with
 the intent and any added seconds when there are some
-(`src/dashboard/spa/live-page/RestView.tsx:252-285`<!-- anchor: restBasisCaption -->, `src/analytics/rest-defaults.ts:145-155`<!-- anchor: intent_default_extended -->,
+(`src/dashboard/spa/live-page/live-copy.ts:93-111`<!-- anchor: restBasisCaption -->, `src/analytics/rest-defaults.ts:145-155`<!-- anchor: intent_default_extended -->,
 `src/coach-copy/dashboard.ts`).
 The [pacing and form tour](/guides/dashboard-pacing-and-form) covers the ring and the pace
 footer.

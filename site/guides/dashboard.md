@@ -38,15 +38,16 @@ shows what the server records.
   server and no other machine can reach it (`src/dashboard/server.ts`).
 - **One per session.** Each Claude Code session runs its own server, and each server starts
   its own dashboard on its own port (`src/server.ts:152-161`<!-- anchor: resolveDashboardPort -->).
-- **Mostly read-only.** The live page only reads. The plan builder, the check-in page and the
-  session summary's check-in write, and each write needs a same-origin request that carries a
-  per-boot write token (`src/dashboard/server.ts`, `src/dashboard/write-guard.ts`). Both
+- **Mostly read-only.** Four places write: the live page's +30 s and Skip buttons, the plan
+  builder, the check-in page and the session summary's check-in. Each write needs a same-origin
+  request that carries a per-boot write token (`src/dashboard/server.ts`,
+  `src/dashboard/write-guard.ts`). The rest buttons change only the countdown, and both
   check-ins write only through a short allowlist of store-only tools, so no page drives the device
   (`src/actions/allowlist.ts`).
 - **No effort reading yet.** The live page and the session summary show velocity loss and a
   fatigue verdict, but no measured RPE or reps in reserve. The live page does show an effort
   target under the prescription: the plan's RPE, or your tier's default target
-  (`src/dashboard/spa/live-page/model.ts:583-600`<!-- anchor: function deriveEffort -->). The
+  (`src/dashboard/spa/live-page/model.ts:606-623`<!-- anchor: function deriveEffort -->). The
   [effort readout](/coming-soon/effort-readout) is coming soon.
 
 No capture on this site comes from a real Voltra. Most captures come from the real MCP

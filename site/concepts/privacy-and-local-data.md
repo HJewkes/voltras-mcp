@@ -74,9 +74,10 @@ One setting changes that. `VMCP_REMOTE_HOST` opens a second local port that `tai
 can forward to, for phones and tablets you have paired. It is off unless you set it
 (`src/dashboard/remote/listener.ts`).
 
-Most of its routes only read: the live view, your history, your plan, and your goals
+Most of its routes only read: the live readings, your history, your plan, and your goals
 (`src/dashboard/server.ts:28-85`<!-- anchor: GET /api/snapshot -->). A small set of routes can change things: six routes that edit
-your training plan, and an action route that runs only tools on a fixed list
+your training plan, two that extend or skip the running rest, and an action route that runs only
+tools on a fixed list
 (`src/dashboard/server.ts:87-104`<!-- anchor: All six carry the SAME guards -->, `src/dashboard/server.ts:1446-1454`<!-- anchor: allowlist -->).
 
 Every change request passes a guard before anything else happens

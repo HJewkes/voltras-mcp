@@ -14,6 +14,8 @@ import {
   type DashboardServerHandle,
   type DashboardServerState,
 } from '../server.js';
+import { initialAccumulatorState, reduceSnapshot, type Snapshot } from '../spa/adapter.js';
+import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
 import { WRITE_TOKEN_HEADER } from '../write-guard.js';
 
 const ENDED_AT = '2026-09-18T12:01:00.000Z';
@@ -34,6 +36,12 @@ function closedSet(setId: string, reps: Rep[] = [REP]): ActiveSet {
     reps,
   };
 }
+
+const OPEN_SET: ActiveSet = {
+  ...closedSet('set-open', []),
+  endedAt: undefined,
+  status: 'active',
+};
 
 let store: SessionStore;
 let handle: DashboardServerHandle;
@@ -128,9 +136,12 @@ const extend = (actionId: string, over: object = {}): Promise<Reply> =>
 const skip = (actionId: string, over: object = {}): Promise<Reply> =>
   post('/api/rest/skip', { actionId, restId: 'set-1', ...over });
 
-async function snapshotRest(): Promise<Record<string, unknown> | null> {
-  const res = await fetch(`${origin()}/api/snapshot`);
-  return ((await res.json()) as { rest: Record<string, unknown> | null }).rest;
+async function readSnapshot(): Promise<Snapshot> {
+  return (await (await fetch(`${origin()}/api/snapshot`)).json()) as Snapshot;
+}
+
+async function snapshotRest(): Promise<Snapshot['rest']> {
+  return (await readSnapshot()).rest;
 }
 
 /** Open a stream and return a reader for the `rest` of each snapshot it is sent. */
@@ -171,6 +182,40 @@ describe('the snapshot rest', () => {
     live.completed = [closedSet('set-0', [])];
 
     expect(await snapshotRest()).toMatchObject({ restId: null, elapsedMs: null, seconds: 120 });
+  });
+
+  it('names no rest while a set is open, and gives the taps back if it closes empty', async () => {
+    await extend('a1');
+    live.open = OPEN_SET;
+    expect(await snapshotRest()).toMatchObject({
+      restId: null,
+      elapsedMs: null,
+      seconds: 120,
+      addedSeconds: 0,
+    });
+
+    live.open = undefined;
+    live.completed.push(closedSet('set-2', []));
+    expect(await snapshotRest()).toMatchObject({ restId: 'set-1', addedSeconds: 30 });
+  });
+
+  it('gives a page no clock and nothing to tap while a set is open', async () => {
+    const resting = reduceSnapshot(initialAccumulatorState(), await readSnapshot(), nowMs);
+    expect(resting.restStartMs).not.toBeNull();
+    live.open = OPEN_SET;
+    const snapshot = await readSnapshot();
+
+    for (const before of [resting, initialAccumulatorState()]) {
+      const accumulator = reduceSnapshot(before, snapshot, nowMs);
+      const model = mapStoreToDashboardModel({
+        snapshot,
+        accumulator,
+        live: null,
+        prescription: null,
+      });
+      expect(accumulator.restStartMs).toBeNull();
+      expect(model).toMatchObject({ rest: null, restElapsedMs: null });
+    }
   });
 });
 

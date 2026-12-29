@@ -33,7 +33,7 @@ npm run build && npm run build:dashboard
 ```
 
 `npm run build` alone gives you a working server whose `/app` page shows only a "SPA not
-built" placeholder (`src/dashboard/server.ts:2566-2569`<!-- anchor: SPA_NOT_BUILT_HTML -->). The plugin
+built" placeholder (`src/dashboard/server.ts:2580-2583`<!-- anchor: SPA_NOT_BUILT_HTML -->). The plugin
 launcher runs `npm run build:dashboard` for you when the built dashboard is missing or older
 than its source (`plugins/voltras-channel/bin/voltras-mcp-launch.sh:80-87`<!-- anchor: npm run build:dashboard -->).
 
@@ -82,7 +82,7 @@ so another computer or a phone on your network cannot reach it
 You can open it at any point in a session. While a session is open, the server sends that
 session's finished sets with every update, so a page opened or reloaded mid-session shows
 the sets already done (`src/state/live-state.ts:1471-1482`<!-- anchor: snapshotCompletedSets -->,
-`src/dashboard/spa/adapter.ts:838-848`<!-- anchor: function summariseCompletedEntry -->). When the session ends, the live page clears its set
+`src/dashboard/spa/adapter.ts:844-854`<!-- anchor: function summariseCompletedEntry -->). When the session ends, the live page clears its set
 log; the **review** screen shows the finished session.
 
 Before a Voltra connects, the live page says so instead of showing empty panels:
@@ -108,7 +108,7 @@ server logs the reason to stderr and keeps running without a dashboard
 ### The page says "SPA not built"
 
 The server is built but the dashboard is not. Run `npm run build:dashboard` and reload the
-page (`src/dashboard/server.ts:2566-2569`<!-- anchor: SPA_NOT_BUILT_HTML -->).
+page (`src/dashboard/server.ts:2580-2583`<!-- anchor: SPA_NOT_BUILT_HTML -->).
 
 ### The page shows a different session
 
