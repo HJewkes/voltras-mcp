@@ -1,7 +1,7 @@
 // Which writes a paired device may make (VW-854).
 //
-// An allowlist of exact action names, covering dashboard actions, plan routes and rest
-// routes alike. Anything not named here is refused, so a new write route is closed to
+// An allowlist of exact action names, covering dashboard actions, plan routes, rest
+// routes and control routes alike. Anything not named here is refused, so a new write route is closed to
 // paired devices until someone adds it on purpose.
 
 import type { DeviceKind } from './paired-devices.js';
@@ -12,7 +12,16 @@ const EFFORT_ACTIONS = ['set.report_effort', 'set.clear_effort'];
 /** What the lifter reports about themselves. The owner allowed these from a paired device. */
 const SELF_REPORTS = ['profile.log_bodyweight', 'profile.log_weekly_checkin', 'session.checkin'];
 
-const ALLOWED: readonly string[] = ['rest.extend', 'rest.skip', ...EFFORT_ACTIONS, ...SELF_REPORTS];
+/** "Release load" (VW-848). The route also refuses while `VMCP_DASHBOARD_CONTROL` is off. */
+const CONTROL = ['control.release_load'];
+
+const ALLOWED: readonly string[] = [
+  'rest.extend',
+  'rest.skip',
+  ...EFFORT_ACTIONS,
+  ...SELF_REPORTS,
+  ...CONTROL,
+];
 
 const DEVICE_WRITES: Readonly<Record<DeviceKind, ReadonlySet<string>>> = {
   phone: new Set(ALLOWED),

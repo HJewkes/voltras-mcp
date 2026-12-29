@@ -262,7 +262,8 @@ export function registerServerTools(
       '`dashboardDisabledReason` is `"disabled"` when `VMCP_DASHBOARD_PORT=off` turned the ' +
       'sidecar off on purpose, and `null` for every other unavailable case (e.g. a port conflict). ' +
       '`remoteAccess` says whether paired phones and tablets can reach the dashboard ' +
-      '(`listening`), and the `reason` when they cannot.',
+      '(`listening`), and the `reason` when they cannot. `dashboardControl` is what a dashboard ' +
+      'screen may do to the units, from VMCP_DASHBOARD_CONTROL; no tool can change it.',
     callback: wrapHandler(ServerHealthInput, () =>
       Promise.resolve({
         version: VMCP_VERSION,
@@ -282,6 +283,7 @@ export function registerServerTools(
         dashboardUrl: state.dashboard?.url ?? null,
         dashboardDisabledReason: state.dashboard?.disabledReason ?? null,
         remoteAccess: state.remoteAccess ?? null,
+        dashboardControl: state.config.dashboardControl,
         ...resolveChannelStatus(state),
         ...resolveLeaseStatus(state),
       }),

@@ -33,6 +33,11 @@ describe.each(['phone', 'ipad'] as const)('a paired %s', (kind) => {
     expect(allowed(['rest.extend', 'rest.skip'])).toEqual(['rest.extend', 'rest.skip']);
   });
 
+  it('may release the load, by the name of its own route and no other', () => {
+    const names = ['control.release_load', 'control.release-load', 'release_load', 'control'];
+    expect(allowed(names)).toEqual(['control.release_load']);
+  });
+
   it('may call no device tool', () => {
     expect(deviceTools.length).toBeGreaterThan(10);
     expect(allowed(deviceTools)).toEqual([]);

@@ -12,6 +12,8 @@ sources:
   - src/dashboard/session-review-api.ts
   - src/analytics/session-review.ts
   - src/dashboard/write-guard.ts
+  - src/dashboard/control-routes.ts
+  - src/state/release-load.ts
   - src/store/sqlite-store.ts
   - src/dashboard/muscle-strength-api.ts
   - src/analytics/side-comparison.ts
@@ -370,6 +372,33 @@ answer. The page saves one through the action route as `report_effort`, and remo
 `clear_effort`, both under `set`. Each accepted tap sends a `rest` event and a fresh
 snapshot on `/api/stream`.
 
+## Release load
+
+`POST /api/control/release-load` releases the load on every connected unit at once. It is not a
+way to stop a set: it travels over the network and Bluetooth, and either can fail. **The unit's
+own controls are the stop.** No page has a button for it yet.
+
+It is off unless [`VMCP_DASHBOARD_CONTROL`](/reference/environment-variables) is `release` or
+higher. While it is off, both ports answer 403 `control_off`.
+
+- It works while another client holds the device, during a handover, and with a set open
+  (`src/state/release-load.ts`).
+- Every write goes out before any unit has answered, so one side never waits for the other.
+- The body is `{ actionId }`, and may be empty. Any other field answers 400 `invalid_input`. A
+  body that is broken, or has not arrived within 0.2 seconds, does not hold the release back
+  (`src/dashboard/control-routes.ts`).
+- A repeated `actionId` releases again. It never replays an earlier answer.
+
+The answer is 200 with `{ ok, sides }`. Each side is `{ slot, verdict }`, any not confirmed first:
+
+- `confirmed`: the unit reported the release.
+- `unconfirmed`: the release was sent, and the unit did not report it.
+- `failed`: the release could not be sent.
+- `offline`: the unit is not connected, and may still be loaded.
+
+`ok` is `true` only when there is at least one side and every one is `confirmed`. Treat anything
+else, no answer included, as still loaded.
+
 ## Plan builder write routes
 
 The plan builder page writes through a small REST
@@ -382,7 +411,7 @@ which unplans one exercise and closes the gap it leaves in the template's order
 `src/store/sqlite-store.ts:5405`<!-- anchor: deletePlannedExercise -->, VW-121) — a plain delete of the planned row, not of any
 session that was actually trained against it: the assignment linking a past session to that
 plan entry falls back to unlinked rather than disappearing. So: the snapshot
-and the stream are read-only; the plan, action and rest routes are not.
+and the stream are read-only; the plan, action, rest and release routes are not.
 
 Every request, read or write, must name a loopback `Host` (`127.0.0.1`, `localhost` or
 `[::1]`) and carry no `X-Forwarded-*` or `Tailscale-*` header. Anything else answers 403
@@ -399,7 +428,8 @@ Setting [`VMCP_REMOTE_HOST`](/reference/environment-variables) opens a second po
 the same routes to paired devices only. Until a device is paired, every route answers 401
 `not_paired` except the pairing page at `/` and `/app`, `POST /api/pair`, the web manifest and
 the app icons (`src/dashboard/remote/gate.ts`). A paired device may extend or skip a rest and
-save bodyweight, the weekly check-in and the session check-in; any other write answers 403 `device_not_allowed`
+save bodyweight, the weekly check-in and the session check-in. It may release the load when
+`VMCP_DASHBOARD_CONTROL` allows it. Any other write answers 403 `device_not_allowed`
 (`src/dashboard/remote/device-writes.ts`).
 
 ### Pairing a phone or iPad

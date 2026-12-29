@@ -109,6 +109,11 @@
 //                          pass the write guard above and are audited. See
 //                          `rest-routes.ts`.
 //
+//   ── Release load (VW-848) ───────────────────────────────────────────────
+//   POST /api/control/release-load — release every unit, with no lease. Refused
+//                          unless `VMCP_DASHBOARD_CONTROL` is on. Answers
+//                          `{ ok, sides }`. See `state/release-load.ts`.
+//
 //   ── Phones and iPads (VW-854) ───────────────────────────────────────────
 //   `/api/devices*` pairs, lists and revokes devices. Only this listener has
 //   it, through `loopbackRoutes`; see `remote/pairing-routes.ts`.
@@ -259,7 +264,15 @@ import {
 import type { ReplayRecord } from '../state/replay-record.js';
 import type { RestTimerRegistry } from '../state/rest-timer.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
+import { controlIncludes, type DashboardControl } from '../state/release-load.js';
 import { publishUiAction } from '../state/ui-action-event.js';
+import {
+  matchControlRoute,
+  readReleaseRequest,
+  recordRelease,
+  type RELEASE_LOAD_ACTION,
+  type ReleaseSource,
+} from './control-routes.js';
 import {
   executeRestTap,
   isRestAction,
@@ -477,6 +490,8 @@ export interface DashboardServerState {
    * keep working — the action route answers 501 without it, rather than 500.
    */
   actionTools?: CapturedTools;
+  /** What a screen may do to the units (VW-848). Without it every control route refuses. */
+  control?: DashboardControl;
   /** Set only while replaying a stored moment (VW-1060). */
   replay?: ReplayRecord;
 }
@@ -844,11 +859,22 @@ async function handleWrite(
     sendJson(res, 404, { error: 'not_found' });
     return;
   }
+  if (route.kind === 'control' && !controlIncludes(state.control?.level ?? 'off', 'release')) {
+    sendJson(res, 403, {
+      error: 'control_off',
+      message: 'dashboard control is switched off on this server',
+    });
+    return;
+  }
   if (access.via === 'remote' && !isDeviceWriteAllowed(access.device.kind, actionNameOf(route))) {
     sendJson(res, 403, {
       error: 'device_not_allowed',
       message: 'a paired device may not make this change',
     });
+    return;
+  }
+  if (route.kind === 'control') {
+    await handleReleaseLoad(req, res, state, access);
     return;
   }
   if (route.kind === 'action') {
@@ -1570,6 +1596,37 @@ async function handleRestTap(
 }
 
 /**
+ * `POST /api/control/release-load` (VW-848). The answer goes out before the audit row, so a
+ * slow or failed audit cannot hold it up or change it.
+ */
+async function handleReleaseLoad(
+  req: IncomingMessage,
+  res: ServerResponse,
+  state: DashboardServerState,
+  access: RequestAccess,
+): Promise<void> {
+  const { control, store } = state;
+  if (control === undefined) throw new Error('the control route ran with no control wired');
+  const { hasUnknownField, actionId } = await readReleaseRequest(req);
+  if (hasUnknownField) {
+    sendJson(res, 400, { error: 'invalid_input', message: 'the body takes only actionId' });
+    return;
+  }
+  const report = await control.releaseLoad();
+  sendJson(res, 200, report);
+  if (!hasActionStore(store)) return;
+  const { sessionId } = activeSessionContext(state);
+  await recordRelease(store, actionId, { ...tapSource(access), sessionId }, report);
+}
+
+/** Who a tap came from, as far as this server can tell. The body has no say. */
+function tapSource(access: RequestAccess): Pick<ReleaseSource, 'surface' | 'deviceId'> {
+  if (access.via === 'loopback') return { surface: 'wall' };
+  const { id, kind } = access.device;
+  return { surface: DEVICE_SURFACES[kind], deviceId: id };
+}
+
+/**
  * Push one `ui_action` event for a write that changed something (VW-1129): not a replay, a
  * refusal or a dry run. A failure here is logged, because the write itself already holds.
  */
@@ -1878,7 +1935,12 @@ interface RestRoute {
   name: RestActionName;
 }
 
-type WriteRoute = ActionRoute | RestRoute | PlanRoute;
+interface ControlRoute {
+  kind: 'control';
+  name: typeof RELEASE_LOAD_ACTION;
+}
+
+type WriteRoute = ActionRoute | RestRoute | ControlRoute | PlanRoute;
 
 /** The one path → route match every write goes through. Null means no match. */
 function matchWriteRoute(method: PlanMutationMethod, pathname: string): WriteRoute | null {
@@ -1886,6 +1948,8 @@ function matchWriteRoute(method: PlanMutationMethod, pathname: string): WriteRou
   if (action !== null) return { kind: 'action', method, name: decodeURIComponent(action[1]) };
   const rest = method === 'POST' ? matchRestRoute(pathname) : null;
   if (rest !== null) return { kind: 'rest', name: rest };
+  const control = method === 'POST' ? matchControlRoute(pathname) : null;
+  if (control !== null) return { kind: 'control', name: control };
   return matchPlanRoute(method, pathname);
 }
 
@@ -1929,8 +1993,7 @@ async function readWriteBody(
 ): Promise<Record<string, unknown>> {
   const body = await readJsonBody(req);
   if (access.via === 'loopback') return body;
-  const { id, kind } = access.device;
-  return { ...body, surface: DEVICE_SURFACES[kind], deviceId: id };
+  return { ...body, ...tapSource(access) };
 }
 
 /**

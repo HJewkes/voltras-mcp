@@ -1,0 +1,68 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the units are released one after the other",
+      "file": "src/state/release-load.ts",
+      "find": "unloadBar(state, slotsToRelease(state))",
+      "replace": "(async () => {\n      const sides = [];\n      for (const id of slotsToRelease(state)) sides.push(...(await unloadBar(state, [id])).sides);\n      return { sides };\n    })()",
+      "kills": [
+        "the writes go out to both units before either answers, and before the call first yields"
+      ]
+    },
+    {
+      "name": "a unit that reads unloaded is skipped",
+      "file": "src/state/release-load.ts",
+      "find": "slot.client.isConnected || readSlotLoadState(slot) !== 'unloaded'",
+      "replace": "readSlotLoadState(slot) !== 'unloaded'",
+      "kills": ["which units releases a unit that already reads unloaded"]
+    },
+    {
+      "name": "an offline unit that may be loaded is not reported",
+      "file": "src/state/release-load.ts",
+      "find": "slot.client.isConnected || readSlotLoadState(slot) !== 'unloaded'",
+      "replace": "slot.client.isConnected",
+      "kills": ["which units reports an offline unit that may still be loaded, first"]
+    },
+    {
+      "name": "the unused placeholder slot is reported",
+      "file": "src/state/release-load.ts",
+      "find": "slot.client.isConnected || readSlotLoadState(slot) !== 'unloaded'",
+      "replace": "slot.slotId !== ''",
+      "kills": [
+        "which units leaves out the placeholder slot no unit has used",
+        "which units is not ok when there was nothing to release"
+      ]
+    },
+    {
+      "name": "nothing to release reads as released",
+      "file": "src/state/release-load.ts",
+      "find": "sides.length > 0 && ",
+      "replace": "",
+      "kills": ["which units is not ok when there was nothing to release"]
+    },
+    {
+      "name": "a release waits behind the loan",
+      "file": "src/state/release-load.ts",
+      "find": "  const { sides } = await",
+      "replace": "  if (state.lease.isLent()) throw new Error('on loan');\n  const { sides } = await",
+      "kills": ["who holds the device releases while a screen has the device on loan"]
+    },
+    {
+      "name": "a release is not counted as a device command",
+      "file": "src/state/release-load.ts",
+      "find": "state.lease.commands.run(() => unloadBar(state, slotsToRelease(state)))",
+      "replace": "unloadBar(state, slotsToRelease(state))",
+      "kills": [
+        "who holds the device releases while a device command is running, and is counted as one itself"
+      ]
+    },
+    {
+      "name": "a level does not include the ones before it",
+      "file": "src/state/release-load.ts",
+      "find": "indexOf(level) >=",
+      "replace": "indexOf(level) ===",
+      "kills": ["the control level includes every level before it"]
+    }
+  ]
+}

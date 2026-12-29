@@ -37,7 +37,7 @@ shows what the server records.
 - **Local.** The dashboard binds `127.0.0.1` only, so you open it on the machine that runs the
   server and no other machine can reach it (`src/dashboard/server.ts`).
 - **One per session.** Each Claude Code session runs its own server, and each server starts
-  its own dashboard on its own port (`src/server.ts:155-164`<!-- anchor: resolveDashboardPort -->).
+  its own dashboard on its own port (`src/server.ts:157-166`<!-- anchor: resolveDashboardPort -->).
 - **Mostly read-only.** Four places write: the live page's rest buttons and effort question, the plan
   builder, the check-in page and the session summary's check-in. Each write needs a same-origin
   request that carries a per-boot write token (`src/dashboard/server.ts`,

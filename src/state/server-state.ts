@@ -65,6 +65,7 @@ import { CoercionWatch } from './coercion-watch.js';
 import { BilateralReconciler } from './bilateral-reconciler.js';
 import { RestAdjustment } from './rest-adjustment.js';
 import { RestTimerRegistry } from './rest-timer.js';
+import type { DashboardControl } from './release-load.js';
 import type { ReplayRecord } from './replay-record.js';
 import type { CableRestTracker } from './cable-rest.js';
 import type { MotorReleaseRecord } from './motor-release.js';
@@ -480,6 +481,8 @@ export interface ServerState {
   dashboard?: { available: boolean; url: string | null; disabledReason: 'disabled' | null };
   /** The remote listener's one bind attempt (VW-854). Set beside `dashboard`. */
   remoteAccess?: RemoteAccessStatus;
+  /** What a dashboard screen may do to the units (VW-848). Set once at boot. */
+  control?: DashboardControl;
   /** Set only while replaying a stored moment (VW-1060): the moment, and what is unknown. */
   replay?: ReplayRecord;
   /**

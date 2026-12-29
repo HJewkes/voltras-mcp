@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the audit write moved before the release",
+      "file": "src/dashboard/server.ts",
+      "find": "  const report = await control.releaseLoad();\n  sendJson(res, 200, report);\n  if (!hasActionStore(store)) return;\n  const { sessionId } = activeSessionContext(state);\n  await recordRelease(store, actionId, { ...tapSource(access), sessionId }, report);\n",
+      "replace": "  const { sessionId } = activeSessionContext(state);\n  if (hasActionStore(store)) {\n    const pending = { ok: true, sides: [] };\n    await recordRelease(store, actionId, { ...tapSource(access), sessionId }, pending);\n  }\n  sendJson(res, 200, await control.releaseLoad());\n",
+      "kills": [
+        "a release is recorded only after the unit has answered",
+        "a release is answered while its audit row is still waiting"
+      ]
+    },
+    {
+      "name": "the answer waits for the audit row",
+      "file": "src/dashboard/server.ts",
+      "find": "  sendJson(res, 200, report);\n  if (!hasActionStore(store)) return;\n  const { sessionId } = activeSessionContext(state);\n  await recordRelease(store, actionId, { ...tapSource(access), sessionId }, report);\n",
+      "replace": "  const { sessionId } = activeSessionContext(state);\n  if (hasActionStore(store)) {\n    await recordRelease(store, actionId, { ...tapSource(access), sessionId }, report);\n  }\n  sendJson(res, 200, report);\n",
+      "kills": ["a release is answered while its audit row is still waiting"]
+    },
+    {
+      "name": "the route ignores the control level",
+      "file": "src/dashboard/server.ts",
+      "find": "!controlIncludes(state.control?.level ?? 'off', 'release')",
+      "replace": "state.control === undefined",
+      "kills": [
+        "with the level off refuses on the local port, and writes to no unit",
+        "with the level off refuses a paired phone, and writes to no unit"
+      ]
+    },
+    {
+      "name": "a late body holds the release back",
+      "file": "src/dashboard/control-routes.ts",
+      "find": "  const timer = setTimeout(giveUp, waitMs);",
+      "replace": "  const timer = setTimeout(giveUp, waitMs * 1000);",
+      "kills": ["the body does not hold back a release when it never finishes arriving"]
+    },
+    {
+      "name": "an unknown field is ignored",
+      "file": "src/dashboard/server.ts",
+      "find": "  if (hasUnknownField) {",
+      "replace": "  if (hasUnknownField && actionId === '') {",
+      "kills": ["the body refuses a field it does not know, and writes to no unit"]
+    },
+    {
+      "name": "a repeated id is not recorded",
+      "file": "src/dashboard/control-routes.ts",
+      "find": "    if (first.body.replayed !== false) await record(randomUUID());\n",
+      "replace": "    if (first.body.replayed !== false) return;\n",
+      "kills": ["a release runs again for a repeated id, with a row of its own"]
+    },
+    {
+      "name": "a paired device is recorded as the wall",
+      "file": "src/dashboard/server.ts",
+      "find": "  return { surface: DEVICE_SURFACES[kind], deviceId: id };",
+      "replace": "  return { surface: 'wall', ...(kind === 'ipad' ? { deviceId: id } : {}) };",
+      "kills": ["who may send it records a paired phone from its pairing"]
+    }
+  ]
+}

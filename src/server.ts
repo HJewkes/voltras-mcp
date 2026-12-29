@@ -31,6 +31,7 @@ import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
 import { startSessionJournal } from './state/journal-install.js';
+import { createDashboardControl } from './state/release-load.js';
 import { prepareReplay } from './state/replay-boot.js';
 import { installCueLayer } from './voice/cue-delivery/install.js';
 import {
@@ -148,6 +149,7 @@ export async function runServer(): Promise<void> {
     // work with zero MCP clients attached, and must not run the lease-wrapped
     // callbacks a connection installs (VW-502, `actions/capture-handlers.ts`).
     state.actionTools = captureActionHandlers(state);
+    state.control = createDashboardControl(state.config, state);
     registerClient(state, connection);
     wireProcessState(state, connection);
     // Before activation, so the first real tool call is journaled (VW-1059).
