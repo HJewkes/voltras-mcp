@@ -41,6 +41,7 @@ import {
   flowMayRun,
   loadUnknownNote,
   noteMotorCommandResult,
+  noteSlotDisconnect,
   readSlotLoadState,
   trackGuidedLoadTrigger,
   type LoadState,
@@ -141,6 +142,8 @@ import { assertNoUnloadRunning, isReleaseHeld } from '../state/unload-hold.js';
 import { bindUnit, handOverLoadMark } from '../state/device-load-marks.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import { trackUnitWork } from '../state/unit-work.js';
+import { closeLink, leaveIdle } from './device-disconnect.js';
+import { finalizeSet } from './set-tools.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
   sendGuidedLoadExit,
@@ -619,7 +622,7 @@ const SET_PASSIVE_SCAN_DESCRIPTION =
   'Turn the background BLE scanner on or off (off at server start). While on, a newly-seen Voltra publishes a `voltras_available` channel event; `intervalSeconds` (5-600) sets the sweep period. The scanner skips its window entirely while any slot is connected, so it never fights device.scan or device.connect for the adapter — do not rely on it to notice a device while one is already up. Idempotent in both directions. Returns `{ ok, enabled, intervalSeconds }` when enabling and `{ ok, enabled: false }` when disabling.';
 
 const DISCONNECT_DESCRIPTION =
-  'Drop the BLE link for one slot. Best-effort returns the device to Idle first so it leaves any active workout and shows its home screen; a failed mode write is logged and never blocks teardown. `slot` defaults to `primary`, which survives the disconnect with a fresh client and a fresh LiveState so the next device.connect works; any other slot is removed outright and frees its place against the slot cap. A disconnect against an already-idle primary slot is a true no-op and still returns `{ ok: true }`. An error from the underlying disconnect is rethrown only AFTER slot teardown, so the bookkeeping is clean either way. Does NOT close an open session or set — call set.end and session.end first or the in-flight set is left unpersisted.';
+  'Drop the BLE link for one slot. Best-effort returns the device to Idle and stops its motor first so it leaves any active workout and shows its home screen; when those writes fail or do not end within 2 seconds the link is dropped without them, and `load_state` reads `unknown` after a reconnect until the device reports a release (VW-1228). `slot` defaults to `primary`, which survives the disconnect with a fresh client and a fresh LiveState so the next device.connect works; any other slot is removed outright and frees its place against the slot cap. A disconnect against an already-idle primary slot is a true no-op and still returns `{ ok: true }`. An error from the underlying disconnect is rethrown only AFTER slot teardown, so the bookkeeping is clean either way. `DISCONNECT_TIMEOUT` means the link itself did not close: the unit is still connected and may be loaded. Does NOT close an open session; call set.end and session.end first. A set still open on a slot that is removed is saved as it stands; on `primary` it stays open, so call set.end.';
 
 const SET_WEIGHT_DESCRIPTION =
   'SETTINGS layer (see docs/vocabulary.md): set the base training weight for one slot (5-200 lbs, integer). This is a SETTING, not a load engagement: the firmware holds the previously-engaged load until the cable goes slack, so a change made under tension does not apply to the rep in progress or to the remainder of the current set (VW-170). When the change is made under tension — a set is active, or `load_state` reads `loaded` or `unknown` — the result carries a `weightChangeWarning` sentence saying so; the write still goes through and this is never an error. `weightChangeWarning` is null otherwise. The value is snapshotted into the set header at set.start, so set the weight BEFORE set.start or the recorded set carries the old number (VW-165). A device-side coercion (the firmware landing somewhere other than the requested value) surfaces asynchronously as a `setting_coerced` channel event, never as an error here — confirm with device.get_state.' +
@@ -860,46 +863,32 @@ export function registerDeviceTools(
       const slot = getSlot(state, slotId);
       const id = slot.client.connectedDeviceId;
       const wasConnected = slot.client.isConnected && id !== null;
-      // Capture the adapter reference BEFORE manager.disconnect runs.
-      // `manager.disconnect(id)` calls `client.dispose()` internally, which
-      // clears the adapter reference; capturing here lets us still force-close
-      // the adapter even if the manager path errors mid-teardown. Fixes the
-      // slot-routing bug where a disconnect on one slot could strand the
-      // other slot's adapter handle.
+      // Capture the adapter reference BEFORE the link closes: the SDK's disconnect clears it, and
+      // it is still needed to force-close the adapter if that path fails mid-teardown. Fixes the
+      // slot-routing bug where a disconnect on one slot could strand the other slot's adapter
+      // handle.
       const adapterRef = slot.client.getAdapter();
-      // Best-effort: return the device to Idle before tearing down the BLE
-      // link so the device exits any active workout and shows its home screen.
-      // If the write fails (link already dead, device rejected it, etc.) we
-      // log at info level and proceed — this must never block teardown.
-      // Skipped on a held slot (VW-1198): it would queue behind the hung write, and dropping
-      // the link is the way out.
-      if (wasConnected && !isReleaseHeld(slot)) {
-        try {
-          await slot.client.setMode(TrainingMode.Idle);
-        } catch (e) {
-          log.info('device.disconnect: setMode(Idle) failed (best-effort, proceeding)', e);
-        }
-      }
+      const leftIdle = wasConnected && (await leaveIdle(slot));
+      const setWasOpen = slot.live.set !== undefined;
+      // Started once the writes are over and before the link closes: it reads the unit in this
+      // same tick, and no frame can open another set on the slot after it.
+      const saved = slotId === PRIMARY_SLOT ? true : saveOpenSet(state, slotId);
       let managerDisconnectError: unknown = null;
       if (wasConnected) {
-        try {
-          await state.manager.disconnect(id);
-        } catch (e) {
-          // Swallow into the local var; we still want the defensive teardown
-          // below to run so slot bookkeeping reaches a clean terminal state.
-          // The error is rethrown after slot teardown so the tool still
-          // surfaces failure to the caller.
-          managerDisconnectError = e;
-        }
+        // Rethrown after slot teardown, so the bookkeeping reaches a clean end state either way.
+        managerDisconnectError = await closeLink(state, slot, id, leftIdle);
+        // A unit cut off mid-set, or one that never took its stop, may still hold the load.
+        noteSlotDisconnect(slot, setWasOpen || !leftIdle);
       }
       // Belt-and-suspenders BLE teardown: force-close a captured adapter even
-      // if `manager.disconnect` succeeded silently against a partial-disconnect
+      // if the SDK's disconnect succeeded silently against a partial-disconnect
       // path (W3C `device.gatt.disconnect()` is fire-and-forget; the SimpleBLE
       // handle map can leak), then dispose the slot client (idempotent —
-      // returns early if `manager.disconnect` already disposed it). Both steps
+      // returns early if the SDK already disposed it). Both steps
       // are best-effort and log-at-info on failure so slot bookkeeping below
       // still reaches a clean terminal state.
       await teardownBleResources(adapterRef, slot.client);
+      const setSaved = await saved;
       // Slot teardown only runs when the slot was actually connected. A
       // disconnect against an idle primary slot stays a true no-op (the
       // existing test asserts manager.disconnect wasn't called); rebuilding
@@ -918,7 +907,7 @@ export function registerDeviceTools(
       if (managerDisconnectError !== null) {
         throw managerDisconnectError;
       }
-      return { ok: true };
+      return setSaved ? { ok: true } : { ok: true, warning: SET_NOT_SAVED };
     }),
     DISCONNECT_DESCRIPTION,
   );
@@ -1916,6 +1905,25 @@ async function connectAwaitingAcceptance(
     return await state.manager.connect(device);
   } finally {
     live?.setAwaitingAcceptance(false);
+  }
+}
+
+const SET_NOT_SAVED =
+  'The set that was open on this slot could not be saved, and it went with the slot.';
+
+/**
+ * Save the slot's open set before the slot is removed with it (VW-1228); the unit gets no write.
+ * False when the save failed.
+ */
+async function saveOpenSet(state: ServerState, slotId: string): Promise<boolean> {
+  try {
+    const stored = await finalizeSet(state, slotId, { cause: 'tool', disengageMotor: false });
+    // The save can start a rest timer, and the drop that would have ended it is over by now.
+    if (stored !== undefined) state.restTimers.cancel(slotId, 'disconnect');
+    return true;
+  } catch (err) {
+    log.error(`device.disconnect: could not save the open set on slot ${slotId}`, err);
+    return false;
   }
 }
 

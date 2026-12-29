@@ -28,7 +28,7 @@ Step through it. The user's patience for "trust me, lift it" ends at Level 2.
 | `device.exit_guided_load {slot}`                                                        | Leave a guided load. Its read-back is always `unconfirmed`                                                                                                                                               |
 | `device.set_mode {slot, mode: "WeightTraining"}`                                        | The recovery for a device stuck in Damper or Idle                                                                                                                                                        |
 | `system.lease_status` / `lease_acquire {force?, acceptLoadedDevice?}` / `lease_release` | Who holds the device, take it, give it back                                                                                                                                                              |
-| `device.disconnect {slot}`                                                              | Drop the link. Does not drop the load, and does not close an open set or session                                                                                                                         |
+| `device.disconnect {slot}`                                                              | Drop the link. Answers even when a write to the unit hangs. Does not drop the load or close a session; a set still open on a removed slot is saved, on `primary` it stays open                           |
 | `debug.recent_events {types?}`                                                          | The server's diagnostic ring buffer: rep and set boundaries, settings updates, connection changes, guided-load states. These are internal names, not channel event names. `setting_coerced` is not in it |
 | `debug.compare_rep_streams {slot}`                                                      | Analytics vs device rep count on the active set                                                                                                                                                          |
 | `debug.recording_status`                                                                | Whether the opt-in flight recorder is capturing                                                                                                                                                          |
@@ -66,7 +66,7 @@ Screen says Y  → get_state is stale; one more cascade-and-verify; if it now re
 1. Stop the user (Mode B phrasing).
 2. `set.end {slot}` if a set is open (zero reps is fine). `session.end {slot}` too if you are about to disconnect.
 3. `debug.recent_events {types: ["settings_update"]}`: no entry with your value means the write never reached the device.
-4. `device.disconnect {slot}`, or ask the user to power-cycle the unit if disconnect hangs.
+4. `device.disconnect {slot}`, or ask the user to power-cycle the unit if it answers `DISCONNECT_TIMEOUT`.
 5. `device.scan` again (connect only knows the last scan), `device.connect {slot: "auto"}`, `system.lease_acquire`.
 6. Wait for `state_confirmed: true`. Re-cascade. Verify.
 

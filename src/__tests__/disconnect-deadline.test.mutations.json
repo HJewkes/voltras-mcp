@@ -1,0 +1,86 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a held slot still gets the courtesy write",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "  if (isReleaseHeld(slot)) return false;\n",
+      "replace": "",
+      "kills": [
+        "a held unit disconnects at once mid-set, and can be connected and unloaded again",
+        "a held unit disconnects at once at rest, and can be connected and unloaded again"
+      ]
+    },
+    {
+      "name": "the courtesy write has no limit",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "  await endsWithin(writes, DISCONNECT_WRITES_MS);",
+      "replace": "  await writes;",
+      "kills": [
+        "with no unload before it, disconnects within its limit mid-set and keeps the doubt",
+        "with no unload before it, disconnects within its limit at rest and keeps the doubt"
+      ]
+    },
+    {
+      "name": "a client still in a workout is left to the SDK's disconnect",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "  if (!leftIdle || isWorkoutOpen(slot.client)) await dropLink(slot);\n",
+      "replace": "",
+      "kills": [
+        "a held unit disconnects at once mid-set, and can be connected and unloaded again",
+        "with no unload before it, disconnects within its limit mid-set and keeps the doubt"
+      ]
+    },
+    {
+      "name": "the link has no limit of its own",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "if (!(await endsWithin(dropped, LINK_CLOSE_MS))) throw linkStillOpen(slotId);",
+      "replace": "await dropped;",
+      "kills": ["says so when the link itself does not close, and can be asked again"]
+    },
+    {
+      "name": "a healthy unit gets no stop",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "    if (isWorkoutOpen(client)) await client.stopRecording();\n",
+      "replace": "",
+      "kills": ["still sends it to Idle and stops its motor first, mid-set"]
+    },
+    {
+      "name": "a unit that never took its stop is not in doubt",
+      "file": "src/tools/device-tools.ts",
+      "find": "noteSlotDisconnect(slot, setWasOpen || !leftIdle)",
+      "replace": "noteSlotDisconnect(slot, setWasOpen)",
+      "kills": [
+        "with no unload before it, disconnects within its limit at rest and keeps the doubt"
+      ]
+    },
+    {
+      "name": "the set on a removed slot is lost",
+      "file": "src/tools/device-tools.ts",
+      "find": "slotId === PRIMARY_SLOT ? true : saveOpenSet(state, slotId)",
+      "replace": "true",
+      "kills": ["keeps the set that was running"]
+    },
+    {
+      "name": "a saved set leaves its rest timer running",
+      "file": "src/tools/device-tools.ts",
+      "find": "    if (stored !== undefined) state.restTimers.cancel(slotId, 'disconnect');\n",
+      "replace": "",
+      "kills": ["leaves no rest timer behind for a set it saved"]
+    },
+    {
+      "name": "a failed save goes unsaid",
+      "file": "src/tools/device-tools.ts",
+      "find": "setSaved ? { ok: true } : { ok: true, warning: SET_NOT_SAVED }",
+      "replace": "{ ok: true }",
+      "kills": ["says so when the open set on a removed slot could not be saved"]
+    },
+    {
+      "name": "a failed write counts as taken",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "    (err: unknown) => {\n      log.info('device.disconnect: could not return",
+      "replace": "    (err: unknown) => {\n      taken = true;\n      log.info('device.disconnect: could not return",
+      "kills": ["a write that fails leaves the load in doubt too"]
+    }
+  ]
+}
