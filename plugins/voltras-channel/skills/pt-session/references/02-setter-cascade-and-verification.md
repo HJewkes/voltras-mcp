@@ -142,11 +142,18 @@ Rules:
 
 ### Two units on one bar
 
-Each unit's guided load engages on its own, and the two can behave differently. No call triggers or releases both units at once today.
+**No guided load on the bar until the bench checks pass.** Only the owner lifts this. The paired start is proven in tests; no bench run on two units is recorded.
+
+Once it is lifted, use `bilateral.start_guided_load`, never two `device.start_guided_load` calls: those start apart, and nothing calls off the other side. Each unit still engages on its own, and the two can behave differently.
 
 - **Load.** `targetWeightLbs` here, like `weightLbs` in a cascade, is one unit's setting. The planned field of the same name is both cables together on a shared bar: halve and confirm it first (`03`, "A planned load on a shared bar").
-- **Start.** Trigger both slots in one batch, never one after the other's read-back. The lifter takes the bar's weight only after `guided_load_state` reports engaged on both. If one side engages and the other does not, say "Rack it, one side is off", wait for "racked", then release both.
-- **Release.** Warn first and wait for "racked"; a lifter stuck under the bar is released at once. Send `device.unload` for both slots in one batch. Read both verdicts and repeat any `unconfirmed` side before the lifter moves. With `system.listen_start` armed and no line playing, a spoken safety stop releases every connected slot at once.
+- **Before.** Bar racked, on the safety stops. The call unloads each unit before it triggers (except from Idle). It takes `isWarmup` but not `watch`.
+- **Start.** One call prepares both units, sends both triggers together and waits until each reports `active`. For up to 2 s (`engageSkewMs`) one side can be loaded and the other slack. The lifter takes the bar's weight only after `ok: true`.
+- **`ok: true`** means both units entered guided load, not that the load is on. Nothing watches them as a pair after that. If one side is off, say "Rack it, one side is off", wait for "racked", then release both.
+- **`ok: false`** means the start was called off and an unload was tried on both units. Read `warning` out at once; `reason` is `trigger_rejected`, `skew`, `flow_ended` or `window`. A side with `load_state: unknown` may still be loaded: the lifter keeps hold of the bar and racks it, then `bilateral.unload` until both sides read `confirmed`. A side that reads `offline` got no unload at all: use the unit's own controls.
+- **An error instead of a result** (`LEASE_LOST`, say) does not tell you what either side holds. Treat both as loaded: rack it, `bilateral.unload`, read both verdicts.
+- **Unknown: a late engage.** After a call-off the server ends each unit's guided load, but if that step fails the result does not say so. Even with both releases confirmed, a unit might still engage. Hands off the bar once it is racked, read `device.get_state` on both slots and check each unit's screen before you go on or retry.
+- **Release.** Warn first and wait for "racked"; a lifter stuck under the bar is released at once. `bilateral.unload` sends both releases together. `device.unload` on one slot also covers the other side, but only while the server sees the two sets as a pair, so do not rely on it here. A side is released only once it reads `confirmed`. Read both verdicts and repeat any side that does not before the lifter moves. The unit's own controls are the stop. With `system.listen_start` armed and no line playing, a spoken safety stop releases every connected slot at once.
 
 ## Recipes
 

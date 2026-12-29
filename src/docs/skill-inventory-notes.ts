@@ -259,7 +259,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'bilateral.start_guided_load': {
     job: 'load',
     when: 'Guided load on two units sharing one bar; never two single-slot calls',
-    rule: 'On `ok: false` read `warning` to the lifter at once; a side whose `load_state` is `unknown` may still be loaded. Do not retry until both read released. `targetWeightLbs` is per unit: halve and confirm the planned load first (`03`)',
+    rule: 'No guided load on the bar until the bench checks pass; only the owner lifts this. One call triggers both. On `ok: false` read `warning` to the lifter at once; a side whose `load_state` is `unknown` may still be loaded. On an error, treat both as loaded. A late engage cannot be ruled out after a call-off (`02`). Do not retry until both read released. `targetWeightLbs` is per unit: halve and confirm the planned load first (`03`)',
   },
   'device.start_guided_load': {
     job: 'load',
