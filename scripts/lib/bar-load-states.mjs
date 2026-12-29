@@ -143,3 +143,43 @@ export const BAR_LOAD_STATES = [
     absent: ['≈', 'cables', 'treat the bar as loaded'],
   },
 ];
+
+/** A state's snapshot before its first set: the same units and loads, nothing logged. */
+function beforeFirstSet(state) {
+  const waiting = { active: null, completed: [] };
+  return {
+    ...state.snapshot,
+    session: { sessionId: 'capture', exerciseName: EXERCISE },
+    devices: state.snapshot.devices.map((entry) => ({ ...entry, sets: waiting })),
+    sets: waiting,
+  };
+}
+
+const waitingAs = (name) => beforeFirstSet(BAR_LOAD_STATES.find((state) => state.name === name));
+
+/** The loads `scripts/loaded-weight-captures.mjs` looks for before the first set. */
+export const WAITING_STATES = [
+  { name: 'one-unit', snapshot: waitingAs('ordinary-lift'), load: '40', caption: null },
+  { name: 'two-units', snapshot: waitingAs('unweighed-bar'), load: '80', caption: CABLES_ONLY },
+  { name: 'two-units-weighed', snapshot: waitingAs('weighed-bar'), load: '≈ 94', caption: ON_BAR },
+  {
+    name: 'one-setting-missing',
+    snapshot: waitingAs('partner-setting-missing'),
+    load: '—',
+    caption: TREAT_AS_LOADED,
+  },
+];
+
+/** A synthetic plan for the waiting page, so its heading takes the room a real one does. */
+export const WAITING_PLAN = {
+  source: 'prescribed',
+  sets: 3,
+  repsLow: 8,
+  weightLbs: SETTING_LBS,
+  tempo: [3, 1, 1, 0],
+  title: 'Full body A · Block 1',
+  tier: { tier: 'intermediate', confidence: 'assumed', source: 'default' },
+  exercises: [
+    { name: EXERCISE, order: 0, sets: 3, repsLow: 8, weightLbs: SETTING_LBS, active: true },
+  ],
+};
