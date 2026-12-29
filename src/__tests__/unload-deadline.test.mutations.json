@@ -133,9 +133,9 @@
     },
     {
       "name": "a disconnect waits on the hung write",
-      "file": "src/tools/device-tools.ts",
-      "find": "if (wasConnected && !isReleaseHeld(slot)) {",
-      "replace": "if (wasConnected) {",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "  if (isReleaseHeld(slot)) return false;\n",
+      "replace": "",
       "kills": ["can be disconnected without waiting on the hung write"]
     },
     {

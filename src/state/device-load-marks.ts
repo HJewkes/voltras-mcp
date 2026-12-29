@@ -8,7 +8,7 @@
 
 import type { VoltraClient } from '@voltras/node-sdk';
 
-import { flowMayRun, type LoadStateSlot, type LoadUncertainty } from './load-state.js';
+import type { LoadStateSlot, LoadUncertainty } from './load-state.js';
 import type { ServerState, SlotState } from './server-state.js';
 
 /**
@@ -31,6 +31,25 @@ export function bindUnit(slot: SlotState): BoundUnit {
 /** Whether the slot still has the connection the unit was bound on, so a result may settle it. */
 export function isStillBound({ slot, client }: BoundUnit): boolean {
   return slot.client === client;
+}
+
+/**
+ * The unit as it can be written to now: on the connection it was bound on, on
+ * whichever slot holds that, or on a newer connection to the same device. Never
+ * another unit, and undefined when no slot holds it. Never throws, so a release
+ * can go through here (VW-1217).
+ */
+export function locateUnit(state: ServerState, unit: BoundUnit): BoundUnit | undefined {
+  const slots = [...state.slots.values()];
+  const holder =
+    slots.find((slot) => slot.client === unit.client) ??
+    slots.find(
+      ({ client }) =>
+        client.isConnected &&
+        unit.deviceId !== undefined &&
+        client.connectedDeviceId === unit.deviceId,
+    );
+  return holder === undefined ? undefined : bindUnit(holder);
 }
 
 /**
@@ -61,11 +80,32 @@ export function raiseLoadDoubt(
 
 /** Whether the unit may still engage, read from wherever its mark is now. */
 export function mayUnitEngage(state: ServerState, unit: BoundUnit): boolean {
-  if (isStillBound(unit)) return flowMayRun(unit.slot);
-  if (unit.deviceId === undefined) return false;
+  return markOf(state, unit)?.flowMayRun === true;
+}
+
+/** What to read a unit's load from, once it may have left the slot it was bound on. */
+export interface UnitReading {
+  source: LoadStateSlot;
+  /** The unit is on no slot, so nothing here can write to it. */
+  departed: boolean;
+}
+
+/** Never reads another unit that has taken the slot since (VW-1217). */
+export function readUnit(state: ServerState, unit: BoundUnit): UnitReading {
+  const located = locateUnit(state, unit);
+  if (located !== undefined) return { source: located.slot, departed: false };
+  const mark = markOf(state, unit);
+  const source: LoadStateSlot = { client: unit.client };
+  if (mark !== undefined) source.loadUncertainty = mark;
+  return { source, departed: true };
+}
+
+function markOf(state: ServerState, unit: BoundUnit): LoadUncertainty | undefined {
+  if (isStillBound(unit)) return unit.slot.loadUncertainty;
+  if (unit.deviceId === undefined) return undefined;
   const holder = findHolder(state, unit.deviceId);
-  if (holder !== undefined) return flowMayRun(holder);
-  return state.stowedLoadMarks?.get(unit.deviceId)?.flowMayRun === true;
+  if (holder !== undefined) return holder.loadUncertainty;
+  return state.stowedLoadMarks?.get(unit.deviceId);
 }
 
 /** The slot connected to the unit, or else the one that last was. */

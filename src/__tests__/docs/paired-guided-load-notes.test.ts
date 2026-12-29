@@ -8,10 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 
 import { SKILL_TOOL_NOTES } from '../../docs/skill-inventory-notes.js';
-import type { ServerState } from '../../state/server-state.js';
+import type { ServerState, SlotState } from '../../state/server-state.js';
 
 vi.mock('@voltras/node-sdk', () => ({ VoltraSDKError: class extends Error {} }));
 
+const { bindUnit } = await import('../../state/device-load-marks.js');
 const { callOffPair } = await import('../../tools/pair-call-off.js');
 
 const CASCADE_PAGE = fileURLToPath(
@@ -37,7 +38,9 @@ async function calledOffSide(exit: () => Promise<void>) {
     exitGuidedLoad: exit,
   };
   const state = { slots: new Map([['left', { slotId: 'left', client, live: {} }]]) };
-  const [side] = await callOffPair(state as unknown as ServerState, ['left']);
+  const [side] = await callOffPair(state as unknown as ServerState, [
+    bindUnit(state.slots.get('left') as unknown as SlotState),
+  ]);
   return side!;
 }
 

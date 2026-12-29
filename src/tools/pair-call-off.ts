@@ -10,18 +10,18 @@ import { log } from '../logger.js';
 import {
   reapAfterExit,
   releaseSlotMotor,
-  settleSideUnload,
+  settleUnitUnload,
   tryGuidedLoadExit,
   type SideUnload,
 } from '../state/device-exit.js';
 import {
-  bindUnit,
+  locateUnit,
   mayUnitEngage,
   raiseLoadDoubt,
   type BoundUnit,
 } from '../state/device-load-marks.js';
 import { markGuidedLoadTimeout, type LoadStateSlot } from '../state/load-state.js';
-import { getSlot, type ServerState } from '../state/server-state.js';
+import type { ServerState } from '../state/server-state.js';
 import { trackUnitWork } from '../state/unit-work.js';
 
 /** `sent` means the write went out; the SDK has no report that the unit acted on it. */
@@ -38,26 +38,41 @@ export interface CalledOffSide {
  * Unload every side in the same tick, then end each side's guided-load flow.
  * Never rejects. Sides that may still engage come first, then sides whose
  * release is not confirmed. `untriggered` names sides whose trigger write failed.
+ *
+ * Takes the units as bound at the start, and one side's fault stays its own: a
+ * side that is gone, or whose teardown throws, is reported as not released and
+ * never keeps the other side loaded (VW-1217).
  */
 export async function callOffPair(
   state: ServerState,
-  slotIds: readonly string[],
+  units: readonly BoundUnit[],
   untriggered: readonly string[] = [],
 ): Promise<CalledOffSide[]> {
   const sides = await Promise.all(
-    slotIds.map((slotId) => callOffSide(state, slotId, untriggered.includes(slotId))),
+    units.map((unit) =>
+      callOffSide(state, unit, untriggered.includes(unit.slot.slotId)).catch((err: unknown) =>
+        faultedSide(unit, err),
+      ),
+    ),
   );
   return sides.sort((a, b) => doubtRank(a) - doubtRank(b));
 }
 
-/** The unload write is issued before this first yields. */
-function callOffSide(
+function faultedSide(unit: BoundUnit, err: unknown): CalledOffSide {
+  const { slotId } = unit.slot;
+  log.error(`guided load: calling off slot ${slotId} failed; it may still be loaded`, err);
+  return { slot: slotId, release: 'failed', flow_end: 'failed', load_state: 'unknown' };
+}
+
+/** The unload write is issued before this first yields. `async`, so a throw stays this side's. */
+async function callOffSide(
   state: ServerState,
-  slotId: string,
+  bound: BoundUnit,
   untriggered: boolean,
 ): Promise<CalledOffSide> {
-  const unit = bindUnit(getSlot(state, slotId));
-  return trackUnitWork(unit.client, () => releaseAndEndFlow(state, unit, untriggered));
+  const unit = locateUnit(state, bound) ?? bound;
+  const side = await trackUnitWork(unit.client, () => releaseAndEndFlow(state, unit, untriggered));
+  return { ...side, slot: bound.slot.slotId };
 }
 
 async function releaseAndEndFlow(
@@ -66,7 +81,7 @@ async function releaseAndEndFlow(
   untriggered: boolean,
 ): Promise<CalledOffSide> {
   const { slotId } = unit.slot;
-  const { outcome: release } = await settleSideUnload(state, slotId, releaseSlotMotor);
+  const { outcome: release } = await settleUnitUnload(state, unit, releaseSlotMotor);
   const flowEnd = await endFlow(state, unit, untriggered, release);
   if (release !== 'confirmed') raiseLoadDoubt(state, unit, markUnlessMarked);
   const settled = release === 'confirmed' && flowEnd === 'sent';

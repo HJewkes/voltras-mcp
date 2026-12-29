@@ -102,7 +102,8 @@ import { buildIsometricPhasePayload, type IsometricPhase } from '../state/channe
 import { publishImbalanceResult, publishMaxResult } from './isometric-result-emit.js';
 import { fence, waitFenced, LeaseLostError, type LeaseFence } from '../state/lease-fence.js';
 import { checkMountLoad, ISOMETRIC_MAX_PEAK_LBS_PER_UNIT } from '../state/mount-load-gate.js';
-import { unloadSingleSlot } from '../state/device-exit.js';
+import { settleUnitUnload, type SideUnload } from '../state/device-exit.js';
+import { bindUnit, type BoundUnit } from '../state/device-load-marks.js';
 import { wrapHandler } from './helpers.js';
 import { assertOutsideReEntryWindow, RE_ENTRY_GUARD_DESCRIPTION } from './re-entry-guard.js';
 
@@ -1341,7 +1342,7 @@ async function runSideProtocol(
  * publishing `isometric_phase` cues at an athlete whose device another session
  * now owned. The fence turns every wait inside into an abortable one.
  *
- * On an abort the device is left UNLOADED through `unloadSingleSlot`, the same exit
+ * On an abort the device is left UNLOADED through `settleUnitUnload`, the same exit
  * path `surrenderDevice` and the voice stop-phrase use. The caller was told to
  * pre-configure the cable for the hold, so the athlete may be pulling against
  * real resistance at the moment the lease goes; dropping that load is the one
@@ -1356,11 +1357,12 @@ async function withLeaseFence<T>(
   body: (leaseFence: LeaseFence) => Promise<T>,
 ): Promise<T> {
   const leaseFence = fence(state, tool);
+  const units = slotIds.flatMap((slotId) => state.slots.get(slotId) ?? []).map(bindUnit);
   try {
     return await body(leaseFence);
   } catch (err) {
     if (err instanceof LeaseLostError) {
-      await unloadAfterAbort(state, slotIds);
+      await unloadAfterAbort(state, units);
     }
     throw err;
   } finally {
@@ -1368,15 +1370,23 @@ async function withLeaseFence<T>(
   }
 }
 
-/** Every assessed slot at once, so a two-sided hold never leaves one cable loaded. */
-async function unloadAfterAbort(state: ServerState, slotIds: readonly string[]): Promise<void> {
-  const connected = slotIds.filter((slotId) => getSlot(state, slotId).client.isConnected);
+/**
+ * Every assessed unit at once, so a two-sided hold never leaves one cable loaded. A
+ * side that is gone is logged and never keeps the other one loaded (VW-1217).
+ */
+async function unloadAfterAbort(state: ServerState, units: readonly BoundUnit[]): Promise<void> {
   await Promise.all(
-    connected.map((slotId) =>
-      unloadSingleSlot(state, slotId).catch((err: unknown) => {
-        log.warn(`isometric: could not unload slot ${slotId} after a lease steal`, err);
-      }),
-    ),
+    units.map(async (unit) => {
+      const { slotId } = unit.slot;
+      const { outcome, error } = await settleUnitUnload(state, unit).catch(
+        (err: unknown): SideUnload => ({ slotId, outcome: 'failed', error: err }),
+      );
+      if (outcome === 'confirmed') return;
+      log.warn(
+        `isometric: slot ${slotId} not confirmed released after a lease steal: ${outcome}`,
+        error,
+      );
+    }),
   );
 }
 

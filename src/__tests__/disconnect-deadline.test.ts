@@ -1,0 +1,281 @@
+// VW-1228: `device.disconnect` is the way out for a unit whose Bluetooth write hangs, so it must
+// not wait on that unit. The SDK's own client and mock device, and the real tool handlers; a hung
+// link is one whose writes never settle. Whether the real Bluetooth host drops a link while a
+// write is on the wire is not shown here.
+//
+// MUTATION CONTROL: `disconnect-deadline.test.mutations.json`.
+
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
+
+import { createClientConnection, type ClientConnection } from '../client-connection.js';
+import { loadConfig } from '../config.js';
+import { log } from '../logger.js';
+import { readSlotLoadState } from '../state/load-state.js';
+import { bootstrapState, type ServerState } from '../state/server-state.js';
+import { UNLOAD_ANSWER_MS, isReleaseHeld } from '../state/unload-hold.js';
+import { DISCONNECT_WRITES_MS, LINK_CLOSE_MS } from '../tools/device-disconnect.js';
+
+type Payload = Record<string, unknown> & { code?: string };
+
+let state: ServerState;
+let coach: ClientConnection;
+let deviceId: string;
+
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+const slotOf = (slotId: string) => state.slots.get(slotId)!;
+
+/** The call's answer, or `undefined` while it has none. */
+function start(name: string, args: object = {}): { answer: Payload | undefined } {
+  const handler = coach.placeholders.get(name)!.handler as (
+    args: unknown,
+    extra: unknown,
+  ) => Promise<{ content: { text: string }[] }>;
+  const seen: { answer: Payload | undefined } = { answer: undefined };
+  void handler(args, {}).then((result) => {
+    seen.answer = JSON.parse(result.content[0].text) as Payload;
+  });
+  return seen;
+}
+
+/** Run a call to its answer; the mock device takes its time to scan and connect. */
+async function settled(name: string, args: object = {}, ms = 30_000): Promise<Payload> {
+  const call = start(name, args);
+  await pass(ms);
+  expect(call.answer, name).toBeDefined();
+  return call.answer!;
+}
+
+async function connect(slot: string): Promise<void> {
+  await settled('device.scan');
+  deviceId = state.manager.devices[0].id;
+  expect(await settled('device.connect', { deviceId, slot })).toMatchObject({ ok: true });
+}
+
+/** The mock unit lifts by itself once a set runs: about two reps in the time given here. */
+async function startLifting(slot: string): Promise<string> {
+  await settled('session.start', { slot, exerciseId: 'cable-chest-press' }, 100);
+  const { setId } = await settled('set.start', { slot }, 6000);
+  expect(slotOf(slot).client.isRecording).toBe(true);
+  return setId as string;
+}
+
+function reportReleased(slot: string): void {
+  Object.assign(slotOf(slot).client, { _motorState: 'unloaded' });
+  expect(readSlotLoadState(slotOf(slot))).toBe('unloaded');
+}
+
+interface HungLink {
+  /** Writes the SDK asked for, sent or not. */
+  asked: MockInstance;
+  /** Writes that got past the hung one and out to the unit. */
+  sent: unknown[];
+  finish: () => void;
+}
+
+/**
+ * Hang the unit's next write. Writes go out one at a time, each once the one before has settled,
+ * as in the SDK's `NoblePeripheral.write`; the mock's own write then refuses on a dead link.
+ */
+function hangWrites(slot: string): HungLink {
+  const adapter = slotOf(slot).client.getAdapter()!;
+  const write = adapter.write.bind(adapter);
+  const sent: unknown[] = [];
+  let finish!: () => void;
+  let queue: Promise<unknown> = new Promise<void>((resolve) => (finish = resolve));
+  const asked = vi.spyOn(adapter, 'write').mockImplementation((data) => {
+    const mine = queue.then(() => write(data)).then(() => void sent.push(data));
+    queue = mine.catch(() => undefined);
+    return mine;
+  });
+  return { asked, sent, finish };
+}
+
+beforeEach(async () => {
+  vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+  state = await bootstrapState(loadConfig({ VOLTRA_ADAPTER: 'mock', VMCP_DB_PATH: ':memory:' }));
+  coach = createClientConnection('coach', { debugTools: 'off' });
+  coach.activate(state);
+  vi.useFakeTimers();
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await state.store.close();
+});
+
+describe.each(['primary', 'left'])('with every write to %s hung', (slot) => {
+  it.each(['mid-set', 'at rest'])(
+    'a held unit disconnects at once %s, and can be connected and unloaded again',
+    async (when) => {
+      await connect(slot);
+      if (when === 'mid-set') await startLifting(slot);
+      const old = slotOf(slot).client;
+      const link = hangWrites(slot);
+      await settled('device.unload', { slot }, UNLOAD_ANSWER_MS);
+      expect(isReleaseHeld(slotOf(slot))).toBe(true);
+      link.asked.mockClear();
+
+      expect(await settled('device.disconnect', { slot }, 0)).toEqual({ ok: true });
+
+      expect(link.asked).not.toHaveBeenCalled();
+      expect(old.isConnected).toBe(false);
+      await connect(slot);
+      expect(slotOf(slot).client).not.toBe(old);
+      expect(readSlotLoadState(slotOf(slot))).not.toBe('unloaded');
+      expect(slotOf(slot).loadUncertainty).toBeDefined();
+      const write = vi.spyOn(slotOf(slot).client.getAdapter()!, 'write');
+      link.finish();
+      expect(await settled('device.unload', { slot })).toMatchObject({ ok: true });
+      expect(write).toHaveBeenCalled();
+      expect(link.sent).toEqual([]);
+    },
+  );
+
+  it.each(['mid-set', 'at rest'])(
+    'with no unload before it, disconnects within its limit %s and keeps the doubt',
+    async (when) => {
+      await connect(slot);
+      if (when === 'mid-set') await startLifting(slot);
+      // Its last report was a release, so only the writes it never took put its load in doubt.
+      if (when === 'at rest') reportReleased(slot);
+      const link = hangWrites(slot);
+
+      const disconnect = start('device.disconnect', { slot });
+      await pass(DISCONNECT_WRITES_MS - 1);
+      expect(disconnect.answer).toBeUndefined();
+      await pass(1);
+
+      expect(disconnect.answer).toEqual({ ok: true });
+      await connect(slot);
+      expect(slotOf(slot).loadUncertainty).toBeDefined();
+      link.finish();
+      await pass(1000);
+      expect(link.sent).toEqual([]);
+    },
+  );
+
+  it('a write that fails leaves the load in doubt too', async () => {
+    await connect(slot);
+    reportReleased(slot);
+    const { client } = slotOf(slot);
+    vi.spyOn(client, 'setMode').mockRejectedValue(new Error('synthetic write failure'));
+
+    expect(await settled('device.disconnect', { slot }, 0)).toEqual({ ok: true });
+
+    await connect(slot);
+    expect(slotOf(slot).loadUncertainty).toBeDefined();
+  });
+
+  it('keeps the exit owed by a guided load that was running', async () => {
+    await connect(slot);
+    Object.assign(slotOf(slot).client, { _guidedLoadState: { phase: 'active' } });
+    hangWrites(slot);
+    await settled('device.unload', { slot }, UNLOAD_ANSWER_MS);
+    await settled('device.disconnect', { slot }, 0);
+
+    await connect(slot);
+    const exit = vi.spyOn(slotOf(slot).client, 'exitGuidedLoad');
+    await settled('device.unload', { slot });
+
+    expect(exit).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the set that was running', async () => {
+    await connect(slot);
+    const setId = await startLifting(slot);
+    const reps = slotOf(slot).live.set!.reps.length;
+    expect(reps).toBeGreaterThan(0);
+    hangWrites(slot);
+    await settled('device.disconnect', { slot }, DISCONNECT_WRITES_MS);
+
+    // `primary` survives a disconnect with its set still open, as after a lost link.
+    if (slot === 'primary') await settled('set.end', { slot });
+
+    const stored = await state.store.getSet(setId);
+    expect(stored?.reps).toHaveLength(reps);
+    expect(stored?.deviceId).toBe(slot === 'primary' ? undefined : deviceId);
+  });
+
+  it('leaves no rest timer behind for a set it saved', async () => {
+    Object.assign(state, { config: { ...state.config, restTimer: 'on' } });
+    await connect(slot);
+    await startLifting(slot);
+    hangWrites(slot);
+    const starts = vi.spyOn(state.restTimers, 'start');
+    await settled('device.disconnect', { slot }, DISCONNECT_WRITES_MS);
+    expect(starts).toHaveBeenCalledTimes(slot === 'primary' ? 0 : 1);
+    expect(state.restTimers.has(slot)).toBe(false);
+  });
+
+  it('says so when the link itself does not close, and can be asked again', async () => {
+    await connect(slot);
+    const { client } = slotOf(slot);
+    hangWrites(slot);
+    const close = vi
+      .spyOn(client.getAdapter()!, 'disconnect')
+      .mockImplementation(() => new Promise(() => {}));
+
+    const refused = await settled(
+      'device.disconnect',
+      { slot },
+      DISCONNECT_WRITES_MS + LINK_CLOSE_MS,
+    );
+
+    expect(refused.code).toBe('DISCONNECT_TIMEOUT');
+    expect(refused.message).toContain("the unit's own controls");
+    expect(slotOf(slot).client).toBe(client);
+    close.mockRestore();
+    expect(await settled('device.disconnect', { slot }, DISCONNECT_WRITES_MS)).toEqual({
+      ok: true,
+    });
+  });
+});
+
+describe.each(['primary', 'left'])('with a healthy unit on %s', (slot) => {
+  it('still sends it to Idle and stops its motor first, mid-set', async () => {
+    await connect(slot);
+    await startLifting(slot);
+    const { client } = slotOf(slot);
+    const setMode = vi.spyOn(client, 'setMode');
+    const write = vi.spyOn(client.getAdapter()!, 'write');
+
+    expect(await settled('device.disconnect', { slot }, DISCONNECT_WRITES_MS)).toEqual({
+      ok: true,
+    });
+
+    expect(setMode).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(client.isConnected).toBe(false);
+  });
+
+  it('at rest it answers without waiting', async () => {
+    await connect(slot);
+
+    expect(await settled('device.disconnect', { slot }, 0)).toEqual({ ok: true });
+  });
+});
+
+it('says so when the open set on a removed slot could not be saved', async () => {
+  vi.spyOn(log, 'error').mockImplementation(() => undefined);
+  await connect('left');
+  await startLifting('left');
+  vi.spyOn(state.store, 'putSet').mockRejectedValue(new Error('disk full'));
+
+  const answer = await settled('device.disconnect', { slot: 'left' }, DISCONNECT_WRITES_MS);
+
+  expect(answer).toMatchObject({ ok: true, warning: expect.stringContaining('not be saved') });
+  expect(state.slots.has('left')).toBe(false);
+});
+
+it('still tears the slot down when the SDK fails and the link does not close', async () => {
+  await connect('left');
+  vi.spyOn(state.manager, 'disconnect').mockRejectedValue(new Error('synthetic SDK failure'));
+  vi.spyOn(slotOf('left').client.getAdapter()!, 'disconnect').mockImplementation(
+    () => new Promise(() => {}),
+  );
+
+  await settled('device.disconnect', { slot: 'left' }, DISCONNECT_WRITES_MS + LINK_CLOSE_MS);
+
+  expect(state.slots.has('left')).toBe(false);
+});

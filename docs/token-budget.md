@@ -14,7 +14,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 81172 |
+| tools/list | 81255 |
 | live-workout responses | 4418 |
 | live-workout push events | 8497 |
 | live-workout total | 12915 |
@@ -45,7 +45,7 @@ grows more than 5% over this table, or when a row is new.
 | `debug.recording_status` | 512 | 184 |
 | `device.configure_isokinetic` | 2375 | 803 |
 | `device.connect` | 1413 | 457 |
-| `device.disconnect` | 1289 | 407 |
+| `device.disconnect` | 1604 | 490 |
 | `device.enter_row_mode` | 726 | 260 |
 | `device.exit_guided_load` | 1650 | 504 |
 | `device.get_state` | 2505 | 727 |
