@@ -495,13 +495,14 @@ describe('release paths never meet the load limit (VW-1052)', () => {
     expect(outcome.clients[0].unloadDevice).toHaveBeenCalled();
   });
 
-  it('is imported only by the load-writing tools', () => {
+  it('is imported only by what offers or writes a load', () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
     const importers = listSourceFiles(root)
       .filter((file) => readFileSync(file, 'utf8').includes("/load-ceiling.js'"))
       .map((file) => relative(root, file))
       .sort();
-    expect(importers).toEqual(['tools/device-tools.ts']);
+    // An offered load sets a number and releases nothing (VW-1143).
+    expect(importers).toEqual(['control/read-offer.ts', 'tools/device-tools.ts']);
   });
 });
 

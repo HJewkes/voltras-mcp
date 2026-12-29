@@ -82,15 +82,7 @@ async function planTap(plan: () => Promise<Move>, shownId: string): Promise<Move
 }
 
 async function planMove(state: ServerState, half: HalfMove | undefined): Promise<Move> {
-  const now = new Date();
-  // A session idle for hours is not part of this workout, as in "End workout".
-  const slots = [...state.slots.values()].filter(
-    ({ slotId, live }) => live.session !== undefined && !readStaleLiveSession(state, slotId, now),
-  );
-  if (slots.length === 0) throw new Refusal('no_session', 'No session is open.');
-  if (slots.some(({ live }) => live.session?.lifter !== undefined)) {
-    throw new Refusal('guest_session', 'A guest is lifting. Ask the coach.');
-  }
+  const slots = ownerSessions(state);
   const [from, ...others] = new Set(slots.map(exerciseIdOf));
   if (others.length > 0) {
     if (half !== undefined && isUnfinished(half, slots)) return { ...half, slots };
@@ -105,8 +97,25 @@ async function planMove(state: ServerState, half: HalfMove | undefined): Promise
   throw new Refusal('not_in_plan', 'This exercise is not in the planned workout. Ask the coach.');
 }
 
+/** The units in the open workout. Throws when there is none, or when a guest is lifting. */
+export function ownerSessions(state: ServerState): SlotState[] {
+  const now = new Date();
+  // A session idle for hours is not part of this workout, as in "End workout".
+  const slots = [...state.slots.values()].filter(
+    ({ slotId, live }) => live.session !== undefined && !readStaleLiveSession(state, slotId, now),
+  );
+  if (slots.length === 0) throw new Refusal('no_session', 'No session is open.');
+  if (slots.some(({ live }) => live.session?.lifter !== undefined)) {
+    throw new Refusal('guest_session', 'A guest is lifting. Ask the coach.');
+  }
+  return slots;
+}
+
 /** The workouts every linked session shares. An unlinked one goes with the other unit's. */
-async function sharedWorkouts(state: ServerState, slots: readonly SlotState[]): Promise<string[]> {
+export async function sharedWorkouts(
+  state: ServerState,
+  slots: readonly SlotState[],
+): Promise<string[]> {
   const links = await Promise.all(
     slots.map(({ live }) => state.store.getAssignmentsForSession(live.session!.sessionId)),
   );
@@ -200,6 +209,6 @@ function sessionsOf(slots: readonly SlotState[]): string {
   return slots.map(({ live }) => live.session?.sessionId).join();
 }
 
-function exerciseIdOf({ live }: SlotState): string | undefined {
+export function exerciseIdOf({ live }: SlotState): string | undefined {
   return live.session?.exerciseId;
 }
