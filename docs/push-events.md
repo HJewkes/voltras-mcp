@@ -456,6 +456,7 @@ ordinary `voice_input`, so the model can still act on the request:
 | `out_of_range`           | An absolute target outside 5-200 lb (refused, not clamped). |
 | `unknown_current_weight` | A relative step with no reported weight to step from.       |
 | `nothing_to_undo`        | No local voice change on that slot to revert.               |
+| `device_lent`            | A paired screen is changing the device; retry in a moment.  |
 | `set_failed`             | The device rejected the write; `detail` carries the error.  |
 | `no_weight_context`      | The fast-path is not wired in this server build.            |
 

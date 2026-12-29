@@ -20,6 +20,7 @@
 import type { BaselineKey, Rep } from '@voltras/workout-analytics';
 
 import type { RirVelocityFit } from '../analytics/rir-velocity.js';
+import type { ReportedRir } from '../schemas/set.js';
 import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import type { LeannessBand } from './leanness-band.js';
 import type {
@@ -639,12 +640,18 @@ export interface StoredIdleRep {
 }
 
 /**
+ * `self_reports.kind` for reps in reserve known only as a lower bound (VW-499):
+ * `question_code` is {@link RIR_AT_LEAST} and `value_num` the bound.
+ */
+export const RIR_REPORT_KIND = 'rir';
+export const RIR_AT_LEAST = 'at_least';
+
+/**
  * One row of `self_reports` (VMCP-06.12 / B41) — a subjective answer the
  * hardware cannot measure. `kind` names the reporting instrument
- * (`'checkin'` is the only writer so far); `questionCode` distinguishes rows
- * within one kind. `muscleGroup` and `setId` are here for a future per-set
- * report kind and are absent on every `'checkin'` row, which is session-
- * scoped, not set-scoped.
+ * (`'checkin'`, `'set_note'`, {@link RIR_REPORT_KIND}); `questionCode` distinguishes rows
+ * within one kind. `muscleGroup` and `setId` are absent on every `'checkin'`
+ * row, which is session-scoped, not set-scoped.
  */
 export interface StoredSelfReport {
   id: string;
@@ -3147,6 +3154,16 @@ export interface SessionStore extends ExerciseSetupStore {
    * written even when it is `'not_candidate'`.
    */
   harvestFailureAnchor(set: StoredSet, reportedRir?: number): Promise<FailureVerdict>;
+
+  /**
+   * The reps in reserve reported on a device set (VW-499), or undefined with no report.
+   * An exact count is on the set's anchor row, where the RIR-velocity fit reads it.
+   * "4 or more" is a `self_reports` row of kind {@link RIR_REPORT_KIND}, where it does not.
+   */
+  getReportedRir(setId: string): Promise<ReportedRir | undefined>;
+
+  /** Replace the report on a set, or remove it with `null`. A harvested failure verdict stays. */
+  putReportedRir(set: StoredSet, rir: ReportedRir | null): Promise<void>;
 
   /**
    * Re-run the harvest filter over every working set for one key. Idempotent

@@ -48,7 +48,7 @@ export interface RestReading {
 
 /** The snapshot's `rest`: `seconds` is the adjusted total, the rest of it says how it got there. */
 export interface AdjustedRest extends ResolvedRest {
-  /** Null before the session's first set with reps: there is no rest to adjust. */
+  /** Null while a set is open and before the first set with reps: no rest is running. */
   readonly restId: string | null;
   readonly elapsedMs: number | null;
   readonly addedSeconds: number;

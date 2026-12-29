@@ -413,6 +413,7 @@ describe('a paired device', () => {
     ['PATCH', '/api/plan/exercises/e'],
     ['DELETE', '/api/plan/exercises/e'],
   ] as const;
+  const EFFORT = ['set.report_effort', 'set.clear_effort'];
   const SELF_REPORTS = ['profile.log_bodyweight', 'profile.log_weekly_checkin', 'session.checkin'];
   const post = (path: string, headers: Headers, body: unknown = {}): Promise<Reply> =>
     send(path, { method: 'POST', headers, body });
@@ -496,7 +497,7 @@ describe('a paired device', () => {
     },
   );
 
-  it.each(SELF_REPORTS)('may send %s', async (name) => {
+  it.each([...SELF_REPORTS, ...EFFORT])('may send %s', async (name) => {
     const reply = await post(`/api/actions/${name}`, await writeHeaders(pairDirectly()));
     expect(errorOf(reply)).toBe('invalid_input');
   });
@@ -527,7 +528,8 @@ describe('a paired device', () => {
       namespaces.includes(toolNamespace(name)),
     );
     expect(tools.length).toBeGreaterThan(10);
-    const refused = Object.keys(ACTION_ALLOWLIST).filter((name) => !SELF_REPORTS.includes(name));
+    const sendable = [...SELF_REPORTS, ...EFFORT];
+    const refused = Object.keys(ACTION_ALLOWLIST).filter((name) => !sendable.includes(name));
     for (const name of [...tools, ...refused, 'device%2Eset_weight']) {
       const reply = await post(`/api/actions/${name}`, headers);
       expect([name, reply.status, errorOf(reply)]).toEqual([name, 403, 'device_not_allowed']);

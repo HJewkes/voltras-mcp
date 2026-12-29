@@ -38,6 +38,7 @@ import type { SessionPaceView } from '../read-models/session-pace.js';
 import type { TrainingIntent, VelocityLossThresholdSource } from '../../schemas/set.js';
 import type { FatigueStop } from '../../state/velocity-loss-intent.js';
 import type { ResolvedRest } from '../../analytics/rest-defaults.js';
+import type { SnapshotRest as ServedRest } from '../read-models/snapshot.js';
 // Every user-facing limb/side label goes through here — never off `slotId` inline
 // (VMCP-04.12), so the coming snapshot `side` field is a one-function change.
 import { limbLabel, limbSlotBadge } from './limb';
@@ -348,7 +349,7 @@ export interface Snapshot {
    * The rest to count down after the last set, with its provenance (VW-441). Null with no
    * session open; absent on an older server or a hand-built test snapshot.
    */
-  rest?: ResolvedRest | null;
+  rest?: SnapshotRest | null;
   /**
    * How the active exercise's two units are joined (VW-1105). `rigid` with both units bound
    * is a bar they share: the wall draws one lane, one count and one load. Absent on an
@@ -760,6 +761,9 @@ export interface CompletedSet {
   coupling?: 'rigid' | null;
 }
 
+/** The rest as the wire carries it; a hand-built test snapshot may leave the adjustment out. */
+export type SnapshotRest = ResolvedRest & Partial<Omit<ServedRest, keyof ResolvedRest>>;
+
 export interface AccumulatorState {
   /** Whether a set was active at the previous tick. */
   prevSetActive: boolean;
@@ -773,8 +777,13 @@ export interface AccumulatorState {
   lastSessionId: string | null;
   /** Completed sets accumulated during the current session. */
   setLog: CompletedSet[];
-  /** Unix-ms when the current rest period began (last set ended); null if none. */
+  /**
+   * When the running rest began, on this client's clock but worked out from the server's
+   * elapsed time (VW-1128), so a page opened mid-rest counts from the set's real end. Null if none.
+   */
   restStartMs: number | null;
+  /** The rest {@link restStartMs} belongs to. */
+  restId: string | null;
   /**
    * Unix-ms when the set currently open began; null while none is. The mirror image of
    * {@link restStartMs}, and read by anything that has to dismiss itself when the lifter
@@ -794,6 +803,7 @@ export function initialAccumulatorState(): AccumulatorState {
     lastSessionId: null,
     setLog: [],
     restStartMs: null,
+    restId: null,
     setStartMs: null,
   };
 }
@@ -879,6 +889,28 @@ export function bilateralPartnerSides(snapshot: Snapshot): CompletedSet[] {
     .map((entry) => summariseCompletedEntry(entry, exerciseName));
 }
 
+/** Two readings of one rest's start this close differ by delivery time, not by a clock change. */
+const REST_START_JITTER_MS = 1000;
+
+/**
+ * When the running rest began. The server's elapsed time decides; this client's own view of
+ * the set closing never does. Delivery delay can only make a rest look younger, so the earliest
+ * reading of the same rest is kept and the countdown never steps back.
+ */
+function nextRestStart(state: AccumulatorState, snapshot: Snapshot, nowMs: number): number | null {
+  // A session that just ended keeps its clock: it is what tells the page that a session
+  // closed, rather than that none was ever open (`stageIsEnded`).
+  if (snapshot.session === null) {
+    return state.restStartMs ?? (state.prevSetActive ? nowMs : null);
+  }
+  const { elapsedMs = null, restId = null } = snapshot.rest ?? {};
+  if (elapsedMs === null) return null;
+  const startMs = nowMs - elapsedMs;
+  const previous = state.restId === restId ? state.restStartMs : null;
+  if (previous === null || Math.abs(startMs - previous) >= REST_START_JITTER_MS) return startMs;
+  return Math.min(startMs, previous);
+}
+
 /**
  * Fold a new snapshot into the accumulator. Pure: returns the next state.
  * Order matches the legacy poll loop — set-log accrual (reads the previous
@@ -931,9 +963,7 @@ export function reduceSnapshot(
 
   // Rest-timer transitions.
   const setIsActive = !!activeSet;
-  let restStartMs = state.restStartMs;
-  if (state.prevSetActive && !setIsActive) restStartMs = nowMs;
-  if (!state.prevSetActive && setIsActive && restStartMs !== null) restStartMs = null;
+  const restStartMs = nextRestStart(state, snapshot, nowMs);
 
   // Set-start clock, the mirror of the rest clock above.
   let setStartMs = state.setStartMs;
@@ -948,6 +978,7 @@ export function reduceSnapshot(
     lastSessionId,
     setLog,
     restStartMs,
+    restId: snapshot.rest?.restId ?? null,
     setStartMs,
   };
 }

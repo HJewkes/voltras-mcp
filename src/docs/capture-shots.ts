@@ -414,7 +414,7 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
       '1/8 sets',
       'SET REPS LBS RPE 1 5 140 —',
       'SET VERDICT 5 Reps 140 lbs 12%',
-      'Next · Cable Chest Press · set 2 of 3',
+      'Next: Cable Chest Press, set 2 of 3',
       // Seconds into the owed rest, far inside the two-minute pace tolerance.
       'PACE on pace',
     ],

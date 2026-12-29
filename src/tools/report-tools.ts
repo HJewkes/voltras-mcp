@@ -38,6 +38,7 @@ import { checkFeatureGate } from '../store/baseline-gate.js';
 import { scopeSetsToLifter } from '../store/set-scope.js';
 import {
   LOCAL_USER_ID,
+  RIR_REPORT_KIND,
   type StoredPlannedExercise,
   type StoredPreSessionCarbs,
   type StoredSelfReport,
@@ -884,10 +885,11 @@ async function buildCheckIn(
   from: string,
   to: string,
 ): Promise<WeeklyCheckIn | null> {
-  // A set note (VW-1102) is about one set, not the lifter's week, so it is not a check-in.
+  // A set note (VW-1102) or a set's reps in reserve (VW-499) is about one set, not the
+  // lifter's week, so it is not a check-in.
   const rows = (
     await state.store.getSelfReportsForUser({ userId: LOCAL_USER_ID, from, to })
-  ).filter((row) => row.kind !== SET_NOTE_KIND);
+  ).filter((row) => row.kind !== SET_NOTE_KIND && row.kind !== RIR_REPORT_KIND);
   if (rows.length === 0) {
     return input.notes === undefined
       ? null

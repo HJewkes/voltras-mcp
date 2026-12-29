@@ -101,7 +101,7 @@ async function seedUnmarkedSession(): Promise<void> {
 }
 
 interface ActionCase {
-  seed?: () => Promise<void>;
+  seed?: () => Promise<unknown>;
   /** Read after `seed`, so an input can name a row the seed wrote. */
   input: () => unknown;
 }
@@ -121,6 +121,8 @@ const ACTION_CASES: Record<string, ActionCase> = {
     seed: seedProposedTarget,
     input: () => ({ targetId: proposedTargetId }),
   },
+  'set.report_effort': { seed: seedLiftedSet, input: () => ({ setId: 'set-lift', rir: '4+' }) },
+  'set.clear_effort': { seed: seedLiftedSet, input: () => ({ setId: 'set-lift', rir: null }) },
   'goal.weekly_review': { input: () => ({ weekOf: THIS_MONDAY }) },
   'plan.week.skip': { seed: seedDatedBlock, input: () => ({ blockId: 'block-1', week: 1 }) },
   'profile.respond_recomp_advisory': {
@@ -160,8 +162,8 @@ function syntheticReps(setId: string): StoredRep[] {
   }));
 }
 
-/** One trained session of a catalog lift, then a proposal for it: a cold starting ramp. */
-async function seedProposedTarget(): Promise<void> {
+/** One trained session of a catalog lift; returns the lift's id. */
+async function seedLiftedSet(): Promise<string> {
   const exerciseId = state.exercises.list()[0].id;
   const at = '2026-09-09T12:00:00.000Z';
   await state.store.putSession({ kind: 'training', id: 'sess-lift', startedAt: at, endedAt: at });
@@ -177,6 +179,12 @@ async function seedProposedTarget(): Promise<void> {
     setPurpose: 'working',
     reps: syntheticReps('set-lift'),
   });
+  return exerciseId;
+}
+
+/** One trained session of a catalog lift, then a proposal for it: a cold starting ramp. */
+async function seedProposedTarget(): Promise<void> {
+  const exerciseId = await seedLiftedSet();
   const declared = await callCaptured('goal.declare_priorities', {
     items: [{ kind: 'lift', ref: exerciseId, level: 'specialize' }],
     horizonWeeks: 6,

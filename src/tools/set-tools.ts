@@ -37,6 +37,7 @@ import {
   SetLiveMetricsInput,
   SetStartInput,
   SetUpdateInput,
+  type ReportedRir,
   type ResolvedWatchConfig,
   type WatchConfig,
 } from '../schemas/set.js';
@@ -290,12 +291,14 @@ const SET_UPDATE_DESCRIPTION =
   '`limb: null` clears it. `limb` is refused on ' +
   'one side of a two-unit pair. `note` adds a note to the set. `rir` records the reps in ' +
   'reserve the lifter reported for a closed working set, for `rir_velocity.fit`; a second one ' +
-  'replaces the first. Pass at least one of the four. Reps and load are never ' +
+  "replaces the first, `null` clears it, and `'4+'` (four or more) is kept but not fitted. " +
+  'Pass at least one of the four. Reps and load are never ' +
   'editable — nothing else about a closed set is a matter of intent.';
 
 const SET_GET_DESCRIPTION =
   'Fetch one completed set by id: `rep_count`, `device_reps` (null when the device sent none) ' +
-  "and a `rep_table` of plain numbers per rep. `include: 'samples'` adds every rep's raw " +
+  'and a `rep_table` of plain numbers per rep, plus the reported `rir` if any. ' +
+  "`include: 'samples'` adds every rep's raw " +
   'telemetry; it is large, so use it only to analyse the curves. When the counts disagree, ' +
   '`repCountDisagreement` names each count and its source but never which is right: report ' +
   'the split. On a shared bar, `bar_count` is its one count, with a `note` when the units ' +
@@ -1748,7 +1751,7 @@ async function updateStoredSet(
   limb: StoredLimb | null;
   exerciseId: string | null;
   notes: SetNote[];
-  rir?: number;
+  rir?: ReportedRir | null;
 }> {
   const { lifter, limb, note, rir } = input;
   if ([lifter, limb, note, rir].every((field) => field === undefined)) {
@@ -1757,13 +1760,13 @@ async function updateStoredSet(
       'Pass lifter, limb, note or rir: there is nothing to change.',
     );
   }
-  if (rir !== undefined) assertSetNotOpen(state, input.setId);
+  if (rir != null) assertSetNotOpen(state, input.setId);
   const before = await state.store.getSet(input.setId);
   if (before === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(input.setId)}.`);
   }
   if (input.limb !== undefined && input.limb !== null) assertLimbCorrectable(before);
-  if (rir !== undefined) assertRirReportable(before);
+  if (rir != null) assertRirReportable(before);
   let updated: StoredSet | undefined = before;
   if (input.limb !== undefined) updated = await state.store.patchSetLimb(before.id, input.limb);
   if (input.lifter !== undefined)
@@ -1775,7 +1778,7 @@ async function updateStoredSet(
   if (input.lifter !== undefined || input.limb !== undefined) {
     await resyncOwnerBaseline(state, updated, baselineSideOf(before));
   }
-  if (rir !== undefined) await state.store.harvestFailureAnchor(updated, rir);
+  if (rir !== undefined) await state.store.putReportedRir(updated, rir);
   return {
     setId: updated.id,
     lifter: updated.lifter ?? null,
@@ -1849,9 +1852,16 @@ async function getStoredSet(
     ...storedRepCounts(stored),
     ...(await barCountFields(state, stored)),
     ...(await barLoadField(state.store, stored)),
+    ...(await reportedRirField(state, stored.id)),
   };
   if (include === 'samples') return { ...stored, ...counts };
   return { ...summarizeStoredSet(stored), ...counts };
+}
+
+/** The reps in reserve the lifter reported on this set (VW-499). Absent with no report. */
+async function reportedRirField(state: ServerState, setId: string): Promise<{ rir?: ReportedRir }> {
+  const rir = await state.store.getReportedRir(setId);
+  return rir === undefined ? {} : { rir };
 }
 
 /** VW-1102: for one unit of a rigid pair, the bar's one count with each unit's own count. */
@@ -1883,6 +1893,7 @@ interface StoredRepCounts {
   bar_count?: BarCountView;
   notes?: SetNote[];
   bar_load?: BarLoadView;
+  rir?: ReportedRir;
 }
 
 /**

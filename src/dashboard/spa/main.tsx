@@ -43,8 +43,8 @@ import '@fontsource/inter/latin-600.css';
 import '@fontsource/inter/latin-700.css';
 import '@titan-design/react-ui/theme/global.css';
 
-import { type Snapshot } from './adapter';
 import { dashboardStore, type HistoricalPatch } from './store';
+import { refreshSnapshot } from './refresh-snapshot';
 import { createLiveStreamController } from './live-stream';
 import { LivePagePanel } from './panels/LivePagePanel';
 import { readVariantOverride } from './live-page/stage-variant';
@@ -58,7 +58,6 @@ import { WeightPage } from './weight/WeightPage';
 import { BodyPage } from './body/BodyPage';
 import { DaysPage } from './days/DaysPage';
 import { DevicesPage } from './devices/DevicesPage';
-import { readJson } from './api-client';
 import type { PrescriptionView } from './adapter';
 
 // Reconciliation backstop (VMCP-03.04): structural changes now arrive instantly via
@@ -81,26 +80,11 @@ function useDashboardController(): void {
   const exerciseName = useStore(dashboardStore, (s) => s.snapshot?.session?.exerciseName ?? null);
 
   useEffect(() => {
-    let cancelled = false;
-    const poll = async (): Promise<void> => {
-      try {
-        // Also what sends a revoked phone back to the pairing page, on every route.
-        const data = await readJson<Snapshot>('/api/snapshot');
-        if (cancelled) return;
-        dashboardStore.getState().applySnapshot(data, Date.now());
-      } catch {
-        if (!cancelled) dashboardStore.getState().markError();
-      }
-    };
-
-    void poll();
-    const pollId = setInterval(() => void poll(), POLL_INTERVAL_MS);
-    const tickId = setInterval(() => {
-      if (!cancelled) dashboardStore.getState().tick(Date.now());
-    }, TICK_INTERVAL_MS);
+    void refreshSnapshot();
+    const pollId = setInterval(() => void refreshSnapshot(), POLL_INTERVAL_MS);
+    const tickId = setInterval(() => dashboardStore.getState().tick(Date.now()), TICK_INTERVAL_MS);
 
     return () => {
-      cancelled = true;
       clearInterval(pollId);
       clearInterval(tickId);
     };

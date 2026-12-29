@@ -435,15 +435,50 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Puts the basis in the accessible label, because the tooltip that shows it needs a hover.",
     "text": "{{caption}}. Basis: {{basis}}",
   },
+  "live.effort.answer.many": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a measured figure.",
+    "text": "reps in reserve",
+  },
+  "live.effort.answer.one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a measured figure.",
+    "text": "rep in reserve",
+  },
   "live.effort.assumed-tier": {
     "sourceKind": "engineering-default",
     "sourceRef": "Labels the effort figure as a target or an assumption so it never reads as a measured reading.",
     "text": "{{text}} (assumed tier)",
   },
+  "live.effort.failed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "Your last answer was not saved.",
+  },
   "live.effort.plan-target": {
     "sourceKind": "engineering-default",
     "sourceRef": "Labels the effort figure as a target or an assumption so it never reads as a measured reading.",
     "text": "Target {{text}}",
+  },
+  "live.effort.question": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a measured figure.",
+    "text": "How many more reps could you do?",
+  },
+  "live.effort.saved": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names the set the answer went to.",
+    "text": "Saved to set {{set}}",
+  },
+  "live.effort.undo.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names what the tap does.",
+    "text": "Undo",
+  },
+  "live.effort.undo.for": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how long the undo stays, so its going away is no surprise.",
+    "text": "Undo for {{seconds}} s",
   },
   "live.exertion.reading": {
     "sourceKind": "engineering-default",
@@ -524,6 +559,66 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceKind": "engineering-default",
     "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",
     "text": "Default rest for {{intent}}",
+  },
+  "live.rest.adjusted": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
+    "text": "Rest is now {{total}} (+{{added}} s)",
+  },
+  "live.rest.derived-adjusted": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",
+    "text": "{{base}} · now {{total}} (+{{added}} s)",
+  },
+  "live.rest.derived-total": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",
+    "text": "{{base}} · {{total}}",
+  },
+  "live.rest.extend.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names what one tap adds.",
+    "text": "+30 s",
+  },
+  "live.rest.next-set": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names the set the rest leads into, from the plan.",
+    "text": "Next: {{exercise}}, set {{set}} of {{sets}}",
+  },
+  "live.rest.skip.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names what the tap does.",
+    "text": "Skip",
+  },
+  "live.rest.skipped": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
+    "text": "Rest skipped",
+  },
+  "live.rest.tap.changed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "The rest was skipped just before that tap. Tap again to add time.",
+  },
+  "live.rest.tap.failed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "That tap may not have counted. Check the clock.",
+  },
+  "live.rest.tap.limit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "This rest is at its limit of added time.",
+  },
+  "live.rest.tap.over": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "That rest is already over.",
+  },
+  "live.rest.total": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
+    "text": "Rest {{total}}",
   },
   "summary.absent.no-bar-speed.label": {
     "sourceKind": "engineering-default",

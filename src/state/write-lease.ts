@@ -19,8 +19,11 @@
 // With a single stdio client — today's only shape — the first WRITE call
 // acquires and nothing ever contends, so behaviour is unchanged.
 
+import { AsyncLocalStorage } from 'node:async_hooks';
+
 import { UserFacingError } from '../user-facing-error.js';
 import type { ClientId } from '../client-connection.js';
+import { DeviceCommandGate } from './device-command-gate.js';
 
 /**
  * How long a holder may sit idle before another client may take the lease
@@ -63,6 +66,16 @@ export interface LeaseDenied {
 
 export type LeaseDecision = LeaseGranted | LeaseDenied;
 
+/** Why a loan was refused. Nothing ran. */
+export type LoanRefusal = 'engaged' | 'transferring' | 'command_in_flight' | 'already_lent';
+
+export type LoanResult<T> = { ok: true; value: T } | { ok: false; reason: LoanRefusal };
+
+/** One loan. `revoked` is one-way: a handover that is later abandoned does not restore it. */
+interface Loan {
+  revoked: boolean;
+}
+
 /** Raised when a transfer is begun while one is already in progress. */
 export class TransferInProgressError extends UserFacingError {
   constructor() {
@@ -83,6 +96,12 @@ export interface WriteLeaseOptions {
    * (rather than by `set.end`) unpins automatically.
    */
   isPinned?: () => boolean;
+  /**
+   * Whether any unit is in use or may hold a load, `unknown` included. Wider
+   * than `isPinned`, which leaves out an offline unit so that it cannot hold a
+   * lease forever. Without it every loan is refused.
+   */
+  mayBeLoaded?: () => boolean;
 }
 
 export class WriteLease {
@@ -126,11 +145,19 @@ export class WriteLease {
   private readonly now: () => number;
   private readonly idleTimeoutMs: number;
   private readonly isPinned: () => boolean;
+  private readonly mayBeLoaded: () => boolean;
+  /** The device commands running now; a loan waits for none of them, it is refused. */
+  readonly commands = new DeviceCommandGate();
+  /** The loan that is out, if any. See {@link borrow}. */
+  private loan: Loan | null = null;
+  /** Carries a loan through its own body, so its writes can be told from the holder's. */
+  private readonly loanScope = new AsyncLocalStorage<Loan>();
 
   constructor(options: WriteLeaseOptions = {}) {
     this.now = options.now ?? Date.now;
     this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_LEASE_IDLE_MS;
     this.isPinned = options.isPinned ?? ((): boolean => false);
+    this.mayBeLoaded = options.mayBeLoaded ?? ((): boolean => true);
   }
 
   /**
@@ -195,6 +222,8 @@ export class WriteLease {
   /** Whether the holder is past the idle window and unpinned — no mutation. */
   private wouldExpire(): boolean {
     if (this.holder === null) return false;
+    // Expiry moves the counter, which would cut the loan and the holder's rest short.
+    if (this.isLent()) return false;
     if (this.isPinned()) return false;
     return this.now() - this.holder.lastActivityAt >= this.idleTimeoutMs;
   }
@@ -252,9 +281,12 @@ export class WriteLease {
   steal(clientId: ClientId): LeaseGranted {
     const previous = this.holder;
     this.transferring = false;
+    const holder = this.grant(clientId);
+    // The loan is revoked, so a body still winding down must not lock out the new holder.
+    this.loan = null;
     return {
       ok: true,
-      holder: this.grant(clientId),
+      holder,
       stolen: previous !== null && previous.clientId !== clientId,
     };
   }
@@ -272,6 +304,7 @@ export class WriteLease {
   beginTransfer(): void {
     if (this.transferring) throw new TransferInProgressError();
     this.transferring = true;
+    this.revokeLoan();
     this.notifyWatchers();
   }
 
@@ -281,9 +314,54 @@ export class WriteLease {
     this.notifyWatchers();
   }
 
-  /** Whether a handover is currently in flight. */
+  /**
+   * Whether the caller must not write because the device is changing hands.
+   *
+   * Inside a revoked loan this stays true for good. A loan has no counter value
+   * of its own, so the counter alone would miss a handover that was abandoned
+   * (the counter never moved) and one that finished before the loan's handler
+   * took its fence (the fence would read the new holder's value).
+   */
   isTransferring(): boolean {
-    return this.transferring;
+    return this.transferring || this.loanScope.getStore()?.revoked === true;
+  }
+
+  /**
+   * Lend the device to `body` without taking the lease (VW-1143).
+   *
+   * The holder and the counter do not move, so the holder's running
+   * `timer.wait` survives. While the loan is out the holder's device commands
+   * are refused (`lease-guard.ts`); the load-reducing tools are not. A handover
+   * revokes the loan, and every fence the body holds or takes then trips.
+   */
+  async borrow<T>(body: () => Promise<T>): Promise<LoanResult<T>> {
+    const reason = this.loanRefusal();
+    if (reason !== null) return { ok: false, reason };
+    const loan: Loan = { revoked: false };
+    this.loan = loan;
+    try {
+      return { ok: true, value: await this.loanScope.run(loan, body) };
+    } finally {
+      // A write the body left running is not covered once the loan is back.
+      loan.revoked = true;
+      if (this.loan === loan) this.loan = null;
+    }
+  }
+
+  /** Whether a loan is out. */
+  isLent(): boolean {
+    return this.loan !== null;
+  }
+
+  private loanRefusal(): LoanRefusal | null {
+    if (this.transferring) return 'transferring';
+    if (this.loan !== null) return 'already_lent';
+    if (this.commands.isBusy()) return 'command_in_flight';
+    return this.mayBeLoaded() ? 'engaged' : null;
+  }
+
+  private revokeLoan(): void {
+    if (this.loan !== null) this.loan.revoked = true;
   }
 
   /**
@@ -313,6 +391,7 @@ export class WriteLease {
     const at = this.now();
     this.holder = { clientId, acquiredAt: at, lastActivityAt: at };
     this.generationCounter += 1;
+    this.revokeLoan();
     this.notifyWatchers();
     return { ...this.holder };
   }
@@ -321,6 +400,7 @@ export class WriteLease {
   private clearHolder(): void {
     this.holder = null;
     this.generationCounter += 1;
+    this.revokeLoan();
     this.notifyWatchers();
   }
 

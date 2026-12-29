@@ -6,20 +6,15 @@
 
 import type { DeviceKind } from './paired-devices.js';
 
-/** The slot for the effort action. `null` until that action has a name, so nothing matches. */
-const EFFORT_ACTION: string | null = null;
+/** Answering the effort question on the rest screen, and undoing the answer (VW-499). */
+const EFFORT_ACTIONS = ['set.report_effort', 'set.clear_effort'];
 
 /** What the lifter reports about themselves. The owner allowed these from a paired device. */
 const SELF_REPORTS = ['profile.log_bodyweight', 'profile.log_weekly_checkin', 'session.checkin'];
 
-const ALLOWED: readonly (string | null)[] = [
-  'rest.extend',
-  'rest.skip',
-  EFFORT_ACTION,
-  ...SELF_REPORTS,
-];
+const ALLOWED: readonly string[] = ['rest.extend', 'rest.skip', ...EFFORT_ACTIONS, ...SELF_REPORTS];
 
-const DEVICE_WRITES: Readonly<Record<DeviceKind, ReadonlySet<string | null>>> = {
+const DEVICE_WRITES: Readonly<Record<DeviceKind, ReadonlySet<string>>> = {
   phone: new Set(ALLOWED),
   ipad: new Set(ALLOWED),
 };
