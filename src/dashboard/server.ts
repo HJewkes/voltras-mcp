@@ -872,7 +872,10 @@ async function handleWrite(
   }
   const neededLevel = controlLevelOf(route);
   if (neededLevel !== null && !controlIncludes(state.control?.level ?? 'off', neededLevel)) {
-    sendControlOff(res);
+    sendJson(res, 403, {
+      error: 'control_off',
+      message: 'dashboard control is switched off on this server',
+    });
     return;
   }
   if (access.via === 'remote' && !isDeviceWriteAllowed(access.device.kind, actionNameOf(route))) {
@@ -905,13 +908,6 @@ async function handleWrite(
 function controlLevelOf(route: WriteRoute): 'release' | ControlCommand['level'] | null {
   if (route.kind === 'control') return 'release';
   return route.kind === 'command' ? route.command.level : null;
-}
-
-function sendControlOff(res: ServerResponse): void {
-  sendJson(res, 403, {
-    error: 'control_off',
-    message: 'dashboard control is switched off on this server',
-  });
 }
 
 /** The name a write is audited under, and the one the device policy checks. */
