@@ -12,6 +12,8 @@ const DASHBOARD_WRITES = [
   ...Object.keys(ACTION_ALLOWLIST),
   ...Object.values(PLAN_ROUTE_ACTION_NAMES),
   ...REST_ACTION_NAMES,
+  // A control command, not in any of the lists above (VW-1162).
+  'control.next_exercise',
 ];
 
 function summaryOf(event: { content: string }): string {
@@ -19,7 +21,7 @@ function summaryOf(event: { content: string }): string {
 }
 
 describe('the ui_action event', () => {
-  it('has a summary line for every allowlisted action, plan route and rest route', () => {
+  it('has a summary line for every allowlisted action, plan route, rest route and Next exercise', () => {
     expect(Object.keys(UI_ACTION_SUMMARIES).sort()).toEqual([...DASHBOARD_WRITES].sort());
   });
 

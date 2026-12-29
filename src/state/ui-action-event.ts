@@ -31,6 +31,7 @@ export const UI_ACTION_SUMMARIES: Readonly<Record<string, string>> = {
   'set.clear_effort': 'Reps in reserve answer removed',
   'rest.extend': 'Rest extended by 30 s',
   'rest.skip': 'Rest skipped',
+  'control.next_exercise': 'Moved to the next exercise',
 };
 
 /**
