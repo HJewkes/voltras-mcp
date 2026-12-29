@@ -1,0 +1,95 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a tool's own ok is ignored",
+      "file": "src/control/capture-device-handlers.ts",
+      "find": "if (ok && ownOk !== false)",
+      "replace": "if (ok)",
+      "kills": ["any other captured handler fails when its answer says it is not ok"]
+    },
+    {
+      "name": "the cascade is not judged",
+      "file": "src/control/capture-device-handlers.ts",
+      "find": "  if (held.intact()) return judgeCascade(result);\n",
+      "replace": "  if (held.intact()) return { outcome: 'ok', result };\n",
+      "kills": ["a captured cascade fails when one side reports another weight"]
+    },
+    {
+      "name": "a lease lost during the read-back is not seen",
+      "file": "src/control/capture-device-handlers.ts",
+      "find": "  if (held.intact()) return",
+      "replace": "  if (held) return",
+      "kills": ["a captured cascade fails when the lease is lost after the last write"]
+    },
+    {
+      "name": "a failed write is not blamed on its side",
+      "file": "src/control/cascade-outcome.ts",
+      "find": "Object.values(applied).some((s) => !s.ok)",
+      "replace": "Object.values(applied).every((s) => !s.ok)",
+      "kills": ["a captured cascade fails when one side fails, and keeps what each side did"]
+    },
+    {
+      "name": "the detail of a failure is dropped",
+      "file": "src/control/cascade-outcome.ts",
+      "find": "message: `${what}${where}.`, result }",
+      "replace": "message: `${what}${where}.` }",
+      "kills": [
+        "a captured cascade fails when one side fails, and keeps what each side did",
+        "a captured cascade fails when one side reports another weight"
+      ]
+    },
+    {
+      "name": "only one side is read back",
+      "file": "src/control/cascade-outcome.ts",
+      "find": "units.filter((unit) => !isReadBack(unit))",
+      "replace": "units.slice(0, 1).filter((unit) => !isReadBack(unit))",
+      "kills": ["a captured cascade fails when one side reports another weight"]
+    },
+    {
+      "name": "a leftover load is accepted",
+      "file": "src/control/cascade-outcome.ts",
+      "find": " || readBack.leftover !== undefined",
+      "replace": "",
+      "kills": ["a captured cascade fails when one side reports a load nobody asked about"]
+    },
+    {
+      "name": "the weight is not compared",
+      "file": "src/control/cascade-outcome.ts",
+      "find": "    isSame(weightLbs?.value, readBack.weightLbs) &&\n",
+      "replace": "",
+      "kills": [
+        "a captured cascade fails when one side reports another weight",
+        "a captured cascade fails when one side reports no weight"
+      ]
+    },
+    {
+      "name": "any mode is accepted when the mode was already set",
+      "file": "src/control/cascade-outcome.ts",
+      "find": " && readBack.mode === 'unconfirmed'",
+      "replace": "",
+      "kills": ["a captured cascade fails when one side reports another mode"]
+    },
+    {
+      "name": "a mode the unit kept must be reported again",
+      "file": "src/control/cascade-outcome.ts",
+      "find": "isModeKept || ",
+      "replace": "",
+      "kills": ["a captured cascade is ok when a unit already in the mode does not report it again"]
+    },
+    {
+      "name": "the chains are not compared",
+      "file": "src/control/cascade-outcome.ts",
+      "find": " &&\n    isSame(chainsLbs?.value, readBack.chainsLbs)",
+      "replace": "",
+      "kills": ["a captured cascade fails when one side reports no chains"]
+    },
+    {
+      "name": "the eccentric is not compared",
+      "file": "src/control/cascade-outcome.ts",
+      "find": "    isSame(eccentricPercent?.value, readBack.eccentricOverloadLbs) &&\n",
+      "replace": "",
+      "kills": ["a captured cascade fails when one side reports no eccentric"]
+    }
+  ]
+}
