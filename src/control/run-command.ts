@@ -234,21 +234,22 @@ async function runSafely(
   }
 }
 
-const REFUSALS: Readonly<Record<StaleReason | LoanRefusal | 'not_recorded' | 'set_open', string>> =
-  {
-    server_restarted: 'the server restarted since this screen was drawn; read the snapshot again',
-    session_changed: 'the session changed since this screen was drawn; read the snapshot again',
-    exercise_changed: 'the exercise changed since this screen was drawn; read the snapshot again',
-    set_changed: 'a set closed since this screen was drawn; read the snapshot again',
-    screen_too_old: 'this screen is too old to act on; read the snapshot again',
-    set_open: 'Finish the set first.',
-    engaged: 'a cable may be loaded',
-    transferring: 'the units are being handed to another coach session',
-    command_in_flight: 'the coach is changing something',
-    already_lent: 'another screen is changing something',
-    not_recorded: 'the command could not be recorded, so it was not run',
-  };
+type RefusalCode = StaleReason | LoanRefusal | 'not_recorded' | 'set_open';
 
-function refused(error: keyof typeof REFUSALS): CommandResult {
+const REFUSALS: Readonly<Record<RefusalCode, string>> = {
+  server_restarted: 'the server restarted since this screen was drawn; read the snapshot again',
+  session_changed: 'the session changed since this screen was drawn; read the snapshot again',
+  exercise_changed: 'the exercise changed since this screen was drawn; read the snapshot again',
+  set_changed: 'a set closed since this screen was drawn; read the snapshot again',
+  screen_too_old: 'this screen is too old to act on; read the snapshot again',
+  set_open: 'Finish the set first.',
+  engaged: 'a cable may be loaded',
+  transferring: 'the units are being handed to another coach session',
+  command_in_flight: 'the coach is changing something',
+  already_lent: 'another screen is changing something',
+  not_recorded: 'the command could not be recorded, so it was not run',
+};
+
+function refused(error: RefusalCode): CommandResult {
   return { outcome: 'refused', error, message: REFUSALS[error] };
 }
