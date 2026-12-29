@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the report reads the slot and not the unit",
+      "file": "src/tools/bar-unload.ts",
+      "find": "readUnit(state, units[i]!)",
+      "replace": "{ source: getSlot(state, side.slotId), departed: false }",
+      "kills": [
+        "still reports both sides when one is removed",
+        "still reports both sides when one is replaced",
+        "does not report the new unit on the slot as the one that left"
+      ]
+    },
+    {
+      "name": "a departed unit reads as unloaded",
+      "file": "src/tools/bar-unload.ts",
+      "find": "departed ? 'unknown' : readSlotLoadState(slot)",
+      "replace": "readSlotLoadState(slot)",
+      "kills": [
+        "still reports both sides when one is removed",
+        "still reports both sides when one is replaced"
+      ]
+    },
+    {
+      "name": "the warning does not say a unit has left",
+      "file": "src/tools/bar-unload.ts",
+      "find": "${mayEngage}${gone}Then call",
+      "replace": "${mayEngage}Then call",
+      "kills": [
+        "still reports both sides when one is removed",
+        "still reports both sides when one is replaced"
+      ]
+    },
+    {
+      "name": "the warning drops a unit that may still engage",
+      "file": "src/tools/bar-unload.ts",
+      "find": "open.filter(({ source }) => flowMayRun(source))",
+      "replace": "open.filter(({ source, departed }) => !departed && flowMayRun(source))",
+      "kills": [
+        "says the unit that was removed may still engage",
+        "says the unit that was replaced may still engage"
+      ]
+    },
+    {
+      "name": "the mark kept for an absent unit is not read",
+      "file": "src/state/device-load-marks.ts",
+      "find": "  return state.stowedLoadMarks?.get(unit.deviceId);\n}",
+      "replace": "  return undefined;\n}",
+      "kills": ["says the unit that was replaced may still engage"]
+    },
+    {
+      "name": "the units of a paired unload are bound after the wait",
+      "file": "src/tools/device-tools.ts",
+      "find": "  const units = [slotId, ...bar.partnerIds].map((id) => bindUnit(getSlot(state, id)));\n  const sides = [await settleRelease(slotId, bar.named), ...(await bar.partners)];",
+      "replace": "  const sides = [await settleRelease(slotId, bar.named), ...(await bar.partners)];\n  const units = [slotId, ...bar.partnerIds].map((id) => bindUnit(getSlot(state, id)));",
+      "kills": [
+        "still reports both sides when one is removed",
+        "still reports both sides when one is replaced"
+      ]
+    }
+  ]
+}

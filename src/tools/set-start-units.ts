@@ -223,12 +223,16 @@ async function unloadAfterHalfStart<T>(
   sets: readonly (T & { slot: string })[],
 ): Promise<{ warning: string; unload: BarUnloadReport }> {
   const sides = await Promise.all(units.map((unit) => settleUnitUnload(state, unit)));
-  const unload = reportBar(state, sides);
+  const unload = reportBar(state, units, sides);
   const open = sets.map((s) => s.slot).join(', ');
+  const released =
+    unload.warning === undefined
+      ? 'unloaded. Tell the lifter the cable is released.'
+      : `told to unload. ${unload.warning}`;
   return {
     warning:
-      'One unit did not start, so every unit was unloaded. Tell the lifter the cable is ' +
-      `released. The set on ${open} is still open: end it with set.end.`,
+      `One unit did not start, so every unit was ${released} ` +
+      `The set on ${open} is still open: end it with set.end.`,
     unload,
   };
 }
