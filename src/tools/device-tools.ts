@@ -136,6 +136,7 @@ import {
   teardownBleResources,
 } from './device-handler-helpers.js';
 import { waitForModeEcho } from '../state/mode-echo.js';
+import { assertReleaseNotHeld, isReleaseHeld } from '../state/unload-hold.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
@@ -865,7 +866,9 @@ export function registerDeviceTools(
       // link so the device exits any active workout and shows its home screen.
       // If the write fails (link already dead, device rejected it, etc.) we
       // log at info level and proceed — this must never block teardown.
-      if (wasConnected) {
+      // Skipped on a held slot (VW-1198): it would queue behind the hung write, and dropping
+      // the link is the way out.
+      if (wasConnected && !isReleaseHeld(slot)) {
         try {
           await slot.client.setMode(TrainingMode.Idle);
         } catch (e) {
@@ -1334,15 +1337,17 @@ export function registerDeviceTools(
       if (bar.partnerIds.length > 0) return reportPairedUnload(state, slotId, bar, unloadFence);
       const [release] = await Promise.all([bar.named, bar.partners]);
       unloadFence?.check(slotId);
+      const held = isReleaseHeld(slot);
       return {
         ok: true,
         read_back: readBackUnload({
           slotId,
           phase: slot.client.guidedLoadState.phase,
           loadState: readSlotLoadState(slot),
-          guidedLoadWasActive,
+          // A held teardown is still queued, so a phase that has not moved is not a failure yet.
+          guidedLoadWasActive: guidedLoadWasActive && !held,
           release,
-          unconfirmedReason: flowMayRun(slot) ? loadUnknownNote(slot) : undefined,
+          unconfirmedReason: held || flowMayRun(slot) ? loadUnknownNote(slot) : undefined,
         }),
       };
     }),
@@ -2320,6 +2325,7 @@ export async function prepareGuidedLoad(
   // separate pass moves it onto the echo too.
   const fields = buildGuidedLoadTrackedFields(input.targetWeightLbs, preDevice);
   return async () => {
+    assertReleaseNotHeld(slot, guidedSlotId);
     await trackedSetterCall(
       slot.coercionWatch,
       'device.start_guided_load',

@@ -47,6 +47,8 @@ export interface VoiceWeightContext {
   slots(): VoiceWeightSlot[];
   /** Whether a paired screen has the device on loan, so nothing here may write (VW-1163). */
   isLent(): boolean;
+  /** Whether an earlier release is still queued on this slot, so it must not be loaded (VW-1198). */
+  isReleaseHeld(slot: string): boolean;
   setWeight(slot: string, lbs: number): Promise<void>;
   /**
    * The under-tension caveat for a change about to be made on this slot, or
@@ -149,6 +151,9 @@ export function createWeightFastPath(
     }
     // No await between this check and the write, so no loan can start in between.
     if (context.isLent()) return reject(channels, event, 'device_lent', choice.slot.slot);
+    if (context.isReleaseHeld(choice.slot.slot)) {
+      return reject(channels, event, 'release_pending', choice.slot.slot);
+    }
     await applyWeight(channels, context, undoLedger, { event, slot: choice.slot, plan });
   };
 }

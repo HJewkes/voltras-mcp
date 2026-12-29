@@ -16,7 +16,7 @@ import { log } from '../logger.js';
 import { isFrameStreamStalled } from './cable-rest.js';
 import { buildStallReleasedPayload, type StallReleaseSide } from './channel-payloads.js';
 import { settleRelease, settleSideUnload, startBarUnload, type SideUnload } from './device-exit.js';
-import type { ServerState, SlotState } from './server-state.js';
+import { getSlot, type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
 import {
   STALL_RELEASE_HOLD_MS,
@@ -28,6 +28,7 @@ import {
   type StallSample,
   type StallWatch,
 } from './stall-watch.js';
+import { isReleaseHeld } from './unload-hold.js';
 
 /** Further writes to a side whose release was not confirmed, before giving up loudly. */
 export const STALL_RELEASE_RETRIES = 2;
@@ -165,7 +166,9 @@ function markFired(slot: SlotState | undefined, nowMs: number): void {
   slot.stallWatch = { ...watch, firedAt: nowMs };
 }
 
-function isSettled(side: SideUnload): boolean {
+function isSettled(state: ServerState, side: SideUnload): boolean {
+  // Nothing more can reach a side whose release is still queued.
+  if (isReleaseHeld(getSlot(state, side.slotId))) return true;
   return side.outcome === 'confirmed' || side.outcome === 'offline';
 }
 
@@ -177,10 +180,10 @@ async function retryUnconfirmed(
 ): Promise<SideUnload[]> {
   let current = sides;
   for (let attempt = 0; attempt < STALL_RELEASE_RETRIES; attempt += 1) {
-    if (current.every(isSettled)) return current;
+    if (current.every((side) => isSettled(state, side))) return current;
     await deps.sleep(STALL_RELEASE_RETRY_GAP_MS);
     current = await Promise.all(
-      current.map((side) => (isSettled(side) ? side : settleSideUnload(state, side.slotId))),
+      current.map((side) => (isSettled(state, side) ? side : settleSideUnload(state, side.slotId))),
     );
   }
   return current;

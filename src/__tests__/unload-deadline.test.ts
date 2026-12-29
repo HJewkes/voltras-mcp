@@ -1,0 +1,380 @@
+// VW-1198: a hung write to one unit must not hold back the answer to an unload, or the
+// other unit. Synthetic units whose writes go out one at a time, as in the SDK's
+// `NoblePeripheral.write`: each waits for the one before it to settle.
+//
+// MUTATION CONTROL: `unload-deadline.test.mutations.json`.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createClientConnection, type ClientConnection } from '../client-connection.js';
+import { loadConfig } from '../config.js';
+import { addUnit } from '../control/__tests__/fixtures/release-units.js';
+import { log } from '../logger.js';
+import { LOAD_COMMANDS } from '../lease-guard.js';
+import { noteSlotDisconnect, readSlotLoadState } from '../state/load-state.js';
+import { bootstrapState, type ServerState } from '../state/server-state.js';
+import { createSlot } from '../state/slot-manager.js';
+import { isReleaseHeld, UNLOAD_ANSWER_MS } from '../state/unload-hold.js';
+import { isDeviceCommand } from '../state/device-command-gate.js';
+import { createWeightFastPath } from '../tools/voice-weight.js';
+import { makeVoiceWeight } from '../tools/voice-weight-context.js';
+import type { WriteToolName } from '../actions/command-summary.js';
+
+interface QueuedUnit {
+  /** Queue a write that never settles until `finish`, as a stalled radio write would. */
+  hang(): { finish: () => void };
+  drop(): void;
+}
+
+const slotOf = (slotId: string) => state.slots.get(slotId)!;
+const loadOf = (slotId: string) => readSlotLoadState(slotOf(slotId));
+
+let state: ServerState;
+let coach: ClientConnection;
+let writes: string[];
+
+type Payload = Record<string, unknown> & { code?: string; sides?: Record<string, unknown>[] };
+
+async function call(name: string, args: object = {}): Promise<Payload> {
+  const handler = coach.placeholders.get(name)!.handler as (
+    args: unknown,
+    extra: unknown,
+  ) => Promise<{ content: { text: string }[] }>;
+  return JSON.parse((await handler(args, {})).content[0].text) as Payload;
+}
+
+/** The call's answer, or `undefined` while it has none. */
+function start(name: string, args: object = {}): { answer: Payload | undefined } {
+  const seen: { answer: Payload | undefined } = { answer: undefined };
+  void call(name, args).then((answer) => (seen.answer = answer));
+  return seen;
+}
+
+const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+function connect(slotId: string, answer: 'confirms' | 'fails' = 'confirms'): QueuedUnit {
+  addUnit(state, slotId, writes, { motorState: 'engaged' });
+  const client = state.slots.get(slotId)!.client as unknown as Record<string, unknown>;
+  let queue: Promise<unknown> = Promise.resolve();
+  const inTurn = (write: () => unknown): Promise<unknown> => {
+    const mine = queue.then(write);
+    queue = mine.catch(() => undefined);
+    return mine;
+  };
+  const record = (name: string) => () => inTurn(() => writes.push(`${name}:${slotId}`));
+  for (const name of ['setMode', 'setWeight', 'startRecording', 'startGuidedLoad']) {
+    client[name] = record(name);
+  }
+  client.exitGuidedLoad = async () => {
+    await record('exit')();
+    client.guidedLoadState = { phase: 'exited' };
+  };
+  client.unloadDevice = () =>
+    inTurn(() => {
+      writes.push(`unload:${slotId}`);
+      if (answer === 'fails') throw new Error('synthetic write failure');
+      client.motorState = 'unloaded';
+    });
+  return {
+    hang: () => {
+      let finish!: () => void;
+      void inTurn(() => new Promise<void>((resolve) => (finish = resolve)));
+      return { finish: () => finish() };
+    },
+    // What the event bridge does on a drop.
+    drop: () => {
+      client.isConnected = false;
+      noteSlotDisconnect(slotOf(slotId), false);
+    },
+  };
+}
+
+beforeEach(async () => {
+  writes = [];
+  vi.spyOn(log, 'warn').mockImplementation(() => undefined);
+  state = await bootstrapState(loadConfig({ VOLTRA_ADAPTER: 'mock', VMCP_DB_PATH: ':memory:' }));
+  coach = createClientConnection('coach', { debugTools: 'off' });
+  coach.activate(state);
+  vi.useFakeTimers();
+});
+
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await state.store.close();
+});
+
+describe('with a write to one unit hung', () => {
+  it('device.unload answers unconfirmed in time and says to use the unit itself', async () => {
+    connect('left').hang();
+
+    const unload = start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+
+    expect(unload.answer?.read_back).toMatchObject({
+      verdict: 'unconfirmed',
+      observed_load_state: 'unknown',
+      unconfirmed_reason: expect.stringContaining("the unit's own controls") as string,
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it('bilateral.unload names that side and releases the other at once', async () => {
+    connect('left').hang();
+    connect('right');
+
+    const unload = start('bilateral.unload', { slots: ['left', 'right'] });
+    await pass(0);
+    expect(writes).toEqual(['unload:right']);
+    await pass(UNLOAD_ANSWER_MS);
+
+    expect(unload.answer).toMatchObject({
+      ok: false,
+      sides: [
+        { slot: 'left', verdict: 'unconfirmed', observed_load_state: 'unknown' },
+        { slot: 'right', verdict: 'confirmed' },
+      ],
+    });
+  });
+});
+
+/** A unit whose write hangs, with an unload already answered as unconfirmed. */
+async function heldUnit(answer?: 'confirms' | 'fails') {
+  const unit = connect('left', answer);
+  const older = unit.hang();
+  const unload = start('device.unload', { slot: 'left' });
+  await pass(UNLOAD_ANSWER_MS);
+  expect(unload.answer).toBeDefined();
+  return { ...unit, older };
+}
+
+describe('a side whose release is still queued', () => {
+  it('is held until the release itself has finished, not an older write', async () => {
+    const unit = connect('left');
+    const first = unit.hang();
+    const second = unit.hang();
+    start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+
+    first.finish();
+    await pass(0);
+    expect(loadOf('left')).toBe('unknown');
+    expect(isReleaseHeld(slotOf('left'))).toBe(true);
+
+    second.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+    expect(loadOf('left')).toBe('unloaded');
+    expect(isReleaseHeld(slotOf('left'))).toBe(false);
+  });
+
+  it('is held until the guided-load exit behind the release has finished too', async () => {
+    const { hang } = connect('left');
+    const client = slotOf('left').client as unknown as Record<string, unknown>;
+    client.guidedLoadState = { phase: 'active' };
+    const older = hang();
+    const unload = start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+    expect(unload.answer?.read_back).toMatchObject({ verdict: 'unconfirmed' });
+    // The exit is queued only once the release has finished: hang the queue between the two.
+    const between = hang();
+
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+    expect(isReleaseHeld(slotOf('left'))).toBe(true);
+    between.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left', 'exit:left']);
+    expect(isReleaseHeld(slotOf('left'))).toBe(false);
+  });
+
+  it('stays unknown when the late release fails, even over an older released report', async () => {
+    const { older } = await heldUnit('fails');
+    (slotOf('left').client as { motorState: string }).motorState = 'unloaded';
+    older.finish();
+    await pass(0);
+
+    expect(isReleaseHeld(slotOf('left'))).toBe(false);
+    expect(loadOf('left')).toBe('unknown');
+  });
+
+  it.each([
+    ['device.set_weight', { slot: 'left', lbs: 50 }],
+    ['set.start', { slot: 'left' }],
+    ['bilateral.cascade', { slots: ['left', 'right'] }],
+    ['set.start', {}],
+    ['slot.swap', {}],
+  ])('refuses %s %o before anything is queued', async (name, args) => {
+    connect('right');
+    const { older } = await heldUnit();
+
+    const refused = await call(name, args);
+    expect(refused.code).toBe('RELEASE_PENDING');
+    expect(refused.message).toContain('from its own screen either');
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+  });
+
+  it('leaves the other unit usable by name', async () => {
+    connect('right');
+    await heldUnit();
+    expect((await call('device.set_weight', { slot: 'right', lbs: 50 })).code).toBeUndefined();
+    expect(writes).toContain('setWeight:right');
+  });
+
+  it('answers a second unload at once and queues no second release', async () => {
+    const { older } = await heldUnit();
+    const again = start('bilateral.unload', { slots: ['left'] });
+    await pass(0);
+    expect(again.answer).toMatchObject({ ok: false, sides: [{ verdict: 'unconfirmed' }] });
+    expect(again.answer?.warning).toContain('Do not load this unit again');
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+  });
+
+  it('refuses a spoken weight', async () => {
+    await heldUnit();
+    const publish = vi.fn();
+    const spoken = createWeightFastPath({ publish } as never, makeVoiceWeight(state));
+    await spoken({
+      command: { kind: 'absolute', lbs: 50 },
+      transcript: 'set it to fifty',
+      sttModel: 'synthetic',
+      latencyMs: 1,
+      audioDurationMs: 1,
+    } as never);
+
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        meta: expect.objectContaining({ reason: 'release_pending' }) as object,
+      }),
+    );
+  });
+
+  it('can be disconnected without waiting on the hung write', async () => {
+    await heldUnit();
+    Object.assign(slotOf('left').client, {
+      connectedDeviceId: 'unit-left',
+      getAdapter: () => null,
+      dispose: () => undefined,
+    });
+    const gone = start('device.disconnect', { slot: 'left' });
+    await pass(0);
+    expect(gone.answer).toEqual({ ok: true });
+  });
+});
+
+describe('a call already running when the release is held', () => {
+  it('does not trigger a guided load once its own earlier writes come through', async () => {
+    const unit = connect('left');
+    const older = unit.hang();
+    const guided = start('device.start_guided_load', { slot: 'left', targetWeightLbs: 50 });
+    await pass(0);
+    const between = unit.hang();
+    start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+
+    older.finish();
+    await pass(0);
+    expect(guided.answer?.code).toBe('RELEASE_PENDING');
+    between.finish();
+    await pass(0);
+    expect(writes).not.toContain('startGuidedLoad:left');
+  });
+
+  it('does not start the motor for a set that was waiting on an earlier stop', async () => {
+    const unit = connect('left');
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    let stopped!: () => void;
+    slotOf('left').releaseInFlight = new Promise<void>((resolve) => (stopped = resolve));
+    unit.hang();
+    const set = start('set.start', { slot: 'left' });
+    await pass(0);
+    start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+
+    stopped();
+    await pass(0);
+    expect(set.answer?.code).toBe('RELEASE_PENDING');
+    expect(writes).not.toContain('startRecording:left');
+  });
+});
+
+describe('a link drop', () => {
+  it('ends the hold, leaves the load unknown, and a late result does not settle it', async () => {
+    const { older, drop } = await heldUnit();
+    drop();
+    expect(isReleaseHeld(slotOf('left'))).toBe(false);
+    expect(loadOf('left')).toBe('unknown');
+    (slotOf('left').client as { isConnected: boolean }).isConnected = true;
+    (slotOf('left').client as { motorState: string }).motorState = 'unknown';
+    expect(loadOf('left')).toBe('unknown');
+    // A hold that belongs to the new connection must outlive the old connection's result.
+    const next = { running: 1, held: true };
+    slotOf('left').unloadHold = next;
+    older.finish();
+    await pass(0);
+    expect(slotOf('left').unloadHold).toBe(next);
+  });
+
+  it('before the deadline starts no hold on the next connection', async () => {
+    const unit = connect('left');
+    unit.hang();
+    start('device.unload', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS - 1);
+    unit.drop();
+    (slotOf('left').client as { isConnected: boolean }).isConnected = true;
+    await pass(1);
+    expect(isReleaseHeld(slotOf('left'))).toBe(false);
+  });
+});
+
+it('a reconnect gets a new client and link, and does not read released', async () => {
+  /** The mock device takes its own time to scan and connect. */
+  const soon = async <T>(work: Promise<T>): Promise<T> => {
+    await pass(30_000);
+    return work;
+  };
+  const [device] = await soon(state.manager.scan());
+  const before = await soon(state.manager.connect(device));
+  const oldLink = before.getAdapter();
+  await soon(state.manager.disconnect(device.id));
+  const [again] = await soon(state.manager.scan());
+  const after = await soon(state.manager.connect(again));
+
+  expect(after).not.toBe(before);
+  expect(after.getAdapter()).not.toBe(oldLink);
+  await expect(before.unloadDevice()).rejects.toThrow();
+  createSlot(state, 'left', after);
+  // The mock reports an engaged motor as it connects; what matters is that nothing reads clean.
+  expect(loadOf('left')).not.toBe('unloaded');
+});
+
+it('every device command is either refused on a held slot or known to be safe there', () => {
+  const allowed = [...coach.placeholders.keys()].filter(
+    (name) => isDeviceCommand(name as WriteToolName) && !LOAD_COMMANDS.has(name as WriteToolName),
+  );
+  expect(allowed.sort()).toEqual(
+    [
+      'bilateral.unload',
+      'device.connect',
+      'device.disconnect',
+      'device.exit_guided_load',
+      'device.scan',
+      'device.set_passive_scan',
+      'device.unload',
+      'session.checkin',
+      'session.end',
+      'session.mark_kind',
+      'session.set_exercise',
+      'session.set_lifter',
+      'session.start',
+      'set.end',
+      'slot.bind',
+      'slot.unbind',
+    ].sort(),
+  );
+});

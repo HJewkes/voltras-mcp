@@ -1,0 +1,153 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the answer waits for a hung write",
+      "file": "src/state/device-exit.ts",
+      "find": "Promise.race([settled, deadline])",
+      "replace": "settled",
+      "kills": [
+        "device.unload answers unconfirmed in time and says to use the unit itself",
+        "bilateral.unload names that side and releases the other at once"
+      ]
+    },
+    {
+      "name": "a late release does not hold the slot",
+      "file": "src/state/device-exit.ts",
+      "find": "      hold.held = true;\n",
+      "replace": "",
+      "kills": ["refuses a spoken weight"]
+    },
+    {
+      "name": "the hold ends at the answer",
+      "file": "src/state/device-exit.ts",
+      "find": "  clearTimeout(timer);\n  return side;",
+      "replace": "  clearTimeout(timer);\n  delete slot.unloadHold;\n  return side;",
+      "kills": ["is held until the release itself has finished, not an older write"]
+    },
+    {
+      "name": "the hold never ends",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (hold.running === 0) delete slot.unloadHold;\n",
+      "replace": "",
+      "kills": ["is held until the release itself has finished, not an older write"]
+    },
+    {
+      "name": "the hold ends with the release alone",
+      "file": "src/state/device-exit.ts",
+      "find": "  void settled.then((side) => endUnload(slot, hold, side));",
+      "replace": "  void slot.client.unloadDevice().then(() => endUnload(slot, hold, { slotId, outcome: 'confirmed' }));",
+      "kills": ["is held until the guided-load exit behind the release has finished too"]
+    },
+    {
+      "name": "a late failure leaves the older report standing",
+      "file": "src/state/device-exit.ts",
+      "find": "    if (side.outcome !== 'confirmed') markReleaseFailed(slot);\n",
+      "replace": "",
+      "kills": ["stays unknown when the late release fails, even over an older released report"]
+    },
+    {
+      "name": "a result from the old link ends the new hold",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (slot.unloadHold !== hold) return;\n",
+      "replace": "",
+      "kills": ["ends the hold, leaves the load unknown, and a late result does not settle it"]
+    },
+    {
+      "name": "a second unload queues a second release",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (isReleaseHeld(slot)) return pending;\n",
+      "replace": "",
+      "kills": ["answers a second unload at once and queues no second release"]
+    },
+    {
+      "name": "a held side reads by its last report",
+      "file": "src/state/load-state.ts",
+      "find": "  if (isReleaseHeld(slot)) return 'unknown';\n",
+      "replace": "",
+      "kills": ["device.unload answers unconfirmed in time and says to use the unit itself"]
+    },
+    {
+      "name": "a drop keeps the hold",
+      "file": "src/state/load-state.ts",
+      "find": "  delete slot.unloadHold;\n",
+      "replace": "",
+      "kills": [
+        "ends the hold, leaves the load unknown, and a late result does not settle it",
+        "before the deadline starts no hold on the next connection"
+      ]
+    },
+    {
+      "name": "a drop forgets that the side was held",
+      "file": "src/state/load-state.ts",
+      "find": "if (!mayHoldLoad && !releaseHeld) return;",
+      "replace": "if (!mayHoldLoad) return;",
+      "kills": ["ends the hold, leaves the load unknown, and a late result does not settle it"]
+    },
+    {
+      "name": "the guard lets a held slot be loaded",
+      "file": "src/lease-guard.ts",
+      "find": "LOAD_COMMANDS.has(name) ? heldSlotInReach(args, state) : undefined",
+      "replace": "undefined",
+      "kills": ["refuses device.set_weight { slot: 'left', lbs: 50 } before anything is queued"]
+    },
+    {
+      "name": "a call that names no slot is let through",
+      "file": "src/lease-guard.ts",
+      "find": "(named === undefined || named.includes(candidate.slotId))",
+      "replace": "named?.includes(candidate.slotId) === true",
+      "kills": ["refuses set.start {} before anything is queued"]
+    },
+    {
+      "name": "a list of slots is not read",
+      "file": "src/lease-guard.ts",
+      "find": "Array.isArray(slots) ? slots : undefined",
+      "replace": "Array.isArray(slots) ? [] : undefined",
+      "kills": [
+        "refuses bilateral.cascade { slots: [ 'left', 'right' ] } before anything is queued"
+      ]
+    },
+    {
+      "name": "the other unit is refused too",
+      "file": "src/lease-guard.ts",
+      "find": "      isReleaseHeld(candidate) && (named === undefined || named.includes(candidate.slotId)),",
+      "replace": "      isReleaseHeld(candidate),",
+      "kills": ["leaves the other unit usable by name"]
+    },
+    {
+      "name": "a running guided load still triggers",
+      "file": "src/tools/device-tools.ts",
+      "find": "    assertReleaseNotHeld(slot, guidedSlotId);\n",
+      "replace": "",
+      "kills": ["does not trigger a guided load once its own earlier writes come through"]
+    },
+    {
+      "name": "a waiting set still starts the motor",
+      "file": "src/tools/set-tools.ts",
+      "find": "    assertReleaseNotHeld(slot, slotId);\n",
+      "replace": "",
+      "kills": ["does not start the motor for a set that was waiting on an earlier stop"]
+    },
+    {
+      "name": "a disconnect waits on the hung write",
+      "file": "src/tools/device-tools.ts",
+      "find": "if (wasConnected && !isReleaseHeld(slot)) {",
+      "replace": "if (wasConnected) {",
+      "kills": ["can be disconnected without waiting on the hung write"]
+    },
+    {
+      "name": "the lifter is not told to leave the unit alone",
+      "file": "src/state/unload-hold.ts",
+      "find": "from its own screen either, ",
+      "replace": "",
+      "kills": ["refuses slot.swap {} before anything is queued"]
+    },
+    {
+      "name": "a spoken weight reaches a held slot",
+      "file": "src/tools/voice-weight.ts",
+      "find": "context.isReleaseHeld(choice.slot.slot)",
+      "replace": "false",
+      "kills": ["refuses a spoken weight"]
+    }
+  ]
+}

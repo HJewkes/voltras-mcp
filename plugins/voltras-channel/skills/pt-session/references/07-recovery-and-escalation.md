@@ -121,6 +121,8 @@ If someone is under load and you cannot get the lease, unload first, argue later
 3. Ask them to confirm by eye that the cable is slack before anyone loads it.
 4. Read `device.get_state`. While `load_state` is `unknown` or `loaded`, follow `load_note` or call `device.unload`; it reads `unloaded` once the device reports the release.
 
+`RELEASE_PENDING`, or a note that a release is still waiting: rack it, use the unit's own controls, then `device.disconnect` and `device.connect` that unit. Until then nobody loads it, from its own screen either: the late release could drop that load.
+
 ### Mode I — `set.start` or a setter refuses for other reasons
 
 | Error                                             | Diagnosis                                                                                                            | Recipe                                                                                                        |

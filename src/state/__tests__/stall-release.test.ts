@@ -15,6 +15,7 @@ import {
   noteStallFrame,
   type StallReleaseDeps,
 } from '../stall-release.js';
+import { UNLOAD_ANSWER_MS } from '../unload-hold.js';
 import { phaseFromVelocities } from './fixtures/bench-2026-07-26.js';
 import {
   BOTTOM_M,
@@ -28,7 +29,7 @@ import {
 const T0 = '2026-01-05T10:00:00.000Z';
 const BENCH = 'vts-bench-press';
 
-type Unload = 'confirms' | 'unconfirmed' | 'rejects';
+type Unload = 'confirms' | 'unconfirmed' | 'rejects' | 'hangs';
 
 interface SideSpec {
   exerciseId?: string;
@@ -79,6 +80,7 @@ function makeClient(id: string, spec: SideSpec, events: string[]): Record<string
     unloadDevice: vi.fn(async () => {
       events.push(`write:${id}`);
       await Promise.resolve();
+      if (spec.unload === 'hangs') await new Promise(() => undefined);
       if (spec.unload === 'rejects') throw new Error('write failed');
       if (spec.unload !== 'unconfirmed') motorState = 'unloaded';
     }),
@@ -280,6 +282,21 @@ describe('stall release', () => {
     await settle();
     expect(writes(rig).filter((w) => w === 'write:right')).toHaveLength(1);
     expect(rig.pushes[0].meta.released).toBe('unconfirmed');
+  });
+
+  it('says so in time, without retrying, when a write to one unit hangs', async () => {
+    vi.useFakeTimers();
+    const rig = makeRig({ left: { unload: 'hangs' }, right: PAIR.right });
+    const sleep = vi.spyOn(rig.deps, 'sleep');
+    feed(rig, stalledSet(7100));
+    await vi.advanceTimersByTimeAsync(UNLOAD_ANSWER_MS);
+    vi.useRealTimers();
+
+    expect(writes(rig).sort()).toEqual(['write:left', 'write:right']);
+    expect(rig.pushes[0].meta.released).toBe('unconfirmed');
+    expect(rig.pushes[0].content).toContain('left');
+    expect(sleep).not.toHaveBeenCalled();
+    expect(rig.deps.speak).toHaveBeenCalledWith(expect.stringContaining("unit's own controls"));
   });
 
   it('releases a single unit on its own', async () => {

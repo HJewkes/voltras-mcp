@@ -13,11 +13,13 @@ import { reapGuidedLoadScaffold, type GuidedLoadReapOptions } from './guided-loa
 import {
   flowMayRun,
   markGuidedLoadExitFailed,
+  markReleaseFailed,
   noteGuidedLoadExitSent,
   noteMotorCommandResult,
 } from './load-state.js';
 import { getSlot, type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
+import { UNLOAD_ANSWER_MS, isReleaseHeld, type UnloadHold } from './unload-hold.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
 export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engaging', 'active']);
@@ -59,23 +61,69 @@ export interface BarUnload {
  */
 export function startBarUnload(state: ServerState, slotId: string): BarUnload {
   const partnerIds = barPartners(state, slotId);
-  const named = unloadSingleSlot(state, slotId);
+  const named = answerInTime(state, slotId).then(releaseOrThrow);
   const partners = Promise.all(partnerIds.map((id) => settleSideUnload(state, id)));
   return { partnerIds, named, partners };
 }
 
-/** Unload one side for a pair, reporting instead of throwing. The write is issued synchronously. */
+function releaseOrThrow({ outcome, error }: SideUnload): MotorRelease {
+  if (outcome === 'failed') throw error;
+  return outcome === 'confirmed' ? 'confirmed' : 'unconfirmed';
+}
+
+/**
+ * Unload one side for a pair, reporting instead of throwing. The write is issued synchronously.
+ * A caller's own `unload` gets no deadline: it ends the guided load itself afterwards, so a
+ * hold that ended with the release alone would end too soon.
+ */
 export function settleSideUnload(
   state: ServerState,
   slotId: string,
-  unload: typeof unloadSingleSlot = unloadSingleSlot,
+  unload?: typeof unloadSingleSlot,
 ): Promise<SideUnload> {
   const slot = getSlot(state, slotId);
   if (!slot.client.isConnected) {
     delete slot.motorRelease;
     return Promise.resolve({ slotId, outcome: 'offline' });
   }
-  return settleRelease(slotId, unload(state, slotId));
+  if (unload !== undefined) return settleRelease(slotId, unload(state, slotId));
+  return answerInTime(state, slotId);
+}
+
+/**
+ * {@link unloadSingleSlot} with a limit on its answer (VW-1198). Past the limit the side reads
+ * `unconfirmed` and its slot is held until the whole unload has settled, the guided-load exit
+ * included. On a held slot no second write goes out: it would only queue behind the first.
+ */
+async function answerInTime(state: ServerState, slotId: string): Promise<SideUnload> {
+  const slot = getSlot(state, slotId);
+  const pending: SideUnload = { slotId, outcome: 'unconfirmed' };
+  if (isReleaseHeld(slot)) return pending;
+  const hold = (slot.unloadHold ??= { running: 0, held: false });
+  hold.running += 1;
+  const settled = settleRelease(slotId, unloadSingleSlot(state, slotId));
+  void settled.then((side) => endUnload(slot, hold, side));
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<SideUnload>((resolve) => {
+    timer = setTimeout(() => {
+      hold.held = true;
+      resolve(pending);
+    }, UNLOAD_ANSWER_MS);
+  });
+  const side = await Promise.race([settled, deadline]);
+  clearTimeout(timer);
+  return side;
+}
+
+/** A drop took the hold off the slot, so a late result then says nothing about the new link. */
+function endUnload(slot: SlotState, hold: UnloadHold, side: SideUnload): void {
+  hold.running -= 1;
+  if (slot.unloadHold !== hold) return;
+  if (hold.held) {
+    log.warn(`the late release on ${side.slotId} finished: ${side.outcome}`);
+    if (side.outcome !== 'confirmed') markReleaseFailed(slot);
+  }
+  if (hold.running === 0) delete slot.unloadHold;
 }
 
 /** A side's release as a report: a rejected write becomes `failed`, never a throw. */

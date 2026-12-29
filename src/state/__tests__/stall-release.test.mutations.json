@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a side with a queued release is written to again",
+      "file": "src/state/stall-release.ts",
+      "find": "  if (isReleaseHeld(getSlot(state, side.slotId))) return true;\n",
+      "replace": "",
+      "kills": ["says so in time, without retrying, when a write to one unit hangs"]
+    }
+  ]
+}

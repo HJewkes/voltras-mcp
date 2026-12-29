@@ -28,6 +28,7 @@ import { toolAccess, type ToolName } from './tool-registry.js';
 import type { WriteToolName } from './actions/command-summary.js';
 import { isDeviceCommand } from './state/device-command-gate.js';
 import type { ServerState } from './state/server-state.js';
+import { isReleaseHeld, releasePendingMessage } from './state/unload-hold.js';
 import type { ClientId } from './client-connection.js';
 import type { LeaseDenied } from './state/write-lease.js';
 
@@ -65,6 +66,40 @@ export const LEASE_EXEMPT_TOOLS: ReadonlySet<ToolName> = new Set<ToolName>([
   // BLE link does not drop the load, it removes the ability to command the
   // motor. Ungating it would let one session strand another's loaded cable
   // with no way to release it.
+]);
+
+/**
+ * Tools that load a unit, start its motor or move it to another slot: refused on a slot whose release is still queued
+ * (VW-1198). Everything that releases, ends or disconnects stays available there.
+ */
+export const LOAD_COMMANDS: ReadonlySet<ToolName> = new Set<ToolName>([
+  'device.set_weight',
+  'device.set_mode',
+  'device.set_chains',
+  'device.set_eccentric',
+  'device.set_damper_level',
+  'device.set_assist_mode',
+  'device.set_band_max_force',
+  'device.set_isokinetic_target_speed',
+  'device.set_isokinetic_ecc_mode',
+  'device.set_isokinetic_ecc_speed_limit',
+  'device.set_isokinetic_ecc_const_weight',
+  'device.set_isokinetic_ecc_overload_weight',
+  'device.configure_isokinetic',
+  'device.start_guided_load',
+  'device.enter_row_mode',
+  'device.start_row',
+  'device.send_raw',
+  'bilateral.cascade',
+  'bilateral.start_guided_load',
+  'set.start',
+  // Switches the unit's mode and back, to show which one it is.
+  'slot.identify',
+  // Exchanges the clients but not what is recorded on each slot, the hold included.
+  'slot.swap',
+  'isometric.measure_hold',
+  'isometric.measure_max',
+  'isometric.measure_imbalance',
 ]);
 
 // The load-REDUCING tools (`device.unload`, `device.exit_guided_load`) are
@@ -137,6 +172,16 @@ function lentResult(name: string): ToolResult {
   });
 }
 
+/** The held slot this call would reach, if any. A call that names no slot may reach every one. */
+function heldSlotInReach(args: unknown, state: ServerState): string | undefined {
+  const { slot, slots } = (args ?? {}) as { slot?: unknown; slots?: unknown };
+  const named = slot !== undefined ? [slot] : Array.isArray(slots) ? slots : undefined;
+  return [...state.slots.values()].find(
+    (candidate) =>
+      isReleaseHeld(candidate) && (named === undefined || named.includes(candidate.slotId)),
+  )?.slotId;
+}
+
 /** Count a device command as running for as long as its handler does. */
 function counted(name: WriteToolName, inner: ToolHandler, state: ServerState): ToolHandler {
   if (!isDeviceCommand(name)) return inner;
@@ -162,6 +207,10 @@ function leaseGuarded(
         code: leaseErrorCode(decision),
         message: deniedMessage(name, decision),
       });
+    }
+    const held = LOAD_COMMANDS.has(name) ? heldSlotInReach(args, state) : undefined;
+    if (held !== undefined) {
+      return errorResult({ code: 'RELEASE_PENDING', message: releasePendingMessage(held) });
     }
     return inner(args, extra);
   };

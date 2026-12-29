@@ -25,6 +25,7 @@ import { VoltraClient } from '@voltras/node-sdk';
 
 import { LiveState, type DeviceSnapshot } from './live-state.js';
 import { wireBridgeForSlot } from './event-bridge.js';
+import { noteSlotDisconnect } from './load-state.js';
 import { ModeRevertGuard } from './mode-revert-guard.js';
 import { CoercionWatch } from './coercion-watch.js';
 import { PRIMARY_SLOT, MAX_SLOTS, type ServerState, type SlotState } from './server-state.js';
@@ -133,6 +134,8 @@ export function resetPrimarySlot(state: ServerState): void {
   } catch {
     // Non-fatal — dispose is documented as idempotent.
   }
+  // A teardown that failed part-way may have reported no drop, so end a held release here too.
+  noteSlotDisconnect(slot, false);
   slot.client = new VoltraClient();
   slot.live.markDisconnected(new Date().toISOString());
   slot.modeRevertGuard = new ModeRevertGuard();

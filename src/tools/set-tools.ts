@@ -135,6 +135,7 @@ import { summarizeStoredSet, type StoredSetSummary } from './stored-set-summary.
 import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
 import type { SetStopOutcome } from '../state/device-exit.js';
 import { loadUnknownNote, readSlotLoadState } from '../state/load-state.js';
+import { assertReleaseNotHeld } from '../state/unload-hold.js';
 import {
   describeMotorRelease,
   requestReleaseWhenStill,
@@ -779,6 +780,7 @@ async function startSet(
   try {
     // VW-1001: the previous set's release must not land on this one.
     await settleMotorRelease(slot);
+    assertReleaseNotHeld(slot, slotId);
     // Engage the device motor — firmware-side equivalent of the "tap to load"
     // prompt on the unit. Without this the cable is free-running and no force
     // is applied. SDK: VoltraClient.startRecording → Workout.GO.

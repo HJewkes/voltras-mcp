@@ -41,6 +41,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { settleSideUnload, type SideUnload } from '../state/device-exit.js';
 import type { StoredSet } from '../store/types.js';
 import { flowMayRun } from '../state/load-state.js';
+import { RELEASE_PENDING_NOTE, isReleaseHeld } from '../state/unload-hold.js';
 import { getSlot, isDeviceEngaged, type ServerState } from '../state/server-state.js';
 import { log } from '../logger.js';
 import { mapSdkError } from '../errors.js';
@@ -225,7 +226,9 @@ function toSlotSurrender(
       outcome,
       mayEngage
         ? MAY_STILL_ENGAGE
-        : 'the unload was sent but the device did not confirm the release',
+        : isReleaseHeld(getSlot(state, side.slotId))
+          ? RELEASE_PENDING_NOTE
+          : 'the unload was sent but the device did not confirm the release',
     );
   } else if (side.outcome === 'offline' && heldOffline.has(side.slotId)) {
     appendError(outcome, OFFLINE_MAY_BE_LOADED);
