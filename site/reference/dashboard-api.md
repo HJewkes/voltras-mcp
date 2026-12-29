@@ -376,7 +376,9 @@ snapshot on `/api/stream`.
 
 `POST /api/control/release-load` releases the load on every connected unit at once. It is not a
 way to stop a set: it travels over the network and Bluetooth, and either can fail. **The unit's
-own controls are the stop.** No page has a button for it yet.
+own controls are the stop.** While a set is
+open, every page shows a "Release load" button beside that line
+(`src/dashboard/spa/control/ReleaseLoad.tsx`). A phone needs it held for 1 second.
 
 It is off unless [`VMCP_DASHBOARD_CONTROL`](/reference/environment-variables) is `release` or
 higher. While it is off, both ports answer 403 `control_off`.
@@ -397,7 +399,11 @@ The answer is 200 with `{ ok, sides }`. Each side is `{ slot, verdict }`, any no
 - `offline`: the unit is not connected, and may still be loaded.
 
 `ok` is `true` only when there is at least one side and every one is `confirmed`. Treat anything
-else, no answer included, as still loaded.
+else, no answer included, as still loaded. The page gives up after 3 seconds and does not try
+again. A unit that stays silent takes the server longer than that to report.
+
+`control` in `/api/snapshot` is the level the server runs at. A page draws the button only when it
+is not `off`.
 
 ## Plan builder write routes
 

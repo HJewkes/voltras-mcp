@@ -27,6 +27,7 @@ import type { Device, DeviceRowState, SessionState } from '@titan-design/react-u
 // Type-only, same rationale: mirrors the store's four-value set-purpose enum
 // (VMCP-02.84) without pulling the store's runtime (sqlite, node:sqlite) into
 // this browser bundle.
+import type { DashboardControlLevel } from '../../config.js';
 import type { SetPurpose } from '../../store/types.js';
 import type { Tier, TierConfidence, TierSource } from '../../tools/tier-signal.js';
 // Type-only, same rationale: the declared setup card (VW-275) mirrors
@@ -363,6 +364,11 @@ export interface Snapshot {
    */
   barRig?: SnapshotBarRig | null;
   /**
+   * What a screen may do to the units (VW-848), fixed when the server starts. Absent on an
+   * older server or a hand-built test snapshot, which reads as `off`.
+   */
+  control?: DashboardControlLevel;
+  /**
    * Monotonic server send-order stamp (VMCP-03.04). Present on both the poll
    * response and the `snapshot` SSE push; the store applies a snapshot only when
    * its `rev` is strictly newer, so the fast push and slow poll can't clobber
@@ -457,6 +463,11 @@ export function hasOpenSet(snapshot: Snapshot): boolean {
   return (
     snapshot.sets.active !== null || snapshot.devices.some((entry) => entry.sets?.active != null)
   );
+}
+
+/** Whether the server lets a screen release the load (VW-848). Every level above `off` does. */
+export function allowsRelease(snapshot: Snapshot | null): boolean {
+  return (snapshot?.control ?? 'off') !== 'off';
 }
 
 /** Read the configured rep target from the set's `watch.notifyOn` triggers. */

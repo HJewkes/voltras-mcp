@@ -23,6 +23,7 @@ vi.hoisted(() => {
 });
 
 const { default: jsQR } = await import('jsqr');
+const { dashboardStore } = await import('../spa/store.js');
 const { DevicesPage } = await import('../spa/devices/DevicesPage.js');
 
 const ADDRESS = 'https://mac.example.ts.net/app';
@@ -203,6 +204,21 @@ describe('the Phones page', () => {
       'They can see the workout, change the rest, and save effort, bodyweight and check-ins. ' +
         'They cannot load or release a unit.',
     );
+  });
+
+  it('says a paired device can release the load where the server allows it', async () => {
+    const live = {
+      session: null,
+      devices: [],
+      sets: { active: null },
+      control: 'release' as const,
+    };
+    dashboardStore.getState().applySnapshot(live, 0);
+    await mount();
+    expect(text()).toContain(
+      'They can also release the load during a set. They cannot load a unit.',
+    );
+    dashboardStore.setState(dashboardStore.getInitialState(), true);
   });
 
   it.each(Object.keys(OFF_REASONS) as (keyof typeof OFF_REASONS)[])(

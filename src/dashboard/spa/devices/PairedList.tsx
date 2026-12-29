@@ -1,7 +1,10 @@
 import { View } from 'react-native';
+import { useStore } from 'zustand';
 import { Button, ButtonText, Surface } from '@titan-design/react-ui';
 
 import type { ListedDevice } from '../../remote/pairing-routes.js';
+import { allowsRelease } from '../adapter';
+import { dashboardStore } from '../store';
 import { deviceDetail } from './devices-model';
 import { DevicesText, HAIRLINE } from './DevicesText';
 
@@ -16,6 +19,7 @@ export function PairedList(props: {
   now: number;
   onRevoke: (id: string) => void;
 }): React.JSX.Element {
+  const canRelease = useStore(dashboardStore, (s) => allowsRelease(s.snapshot));
   return (
     <Surface
       raise={1}
@@ -25,8 +29,10 @@ export function PairedList(props: {
         Paired
       </DevicesText>
       <DevicesText dim>
-        They can see the workout, change the rest, and save effort, bodyweight and check-ins. They
-        cannot load or release a unit.
+        They can see the workout, change the rest, and save effort, bodyweight and check-ins.{' '}
+        {canRelease
+          ? 'They can also release the load during a set. They cannot load a unit.'
+          : 'They cannot load or release a unit.'}
       </DevicesText>
       {props.devices.map((device) => (
         <DeviceRow key={device.id} device={device} now={props.now} onRevoke={props.onRevoke} />

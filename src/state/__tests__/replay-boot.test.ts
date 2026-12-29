@@ -311,6 +311,11 @@ describe('a replaying server', () => {
     expect(remote.status).toEqual({ listening: false, port: null, reason: 'not_configured' });
     expect(dirname(replaying.config.pairedDevicesPath)).toBe(dirname(replaying.config.dbPath));
   });
+
+  it('switches dashboard control off, whatever the server was given', async () => {
+    const replaying = await replayAt(now(), { ...config, dashboardControl: 'release' });
+    expect(replaying.config.dashboardControl).toBe('off');
+  });
 });
 
 describe('the snapshot', () => {

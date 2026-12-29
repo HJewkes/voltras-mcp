@@ -139,6 +139,11 @@ describe('with the level off', () => {
     addUnit(state, 'left', events);
   });
 
+  it('says so in the snapshot, so no page draws the button', async () => {
+    const reply = await tap(laptop(), '', { path: '/api/snapshot', method: 'GET' });
+    expect(reply.body.control).toBe('off');
+  });
+
   it('refuses on the local port, and writes to no unit', async () => {
     const reply = await tap(laptop());
     expect([reply.status, reply.body.error]).toEqual([403, 'control_off']);
@@ -156,6 +161,13 @@ describe('with the level off', () => {
 });
 
 describe.each(['release', 'workout', 'load'] as const)('with the level at %s', (level) => {
+  it('names the level in the snapshot, on both ports', async () => {
+    await start(level);
+    const read = { path: '/api/snapshot', method: 'GET' };
+    const replies = [await tap(laptop(), '', read), await tap(await pair('phone'), '', read)];
+    expect(replies.map(({ body }) => body.control)).toEqual([level, level]);
+  });
+
   it('releases from the local port and from a paired device', async () => {
     await start(level);
     addUnit(state, 'left', events);

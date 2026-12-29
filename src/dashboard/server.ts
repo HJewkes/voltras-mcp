@@ -2425,9 +2425,10 @@ type RevSnapshot = SnapshotResponse & { rev: number };
 async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSnapshot> {
   const gathered = gatherSnapshotState(state);
   const rev = ++snapshotRev;
+  const control = state.control?.level ?? 'off';
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
-    return { ...buildSnapshotView({ ...gathered, replay: state.replay }), rev };
+    return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
   }
   const expectedSetupCard = await resolveExpectedSetupCard(state, gathered.exerciseId);
   const sessionPace = await resolveSessionPace(state, gathered);
@@ -2438,6 +2439,7 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
     ...buildSnapshotView({
       ...gathered,
       ...guidance,
+      control,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),
       ...(barRig !== undefined ? { barRig } : {}),
       ...(expectedSetupCard !== undefined ? { expectedSetupCard } : {}),

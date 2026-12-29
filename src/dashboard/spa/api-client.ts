@@ -43,17 +43,17 @@ function tokenFromMeta(): string | null {
   return value === '' || value === TOKEN_PLACEHOLDER ? null : value;
 }
 
-async function tokenFromBootstrap(): Promise<string | null> {
-  const res = await fetch('/api/bootstrap', { cache: 'no-store' });
+async function tokenFromBootstrap(signal?: AbortSignal): Promise<string | null> {
+  const res = await fetch('/api/bootstrap', { cache: 'no-store', ...(signal && { signal }) });
   if (!res.ok) return null;
   const body = (await res.json()) as { token?: string };
   return typeof body.token === 'string' && body.token !== '' ? body.token : null;
 }
 
 /** The token for the next write, preferring the one already in hand. */
-async function currentToken(): Promise<string | null> {
+async function currentToken(signal?: AbortSignal): Promise<string | null> {
   cachedToken ??= tokenFromMeta();
-  cachedToken ??= await tokenFromBootstrap();
+  cachedToken ??= await tokenFromBootstrap(signal);
   return cachedToken;
 }
 
@@ -169,15 +169,18 @@ function refusalOf(res: Response, failure: Failure, actionId: string): ActionRef
  * id on the first attempt and replays the stored result on the second. Minting
  * per request instead would turn every retry into a second write, which is the
  * exact bug the id exists to prevent.
+ *
+ * `signal` covers the whole submit: once it aborts, nothing further is sent, the retry included.
  */
 export async function writeJson<T>(
   method: string,
   url: string,
   body?: unknown,
   actionId?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
   const payload = withActionId(body, actionId);
-  let res = await sendWrite(method, url, payload);
+  let res = await sendWrite(method, url, payload, signal);
   if (res.status === 403) {
     const failure = await res
       .clone()
@@ -185,7 +188,7 @@ export async function writeJson<T>(
       .catch(() => null);
     if ((failure as { error?: string } | null)?.error === 'stale_token') {
       forgetWriteToken();
-      res = await sendWrite(method, url, payload);
+      res = await sendWrite(method, url, payload, signal);
     }
   }
   if (!res.ok) {
@@ -219,8 +222,14 @@ function newActionId(): string {
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-async function sendWrite(method: string, url: string, body: unknown): Promise<Response> {
-  const token = await currentToken();
+async function sendWrite(
+  method: string,
+  url: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const token = await currentToken(signal);
+  signal?.throwIfAborted();
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (token !== null) headers[TOKEN_HEADER] = token;
   return fetch(url, {
@@ -228,6 +237,7 @@ async function sendWrite(method: string, url: string, body: unknown): Promise<Re
     cache: 'no-store',
     headers,
     body: JSON.stringify(body),
+    ...(signal && { signal }),
   });
 }
 
