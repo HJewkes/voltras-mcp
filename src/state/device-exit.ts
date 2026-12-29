@@ -12,6 +12,7 @@ import { log } from '../logger.js';
 import {
   bindUnit,
   isStillBound,
+  locateUnit,
   mayUnitEngage,
   raiseLoadDoubt,
   type BoundUnit,
@@ -143,6 +144,22 @@ function endUnload(slot: SlotState, hold: UnloadHold, side: SideUnload): void {
     if (side.outcome !== 'confirmed') markReleaseFailed(slot);
   }
   if (hold.running === 0) delete slot.unloadHold;
+}
+
+/**
+ * {@link settleSideUnload} for a unit bound earlier, wherever it is now. A unit on
+ * no slot reads `offline` instead of throwing, so it never stops the write to
+ * another side (VW-1217). Reported under the slot it was bound on.
+ */
+export async function settleUnitUnload(
+  state: ServerState,
+  unit: BoundUnit,
+  unload?: typeof unloadSingleSlot,
+): Promise<SideUnload> {
+  const { slotId } = unit.slot;
+  const located = locateUnit(state, unit);
+  if (located === undefined) return { slotId, outcome: 'offline' };
+  return { ...(await settleSideUnload(state, located.slot.slotId, unload)), slotId };
 }
 
 /** A side's release as a report: a rejected write becomes `failed`, never a throw. */
