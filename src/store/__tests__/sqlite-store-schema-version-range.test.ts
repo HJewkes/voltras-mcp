@@ -74,6 +74,9 @@ describe('checkSchemaVersion range check', () => {
       expect.fail('expected SqliteSessionStore.open to throw for a future schema version');
     } catch (err) {
       expect((err as Error & { code?: string }).code).toBe('SCHEMA_INCOMPATIBLE');
+      // The file is the lifter's whole history, so the message never suggests removing it.
+      expect((err as Error).message).toMatch(/Keep the file/);
+      expect((err as Error).message).not.toMatch(/delete|recreate/i);
     }
   });
 });

@@ -161,6 +161,8 @@ import {
   type PlanImportTemplate,
   type PlanGoalKind,
   type StoredPlannedExercise,
+  PLANNED_WEIGHT_SCALES,
+  type PlannedWeightScale,
   type StoredTargetTempo,
   type StoredAdvisoryDecision,
   type StoredAdvisoryResponse,
@@ -208,7 +210,7 @@ import {
   type LoggedSetRemoval,
 } from './types.js';
 
-export const SCHEMA_VERSION = 55;
+export const SCHEMA_VERSION = 56;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -688,6 +690,12 @@ const COUPLING_DDL = `TEXT CHECK (coupling IN ('rigid','independent'))`;
  * never deleted, and `exercise.confirm_setup` refuses an id `rigs` does not hold.
  */
 const RIG_ID_DDL = 'TEXT';
+/**
+ * v56 (VW-1176): what `target_weight_lbs` counts. `bar_total` is both cables of a shared bar
+ * together, without the bar's own weight; `each_unit` is one unit's setting. NULL is not known,
+ * and an unknown weight on a shared bar never yields a load.
+ */
+const TARGET_WEIGHT_SCALE_DDL = `TEXT CHECK (target_weight_scale IN (${sqlList(PLANNED_WEIGHT_SCALES)}))`;
 
 /**
  * v55 (VW-1107): `rigs`, a bar and its fittings and what they add to the load. An unweighed
@@ -1156,7 +1164,9 @@ const SCHEMA_SQL = `
     -- there is deliberately no CHECK pairing the two columns.
     rest_learning INTEGER NOT NULL DEFAULT 1,
     -- v14. tc:item:<id> for a TrueCoach import; see workout_templates above.
-    external_id TEXT
+    external_id TEXT,
+    -- v56 (VW-1176). What target_weight_lbs counts; NULL means not known.
+    target_weight_scale ${TARGET_WEIGHT_SCALE_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_planned_exercises_template
     ON planned_exercises(workout_template_id, order_index);
@@ -2668,6 +2678,18 @@ function migrateV54ToV55(db: DatabaseSync): void {
   });
 }
 
+/**
+ * v55 -> v56: what a planned weight counts (VW-1176). Nothing is back-filled: no old row says
+ * whether its weight is one unit's or the bar's, and a wrong guess could double the load.
+ * `stepBackToV55` is the way back.
+ */
+function migrateV55ToV56(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'planned_exercises', 'target_weight_scale', TARGET_WEIGHT_SCALE_DDL);
+    db.exec('PRAGMA user_version = 56');
+  });
+}
+
 /** The v53 columns of each table the v54 rebuild copies, named so their order does not matter. */
 const IMPORT_BATCHES_V53_COLUMNS =
   'id, user_id, source, file_sha256, created_at, counts_json, undone_at';
@@ -3691,8 +3713,9 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
    (id, workout_template_id, exercise_id, order_index, target_sets,
     target_reps_low, target_reps_high, target_weight_lbs, target_rpe,
     rest_sec, notes, target_tempo_json, training_intent, goal_kind,
-    target_velocity_loss_pct, rest_learning, external_id, target_rir)
- VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    target_velocity_loss_pct, rest_learning, external_id, target_rir,
+    target_weight_scale)
+ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
  ON CONFLICT(id) DO UPDATE SET
    workout_template_id = excluded.workout_template_id,
    exercise_id = excluded.exercise_id,
@@ -3710,7 +3733,8 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
    target_velocity_loss_pct = excluded.target_velocity_loss_pct,
    rest_learning = excluded.rest_learning,
    external_id = excluded.external_id,
-   target_rir = excluded.target_rir`;
+   target_rir = excluded.target_rir,
+   target_weight_scale = excluded.target_weight_scale`;
 
 interface WorkoutTemplateRow {
   id: string;
@@ -3741,6 +3765,7 @@ interface PlannedExerciseRow {
   rest_learning: number;
   external_id: string | null;
   target_rir: number | null;
+  target_weight_scale: string | null;
 }
 
 interface ProgramAssignmentRow {
@@ -5257,6 +5282,7 @@ export class SqliteSessionStore implements SessionStore {
       e.restLearning === false ? 0 : 1,
       e.externalId ?? null,
       e.targetRir ?? null,
+      e.targetWeightScale ?? null,
     );
   }
 
@@ -5392,6 +5418,8 @@ export class SqliteSessionStore implements SessionStore {
       next.externalId ?? null,
       // TrueCoach carries no reps-in-reserve target either; keep a local one.
       existing?.target_rir ?? null,
+      // The import takes the trainer's number, and nothing in it says what that counts.
+      null,
     );
   }
 
@@ -7595,6 +7623,9 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 54) {
     migrateV54ToV55(db);
   }
+  if (current <= 55) {
+    migrateV55ToV56(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7641,8 +7672,9 @@ function isSqliteBusy(err: unknown): boolean {
 function createSchemaIncompatibleError(path: string, found: number): Error {
   const message =
     `SQLite schema at ${path} has user_version=${found}; ` +
-    `expected ${SCHEMA_VERSION}. Automatic migration is not supported in v1. ` +
-    `Move or delete the file and let voltras-mcp recreate it.`;
+    `expected ${SCHEMA_VERSION}. This build cannot open it. ` +
+    `Keep the file: it holds the training history. Update voltras-mcp, or restore the copy ` +
+    `made before the last update.`;
   const err = new UserFacingError(message);
   (err as UserFacingError & { code: string }).code = 'SCHEMA_INCOMPATIBLE';
   return err;
@@ -8692,6 +8724,9 @@ function rowToPlannedExercise(row: PlannedExerciseRow): StoredPlannedExercise {
   if (row.target_reps_low !== null) out.targetRepsLow = row.target_reps_low;
   if (row.target_reps_high !== null) out.targetRepsHigh = row.target_reps_high;
   if (row.target_weight_lbs !== null) out.targetWeightLbs = row.target_weight_lbs;
+  if (isPlannedWeightScale(row.target_weight_scale)) {
+    out.targetWeightScale = row.target_weight_scale;
+  }
   if (row.target_rpe !== null) out.targetRpe = row.target_rpe;
   if (row.target_rir !== null) out.targetRir = row.target_rir;
   if (row.rest_sec !== null) out.restSec = row.rest_sec;
@@ -8705,6 +8740,10 @@ function rowToPlannedExercise(row: PlannedExerciseRow): StoredPlannedExercise {
   out.restLearning = row.rest_learning !== 0;
   if (row.external_id !== null) out.externalId = row.external_id;
   return out;
+}
+
+function isPlannedWeightScale(value: string | null): value is PlannedWeightScale {
+  return PLANNED_WEIGHT_SCALES.includes(value as PlannedWeightScale);
 }
 
 /** Same stance as `isTrainingIntent`: a stored word the schema does not name is no goal. */
