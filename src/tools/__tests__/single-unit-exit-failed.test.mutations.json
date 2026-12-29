@@ -4,8 +4,8 @@
     {
       "name": "a failed exit sets no mark",
       "file": "src/state/device-exit.ts",
-      "find": "    markGuidedLoadExitFailed(slot);\n    throw err;",
-      "replace": "    throw err;",
+      "find": "      if (slot.client === client || slot.client.connectedDeviceId === unit) {\n        markGuidedLoadExitFailed(slot);\n      }\n      throw err;",
+      "replace": "      throw err;",
       "kills": [
         "reads unconfirmed and marks the slot when the exit rejects",
         "leaves an offline unit reading unknown when a failed unload write took the link down",
@@ -16,8 +16,8 @@
     {
       "name": "a reported release reads confirmed while the unit may still engage",
       "file": "src/state/device-exit.ts",
-      "find": "  return outcome === 'confirmed' && !flowMayRun(slot) ? 'confirmed' : 'unconfirmed';",
-      "replace": "  return outcome === 'confirmed' ? 'confirmed' : 'unconfirmed';",
+      "find": " && !flowMayRun(slot) ? 'confirmed' : 'unconfirmed';",
+      "replace": " ? 'confirmed' : 'unconfirmed';",
       "kills": [
         "reads unconfirmed and marks the slot when the exit rejects",
         "a lease surrender does not count the unit as released"
@@ -26,8 +26,8 @@
     {
       "name": "a failed unload write skips the exit",
       "file": "src/state/device-exit.ts",
-      "find": "  if (needsExit && (await",
-      "replace": "  if (needsExit && outcome !== 'failed' && (await",
+      "find": "  if (needsExit && !replaced && (await",
+      "replace": "  if (needsExit && outcome !== 'failed' && !replaced && (await",
       "kills": [
         "still tries the exit when the unload write fails, and rejects with the unload error"
       ]

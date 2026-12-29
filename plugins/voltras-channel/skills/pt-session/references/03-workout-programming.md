@@ -30,12 +30,17 @@ Each planned row with a weight carries `plannedLoad`. **Read the unit's setting 
 
 - **`kind: "set"`:** `perUnitLbs` is what each unit gets, already rounded down. On a shared bar `totalLbs` is both cables together. `leftOffLbs` is what the rounding dropped. Never send `targetWeightLbs` itself to a unit.
 - **`kind: "no_load"`:** set nothing from the plan. `note` says what to ask. `scale_unknown` is an older or imported row: nobody said whether its number is each unit or both cables together. Do not guess from recent sets.
-- **`joining: "not_stated"`:** no card says how two units are joined on this lift. With one unit, carry on. With two, ask first: one bar or handle, or one each? Record the answer on the setup card (`exercise.confirm_setup`), then ask what the plan number counts and mark it as in "To correct a row" below. Nothing is marked before a card says how the units are joined.
+- **`joining: "not_stated"`:** no card says how two units are joined on this lift. With one unit, carry on. With two, ask first: one bar or handle, or one each? Record the answer on the setup card (`exercise.confirm_setup`), then ask what the plan number counts and store the answer as in "To store the answer" below. Nothing is marked before a card says how the units are joined.
 - **`scale: "not_stored"`:** the card says two handles or one unit, but the row never said what its number counts. With two handles, ask before the first set: "Forty. Is that each side, or both together?" With one unit, just check it: "Forty. Is that right?"
 - **Confirm before you set it.** Before the ramp, and always before the first working set, say both numbers: "Seventy each, one forty both cables together. Right?" Set nothing from the plan until you get a yes.
-- **If the lifter says the plan number was per unit,** say what that makes ("One forty each, two eighty both cables together"). Use it only on a clear yes, then correct the row to the total. An unclear answer keeps the lower reading. Never set the higher one without a clear yes.
+- **If the lifter says the plan number was per unit,** say what that makes ("One forty each, two eighty both cables together"). Use it only on a clear yes. Then store the answer (`scale_unknown`), or correct a row that was already marked to the total: one or the other, never both. An unclear answer keeps the lower reading. Never set the higher one without a clear yes.
 - **If recent history disagrees with `perUnitLbs`,** say so and ask. `progression.get_for_exercise` reads one unit's load, so compare it with the per-unit number.
-- **To correct a row,** call `plan.exercise.create` with its `id` and every other field as it was: a field you leave out is cleared. A new weight on a shared bar is stored as both cables together. The same weight sent again changes nothing about what it counts. So when the lifter confirms the number as it stands, send the row once without `targetWeightLbs`, then again with it. Read `plannedLoad` in the reply back to the lifter. A later import keeps the answer unless the trainer changed the lift, the weight or the text; then ask again.
+- **To store the answer,** ask once per lift, not once per row. Call `plan.exercise.confirm_load` with only the `exerciseId`: it lists every unmarked row of the lift in the workouts still ahead or under way. Say the distinct numbers ("forty, forty-five and fifty"), not every row, and any text the trainer wrote. If `textsDiffer`, ask whether one answer fits them all; put the rows it does not fit in `skip`.
+  - Before you write, say both numbers: "One forty each, two eighty both cables together. Right?" Call it with `answer` only on a clear yes. An unclear answer writes nothing.
+  - On a shared bar `each_unit` doubles the stored number. Off one, "both together" is refused: ask for each unit's number and write that instead.
+  - Ask early, right after `plan.next_workout`, so nobody waits at the bar. It works in the middle of a workout too. A workout whose session has ended is left out.
+  - Read the new numbers in `answered` back to the lifter. If the call is refused, nothing was written: list again and ask again.
+- **To correct a row,** call `plan.exercise.create` with its `id` and every other field as it was: a field you leave out is cleared. A new weight on a shared bar is stored as both cables together. The same weight sent again changes nothing about what it counts. To say what an unchanged number counts, use `plan.exercise.confirm_load` above. Read `plannedLoad` in the reply back to the lifter. A later import keeps the answer unless the trainer changed the lift, the weight or the text; then ask again.
 
 Which numbers are which, on a shared bar:
 
@@ -91,7 +96,8 @@ Confirm before writing rows; programs accumulate.
 plan.next_workout
     → a template, or completed, or unplanned (above); read planning
 exercise.get {id: plannedExercises[0].exerciseId}
-perUnit = plannedExercises[0].plannedLoad.perUnitLbs                 # say both, get a yes; on no_load, ask (above)
+plan.exercise.confirm_load {exerciseId}                                    # only if plannedLoad asks what the number counts; `answered` has the new plannedLoad
+perUnit = plannedExercises[0].plannedLoad.perUnitLbs                       # say both, get a yes; on no_load, set nothing (above)
 plan.warmup_ramp {exerciseId, plannedExerciseId: plannedExercises[0].id}   # offer the ramp
 bilateral.cascade {mode: "WeightTraining", weightLbs: <the rung, then perUnit>, eccentricOverloadLbs: 0, chainsLbs: 0}
 device.get_state per slot
@@ -173,6 +179,8 @@ It reads the most recent session for the exercise (or `completedSessionId`), kee
 | No rep band on the plan, or no prior session                        | **hold**   | Nothing to learn from                                |
 
 **On a shared bar these are one unit's pounds**, read from one unit's sets: +5 is 5 each, 10 both cables together. Settle the planned number first ("A planned load on a shared bar"), then say both numbers. An accepted +5 adds 10 to the planned total.
+
+**A lift left out for more than two weeks climbs back on its own**, even while other lifts were trained: a lighter first day, then one step per session until a session reaches the load from before the gap, and never above the plan. A hard, unstable or badly rated session holds the step. `reasoning` says so.
 
 "Most" is a strict majority; ties hold. Above about a 15-rep prescription the rep is the finer dial, so the suggestion adds a rep (`repDelta`) instead of weight.
 

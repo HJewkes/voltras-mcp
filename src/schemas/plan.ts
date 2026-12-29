@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { IdSchema, SlotIdSchema } from './common.js';
 import { LifterLabel } from './session.js';
 import { TrainingIntent } from './set.js';
-import { PLAN_GOAL_KINDS } from '../store/types.js';
+import { PLAN_GOAL_KINDS, PLANNED_WEIGHT_SCALES } from '../store/types.js';
 
 /** A local calendar date, 'YYYY-MM-DD'. The Monday rule is checked by the handler, which can name the Monday meant. */
 const LocalDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected a date as YYYY-MM-DD');
@@ -235,6 +235,24 @@ export const PlanExerciseCreateInput = z
      * a fixed rest, so off without a `restSec` is refused.
      */
     restLearning: z.boolean().optional(),
+  })
+  .strict();
+
+export const PlanExerciseConfirmLoadInput = z
+  .object({
+    exerciseId: IdSchema,
+    answer: z
+      .enum(PLANNED_WEIGHT_SCALES)
+      .describe("What the lifter said the numbers count. Omit to list the lift's unmarked rows.")
+      .optional(),
+    rows: z
+      .array(z.object({ plannedExerciseId: IdSchema, targetWeightLbs: z.number().min(0) }).strict())
+      .describe('Each row the answer covers, with the weight the lifter was told.')
+      .optional(),
+    skip: z
+      .array(IdSchema)
+      .describe('Unmarked rows the answer does not cover. They stay unmarked.')
+      .optional(),
   })
   .strict();
 

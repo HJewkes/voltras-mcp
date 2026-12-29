@@ -20,6 +20,7 @@ import {
   localMidnightIso,
   readTrainingDaysMatching,
 } from '../analytics/training-days.js';
+import { openLiftGap, type LiftDay, type LiftGap } from '../analytics/lift-gap.js';
 import { profileBreakDays } from '../analytics/re-entry-window.js';
 import { CheckinScaleValue } from '../schemas/session.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
@@ -33,6 +34,9 @@ export type ReturnLoad =
 
 /** `none`: no return is in force. `no_load`: one is, and nothing says how heavy it may be. */
 export type ReturnState = ReturnLoad | { readonly kind: 'none' } | { readonly kind: 'no_load' };
+
+/** The day a load is judged for. A session done today earns the load of the next one. */
+export type LoadFor = 'today' | 'next_day';
 
 type ReturnLoadStore = Pick<
   SessionStore,
@@ -51,9 +55,10 @@ export async function readReturnLoad(
   exerciseId: string,
   today: string,
   nowIso: string,
+  loadFor: LoadFor = 'today',
 ): Promise<ReturnLoad | null> {
   const trainingDays = await readTrainingDaysMatching(store, { to: nowIso });
-  return readFromDays(store, exerciseId, trainingDays, today, nowIso);
+  return readFromDays(store, exerciseId, trainingDays, today, nowIso, loadFor);
 }
 
 /**
@@ -68,7 +73,7 @@ export async function readReturnState(
   nowIso: string,
 ): Promise<ReturnState> {
   const trainingDays = await readTrainingDaysMatching(store, { to: nowIso });
-  const load = await readFromDays(store, exerciseId, trainingDays, today, nowIso);
+  const load = await readFromDays(store, exerciseId, trainingDays, today, nowIso, 'today');
   if (load !== null) return load;
   const declaredBreakDays = profileBreakDays(await store.getTrainingProfile(LOCAL_USER_ID));
   const read = selectReEntry({ trainingDays, today, declaredBreakDays });
@@ -83,6 +88,7 @@ async function readFromDays(
   trainingDays: readonly string[],
   today: string,
   nowIso: string,
+  loadFor: LoadFor,
 ): Promise<ReturnLoad | null> {
   const closed = lastClosedBreak(trainingDays);
   if (closed === null) return null;
@@ -98,22 +104,67 @@ async function readFromDays(
   }
   const ramp = selectReturnRamp({ trainingDays, today, preBreakLoadLbs });
   if (ramp === null) return null;
-  const ratings = await readReturnRatings(store, closed.endsOn, nowIso);
-  return { kind: 'ramp', ramp, stepGate: returnStepGate(ratings, today) };
+  const stepGate = await readStepGate(store, closed.endsOn, today, nowIso, loadFor);
+  return { kind: 'ramp', ramp, stepGate };
 }
 
-/** The owner's feel and soreness ratings since the first day back, one per session, oldest first. */
-async function readReturnRatings(
-  store: ReturnLoadStore,
-  firstDayBack: string,
+/** A lift still short of the load from before it was left out, and what its ratings say. */
+export interface LiftGapRead {
+  readonly gap: LiftGap;
+  readonly stepGate: ReturnStepGate;
+}
+
+/** The owner's open gap on one lift (VW-1207), judged by the sessions `history` leaves in. */
+export async function readLiftGap(
+  store: Pick<SessionStore, 'listOwnerWorkingLoads' | 'getSelfReportsForUser'>,
+  exerciseId: string,
+  today: string,
   nowIso: string,
-): Promise<ReturnSessionRating[]> {
+  {
+    loadFor = 'today',
+    ...history
+  }: { loadFor?: LoadFor; startedBefore?: string; excludeSessionIds?: readonly string[] } = {},
+): Promise<LiftGapRead | null> {
+  const rows = await store.listOwnerWorkingLoads({ userId: LOCAL_USER_ID, exerciseId, ...history });
+  const topLoads = new Map<string, number | undefined>();
+  for (const { endedAt, weightLbs } of rows) {
+    const day = localDate(endedAt);
+    const top = topLoads.get(day);
+    topLoads.set(day, weightLbs === undefined ? top : Math.max(weightLbs, top ?? 0));
+  }
+  const days: LiftDay[] = [...topLoads].map(([day, topLoadLbs]) => ({ day, topLoadLbs }));
+  const gap = openLiftGap(days);
+  if (gap === null) return null;
+  return { gap, stepGate: await readStepGate(store, gap.endsOn, today, nowIso, loadFor) };
+}
+
+/**
+ * Whether the owner's ratings since the first day back let a step go up. Today's load is judged by
+ * the days before it, so a rating given today may add a hold but never lift one (VW-1211).
+ */
+async function readStepGate(
+  store: Pick<SessionStore, 'getSelfReportsForUser'>,
+  firstDayBack: string,
+  today: string,
+  nowIso: string,
+  loadFor: LoadFor,
+): Promise<ReturnStepGate> {
   const reports = await store.getSelfReportsForUser({
     userId: LOCAL_USER_ID,
     from: localMidnightIso(firstDayBack),
     to: nowIso,
     kind: 'checkin',
   });
+  const withToday = returnStepGate(ratingsBySession(reports), today);
+  if (loadFor === 'next_day') return withToday;
+  const earlier = reports.filter((report) => localDate(report.recordedAt) < today);
+  const beforeToday = returnStepGate(ratingsBySession(earlier), today);
+  if (beforeToday.kind === 'step') return withToday;
+  return withToday.kind === 'hold' && withToday.dropSet ? withToday : beforeToday;
+}
+
+/** One rating per session, oldest first. */
+function ratingsBySession(reports: readonly StoredSelfReport[]): ReturnSessionRating[] {
   const bySession = new Map<string, ReturnSessionRating>();
   for (const report of reports) {
     if (report.sessionId === undefined) continue;

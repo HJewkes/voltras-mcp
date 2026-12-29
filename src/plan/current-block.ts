@@ -231,6 +231,17 @@ async function undatedOnly(
   };
 }
 
+/**
+ * A workout is done once any session is linked to it. The one rule for which workout is next and
+ * which are still ahead: linking a session at its start already counts.
+ */
+export async function isWorkoutDone(
+  store: Pick<CurrentBlockStore, 'getAssignmentsForTemplate'>,
+  templateId: string,
+): Promise<boolean> {
+  return (await store.getAssignmentsForTemplate(templateId)).length > 0;
+}
+
 /** Whether any workout template in the program has no session assigned to it. */
 async function hasWorkRemaining(
   store: CurrentBlockStore,
@@ -239,7 +250,7 @@ async function hasWorkRemaining(
   for (const block of await store.getTrainingBlocksForProgram(program.id)) {
     for (const week of await store.getTrainingWeeksForBlock(block.id)) {
       for (const template of await store.getWorkoutTemplatesForWeek(week.id)) {
-        if ((await store.getAssignmentsForTemplate(template.id)).length === 0) return true;
+        if (!(await isWorkoutDone(store, template.id))) return true;
       }
     }
   }
