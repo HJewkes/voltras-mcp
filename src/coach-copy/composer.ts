@@ -98,14 +98,25 @@ export const COMPOSER_FRAGMENTS = {
     'A self-authored monthly target is inspired by, not established by, Royer et al. 2015 on ' +
       'commitment contracts; the self-authored detail is unverified.',
   ),
+  loadOneUnit: engineeringDefault(
+    'composer.load-one-unit',
+    '{{each}} lb',
+    "One unit's planned load, inside a load clause; the wording is ours.",
+  ),
+  loadSharedBar: engineeringDefault(
+    'composer.load-shared-bar',
+    '{{total}} lb total ({{each}} each)',
+    'Both numbers of a planned load on a shared bar, so neither can be taken for the other; the ' +
+      'wording is ours.',
+  ),
   loadClause: engineeringDefault(
     'composer.load-clause',
-    ', load held at {{weightLbs}} lb',
+    ', load held at {{load}}',
     'States the planned load so a session inside normal training does not read as a cue to lighten it.',
   ),
   loadClauseReturn: engineeringDefault(
     'composer.load-clause-return',
-    ', starting at {{weightLbs}} lb, lighter on purpose after a break',
+    ', starting at {{load}}, lighter on purpose after a break',
     'States the re-entry load and that it is meant to be lighter, so the offer never asks for the ' +
       'load from before the break; the wording is ours.',
   ),

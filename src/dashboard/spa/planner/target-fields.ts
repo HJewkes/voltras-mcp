@@ -13,7 +13,7 @@
  * Lives outside the `.tsx` because the vitest suite only globs `*.test.ts`: a
  * parser inside a component could not be covered at all.
  */
-import { validateTargets, type TargetValues } from '../../plan-targets';
+import { validateTargets, weightLabel, type TargetValues } from '../../plan-targets';
 
 /** The PATCH body the builder sends. Every key optional — absent ⇒ unchanged. */
 export interface TargetPatch {
@@ -49,18 +49,14 @@ const FIELD_LABELS = {
   sets: 'Sets',
   repsLow: 'Rep range low',
   repsHigh: 'Rep range high',
-  weight: 'Weight (lb)',
 } as const;
 
 /** Parse one box: blank ⇒ undefined, garbage ⇒ a message, else the number. */
-function parseField(
-  key: keyof TargetFormValues,
-  raw: string,
-): { value?: number; message?: string } {
+function parseField(label: string, raw: string): { value?: number; message?: string } {
   const trimmed = raw.trim();
   if (trimmed === '') return {};
   const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed)) return { message: `${FIELD_LABELS[key]} must be a number.` };
+  if (!Number.isFinite(parsed)) return { message: `${label} must be a number.` };
   return { value: parsed };
 }
 
@@ -69,8 +65,13 @@ function parseField(
  * `empty` distinguishes "nothing to save" from a real no-op patch, so the page
  * can say so instead of firing a write that changes nothing.
  */
-export function parseTargetFields(form: TargetFormValues, existing: ExistingRepRange): ParseResult {
+export function parseTargetFields(
+  form: TargetFormValues,
+  existing: ExistingRepRange,
+  sharedBar = false,
+): ParseResult {
   const patch: TargetPatch = {};
+  const labels = { ...FIELD_LABELS, weight: weightLabel(sharedBar) };
   const entries: [keyof TargetFormValues, keyof TargetPatch][] = [
     ['sets', 'targetSets'],
     ['repsLow', 'targetRepsLow'],
@@ -78,7 +79,7 @@ export function parseTargetFields(form: TargetFormValues, existing: ExistingRepR
     ['weight', 'targetWeightLbs'],
   ];
   for (const [formKey, patchKey] of entries) {
-    const parsed = parseField(formKey, form[formKey]);
+    const parsed = parseField(labels[formKey], form[formKey]);
     if (parsed.message !== undefined) return { ok: false, message: parsed.message };
     if (parsed.value !== undefined) patch[patchKey] = parsed.value;
   }
@@ -90,7 +91,7 @@ export function parseTargetFields(form: TargetFormValues, existing: ExistingRepR
   if (merged.targetRepsHigh === undefined && existing.targetRepsHigh !== undefined) {
     merged.targetRepsHigh = existing.targetRepsHigh;
   }
-  const message = validateTargets(merged);
+  const message = validateTargets(merged, sharedBar);
   if (message !== null) return { ok: false, message };
 
   return { ok: true, patch, empty: Object.keys(patch).length === 0 };

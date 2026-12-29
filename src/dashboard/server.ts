@@ -1049,7 +1049,7 @@ async function servePlanTree(
     return;
   }
   const programId = url.searchParams.get('programId') ?? undefined;
-  const tree = await fetchPlanTree(state.store, catalogNameLookup(state), {
+  const tree = await fetchPlanTree(state.store, liftUnitsSource(state), catalogNameLookup(state), {
     programId,
     active: activeSessionContext(state),
   });

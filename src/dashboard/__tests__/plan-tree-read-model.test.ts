@@ -64,6 +64,7 @@ function rowsWith(exercises: StoredPlannedExercise[]): PlanTreeRows {
     weeksByBlock: new Map([['blk-1', [WEEK]]]),
     templatesByWeek: new Map([['wk-1', [TEMPLATE]]]),
     exercisesByTemplate: new Map([['tpl-1', exercises]]),
+    liftUnits: new Map(),
     completedTemplateIds: new Set<string>(),
   };
 }

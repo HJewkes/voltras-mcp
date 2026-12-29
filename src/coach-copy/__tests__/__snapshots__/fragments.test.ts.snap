@@ -168,12 +168,22 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
   "composer.load-clause": {
     "sourceKind": "engineering-default",
     "sourceRef": "States the planned load so a session inside normal training does not read as a cue to lighten it.",
-    "text": ", load held at {{weightLbs}} lb",
+    "text": ", load held at {{load}}",
   },
   "composer.load-clause-return": {
     "sourceKind": "engineering-default",
     "sourceRef": "States the re-entry load and that it is meant to be lighter, so the offer never asks for the load from before the break; the wording is ours.",
-    "text": ", starting at {{weightLbs}} lb, lighter on purpose after a break",
+    "text": ", starting at {{load}}, lighter on purpose after a break",
+  },
+  "composer.load-one-unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "One unit's planned load, inside a load clause; the wording is ours.",
+    "text": "{{each}} lb",
+  },
+  "composer.load-shared-bar": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Both numbers of a planned load on a shared bar, so neither can be taken for the other; the wording is ours.",
+    "text": "{{total}} lb total ({{each}} each)",
   },
   "composer.month-marker": {
     "sourceKind": "engineering-default",

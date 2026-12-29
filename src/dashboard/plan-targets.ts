@@ -47,6 +47,11 @@ export const TARGET_RULES: Record<TargetField, TargetRule> = {
   targetVelocityLossPct: { label: 'Velocity loss (%)', min: 1, max: 95, integer: false },
 };
 
+/** What the weight box asks for: on a shared bar the plan holds both cables together (VW-1176). */
+export function weightLabel(sharedBar: boolean): string {
+  return sharedBar ? 'Total, both cables (lb)' : TARGET_RULES.targetWeightLbs.label;
+}
+
 /** A field's value after parsing, keyed by field. Absent ⇒ "leave unchanged". */
 export type TargetValues = Partial<Record<TargetField, number>>;
 
@@ -54,8 +59,12 @@ export type TargetValues = Partial<Record<TargetField, number>>;
  * Check one field's parsed value against its rule. Returns a human-readable
  * message, or null when the value is acceptable.
  */
-export function validateTargetField(field: TargetField, value: number): string | null {
-  const rule = TARGET_RULES[field];
+export function validateTargetField(
+  field: TargetField,
+  value: number,
+  label: string = TARGET_RULES[field].label,
+): string | null {
+  const rule = { ...TARGET_RULES[field], label };
   if (!Number.isFinite(value)) return `${rule.label} must be a number.`;
   if (rule.integer && !Number.isInteger(value)) return `${rule.label} must be a whole number.`;
   if (value < rule.min || value > rule.max) {
@@ -70,9 +79,10 @@ export function validateTargetField(field: TargetField, value: number): string |
  * band. Callers that PATCH a single bound must pass the MERGED values (existing
  * row + patch), or `hi < lo` slips through one field at a time.
  */
-export function validateTargets(values: TargetValues): string | null {
+export function validateTargets(values: TargetValues, sharedBar = false): string | null {
   for (const [field, value] of Object.entries(values) as [TargetField, number][]) {
-    const message = validateTargetField(field, value);
+    const label = field === 'targetWeightLbs' ? weightLabel(sharedBar) : undefined;
+    const message = validateTargetField(field, value, label);
     if (message !== null) return message;
   }
   const { targetRepsLow: lo, targetRepsHigh: hi } = values;

@@ -134,7 +134,11 @@ describe('plan.current_block', () => {
 
 describe('/api/plan-tree', () => {
   it('opens on the program the current-block rule picks', async () => {
-    const tree = await fetchPlanTree(store, () => undefined);
+    const tree = await fetchPlanTree(
+      store,
+      { store, exercises: { getById: () => undefined } },
+      () => undefined,
+    );
 
     expect(tree.program?.name).toBe(RETURN_PROGRAM);
   });

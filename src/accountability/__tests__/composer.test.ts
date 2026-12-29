@@ -32,7 +32,7 @@ const SLOTS: PlannedSlot[] = [
 const NEXT_WORKOUT: NextWorkoutRead = {
   templateName: 'Upper A',
   exercises: [
-    { name: 'cable row', targetWeightLbs: 170 },
+    { name: 'cable row', load: { perUnitLbs: 170 } },
     { name: 'overhead press' },
     { name: 'face pull' },
   ],
