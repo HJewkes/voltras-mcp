@@ -219,8 +219,8 @@
     },
     {
       "name": "a hung stop outlives the primary slot's client",
-      "file": "src/state/slot-manager.ts",
-      "find": "  delete slot.releaseInFlight;\n",
+      "file": "src/tools/device-tools.ts",
+      "find": "        delete slot.releaseInFlight;\n",
       "replace": "",
       "kills": ["a between-sets release that never ends does not outlive a reconnect on primary"]
     }

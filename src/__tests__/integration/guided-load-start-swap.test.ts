@@ -1,0 +1,272 @@
+// VW-1216: `device.start_guided_load` is several writes. A `slot.swap`, or a new
+// connection on the slot, in a gap between two of them must not send a later one
+// to another unit. Real tool handlers and event bridge, synthetic units.
+
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+type Write = 'mode' | 'unload' | 'trigger' | 'exit';
+
+/** Every `on*` subscription is a no-op, except the ones a test drives. */
+class FakeUnit {
+  isConnected = true;
+  connectionState = 'connected';
+  isRecording = false;
+  isRowingActive = false;
+  hasConfirmedState = true;
+  motorState = 'unloaded';
+  settings: Record<string, unknown> = {};
+  guidedLoadState = { phase: 'idle', countdownRemainingMs: null, fitnessModeRaw: null };
+  readonly writes: Write[] = [];
+  /** Writes of these kinds stay in flight until released. */
+  private readonly held = new Map<Write, Promise<void>>();
+  private readonly guidedListeners = new Set<(state: unknown) => void>();
+
+  constructor(readonly connectedDeviceId: string) {}
+
+  hold(kind: Write): () => void {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    this.held.set(kind, promise);
+    return resolve;
+  }
+  /** As in the SDK: with no link the write is refused before it goes out. */
+  private async write(kind: Write): Promise<void> {
+    if (!this.isConnected) throw new Error('not connected');
+    this.writes.push(kind);
+    await this.held.get(kind);
+  }
+  setMode = (): Promise<void> => this.write('mode');
+  unloadDevice = (): Promise<void> => this.write('unload');
+  async startGuidedLoad(): Promise<void> {
+    await this.write('trigger');
+    this.setPhase('armed');
+  }
+  async exitGuidedLoad(): Promise<void> {
+    await this.write('exit');
+    this.setPhase('exited');
+  }
+  onGuidedLoadState(listener: (state: unknown) => void): () => void {
+    this.guidedListeners.add(listener);
+    return () => this.guidedListeners.delete(listener);
+  }
+  setPhase(phase: string): void {
+    this.guidedLoadState = { ...this.guidedLoadState, phase };
+    for (const listener of this.guidedListeners) listener(this.guidedLoadState);
+  }
+  getAdapter = (): null => null;
+  dispose = (): void => undefined;
+}
+
+function withNoopListeners(unit: FakeUnit): FakeUnit {
+  return new Proxy(unit, {
+    get(target, key) {
+      if (typeof key === 'string' && /^on[A-Z]/.test(key) && !(key in target)) {
+        return () => () => undefined;
+      }
+      const value = Reflect.get(target, key, target) as unknown;
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
+class FakeVoltraSDKError extends Error {}
+class FakeManager {
+  static forMock(): FakeManager {
+    return new FakeManager();
+  }
+  dispose(): void {}
+}
+
+vi.mock('@voltras/node-sdk', () => ({
+  VoltraSDKError: FakeVoltraSDKError,
+  VoltraClient: class {
+    constructor() {
+      const unit = new FakeUnit('unbound');
+      unit.isConnected = false;
+      return withNoopListeners(unit) as object;
+    }
+  },
+  VoltraManager: FakeManager,
+  TrainingMode: { Idle: 0, WeightTraining: 1, Damper: 4, 0: 'Idle', 1: 'WeightTraining' },
+  TrainingModeNames: { 0: 'Idle', 1: 'WeightTraining', 4: 'Damper' },
+}));
+
+const { bootstrapState, getSlot } = await import('../../state/server-state.js');
+const { createSlot } = await import('../../state/slot-manager.js');
+const { registerDeviceTools } = await import('../../tools/device-tools.js');
+
+import type { ServerState } from '../../state/server-state.js';
+
+type Handler = (args: Record<string, unknown>) => Promise<{
+  isError?: boolean;
+  content: Array<{ text: string }>;
+}>;
+
+describe('a guided-load start keeps every write on the unit it named (VW-1216)', () => {
+  let state: ServerState;
+  let dbDir: string;
+  let handlers: Map<string, Handler>;
+  let left: FakeUnit;
+  let right: FakeUnit;
+
+  beforeEach(async () => {
+    dbDir = mkdtempSync(join(tmpdir(), 'vmcp-start-swap-'));
+    state = await bootstrapState({
+      adapter: 'mock',
+      dbPath: join(dbDir, 'it.sqlite'),
+      logLevel: 'error',
+      autoArm: 'on',
+      slotBindingsPath: join(dbDir, 'slot-bindings.json'),
+    } as never);
+    const channels = { publish: () => undefined, forSlot: () => channels };
+    state.channels = channels as never;
+    handlers = new Map();
+    const placeholder = (name: string): unknown => ({
+      update: (spec: { callback: Handler }) => handlers.set(name, spec.callback),
+    });
+    registerDeviceTools({} as never, state, { get: placeholder, has: () => true } as never);
+    left = new FakeUnit('unit-1');
+    right = new FakeUnit('unit-2');
+    createSlot(state, 'left', withNoopListeners(left) as never);
+    createSlot(state, 'right', withNoopListeners(right) as never);
+  });
+
+  afterEach(async () => {
+    await state.store.close();
+    rmSync(dbDir, { recursive: true, force: true });
+  });
+
+  async function call(name: string, args: Record<string, unknown> = {}) {
+    const result = await handlers.get(name)!(args);
+    const payload = JSON.parse(result.content[0]!.text) as Record<string, unknown>;
+    return { isError: result.isError === true, payload };
+  }
+
+  const written = (unit: FakeUnit, kind: Write): Promise<void> =>
+    vi.waitFor(() => expect(unit.writes).toContain(kind));
+
+  async function expectSwapRefused(): Promise<void> {
+    const { payload } = await call('slot.swap');
+    expect(payload.code).toBe('RELEASE_PENDING');
+  }
+
+  function setMode(slotId: string, trainingMode: string): void {
+    getSlot(state, slotId).live.applySettings({ trainingMode } as never);
+  }
+
+  const START = { slot: 'left', targetWeightLbs: 20 };
+
+  describe('device.start_guided_load', () => {
+    it.each(['mode', 'unload', 'trigger'] as const)(
+      'refuses a swap while its %s write is in flight',
+      async (kind) => {
+        if (kind !== 'mode') setMode('left', 'WeightTraining');
+        const letEnd = left.hold(kind);
+        const start = call('device.start_guided_load', START);
+        await written(left, kind);
+
+        await expectSwapRefused();
+        letEnd();
+        await written(left, 'trigger');
+        left.setPhase('active');
+        await start;
+
+        expect(right.writes).toEqual([]);
+      },
+    );
+
+    it('refuses a swap while it waits for the unit to confirm an auto-switch', async () => {
+      setMode('left', 'Damper');
+      const start = call('device.start_guided_load', { ...START, autoSwitchMode: true });
+      await written(left, 'mode');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      await expectSwapRefused();
+      getSlot(state, 'left').modeRevertGuard.onSettingsUpdate(1 as never);
+      await written(left, 'trigger');
+      left.setPhase('active');
+      await start;
+
+      expect(left.writes).toEqual(['mode', 'unload', 'trigger']);
+      expect(right.writes).toEqual([]);
+    });
+
+    it.each(['mode', 'unload'] as const)(
+      'sends nothing to a unit that connects on the slot during its %s write',
+      async (kind) => {
+        if (kind !== 'mode') setMode('left', 'WeightTraining');
+        const letEnd = left.hold(kind);
+        const start = call('device.start_guided_load', START);
+        await written(left, kind);
+        const next = new FakeUnit('unit-3');
+        left.isConnected = false;
+        getSlot(state, 'left').client = withNoopListeners(next) as never;
+
+        letEnd();
+        const { isError } = await start;
+
+        expect(isError).toBe(true);
+        expect(left.writes).toEqual([kind]);
+        expect(next.writes).toEqual([]);
+      },
+    );
+
+    it('sends no auto-switch to a unit that connects before the first write', async () => {
+      setMode('left', 'Damper');
+      const next = new FakeUnit('unit-3');
+      const start = call('device.start_guided_load', { ...START, autoSwitchMode: true });
+      left.isConnected = false;
+      getSlot(state, 'left').client = withNoopListeners(next) as never;
+
+      expect((await start).isError).toBe(true);
+      expect(next.writes).toEqual([]);
+    });
+
+    it('allows a swap once started, and a lease steal then stops the unit it started', async () => {
+      setMode('left', 'WeightTraining');
+      const start = call('device.start_guided_load', START);
+      await written(left, 'trigger');
+      left.setPhase('active');
+      await start;
+      expect((await call('slot.swap')).isError).toBe(false);
+
+      state.lease.steal();
+      await written(left, 'exit');
+
+      expect(right.writes).toEqual([]);
+    });
+  });
+
+  describe('bilateral.start_guided_load', () => {
+    it('refuses a swap after one side is prepared while the other is not', async () => {
+      setMode('left', 'WeightTraining');
+      const letEnd = right.hold('mode');
+      const start = call('bilateral.start_guided_load', { targetWeightLbs: 20 });
+      await Promise.all([written(left, 'unload'), written(right, 'mode')]);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      await expectSwapRefused();
+      letEnd();
+      await Promise.all([written(left, 'trigger'), written(right, 'trigger')]);
+      left.setPhase('active');
+      right.setPhase('active');
+
+      expect((await start).payload.ok).toBe(true);
+      expect((await call('slot.swap')).isError).toBe(false);
+    });
+
+    it('refuses a swap while it watches the two sides engage', async () => {
+      const start = call('bilateral.start_guided_load', { targetWeightLbs: 20 });
+      await Promise.all([written(left, 'trigger'), written(right, 'trigger')]);
+      left.setPhase('active');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      await expectSwapRefused();
+      right.setPhase('active');
+      await start;
+    });
+  });
+});
