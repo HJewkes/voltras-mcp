@@ -74,6 +74,9 @@ export const WALL_VIEWPORT = { width: 1920, height: 1080 } as const;
 /** An iPhone-class portrait frame — the `#/goals` phone layout (VW-356). */
 export const PHONE_VIEWPORT = { width: 390, height: 844 } as const;
 
+/** An iPad held upright, wide enough for the nav rail and too narrow for three columns. */
+export const TABLET_VIEWPORT = { width: 820, height: 1180 } as const;
+
 /**
  * 1x. The docs site renders these into a ~700px content column, so a 1440px-wide
  * capture is already 2x there; a device scale factor of 2 would make it 4x and
@@ -440,6 +443,21 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
       // disagreement as a short label (its sentence is the tip).
       'NEXT TIME · REPS VS PLAN 135 lb Back off 5 lb 2×12–15 5 5 Moved well · missed reps',
       'Cable Chest Fly #1 working 5 140 lb 12% 0.7 163 lb #2 working 5 140 lb 12% 0.7 163 lb',
+    ],
+    holdsPageOpen: false,
+    variesBy: 'the session start and end stamps',
+  },
+  {
+    name: 'session-summary-tablet',
+    scenario: 'planned',
+    route: '/app#/summary',
+    caption: 'The session summary on an iPad held upright, each band stacked top to bottom.',
+    waitFor: { kind: 'sessions-ended', minSessions: 3 },
+    viewport: TABLET_VIEWPORT,
+    expectText: ['Session complete', 'NEXT TIME · REPS VS PLAN'],
+    expectValues: [
+      'VL 12%→12% e1RM 163→163 · 0% #1 5 140 lb VL12% #2 5 140 lb VL12%',
+      'NEXT TIME · REPS VS PLAN 135 lb Back off 5 lb 2×12–15 5 5 Moved well · missed reps',
     ],
     holdsPageOpen: false,
     variesBy: 'the session start and end stamps',

@@ -64,18 +64,19 @@ still fails on schedule. If a run fails anyway, check the load average before th
 Every shot runs the real MCP pipeline against `VOLTRA_ADAPTER=mock` — real tools, real
 event bridge, real `LiveState`, real `set.end`. Nothing is stubbed at the HTTP layer.
 
-| Shot                | Scenario                                      | Shows                            |
-| ------------------- | --------------------------------------------- | -------------------------------- |
-| `dashboard-cold`    | bare `dist/bin.js`, nothing connected         | the empty wall view              |
-| `checkin`           | bare `dist/bin.js`, nothing connected         | the check-in page's first step   |
-| `checkin-phone`     | bare `dist/bin.js`, nothing connected         | the same step at phone width     |
-| `live-mid-set`      | `dashboard-plan-drive.mjs`                    | live page mid-set with a plan    |
-| `live-rest`         | `dashboard-plan-drive.mjs`                    | the rest stage between two sets  |
-| `session-summary`   | `dashboard-plan-drive.mjs`                    | the completion screen            |
-| `plan-builder`      | `dashboard-plan-drive.mjs`                    | the plan builder with a template |
-| `live-slowing`      | `dashboard-plan-drive.mjs`, 10 pinned reps    | live page past the 20% loss line |
-| `live-dual-mid-set` | `dashboard-mock-drive.mjs --dual`, asymmetric | the diverging two-slot stage     |
-| `goals`             | `dashboard-mock-drive.mjs --goal`, PR loop    | the goal-coach page with a PR    |
+| Shot                     | Scenario                                      | Shows                            |
+| ------------------------ | --------------------------------------------- | -------------------------------- |
+| `dashboard-cold`         | bare `dist/bin.js`, nothing connected         | the empty wall view              |
+| `checkin`                | bare `dist/bin.js`, nothing connected         | the check-in page's first step   |
+| `checkin-phone`          | bare `dist/bin.js`, nothing connected         | the same step at phone width     |
+| `live-mid-set`           | `dashboard-plan-drive.mjs`                    | live page mid-set with a plan    |
+| `live-rest`              | `dashboard-plan-drive.mjs`                    | the rest stage between two sets  |
+| `session-summary`        | `dashboard-plan-drive.mjs`                    | the completion screen            |
+| `session-summary-tablet` | `dashboard-plan-drive.mjs`                    | the same page on an upright iPad |
+| `plan-builder`           | `dashboard-plan-drive.mjs`                    | the plan builder with a template |
+| `live-slowing`           | `dashboard-plan-drive.mjs`, 10 pinned reps    | live page past the 20% loss line |
+| `live-dual-mid-set`      | `dashboard-mock-drive.mjs --dual`, asymmetric | the diverging two-slot stage     |
+| `goals`                  | `dashboard-mock-drive.mjs --goal`, PR loop    | the goal-coach page with a PR    |
 
 `live-slowing` has a scenario of its own, `fatigued`: the same plan driver with one set of
 ten pinned reps instead of five. The per-rep peaks fall from 0.70 to 0.51, a 27% loss, so
@@ -146,24 +147,25 @@ remove:
 That reaches every shot whose non-determinism was ours (the harness's) to fix. It does
 **not** reach a shot whose page renders a value the SERVER computed from ITS OWN real clock:
 
-| Shot                | Server-real-time field                                                          | Byte-reproducible? |
-| ------------------- | ------------------------------------------------------------------------------- | ------------------ |
-| `dashboard-cold`    | none                                                                            | yes                |
-| `checkin`           | none                                                                            | yes                |
-| `checkin-phone`     | none                                                                            | yes                |
-| `plan-builder`      | none                                                                            | yes                |
-| `goals`             | none (the trajectory chart's x-axis is meso WEEKS, not time)                    | yes                |
-| `body-week`         | none (its "Week of" date comes from a server clock pinned by `--clock`, VW-710) | yes                |
-| `live-mid-set`      | rep-shape curve `tMs` — real per-sample frame-decode time                       | not guaranteed     |
-| `live-slowing`      | same, one set of ten reps                                                       | not guaranteed     |
-| `live-dual-mid-set` | same, both slots' curves                                                        | not guaranteed     |
-| `live-rest`         | pace footer `ETA` — `resolveSessionPace`'s `nowMs: Date.now()`                  | not guaranteed     |
-| `session-summary`   | session start/end stamps in the header                                          | not guaranteed     |
+| Shot                     | Server-real-time field                                                          | Byte-reproducible? |
+| ------------------------ | ------------------------------------------------------------------------------- | ------------------ |
+| `dashboard-cold`         | none                                                                            | yes                |
+| `checkin`                | none                                                                            | yes                |
+| `checkin-phone`          | none                                                                            | yes                |
+| `plan-builder`           | none                                                                            | yes                |
+| `goals`                  | none (the trajectory chart's x-axis is meso WEEKS, not time)                    | yes                |
+| `body-week`              | none (its "Week of" date comes from a server clock pinned by `--clock`, VW-710) | yes                |
+| `live-mid-set`           | rep-shape curve `tMs` — real per-sample frame-decode time                       | not guaranteed     |
+| `live-slowing`           | same, one set of ten reps                                                       | not guaranteed     |
+| `live-dual-mid-set`      | same, both slots' curves                                                        | not guaranteed     |
+| `live-rest`              | pace footer `ETA` — `resolveSessionPace`'s `nowMs: Date.now()`                  | not guaranteed     |
+| `session-summary`        | session start/end stamps in the header                                          | not guaranteed     |
+| `session-summary-tablet` | session start/end stamps in the header                                          | not guaranteed     |
 
 `goals-whole-body` and `goals-whole-body-phone` carry no clock field, but their weigh-in
 dates are seeded relative to today, so they repeat within a day and differ across days.
 
-"Not guaranteed" means exactly that and no more: the five rows above render a value the
+"Not guaranteed" means exactly that and no more: the six rows above render a value the
 SERVER computed from its own real clock, so nothing on the harness side pins it, and whether
 two runs land on the same value is down to timing, not design. A fast back-to-back run can
 have the frame-decode clock, the pace ETA or the session start/end stamp land on the same
