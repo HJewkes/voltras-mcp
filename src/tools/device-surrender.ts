@@ -178,7 +178,7 @@ const OFFLINE_MAY_BE_LOADED =
   "so it may still hold the load; release it with the unit's own controls before lifting";
 
 const MAY_STILL_ENGAGE =
-  'the unload was sent but the guided load could not be ended, so the unit may still engage; ' +
+  'the guided load could not be ended, so the unit may still engage; keep hands off once it is racked and ' +
   "use the unit's own controls before lifting";
 
 /** One slot's save: the finalized set's id, or why it could not be saved. */
@@ -219,19 +219,17 @@ function toSlotSurrender(
   if ('error' in save) {
     appendError(outcome, `failed to finalize the active set: ${mapSdkError(save.error).message}`);
   }
+  const mayEngage = flowMayRun(getSlot(state, side.slotId));
   if (side.outcome === 'unconfirmed') {
-    const mayEngage = flowMayRun(getSlot(state, side.slotId));
-    appendError(
-      outcome,
-      mayEngage
-        ? MAY_STILL_ENGAGE
-        : 'the unload was sent but the device did not confirm the release',
-    );
+    if (!mayEngage) {
+      appendError(outcome, 'the unload was sent but the device did not confirm the release');
+    }
   } else if (side.outcome === 'offline' && heldOffline.has(side.slotId)) {
     appendError(outcome, OFFLINE_MAY_BE_LOADED);
   } else if (side.outcome === 'failed') {
     appendError(outcome, `failed to unload: ${mapSdkError(side.error).message}`);
     log.error(`surrender: could not unload slot ${side.slotId}`, side.error);
   }
+  if (mayEngage && !outcome.unloaded) appendError(outcome, MAY_STILL_ENGAGE);
   return outcome;
 }

@@ -20,6 +20,7 @@
 // primary slot. Slots allocated through `createSlot` after that point pick up
 // the wiring inline, no extra step needed.
 
+import { handOverLoadMark, stowLoadMark } from './device-load-marks.js';
 import { UserFacingError } from '../user-facing-error.js';
 import { VoltraClient } from '@voltras/node-sdk';
 
@@ -64,6 +65,7 @@ export function createSlot(state: ServerState, slotId: string, client: VoltraCli
     modeRevertGuard: new ModeRevertGuard(),
     coercionWatch: new CoercionWatch(),
   };
+  handOverLoadMark(state, slot, client);
   state.slots.set(slotId, slot);
   slot.unwireBridge = wireBridgeForSlot(state, slot);
   seedConnectedState(slot);
@@ -89,6 +91,7 @@ export function removeSlot(state: ServerState, slotId: string): void {
     throw new UserFacingError(`Unknown slot: ${slotId}`);
   }
   slot.unwireBridge?.();
+  stowLoadMark(state, slot);
   // Defensive dispose: even if the BLE-level disconnect path didn't reach
   // this client (manager.disconnect skipped, adapter teardown errored), the
   // disposed flag prevents subsequent stray writes from routing through a
@@ -180,7 +183,8 @@ export function seedConnectedState(slot: SlotState): void {
  *
  * The slot keys in `state.slots` (and each entry's `slotId` field) are
  * preserved; only the slot-scoped bindings — `client`, `live`,
- * `modeRevertGuard` and `coercionWatch` — are
+ * `modeRevertGuard`, `coercionWatch`, and what is known of the unit's load
+ * (its mark, pending release and cable stillness, VW-1200) — are
  * exchanged. The event bridge is unwired from each
  * slot before the swap and re-wired against the post-swap clients so the
  * `slot.slotId` captured in the bridge's closures continues to label
@@ -266,8 +270,34 @@ function applySwap(state: ServerState, a: SlotState, b: SlotState): void {
   b.live = tmpLive;
   b.modeRevertGuard = tmpGuard;
   b.coercionWatch = tmpWatch;
+  swapLoadRecords(a, b);
   a.unwireBridge = wireBridgeForSlot(state, a);
   b.unwireBridge = wireBridgeForSlot(state, b);
+}
+
+/** What is known of each unit's load goes with the unit, so no doubt lands on the other one. */
+function swapLoadRecords(a: SlotState, b: SlotState): void {
+  exchange(a, b, 'loadUncertainty');
+  exchange(a, b, 'motorRelease');
+  exchange(a, b, 'cableRest');
+  for (const slot of [a, b]) {
+    const partner = slot.motorRelease?.partner;
+    if (partner === undefined) continue;
+    if (partner.slotId === a.slotId) partner.slotId = b.slotId;
+    else if (partner.slotId === b.slotId) partner.slotId = a.slotId;
+  }
+}
+
+function exchange<K extends 'loadUncertainty' | 'motorRelease' | 'cableRest'>(
+  a: Pick<SlotState, K>,
+  b: Pick<SlotState, K>,
+  key: K,
+): void {
+  const held = a[key];
+  if (b[key] === undefined) delete a[key];
+  else a[key] = b[key];
+  if (held === undefined) delete b[key];
+  else b[key] = held;
 }
 
 /**

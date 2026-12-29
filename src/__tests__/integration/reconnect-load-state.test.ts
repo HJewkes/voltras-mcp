@@ -19,6 +19,8 @@ type MotorState = 'unknown' | 'pending' | 'engaged' | 'unloaded';
 /** What the unit answers when a connect asks for its motor state; `unknown` is no answer. */
 let connectReport: MotorState = 'unloaded';
 
+let connectFails = false;
+
 class FakeVoltraSDKError extends Error {
   readonly code: string;
   constructor(message: string, code: string) {
@@ -32,6 +34,7 @@ class FakeVoltraClient {
   isConnected = false;
   connectionState: ConnState = 'disconnected';
   connectedDeviceId: string | null = null;
+  private lastDeviceId: string | null = null;
   settings: Record<string, unknown> | undefined = undefined;
   hasConfirmedState = true;
   isRowingActive = false;
@@ -112,10 +115,13 @@ class FakeVoltraClient {
   dropLink(): void {
     this.isRecording = false;
     this.motorState = 'unknown';
+    this.lastDeviceId = this.connectedDeviceId;
+    this.connectedDeviceId = null;
     this.setConn('disconnected');
   }
   /** The SDK's own auto-reconnect: the same client object, and any answer the unit gives. */
   relink(report: MotorState = 'unknown'): void {
+    this.connectedDeviceId = this.lastDeviceId;
     this.motorState = report;
     this.setConn('connected');
   }
@@ -138,7 +144,10 @@ function resolved(): Promise<void> {
 }
 
 class FakeVoltraManager {
-  readonly devices = [{ id: 'mock-voltra-001', name: 'VTR-Mock', rssi: -50 }];
+  readonly devices = [
+    { id: 'mock-voltra-001', name: 'VTR-Mock', rssi: -50 },
+    { id: 'mock-voltra-002', name: 'VTR-Mock-2', rssi: -55 },
+  ];
   readonly clients = new Map<string, FakeVoltraClient>();
   static forMock(): FakeVoltraManager {
     return new FakeVoltraManager();
@@ -150,6 +159,7 @@ class FakeVoltraManager {
     return Promise.resolve(this.devices);
   }
   async connect(device: { id: string }): Promise<FakeVoltraClient> {
+    if (connectFails) throw new Error('connect failed');
     const c = new FakeVoltraClient();
     await c.connect(device);
     this.clients.set(device.id, c);
@@ -177,7 +187,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-const { bootstrapState, getSlot, isDeviceEngaged } = await import('../../state/server-state.js');
+const { bootstrapState, getSlot, isDeviceEngaged, mayAnyUnitBeLoaded } =
+  await import('../../state/server-state.js');
 const { wireEventBridge } = await import('../../state/event-bridge.js');
 const { errorResult } = await import('../../tools/helpers.js');
 const { registerDeviceTools, isSafetyUnloadWarranted } =
@@ -202,6 +213,7 @@ const TOOL_NAMES = [
   'device.get_state',
   'device.unload',
   'bilateral.cascade',
+  'slot.swap',
   'session.start',
   'session.end',
   'session.checkin',
@@ -247,6 +259,7 @@ async function buildHarness(): Promise<Harness> {
     dbPath: join(dbDir, 'it.sqlite'),
     logLevel: 'error',
     autoArm: 'on',
+    slotBindingsPath: join(dbDir, 'slot-bindings.json'),
   });
   const channels: ChannelPublisher = { publish: () => undefined, forSlot: () => channels };
   state.channels = channels;
@@ -546,5 +559,148 @@ describe('a link drop while a guided load waits to engage (VW-1193)', () => {
     await dropAndReconnect('exited');
 
     expect((await readState()).load_note ?? '').not.toContain('may still engage');
+  });
+});
+
+// VW-1200: the doubt belongs to the unit, so it follows the device id across
+// slots that are removed, given up or swapped.
+describe('a unit in doubt keeps it wherever it reconnects (VW-1200)', () => {
+  const UNIT_1 = 'mock-voltra-001';
+  const UNIT_2 = 'mock-voltra-002';
+  let h: Harness;
+
+  beforeEach(async () => {
+    h = await buildHarness();
+    await call(h.mcp, 'device.scan', { timeoutMs: 1000 });
+  });
+
+  afterEach(async () => {
+    connectFails = false;
+    await h.cleanup();
+  });
+
+  const unit = (slot: string): FakeVoltraClient =>
+    getSlot(h.state, slot).client as unknown as FakeVoltraClient;
+  const connect = (slot: string, deviceId: string): Promise<unknown> =>
+    call(h.mcp, 'device.connect', { slot, deviceId });
+  const loadOf = async (slot: string): Promise<unknown> =>
+    (await call(h.mcp, 'device.get_state', { slot })).load_state;
+
+  /**
+   * The unit is connected on `slot` and its link drops with its guided load not ended: after a
+   * timeout, which leaves no open set to pin the load reading by itself.
+   */
+  async function dropNotEnded(slot: string): Promise<void> {
+    await connect(slot, UNIT_1);
+    unit(slot).setGuidedPhase('timeout');
+    unit(slot).dropLink();
+  }
+
+  it('through device.disconnect on a slot that is removed, until an unload has sent the exit', async () => {
+    await connect('left', UNIT_1);
+    unit('left').setGuidedPhase('countdown');
+    await call(h.mcp, 'device.disconnect', { slot: 'left' });
+    expect(h.state.slots.has('left')).toBe(false);
+
+    await connect('right', UNIT_1);
+
+    expect(await loadOf('right')).toBe('unknown');
+    await call(h.mcp, 'device.unload', { slot: 'right' });
+    expect(unit('right').motorWrites).toEqual(['unload', 'exit']);
+    expect(await loadOf('right')).toBe('unloaded');
+  });
+
+  it('is not given to another unit on the same slot, and waits for its own', async () => {
+    await dropNotEnded('left');
+    await connect('left', UNIT_2);
+    expect(await loadOf('left')).toBe('unloaded');
+
+    await connect('right', UNIT_1);
+    expect(await loadOf('right')).toBe('unknown');
+  });
+
+  it('moves from an offline slot to the one the unit connects on, and settles there', async () => {
+    await dropNotEnded('primary');
+
+    await connect('left', UNIT_1);
+
+    expect(await loadOf('left')).toBe('unknown');
+    expect(mayAnyUnitBeLoaded(h.state)).toBe(true);
+    await call(h.mcp, 'device.unload', { slot: 'left' });
+    expect(unit('left').motorWrites).toEqual(['unload', 'exit']);
+    expect(mayAnyUnitBeLoaded(h.state)).toBe(false);
+
+    await connect('primary', UNIT_2);
+    expect(await loadOf('primary')).toBe('unloaded');
+  });
+
+  it('stays on the offline slot when the connect fails', async () => {
+    await dropNotEnded('primary');
+    connectFails = true;
+
+    const result = await h.mcp.callTool({
+      name: 'device.connect',
+      arguments: { slot: 'left', deviceId: UNIT_1 },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(await loadOf('primary')).toBe('unknown');
+    expect(mayAnyUnitBeLoaded(h.state)).toBe(true);
+  });
+
+  it('reads unknown on both slots when both are connected to the unit', async () => {
+    await dropNotEnded('primary');
+    await connect('left', UNIT_1);
+
+    await connect('primary', UNIT_1);
+
+    expect(await loadOf('left')).toBe('unknown');
+    expect(await loadOf('primary')).toBe('unknown');
+  });
+
+  describe('through slot.swap', () => {
+    beforeEach(async () => {
+      await connect('left', UNIT_1);
+      await connect('right', UNIT_2);
+    });
+
+    it('moves with its unit, and the other unit does not take it', async () => {
+      unit('left').setGuidedPhase('countdown');
+      unit('left').exitFails = true;
+      await call(h.mcp, 'device.unload', { slot: 'left' }).catch(() => undefined);
+      expect(getSlot(h.state, 'left').loadUncertainty?.flowMayRun).toBe(true);
+
+      await call(h.mcp, 'slot.swap');
+
+      expect(await loadOf('right')).toBe('unknown');
+      expect(await loadOf('left')).toBe('unloaded');
+    });
+
+    it('still marks a guided load cut off by a drop after the swap', async () => {
+      unit('left').setGuidedPhase('countdown');
+      await call(h.mcp, 'slot.swap');
+
+      unit('right').dropLink();
+
+      expect(getSlot(h.state, 'right').loadUncertainty?.flowMayRun).toBe(true);
+    });
+
+    it('moves a pending release and renames its partner', async () => {
+      const [left, right] = [getSlot(h.state, 'left'), getSlot(h.state, 'right')];
+      const pending = { status: 'pending' as const, requestedAt: 0 };
+      left.motorRelease = {
+        ...pending,
+        setId: 'set-1',
+        partner: { slotId: 'right', setId: 'set-2' },
+      };
+      left.cableRest = { stillSince: 1 };
+
+      await call(h.mcp, 'slot.swap');
+
+      expect(left.motorRelease).toBeUndefined();
+      expect(right.motorRelease).toMatchObject({ setId: 'set-1', partner: { slotId: 'left' } });
+      expect(left.cableRest).toBeUndefined();
+      expect(right.cableRest).toEqual({ stillSince: 1 });
+    });
   });
 });

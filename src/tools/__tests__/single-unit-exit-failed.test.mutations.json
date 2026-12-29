@@ -94,6 +94,20 @@
       "find": "  if (flowMayRun(slot)) throwSdkLike('GUIDED_LOAD_EXIT_UNCONFIRMED', loadUnknownNote(slot));\n",
       "replace": "",
       "kills": ["marks the slot from phase timeout"]
+    },
+    {
+      "name": "UNLOAD_UNCONFIRMED drops the hands-off note",
+      "file": "src/tools/guided-load-readback.ts",
+      "find": "(ctx.unconfirmedReason === undefined ? '' : ` ${ctx.unconfirmedReason}`)",
+      "replace": "''",
+      "kills": ["device.unload says hands off when the phase is still active"]
+    },
+    {
+      "name": "a surrender after both writes failed names only the unload",
+      "file": "src/tools/device-surrender.ts",
+      "find": "  if (mayEngage && !outcome.unloaded) appendError(outcome, MAY_STILL_ENGAGE);",
+      "replace": "  if (mayEngage && side.outcome === 'unconfirmed') appendError(outcome, MAY_STILL_ENGAGE);",
+      "kills": ["a surrender says it may still engage when the unload and the exit both fail"]
     }
   ]
 }

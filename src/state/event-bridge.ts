@@ -1483,7 +1483,9 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       if (connState === 'disconnected') {
         // VW-1012: read before the release record is cleared below.
         noteSlotDisconnect(slot, mayHoldLoadWhileLinked || mayBeLoadedBySlot(slot));
-        if (isGuidedLoadPreEngaged(lastGuidedLoadPhase)) markGuidedLoadCutOff(slot);
+        // A bridge wired mid-flow (slot.swap) may have seen no phase yet; the client still has it.
+        const phaseAtDrop = lastGuidedLoadPhase ?? client.guidedLoadState?.phase;
+        if (isGuidedLoadPreEngaged(phaseAtDrop)) markGuidedLoadCutOff(slot);
         mayHoldLoadWhileLinked = false;
         live.markDisconnected(new Date().toISOString());
         notifySlot(server, slotId, SESSION_URI, sessionUriForSlot);

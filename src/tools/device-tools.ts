@@ -136,6 +136,7 @@ import {
   teardownBleResources,
 } from './device-handler-helpers.js';
 import { waitForModeEcho } from '../state/mode-echo.js';
+import { handOverLoadMark } from '../state/device-load-marks.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
@@ -798,6 +799,7 @@ export function registerDeviceTools(
         // on the stale handle can't fire mid-rebind, then re-wire against
         // the freshly-connected client.
         slot.unwireBridge?.();
+        handOverLoadMark(state, slot, client);
         slot.client = client;
         slot.unwireBridge = wireBridgeForSlot(state, slot);
         // The bridge's onConnectionStateChange listener wires AFTER
