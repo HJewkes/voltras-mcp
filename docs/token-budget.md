@@ -14,7 +14,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 81314 |
+| tools/list | 81418 |
 | live-workout responses | 4418 |
 | live-workout push events | 8497 |
 | live-workout total | 12915 |
@@ -158,7 +158,7 @@ grows more than 5% over this table, or when a row is new.
 | `system.lease_acquire` | 1424 | 449 |
 | `system.lease_release` | 372 | 147 |
 | `system.lease_status` | 602 | 207 |
-| `system.listen_start` | 2136 | 674 |
+| `system.listen_start` | 2528 | 778 |
 | `system.listen_stop` | 717 | 237 |
 | `system.set_cues` | 1290 | 413 |
 | `system.speak` | 1887 | 616 |
