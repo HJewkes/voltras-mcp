@@ -5,7 +5,7 @@
 //   - it owns the units from the start, or does not start;
 //   - it gets the dashboard port it was given, or does not start. A paired iPad knows one address.
 
-import { loadConfig, type AdapterKind, type Config } from './config.js';
+import { loadConfig, type Config } from './config.js';
 import {
   isAddressInUse,
   startDashboardServer,
@@ -60,7 +60,6 @@ export async function startServe(
   port: number | null,
   makeStop: (handle: ProcessPages) => () => void = (handle) => () => void handle.close(),
 ): Promise<RunningServe> {
-  refuseRealUnits(config.adapter);
   const fixedPort = requirePort(port);
   const owner = new UnitOwner(config.unitLockPath, 'serve');
   owner.claim();
@@ -89,18 +88,6 @@ async function endServe(
   } finally {
     owner.release();
   }
-}
-
-/**
- * Practice units only, until `serve` remembers a load across a restart and stops safely with a
- * weight on. The change that adds those (VW-1279's next slice) removes this function and its call.
- */
-function refuseRealUnits(adapter: AdapterKind): void {
-  if (adapter === 'mock') return;
-  throw new UserFacingError(
-    '`voltras-mcp serve` is not ready for real units yet, so it did not start. ' +
-      'Set VOLTRA_ADAPTER=mock to try it with a practice unit.',
-  );
 }
 
 function requirePort(port: number | null): number {

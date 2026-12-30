@@ -325,15 +325,12 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
       expect((await waitForExit(child)).code).toBe(0);
     });
 
-    it.each([
-      ['45729', { VOLTRA_ADAPTER: 'node' }, 'not ready for real units'],
-      ['off', {}, 'needs a fixed dashboard port'],
-    ])('exits with a plain message (port %s, %o)', async (port, env, message) => {
-      const child = spawnServe(port, env);
+    it('exits with a plain message when its port is off', async () => {
+      const child = spawnServe('off');
       let stderr = '';
       child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
       expect((await waitForExit(child)).code).toBe(1);
-      expect(stderr).toContain(message);
+      expect(stderr).toContain('needs a fixed dashboard port');
       expect(stderr).not.toContain('    at ');
     });
 

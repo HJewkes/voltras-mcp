@@ -181,9 +181,10 @@ claude mcp add voltras-b \
 
 ## Running without Claude: voltras-mcp serve
 
-::: warning Not ready for real units
-`voltras-mcp serve` runs with a practice unit only. With real units it exits and says so
-(`src/serve.ts`<!-- anchor: function refuseRealUnits -->). Keep using a Claude session to train.
+::: warning Not checked with real units yet
+Do not train with `voltras-mcp serve` yet. It starts with real units, but it has only been tested
+with practice units. A bench check with real units (bench visit A) comes first. Until this warning
+is gone, use a Claude session to train.
 :::
 
 `serve` starts the server with no Claude session: the database, the dashboard page, set
