@@ -59,7 +59,7 @@ import {
 } from '../../analytics/load-drift.js';
 import type { DashboardPlanStore } from '../plan-api.js';
 import { resolvePrevious, type PreviousSetsStore } from './session-previous.js';
-import { readExerciseTotals } from './session-totals.js';
+import { readBarSets, readExerciseTotals } from './session-totals.js';
 import type { ExerciseNameLookup } from './plan-tree.js';
 import type {
   SessionSummaryExercise,
@@ -235,7 +235,11 @@ async function buildExerciseSummary(
 ): Promise<SessionSummaryExercise> {
   const { exerciseId, sets, session, programId } = args;
   const expectedRangeFor = await resolveExpectedRepRanges(deps.store, { exerciseId, programId });
-  const setViews = sets.map((set, index) => toSetView(set, index, expectedRangeFor));
+  const barSets = await readBarSets(deps.store, exerciseId, sets);
+  const setViews = sets.map((set, index) => ({
+    ...toSetView(set, index, expectedRangeFor),
+    barSet: barSets.get(set.id) ?? null,
+  }));
   const weights = sets.map((s) => s.weightLbs).filter((w): w is number => w !== undefined);
   const bestVelocities = setViews
     .map((s) => s.bestRepVelocity)
@@ -328,7 +332,7 @@ function toSetView(
   set: StoredSet,
   index: number,
   expectedRangeFor: (set: StoredSet) => RepsToThresholdRange | null,
-): SessionSummarySet {
+): Omit<SessionSummarySet, 'barSet'> {
   const velocity = setVelocity(set);
   return {
     id: set.id,

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID, type StoredSet } from '../../store/types.js';
 import { buildSessionSummary } from '../read-models/session-summary.js';
+import type { SessionSummaryBarSet } from '../read-models/session-summary-view.js';
 import { headerTotals, type HeaderTotals } from '../spa/planner/session-summary-model.js';
 
 const AT = Date.parse('2026-03-18T12:00:00.000Z');
@@ -188,5 +189,33 @@ describe('the session totals for work one unit did (VW-1176)', () => {
     await put(LEFT, BAR, { count: 12, weightLbs: 40 });
 
     expect(await totals(LEFT)).toMatchObject({ volumeLbs: 480, leftOutLabel: null });
+  });
+});
+
+describe('the set of a shared bar (VW-1177)', () => {
+  async function barSets(sessionId: string): Promise<(SessionSummaryBarSet | null)[]> {
+    const view = await buildSessionSummary({ store, nameOf: () => undefined }, sessionId);
+    return view!.exercises.flatMap((exercise) => exercise.sets.map((set) => set.barSet));
+  }
+
+  it('carries both loads added and the one count, own unit first', async () => {
+    await pair(BAR, { count: 12, weightLbs: 40 }, { count: 10, weightLbs: 45 });
+
+    expect(await barSets(LEFT)).toEqual([{ totalLbs: 85, repCount: 10, unitLbs: [40, 45] }]);
+    expect(await barSets(RIGHT)).toEqual([{ totalLbs: 85, repCount: 10, unitLbs: [45, 40] }]);
+  });
+
+  it('is absent on separate handles, where each side has its own load', async () => {
+    await pair(HANDLES, { count: 12, weightLbs: 20 }, { count: 12, weightLbs: 20 });
+
+    expect(await barSets(LEFT)).toEqual([null]);
+  });
+
+  it('is absent when the other unit has no load, no reps or no row', async () => {
+    await pair(BAR, { count: 12, weightLbs: 40 }, { count: 12 });
+    await pair(BAR, { count: 12, weightLbs: 40 }, { count: 0, weightLbs: 40 });
+    await put(LEFT, BAR, { count: 12, weightLbs: 40, bilateralGroupId: 'alone' });
+
+    expect(await barSets(LEFT)).toEqual([null, null, null]);
   });
 });

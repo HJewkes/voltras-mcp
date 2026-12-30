@@ -88,6 +88,7 @@ exports[`dashboard route JSON — byte-identical before/after the read-model ext
       "setCount": 3,
       "sets": [
         {
+          "barSet": null,
           "bestRepVelocity": 0.9,
           "bilateralGroupId": null,
           "endedAt": "2026-07-30T10:02:00.000Z",
@@ -110,6 +111,7 @@ exports[`dashboard route JSON — byte-identical before/after the read-model ext
           "weightLbs": 45,
         },
         {
+          "barSet": null,
           "bestRepVelocity": 0.9,
           "bilateralGroupId": null,
           "endedAt": "2026-07-30T10:02:00.000Z",
@@ -137,6 +139,7 @@ exports[`dashboard route JSON — byte-identical before/after the read-model ext
           "weightLbs": 100,
         },
         {
+          "barSet": null,
           "bestRepVelocity": 0.9,
           "bilateralGroupId": null,
           "endedAt": "2026-07-30T10:02:00.000Z",
@@ -199,6 +202,7 @@ exports[`dashboard route JSON — byte-identical before/after the read-model ext
       "setCount": 1,
       "sets": [
         {
+          "barSet": null,
           "bestRepVelocity": 0.9,
           "bilateralGroupId": null,
           "endedAt": "2026-07-30T10:02:00.000Z",

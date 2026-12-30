@@ -82,6 +82,24 @@
       "kills": [
         "the session totals for work one unit did (VW-1176) are complete on a bar lift whose card says one unit"
       ]
+    },
+    {
+      "name": "the bar's total doubles this unit",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "totalLbs: set.weightLbs + partner.weightLbs",
+      "replace": "totalLbs: set.weightLbs * 2",
+      "kills": [
+        "the set of a shared bar (VW-1177) carries both loads added and the one count, own unit first"
+      ]
+    },
+    {
+      "name": "a pair the other unit counted nothing for gets a total",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "if (isOneSided(set, partner, true)) return undefined;",
+      "replace": "",
+      "kills": [
+        "the set of a shared bar (VW-1177) is absent when the other unit has no load, no reps or no row"
+      ]
     }
   ]
 }
