@@ -40,7 +40,7 @@
     {
       "name": "a unit with no reps is taken as no work",
       "file": "src/dashboard/read-models/session-totals.ts",
-      "find": "return (repsOf(set) > 0) !== (repsOf(partner) > 0);",
+      "find": "return repsOf(set) > 0 !== repsOf(partner) > 0;",
       "replace": "return false;",
       "kills": [
         "the session totals for work two units did (VW-1176) leave a set out when one unit has a load and no reps, on a shared bar",
