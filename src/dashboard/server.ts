@@ -2229,9 +2229,10 @@ function hasClient(slot: MaybeLoadState): slot is LoadStateSlot {
 
 /**
  * Gather the live device/session/set state (and the active exercise's catalog
- * entry) from every slot. Synchronous and side-effect-free over `state.slots`,
- * which is what lets `buildSnapshotWithRev` stamp `rev` immediately after this
- * runs — see its own docstring for why that ordering matters.
+ * entry) from every slot. Synchronous, which is what lets `buildSnapshotWithRev`
+ * stamp `rev` immediately after this runs — see its own docstring for why that
+ * ordering matters. It sends nothing to a unit; reading a load state may drop a
+ * load doubt that the unit has already settled (`readSlotLoadState`).
  */
 function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState {
   const devices: DeviceEntry[] = [];
