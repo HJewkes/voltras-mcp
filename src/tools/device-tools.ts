@@ -140,7 +140,6 @@ import { waitForModeEcho } from '../state/mode-echo.js';
 import { isReleaseHeld } from '../state/unload-hold.js';
 import { bindUnit, handOverLoadMark, type BoundUnit } from '../state/device-load-marks.js';
 import { watchCascade } from './cascade-stop.js';
-import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
 import {
   isLoadStarting,
   releaseIfCalledOff,
@@ -158,7 +157,7 @@ import {
 import { finalizeSet } from './set-tools.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
-  sendGuidedLoadExit,
+  endGuidedLoadInTime,
   settleRelease,
   startBarUnload,
   stopGuidedLoadPoll,
@@ -1449,11 +1448,11 @@ export function registerDeviceTools(
       // back GUIDED_LOAD_EXIT_UNCONFIRMED, which names the device as the
       // problem when the problem is that the lease moved.
       const exitFence = fenceHolderOnly(state, 'device.exit_guided_load', self);
-      await sendGuidedLoadExit(state, bindUnit(slot));
-      // Reap before the fence check: it is local bookkeeping, not a device
-      // write, and skipping it would strand the auto-created session and set.
-      await reapGuidedLoadScaffold(state, slotId);
+      // It also closes the auto-created session and set, before the fence check: that is local
+      // bookkeeping, not a device write, and skipping it would strand them.
+      const exit = await endGuidedLoadInTime(state, slotId);
       exitFence?.check(slotId);
+      if (exit === 'late') return { ok: true, read_back: heldReadBack(slot) };
       return {
         ok: true,
         read_back: readBackGuidedLoadExit(slotId, slot.client.guidedLoadState.phase),
@@ -2473,6 +2472,7 @@ async function reportPairedUnload(
 async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promise<UnloadReadBack> {
   const slot = getSlot(state, slotId);
   const release = await unloadSlot(state, slotId);
+  if (isReleaseHeld(slot)) return heldReadBack(slot);
   if (flowMayRun(slot)) throwSdkLike('GUIDED_LOAD_EXIT_UNCONFIRMED', loadUnknownNote(slot));
   return readBackUnload({
     slotId,
@@ -2481,6 +2481,17 @@ async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promi
     guidedLoadWasActive: false,
     release,
   });
+}
+
+/** The read-back while the teardown is still queued behind a hung write (VW-1202). */
+function heldReadBack(slot: SlotState): UnloadReadBack {
+  return {
+    verdict: 'unconfirmed',
+    source: 'server',
+    observed_phase: slot.client.guidedLoadState.phase,
+    observed_load_state: readSlotLoadState(slot),
+    unconfirmed_reason: loadUnknownNote(slot),
+  };
 }
 
 /** `err` with its own code, led by what the lifter must hear about the load. */

@@ -199,11 +199,8 @@
       "name": "the called-off side is looked up again after the unload",
       "file": "src/tools/pair-call-off.ts",
       "find": "tryGuidedLoadExit(state, unit, release",
-      "replace": "tryGuidedLoadExit(state, bindUnit(getSlot(state, unit.slot.slotId)), release",
-      "kills": [
-        "a side removed during its unload is reported, and still owes the exit",
-        "another unit on the slot during the unload gets no exit and no doubt"
-      ]
+      "replace": "tryGuidedLoadExit(state, { ...unit, client: unit.slot.client }, release",
+      "kills": ["another unit on the slot during the unload gets no exit and no doubt"]
     },
     {
       "name": "a hung stop outlives the primary slot's client",

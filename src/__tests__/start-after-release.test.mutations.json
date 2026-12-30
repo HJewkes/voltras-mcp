@@ -37,8 +37,8 @@
     {
       "name": "a start that landed late is not released again",
       "file": "src/tools/motor-start.ts",
-      "find": "    const release = flowRuns ? unloadLateStart(state, unit) : settleUnitUnload(state, unit);\n",
-      "replace": "    const release = Promise.resolve({ outcome: 'offline' });\n",
+      "find": "    void settleUnitUnload(state, unit).then(",
+      "replace": "    void Promise.resolve({ outcome: 'offline' }).then(",
       "kills": ["is ended again when a release went out between its weight and its trigger"]
     },
     {
@@ -117,8 +117,8 @@
     {
       "name": "a guided load that lands on a held slot is not ended",
       "file": "src/state/device-exit.ts",
-      "find": "{ alsoWhenHeld: true }",
-      "replace": "{}",
+      "find": "  if (wasHeld && covered) return spec.late;\n",
+      "replace": "  if (wasHeld) return spec.late;\n",
       "kills": [
         "with its trigger write hung through an unload, is ended before it reads unloaded",
         "with its trigger write hung through a handover, is ended before it reads unloaded"

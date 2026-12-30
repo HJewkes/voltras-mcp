@@ -4,8 +4,8 @@
     {
       "name": "a start is not held as one piece of work",
       "file": "src/tools/device-tools.ts",
-      "find": "      await trackUnitWork(client, async () => {\n        const trigger",
-      "replace": "      await (async (_unit: unknown, work: () => Promise<void>) => work())(client, async () => {\n        const trigger",
+      "find": "      await trackUnitWork(client, () =>\n        trackLoadStart(",
+      "replace": "      await (async (_unit: unknown, work: () => Promise<void>) => work())(client, () =>\n        trackLoadStart(",
       "kills": ["refuses a swap at every step between the preparation and the trigger"]
     },
     {
@@ -35,8 +35,8 @@
     {
       "name": "a paired start is held only per write",
       "file": "src/tools/bilateral-guided-load.ts",
-      "find": "return trackSharedWork(clients, () => startOnPair(state, units, input, deps));",
-      "replace": "return startOnPair(state, units, input, deps);",
+      "find": "  return trackSharedWork(clients, () =>\n    trackLoadStart(",
+      "replace": "  return ((_units: unknown, work: () => ReturnType<typeof startOnPair>) => work())(clients, () =>\n    trackLoadStart(",
       "kills": ["refuses a swap while it watches the two sides engage"]
     },
     {
