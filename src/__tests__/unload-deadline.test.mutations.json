@@ -295,8 +295,8 @@
     {
       "name": "a called-off side has no limit",
       "file": "src/tools/pair-call-off.ts",
-      "find": "  return answerInTime<CalledOffSide>(",
-      "replace": "  return ((_slot: unknown, _spec: unknown, work: () => Promise<CalledOffSide>) => work())(",
+      "find": "  const side = await answerInTime<CalledOffSide>(",
+      "replace": "  const side = await ((_s: unknown, _t: unknown, work: () => Promise<CalledOffSide>) => work())(",
       "kills": ["calling off a pair answers in time and does not hold up the other side"]
     },
     {
