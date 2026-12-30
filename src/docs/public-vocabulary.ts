@@ -618,6 +618,9 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'daysAgo',
   'stale',
   'loadLbs',
+  // VW-1176: each unit's half of the step, and the load to go to, on a bar two units share.
+  'perUnitDelta',
+  'nextLoad',
   // VW-988: the climb-back ramp's week after the return window.
   'returnRamp',
   'preBreakLoadLbs',

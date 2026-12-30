@@ -21,11 +21,11 @@ function nameWidth(rows: readonly CardRow[], short: number): number {
   return rows.some((row) => row.name.length > SHORT_NAME_LENGTH) ? LONG_NAME_WIDTH : short;
 }
 
-/** The phone's load column holds "80 lb total"; three figures and "total" need more. */
-const SHORT_LOAD_LENGTH = 11;
-
+/** The phone's load column by its longest text: "80 lb total", "120 lb total", "40 lb, one unit". */
 function loadWidth(rows: readonly CardRow[]): number {
-  return rows.some((row) => row.load.length > SHORT_LOAD_LENGTH) ? 100 : 82;
+  const longest = Math.max(...rows.map((row) => row.load.length));
+  if (longest <= 11) return 82;
+  return longest <= 12 ? 96 : 120;
 }
 
 /** iPad and Mac: a set's figures, with its reps as a strip under them. */

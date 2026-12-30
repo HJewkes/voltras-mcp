@@ -105,6 +105,7 @@ import {
   LOCAL_USER_ID,
   type AppendBlockScheduleInput,
   type StoredBlockSchedule,
+  type SessionStore,
   type StoredPlannedExercise,
   type StoredProgramAssignment,
   type StoredSession,
@@ -143,12 +144,14 @@ import {
 import { lintMuscleFrequencyChange, type FrequencyTemplate } from '../plan/muscle-frequency.js';
 import { buildPlanningBrief } from './plan-planning-brief.js';
 import { getTierSignal, type Tier, type TierConfidence, type TierSource } from './tier-signal.js';
+import { barStep, onBar, readBarProblem, stepText, type LoadStep } from './next-load-bar.js';
 import { confirmPlannedLoad } from './plan-confirm-load.js';
 import { lintTemplateBlockRotation, type RotationWrite } from './plan-rotation-lint.js';
 import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
 import { rowOrLoggedReps } from '../store/rep-count.js';
-import { readLiftUnits } from '../plan/lift-units.js';
+import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
 import { withPlannedLoad, type RowWithLoad } from '../plan/planned-load-read.js';
+import { statedPlannedLoad } from '../plan/planned-weight-view.js';
 import { stampWeightScale } from '../plan/planned-scale.js';
 import { deviceRowsOnly, lintFreeWeightWindow, logOnlyRows } from './plan-free-weight.js';
 import {
@@ -413,6 +416,9 @@ const PLAN_SUGGEST_PROGRESSION_DESCRIPTION =
   'recently completed session for it (completedSessionId, optional — inferred if omitted) ' +
   'within a program. Returns `delta` (lb) plus `repDelta` — above a ~15-rep prescription the ' +
   'rep is the finer dial than the load, so the suggestion adds a rep instead of weight. ' +
+  'On a shared bar `delta` is both units together, `perUnitDelta` one unit\u2019s half and ' +
+  '`nextLoad` the load in both numbers, absent when `reasoning` says why; every `loadLbs` is one ' +
+  'unit\u2019s. ' +
   '`gates` reports the ordered progression gates (technique, effort, setsUnlocked: whether ' +
   'adding a set is warranted) and `tier` the training-experience signal the gates were read ' +
   "against. `technique` is read from the prior session's own working sets, using the same " +
@@ -1168,8 +1174,7 @@ async function listPlannedExercisesForTemplate(
  * this for an RPE-aware load curve, but the contract is intentionally rigid
  * so the suggestion is reproducible from a stored session alone.
  */
-const PROGRESSION_INCREMENT_LBS = 5;
-const PROGRESSION_DECREMENT_LBS = -5;
+const PLAIN_STEP: LoadStep = { upLbs: 5, downLbs: 5, onBar: false };
 const PROGRESSION_HOLD_LBS = 0;
 
 /**
@@ -1227,7 +1232,12 @@ export interface ProgressionGates {
 }
 
 export interface ProgressionSuggestion {
+  /** Lb to add. On a bar two units share, both units together (VW-1176). */
   delta: number;
+  /** VW-1176: what each unit adds. Present only on a bar two units share, as is `nextLoad`. */
+  perUnitDelta?: number;
+  /** Absent when the two units give no total to step from. */
+  nextLoad?: { totalLbs: number; perUnitLbs: number };
   repDelta: number;
   reasoning: string;
   basedOnSessionId: string | null;
@@ -1271,6 +1281,8 @@ export interface ProgressionContext {
    * input schema; test-only injection point.
    */
   incrementPercent?: number | null;
+  /** VW-1176: one unit's step. Omitted, the fixed 5 lb step for a lift that is not on a bar. */
+  step?: LoadStep;
   /**
    * VW-277: the lifter's declared diet phase and weeks in it, read once by
    * `suggestProgression` and passed in — this function stays store-free, the
@@ -1870,7 +1882,7 @@ async function suggestProgression(
   plannedExercise: RowWithLoad;
   suggestion: ProgressionSuggestion & { tier: SuggestionTier };
 }> {
-  // VW-92 consumer 1 of 3: the tier is read HERE, once, and passed into the
+  // VW-92 consumer 1 of 3: the tier is read HERE, once, and passed on to the
   // store-free heuristic — `computeProgressionDelta` never reads it itself.
   const tierSignal = await getTierSignal(state);
   const tier: SuggestionTier = {
@@ -1923,33 +1935,169 @@ async function suggestProgression(
     input.lifter,
   );
   const sets = scopeSessionSetsToExerciseId(sessionSets, input.exerciseId);
-  // VW-277 consumer 1 of 3, read the same way the tier is: once, here, and
-  // passed into the store-free heuristic. A named guest lifter gets the unknown
-  // state — the owner's declared phase is a claim about the OWNER's eating
-  // (VW-169), and widening somebody else's thresholds with it would be a
-  // fabrication about a person who declared nothing.
-  const dietPhase =
-    input.lifter === undefined ? await readDietPhaseState(state) : UNKNOWN_DIET_PHASE_STATE;
-  const suggestion = computeProgressionDelta(planned, sets, basisSessionId, {
+  const lift = await readLiftUnits(state, input.exerciseId);
+  const { suggestion } = await suggestNextLoad(state.store, {
+    plannedExercise,
+    sessionId: basisSessionId,
+    sets,
     tier: tierSignal.tier,
-    dietPhase,
+    lifter: input.lifter,
+    plannedLbs: statedPlannedLoad(plannedExercise, lift)?.perUnitLbs,
+    lift,
   });
-  const basisAge = await readBasisAge(state, basisSessionId, sets);
-  const staleRead = applyStaleBasis(suggestion, basisAge);
-  const returnLoad = await readFreshReturnLoad(state, input, basisAge);
+  return { plannedExercise, suggestion: { ...suggestion, tier } };
+}
+
+/** The reads behind one lift's next load: its return rules and the declared diet phase. */
+export type NextLoadStore = Pick<
+  SessionStore,
+  | 'getSession'
+  | 'getSetsForSession'
+  | 'getSetsInBilateralGroup'
+  | 'getMostRecentSessionIdForExercise'
+  | 'getDietPhaseCovering'
+  | 'getSelfReportsForUser'
+  | 'getTrainingProfile'
+  | 'listOwnerWorkingLoads'
+  | 'listTrainingDayInstants'
+>;
+
+export interface NextLoadBasis {
+  plannedExercise: RowWithLoad;
+  sessionId: string;
+  /** That session's sets of this lift, by this lifter alone. */
+  sets: StoredSet[];
+  tier: Tier;
+  /** A guest by name; absent for the owner, whose return rules are read. */
+  lifter?: string | undefined;
+  /** One unit's planned load, to step from when the session recorded none. */
+  plannedLbs?: number | undefined;
+  /** How the lift uses the units now. Absent only where nobody can look it up. */
+  lift?: LiftUnits | undefined;
+}
+
+export interface NextLoad {
+  suggestion: ProgressionSuggestion;
+  /**
+   * The load after `suggestion.delta`: both units together on a shared bar, one unit's on any
+   * other lift. Null when nothing says what to step from.
+   */
+  loadLbs: number | null;
+}
+
+/**
+ * One lift's next load after a session, with every return rule applied. `plan.suggest_progression`,
+ * the session summary and the weekly report all ask here, so none can show a higher number than
+ * another offers (VW-1212).
+ */
+export async function suggestNextLoad(
+  store: NextLoadStore,
+  basis: NextLoadBasis,
+): Promise<NextLoad> {
+  const { plannedExercise, sessionId, sets, tier, lifter } = basis;
+  // VW-277 consumer 1 of 3: read once, here, and passed into the store-free heuristic. A named
+  // guest lifter gets the unknown state — the owner's declared phase is a claim about the OWNER's
+  // eating (VW-169), and widening somebody else's thresholds with it would be a fabrication about
+  // a person who declared nothing.
+  const dietPhase =
+    lifter === undefined ? await readDietPhaseState({ store }) : UNKNOWN_DIET_PHASE_STATE;
+  const working = selectWorkingSets(sets);
+  const isBar = basis.lift === 'shared_bar';
+  const step = isBar ? { step: barStep(topLoadOf(working)) } : {};
+  const context = { tier, dietPhase, ...step };
+  const plain = computeProgressionDelta(plannedExercise, sets, sessionId, context);
+  const basisAge = await readBasisAge(store, sessionId, sets);
+  const topLoadLbs = topLoadOf(working);
+  const { suggestion, onReturn } = await applyReturnRules(store, basis, plain, basisAge);
+  const loadLbs = await nextLoadLbs(store, basis, basisAge, topLoadLbs, suggestion.delta);
+  if (basis.lift === 'unreadable') return holdUnreadable({ suggestion, loadLbs });
+  if (!isBar) return { suggestion, loadLbs };
+  const problem = await readBarProblem(store, working);
+  const { delta, reasoning } = suggestion;
+  const bar = onBar({ delta, loadLbs, reasoning, onReturn }, problem);
+  return { suggestion: { ...suggestion, ...bar }, loadLbs: bar.nextLoad?.totalLbs ?? null };
+}
+
+/** A card nobody can read may be a bar's, where one unit's step up would be taken twice. */
+function holdUnreadable({ suggestion, loadLbs }: NextLoad): NextLoad {
+  const { delta } = suggestion;
+  if (delta <= PROGRESSION_HOLD_LBS) return { suggestion, loadLbs };
+  const reasoning = `Hold: the setup card cannot be read. ${suggestion.reasoning}`;
+  return {
+    suggestion: { ...suggestion, delta: PROGRESSION_HOLD_LBS, reasoning },
+    loadLbs: loadLbs === null ? null : loadLbs - delta,
+  };
+}
+
+async function nextLoadLbs(
+  store: NextLoadStore,
+  basis: NextLoadBasis,
+  basisAge: BasisAge | null,
+  topLoadLbs: number | undefined,
+  delta: number,
+): Promise<number | null> {
+  if (topLoadLbs !== undefined) return topLoadLbs + delta;
+  const { plannedLbs } = basis;
+  if (plannedLbs === undefined || !(await isSteady(store, basis, basisAge))) return null;
+  return plannedLbs + delta;
+}
+
+async function applyReturnRules(
+  store: NextLoadStore,
+  basis: NextLoadBasis,
+  plain: ProgressionSuggestion,
+  basisAge: BasisAge | null,
+): Promise<{ suggestion: ProgressionSuggestion; onReturn: boolean }> {
+  const staleRead = applyStaleBasis(plain, basisAge);
+  const returnLoad = await readFreshReturnLoad(store, basis, basisAge);
   const returning = applyReturnLoad(staleRead, returnLoad, basisAge?.topLoadLbs);
-  const liftGap = await readFreshLiftGap(state, input, basisAge);
+  const liftGap = await readFreshLiftGap(store, basis, basisAge);
   const gapped = applyLiftGap(returning, liftGap, basisAge?.topLoadLbs);
   // The plain progression may pass the plan's number; a load on the way back may not.
   const onReturn = gapped !== staleRead || staleRead.reEntry !== undefined;
-  if (!onReturn) return { plannedExercise, suggestion: { ...gapped, tier } };
-  const capped = capAtPlan(gapped, plannedExercise, basisAge?.topLoadLbs);
+  if (!onReturn) return { suggestion: gapped, onReturn };
+  const capped = capAtPlan(gapped, basis.plannedExercise, basisAge?.topLoadLbs);
   // Today's load was settled by the work before today, so a step this session earned waits.
   const reasoning =
     basisAge?.lastTime.daysAgo === 0
       ? `For the next training day, not another set today. ${capped.reasoning}`
       : capped.reasoning;
-  return { plannedExercise, suggestion: { ...capped, reasoning, tier } };
+  return { suggestion: { ...capped, reasoning }, onReturn };
+}
+
+/** No break, window, ramp or gap is in force, so the plan's own number may be stepped from. */
+async function isSteady(
+  store: NextLoadStore,
+  basis: NextLoadBasis,
+  basisAge: BasisAge | null,
+): Promise<boolean> {
+  if (basis.lifter !== undefined) return true;
+  if (basisAge === null || basisAge.lastTime.stale) return false;
+  if ((await readFreshLiftGap(store, basis, basisAge)) !== null) return false;
+  const { exerciseId } = basis.plannedExercise;
+  const read = await readReturnState(store, exerciseId, todayLocal(), new Date().toISOString());
+  return read.kind === 'none';
+}
+
+/**
+ * Whether the lift was trained on a later day than `sessionId`. Its next load then comes from that
+ * day, so an older session has none to show. Two units log two sessions, so the days are compared.
+ */
+export async function wasTrainedLater(
+  store: Pick<SessionStore, 'getSession' | 'getMostRecentSessionIdForExercise'>,
+  exerciseId: string,
+  sessionId: string,
+  lifter?: string,
+): Promise<boolean> {
+  const latestId = await store.getMostRecentSessionIdForExercise({
+    userId: LOCAL_USER_ID,
+    exerciseId,
+    ...(lifter === undefined ? {} : { lifter }),
+  });
+  if (latestId === null || latestId === sessionId) return false;
+  const [latest, basis] = [await store.getSession(latestId), await store.getSession(sessionId)];
+  if (latest === undefined || basis === undefined) return false;
+  return localDate(latest.startedAt) > localDate(basis.startedAt);
 }
 
 /**
@@ -1957,14 +2105,14 @@ async function suggestProgression(
  * down, and a guest's lifts are not read against the owner's training days.
  */
 async function readFreshReturnLoad(
-  state: ServerState,
-  input: z.infer<typeof PlanSuggestProgressionInput>,
+  store: NextLoadStore,
+  { plannedExercise, lifter }: NextLoadBasis,
   basisAge: BasisAge | null,
 ): Promise<ReturnLoad | null> {
-  if (input.lifter !== undefined || basisAge === null || basisAge.lastTime.stale) return null;
+  if (lifter !== undefined || basisAge === null || basisAge.lastTime.stale) return null;
   return readReturnLoad(
-    state.store,
-    input.exerciseId,
+    store,
+    plannedExercise.exerciseId,
     todayLocal(),
     new Date().toISOString(),
     loadForOf(basisAge),
@@ -1973,12 +2121,13 @@ async function readFreshReturnLoad(
 
 /** VW-1207: read under the same conditions as the return load, and for the same reasons. */
 async function readFreshLiftGap(
-  state: ServerState,
-  input: z.infer<typeof PlanSuggestProgressionInput>,
+  store: NextLoadStore,
+  { plannedExercise, lifter }: NextLoadBasis,
   basisAge: BasisAge | null,
 ): Promise<LiftGapRead | null> {
-  if (input.lifter !== undefined || basisAge === null || basisAge.lastTime.stale) return null;
-  return readLiftGap(state.store, input.exerciseId, todayLocal(), new Date().toISOString(), {
+  if (lifter !== undefined || basisAge === null || basisAge.lastTime.stale) return null;
+  const { exerciseId } = plannedExercise;
+  return readLiftGap(store, exerciseId, todayLocal(), new Date().toISOString(), {
     loadFor: loadForOf(basisAge),
   });
 }
@@ -1994,11 +2143,11 @@ interface BasisAge {
 
 /** VW-907: read here, like the tier, so `computeProgressionDelta` stays store-free. */
 async function readBasisAge(
-  state: ServerState,
+  store: Pick<SessionStore, 'getSession'>,
   basisSessionId: string,
   sets: StoredSet[],
 ): Promise<BasisAge | null> {
-  const session = await state.store.getSession(basisSessionId);
+  const session = await store.getSession(basisSessionId);
   if (session === undefined) return null;
   const workingSets = selectWorkingSets(sets);
   const instant = trainingDayInstantOf(session, workingSets);
@@ -2056,7 +2205,7 @@ export async function readReturnCap(
   const sets = scopeSessionSetsToExerciseId(sessionSets, exerciseId).filter(
     (set) => set.startedAt < startedBefore,
   );
-  const basisAge = await readBasisAge(state, basisSessionId, sets);
+  const basisAge = await readBasisAge(state.store, basisSessionId, sets);
   // The gates need a rep band to run at all, and never read which one it is.
   const banded = { ...planned, targetRepsLow: planned.targetRepsLow ?? 1 };
   const { gates } = computeProgressionDelta(banded, sets, basisSessionId);
@@ -2416,9 +2565,10 @@ export function computeProgressionDelta(
     );
   }
   if (sets.length === 0) {
+    const { delta, clause } = backOff(context);
     return ungatedSuggestion(
-      PROGRESSION_DECREMENT_LBS,
-      `Prior session has 0 completed sets (target ${planned.targetSets}); back off ${Math.abs(PROGRESSION_DECREMENT_LBS)} lb.`,
+      delta,
+      `Prior session has 0 completed sets (target ${planned.targetSets}); ${clause}.`,
       basisSessionId,
       context,
     );
@@ -2640,6 +2790,14 @@ function effortGate(workingSets: StoredSet[], maxLossPct: number): EffortGate {
 
 type RoutedSuggestion = Pick<ProgressionSuggestion, 'delta' | 'repDelta' | 'reasoning' | 'basis'>;
 
+/** The step down, or a hold when one unit is at its lightest setting already. */
+function backOff({ step = PLAIN_STEP }: ProgressionContext): { delta: number; clause: string } {
+  if (step.downLbs === 0) {
+    return { delta: PROGRESSION_HOLD_LBS, clause: 'already at the lightest setting, so hold' };
+  }
+  return { delta: -step.downLbs, clause: `back off ${stepText(step.downLbs, step)}` };
+}
+
 function routeSuggestion(
   tally: RepBandTally,
   gates: ProgressionGates,
@@ -2648,10 +2806,11 @@ function routeSuggestion(
   const { hitHigh, missed, setsCompleted, majority, repsLow, bandLabel } = tally;
   if (hitHigh >= majority) return routeHitHigh(tally, gates, context);
   if (missed >= majority) {
+    const { delta, clause } = backOff(context);
     return {
-      delta: PROGRESSION_DECREMENT_LBS,
+      delta,
       repDelta: 0,
-      reasoning: `${missed}/${setsCompleted} sets missed ${repsLow} reps (target ${bandLabel}); back off ${Math.abs(PROGRESSION_DECREMENT_LBS)} lb.`,
+      reasoning: `${missed}/${setsCompleted} sets missed ${repsLow} reps (target ${bandLabel}); ${clause}.`,
       basis: 'fixed',
     };
   }
@@ -2738,10 +2897,11 @@ function loadIncrement(
 ): RoutedSuggestion {
   const percent = context.incrementPercent ?? PROGRESSION_INCREMENT_PERCENT;
   if (percent === null || topLoadLbs === undefined) {
+    const step = context.step ?? PLAIN_STEP;
     return {
-      delta: PROGRESSION_INCREMENT_LBS,
+      delta: step.upLbs,
       repDelta: 0,
-      reasoning: `${hit}; add ${PROGRESSION_INCREMENT_LBS} lb.`,
+      reasoning: `${hit}; add ${stepText(step.upLbs, step)}.`,
       basis: 'fixed',
     };
   }

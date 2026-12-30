@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the summary steps up inside the return window",
+      "file": "src/tools/plan-tools.ts",
+      "find": "const { suggestion, onReturn } = await applyReturnRules(store, basis, plain, basisAge);",
+      "replace": "const { suggestion, onReturn } = { suggestion: plain, onReturn: false };",
+      "kills": [
+        "a lift on its way back (VW-1212) holds at the window load on all three inside the return window"
+      ]
+    },
+    {
+      "name": "the plan's number is stepped from on the way back",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  return read.kind === 'none';\n}\n\n/**\n * Whether the lift was trained",
+      "replace": "  return true;\n}\n\n/**\n * Whether the lift was trained",
+      "kills": [
+        "a lift on its way back (VW-1212) names no load for a lift first trained inside the return window, with none recorded"
+      ]
+    },
+    {
+      "name": "an older session still names a next load",
+      "file": "src/tools/plan-tools.ts",
+      "find": "return localDate(latest.startedAt) > localDate(basis.startedAt);",
+      "replace": "return false;",
+      "kills": [
+        "a session the lift was trained after (VW-1212) names no next load on the summary or in an older report"
+      ]
+    },
+    {
+      "name": "the page adds the step to its own top load",
+      "file": "src/dashboard/spa/planner/planner-model.ts",
+      "find": "return exercise.progression?.nextLoadLbs ?? null;",
+      "replace": "return exercise.topWeightLbs ?? null;",
+      "kills": [
+        "a lift on its way back (VW-1212) steps up the same way on all three with no break in force"
+      ]
+    },
+    {
+      "name": "the page is not told the lift was trained since",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "trainedSince: trainedSince ?? false,",
+      "replace": "trainedSince: false,",
+      "kills": [
+        "a session the lift was trained after (VW-1212) names no next load on the summary or in an older report",
+        "a session the lift was trained after (VW-1212) says so ahead of the plan, for a lift the current program no longer has"
+      ]
+    },
+    {
+      "name": "a lift out of the program is checked against the plan first",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "if (await wasTrainedLater(store,",
+      "replace": "if ((await findPlannedExercise(store, args.programId ?? '', args.exerciseId)) !== undefined && await wasTrainedLater(store,",
+      "kills": [
+        "a session the lift was trained after (VW-1212) says so ahead of the plan, for a lift the current program no longer has"
+      ]
+    }
+  ]
+}

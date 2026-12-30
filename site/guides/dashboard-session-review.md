@@ -95,10 +95,10 @@ the exercise's name, or **Reps**, to open taller bars with the best and last spe
 rep with no speed reading has no bar. If that was the last rep, the row shows "—" for how much the
 bar slowed.
 
-On a bar two units share, the load is both units added and says "total", and the reps are the bar's
-one count. A line above the plan gives each unit's load and says that the bar's own weight is not
-measured. When the other unit's row, load or reps are missing, the row shows this unit's load alone,
-without "total" (`src/dashboard/read-models/session-totals.ts`<!-- anchor: export async function readBarSets( -->).
+On a bar two units share, the load reads "80 lb total", or "40 + 45 lb" when the units were set
+differently, and the reps are the bar's one count. A line above the plan gives each unit's load and
+says that the bar's own weight is not measured. When the other unit's row or load is missing, the
+row reads "40 lb, one unit" (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function setLoadText( -->).
 
 ## 4. Read the verdict
 
@@ -123,9 +123,10 @@ trust. Hover it for the reason. That work is VW-485; see
 
 The bottom of the card gives next time's load, and the step that lands on it: "Add 5 lb", "Hold" or
 "Back off 5 lb". The load is the heaviest working load of this session plus the step
-(`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function nextLoad -->). On a bar two units
-share, the load and the step are for both units together. The step is never coloured as an alarm.
-Hover it for the rule's own reasoning; in kg that text keeps its lb numbers and says so.
+(`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function nextLoad( -->). On a bar two units
+share, the load reads "84 lb total" with "42 lb each" under it, and the step counts both units. The step
+is never coloured as an alarm. Hover it for the rule's own reasoning; in kg that text keeps its lb
+numbers and says so.
 
 If you have trained the exercise before, a "Last:" line gives the working sets of the session
 before this one, such as "Last: 3×15 @ 100 lb"
@@ -135,13 +136,15 @@ otherwise it is taken for a warm-up and left out. On a bar two units share, the 
 units added and says "total". Test sessions and sessions you have not marked as training never count, and an older session's
 page keeps comparing with the one before it.
 
-The step comes from the same rule that [`plan.suggest_progression`](/reference/plan) runs
-(`src/tools/plan-tools.ts`<!-- anchor: session-completion screen computes its -->, `src/dashboard/read-models/session-summary.ts`<!-- anchor: computeProgressionDelta(planned, args.sets, args.sessionId) -->).
-The page runs that rule with a default intermediate tier and no diet phase. The tool reads
-your own tier and declared diet phase, so the two can disagree
-(`src/tools/plan-tools.ts`<!-- anchor: tier: 'intermediate' -->, `src/tools/plan-tools.ts`<!-- anchor: readDietPhaseState(state) -->). By default the
-tool also reads the most recent session that trained the exercise, while the page reads the
-session on screen. When they do, ask Claude for the tool's answer.
+The next load comes from the same rules that [`plan.suggest_progression`](/reference/plan) runs
+(`src/tools/plan-tools.ts`<!-- anchor: export async function suggestNextLoad( -->, `src/dashboard/read-models/session-summary.ts`<!-- anchor: await suggestNextLoad(store, { -->).
+After a break, or for a lift you left out for weeks, that is a lighter load, and both give the
+same one. The page assumes an intermediate tier, while the tool reads your own, so only the
+advice about adding a set can differ
+(`src/tools/plan-tools.ts`<!-- anchor: tier: 'intermediate' -->).
+
+If you have trained the exercise on a later day, an older session's page leaves "Next time" out:
+the later session sets it. Only the "Last:" line stays (`src/dashboard/read-models/session-summary.ts`<!-- anchor: await wasTrainedLater(store, -->).
 
 When the verdict and the step point opposite ways, a short label says so, for example "Moved
 well · missed reps" (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function disagreement -->). It also

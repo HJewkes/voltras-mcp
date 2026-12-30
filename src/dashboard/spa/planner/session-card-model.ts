@@ -7,8 +7,8 @@ import { SUMMARY_FRAGMENTS as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { selectWorkingSets } from '../../../store/working-sets.js';
 import { formatMass, type MassUnit } from '../live-page/mass';
-import { formatWeightLbs, setLoad, visibleSets } from './planner-model';
-import { bestE1rmIndex, e1rmBySet, repMarks, setKind, topBarSet } from './session-summary-model';
+import { formatWeightLbs, visibleSets } from './planner-model';
+import { bestE1rmIndex, e1rmBySet, repMarks, setKind, setLoadText } from './session-summary-model';
 import type {
   SessionSummaryExercise,
   SessionSummarySet,
@@ -49,7 +49,7 @@ export function cardRows(exercise: SessionSummaryExercise, unit: MassUnit): Card
       isWorking: working.has(set),
       reps: repsOf(set),
       mark: marks.get(set.index) ?? null,
-      load: loadOf(set, unit),
+      load: setLoadText(set, unit),
       e1rm: e1rm.get(set.index) ?? null,
       isBestE1rm: set.index === best,
       ...speedReadings(set),
@@ -62,27 +62,22 @@ function isFirstOfItsBarSet(
   position: number,
   sets: readonly SessionSummarySet[],
 ): boolean {
-  if (set.barSet == null || set.bilateralGroupId === null) return true;
+  if (set.barLoad === undefined || set.bilateralGroupId === null) return true;
   return sets.findIndex((other) => other.bilateralGroupId === set.bilateralGroupId) === position;
 }
 
-const repsOf = (set: SessionSummarySet): number => set.barSet?.repCount ?? set.repCount;
+const repsOf = (set: SessionSummarySet): number => set.barLoad?.effort?.repCount ?? set.repCount;
 
-function loadOf(set: SessionSummarySet, unit: MassUnit): string {
-  return set.barSet == null
-    ? setLoad(set, unit)
-    : `${formatWeightLbs(set.barSet.totalLbs, unit)} total`;
-}
-
-/** "Cables: 40 + 40 lb. Bar weight not measured.": what a shared bar's total adds up. */
+/** "Cables: 40 + 40 lb. Bar weight not measured.": what the top load on a shared bar adds up. */
 export function barLoadsLine(exercise: SessionSummaryExercise, unit: MassUnit): string | null {
-  const bar = topBarSet(exercise);
-  if (bar === null) return null;
-  const [own, other] = bar.unitLbs.map((lbs) => `${formatMass(lbs, unit).value}`);
+  const working = selectWorkingSets(exercise.sets);
+  const top = Math.max(...working.map((set) => set.weightLbs ?? 0));
+  const set = working.find(({ weightLbs }) => weightLbs === top);
+  const other = set?.barLoad?.otherUnitLbs ?? null;
+  if (other === null) return null;
   return fillSlots(LINES.barLoadsLabel.text, {
-    own: own ?? '',
-    other: other ?? '',
-    unit: unit === 'kg' ? 'kg' : 'lb',
+    own: `${formatMass(top, unit).value}`,
+    other: formatWeightLbs(other, unit),
   });
 }
 
@@ -95,7 +90,7 @@ function workingNumbers(sets: readonly SessionSummarySet[]): (set: SessionSummar
 
 /** A shared bar is one set with no side, whichever unit's session this is. */
 function sideSuffix(set: SessionSummarySet): string {
-  if (set.barSet != null) return '';
+  if (set.barLoad !== undefined) return '';
   if (set.side === 'left') return ' L';
   return set.side === 'right' ? ' R' : '';
 }

@@ -35,6 +35,8 @@ import type { ServerState } from '../state/server-state.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import { DEFAULT_STOP_INTENT, VELOCITY_LOSS_DEFAULT_PCT } from '../state/velocity-loss-intent.js';
 import { checkFeatureGate } from '../store/baseline-gate.js';
+import { readLiftUnits } from '../plan/lift-units.js';
+import { withPlannedLoad } from '../plan/planned-load-read.js';
 import { scopeSetsToLifter } from '../store/set-scope.js';
 import {
   LOCAL_USER_ID,
@@ -63,7 +65,8 @@ import {
 import { wrapHandler } from './helpers.js';
 import { estimateRepRir } from './rir-velocity-tools.js';
 import {
-  computeProgressionDelta,
+  suggestNextLoad,
+  wasTrainedLater,
   resolveDefaultProgram,
   type ProgressionGates,
   type ProgressionSuggestion,
@@ -773,8 +776,13 @@ async function buildProgressionLines(
   for (const [exerciseId, basis] of basisByExercise) {
     const planned = await findPlannedExerciseInProgram(state, program.id, exerciseId);
     if (planned === undefined) continue;
-    const suggestion = computeProgressionDelta(planned, basis.sets, basis.sessionId, {
+    // An older report names no next load for a lift trained since: the later session decides it.
+    if (await wasTrainedLater(state.store, exerciseId, basis.sessionId)) continue;
+    const { suggestion } = await suggestNextLoad(state.store, {
+      plannedExercise: await withPlannedLoad(state, planned),
+      ...basis,
       tier: tierSignal.tier,
+      lift: await readLiftUnits(state, exerciseId),
     });
     const exerciseName = state.exercises.getById(exerciseId)?.name ?? exerciseId;
     lines.push({
@@ -796,10 +804,15 @@ function formatProgressionLine(
   tier: Tier,
 ): string {
   const deltaSign = suggestion.delta > 0 ? '+' : '';
-  const parts = [`${exerciseName}: ${deltaSign}${suggestion.delta} lb`];
+  const { delta, perUnitDelta: each } = suggestion;
+  const onBar = each === undefined ? '' : ` total (${deltaSign}${each} each)`;
+  const parts = [`${exerciseName}: ${deltaSign}${delta} lb${onBar}`];
   if (suggestion.repDelta !== 0) {
     const repSign = suggestion.repDelta > 0 ? '+' : '';
     parts.push(`${repSign}${suggestion.repDelta} reps`);
+  }
+  if (suggestion.reEntry !== undefined || suggestion.returnRamp !== undefined) {
+    parts.push('held by the return from a break');
   }
   parts.push('(suggestion for the coach, not applied)');
   parts.push(

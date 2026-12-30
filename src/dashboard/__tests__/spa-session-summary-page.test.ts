@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type * as TitanUi from '@titan-design/react-ui';
 
-import type { SessionSummarySet, SessionSummaryView } from '../read-models/session-summary-view.js';
+import type { SessionSummaryView } from '../read-models/session-summary-view.js';
 import { loadSummary, type SummaryFixture } from './fixtures/session-summary/load.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -124,6 +124,31 @@ describe('the session-complete ledger (VW-944)', () => {
 
     expect(card(container, 'Seated Cable Row').textContent).toContain('Last: 3×15 @ 95 lb');
     expect(cards.filter((text) => text?.includes('Last:'))).toHaveLength(1);
+  });
+
+  it('leaves "Next time" out for a lift trained since, and keeps the session before', async () => {
+    const view = loadSummary('2-full-session');
+    const exercises = view.exercises.map((e, index) =>
+      index === 1
+        ? { ...e, progression: null, progressionNote: 'Trained since.', trainedSince: true }
+        : e,
+    );
+    const page = await mountView({ ...view, exercises });
+    const trained = card(page, 'Seated Cable Row').textContent;
+
+    expect(trained).not.toMatch(/Next time|No recommendation/);
+    expect(trained).toContain('Last: 3×15 @ 95 lb');
+    expect(card(page, 'Cable Romanian Deadlift').textContent).toContain('Next time');
+    expect(card(page, 'Face Pull').textContent).toMatch(/Next time.*No recommendation/);
+  });
+
+  it('ends a card at the verdict when a lift trained since has no session before', async () => {
+    const view = loadSummary('2-full-session');
+    const old = { progression: null, trainedSince: true, previous: null };
+
+    const page = await mountView({ ...view, exercises: [{ ...view.exercises[0]!, ...old }] });
+
+    expect(all(page, 'summary-card')[0]?.textContent).toMatch(/Est\. max 168→160 · −5%$/);
   });
 
   it('shows the session before in kg when the lifter reads kg', async () => {
@@ -285,40 +310,41 @@ describe('the sets on a card (VW-1177)', () => {
 });
 
 describe('a bar two units share (VW-1177)', () => {
+  /** The chest fly on two units at `half` each, with next time's load as the server sends it. */
   function onBar(half: number): SessionSummaryView {
     const view = loadSummary('1-current');
-    const barSet = { totalLbs: 2 * half, repCount: 5, unitLbs: [half, half] as [number, number] };
-    const share = (set: SessionSummarySet): SessionSummarySet => ({
-      ...set,
-      weightLbs: half,
-      side: 'left',
-      bilateralGroupId: set.id,
-      barSet,
-    });
+    const barLoad = { otherUnitLbs: half, effort: { weightLbs: 2 * half, repCount: 5 } };
+    const pair = { side: 'left', barLoad } as const;
     const exercises = view.exercises.map((e) => ({
       ...e,
       topWeightLbs: half,
-      sets: e.sets.map(share),
+      sets: e.sets.map((set) => ({ ...set, ...pair, weightLbs: half, bilateralGroupId: set.id })),
+      progression: {
+        ...e.progression!,
+        delta: 4,
+        nextLoadLbs: 2 * half + 4,
+        nextPerUnitLbs: half + 2,
+      },
     }));
     return { ...view, exercises };
   }
 
-  it('shows the total on the sets and next time, and what it adds up', async () => {
-    const text = (await mountView(onBar(70))).textContent ?? '';
+  it('shows the total, the step in total, and what to set each unit to', async () => {
+    const text = (await mountView(onBar(40))).textContent ?? '';
 
-    expect(text).toContain('Cables: 70 + 70 lb. Bar weight not measured.');
-    expect(count(text, '140 lb total')).toBe(2);
-    expect(text).toMatch(/Next time.*130 lb total.*Back off 10 lb/);
+    expect(text).toContain('Cables: 40 + 40 lb. Bar weight not measured.');
+    expect(count(text, '80 lb total')).toBe(2);
+    expect(text).toContain('Next time84 lb total42 lb eachAdd 4 lb');
   });
 
-  it('gives a longer total a wider column on a phone', async () => {
+  it('gives a longer load a wider column on a phone', async () => {
     vi.mocked(useIsNarrowViewport).mockReturnValue(true);
     const columns = async (half: number): Promise<string | undefined> =>
       all(await mountView(onBar(half)), 'summary-set')[0]?.style.gridTemplateColumns;
 
     expect(await columns(40)).toMatch(/^66px 82px/);
     act(() => root?.unmount());
-    expect(await columns(70)).toMatch(/^66px 100px/);
+    expect(await columns(70)).toMatch(/^66px 96px/);
   });
 });
 

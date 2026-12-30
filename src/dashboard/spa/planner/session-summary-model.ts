@@ -7,7 +7,6 @@
  * from `SUMMARY_FRAGMENTS`; this module returns kinds and numbers, plus the
  * two filled labels that carry numbers of their own.
  */
-import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 
 import { classifyRepsAgainstBand, type RepBandClass } from '../../../analytics/rep-band.js';
 import type { RepsToThresholdRange } from '../../../analytics/reps-to-threshold-range.js';
@@ -16,16 +15,17 @@ import { fillSlots } from '../../../coach-copy/fill.js';
 import { selectWorkingSets } from '../../../store/working-sets.js';
 import { formatMass, type MassUnit } from '../live-page/mass';
 import {
-  formatWeightLbs,
   e1rmChangePct,
   e1rmSeries,
+  formatWeightLbs,
   nextTargetWeightLbs,
+  plannedWeightText,
+  setE1rm,
   sessionRollup,
   setLoad,
   type SessionRollup,
 } from './planner-model';
 import type {
-  SessionSummaryBarSet,
   SessionSummaryExercise,
   SessionSummaryPreviousSet,
   SessionSummarySet,
@@ -41,23 +41,29 @@ export function nextLoad(exercise: SessionSummaryExercise): number | null {
   return nextTargetWeightLbs(exercise);
 }
 
-/** The working set at this lift's top load, when it was a shared bar with both units on record. */
-export function topBarSet(exercise: SessionSummaryExercise): SessionSummaryBarSet | null {
-  const working = selectWorkingSets(exercise.sets);
-  const top = Math.max(...working.map((set) => set.weightLbs ?? 0));
-  return working.find((set) => set.weightLbs === top)?.barSet ?? null;
+/** The next load as the page prints it. On a bar two units share, `each` goes under the total. */
+export function nextLoadText(
+  exercise: SessionSummaryExercise,
+  unit: MassUnit,
+): { load: string; each: string | null } | null {
+  const lbs = nextLoad(exercise);
+  if (lbs === null) return null;
+  const eachLbs = exercise.progression?.nextPerUnitLbs ?? null;
+  if (eachLbs === null) return { load: formatWeightLbs(lbs, unit), each: null };
+  return {
+    load: plannedWeightText(lbs, { counts: 'total' }, unit),
+    each: `${formatWeightLbs(eachLbs, unit)} each`,
+  };
 }
 
-/** The load the card names for next time: a shared bar's is both units' next loads added. */
-export function shownNextLoad(
-  exercise: SessionSummaryExercise,
-): { lbs: number; stepLbs: number; isBarTotal: boolean } | null {
-  const next = nextLoad(exercise);
-  if (next === null || exercise.progression === null) return null;
-  const { delta } = exercise.progression;
-  const bar = topBarSet(exercise);
-  if (bar === null) return { lbs: next, stepLbs: delta, isBarTotal: false };
-  return { lbs: bar.totalLbs + 2 * delta, stepLbs: 2 * delta, isBarTotal: true };
+/** A set's load. On a bar two units share, what both held: `80 lb total`, or `40 + 45 lb`. */
+export function setLoadText(set: SessionSummarySet, unit: MassUnit): string {
+  const own = setLoad(set, unit);
+  if (set.barLoad === undefined || set.weightLbs === null) return own;
+  const { otherUnitLbs } = set.barLoad;
+  if (otherUnitLbs === null) return `${own}, one unit`;
+  if (otherUnitLbs === set.weightLbs) return `${formatWeightLbs(set.weightLbs * 2, unit)} total`;
+  return `${formatMass(set.weightLbs, unit).value} + ${formatWeightLbs(otherUnitLbs, unit)}`;
 }
 
 /**
@@ -66,9 +72,10 @@ export function shownNextLoad(
  * which is -3 kg, where converting the raw -5 lb would say -2 kg.
  */
 export function displayDelta(exercise: SessionSummaryExercise, unit: MassUnit): number | null {
-  const next = shownNextLoad(exercise);
-  if (next === null) return null;
-  return formatMass(next.lbs, unit).value - formatMass(next.lbs - next.stepLbs, unit).value;
+  const next = nextLoad(exercise);
+  if (next === null || exercise.progression === null) return null;
+  const from = next - exercise.progression.delta;
+  return formatMass(next, unit).value - formatMass(from, unit).value;
 }
 
 /** One scored set's rep count against the planned band. */
@@ -131,21 +138,6 @@ function mostSetsMissed(marks: readonly RepMark[]): boolean {
   return missed >= Math.floor(marks.length / 2) + 1;
 }
 
-/**
- * The sets that strength is read from. A shared bar's are at the total, and a set with one unit
- * missing is left out: beside a total, one unit's load would read as a fall in strength.
- */
-export function strengthSets(exercise: SessionSummaryExercise): SessionSummarySet[] {
-  const onBar = exercise.sets.filter((set) => set.barSet != null);
-  return onBar.length === 0 ? exercise.sets : onBar.map(atBarTotal);
-}
-
-function atBarTotal(set: SessionSummarySet): SessionSummarySet {
-  if (set.barSet == null) return set;
-  const { totalLbs, repCount } = set.barSet;
-  return { ...set, weightLbs: totalLbs, repCount, side: null };
-}
-
 /** One set's estimated 1RM; null for a set that is not evidence of strength. */
 export interface SetE1rm {
   index: number;
@@ -158,17 +150,11 @@ export interface SetE1rm {
  * unloaded set gets null rather than a fabricated number.
  */
 export function e1rmBySet(exercise: SessionSummaryExercise): SetE1rm[] {
-  const sets = strengthSets(exercise);
-  const working = new Set(selectWorkingSets(sets));
-  return sets.map((set) => ({
+  const working = new Set(selectWorkingSets(exercise.sets));
+  return exercise.sets.map((set) => ({
     index: set.index,
     e1rm: working.has(set) ? setE1rm(set) : null,
   }));
-}
-
-function setE1rm(set: SessionSummarySet): number | null {
-  if (set.weightLbs === null || set.weightLbs <= 0 || set.repCount <= 0) return null;
-  return Math.round(estimateE1RMFromReps(set.weightLbs, set.repCount).e1RM * 10) / 10;
 }
 
 /**
@@ -365,7 +351,7 @@ export function serverProse(text: string, unit: MassUnit): string {
  * change within the session (VW-951).
  */
 function trendSets(exercise: SessionSummaryExercise): SessionSummarySet[] {
-  const working = selectWorkingSets(strengthSets(exercise));
+  const working = selectWorkingSets(exercise.sets);
   const side = working.at(-1)?.side ?? null;
   return side === null ? working : working.filter((set) => set.side === side);
 }

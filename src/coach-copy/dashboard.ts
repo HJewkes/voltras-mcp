@@ -483,13 +483,8 @@ export const SUMMARY_FRAGMENTS = {
   ),
   barLoadsLabel: engineeringDefault(
     'summary.bar.loads.label',
-    'Cables: {{own}} + {{other}} {{unit}}. Bar weight not measured.',
+    'Cables: {{own}} + {{other}}. Bar weight not measured.',
     'Says what the total on a shared bar adds up, and that the bar itself is not in it.',
-  ),
-  eachUnitTip: engineeringDefault(
-    'summary.bar.each-unit.tip',
-    'For each unit: {{reason}}',
-    'The rule steps one unit, while the card shows the total of both.',
   ),
   setSlowedLabel: engineeringDefault(
     'summary.reason.set-slowed.label',

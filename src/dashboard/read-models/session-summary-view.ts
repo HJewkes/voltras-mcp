@@ -19,6 +19,14 @@ import type { SetPurpose, StoredSide } from '../../store/types.js';
 // expected-rep-range shape.
 import type { RepsToThresholdRange } from '../../analytics/reps-to-threshold-range.js';
 
+/** The other unit's side of a set on a bar two units share. */
+export interface SessionSummaryBarLoad {
+  /** Null when the other unit's set, or its load, is not on record. */
+  otherUnitLbs: number | null;
+  /** Both loads added, at the bar's one count. Null when `otherUnitLbs` is. */
+  effort: { weightLbs: number; repCount: number } | null;
+}
+
 /** One completed set, as the summary screen lists it. */
 export interface SessionSummarySet {
   id: string;
@@ -26,7 +34,10 @@ export interface SessionSummarySet {
   index: number;
   startedAt: string;
   endedAt: string;
+  /** One unit's setting, also on a bar two units share. */
   weightLbs: number | null;
+  /** Present only on a shared bar, where `weightLbs` is not the whole load. */
+  barLoad?: SessionSummaryBarLoad;
   /**
    * Truthful load label for the set, by its own `trainingMode` setting
    * (VMCP-02.74) — `damper 6` / `band` / `iso` for a Damper, Band or
@@ -61,8 +72,15 @@ export interface SessionSummarySet {
 
 /** The `plan.suggest_progression` recommendation, per exercise. */
 export interface SessionSummaryProgression {
-  /** Load delta in lbs: +5 / 0 / -5 under the v1 heuristic. */
+  /** Load delta in lbs. On a bar two units share, both units together (VW-1176). */
   delta: number;
+  /**
+   * The next load, by the rules the tool applies (VW-1212): both units together on a shared bar,
+   * one unit's on any other lift. Null when none is known.
+   */
+  nextLoadLbs: number | null;
+  /** What each unit is set to for `nextLoadLbs`; null unless two units share a bar. */
+  nextPerUnitLbs: number | null;
   reasoning: string;
   basedOnSessionId: string | null;
   /** The planned row the recommendation was scored against. */
@@ -123,6 +141,8 @@ export interface SessionSummaryExercise {
   progression: SessionSummaryProgression | null;
   /** Why `progression` is null, when it is. */
   progressionNote: string | null;
+  /** The lift was trained on a later day, which sets its next load: this page names none. */
+  trainedSince: boolean;
   /**
    * VW-300: set when a WORKING set at this exercise's programmed absolute
    * load implies a %1RM that has drifted materially from the programmed one,

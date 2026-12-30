@@ -22,6 +22,7 @@ import {
   type DashboardServerState,
 } from '../server.js';
 import { WRITE_TOKEN_HEADER } from '../write-guard.js';
+import { NO_RETURN_RULES } from './fixtures/next-load-store.js';
 import type {
   StoredPlannedExercise,
   StoredProgramAssignment,
@@ -49,6 +50,10 @@ afterEach(async () => {
  * read-model isn't accidentally covering for a store that returns rows unsorted.
  */
 class FakePlanStore {
+  constructor() {
+    Object.assign(this, NO_RETURN_RULES);
+  }
+
   readonly programs = new Map<string, StoredTrainingProgram>();
   readonly blocks = new Map<string, StoredTrainingBlock>();
   readonly weeks = new Map<string, StoredTrainingWeek>();

@@ -28,21 +28,12 @@
       "kills": ["column of each card starts in workout order, then fills the shortest column"]
     },
     {
-      "name": "one unit's load joins the totals' strength trend",
-      "file": "src/dashboard/spa/planner/session-summary-model.ts",
-      "find": "onBar.length === 0 ? exercise.sets : onBar.map(atBarTotal)",
-      "replace": "exercise.sets.map(atBarTotal)",
+      "name": "a shared bar shows this unit's own count",
+      "file": "src/dashboard/spa/planner/session-card-model.ts",
+      "find": "set.barLoad?.effort?.repCount ?? set.repCount",
+      "replace": "set.repCount",
       "kills": [
-        "a bar two units share keeps the trend at the totals when a one-unit set is heavier than any of them"
-      ]
-    },
-    {
-      "name": "the bar steps by one unit's delta",
-      "file": "src/dashboard/spa/planner/session-summary-model.ts",
-      "find": "lbs: bar.totalLbs + 2 * delta, stepLbs: 2 * delta",
-      "replace": "lbs: bar.totalLbs + delta, stepLbs: delta",
-      "kills": [
-        "a bar two units share names both units’ next loads added, and the step between the two totals"
+        "a bar two units share shows the bar’s one count, and marks that count against the plan"
       ]
     }
   ]

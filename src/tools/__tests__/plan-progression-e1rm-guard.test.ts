@@ -251,7 +251,8 @@ describe('plan.suggest_progression — e1RM jump, end to end (VW-267)', () => {
   }
 
   async function suggestFor(sessionId: string): Promise<SuggestionResponse> {
-    const state = { store, slots: new Map() } as unknown as ServerState;
+    const exercises = { getById: () => undefined };
+    const state = { store, slots: new Map(), exercises } as unknown as ServerState;
     const plan = fakePlaceholders();
     registerPlanTools({} as never, state, plan.placeholders as never);
     return (await plan.invoke('plan.suggest_progression', {

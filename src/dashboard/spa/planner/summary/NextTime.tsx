@@ -11,13 +11,12 @@ import { SUMMARY_FRAGMENTS as LINES } from '../../../../coach-copy/dashboard.js'
 import { fillSlots } from '../../../../coach-copy/fill.js';
 import { TOUCH_TARGET_PX } from '../../checkin/CheckinSteps';
 import { type MassUnit } from '../../live-page/mass';
-import { formatWeightLbs } from '../planner-model';
 import {
   disagreement,
   lastSessionLine,
+  nextLoadText,
   nextTimeChip,
   serverProse,
-  shownNextLoad,
   usualRange,
   type Disagreement,
 } from '../session-summary-model';
@@ -46,12 +45,15 @@ const DISAGREEMENT_COPY: Record<Disagreement, { label: string; tip: string }> = 
 type CardProps = { exercise: SessionSummaryExercise; displayUnit: MassUnit };
 
 /** The load for next time and the step that lands on it, then the session before and any caveat. */
-export function NextTime(props: CardProps): React.JSX.Element {
+export function NextTime(props: CardProps): React.JSX.Element | null {
+  // An old page: a later session sets the next load, so only the look back stays (VW-1212).
+  const advises = !props.exercise.trainedSince;
+  if (!advises && props.exercise.previous === null) return null;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', paddingTop: SPACE.sm }}>
-      <Advice {...props} />
+      {advises && <Advice {...props} />}
       <LastSession {...props} />
-      <Caveats {...props} />
+      {advises && <Caveats {...props} />}
     </div>
   );
 }
@@ -96,14 +98,13 @@ function Recommendation(
   props: CardProps & { progression: SessionSummaryProgression },
 ): React.JSX.Element {
   const chip = nextTimeChip(props.exercise, props.displayUnit) ?? '';
-  const load = shownNextLoad(props.exercise);
-  const reason = serverProse(props.progression.reasoning, props.displayUnit);
+  const load = nextLoadText(props.exercise, props.displayUnit);
   return (
     <TipTrigger
       label={chip}
       content={
         <Typography variant="body2">
-          {load?.isBarTotal === true ? fillSlots(LINES.eachUnitTip.text, { reason }) : reason}
+          {serverProse(props.progression.reasoning, props.displayUnit)}
         </Typography>
       }
     >
@@ -116,11 +117,7 @@ function Recommendation(
         }}
       >
         {/* No load to move from (a band or damper lift): the step alone is the advice. */}
-        {load !== null && (
-          <Typography variant="h6" numberOfLines={1} style={FIGURE}>
-            {`${formatWeightLbs(load.lbs, props.displayUnit)}${load.isBarTotal ? ' total' : ''}`}
-          </Typography>
-        )}
+        {load !== null && <Load {...load} />}
         {/* Neutral, never a status tone: a back-off is a plan, not an alarm. */}
         <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
           <Pill size="md" variant="outline" tone="neutral">
@@ -129,6 +126,22 @@ function Recommendation(
         </div>
       </div>
     </TipTrigger>
+  );
+}
+
+/** On a bar two units share, the total with what to set each unit to under it. */
+function Load(props: { load: string; each: string | null }): React.JSX.Element {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+      <Typography variant="h6" numberOfLines={1} style={FIGURE}>
+        {props.load}
+      </Typography>
+      {props.each !== null && (
+        <Typography variant="body2" color="secondary" numberOfLines={1} style={TABULAR}>
+          {props.each}
+        </Typography>
+      )}
+    </div>
   );
 }
 
