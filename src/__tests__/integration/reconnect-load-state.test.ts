@@ -193,6 +193,9 @@ class FakeVoltraManager {
     this.clients.set(device.id, c);
     return c;
   }
+  getClient(deviceId: string): FakeVoltraClient | undefined {
+    return this.clients.get(deviceId);
+  }
   async disconnect(deviceId: string): Promise<void> {
     await this.clients.get(deviceId)?.disconnect();
     this.clients.delete(deviceId);

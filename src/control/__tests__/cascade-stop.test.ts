@@ -188,6 +188,22 @@ describe('a slot that changes hands between two writes', () => {
     expect(bench.writes).toHaveLength(slots.length);
   });
 
+  it('says so too when it has its own unit back before the other one goes on', async () => {
+    const { client } = slotOf('right');
+    units.right.answers.setMode = (report) => {
+      report();
+      slotOf('right').client = { ...client } as never;
+      setTimeout(() => void (slotOf('right').client = client), 1);
+    };
+    units.left.answers.setMode = async (report) => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      report();
+    };
+    expect(await coach()).toMatchObject({ ok: false, stopped: { code: 'UNIT_CHANGED' } });
+    expect(slotOf('right').client).toBe(client);
+    expect(bench.writes).toHaveLength(2);
+  });
+
   it('gets none at all when it changed before the first one', async () => {
     const { store } = bench.state;
     const real = store.listExerciseSetups.bind(store);

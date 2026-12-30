@@ -178,6 +178,7 @@ interface FakeClient {
 }
 
 interface FakeManager {
+  getClient: Mock<(deviceId: string) => undefined>;
   devices: Array<{ id: string; name: string | null; rssi: number | null }>;
   scan: Mock<(opts?: { timeout?: number; filterVoltra?: boolean }) => Promise<unknown[]>>;
   connect: Mock<(device: unknown) => Promise<FakeClient>>;
@@ -263,6 +264,7 @@ function makeFakeManager(): FakeManager {
     connect: vi.fn(async () => makeFakeClient()),
     disconnect: vi.fn(async () => undefined),
     isConnected: vi.fn(() => false),
+    getClient: vi.fn(() => undefined),
   };
 }
 

@@ -41,7 +41,6 @@ import {
   flowMayRun,
   loadUnknownNote,
   noteMotorCommandResult,
-  noteSlotDisconnect,
   readSlotLoadState,
   trackGuidedLoadTrigger,
   type LoadState,
@@ -139,10 +138,16 @@ import {
 } from './device-handler-helpers.js';
 import { waitForModeEcho } from '../state/mode-echo.js';
 import { assertNoUnloadRunning, isReleaseHeld } from '../state/unload-hold.js';
-import { bindUnit, handOverLoadMark } from '../state/device-load-marks.js';
+import { bindUnit, handOverLoadMark, type BoundUnit } from '../state/device-load-marks.js';
 import { watchCascade } from './cascade-stop.js';
 import { trackUnitWork } from '../state/unit-work.js';
-import { closeLink, leaveIdle } from './device-disconnect.js';
+import {
+  closeLink,
+  disconnectOnce,
+  isStillOnSlot,
+  leaveIdle,
+  noteLinkClosed,
+} from './device-disconnect.js';
 import { finalizeSet } from './set-tools.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
@@ -799,7 +804,8 @@ export function registerDeviceTools(
       // `createSlot`, which self-wires the bridge against the new client
       // (see slot-manager.ts).
       const client = await connectAwaitingAcceptance(state, slotId, isNewSlot, device);
-      if (isNewSlot) {
+      // A disconnect that was still ending can have removed the slot meanwhile (VW-1232).
+      if (isNewSlot || !state.slots.has(slotId)) {
         createSlot(state, slotId, client);
       } else {
         const slot = getSlot(state, slotId);
@@ -861,55 +867,8 @@ export function registerDeviceTools(
     'device.disconnect',
     DeviceDisconnectInput,
     wrapHandler(DeviceDisconnectInput, async (input) => {
-      const slotId = input.slot ?? PRIMARY_SLOT;
-      const slot = getSlot(state, slotId);
-      const id = slot.client.connectedDeviceId;
-      const wasConnected = slot.client.isConnected && id !== null;
-      // Capture the adapter reference BEFORE the link closes: the SDK's disconnect clears it, and
-      // it is still needed to force-close the adapter if that path fails mid-teardown. Fixes the
-      // slot-routing bug where a disconnect on one slot could strand the other slot's adapter
-      // handle.
-      const adapterRef = slot.client.getAdapter();
-      const leftIdle = wasConnected && (await leaveIdle(slot));
-      const setWasOpen = slot.live.set !== undefined;
-      // Started once the writes are over and before the link closes: it reads the unit in this
-      // same tick, and no frame can open another set on the slot after it.
-      const saved = slotId === PRIMARY_SLOT ? true : saveOpenSet(state, slotId);
-      let managerDisconnectError: unknown = null;
-      if (wasConnected) {
-        // Rethrown after slot teardown, so the bookkeeping reaches a clean end state either way.
-        managerDisconnectError = await closeLink(state, slot, id, leftIdle);
-        // A unit cut off mid-set, or one that never took its stop, may still hold the load.
-        noteSlotDisconnect(slot, setWasOpen || !leftIdle);
-      }
-      // Belt-and-suspenders BLE teardown: force-close a captured adapter even
-      // if the SDK's disconnect succeeded silently against a partial-disconnect
-      // path (W3C `device.gatt.disconnect()` is fire-and-forget; the SimpleBLE
-      // handle map can leak), then dispose the slot client (idempotent —
-      // returns early if the SDK already disposed it). Both steps
-      // are best-effort and log-at-info on failure so slot bookkeeping below
-      // still reaches a clean terminal state.
-      await teardownBleResources(adapterRef, slot.client);
-      const setSaved = await saved;
-      // Slot teardown only runs when the slot was actually connected. A
-      // disconnect against an idle primary slot stays a true no-op (the
-      // existing test asserts manager.disconnect wasn't called); rebuilding
-      // a fresh client in that case would churn references for no reason.
-      // Non-primary slots are always removed when this tool is reached —
-      // the slot's existence implies a successful prior `device.connect`,
-      // so a `device.disconnect` on a non-primary slot is by definition a
-      // teardown.
-      if (slotId === PRIMARY_SLOT) {
-        if (wasConnected) {
-          resetPrimarySlot(state);
-        }
-      } else {
-        removeSlot(state, slotId);
-      }
-      if (managerDisconnectError !== null) {
-        throw managerDisconnectError;
-      }
-      return setSaved ? { ok: true } : { ok: true, warning: SET_NOT_SAVED };
+      const unit = bindUnit(getSlot(state, input.slot));
+      return disconnectOnce(unit.client, () => disconnectUnit(state, unit));
     }),
     DISCONNECT_DESCRIPTION,
   );
@@ -1741,7 +1700,7 @@ export function registerDeviceTools(
       swapSlots(state);
       return { ok: true, bindings: snapshotSlotBindings(state) };
     }),
-    'Swap the device bindings between the two connected slots in place. No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Refused with `RELEASE_PENDING` while a release or a guided-load start on either unit has not ended. Returns the new binding map.',
+    'Swap the device bindings between the two connected slots in place. No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Refused with `RELEASE_PENDING` while a release, a guided-load start or a disconnect on either unit has not ended. Returns the new binding map.',
   );
 }
 
@@ -1918,6 +1877,40 @@ async function connectAwaitingAcceptance(
   } finally {
     live?.setAwaitingAcceptance(false);
   }
+}
+
+/** One disconnect. After each wait the slot can have a new connection, which is not touched. */
+async function disconnectUnit(state: ServerState, unit: BoundUnit): Promise<object> {
+  const { slot, client, deviceId } = unit;
+  const { slotId } = slot;
+  const wasConnected = client.isConnected && deviceId !== undefined;
+  // Captured before the link closes: the SDK's disconnect clears it, and it is still needed to
+  // force-close the adapter if that path fails part-way.
+  const adapterRef = client.getAdapter();
+  const leftIdle = wasConnected && (await leaveIdle(slot));
+  const isHere = isStillOnSlot(state, unit);
+  const setWasOpen = isHere && slot.live.set !== undefined;
+  // Started once the writes are over and before the link closes: it reads the unit in this
+  // same tick, and no frame can open another set on the slot after it.
+  const saved = !isHere || slotId === PRIMARY_SLOT ? true : saveOpenSet(state, slotId);
+  let sdkError: unknown = null;
+  if (wasConnected) {
+    // Rethrown after slot teardown, so the bookkeeping reaches a clean end state either way.
+    sdkError = await closeLink(state, unit, deviceId, leftIdle);
+    // A unit cut off mid-set, or one that never took its stop, may still hold the load.
+    noteLinkClosed(state, unit, setWasOpen || !leftIdle);
+  }
+  // The SDK's disconnect can succeed on a link it closed only in part, so close the captured
+  // adapter again and dispose the client. Best effort.
+  await teardownBleResources(adapterRef, client);
+  const setSaved = await saved;
+  if (isStillOnSlot(state, unit)) {
+    // An idle primary slot is left as it is; any other slot goes with its unit.
+    if (slotId !== PRIMARY_SLOT) removeSlot(state, slotId);
+    else if (wasConnected) resetPrimarySlot(state);
+  }
+  if (sdkError !== null) throw sdkError;
+  return setSaved ? { ok: true } : { ok: true, warning: SET_NOT_SAVED };
 }
 
 const SET_NOT_SAVED =
