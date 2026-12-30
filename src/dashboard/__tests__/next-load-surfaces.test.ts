@@ -132,6 +132,15 @@ describe('a lift on its way back (VW-1212)', () => {
     expect(nextLoad(await onSummary(last))).toBeNull();
   });
 
+  it('names no load for a lift first trained inside the return window, with none recorded', async () => {
+    const [planned] = await store.getPlannedExercisesForTemplate('tmpl-1');
+    await store.putPlannedExercise({ ...planned!, targetWeightLbs: OLD_LBS });
+    await trained('2025-12-15', 90, OTHER);
+    const last = await trained('2026-03-16', null);
+
+    expect(nextLoad(await onSummary(last))).toBeNull();
+  });
+
   it('steps from the plan when the session recorded no load and no break is in force', async () => {
     const [planned] = await store.getPlannedExercisesForTemplate('tmpl-1');
     await store.putPlannedExercise({ ...planned!, targetWeightLbs: OLD_LBS });

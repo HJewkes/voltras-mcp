@@ -16,7 +16,7 @@
       "find": "  return read.kind === 'none';\n}\n\n/**\n * Whether the lift was trained",
       "replace": "  return true;\n}\n\n/**\n * Whether the lift was trained",
       "kills": [
-        "a lift on its way back (VW-1212) names no load when the light session recorded none, though the plan has one"
+        "a lift on its way back (VW-1212) names no load for a lift first trained inside the return window, with none recorded"
       ]
     },
     {
