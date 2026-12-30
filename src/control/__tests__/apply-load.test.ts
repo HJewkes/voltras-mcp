@@ -389,7 +389,11 @@ describe('a load that is not confirmed', () => {
   async function fails(error: string): Promise<void> {
     const report = await tapApply();
     expect(report).toMatchObject({ outcome: 'failed', error, message: LOST });
-    expect((report as { result: unknown }).result).toEqual({ perUnitLbs: 45, slots: SIDES });
+    const endedAt = expect.any(Number) as number;
+    // A handover can leave a write behind, so nothing says when that one was over.
+    const end = error === 'LEASE_LOST' ? {} : { endedAt };
+    const result = { perUnitLbs: 45, slots: SIDES, ...end };
+    expect((report as { result: unknown }).result).toEqual(result);
     expect(new Set(weights()).size).toBe(weights().length);
   }
 

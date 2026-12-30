@@ -1,0 +1,66 @@
+{
+  "mutations": [
+    {
+      "name": "an old time outlives a new write",
+      "file": "src/tools/device-tools.ts",
+      "find": "      units.forEach(forgetConfirmedLoad);\n",
+      "replace": "",
+      "kills": ["the time a load was confirmed is gone from both units when one write fails"]
+    },
+    {
+      "name": "a load under a loaded cable counts",
+      "file": "src/tools/note-cascade.ts",
+      "find": "mayAnyUnitBeLoaded(state) || ",
+      "replace": "",
+      "kills": [
+        "the time a load was confirmed is gone from both units when a cable engages, since the unit then still holds the old load"
+      ]
+    },
+    {
+      "name": "a handover does not matter",
+      "file": "src/tools/note-cascade.ts",
+      "find": "    if (!held.intact()) return;\n",
+      "replace": "",
+      "kills": [
+        "the time a load was confirmed is gone from both units when another client takes the units"
+      ]
+    },
+    {
+      "name": "a load nobody read back counts",
+      "file": "src/tools/note-cascade.ts",
+      "find": " || judgeCascade(answer).outcome !== 'ok'",
+      "replace": "",
+      "kills": [
+        "the time a load was confirmed is gone from both units when one unit reports nothing"
+      ]
+    },
+    {
+      "name": "a tap without an account of its writes is over",
+      "file": "src/control/apply-load.ts",
+      "find": "known, results !== undefined)",
+      "replace": "known)",
+      "kills": ["a tap that failed does not say so when the cascade gave no account of its writes"]
+    },
+    {
+      "name": "a tap whose loan is over is over",
+      "file": "src/control/apply-load.ts",
+      "find": " && !isLoanRevoked()",
+      "replace": "",
+      "kills": ["a tap that failed does not say so once its loan is over"]
+    },
+    {
+      "name": "the time is sent at every level",
+      "file": "src/dashboard/server.ts",
+      "find": "state.control?.level === 'load' ? readConfirmedLoadAt(slot) : undefined",
+      "replace": "readConfirmedLoadAt(slot)",
+      "kills": ["the snapshot at the level workout has the time undefined"]
+    },
+    {
+      "name": "a note that fails fails the tool",
+      "file": "src/tools/note-cascade.ts",
+      "find": "    log.warn('bilateral.cascade: the load is set, but it was not noted as confirmed', err);",
+      "replace": "    throw err;",
+      "kills": ["the time a load was confirmed never hides the answer when it cannot be noted"]
+    }
+  ]
+}

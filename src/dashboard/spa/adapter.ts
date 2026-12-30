@@ -317,6 +317,8 @@ export interface SnapshotDeviceEntry {
    * it — the dual view then shows an awaiting state for that side, never a fake one.
    */
   sets?: { active: SnapshotActiveSet | null; completed?: SnapshotCompletedSet[] };
+  /** When a load was last set on this unit and read back, by the server's clock (VW-1143). */
+  loadConfirmedAt?: number;
 }
 
 /** Client-side view of the `/api/snapshot` JSON shape (server: buildSnapshot). */

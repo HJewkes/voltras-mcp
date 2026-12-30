@@ -259,6 +259,7 @@ import { readOnlyTestSessions } from './read-models/test-only-sessions.js';
 import { log } from '../logger.js';
 import { getTierSignal, type TierSignalState } from '../tools/tier-signal.js';
 import { setPurposeOf } from '../store/set-purpose.js';
+import { readConfirmedLoadAt } from '../state/confirmed-load.js';
 import type { LiveSignalHub } from '../state/live-signal.js';
 import {
   adjustRest,
@@ -394,6 +395,8 @@ export interface DashboardServerState {
         /** The open set's headline rep count (VW-1084). Optional so test fakes stay minimal. */
         liveRepCount?(): number | undefined;
       };
+      /** The unit's connection, as a key only (VW-1143). Absent in test fakes. */
+      client?: object;
     }
   >;
   /**
@@ -2246,10 +2249,12 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
     const slotCompleted = (slot.live.snapshotCompletedSets?.() ?? []).map((record) =>
       resolveCompletedSetName(shape(record), catalogEntry(state, record.exerciseId)),
     );
+    const loadConfirmedAt = state.control?.level === 'load' ? readConfirmedLoadAt(slot) : undefined;
     devices.push({
       slotId,
       device,
       sets: { active: slotActive ?? null, completed: slotCompleted },
+      ...(loadConfirmedAt === undefined ? {} : { loadConfirmedAt }),
     });
     // First slot wins for session/set — single-session contract today; if
     // a future slot has its own active session/set, the snapshot still

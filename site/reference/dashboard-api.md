@@ -604,6 +604,13 @@ coach's own [`bilateral.cascade`](/reference/bilateral) once, on every unit in t
 - `failed` means **not confirmed**, on every side, even if only one unit had the problem. The message is
   "Not confirmed. Do not lift. Check the unit's screen." There is no retry and no undo.
 - `result` is `{ perUnitLbs, slots }` on both: what was asked, not what a unit holds.
+- On `failed`, `result.endedAt` is when the command was over, in the server's epoch ms. It is left
+  out when a write may still be on its way, as after `LEASE_LOST` or `LOAN_EXPIRED`.
+- At this level `/api/snapshot` has `loadConfirmedAt` on each entry of `devices`: when
+  `bilateral.cascade` last set a load on that unit and read it back with no cable loaded, whoever
+  asked for it. A time after `endedAt` means that the failed load has been replaced. The next
+  cascade on the unit, or a new connection, takes it away. `device.set_weight` reads nothing back
+  and does not count.
 - A release that starts on any of these units, or on the other side of their bar, stops the writes
   to every unit (`RELEASE_PENDING`). So does a slot that takes another unit (`UNIT_CHANGED`).
   `result.units` then lists `written`, `failed` and `notWritten` per unit, because the two sides may
