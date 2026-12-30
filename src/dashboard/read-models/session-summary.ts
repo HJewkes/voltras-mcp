@@ -34,8 +34,10 @@ import { readLiftUnits, type LiftUnitsSource } from '../../plan/lift-units.js';
 import { withPlannedLoad } from '../../plan/planned-load-read.js';
 import { statedPlannedLoad } from '../../plan/planned-weight-view.js';
 import {
+  getRepMeanVelocity,
   getSetFatigueVerdict,
   getSetVelocitySummary,
+  type Rep,
   type Set as AnalyticsSet,
 } from '@voltras/workout-analytics';
 
@@ -81,6 +83,7 @@ import {
 import { normaliseVelocityToMps } from '../../store/velocity-units.js';
 import { isLoggedSet, rowOrLoggedReps } from '../../store/rep-count.js';
 import { bodySideOf } from '../../store/body-side.js';
+import type { PartnerStore } from '../../store/partner-rows.js';
 
 export type {
   SessionSummaryExercise,
@@ -90,7 +93,7 @@ export type {
 };
 
 /** The `SessionStore` slice the summary needs beyond the planning methods. */
-export interface DashboardSessionStore extends LoadDriftStore, PreviousSetsStore {
+export interface DashboardSessionStore extends LoadDriftStore, PreviousSetsStore, PartnerStore {
   getSession(id: string): Promise<StoredSession | undefined>;
   getSetsForSession(sessionId: string): Promise<StoredSet[]>;
   listSessions(filter: {
@@ -346,6 +349,7 @@ function toSetView(
     setPurpose: setPurposeOf(set),
     velocityLossPct: velocity.lossPct ?? null,
     bestRepVelocity: velocity.best ?? null,
+    repVelocities: velocity.reps,
     expectedRepRange: expectedRangeFor(set),
     side: bodySideOf(set) ?? null,
     bilateralGroupId: set.bilateralGroupId ?? null,
@@ -356,8 +360,11 @@ function toSetView(
  * A logged set carries no reps to measure, and the analytics summary reads an empty set as
  * 0 loss at 0 m/s: absent is the honest answer, so both fields render as unknown.
  */
-function setVelocity(set: StoredSet): { lossPct?: number; best?: number } {
-  return isLoggedSet(set) ? {} : getSetVelocitySummary(toAnalyticsSet(set));
+function setVelocity(set: StoredSet): { lossPct?: number; best?: number; reps: number[] } {
+  if (isLoggedSet(set)) return { reps: [] };
+  const analyticsSet = toAnalyticsSet(set);
+  const { lossPct, best } = getSetVelocitySummary(analyticsSet);
+  return { lossPct, best, reps: analyticsSet.reps.map((rep: Rep) => getRepMeanVelocity(rep)) };
 }
 
 /**
