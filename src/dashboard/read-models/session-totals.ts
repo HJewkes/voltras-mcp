@@ -2,7 +2,7 @@
 //
 // Two units log two sessions, and the summary page opens one. A pair counts as one set with both
 // units' work in it, so the page gives the same numbers from either session. When the other
-// unit's row or load is missing, the set stays out of the volume and is counted as left out:
+// unit's row, load or reps are missing, the set stays out of the volume and is counted as left out:
 // doubling one unit's number would be a guess.
 
 import { getStatedUnits } from '../../analytics/setup-cards.js';
@@ -15,7 +15,7 @@ import {
 } from '../../store/bar-efforts.js';
 import { effortKeyOf } from '../../store/effort-count.js';
 import { partnerOf, readRowsAround } from '../../store/partner-rows.js';
-import { rowOrLoggedReps } from '../../store/rep-count.js';
+import { countedReps, rowOrLoggedReps } from '../../store/rep-count.js';
 import { tonnageLoadLbs } from '../../store/tonnage.js';
 import { LOCAL_USER_ID, type StoredSet, type UnitCoupling } from '../../store/types.js';
 import type { SessionSummaryExercise } from './session-summary-view.js';
@@ -63,31 +63,40 @@ interface Effort {
 }
 
 function readEffort(set: StoredSet, partner: StoredSet | undefined, cards: LiftCards): Effort {
-  const own = workOf(set);
-  if (partner === undefined) {
-    const reps = rowOrLoggedReps(set);
-    if (own === undefined) return { reps, volume: 'unloaded' };
-    return { reps, volume: isHalfOfAPair(set, cards) ? 'one_unit_missing' : own };
-  }
-  const reps = pairReps(set, partner, cards);
-  const other = workOf(partner);
-  if (own === undefined && other === undefined) return { reps, volume: 'unloaded' };
-  if (own === undefined || other === undefined) return { reps, volume: 'one_unit_missing' };
-  return { reps, volume: own + other };
+  if (partner !== undefined) return readPair(set, partner, cards);
+  const reps = rowOrLoggedReps(set);
+  const work = workOf(set);
+  if (work === undefined) return { reps, volume: 'unloaded' };
+  return { reps, volume: isHalfOfAPair(set, cards) ? 'one_unit_missing' : work };
 }
 
-/** Each row's own reps at its own load, as weekly volume adds them. */
+function readPair(set: StoredSet, partner: StoredSet, { coupling }: LiftCards): Effort {
+  const isBar = readsAsBarRow(set, coupling) && readsAsBarRow(partner, coupling);
+  const most = Math.max(rowOrLoggedReps(set), rowOrLoggedReps(partner));
+  if (set.weightLbs === undefined && partner.weightLbs === undefined) {
+    return { reps: isBar ? barWork(set, partner).reps : most, volume: 'unloaded' };
+  }
+  if (isOneSided(set, partner, isBar)) return { reps: most, volume: 'one_unit_missing' };
+  if (isBar) return barWork(set, partner);
+  return { reps: most, volume: (workOf(set) ?? 0) + (workOf(partner) ?? 0) };
+}
+
+/** One unit's load is missing, or it counted nothing while the other did reps. */
+function isOneSided(set: StoredSet, partner: StoredSet, isBar: boolean): boolean {
+  if ((set.weightLbs === undefined) !== (partner.weightLbs === undefined)) return true;
+  const repsOf = isBar ? countedReps : rowOrLoggedReps;
+  return repsOf(set) > 0 !== repsOf(partner) > 0;
+}
+
+/** The bar's one count at both loads added, so the reps and the volume always agree. */
+function barWork(set: StoredSet, partner: StoredSet): { reps: number; volume: number } {
+  const effort = barEffortOf(set, partner);
+  return { reps: rowOrLoggedReps(effort), volume: workOf(effort) ?? 0 };
+}
+
 function workOf(set: StoredSet): number | undefined {
   const load = tonnageLoadLbs(set);
   return load === undefined ? undefined : load * rowOrLoggedReps(set);
-}
-
-/** The bar's one count, or the side that did more on separate handles. */
-function pairReps(set: StoredSet, partner: StoredSet, { coupling }: LiftCards): number {
-  if (!readsAsBarRow(set, coupling) || !readsAsBarRow(partner, coupling)) {
-    return Math.max(rowOrLoggedReps(set), rowOrLoggedReps(partner));
-  }
-  return rowOrLoggedReps(barEffortOf(set, partner));
 }
 
 /** Both units' rows as the one set the bar did. */
