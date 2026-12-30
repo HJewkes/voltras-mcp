@@ -145,16 +145,14 @@ describe('the button on "Not confirmed"', () => {
     ['the lift changed', { exercise: 'cable-fly' }],
     ['another session started', { sessionId: 'sess-2' }],
   ])('once %s', (_name, changed) => {
-    // The same weights as before, so only the lift tells the two apart.
+    // The same weights and planned load, so only the lift tells the two apart.
     const freshness = { ...FRESHNESS, ...changed };
 
     it('is the load planned now, and never the old step', () => {
-      const offeredLoad = { ...OFFER, id: 'offer-2', perUnitLbs: 25, slots: [...OFFER.slots] };
-      expect(retryLoad(heavier, view({ freshness, offeredLoad }))).toMatchObject({
-        kind: 'apply',
-        offerId: 'offer-2',
-        toLbs: 25,
-      });
+      const offeredLoad = { ...OFFER, id: 'offer-2', slots: [...OFFER.slots] };
+      const now = view({ freshness, offeredLoad });
+      expect(now.heavier).toMatchObject({ toLbs: heavier.toLbs });
+      expect(retryLoad(heavier, now)).toMatchObject({ kind: 'apply', offerId: 'offer-2' });
     });
 
     it('is gone when nothing is planned', () => {
@@ -164,10 +162,11 @@ describe('the button on "Not confirmed"', () => {
 
   it('applies the offer on screen, not the one that was tried', () => {
     const offeredLoad = { ...OFFER, id: 'offer-2', perUnitLbs: 30, slots: [...OFFER.slots] };
-    expect(retryLoad(apply, view({ offeredLoad }))).toMatchObject({
-      offerId: 'offer-2',
-      toLbs: 30,
-    });
+    const now = view({ offeredLoad });
+    // The old offer and a step down both come to 30.
+    expect(now.lighter).toMatchObject({ toLbs: 30 });
+    const tried = { ...apply, toLbs: 30 };
+    expect(retryLoad(tried, now)).toMatchObject({ kind: 'apply', offerId: 'offer-2' });
   });
 
   it('steps the units on screen now', () => {
