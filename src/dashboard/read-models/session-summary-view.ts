@@ -120,6 +120,8 @@ export interface SessionSummaryExercise {
   progression: SessionSummaryProgression | null;
   /** Why `progression` is null, when it is. */
   progressionNote: string | null;
+  /** The lift was trained on a later day, which sets its next load: this page names none. */
+  trainedSince: boolean;
   /**
    * VW-300: set when a WORKING set at this exercise's programmed absolute
    * load implies a %1RM that has drifted materially from the programmed one,

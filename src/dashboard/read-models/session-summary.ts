@@ -246,7 +246,7 @@ async function buildExerciseSummary(
     .filter((v): v is number => v !== null);
   const scored = scoreVerdictSet(sets, setViews);
 
-  const { progression, progressionNote } = await resolveProgression(deps, {
+  const { progression, progressionNote, trainedSince } = await resolveProgression(deps, {
     exerciseId,
     sets,
     sessionId: session.id,
@@ -267,6 +267,7 @@ async function buildExerciseSummary(
     sets: setViews,
     progression,
     progressionNote,
+    trainedSince: trainedSince ?? false,
     loadDrift,
     previous: await resolvePrevious(deps.store, { exerciseId, session, sets }),
   };
@@ -398,6 +399,10 @@ async function resolveExpectedRepRanges(
   };
 }
 
+type ProgressionAnswer = Pick<SessionSummaryExercise, 'progression' | 'progressionNote'> & {
+  trainedSince?: true;
+};
+
 /**
  * Score this exercise's sets against its planned row using the SAME heuristic
  * `plan.suggest_progression` runs. The basis session is the one being summarised
@@ -412,11 +417,20 @@ async function resolveProgression(
     sessionId: string;
     programId: string | undefined;
   },
-): Promise<{ progression: SessionSummaryProgression | null; progressionNote: string | null }> {
+): Promise<ProgressionAnswer> {
   if (args.exerciseId === null) {
     return {
       progression: null,
       progressionNote: 'Sets recorded no exercise; nothing to progress.',
+    };
+  }
+  // Ahead of the plan checks: on an old page those would read as advice the lift lacks.
+  const lifter = args.sets.some((s) => s.lifter === undefined) ? undefined : args.sets[0]?.lifter;
+  if (await wasTrainedLater(store, args.exerciseId, args.sessionId, lifter)) {
+    return {
+      progression: null,
+      trainedSince: true,
+      progressionNote: 'You have trained this lift since, so the later session sets its next load.',
     };
   }
   if (args.programId === undefined) {
@@ -433,13 +447,6 @@ async function resolveProgression(
       // The page heads the band with the exercise's display name, so the note
       // repeats no id (VW-944: the raw catalog id used to show here in quotes).
       progressionNote: 'Not in your current program, so there is no load to progress.',
-    };
-  }
-  const lifter = args.sets.some((s) => s.lifter === undefined) ? undefined : args.sets[0]?.lifter;
-  if (await wasTrainedLater(store, args.exerciseId, args.sessionId, lifter)) {
-    return {
-      progression: null,
-      progressionNote: 'You have trained this lift since, so the later session sets its next load.',
     };
   }
   const plannedLbs = await plannedUnitLoad(units, planned);

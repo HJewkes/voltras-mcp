@@ -113,6 +113,21 @@ describe('the session-complete ledger (VW-944)', () => {
     expect(rows.filter((row) => row?.includes('Last:'))).toHaveLength(1);
   });
 
+  it('leaves "Next time" out for a lift trained since, and keeps the session before', async () => {
+    const view = loadSummary('2-full-session');
+    const exercises = view.exercises.map((e, index) =>
+      index === 1
+        ? { ...e, progression: null, progressionNote: 'Trained since.', trainedSince: true }
+        : e,
+    );
+    const rows = bands(await mountView({ ...view, exercises })).map((band) => band.textContent);
+
+    expect(rows[1]).not.toMatch(/Next time|No recommendation/i);
+    expect(rows[1]).toContain('Last: 3×15 @ 95 lb');
+    expect(rows[0]).toMatch(/Next time/i);
+    expect(rows[3]).toMatch(/Next time.*No recommendation/i);
+  });
+
   it('shows the session before in kg when the lifter reads kg', async () => {
     dashboardStore.getState().setDisplayUnit('kg');
 

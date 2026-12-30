@@ -128,8 +128,8 @@ same one. The page assumes an intermediate tier, while the tool reads your own, 
 advice about adding a set can differ
 (`src/tools/plan-tools.ts`<!-- anchor: tier: 'intermediate' -->).
 
-If you have trained the exercise on a later day, an older session's page gives no next load: the
-later session sets it (`src/dashboard/read-models/session-summary.ts`<!-- anchor: await wasTrainedLater(store, -->).
+If you have trained the exercise on a later day, an older session's page leaves "Next time" out:
+the later session sets it. Only the "Last:" line stays (`src/dashboard/read-models/session-summary.ts`<!-- anchor: await wasTrainedLater(store, -->).
 
 When the verdict and the step point opposite ways, a short label says so, for example "Moved
 well · missed reps" (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function disagreement -->). It also
@@ -137,8 +137,8 @@ shows your usual rep range at this load, once your history has enough sets for o
 load whose effort has drifted from the plan. Hover any of these for the detail.
 
 The recommendation needs a plan. The band reads "No recommendation" when the sets named no
-exercise, when there is no active training program, when the current program does not
-prescribe the exercise, or when you have trained it since; hover it for which
+exercise, when there is no active training program, or when the current program does not
+prescribe the exercise; hover it for which
 (`src/dashboard/read-models/session-summary.ts`<!-- anchor: No active training program -->). To get one, build the workout first:
 see [Build a plan on the dashboard](/guides/dashboard-plan-builder).
 

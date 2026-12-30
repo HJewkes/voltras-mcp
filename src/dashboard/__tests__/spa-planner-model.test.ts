@@ -289,6 +289,7 @@ function summaryExercise(overrides: Partial<SessionSummaryExercise> = {}): Sessi
     sets: [],
     progression: progression(),
     progressionNote: null,
+    trainedSince: false,
     loadDrift: null,
     previous: null,
     ...overrides,
