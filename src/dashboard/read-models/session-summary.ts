@@ -57,6 +57,7 @@ import {
 } from '../../analytics/load-drift.js';
 import type { DashboardPlanStore } from '../plan-api.js';
 import { resolvePrevious, type PreviousSetsStore } from './session-previous.js';
+import { readExerciseTotals } from './session-totals.js';
 import type { ExerciseNameLookup } from './plan-tree.js';
 import type {
   SessionSummaryExercise,
@@ -73,7 +74,6 @@ import {
 } from '../../store/types.js';
 import { normaliseVelocityToMps } from '../../store/velocity-units.js';
 import { isLoggedSet, rowOrLoggedReps } from '../../store/rep-count.js';
-import { tonnageLoadLbs } from '../../store/tonnage.js';
 import { bodySideOf } from '../../store/body-side.js';
 
 export type {
@@ -251,17 +251,8 @@ async function buildExerciseSummary(
   return {
     exerciseId,
     name: exerciseId === null ? UNATTRIBUTED_LABEL : (deps.nameOf(exerciseId) ?? exerciseId),
-    setCount: sets.length,
+    ...(await readExerciseTotals(deps.store, exerciseId, sets)),
     workingSetCount: scored.working.length,
-    totalReps: sets.reduce((sum, s) => sum + rowOrLoggedReps(s), 0),
-    // Null, not 0, when NO set recorded a load: tonnage is unknowable then, and
-    // `0 lb` on the card reads like a measured value (the exact sentinel schema
-    // v6 removed from `StoredSet.weightLbs`). Sets that individually lack a
-    // weight still contribute nothing, which is the honest floor.
-    volumeLbs:
-      weights.length === 0
-        ? null
-        : sets.reduce((sum, s) => sum + (tonnageLoadLbs(s) ?? 0) * rowOrLoggedReps(s), 0),
     topWeightLbs: weights.length > 0 ? Math.max(...weights) : null,
     bestRepVelocity: bestVelocities.length > 0 ? Math.max(...bestVelocities) : null,
     maxVelocityLossPct: scored.maxVelocityLossPct,
