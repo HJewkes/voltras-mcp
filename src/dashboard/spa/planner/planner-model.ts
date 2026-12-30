@@ -149,15 +149,9 @@ export function repRange(low: number | undefined, high: number | undefined): str
   return `${low}-${high}`;
 }
 
-/**
- * Next session's target load: the exercise's top working load plus the
- * recommended delta. Null when neither the session nor the plan recorded a load
- * to move from — a recommendation without a starting weight is not a number.
- */
+/** Next session's target load, as the server worked it out. Null when there is none to name. */
 export function nextTargetWeightLbs(exercise: SessionSummaryExercise): number | null {
-  const base = exercise.topWeightLbs ?? exercise.progression?.targetWeightLbs ?? null;
-  if (base === null || exercise.progression === null) return null;
-  return base + exercise.progression.delta;
+  return exercise.progression?.nextLoadLbs ?? null;
 }
 
 /** One decimal place, or `'—'` for an absent measurement. Never invents a zero. */

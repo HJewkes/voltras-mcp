@@ -58,6 +58,8 @@ export interface SessionSummarySet {
 export interface SessionSummaryProgression {
   /** Load delta in lbs: +5 / 0 / -5 under the v1 heuristic. */
   delta: number;
+  /** One unit's next load, by the rules the tool applies (VW-1212). Null when none is known. */
+  nextLoadLbs: number | null;
   reasoning: string;
   basedOnSessionId: string | null;
   /** The planned row the recommendation was scored against. */

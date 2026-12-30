@@ -319,6 +319,7 @@ import {
   getStatedRigId,
 } from '../analytics/setup-cards.js';
 import type { LiftUnitsSource } from '../plan/lift-units.js';
+import type { NextLoadStore } from '../tools/plan-tools.js';
 import { couplingAtClose } from '../tools/set-coupling.js';
 import { exerciseFatigueStop, type FatigueStop } from '../state/velocity-loss-intent.js';
 import { findPlannedExerciseForSession } from '../store/planned-exercise-for-session.js';
@@ -448,6 +449,7 @@ export interface DashboardServerState {
     listActivity?: SessionStore['listActivity'];
   } & Partial<DashboardPlanStore> &
     Partial<DashboardSessionStore> &
+    Partial<NextLoadStore> &
     Partial<SessionCheckinStore> &
     Partial<GoalProgressStore> &
     Partial<WeightOverviewStore>;
@@ -978,6 +980,22 @@ function hasSessionStore(
   );
 }
 
+/** @see hasPlanStore — same narrowing, for the reads behind the summary's next load (VW-1212). */
+function hasNextLoadStore(
+  store: DashboardServerState['store'],
+): store is DashboardServerState['store'] & NextLoadStore {
+  return (
+    typeof store.getSession === 'function' &&
+    typeof store.getSetsForSession === 'function' &&
+    typeof store.getMostRecentSessionIdForExercise === 'function' &&
+    typeof store.getDietPhaseCovering === 'function' &&
+    typeof store.getSelfReportsForUser === 'function' &&
+    typeof store.getTrainingProfile === 'function' &&
+    typeof store.listOwnerWorkingLoads === 'function' &&
+    typeof store.listTrainingDayInstants === 'function'
+  );
+}
+
 /** @see hasPlanStore — same narrowing, for the summary's check-in read (VW-1131). */
 function hasCheckinStore(
   store: DashboardServerState['store'],
@@ -1467,11 +1485,12 @@ async function serveSessionSummary(
   state: DashboardServerState,
   requestedId: string,
 ): Promise<void> {
-  if (!hasPlanStore(state.store) || !hasSessionStore(state.store)) {
+  const { store } = state;
+  if (!hasPlanStore(store) || !hasSessionStore(store) || !hasNextLoadStore(store)) {
     sendJson(res, 501, { error: 'plan_store_unavailable' });
     return;
   }
-  const sessionId = await resolveSummarySessionId(state.store, requestedId);
+  const sessionId = await resolveSummarySessionId(store, requestedId);
   if (sessionId === undefined) {
     // No session at all is an answer for `latest` (VW-948); a named id that is gone is not.
     if (requestedId === 'latest') sendJson(res, 200, null);
@@ -1479,15 +1498,15 @@ async function serveSessionSummary(
     return;
   }
   const summary = await buildSessionSummary(
-    { store: state.store, nameOf: catalogNameLookup(state), units: liftUnitsSource(state) },
+    { store, nameOf: catalogNameLookup(state), units: liftUnitsSource(state) },
     sessionId,
   );
   if (summary === undefined) {
     sendJson(res, 404, { error: 'not_found' });
     return;
   }
-  const checkin = hasCheckinStore(state.store)
-    ? await readSessionCheckin(state.store, sessionId, new Date())
+  const checkin = hasCheckinStore(store)
+    ? await readSessionCheckin(store, sessionId, new Date())
     : undefined;
   sendJson(res, 200, checkin === undefined ? summary : { ...summary, checkin });
 }
