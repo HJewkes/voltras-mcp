@@ -176,6 +176,7 @@ import { cancelSetStart } from './set-start-latch.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
 import {
   clientMayHoldLoad,
+  isGuidedLoadPreEngaged,
   isGuidedLoadTriggerInFlight,
   markGuidedLoadCutOff,
   markGuidedLoadTimeout,
@@ -2081,23 +2082,6 @@ function publishSettingsEchoUpdate(
  * observed in the `onStateDump` handler — they have no settings-update echo
  * today (eccentric may move here in a follow-up once an echo source is wired).
  */
-/**
- * Guided-load phases that precede the settled `active` (engaged) state. Base
- * weight and chains are still ramping through the firmware safety sequence
- * during these phases, so a settings-update cascade can transiently echo the PRIOR
- * value before the target lands. `active` is excluded — by then the setting
- * has settled and a coerced echo is genuine. See `observeSettingsUpdateCoercions`.
- */
-const GUIDED_LOAD_PRE_ENGAGED_PHASES: ReadonlySet<string> = new Set([
-  'armed',
-  'countdown',
-  'engaging',
-]);
-
-function isGuidedLoadPreEngaged(phase: string | undefined): boolean {
-  return phase !== undefined && GUIDED_LOAD_PRE_ENGAGED_PHASES.has(phase);
-}
-
 function observeSettingsUpdateCoercions(
   settings: SdkSettingsUpdate,
   watch: CoercionWatch,

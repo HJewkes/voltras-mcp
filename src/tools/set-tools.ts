@@ -1284,7 +1284,7 @@ export async function finalizeSet(
     // open so a subsequent set.start can re-engage without re-arming. The
     // tool path and auto-stop path both run this; the device-signal path
     // skips it because the device already de-engaged on its own.
-    const outcome = await stopSlotMotorForRest(slot);
+    const outcome = await stopSlotMotorForRest(state, slot);
     opts.onMotorStop?.(outcome);
   }
 

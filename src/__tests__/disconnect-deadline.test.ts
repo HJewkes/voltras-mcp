@@ -156,6 +156,32 @@ describe.each(['primary', 'left'])('with every write to %s hung', (slot) => {
     },
   );
 
+  // VW-1226: the unload has not reached its limit yet, so nothing holds the slot.
+  it('with an unload still running, disconnects within its own limit and keeps the doubt', async () => {
+    await connect(slot);
+    Object.assign(slotOf(slot).client, { _guidedLoadState: { phase: 'active' } });
+    const link = hangWrites(slot);
+    const unload = start('device.unload', { slot });
+    await pass(1000);
+    expect(isReleaseHeld(slotOf(slot))).toBe(false);
+
+    expect(await settled('device.disconnect', { slot }, DISCONNECT_WRITES_MS)).toEqual({
+      ok: true,
+    });
+
+    await pass(UNLOAD_ANSWER_MS);
+    expect(unload.answer).toBeDefined();
+    expect(unload.answer).not.toMatchObject({ read_back: { verdict: 'confirmed' } });
+    await connect(slot);
+    expect(readSlotLoadState(slotOf(slot))).not.toBe('unloaded');
+    const exit = vi.spyOn(slotOf(slot).client, 'exitGuidedLoad');
+    expect(await settled('device.unload', { slot })).toMatchObject({ ok: true });
+    expect(exit).toHaveBeenCalledTimes(1);
+    link.finish();
+    await pass(1000);
+    expect(link.sent).toEqual([]);
+  });
+
   it('a write that fails leaves the load in doubt too', async () => {
     await connect(slot);
     reportReleased(slot);

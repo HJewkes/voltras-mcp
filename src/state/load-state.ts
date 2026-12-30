@@ -315,6 +315,24 @@ export function loadUnknownNote(slot: LoadStateSlot): string {
   return `${LOAD_UNKNOWN_CAUSE[reason]} ${RELEASE_GUIDANCE}`;
 }
 
+/**
+ * Guided-load phases that precede the settled `active` (engaged) state. Base
+ * weight and chains are still ramping through the firmware safety sequence
+ * during these phases, so a settings-update cascade can transiently echo the PRIOR
+ * value before the target lands. `active` is excluded — by then the setting
+ * has settled and a coerced echo is genuine. See `observeSettingsUpdateCoercions`
+ * in the event bridge.
+ */
+const GUIDED_LOAD_PRE_ENGAGED_PHASES: ReadonlySet<string> = new Set([
+  'armed',
+  'countdown',
+  'engaging',
+]);
+
+export function isGuidedLoadPreEngaged(phase: string | undefined): boolean {
+  return phase !== undefined && GUIDED_LOAD_PRE_ENGAGED_PHASES.has(phase);
+}
+
 /** Clients with a guided-load trigger on the wire: held per client, so a swap or a new link is safe. */
 const triggersInFlight = new WeakSet<object>();
 
