@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "one loaded unit of a bar is missed",
+      "file": "src/dashboard/spa/panels/live-view.ts",
+      "find": "units.some(({ loadState }) => loadState === 'loaded')",
+      "replace": "units.every(({ loadState }) => loadState === 'loaded')",
+      "kills": [
+        "the words beside the weight on a bar are for the worse of the two units: unloaded and loaded",
+        "the words beside the weight on a bar are for the worse of the two units: unknown and loaded"
+      ]
+    },
+    {
+      "name": "one released unit frees the bar",
+      "file": "src/dashboard/spa/panels/live-view.ts",
+      "find": "units.every(({ loadState }) => loadState === 'unloaded')",
+      "replace": "units.some(({ loadState }) => loadState === 'unloaded')",
+      "kills": [
+        "the words beside the weight on a bar are for the worse of the two units: unloaded and unknown",
+        "the words beside the weight on a bar are for the worse of the two units: unloaded and undefined"
+      ]
+    },
+    {
+      "name": "a bar with a missing setting reads as free",
+      "file": "src/dashboard/spa/panels/live-view.ts",
+      "find": " && barTotalLbs(snapshot) !== null",
+      "replace": "",
+      "kills": [
+        "the words beside the weight never call a bar free while one unit has no weight setting"
+      ]
+    },
+    {
+      "name": "another slot speaks for the unit shown",
+      "file": "src/dashboard/spa/panels/live-view.ts",
+      "find": "snapshot.devices.filter((entry) => entry.device === device)",
+      "replace": "snapshot.devices",
+      "kills": ["the words beside the weight are about the one unit whose weight is shown"]
+    },
+    {
+      "name": "an old answer calls a cable free",
+      "file": "src/dashboard/spa/panels/live-view.ts",
+      "find": "pollStatus === 'ok' ? loadStateOf(snapshot) : 'unknown'",
+      "replace": "loadStateOf(snapshot)",
+      "kills": ["the words beside the weight never call a cable free on an old answer"]
+    }
+  ]
+}

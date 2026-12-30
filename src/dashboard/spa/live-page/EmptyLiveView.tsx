@@ -38,7 +38,7 @@ import {
  * nothing is logged, and no rest clock is running (no-session, a session whose first set has
  * not begun, or a disconnected device). That barren view is what the operator hit. This
  * replaces it with a designed empty state — a "waiting for a set" hero plus only the device
- * facts the store can honestly source (loaded weight when the cascade reported one; hidden
+ * facts the store can honestly source (the weight setting when the cascade reported one; hidden
  * under the mock adapter, and never a fabricated 0).
  *
  * STRUCTURALLY DERIVED FROM THE LIVE PANEL. The stage this precedes is titan's
@@ -61,6 +61,8 @@ const t = getSemanticColors('dark');
 
 /** titan's `FONT_MONO` for the panel eyebrow — the token itself is not exported. */
 const EYEBROW_FONT = 'monospace';
+
+const NO_LABEL = '\u00a0';
 
 /** The panel's `VELOCITY · this set` eyebrow, reproduced at its exact type spec. */
 function PanelEyebrow({ children }: { children: string }): ReactElement {
@@ -204,22 +206,57 @@ function CompactIdleCopy({
   );
 }
 
+type LoadState = DashboardModel['session']['loadState'];
+
 /**
- * The "Loaded" echo for a bar two units share (VW-1105): the cables' total large, their sum
- * small. Never hidden on a disconnect, because a silent unit may still hold its load: with
- * either unit unknown the total is a dash and the small text says to treat the bar as loaded.
+ * A weight the units are set to, and whether the cable holds it (VW-1143). The setting alone never
+ * reads as loaded, and a cable nobody can vouch for never reads as free.
  */
-function BarLoadedReadout({ load }: { load: BarLoad }): ReactElement {
+function LoadReadout({
+  value,
+  unit,
+  loadState,
+}: {
+  value: string;
+  unit?: string;
+  loadState: LoadState;
+}): ReactElement {
+  const isSetOnly = loadState === 'unloaded';
+  const label = loadState === 'loaded' ? 'Loaded' : 'May be loaded';
   return (
-    <View style={{ alignItems: 'center', gap: 4 }}>
+    <View testID="idle-load">
       <MetricGroup>
         <Metric
           size="md"
-          value={load.total === null ? '—' : String(load.total.value)}
-          {...(load.total !== null ? { unit: load.total.unit } : {})}
-          label="Loaded"
+          value={isSetOnly ? `Set to ${value}` : value}
+          {...(unit === undefined ? {} : { unit })}
+          // A blank label keeps the line, so nothing moves when the load goes on.
+          label={isSetOnly ? NO_LABEL : label}
         />
       </MetricGroup>
+    </View>
+  );
+}
+
+/**
+ * The load readout for a bar two units share (VW-1105): the cables' total large, their sum
+ * small. Never hidden on a disconnect, because a silent unit may still hold its load: with
+ * either unit unknown the total is a dash and the small text says to treat the bar as loaded.
+ */
+function BarLoadReadout({
+  load,
+  loadState,
+}: {
+  load: BarLoad;
+  loadState: LoadState;
+}): ReactElement {
+  return (
+    <View style={{ alignItems: 'center', gap: 4 }}>
+      <LoadReadout
+        value={load.total === null ? '—' : String(load.total.value)}
+        unit={load.total?.unit}
+        loadState={loadState}
+      />
       <BarLoadCaption caption={load.caption} />
     </View>
   );
@@ -247,7 +284,7 @@ export function EmptyLiveView({
 
   const axisColor = useOnSurfaceColor('tertiary');
 
-  // The "Loaded" echo, converted to the wall's chosen display unit (VW-63) —
+  // The weight setting, converted to the wall's chosen display unit (VW-63) —
   // `session.weightLbs` stays lbs; only this readout's value/label change.
   const load =
     session.weightLbs !== null && !disconnected
@@ -302,22 +339,18 @@ export function EmptyLiveView({
                       <CompactIdleCopy title={title} description={description} />
                     )}
                   </View>
-                  {/* Loaded weight — a real device echo (the plates currently on the cable).
-                      Shown only when the settings cascade reported one; hidden under the mock
+                  {/* The weight the unit is set to, and whether the cable holds it. Shown only when the settings cascade reported one; hidden under the mock
                       adapter, never a fabricated 0. Suppressed on a known disconnect (a stale
                       weight would mislead). */}
                   {barLoad !== null ? (
-                    <BarLoadedReadout load={barLoad} />
+                    <BarLoadReadout load={barLoad} loadState={session.loadState} />
                   ) : (
                     load !== null && (
-                      <MetricGroup>
-                        <Metric
-                          size="md"
-                          value={String(load.value)}
-                          unit={load.unit}
-                          label="Loaded"
-                        />
-                      </MetricGroup>
+                      <LoadReadout
+                        value={String(load.value)}
+                        unit={load.unit}
+                        loadState={session.loadState}
+                      />
                     )
                   )}
                 </View>

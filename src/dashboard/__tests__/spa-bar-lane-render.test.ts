@@ -136,14 +136,18 @@ describe('the wall on a bar two units share (VW-1105)', () => {
     expect(text).toContain('? + ? lbs · units not reporting: treat the bar as loaded');
   });
 
-  it('keeps the loaded readout between sessions when either unit is silent', () => {
-    const silent = unit('left', null, { connected: false, weightLbs: 40 });
+  it('says the bar may be loaded between sessions when either unit is silent', () => {
+    const silent = {
+      ...unit('left', null, { connected: false, weightLbs: 40 }),
+      loadState: 'unloaded' as const,
+    };
     const snapshot = { ...snapshotOf([silent, unit('right', null)]), session: null };
 
     const props = deriveLivePageProps(sources(snapshot, null), null)!;
     const text = renderToStaticMarkup(createElement(LivePage, props)).replace(/<[^>]*>/g, ' ');
 
-    expect(text).toContain('Loaded');
+    expect(text).toContain('May be loaded');
+    expect(text).not.toContain('Set to');
     expect(text).toContain('? + 40 lbs · left unit not reporting: treat the bar as loaded');
   });
 });

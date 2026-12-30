@@ -319,6 +319,8 @@ export interface SnapshotDeviceEntry {
   sets?: { active: SnapshotActiveSet | null; completed?: SnapshotCompletedSet[] };
   /** When a load was last set on this unit and read back, by the server's clock (VW-1143). */
   loadConfirmedAt?: number;
+  /** Whether the cable is loaded. `unknown` or absent may be loaded (VW-1143). */
+  loadState?: 'loaded' | 'unloaded' | 'unknown';
 }
 
 /** Client-side view of the `/api/snapshot` JSON shape (server: buildSnapshot). */

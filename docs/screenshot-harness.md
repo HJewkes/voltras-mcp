@@ -322,10 +322,10 @@ are not published.
 
 `npm run captures:loaded-weight -- --out <dir>` (`scripts/loaded-weight-captures.mjs`) opens the
 page before the first set with one unit and with two, on an iPad both ways up, a phone held
-upright and the wall, each also with one text line less height. It fails when the value beside
-"Loaded" or its caption is wrong, when a disconnected unit still shows a load, or when any text on
-the stage is cut off, off the screen or under something else. The snapshots are
-canned. The captures check runs it, and its PNGs are not published.
+upright and the wall, each also with one text line less height. It fails when the weight,
+the word under it ("Loaded", "May be loaded", or none beside "Set to") or its caption is wrong, when
+a disconnected unit still shows a load, or when any text on the stage is cut off, off the screen or
+under something else. The snapshots are canned. The captures check runs it, and its PNGs are not published.
 
 ## The pairing run (VW-854)
 
