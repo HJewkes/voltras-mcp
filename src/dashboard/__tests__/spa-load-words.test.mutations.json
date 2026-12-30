@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a bar gives one unit's number",
+      "file": "src/dashboard/spa/control/load-words.ts",
+      "find": "total: String(perUnitLbs * 2) });\n}\n\n/** A bar's total with",
+      "replace": "total: String(perUnitLbs) });\n}\n\n/** A bar's total with",
+      "kills": ["the words for a load count what each unit is set to: bar"]
+    },
+    {
+      "name": "two handles read as a bar",
+      "file": "src/dashboard/spa/control/load-words.ts",
+      "find": "each: LINES.each",
+      "replace": "each: LINES.total",
+      "kills": ["the words for a load count what each unit is set to: each"]
+    },
+    {
+      "name": "a refusal has no words",
+      "file": "src/dashboard/spa/control/load-words.ts",
+      "find": "  loads_differ: LINES.loadsDiffer.text,\n",
+      "replace": "",
+      "kills": [
+        "the words for a refused load say why for loads_differ",
+        "the words for a refused load are there for each refusal the load commands write out"
+      ]
+    },
+    {
+      "name": "a shared refusal loses its words",
+      "file": "src/dashboard/spa/control/load-words.ts",
+      "find": "? noticeWords({ outcome: 'refused', error })",
+      "replace": "? noticeWords({ outcome: 'refused', error: '' })",
+      "kills": [
+        "the words for a refused load are the workout buttons’ own for a refusal both can get"
+      ]
+    }
+  ]
+}
