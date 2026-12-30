@@ -77,6 +77,7 @@ import {
 import { normaliseVelocityToMps } from '../../store/velocity-units.js';
 import { isLoggedSet, rowOrLoggedReps } from '../../store/rep-count.js';
 import { bodySideOf } from '../../store/body-side.js';
+import type { PartnerStore } from '../../store/partner-rows.js';
 
 export type {
   SessionSummaryExercise,
@@ -86,7 +87,7 @@ export type {
 };
 
 /** The `SessionStore` slice the summary needs beyond the planning methods. */
-export interface DashboardSessionStore extends LoadDriftStore, PreviousSetsStore {
+export interface DashboardSessionStore extends LoadDriftStore, PreviousSetsStore, PartnerStore {
   getSession(id: string): Promise<StoredSession | undefined>;
   getSetsForSession(sessionId: string): Promise<StoredSet[]>;
   listSessions(filter: {

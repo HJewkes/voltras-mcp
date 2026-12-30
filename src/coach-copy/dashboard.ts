@@ -263,6 +263,161 @@ export const RELEASE_LINES = {
   ),
 } as const satisfies Record<string, Fragment>;
 
+const WORKOUT_WORDS =
+  'Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in ' +
+  'VW-1143; the lines for refusals and failures follow them.';
+
+// Start workout, Next exercise and End workout on the live page (VW-1143).
+export const WORKOUT_LINES = {
+  today: engineeringDefault('live.workout.today', "Today's workout", WORKOUT_WORDS),
+  following: engineeringDefault('live.workout.following', 'Next workout', WORKOUT_WORDS),
+  counts: engineeringDefault('live.workout.counts', '{{exercises}}, {{sets}}', WORKOUT_WORDS),
+  start: engineeringDefault('live.workout.start', 'Start workout', WORKOUT_WORDS),
+  startNoLoad: engineeringDefault(
+    'live.workout.start-no-load',
+    'Starting puts no load on the units.',
+    WORKOUT_WORDS,
+  ),
+  askStart: engineeringDefault('live.workout.ask-start', 'Start {{name}}?', WORKOUT_WORDS),
+  askStartDetail: engineeringDefault(
+    'live.workout.ask-start-detail',
+    'This starts recording. It puts no load on the units.',
+    WORKOUT_WORDS,
+  ),
+  yesStart: engineeringDefault('live.workout.yes-start', 'Start', WORKOUT_WORDS),
+  next: engineeringDefault('live.workout.next', 'Next exercise', WORKOUT_WORDS),
+  askNext: engineeringDefault('live.workout.ask-next', 'Move to the next exercise?', WORKOUT_WORDS),
+  askNextDetail: engineeringDefault(
+    'live.workout.ask-next-detail',
+    '{{name}}. The load does not change.',
+    WORKOUT_WORDS,
+  ),
+  yesNext: engineeringDefault('live.workout.yes-next', 'Move', WORKOUT_WORDS),
+  end: engineeringDefault('live.workout.end', 'End workout', WORKOUT_WORDS),
+  askEnd: engineeringDefault('live.workout.ask-end', 'End the workout?', WORKOUT_WORDS),
+  askEndDetail: engineeringDefault('live.workout.ask-end-detail', '{{sets}} done.', WORKOUT_WORDS),
+  yesEnd: engineeringDefault('live.workout.yes-end', 'End', WORKOUT_WORDS),
+  cancel: engineeringDefault('live.workout.cancel', 'Cancel', WORKOUT_WORDS),
+  sending: engineeringDefault('live.workout.sending', 'Sending. Wait.', WORKOUT_WORDS),
+  unlock: engineeringDefault('live.workout.unlock', 'Unlock', WORKOUT_WORDS),
+  unlockHint: engineeringDefault('live.workout.unlock-hint', 'Hold 1 second', WORKOUT_WORDS),
+  unlockToChange: engineeringDefault(
+    'live.workout.unlock-to-change',
+    'Hold 1 second to change the workout',
+    WORKOUT_WORDS,
+  ),
+  notChanged: engineeringDefault('live.workout.not-changed', 'Not changed.', WORKOUT_WORDS),
+  oldScreen: engineeringDefault(
+    'live.workout.old-screen',
+    'This screen was out of date. Look again before you tap.',
+    WORKOUT_WORDS,
+  ),
+  setOpen: engineeringDefault('live.workout.set-open', 'Finish the set first.', WORKOUT_WORDS),
+  engaged: engineeringDefault('live.workout.engaged', 'A unit may still be loaded.', WORKOUT_WORDS),
+  busy: engineeringDefault(
+    'live.workout.busy',
+    'The coach or another screen is changing something. Try again soon.',
+    WORKOUT_WORDS,
+  ),
+  noUnit: engineeringDefault('live.workout.no-unit', 'No unit is connected.', WORKOUT_WORDS),
+  sessionOpen: engineeringDefault(
+    'live.workout.session-open',
+    'A workout is already open.',
+    WORKOUT_WORDS,
+  ),
+  noSession: engineeringDefault('live.workout.no-session', 'No workout is open.', WORKOUT_WORDS),
+  noCableLift: engineeringDefault(
+    'live.workout.no-cable-lift',
+    'The units cannot record any lift in this workout.',
+    WORKOUT_WORDS,
+  ),
+  returnNotCleared: engineeringDefault(
+    'live.workout.return-not-cleared',
+    'You are coming back after a break. Ask the coach first.',
+    WORKOUT_WORDS,
+  ),
+  guest: engineeringDefault(
+    'live.workout.guest',
+    'A guest is lifting. Ask the coach.',
+    WORKOUT_WORDS,
+  ),
+  lastExercise: engineeringDefault(
+    'live.workout.last-exercise',
+    'This is the last cable exercise.',
+    WORKOUT_WORDS,
+  ),
+  askCoach: engineeringDefault(
+    'live.workout.ask-coach',
+    'Ask the coach to change the exercise.',
+    WORKOUT_WORDS,
+  ),
+  tryAgain: engineeringDefault(
+    'live.workout.try-again',
+    'Try again, or ask the coach.',
+    WORKOUT_WORDS,
+  ),
+  started: engineeringDefault('live.workout.started', 'The workout started.', WORKOUT_WORDS),
+  linkFailed: engineeringDefault(
+    'live.workout.link-failed',
+    'Only one unit is linked to the plan. The other links when you end the workout.',
+    WORKOUT_WORDS,
+  ),
+  notStarted: engineeringDefault(
+    'live.workout.not-started',
+    'The workout did not start.',
+    WORKOUT_WORDS,
+  ),
+  notUndone: engineeringDefault(
+    'live.workout.not-undone',
+    'A session is still open. Tap End workout.',
+    WORKOUT_WORDS,
+  ),
+  notMoved: engineeringDefault(
+    'live.workout.not-moved',
+    'The exercise did not change.',
+    WORKOUT_WORDS,
+  ),
+  halfMoved: engineeringDefault('live.workout.half-moved', 'Only one unit moved.', WORKOUT_WORDS),
+  moveAgain: engineeringDefault(
+    'live.workout.move-again',
+    'Tap Next exercise again to finish.',
+    WORKOUT_WORDS,
+  ),
+  notEnded: engineeringDefault(
+    'live.workout.not-ended',
+    'The workout is still open.',
+    WORKOUT_WORDS,
+  ),
+  halfEnded: engineeringDefault(
+    'live.workout.half-ended',
+    'A session is still open.',
+    WORKOUT_WORDS,
+  ),
+  endAgain: engineeringDefault('live.workout.end-again', 'Tap End workout again.', WORKOUT_WORDS),
+  ended: engineeringDefault('live.workout.ended', 'The workout ended.', WORKOUT_WORDS),
+  mayBeLoaded: engineeringDefault(
+    'live.workout.may-be-loaded',
+    "A unit may still be loaded. Use the unit's controls.",
+    WORKOUT_WORDS,
+  ),
+  endedEmpty: engineeringDefault(
+    'live.workout.ended-empty',
+    'The workout ended with no set recorded.',
+    WORKOUT_WORDS,
+  ),
+  stillDone: engineeringDefault(
+    'live.workout.still-done',
+    'The plan still counts it as done. Ask the coach.',
+    WORKOUT_WORDS,
+  ),
+  notConfirmed: engineeringDefault('live.workout.not-confirmed', 'Not confirmed.', WORKOUT_WORDS),
+  checkFirst: engineeringDefault(
+    'live.workout.check-first',
+    'Look at this screen before you try again.',
+    WORKOUT_WORDS,
+  ),
+} as const satisfies Record<string, Fragment>;
+
 export const CALIBRATION_FRAGMENTS = {
   startingRamp: engineeringDefault(
     'calibration.starting-ramp',
@@ -492,6 +647,7 @@ export const DASHBOARD_FRAGMENT_LIST: readonly Fragment[] = [
   ...Object.values(LIVE_FRAGMENTS),
   ...Object.values(REST_LINES),
   ...Object.values(RELEASE_LINES),
+  ...Object.values(WORKOUT_LINES),
   ...Object.values(CALIBRATION_FRAGMENTS),
   ...Object.values(SUMMARY_FRAGMENTS),
 ];

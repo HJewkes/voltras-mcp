@@ -221,16 +221,15 @@ describe('active-row progress placeholder (VW-68)', () => {
   });
 });
 
-// --- "Loaded" metric follows the display toggle (VW-63) -----------------------------------
+// --- The weight setting follows the display toggle (VW-63) -----------------------------------
 
-describe('EmptyLiveView "Loaded" metric follows the display toggle (VW-63)', () => {
+describe('EmptyLiveView weight setting (VW-63, VW-1143)', () => {
   function renderIdle(session: SessionModel): string {
     return renderToStaticMarkup(createElement(EmptyLiveView, { model: model({ session }) }));
   }
 
   it('shows the raw lbs value when the display unit is lbs', () => {
     const html = renderIdle(sessionModel({ weightLbs: 100, unit: 'lbs' }));
-    expect(html).toContain('Loaded');
     expect(html).toContain('100');
     expect(html).toContain('lbs');
   });
@@ -239,7 +238,6 @@ describe('EmptyLiveView "Loaded" metric follows the display toggle (VW-63)', () 
     // 100 lb × 0.45359237 ≈ 45.36 → rounds to 45 (formatMass, same convention as the rail
     // summary and the recap heading — VW-63 never restates the conversion factor).
     const html = renderIdle(sessionModel({ weightLbs: 100, unit: 'kg' }));
-    expect(html).toContain('Loaded');
     expect(html).toContain('45');
     expect(html).toContain('kg');
     expect(html).not.toMatch(/>\s*100\s*</);
@@ -257,7 +255,18 @@ describe('EmptyLiveView "Loaded" metric follows the display toggle (VW-63)', () 
         }),
       );
 
-    expect(stage(true)).toContain('Loaded');
-    expect(stage(false)).not.toMatch(/Loaded|>\s*100\s*</);
+    expect(stage(true)).toMatch(/>\s*100\s*</);
+    expect(stage(false)).not.toMatch(/loaded|>\s*100\s*</i);
+  });
+
+  it.each([
+    ['loaded', 'Loaded', /Set to|May be/],
+    ['unloaded', 'Set to 100', /loaded/i],
+    ['unknown', 'May be loaded', /Set to/],
+    [undefined, 'May be loaded', /Set to/],
+  ] as const)('says for a cable that is %s: %s', (loadState, words, never) => {
+    const html = renderIdle(sessionModel({ weightLbs: 100, unit: 'lbs', loadState }));
+    expect(html).toContain(words);
+    expect(html).not.toMatch(never);
   });
 });

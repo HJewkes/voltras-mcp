@@ -66,7 +66,7 @@ async function stageShown(page, state) {
     await page.getByText('No Voltra connected').waitFor({ timeout: RENDER_TIMEOUT_MS });
     return;
   }
-  await page.getByText('Loaded', { exact: true }).waitFor({ timeout: RENDER_TIMEOUT_MS });
+  await page.getByTestId('idle-load').waitFor({ timeout: RENDER_TIMEOUT_MS });
   await page.getByTestId('exercise-header').getByText('8', { exact: true }).waitFor();
 }
 
@@ -115,18 +115,19 @@ function hiddenTexts(page) {
 }
 
 /**
- * The value above "Loaded" and the caption under it, each null when not shown. Read from the
+ * The weight, the word under it and the bar's caption, each null when not shown. Read from the
  * readout itself: the stage's other words hold a dash too.
  */
 function loadShown(page) {
   return page.getByTestId('empty-live-stage').evaluate((stage) => {
-    const leaves = (root) =>
-      [...root.querySelectorAll('*')].filter(
-        (el) => el.childElementCount === 0 && el.textContent.trim() !== '',
-      );
-    const label = leaves(stage).find((el) => el.textContent === 'Loaded');
+    const words = [
+      ...(stage.querySelector('[data-testid="idle-load"]')?.querySelectorAll('*') ?? []),
+    ]
+      .filter((el) => el.childElementCount === 0 && el.textContent !== '')
+      .map((el) => el.textContent.trim());
     return {
-      load: label === undefined ? null : leaves(label.parentElement)[0].textContent,
+      load: words[0] ?? null,
+      label: words.at(-1) ?? null,
       caption: stage.querySelector('[data-testid="bar-load-caption"]')?.textContent ?? null,
     };
   });
@@ -135,7 +136,7 @@ function loadShown(page) {
 async function findingsFor(page, state) {
   const shown = await loadShown(page);
   return [
-    ...['load', 'caption']
+    ...['load', 'label', 'caption']
       .filter((part) => shown[part] !== state[part])
       .map((part) => `${part} reads ${shown[part]}, not ${state[part]}`),
     ...(await hiddenTexts(page)).map((s) => `cut off or covered: "${s}"`),
