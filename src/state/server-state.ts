@@ -43,6 +43,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
 import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
+import type { StartLink } from './start-links.js';
 import type { UnloadHold } from './unload-hold.js';
 
 import type { Config } from '../config.js';
@@ -300,6 +301,8 @@ export interface ServerState {
    * `device-load-marks.ts`. Absent until the first one is stowed.
    */
   stowedLoadMarks?: Map<string, LoadUncertainty>;
+  /** The plan links "Start workout" made, by assignment id. See `start-links.ts` (VW-1174). */
+  startLinks?: Map<string, StartLink>;
   /**
    * Connected MCP clients, keyed by `clientId` (VMCP-01.60). Today `runServer`
    * registers exactly one — the stdio client — but every tool registration

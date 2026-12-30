@@ -4,7 +4,10 @@
 import { z } from 'zod';
 
 import { readStaleLiveSession } from '../state/idle-session-close.js';
+import type { LiveState } from '../state/live-state.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
+import { noteStartLink } from '../state/start-links.js';
+import type { StoredProgramAssignment } from '../store/types.js';
 import { deviceRowsOnly } from '../tools/plan-free-weight.js';
 import { nextWorkout } from '../tools/plan-tools.js';
 import { refuseUnclearedReturn, startingKind } from '../tools/return-hold.js';
@@ -72,13 +75,24 @@ async function startWorkout(deps: WorkoutDeps, plan: StartPlan): Promise<Command
   for (const { slotId, live } of slots) {
     const link = { sessionId: live.session?.sessionId, workoutTemplateId: workoutId };
     const linked = await deps.handlers['plan.attach_to_session'](link);
-    if (!succeeded('plan.attach_to_session', slotId, linked)) unlinked.push(slotId);
+    if (succeeded('plan.attach_to_session', slotId, linked)) noteLink(deps.state, live, linked);
+    else unlinked.push(slotId);
   }
   if (unlinked.length === slots.length) return undoStart(deps, plan, earlier);
   const result = report(workoutId, slots);
   if (unlinked.length === 0) return { outcome: 'ok', result };
   const message = `The workout started, but ${unlinked.join(' and ')} is not linked to the plan. End workout links it.`;
   return { outcome: 'failed', error: 'link_failed', message, result };
+}
+
+/** Remember the link, so that "End workout" can take it back if nothing is recorded (VW-1174). */
+function noteLink(state: ServerState, { session }: LiveState, linked: CommandResult): void {
+  if (session === undefined || linked.outcome !== 'ok') return;
+  const { assignment } = linked.result as { assignment: StoredProgramAssignment };
+  const { id: assignmentId, workoutTemplateId } = assignment;
+  if (workoutTemplateId === undefined) return;
+  const { sessionId, startedAt } = session;
+  noteStartLink(state, { assignmentId, sessionId, workoutTemplateId, startedAt });
 }
 
 /**

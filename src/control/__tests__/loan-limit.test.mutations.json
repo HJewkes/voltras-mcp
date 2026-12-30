@@ -131,6 +131,13 @@
       "kills": [
         "\"Release load\" answers in time for a unit whose own write hangs, and releases the other"
       ]
+    },
+    {
+      "name": "a late end takes the start back",
+      "file": "src/control/end-workout.ts",
+      "find": "unused.length === 0 || isLoanRevoked()",
+      "replace": "unused.length === 0",
+      "kills": ["\"End workout\" takes no start back once its loan is over"]
     }
   ]
 }

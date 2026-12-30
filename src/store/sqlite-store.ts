@@ -5507,6 +5507,23 @@ export class SqliteSessionStore implements SessionStore {
     );
   }
 
+  async removeUnusedAssignments(ids: readonly string[]): Promise<boolean> {
+    const marks = ids.map(() => '?').join(', ');
+    return Promise.resolve(
+      this.atomically(() => {
+        const used = this.db
+          .prepare(
+            `SELECT 1 FROM sets JOIN program_assignments USING (session_id)
+              WHERE program_assignments.id IN (${marks}) LIMIT 1`,
+          )
+          .get(...ids);
+        if (used !== undefined) return false;
+        this.db.prepare(`DELETE FROM program_assignments WHERE id IN (${marks})`).run(...ids);
+        return true;
+      }),
+    );
+  }
+
   /** The session's earliest link to the same planned lift, or else the same template. */
   private assignmentFor(a: StoredProgramAssignment): StoredProgramAssignment | undefined {
     const [column, target] =

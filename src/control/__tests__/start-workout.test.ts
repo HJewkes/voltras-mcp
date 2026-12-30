@@ -136,6 +136,7 @@ describe('start workout', () => {
 
     expect(await start()).toMatchObject({ outcome: 'ok' });
     const { sessionId } = bench.live('left').session!;
+    bench.closeSet('left');
     expect(await end()).toMatchObject({ outcome: 'ok', result: { workoutId: 'day-a' } });
     expect((await bench.linked()).map((link) => link.sessionId)).toEqual([sessionId]);
     const ended = await bench.state.store.getSession(old.sessionId);
@@ -174,6 +175,7 @@ describe('start workout', () => {
     const result = { units: units(true, true) };
     expect(await start()).toMatchObject({ outcome: 'failed', error: 'link_failed', result });
     expect(await bench.linked()).toHaveLength(1);
+    bench.closeSet('right');
     expect(await end()).toMatchObject({ outcome: 'ok' });
     expect(await bench.linked()).toHaveLength(2);
   });

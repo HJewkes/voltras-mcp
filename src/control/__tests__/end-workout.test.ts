@@ -6,7 +6,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { log } from '../../logger.js';
+import { logSet } from '../../tools/set-log-tools.js';
 import { endWorkoutCommand } from '../end-workout.js';
+import { startWorkoutCommand } from '../start-workout.js';
 import { failStore, setUpBench, units, type Bench } from './fixtures/workout-bench.js';
 
 let bench: Bench;
@@ -154,5 +156,103 @@ describe('end workout', () => {
     failStore(bench.state, 'getAssignmentsForSession', 1);
     expect(await end()).toMatchObject({ outcome: 'refused' });
     expect(await bench.openRows()).toHaveLength(2);
+  });
+});
+
+describe('end workout with no set recorded', () => {
+  const start = () => bench.tap(startWorkoutCommand(bench.deps), { workoutId: 'day-a' });
+  const isOffered = async () => (await start()).outcome === 'ok';
+
+  beforeEach(async () => {
+    bench.connect('left', 'right');
+    expect(await start()).toMatchObject({ outcome: 'ok' });
+  });
+
+  const storeSet = (sessionId: string) => {
+    const at = new Date().toISOString();
+    const set = { id: 'set-1', sessionId, exerciseId: 'cable-chest-press', startedAt: at };
+    return bench.state.store.putSet({ ...set, endedAt: at, reps: [] } as never);
+  };
+
+  const logFreeWeight = () =>
+    logSet(bench.state, { exerciseId: 'barbell-row', weightLbs: 95, reps: 8 } as never);
+
+  it('leaves a workout that the dashboard started to be offered again', async () => {
+    const result = { workoutId: null, units: units(false, false) };
+    expect(await end()).toMatchObject({ outcome: 'ok', result });
+    expect([await bench.openRows(), await bench.linked()]).toEqual([[], []]);
+    expect(await isOffered()).toBe(true);
+  });
+
+  it('does so too when the start linked only one unit', async () => {
+    await end();
+    failStore(bench.state, 'putProgramAssignmentIfAbsent', 2);
+    expect(await start()).toMatchObject({ error: 'link_failed' });
+    expect(await end()).toMatchObject({ outcome: 'ok' });
+    expect(await bench.linked()).toEqual([]);
+  });
+
+  it('does so too when the sessions were left idle for hours', async () => {
+    for (const slot of ['left', 'right']) {
+      bench.live(slot).session!.startedAt = new Date(Date.now() - 7 * 3_600_000).toISOString();
+    }
+    expect(await end()).toMatchObject({ outcome: 'ok' });
+    expect(await bench.linked()).toEqual([]);
+  });
+
+  it('does so on the next tap when a session could not be ended', async () => {
+    failStore(bench.state, 'putSession', 2);
+    expect(await end()).toMatchObject({ outcome: 'failed', error: 'end_failed' });
+    expect(await bench.linked()).toHaveLength(2);
+    expect(await end()).toMatchObject({ outcome: 'ok' });
+    expect(await bench.linked()).toEqual([]);
+  });
+
+  it.each([
+    ['one unit recorded a set', () => storeSet(bench.live('right').session!.sessionId)],
+    ['a set that closed is still being saved', () => Promise.resolve(bench.closeSet('right'))],
+    ['a free-weight set was logged since the start', logFreeWeight],
+    ['the coach marked it done', () => coachLinks('plan.complete_workout')],
+    ['the coach attached it as well', () => coachLinks('plan.attach_to_session')],
+  ])('marks it done when %s', async (_name, act) => {
+    await act();
+    expect(await end()).toMatchObject({ outcome: 'ok', result: { workoutId: 'day-a' } });
+    expect(await bench.linked()).toHaveLength(2);
+  });
+
+  const coachLinks = (tool: 'plan.complete_workout' | 'plan.attach_to_session') =>
+    bench.deps.handlers[tool]({
+      sessionId: bench.live('left').session!.sessionId,
+      workoutTemplateId: 'day-a',
+    });
+
+  it('marks it done when the unit that recorded a set has already ended', async () => {
+    await storeSet(bench.live('left').session!.sessionId);
+    await bench.deps.handlers['session.end']({ slot: 'left' });
+    expect(await end()).toMatchObject({ outcome: 'ok' });
+    expect(await bench.linked()).toHaveLength(2);
+  });
+
+  it('keeps the link of a session that records a set while it is ending', async () => {
+    const real = bench.state.store.putSession.bind(bench.state.store);
+    vi.spyOn(bench.state.store, 'putSession').mockImplementationOnce(async (session) => {
+      await real(session);
+      await storeSet(session.id);
+    });
+    expect(await end()).toMatchObject({ outcome: 'ok' });
+    expect(await bench.linked()).toHaveLength(2);
+  });
+
+  it('says so when the plan still counts it as done', async () => {
+    failStore(bench.state, 'removeUnusedAssignments', 1);
+    const result = { workoutId: 'day-a', units: units(false, false) };
+    expect(await end()).toMatchObject({ outcome: 'failed', error: 'still_done', result });
+  });
+
+  it('leaves a workout that the coach started marked done', async () => {
+    await end();
+    await coachStarts('left');
+    expect(await end()).toMatchObject({ outcome: 'ok', result: { workoutId: 'day-a' } });
+    expect(await bench.linked()).toHaveLength(1);
   });
 });

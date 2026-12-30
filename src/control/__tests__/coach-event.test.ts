@@ -92,7 +92,10 @@ describe('a command that may have changed something', () => {
     ['end_failed', () => failStore(bench.state, 'putSession', 2), end],
     ['may_be_loaded', leaveLoadUnknown, end],
   ])('is one not-confirmed event after %s', async (error, breakIt, tap) => {
-    if (tap === end) await start('before');
+    if (tap === end) {
+      await start('before');
+      bench.closeSet('left');
+    }
     heard.length = 0;
     breakIt();
 
