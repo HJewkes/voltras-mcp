@@ -48,6 +48,17 @@ const DEFAULT_WAKE_PHRASES: readonly string[] = ['hey coach'];
 // rather than an emergency; genuine shouts ("stop", "cut the weight") stay in.
 const MAX_SAFETY_WORDS = 6;
 
+// Words that add nothing to a shouted stop phrase. No negation belongs here:
+// "don't" or "keep" must leave the utterance to the word cap (VW-1262).
+const SHOUT_FILLERS: readonly string[] = [
+  ...['please', 'it', 'now', 'right', 'hey', 'coach', 'just', 'wait', 'no'],
+  ...['ok', 'okay', 'oh', 'ah', 'whoa', 'the', 'weight'],
+];
+
+const ONLY_STOP_PHRASES = new RegExp(
+  `^(?:(?:${[...SAFETY_PHRASES, ...SHOUT_FILLERS].join('|')})(?: |$))+$`,
+);
+
 const LEADING_PUNCT = /^[^\p{L}\p{N}]+/u;
 const TRAILING_PUNCT = /[^\p{L}\p{N}]+$/u;
 
@@ -94,6 +105,11 @@ function findSafetyPhrase(text: string): string | undefined {
   return undefined;
 }
 
+// "stop" said ten times is still a shout, so the word cap does not apply to it.
+function saysOnlyStop(text: string): boolean {
+  return ONLY_STOP_PHRASES.test(text.replace(/[^\p{L}\p{N}']+/gu, ' '));
+}
+
 function matchWake(text: string, phrase: string): RouteResult | undefined {
   const match = phraseRegex(phrase).exec(text);
   if (!match) return undefined;
@@ -117,7 +133,7 @@ export function routeTranscript(
   if (text === '') return { tier: 'ignore' };
 
   const safety = findSafetyPhrase(text);
-  if (safety !== undefined && wordCount(text) < MAX_SAFETY_WORDS) {
+  if (safety !== undefined && (wordCount(text) < MAX_SAFETY_WORDS || saysOnlyStop(text))) {
     return { tier: 'safety', matchedPhrase: safety };
   }
 

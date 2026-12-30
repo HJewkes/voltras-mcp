@@ -1,5 +1,7 @@
 // Unit tests for the pure transcript router (VMCP-02.77 P3).
 // Pure string classification: direct import, no stubs.
+//
+// MUTATION CONTROL: `transcript-router.test.mutations.json`.
 
 import { describe, expect, it } from 'vitest';
 
@@ -216,5 +218,42 @@ describe('routeTranscript — precedence', () => {
 
   it('lets safety beat a command in the same utterance ("stop, drop 5")', () => {
     expect(routeTranscript('stop drop 5')).toEqual({ tier: 'safety', matchedPhrase: 'stop' });
+  });
+});
+
+// VW-1262: the word cap keeps conversation out, but it also dropped a lifter
+// who kept shouting.
+describe('routeTranscript — a stop phrase said over and over', () => {
+  it.each([5, 6, 7, 40])('fires safety on "stop" said %i times', (times) => {
+    const shouted = Array.from({ length: times }, () => 'stop').join(' ');
+    expect(routeTranscript(shouted)).toEqual({ tier: 'safety', matchedPhrase: 'stop' });
+  });
+
+  it.each([
+    ['please stop it now right now', 'stop'],
+    ['Stop! Stop! Stop! Stop! Stop! Stop!', 'stop'],
+    ['hey coach, stop, stop it, please, stop now', 'stop'],
+    ['no no no no stop stop stop', 'stop'],
+    ['let go let go let go let go', 'let go'],
+    ['cut the weight, cut the weight, please', 'cut the weight'],
+    ['drop it drop it drop it now', 'drop it'],
+    ['release the weight right now please coach', 'release'],
+    ['unload unload stop unload abort now please', 'stop'],
+  ])('fires safety on %j', (text, matchedPhrase) => {
+    expect(routeTranscript(text)).toEqual({ tier: 'safety', matchedPhrase });
+  });
+
+  it.each([
+    'we can stop after this set',
+    'please stop the music now coach okay',
+    "please coach don't stop now right now",
+    "don't stop don't stop don't stop don't stop",
+    "don't stop stop stop stop stop stop",
+    "don't just stop it right now please",
+    'please do not stop it now coach',
+    'keep going never stop never stop now',
+    'please wait right now hey coach okay',
+  ])('does not fire safety on %j', (text) => {
+    expect(routeTranscript(text).tier).not.toBe('safety');
   });
 });
