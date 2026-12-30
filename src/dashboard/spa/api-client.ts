@@ -92,8 +92,8 @@ async function failureOf(res: Response): Promise<Failure> {
 }
 
 /** GET a JSON route. Throws on a non-2xx with the server's own message. */
-export async function readJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { cache: 'no-store' });
+export async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { cache: 'no-store', ...(signal && { signal }) });
   if (!res.ok) throw new Error((await failureOf(res)).message);
   return (await res.json()) as T;
 }
@@ -146,13 +146,18 @@ export class ActionRefusedError extends Error {
   }
 }
 
-/** A tool refusal is `ok:false` with the tool's code in `error`; transport errors carry no `ok`. */
+/**
+ * A tool refusal is `ok:false`, and a control command's (VW-1143) is `outcome:'refused'`, with the
+ * code in `error`. Transport errors carry neither.
+ */
 function refusalOf(res: Response, failure: Failure, actionId: string): ActionRefusedError | null {
-  if (failure.detail?.ok !== false || typeof failure.detail.error !== 'string') return null;
+  const { detail } = failure;
+  const isRefusal = detail?.ok === false || detail?.outcome === 'refused';
+  if (!isRefusal || typeof detail.error !== 'string') return null;
   return new ActionRefusedError({
-    code: failure.detail.error,
-    ...(typeof failure.detail.message === 'string' ? { message: failure.detail.message } : {}),
-    result: failure.detail.result,
+    code: detail.error,
+    ...(typeof detail.message === 'string' ? { message: detail.message } : {}),
+    result: detail.result,
     status: res.status,
     actionId,
   });
@@ -216,7 +221,7 @@ function actionIdOf(payload: Record<string, unknown>): string {
   return typeof payload.actionId === 'string' ? payload.actionId : '';
 }
 
-function newActionId(): string {
+export function newActionId(): string {
   return typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;

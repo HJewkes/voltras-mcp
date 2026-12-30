@@ -18,11 +18,13 @@ import {
 import { readReturnCap } from '../tools/plan-tools.js';
 import { exerciseIdOf, ownerSessions, sharedWorkouts } from './next-exercise.js';
 import {
+  targetUnits,
   workOutOffer,
   type LiftFacts,
   type OfferedLoad,
   type OfferFacts,
   type OfferUnit,
+  type TargetUnits,
 } from './offered-load.js';
 import { Refusal } from './workout-sessions.js';
 
@@ -30,6 +32,18 @@ import { Refusal } from './workout-sessions.js';
 const SERVER_RUN = randomUUID();
 
 export async function readOfferedLoad(state: ServerState): Promise<OfferedLoad> {
+  const offer = await readOffer(state);
+  if (offer.kind === 'offer') return offer;
+  const target = await readTargetUnits(state).catch(() => null);
+  return target !== null && 'slots' in target ? { ...offer, slots: target.slots } : offer;
+}
+
+/** The units a load for the lift in hand goes to. A step down asks this too, and needs no plan. */
+export async function readTargetUnits(state: ServerState): Promise<TargetUnits> {
+  return targetUnits(await readLiftFacts(state));
+}
+
+async function readOffer(state: ServerState): Promise<OfferedLoad> {
   try {
     return workOutOffer(await readOfferFacts(state));
   } catch (err) {
@@ -56,7 +70,7 @@ export async function readOfferFacts(state: ServerState): Promise<OfferFacts> {
 }
 
 /** The lift in hand and its units, without the plan. */
-export async function readLiftFacts(state: ServerState): Promise<LiftFacts> {
+async function readLiftFacts(state: ServerState): Promise<LiftFacts> {
   const exerciseId = currentExercise(ownerSessions(state));
   const key = { userId: LOCAL_USER_ID, exerciseId };
   const setups = await state.store.listExerciseSetups(key);

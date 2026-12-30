@@ -22,12 +22,14 @@ import {
   HANDLES,
   openPress,
   planPress,
+  PRESS,
   seedTraining,
 } from './fixtures/offered-lift.js';
-import { setUpBench, type Bench } from './fixtures/workout-bench.js';
+import { planLift, setUpBench, type Bench } from './fixtures/workout-bench.js';
 
 const SIDES = ['left', 'right'] as const;
 type Side = (typeof SIDES)[number];
+const FLY = 'cable-chest-fly';
 const LOST = "Not confirmed. Do not lift. Check the unit's screen.";
 
 let bench: Bench;
@@ -337,12 +339,61 @@ describe.each(SIDES)('nothing is written to either unit when the %s one', (side)
   });
 });
 
+describe('a repeat of a tap made for another lift or session', () => {
+  const both = async (
+    tool: 'session.set_exercise' | 'session.end' | 'session.start',
+    args = {},
+  ) => {
+    for (const slot of SIDES) await bench.deps.handlers[tool]({ slot, ...args });
+  };
+  const changeLift = async () => {
+    await planLift(bench.state, 'day-a', FLY, 2);
+    await both('session.set_exercise', { exerciseId: FLY });
+  };
+  const newSession = async () => {
+    await both('session.end');
+    await both('session.start', { exerciseId: PRESS });
+    for (const slot of SIDES) {
+      const { sessionId } = bench.live(slot).session!;
+      const link = { sessionId, workoutTemplateId: 'day-a' };
+      await bench.deps.handlers['plan.attach_to_session'](link);
+    }
+  };
+
+  it.each([
+    ['another lift', changeLift, 'exercise_changed'],
+    ['a new session', newSession, 'session_changed'],
+  ])('is refused on %s, for the planned load and for a step', async (_name, change, error) => {
+    const first = { ...(await shown()), freshness: screen() };
+    await change();
+    await refuses(bench.tap(apply, first), error);
+    await refuses(tapStep(5, 20, { freshness: first.freshness }), error);
+  });
+
+  it.each([
+    // The fly has no setup card, so it has no offer at all.
+    ['another lift', changeLift, 'units_not_stated'],
+    ['a new session', newSession, 'offer_changed'],
+  ])(
+    'never sets the old planned load on %s, even from a new screen',
+    async (_name, change, error) => {
+      const first = await shown();
+      await change();
+      await refuses(bench.tap(apply, first), error);
+    },
+  );
+});
+
 describe('a load that is not confirmed', () => {
   /** Failed, with no claim about either side, and no unit was written twice. */
   async function fails(error: string): Promise<void> {
     const report = await tapApply();
     expect(report).toMatchObject({ outcome: 'failed', error, message: LOST });
-    expect((report as { result: unknown }).result).toEqual({ perUnitLbs: 45, slots: SIDES });
+    const endedAt = expect.any(Number) as number;
+    // A handover can leave a write behind, so nothing says when that one was over.
+    const end = error === 'LEASE_LOST' ? {} : { endedAt };
+    const result = { perUnitLbs: 45, slots: SIDES, ...end };
+    expect((report as { result: unknown }).result).toEqual(result);
     expect(new Set(weights()).size).toBe(weights().length);
   }
 

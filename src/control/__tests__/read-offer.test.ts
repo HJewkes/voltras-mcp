@@ -112,6 +112,33 @@ describe('the offer read from the store', () => {
   });
 });
 
+describe('with no offer, the units a step down goes to', () => {
+  const ONE = { anchor: 'low', units: 1, unitSlot: 'right' } as const;
+
+  it('are only the one the card names, with two connected', async () => {
+    await card(ONE);
+    await plan({});
+    expect(await read()).toMatchObject({ kind: 'none', slots: ['right'] });
+  });
+
+  it('are both units of a bar', async () => {
+    await plan({ targetWeightLbs: 140 });
+    expect(await read()).toMatchObject({ kind: 'none', slots: ['left', 'right'] });
+  });
+
+  it('are known even when the plan cannot be read', async () => {
+    vi.spyOn(bench.state.store, 'getPlannedExercisesForTemplate').mockRejectedValue(new Error('x'));
+    expect(await read()).toMatchObject({ reason: 'offer_unreadable', slots: ['left', 'right'] });
+  });
+
+  it('are left out when a unit is missing, or the units are on different lifts', async () => {
+    bench.live('right').setSessionExercise('cable-crunch', undefined);
+    expect(await read()).not.toHaveProperty('slots');
+    bench.state.slots.get('right')!.client = { isConnected: false } as never;
+    expect(await read()).not.toHaveProperty('slots');
+  });
+});
+
 describe('the lift in hand', () => {
   it('has no offer when it is planned twice, or not at all', async () => {
     await plan({ targetWeightLbs: 40, targetWeightScale: 'bar_total', orderIndex: 5 }, 'again');
