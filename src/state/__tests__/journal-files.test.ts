@@ -17,7 +17,6 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { log } from '../../logger.js';
-import type { McpChannelPublisher } from '../channel-publisher.js';
 import { loadJournalConfig, type JournalConfig } from '../journal-config.js';
 import { journalFileName, openJournalFile, pruneJournals } from '../journal-files.js';
 import { startSessionJournal } from '../journal-install.js';
@@ -113,7 +112,7 @@ function fakeState(journal: JournalConfig): ServerState {
   } as unknown as ServerState;
 }
 
-const fakeChannels = { setTap: () => undefined } as unknown as McpChannelPublisher;
+const fakeChannels = { setTap: () => undefined };
 
 describe('journal switch', () => {
   it('writes no file when the journal is off', () => {

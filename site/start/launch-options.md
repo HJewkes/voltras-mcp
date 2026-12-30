@@ -13,6 +13,8 @@ sources:
   - src/store/sqlite-store.ts
   - src/dashboard/server.ts
   - src/server.ts
+  - src/serve.ts
+  - src/state/unit-owner.ts
   - scripts/preflight.mjs
   - scripts/lib/preflight-gates.mjs
 lastVerified: 2026-09-30
@@ -157,7 +159,8 @@ you set `VMCP_DASHBOARD_PORT` in the `env` block or in `.launch.env`
 ## Running more than one instance
 
 Every Claude Code session starts its own `voltras-mcp` process. Two processes with default
-settings collide in two places.
+settings collide in two places. Only one of them can use the units; see
+[one server at a time](#running-without-claude-voltras-mcp-serve).
 
 - **Port 7723.** The second dashboard cannot bind it, so it binds an OS-assigned port and
   logs both. Ask [`server.health`](/reference/server) for this session's `dashboardUrl`
@@ -175,6 +178,33 @@ claude mcp add voltras-b \
   -e VMCP_DASHBOARD_PORT=7724 \
   -- node "$PWD/dist/bin.js"
 ```
+
+## Running without Claude: voltras-mcp serve
+
+::: warning Not ready for real units
+`voltras-mcp serve` runs with a practice unit only. With real units it exits and says so
+(`src/serve.ts`<!-- anchor: function refuseRealUnits -->). Keep using a Claude session to train.
+:::
+
+`serve` starts the server with no Claude session: the database, the dashboard page, set
+recording and the load checks. To try it on a scratch database, from the repo root:
+
+```bash
+VOLTRA_ADAPTER=mock VMCP_DB_PATH=/tmp/vmcp-serve.sqlite node dist/bin.js serve
+```
+
+- **It keeps one address.** It takes port 7723, or the one in `VMCP_DASHBOARD_PORT`. If that port
+  is taken it exits and says so. It never moves to another
+  (`src/serve.ts`<!-- anchor: It never moves to another port -->).
+- **It stops when you stop it,** with Ctrl-C or a stop signal. Closing its input does not end it.
+- **The page cannot connect a unit yet,** so it cannot start a workout by itself.
+
+One server at a time can use the units, for each account on the computer. `serve` takes them
+when it starts, also with a practice unit. A server that Claude started takes them at its first
+scan or connect with real units, and keeps them until it ends
+(`src/state/unit-owner.ts`<!-- anchor: export function claimBeforeRadioUse -->). The second one is told
+which program has them, and nothing is taken from the first. If a server crashes or is killed,
+the units are free at once.
 
 ## Resources and subscriptions
 

@@ -1,0 +1,59 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "every workout of the day shows every logged set",
+      "file": "src/dashboard/read-models/session-free-weights.ts",
+      "find": "sets.filter(belongsTo(session, others))",
+      "replace": "sets",
+      "kills": [
+        "the free-weight lifts on a workout summary go to the workout they followed when a day holds two"
+      ]
+    },
+    {
+      "name": "the day is read in UTC",
+      "file": "src/dashboard/read-models/session-free-weights.ts",
+      "find": "const date = localDate(session.startedAt)",
+      "replace": "const date = session.startedAt.slice(0, 10)",
+      "kills": [
+        "the free-weight lifts on a workout summary count an evening as one day, though UTC has turned over"
+      ]
+    },
+    {
+      "name": "a guest's page reads the owner's day",
+      "file": "src/dashboard/read-models/session-free-weights.ts",
+      "find": "...(session.lifter === undefined ? {} : { lifter: session.lifter }),",
+      "replace": "",
+      "kills": [
+        "the free-weight lifts on a workout summary leave out another day's sets and another lifter's"
+      ]
+    },
+    {
+      "name": "a test session shows free weights",
+      "file": "src/dashboard/read-models/session-free-weights.ts",
+      "find": "!countsAsTraining(session) || ",
+      "replace": "",
+      "kills": [
+        "the free-weight lifts on a workout summary stay off a test session, which never claims them from a workout either"
+      ]
+    },
+    {
+      "name": "latest leaves the workout for the logged set",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "((await workoutOnDayOf(store, latest)) ?? latest).id",
+      "replace": "latest.id",
+      "kills": [
+        "the latest summary after a hand-logged set stays on the workout, which shows the set"
+      ]
+    },
+    {
+      "name": "a pair is not marked per hand",
+      "file": "src/dashboard/read-models/per-hand.ts",
+      "find": "set.loadBasis === 'dumbbell_each' ? { isPerHand: true } : {}",
+      "replace": "{}",
+      "kills": [
+        "the free-weight lifts on a workout summary show only what the lifter said: no speed, verdict or next load"
+      ]
+    }
+  ]
+}

@@ -360,6 +360,44 @@ describe('a bar two units share (VW-1177)', () => {
   });
 });
 
+describe('a dumbbell lift logged by hand (VW-1177)', () => {
+  /** The chest fly as the server sends a hand-logged pair: loads and reps, nothing measured. */
+  function onDumbbells(weightLbs: number): SessionSummaryView {
+    const view = loadSummary('1-current');
+    const unmeasured = { velocityLossPct: null, bestRepVelocity: null, repVelocities: [] };
+    const exercises = view.exercises.map((e) => ({
+      ...e,
+      verdict: null,
+      progression: null,
+      progressionNote: 'Not in your current program, so there is no load to progress.',
+      sets: e.sets.map((set) => ({ ...set, ...unmeasured, weightLbs, isPerHand: true as const })),
+    }));
+    return { ...view, exercises };
+  }
+
+  it('shows the load in each hand, and a dash or a reason for what nobody measured', async () => {
+    const page = await mountView(onDumbbells(35));
+
+    expect(all(page, 'summary-set').map((el) => el.textContent)).toEqual([
+      '1535 lb each—',
+      '2535 lb each—',
+    ]);
+    expect(page.textContent).toContain('No bar-speed data');
+    expect(page.textContent).toContain('Next timeNo recommendation');
+    expect(page.querySelector('[aria-expanded]')).toBeNull();
+  });
+
+  it('gives a three-digit load a wider column on a phone, so "each" is not cut off', async () => {
+    vi.mocked(useIsNarrowViewport).mockReturnValue(true);
+    const columns = async (weightLbs: number): Promise<string | undefined> =>
+      all(await mountView(onDumbbells(weightLbs)), 'summary-set')[0]?.style.gridTemplateColumns;
+
+    expect(await columns(35)).toMatch(/^66px 82px/);
+    act(() => root?.unmount());
+    expect(await columns(105)).toMatch(/^66px 96px/);
+  });
+});
+
 describe('where the cards go (VW-1177)', () => {
   const columnsOf = (container: HTMLElement): number[] =>
     all(container, 'summary-column').map((column) => all(column, 'summary-card').length);

@@ -11,17 +11,12 @@
 // `register*Tools(server, state, placeholders)` call: N servers over one state
 // is already the shape the tool layer is written against.
 //
-// STILL SINGULAR (deliberately out of scope here, see VMCP-01.63): the
-// `state.channels` publisher and the `state.server` handle are single fields on
-// `ServerState`, so with two connections the last `activate()` would win. This
-// module does not touch them — `runServer` still owns that wiring, and the
-// fan-out rework is P3's job. Do not "fix" it by assigning them from
-// `activate()`; that would silently make the second connection steal channel
-// delivery from the first.
+// Events are not wired here. The process has one publisher (`state/event-hub.ts`), which
+// reads `state.clients` on every event: registering a connection is what makes it hear them.
 
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { McpChannelPublisher, noopChannelPublisher } from './state/channel-publisher.js';
+import { McpChannelPublisher } from './state/channel-publisher.js';
 import { applyToolCallJournal } from './tools/tool-call-journal.js';
 import { publishCoachLine } from './state/event-bridge.js';
 import { errorResult, type ToolResult } from './tools/helpers.js';
@@ -210,7 +205,7 @@ function registerRealTools(
   registerServerTools(server, state, placeholders);
   registerDebugTools(server, state, placeholders);
   // The coach-line sink reads `state.channels` at call time (VW-289): tools are
-  // registered before `wireProcessState` finishes teeing the publisher.
+  // registered per connection, and the publisher belongs to the process.
   registerSystemTools(server, placeholders, undefined, state.voice, (line) =>
     publishCoachLine(state, line),
   );
@@ -396,16 +391,8 @@ export function createClientConnection(
         }
       }
       state.lease.releaseOnDisconnect(clientId);
+      // The event hub reads this map, so nothing more is sent to this client.
       state.clients.delete(clientId);
-      // These two fields are process-wide but currently point at whichever
-      // connection wired them (see wireProcessState). If that was US, clear them
-      // rather than leave a dangling reference — otherwise the event bridge goes
-      // on publishing into a closed McpServer. Fanning them out per client is
-      // VMCP-01.63; this just stops close() making it worse.
-      if (state.server === server) {
-        delete state.server;
-        state.channels = noopChannelPublisher;
-      }
       // Drop the state reference so a closed connection's resource callbacks
       // cannot resolve against live state after teardown.
       delete stateBox.value;
