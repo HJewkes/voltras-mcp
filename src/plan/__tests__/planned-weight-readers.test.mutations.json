@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the summary adds to a number nobody explained",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "if (counts !== 'total' || eachLbs === undefined) return undefined;",
+      "replace": "if (counts !== 'total' || eachLbs === undefined) return { perUnitLbs: row.targetWeightLbs };",
+      "kills": [
+        "an unexplained weight on a shared bar (VW-1186) gives a message no load to state",
+        "an unexplained weight on a shared bar (VW-1186) gives the session summary no next load when the session recorded none"
+      ]
+    },
+    {
+      "name": "the summary reads the total as one unit's number",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "?.perUnitLbs ?? null",
+      "replace": "?.totalLbs ?? null",
+      "kills": [
+        "a planned weight in the session summary (VW-1186) is one unit's number when the row says it is the total"
+      ]
+    },
+    {
+      "name": "the summary skips the reading",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "await plannedUnitLoad(units, planned)",
+      "replace": "planned.targetWeightLbs ?? null",
+      "kills": [
+        "an unexplained weight on a shared bar (VW-1186) gives the session summary no next load when the session recorded none"
+      ]
+    },
+    {
+      "name": "a lift nobody can look up is read as a bar",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "units === undefined ? 'unreadable'",
+      "replace": "units === undefined ? 'shared_bar'",
+      "kills": [
+        "a planned weight in the session summary (VW-1186) is not known without a way to look the lift up"
+      ]
+    },
+    {
+      "name": "an unmarked number on a bar gives a setting",
+      "file": "src/plan/planned-load.ts",
+      "find": "if (lift !== 'shared_bar' && row.externalId === undefined) return undefined;",
+      "replace": "if (row.externalId === undefined) return undefined;",
+      "kills": ["an unexplained weight on a shared bar (VW-1186) gives no unit a setting"]
+    }
+  ]
+}

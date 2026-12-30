@@ -95,7 +95,7 @@
     {
       "name": "resolve the rest and pace in a replay",
       "file": "src/dashboard/server.ts",
-      "find": "  if (state.replay !== undefined) {\n    return { ...buildSnapshotView({ ...gathered, replay: state.replay }), rev };\n  }\n",
+      "find": "  if (state.replay !== undefined) {\n    return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };\n  }\n",
       "replace": "",
       "kills": [
         "the snapshot sends no rest or pace, which would run on the clock of the machine replaying"
