@@ -147,9 +147,9 @@
     },
     {
       "name": "a spoken weight reaches a held slot",
-      "file": "src/tools/voice-weight.ts",
-      "find": "context.isReleaseHeld(choice.slot.slot)",
-      "replace": "false",
+      "file": "src/state/load-state.ts",
+      "find": "  if (isReleaseHeld(slot)) return 'unknown';\n",
+      "replace": "",
       "kills": ["refuses a spoken weight"]
     },
     {

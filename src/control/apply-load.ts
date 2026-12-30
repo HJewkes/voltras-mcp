@@ -85,6 +85,15 @@ async function planStep(
     throw new Refusal('load_changed', 'The load changed. Read the snapshot again.');
   }
   const perUnitLbs = currentLbs + deltaLbs;
+  checkMove(state, { perUnitLbs, isRaise, ceilingLbs });
+  return { perUnitLbs, slots };
+}
+
+/** The rules on every new number that is not the offer itself, tapped or spoken. */
+export function checkMove(
+  state: ServerState,
+  { perUnitLbs, isRaise, ceilingLbs }: { perUnitLbs: number; isRaise: boolean; ceilingLbs: number },
+): void {
   if (perUnitLbs < UNIT_LADDER.minLbs || perUnitLbs > UNIT_LADDER.maxLbs) {
     throw new Refusal('out_of_range', 'A unit cannot be set to that.');
   }
@@ -95,7 +104,6 @@ async function planStep(
   if (isRaise && limitLbs !== undefined && perUnitLbs > limitLbs) {
     throw new Refusal('over_load_limit', 'That is over your load limit.');
   }
-  return { perUnitLbs, slots };
 }
 
 interface StepBounds {
@@ -104,7 +112,7 @@ interface StepBounds {
 }
 
 /** From the offer as it is now, not from the last number applied, so steps cannot add up. */
-async function raiseTo(state: ServerState): Promise<StepBounds> {
+export async function raiseTo(state: ServerState): Promise<StepBounds> {
   const { slots, perUnitLbs } = await currentOffer(state);
   return { slots, ceilingLbs: perUnitLbs + TAP_CEILING_LBS };
 }
@@ -122,7 +130,7 @@ async function currentOffer(state: ServerState): Promise<LoadOffer> {
 }
 
 /** The one weight every unit has reported on this connection. */
-function reportedWeight(state: ServerState, slotIds: readonly string[]): number {
+export function reportedWeight(state: ServerState, slotIds: readonly string[]): number {
   const [weight, ...others] = new Set(
     slotsOf(state, slotIds).map(({ client }) => client.confirmedSettings.weight),
   );
@@ -137,7 +145,10 @@ function reportedWeight(state: ServerState, slotIds: readonly string[]): number 
 }
 
 /** The check runs in the same step as the handler call, so nothing can change in between. */
-async function setLoad({ state, handlers }: WorkoutDeps, plan: LoadResult): Promise<CommandResult> {
+export async function setLoad(
+  { state, handlers }: WorkoutDeps,
+  plan: LoadResult,
+): Promise<CommandResult> {
   const { perUnitLbs, slots } = plan;
   const refusal = whyNotReady(state, slots);
   if (refusal !== null) {
@@ -212,10 +223,10 @@ function notConnected(): Refusal {
   return new Refusal('unit_missing', 'A unit this exercise uses is not connected.');
 }
 
-function notReported(): Refusal {
+export function notReported(): Refusal {
   return new Refusal('settings_unknown', 'A unit has not reported its settings. Ask the coach.');
 }
 
-function slotsOf(state: ServerState, slotIds: readonly string[]): SlotState[] {
+export function slotsOf(state: ServerState, slotIds: readonly string[]): SlotState[] {
   return [...state.slots.values()].filter(({ slotId }) => slotIds.includes(slotId));
 }

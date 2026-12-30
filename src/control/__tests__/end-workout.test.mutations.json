@@ -11,7 +11,7 @@
     {
       "name": "an open set reads as a loaded cable",
       "file": "src/control/run-command.ts",
-      "find": "loan.reason === 'engaged' && this.isSetOpen()",
+      "find": "loan.reason === 'engaged' && isSetOpen",
       "replace": "loan.reason !== loan.reason",
       "kills": ["end workout is refused with a set open, and the set goes on"]
     },

@@ -20,6 +20,7 @@ import type { ChannelEvent, ChannelPublisher } from '../../state/channel-publish
 import type { AudioSource, Vad, VoiceListenerDeps } from '../../voice/voice-listener.js';
 import type { ToolResult } from '../helpers.js';
 import type { VoiceSafetyContext } from '../voice-tools.js';
+import type { CommandResult } from '../../control/run-command.js';
 import type { VoiceWeightContext } from '../voice-weight.js';
 
 type Callback = (args: unknown, extra?: unknown) => Promise<ToolResult>;
@@ -711,45 +712,44 @@ describe('voice_input timing instrumentation', () => {
 // The weight fast-path, end to end through the tool: a spoken command reaches
 // the device setter without the model, and the model learns it already landed.
 describe('system.listen_start — weight fast-path wiring', () => {
-  function weightContext(currentWeightLbs: number | null = 50) {
-    const setWeight = vi.fn(async () => undefined);
+  function weightContext(answer: CommandResult) {
+    const change = vi.fn(async () => answer);
     const context: VoiceWeightContext = {
-      slots: () => [
-        { slot: 'right', activeSetStartedAtMs: 1, lastSetEndedAtMs: null, currentWeightLbs },
-      ],
-      isLent: () => false,
-      isReleaseHeld: async () => false,
-      setWeight,
+      slots: () => ['right'],
+      change,
+      isLifting: () => false,
+      say: () => undefined,
     };
-    return { context, setWeight };
+    return { context, change };
   }
 
   it('applies a heard weight command locally and publishes voice_command_applied', async () => {
-    const { context, setWeight } = weightContext();
+    const result = { perUnitLbs: 70, slots: ['right'], isBar: false, before: null };
+    const { context, change } = weightContext({ outcome: 'ok', result });
     const h = buildHarness(null, {}, context);
     await h.start({});
     h.whisperTranscripts.push('set it to 70');
     feedSegment(h);
     await settle();
-    expect(setWeight).toHaveBeenCalledWith('right', 70);
+    expect(change).toHaveBeenCalledWith({ kind: 'to', lbs: 70 });
     const types = h.events.map((e) => e.meta.event_type);
     expect(types).toEqual(['voice_command_applied']);
     expect(h.events[0].meta.slot).toBe('right');
   });
 
-  it('publishes voice_command_rejected plus voice_input when it cannot act', async () => {
-    const { context, setWeight } = weightContext(null);
+  it('publishes voice_command_rejected plus voice_input when it is refused', async () => {
+    const message = 'Finish the set first.';
+    const { context } = weightContext({ outcome: 'refused', error: 'set_open', message });
     const h = buildHarness(null, {}, context);
     await h.start({});
     h.whisperTranscripts.push('up 10');
     feedSegment(h);
     await settle();
-    expect(setWeight).not.toHaveBeenCalled();
     expect(h.events.map((e) => e.meta.event_type)).toEqual([
       'voice_command_rejected',
       'voice_input',
     ]);
-    expect(h.events[0].meta.reason).toBe('unknown_current_weight');
+    expect(h.events[0].meta.reason).toBe('set_open');
   });
 
   it('leaves the command with the model when no weight context is wired', async () => {

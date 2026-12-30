@@ -231,18 +231,7 @@ export class CommandRunner {
   ): Promise<CommandResult> {
     const stale = staleReason(freshness, this.readFreshness());
     if (stale !== null) return refused(stale);
-    const loan = await this.state.lease
-      .borrow(() => runSafely(command, input))
-      .catch((err: unknown) => {
-        log.warn(`control: ${command.name} did not finish, so its loan was ended`, err);
-        return { ok: true as const, value: failedBy(err) };
-      });
-    if (loan.ok) return loan.value;
-    return refused(loan.reason === 'engaged' && this.isSetOpen() ? 'set_open' : loan.reason);
-  }
-
-  private isSetOpen(): boolean {
-    return [...this.state.slots.values()].some(({ live }) => live.set !== undefined);
+    return runLent(this.state, command.name, () => command.run(input));
   }
 
   private readFreshness() {
@@ -250,13 +239,27 @@ export class CommandRunner {
   }
 }
 
-/** A throw may come after a write, so it is `failed`, and keeps its code (`LEASE_LOST`). */
-async function runSafely(
-  command: ControlCommand,
-  input: Record<string, unknown>,
+/** Run `body` on a loan of the units. A spoken change takes this path too (VW-1263). */
+export async function runLent(
+  { lease, slots }: Pick<ServerState, 'slots' | 'lease'>,
+  name: string,
+  body: () => Promise<CommandResult>,
 ): Promise<CommandResult> {
+  const loan = await lease
+    .borrow(() => runSafely(body))
+    .catch((err: unknown) => {
+      log.warn(`control: ${name} did not finish, so its loan was ended`, err);
+      return { ok: true as const, value: failedBy(err) };
+    });
+  if (loan.ok) return loan.value;
+  const isSetOpen = [...slots.values()].some(({ live }) => live.set !== undefined);
+  return refused(loan.reason === 'engaged' && isSetOpen ? 'set_open' : loan.reason);
+}
+
+/** A throw may come after a write, so it is `failed`, and keeps its code (`LEASE_LOST`). */
+async function runSafely(body: () => Promise<CommandResult>): Promise<CommandResult> {
   try {
-    const result = await command.run(input);
+    const result = await body();
     if (result.outcome !== 'ok' || !isLoanRevoked()) return result;
     const message = 'Another client took the units, so this is not confirmed.';
     return { outcome: 'failed', error: 'LEASE_LOST', message, result: result.result };
@@ -282,7 +285,7 @@ const REFUSALS: Readonly<Record<RefusalCode, string>> = {
   engaged: 'a cable may be loaded',
   transferring: 'the units are being handed to another coach session',
   command_in_flight: 'the coach is changing something',
-  already_lent: 'another screen is changing something',
+  already_lent: 'another change is still running',
   not_recorded: 'the command could not be recorded, so it was not run',
 };
 

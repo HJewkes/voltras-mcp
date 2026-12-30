@@ -19,9 +19,10 @@ export type WeightCommandSlot = 'left' | 'right';
 export type WeightCommand =
   | { kind: 'absolute'; lbs: number; slot?: WeightCommandSlot }
   | { kind: 'relative'; deltaLbs: number; slot?: WeightCommandSlot }
+  | { kind: 'step'; sign: 1 | -1; slot?: WeightCommandSlot }
   | { kind: 'undo'; slot?: WeightCommandSlot };
 
-/** Step applied by a bare "lighter" / "heavier" with no number. */
+/** Step on each unit for a bare "lighter" / "heavier" with no number. */
 export const DEFAULT_STEP_LBS = 5;
 
 /**
@@ -395,7 +396,7 @@ function parseNumbered(tokens: string[], run: NumberRun): WeightCommand | null {
 function parseStep(tokens: string[]): WeightCommand | null {
   if (!tokens.every((token) => STEP_WORDS.has(token))) return null;
   const sign = direction(tokens);
-  return sign === null ? null : { kind: 'relative', deltaLbs: sign * DEFAULT_STEP_LBS };
+  return sign === null ? null : { kind: 'step', sign };
 }
 
 /** A spelled-out number is one spoken quantity, not four words of sentence. */

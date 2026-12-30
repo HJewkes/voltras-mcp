@@ -70,7 +70,7 @@ export async function readOfferFacts(state: ServerState): Promise<OfferFacts> {
 }
 
 /** The lift in hand and its units, without the plan. */
-async function readLiftFacts(state: ServerState): Promise<LiftFacts> {
+export async function readLiftFacts(state: ServerState): Promise<LiftFacts> {
   const exerciseId = currentExercise(ownerSessions(state));
   const key = { userId: LOCAL_USER_ID, exerciseId };
   const setups = await state.store.listExerciseSetups(key);

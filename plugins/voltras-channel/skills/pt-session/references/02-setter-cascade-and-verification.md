@@ -96,7 +96,7 @@ Mode-config setters (isokinetic, damper, band, assist) produce no confirmation e
 
 - **Between sets**: `device.set_weight`, verify, then `set.start`. The set header takes its weight when the set starts (VW-165), so a weight change after arming leaves the header wrong and fires `weight_implied_mismatch` at close.
 - **Under tension**: does not apply to the set in progress. The write still goes through and the result carries `weightChangeWarning`; read it out. If the user asks for more weight mid-set, say "that won't take until you let the cable go slack" and change it at the boundary.
-- **By voice**: with `system.listen_start` armed, "set it to 70" / "up 10" / "drop 5" apply locally and arrive as `voice_command_applied`. The write already happened; verify with `get_state` if it matters, do not re-issue.
+- **By voice**: with `system.listen_start` armed, "set it to 70" / "up 10" / "drop 5" apply locally between sets and arrive as `voice_command_applied`. The write already happened and every unit confirmed it, so do not re-issue. During a set, or while a cable may be loaded, a spoken change is refused. On a shared bar the number is the total, and both units change together.
 
 ## Stops and unloads: read the verdict
 

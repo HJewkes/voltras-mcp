@@ -396,7 +396,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'system.listen_start': {
     job: 'rest',
     when: 'The lifter wants voice control',
-    rule: 'Safety phrases unload EVERY connected slot with no model turn. A `voice_command_applied` event means the write already happened',
+    rule: 'Safety phrases unload EVERY connected slot with no model turn. A `voice_command_applied` event means the write already happened and is confirmed',
   },
   'system.listen_stop': {
     job: 'rest',

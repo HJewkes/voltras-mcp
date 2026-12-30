@@ -42,10 +42,14 @@ const RELATIVE: [string, number][] = [
   ['drop 5', -5],
   ['take off ten', -10],
   ['lower it 15', -15],
-  ['lighter', -5],
-  ['heavier', 5],
-  ['make it lighter', -5],
   ['add twenty five', 25],
+];
+
+/** No number was said, so the caller picks the step: one press of the buttons. */
+const STEPS: [string, 1 | -1][] = [
+  ['lighter', -1],
+  ['heavier', 1],
+  ['make it lighter', -1],
 ];
 
 const UNDO = [
@@ -96,6 +100,12 @@ describe('parseWeightCommand — absolute cues', () => {
 describe('parseWeightCommand — relative cues', () => {
   it.each(RELATIVE)('parses %j as a delta', (text, deltaLbs) => {
     expect(parseWeightCommand(text)).toEqual({ kind: 'relative', deltaLbs });
+  });
+});
+
+describe('parseWeightCommand — a step with no number', () => {
+  it.each(STEPS)('parses %j as one step', (text, sign) => {
+    expect(parseWeightCommand(text)).toEqual({ kind: 'step', sign });
   });
 });
 
@@ -263,8 +273,8 @@ const PROMISED: [string, WeightCommand][] = [
   ['up 10', { kind: 'relative', deltaLbs: 10 }],
   ['drop 5', { kind: 'relative', deltaLbs: -5 }],
   ['take off ten', { kind: 'relative', deltaLbs: -10 }],
-  ['lighter', { kind: 'relative', deltaLbs: -5 }],
-  ['heavier', { kind: 'relative', deltaLbs: 5 }],
+  ['lighter', { kind: 'step', sign: -1 }],
+  ['heavier', { kind: 'step', sign: 1 }],
   ['cancel', { kind: 'undo' }],
   ['never mind', { kind: 'undo' }],
   ['undo that', { kind: 'undo' }],
@@ -276,7 +286,7 @@ const STILL_COMMANDS: [string, WeightCommand][] = [
   ['can we go to 65', { kind: 'absolute', lbs: 65 }],
   ['alright, set the weight to 70', { kind: 'absolute', lbs: 70 }],
   ['go back to 65', { kind: 'absolute', lbs: 65 }],
-  ['make it a little lighter', { kind: 'relative', deltaLbs: -5 }],
+  ['make it a little lighter', { kind: 'step', sign: -1 }],
   ['go to 40 on the left', { kind: 'absolute', lbs: 40, slot: 'left' }],
   ['add 10 on the right side', { kind: 'relative', deltaLbs: 10, slot: 'right' }],
 ];

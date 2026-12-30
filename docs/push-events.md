@@ -44,8 +44,8 @@ already carries.
 Most events also carry a `slot` meta key naming which slot fired it: `primary` for
 single-device flows, `left` / `right` when two units are connected. Coaching surfaces
 filter on `slot` to keep parallel rep streams apart. Some of those get `slot` injected by
-`channels.forSlot(slotId).publish(...)`; others (`voice_command_applied`,
-`voice_command_rejected` when a slot resolved, `deterministic_stop_triggered`,
+`channels.forSlot(slotId).publish(...)`; others (`voice_command_applied`
+when one unit changed, `deterministic_stop_triggered`,
 `deterministic_stop_unavailable` when exactly one slot was evaluated) have it embedded
 directly in the event's own payload instead — either way a consumer just reads `slot`.
 
@@ -62,6 +62,8 @@ which is worse than an absent one:
   `error_code`, not by event type alone.
 - `voice_input` — the general conversational-utterance event never resolves a slot; it
   isn't about a specific device.
+- `voice_command_rejected` — a refused change is about the lift, which may use two units. Its
+  `reason` says why.
 - `voltras_available` — fires while scanning, before any device is bound to a slot.
 - `debug.push_test_channel`'s probe — a diagnostic round-trip that echoes back exactly
   the caller's own `meta` plus a `nonce`; it gets `at`, but never a synthesized `slot`.
@@ -467,31 +469,51 @@ Recognized weight cues, wake phrase optional:
   "one-thirty"). A bare number is a command only at 20 lb and above, so counting reps
   aloud cannot write a weight.
 - relative — "up 10", "add five", "bump it 5", "go up ten", "down 10", "drop 5",
-  "take off ten", plus "lighter" / "heavier" for a 5 lb step.
-- cancel — "cancel", "never mind", "undo that". One deep per slot, reverting to the
-  weight held before that slot's last local command.
-- slot targeting — an explicit "left" / "right" wins; otherwise the slot that most
-  recently had a set (active beats finished), or the only connected one.
+  "take off ten", plus "lighter" / "heavier" for the step the dashboard buttons take, 5 lb on
+  each unit.
+- cancel — "cancel", "never mind", "undo that". One deep, back to the load before the last
+  confirmed spoken change, on the same units.
+- one side — "left" / "right" names one unit, only on a lift with a handle on each unit.
 
-`voice_command_applied` means **the write already happened**: do not call
-`device.set_weight` for it. `previous_lbs` is what "cancel" would restore, and
-`clamped` is `true` when a relative step ran into the 5-200 lb bound.
+**How a number is read.** On a shared bar it is the total of both cables, and both units change
+together or not at all: "set it to 70" is 35 on each and is spoken back as "70 total, 35 each".
+"Add ten" is 5 on each. A number that does not split evenly is refused, with the numbers that
+work, and so is a named side. On a lift with separate handles it is the setting of each unit.
 
-`voice_command_rejected` carries a `reason` and is always published together with the
-ordinary `voice_input`, so the model can still act on the request:
+**What is refused.** A spoken change passes the checks a tap on the dashboard's load buttons
+passes. It is refused during a set, while a cable may be loaded, and while a release is pending.
+It needs an open workout whose exercise has a setup card. A raise also needs a planned weight,
+stops 10 lb over it on each unit, and holds to the return-from-a-break load and the lifter's own
+limit. "Cancel" passes the same checks.
 
-| Reason                   | Meaning                                                     |
-| ------------------------ | ----------------------------------------------------------- |
-| `ambiguous_slot`         | Two slots connected, no active set, no side word spoken.    |
-| `slot_not_connected`     | The named side has no connected device.                     |
-| `no_connected_slot`      | Nothing is connected.                                       |
-| `out_of_range`           | An absolute target outside 5-200 lb (refused, not clamped). |
-| `unknown_current_weight` | A relative step with no reported weight to step from.       |
-| `nothing_to_undo`        | No local voice change on that slot to revert.               |
-| `device_lent`            | A paired screen is changing the device; retry in a moment.  |
-| `release_pending`        | That unit's release is still queued; do not load it.        |
-| `set_failed`             | The device rejected the write; `detail` carries the error.  |
-| `no_weight_context`      | The fast-path is not wired in this server build.            |
+**What the lifter hears.** The new load, only after every unit has reported it, or a short
+reason. While a set is open or a unit reads loaded nothing is said, because the mic hears
+nothing while the server speaks. The event still arrives.
+
+`voice_command_applied` means **the write already happened and is confirmed**: do not call
+`device.set_weight` for it. `weight_lbs` is what each unit is set to, `total_lbs` is both cables
+on a shared bar, `slots` names the units, and `previous_lbs` in the body is what each unit had.
+
+`voice_command_rejected` is always published together with the ordinary `voice_input`. Its
+`detail` is the sentence the lifter hears. `applied` is `false` when nothing was sent to a unit.
+It is `unknown` when a write went out and was not confirmed: nobody should lift until every unit
+has been read. Do not make a refused change with `device.set_weight`, which skips these limits.
+
+| Reason                                          | Meaning                                                                |
+| ----------------------------------------------- | ---------------------------------------------------------------------- |
+| `set_open`                                      | A set is open. Change it after the set.                                |
+| `engaged`, `may_be_loaded`                      | A cable may be loaded. A unit with a late release reads so too.        |
+| `release_pending`                               | A unit is still releasing its load.                                    |
+| `uneven`                                        | The number does not split evenly on a shared bar.                      |
+| `side_on_a_bar`, `side_not_used`                | One side was named on a shared bar, or a unit the lift does not use.   |
+| `over_tap_ceiling`, `over_load_limit`           | Too far over the planned load, or over the lifter's own limit.         |
+| `out_of_range`                                  | A unit takes 5 to 200 lb. Refused, not clamped.                        |
+| `no_session`, `units_not_stated`                | No workout is open, or no setup card says how the lift uses the units. |
+| `not_in_plan`, `no_weight` and other plan codes | A raise, and the plan has no weight to measure it from.                |
+| `loads_differ`, `settings_unknown`              | A step, and the units hold two loads, or one has not reported.         |
+| `nothing_to_undo`                               | No earlier spoken change on this lift to go back from.                 |
+| `already_lent`, `command_in_flight`             | Another change is still running; retry in a moment.                    |
+| `no_connected_slot`, `no_weight_context`        | No unit is connected, or the fast-path is not wired in this build.     |
 
 Conversation about weight ("how much should I use", "that was seventy pounds last
 time", "don't set it to 70") never reaches the fast-path — it routes to `voice_input`

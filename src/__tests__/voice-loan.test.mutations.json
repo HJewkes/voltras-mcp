@@ -2,21 +2,11 @@
   "v": 1,
   "mutations": [
     {
-      "name": "let a spoken weight change write during a loan",
-      "file": "src/tools/voice-weight.ts",
-      "find": "    if (context.isLent()) return reject(channels, event, 'device_lent', choice.slot.slot);\n",
+      "name": "let a spoken weight change run during a loan",
+      "file": "src/state/write-lease.ts",
+      "find": "    if (this.loan !== null) return 'already_lent';\n",
       "replace": "",
-      "kills": ["is refused without writing, and says to retry"]
-    },
-    {
-      "name": "do not count a spoken weight change as a device command",
-      "file": "src/tools/voice-weight-context.ts",
-      "find": "state.lease.commands.run(() => setSlotWeight(state, slotId, lbs))",
-      "replace": "setSlotWeight(state, slotId, lbs)",
-      "kills": [
-        "is refused until the write lands",
-        "is refused until the write fails, and allowed after it"
-      ]
+      "kills": ["is refused without writing"]
     },
     {
       "name": "refuse the spoken stop during a loan",
