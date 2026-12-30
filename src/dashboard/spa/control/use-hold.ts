@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, type HTMLAttributes, type PointerEvent } from 'react';
 
-import { releaseStore } from './release-load';
-
 export const HOLD_MS = 1000;
 /** A phone is a touch device whose screen is under this on its short side, however it is held. */
 const PHONE_MAX_SIDE = 600;
@@ -29,13 +27,19 @@ function isOff(event: PointerEvent<HTMLElement>): boolean {
 
 /**
  * Pointer handlers that call `onHeld` after {@link HOLD_MS} of one unbroken touch. Letting go,
- * sliding off, a second finger, or the page being hidden all start it over.
+ * sliding off, a second finger, or the page being hidden all start it over. `onHolding` hears
+ * whether a finger is down.
  */
-export function useHold(onHeld: () => void): HTMLAttributes<HTMLElement> {
+export function useHold(
+  onHeld: () => void,
+  onHolding: (isHolding: boolean) => void,
+): HTMLAttributes<HTMLElement> {
   const timer = useRef<ReturnType<typeof setTimeout>>();
+  const tell = useRef(onHolding);
+  tell.current = onHolding;
   const cancel = useCallback(() => {
     clearTimeout(timer.current);
-    releaseStore.setState({ isHolding: false });
+    tell.current(false);
   }, []);
 
   useEffect(() => {
@@ -52,7 +56,7 @@ export function useHold(onHeld: () => void): HTMLAttributes<HTMLElement> {
     onPointerDown: (event) => {
       cancel();
       if (!event.isPrimary) return;
-      releaseStore.setState({ isHolding: true });
+      tell.current(true);
       timer.current = setTimeout(() => {
         cancel();
         onHeld();
