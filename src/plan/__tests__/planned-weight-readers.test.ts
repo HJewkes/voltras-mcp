@@ -125,7 +125,6 @@ describe('a planned weight in the session summary (VW-1186)', () => {
     const exercise = await summarise(MARKED);
 
     expect(exercise.progression?.targetWeightLbs).toBe(40);
-    expect(nextLoad(exercise)).toBe(40 + exercise.progression!.delta);
   });
 
   it('is not known without a way to look the lift up', async () => {

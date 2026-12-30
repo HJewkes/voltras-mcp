@@ -149,6 +149,7 @@ function makeStore(): SessionStore & {
     // VMCP-01.72b (S5): resolveBasisSession now finds the basis session via
     // this narrow lookup, not getSetsForExercise (which hydrates reps).
     getMostRecentSessionIdForExercise: vi.fn(async () => null),
+    listExerciseSetups: vi.fn(async () => []),
     // VMCP-06.07: suggest_progression reads getTierSignal, which reads the
     // profile row plus the session aggregates. Defaults model a fresh user
     // (no declared tier, no history) — i.e. tier 'beginner', source 'default'.

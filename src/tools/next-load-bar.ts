@@ -112,7 +112,9 @@ export function onBar(next: PerUnitNext, problem: BarProblem | null): BarNextLoa
 function stated({ delta, loadLbs, onReturn }: PerUnitNext, reasoning: string): BarNextLoad {
   const both = { delta: delta * 2, perUnitDelta: delta };
   const scale = onReturn ? 'The loads below are for one unit. ' : '';
-  if (loadLbs === null) return { ...both, reasoning: `${scale}${reasoning}` };
+  if (loadLbs === null) {
+    return { ...both, reasoning: `No load is on record to step from. ${scale}${reasoning}` };
+  }
   const nextLoad = { totalLbs: loadLbs * 2, perUnitLbs: loadLbs };
   const said = `Next: ${nextLoad.totalLbs} lb total (${loadLbs} each). ${scale}`;
   return { ...both, nextLoad, reasoning: `${said}${reasoning}` };

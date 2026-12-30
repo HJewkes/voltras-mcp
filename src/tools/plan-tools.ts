@@ -151,6 +151,7 @@ import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
 import { rowOrLoggedReps } from '../store/rep-count.js';
 import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
 import { withPlannedLoad, type RowWithLoad } from '../plan/planned-load-read.js';
+import { statedPlannedLoad } from '../plan/planned-weight-view.js';
 import { stampWeightScale } from '../plan/planned-scale.js';
 import { deviceRowsOnly, lintFreeWeightWindow, logOnlyRows } from './plan-free-weight.js';
 import {
@@ -1921,13 +1922,15 @@ async function suggestProgression(
     input.lifter,
   );
   const sets = scopeSessionSetsToExerciseId(sessionSets, input.exerciseId);
+  const lift = await readLiftUnits(state, input.exerciseId);
   const { suggestion } = await suggestNextLoad(state.store, {
     plannedExercise,
     sessionId: basisSessionId,
     sets,
     tier: tierSignal.tier,
     lifter: input.lifter,
-    lift: await readLiftUnits(state, input.exerciseId),
+    plannedLbs: statedPlannedLoad(plannedExercise, lift)?.perUnitLbs,
+    lift,
   });
   return { plannedExercise, suggestion: { ...suggestion, tier } };
 }
