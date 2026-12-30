@@ -205,17 +205,18 @@ describe('a command that was given up', () => {
   });
 });
 
-describe('"End workout" given up while a unit is confirming its stop', () => {
-  /** A rep opens a set on the left unit after the last check, and its stop never settles. */
-  async function hangOnStop(): Promise<{ finish: () => Promise<void> }> {
+describe('"End workout" given up while a set is being saved', () => {
+  /** A rep opens a set on the left unit after the last check, and saving that set never settles. */
+  async function hangOnSave(): Promise<{ finish: () => Promise<void> }> {
     for (const slot of ['left', 'right']) {
       await bench.deps.handlers['session.start']({ slot, exerciseId: 'cable-chest-press' });
     }
     const { sessionId } = bench.live('left').session!;
     await bench.deps.handlers['plan.attach_to_session']({ sessionId, workoutTemplateId: 'day-a' });
     const { step, finish } = held();
-    stub('left', { endSet: step });
     const { store } = bench.state;
+    vi.spyOn(store, 'putSet').mockImplementationOnce(step as never);
+    stub('left', { endSet: () => Promise.resolve() });
     const real = store.putProgramAssignmentIfAbsent.bind(store);
     vi.spyOn(store, 'putProgramAssignmentIfAbsent').mockImplementation((link) => {
       const set = { setId: 'set-1', sessionId, startedAt: new Date().toISOString(), reps: [] };
@@ -231,8 +232,7 @@ describe('"End workout" given up while a unit is confirming its stop', () => {
   }
 
   it("does not end the coach's next session, or the other unit's", async () => {
-    const { finish } = await hangOnStop();
-    stub('left', { endSet: () => Promise.resolve() });
+    const { finish } = await hangOnSave();
     await coachCalls('session.end', { slot: 'left' });
     await coachCalls('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
     const next = bench.live('left').session?.sessionId;
@@ -245,7 +245,7 @@ describe('"End workout" given up while a unit is confirming its stop', () => {
   });
 
   it('does not bring back a session the coach ended', async () => {
-    const { finish } = await hangOnStop();
+    const { finish } = await hangOnSave();
     await coachCalls('session.end', { slot: 'left' });
     await finish();
     expect(bench.live('left').session).toBeUndefined();

@@ -21,8 +21,8 @@
     {
       "name": "the hold ends at the answer",
       "file": "src/state/device-exit.ts",
-      "find": "  clearTimeout(timer);\n  return side;",
-      "replace": "  clearTimeout(timer);\n  delete slot.unloadHold;\n  return side;",
+      "find": "    clearTimeout(timer);\n  }\n",
+      "replace": "    clearTimeout(timer);\n    delete slot.unloadHold;\n  }\n",
       "kills": ["is held until the release itself has finished, not an older write"]
     },
     {
@@ -35,14 +35,14 @@
     {
       "name": "the hold ends with the release alone",
       "file": "src/state/device-exit.ts",
-      "find": "    endUnload(slot, hold, side);\n    return side;\n  });\n",
-      "replace": "    return side;\n  });\n  void slot.client.unloadDevice().then(() => endUnload(slot, hold, { slotId, outcome: 'confirmed' }));\n",
+      "find": "    () => settleRelease(slotId, unloadSingleSlot(state, slotId)),",
+      "replace": "    async () => {\n      void unloadSingleSlot(state, slotId).catch(() => undefined);\n      await slot.client.unloadDevice();\n      return { slotId, outcome: 'confirmed' };\n    },",
       "kills": ["is held until the guided-load exit behind the release has finished too"]
     },
     {
       "name": "a late failure leaves the older report standing",
       "file": "src/state/device-exit.ts",
-      "find": "    if (side.outcome !== 'confirmed') markReleaseFailed(slot);\n",
+      "find": "    if (failed) markReleaseFailed(slot);\n",
       "replace": "",
       "kills": ["stays unknown when the late release fails, even over an older released report"]
     },
@@ -56,7 +56,7 @@
     {
       "name": "a second unload queues a second release",
       "file": "src/state/device-exit.ts",
-      "find": "  if (isReleaseHeld(slot)) return pending;\n",
+      "find": "  if (isReleaseHeld(slot)) return spec.late;\n",
       "replace": "",
       "kills": ["answers a second unload at once and queues no second release"]
     },
@@ -183,7 +183,7 @@
     {
       "name": "a waiting command hears only the latest unload",
       "file": "src/state/device-exit.ts",
-      "find": "Promise.all([hold.answered, answered])",
+      "find": "Promise.allSettled([hold.answered, answered])",
       "replace": "answered",
       "kills": ["waits for every unload, not only the latest, when a later one finishes first"]
     },
@@ -235,6 +235,78 @@
       "find": "  noteSlotDisconnect(slot, false);\n  stowLoadMark(state, slot);\n",
       "replace": "  stowLoadMark(state, slot);\n",
       "kills": ["keeps the doubt about a held unit whose slot goes with no drop reported"]
+    },
+    {
+      "name": "the spoken reply waits for the units",
+      "file": "src/tools/voice-tools.ts",
+      "find": "await Promise.race([all, limit]);",
+      "replace": "await all;",
+      "kills": ["the spoken stop replies in time, names the side, and releases the other at once"]
+    },
+    {
+      "name": "the spoken reply always waits out its limit",
+      "file": "src/tools/voice-tools.ts",
+      "find": "await Promise.race([all, limit]);",
+      "replace": "await limit;",
+      "kills": ["the spoken stop does not wait out its limit once every side has answered"]
+    },
+    {
+      "name": "the spoken stop has no limit of its own on the unload",
+      "file": "src/state/device-exit.ts",
+      "find": "  return releaseOrThrow(await unloadSideInTime(state, slotId));",
+      "replace": "  return unloadSingleSlot(state, slotId);",
+      "kills": ["the spoken stop replies in time, names the side, and releases the other at once"]
+    },
+    {
+      "name": "a silent side is spoken of as released",
+      "file": "src/tools/voice-tools.ts",
+      "find": "answers.get(slot)?.release !== 'confirmed'",
+      "replace": "answers.get(slot)?.release === 'unconfirmed'",
+      "kills": ["the spoken stop replies in time, names the side, and releases the other at once"]
+    },
+    {
+      "name": "the stop event says the held release was sent",
+      "file": "src/tools/voice-tools.ts",
+      "find": "        releaseHeld: safety.isReleaseHeld(verdict.slot),\n",
+      "replace": "",
+      "kills": ["the spoken stop replies in time, names the side, and releases the other at once"]
+    },
+    {
+      "name": "set.end does not say the unit must be left alone",
+      "file": "src/tools/set-tools.ts",
+      "find": "  const note = isReleaseHeld(slot)\n    ? `The set is saved. ${RELEASE_PENDING_NOTE}`\n    : ",
+      "replace": "  const note = false\n    ? ''\n    : ",
+      "kills": ["set.end answers in time, and the set is saved"]
+    },
+    {
+      "name": "an exit after a timeout goes on to read a late unload as done",
+      "file": "src/tools/device-tools.ts",
+      "find": "  if (isReleaseHeld(slot)) return heldReadBack(slot);\n",
+      "replace": "",
+      "kills": ["device.exit_guided_load answers in time from phase timeout"]
+    },
+    {
+      "name": "a late exit reads as an ordinary one",
+      "file": "src/tools/device-tools.ts",
+      "find": "      if (exit === 'late') return { ok: true, read_back: heldReadBack(slot) };\n",
+      "replace": "",
+      "kills": ["device.exit_guided_load answers in time from phase active"]
+    },
+    {
+      "name": "a called-off side has no limit",
+      "file": "src/tools/pair-call-off.ts",
+      "find": "  return answerInTime<CalledOffSide>(",
+      "replace": "  return ((_slot: unknown, _spec: unknown, work: () => Promise<CalledOffSide>) => work())(",
+      "kills": ["calling off a pair answers in time and does not hold up the other side"]
+    },
+    {
+      "name": "a hung trigger is waited for",
+      "file": "src/tools/bilateral-guided-load.ts",
+      "find": "await Promise.race([written, limit])",
+      "replace": "await written",
+      "kills": [
+        "a hung trigger calls off the armed side in time, and its own late trigger is ended"
+      ]
     }
   ]
 }

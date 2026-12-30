@@ -6,8 +6,9 @@
 
 import { spawn } from 'node:child_process';
 
-import type { ServerState } from '../state/server-state.js';
-import { unloadSingleSlot } from '../state/device-exit.js';
+import { getSlot, type ServerState } from '../state/server-state.js';
+import { unloadSlotInTime } from '../state/device-exit.js';
+import { isReleaseHeld } from '../state/unload-hold.js';
 import { isSafetyUnloadWarranted } from './device-tools.js';
 import { speak, type SpeakDeps } from './tts-tools.js';
 import type { VoiceSafetyContext } from './voice-tools.js';
@@ -34,7 +35,8 @@ export function makeVoiceSafety(state: ServerState): VoiceSafetyContext {
       return { warranted: verdict.warranted, reason: verdict.reason, setId };
     },
     // Single-sided: the stop already cuts every connected slot in one tick.
-    unload: (slotId) => unloadSingleSlot(state, slotId),
+    unload: (slotId) => unloadSlotInTime(state, slotId),
+    isReleaseHeld: (slotId) => isReleaseHeld(getSlot(state, slotId)),
     speakAck: (text) => {
       void makeSafetySpeaker(state)(text).catch(() => {
         // Best-effort ack — never let a failed cue affect the unload.

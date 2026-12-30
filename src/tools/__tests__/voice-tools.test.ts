@@ -240,6 +240,7 @@ function fakeSafety(over?: Partial<VoiceSafetyContext>): FakeSafety {
         unloadCalls.push(slotId);
         return 'confirmed' as const;
       }),
+    isReleaseHeld: over?.isReleaseHeld ?? (() => false),
     speakAck: over?.speakAck ?? ((text: string) => acks.push(text)),
   };
   return { ctx, unloadCalls, acks };
@@ -295,7 +296,7 @@ describe('Tier-A safety fast-path (VMCP-02.78)', () => {
     const h = buildHarness(safety.ctx);
     await driveSafetyPhrase(h);
 
-    expect(safety.acks).toEqual([SAFETY_ACK_UNCONFIRMED]);
+    expect(safety.acks).toEqual([`${SAFETY_ACK_UNCONFIRMED} Use the unit's own controls.`]);
     const stop = h.events.find((e) => e.meta.event_type === 'deterministic_stop_triggered');
     expect(stop?.meta.unloaded).toBe('unconfirmed');
     expect(JSON.parse(stop?.content ?? '{}')).toMatchObject({

@@ -2409,6 +2409,8 @@ export function buildDeterministicStopTriggeredPayload(args: {
   trigger?: 'warranted' | 'bilateral_sweep';
   /** Whether the device reported the release; an unconfirmed one is never called unloaded. */
   release?: 'confirmed' | 'unconfirmed';
+  /** The release is still queued behind a write the unit has not answered (VW-1202). */
+  releaseHeld?: boolean;
 }): { meta: Record<string, string>; content: string } {
   const { slot, setId, matchedPhrase, predicateReason } = args;
   const trigger = args.trigger ?? 'warranted';
@@ -2430,7 +2432,9 @@ export function buildDeterministicStopTriggeredPayload(args: {
     trigger === 'bilateral_sweep' ? `slot ${slot}, cut with the warranted side` : `slot ${slot}`;
   const outcome = unloaded
     ? 'cable unloaded'
-    : 'unload sent but the device did not confirm the release; check the cable, and call device.unload to retry';
+    : args.releaseHeld === true
+      ? `NOT confirmed released. ${RELEASE_PENDING_NOTE}`
+      : 'unload sent but the device did not confirm the release; check the cable, and call device.unload to retry';
   const summary = `Emergency stop: heard "${matchedPhrase}" — ${outcome} (${scope}).`;
   const content = JSON.stringify({
     summary,

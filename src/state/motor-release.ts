@@ -20,7 +20,7 @@ import {
   noteCableSample,
   type CableSample,
 } from './cable-rest.js';
-import { stopMotorForRest, type SetStopOutcome } from './device-exit.js';
+import { answerInTime, stopMotorForRest, type SetStopOutcome } from './device-exit.js';
 import { noteSetStopResult } from './load-state.js';
 import { trackUnitWork } from './unit-work.js';
 import type { ServerState, SlotState } from './server-state.js';
@@ -163,13 +163,24 @@ function fireRelease(slot: SlotState): Promise<SetStopOutcome> {
 
 /**
  * The between-sets stop for a slot. A release the device confirms after it
- * also settles an uncertain load (VW-998, VW-1012).
+ * also settles an uncertain load (VW-998, VW-1012). The answer has a limit (VW-1202): the set
+ * is not stored until it comes.
  */
 export async function stopSlotMotorForRest(slot: SlotState): Promise<SetStopOutcome> {
   const { client } = slot;
-  const outcome = await trackUnitWork(client, () => stopMotorForRest(client));
-  if (slot.client === client) noteSetStopResult(slot, outcome === 'confirmed');
-  return outcome;
+  return answerInTime<SetStopOutcome>(
+    slot,
+    {
+      exitOwed: false,
+      late: 'unconfirmed',
+      failed: (outcome) => outcome === 'failed' || outcome === 'unconfirmed',
+    },
+    async () => {
+      const outcome = await trackUnitWork(client, () => stopMotorForRest(client));
+      if (slot.client === client) noteSetStopResult(slot, outcome === 'confirmed');
+      return outcome;
+    },
+  );
 }
 
 /** Keep a record only while the cable may still be loaded; a cleared record stays cleared. */

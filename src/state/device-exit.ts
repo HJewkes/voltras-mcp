@@ -70,7 +70,7 @@ export interface BarUnload {
  */
 export function startBarUnload(state: ServerState, slotId: string): BarUnload {
   const partnerIds = barPartners(state, slotId);
-  const named = answerInTime(state, slotId).then(releaseOrThrow);
+  const named = unloadSlotInTime(state, slotId);
   const partners = Promise.all(partnerIds.map((id) => settleSideUnload(state, id)));
   return { partnerIds, named, partners };
 }
@@ -82,8 +82,8 @@ function releaseOrThrow(side: SideUnload): MotorRelease {
 
 /**
  * Unload one side for a pair, reporting instead of throwing. The write is issued synchronously.
- * A caller's own `unload` gets no deadline: it ends the guided load itself afterwards, so a
- * hold that ended with the release alone would end too soon.
+ * A caller's own `unload` gets no deadline here: that caller has more writes to send after it,
+ * and puts one limit on them all.
  */
 export function settleSideUnload(
   state: ServerState,
@@ -96,52 +96,97 @@ export function settleSideUnload(
     return Promise.resolve({ slotId, outcome: 'offline' });
   }
   if (unload !== undefined) return settleRelease(slotId, unload(state, slotId));
-  return answerInTime(state, slotId);
+  return unloadSideInTime(state, slotId);
+}
+
+/** {@link unloadSingleSlot} with a limit on its answer (VW-1198), reporting instead of throwing. */
+function unloadSideInTime(state: ServerState, slotId: string): Promise<SideUnload> {
+  const slot = getSlot(state, slotId);
+  return answerInTime<SideUnload>(
+    slot,
+    {
+      exitOwed: needsGuidedLoadExit(slot),
+      late: { slotId, outcome: 'unconfirmed' },
+      failed: (side) => side.outcome !== 'confirmed',
+    },
+    () => settleRelease(slotId, unloadSingleSlot(state, slotId)),
+  );
+}
+
+/** One slot's unload with a limit on its answer; rejects when the write fails in that time. */
+export async function unloadSlotInTime(state: ServerState, slotId: string): Promise<MotorRelease> {
+  return releaseOrThrow(await unloadSideInTime(state, slotId));
+}
+
+/** What {@link answerInTime} needs to know about the work besides the work. */
+export interface TimedRelease<T> {
+  /** The work has a guided-load exit to send, which a link drop would lose. */
+  exitOwed: boolean;
+  /** The answer at the deadline, and at once on a slot that is already held. */
+  late: T;
+  /** Whether a result that came after the deadline leaves the cable in doubt. */
+  failed: (result: T) => boolean;
 }
 
 /**
- * {@link unloadSingleSlot} with a limit on its answer (VW-1198). Past the limit the side reads
- * `unconfirmed` and its slot is held until the whole unload has settled, the guided-load exit
- * included. On a held slot no second write goes out: it would only queue behind the first.
+ * Run writes that take the load off a slot, with a limit on the answer (VW-1198). Past the
+ * limit the slot is held until all of `work` has settled. On a held slot `work` is not run:
+ * its writes would only queue behind the ones already waiting. `work` starts before this
+ * yields.
  */
-async function answerInTime(state: ServerState, slotId: string): Promise<SideUnload> {
-  const slot = getSlot(state, slotId);
-  const pending: SideUnload = { slotId, outcome: 'unconfirmed' };
-  if (isReleaseHeld(slot)) return pending;
+export async function answerInTime<T>(
+  slot: SlotState,
+  spec: TimedRelease<T>,
+  work: () => Promise<T>,
+): Promise<T> {
+  if (isReleaseHeld(slot)) return spec.late;
+  const hold = joinHold(slot, spec.exitOwed);
+  const ended = work().then(
+    (result) => {
+      endHeldWork(slot, hold, spec.failed(result));
+      return result;
+    },
+    (err: unknown) => {
+      endHeldWork(slot, hold, true);
+      throw err;
+    },
+  );
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<T>((resolve) => {
+    timer = setTimeout(() => {
+      hold.held = true;
+      resolve(spec.late);
+    }, UNLOAD_ANSWER_MS);
+  });
+  // Settled only once `endHeldWork` has run, so whoever waits on it reads the slot after the work.
+  const answered = Promise.race([ended, deadline]);
+  hold.answered = Promise.allSettled([hold.answered, answered]);
+  try {
+    return await answered;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function joinHold(slot: SlotState, exitOwed: boolean): UnloadHold {
   const hold = (slot.unloadHold ??= {
     running: 0,
     held: false,
     exitOwed: false,
     answered: Promise.resolve(),
   });
-  hold.exitOwed ||= needsGuidedLoadExit(slot);
+  hold.exitOwed ||= exitOwed;
   hold.running += 1;
-  const ended = settleRelease(slotId, unloadSingleSlot(state, slotId)).then((side) => {
-    endUnload(slot, hold, side);
-    return side;
-  });
-  let timer: NodeJS.Timeout | undefined;
-  const deadline = new Promise<SideUnload>((resolve) => {
-    timer = setTimeout(() => {
-      hold.held = true;
-      resolve(pending);
-    }, UNLOAD_ANSWER_MS);
-  });
-  // Settled only once `endUnload` has run, so whoever waits on it reads the slot after the unload.
-  const answered = Promise.race([ended, deadline]);
-  hold.answered = Promise.all([hold.answered, answered]);
-  const side = await answered;
-  clearTimeout(timer);
-  return side;
+  return hold;
 }
 
 /** A drop took the hold off the slot, so a late result then says nothing about the new link. */
-function endUnload(slot: SlotState, hold: UnloadHold, side: SideUnload): void {
+function endHeldWork(slot: SlotState, hold: UnloadHold, failed: boolean): void {
   hold.running -= 1;
   if (slot.unloadHold !== hold) return;
   if (hold.held) {
-    log.warn(`the late release on ${side.slotId} finished: ${side.outcome}`);
-    if (side.outcome !== 'confirmed') markReleaseFailed(slot);
+    log.warn(`the late release on ${slot.slotId} finished${failed ? ', not confirmed' : ''}`);
+    if (failed) markReleaseFailed(slot);
   }
   if (hold.running === 0) delete slot.unloadHold;
 }
@@ -291,6 +336,23 @@ export async function sendGuidedLoadExit(
     }
     if (isStillBound(unit)) noteGuidedLoadExitSent(unit.slot, releaseConfirmed);
   });
+}
+
+/**
+ * End the slot's guided load and close what the bridge opened for it, with a limit on the
+ * answer (VW-1202). Rejects when the exit fails in that time.
+ */
+export function endGuidedLoadInTime(state: ServerState, slotId: string): Promise<'sent' | 'late'> {
+  const slot = getSlot(state, slotId);
+  return answerInTime<'sent' | 'late'>(
+    slot,
+    { exitOwed: true, late: 'late', failed: () => false },
+    async () => {
+      await sendGuidedLoadExit(state, bindUnit(slot));
+      await reapGuidedLoadScaffold(state, slotId);
+      return 'sent';
+    },
+  );
 }
 
 /** {@link sendGuidedLoadExit} for a caller with more to report: resolves with whether it went out. */

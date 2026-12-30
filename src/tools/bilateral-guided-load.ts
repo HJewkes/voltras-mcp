@@ -112,8 +112,8 @@ async function startOnPair(
   );
   slotIds.forEach((slotId, i) => fences[i].check(slotId));
   const watch: Watch = { startedAtMs: now(), engagedAtMs: new Map() };
-  const writes = await Promise.allSettled(triggers.map((trigger) => trigger()));
-  const rejected = slotIds.filter((_, i) => writes[i].status === 'rejected');
+  const written = await Promise.all(triggers.map((trigger) => writtenInTime(trigger())));
+  const rejected = slotIds.filter((_, i) => !written[i]);
   const outcome: Outcome =
     rejected.length > 0
       ? { kind: 'abort', reason: 'trigger_rejected', notEngaged: rejected }
@@ -122,6 +122,28 @@ async function startOnPair(
         );
   if (outcome.kind === 'engaged') return engagedReport(state, units, watch);
   return abortPair(state, units, outcome, input, watch);
+}
+
+/** How long a trigger may take before its side counts as not triggered (VW-1202). */
+export const TRIGGER_ANSWER_MS = 2000;
+
+/**
+ * Whether the trigger went out in time. A hung one must not delay calling off the other side,
+ * which is armed and could load the bar alone. It may still go out later, but the call-off's
+ * exit is queued behind it and ends the flow it started.
+ */
+async function writtenInTime(write: Promise<unknown>): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), TRIGGER_ANSWER_MS);
+  });
+  const written = write.then(
+    () => true,
+    () => false,
+  );
+  const inTime = await Promise.race([written, limit]);
+  clearTimeout(timer);
+  return inTime;
 }
 
 /** A watch that throws (a lease steal, say) still calls off both sides, and says how each went. */
@@ -194,7 +216,7 @@ function abortReasonText(
   const engaged = [...watch.engagedAtMs.keys()].join(' and ');
   switch (outcome.reason) {
     case 'trigger_rejected':
-      return `the trigger write to ${missing} failed`;
+      return `the trigger write to ${missing} failed or did not finish in time`;
     case 'skew':
       return `${engaged} engaged but ${missing} had not within ${skewOf(input) / 1000} s`;
     case 'flow_ended':

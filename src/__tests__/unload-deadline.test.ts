@@ -11,6 +11,7 @@ import { loadConfig } from '../config.js';
 import { addUnit } from '../control/__tests__/fixtures/release-units.js';
 import { log } from '../logger.js';
 import { LOAD_COMMANDS } from '../lease-guard.js';
+import { bindUnit } from '../state/device-load-marks.js';
 import { noteSlotDisconnect, readSlotLoadState } from '../state/load-state.js';
 import { bootstrapState, type ServerState } from '../state/server-state.js';
 import { createSlot, removeSlot, swapSlots } from '../state/slot-manager.js';
@@ -18,6 +19,10 @@ import { isReleaseHeld, UNLOAD_ANSWER_MS } from '../state/unload-hold.js';
 import { isDeviceCommand } from '../state/device-command-gate.js';
 import { createWeightFastPath } from '../tools/voice-weight.js';
 import { makeVoiceWeight } from '../tools/voice-weight-context.js';
+import { startPairedGuidedLoad, TRIGGER_ANSWER_MS } from '../tools/bilateral-guided-load.js';
+import { callOffPair, type CalledOffSide } from '../tools/pair-call-off.js';
+import { makeVoiceSafety } from '../tools/voice-safety.js';
+import { runSafetyFastPath, STOP_REPLY_MS, unconfirmedStopAck } from '../tools/voice-tools.js';
 import type { WriteToolName } from '../actions/command-summary.js';
 
 interface QueuedUnit {
@@ -607,4 +612,149 @@ it('every device command is either refused on a held slot or known to be safe th
       'slot.unbind',
     ].sort(),
   );
+});
+
+describe('VW-1202: the other paths, with a write to the left unit hung', () => {
+  const onlyRight = ['unload:right'];
+
+  /** Say "stop" with both units connected and warranted. */
+  const sayStop = () => {
+    const spoken = vi.fn();
+    const events: { meta: Record<string, string>; content: string }[] = [];
+    const safety = { ...makeVoiceSafety(state), speakAck: spoken };
+    void runSafetyFastPath({ publish: (event) => void events.push(event as never) }, safety, {
+      matchedPhrase: 'stop',
+      transcript: 'stop',
+      sttModel: 'tiny.en',
+      latencyMs: 1,
+      audioDurationMs: 1,
+    });
+    return { spoken, events };
+  };
+
+  it('the spoken stop replies in time, names the side, and releases the other at once', async () => {
+    connect('left').hang();
+    connect('right');
+    const { spoken, events } = sayStop();
+    await pass(0);
+    expect(writes).toEqual(onlyRight);
+
+    await pass(STOP_REPLY_MS);
+    expect(spoken.mock.calls).toEqual([[unconfirmedStopAck(['left'])]]);
+    expect(unconfirmedStopAck(['left'])).toContain("Not confirmed: left. Use the unit's own");
+
+    await pass(UNLOAD_ANSWER_MS);
+    expect(events.map(({ meta }) => [meta.slot, meta.unloaded])).toEqual([
+      ['left', 'unconfirmed'],
+      ['right', 'true'],
+    ]);
+    expect(events[0].content).toContain('Do not load this unit again');
+    expect(spoken).toHaveBeenCalledTimes(1);
+    expect(isReleaseHeld(slotOf('left'))).toBe(true);
+  });
+
+  it('the spoken stop does not wait out its limit once every side has answered', async () => {
+    connect('left');
+    connect('right');
+    const { spoken } = sayStop();
+    await pass(0);
+    expect(spoken).toHaveBeenCalledTimes(1);
+    expect(spoken.mock.calls[0][0]).toContain('off.');
+  });
+
+  it('set.end answers in time, and the set is saved', async () => {
+    const unit = connect('left');
+    const client = slotOf('left').client as unknown as Record<string, unknown>;
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    await call('set.start', { slot: 'left' });
+    client.isRecording = true;
+    client.endSet = client.unloadDevice;
+    // The cable is at rest, so the stop goes out at once instead of waiting for the lifter.
+    slotOf('left').cableRest = { stillSince: Date.now() - 60_000, lastFrameAt: Date.now() };
+    unit.hang();
+
+    const ended = start('set.end', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+    expect(ended.answer).toMatchObject({ ok: true, motor_stop: 'unconfirmed' });
+    expect(ended.answer?.motor_stop_note).toContain('Do not load this unit again');
+    expect(isReleaseHeld(slotOf('left'))).toBe(true);
+  });
+
+  it.each(['active', 'timeout'])(
+    'device.exit_guided_load answers in time from phase %s',
+    async (phase) => {
+      const unit = connect('left');
+      Object.assign(slotOf('left').client, { guidedLoadState: { phase } });
+      const older = unit.hang();
+      const exit = start('device.exit_guided_load', { slot: 'left' });
+      await pass(UNLOAD_ANSWER_MS);
+      expect(exit.answer?.read_back).toMatchObject({
+        verdict: 'unconfirmed',
+        unconfirmed_reason: expect.stringContaining('Do not load this unit again') as string,
+      });
+
+      older.finish();
+      await pass(0);
+      expect(writes.at(-1)).toBe('exit:left');
+      expect(isReleaseHeld(slotOf('left'))).toBe(false);
+    },
+  );
+
+  it('calling off a pair answers in time and does not hold up the other side', async () => {
+    connect('left').hang();
+    connect('right');
+    const seen: { sides?: CalledOffSide[] } = {};
+    void callOffPair(state, [bindUnit(slotOf('left')), bindUnit(slotOf('right'))]).then(
+      (sides) => (seen.sides = sides),
+    );
+    await pass(0);
+    expect(writes).toEqual(['unload:right', 'exit:right']);
+    await pass(UNLOAD_ANSWER_MS);
+    expect(seen.sides).toMatchObject([
+      { slot: 'left', release: 'unconfirmed', flow_end: 'failed', load_state: 'unknown' },
+      { slot: 'right', release: 'confirmed', flow_end: 'sent', load_state: 'unloaded' },
+    ]);
+  });
+
+  it('a hung trigger calls off the armed side in time, and its own late trigger is ended', async () => {
+    const left = connect('left');
+    connect('right');
+    // As in the SDK: the target weight, then the trigger once that write has settled.
+    for (const slotId of ['left', 'right']) {
+      const client = slotOf(slotId).client as unknown as Record<string, () => Promise<unknown>>;
+      const [weight, trigger] = [client.setWeight, client.startGuidedLoad];
+      client.startGuidedLoad = async () => {
+        await weight();
+        await trigger();
+        Object.assign(client, { guidedLoadState: { phase: 'armed' } });
+      };
+    }
+    let older!: { finish: () => void };
+    const deps = {
+      prepare: async (input: { slot?: string }) => () => {
+        if (input.slot === 'left') older = left.hang();
+        return slotOf(input.slot!).client.startGuidedLoad({} as never);
+      },
+      fencePoll: () => Promise.resolve(),
+      checkLoadLimit: () => undefined,
+    };
+    const seen: { report?: unknown } = {};
+    const input = { targetWeightLbs: 50 } as never;
+    void startPairedGuidedLoad(state, input, deps as never).then((r) => (seen.report = r));
+    await pass(TRIGGER_ANSWER_MS);
+    expect(writes).toEqual([
+      'setWeight:right',
+      'startGuidedLoad:right',
+      'unload:right',
+      'exit:right',
+    ]);
+    await pass(UNLOAD_ANSWER_MS);
+    expect(seen.report).toMatchObject({ ok: false, reason: 'trigger_rejected' });
+
+    writes.length = 0;
+    older.finish();
+    await pass(0);
+    expect(writes).toContain('startGuidedLoad:left');
+    expect(writes.at(-1)).toBe('exit:left');
+  });
 });
