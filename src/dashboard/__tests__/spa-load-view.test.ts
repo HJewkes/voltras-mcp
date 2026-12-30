@@ -100,6 +100,21 @@ describe('what the card shows and may send', () => {
 
 const apply = view().apply!;
 const heavier = view().heavier!;
+const lighter = view().lighter!;
+
+describe('a lift whose unit is not connected', () => {
+  // What the server says then: a reason, and no units.
+  const offeredLoad = { kind: 'none', reason: 'unit_missing', message: 'm' } as const;
+
+  it.each([
+    ['one of two handles', [unit('left', 35), unit('right', 35, false)]],
+    ['the one unit it uses, with another connected', [unit('left', 35, false), unit('right', 90)]],
+  ])('has no number and no button without %s', (_name, devices) => {
+    const now = view({ unitCoupling: 'independent', devices, offeredLoad });
+    expect(now).toMatchObject({ slots: [], nowLbs: null, lighter: null, heavier: null });
+    expect(retryLoad(lighter, now)).toBeNull();
+  });
+});
 
 describe('a bar with one unit gone', () => {
   const left = [unit('left', 35), unit('right', 35, false)];
@@ -158,5 +173,47 @@ describe('the button on "Not confirmed"', () => {
   it('steps the units on screen now', () => {
     const now = view({ offeredLoad: { ...OFFER, slots: ['left'] } });
     expect(retryLoad(heavier, now)).toMatchObject({ kind: 'step', slots: ['left'] });
+  });
+
+  const planned = (perUnitLbs: number) => ({
+    offeredLoad: { ...OFFER, id: 'offer-2', perUnitLbs, slots: [...OFFER.slots] },
+  });
+  const both = (lbs: number) => [unit('left', lbs), unit('right', lbs)];
+
+  it('is not a step the plan no longer allows', () => {
+    expect(retryLoad(heavier, view(planned(25)))).toMatchObject({ kind: 'apply', toLbs: 25 });
+    expect(retryLoad(heavier, view(NO_OFFER))).toBeNull();
+    expect(retryLoad(lighter, view(NO_OFFER))).toEqual(lighter);
+  });
+
+  it('is not a step that landed after all', () => {
+    expect(retryLoad(heavier, view({ devices: both(40) }))).toMatchObject({ kind: 'apply' });
+    expect(retryLoad(lighter, view({ devices: both(30), ...NO_OFFER }))).toBeNull();
+  });
+
+  it('is always one of the buttons on the card, or none', () => {
+    const slots = [['left'], ['left', 'right'], undefined];
+    const loads: (number | undefined)[] = [undefined, 5, 30, 35, 40, 50];
+    const devices = loads.flatMap((l) =>
+      [true, false].map((isIn) => [unit('left', l), unit('right', 35, isIn)]),
+    );
+    const offers: Snapshot['offeredLoad'][] = slots.flatMap((named) => [
+      { kind: 'none', reason: 'r', message: 'm', ...(named ? { slots: named } : {}) },
+      ...[25, 40].map((lbs) => ({ ...OFFER, perUnitLbs: lbs, slots: named ?? ['left'] })),
+    ]);
+    const seen = new Set<string>();
+    for (const unitCoupling of ['rigid', 'independent'] as const) {
+      for (const offeredLoad of offers) {
+        for (const units of devices) {
+          const now = view({ unitCoupling, offeredLoad, devices: units });
+          for (const tried of [apply, heavier, lighter]) {
+            const retry = retryLoad(tried, now);
+            expect([null, now.apply, now.lighter, now.heavier]).toContain(retry);
+            seen.add(retry === null ? 'none' : retry.kind);
+          }
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual(['apply', 'none', 'step']);
   });
 });

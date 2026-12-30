@@ -81,14 +81,16 @@ export function readLoadView(snapshot: Snapshot | null): LoadView | null {
 }
 
 /**
- * The button on "Not confirmed", worked out from what is on screen now. A step may go again on its
- * own lift, while every unit holds one load. Anything else is the load planned for this lift, or
- * no button at all: a load meant for the last lift must never reach this one.
+ * The button on "Not confirmed": only ever one of the card's own buttons as they are now, so every
+ * limit the card keeps holds here too. The same step, if the card still offers it on the same lift.
+ * Otherwise the load planned for this lift, or no button.
  */
 export function retryLoad(unconfirmed: LoadTarget, view: LoadView): LoadTarget | null {
-  const canStepAgain =
-    unconfirmed.kind === 'step' && unconfirmed.lift === view.lift && view.nowLbs !== null;
-  return canStepAgain ? { ...unconfirmed, slots: view.slots } : view.apply;
+  if (unconfirmed.kind === 'step' && unconfirmed.lift === view.lift) {
+    const step = unconfirmed.deltaLbs > 0 ? view.heavier : view.lighter;
+    if (step?.toLbs === unconfirmed.toLbs) return step;
+  }
+  return view.apply;
 }
 
 function unitsOf({ unitCoupling }: Snapshot, count: number): LoadUnits {
