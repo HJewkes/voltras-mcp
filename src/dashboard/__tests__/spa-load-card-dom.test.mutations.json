@@ -34,8 +34,8 @@
     {
       "name": "the units' load stays above the card",
       "file": "src/dashboard/spa/live-page/LivePage.tsx",
-      "find": "hasPlannedLine ? null : (bar?.load ?? null)",
-      "replace": "bar?.load ?? null",
+      "find": "hasPlannedLine || hasLoadDoubt ? null",
+      "replace": "hasLoadDoubt ? null",
       "kills": [
         "the line above the card gives the plan while the card is there, and the units without it"
       ]
@@ -64,6 +64,13 @@
       "kills": ["a load nobody could confirm offers the load of the next lift, in full"]
     },
     {
+      "name": "a doubt is gone where there is no rest timer",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "(stageIsEmpty(model) || hasLoadDoubt)",
+      "replace": "stageIsEmpty(model)",
+      "kills": ["a load nobody could confirm has no button when no workout is open"]
+    },
+    {
       "name": "the release is named without its button",
       "file": "src/dashboard/spa/control/LoadCard.tsx",
       "find": "retry === null && canRelease ?",
@@ -87,12 +94,52 @@
       ]
     },
     {
+      "name": "the stage says to start a set under a doubt",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "isBrief={hasLoadDoubt}",
+      "replace": "isBrief={false}",
+      "kills": ["a load nobody could confirm leaves no word about starting a set under it"]
+    },
+    {
+      "name": "a doubted unit is called loaded",
+      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "find": "!disconnected && !hasLoadOnCard",
+      "replace": "!disconnected",
+      "kills": ["a load nobody could confirm shows no weight on the waiting page, for one unit"]
+    },
+    {
+      "name": "a doubted bar is called loaded",
+      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "find": "hasLoadOnCard ? null : knownBarLoad",
+      "replace": "knownBarLoad",
+      "kills": ["a load nobody could confirm shows no weight on the waiting page, for a shared bar"]
+    },
+    {
+      "name": "no card before the first set",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "(stageIsEmpty(model) || hasLoadDoubt)",
+      "replace": "hasLoadDoubt",
+      "kills": [
+        "the page before the first set has the card above the stage, and the weight on the card alone"
+      ]
+    },
+    {
+      "name": "a card with no number hides the bar warning",
+      "file": "src/dashboard/spa/control/use-load-card.ts",
+      "find": "return hasDoubt || nowLbs !== null;",
+      "replace": "return hasDoubt || nowLbs !== undefined;",
+      "kills": [
+        "the page before the first set keeps the word on a bar whose load the card cannot give"
+      ]
+    },
+    {
       "name": "a doubt stays on a lift that cannot meet it",
       "file": "src/dashboard/spa/control/load-doubt.ts",
       "find": "doubt.slots.some((slot) => used.includes(slot)) ? doubt : null",
       "replace": "doubt",
       "kills": [
-        "a doubt about a unit the next lift does not use gives way to that lift, and is back with the next one that uses it"
+        "a doubt about a unit the next lift does not use gives way to that lift, and is back with the next one that uses it",
+        "a doubt about a unit the next lift does not use is not there in a set of that lift, unless the set runs on the unit"
       ]
     },
     {
@@ -103,6 +150,87 @@
       "kills": [
         "a doubt about a unit the next lift does not use stays while the server cannot name the units",
         "a doubt about a unit the next lift does not use stays while there is no word about them"
+      ]
+    },
+    {
+      "name": "a set on the doubted unit is not seen",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "[...ofLift, ...inSet.map(({ slotId }) => slotId)]",
+      "replace": "[...ofLift]",
+      "kills": [
+        "a doubt about a unit the next lift does not use is not there in a set of that lift, unless the set runs on the unit"
+      ]
+    },
+    {
+      "name": "the list gives the last load in doubt",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "hasLoadDoubt ? { ...model, session: withLoadInDoubt(model.session) } : model",
+      "replace": "model",
+      "kills": [
+        "a load nobody could confirm on a bar gives the plan above the card and in the list, in a rest",
+        "a load nobody could confirm on a bar gives the plan above the card and in the list, in the page before the first set",
+        "a load nobody could confirm on one unit gives the plan above the card and in the list, in a rest",
+        "a load nobody could confirm on one unit gives the plan above the card and in the list, in the page before the first set",
+        "a load nobody could confirm on a bar gives a dash with no planned weight",
+        "a load nobody could confirm on one unit gives a dash with no planned weight"
+      ]
+    },
+    {
+      "name": "the header gives a doubted bar its last load",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "hasPlannedLine || hasLoadDoubt ? null",
+      "replace": "hasPlannedLine ? null",
+      "kills": [
+        "a load nobody could confirm on a bar gives the plan above the card and in the list, in the page before the first set",
+        "a load nobody could confirm on a bar gives a dash with no planned weight"
+      ]
+    },
+    {
+      "name": "the list gives a doubted bar its last total",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "else if (!session.isLoadInDoubt && liveBar",
+      "replace": "else if (liveBar",
+      "kills": [
+        "a load nobody could confirm on a bar keeps the weight of a finished set in the list, with a planned weight",
+        "a load nobody could confirm on a bar keeps the weight of a finished set in the list, with no planned weight"
+      ]
+    },
+    {
+      "name": "the list leaves out what the plan counts",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "planned.active && !isPlanAllThereIs(session)",
+      "replace": "planned.active",
+      "kills": [
+        "a load nobody could confirm on a bar gives the plan above the card and in the list, in a rest",
+        "a load nobody could confirm on a bar gives the plan above the card and in the list, in the page before the first set"
+      ]
+    },
+    {
+      "name": "the plan caption is given beside a finished set",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "planned.active && !isPlanAllThereIs(session)",
+      "replace": "planned.active && !session.isLoadInDoubt",
+      "kills": [
+        "a load nobody could confirm on one unit keeps the weight of a finished set in the list, with a planned weight"
+      ]
+    },
+    {
+      "name": "the row gives the plan beside finished sets",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "  if (isPlanAllThereIs(session)) return prescribedLoad",
+      "replace": "  if (session.isLoadInDoubt) return prescribedLoad",
+      "kills": [
+        "a load nobody could confirm on one unit keeps the weight of a finished set in the list, with a planned weight",
+        "a load nobody could confirm on one unit keeps the weight of a finished set in the list, with no planned weight"
+      ]
+    },
+    {
+      "name": "a warm-up lends the list its load",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "  if (isPlanAllThereIs(session)) loads.delete(session.exerciseName);\n  else if (",
+      "replace": "  if (",
+      "kills": [
+        "a load nobody could confirm on a bar gives the plan after a warm-up, which the list does not count"
       ]
     }
   ]

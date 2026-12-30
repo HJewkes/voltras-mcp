@@ -220,6 +220,8 @@ export interface SessionModel {
   unit: 'lbs' | 'kg';
   /** Whether the cable holds that weight, for the worst unit. Absent means not known (VW-1143). */
   loadState?: 'loaded' | 'unloaded' | 'unknown';
+  /** Set by {@link withLoadInDoubt} alone. */
+  isLoadInDoubt?: boolean;
   /**
    * Prescribed tempo tuple [ecc, pauseBottom, con, pauseTop]. OPTIONAL — a set may carry no
    * prescribed tempo (coach left it unset and no exercise default); the live view then hides
@@ -616,12 +618,43 @@ export function railPlannedCaptions(
 ): Map<string, string> {
   const captions = new Map<string, string>();
   for (const planned of session.plannedExercises) {
-    // The active row shows the live load, not the plan's.
-    if (planned.active || barLoads.has(planned.name)) continue;
+    // The active row shows the load used, not the plan's, unless that one is in doubt.
+    if (planned.active && !isPlanAllThereIs(session)) continue;
+    if (barLoads.has(planned.name)) continue;
     const caption = plannedLoadCaption(planned, displayUnit);
     if (caption !== null) captions.set(planned.name, caption);
   }
   return captions;
+}
+
+/**
+ * The session while nobody can say what is on its units (VW-1143). The current exercise gives its
+ * planned load, or a dash. A rail row that counts finished sets keeps the load of the last one.
+ */
+export function withLoadInDoubt(session: SessionModel): SessionModel {
+  return { ...session, weightLbs: null, isLoadInDoubt: true };
+}
+
+/** The last of the finished sets that the current exercise's rail row counts. */
+function lastCountedSet(session: SessionModel): CompletedSet | undefined {
+  return workingCompletedSets(session)
+    .filter((set) => set.exerciseName === session.exerciseName)
+    .at(-1);
+}
+
+/** The load on the units is in doubt, and no finished set has one of its own to show. */
+function isPlanAllThereIs(session: SessionModel): boolean {
+  return session.isLoadInDoubt === true && lastCountedSet(session) === undefined;
+}
+
+/** The current exercise's rail load: the units' own, or in doubt the last set's, else the plan's. */
+function activeRowLoad(
+  session: SessionModel,
+  displayUnit: MassUnit,
+): { weight: number | string; unit: MassUnit } {
+  if (!session.isLoadInDoubt) return summaryLoad(session.weightLbs, displayUnit);
+  if (isPlanAllThereIs(session)) return prescribedLoad(session, displayUnit);
+  return summaryLoad(finishedLoadLbs(lastCountedSet(session), session), displayUnit);
 }
 
 /** A finished set's load: both units on a shared bar, null while either is unknown (VW-1176). */
@@ -935,7 +968,7 @@ function buildActiveRow(model: DashboardModel, displayUnit: MassUnit): SessionRa
         workingCompletedSets(session).filter((set) => set.exerciseName === session.exerciseName)
           .length + (live ? 1 : 0),
       reps: bestRepsSoFar(done, live) ?? NO_VALUE,
-      ...summaryLoad(session.weightLbs, displayUnit),
+      ...activeRowLoad(session, displayUnit),
     },
     ...(session.tempo ? { tempo: session.tempo } : {}),
     indicator: 'velocity-loss',
@@ -1029,7 +1062,9 @@ export function railBarLoads(
     if (load === null) loads.delete(name);
     else loads.set(name, load);
   }
-  if (liveBar !== null) loads.set(session.exerciseName, liveBar);
+  // While the load is in doubt, a finished set's own is the only bar load to give.
+  if (isPlanAllThereIs(session)) loads.delete(session.exerciseName);
+  else if (!session.isLoadInDoubt && liveBar !== null) loads.set(session.exerciseName, liveBar);
   return loads;
 }
 

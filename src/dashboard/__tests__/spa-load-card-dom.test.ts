@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { PrescriptionView, Snapshot } from '../spa/adapter.js';
 import {
   FRESHNESS,
+  MID_SET,
   NO_OFFER,
   OFFER,
   rest,
@@ -78,6 +79,19 @@ const NEXT_LIFT: Partial<Snapshot> = {
   freshness: { ...FRESHNESS, exercise: 'cable-fly' },
   offeredLoad: { ...OFFER, id: 'offer-2', perUnitLbs: 25, totalLbs: 50, slots: ['left', 'right'] },
 };
+
+/** Give each unit one finished set, lifted at 30 on a cable. */
+function afterASet(snapshot: Snapshot, setPurpose: 'working' | 'warmup' = 'working'): Snapshot {
+  const isBar = snapshot.devices!.length > 1;
+  const devices = snapshot.devices!.map((held) => {
+    const set = { setId: `done-${held.slotId}`, reps: [], repCount: 8, setPurpose };
+    const side = held.slotId as 'left' | 'right';
+    const pair = isBar ? ({ bilateralGroupId: 'pair', side, coupling: 'rigid' } as const) : {};
+    const done = { set, device: { connected: true, weightLbs: 30 }, ...pair };
+    return { ...held, sets: { active: null, completed: [done] } };
+  });
+  return { ...snapshot, devices, sets: devices[0].sets };
+}
 
 /** Three sets of 8. A bar's weight counts both cables. */
 function planOf(weightLbs: number | null, isBar: boolean): PrescriptionView {
@@ -242,6 +256,30 @@ describe('a tap', () => {
   });
 });
 
+describe('the page before the first set', () => {
+  const ready = (over: Partial<Snapshot> = {}) => resting({ rest: null, ...over });
+
+  it('has the card above the stage, and the weight on the card alone', async () => {
+    await show(ready());
+    expect(text('load-card')).toContain('On the units now70lb total(35 each)');
+    expect(text('empty-live-stage')).toContain('Start the first set');
+    expect(find('idle-load')).toBeNull();
+    expect(text('exercise-header')).toContain('35 + 35 lbs');
+  });
+
+  it('keeps the word on a bar whose load the card cannot give', async () => {
+    await show(ready({ devices: [unit('left', 35), unit('right')] }));
+    expect(find('load-card')).not.toBeNull();
+    expect(text('empty-live-stage')).toContain('treat the bar as loaded');
+  });
+
+  it('has no card where the page may not set a load', async () => {
+    await show(ready({ control: 'workout' }));
+    expect(find('load-card')).toBeNull();
+    expect(find('idle-load')).not.toBeNull();
+  });
+});
+
 describe('a doubt about a unit the next lift does not use', () => {
   const onLeft = { ...NEXT_LIFT, offeredLoad: { ...OFFER, id: 'offer-2', slots: ['left'] } };
   const onRight = { ...NEXT_LIFT, offeredLoad: { ...OFFER, id: 'offer-3', slots: ['right'] } };
@@ -258,6 +296,21 @@ describe('a doubt about a unit the next lift does not use', () => {
     expect(find('load-unconfirmed')).toBeNull();
     expect(text('load-card')).toContain('Planned');
     await show(resting(onLeft));
+    expect(find('load-unconfirmed')).not.toBeNull();
+  });
+
+  it('is not there in a set of that lift, unless the set runs on the unit', async () => {
+    const active = MID_SET.sets.active;
+    const inSet = (slotId: string): Snapshot => ({
+      ...MID_SET,
+      ...onRight,
+      devices: [unit('left', 35), unit('right', 35)].map((entry) =>
+        entry.slotId === slotId ? { ...entry, sets: { ...entry.sets, active } } : entry,
+      ),
+    });
+    await show(inSet('right'));
+    expect(find('load-card')).toBeNull();
+    await show(inSet('left'));
     expect(find('load-unconfirmed')).not.toBeNull();
   });
 
@@ -291,10 +344,98 @@ describe('a load nobody could confirm', () => {
     expect(sent[1].body).toMatchObject({ offerId: 'offer-2', shownLbs: 25 });
   });
 
+  it.each([
+    ['the next lift has no planned load', resting({ ...NEXT_LIFT, ...NO_OFFER })],
+    ['a set is open', { ...MID_SET, rest: null }],
+    ['no workout is open', resting({ session: null, rest: null })],
+  ])('has no button when %s', async (_name, snapshot) => {
+    await show(snapshot);
+    expect(text('load-unconfirmed')).toContain("Check both units' screens.");
+    expect(document.querySelectorAll('[data-testid="load-card"]')).toHaveLength(1);
+    expect(find('load-card')!.querySelector('[role="button"], button')).toBeNull();
+  });
+
   it.each([true, false])('names the release only while its button is up (%s)', async (isUp) => {
     await show(resting({ ...NEXT_LIFT, ...NO_OFFER, mayBeLoaded: isUp }));
     expect(button('Release load') !== null).toBe(isUp);
     expect(text('load-unconfirmed')!.includes('Or release the load.')).toBe(isUp);
+  });
+
+  it('leaves no word about starting a set under it', async () => {
+    const before = { ...rest(), rest: null };
+    await show(before);
+    expect(text('empty-live-stage')).not.toContain('Start the first set');
+    await act(async () => taps.loadStore.setState({ unconfirmed: null }));
+    expect(text('empty-live-stage')).toContain('Start the first set');
+  });
+
+  it.each([
+    ['one unit', oneUnit({ rest: null })],
+    ['a shared bar', resting({ rest: null })],
+  ])('shows no weight on the waiting page, for %s', async (_name, snapshot) => {
+    const unnamed: Partial<Snapshot> = { offeredLoad: undefined };
+    await show({ ...snapshot, ...unnamed });
+    expect(find('idle-load')).toBeNull();
+    await act(async () => taps.loadStore.setState({ unconfirmed: null }));
+    expect(find('idle-load')).not.toBeNull();
+  });
+
+  describe.each([
+    ['a bar', resting, 80, '80 lbs total (40 each)', '70', 60, '30 + 30 lbs · cables only'],
+    ['one unit', oneUnit, 40, null, '35', 30, null],
+  ] as const)('on %s', (_name, page, weightLbs, caption, held, lifted, liftedCaption) => {
+    const showPlan = async (planned: number | null, over: Partial<Snapshot>): Promise<void> => {
+      const prescription = planOf(planned, caption !== null);
+      await act(async () => store.getState().applyHistorical({ prescription }));
+      await show(page(over));
+    };
+    const rail = () => document.body.textContent!.replace(text('load-card')!, '');
+
+    it.each([
+      ['a rest', {}],
+      ['the page before the first set', { rest: null }],
+    ])('gives the plan above the card and in the list, in %s', async (_when, over) => {
+      await showPlan(weightLbs, over);
+      expect(text('exercise-header')).toContain(`3 × 8 @ ${weightLbs}`);
+      expect(rail()).toContain(`0 × — @ ${weightLbs}`);
+      expect(rail()).not.toContain('35');
+      expect(rail()).not.toContain('70');
+      expect(text('rail-bar-captions')).toBe(caption && `Cable Squat · ${caption}`);
+      await act(async () => taps.loadStore.setState({ unconfirmed: null }));
+      expect(rail()).toContain(`0 × — @ ${held}`);
+    });
+
+    it.each([
+      ['a planned weight', weightLbs, String(weightLbs)],
+      ['no planned weight', null, '—'],
+    ])(
+      'keeps the weight of a finished set in the list, with %s',
+      async (_plan, planned, header) => {
+        const prescription = planOf(planned, true);
+        await act(async () => store.getState().applyHistorical({ prescription }));
+        await show(afterASet(page()));
+        expect(text('exercise-header')).toContain(`3 × 8 @ ${header}`);
+        expect(rail()).toContain(`1 × 8 @ ${lifted}`);
+        if (liftedCaption === null) expect(text('rail-bar-captions')).toBeNull();
+        else expect(text('rail-bar-captions')).toContain(`Cable Squat · ${liftedCaption}`);
+        expect(text('rail-bar-captions') ?? '').not.toContain('80');
+      },
+    );
+
+    it('gives the plan after a warm-up, which the list does not count', async () => {
+      await showPlan(weightLbs, {});
+      await show(afterASet(page(), 'warmup'));
+      expect(rail()).toContain(`0 × 8 @ ${weightLbs}`);
+      expect(text('rail-bar-captions')).toBe(caption && `Cable Squat · ${caption}`);
+    });
+
+    it('gives a dash with no planned weight', async () => {
+      await showPlan(null, { rest: null });
+      expect(text('exercise-header')).toContain('3 × 8 @ —');
+      expect(rail()).toContain('0 × — @ —');
+      expect(rail()).not.toContain('35');
+      expect(rail()).not.toContain('70');
+    });
   });
 
   it('speaks of one unit when only one is in doubt', async () => {

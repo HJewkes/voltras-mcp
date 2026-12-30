@@ -336,6 +336,14 @@ a step does not come. The refused, failed and finished pictures use canned answe
 `npm run build` and `npm run build:dashboard` first. CI does not run it, and its PNGs are not
 published.
 
+## The load-card run (VW-1143)
+
+`npm run captures:load-card -- --out <dir>` (`scripts/load-card-captures.mjs`) opens the load card
+before the first set and in a rest, for one unit and for a bar on two, on a phone, an iPad both ways
+up and the wall. It taps Apply and takes a picture of each answer. It fails when the card does not
+say what it should, or when a text on it is cut off, off the screen or tiny. The snapshots and the
+answers are canned. CI does not run it, and its PNGs are not published.
+
 ## The pairing run (VW-854)
 
 `npm run captures:pairing -- --out <dir>` (`scripts/pairing-captures.mjs`) pairs a phone and an
