@@ -17,6 +17,7 @@ sources:
   - src/control/run-command.ts
   - src/state/write-lease.ts
   - src/control/workout-sessions.ts
+  - src/control/connect-units.ts
   - src/control/start-workout.ts
   - src/control/end-workout.ts
   - src/control/next-exercise.ts
@@ -435,10 +436,10 @@ which may be loaded. Before the first set the page says "Set to 40 lbs" only on 
 ## Control commands
 
 Every other control route is a command: one `POST` for one thing a tap may do between sets.
-**[Start workout](#start-workout), [End workout](#end-workout), [Next exercise](#next-exercise),
-[Apply planned load](#apply-planned-load) and [Step the load](#step-the-load)**. The live page has
-buttons for the first three (`src/dashboard/spa/control/WorkoutButtons.tsx`), and none yet for the
-load. This is what they share (`src/control/run-command.ts`).
+**[Connect](#connect), [Start workout](#start-workout), [End workout](#end-workout),
+[Next exercise](#next-exercise), [Apply planned load](#apply-planned-load) and
+[Step the load](#step-the-load)**. The live page has buttons for the three workout commands
+(`src/dashboard/spa/control/WorkoutButtons.tsx`), and none yet for connecting or for the load. This is what they share (`src/control/run-command.ts`).
 
 The body is `{ actionId, freshness }`, and any fields of the command's own. An unknown field
 answers 400 `invalid_input`. `freshness` is the object of that name in `/api/snapshot`, sent back
@@ -463,7 +464,53 @@ again.
 A command is given up after 20 seconds (`src/state/write-lease.ts`), and answers `failed` with
 `LOAN_EXPIRED`. It may have changed something, and its last write may still reach the unit, so read
 the snapshot and check the units. A command that loses the units to another client answers
-`LEASE_LOST`.
+`LEASE_LOST`. [Connect](#connect) has limits of its own.
+
+### Connect
+
+`POST /api/control/connect` looks for the units that are on, then connects each saved one on its
+own side, one after the other (`src/control/connect-units.ts`). It needs `VMCP_DASHBOARD_CONTROL` at
+`workout` or higher. **It sends no load command**, and it runs only on a tap: never when the server
+starts, and never after a link drops. One tap is one try.
+
+It can take over a minute, because a unit gives you 30 seconds to accept on it. The search takes up
+to 20 seconds and each unit up to 60. A screen should ask `GET /api/control/:id` for at least 140
+seconds. Meanwhile every other command is refused with `connecting`, a second Connect included.
+[Release load](#release-load) still works, on the units that are connected by then.
+
+A side is never worked out from the order units were found in. For a unit with no saved side, turn on
+only that unit and send `onlySide`, `"left"` or `"right"`. That side is saved once the unit has
+connected.
+
+`result` is `{ sides, unknownUnits }`, on `ok` and on `failed`. `unknownUnits` counts the units that
+are on with no saved side. Each entry of `sides` is `{ side, result, mayBeLoaded, message }`:
+
+- `mayBeLoaded` is `true` until that side's unit is connected and has reported a slack cable.
+- `message` says what to do next, in words for the lifter. It is `null` when there is nothing to do.
+- A side is left out when it has no saved unit, the other side has one, and no unknown unit is on.
+
+| `result`              | Meaning                                                                       |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `connected`           | This tap connected it                                                         |
+| `already_connected`   | It was connected before the tap                                               |
+| `not_found`           | It is not on, or not near                                                     |
+| `not_accepted`        | The unit refused, or nobody accepted on it in time                            |
+| `side_unknown`        | A unit is on that nothing saved ties to one side. Send `onlySide`             |
+| `other_side`          | With `onlySide`: the one unit that is on is saved as the other side           |
+| `units_in_use`        | Another server on this computer has the units                                 |
+| `bluetooth_not_ready` | The computer's Bluetooth is off or not allowed yet, so nothing was looked for |
+| `failed`              | Anything else. `message` says what to try                                     |
+
+| `outcome` | `error`               | What is left                                                          |
+| --------- | --------------------- | --------------------------------------------------------------------- |
+| `refused` | `connecting`          | Nothing changed. An earlier Connect is still running                  |
+| `refused` | `set_open`            | Nothing changed. A set is open on a connected unit                    |
+| `refused` | `command_in_flight`   | Nothing changed. The coach is changing something                      |
+| `refused` | `already_lent`        | Nothing changed. Another tap is still running                         |
+| `refused` | `transferring`        | Nothing changed. The units are being handed to another coach session  |
+| `failed`  | `connect_incomplete`  | At least one side needs something. `sides` says which                 |
+| `failed`  | `units_in_use`        | Another server has the units                                          |
+| `failed`  | `bluetooth_not_ready` | Nothing was looked for. Turn Bluetooth on or allow it, then tap again |
 
 ### Start workout
 
@@ -698,7 +745,7 @@ the same routes to paired devices only. Until a device is paired, every route an
 the app icons (`src/dashboard/remote/gate.ts`). A paired device may extend or skip a rest and
 save bodyweight, the weekly check-in and the session check-in. `VMCP_DASHBOARD_CONTROL` decides
 the rest: at `release` or higher it may [release the load](#release-load), and at `workout` or
-higher it may [start](#start-workout) and [end](#end-workout) the workout and move to the
+higher it may [connect](#connect) the units, [start](#start-workout) and [end](#end-workout) the workout and move to the
 [next exercise](#next-exercise), and at `load` it may [apply the planned load](#apply-planned-load)
 and [step it](#step-the-load). Any other write answers 403 `device_not_allowed`
 (`src/dashboard/remote/device-writes.ts`).

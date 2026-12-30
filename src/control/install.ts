@@ -4,6 +4,7 @@
 import type { ServerState } from '../state/server-state.js';
 import { applyLoadCommand, stepLoadCommand } from './apply-load.js';
 import { captureDeviceHandlers } from './capture-device-handlers.js';
+import { connectCommand } from './connect-units.js';
 import { endWorkoutCommand } from './end-workout.js';
 import { createNextExercise } from './next-exercise.js';
 import { readOfferedLoad } from './read-offer.js';
@@ -17,6 +18,7 @@ export function installDashboardControl(state: ServerState): DashboardControl {
     state.config,
     state,
     [
+      connectCommand(deps),
       startWorkoutCommand(deps),
       endWorkoutCommand(deps),
       next.command,

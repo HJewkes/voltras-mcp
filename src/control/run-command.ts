@@ -6,6 +6,8 @@
 // An id runs at most once. Its result is kept in memory, never in the row, because a result
 // may name a load. So after a restart the row still blocks a second run, and the answer is
 // `unknown`.
+//
+// One command runs with no loan: connecting the units (VW-1280), see `runCounted`.
 
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -17,7 +19,7 @@ import { log } from '../logger.js';
 import { isLoanRevoked } from '../state/loan-scope.js';
 import type { ServerState } from '../state/server-state.js';
 import { publishCommandEvent } from '../state/ui-action-event.js';
-import type { LoanRefusal } from '../state/write-lease.js';
+import type { LoanRefusal, WriteLease } from '../state/write-lease.js';
 import { FreshnessSchema, readFreshness, staleReason, type StaleReason } from './freshness.js';
 
 /** What a command did. `refused` promises that nothing was sent to a unit; `failed` does not. */
@@ -40,6 +42,8 @@ export interface ControlCommand {
   readonly path: `/api/control/${string}`;
   /** The lowest `VMCP_DASHBOARD_CONTROL` level that switches it on. */
   readonly level: Exclude<DashboardControlLevel, 'off' | 'release'>;
+  /** Runs as a counted device command and not on a loan. See {@link runCounted}. */
+  readonly withoutLoan?: true;
   readonly body: z.ZodType<CommandBody>;
   readonly run: (input: Record<string, unknown>) => Promise<CommandResult>;
 }
@@ -51,10 +55,11 @@ const ENVELOPE = { actionId: z.string().regex(ACTION_ID), freshness: FreshnessSc
 
 /**
  * Define a command. `input` holds the fields its body takes beside the id and the freshness;
- * any other field is refused. `run` is called on a loan, at most once per id.
+ * any other field is refused. `run` is called at most once per id, on a loan unless
+ * `withoutLoan` is set.
  */
 export function controlCommand<S extends z.ZodRawShape>(
-  spec: Pick<ControlCommand, 'name' | 'path' | 'level'> & {
+  spec: Pick<ControlCommand, 'name' | 'path' | 'level' | 'withoutLoan'> & {
     input: S;
     run: (input: z.infer<z.ZodObject<S>>) => Promise<CommandResult>;
   },
@@ -162,7 +167,7 @@ export class CommandRunner {
     // An earlier boot, or another action, has this id. Never run it: it may have run already.
     if (claim === 'taken') return { actionId, outcome: 'unknown' };
     const result =
-      claim === 'failed' ? refused('not_recorded') : await this.runOnLoan(command, body);
+      claim === 'failed' ? refused('not_recorded') : await this.runIfFresh(command, body);
     if (claim === 'claimed') await this.complete(actionId, result);
     return { actionId, command: command.name, ...result };
   }
@@ -224,14 +229,15 @@ export class CommandRunner {
     }
   }
 
-  /** Nothing waits between the freshness check and the loan, so the state cannot move between. */
-  private async runOnLoan(
+  /** Nothing waits between the freshness check and the start, so the state cannot move between. */
+  private async runIfFresh(
     command: ControlCommand,
     { actionId: _id, freshness, ...input }: CommandBody,
   ): Promise<CommandResult> {
     const stale = staleReason(freshness, this.readFreshness());
     if (stale !== null) return refused(stale);
-    return runLent(this.state, command.name, () => command.run(input));
+    const run = command.withoutLoan === true ? runCounted : runLent;
+    return run(this.state, command.name, () => command.run(input));
   }
 
   private readFreshness() {
@@ -252,8 +258,39 @@ export async function runLent(
       return { ok: true as const, value: failedBy(err) };
     });
   if (loan.ok) return loan.value;
+  if (loan.reason === 'command_in_flight') return refused(busyWith(lease));
   const isSetOpen = [...slots.values()].some(({ live }) => live.set !== undefined);
   return refused(loan.reason === 'engaged' && isSetOpen ? 'set_open' : loan.reason);
+}
+
+/** The one command that runs with no loan. */
+export const CONNECT_COMMAND = 'control.connect';
+
+const busyWith = (lease: WriteLease): RefusalCode =>
+  lease.commands.isRunning(CONNECT_COMMAND) ? 'connecting' : 'command_in_flight';
+
+/**
+ * Run `body` as a device command, the way a coach's own is counted (VW-1280). A loan ends after
+ * 20 seconds and needs every unit to read unloaded; a connect waits longer than that for the
+ * lifter, and a unit that has just connected has not reported. While it runs, every loan is
+ * refused. A release takes none, so it still works.
+ *
+ * It asks for all that a loan does, except that the cables are slack: connecting sends no load.
+ */
+async function runCounted(
+  { lease, slots }: Pick<ServerState, 'slots' | 'lease'>,
+  name: string,
+  body: () => Promise<CommandResult>,
+): Promise<CommandResult> {
+  if (lease.isTransferring()) return refused('transferring');
+  if (lease.isLent()) return refused('already_lent');
+  if (lease.commands.isBusy()) return refused(busyWith(lease));
+  // A set on a unit that has dropped its link must not keep that unit from coming back.
+  const isSetOpen = [...slots.values()].some(
+    ({ client, live }) => client.isConnected && live.set !== undefined,
+  );
+  if (isSetOpen) return refused('set_open');
+  return lease.commands.run(() => runSafely(body), name);
 }
 
 /** A throw may come after a write, so it is `failed`, and keeps its code (`LEASE_LOST`). */
@@ -273,7 +310,7 @@ function failedBy(err: unknown): CommandResult {
   return { outcome: 'failed', error: code, message };
 }
 
-type RefusalCode = StaleReason | LoanRefusal | 'not_recorded' | 'set_open';
+type RefusalCode = StaleReason | LoanRefusal | 'not_recorded' | 'set_open' | 'connecting';
 
 const REFUSALS: Readonly<Record<RefusalCode, string>> = {
   server_restarted: 'the server restarted since this screen was drawn; read the snapshot again',
@@ -286,6 +323,7 @@ const REFUSALS: Readonly<Record<RefusalCode, string>> = {
   transferring: 'the units are being handed to another coach session',
   command_in_flight: 'the coach is changing something',
   already_lent: 'another change is still running',
+  connecting: 'The units are still connecting. Wait for that to finish, then try again.',
   not_recorded: 'the command could not be recorded, so it was not run',
 };
 

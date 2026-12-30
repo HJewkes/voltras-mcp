@@ -14,7 +14,7 @@
     {
       "name": "keep the gate busy after a throw",
       "file": "src/state/device-command-gate.ts",
-      "find": "    try {\n      return await command();\n    } finally {\n      this.running -= 1;\n    }",
+      "find": "    try {\n      return await command();\n    } finally {\n      this.running -= 1;\n      if (name !== undefined) this.named.delete(name);\n    }",
       "replace": "    const result = await command();\n    this.running -= 1;\n    return result;",
       "kills": [
         "stops counting a device command that throws",
