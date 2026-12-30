@@ -176,7 +176,7 @@ export async function runSafetyFastPath(
 
 /**
  * Speak once: as soon as every side has answered, or at {@link STOP_REPLY_MS} with the sides
- * that have not. Silent only when every side failed in that time, which is reported instead.
+ * that have not. Never silent: when no unit took the stop, the lifter must hear that most.
  */
 async function speakStopReply(
   safety: VoiceSafetyContext,
@@ -193,8 +193,6 @@ async function speakStopReply(
   });
   await Promise.race([all, limit]);
   clearTimeout(timer);
-  const answered = [...answers.values()];
-  if (answers.size === slots.length && answered.every((answer) => answer.release === null)) return;
   const open = slots.filter((slot) => answers.get(slot)?.release !== 'confirmed');
   safety.speakAck(open.length === 0 ? pickSafetyAck(randomIndex) : unconfirmedStopAck(open));
 }

@@ -10,7 +10,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@voltras/node-sdk', () => ({}));
 
-const { registerVoiceTools, SAFETY_ACK_UNCONFIRMED } = await import('../voice-tools.js');
+const { registerVoiceTools, SAFETY_ACK_UNCONFIRMED, unconfirmedStopAck } =
+  await import('../voice-tools.js');
 const { makeVoiceHolder } = await import('../../state/voice-holder.js');
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -327,9 +328,24 @@ describe('Tier-A safety fast-path (VMCP-02.78)', () => {
     expect(h.events.filter((e) => e.meta.event_type === 'voice_input')).toHaveLength(1);
     const failed = h.events.filter((e) => e.meta.error_code === 'SAFETY_UNLOAD_FAILED');
     expect(failed).toHaveLength(1);
-    expect(safety.acks).toEqual([]);
+    expect(safety.acks).toEqual([unconfirmedStopAck([])]);
     expect(h.events.some((e) => e.meta.event_type === 'deterministic_stop_triggered')).toBe(false);
   });
+
+  it.each([[['left']], [['left', 'right']]])(
+    'says so out loud when no unit took the stop: %j',
+    async (slots) => {
+      const safety = fakeSafety({
+        connectedSlots: () => slots,
+        unload: () => Promise.reject(new Error('BLE write failed')),
+      });
+      const h = buildHarness(safety.ctx);
+      await driveSafetyPhrase(h);
+
+      expect(safety.acks).toEqual([unconfirmedStopAck(slots)]);
+      expect(safety.acks[0]).toContain(`Not confirmed: ${slots.join(' and ')}.`);
+    },
+  );
 
   it('evaluate throwing (unknown slot) → conversational voice_input fallback', async () => {
     const safety = fakeSafety({
