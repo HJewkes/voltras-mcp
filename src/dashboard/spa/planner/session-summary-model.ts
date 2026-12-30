@@ -49,11 +49,20 @@ export function nextLoadText(
   const lbs = nextLoad(exercise);
   if (lbs === null) return null;
   const eachLbs = exercise.progression?.nextPerUnitLbs ?? null;
-  if (eachLbs === null) return { load: formatWeightLbs(lbs, unit), each: null };
+  if (eachLbs === null) {
+    const each = isLoggedPerHand(exercise) ? ' each' : '';
+    return { load: `${formatWeightLbs(lbs, unit)}${each}`, each: null };
+  }
   return {
     load: plannedWeightText(lbs, { counts: 'total' }, unit),
     each: `${formatWeightLbs(eachLbs, unit)} each`,
   };
+}
+
+/** The next load steps from the working loads, so it counts what they count. */
+function isLoggedPerHand(exercise: SessionSummaryExercise): boolean {
+  const working = selectWorkingSets(exercise.sets);
+  return working.length > 0 && working.every((set) => set.isPerHand);
 }
 
 /** A set's load. On a bar two units share, what both held: `80 lb total`, or `40 + 45 lb`. */
