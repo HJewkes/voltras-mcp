@@ -203,6 +203,7 @@ const NOT_ABOUT_WEIGHT: Record<string, string[]> = {
     "that's 70 pounds",
     'i put on ten pounds',
     'ten pounds heavier',
+    'the weight ten pounds heavier',
     'this is heavier',
     'so seventy',
   ],

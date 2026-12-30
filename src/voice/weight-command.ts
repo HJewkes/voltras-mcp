@@ -361,7 +361,7 @@ function parseTarget(spoken: SpokenNumber): WeightCommand | null {
 function parseDelta(spoken: SpokenNumber): WeightCommand | null {
   const { before, trailing, value } = spoken;
   const first = before.findIndex(isDirection);
-  // "ten pounds heavier" alone describes a weight; "go ten pounds heavier" asks for one.
+  // "the weight ten pounds heavier" describes it; "go ten pounds heavier" asks for it.
   if (first === -1 && !before.some((word) => VERBS.has(word))) return null;
   // "up to the 70" names a target, however the words between are heard.
   if (first !== -1 && before.slice(first).some((word) => TARGET_PREPOSITIONS.has(word))) {

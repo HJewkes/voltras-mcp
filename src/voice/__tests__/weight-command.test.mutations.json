@@ -19,7 +19,7 @@
       "replace": "if (tail === null) return null;",
       "kills": [
         "leaves the weight alone on \"set the timer to ninety\"",
-        "leaves the weight alone on \"I got to ten\""
+        "leaves the weight alone on \"set rest to 90\""
       ]
     },
     {
@@ -120,7 +120,7 @@
       "file": "src/voice/weight-command.ts",
       "find": "if (first === -1 && !before.some((word) => VERBS.has(word))) return null;",
       "replace": "",
-      "kills": ["leaves the weight alone on \"ten pounds heavier\""]
+      "kills": ["leaves the weight alone on \"the weight ten pounds heavier\""]
     },
     {
       "name": "a target heard loosely is a step",
