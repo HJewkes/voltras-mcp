@@ -17,6 +17,7 @@ import {
   raiseLoadDoubt,
   type BoundUnit,
 } from './device-load-marks.js';
+import { removeGuidedLoadMark } from './guided-load-marks.js';
 import { reapGuidedLoadScaffold, type GuidedLoadReapOptions } from './guided-load-reap.js';
 import {
   flowMayRun,
@@ -343,6 +344,7 @@ export async function sendGuidedLoadExit(
       raiseLoadDoubt(state, unit, markGuidedLoadExitFailed);
       throw err;
     }
+    removeGuidedLoadMark(state, unit.deviceId);
     if (isStillBound(unit)) noteGuidedLoadExitSent(unit.slot, releaseConfirmed);
   });
 }

@@ -1,0 +1,92 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "no mark is stored at the trigger",
+      "file": "src/tools/device-tools.ts",
+      "find": "        storeGuidedLoadMark(state, client);\n",
+      "replace": "",
+      "kills": ["the unit does not read unloaded until an unload has sent the exit too"]
+    },
+    {
+      "name": "the mark is stored only once the trigger has ended",
+      "file": "src/tools/device-tools.ts",
+      "find": "        storeGuidedLoadMark(state, client);\n        return trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts));",
+      "replace": "        return trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts)).then(() =>\n          storeGuidedLoadMark(state, client),\n        );",
+      "kills": ["a trigger that never finished counts as well"]
+    },
+    {
+      "name": "the marks are not read at startup",
+      "file": "src/state/server-state.ts",
+      "find": "      ...(await readEarlierMarks(store)),\n",
+      "replace": "",
+      "kills": [
+        "the unit does not read unloaded until an unload has sent the exit too",
+        "marks that cannot be read put every unit in doubt, once"
+      ]
+    },
+    {
+      "name": "a reported release settles a stored mark",
+      "file": "src/state/guided-load-marks.ts",
+      "find": ", motorStateAtTimeout: 'unknown', flowMayRun: true }",
+      "replace": ", motorStateAtTimeout: 'unknown' }",
+      "kills": ["the unit does not read unloaded until an unload has sent the exit too"]
+    },
+    {
+      "name": "the exit leaves the mark in the store",
+      "file": "src/state/device-exit.ts",
+      "find": "    removeGuidedLoadMark(state, unit.deviceId);\n",
+      "replace": "",
+      "kills": [
+        "a unit reads as it reports when its exit went out",
+        "the doubt is gone for good after that unload"
+      ]
+    },
+    {
+      "name": "a confirmed set release leaves the mark in the store",
+      "file": "src/state/motor-release.ts",
+      "find": "      if (outcome === 'confirmed') noteSetReleased(state, slot);\n",
+      "replace": "",
+      "kills": ["a unit reads as it reports when the set that followed was released"]
+    },
+    {
+      "name": "a stop ends a flow that has not engaged yet",
+      "file": "src/state/guided-load-marks.ts",
+      "find": " || isGuidedLoadPreEngaged(slot.client.guidedLoadState?.phase)",
+      "replace": "",
+      "kills": [
+        "a stop while the flow is only armed does not count as its end",
+        "a stop while the flow is only countdown does not count as its end",
+        "a stop while the flow is only engaging does not count as its end"
+      ]
+    },
+    {
+      "name": "a stop ends a flow that still owes its exit",
+      "file": "src/state/guided-load-marks.ts",
+      "find": "flowMayRun(slot) || ",
+      "replace": "",
+      "kills": ["a stop on a unit that still owes its exit does not count either"]
+    },
+    {
+      "name": "marks that cannot be read count as none",
+      "file": "src/state/guided-load-marks.ts",
+      "find": "return { stowedLoadMarks: new Map(), unreadLoadMarks: new Set() };",
+      "replace": "return { stowedLoadMarks: new Map() };",
+      "kills": ["marks that cannot be read put every unit in doubt, once"]
+    },
+    {
+      "name": "after a failed read a unit is in doubt on every connection",
+      "file": "src/state/guided-load-marks.ts",
+      "find": "  seen.add(deviceId);\n",
+      "replace": "",
+      "kills": ["marks that cannot be read put every unit in doubt, once"]
+    },
+    {
+      "name": "a failed write stops the guided load",
+      "file": "src/state/guided-load-marks.ts",
+      "find": "    log.warn(`a guided-load mark could not be ${done}`, err);",
+      "replace": "    throw err;",
+      "kills": ["a mark that cannot be stored is logged, and the guided load goes on"]
+    }
+  ]
+}

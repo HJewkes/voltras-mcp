@@ -3809,6 +3809,9 @@ function recencyExclusionClause(filter: {
   return { sql, params };
 }
 
+/** The `device_events` kind of a unit that may still run a guided load: one row a unit (VW-1201). */
+const GUIDED_LOAD_MARK = 'guided_load_may_run';
+
 /** SQLite-backed implementation of `SessionStore`. */
 export class SqliteSessionStore implements SessionStore {
   private readonly connection: DatabaseSync;
@@ -5536,6 +5539,30 @@ export class SqliteSessionStore implements SessionStore {
       )
       .all(templateId) as unknown as ProgramAssignmentRow[];
     return Promise.resolve(rows.map(rowToProgramAssignment));
+  }
+
+  async putGuidedLoadMark(deviceId: string, at: string): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO device_events (id, device_id, kind, at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET at = excluded.at`,
+      )
+      .run(`${GUIDED_LOAD_MARK}:${deviceId}`, deviceId, GUIDED_LOAD_MARK, at);
+    return Promise.resolve();
+  }
+
+  async removeGuidedLoadMark(deviceId: string): Promise<void> {
+    this.db
+      .prepare(`DELETE FROM device_events WHERE id = ?`)
+      .run(`${GUIDED_LOAD_MARK}:${deviceId}`);
+    return Promise.resolve();
+  }
+
+  async listGuidedLoadMarks(): Promise<{ deviceId: string; at: string }[]> {
+    const rows = this.db
+      .prepare(`SELECT device_id AS deviceId, at FROM device_events WHERE kind = ?`)
+      .all(GUIDED_LOAD_MARK) as { deviceId: string; at: string }[];
+    return Promise.resolve(rows);
   }
 
   async putTrainingProfile(p: StoredTrainingProfile): Promise<void> {

@@ -4,10 +4,12 @@
 // `device.disconnect` deletes a non-primary slot, and another unit can be
 // connected to a slot whose own unit dropped. The mark is then kept here by
 // device id, and handed to the slot the same unit next connects on. It leaves
-// only that way, never by age. A server restart loses it.
+// only that way, never by age. A server restart loses it, except for a guided load that
+// may still run (`guided-load-marks.ts`).
 
 import type { VoltraClient } from '@voltras/node-sdk';
 
+import { takeUnreadMark } from './guided-load-marks.js';
 import type { LoadStateSlot, LoadUncertainty } from './load-state.js';
 import type { ServerState, SlotState } from './server-state.js';
 
@@ -157,7 +159,7 @@ export function handOverLoadMark(
 function takeStowed(state: ServerState, deviceId: string): LoadUncertainty | undefined {
   const mark = state.stowedLoadMarks?.get(deviceId);
   state.stowedLoadMarks?.delete(deviceId);
-  return mark;
+  return mark ?? takeUnreadMark(state, deviceId);
 }
 
 /**

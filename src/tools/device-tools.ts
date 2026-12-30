@@ -155,6 +155,7 @@ import {
   noteLinkClosed,
 } from './device-disconnect.js';
 import { finalizeSet } from './set-tools.js';
+import { storeGuidedLoadMark } from '../state/guided-load-marks.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
   endGuidedLoadInTime,
@@ -2376,7 +2377,10 @@ async function prepareOnSlot(
       slot.coercionWatch,
       'device.start_guided_load',
       fields,
-      () => trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts)),
+      () => {
+        storeGuidedLoadMark(state, client);
+        return trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts));
+      },
       { windowMs: COERCION_WINDOW_MS_GUIDED_LOAD },
     );
     // The SDK writes the weight first, so a release can have gone out before the trigger.
