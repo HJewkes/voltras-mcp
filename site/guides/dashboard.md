@@ -40,12 +40,13 @@ shows what the server records.
   (`docs/remote-access.md`).
 - **One per session.** Each Claude Code session runs its own server, and each server starts
   its own dashboard on its own port (`src/server.ts`<!-- anchor: const dashboardPort = resolveDashboardPort(); -->).
-- **Mostly read-only.** Four places write: the live page's rest buttons and effort question, the plan
+- **Mostly read-only.** By default four places write: the live page's rest buttons and effort question, the plan
   builder, the check-in page and the session summary's check-in. Each write needs a same-origin
   request that carries a per-boot write token (`src/dashboard/server.ts`,
   `src/dashboard/write-guard.ts`). The rest buttons change only the countdown. The effort
-  question and both check-ins write only through a short allowlist of store-only tools, so no page drives the device
-  (`src/actions/allowlist.ts`).
+  question and both check-ins write only through a short allowlist of store-only tools, so none of them drives the device
+  (`src/actions/allowlist.ts`). [`VMCP_DASHBOARD_CONTROL`](/reference/environment-variables) can let the
+  live page do more: release a load, run the workout, and change the weight a unit is set to.
 - **No effort reading yet.** The live page and the session summary show velocity loss and a
   fatigue verdict, but no measured RPE or reps in reserve. The live page does show an effort
   target under the prescription: the plan's RPE, or your tier's default target

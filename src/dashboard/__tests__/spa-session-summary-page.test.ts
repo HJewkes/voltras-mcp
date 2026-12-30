@@ -151,6 +151,34 @@ describe('the session-complete ledger (VW-944)', () => {
     expect(all(page, 'summary-card')[0]?.textContent).toMatch(/Est\. max 168→160 · −5%$/);
   });
 
+  it('leaves "Next time" out for a lift trained since, and keeps the session before', async () => {
+    const view = loadSummary('2-full-session');
+    const exercises = view.exercises.map((e, index) =>
+      index === 1
+        ? { ...e, progression: null, progressionNote: 'Trained since.', trainedSince: true }
+        : e,
+    );
+    const rows = bands(await mountView({ ...view, exercises })).map((band) => band.textContent);
+
+    expect(rows[1]).not.toMatch(/Next time|No recommendation/i);
+    expect(rows[1]).toContain('Last: 3×15 @ 95 lb');
+    expect(rows[0]).toMatch(/Next time/i);
+    expect(rows[3]).toMatch(/Next time.*No recommendation/i);
+  });
+
+  it.each([
+    { narrow: true, columns: 2 },
+    { narrow: false, columns: 3 },
+  ])('gives a lift trained since $columns columns at narrow=$narrow', async (layout) => {
+    vi.mocked(useIsNarrowViewport).mockReturnValue(layout.narrow);
+    const view = loadSummary('2-full-session');
+    const old = { progression: null, trainedSince: true, previous: null };
+
+    const page = await mountView({ ...view, exercises: [{ ...view.exercises[0]!, ...old }] });
+
+    expect(bands(page)[0]?.children).toHaveLength(layout.columns);
+  });
+
   it('shows the session before in kg when the lifter reads kg', async () => {
     dashboardStore.getState().setDisplayUnit('kg');
 

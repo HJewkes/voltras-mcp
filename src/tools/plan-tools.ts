@@ -2003,7 +2003,7 @@ export async function suggestNextLoad(
     lifter === undefined ? await readDietPhaseState({ store }) : UNKNOWN_DIET_PHASE_STATE;
   const working = selectWorkingSets(sets);
   const isBar = basis.lift === 'shared_bar';
-  const step = isBar ? { step: barStep(topLoadOf(working)) } : {};
+  const step = isBar ? { step: barStep(topLoadOf(working) ?? basis.plannedLbs) } : {};
   const context = { tier, dietPhase, ...step };
   const plain = computeProgressionDelta(plannedExercise, sets, sessionId, context);
   const basisAge = await readBasisAge(store, sessionId, sets);
@@ -2019,7 +2019,25 @@ export async function suggestNextLoad(
   const problem = await readBarProblem(store, working);
   const { delta, reasoning } = suggestion;
   const bar = onBar({ delta, loadLbs, reasoning, onReturn }, problem);
-  return { suggestion: { ...suggestion, ...bar }, loadLbs: bar.nextLoad?.totalLbs ?? null };
+  const { nextLoad } = bar;
+  if (nextLoad === undefined) return { suggestion: { ...suggestion, ...bar }, loadLbs: null };
+  const said = { ...suggestion, ...returnAtMost(suggestion, nextLoad.perUnitLbs), ...bar };
+  return { suggestion: said, loadLbs: nextLoad.totalLbs };
+}
+
+/** The return fields at no more than `capLbs`, so no field names more than the next load does. */
+function returnAtMost(
+  { reEntry, returnRamp }: ProgressionSuggestion,
+  capLbs: number,
+): Pick<ProgressionSuggestion, 'reEntry' | 'returnRamp'> {
+  const capped = <T extends { loadLbs: number }>(read: T): T => ({
+    ...read,
+    loadLbs: Math.min(read.loadLbs, capLbs),
+  });
+  return {
+    ...(reEntry === undefined ? {} : { reEntry: capped(reEntry) }),
+    ...(returnRamp === undefined ? {} : { returnRamp: capped(returnRamp) }),
+  };
 }
 
 /** A card nobody can read may be a bar's, where one unit's step up would be taken twice. */

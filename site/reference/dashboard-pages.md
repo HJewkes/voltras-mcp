@@ -89,8 +89,9 @@ QR code that holds only the dashboard's address, and a code to type into the dev
 access is off it says so, and why. A paired device can see the workout, change the rest, and save
 effort, bodyweight and check-ins. It can also release the load where
 [`VMCP_DASHBOARD_CONTROL`](/reference/environment-variables) allows it, which is off by default. It
-can start or end a workout and move to the next exercise at the `workout` level. No page has a button
-that loads a unit.
+can start or end a workout and move to the next exercise at the `workout` level. At the `load`
+level it can also change the weight a unit is set to, between sets
+(`src/dashboard/spa/control/LoadCard.tsx`). No page has a button that loads a unit.
 
 **Weight (`#/weight`).** One chart of the bodyweight over 3 months, a year or all of it: each
 counted reading as a dot and the 7-day trend as a line (the mean of the counted readings, drawn

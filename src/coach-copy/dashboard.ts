@@ -312,6 +312,11 @@ export const WORKOUT_LINES = {
     'This screen was out of date. Look again before you tap.',
     WORKOUT_WORDS,
   ),
+  controlOff: engineeringDefault(
+    'live.workout.control-off',
+    'These buttons are switched off on the Mac.',
+    WORKOUT_WORDS,
+  ),
   setOpen: engineeringDefault('live.workout.set-open', 'Finish the set first.', WORKOUT_WORDS),
   engaged: engineeringDefault('live.workout.engaged', 'A unit may still be loaded.', WORKOUT_WORDS),
   busy: engineeringDefault(

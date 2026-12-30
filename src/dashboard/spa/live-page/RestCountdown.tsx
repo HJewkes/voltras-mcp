@@ -4,6 +4,8 @@ import { TimerReadout, useOnSurfaceColor } from '@titan-design/react-ui';
 import { RestTimer } from '@titan-design/react-ui/workout';
 
 import { REST_LINES } from '../../../coach-copy/dashboard.js';
+import { LoadCard } from '../control/LoadCard';
+import { useHasLoadCard } from '../control/use-load-card';
 import { BigButton } from './BigButton';
 import { nextSetLine, restCaption, setCountLine } from './live-copy';
 import { activeCompletedSets, type DashboardModel, type RestTapModel } from './model';
@@ -46,10 +48,12 @@ function useRestTaps(rest: RestTapModel | null) {
 function RestButtons({
   rest,
   layout,
+  isInRow,
   onTap,
 }: {
   rest: RestTapModel;
   layout: RestLayout;
+  isInRow: boolean;
   onTap: (kind: RestTapKind) => void;
 }): ReactElement {
   const size = { height: layout.button, fontSize: layout.buttonText };
@@ -65,7 +69,7 @@ function RestButtons({
       {...size}
     />
   );
-  if (!layout.isBeside) {
+  if (isInRow) {
     return (
       <View style={{ flexDirection: 'row', gap: 12 }}>
         {extend}
@@ -144,6 +148,10 @@ function RestLines({
   );
 }
 
+const TIGHT_BUTTONS = { button: 64, buttonText: 24 };
+/** The rest buttons are shorter than this on a phone only. */
+const PHONE_BUTTON_BELOW = 100;
+
 /** The ring, its lines and its buttons, for a rest whose length resolved (VW-441). */
 function RestRing({
   model,
@@ -157,6 +165,11 @@ function RestRing({
   const layout = restLayout(useWindowDimensions());
   const rest = model.rest ?? null;
   const { tap, failure } = useRestTaps(rest);
+  const hasCard = useHasLoadCard();
+  // Beside the ring there is room for the card or for tall buttons, not for both.
+  const isTight = hasCard && layout.isBeside;
+  const buttons = isTight ? { ...layout, ...TIGHT_BUTTONS } : layout;
+  const card = hasCard && <LoadCard isPhone={layout.button < PHONE_BUTTON_BELOW} />;
   const caption = restCaption(totalSeconds, model.session.restBasis, rest);
   return (
     <View
@@ -181,7 +194,16 @@ function RestRing({
       </View>
       <View style={{ ...(layout.isBeside ? { flex: 1 } : {}), gap: 16 }}>
         <RestLines next={next} caption={caption} failure={failure} layout={layout} />
-        {rest !== null && <RestButtons rest={rest} layout={layout} onTap={tap} />}
+        {layout.isBeside && card}
+        {rest !== null && (
+          <RestButtons
+            rest={rest}
+            layout={buttons}
+            isInRow={isTight || !layout.isBeside}
+            onTap={tap}
+          />
+        )}
+        {!layout.isBeside && card}
       </View>
     </View>
   );
@@ -197,10 +219,12 @@ export function RestCountdown({ model }: { model: DashboardModel }): ReactElemen
   const { session, restElapsedMs } = model;
   const eyebrowColor = useOnSurfaceColor('tertiary');
   const next = nextSetInfo(model);
+  const isPhone = restLayout(useWindowDimensions()).button < PHONE_BUTTON_BELOW;
+  const card = <LoadCard isPhone={isPhone} />;
   if (session.restSec !== null) {
     return <RestRing model={model} totalSeconds={session.restSec} next={next} />;
   }
-  if (restElapsedMs === null) return null;
+  if (restElapsedMs === null) return card;
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ color: eyebrowColor, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>
@@ -212,6 +236,7 @@ export function RestCountdown({ model }: { model: DashboardModel }): ReactElemen
           {next}
         </Line>
       )}
+      {card}
     </View>
   );
 }

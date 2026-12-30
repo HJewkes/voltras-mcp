@@ -80,6 +80,8 @@ interface Suggestion {
   delta: number;
   perUnitDelta?: number;
   nextLoad?: { totalLbs: number; perUnitLbs: number };
+  reEntry?: { loadLbs: number };
+  returnRamp?: { loadLbs: number };
   reasoning: string;
   basedOnSessionId: string;
 }
@@ -153,6 +155,21 @@ describe('the step on a shared bar (VW-1176)', () => {
     expect((await onSummary()).progression).toMatchObject({ nextLoadLbs: 84 });
   });
 
+  it('steps down from a light planned total to the lightest setting at most, on all three', async () => {
+    const light = UNIT_LADDER.minLbs + 1;
+    const row = { ...PLANNED, id: 'pe-bar', exerciseId: BAR, orderIndex: 1 };
+    const planned = { targetWeightLbs: light * 2, targetWeightScale: 'bar_total' as const };
+    await store.putPlannedExercise({ ...row, ...planned });
+    await trained({ reps: DOWN, units: [null, null] });
+
+    const { nextLoad, delta } = await tool();
+
+    expect(nextLoad?.perUnitLbs).toBe(UNIT_LADDER.minLbs);
+    expect(delta).toBe(-2);
+    expect((await onSummary()).progression).toMatchObject({ delta: -2 });
+    expect(await reportLine()).toMatchObject({ delta: -2, perUnitDelta: -1 });
+  });
+
   it('names no load, and says so, when the plan never said what its number counts', async () => {
     const row = { ...PLANNED, id: 'pe-bar', exerciseId: BAR, orderIndex: 1 };
     await store.putPlannedExercise({ ...row, targetWeightLbs: 80 });
@@ -222,9 +239,23 @@ describe('a shared bar on the way back from a break (VW-1176)', () => {
     await trained({ day: '2025-12-15', units: [150, 150] });
     await trained({ day: '2026-03-16', units: [50, 45] });
 
-    const { nextLoad } = await tool();
+    const { nextLoad, reEntry } = await tool();
 
     expect(nextLoad!.perUnitLbs).toBeLessThanOrEqual(45);
+    expect(reEntry?.loadLbs).toBe(nextLoad!.perUnitLbs);
+  });
+
+  it('gives the climb back at the lighter unit too when the two were set differently', async () => {
+    await trained({ day: '2025-12-01', units: [150, 150] });
+    for (const day of ['2026-02-28', '2026-03-05', '2026-03-10']) {
+      await trained({ day, units: [50, 50] });
+    }
+    await trained({ day: '2026-03-17', units: [65, 60] });
+
+    const { nextLoad, returnRamp } = await tool();
+
+    expect(nextLoad!.perUnitLbs).toBe(60);
+    expect(returnRamp?.loadLbs).toBe(60);
   });
 });
 

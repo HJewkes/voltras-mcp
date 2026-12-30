@@ -147,6 +147,26 @@ export class ActionRefusedError extends Error {
 }
 
 /**
+ * Thrown when the server turned a write away before anything ran, so nothing changed (VW-1143).
+ * Only for a body that names its `error`: a bare 404 may come from something in between.
+ */
+export class WriteRejectedError extends Error {
+  readonly code: string;
+  constructor({ error, message }: Failure) {
+    super(message);
+    this.name = 'WriteRejectedError';
+    this.code = error;
+  }
+}
+
+/** A bad body, a guard that said no, and a route that is not there. */
+const REJECTED_STATUSES: ReadonlySet<number> = new Set([400, 403, 404]);
+
+function isRejection(res: Response, { detail }: Failure): boolean {
+  return REJECTED_STATUSES.has(res.status) && typeof detail?.error === 'string';
+}
+
+/**
  * A tool refusal is `ok:false`, and a control command's (VW-1143) is `outcome:'refused'`, with the
  * code in `error`. Transport errors carry neither.
  */
@@ -203,6 +223,7 @@ export async function writeJson<T>(
     }
     const refusal = refusalOf(res, failure, actionIdOf(payload));
     if (refusal !== null) throw refusal;
+    if (isRejection(res, failure)) throw new WriteRejectedError(failure);
     throw new Error(failure.message);
   }
   return (await res.json()) as T;

@@ -204,6 +204,35 @@
       "kills": [
         "a question whose workout changed under it still ends the same workout after the lift changed"
       ]
+    },
+    {
+      "name": "a tap turned away is asked about",
+      "file": "src/dashboard/spa/control/send-command.ts",
+      "find": "err instanceof ActionRefusedError || err instanceof WriteRejectedError",
+      "replace": "err instanceof ActionRefusedError",
+      "kills": [
+        "a tap the server turned away did not run, and says why, on 400 invalid_input",
+        "a tap the server turned away did not run, and says why, on 403 control_off",
+        "a tap the server turned away did not run, and says why, on 404 not_found"
+      ]
+    },
+    {
+      "name": "a 404 from anywhere counts as turned away",
+      "file": "src/dashboard/spa/api-client.ts",
+      "find": "REJECTED_STATUSES.has(res.status) && typeof detail?.error === 'string'",
+      "replace": "REJECTED_STATUSES.has(res.status)",
+      "kills": [
+        "a tap the server turned away may have run after a 404 with no words of its own, so its result is asked for"
+      ]
+    },
+    {
+      "name": "a server error counts as turned away",
+      "file": "src/dashboard/spa/api-client.ts",
+      "find": "REJECTED_STATUSES.has(res.status) && ",
+      "replace": "",
+      "kills": [
+        "a tap the server turned away may have run after a server error, so its result is asked for"
+      ]
     }
   ]
 }

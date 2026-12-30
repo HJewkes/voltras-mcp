@@ -44,8 +44,8 @@ Each planned row with a weight carries `plannedLoad`. **Read the unit's setting 
 
 Which numbers are which, on a shared bar:
 
-- **Both cables together:** `targetWeightLbs` on a planned exercise, a goal target whose note says so, `metrics.compute` `history.trend`, the first number in a `report.session_results` line.
-- **One unit:** every setter, `bilateral.cascade`, `targetWeightLbs` on a guided load, `workingWeightLbs` (unless `workingWeightIs` is `bar_total`), `feeler`, `progression.get_for_exercise`, every load from `plan.suggest_progression`, and `reEntry.baselineSession`. Do not halve these. Double one before you write it into a plan.
+- **Both cables together:** `targetWeightLbs` on a planned exercise, a goal target whose note says so, `metrics.compute` `history.trend`, the first number in a `report.session_results` line, `delta` and `nextLoad.totalLbs` from `plan.suggest_progression`, and `delta` on a `report.weekly` progression line. Never double these. Never send one to a unit.
+- **One unit:** every setter, `bilateral.cascade`, `targetWeightLbs` on a guided load, `workingWeightLbs` (unless `workingWeightIs` is `bar_total`), `feeler`, `progression.get_for_exercise`, `perUnitDelta` and `nextLoad.perUnitLbs` from `plan.suggest_progression`, `loadLbs` in its `reEntry` and `returnRamp`, `preBreakLoadLbs`, and `reEntry.baselineSession`. Do not halve these. Double one before you write it into a plan; for a suggested load, write `nextLoad.totalLbs` as it is.
 
 ## Tool inventory
 

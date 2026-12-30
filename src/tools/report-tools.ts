@@ -37,6 +37,7 @@ import { DEFAULT_STOP_INTENT, VELOCITY_LOSS_DEFAULT_PCT } from '../state/velocit
 import { checkFeatureGate } from '../store/baseline-gate.js';
 import { readLiftUnits } from '../plan/lift-units.js';
 import { withPlannedLoad } from '../plan/planned-load-read.js';
+import { statedPlannedLoad } from '../plan/planned-weight-view.js';
 import { scopeSetsToLifter } from '../store/set-scope.js';
 import {
   LOCAL_USER_ID,
@@ -539,7 +540,10 @@ export interface WeeklySessionEntry {
 export interface WeeklyProgressionLine {
   exerciseId: string;
   exerciseName: string;
+  /** Lb to add. On a bar two units share, both units together (VW-1176). */
   delta: number;
+  /** On such a bar only: one unit's half of `delta`. */
+  perUnitDelta?: number;
   repDelta: number;
   gates: ProgressionGates;
   tier: Tier;
@@ -778,17 +782,20 @@ async function buildProgressionLines(
     if (planned === undefined) continue;
     // An older report names no next load for a lift trained since: the later session decides it.
     if (await wasTrainedLater(state.store, exerciseId, basis.sessionId)) continue;
+    const lift = await readLiftUnits(state, exerciseId);
     const { suggestion } = await suggestNextLoad(state.store, {
       plannedExercise: await withPlannedLoad(state, planned),
       ...basis,
       tier: tierSignal.tier,
-      lift: await readLiftUnits(state, exerciseId),
+      plannedLbs: statedPlannedLoad(planned, lift)?.perUnitLbs,
+      lift,
     });
     const exerciseName = state.exercises.getById(exerciseId)?.name ?? exerciseId;
     lines.push({
       exerciseId,
       exerciseName,
       delta: suggestion.delta,
+      ...(suggestion.perUnitDelta === undefined ? {} : { perUnitDelta: suggestion.perUnitDelta }),
       repDelta: suggestion.repDelta,
       gates: suggestion.gates,
       tier: tierSignal.tier,

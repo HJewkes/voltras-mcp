@@ -51,6 +51,7 @@
     "docs:reference": "node scripts/gen-tool-reference.mjs",
     "docs:captures": "node scripts/capture-screens.mjs",
     "captures:bar-load": "node scripts/bar-load-captures.mjs",
+    "captures:load-card": "node scripts/load-card-captures.mjs",
     "captures:loaded-weight": "node scripts/loaded-weight-captures.mjs",
     "captures:pairing": "node scripts/pairing-captures.mjs",
     "captures:release-load": "node scripts/release-load-captures.mjs",
