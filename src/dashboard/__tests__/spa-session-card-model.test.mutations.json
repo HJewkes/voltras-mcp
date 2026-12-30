@@ -8,7 +8,9 @@
       "replace": "Number.isFinite(mps) && mps >= 0",
       "kills": [
         "a rep with no readable speed draws no bar and claims no slowdown when the last rep has none",
-        "a rep with no readable speed leaves the figure out of the reason too"
+        "a rep with no readable speed leaves the figure out of the reason too",
+        "a rep with no readable speed keeps the slowdown when only an earlier rep has none",
+        "a rep with no readable speed shows no best speed for a set that recorded only zeros"
       ]
     },
     {
