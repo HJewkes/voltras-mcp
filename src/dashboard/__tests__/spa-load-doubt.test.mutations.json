@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a doubt stays on a lift that cannot meet it",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "doubt.slots.some((slot) => used.includes(slot)) ? doubt : null",
+      "replace": "doubt",
+      "kills": [
+        "a doubt about the load of one unit is not there for a lift that uses the other unit only",
+        "a doubt about the load of one unit is there while a set runs on the unit, whatever the setup card says"
+      ]
+    },
+    {
+      "name": "a doubt is lost where the units are not named",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "if (doubt === null || ofLift === undefined) return doubt;",
+      "replace": "if (doubt === null || ofLift === undefined) return null;",
+      "kills": [
+        "a doubt about the load of one unit is there when the server cannot name the units",
+        "a doubt about the load of one unit is there when the snapshot says nothing of a load",
+        "a doubt about the load of one unit is there when there is no snapshot"
+      ]
+    },
+    {
+      "name": "a set on the doubted unit is not seen",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "[...ofLift, ...inSet.map(({ slotId }) => slotId)]",
+      "replace": "[...ofLift]",
+      "kills": [
+        "a doubt about the load of one unit is there while a set runs on the unit, whatever the setup card says"
+      ]
+    },
+    {
+      "name": "every unit in doubt must be in the lift",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "doubt.slots.some((slot)",
+      "replace": "doubt.slots.every((slot)",
+      "kills": ["is there for a lift on either unit when both are in doubt"]
+    }
+  ]
+}
