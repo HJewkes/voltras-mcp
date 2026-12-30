@@ -15,6 +15,7 @@ const REFUSED: Readonly<Record<string, string>> = {
   screen_too_old: LINES.oldScreen.text,
   workout_changed: LINES.oldScreen.text,
   next_changed: LINES.oldScreen.text,
+  control_off: LINES.controlOff.text,
   set_open: LINES.setOpen.text,
   engaged: LINES.engaged.text,
   transferring: LINES.busy.text,

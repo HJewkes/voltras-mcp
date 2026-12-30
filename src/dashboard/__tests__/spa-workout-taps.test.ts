@@ -273,6 +273,30 @@ describe('what is left to read afterwards', () => {
   });
 });
 
+describe('a tap the server turned away', () => {
+  it.each([
+    [400, 'invalid_input'],
+    [403, 'control_off'],
+    [404, 'not_found'],
+  ])('did not run, and says why, on %i %s', async (status, error) => {
+    answer = reply({ error, message: 'x' }, status);
+    await tapThrough(START);
+    expect(taps()).toMatchObject({ isSending: false, notice: { outcome: 'refused', error } });
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    ['a 404 with no words of its own', () => Promise.resolve(new Response('', { status: 404 }))],
+    ['a server error', reply({ error: 'internal', message: 'x' }, 500)],
+  ])('may have run after %s, so its result is asked for', async (_name, response) => {
+    answer = response;
+    results = [ok];
+    await tapThrough(START);
+    expect(asked).toEqual([sent[0].body.actionId]);
+    expect(taps().notice).toBeNull();
+  });
+});
+
 describe('a request that was cut off', () => {
   it('asks for the result by its id, and never sends the command again', async () => {
     answer = cutOff;

@@ -1,5 +1,11 @@
 import type { CommandReport } from '../../../control/run-command.js';
-import { ActionRefusedError, newActionId, readJson, writeJson } from '../api-client';
+import {
+  ActionRefusedError,
+  newActionId,
+  readJson,
+  WriteRejectedError,
+  writeJson,
+} from '../api-client';
 import { dashboardStore } from '../store';
 
 /** With no answer by then, the screen stops waiting and asks what became of the command. */
@@ -35,7 +41,9 @@ export async function sendCommand(
     );
     return readReport(report) ?? (await askForResult(actionId));
   } catch (err) {
-    if (err instanceof ActionRefusedError) return { outcome: 'refused', error: err.code };
+    if (err instanceof ActionRefusedError || err instanceof WriteRejectedError) {
+      return { outcome: 'refused', error: err.code };
+    }
     return askForResult(actionId);
   }
 }
