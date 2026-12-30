@@ -70,6 +70,15 @@ export function LoadCard({ isPhone }: { isPhone: boolean }): ReactElement | null
   );
 }
 
+/** The card above the stage: before a first set, or as "Not confirmed" wherever else it is due. */
+export function StageLoadCard({ isPhone }: { isPhone: boolean }): ReactElement {
+  return (
+    <View style={{ padding: isPhone ? 16 : 20 }}>
+      <LoadCard isPhone={isPhone} />
+    </View>
+  );
+}
+
 function isLighterStart(snapshot: Snapshot | null): boolean {
   const offer = snapshot?.offeredLoad;
   return offer?.kind === 'offer' && offer.basis === 'return_load';

@@ -18,3 +18,13 @@ export function useHasLoadCard(): boolean {
   const hasView = useStore(dashboardStore, (s) => readLoadView(s.snapshot) !== null);
   return hasView || hasDoubt;
 }
+
+/**
+ * Whether the card speaks for what is on the units, so the page does not say it a second time. A
+ * card with a dash for a number does not: a bar's "treat the bar as loaded" stays up then.
+ */
+export function useCardGivesLoad(): boolean {
+  const hasDoubt = useLoadDoubt() !== null;
+  const nowLbs = useStore(dashboardStore, (s) => readLoadView(s.snapshot)?.nowLbs ?? null);
+  return hasDoubt || nowLbs !== null;
+}
