@@ -11,6 +11,13 @@
         "says so out loud when no unit took the stop: [\"left\"]",
         "says so out loud when no unit took the stop: [\"left\",\"right\"]"
       ]
+    },
+    {
+      "name": "a fault in reporting the stop escapes",
+      "file": "src/tools/voice-tools.ts",
+      "find": "        log.error('voice: reporting a spoken stop failed', err);\n",
+      "replace": "        throw err;\n",
+      "kills": ["logs a fault in reporting the stop, and does not let it escape"]
     }
   ]
 }

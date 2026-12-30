@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@voltras/node-sdk', () => ({}));
 
+const { log } = await import('../../logger.js');
 const { registerVoiceTools, SAFETY_ACK_UNCONFIRMED, unconfirmedStopAck } =
   await import('../voice-tools.js');
 const { makeVoiceHolder } = await import('../../state/voice-holder.js');
@@ -330,6 +331,20 @@ describe('Tier-A safety fast-path (VMCP-02.78)', () => {
     expect(failed).toHaveLength(1);
     expect(safety.acks).toEqual([unconfirmedStopAck([])]);
     expect(h.events.some((e) => e.meta.event_type === 'deterministic_stop_triggered')).toBe(false);
+  });
+
+  it('logs a fault in reporting the stop, and does not let it escape', async () => {
+    const error = vi.spyOn(log, 'error').mockImplementation(() => undefined);
+    const safety = fakeSafety({
+      isReleaseHeld: () => {
+        throw new Error('synthetic fault');
+      },
+    });
+    await driveSafetyPhrase(buildHarness(safety.ctx));
+
+    expect(safety.unloadCalls).toEqual(['primary']);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('spoken stop'), expect.any(Error));
+    error.mockRestore();
   });
 
   it.each([[['left']], [['left', 'right']]])(

@@ -386,6 +386,23 @@
         "device.exit_guided_load behind a held set.end still ends the guided load",
         "a spoken stop behind a held set.end still ends the guided load"
       ]
+    },
+    {
+      "name": "a side that is gone breaks the stop's report",
+      "file": "src/tools/voice-safety.ts",
+      "find": "state.slots.get(slotId) ?? {}",
+      "replace": "state.slots.get(slotId)!",
+      "kills": [
+        "the spoken stop still reports both when left, the hung side, goes away",
+        "the spoken stop still reports both when right, the released side, goes away"
+      ]
+    },
+    {
+      "name": "a stop confirmed late keeps its release open",
+      "file": "src/state/motor-release.ts",
+      "find": "        clearMotorRelease(slot, 'the stop was confirmed late');\n",
+      "replace": "",
+      "kills": ["a set.end stop that is confirmed late leaves no release open"]
     }
   ]
 }

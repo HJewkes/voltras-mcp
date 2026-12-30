@@ -663,6 +663,40 @@ describe('VW-1202: the other paths, with a write to the left unit hung', () => {
     expect(isReleaseHeld(slotOf('left'))).toBe(true);
   });
 
+  it.each([
+    ['left', 'hung'],
+    ['right', 'released'],
+  ])('the spoken stop still reports both when %s, the %s side, goes away', async (gone) => {
+    connect('left').hang();
+    connect('right');
+    const { events } = sayStop();
+    await pass(STOP_REPLY_MS);
+    removeSlot(state, gone);
+    await pass(UNLOAD_ANSWER_MS);
+    expect(events.map(({ meta }) => [meta.slot, meta.unloaded])).toEqual([
+      ['left', 'unconfirmed'],
+      ['right', 'true'],
+    ]);
+  });
+
+  it('a set.end stop that is confirmed late leaves no release open', async () => {
+    const unit = connect('left');
+    const client = slotOf('left').client as unknown as Record<string, unknown>;
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    await call('set.start', { slot: 'left' });
+    Object.assign(client, { isRecording: true, endSet: client.unloadDevice });
+    slotOf('left').cableRest = { stillSince: Date.now() - 60_000, lastFrameAt: Date.now() };
+    const older = unit.hang();
+    start('set.end', { slot: 'left' });
+    await pass(UNLOAD_ANSWER_MS);
+    expect(slotOf('left').motorRelease?.status).toBe('unconfirmed');
+
+    older.finish();
+    await pass(0);
+    expect(loadOf('left')).toBe('unloaded');
+    expect(slotOf('left').motorRelease).toBeUndefined();
+  });
+
   it('the spoken stop does not wait out its limit once every side has answered', async () => {
     connect('left');
     connect('right');

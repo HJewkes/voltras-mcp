@@ -177,7 +177,12 @@ export async function stopSlotMotorForRest(slot: SlotState): Promise<SetStopOutc
     },
     async () => {
       const outcome = await trackUnitWork(client, () => stopMotorForRest(client));
-      if (slot.client === client) noteSetStopResult(slot, outcome === 'confirmed');
+      if (slot.client !== client) return outcome;
+      noteSetStopResult(slot, outcome === 'confirmed');
+      // The record was settled as unconfirmed when the limit passed.
+      if (outcome === 'confirmed' && slot.motorRelease?.status === 'unconfirmed') {
+        clearMotorRelease(slot, 'the stop was confirmed late');
+      }
       return outcome;
     },
   );

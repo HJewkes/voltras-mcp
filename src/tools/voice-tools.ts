@@ -38,6 +38,7 @@ import {
   VoiceListener,
   type VoiceListenerDeps,
 } from '../voice/voice-listener.js';
+import { log } from '../logger.js';
 import { errorResult, textResult, type ToolResult } from './helpers.js';
 import type { VoiceListenerHolder } from '../state/voice-holder.js';
 import { createWeightFastPath, type VoiceWeightContext } from './voice-weight.js';
@@ -465,6 +466,9 @@ async function armListener(
         sttModel: startArgs.sttModel,
         latencyMs,
         audioDurationMs,
+      }).catch((err: unknown) => {
+        // The unloads are out by now. A fault in reporting them must not end the process.
+        log.error('voice: reporting a spoken stop failed', err);
       });
     },
     onWeightCommand: ({ command, transcript, latencyMs, audioDurationMs }) => {
