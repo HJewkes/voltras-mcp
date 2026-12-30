@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a zero speed counts as a reading",
+      "file": "src/dashboard/spa/planner/session-card-model.ts",
+      "find": "Number.isFinite(mps) && mps > 0",
+      "replace": "Number.isFinite(mps) && mps >= 0",
+      "kills": [
+        "a rep with no readable speed draws no bar and claims no slowdown when the last rep has none",
+        "a rep with no readable speed leaves the figure out of the reason too"
+      ]
+    },
+    {
+      "name": "each side takes its own number",
+      "file": "src/dashboard/spa/planner/session-card-model.ts",
+      "find": "set.bilateralGroupId ?? set.id",
+      "replace": "set.id",
+      "kills": ["card rows gives the two sides of one set the same number"]
+    },
+    {
+      "name": "cards go round the columns in turn",
+      "file": "src/dashboard/spa/planner/session-card-model.ts",
+      "find": "heights.indexOf(Math.min(...heights))",
+      "replace": "exercises.indexOf(exercise) % columns",
+      "kills": ["column of each card starts in workout order, then fills the shortest column"]
+    }
+  ]
+}

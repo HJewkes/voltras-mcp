@@ -226,19 +226,9 @@ export function usualRange(exercise: SessionSummaryExercise): RepsToThresholdRan
   return heaviest?.expectedRepRange ?? null;
 }
 
-/** "WORST SET #5 · VL23%": the set the verdict read. Null without a verdict. */
-export function verdictKicker(exercise: SessionSummaryExercise): string | null {
-  const { verdict, verdictSetIndex, maxVelocityLossPct } = exercise;
-  if (verdict === null || verdictSetIndex === null || maxVelocityLossPct === null) return null;
-  return fillSlots(LINES.verdictSetKickerLabel.text, {
-    set: `${verdictSetIndex}`,
-    lossPct: `${Math.round(maxVelocityLossPct)}`,
-  });
-}
-
 export type AbsentReason = 'not-scored' | 'no-bar-speed' | 'no-verdict';
 
-/** Why the verdict column is empty, or null when there is a verdict to show. */
+/** Why there is no verdict, or null when there is a verdict to show. */
 export function absentReason(exercise: SessionSummaryExercise): AbsentReason | null {
   if (exercise.verdict !== null) return null;
   const working = selectWorkingSets(exercise.sets);
@@ -334,17 +324,6 @@ export function serverProse(text: string, unit: MassUnit): string {
   return unit === 'kg' ? `${text} (in lb)` : text;
 }
 
-/** "VL 14%→23%", first working set to last; null without two readings. */
-export function fatigueFact(exercise: SessionSummaryExercise): string | null {
-  const losses = trendSets(exercise)
-    .map((set) => set.velocityLossPct)
-    .filter((loss): loss is number => loss !== null);
-  const first = losses[0];
-  const last = losses[losses.length - 1];
-  if (first === undefined || last === undefined || losses.length < 2) return null;
-  return `VL ${Math.round(first)}%→${Math.round(last)}%`;
-}
-
 /**
  * The working sets a first-to-last fact reads: one side only when the sets are
  * sided, the side that finished, so a left/right asymmetry never reads as a
@@ -356,7 +335,7 @@ function trendSets(exercise: SessionSummaryExercise): SessionSummarySet[] {
   return side === null ? working : working.filter((set) => set.side === side);
 }
 
-/** "e1RM 168→156 · −7%" in the display unit; null without two estimates. */
+/** "Est. max 168→156 · −7%" in the display unit; null without two estimates. */
 export function strengthFact(exercise: SessionSummaryExercise, unit: MassUnit): string | null {
   const series = e1rmSeries({ ...exercise, sets: trendSets(exercise) });
   const changePct = e1rmChangePct(series);
@@ -367,14 +346,7 @@ export function strengthFact(exercise: SessionSummaryExercise, unit: MassUnit): 
   const to = formatMass(last.e1rm, unit).value;
   const rounded = Math.round(changePct);
   const sign = rounded > 0 ? '+' : rounded < 0 ? MINUS : '';
-  return ['e1RM', `${from}→${to}`, '·', `${sign}${Math.abs(rounded)}%`].join(' ');
-}
-
-/** `#3`, or `#3 L` / `#4 R` for one side of a bilateral pair. */
-export function setLabel(set: SessionSummarySet): string {
-  if (set.side === 'left') return `#${set.index} L`;
-  if (set.side === 'right') return `#${set.index} R`;
-  return `#${set.index}`;
+  return ['Est. max', `${from}→${to}`, '·', `${sign}${Math.abs(rounded)}%`].join(' ');
 }
 
 /**

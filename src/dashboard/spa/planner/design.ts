@@ -73,3 +73,6 @@ export const QUIET_ACTION_BORDER = {
 
 /** Tabular numerals, so digits in a column or a changing total line up (design floor F12). */
 export const TABULAR: TextStyle = { fontVariant: ['tabular-nums'] };
+
+/** A headline number between titan's h6 and h5: five have to share a phone's width. */
+export const FIGURE = { ...TABULAR, fontSize: 20, lineHeight: 27, fontWeight: '700' } as const;

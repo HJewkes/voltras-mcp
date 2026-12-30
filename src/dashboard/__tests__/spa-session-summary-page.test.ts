@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 //
-// The session-complete ledger (VW-944), mounted with `react-dom/client` over the
+// The session-complete ledger (VW-944, cards since VW-1177), mounted with `react-dom/client` over the
 // synthetic design fixtures, `fetch` stubbed to answer the summary route with one.
 // Tips are not open on mount, so these read only what the wall shows at a glance.
 
@@ -34,6 +34,7 @@ vi.hoisted(() => {
 vi.mock('../spa/use-viewport.js', () => ({
   useIsNarrowViewport: vi.fn(() => false),
   useIsPhoneViewport: vi.fn(() => false),
+  useIsWideViewport: vi.fn(() => true),
 }));
 
 // Null is titan's own answer before the first layout pass, which happy-dom never runs.
@@ -43,7 +44,7 @@ vi.mock('@titan-design/react-ui', async (importOriginal) => ({
   useMeasuredWidth: () => ({ width: measured.width, onLayout: () => {} }),
 }));
 
-const { useIsNarrowViewport } = await import('../spa/use-viewport.js');
+const { useIsNarrowViewport, useIsWideViewport } = await import('../spa/use-viewport.js');
 const { SessionSummaryPage } = await import('../spa/planner/SessionSummaryPage.js');
 const { dashboardStore } = await import('../spa/store.js');
 
@@ -54,6 +55,7 @@ afterEach(() => {
   root = null;
   vi.unstubAllGlobals();
   vi.mocked(useIsNarrowViewport).mockReturnValue(false);
+  vi.mocked(useIsWideViewport).mockReturnValue(true);
   measured.width = null;
   dashboardStore.getState().applyPlanner({ sessionSummary: null, plannerError: null });
   dashboardStore.getState().setDisplayUnit('lbs');
@@ -79,8 +81,14 @@ async function mountView(view: SessionSummaryView): Promise<HTMLElement> {
   return container;
 }
 
-function bands(container: HTMLElement): HTMLElement[] {
-  return [...container.querySelectorAll<HTMLElement>('[data-testid="summary-band"]')];
+function all(container: HTMLElement, testId: string): HTMLElement[] {
+  return [...container.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)];
+}
+
+function card(container: HTMLElement, name: string): HTMLElement {
+  const found = all(container, 'summary-card').find((el) => el.textContent?.startsWith(name));
+  if (found === undefined) throw new Error(`no card for ${name}`);
+  return found;
 }
 
 // The full session with one exercise's recommendation turned into a 5 lb step up.
@@ -99,21 +107,23 @@ function count(text: string, needle: string): number {
 }
 
 describe('the session-complete ledger (VW-944)', () => {
-  it('shows one band per exercise, in order, with its verdict and next load', async () => {
-    const rows = bands(await mountFixture('2-full-session')).map((band) => band.textContent);
+  it('shows one card per exercise with its verdict and next load', async () => {
+    const container = await mountFixture('2-full-session');
+    const read = (name: string): string | null => card(container, name).textContent;
 
-    expect(rows).toHaveLength(4);
-    expect(rows[0]).toMatch(/Cable Romanian Deadlift.*Slowing.*120 lb.*Hold/);
-    expect(rows[1]).toMatch(/Seated Cable Row.*Good.*105 lb.*Add 5 lb/);
-    expect(rows[2]).toMatch(/Standing Cable Chest Press.*Grinding.*75 lb.*Back off 5 lb/);
-    expect(rows[3]).toMatch(/Face Pull.*Good.*No recommendation/);
+    expect(all(container, 'summary-card')).toHaveLength(4);
+    expect(read('Cable Romanian Deadlift')).toMatch(/Slowing.*Next time.*120 lb.*Hold/);
+    expect(read('Seated Cable Row')).toMatch(/Good.*Next time.*105 lb.*Add 5 lb/);
+    expect(read('Standing Cable Chest Press')).toMatch(/Grinding.*75 lb.*Back off 5 lb/);
+    expect(read('Face Pull')).toMatch(/Good.*No recommendation/);
   });
 
-  it('shows the session before on the band that has one, and nothing on the rest', async () => {
-    const rows = bands(await mountFixture('2-full-session')).map((band) => band.textContent);
+  it('shows the session before on the card that has one, and nothing on the rest', async () => {
+    const container = await mountFixture('2-full-session');
+    const cards = all(container, 'summary-card').map((el) => el.textContent);
 
-    expect(rows[1]).toContain('Last: 3×15 @ 95 lb');
-    expect(rows.filter((row) => row?.includes('Last:'))).toHaveLength(1);
+    expect(card(container, 'Seated Cable Row').textContent).toContain('Last: 3×15 @ 95 lb');
+    expect(cards.filter((text) => text?.includes('Last:'))).toHaveLength(1);
   });
 
   it('shows the session before in kg when the lifter reads kg', async () => {
@@ -161,10 +171,11 @@ describe('the session-complete ledger (VW-944)', () => {
   });
 
   it('paints the back-off chip and next load in no status colour', async () => {
-    const chestPress = bands(await mountFixture('2-full-session'))[2]!;
-    const chip = chestPress.querySelector('[aria-label="Back off 5 lb"]');
-    // The verdict's own lights carry tone; the next-time column never does.
-    const nextTime = chip?.closest<HTMLElement>('div[style*="width: 340px"]');
+    const container = await mountFixture('2-full-session');
+    // The verdict's own bar carries tone; next time never does.
+    const nextTime = card(container, 'Standing Cable Chest Press').querySelector(
+      '[data-testid="summary-next-time"]',
+    );
 
     expect(nextTime?.textContent).toContain('75 lb');
     expect(nextTime?.innerHTML).not.toMatch(/status-|error|warning|success/);
@@ -212,92 +223,87 @@ describe('the session-complete ledger (VW-944)', () => {
     expect(container.textContent).toContain('61 kg');
   });
 
-  it('heads a band with the display name and no raw catalog id', async () => {
-    const facePull = bands(await mountFixture('2-full-session'))[3]!;
+  it('heads a card with the display name and no raw catalog id', async () => {
+    const facePull = card(await mountFixture('2-full-session'), 'Face Pull');
 
     expect(facePull.textContent).toContain('Face Pull');
     expect(facePull.textContent).not.toContain('face-pull');
   });
 });
 
-describe('the session-complete ledger on a phone (VW-955)', () => {
-  it('reads a wall band left to right', async () => {
-    const band = bands(await mountFixture('2-full-session'))[0]!;
+describe('the sets on a card (VW-1177)', () => {
+  it('gives each set one row, warm-ups by name and working sets from 1', async () => {
+    const deadlift = card(await mountFixture('2-full-session'), 'Cable Romanian Deadlift');
+    const rows = all(deadlift, 'summary-set').map((row) => row.textContent);
 
-    expect(band.style.flexDirection).toBe('row');
+    expect(rows).toEqual([
+      'Warm-up860 lb5%',
+      'Warm-up690 lb6%',
+      '112120 lb14%',
+      '211120 lb18%',
+      '310120 lb23%',
+    ]);
   });
 
-  it('stacks verdict, evidence and next time at full width', async () => {
-    vi.mocked(useIsNarrowViewport).mockReturnValue(true);
-    const band = bands(await mountFixture('2-full-session'))[0]!;
-    const [verdict, evidence, nextTime] = [...band.children] as HTMLElement[];
+  it('says in words what the verdict read', async () => {
+    const press = card(await mountFixture('2-full-session'), 'Standing Cable Chest Press');
 
-    expect(band.style.flexDirection).toBe('column');
-    expect(verdict?.textContent).toContain('Slowing');
-    expect(evidence?.textContent).toContain('VL 14%→23%');
-    expect(nextTime?.textContent).toContain('NEXT TIME');
-    expect([verdict?.style.width, nextTime?.style.width]).toEqual(['100%', '100%']);
+    expect(press.textContent).toContain('Set 3 slowed 34% · range held, tempo slipping');
   });
 
-  it('wraps set columns at their own width rather than squeezing them', async () => {
-    vi.mocked(useIsNarrowViewport).mockReturnValue(true);
-    const container = await mountFixture('2-full-session');
-    const columns = [
-      ...container.querySelectorAll<HTMLElement>('[data-testid="summary-set-column"]'),
-    ];
+  it('adds best speed and estimated max once the card is wide enough', async () => {
+    const heads = async (): Promise<string> =>
+      card(await mountFixture('1-current'), 'Cable Chest Fly').textContent ?? '';
 
-    expect(columns.length).toBeGreaterThan(0);
-    for (const column of columns) expect(column.style.flexShrink).toBe('0');
-    expect(columns[0]?.parentElement?.style.flexWrap).toBe('wrap');
+    measured.width = 479;
+    expect(await heads()).not.toContain('Best m/s');
+    act(() => root?.unmount());
+    measured.width = 480;
+    expect(await heads()).toContain('Best m/s');
   });
 
-  it('scrolls the set table sideways', async () => {
-    vi.mocked(useIsNarrowViewport).mockReturnValue(true);
-    const container = await mountFixture('2-full-session');
-    const table = container.querySelector<HTMLElement>('[data-testid="summary-set-table"]');
+  it('opens the reps from a tap on the head, and closes them again', async () => {
+    const deadlift = card(await mountFixture('2-full-session'), 'Cable Romanian Deadlift');
+    const head = deadlift.querySelector<HTMLElement>('[aria-expanded]')!;
+    const facts = 'Best rep 0.62 m/s, last 0.53 · est. max 168 lb (best)';
 
-    expect(table?.style.overflowX).toBe('auto');
+    expect(head.getAttribute('aria-expanded')).toBe('false');
+    expect(deadlift.textContent).not.toContain(facts);
+    act(() => head.click());
+    expect(head.getAttribute('aria-expanded')).toBe('true');
+    expect(deadlift.textContent).toContain(facts);
+    act(() => head.click());
+    expect(deadlift.textContent).not.toContain(facts);
+  });
+
+  it('offers no reps to open on a lift with no bar speed', async () => {
+    const curl = card(await mountFixture('3-edges'), 'Cable Biceps Curl');
+
+    expect(curl.querySelector('[aria-expanded]')).toBeNull();
+    expect(curl.textContent).toContain('No bar-speed data');
   });
 });
 
-describe('the session-complete ledger between phone and wall (VW-1153)', () => {
-  // Band widths, which are the viewport less the nav rail and the page gutters.
-  it.each([
-    { band: 668, viewport: 768 },
-    { band: 720, viewport: 820 },
-    { band: 924, viewport: 1024 },
-    { band: 1000, viewport: 1100 },
-  ])('stacks a $band px band, too narrow for three columns', async ({ band }) => {
-    measured.width = band;
+describe('where the cards go (VW-1177)', () => {
+  const columnsOf = (container: HTMLElement): number[] =>
+    all(container, 'summary-column').map((column) => all(column, 'summary-card').length);
 
-    for (const el of bands(await mountFixture('2-full-session'))) {
-      expect(el.style.flexDirection).toBe('column');
-    }
+  it('fills three columns on a wide screen and two on an iPad held upright', async () => {
+    expect(columnsOf(await mountFixture('2-full-session'))).toEqual([1, 2, 1]);
+    act(() => root?.unmount());
+    vi.mocked(useIsWideViewport).mockReturnValue(false);
+    expect(columnsOf(await mountFixture('2-full-session'))).toEqual([2, 2]);
   });
 
-  it.each([1080, 1820])('keeps a %i px band in three columns', async (band) => {
-    measured.width = band;
+  it('keeps workout order in one column on a phone, with load before reps', async () => {
+    vi.mocked(useIsNarrowViewport).mockReturnValue(true);
+    vi.mocked(useIsWideViewport).mockReturnValue(false);
+    const container = await mountFixture('2-full-session');
+    const names = all(container, 'summary-card').map((el) => el.textContent ?? '');
 
-    for (const el of bands(await mountFixture('2-full-session'))) {
-      expect(el.style.flexDirection).toBe('row');
-    }
-  });
-
-  it('leaves the evidence room for two set columns in the narrowest row', async () => {
-    measured.width = 1072;
-    const atLimit = bands(await mountFixture('2-full-session'))[0]!;
-    const [verdict, , nextTime] = [...atLimit.children] as HTMLElement[];
-    const px = (value: string | undefined): number => Number.parseFloat(value ?? '');
-    const { paddingLeft, paddingRight, gap } = atLimit.style;
-    const evidence =
-      1072 -
-      px(paddingLeft) -
-      px(paddingRight) -
-      2 * px(gap) -
-      px(verdict?.style.width) -
-      px(nextTime?.style.width);
-
-    expect(atLimit.style.flexDirection).toBe('row');
-    expect(evidence).toBeGreaterThanOrEqual(2 * 80);
+    expect(columnsOf(container)).toEqual([4]);
+    expect(names[0]).toMatch(/^Cable Romanian Deadlift/);
+    expect(names[3]).toMatch(/^Face Pull/);
+    expect(all(container, 'summary-set')[2]?.textContent).toBe('1120 lb×1214%');
   });
 });

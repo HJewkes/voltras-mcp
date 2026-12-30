@@ -9,7 +9,6 @@ import {
   disagreement,
   displayDelta,
   e1rmBySet,
-  fatigueFact,
   headerCells,
   headerTotals,
   sessionTimeLine,
@@ -20,10 +19,8 @@ import {
   repScheme,
   serverProse,
   setKind,
-  setLabel,
   strengthFact,
   usualRange,
-  verdictKicker,
 } from '../spa/planner/session-summary-model.js';
 import type {
   SessionSummaryExercise,
@@ -228,7 +225,7 @@ describe('disagreement', () => {
   });
 });
 
-describe('e1RM per set', () => {
+describe('Est. max per set', () => {
   it('estimates working sets only, leaving warm-ups null', () => {
     const bySet = e1rmBySet(fullSession('Cable Romanian Deadlift'));
 
@@ -309,16 +306,6 @@ describe('usual range', () => {
   });
 });
 
-describe('verdict kicker', () => {
-  it('names the set the verdict read and its loss, with no space before %', () => {
-    expect(verdictKicker(fullSession('Cable Romanian Deadlift'))).toBe('WORST SET #5 · VL23%');
-  });
-
-  it('is null without a verdict', () => {
-    expect(verdictKicker(edges('Cable Biceps Curl'))).toBeNull();
-  });
-});
-
 describe('absent reason', () => {
   it('is null when there is a verdict', () => {
     expect(absentReason(edges('Unattributed'))).toBeNull();
@@ -377,17 +364,9 @@ describe('server prose', () => {
 });
 
 describe('session facts', () => {
-  it('reads velocity loss from the first working set to the last', () => {
-    expect(fatigueFact(fullSession('Cable Romanian Deadlift'))).toBe('VL 14%→23%');
-  });
-
-  it('has no fatigue fact without two readings', () => {
-    expect(fatigueFact(edges('Cable Biceps Curl'))).toBeNull();
-  });
-
   it('reads e1RM first to last with a true minus sign', () => {
     expect(strengthFact(fullSession('Cable Romanian Deadlift'), 'lbs')).toBe(
-      'e1RM 168→160 · \u22125%',
+      'Est. max 168→160 · \u22125%',
     );
   });
 
@@ -408,13 +387,12 @@ describe('session facts', () => {
     const sets = [side(1, true), side(2, false), side(3, true), side(4, false)];
     const bilateral = { ...exercise, sets };
 
-    expect(fatigueFact(bilateral)).toBe('VL 20%→20%');
-    expect(strengthFact(bilateral, 'lbs')).toMatch(/^e1RM (\d+)→\1 · 0%$/);
+    expect(strengthFact(bilateral, 'lbs')).toMatch(/^Est\. max (\d+)→\1 · 0%$/);
   });
 
   it('converts e1RM to the display unit', () => {
     expect(strengthFact(fullSession('Cable Romanian Deadlift'), 'kg')).toBe(
-      'e1RM 76→73 · \u22125%',
+      'Est. max 76→73 · \u22125%',
     );
   });
 });
@@ -431,14 +409,6 @@ describe('set kind', () => {
     const band = edges('Cable Biceps Curl').sets[1]!;
 
     expect(setKind(band, false)).toBe('not scored');
-  });
-
-  it('labels each side of a bilateral pair, and leaves an unsided set bare', () => {
-    const set = edges('Cable Biceps Curl').sets[0]!;
-
-    expect(setLabel({ ...set, index: 3, side: 'left' })).toBe('#3 L');
-    expect(setLabel({ ...set, index: 4, side: 'right' })).toBe('#4 R');
-    expect(setLabel({ ...set, index: 5, side: null })).toBe('#5');
   });
 
   it('names a technique set by its purpose', () => {

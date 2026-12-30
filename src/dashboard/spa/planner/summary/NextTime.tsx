@@ -1,16 +1,15 @@
 import React from 'react';
 import {
-  Caption,
-  Overline,
   Pill,
   TipTrigger,
-  TrendingDownIcon,
-  TrendingUpIcon,
   Typography,
+  getSemanticColors,
+  useSurfaceMode,
 } from '@titan-design/react-ui';
 
 import { SUMMARY_FRAGMENTS as LINES } from '../../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../../coach-copy/fill.js';
+import { TOUCH_TARGET_PX } from '../../checkin/CheckinSteps';
 import { type MassUnit } from '../../live-page/mass';
 import { formatWeightLbs } from '../planner-model';
 import {
@@ -18,21 +17,16 @@ import {
   lastSessionLine,
   nextLoad,
   nextTimeChip,
-  repMarks,
-  repScheme,
   serverProse,
   usualRange,
   type Disagreement,
-  type RepMark,
 } from '../session-summary-model';
-import { SPACE, TABULAR } from '../design';
+import { FIGURE, SPACE, TABULAR } from '../design';
 import { TipLabel } from './TipLabel';
 import type {
   SessionSummaryExercise,
   SessionSummaryProgression,
 } from '../../../read-models/session-summary-view';
-
-export const NEXT_TIME_COLUMN_WIDTH = 340;
 
 const DISAGREEMENT_COPY: Record<Disagreement, { label: string; tip: string }> = {
   'moved-well-missed-reps': {
@@ -49,125 +43,113 @@ const DISAGREEMENT_COPY: Record<Disagreement, { label: string; tip: string }> = 
   },
 };
 
-type ColumnProps = { exercise: SessionSummaryExercise; displayUnit: MassUnit };
+type CardProps = { exercise: SessionSummaryExercise; displayUnit: MassUnit };
 
-/** Next session's load and step, the rep evidence it scored, and any caveat beside it. */
-export function NextTimeColumn(props: ColumnProps & { narrow: boolean }): React.JSX.Element {
-  const { progression } = props.exercise;
+/** The load for next time and the step that lands on it, then the session before and any caveat. */
+export function NextTime(props: CardProps): React.JSX.Element {
   return (
-    <div
-      style={{
-        width: props.narrow ? '100%' : NEXT_TIME_COLUMN_WIDTH,
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
-      <Overline color="secondary">{LINES.nextTimeKickerLabel.text}</Overline>
-      {progression === null ? (
-        <TipLabel
-          variant="h5"
-          label="No recommendation"
-          tip={props.exercise.progressionNote ?? 'Nothing to progress.'}
-        />
-      ) : (
-        <Recommendation {...props} progression={progression} />
-      )}
+    <div style={{ display: 'flex', flexDirection: 'column', paddingTop: SPACE.sm }}>
+      <Advice {...props} />
       <LastSession {...props} />
       <Caveats {...props} />
     </div>
   );
 }
 
-function LastSession(props: ColumnProps): React.JSX.Element | null {
-  const line = lastSessionLine(props.exercise, props.displayUnit);
-  if (line === null) return null;
+function Advice(props: CardProps): React.JSX.Element {
+  const colors = getSemanticColors(useSurfaceMode());
+  const { progression } = props.exercise;
   return (
-    <Caption color="secondary" style={TABULAR}>
-      {line}
-    </Caption>
-  );
-}
-
-function Recommendation(
-  props: ColumnProps & { progression: SessionSummaryProgression },
-): React.JSX.Element {
-  const chip = nextTimeChip(props.exercise, props.displayUnit) ?? '';
-  const load = nextLoad(props.exercise);
-  return (
-    <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: SPACE.sm }}>
-        {/* No load to move from (a band or damper lift): the step alone is the advice. */}
-        {load !== null && (
-          <Typography variant="h3" style={TABULAR}>
-            {formatWeightLbs(load, props.displayUnit)}
-          </Typography>
-        )}
-        <TipTrigger
-          label={chip}
-          content={
-            <Typography variant="body2">
-              {serverProse(props.progression.reasoning, props.displayUnit)}
-            </Typography>
-          }
-        >
-          {/* Neutral, never a status tone: a back-off is a plan, not an alarm. */}
-          <Pill size="md" variant="outline" tone="neutral">
-            {chip}
-          </Pill>
-        </TipTrigger>
-      </div>
-      <RepEvidence exercise={props.exercise} />
-    </>
-  );
-}
-
-function RepEvidence(props: { exercise: SessionSummaryExercise }): React.JSX.Element {
-  const scheme = repScheme(props.exercise);
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: SPACE.xxs, flexWrap: 'wrap' }}>
-      {scheme !== null && <Caption color="secondary">{scheme}</Caption>}
-      {repMarks(props.exercise).map((mark) => (
-        <RepChip key={mark.index} mark={mark} />
-      ))}
+    <div
+      data-testid="summary-next-time"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: SPACE.xs,
+        paddingTop: SPACE.xxs,
+        borderTop: `1px solid ${colors['hairline-default']}`,
+      }}
+    >
+      <Typography
+        variant="body2"
+        color="secondary"
+        numberOfLines={1}
+        style={{ fontWeight: '600', flexShrink: 0 }}
+      >
+        {LINES.nextTimeKickerLabel.text}
+      </Typography>
+      {progression === null ? (
+        <TipLabel
+          size="touch"
+          label="No recommendation"
+          tip={props.exercise.progressionNote ?? 'Nothing to progress.'}
+        />
+      ) : (
+        <Recommendation {...props} progression={progression} />
+      )}
     </div>
   );
 }
 
-const MARK_WORD: Record<RepMark['mark'], string> = {
-  over: 'top of the band',
-  in: 'in the band',
-  under: 'short of the band',
-};
-
-function RepChip(props: { mark: RepMark }): React.JSX.Element {
-  const { mark } = props;
-  const icon =
-    mark.mark === 'under' ? (
-      <TrendingDownIcon size={12} />
-    ) : mark.mark === 'over' ? (
-      <TrendingUpIcon size={12} />
-    ) : undefined;
+function Recommendation(
+  props: CardProps & { progression: SessionSummaryProgression },
+): React.JSX.Element {
+  const chip = nextTimeChip(props.exercise, props.displayUnit) ?? '';
+  const load = nextLoad(props.exercise);
   return (
-    <Pill
-      size="sm"
-      variant="outline"
-      tone="neutral"
-      leading={icon}
-      accessibilityLabel={`Set ${mark.index}: ${mark.repCount} reps, ${MARK_WORD[mark.mark]}`}
+    <TipTrigger
+      label={chip}
+      content={
+        <Typography variant="body2">
+          {serverProse(props.progression.reasoning, props.displayUnit)}
+        </Typography>
+      }
     >
-      {`${mark.repCount}`}
-    </Pill>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: SPACE.xs,
+          minHeight: TOUCH_TARGET_PX,
+        }}
+      >
+        {/* No load to move from (a band or damper lift): the step alone is the advice. */}
+        {load !== null && (
+          <Typography variant="h6" numberOfLines={1} style={FIGURE}>
+            {formatWeightLbs(load, props.displayUnit)}
+          </Typography>
+        )}
+        {/* Neutral, never a status tone: a back-off is a plan, not an alarm. */}
+        <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+          <Pill size="md" variant="outline" tone="neutral">
+            {chip}
+          </Pill>
+        </div>
+      </div>
+    </TipTrigger>
   );
 }
 
-function Caveats(props: ColumnProps): React.JSX.Element {
+function LastSession(props: CardProps): React.JSX.Element | null {
+  const line = lastSessionLine(props.exercise, props.displayUnit);
+  if (line === null) return null;
+  return (
+    <Typography variant="body2" color="secondary" style={TABULAR}>
+      {line}
+    </Typography>
+  );
+}
+
+function Caveats(props: CardProps): React.JSX.Element {
   const kind = disagreement(props.exercise);
   const range = usualRange(props.exercise);
   const drift = props.exercise.loadDrift;
   return (
-    <div style={{ display: 'flex', gap: SPACE.sm, flexWrap: 'wrap' }}>
+    <div style={{ display: 'flex', columnGap: SPACE.sm, flexWrap: 'wrap' }}>
       {range !== null && (
         <TipLabel
+          size="touch"
           label={fillSlots(LINES.usualRangeLabel.text, {
             low: `${range.expectedLow}`,
             high: `${range.expectedHigh}`,
@@ -175,9 +157,10 @@ function Caveats(props: ColumnProps): React.JSX.Element {
           tip={fillSlots(LINES.usualRangeTip.text, { basis: range.basis })}
         />
       )}
-      {kind !== null && <TipLabel {...DISAGREEMENT_COPY[kind]} />}
+      {kind !== null && <TipLabel size="touch" {...DISAGREEMENT_COPY[kind]} />}
       {drift !== null && (
         <TipLabel
+          size="touch"
           label={`Load drift ${signed(drift.deltaPct)} pts`}
           tip={serverProse(drift.reason, props.displayUnit)}
         />

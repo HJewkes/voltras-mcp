@@ -41,7 +41,8 @@
           "repCount": 10,
           "setPurpose": "working",
           "velocityLossPct": 11,
-          "bestRepVelocity": 0.64
+          "bestRepVelocity": 0.64,
+          "repVelocities": [0.64, 0.632, 0.624, 0.617, 0.609, 0.601, 0.593, 0.585, 0.577, 0.57]
         },
         {
           "id": "set-2",
@@ -54,7 +55,8 @@
           "repCount": 9,
           "setPurpose": "working",
           "velocityLossPct": null,
-          "bestRepVelocity": null
+          "bestRepVelocity": null,
+          "repVelocities": []
         }
       ],
       "progression": null,
@@ -88,7 +90,8 @@
           "repCount": 12,
           "setPurpose": "working",
           "velocityLossPct": null,
-          "bestRepVelocity": null
+          "bestRepVelocity": null,
+          "repVelocities": []
         },
         {
           "id": "set-4",
@@ -101,7 +104,8 @@
           "repCount": 12,
           "setPurpose": "working",
           "velocityLossPct": null,
-          "bestRepVelocity": null
+          "bestRepVelocity": null,
+          "repVelocities": []
         }
       ],
       "progression": {
@@ -143,7 +147,8 @@
           "repCount": 10,
           "setPurpose": "technique",
           "velocityLossPct": 3,
-          "bestRepVelocity": 0.9
+          "bestRepVelocity": 0.9,
+          "repVelocities": [0.9, 0.897, 0.894, 0.891, 0.888, 0.885, 0.882, 0.879, 0.876, 0.873]
         },
         {
           "id": "set-6",
@@ -156,7 +161,8 @@
           "repCount": 10,
           "setPurpose": "technique",
           "velocityLossPct": 4,
-          "bestRepVelocity": 0.88
+          "bestRepVelocity": 0.88,
+          "repVelocities": [0.88, 0.876, 0.872, 0.868, 0.864, 0.86, 0.857, 0.853, 0.849, 0.845]
         }
       ],
       "progression": null,
