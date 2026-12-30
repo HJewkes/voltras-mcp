@@ -34,11 +34,12 @@ import { BarLoadCaption, BarUnitsChip } from './BarUnits';
 import { AlertCue } from './LiveControlsRow';
 import { exertionMessage } from './live-copy';
 import { type BarLoad, type BarView } from '../bar-lane';
+import { StartWorkoutCard, WorkoutListButtons, WorkoutNoticeCard } from '../control/WorkoutButtons';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
 import { useIsPhoneViewport } from '../use-viewport';
 import { OpenSetLine, PhoneFatigueStage } from './PhoneFatigue';
-import { PhoneSessionStrip } from './PhoneSessionStrip';
+import { PhoneSessionStrip, stripCount } from './PhoneSessionStrip';
 import { type MassUnit } from './mass';
 
 export type LivePageVariant = 'live' | 'live-dual';
@@ -273,6 +274,11 @@ export function LivePage({
     // than showing zeros. No Fatigue tile — no honest session-wide signal to source it.
     metrics: metrics.length > 0 ? metrics : undefined,
   };
+  const isPlanned = model.session.plannedExercises.length > 0;
+  const workoutButtons = <WorkoutListButtons setsDone={stripCount(rail, isPlanned)} />;
+  const workoutCards = (stageIsEmpty(model) || stageIsEnded(model)) && (
+    <StartWorkoutCard isPhone={isPhone} isAfterWorkout={stageIsEnded(model)} />
+  );
   const railNotes = (
     <>
       <RailBarCaptions
@@ -305,10 +311,11 @@ export function LivePage({
       <Surface level="base" style={{ flex: 1 }}>
         <PhoneSessionStrip
           rail={rail}
-          isPlanned={model.session.plannedExercises.length > 0}
+          isPlanned={isPlanned}
           below={
             <>
               {railNotes}
+              {workoutButtons}
               {/* The corner spot would cover the fatigue line, so the switch lives in here. */}
               <View style={{ alignItems: 'flex-end', padding: 16 }}>
                 <UnitToggle unit={displayUnit} onChange={setDisplayUnit} placement="inline" />
@@ -319,6 +326,8 @@ export function LivePage({
         {!isResting && (
           <ExerciseHeader model={untitled} displayUnit={displayUnit} barLoad={bar?.load ?? null} />
         )}
+        <WorkoutNoticeCard isPhone />
+        {workoutCards}
         <View style={{ flex: 1, minHeight: 0 }}>{stage}</View>
         {overlays}
       </Surface>
@@ -334,6 +343,7 @@ export function LivePage({
         {/* Fills the wrapper's height the way it filled the page row before the caption. */}
         <SessionRail {...rail} width={272} style={{ flex: 1 }} />
         {railNotes}
+        {workoutButtons}
       </View>
       {/* The lab hardcoded 76% / 7.3k / MOD here; the tiles above are the real rollup. */}
 
@@ -343,7 +353,9 @@ export function LivePage({
         {/* workout title + targets + the active exercise's set strip — page-level, always
             visible, independent of single/dual. */}
         <ExerciseHeader model={model} displayUnit={displayUnit} barLoad={bar?.load ?? null} />
-        <View style={{ flex: 1 }}>{stage}</View>
+        <WorkoutNoticeCard isPhone={false} />
+        {workoutCards}
+        <View style={{ flex: 1, minHeight: 0 }}>{stage}</View>
       </View>
       {/* Subtle wall-corner unit toggle — overlays the stage, out of the reading path. */}
       <UnitToggle unit={displayUnit} onChange={setDisplayUnit} />

@@ -47,6 +47,7 @@ function keepScreenAwake(): () => void {
   };
 }
 
-export function useScreenWakeLock(): void {
-  useEffect(keepScreenAwake, []);
+/** `isWanted` false gives the lock up until it is true again. */
+export function useScreenWakeLock(isWanted = true): void {
+  useEffect(() => (isWanted ? keepScreenAwake() : undefined), [isWanted]);
 }
