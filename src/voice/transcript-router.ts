@@ -111,9 +111,21 @@ function findSafetyPhrase(text: string): string | undefined {
   return undefined;
 }
 
-// "stop" said ten times is still a shout, so the word cap does not apply to it.
-function saysOnlyStop(text: string): boolean {
-  return ONLY_STOP_PHRASES.test(text.replace(/[^\p{L}\p{N}']+/gu, ' '));
+function wordsOnly(text: string): string {
+  return text.replace(/’/g, "'").replace(/[^\p{L}\p{N}']+/gu, ' ');
+}
+
+// No list of fillers holds every word a frightened person says, so a stop phrase
+// said twice in a row counts whatever is around it. A negation anywhere undoes that.
+function repeatsStop(words: string): boolean {
+  if (NEGATION_TOKENS.some((token) => phraseRegex(token).test(words))) return false;
+  return SAFETY_PHRASES.some((phrase) => phraseRegex(`${phrase} ${phrase}`).test(words));
+}
+
+// The word cap keeps conversation out. A shout is not conversation at any length.
+function isShout(text: string): boolean {
+  const words = wordsOnly(text);
+  return ONLY_STOP_PHRASES.test(words) || repeatsStop(words);
 }
 
 /** What was said around the wake phrase, or undefined when it was not said. */
@@ -135,7 +147,7 @@ export function routeTranscript(
   if (text === '') return { tier: 'ignore' };
 
   const safety = findSafetyPhrase(text);
-  if (safety !== undefined && (wordCount(text) < MAX_SAFETY_WORDS || saysOnlyStop(text))) {
+  if (safety !== undefined && (wordCount(text) < MAX_SAFETY_WORDS || isShout(text))) {
     return { tier: 'safety', matchedPhrase: safety };
   }
 

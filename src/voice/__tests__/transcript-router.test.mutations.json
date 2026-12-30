@@ -4,7 +4,7 @@
     {
       "name": "the word cap applies to a repeated stop",
       "file": "src/voice/transcript-router.ts",
-      "find": " || saysOnlyStop(text)",
+      "find": " || isShout(text)",
       "replace": "",
       "kills": [
         "fires safety on \"stop\" said 6 times",
@@ -14,7 +14,7 @@
     {
       "name": "there is no word cap",
       "file": "src/voice/transcript-router.ts",
-      "find": "wordCount(text) < MAX_SAFETY_WORDS || saysOnlyStop(text)",
+      "find": "wordCount(text) < MAX_SAFETY_WORDS || isShout(text)",
       "replace": "wordCount(text) > 0",
       "kills": [
         "does not fire safety on \"we can stop after this set\"",
@@ -38,9 +38,12 @@
     {
       "name": "punctuation breaks a shout",
       "file": "src/voice/transcript-router.ts",
-      "find": "text.replace(/[^\\p{L}\\p{N}']+/gu, ' ')",
-      "replace": "text",
-      "kills": ["fires safety on \"Stop! Stop! Stop! Stop! Stop! Stop!\""]
+      "find": "return text.replace(/’/g, \"'\").replace(/[^\\p{L}\\p{N}']+/gu, ' ');",
+      "replace": "return text;",
+      "kills": [
+        "fires safety on \"Stop! Stop! Stop! Stop! Stop! Stop!\"",
+        "fires safety on the repeat in \"ow ow my back hurts, let go! Let go!\""
+      ]
     },
     {
       "name": "one other word is let through",
@@ -69,6 +72,40 @@
       "find": "if (safety !== undefined && (",
       "replace": "if (safety !== undefined && !spoken.includes('?') && (",
       "kills": ["still fires safety on \"stop?\""]
+    },
+    {
+      "name": "a repeat among other words is ignored",
+      "file": "src/voice/transcript-router.ts",
+      "find": " || repeatsStop(words)",
+      "replace": "",
+      "kills": [
+        "fires safety on the repeat in \"oh my god stop stop stop stop stop\"",
+        "fires safety on the repeat in \"ow ow my back stop stop\""
+      ]
+    },
+    {
+      "name": "a negation elsewhere does not matter",
+      "file": "src/voice/transcript-router.ts",
+      "find": "if (NEGATION_TOKENS.some((token) => phraseRegex(token).test(words))) return false;",
+      "replace": "",
+      "kills": [
+        "does not fire safety on \"come on coach don't quit now stop stop\"",
+        "does not fire safety on \"there is no need to panic stop stop\""
+      ]
+    },
+    {
+      "name": "a phrase said once is a repeat",
+      "file": "src/voice/transcript-router.ts",
+      "find": "`${phrase} ${phrase}`",
+      "replace": "phrase",
+      "kills": ["does not fire safety on \"we can stop after this set\""]
+    },
+    {
+      "name": "a curly apostrophe hides a negation",
+      "file": "src/voice/transcript-router.ts",
+      "find": ".replace(/’/g, \"'\")",
+      "replace": "",
+      "kills": ["does not fire safety on \"come on coach don’t quit now stop stop\""]
     }
   ]
 }
