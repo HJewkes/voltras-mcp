@@ -18,7 +18,7 @@ import { partnerOf, readRowsAround } from '../../store/partner-rows.js';
 import { countedReps, rowOrLoggedReps } from '../../store/rep-count.js';
 import { tonnageLoadLbs } from '../../store/tonnage.js';
 import { LOCAL_USER_ID, type StoredSet, type UnitCoupling } from '../../store/types.js';
-import type { SessionSummaryBarSet, SessionSummaryExercise } from './session-summary-view.js';
+import type { SessionSummaryExercise } from './session-summary-view.js';
 
 export type ExerciseTotals = Pick<
   SessionSummaryExercise,
@@ -54,46 +54,6 @@ export async function readExerciseTotals(
   };
 }
 
-/** The shared bar's load and count behind each row, by set id. A one-sided pair has none. */
-export async function readBarSets(
-  store: BarEffortStore,
-  exerciseId: string | null,
-  sets: readonly StoredSet[],
-): Promise<Map<string, SessionSummaryBarSet>> {
-  if (exerciseId === null) return new Map();
-  const { coupling } = await readCards(store, exerciseId);
-  const rows = await readRowsAround(store, exerciseId, sets);
-  return new Map(
-    sets.flatMap((set): [string, SessionSummaryBarSet][] => {
-      const bar = barSetOf(set, partnerOf(set, rows), coupling);
-      return bar === undefined ? [] : [[set.id, bar]];
-    }),
-  );
-}
-
-function barSetOf(
-  set: StoredSet,
-  partner: StoredSet | undefined,
-  coupling: UnitCoupling | undefined,
-): SessionSummaryBarSet | undefined {
-  if (partner === undefined || !isBarPair(set, partner, coupling)) return undefined;
-  if (set.weightLbs === undefined || partner.weightLbs === undefined) return undefined;
-  if (isOneSided(set, partner, true)) return undefined;
-  return {
-    totalLbs: set.weightLbs + partner.weightLbs,
-    repCount: barWork(set, partner).reps,
-    unitLbs: [set.weightLbs, partner.weightLbs],
-  };
-}
-
-function isBarPair(
-  set: StoredSet,
-  partner: StoredSet,
-  coupling: UnitCoupling | undefined,
-): boolean {
-  return readsAsBarRow(set, coupling) && readsAsBarRow(partner, coupling);
-}
-
 /** Why a set gives no volume. */
 type LeftOut = 'unloaded' | 'one_unit_missing';
 
@@ -111,7 +71,7 @@ function readEffort(set: StoredSet, partner: StoredSet | undefined, cards: LiftC
 }
 
 function readPair(set: StoredSet, partner: StoredSet, { coupling }: LiftCards): Effort {
-  const isBar = isBarPair(set, partner, coupling);
+  const isBar = readsAsBarRow(set, coupling) && readsAsBarRow(partner, coupling);
   const most = Math.max(rowOrLoggedReps(set), rowOrLoggedReps(partner));
   if (set.weightLbs === undefined && partner.weightLbs === undefined) {
     return { reps: isBar ? barWork(set, partner).reps : most, volume: 'unloaded' };

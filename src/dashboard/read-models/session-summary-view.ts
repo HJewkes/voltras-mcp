@@ -19,16 +19,6 @@ import type { SetPurpose, StoredSide } from '../../store/types.js';
 // expected-rep-range shape.
 import type { RepsToThresholdRange } from '../../analytics/reps-to-threshold-range.js';
 
-/** One set of a bar that two units share, read as the lifter did it (VW-1177). */
-export interface SessionSummaryBarSet {
-  /** Both units' settings added. The bar's own weight is not in it. */
-  totalLbs: number;
-  /** The bar's one count, which can differ from either unit's own. */
-  repCount: number;
-  /** This row's unit first, then the other's. */
-  unitLbs: [number, number];
-}
-
 /** One completed set, as the summary screen lists it. */
 export interface SessionSummarySet {
   id: string;
@@ -67,8 +57,6 @@ export interface SessionSummarySet {
   side: StoredSide | null;
   /** Shared by the two sides of one live-paired bilateral effort (VW-951). */
   bilateralGroupId: string | null;
-  /** Null off a shared bar, and when the other unit's row, load or reps are not on record. */
-  barSet: SessionSummaryBarSet | null;
 }
 
 /** The `plan.suggest_progression` recommendation, per exercise. */
