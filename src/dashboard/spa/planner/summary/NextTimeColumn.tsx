@@ -97,7 +97,7 @@ function Recommendation(
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm }}>
         {/* No load to move from (a band or damper lift): the step alone is the advice. */}
         {load !== null && (
-          <Typography variant="h3" style={{ ...TABULAR, whiteSpace: 'nowrap' }}>
+          <Typography variant="h3" style={{ ...TABULAR, flexShrink: 0 }}>
             {load.load}
           </Typography>
         )}
