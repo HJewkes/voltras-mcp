@@ -142,8 +142,12 @@ beforeAll(async () => {
   taps = await import('../spa/control/load-taps.js');
   lock = await import('../spa/control/control-lock.js');
   served = resting();
-  // The app's own 2 s poll goes on a clock that never moves.
-  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  // The app's own 2 s poll goes on a clock that never moves. The page shows the time it opened
+  // at, and some tests look for a stray 35 on it.
+  vi.useFakeTimers({
+    toFake: ['setInterval', 'clearInterval', 'Date'],
+    now: new Date('2026-01-05T10:00:00Z'),
+  });
   await act(async () => void (await import('../spa/main.js')));
   vi.useRealTimers();
 });
