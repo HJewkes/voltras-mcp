@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a failure nobody knows says it worked out",
+      "file": "src/dashboard/spa/control/workout-words.ts",
+      "find": "FAILED[notice.error] ?? NOT_CONFIRMED",
+      "replace": "FAILED[notice.error] ?? FAILED.link_failed!",
+      "kills": [
+        "the words for an answer that is not ok claims nothing for an unknown result, or a failure it does not know"
+      ]
+    },
+    {
+      "name": "a refusal nobody knows gives no reason",
+      "file": "src/dashboard/spa/control/workout-words.ts",
+      "find": "REFUSED[notice.error] ?? LINES.tryAgain.text",
+      "replace": "REFUSED[notice.error] ?? ''",
+      "kills": [
+        "the words for an answer that is not ok says nothing changed for the refusal a_code_from_later, and why"
+      ]
+    },
+    {
+      "name": "a workout with nothing recorded reads as ended",
+      "file": "src/dashboard/spa/control/workout-words.ts",
+      "find": "title: LINES.endedEmpty.text",
+      "replace": "title: LINES.ended.text",
+      "kills": [
+        "the words for an answer that is not ok says how far it got for the failure still_done"
+      ]
+    }
+  ]
+}

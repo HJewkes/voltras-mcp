@@ -665,6 +665,261 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
     "text": "Rest {{total}}",
   },
+  "live.workout.ask-coach": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Ask the coach to change the exercise.",
+  },
+  "live.workout.ask-end": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "End the workout?",
+  },
+  "live.workout.ask-end-detail": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "{{sets}} done.",
+  },
+  "live.workout.ask-next": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Move to the next exercise?",
+  },
+  "live.workout.ask-next-detail": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "{{name}}. The load does not change.",
+  },
+  "live.workout.ask-start": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Start {{name}}?",
+  },
+  "live.workout.ask-start-detail": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "This starts recording. It puts no load on the units.",
+  },
+  "live.workout.busy": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The coach or another screen is changing something. Try again soon.",
+  },
+  "live.workout.cancel": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Cancel",
+  },
+  "live.workout.check-first": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Look at this screen before you try again.",
+  },
+  "live.workout.counts": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "{{exercises}}, {{sets}}",
+  },
+  "live.workout.end": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "End workout",
+  },
+  "live.workout.end-again": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Tap End workout again.",
+  },
+  "live.workout.ended": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The workout ended.",
+  },
+  "live.workout.ended-empty": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The workout ended with no set recorded.",
+  },
+  "live.workout.engaged": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A unit may still be loaded.",
+  },
+  "live.workout.following": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Next workout",
+  },
+  "live.workout.guest": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A guest is lifting. Ask the coach.",
+  },
+  "live.workout.half-ended": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A session is still open.",
+  },
+  "live.workout.half-moved": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Only one unit moved.",
+  },
+  "live.workout.last-exercise": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "This is the last cable exercise.",
+  },
+  "live.workout.link-failed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The plan does not show it yet. End workout fixes that.",
+  },
+  "live.workout.may-be-loaded": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A unit may still be loaded. Use the unit's controls.",
+  },
+  "live.workout.move-again": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Tap Next exercise again to finish.",
+  },
+  "live.workout.next": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Next exercise",
+  },
+  "live.workout.no-cable-lift": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The units cannot record any lift in this workout.",
+  },
+  "live.workout.no-session": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "No workout is open.",
+  },
+  "live.workout.no-unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "No unit is connected.",
+  },
+  "live.workout.not-changed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Not changed.",
+  },
+  "live.workout.not-confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Not confirmed.",
+  },
+  "live.workout.not-ended": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The workout is still open.",
+  },
+  "live.workout.not-moved": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The exercise did not change.",
+  },
+  "live.workout.not-started": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The workout did not start.",
+  },
+  "live.workout.not-undone": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A session is still open. Tap End workout.",
+  },
+  "live.workout.old-screen": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "This screen was out of date. Look again before you tap.",
+  },
+  "live.workout.return-not-cleared": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "You are coming back after a break. Ask the coach first.",
+  },
+  "live.workout.sending": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Sending. Wait.",
+  },
+  "live.workout.session-open": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A workout is already open.",
+  },
+  "live.workout.set-open": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Finish the set first.",
+  },
+  "live.workout.start": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Start workout",
+  },
+  "live.workout.start-no-load": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Starting puts no load on the units.",
+  },
+  "live.workout.started": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The workout started.",
+  },
+  "live.workout.still-done": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The plan still counts it as done. Ask the coach.",
+  },
+  "live.workout.today": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Today's workout",
+  },
+  "live.workout.try-again": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Try again, or ask the coach.",
+  },
+  "live.workout.unlock": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Unlock",
+  },
+  "live.workout.unlock-hint": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Hold 1 second",
+  },
+  "live.workout.unlock-to-change": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Hold 1 second to change the workout",
+  },
+  "live.workout.yes-end": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "End",
+  },
+  "live.workout.yes-next": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Move",
+  },
+  "live.workout.yes-start": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Start",
+  },
   "summary.absent.no-bar-speed.label": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says why a column is empty, so a missing verdict never reads as a good or a bad one.",
