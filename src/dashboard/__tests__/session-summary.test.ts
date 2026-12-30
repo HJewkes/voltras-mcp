@@ -327,6 +327,43 @@ describe('buildSessionSummary', () => {
     expect(summary?.exercises[0]?.volumeLbs).toBeNull();
   });
 
+  it("sends each rep's mean speed, the numbers the best rep and the loss are read from", async () => {
+    const reps = buildDecayingReps(5, 0.6, 0.45) as StoredSet['reps'];
+    // A fast start or finish lifts a rep's peak and leaves its mean alone.
+    const spiked = reps.map((rep) => ({
+      ...rep,
+      concentric: { ...rep.concentric, peakVelocity: 1.2 },
+    }));
+    const store = makeStore([makeSet('s1', 'cable-row', 5, { reps: spiked })], []);
+
+    const set = (await buildSessionSummary({ store, nameOf }, 'sess-1'))?.exercises[0]?.sets[0];
+
+    const speeds = set?.repVelocities ?? [];
+    expect(speeds.map((v) => Number(v.toFixed(4)))).toEqual([0.6, 0.5625, 0.525, 0.4875, 0.45]);
+    expect(Math.max(...speeds)).toBe(set?.bestRepVelocity);
+    expect((1 - speeds[4]! / speeds[0]!) * 100).toBeCloseTo(set?.velocityLossPct ?? NaN, 6);
+  });
+
+  it('sends rep speeds in m/s for a set stored in the older unit', async () => {
+    const reps = buildDecayingReps(3, 800, 800) as StoredSet['reps'];
+    const older = makeSet('s1', 'cable-row', 3, { reps, velocityUnits: 'device_native' });
+    const store = makeStore([older], []);
+
+    const set = (await buildSessionSummary({ store, nameOf }, 'sess-1'))?.exercises[0]?.sets[0];
+
+    expect(set?.repVelocities.map((v) => Number(v.toFixed(3)))).toEqual([0.8, 0.8, 0.8]);
+  });
+
+  it('sends no rep speeds for a set logged without a device', async () => {
+    const logged = { capture: 'logged', loggedReps: 10, loadBasis: 'dumbbell_each' } as const;
+    const store = makeStore([makeSet('s1', 'dumbbell-bench-press', 0, logged)], []);
+
+    const set = (await buildSessionSummary({ store, nameOf }, 'sess-1'))?.exercises[0]?.sets[0];
+
+    expect(set?.repVelocities).toEqual([]);
+    expect(set?.bestRepVelocity).toBeNull();
+  });
+
   it('labels a Damper set by its own setting, not a missing weight (VMCP-02.74)', async () => {
     const store = makeStore(
       [
