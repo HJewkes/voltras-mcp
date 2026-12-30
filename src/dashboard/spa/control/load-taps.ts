@@ -30,6 +30,8 @@ interface LoadTaps {
   question: LoadTarget | null;
   askedAtMs: number;
   sending: LoadTarget | null;
+  /** The id of the newest tap. An older one's answer changes nothing, however late it comes. */
+  latestId: string | null;
   answer: LoadAnswer | null;
   /**
    * The load nobody could confirm. The units in `slots` may hold it, the old one, or one of each,
@@ -44,6 +46,7 @@ export const loadStore = createStore<LoadTaps>()(() => ({
   question: null,
   askedAtMs: 0,
   sending: null,
+  latestId: null,
   answer: null,
   unconfirmed: null,
 }));
@@ -73,7 +76,12 @@ export async function confirmLoad(): Promise<void> {
 async function setLoad(target: LoadTarget): Promise<void> {
   const actionId = newActionId();
   const doubt = loadStore.getState().unconfirmed;
-  loadStore.setState({ question: null, sending: target, answer: null });
+  loadStore.setState({
+    question: null,
+    sending: target,
+    latestId: actionId,
+    answer: null,
+  });
   remember({ actionId, target, doubt });
   const answer =
     target.kind === 'apply'
@@ -87,14 +95,13 @@ async function setLoad(target: LoadTarget): Promise<void> {
           { deltaLbs: target.deltaLbs, shownLbs: target.shownLbs },
           actionId,
         );
-  await settle({ target, doubt }, await answer);
+  await settle({ actionId, target, doubt }, await answer);
 }
 
-async function settle(
-  { target, doubt }: Omit<Pending, 'actionId'>,
-  answer: CommandAnswer,
-): Promise<void> {
+async function settle({ actionId, target, doubt }: Pending, answer: CommandAnswer): Promise<void> {
   await within(READ_TIMEOUT_MS, refreshSnapshot);
+  // After the last wait: a page that was loaded again takes a new tap during any of them.
+  if (loadStore.getState().latestId !== actionId) return;
   if (answer.outcome !== 'ok' && answer.outcome !== 'refused') {
     loadStore.setState({ sending: null, answer: null, unconfirmed: joined(target, doubt) });
     return;
@@ -103,7 +110,8 @@ async function settle(
   // unit it asked has reported one and the same load since.
   const hasHeard = answer.outcome === 'ok' || answer.error === 'load_changed';
   const left = hasHeard ? without(doubt, target.slots) : doubt;
-  if (left === null) remember(null);
+  // The doubt that is left is about an older load, so asking about this tap would not settle it.
+  remember(left === null ? null : { actionId: null, target: left, doubt: null });
   const shown: LoadAnswer =
     answer.outcome === 'ok'
       ? { outcome: 'ok', target }
@@ -131,7 +139,8 @@ function showBriefly(answer: LoadAnswer, unconfirmed: LoadTarget | null): void {
 }
 
 interface Pending {
-  actionId: string;
+  /** Null when only the doubt is left, with no tap to ask about. */
+  actionId: string | null;
   target: LoadTarget;
   /** The load that was already not confirmed when this one was sent. */
   doubt: LoadTarget | null;
@@ -161,11 +170,9 @@ export async function resumeLoad(): Promise<void> {
   if (pending === null || loadStore.getState().sending !== null) return;
   // Not confirmed from the start: until there is an answer, that is all this page knows.
   const unconfirmed = joined(pending.target, pending.doubt);
-  loadStore.setState({ unconfirmed });
-  const answer = await askForResult(pending.actionId);
-  // A tap made since then has its own answer coming.
-  if (loadStore.getState().unconfirmed !== unconfirmed) return;
-  if (loadStore.getState().sending === null) await settle(pending, answer);
+  loadStore.setState({ unconfirmed, latestId: pending.actionId });
+  if (pending.actionId === null) return;
+  await settle(pending, await askForResult(pending.actionId));
 }
 
 lockStore.subscribe(({ isUnlocked }) => {

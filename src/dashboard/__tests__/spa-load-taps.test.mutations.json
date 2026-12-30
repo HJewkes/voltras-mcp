@@ -42,15 +42,15 @@
     {
       "name": "a refused tap leaves a doubt after a reload",
       "file": "src/dashboard/spa/control/load-taps.ts",
-      "find": "await settle(pending, answer);",
-      "replace": "await settle({ target: pending.target, doubt: pending.target }, answer);",
+      "find": "await settle(pending, await askForResult(pending.actionId));",
+      "replace": "await settle({ ...pending, doubt: unconfirmed }, await askForResult(pending.actionId));",
       "kills": ["a page that was loaded again has no doubt left when that tap was refused"]
     },
     {
       "name": "a reloaded page claims nothing is wrong",
       "file": "src/dashboard/spa/control/load-taps.ts",
-      "find": "  loadStore.setState({ unconfirmed });\n",
-      "replace": "  loadStore.setState({ unconfirmed: null });\n",
+      "find": "loadStore.setState({ unconfirmed, latestId: pending.actionId });",
+      "replace": "loadStore.setState({ latestId: pending.actionId });",
       "kills": [
         "a page that was loaded again is not confirmed until it hears, asks by the id, and never sends again"
       ]
@@ -58,8 +58,8 @@
     {
       "name": "a confirmed load is asked about again",
       "file": "src/dashboard/spa/control/load-taps.ts",
-      "find": "  if (left === null) remember(null);\n",
-      "replace": "",
+      "find": "remember(left === null ? null : { actionId: null, target: left, doubt: null });",
+      "replace": "if (left !== null) remember({ actionId: null, target: left, doubt: null });",
       "kills": ["a page that was loaded again asks nothing after a load that was confirmed"]
     },
     {
@@ -140,9 +140,14 @@
     {
       "name": "a reload answers for a newer tap",
       "file": "src/dashboard/spa/control/load-taps.ts",
-      "find": "if (loadStore.getState().sending === null) await settle",
-      "replace": "await settle",
-      "kills": ["a page that was loaded again leaves a tap made while it asks to its own answer"]
+      "find": "  if (loadStore.getState().latestId !== actionId) return;\n",
+      "replace": "",
+      "kills": [
+        "a page that was loaded again leaves a tap made while it asks to its own answer",
+        "a page that was loaded again and is tapped while the old answer waits for the snapshot keeps the new tap as it is, when the old one was set",
+        "a page that was loaded again and is tapped while the old answer waits for the snapshot keeps the new tap as it is, when the old one was not confirmed",
+        "a page that was loaded again and is tapped while the old answer waits for the snapshot keeps the doubt of a new tap that has failed by then"
+      ]
     },
     {
       "name": "a new failure forgets the other unit",
@@ -151,6 +156,25 @@
       "replace": "[...target.slots]",
       "kills": [
         "another lift while a load is not confirmed stays about both units when the next lift uses one, and that one fails too"
+      ]
+    },
+    {
+      "name": "the check for a newer tap comes before the wait",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "  await within(READ_TIMEOUT_MS, refreshSnapshot);\n  // After the last wait: a page that was loaded again takes a new tap during any of them.\n  if (loadStore.getState().latestId !== actionId) return;\n",
+      "replace": "  if (loadStore.getState().latestId !== actionId) return;\n  await within(READ_TIMEOUT_MS, refreshSnapshot);\n",
+      "kills": [
+        "a page that was loaded again and is tapped while the old answer waits for the snapshot keeps the new tap as it is, when the old one was set",
+        "a page that was loaded again and is tapped while the old answer waits for the snapshot keeps the doubt of a new tap that has failed by then"
+      ]
+    },
+    {
+      "name": "a refused load is named as the one in doubt",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "{ actionId: null, target: left, doubt: null }",
+      "replace": "{ actionId, target, doubt }",
+      "kills": [
+        "a page that was loaded again still names the load in doubt, not one refused later, when nobody can tell"
       ]
     }
   ]

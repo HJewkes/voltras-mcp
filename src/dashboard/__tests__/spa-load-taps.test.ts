@@ -43,6 +43,8 @@ let asked: string[];
 let answer: Answer;
 let result: Answer;
 let served: Snapshot;
+/** While set, a refresh of the snapshot waits for it. */
+let hold: Promise<void> | null;
 
 const reply =
   (body: unknown, status = 200): Answer =>
@@ -56,7 +58,7 @@ const never: Answer = () => new Promise(() => undefined);
 
 function serve(url: string, init?: RequestInit): Promise<Response> {
   if (url === '/api/bootstrap') return reply({ token: 't' })();
-  if (url === '/api/snapshot') return reply(served)();
+  if (url === '/api/snapshot') return (hold ?? Promise.resolve()).then(reply(served));
   const path = url.slice('/api/control/'.length);
   if (init?.method !== 'POST') {
     asked.push(path);
@@ -98,6 +100,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   sent = [];
   asked = [];
+  hold = null;
   answer = ok;
   result = reply({ outcome: 'unknown' });
   forgetWriteToken();
@@ -252,6 +255,64 @@ describe('a page that was loaded again', () => {
     result = ok;
     await pass(4000);
     expect(taps()).toMatchObject({ sending: heavier, answer: null, unconfirmed: apply });
+  });
+
+  describe('and is tapped while the old answer waits for the snapshot', () => {
+    /** The old tap was `outcome`. Its page refresh is held, and `heavier` is tapped meanwhile. */
+    async function tapInTheWait(outcome: Answer, second: Answer): Promise<() => Promise<void>> {
+      answer = never;
+      await tap();
+      reload();
+      result = outcome;
+      let release: () => void = () => undefined;
+      hold = new Promise((resolve) => (release = resolve));
+      void resumeLoad();
+      await pass(0);
+      const held = hold;
+      hold = null;
+      answer = second;
+      await tap(heavier);
+      return async () => {
+        release();
+        await held;
+        await pass(0);
+      };
+    }
+
+    it.each([
+      ['set', ok],
+      ['not confirmed', failed],
+    ])('keeps the new tap as it is, when the old one was %s', async (_name, outcome) => {
+      const release = await tapInTheWait(outcome, never);
+      await release();
+      expect(taps()).toMatchObject({ sending: heavier, answer: null, unconfirmed: apply });
+      await tap();
+      expect(sent).toHaveLength(2);
+      reload();
+      asked = [];
+      result = failed;
+      await resumeLoad();
+      expect(asked).toEqual([sent[1].body.actionId]);
+      expect(taps().unconfirmed).toMatchObject({ toLbs: heavier.toLbs });
+    });
+
+    it('keeps the doubt of a new tap that has failed by then', async () => {
+      const release = await tapInTheWait(ok, failed);
+      expect(taps()).toMatchObject({ sending: null, unconfirmed: { toLbs: heavier.toLbs } });
+      await release();
+      expect(taps()).toMatchObject({ answer: null, unconfirmed: { toLbs: heavier.toLbs } });
+    });
+  });
+
+  it('still names the load in doubt, not one refused later, when nobody can tell', async () => {
+    answer = failed;
+    await tap();
+    answer = refused('extra_load');
+    await tap(heavier);
+    reload();
+    await resumeLoad();
+    expect(taps().unconfirmed).toEqual(apply);
+    expect(asked).toEqual([]);
   });
 
   it('asks nothing after a load that was confirmed', async () => {
