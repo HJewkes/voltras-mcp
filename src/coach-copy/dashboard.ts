@@ -561,6 +561,16 @@ export const SUMMARY_FRAGMENTS = {
     'excl. {{count}} unloaded sets',
     'Says the volume total leaves out sets with no load rather than counting them as zero.',
   ),
+  oneUnitMissingOneLabel: engineeringDefault(
+    'summary.totals.one-unit-missing.one.label',
+    'excl. {{count}} set missing one unit',
+    'Says the volume total leaves out a two-unit set with only one unit on record.',
+  ),
+  oneUnitMissingManyLabel: engineeringDefault(
+    'summary.totals.one-unit-missing.many.label',
+    'excl. {{count}} sets missing one unit',
+    'Says the volume total leaves out two-unit sets with only one unit on record.',
+  ),
   notScoredLabel: engineeringDefault(
     'summary.absent.not-scored.label',
     'Not scored',

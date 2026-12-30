@@ -127,6 +127,7 @@ describe('working-set count parity across the wall, the summary page and progres
       getSession: async (id) => (id === SESSION.id ? SESSION : undefined),
       getSetsForSession: async () => sets,
       getSetsForExercise: async () => sets,
+      getSetsInBilateralGroup: async () => [],
       getBaseline: async () => undefined,
       listSessions: async () => [SESSION],
       listTrainingPrograms: async () => [],

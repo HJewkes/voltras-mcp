@@ -95,12 +95,17 @@ export interface SessionSummaryExercise {
   exerciseId: string | null;
   /** Catalog name, the raw id when the catalog has no entry, or `'Unattributed'` for null. */
   name: string;
+  /** Sets as the lifter did them: a set on two units is one, whichever unit's session this is. */
   setCount: number;
   /** Count from the shared `selectWorkingSets` predicate (VW-283). */
   workingSetCount: number;
   totalReps: number;
-  /** Σ weight × reps. Null when NO set recorded a load — a gap, never a 0. */
+  /** Σ weight × reps, both units' work on a pair. Null when no set gives one: a gap, never a 0. */
   volumeLbs: number | null;
+  /** Sets with reps and no load, which `volumeLbs` leaves out. */
+  unloadedSetCount: number;
+  /** Sets `volumeLbs` leaves out because the other unit's row, load or reps are not on record. */
+  oneUnitMissingCount: number;
   topWeightLbs: number | null;
   bestRepVelocity: number | null;
   /**

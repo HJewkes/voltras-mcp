@@ -18,7 +18,6 @@ import { formatMass, type MassUnit } from '../live-page/mass';
 import {
   e1rmChangePct,
   e1rmSeries,
-  isRealSummarySet,
   nextTargetWeightLbs,
   sessionRollup,
   setLoad,
@@ -150,27 +149,33 @@ export function bestE1rmIndex(exercise: SessionSummaryExercise): number | null {
 }
 
 export interface HeaderTotals extends SessionRollup {
-  /** Sets with reps but no load, which the volume total leaves out. */
-  unloadedSetCount: number;
-  /** The "excl. N unloaded sets" label, or null when every set had a load. */
-  unloadedLabel: string | null;
+  /** What the volume leaves out, such as "excl. 2 unloaded sets", or null when nothing. */
+  leftOutLabel: string | null;
 }
 
 export function headerTotals(summary: SessionSummaryView): HeaderTotals {
-  const unloadedSetCount = summary.exercises
-    .flatMap((exercise) => exercise.sets)
-    .filter((set) => isRealSummarySet(set) && set.weightLbs === null).length;
+  const count = (of: (exercise: SessionSummaryExercise) => number): number =>
+    summary.exercises.reduce((sum, exercise) => sum + of(exercise), 0);
+  const labels = [
+    countLabel(
+      count((e) => e.unloadedSetCount),
+      LINES.unloadedSetsOneLabel.text,
+      LINES.unloadedSetsManyLabel.text,
+    ),
+    countLabel(
+      count((e) => e.oneUnitMissingCount),
+      LINES.oneUnitMissingOneLabel.text,
+      LINES.oneUnitMissingManyLabel.text,
+    ),
+  ].filter((label) => label !== null);
   return {
     ...sessionRollup(summary),
-    unloadedSetCount,
-    unloadedLabel: unloadedLabel(unloadedSetCount),
+    leftOutLabel: labels.length === 0 ? null : labels.join(', '),
   };
 }
 
-function unloadedLabel(count: number): string | null {
-  if (count === 0) return null;
-  const line = count === 1 ? LINES.unloadedSetsOneLabel : LINES.unloadedSetsManyLabel;
-  return fillSlots(line.text, { count: `${count}` });
+function countLabel(count: number, one: string, many: string): string | null {
+  return count === 0 ? null : fillSlots(count === 1 ? one : many, { count: `${count}` });
 }
 
 /**

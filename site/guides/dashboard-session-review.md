@@ -59,8 +59,11 @@ progress, reload the page after [`session.end`](/reference/session) to see the f
 
 ## 2. Read the totals
 
-The header counts the whole session: exercises, sets, reps, volume and duration. Volume leaves
-out sets with no load, such as band or damper sets, and says how many it left out
+The header counts the whole session: exercises, sets, reps, volume and duration. A set
+two units did together counts once, with both cables' work in the volume
+(`src/dashboard/read-models/session-totals.ts`<!-- anchor: export async function readExerciseTotals( -->). Volume leaves
+out sets with no load, such as band or damper sets, and sets where the other unit's row, load
+or reps are missing. It says how many it left out
 (`src/dashboard/spa/planner/session-summary-model.ts`, `headerTotals`). Below it, the page
 draws one band per exercise the session touched, so a session that moved between lifts shows
 each one (`src/dashboard/spa/planner/SessionSummaryPage.tsx`<!-- anchor: One band per exercise the session TOUCHED -->).

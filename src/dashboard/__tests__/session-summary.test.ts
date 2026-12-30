@@ -179,6 +179,7 @@ function makeStore(
     getSetsForSession: async () => sets,
     getSetsForExercise: async ({ exerciseId }) =>
       (opts.historicalSets ?? sets).filter((s) => s.exerciseId === exerciseId),
+    getSetsInBilateralGroup: async (id) => sets.filter((s) => s.bilateralGroupId === id),
     getBaseline: async () => undefined,
     listSessions: async () => [SESSION],
     listTrainingPrograms: async () => opts.programs ?? [PROGRAM],
@@ -607,6 +608,7 @@ describe('resolveSummarySessionId', () => {
       getSession: async (id) => sessions.find((s) => s.id === id),
       getSetsForSession: async () => [],
       getSetsForExercise: async () => [],
+      getSetsInBilateralGroup: async () => [],
       getBaseline: async () => undefined,
       listSessions: async ({ limit }) =>
         [...sessions].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, limit),
