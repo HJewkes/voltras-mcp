@@ -42,6 +42,7 @@ import { setCatalog } from '@voltras/workout-analytics';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
+import { readEarlierMarks } from './guided-load-marks.js';
 import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
 import type { UnloadHold } from './unload-hold.js';
 
@@ -300,6 +301,8 @@ export interface ServerState {
    * `device-load-marks.ts`. Absent until the first one is stowed.
    */
   stowedLoadMarks?: Map<string, LoadUncertainty>;
+  /** See `guided-load-marks.ts`: units seen since the stored marks could not be read (VW-1201). */
+  unreadLoadMarks?: Set<string>;
   /**
    * Connected MCP clients, keyed by `clientId` (VMCP-01.60). Today `runServer`
    * registers exactly one — the stdio client — but every tool registration
@@ -592,6 +595,7 @@ export async function bootstrapState(config: Config): Promise<ServerState> {
       passiveScan: createPassiveScanState(),
       bilateralReconciler: new BilateralReconciler(),
       liveSignals: new LiveSignalHub(),
+      ...(await readEarlierMarks(store)),
     };
     stateRef.value = state;
     return state;

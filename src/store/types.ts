@@ -2735,6 +2735,13 @@ export interface SessionStore extends ExerciseSetupStore {
    */
   getAssignmentsForTemplate(templateId: string): Promise<StoredProgramAssignment[]>;
 
+  // --- Guided loads that may still run on a unit (VW-1201) ---
+
+  /** Mark the unit, or renew its mark. Both writes here happen before the call returns. */
+  putGuidedLoadMark(deviceId: string, at: string): Promise<void>;
+  removeGuidedLoadMark(deviceId: string): Promise<void>;
+  listGuidedLoadMarks(): Promise<{ deviceId: string; at: string }[]>;
+
   // --- Training profile (I4 / VW-96 Wave 3) ---
 
   /** Upsert a user's self-reported training background. */
