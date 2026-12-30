@@ -430,7 +430,7 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
       // wall-clock, unlike everything before it.
       '1 lift 2 sets 10 reps 1,400 lb lifted',
       'Cable Chest Fly Reps Plan 2×12–15',
-      'Set Reps Load Best m/s Est. max Slowed 1 5 140 lb 0.70 163 lb 12% 2 5 140 lb 0.70 163 lb 12%',
+      'Set Reps Load Slowed 1 5 140 lb 12% 2 5 140 lb 12%',
       // A verdict word and what it read; no RPE and no RIR figure until a
       // trusted fitted profile exists (VW-485).
       'Good Set 2 slowed 12% · range and tempo held Est. max 163→163 · 0%',

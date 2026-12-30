@@ -53,7 +53,7 @@ progress, reload the page after [`session.end`](/reference/session) to see the f
     {"quote": "Session complete", "text": "The session has ended. A session still running reads Session in progress."},
     {"quote": "1 lift 2 sets 10 reps 1,400 lb lifted", "text": "Totals for the whole session, across every exercise, then how long it took."},
     {"quote": "Cable Chest Fly Reps Plan 2×12–15", "text": "The exercise and what the plan asks for. Press Reps to open every rep."},
-    {"quote": "Set Reps Load Best m/s Est. max Slowed 1 5 140 lb 0.70 163 lb 12% 2 5 140 lb 0.70 163 lb 12%", "text": "One row per set: reps, load, best rep speed, estimated one-rep max and how much the bar slowed. The strip under each row has one piece per rep."},
+    {"quote": "Set Reps Load Slowed 1 5 140 lb 12% 2 5 140 lb 12%", "text": "One row per set: reps, load and how much the bar slowed. The strip under each row has one piece per rep."},
     {"quote": "Good Set 2 slowed 12% · range and tempo held Est. max 163→163 · 0%", "text": "The verdict for this exercise, the set it read, and the estimated max from first set to last."},
     {"quote": "Next time 135 lb Back off 5 lb Moved well · missed reps", "text": "The load for next time and the step that lands on it."}
   ]'
