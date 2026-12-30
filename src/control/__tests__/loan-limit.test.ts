@@ -252,6 +252,22 @@ describe('"End workout" given up while a unit is confirming its stop', () => {
   });
 });
 
+it('"End workout" does not bring back an idle session whose end fails after the limit', async () => {
+  await bench.deps.handlers['session.start']({ slot: 'left', exerciseId: 'cable-chest-press' });
+  bench.live('left').session!.startedAt = new Date(Date.now() - 7 * 3_600_000).toISOString();
+  const { step, finish } = held();
+  vi.spyOn(bench.state.store, 'putSession').mockImplementationOnce(async () => {
+    await step();
+    throw new Error('synthetic failure');
+  });
+  const tap = bench.tap(endWorkoutCommand(bench.deps));
+  await pass(LOAN_LIMIT_MS);
+  expect(await tap).toMatchObject(EXPIRED);
+  await finish();
+  expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('persisting'), expect.anything());
+  expect(bench.live('left').session).toBeUndefined();
+});
+
 it('a command that ends well after another client took the units is not confirmed', async () => {
   const run = async (): Promise<CommandResult> => {
     bench.state.lease.beginTransfer();

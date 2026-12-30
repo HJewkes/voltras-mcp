@@ -150,18 +150,6 @@ describe('end workout', () => {
     expect(ended).toMatchObject({ endedAt: idle.startedAt, closedBy: 'rule:idle' });
   });
 
-  it('does not bring back an idle session whose end fails once the loan is over', async () => {
-    const idle = bench.live('left').session!;
-    idle.startedAt = new Date(Date.now() - 7 * 3_600_000).toISOString();
-    const opened = { ...idle, sessionId: 'coach-session' };
-    vi.spyOn(bench.state.store, 'putSession').mockImplementation(() => {
-      bench.live('left').startSession(opened);
-      return Promise.reject(new Error('synthetic failure'));
-    });
-    await end();
-    expect(bench.live('left').session?.sessionId).toBe('coach-session');
-  });
-
   it('is refused, not failed, when the plan cannot be read', async () => {
     failStore(bench.state, 'getAssignmentsForSession', 1);
     expect(await end()).toMatchObject({ outcome: 'refused' });
