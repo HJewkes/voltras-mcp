@@ -46,7 +46,7 @@ import { selectReEntry } from '../analytics/re-entry.js';
 import { localDate, readTrainingDaysMatching } from '../analytics/training-days.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
-import { readPlannedWeight } from '../plan/planned-weight-view.js';
+import { statedPlannedLoad } from '../plan/planned-weight-view.js';
 import {
   AccountabilityDeclareCommitmentInput,
   AccountabilityPreviewInput,
@@ -476,11 +476,8 @@ function messageLoad(
   row: StoredPlannedExercise,
   lift: LiftUnits,
 ): Pick<NextWorkoutExercise, 'load'> {
-  if (row.targetWeightLbs === undefined) return {};
-  const { counts, eachLbs } = readPlannedWeight(row, lift);
-  if (counts === 'plain') return { load: { perUnitLbs: row.targetWeightLbs } };
-  if (counts !== 'total' || eachLbs === undefined) return {};
-  return { load: { perUnitLbs: eachLbs, totalLbs: eachLbs * 2 } };
+  const load = statedPlannedLoad(row, lift);
+  return load === undefined ? {} : { load };
 }
 
 /**

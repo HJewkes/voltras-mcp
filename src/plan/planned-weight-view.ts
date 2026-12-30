@@ -30,3 +30,22 @@ export function readPlannedWeight(row: PlannedLoadRow, lift: LiftUnits): Planned
   const noScale = setting.kind === 'no_load' && setting.reason === 'scale_unknown';
   return { counts: unsaid || noScale ? 'unclear' : 'plain' };
 }
+
+export interface StatedLoad {
+  /** One unit's number. */
+  perUnitLbs: number;
+  /** Both cables together, on a shared bar only. */
+  totalLbs?: number;
+}
+
+/**
+ * The planned weight as a load to name or add to, or `undefined` while nobody has said what its
+ * number counts. Unlike a unit's setting, it also covers a lift no unit holds.
+ */
+export function statedPlannedLoad(row: PlannedLoadRow, lift: LiftUnits): StatedLoad | undefined {
+  if (row.targetWeightLbs === undefined) return undefined;
+  const { counts, eachLbs } = readPlannedWeight(row, lift);
+  if (counts === 'plain') return { perUnitLbs: row.targetWeightLbs };
+  if (counts !== 'total' || eachLbs === undefined) return undefined;
+  return { perUnitLbs: eachLbs, totalLbs: eachLbs * 2 };
+}
