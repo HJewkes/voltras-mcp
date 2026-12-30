@@ -24,6 +24,11 @@ import { startSessionJournal } from '../journal-install.js';
 import { LiveSignalHub } from '../live-signal.js';
 import type { ServerState } from '../server-state.js';
 
+vi.mock('node:fs', async (importOriginal) => {
+  const { hideGitAboveTmp } = await import('../../__tests__/fixtures/git-above-tmp.js');
+  return hideGitAboveTmp(await importOriginal());
+});
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date(Date.UTC(2026, 5, 1, 12, 0, 0));
 
