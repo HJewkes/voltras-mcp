@@ -53,9 +53,20 @@ const deviceCalls = vi.fn();
 const toolCalls = vi.fn();
 const channelCalls = vi.fn();
 
-/** A slot whose client records any use at all, so a device call cannot pass unseen. */
+/** What the snapshot reads of a client to say whether the cable is loaded. None of it is a call. */
+const CLIENT_STATUS = {
+  isConnected: true,
+  guidedLoadState: { phase: 'idle' },
+  isRowingActive: false,
+  motorState: 'unloaded',
+};
+
+/** A slot whose client records any other use at all, so a device call cannot pass unseen. */
 function slot() {
-  const client = new Proxy({}, { get: (_target, key) => deviceCalls(key) as unknown });
+  const client = new Proxy(CLIENT_STATUS, {
+    get: (status, key) =>
+      key in status ? (Reflect.get(status, key) as unknown) : (deviceCalls(key) as unknown),
+  }) as never;
   return {
     client,
     live: {

@@ -168,24 +168,69 @@ function disconnected(snapshot) {
   };
 }
 
+/** The same page with every unit saying this about its cable (VW-1143). */
+function withLoadState(snapshot, loadState) {
+  return { ...snapshot, devices: snapshot.devices.map((entry) => ({ ...entry, loadState })) };
+}
+
+const oneUnit = (loadState) => withLoadState(waitingAs('ordinary-lift'), loadState);
+const onBar = (name, loadState) => withLoadState(waitingAs(name), loadState);
+
+const MAY_BE_LOADED = 'May be loaded';
+
 /**
- * What `scripts/loaded-weight-captures.mjs` looks for before the first set: the value above
- * "Loaded", and `null` where no load may show.
+ * What `scripts/loaded-weight-captures.mjs` looks for before the first set: the weight, the word
+ * under it, which is blank while the cable is free, and `null` where no load may show.
  */
 export const WAITING_STATES = [
-  { name: 'one-unit', snapshot: waitingAs('ordinary-lift'), load: '40', caption: null },
-  { name: 'two-units', snapshot: waitingAs('unweighed-bar'), load: '80', caption: CABLES_ONLY },
-  { name: 'two-units-weighed', snapshot: waitingAs('weighed-bar'), load: '≈ 94', caption: ON_BAR },
+  { name: 'one-unit', snapshot: oneUnit('unloaded'), load: 'Set to 40', label: '', caption: null },
+  {
+    name: 'one-unit-loaded',
+    snapshot: oneUnit('loaded'),
+    load: '40',
+    label: 'Loaded',
+    caption: null,
+  },
+  {
+    name: 'one-unit-unknown',
+    snapshot: oneUnit('unknown'),
+    load: '40',
+    label: MAY_BE_LOADED,
+    caption: null,
+  },
+  {
+    name: 'two-units',
+    snapshot: onBar('unweighed-bar', 'unloaded'),
+    load: 'Set to 80',
+    label: '',
+    caption: CABLES_ONLY,
+  },
+  {
+    name: 'two-units-unknown',
+    snapshot: onBar('unweighed-bar', 'unknown'),
+    load: '80',
+    label: MAY_BE_LOADED,
+    caption: CABLES_ONLY,
+  },
+  {
+    name: 'two-units-weighed',
+    snapshot: onBar('weighed-bar', 'loaded'),
+    load: '≈ 94',
+    label: 'Loaded',
+    caption: ON_BAR,
+  },
   {
     name: 'one-setting-missing',
-    snapshot: waitingAs('partner-setting-missing'),
+    snapshot: onBar('partner-setting-missing', 'unloaded'),
     load: '—',
+    label: MAY_BE_LOADED,
     caption: TREAT_AS_LOADED,
   },
   {
     name: 'one-unit-disconnected',
     snapshot: disconnected(waitingAs('ordinary-lift')),
     load: null,
+    label: null,
     caption: null,
   },
 ];
