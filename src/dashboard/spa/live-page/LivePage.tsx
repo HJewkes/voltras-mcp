@@ -238,8 +238,14 @@ export function LivePage({
   });
   // While a load is in doubt, the header and the rail give the plan and not the units' last word.
   const hasLoadDoubt = useLoadDoubt() !== null;
-  const told = hasLoadDoubt ? { ...model, session: withLoadInDoubt(model.session) } : model;
-  const barLoads = railBarLoads(told.session, displayUnit, bar?.load ?? null);
+  // The live readout outlasts its set, and in a rest it would count as one more set (VW-1260).
+  const isSetOpen = model.live !== null && fatigue !== null;
+  const told = {
+    ...model,
+    live: isSetOpen ? model.live : null,
+    session: hasLoadDoubt ? withLoadInDoubt(model.session) : model.session,
+  };
+  const barLoads = railBarLoads(told.session, displayUnit, bar?.load ?? null, isSetOpen);
   const plannedCaptions = railPlannedCaptions(told.session, displayUnit, barLoads);
   const exercises = deriveRailExercises(told, displayUnit, barLoads);
   // Volume/Tonnage rollup (VW-52), plus a "Missed: N" tile (VW-262) when at
@@ -258,10 +264,9 @@ export function LivePage({
   // Working sets only (VW-260) — warmup/probe/technique sets are real and logged, but
   // don't advance the header's "sets done" pace figure.
   const completedSets = workingCompletedSets(model.session).length;
-  const isLive = model.live !== null;
   const isPhone = useIsPhoneViewport();
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
-  const isResting = !(isLive && fatigue) && !stageIsEmpty(model) && !stageIsEnded(model);
+  const isResting = !isSetOpen && !stageIsEmpty(model) && !stageIsEnded(model);
   // The load card says what is on the units, so the line above it gives the plan.
   const hasPlannedLine =
     isResting &&
@@ -276,7 +281,7 @@ export function LivePage({
     // Fractional credit for the set in progress — the lab's 0.75 stood in for
     // "part-way through"; with real reps we know how far.
     setsDone: completedSets + liveSetProgress(model),
-    running: isLive,
+    running: model.live !== null,
     // The pace estimate's minutes half (VW-290): the header's ⏱ readout and
     // its pace marker. Both omitted without a plan, so the rail renders
     // exactly as it did before rather than clocking against nothing.

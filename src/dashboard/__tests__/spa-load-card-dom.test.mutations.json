@@ -164,8 +164,8 @@
     {
       "name": "the list gives the last load in doubt",
       "file": "src/dashboard/spa/live-page/LivePage.tsx",
-      "find": "hasLoadDoubt ? { ...model, session: withLoadInDoubt(model.session) } : model",
-      "replace": "model",
+      "find": "hasLoadDoubt ? withLoadInDoubt(model.session) : model.session",
+      "replace": "model.session",
       "kills": [
         "a load nobody could confirm on a bar gives the plan above the card and in the list, in a rest",
         "a load nobody could confirm on a bar gives the plan above the card and in the list, in the page before the first set",
@@ -186,13 +186,13 @@
       ]
     },
     {
-      "name": "the list gives a doubted bar its last total",
+      "name": "the list gives the load in use beside finished sets",
       "file": "src/dashboard/spa/live-page/model.ts",
-      "find": "else if (!session.isLoadInDoubt && liveBar",
-      "replace": "else if (liveBar",
+      "find": "&& (!isSetOpen || session.isLoadInDoubt === true)",
+      "replace": "&& session.isLoadInDoubt === true",
       "kills": [
-        "a load nobody could confirm on a bar keeps the weight of a finished set in the list, with a planned weight",
-        "a load nobody could confirm on a bar keeps the weight of a finished set in the list, with no planned weight"
+        "the list after a set, with the load changed since, on a bar keeps the weight the set was lifted at",
+        "the list after a set, with the load changed since, on one unit keeps the weight the set was lifted at"
       ]
     },
     {
@@ -217,8 +217,8 @@
     {
       "name": "the row gives the plan beside finished sets",
       "file": "src/dashboard/spa/live-page/model.ts",
-      "find": "  if (isPlanAllThereIs(session)) return prescribedLoad",
-      "replace": "  if (session.isLoadInDoubt) return prescribedLoad",
+      "find": "  if (keepsLiftedLoad(session, live !== null)) {",
+      "replace": "  if (!session.isLoadInDoubt && keepsLiftedLoad(session, live !== null)) {",
       "kills": [
         "a load nobody could confirm on one unit keeps the weight of a finished set in the list, with a planned weight",
         "a load nobody could confirm on one unit keeps the weight of a finished set in the list, with no planned weight"
@@ -227,10 +227,61 @@
     {
       "name": "a warm-up lends the list its load",
       "file": "src/dashboard/spa/live-page/model.ts",
-      "find": "  if (isPlanAllThereIs(session)) loads.delete(session.exerciseName);\n  else if (",
-      "replace": "  if (",
+      "find": "else if (session.isLoadInDoubt) loads.delete(session.exerciseName);\n  else if (",
+      "replace": "else if (",
       "kills": [
         "a load nobody could confirm on a bar gives the plan after a warm-up, which the list does not count"
+      ]
+    },
+    {
+      "name": "the list keeps the last set's load while the next one is open",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "&& (!isSetOpen || session.isLoadInDoubt === true)",
+      "replace": "&& true",
+      "kills": [
+        "the list after a set, with the load changed since, on a bar gives the weight in use once the next set is open",
+        "the list after a set, with the load changed since, on one unit gives the weight in use once the next set is open"
+      ]
+    },
+    {
+      "name": "the last reading counts as an open set",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "model.live !== null && fatigue !== null",
+      "replace": "model.live !== null",
+      "kills": [
+        "the list after a set, with the load changed since, on a bar counts one set in the rest after it, with its last reading still up",
+        "the list after a set, with the load changed since, on one unit counts one set in the rest after it, with its last reading still up"
+      ]
+    },
+    {
+      "name": "the set just completed is headed with the load in use",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "if (isPlanned || last === undefined) return prescribedLoad",
+      "replace": "if (last !== null) return prescribedLoad",
+      "kills": [
+        "the list after a set, with the load changed since, on one unit heads the set just completed with its own weight, or with the planned one"
+      ]
+    },
+    {
+      "name": "a bar's row takes the last finished set's load",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "const lifted = barSetLoad(counted, session, displayUnit);",
+      "replace": "const lifted = loads.get(session.exerciseName) ?? null;",
+      "kills": [
+        "the list after a set, with the load changed since, on a bar keeps it after a lighter set the list does not count, with the load in doubt false",
+        "the list after a set, with the load changed since, on a bar keeps it after a lighter set the list does not count, with the load in doubt true"
+      ]
+    },
+    {
+      "name": "the row takes the last finished set's load",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "  return workingCompletedSets(session)\n    .filter(",
+      "replace": "  return session.completedSets\n    .filter(",
+      "kills": [
+        "the list after a set, with the load changed since, on a bar keeps it after a lighter set the list does not count, with the load in doubt false",
+        "the list after a set, with the load changed since, on a bar keeps it after a lighter set the list does not count, with the load in doubt true",
+        "the list after a set, with the load changed since, on one unit keeps it after a lighter set the list does not count, with the load in doubt false",
+        "the list after a set, with the load changed since, on one unit keeps it after a lighter set the list does not count, with the load in doubt true"
       ]
     }
   ]
