@@ -17,6 +17,7 @@ describe('the words for an answer that is not ok', () => {
     ['screen_too_old', 'This screen was out of date. Look again before you tap.'],
     ['workout_changed', 'This screen was out of date. Look again before you tap.'],
     ['command_in_flight', 'The coach or another screen is changing something. Try again soon.'],
+    ['control_off', 'These buttons are switched off on the Mac.'],
     ['engaged', 'A unit may still be loaded.'],
     ['RETURN_NOT_CLEARED', 'You are coming back after a break. Ask the coach first.'],
     ['units_differ', 'Ask the coach to change the exercise.'],

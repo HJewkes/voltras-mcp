@@ -1,0 +1,118 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a repeat among other words is ignored",
+      "file": "src/voice/transcript-router.ts",
+      "find": "  return findRepeatedPhrase(text);\n",
+      "replace": "  return undefined;\n",
+      "kills": [
+        "fires safety on the repeat in \"ow ow my back stop stop\"",
+        "fires safety on the repeat in \"oh my god stop stop stop stop stop\""
+      ]
+    },
+    {
+      "name": "there is no word cap",
+      "file": "src/voice/transcript-router.ts",
+      "find": "wordCount(text) < MAX_SAFETY_WORDS || isBare",
+      "replace": "wordCount(text) > 0",
+      "kills": [
+        "does not fire safety on \"we can stop after this set\"",
+        "does not fire safety on \"please stop the music now coach okay\""
+      ]
+    },
+    {
+      "name": "a negation is a filler",
+      "file": "src/voice/transcript-router.ts",
+      "find": "'wait', 'no']",
+      "replace": "'wait', 'no', \"don't\"]",
+      "kills": ["does not fire safety on \"don't just stop it right now please\""]
+    },
+    {
+      "name": "fillers are not allowed",
+      "file": "src/voice/transcript-router.ts",
+      "find": "[...SAFETY_PHRASES, ...SHOUT_FILLERS]",
+      "replace": "[...SAFETY_PHRASES]",
+      "kills": ["fires safety on \"please stop it now right now\""]
+    },
+    {
+      "name": "punctuation breaks a shout",
+      "file": "src/voice/transcript-router.ts",
+      "find": "(?:[^\\\\p{L}\\\\p{N}']+${phrase})+",
+      "replace": "(?: ${phrase})+",
+      "kills": [
+        "fires safety on the repeat in \"ow ow my back hurts, let go! Let go!\"",
+        "fires safety on the repeat in \"oh my god my shoulder drop it, drop it\""
+      ]
+    },
+    {
+      "name": "one other word is let through",
+      "file": "src/voice/transcript-router.ts",
+      "find": "(?: |$))+$`",
+      "replace": "(?: |$))+`",
+      "kills": ["does not fire safety on \"please stop the music now coach okay\""]
+    },
+    {
+      "name": "the mark at the end is trimmed before parsing",
+      "file": "src/voice/transcript-router.ts",
+      "find": "parseWeightCommand(spoken)",
+      "replace": "parseWeightCommand(text)",
+      "kills": ["does not route \"set it to 70?\" as a command"]
+    },
+    {
+      "name": "the mark is trimmed after a wake phrase",
+      "file": "src/voice/transcript-router.ts",
+      "find": "parseWeightCommand(remainder)",
+      "replace": "parseWeightCommand(normalize(remainder))",
+      "kills": ["forwards a question to the coach after a custom wake phrase"]
+    },
+    {
+      "name": "a question is not a stop",
+      "file": "src/voice/transcript-router.ts",
+      "find": "const safety = findShout(text);",
+      "replace": "const safety = spoken.includes('?') ? undefined : findShout(text);",
+      "kills": ["still fires safety on \"stop?\""]
+    },
+    {
+      "name": "a negation anywhere silences a repeat",
+      "file": "src/voice/transcript-router.ts",
+      "find": "!isNegated(spoken, match.index)",
+      "replace": "!NEGATION_TOKENS.some((token) => phraseRegex(token).test(spoken))",
+      "kills": [
+        "fires safety on the repeat in \"I can't keep going, stop stop stop\"",
+        "fires safety on the repeat in \"don't let me drop this, stop stop\""
+      ]
+    },
+    {
+      "name": "a phrase said once is a repeat",
+      "file": "src/voice/transcript-router.ts",
+      "find": "${phrase})+\\\\b`",
+      "replace": "${phrase})*\\\\b`",
+      "kills": ["does not fire safety on \"we can stop after this set\""]
+    },
+    {
+      "name": "a curly apostrophe hides a negation",
+      "file": "src/voice/transcript-router.ts",
+      "find": "text.replace(/’/g, \"'\")",
+      "replace": "text",
+      "kills": ["does not fire safety on \"don’t stop stop stop stop stop stop\""]
+    },
+    {
+      "name": "a negated run still releases",
+      "file": "src/voice/transcript-router.ts",
+      "find": ".some((match) => !isNegated(spoken, match.index))",
+      "replace": ".length > 0",
+      "kills": [
+        "does not fire safety on \"don't stop stop stop stop stop stop\"",
+        "does not fire safety on \"there is no need to stop stop stop\""
+      ]
+    },
+    {
+      "name": "only the first run is checked",
+      "file": "src/voice/transcript-router.ts",
+      "find": "[...spoken.matchAll(run)].some(",
+      "replace": "[...spoken.matchAll(run)].slice(0, 1).some(",
+      "kills": ["fires safety on the repeat in \"don't stop stop, ow ow, stop stop\""]
+    }
+  ]
+}

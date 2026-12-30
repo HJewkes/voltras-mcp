@@ -1,5 +1,7 @@
 // Unit tests for the pure transcript router (VMCP-02.77 P3).
 // Pure string classification: direct import, no stubs.
+//
+// MUTATION CONTROL: `transcript-router.test.mutations.json`.
 
 import { describe, expect, it } from 'vitest';
 
@@ -217,4 +219,92 @@ describe('routeTranscript — precedence', () => {
   it('lets safety beat a command in the same utterance ("stop, drop 5")', () => {
     expect(routeTranscript('stop drop 5')).toEqual({ tier: 'safety', matchedPhrase: 'stop' });
   });
+});
+
+// VW-1262: the word cap keeps conversation out, but it also dropped a lifter
+// who kept shouting.
+describe('routeTranscript — a stop phrase said over and over', () => {
+  it.each([5, 6, 7, 40])('fires safety on "stop" said %i times', (times) => {
+    const shouted = Array.from({ length: times }, () => 'stop').join(' ');
+    expect(routeTranscript(shouted)).toEqual({ tier: 'safety', matchedPhrase: 'stop' });
+  });
+
+  it.each([
+    ['please stop it now right now', 'stop'],
+    ['Stop! Stop! Stop! Stop! Stop! Stop!', 'stop'],
+    ['hey coach, stop, stop it, please, stop now', 'stop'],
+    ['no no no no stop stop stop', 'stop'],
+    ['let go let go let go let go', 'let go'],
+    ['cut the weight, cut the weight, please', 'cut the weight'],
+    ['drop it drop it drop it now', 'drop it'],
+    ['release the weight right now please coach', 'release'],
+    ['unload unload stop unload abort now please', 'stop'],
+  ])('fires safety on %j', (text, matchedPhrase) => {
+    expect(routeTranscript(text)).toEqual({ tier: 'safety', matchedPhrase });
+  });
+
+  it.each([
+    ['oh my god stop stop stop stop stop', 'stop'],
+    ['ow ow my back stop stop', 'stop'],
+    ['ow ow my back is hurting really badly here stop, stop! somebody help me', 'stop'],
+    ['ow ow my back hurts, let go! Let go!', 'let go'],
+    ['oh my god my shoulder drop it, drop it', 'drop it'],
+    ["I can't keep going, stop stop stop", 'stop'],
+    ["don't let me drop this, stop stop", 'stop'],
+    ["come on coach don't quit now stop stop", 'stop'],
+    ['there is no need to panic stop stop', 'stop'],
+    ["don't stop yet, ow ow, no, stop stop stop", 'stop'],
+    ["don't stop stop, ow ow, stop stop", 'stop'],
+  ])('fires safety on the repeat in %j', (text, matchedPhrase) => {
+    expect(routeTranscript(text)).toEqual({ tier: 'safety', matchedPhrase });
+  });
+
+  it.each([
+    'don’t stop stop stop stop stop stop',
+    'there is no need to stop stop stop',
+    'we can stop here or stop after this',
+    'he ran nonstop stop signs all the way',
+    'we can stop after this set',
+    'please stop the music now coach okay',
+    "please coach don't stop now right now",
+    "don't stop don't stop don't stop don't stop",
+    "don't stop stop stop stop stop stop",
+    "don't just stop it right now please",
+    'please do not stop it now coach',
+    'keep going never stop never stop now',
+    'please wait right now hey coach okay',
+  ])('does not fire safety on %j', (text) => {
+    expect(routeTranscript(text).tier).not.toBe('safety');
+  });
+});
+
+// The router used to trim the mark that makes these not a command.
+describe('routeTranscript — punctuation at the end of an utterance', () => {
+  it.each(['set it to 70?', 'hey coach, set it to 70?', '70?'])(
+    'does not route %j as a command',
+    (text) => {
+      expect(routeTranscript(text).tier).not.toBe('command');
+    },
+  );
+
+  it('forwards a question to the coach after a custom wake phrase', () => {
+    expect(routeTranscript('yo trainer, set it to 70?', { wakePhrases: ['yo trainer'] })).toEqual({
+      tier: 'wake',
+      commandText: 'set it to 70',
+    });
+  });
+
+  it.each(['stop?', 'Stop?!', 'stop%', '"Stop."', 'stop it now?', 'let go?'])(
+    'still fires safety on %j',
+    (text) => {
+      expect(routeTranscript(text).tier).toBe('safety');
+    },
+  );
+
+  it.each(['Set it to 70.', 'set it to 70!', '"Set it to 70."'])(
+    'still routes %j as a command',
+    (text) => {
+      expect(routeTranscript(text).command).toEqual({ kind: 'absolute', lbs: 70 });
+    },
+  );
 });
