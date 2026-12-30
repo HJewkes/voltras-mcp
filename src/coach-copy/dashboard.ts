@@ -576,20 +576,55 @@ const NOT_A_MEASUREMENT =
 // the visible page: a `*Label` key is the short text on the page, and a `*Tip` key
 // is the sentence behind it in a tip. Never render a tip as visible text.
 export const SUMMARY_FRAGMENTS = {
-  howItMovedKickerLabel: engineeringDefault(
-    'summary.kicker.how-it-moved.label',
-    'HOW IT MOVED',
-    'Heads the verdict column, which reads bar speed, range and tempo rather than reps.',
-  ),
   nextTimeKickerLabel: engineeringDefault(
     'summary.kicker.next-time.label',
-    'NEXT TIME · REPS VS PLAN',
-    'Heads the recommendation column and says what it scores, which is reps against the plan.',
+    'Next time',
+    'Heads the recommendation on a card, whose rows already set the reps against the plan.',
   ),
-  verdictSetKickerLabel: engineeringDefault(
-    'summary.kicker.verdict-set.label',
-    'WORST SET #{{set}} · VL{{lossPct}}%',
-    'Names the one set the verdict read, the working set with the most velocity loss.',
+  barLoadsLabel: engineeringDefault(
+    'summary.bar.loads.label',
+    'Cables: {{own}} + {{other}}. Bar weight not measured.',
+    'Says what the total on a shared bar adds up, and that the bar itself is not in it.',
+  ),
+  setSlowedLabel: engineeringDefault(
+    'summary.reason.set-slowed.label',
+    '{{set}} slowed {{lossPct}}%',
+    'Names the one set the verdict read, the working set that slowed most, and by how much.',
+  ),
+  formHeldLabel: engineeringDefault(
+    'summary.reason.form-held.label',
+    'range and tempo held',
+    'Says in words what the range and tempo lights showed, so no meaning rests on colour.',
+  ),
+  rangeHeldLabel: engineeringDefault(
+    'summary.reason.range-held.label',
+    'range held',
+    'Says the range of motion stayed full when the tempo did not.',
+  ),
+  rangeShortLabel: engineeringDefault(
+    'summary.reason.range-short.label',
+    'range a bit short',
+    'Says the range of motion shrank enough to warn about.',
+  ),
+  rangeCutLabel: engineeringDefault(
+    'summary.reason.range-cut.label',
+    'range cut short',
+    'Says the range of motion shrank enough to count as a form breakdown.',
+  ),
+  tempoHeldLabel: engineeringDefault(
+    'summary.reason.tempo-held.label',
+    'tempo held',
+    'Says the tempo stayed steady when the range did not.',
+  ),
+  tempoSlippingLabel: engineeringDefault(
+    'summary.reason.tempo-slipping.label',
+    'tempo slipping',
+    'Says the tempo changed enough to warn about.',
+  ),
+  tempoLostLabel: engineeringDefault(
+    'summary.reason.tempo-lost.label',
+    'tempo lost',
+    'Says the tempo changed enough to count as a form breakdown.',
   ),
   movedWellMissedRepsLabel: engineeringDefault(
     'summary.disagreement.missed-reps.label',

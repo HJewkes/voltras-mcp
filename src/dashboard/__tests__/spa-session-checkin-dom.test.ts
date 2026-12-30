@@ -110,7 +110,7 @@ describe('the session check-in on the summary (VW-1131)', () => {
     await mount(EMPTY);
 
     expect(card()?.textContent).toBe('Check-in (optional)Add check-in');
-    expect(container.querySelectorAll('[data-testid="summary-band"]')).toHaveLength(4);
+    expect(container.querySelectorAll('[data-testid="summary-card"]')).toHaveLength(4);
   });
 
   it('is left out when the server offers none', async () => {

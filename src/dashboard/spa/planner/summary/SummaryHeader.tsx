@@ -12,16 +12,13 @@ import {
   sessionTimeLine,
   type HeaderCell,
 } from '../session-summary-model';
-import { SPACE, TABULAR } from '../design';
+import { FIGURE, SPACE } from '../design';
 import { TipLabel } from './TipLabel';
 import type { SessionSummaryView } from '../../../read-models/session-summary-view';
 
 /** The totals share a phone's width, and stop spreading once they have room to breathe. */
 const TOTALS_MIN_WIDTH = 320;
 const TOTALS_MAX_WIDTH = 480;
-
-/** Between titan's h6 and h5: five of these have to share a phone's width. */
-const FIGURE = { ...TABULAR, fontSize: 20, lineHeight: 27, fontWeight: '700' } as const;
 
 /** Title and when it ran beside the unit toggle, then the totals and what they leave out. */
 export function SummaryHeader(props: {

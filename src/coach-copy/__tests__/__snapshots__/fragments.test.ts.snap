@@ -1145,6 +1145,11 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says why a column is empty, so a missing verdict never reads as a good or a bad one.",
     "text": "No working sets here. The verdict reads working sets only.",
   },
+  "summary.bar.loads.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the total on a shared bar adds up, and that the bar itself is not in it.",
+    "text": "Cables: {{own}} + {{other}}. Bar weight not measured.",
+  },
   "summary.disagreement.missed-reps.label": {
     "sourceKind": "engineering-default",
     "sourceRef": "The verdict reads bar speed, range and tempo while the recommendation reads reps against the plan, so the page names it when the two point opposite ways.",
@@ -1175,25 +1180,55 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Most working sets were not short of the band, so the back-off came from another rule and the page does not blame the reps.",
     "text": "Moved well, but the plan backs off for a reason other than missed reps.",
   },
-  "summary.kicker.how-it-moved.label": {
-    "sourceKind": "engineering-default",
-    "sourceRef": "Heads the verdict column, which reads bar speed, range and tempo rather than reps.",
-    "text": "HOW IT MOVED",
-  },
   "summary.kicker.next-time.label": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Heads the recommendation column and says what it scores, which is reps against the plan.",
-    "text": "NEXT TIME · REPS VS PLAN",
-  },
-  "summary.kicker.verdict-set.label": {
-    "sourceKind": "engineering-default",
-    "sourceRef": "Names the one set the verdict read, the working set with the most velocity loss.",
-    "text": "WORST SET #{{set}} · VL{{lossPct}}%",
+    "sourceRef": "Heads the recommendation on a card, whose rows already set the reps against the plan.",
+    "text": "Next time",
   },
   "summary.last-session.label": {
     "sourceKind": "engineering-default",
     "sourceRef": "States the working sets of the session before as recorded, beside next time’s load.",
     "text": "Last: {{sets}}",
+  },
+  "summary.reason.form-held.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says in words what the range and tempo lights showed, so no meaning rests on colour.",
+    "text": "range and tempo held",
+  },
+  "summary.reason.range-cut.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the range of motion shrank enough to count as a form breakdown.",
+    "text": "range cut short",
+  },
+  "summary.reason.range-held.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the range of motion stayed full when the tempo did not.",
+    "text": "range held",
+  },
+  "summary.reason.range-short.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the range of motion shrank enough to warn about.",
+    "text": "range a bit short",
+  },
+  "summary.reason.set-slowed.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names the one set the verdict read, the working set that slowed most, and by how much.",
+    "text": "{{set}} slowed {{lossPct}}%",
+  },
+  "summary.reason.tempo-held.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the tempo stayed steady when the range did not.",
+    "text": "tempo held",
+  },
+  "summary.reason.tempo-lost.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the tempo changed enough to count as a form breakdown.",
+    "text": "tempo lost",
+  },
+  "summary.reason.tempo-slipping.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the tempo changed enough to warn about.",
+    "text": "tempo slipping",
   },
   "summary.rir.calibrating.label": {
     "sourceKind": "engineering-default",

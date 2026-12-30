@@ -1,5 +1,5 @@
 {
-  "definitionHash": "8dd2a2f0769b7b50bb8aed251e471529f9a04c19b8b067557fac9b901fa94f41",
+  "definitionHash": "bb1c336347a2de7c68d74e44b3274667fa448ad164d3f9bd6862b4cc25d7e672",
   "viewport": {
     "width": 1440,
     "height": 900
@@ -123,38 +123,38 @@
         "kind": "sessions-ended",
         "minSessions": 3
       },
-      "assertedText": ["Session complete", "RIR · Calibrating", "NEXT TIME · REPS VS PLAN"],
+      "assertedText": ["Session complete", "RIR · Calibrating", "Next time"],
       "assertedValues": [
         "1 lift 2 sets 10 reps 1,400 lb lifted",
-        "Cable Chest Fly HOW IT MOVED · WORST SET #2 · VL12% Good VEL ROM TEMPO",
-        "VL 12%→12% e1RM 163→163 · 0% #1 5 140 lb VL12% #2 5 140 lb VL12%",
-        "NEXT TIME · REPS VS PLAN 135 lb Back off 5 lb 2×12–15 5 5 Moved well · missed reps",
-        "Cable Chest Fly #1 working 5 140 lb 12% 0.7 163 lb #2 working 5 140 lb 12% 0.7 163 lb"
+        "Cable Chest Fly Reps Plan 2×12–15",
+        "Set Reps Load Slowed 1 5 140 lb 12% 2 5 140 lb 12%",
+        "Good Set 2 slowed 12% · range and tempo held Est. max 163→163 · 0%",
+        "Next time 135 lb Back off 5 lb Moved well · missed reps"
       ],
       "width": 1440,
       "height": 900,
-      "bytes": 75173,
-      "sha256": "c11376c13a68bd8385ab635496af50217c57b826855bc1faf5aa4dd83940db8b"
+      "bytes": 78138,
+      "sha256": "f64fc72537ba56e07736f49c1382d6fc3b09250115efe2654118c7e08d4378e4"
     },
     {
       "name": "session-summary-tablet",
       "scenario": "planned",
       "route": "/app#/summary",
-      "caption": "The session summary on an iPad held upright, each band stacked top to bottom.",
+      "caption": "The session summary on an iPad held upright, with the cards in two columns.",
       "file": "session-summary-tablet.png",
       "waitFor": {
         "kind": "sessions-ended",
         "minSessions": 3
       },
-      "assertedText": ["Session complete", "NEXT TIME · REPS VS PLAN"],
+      "assertedText": ["Session complete", "Next time"],
       "assertedValues": [
-        "VL 12%→12% e1RM 163→163 · 0% #1 5 140 lb VL12% #2 5 140 lb VL12%",
-        "NEXT TIME · REPS VS PLAN 135 lb Back off 5 lb 2×12–15 5 5 Moved well · missed reps"
+        "Set Reps Load Slowed 1 5 140 lb 12% 2 5 140 lb 12%",
+        "Next time 135 lb Back off 5 lb Moved well · missed reps"
       ],
       "width": 820,
       "height": 1180,
-      "bytes": 70351,
-      "sha256": "f2b3b2c70cfe2a13463232016e3b1b3e24bd89f90b29cf020c6d223f10b1d87b"
+      "bytes": 73522,
+      "sha256": "bc34ef17495e687e9399854d980273afa012c71939555cbcdd701d2f47d0e923"
     },
     {
       "name": "plan-builder",

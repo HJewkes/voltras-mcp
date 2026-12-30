@@ -41,7 +41,7 @@ motion and tempo, not from an effort model (`src/dashboard/spa/panels/fatigue-vi
 
 The live card and the session summary both hold the effort number back. The live card is built
 with no RPE and no reps in reserve (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: repsInReserve: null -->), and
-the session summary does the same (`src/dashboard/spa/planner/summary/VerdictColumn.tsx`).
+the session summary does the same (`src/dashboard/spa/planner/summary/VerdictLine.tsx`).
 On the live card, where the RPE number would go, you see a dash next to the word RPE
 (`site/public/captures/manifest.json`<!-- anchor: "FATIGUE — RPE Good", -->). The summary marks the gap "RIR · Calibrating"
 instead (`src/dashboard/spa/planner/summary/SummaryHeader.tsx`).
