@@ -52,9 +52,12 @@ const DISAGREEMENT_COPY: Record<Disagreement, { label: string; tip: string }> = 
 type ColumnProps = { exercise: SessionSummaryExercise; displayUnit: MassUnit };
 
 /** Next session's load and step, the rep evidence it scored, and any caveat beside it. */
-export function NextTimeColumn(props: ColumnProps & { narrow: boolean }): React.JSX.Element {
+export function NextTimeColumn(props: ColumnProps & { narrow: boolean }): React.JSX.Element | null {
   // An old page: a later session sets the next load, so only the look back stays (VW-1212).
   const advises = !props.exercise.trainedSince;
+  const empty = !advises && lastSessionLine(props.exercise, props.displayUnit) === null;
+  // Stacked, an empty column adds a gap. Side by side it keeps the bands' columns in line.
+  if (empty && props.narrow) return null;
   return (
     <div
       style={{

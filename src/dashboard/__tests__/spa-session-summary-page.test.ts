@@ -128,6 +128,19 @@ describe('the session-complete ledger (VW-944)', () => {
     expect(rows[3]).toMatch(/Next time.*No recommendation/i);
   });
 
+  it.each([
+    { narrow: true, columns: 2 },
+    { narrow: false, columns: 3 },
+  ])('gives a lift trained since $columns columns at narrow=$narrow', async (layout) => {
+    vi.mocked(useIsNarrowViewport).mockReturnValue(layout.narrow);
+    const view = loadSummary('2-full-session');
+    const old = { progression: null, trainedSince: true, previous: null };
+
+    const page = await mountView({ ...view, exercises: [{ ...view.exercises[0]!, ...old }] });
+
+    expect(bands(page)[0]?.children).toHaveLength(layout.columns);
+  });
+
   it('shows the session before in kg when the lifter reads kg', async () => {
     dashboardStore.getState().setDisplayUnit('kg');
 
