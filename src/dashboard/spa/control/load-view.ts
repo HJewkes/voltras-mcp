@@ -46,9 +46,11 @@ export function readLoadView(snapshot: Snapshot | null): LoadView | null {
   const slots = offer?.kind === 'offer' ? offer.slots : null;
   const connected = snapshot.devices.filter(({ device }) => device.connected === true);
   const used = slots === null ? connected : connected.filter((d) => slots.includes(d.slotId));
-  const units = unitsOf(snapshot, used.length);
+  // One unit of a pair says nothing about the load of both, so no number and no button.
+  const isPairBroken = lacksUnit(snapshot, used.length);
+  const units = unitsOf(snapshot, isPairBroken ? 2 : used.length);
   const shared = { units, slots: used.map(({ slotId }) => slotId), lift: liftOf(snapshot) };
-  const nowLbs = sameWeight(used.map(({ device }) => device.weightLbs));
+  const nowLbs = isPairBroken ? null : sameWeight(used.map(({ device }) => device.weightLbs));
   const plannedLbs = offer?.kind === 'offer' ? offer.perUnitLbs : null;
   const step = (deltaLbs: 5 | -5): LoadTarget | null => {
     if (nowLbs === null) return null;
@@ -66,7 +68,7 @@ export function readLoadView(snapshot: Snapshot | null): LoadView | null {
     nowLbs,
     noOffer: offer?.kind === 'none' ? offer.message : null,
     apply:
-      offer?.kind === 'offer'
+      offer?.kind === 'offer' && !isPairBroken
         ? { kind: 'apply', ...shared, toLbs: offer.perUnitLbs, offerId: offer.id }
         : null,
     lighter: step(-STEP_LBS as -5),
@@ -83,6 +85,15 @@ export function retryLoad(unconfirmed: LoadTarget, view: LoadView): LoadTarget |
   const canStepAgain =
     unconfirmed.kind === 'step' && unconfirmed.lift === view.lift && view.nowLbs !== null;
   return canStepAgain ? { ...unconfirmed, slots: view.slots } : view.apply;
+}
+
+/**
+ * Whether a unit of a pair is not connected. The server then offers no load, but it works the
+ * offer out a moment after it lists the units, so an offer may still name the one that is gone.
+ */
+function lacksUnit({ offeredLoad, unitCoupling }: Snapshot, count: number): boolean {
+  if (offeredLoad?.kind === 'offer') return count < offeredLoad.slots.length;
+  return unitCoupling === 'rigid' && count < 2;
 }
 
 function unitsOf({ unitCoupling }: Snapshot, count: number): LoadUnits {

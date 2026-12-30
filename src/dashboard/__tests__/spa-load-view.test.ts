@@ -80,6 +80,18 @@ describe('what the card shows and may send', () => {
 const apply = view().apply!;
 const heavier = view().heavier!;
 
+describe('a bar with one unit gone', () => {
+  const left = [unit('left', 35), unit('right', 35, false)];
+
+  it.each([
+    ['the server offers nothing', { devices: left, ...NO_OFFER }],
+    ['the offer still names both units', { devices: left }],
+  ])('has no number for the bar and no button when %s', (_name, over) => {
+    const none = { units: 'bar', nowLbs: null, apply: null, lighter: null, heavier: null };
+    expect(view(over)).toMatchObject(none);
+  });
+});
+
 describe('the button on "Not confirmed"', () => {
   it('sends the same step again, or the planned load once the units differ', () => {
     const devices = [unit('left', 35), unit('right', 40)];

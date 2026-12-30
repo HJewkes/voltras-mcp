@@ -50,6 +50,24 @@
       "kills": [
         "the button on \"Not confirmed\" sends the same step again, or the planned load once the units differ"
       ]
+    },
+    {
+      "name": "one unit of a bar reads as the whole",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "return unitCoupling === 'rigid' && count < 2;",
+      "replace": "return false;",
+      "kills": [
+        "a bar with one unit gone has no number for the bar and no button when the server offers nothing"
+      ]
+    },
+    {
+      "name": "an offer for two goes to one",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "return count < offeredLoad.slots.length;",
+      "replace": "return false;",
+      "kills": [
+        "a bar with one unit gone has no number for the bar and no button when the offer still names both units"
+      ]
     }
   ]
 }
