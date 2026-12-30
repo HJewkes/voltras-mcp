@@ -17,6 +17,7 @@ import {
   rest,
   unit,
 } from '../spa/control/__tests__/load-card-fixture.js';
+import type { LiveModel } from '../spa/live-stream.js';
 import type * as Lock from '../spa/control/control-lock.js';
 import type * as Taps from '../spa/control/load-taps.js';
 import type * as Store from '../spa/store.js';
@@ -90,6 +91,24 @@ function afterASet(snapshot: Snapshot, setPurpose: 'working' | 'warmup' = 'worki
     const done = { set, device: { connected: true, weightLbs: 30 }, ...pair };
     return { ...held, sets: { active: null, completed: [done] } };
   });
+  return { ...snapshot, devices, sets: devices[0].sets };
+}
+
+const MOVING: LiveModel = {
+  connected: true,
+  phase: 'con',
+  phaseElapsedMs: 0,
+  velocity: 0.5,
+  position: 100,
+  force: 60,
+  repInProgress: 1,
+  lastRep: null,
+  peakForce: 0,
+};
+
+function withOpenSet(snapshot: Snapshot): Snapshot {
+  const active = { setId: 'open', reps: [], repCount: 0 };
+  const devices = snapshot.devices!.map((held) => ({ ...held, sets: { ...held.sets!, active } }));
   return { ...snapshot, devices, sets: devices[0].sets };
 }
 
@@ -448,3 +467,45 @@ describe('a load nobody could confirm', () => {
     expect(button('Set 40 lb again')).not.toBeNull();
   });
 });
+
+describe.each([
+  ['a bar', resting, 60, 70, '30 + 30 lbs', '35 + 35 lbs'],
+  ['one unit', oneUnit, 30, 35, null, null],
+] as const)(
+  'the list after a set, with the load changed since, on %s',
+  (_name, page, lifted, held, liftedCaption, heldCaption) => {
+    afterEach(() => act(async () => store.getState().setLive(null, 'left')));
+
+    it('keeps the weight the set was lifted at', async () => {
+      await show(afterASet(page()));
+      expect(document.body.textContent).toContain(`1 × 8 @ ${lifted}`);
+      if (liftedCaption !== null) expect(text('rail-bar-captions')).toContain(liftedCaption);
+    });
+
+    it('heads the set just completed with its own weight, or with the planned one', async () => {
+      await show(afterASet(page()));
+      expect(document.body.textContent).toContain(`Cable Squat1 × — @ ${lifted} lbs`);
+      const prescription = planOf(held + 10, true);
+      await act(async () => store.getState().applyHistorical({ prescription }));
+      expect(document.body.textContent).toContain(`Cable Squat3 × 8 @ ${held + 10} lbs`);
+    });
+
+    it('gives the weight in use once the next set is open', async () => {
+      await show(withOpenSet(afterASet(page({ rest: null }))));
+      await act(async () => store.getState().setLive(MOVING, 'left'));
+      expect(document.body.textContent).toContain(`2 × 8 @ ${held}`);
+      if (heldCaption !== null) expect(text('rail-bar-captions')).toContain(heldCaption);
+    });
+
+    it('counts one set in the rest after it, with its last reading still up', async () => {
+      await act(async () => store.getState().setLive(MOVING, 'left'));
+      await show(afterASet(page()));
+      expect(document.body.textContent).toContain(`1 × 8 @ ${lifted}`);
+    });
+
+    it('gives the weight in use after a warm-up, which the list does not count', async () => {
+      await show(afterASet(page(), 'warmup'));
+      expect(document.body.textContent).toContain(`0 × 8 @ ${held}`);
+    });
+  },
+);
