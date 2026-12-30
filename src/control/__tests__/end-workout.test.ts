@@ -135,6 +135,21 @@ describe('end workout', () => {
     expect(await bench.linked()).toEqual(before);
   });
 
+  it('leaves an idle session open when its end fails, and a new tap ends it at its last rep', async () => {
+    await bench.deps.handlers['session.end']({ slot: 'right' });
+    const idle = bench.live('left').session!;
+    idle.startedAt = new Date(Date.now() - 7 * 3_600_000).toISOString();
+    failStore(bench.state, 'putSession', 1);
+
+    const result = { units: [{ slot: 'left', sessionOpen: true }] };
+    expect(await end()).toMatchObject({ outcome: 'failed', error: 'end_failed', result });
+    expect(await bench.openRows()).toHaveLength(1);
+
+    expect(await end()).toMatchObject({ outcome: 'ok' });
+    const ended = await bench.state.store.getSession(idle.sessionId);
+    expect(ended).toMatchObject({ endedAt: idle.startedAt, closedBy: 'rule:idle' });
+  });
+
   it('is refused, not failed, when the plan cannot be read', async () => {
     failStore(bench.state, 'getAssignmentsForSession', 1);
     expect(await end()).toMatchObject({ outcome: 'refused' });

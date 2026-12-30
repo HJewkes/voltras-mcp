@@ -18,9 +18,12 @@
     {
       "name": "a failed end forgets the session",
       "file": "src/control/workout-sessions.ts",
-      "find": "if (!succeeded('session.end', slotId, ended)) live.startSession(session);",
-      "replace": "succeeded('session.end', slotId, ended);",
-      "kills": ["end workout leaves one session open when its end fails, and a new tap finishes"]
+      "find": "    if (!isEnded && !isLoanRevoked()) live.startSession(session);\n",
+      "replace": "",
+      "kills": [
+        "end workout leaves one session open when its end fails, and a new tap finishes",
+        "end workout leaves an idle session open when its end fails, and a new tap ends it at its last rep"
+      ]
     },
     {
       "name": "the sessions end though the workout is not marked done",
@@ -55,10 +58,20 @@
     {
       "name": "an idle session is ended as if it were now",
       "file": "src/control/workout-sessions.ts",
-      "find": "    await endStaleLiveSession(state, slotId, new Date());\n",
+      "find": "      (await endStaleLiveSession(state, slotId, new Date())) ??\n",
       "replace": "",
       "kills": [
-        "end workout ends an idle session unlinked at its last rep, apart from this workout"
+        "end workout ends an idle session unlinked at its last rep, apart from this workout",
+        "end workout leaves an idle session open when its end fails, and a new tap ends it at its last rep"
+      ]
+    },
+    {
+      "name": "an idle end that was not stored reads as done",
+      "file": "src/state/idle-session-close.ts",
+      "find": "    return false;\n",
+      "replace": "    return true;\n",
+      "kills": [
+        "end workout leaves an idle session open when its end fails, and a new tap ends it at its last rep"
       ]
     }
   ]
