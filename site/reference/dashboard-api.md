@@ -55,6 +55,9 @@ planned exercises per muscle. `/api/muscle-week` (VW-329) answers the adjacent q
 how much you actually trained each muscle this week, and whether that is a lot or a little.
 `/api/muscle-strength` (VW-330) answers the third — which muscles are actually getting
 stronger; it has [its own section below](#per-muscle-strength-api-muscle-strength).
+`/api/session-summary/:sessionId` lists each set with its reps, load, best rep and velocity loss,
+and `repVelocities`, the mean speed of every rep in m/s (`src/dashboard/read-models/session-summary-view.ts`<!-- anchor: repVelocities: number[]; -->).
+The list is empty for a set with no bar-speed data.
 `/api/muscle-recovery` (VW-332) answers the fourth: when you last trained each muscle, and
 how that session went against the one before it. The body-map page (VW-323) reads all four:
 the muscle side sheet's "Last trained" line comes from `/api/muscle-recovery`
@@ -420,6 +423,12 @@ again. The server answers within 2.5 seconds. A unit that has not reported by th
 is not `off`. `mayBeLoaded` is `false` only when every unit reads unloaded. A unit whose load is
 unknown, or that went offline while it may have been loaded, makes it `true`. Between sets a page
 hides the button only on a fresh `false`: when updates stop arriving, the button comes back.
+
+Each entry of `devices` has its own `loadState`, at every level: `loaded`, `unloaded` or `unknown`,
+which may be loaded. Before the first set the page says "Set to 40 lbs" only on a fresh `unloaded`,
+"Loaded" on `loaded`, and "May be loaded" otherwise
+(`src/dashboard/spa/live-page/EmptyLiveView.tsx`). A shared bar takes the worse of its two units.
+`weightLbs` is only what a unit is set to.
 
 ## Control commands
 
