@@ -1,0 +1,95 @@
+// What the load card shows and may send, read from one snapshot (VW-1143).
+//
+// MUTATION CONTROL: `spa-load-view.test.mutations.json`.
+
+import { describe, expect, it } from 'vitest';
+
+import type { Snapshot } from '../spa/adapter.js';
+import { readLoadView, retryLoad } from '../spa/control/load-view.js';
+import {
+  MID_SET,
+  NO_OFFER,
+  OFFER,
+  rest,
+  SHARED,
+  unit,
+  view,
+} from '../spa/control/__tests__/load-card-fixture.js';
+
+describe('what the card shows and may send', () => {
+  it('names one unit, its planned load, and a step each way', () => {
+    expect(view()).toEqual({
+      ...SHARED,
+      plannedLbs: 40,
+      nowLbs: 35,
+      noOffer: null,
+      apply: { ...SHARED, kind: 'apply', toLbs: 40, offerId: 'offer-1' },
+      lighter: { ...SHARED, kind: 'step', toLbs: 30, deltaLbs: -5, shownLbs: 35 },
+      heavier: { ...SHARED, kind: 'step', toLbs: 40, deltaLbs: 5, shownLbs: 35 },
+    });
+  });
+
+  it.each([
+    ['below level load', { control: 'workout' }],
+    ['with no workout open', { session: null }],
+    ['during a set', { sets: MID_SET.sets }],
+  ] as const)('is not there %s', (_name, over) => {
+    expect(readLoadView(rest(over as Partial<Snapshot>))).toBeNull();
+  });
+
+  it('reads only the units the load goes to', () => {
+    const offeredLoad = { ...OFFER, slots: ['left'] };
+    const devices = [unit('left', 35), unit('right', 90)];
+    expect(view({ offeredLoad, devices })).toMatchObject({ units: 'one', nowLbs: 35 });
+  });
+
+  it('calls two handles that are not on one bar "each"', () => {
+    expect(view({ unitCoupling: 'independent' }).units).toBe('each');
+  });
+
+  it.each([
+    ['two units differ', [unit('left', 35), unit('right', 40)]],
+    ['one unit has not said', [unit('left', 35), unit('right')]],
+  ])('gives no load now and no step when %s', (_name, devices) => {
+    expect(view({ devices })).toMatchObject({ nowLbs: null, lighter: null, heavier: null });
+  });
+
+  it('goes up to 10 lb over the plan on each unit, and no further', () => {
+    const at = (lbs: number) => view({ devices: [unit('left', lbs), unit('right', lbs)] });
+    expect(at(45).heavier).toMatchObject({ toLbs: 50 });
+    expect(at(46).heavier).toBeNull();
+  });
+
+  it('goes down to 5 lb', () => {
+    const at = (lbs: number) => view({ devices: [unit('left', lbs), unit('right', lbs)] });
+    expect(at(10).lighter).toMatchObject({ toLbs: 5 });
+    expect(at(9).lighter).toBeNull();
+  });
+
+  it('only goes lighter with no planned load, and says why', () => {
+    expect(view(NO_OFFER)).toMatchObject({
+      plannedLbs: null,
+      noOffer: 'Ask the coach.',
+      apply: null,
+      heavier: null,
+      lighter: { toLbs: 30 },
+    });
+  });
+});
+
+const apply = view().apply!;
+const heavier = view().heavier!;
+
+describe('the button on "Not confirmed"', () => {
+  it('sends the same step again, or the planned load once the units differ', () => {
+    const devices = [unit('left', 35), unit('right', 40)];
+    expect(retryLoad(heavier, view())).toEqual(heavier);
+    expect(retryLoad(heavier, view({ devices }))).toMatchObject({ kind: 'apply', toLbs: 40 });
+  });
+
+  it('is gone when the units differ and nothing is planned', () => {
+    const devices = [unit('left', 35), unit('right', 40)];
+    expect(retryLoad(heavier, view({ ...NO_OFFER, devices }))).toBeNull();
+    expect(retryLoad(apply, view(NO_OFFER))).toBeNull();
+  });
+});

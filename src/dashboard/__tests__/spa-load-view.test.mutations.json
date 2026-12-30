@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "units that differ show one load",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "others.length === 0 ? (first ?? null) : null",
+      "replace": "first ?? null",
+      "kills": [
+        "what the card shows and may send gives no load now and no step when two units differ"
+      ]
+    },
+    {
+      "name": "a step goes any height",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "toLbs <= plannedLbs + OVER_PLAN_LBS",
+      "replace": "toLbs > 0",
+      "kills": [
+        "what the card shows and may send goes up to 10 lb over the plan on each unit, and no further"
+      ]
+    },
+    {
+      "name": "heavier needs no plan",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": ": plannedLbs !== null && toLbs <= plannedLbs + OVER_PLAN_LBS",
+      "replace": ": plannedLbs === null || toLbs <= plannedLbs + OVER_PLAN_LBS",
+      "kills": [
+        "what the card shows and may send only goes lighter with no planned load, and says why"
+      ]
+    },
+    {
+      "name": "another unit's load counts",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "slots === null ? connected : connected.filter((d) => slots.includes(d.slotId))",
+      "replace": "connected",
+      "kills": ["what the card shows and may send reads only the units the load goes to"]
+    },
+    {
+      "name": "the card stays during a set",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "snapshot.session === null || hasOpenSet(snapshot)",
+      "replace": "snapshot.session === null",
+      "kills": ["what the card shows and may send is not there during a set"]
+    },
+    {
+      "name": "a step is retried on units that differ",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": " && view.nowLbs !== null;",
+      "replace": ";",
+      "kills": [
+        "the button on \"Not confirmed\" sends the same step again, or the planned load once the units differ"
+      ]
+    }
+  ]
+}

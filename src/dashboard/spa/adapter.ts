@@ -382,6 +382,8 @@ export interface Snapshot {
   nextExercise?: SnapshotResponse['nextExercise'];
   /** What "Start workout" would open; null when there is nothing to start. */
   workoutOffer?: SnapshotResponse['workoutOffer'];
+  /** What "Apply" would set each unit to, or why there is nothing to offer. */
+  offeredLoad?: SnapshotResponse['offeredLoad'];
   /**
    * Monotonic server send-order stamp (VMCP-03.04). Present on both the poll
    * response and the `snapshot` SSE push; the store applies a snapshot only when
