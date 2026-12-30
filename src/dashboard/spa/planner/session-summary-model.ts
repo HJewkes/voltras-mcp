@@ -15,6 +15,7 @@ import { fillSlots } from '../../../coach-copy/fill.js';
 import { selectWorkingSets } from '../../../store/working-sets.js';
 import { formatMass, type MassUnit } from '../live-page/mass';
 import {
+  formatWeightLbs,
   e1rmChangePct,
   e1rmSeries,
   formatWeightLbs,

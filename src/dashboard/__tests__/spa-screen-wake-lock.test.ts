@@ -14,6 +14,8 @@ vi.hoisted(() => {
 });
 
 import { LivePagePanel } from '../spa/panels/LivePagePanel.js';
+import type { Snapshot } from '../spa/adapter.js';
+import { dashboardStore } from '../spa/store.js';
 import { UnitToggle } from '../spa/UnitToggle.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,6 +54,13 @@ async function showPage(): Promise<void> {
 const tapPage = (): Promise<void> => act(async () => document.body.click());
 const openLivePage = (): Promise<void> =>
   act(async () => root.render(createElement(LivePagePanel)));
+const showSet = (active: Snapshot['sets']['active'], control: Snapshot['control']): Promise<void> =>
+  act(async () => {
+    const sets = { active, completed: [] };
+    dashboardStore
+      .getState()
+      .applySnapshot({ session: null, devices: [], sets, control }, Date.now());
+  });
 const leaveLivePage = (): Promise<void> => act(async () => root.render(null));
 
 beforeEach(() => {
@@ -143,6 +152,29 @@ describe('the live page screen wake lock', () => {
     await act(async () => kg?.click());
 
     expect(locks).toHaveLength(1);
+  });
+
+  it.each([
+    ['a phone', 'workout', 390, 844, 'gives the lock up', true],
+    ['a phone', 'load', 390, 844, 'gives the lock up', true],
+    ['a phone', 'off', 390, 844, 'keeps the lock', false],
+    ['a phone', 'release', 390, 844, 'keeps the lock', false],
+    ['an iPad', 'workout', 1180, 820, 'keeps the lock', false],
+  ] as const)('during a set, %s at level %s (%i x %i) %s', async (...row) => {
+    const [, control, width, height, , isReleased] = row;
+    vi.stubGlobal('screen', { width, height });
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('coarse'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    await openLivePage();
+    await showSet({ setId: 'set-1', reps: [], repCount: 0 }, control);
+    expect(locks[0]?.released).toBe(isReleased);
+
+    await showSet(null, control);
+    expect(locks.at(-1)?.released).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('does nothing where the browser has no wake lock', async () => {

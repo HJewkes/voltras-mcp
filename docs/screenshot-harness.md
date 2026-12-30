@@ -327,6 +327,15 @@ the word under it ("Loaded", "May be loaded", or none beside "Set to") or its ca
 a disconnected unit still shows a load, or when any text on the stage is cut off, off the screen or
 under something else. The snapshots are canned. The captures check runs it, and its PNGs are not published.
 
+## The workout-buttons run (VW-1143)
+
+`npm run captures:workout-buttons -- --out <dir>` (`scripts/workout-button-captures.mjs`) taps
+Start workout, Next exercise and End workout on the built server with a synthetic plan and mock
+units, on a phone, an iPad both ways up and the wall. It takes a picture of each step and fails when
+a step does not come. The refused, failed and finished pictures use canned answers. It needs
+`npm run build` and `npm run build:dashboard` first. CI does not run it, and its PNGs are not
+published.
+
 ## The pairing run (VW-854)
 
 `npm run captures:pairing -- --out <dir>` (`scripts/pairing-captures.mjs`) pairs a phone and an

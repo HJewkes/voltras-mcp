@@ -1,6 +1,7 @@
 // Font mapping: font-heading=Space Grotesk, font-body=Nunito Sans (UI), font-sans=Inter (body)
 import { useEffect, useState, type ReactElement } from 'react';
 import { Text, View, type LayoutChangeEvent } from 'react-native';
+import { useStore } from 'zustand';
 import {
   AwardIcon,
   BluetoothIcon,
@@ -19,6 +20,7 @@ import { type DashboardModel } from './model';
 import { formatMass } from './mass';
 import { BarLoadCaption } from './BarUnits';
 import { type BarLoad } from '../bar-lane';
+import { isWorkoutBusy, workoutStore } from '../control/workout-taps';
 import { LATEST_SESSION, routeHash } from '../routing';
 import {
   IDLE_BAR_LOAD_HEIGHT,
@@ -400,12 +402,15 @@ const SUMMARY_HREF = routeHash({ name: 'summary', sessionId: LATEST_SESSION });
  * with nobody there to tap).
  */
 export function SessionEndedView(): ReactElement {
+  // Not from under a finger, or an answer about the end that is still to be read (VW-1143).
+  const isBusy = useStore(workoutStore, isWorkoutBusy);
   useEffect(() => {
+    if (isBusy) return;
     const timer = setTimeout(() => {
       window.location.hash = SUMMARY_HREF;
     }, SESSION_ENDED_AUTO_NAV_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [isBusy]);
 
   return (
     <View style={{ flex: 1 }} testID="session-ended-stage">
