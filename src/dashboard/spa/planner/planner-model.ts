@@ -11,6 +11,7 @@ import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 
 import { formatMass, type MassUnit } from '../live-page/mass';
 import { selectWorkingSets } from '../../../store/working-sets.js';
+import type { PlannedWeightReading } from '../../../plan/planned-weight-view';
 import type { PlanExerciseView, PlanTemplateView, PlanTreeView } from '../../read-models/plan-tree';
 import type {
   SessionSummaryExercise,
@@ -112,6 +113,23 @@ export function formatWeightLbs(
 }
 
 /**
+ * A planned weight with what it counts (VW-1176): `80 lb total (40 each)` on a shared bar, and
+ * `80 lb, each or total?` while nobody has said. A bare number needs no word beside it.
+ */
+export function plannedWeightText(
+  valueLbs: number,
+  reading: PlannedWeightReading | undefined,
+  unit: MassUnit = 'lbs',
+): string {
+  const value = formatWeightLbs(valueLbs, unit);
+  if (reading?.counts === 'unclear') return `${value}, each or total?`;
+  if (reading?.counts === 'each') return `${value} each`;
+  if (reading?.counts !== 'total') return value;
+  if (reading.eachLbs === undefined) return `${value} total`;
+  return `${value} total (${formatMass(reading.eachLbs, unit).value} each)`;
+}
+
+/**
  * One-line prescription for a planned exercise, e.g. `3 × 8-12 @ 135 lb`. Only
  * the parts the plan actually specifies appear — a bare "do 3 sets" prescription
  * renders `3 sets`, never an invented rep range or load.
@@ -121,7 +139,7 @@ export function prescriptionLine(exercise: PlanExerciseView, unit: MassUnit = 'l
   const head = reps === null ? `${exercise.targetSets} sets` : `${exercise.targetSets} × ${reps}`;
   const parts = [head];
   if (exercise.targetWeightLbs !== undefined) {
-    parts.push(`@ ${formatWeightLbs(exercise.targetWeightLbs, unit)}`);
+    parts.push(`@ ${plannedWeightText(exercise.targetWeightLbs, exercise.weightReading, unit)}`);
   }
   if (exercise.targetRpe !== undefined) parts.push(`RPE ${exercise.targetRpe}`);
   if (exercise.restSec !== undefined) parts.push(`${exercise.restSec}s rest`);

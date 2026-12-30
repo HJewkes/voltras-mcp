@@ -41,7 +41,11 @@ describe('plan tree nextTemplateId', () => {
   it('names the workout plan.next_workout returns for a lifter with history', async () => {
     const state = { store, exercises: { getById: () => undefined } } as unknown as ServerState;
 
-    const tree = await fetchPlanTree(store, () => undefined);
+    const tree = await fetchPlanTree(
+      store,
+      { store, exercises: { getById: () => undefined } },
+      () => undefined,
+    );
     const next = await nextWorkout(state, {});
 
     expect('template' in next).toBe(true);

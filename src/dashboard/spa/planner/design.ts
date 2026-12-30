@@ -54,6 +54,9 @@ export const CONTROL_HEIGHT = 32;
 /** Width of one numeric target box. One width for all four — they are peers. */
 export const TARGET_FIELD_WIDTH = 56;
 
+/** The weight box on a shared bar, wide enough to say that the number is the total. */
+export const TOTAL_FIELD_WIDTH = 84;
+
 /**
  * A quiet, repeated row action (the catalog's 30 "Add"s).
  *

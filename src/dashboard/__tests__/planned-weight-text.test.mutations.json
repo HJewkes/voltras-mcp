@@ -1,0 +1,74 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an unmarked bar number prints as known",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "unsaid || noScale ? 'unclear' : 'plain'",
+      "replace": "unsaid ? 'unclear' : 'plain'",
+      "kills": [
+        "readPlannedWeight (VW-1176) reads an unmarked number on shared_bar as unclear",
+        "the plan tree and its row (VW-1176) asks about an unmarked bar row"
+      ]
+    },
+    {
+      "name": "an unmarked number on two handles prints as known",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "unsaid || noScale ? 'unclear' : 'plain'",
+      "replace": "noScale ? 'unclear' : 'plain'",
+      "kills": [
+        "readPlannedWeight (VW-1176) reads an unmarked number on separate as unclear",
+        "the plan tree and its row (VW-1176) asks when the setup card cannot be read"
+      ]
+    },
+    {
+      "name": "a total prints with no word",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "return { counts: 'total', ...(",
+      "replace": "return { counts: 'plain', ...(",
+      "kills": ["the plan tree and its row (VW-1176) prints a marked bar row with both numbers"]
+    },
+    {
+      "name": "one unit's number on a shared bar prints bare",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "lift === 'shared_bar' ? 'each' : 'plain'",
+      "replace": "lift === 'separate' ? 'each' : 'plain'",
+      "kills": [
+        "readPlannedWeight (VW-1176) names one unit's number only on a shared bar, where it could be taken for the total"
+      ]
+    },
+    {
+      "name": "the page prints an unclear number bare",
+      "file": "src/dashboard/spa/planner/planner-model.ts",
+      "find": "  if (reading?.counts === 'unclear') return `${value}, each or total?`;\n",
+      "replace": "",
+      "kills": ["the plan tree and its row (VW-1176) asks about an unmarked bar row"]
+    },
+    {
+      "name": "each unit's number stays in pounds",
+      "file": "src/dashboard/spa/planner/planner-model.ts",
+      "find": "formatMass(reading.eachLbs, unit).value",
+      "replace": "reading.eachLbs",
+      "kills": [
+        "plannedWeightText (VW-1176) prints 80 with { counts: 'total', eachLbs: 40 } in kg as \"36 kg total (18 each)\""
+      ]
+    },
+    {
+      "name": "the tree does not say the lift is on a shared bar",
+      "file": "src/dashboard/read-models/plan-tree.ts",
+      "find": "  if (lift === 'shared_bar') view.sharedBar = true;\n",
+      "replace": "",
+      "kills": ["the plan tree and its row (VW-1176) prints a marked bar row with both numbers"]
+    },
+    {
+      "name": "the weight box keeps its old name on a shared bar",
+      "file": "src/dashboard/plan-targets.ts",
+      "find": "sharedBar ? 'Total, both cables (lb)' : TARGET_RULES.targetWeightLbs.label",
+      "replace": "TARGET_RULES.targetWeightLbs.label",
+      "kills": [
+        "the weight box on a shared bar (VW-1176) names the number it wants (shared bar true, typed -1)",
+        "the weight box on a shared bar (VW-1176) names the number it wants (shared bar true, typed abc)"
+      ]
+    }
+  ]
+}

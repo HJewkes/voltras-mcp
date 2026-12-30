@@ -36,7 +36,12 @@ afterEach(async () => {
 const base = { workoutTemplateId: 'tpl', exerciseId: 'cable-row', targetSets: 3 };
 
 async function exerciseViews() {
-  const tree = await fetchPlanTree(store, () => undefined, { programId: 'prog' });
+  const tree = await fetchPlanTree(
+    store,
+    { store, exercises: { getById: () => undefined } },
+    () => undefined,
+    { programId: 'prog' },
+  );
   return tree.program?.blocks[0]?.weeks[0]?.templates[0]?.exercises ?? [];
 }
 

@@ -122,7 +122,14 @@ export interface AdherenceRead {
 
 export interface NextWorkoutExercise {
   name: string;
-  targetWeightLbs?: number;
+  /** Absent when the plan states no weight, or nobody said what its number counts (VW-1176). */
+  load?: PlannedMessageLoad;
+}
+
+/** A planned load a message may state: one unit's number, and the bar's total when it has one. */
+export interface PlannedMessageLoad {
+  perUnitLbs: number;
+  totalLbs?: number;
 }
 
 /** Shaped like `plan.next_workout`'s result, with exercise ids already resolved to names. */
