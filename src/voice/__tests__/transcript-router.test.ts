@@ -257,3 +257,34 @@ describe('routeTranscript — a stop phrase said over and over', () => {
     expect(routeTranscript(text).tier).not.toBe('safety');
   });
 });
+
+// The router used to trim the mark that makes these not a command.
+describe('routeTranscript — punctuation at the end of an utterance', () => {
+  it.each(['set it to 70?', 'hey coach, set it to 70?', '70?'])(
+    'does not route %j as a command',
+    (text) => {
+      expect(routeTranscript(text).tier).not.toBe('command');
+    },
+  );
+
+  it('forwards a question to the coach after a custom wake phrase', () => {
+    expect(routeTranscript('yo trainer, set it to 70?', { wakePhrases: ['yo trainer'] })).toEqual({
+      tier: 'wake',
+      commandText: 'set it to 70',
+    });
+  });
+
+  it.each(['stop?', 'Stop?!', 'stop%', '"Stop."', 'stop it now?', 'let go?'])(
+    'still fires safety on %j',
+    (text) => {
+      expect(routeTranscript(text).tier).toBe('safety');
+    },
+  );
+
+  it.each(['Set it to 70.', 'set it to 70!', '"Set it to 70."'])(
+    'still routes %j as a command',
+    (text) => {
+      expect(routeTranscript(text).command).toEqual({ kind: 'absolute', lbs: 70 });
+    },
+  );
+});

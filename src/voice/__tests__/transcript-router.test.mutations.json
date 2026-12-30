@@ -48,6 +48,27 @@
       "find": "(?: |$))+$`",
       "replace": "(?: |$))+`",
       "kills": ["does not fire safety on \"please stop the music now coach okay\""]
+    },
+    {
+      "name": "the mark at the end is trimmed before parsing",
+      "file": "src/voice/transcript-router.ts",
+      "find": "parseWeightCommand(spoken)",
+      "replace": "parseWeightCommand(text)",
+      "kills": ["does not route \"set it to 70?\" as a command"]
+    },
+    {
+      "name": "the mark is trimmed after a wake phrase",
+      "file": "src/voice/transcript-router.ts",
+      "find": "parseWeightCommand(remainder)",
+      "replace": "parseWeightCommand(normalize(remainder))",
+      "kills": ["forwards a question to the coach after a custom wake phrase"]
+    },
+    {
+      "name": "a question is not a stop",
+      "file": "src/voice/transcript-router.ts",
+      "find": "if (safety !== undefined && (",
+      "replace": "if (safety !== undefined && !spoken.includes('?') && (",
+      "kills": ["still fires safety on \"stop?\""]
     }
   ]
 }

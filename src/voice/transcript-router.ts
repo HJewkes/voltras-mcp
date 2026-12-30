@@ -75,16 +75,22 @@ function stripSurroundingPunct(text: string): string {
   return text.replace(LEADING_PUNCT, '').replace(TRAILING_PUNCT, '');
 }
 
+function collapse(text: string): string {
+  return text.toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
 function normalize(text: string): string {
-  const collapsed = text.toLowerCase().replace(/\s+/g, ' ').trim();
-  return stripSurroundingPunct(collapsed);
+  return stripSurroundingPunct(collapse(text));
 }
 
 // Defence in depth: the whisper adapter already strips this, but we do not
 // control whisper's output format across versions and a regression here would
 // silently spend the safety word budget on markup. See whisper-markup.ts.
+//
+// The punctuation stays: "set it to 70?" and "set it to 70%" are not commands,
+// and only their last character says so.
 function clean(transcript: string): string {
-  return normalize(stripWhisperMarkup(transcript));
+  return collapse(stripWhisperMarkup(transcript));
 }
 
 function wordCount(normalized: string): number {
@@ -110,17 +116,12 @@ function saysOnlyStop(text: string): boolean {
   return ONLY_STOP_PHRASES.test(text.replace(/[^\p{L}\p{N}']+/gu, ' '));
 }
 
-function matchWake(text: string, phrase: string): RouteResult | undefined {
-  const match = phraseRegex(phrase).exec(text);
-  if (!match) return undefined;
-  const remainder = text.slice(0, match.index) + text.slice(match.index + phrase.length);
-  return { tier: 'wake', commandText: normalize(remainder) };
-}
-
-function findWake(text: string, wakePhrases: readonly string[]): RouteResult | undefined {
-  for (const phrase of wakePhrases) {
-    const result = matchWake(text, normalize(phrase));
-    if (result) return result;
+/** What was said around the wake phrase, or undefined when it was not said. */
+function findWakeRemainder(spoken: string, wakePhrases: readonly string[]): string | undefined {
+  for (const wakePhrase of wakePhrases) {
+    const phrase = normalize(wakePhrase);
+    const match = phraseRegex(phrase).exec(spoken);
+    if (match) return spoken.slice(0, match.index) + spoken.slice(match.index + phrase.length);
   }
   return undefined;
 }
@@ -129,7 +130,8 @@ export function routeTranscript(
   transcript: string,
   opts?: { wakePhrases?: string[] },
 ): RouteResult {
-  const text = clean(transcript);
+  const spoken = clean(transcript);
+  const text = stripSurroundingPunct(spoken);
   if (text === '') return { tier: 'ignore' };
 
   const safety = findSafetyPhrase(text);
@@ -140,12 +142,13 @@ export function routeTranscript(
   // Weight commands are wake-free by design (hands are busy mid-set), but a
   // wake-prefixed one still has to reach the fast path, so the stripped
   // remainder gets a second parse.
-  const command = parseWeightCommand(text);
+  const command = parseWeightCommand(spoken);
   if (command !== null) return { tier: 'command', command };
 
   const wakePhrases = opts?.wakePhrases ?? DEFAULT_WAKE_PHRASES;
-  const wake = findWake(text, wakePhrases);
-  if (wake === undefined) return { tier: 'ignore' };
-  const wakeCommand = parseWeightCommand(wake.commandText!);
-  return wakeCommand === null ? wake : { tier: 'command', command: wakeCommand };
+  const remainder = findWakeRemainder(spoken, wakePhrases);
+  if (remainder === undefined) return { tier: 'ignore' };
+  const wakeCommand = parseWeightCommand(remainder);
+  if (wakeCommand !== null) return { tier: 'command', command: wakeCommand };
+  return { tier: 'wake', commandText: normalize(remainder) };
 }
