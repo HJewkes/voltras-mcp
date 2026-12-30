@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the icon is green with no unit",
+      "file": "src/dashboard/spa/panels/ChromeTopBar.tsx",
+      "find": "snapshot !== null && isAnyConnected(snapshot) ?",
+      "replace": "snapshot !== null ?",
+      "kills": ["the unit state in the top bar has no green icon when there is none"]
+    },
+    {
+      "name": "the switch is on every page",
+      "file": "src/dashboard/spa/panels/DashboardChrome.tsx",
+      "find": "props.route.name === 'live' && !isPhone",
+      "replace": "!isPhone",
+      "kills": [
+        "the lb and kg switch is in the top bar of a live page that can set a load, and of no other"
+      ]
+    }
+  ]
+}

@@ -125,6 +125,46 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says what a calibrating goal still waits on, so a starting ramp never reads as a target based on the lifter’s own lifts.",
     "text": "{{sessions}} to calibrate.",
   },
+  "chrome.units.both": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says beside the Bluetooth icon what the units hold: a weight only while loaded, and "May be loaded" whenever the server has not said the cables are free.",
+    "text": "{{left}} and {{right}}",
+  },
+  "chrome.units.connected": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says beside the Bluetooth icon what the units hold: a weight only while loaded, and "May be loaded" whenever the server has not said the cables are free.",
+    "text": "Connected",
+  },
+  "chrome.units.left": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says beside the Bluetooth icon what the units hold: a weight only while loaded, and "May be loaded" whenever the server has not said the cables are free.",
+    "text": "Left",
+  },
+  "chrome.units.loaded": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says beside the Bluetooth icon what the units hold: a weight only while loaded, and "May be loaded" whenever the server has not said the cables are free.",
+    "text": "Loaded",
+  },
+  "chrome.units.may-be-loaded": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says beside the Bluetooth icon what the units hold: a weight only while loaded, and "May be loaded" whenever the server has not said the cables are free.",
+    "text": "May be loaded",
+  },
+  "chrome.units.missing": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says beside the Bluetooth icon what the units hold: a weight only while loaded, and "May be loaded" whenever the server has not said the cables are free.",
+    "text": "{{side}} unit missing",
+  },
+  "chrome.units.none": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says beside the Bluetooth icon what the units hold: a weight only while loaded, and "May be loaded" whenever the server has not said the cables are free.",
+    "text": "No unit",
+  },
+  "chrome.units.right": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says beside the Bluetooth icon what the units hold: a weight only while loaded, and "May be loaded" whenever the server has not said the cables are free.",
+    "text": "Right",
+  },
   "composer.adherence-none": {
     "sourceKind": "engineering-default",
     "sourceRef": "An empty calendar is not a shortfall, so the line says there is nothing to compare.",

@@ -1,0 +1,69 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an unreported unit reads as free",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "device.connected === true ? 'unknown' : 'unloaded'",
+      "replace": "'unloaded'",
+      "kills": ["the unit state in the top bar a unit that has not said"]
+    },
+    {
+      "name": "a silent server keeps the last word",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "status !== 'ok' || hasLoadDoubt",
+      "replace": "hasLoadDoubt",
+      "kills": [
+        "the unit state in the top bar is in doubt when the server does not answer, or a tap was never confirmed"
+      ]
+    },
+    {
+      "name": "an unconfirmed tap is ignored",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "status !== 'ok' || hasLoadDoubt",
+      "replace": "status !== 'ok'",
+      "kills": [
+        "the unit state in the top bar is in doubt when the server does not answer, or a tap was never confirmed"
+      ]
+    },
+    {
+      "name": "a loaded unit hides one in doubt",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "if (unsure.length > 0) return [sided",
+      "replace": "if (unsure.length < 0) return [sided",
+      "kills": ["the unit state in the top bar one in doubt and one loaded"]
+    },
+    {
+      "name": "an old weight is shown",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "unitReporting(device) && device",
+      "replace": "device",
+      "kills": ["the unit state in the top bar a loaded unit with an old weight"]
+    },
+    {
+      "name": "the server's own doubt is ignored",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "if (snapshot.mayBeLoaded === true) return true;",
+      "replace": "",
+      "kills": [
+        "the unit state in the top bar is in doubt when the server says a unit may be loaded and no unit does"
+      ]
+    },
+    {
+      "name": "the sides are swapped",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "=== 'right' ? 1 : 0",
+      "replace": "=== 'right' ? 0 : 1",
+      "kills": ["the unit state in the top bar two loaded apart, right first"]
+    },
+    {
+      "name": "a silent unit on a bar is trusted",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "return sharedBarUnits(snapshot) !== null && loadStateOf(snapshot) === 'unknown';",
+      "replace": "return false;",
+      "kills": [
+        "the unit state in the top bar is in doubt about a shared bar with a silent unit, whatever the units said last"
+      ]
+    }
+  ]
+}

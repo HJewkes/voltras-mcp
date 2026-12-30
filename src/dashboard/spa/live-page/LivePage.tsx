@@ -380,12 +380,9 @@ export function LivePage({
         {workoutCards}
         <View style={{ flex: 1, minHeight: 0 }}>{stage}</View>
       </View>
-      {/* Subtle wall-corner unit toggle — overlays the stage, out of the reading path. */}
-      <UnitToggle
-        unit={displayUnit}
-        onChange={setDisplayUnit}
-        placement={isResting && snapshot?.control === 'load' ? 'top' : 'corner'}
-      />
+      {/* Subtle wall-corner unit toggle — overlays the stage, out of the reading path. A page that
+          can set a load has it in the top bar, clear of the buttons. */}
+      {snapshot?.control !== 'load' && <UnitToggle unit={displayUnit} onChange={setDisplayUnit} />}
       {overlays}
     </Surface>
   );
@@ -458,7 +455,8 @@ function LiveStage({
       model={model}
       barLoad={bar?.load ?? null}
       isBrief={hasLoadDoubt}
-      hasLoadOnCard={hasLoadOnCard}
+      // With no workout and the cables free, the weight they are set to does not matter.
+      hasLoadOnCard={hasLoadOnCard || isFreeBetweenWorkouts(model)}
     />
   ) : stageIsEnded(model) ? (
     // The session that produced this recap has since ended (VW-261) ⇒ route to the
@@ -473,6 +471,9 @@ function LiveStage({
     <RestView model={model} displayUnit={displayUnit} isPhone={isPhone} lastSet={lastSet} />
   );
 }
+
+const isFreeBetweenWorkouts = ({ session }: DashboardModel): boolean =>
+  !session.hasSession && session.loadState === 'unloaded';
 
 /**
  * What each bar row's load covers, and what a planned row's number counts (VW-1176), under the

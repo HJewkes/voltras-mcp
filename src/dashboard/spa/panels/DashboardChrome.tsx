@@ -26,18 +26,20 @@ import React, { useEffect, useRef } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useStore } from 'zustand';
 import {
+  AppShell,
   ScaleIcon,
   TargetIcon,
   primitiveBreakpoints,
   type SideNavItem,
 } from '@titan-design/react-ui';
-import { DashboardShell, workoutNavItems, type SessionState } from '@titan-design/react-ui/workout';
+import { workoutNavItems, type SessionState } from '@titan-design/react-ui/workout';
 
 import { dashboardStore } from '../store';
-import { buildSessionState, buildTopBarDevices } from '../adapter';
+import { buildSessionState } from '../adapter';
 import { routeHash, type Route } from '../routing';
 import { isOnTheMac } from '../devices/devices-model';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage';
+import { ChromeTopBar } from './ChromeTopBar';
 import { PinnedLiveStripSlot } from './PinnedLiveStripSlot';
 import { StopLine } from './StopLine';
 
@@ -168,13 +170,15 @@ function useNavSelectedShim(activeKey: string): React.RefObject<HTMLDivElement> 
   return ref;
 }
 
+const isPhoneWidth = (width: number): boolean => width > 0 && width < primitiveBreakpoints.sm;
+
 /**
  * The one-screen frame, padded clear of the notch and the home indicator (VW-1127). Every inset
  * is 0 on a desktop. On a phone titan's bottom nav bar pads itself by the bottom inset, so the
  * frame adds it only where the nav is a side rail; the test is titan's `navPlacementForWidth`.
  */
 export function frameStyle(windowWidth: number): React.CSSProperties {
-  const isBottomBar = windowWidth > 0 && windowWidth < primitiveBreakpoints.sm;
+  const isBottomBar = isPhoneWidth(windowWidth);
   return {
     height: '100vh',
     width: '100vw',
@@ -212,26 +216,31 @@ export function DashboardChrome(props: {
   children: React.ReactNode;
 }): React.JSX.Element {
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
-  const status = useStore(dashboardStore, (s) => s.status);
-
-  const devices = snapshot ? buildTopBarDevices(snapshot, status) : [];
   const sessionState: SessionState = snapshot ? buildSessionState(snapshot) : 'idle';
   const activeKey = navKeyForRoute(props.route);
   const liveKey = liveNavKey(sessionState, activeKey);
   const shellRef = useNavSelectedShim(activeKey);
   const { width } = useWindowDimensions();
+  // The live page's corner would cover the load buttons. A phone has the switch in its strip.
+  const isPhone = isPhoneWidth(width);
+  const hasUnitToggle = props.route.name === 'live' && !isPhone && snapshot?.control === 'load';
 
   return (
     <div ref={shellRef} style={frameStyle(width)}>
       {/* Every route sets its own page gutter, so titan's default content padding would double it. */}
-      <DashboardShell
+      <AppShell
+        brand="voltras"
         contentPadding="none"
         activeKey={activeKey}
         navItems={navItemsHere()}
         liveKey={liveKey}
-        state={sessionState}
-        devices={devices}
-        subtitle={subtitleForRoute(props.route)}
+        topBar={
+          <ChromeTopBar
+            state={sessionState}
+            subtitle={subtitleForRoute(props.route)}
+            hasUnitToggle={hasUnitToggle}
+          />
+        }
         onNavigate={(key) => {
           const target = NAV_ROUTES[key];
           if (target !== undefined) window.location.hash = routeHash(target);
@@ -253,7 +262,7 @@ export function DashboardChrome(props: {
             </div>
           )}
         </div>
-      </DashboardShell>
+      </AppShell>
     </div>
   );
 }
