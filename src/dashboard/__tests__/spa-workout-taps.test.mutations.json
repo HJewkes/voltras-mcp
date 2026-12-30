@@ -168,6 +168,33 @@
       "find": "within(READ_TIMEOUT_MS,",
       "replace": "within(READ_TIMEOUT_MS * 100,",
       "kills": ["what is left to read afterwards waits 3 seconds at most for the new snapshot"]
+    },
+    {
+      "name": "a question outlives its workout",
+      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "find": "  if (question !== null && subjectOf(question, snapshot) !== askedAbout) cancelQuestion();\n",
+      "replace": "",
+      "kills": [
+        "a question whose workout changed under it sends nothing for End, once another session is open"
+      ]
+    },
+    {
+      "name": "Next outlives the lift it moves on from",
+      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "find": "kind === 'next' ? exercise : null",
+      "replace": "null",
+      "kills": [
+        "a question whose workout changed under it sends nothing for Next, once the coach moved to another lift"
+      ]
+    },
+    {
+      "name": "End is dropped when only the lift changed",
+      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "find": "kind === 'next' ? exercise : null",
+      "replace": "exercise",
+      "kills": [
+        "a question whose workout changed under it still ends the same workout after the lift changed"
+      ]
     }
   ]
 }

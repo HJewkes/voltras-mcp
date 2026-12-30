@@ -173,6 +173,36 @@ describe('a tap', () => {
   });
 });
 
+describe('a question whose workout changed under it', () => {
+  const on = (sessionId: string | null, exercise: string | null, bootId = 'boot-1') =>
+    idle({ freshness: { ...FRESHNESS, bootId, sessionId, exercise } });
+  const confirmAfter = async (question: WorkoutQuestion, changed: Snapshot): Promise<void> => {
+    show(on('sess-1', 'cable-press'));
+    ask(question);
+    await pass(400);
+    show(changed);
+    await confirmQuestion();
+  };
+
+  it.each([
+    ['End, once another session is open', END, on('sess-2', 'cable-press')],
+    ['End, once the session has ended', END, on(null, null)],
+    ['End, once the server started again', END, on('sess-1', 'cable-press', 'boot-2')],
+    ['Next, once another session is open', NEXT, on('sess-2', 'cable-press')],
+    ['Next, once the coach moved to another lift', NEXT, on('sess-1', 'cable-row')],
+    ['Start, once another session is open', START, on('sess-2', 'cable-press')],
+  ])('sends nothing for %s', async (_name, question, changed) => {
+    await confirmAfter(question, changed);
+    expect(taps().question).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  it('still ends the same workout after the lift changed', async () => {
+    await confirmAfter(END, on('sess-1', 'cable-row'));
+    expect(sent).toMatchObject([{ path: 'end-workout' }]);
+  });
+});
+
 describe('what is left to read afterwards', () => {
   it('keeps a refusal for 8 seconds', async () => {
     answer = refused;

@@ -23,6 +23,8 @@ interface WorkoutTaps {
   isHolding: boolean;
   question: WorkoutQuestion | null;
   askedAtMs: number;
+  /** What the question was about, as {@link subjectOf} reads it. */
+  askedAbout: string;
   isSending: boolean;
   notice: WorkoutNotice | null;
 }
@@ -32,6 +34,7 @@ export const workoutStore = createStore<WorkoutTaps>()(() => ({
   isHolding: false,
   question: null,
   askedAtMs: 0,
+  askedAbout: '',
   isSending: false,
   notice: null,
 }));
@@ -43,7 +46,18 @@ export function isWorkoutBusy({ question, isSending, notice }: WorkoutTaps): boo
 
 export function ask(question: WorkoutQuestion): void {
   if (workoutStore.getState().isSending || isLocked(lockStore.getState())) return;
-  workoutStore.setState({ question, askedAtMs: Date.now(), notice: null });
+  const askedAbout = subjectOf(question, dashboardStore.getState().snapshot);
+  workoutStore.setState({ question, askedAtMs: Date.now(), askedAbout, notice: null });
+}
+
+/**
+ * The session a question is about, and for "Next exercise" the lift it moves on from. A command
+ * carries the freshness of the moment it is sent, so the server cannot tell that the question was
+ * asked about another workout. The screen has to.
+ */
+function subjectOf({ kind }: WorkoutQuestion, snapshot: Snapshot | null): string {
+  const { bootId, sessionId, exercise } = snapshot?.freshness ?? {};
+  return JSON.stringify([bootId, sessionId, kind === 'next' ? exercise : null]);
 }
 
 export function cancelQuestion(): void {
@@ -82,7 +96,8 @@ lockStore.subscribe(({ isUnlocked }) => {
   if (!isUnlocked) cancelQuestion();
 });
 dashboardStore.subscribe(({ snapshot }) => {
-  const { question, notice } = workoutStore.getState();
+  const { question, askedAbout, notice } = workoutStore.getState();
+  if (question !== null && subjectOf(question, snapshot) !== askedAbout) cancelQuestion();
   if (snapshot === null || (question === null && notice === null)) return;
   if (hasOpenSet(snapshot)) {
     cancelQuestion();
