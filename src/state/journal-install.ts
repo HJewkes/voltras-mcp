@@ -1,5 +1,5 @@
 // Start the session journal for this process (VW-1059) and connect its tees:
-// the live-signal hub for the frame tap, the base channel publisher for pushes,
+// the live-signal hub for the frame tap, the event hub for pushes,
 // and `state.journal` for the tool-call wrap. Closes on process exit, which
 // flushes the last second of lines on a clean shutdown.
 //
@@ -7,7 +7,7 @@
 // without it.
 
 import { log } from '../logger.js';
-import type { McpChannelPublisher } from './channel-publisher.js';
+import type { EventHub } from './event-hub.js';
 import { openJournalFile, pruneJournals } from './journal-files.js';
 import type { ServerState } from './server-state.js';
 import { SessionJournal, type JournalSink } from './session-journal.js';
@@ -34,7 +34,7 @@ function prune(dir: string, retentionDays: number, now: Date): void {
 
 export function startSessionJournal(
   state: ServerState,
-  channels: McpChannelPublisher,
+  events: Pick<EventHub, 'setTap'>,
 ): SessionJournal | undefined {
   const config = state.config.journal;
   if (!config.enabled) return undefined;
@@ -48,7 +48,7 @@ export function startSessionJournal(
   });
   state.journal = journal;
   state.liveSignals?.subscribe((event) => journal.signal(event));
-  channels.setTap((event) => journal.push(event));
+  events.setTap((event) => journal.push(event));
   process.once('exit', () => journal.close());
   return journal;
 }

@@ -302,6 +302,8 @@ export interface Config {
   /** `null` when set to something that is not a port. No default then: Serve points at one port. */
   readonly remotePort: number | null;
   readonly pairedDevicesPath: string;
+  /** Held by the one server that may use the real units (VW-1279). See `state/unit-owner.ts`. */
+  readonly unitLockPath: string;
   readonly dashboardControl: DashboardControlLevel;
   readonly journal: JournalConfig;
 }
@@ -405,6 +407,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     remoteHost: env.VMCP_REMOTE_HOST?.trim() || undefined,
     remotePort: parseRemotePort(env.VMCP_REMOTE_PORT),
     pairedDevicesPath: `${home}/.voltras/paired-devices.json`,
+    unitLockPath: `${home}/.voltras/unit-owner.lock`,
     dashboardControl: parseDashboardControl(env.VMCP_DASHBOARD_CONTROL),
     journal: loadJournalConfig(env, raw, home),
   }) satisfies Config;
