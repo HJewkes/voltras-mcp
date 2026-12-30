@@ -18,7 +18,6 @@ import {
   formatWeightLbs,
   e1rmChangePct,
   e1rmSeries,
-  formatWeightLbs,
   nextTargetWeightLbs,
   plannedWeightText,
   setE1rm,

@@ -207,6 +207,17 @@ describe('a shared bar on the way back from a break (VW-1176)', () => {
     expect(nextLoad?.totalLbs).toBe(nextLoad!.perUnitLbs * 2);
   });
 
+  it('gives no total after more than six months away', async () => {
+    await trained({ day: '2025-09-18', units: [40, 40] });
+
+    const suggestion = await tool();
+
+    expect(suggestion).toMatchObject({ delta: 0, perUnitDelta: 0 });
+    expect(suggestion.nextLoad).toBeUndefined();
+    expect(suggestion.reasoning).not.toContain('Next:');
+    expect((await onSummary()).progression).toBeNull();
+  });
+
   it('never goes above the lighter unit when the two were set differently', async () => {
     await trained({ day: '2025-12-15', units: [150, 150] });
     await trained({ day: '2026-03-16', units: [50, 45] });

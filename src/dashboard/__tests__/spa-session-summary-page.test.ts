@@ -337,6 +337,18 @@ describe('a bar two units share (VW-1177)', () => {
     expect(text).toContain('Next time84 lb total42 lb eachAdd 4 lb');
   });
 
+  it('keeps the set totals and names no next load after six months away', async () => {
+    const view = onBar(40);
+    const progressionNote = 'Ask Claude for a starting load.';
+    const old = { progression: null, progressionNote };
+    const page = await mountView({ ...view, exercises: [{ ...view.exercises[0]!, ...old }] });
+    const nextTime = all(page, 'summary-next-time')[0]!;
+
+    expect(count(page.textContent ?? '', '80 lb total')).toBe(2);
+    expect(nextTime.textContent).toBe('Next timeNo recommendation');
+    expect(nextTime.querySelector('[aria-label="No recommendation"]')).not.toBeNull();
+  });
+
   it('gives a longer load a wider column on a phone', async () => {
     vi.mocked(useIsNarrowViewport).mockReturnValue(true);
     const columns = async (half: number): Promise<string | undefined> =>
