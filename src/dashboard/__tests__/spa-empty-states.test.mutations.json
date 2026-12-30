@@ -7,7 +7,26 @@
       "find": "session.weightLbs !== null && !disconnected",
       "replace": "session.weightLbs !== null",
       "kills": [
-        "EmptyLiveView \"Loaded\" metric follows the display toggle (VW-63) hides the last weight of one unit known to be disconnected (VW-1176)"
+        "EmptyLiveView weight setting (VW-63, VW-1143) hides the last weight of one unit known to be disconnected (VW-1176)"
+      ]
+    },
+    {
+      "name": "a loaded cable reads as a setting",
+      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "find": "loadState === 'unloaded'",
+      "replace": "loadState !== 'unknown'",
+      "kills": [
+        "EmptyLiveView weight setting (VW-63, VW-1143) says for a cable that is loaded: Loaded",
+        "EmptyLiveView weight setting (VW-63, VW-1143) says for a cable that is undefined: May be loaded"
+      ]
+    },
+    {
+      "name": "an unknown cable reads as loaded for certain",
+      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "find": "loadState === 'loaded' ? 'Loaded' : 'May be loaded'",
+      "replace": "'Loaded'",
+      "kills": [
+        "EmptyLiveView weight setting (VW-63, VW-1143) says for a cable that is unknown: May be loaded"
       ]
     }
   ]

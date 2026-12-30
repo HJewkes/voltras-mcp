@@ -261,6 +261,7 @@ import { getTierSignal, type TierSignalState } from '../tools/tier-signal.js';
 import { setPurposeOf } from '../store/set-purpose.js';
 import { readConfirmedLoadAt } from '../state/confirmed-load.js';
 import type { LiveSignalHub } from '../state/live-signal.js';
+import { readSlotLoadState, type LoadStateSlot } from '../state/load-state.js';
 import {
   adjustRest,
   RestAdjustment,
@@ -396,9 +397,7 @@ export interface DashboardServerState {
         /** The open set's headline rep count (VW-1084). Optional so test fakes stay minimal. */
         liveRepCount?(): number | undefined;
       };
-      /** The unit's connection, as a key only (VW-1143). Absent in test fakes. */
-      client?: object;
-    }
+    } & MaybeLoadState
   >;
   /**
    * The store slice the dashboard reads. `listSessions` is the only hard
@@ -2240,11 +2239,19 @@ interface GatheredSnapshotState {
   restReading: RestReading;
 }
 
+/** What a slot's load state is read from (VW-1143). Test fakes leave the client out. */
+type MaybeLoadState = Omit<LoadStateSlot, 'client'> & Partial<Pick<LoadStateSlot, 'client'>>;
+
+function hasClient(slot: MaybeLoadState): slot is LoadStateSlot {
+  return slot.client !== undefined;
+}
+
 /**
  * Gather the live device/session/set state (and the active exercise's catalog
- * entry) from every slot. Synchronous and side-effect-free over `state.slots`,
- * which is what lets `buildSnapshotWithRev` stamp `rev` immediately after this
- * runs — see its own docstring for why that ordering matters.
+ * entry) from every slot. Synchronous, which is what lets `buildSnapshotWithRev`
+ * stamp `rev` immediately after this runs — see its own docstring for why that
+ * ordering matters. It sends nothing to a unit; reading a load state may drop a
+ * load doubt that the unit has already settled (`readSlotLoadState`).
  */
 function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState {
   const devices: DeviceEntry[] = [];
@@ -2274,6 +2281,7 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
       device,
       sets: { active: slotActive ?? null, completed: slotCompleted },
       ...(loadConfirmedAt === undefined ? {} : { loadConfirmedAt }),
+      ...(replayed || !hasClient(slot) ? {} : { loadState: readSlotLoadState(slot) }),
     });
     // First slot wins for session/set — single-session contract today; if
     // a future slot has its own active session/set, the snapshot still
