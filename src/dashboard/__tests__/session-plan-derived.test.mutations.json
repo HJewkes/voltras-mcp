@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "last time reads one unit's row",
+      "file": "src/dashboard/server.ts",
+      "find": "deriveExerciseTargets(lastTimeEfforts(sets, card))",
+      "replace": "deriveExerciseTargets(sets)",
+      "kills": [
+        "/api/session-plan derived fallback (VW-642) on a bar two units share (VW-1176) gives the total of the heaviest pair and counts each pair once",
+        "/api/session-plan derived fallback (VW-642) on a bar two units share (VW-1176) gives no load when only one unit's row was kept"
+      ]
+    },
+    {
+      "name": "a lone unit's load is shown as last time's",
+      "file": "src/dashboard/read-models/derived-prescription.ts",
+      "find": "    if (!readsAsBarRow(set, card)) return set;",
+      "replace": "    if (readsAsBarRow(set, card)) return set;",
+      "kills": [
+        "/api/session-plan derived fallback (VW-642) on a bar two units share (VW-1176) gives no load when only one unit's row was kept"
+      ]
+    }
+  ]
+}

@@ -238,6 +238,7 @@ function buildFixtureState(): DashboardServerState {
     exercises: { getById: (id) => CATALOG_NAMES[id] },
     store: {
       listSessions: () => Promise.resolve(HISTORY_SESSIONS),
+      listExerciseSetups: () => Promise.resolve([]),
       getAssignmentsForSession: (sessionId) =>
         Promise.resolve(
           sessionId === SESSION.sessionId

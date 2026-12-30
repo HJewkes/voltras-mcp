@@ -103,6 +103,7 @@ function stateWith(assignments: StoredProgramAssignment[]): DashboardServerState
     },
     store: {
       listSessions: () => Promise.resolve([]),
+      listExerciseSetups: () => Promise.resolve([]),
       getAssignmentsForSession: () => Promise.resolve(assignments),
       getPlannedExercisesForTemplate: () => Promise.resolve(TEMPLATE_ROWS),
       getPlannedExercise: (id) => Promise.resolve(singles.find((p) => p.id === id)),

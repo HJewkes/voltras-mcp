@@ -11,6 +11,8 @@
 // Confidentiality: plan metadata and fitness units only — no protocol data (NF-07).
 
 import { resolveTargetTempo } from '../tempo-defaults.js';
+import type { LiftUnits } from '../../plan/lift-units.js';
+import { readPlannedWeight, type PlannedWeightReading } from '../../plan/planned-weight-view.js';
 import type { PlanGoalKind, StoredPlannedExercise } from '../../store/types.js';
 import type { Tier, TierConfidence, TierSource } from '../../tools/tier-signal.js';
 
@@ -35,6 +37,8 @@ export interface PlannedExerciseView {
   repsLow?: number;
   repsHigh?: number;
   weightLbs?: number;
+  /** What `weightLbs` counts (VW-1176); absent when it needs no word beside it. */
+  weightReading?: PlannedWeightReading;
   /** True for the exercise the live session is currently on. */
   active: boolean;
 }
@@ -99,6 +103,8 @@ export interface SessionPlanRows {
   match: StoredPlannedExercise;
   /** Every planned exercise in the matched template, unsorted. */
   planned: readonly StoredPlannedExercise[];
+  /** How each planned lift uses the units, by exercise id (VW-1176). */
+  liftUnits: ReadonlyMap<string, LiftUnits>;
   /** Composed via `composeSessionTitle` from the resolved template → week → block chain. */
   title: string | null;
   /** The tier signal, read by the caller; absent when that read failed. */
@@ -139,7 +145,12 @@ export function buildSessionPlanView(
     catalog?.getById(activeExerciseId)?.movementPattern,
   );
   if (tempo !== null) prescription.tempo = tempo;
-  prescription.exercises = buildPlannedExerciseList(planned, activeExerciseId, catalog);
+  prescription.exercises = buildPlannedExerciseList(
+    planned,
+    activeExerciseId,
+    catalog,
+    rows.liftUnits,
+  );
   if (title !== null) prescription.title = title;
   if (rows.tier !== undefined) prescription.tier = rows.tier;
   return prescription;
@@ -155,6 +166,7 @@ export function buildPlannedExerciseList(
   planned: readonly StoredPlannedExercise[],
   activeExerciseId: string,
   catalog: ExerciseCatalogLookup | undefined,
+  liftUnits: ReadonlyMap<string, LiftUnits>,
 ): PlannedExerciseView[] {
   return [...planned]
     .sort((a, b) => a.orderIndex - b.orderIndex)
@@ -168,7 +180,12 @@ export function buildPlannedExerciseList(
       };
       if (p.targetRepsLow !== undefined) entry.repsLow = p.targetRepsLow;
       if (p.targetRepsHigh !== undefined) entry.repsHigh = p.targetRepsHigh;
-      if (p.targetWeightLbs !== undefined) entry.weightLbs = p.targetWeightLbs;
+      if (p.targetWeightLbs !== undefined) {
+        entry.weightLbs = p.targetWeightLbs;
+        // A lift nobody looked up is not one whose number is known.
+        const reading = readPlannedWeight(p, liftUnits.get(p.exerciseId) ?? 'unreadable');
+        if (reading.counts !== 'plain') entry.weightReading = reading;
+      }
       return entry;
     });
 }

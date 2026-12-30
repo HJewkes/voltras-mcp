@@ -19,6 +19,7 @@ import {
   derivePaceSuggestion,
   deriveRailExercises,
   railBarLoads,
+  railPlannedCaptions,
   deriveRailMetrics,
   liveRepCount,
   stageIsEmpty,
@@ -231,6 +232,7 @@ export function LivePage({
     nowMs,
   });
   const barLoads = railBarLoads(model.session, displayUnit, bar?.load ?? null);
+  const plannedCaptions = railPlannedCaptions(model.session, displayUnit, barLoads);
   const exercises = deriveRailExercises(model, displayUnit, barLoads);
   // Volume/Tonnage rollup (VW-52), plus a "Missed: N" tile (VW-262) when at
   // least one set missed its rep floor — appended, never replacing, so a
@@ -273,7 +275,11 @@ export function LivePage({
   };
   const railNotes = (
     <>
-      <RailBarCaptions loads={barLoads} shown={exercises.map((exercise) => exercise.name)} />
+      <RailBarCaptions
+        loads={barLoads}
+        planned={plannedCaptions}
+        shown={exercises.map((exercise) => exercise.name)}
+      />
       <PaceSuggestionCaption
         sentence={derivePaceSuggestion(pace, model.session.plannedExercises)}
       />
@@ -422,22 +428,28 @@ function LiveStage({
 }
 
 /**
- * What each bar row's load covers, under the rail and named by exercise (VW-1114): titan's
- * `SessionRail` rows take a load but no caption. Renders nothing with no bar on the rail.
+ * What each bar row's load covers, and what a planned row's number counts (VW-1176), under the
+ * rail and named by exercise (VW-1114): titan's `SessionRail` rows take a load but no caption.
+ * Renders nothing when no row needs one.
  */
 function RailBarCaptions({
   loads,
+  planned,
   shown,
 }: {
   loads: ReadonlyMap<string, BarLoad>;
+  planned: ReadonlyMap<string, string>;
   shown: readonly string[];
 }) {
-  const captions = [...loads].filter(([name]) => shown.includes(name));
+  const captions = shown.flatMap((name) => {
+    const caption = loads.get(name)?.caption ?? planned.get(name);
+    return caption === undefined ? [] : [{ name, caption }];
+  });
   if (captions.length === 0) return null;
   return (
     <View testID="rail-bar-captions" style={{ paddingHorizontal: 12, paddingVertical: 10, gap: 6 }}>
-      {captions.map(([name, load]) => (
-        <BarLoadCaption key={name} caption={`${name} · ${load.caption}`} />
+      {captions.map(({ name, caption }) => (
+        <BarLoadCaption key={name} caption={`${name} · ${caption}`} />
       ))}
     </View>
   );

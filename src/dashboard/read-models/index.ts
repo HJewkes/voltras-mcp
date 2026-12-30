@@ -76,6 +76,7 @@ export {
 export {
   buildDerivedPrescriptionView,
   deriveExerciseTargets,
+  lastTimeEfforts,
   type DerivableSet,
   type DerivedPrescriptionRows,
   type DerivedTargets,
