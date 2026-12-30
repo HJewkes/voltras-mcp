@@ -116,6 +116,24 @@
       "find": "  if (openSetIds(snapshot).every((id) => resultSetIds.includes(id))) return;",
       "replace": "  if (openSetIds(snapshot).some((id) => resultSetIds.includes(id))) return;",
       "kills": ["an answer from an earlier set stays through the rest after its own set"]
+    },
+    {
+      "name": "Released goes a moment early",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "export const RELEASED_SHOWN_MS = 6000;",
+      "replace": "export const RELEASED_SHOWN_MS = 5999;",
+      "kills": [
+        "what it says afterwards shows \"Released\" for its full time on units that now read unloaded"
+      ]
+    },
+    {
+      "name": "Released stays a moment longer",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "export const RELEASED_SHOWN_MS = 6000;",
+      "replace": "export const RELEASED_SHOWN_MS = 6001;",
+      "kills": [
+        "what it says afterwards shows \"Released\" for its full time on units that now read unloaded"
+      ]
     }
   ]
 }

@@ -133,7 +133,7 @@ import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
 import type { SetStopOutcome } from '../state/device-exit.js';
 import { loadUnknownNote, readSlotLoadState } from '../state/load-state.js';
 import { beginSetStart, type SetStartLatch } from '../state/set-start-latch.js';
-import { startMotor, watchForRelease } from '../state/motor-start.js';
+import { startMotor, trackLoadStart, watchForRelease } from './motor-start.js';
 import {
   describeMotorRelease,
   requestReleaseWhenStill,
@@ -361,7 +361,9 @@ async function startSetTool(
   const plan = await planSetStart(state, input);
   assertLimbOnOneUnit(input.limb, plan.armed.length);
   const startOne = (slotId: string): Promise<{ setId: string } | UpgradedSet> =>
-    startSet(state, input.watch, slotId, intent);
+    trackLoadStart([getSlot(state, slotId).client], () =>
+      startSet(state, input.watch, slotId, intent),
+    );
   const [only] = plan.armed;
   if (plan.armed.length === 1 && only !== undefined) {
     const started = await startOne(only).catch((err: unknown) => {

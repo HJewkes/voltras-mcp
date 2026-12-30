@@ -114,9 +114,7 @@
       "find": "      reason ??= unitChanged(unit.slot.slotId);\n",
       "replace": "",
       "kills": [
-        "a slot that changes hands between two writes says so when both slots are swapped during the mode write",
-        "a slot that changes hands between two writes says so when the one slot named takes another client during the mode write",
-        "a slot that changes hands between two writes says so when the one slot named is removed during the mode write"
+        "a slot that changes hands between two writes says so too when it has its own unit back before the other one goes on"
       ]
     }
   ]

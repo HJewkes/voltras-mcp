@@ -10,6 +10,7 @@ import { isStillBound, type BoundUnit } from '../state/device-load-marks.js';
 import type { ServerState } from '../state/server-state.js';
 import { assertNoUnloadRunning } from '../state/unload-hold.js';
 import { mapSdkError } from '../errors.js';
+import { isDisconnecting } from './device-disconnect.js';
 import { slotsSharingABar } from './held-bar.js';
 
 /** What one unit got. Written means the unit took the write, not that it reported the setting. */
@@ -61,18 +62,25 @@ export async function watchCascade(
       return false;
     },
     mayWrite: () => (reason ??= findReason()) === undefined,
-    report: (plan, results) =>
-      reason && {
+    report: (plan, results) => {
+      // The unit can have gone after the last write was asked for.
+      const gone = units.find((unit) => !holdsSameUnit(state, unit));
+      if (gone !== undefined) reason ??= unitChanged(gone.slot.slotId);
+      if (reason === undefined) return undefined;
+      return {
         code: reason.code,
         message: `Stopped partway. ${reason.message} Read \`units\`: the sides may differ.`,
         units: results.map((result) => writesOf(plan, result)),
-      },
+      };
+    },
   };
 }
 
 function holdsSameUnit(state: ServerState, unit: BoundUnit): boolean {
   const { slot, client, deviceId } = unit;
   if (!isStillBound(unit) || state.slots.get(slot.slotId) !== slot) return false;
+  // A disconnect waits on its own writes first, with the unit still on its slot (VW-1232).
+  if (isDisconnecting(client)) return false;
   // A dropped link has no id, and its write then fails on its own.
   const now = client.connectedDeviceId ?? deviceId;
   return deviceId === undefined || now === deviceId;

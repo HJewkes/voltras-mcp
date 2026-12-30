@@ -14,6 +14,7 @@ import { loadConfig } from '../config.js';
 import { log } from '../logger.js';
 import { readSlotLoadState } from '../state/load-state.js';
 import { bootstrapState, type ServerState } from '../state/server-state.js';
+import { createSlot } from '../state/slot-manager.js';
 import { UNLOAD_ANSWER_MS } from '../state/unload-hold.js';
 import { makeVoiceSafety } from '../tools/voice-safety.js';
 
@@ -253,5 +254,162 @@ describe('a guided load', () => {
     expect(exit).toHaveBeenCalledTimes(1);
     expect(motorWrites()).toEqual(['stop', 'stop', 'stop']);
     expectReleased(slot);
+  });
+});
+
+/** What the voice listener does with a stop phrase: a side it finds no reason to stop is left. */
+async function speakStop(): Promise<void> {
+  const safety = makeVoiceSafety(state);
+  const slots = safety.connectedSlots();
+  if (!slots.some((slot) => safety.evaluate(slot).warranted)) return;
+  await Promise.all(slots.map((slot) => safety.unload(slot)));
+}
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe('a spoken stop while a load is being started', () => {
+  const slot = 'primary';
+
+  beforeEach(async () => {
+    await settled('device.scan');
+    await settled('device.connect', { deviceId: state.manager.devices[0].id });
+    queueWrites(slot);
+    reportMotor(slot, 'stop');
+  });
+
+  it.each<[string, 'setMode' | 'unloadDevice' | 'setWeight']>([
+    ['its mode change', 'setMode'],
+    ['its own unload', 'unloadDevice'],
+    ['its weight', 'setWeight'],
+  ])('calls off a guided load after %s', async (_what, name) => {
+    const { client, live } = slotOf(slot);
+    if (name === 'setMode') live.applySettings({ trainingMode: 'Idle' });
+    const real = client[name].bind(client) as (value: number) => Promise<void>;
+    const write = vi.spyOn(client, name).mockImplementationOnce(async (value: number) => {
+      await real(value);
+      await speakStop();
+    });
+
+    const answer = await settled('device.start_guided_load', { targetWeightLbs: 40 }, 5000);
+
+    expect(write).toHaveBeenCalled();
+    expect(answer.code).toBe('START_CALLED_OFF');
+    expectReleased(slot);
+  });
+
+  it('ends a guided load whose trigger is on its way', async () => {
+    const { client } = slotOf(slot);
+    const link = client.getAdapter()!;
+    const write = link.write.bind(link);
+    const weigh = client.setWeight.bind(client);
+    vi.spyOn(client, 'setWeight').mockImplementationOnce(async (lbs) => {
+      await weigh(lbs);
+      vi.spyOn(link, 'write').mockImplementationOnce(async (data) => {
+        const trigger = write(data);
+        void speakStop();
+        await trigger;
+      });
+    });
+    const exit = vi.spyOn(client, 'exitGuidedLoad');
+
+    const answer = await settled('device.start_guided_load', { targetWeightLbs: 40 }, 5000);
+
+    expect(['START_CALLED_OFF', 'RELEASE_PENDING']).toContain(answer.code);
+    expect(exit).toHaveBeenCalled();
+    expect(motorWrites().at(-1)).toBe('stop');
+  });
+
+  it('calls off a pair while one side waits for the other', async () => {
+    const connecting = state.manager.connect({ id: 'mock-other', name: 'VTR-OTHER' } as never);
+    await pass(30_000);
+    createSlot(state, 'right', await connecting);
+    queueWrites('right');
+    reportMotor('right', 'stop');
+    const other = slotOf('right').client;
+    const unload = other.unloadDevice.bind(other);
+    vi.spyOn(other, 'unloadDevice').mockImplementationOnce(async () => {
+      await unload();
+      await pause(500);
+    });
+    const triggers = [slot, 'right'].map((side) =>
+      vi.spyOn(slotOf(side).client, 'startGuidedLoad'),
+    );
+    const paired = start('bilateral.start_guided_load', { targetWeightLbs: 40 });
+    await pass(250);
+
+    const safety = makeVoiceSafety(state);
+    expect(safety.evaluate(slot).warranted).toBe(true);
+    await speakStop();
+    await pass(5000);
+
+    expect(paired.answer).toMatchObject({ ok: false, reason: 'trigger_rejected' });
+    for (const trigger of triggers) expect(trigger).not.toHaveBeenCalled();
+    for (const side of [slot, 'right']) expect(slotOf(side).client.motorState).toBe('unloaded');
+    expect(safety.evaluate(slot).warranted).toBe(false);
+  });
+
+  it('calls off a set.start that has not reached the unit yet', async () => {
+    await settled('session.start', { exerciseId: 'cable-chest-press' }, 100);
+    const read = vi
+      .spyOn(state.store, 'listTrainingDayInstants')
+      .mockImplementationOnce(async () => {
+        await speakStop();
+        return [];
+      });
+    const setMode = slotOf(slot).live;
+    setMode.applySettings({ trainingMode: 'Isokinetic' });
+
+    const answer = await settled('set.start', {}, 1000);
+
+    expect(read).toHaveBeenCalled();
+    expect(answer.code).toBe('START_CALLED_OFF');
+    expect(motorWrites()).not.toContain('start');
+  });
+});
+
+describe('a start while the unit is being disconnected', () => {
+  const slot = 'primary';
+
+  beforeEach(async () => {
+    await settled('device.scan');
+    await settled('device.connect', { deviceId: state.manager.devices[0].id });
+    await settled('session.start', { exerciseId: 'cable-chest-press' }, 100);
+    queueWrites(slot);
+  });
+
+  it.each<[string, object]>([
+    ['set.start', {}],
+    ['device.start_guided_load', { targetWeightLbs: 40, skipUnload: true }],
+  ])('%s is refused when it begins during the disconnect', async (name, args) => {
+    const { client } = slotOf(slot);
+    const idle = client.setMode.bind(client);
+    vi.spyOn(client, 'setMode').mockImplementationOnce(async (mode) => {
+      await idle(mode);
+      await pause(1000);
+    });
+    const guided = vi.spyOn(client, 'startGuidedLoad');
+    const disconnect = start('device.disconnect');
+    await pass(100);
+
+    const started = start(name, args);
+    await pass(500);
+
+    expect(started.answer?.code).toBe('START_CALLED_OFF');
+    expect(motorWrites()).not.toContain('start');
+    expect(guided).not.toHaveBeenCalled();
+    await pass(2000);
+    expect(disconnect.answer).toEqual({ ok: true });
+  });
+
+  it('a set.start already between its two writes is called off by it', async () => {
+    const setStart = start('set.start');
+    await pass(IN_THE_PAUSE_MS);
+
+    const disconnect = start('device.disconnect');
+    await pass(3000);
+
+    expect(['START_CALLED_OFF', 'NOT_CONNECTED']).toContain(setStart.answer?.code);
+    expect(motorWrites()).not.toContain('start');
+    expect(disconnect.answer).toEqual({ ok: true });
   });
 });

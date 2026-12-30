@@ -123,7 +123,7 @@
     },
     {
       "name": "a waiting set does not say that a release is still running",
-      "file": "src/state/motor-start.ts",
+      "file": "src/tools/motor-start.ts",
       "find": "    assertNoUnloadRunning(slot, slotId);\n",
       "replace": "",
       "kills": [
@@ -271,7 +271,7 @@
     },
     {
       "name": "a cancelled start is not noticed after the motor write",
-      "file": "src/state/motor-start.ts",
+      "file": "src/tools/motor-start.ts",
       "find": "  releaseIfCalledOff(state, unit, mayStart);\n",
       "replace": "",
       "kills": ["acceptLoadedDevice still moves the lease, and the late start opens no set"]
@@ -299,7 +299,7 @@
     },
     {
       "name": "a cancelled start still sets the unit up",
-      "file": "src/state/motor-start.ts",
+      "file": "src/tools/motor-start.ts",
       "find": "  mayStart();\n  const unit = bindUnit(slot);\n",
       "replace": "  const unit = bindUnit(slot);\n",
       "kills": ["a set.start still waiting to begin does not start the motor after the takeover"]

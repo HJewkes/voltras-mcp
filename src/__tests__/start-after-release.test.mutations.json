@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "nothing looks again after the setup",
-      "file": "src/state/motor-start.ts",
+      "file": "src/tools/motor-start.ts",
       "find": "  try {\n    mayStart();\n  } catch (err) {\n    setupUndone.add(unit.client);\n    throw err;\n  }\n",
       "replace": "",
       "kills": [
@@ -13,21 +13,21 @@
     },
     {
       "name": "only a release still running calls a start off",
-      "file": "src/state/motor-start.ts",
-      "find": "    if (releasesOf(client) !== before) throw startCalledOff(slotId);\n",
+      "file": "src/tools/motor-start.ts",
+      "find": "releasesOf(client) !== before || ",
       "replace": "",
       "kills": ["is called off by device.unload between its two writes"]
     },
     {
       "name": "a unit released after its setup counts as set up",
-      "file": "src/state/motor-start.ts",
+      "file": "src/tools/motor-start.ts",
       "find": "    setupUndone.add(unit.client);\n",
       "replace": "",
       "kills": ["sets the unit up again for the next start after one that was called off"]
     },
     {
       "name": "a start that landed late is not noticed",
-      "file": "src/state/motor-start.ts",
+      "file": "src/tools/motor-start.ts",
       "find": "  releaseIfCalledOff(state, unit, mayStart);\n",
       "replace": "",
       "kills": [
@@ -36,7 +36,7 @@
     },
     {
       "name": "a start that landed late is not released again",
-      "file": "src/state/motor-start.ts",
+      "file": "src/tools/motor-start.ts",
       "find": "    void settleUnitUnload(state, unit).then(",
       "replace": "    void Promise.resolve({ outcome: 'offline' }).then(",
       "kills": ["is ended again when a release went out between its weight and its trigger"]
@@ -63,11 +63,57 @@
       "kills": ["is ended again when a release went out between its weight and its trigger"]
     },
     {
-      "name": "a spoken stop ignores a set that is starting",
+      "name": "a spoken stop ignores a load that is being started",
       "file": "src/tools/device-tools.ts",
-      "find": "  if (slot.setStartInFlight === true) return { warranted: true, reason: 'active_set' };\n",
+      "find": "isLoadStarting(slot.client) ||",
       "replace": "",
-      "kills": ["is called off by a spoken stop between its two writes"]
+      "kills": [
+        "calls off a guided load after its own unload",
+        "calls off a set.start that has not reached the unit yet",
+        "is called off by a spoken stop between its two writes"
+      ]
+    },
+    {
+      "name": "a guided load is not held as a start",
+      "file": "src/tools/device-tools.ts",
+      "find": "        trackLoadStart([client], async () => {",
+      "replace": "        ((_c: object[], run: () => Promise<void>) => run())([client], async () => {",
+      "kills": [
+        "calls off a guided load after its mode change",
+        "calls off a guided load after its weight",
+        "ends a guided load whose trigger is on its way"
+      ]
+    },
+    {
+      "name": "a pair is not held as a start",
+      "file": "src/tools/bilateral-guided-load.ts",
+      "find": "    trackLoadStart(clients, () => startOnPair(state, units, input, deps)),",
+      "replace": "    startOnPair(state, units, input, deps),",
+      "kills": ["calls off a pair while one side waits for the other"]
+    },
+    {
+      "name": "a set.start is not held as a start",
+      "file": "src/tools/set-tools.ts",
+      "find": "    trackLoadStart([getSlot(state, slotId).client], () =>\n      startSet(state, input.watch, slotId, intent),\n    );",
+      "replace": "    startSet(state, input.watch, slotId, intent);",
+      "kills": ["calls off a set.start that has not reached the unit yet"]
+    },
+    {
+      "name": "a finished start still counts as under way",
+      "file": "src/tools/motor-start.ts",
+      "find": "    count(-1);\n",
+      "replace": "",
+      "kills": ["calls off a pair while one side waits for the other"]
+    },
+    {
+      "name": "a start may begin during a disconnect",
+      "file": "src/tools/motor-start.ts",
+      "find": " || isDisconnecting(client)",
+      "replace": "",
+      "kills": [
+        "set.start is refused when it begins during the disconnect",
+        "device.start_guided_load is refused when it begins during the disconnect"
+      ]
     }
   ]
 }

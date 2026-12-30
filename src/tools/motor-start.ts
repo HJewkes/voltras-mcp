@@ -8,17 +8,45 @@
 import type { VoltraClient } from '@voltras/node-sdk';
 
 import { log } from '../logger.js';
+import { isDisconnecting } from './device-disconnect.js';
 import { UserFacingError } from '../user-facing-error.js';
-import { settleUnitUnload } from './device-exit.js';
-import { bindUnit, raiseLoadDoubt, type BoundUnit } from './device-load-marks.js';
-import { markReleaseFailed } from './load-state.js';
-import type { ServerState, SlotState } from './server-state.js';
-import { assertNoUnloadRunning, releasesOf } from './unload-hold.js';
+import { settleUnitUnload } from '../state/device-exit.js';
+import { bindUnit, raiseLoadDoubt, type BoundUnit } from '../state/device-load-marks.js';
+import { markReleaseFailed } from '../state/load-state.js';
+import type { ServerState, SlotState } from '../state/server-state.js';
+import { assertNoUnloadRunning, releasesOf } from '../state/unload-hold.js';
+
+const startsUnderWay = new WeakMap<object, number>();
+
+/**
+ * Hold these units as being started while `work` runs, from before its first wait until its last
+ * write has settled. Until then a unit can read unloaded with no set open, and a spoken stop
+ * would find nothing to stop.
+ */
+export async function trackLoadStart<T>(
+  clients: readonly object[],
+  work: () => Promise<T>,
+): Promise<T> {
+  const count = (by: 1 | -1): void =>
+    clients.forEach((client) => {
+      startsUnderWay.set(client, (startsUnderWay.get(client) ?? 0) + by);
+    });
+  count(1);
+  try {
+    return await work();
+  } finally {
+    count(-1);
+  }
+}
+
+export function isLoadStarting(client: object): boolean {
+  return (startsUnderWay.get(client) ?? 0) > 0;
+}
 
 /** Units whose setup was followed by a release: the SDK still calls them ready to start. */
 const setupUndone = new WeakSet<object>();
 
-/** Throws when the slot's unit was released, or is being released, since this was made. */
+/** Throws when the unit was released since this was made, or is being released or disconnected. */
 export type ReleaseCheck = () => void;
 
 export function watchForRelease(slot: SlotState): ReleaseCheck {
@@ -26,7 +54,7 @@ export function watchForRelease(slot: SlotState): ReleaseCheck {
   const before = releasesOf(client);
   return () => {
     assertNoUnloadRunning(slot, slotId);
-    if (releasesOf(client) !== before) throw startCalledOff(slotId);
+    if (releasesOf(client) !== before || isDisconnecting(client)) throw startCalledOff(slotId);
   };
 }
 
@@ -76,7 +104,7 @@ export function releaseIfCalledOff(
 
 function startCalledOff(slotId: string): UserFacingError {
   const message =
-    `Not started: slot \`${slotId}\` was released while the start was still on its way. ` +
+    `Not started: slot \`${slotId}\` was released or disconnected while the start was still on its way. ` +
     'Read load_state before starting again.';
   return Object.assign(new UserFacingError(message), { code: 'START_CALLED_OFF' });
 }

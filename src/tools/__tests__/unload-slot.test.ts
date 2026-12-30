@@ -160,6 +160,15 @@ describe('isSafetyUnloadWarranted', () => {
     });
   });
 
+  it.each<GuidedLoadPhase>(['armed', 'countdown'])(
+    'slack cable, no set open, guided load %s → warranted, it is about to load',
+    (phase) => {
+      const { state, client } = makeFixture({ phase, activeSet: undefined });
+      Object.assign(client, { motorState: 'unloaded' });
+      expect(isSafetyUnloadWarranted(state as never, 'primary').warranted).toBe(true);
+    },
+  );
+
   it('no active set but guided-load engaging → warranted via loaded', () => {
     const { state } = makeFixture({ phase: 'engaging', activeSet: undefined });
     expect(isSafetyUnloadWarranted(state as never, 'primary')).toEqual({

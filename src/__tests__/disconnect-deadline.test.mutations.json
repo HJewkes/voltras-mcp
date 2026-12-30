@@ -24,7 +24,7 @@
     {
       "name": "a client still in a workout is left to the SDK's disconnect",
       "file": "src/tools/device-disconnect.ts",
-      "find": "  if (!leftIdle || isWorkoutOpen(slot.client)) await dropLink(slot);\n",
+      "find": "  if (!leftIdle || isWorkoutOpen(client)) await dropLink(slotId, client);\n",
       "replace": "",
       "kills": [
         "a held unit disconnects at once mid-set, and can be connected and unloaded again",
@@ -34,8 +34,8 @@
     {
       "name": "the link has no limit of its own",
       "file": "src/tools/device-disconnect.ts",
-      "find": "if (!(await endsWithin(dropped, LINK_CLOSE_MS))) throw linkStillOpen(slotId);",
-      "replace": "await dropped;",
+      "find": "  const ended = await endsWithin(dropped, LINK_CLOSE_MS);",
+      "replace": "  const ended = await dropped.then(() => true);",
       "kills": ["says so when the link itself does not close, and can be asked again"]
     },
     {
@@ -48,8 +48,8 @@
     {
       "name": "a unit that never took its stop is not in doubt",
       "file": "src/tools/device-tools.ts",
-      "find": "noteSlotDisconnect(slot, setWasOpen || !leftIdle)",
-      "replace": "noteSlotDisconnect(slot, setWasOpen)",
+      "find": "noteLinkClosed(state, unit, setWasOpen || !leftIdle)",
+      "replace": "noteLinkClosed(state, unit, setWasOpen)",
       "kills": [
         "with no unload before it, disconnects within its limit at rest and keeps the doubt"
       ]
@@ -57,7 +57,7 @@
     {
       "name": "the set on a removed slot is lost",
       "file": "src/tools/device-tools.ts",
-      "find": "slotId === PRIMARY_SLOT ? true : saveOpenSet(state, slotId)",
+      "find": "!isHere || slotId === PRIMARY_SLOT ? true : saveOpenSet(state, slotId)",
       "replace": "true",
       "kills": ["keeps the set that was running"]
     },
@@ -81,6 +81,78 @@
       "find": "await endsWithin(adapterRef.disconnect(), LINK_CLOSE_MS);",
       "replace": "await adapterRef.disconnect();",
       "kills": ["still tears the slot down when the SDK fails and the link does not close"]
+    },
+    {
+      "name": "a swap is let through while a disconnect waits",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "trackUnitWork(client, disconnect)",
+      "replace": "disconnect()",
+      "kills": ["on its writes, a swap is refused", "on its link, a swap is refused"]
+    },
+    {
+      "name": "a second disconnect runs beside the first",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "  if (current !== undefined) return current;\n",
+      "replace": "",
+      "kills": ["a second one joins it, and nothing is torn down twice"]
+    },
+    {
+      "name": "a finished disconnect answers for the next one",
+      "file": "src/tools/device-disconnect.ts",
+      "find": ".finally(() => running.delete(client))",
+      "replace": "",
+      "kills": ["says so when the link itself does not close, and can be asked again"]
+    },
+    {
+      "name": "a late disconnect tears down the new connection",
+      "file": "src/tools/device-tools.ts",
+      "find": "  if (isStillOnSlot(state, unit)) {\n    // An idle",
+      "replace": "  if (state.slots.has(slotId)) {\n    // An idle",
+      "kills": ["a new connection on the slot is left alone when it ends"]
+    },
+    {
+      "name": "a late disconnect closes the unit's new link",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "  if (tracked !== undefined && tracked !== client) return null;\n",
+      "replace": "",
+      "kills": ["a new connection on the slot is left alone when it ends"]
+    },
+    {
+      "name": "a reconnected unit loses the doubt",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "  raiseLoadDoubt(state, unit, (holder) => {",
+      "replace": "  raiseLoadDoubt(state, unit, (holder) => {\n    if (holder) return;",
+      "kills": ["a new connection on the slot is left alone when it ends"]
+    },
+    {
+      "name": "a link that is gone counts as open",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "if (!ended && client.isConnected) throw",
+      "replace": "if (!ended) throw",
+      "kills": ["a new connection on the slot is left alone when it ends"]
+    },
+    {
+      "name": "a connect finds its slot removed",
+      "file": "src/tools/device-tools.ts",
+      "find": "if (isNewSlot || !state.slots.has(slotId)) {",
+      "replace": "if (isNewSlot) {",
+      "kills": ["a connect that ends after it still gets its slot"]
+    },
+    {
+      "name": "a cascade writes on while its unit is being disconnected",
+      "file": "src/tools/cascade-stop.ts",
+      "find": "  if (isDisconnecting(client)) return false;\n",
+      "replace": "",
+      "kills": ["before its weight, stops it there"]
+    },
+    {
+      "name": "a cascade does not look again after its last write",
+      "file": "src/tools/cascade-stop.ts",
+      "find": "      if (gone !== undefined) reason ??= unitChanged(gone.slot.slotId);\n",
+      "replace": "",
+      "kills": [
+        "when its last write was taken and the read-back is awaited, does not let it answer ok"
+      ]
     }
   ]
 }
