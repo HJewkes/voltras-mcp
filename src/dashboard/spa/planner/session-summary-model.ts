@@ -18,6 +18,7 @@ import { formatMass, type MassUnit } from '../live-page/mass';
 import {
   e1rmChangePct,
   e1rmSeries,
+  formatWeightLbs,
   isRealSummarySet,
   nextTargetWeightLbs,
   plannedWeightText,
@@ -41,13 +42,19 @@ export function nextLoad(exercise: SessionSummaryExercise): number | null {
   return nextTargetWeightLbs(exercise);
 }
 
-/** The next load as the page prints it: `84 lb total (42 each)` on a bar two units share. */
-export function nextLoadText(exercise: SessionSummaryExercise, unit: MassUnit): string | null {
-  const load = nextLoad(exercise);
-  if (load === null) return null;
-  const each = exercise.progression?.nextPerUnitLbs ?? null;
-  const reading = each === null ? undefined : { counts: 'total' as const, eachLbs: each };
-  return plannedWeightText(load, reading, unit);
+/** The next load as the page prints it. On a bar two units share, `each` goes under the total. */
+export function nextLoadText(
+  exercise: SessionSummaryExercise,
+  unit: MassUnit,
+): { load: string; each: string | null } | null {
+  const lbs = nextLoad(exercise);
+  if (lbs === null) return null;
+  const eachLbs = exercise.progression?.nextPerUnitLbs ?? null;
+  if (eachLbs === null) return { load: formatWeightLbs(lbs, unit), each: null };
+  return {
+    load: plannedWeightText(lbs, { counts: 'total' }, unit),
+    each: `${formatWeightLbs(eachLbs, unit)} each`,
+  };
 }
 
 /**

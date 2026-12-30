@@ -123,7 +123,7 @@ describe('the step on a shared bar (VW-1176)', () => {
 
     expect((await tool()).delta).toBe(4);
     expect(exercise.progression).toMatchObject({ delta: 4, nextLoadLbs: 84, nextPerUnitLbs: 42 });
-    expect(nextLoadText(exercise, 'lbs')).toBe('84 lb total (42 each)');
+    expect(nextLoadText(exercise, 'lbs')).toEqual({ load: '84 lb total', each: '42 lb each' });
     expect(nextTimeChip(exercise, 'lbs')).toContain('4');
     expect(await reportLine()).toMatchObject({ delta: 4 });
     expect((await reportLine())?.text).toContain('+4 lb total (+2 each)');
@@ -215,7 +215,10 @@ describe('a lift off the bar (VW-1176)', () => {
     expect(suggestion).not.toHaveProperty('perUnitDelta');
     expect(suggestion).not.toHaveProperty('nextLoad');
     expect(suggestion.reasoning).not.toContain('total');
-    expect(nextLoadText(await onSummary(PLAIN), 'lbs')).toBe(`${40 + delta} lb`);
+    expect(nextLoadText(await onSummary(PLAIN), 'lbs')).toEqual({
+      load: `${40 + delta} lb`,
+      each: null,
+    });
   });
 
   it('does not step up when the setup card cannot be read, since it may be a bar', async () => {

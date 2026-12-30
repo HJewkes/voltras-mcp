@@ -104,6 +104,15 @@
       "kills": [
         "the step on a shared bar (VW-1176) is the same on the tool, the summary and the report"
       ]
+    },
+    {
+      "name": "the page leaves out each unit's number",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "each: `${formatWeightLbs(eachLbs, unit)} each`,",
+      "replace": "each: null,",
+      "kills": [
+        "the step on a shared bar (VW-1176) is the same on the tool, the summary and the report"
+      ]
     }
   ]
 }

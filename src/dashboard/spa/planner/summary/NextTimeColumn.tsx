@@ -94,11 +94,11 @@ function Recommendation(
   const load = nextLoadText(props.exercise, props.displayUnit);
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: SPACE.sm }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm }}>
         {/* No load to move from (a band or damper lift): the step alone is the advice. */}
         {load !== null && (
-          <Typography variant="h3" style={TABULAR}>
-            {load}
+          <Typography variant="h3" style={{ ...TABULAR, whiteSpace: 'nowrap' }}>
+            {load.load}
           </Typography>
         )}
         <TipTrigger
@@ -115,6 +115,11 @@ function Recommendation(
           </Pill>
         </TipTrigger>
       </div>
+      {load !== null && load.each !== null && (
+        <Typography variant="body2" color="secondary" style={TABULAR}>
+          {load.each}
+        </Typography>
+      )}
       <RepEvidence exercise={props.exercise} />
     </>
   );
