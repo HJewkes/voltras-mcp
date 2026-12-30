@@ -306,7 +306,7 @@ describe('a unit that leaves its slot during the unload', () => {
   async function unloadWhileRightLeaves(
     tool: 'bilateral.unload' | 'device.unload',
     leave: Leave,
-    { flowMayRun }: { flowMayRun: boolean },
+    { flowMayRun, named = 'left' }: { flowMayRun: boolean; named?: 'left' | 'right' },
   ) {
     const rig = makeRig(PAIRED);
     for (const [slotId, slot] of rig.state.slots) {
@@ -327,7 +327,7 @@ describe('a unit that leaves its slot during the unload', () => {
     );
     right.exitGuidedLoad.mockRejectedValue(new Error('the link dropped'));
 
-    const pending = call(rig, tool, tool === 'device.unload' ? { slot: 'left' } : {});
+    const pending = call(rig, tool, tool === 'device.unload' ? { slot: named } : {});
     await Promise.resolve();
     right.isConnected = false;
     const other = leave(rig);
@@ -361,6 +361,19 @@ describe('a unit that leaves its slot during the unload', () => {
       expect(side).toMatchObject({ slot: 'right', observed_load_state: 'unknown' });
       expect(side.note).toContain('may still engage');
     });
+  });
+
+  // VW-1227: the slot the call named can be the one that goes.
+  it.each(LEAVES)('device.unload reports both sides when its own slot is %s', async (_, leave) => {
+    const { payload } = await unloadWhileRightLeaves('device.unload', leave, {
+      flowMayRun: false,
+      named: 'right',
+    });
+
+    expect(payload.sides).toMatchObject([
+      { slot: 'right', verdict: 'failed', observed_load_state: 'unknown' },
+      { slot: 'left', verdict: 'confirmed', observed_load_state: 'unloaded' },
+    ]);
   });
 
   it('names both units when both have left', async () => {

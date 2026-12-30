@@ -58,6 +58,15 @@
         "still reports both sides when one is removed",
         "still reports both sides when one is replaced"
       ]
+    },
+    {
+      "name": "a failure on the named slot hides the other side",
+      "file": "src/tools/device-tools.ts",
+      "find": "const sides = [await settleRelease(slotId, bar.named), ",
+      "replace": "const sides = [{ slotId, outcome: await bar.named } as const, ",
+      "kills": [
+        "a unit that leaves its slot during the unload device.unload reports both sides when its own slot is removed"
+      ]
     }
   ]
 }
