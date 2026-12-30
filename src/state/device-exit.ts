@@ -28,7 +28,7 @@ import {
 import { getSlot, type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
 import { trackUnitWork } from './unit-work.js';
-import { UNLOAD_ANSWER_MS, isReleaseHeld, type UnloadHold } from './unload-hold.js';
+import { UNLOAD_ANSWER_MS, countRelease, isReleaseHeld, type UnloadHold } from './unload-hold.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
 export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engaging', 'active']);
@@ -100,7 +100,11 @@ export function settleSideUnload(
 }
 
 /** {@link unloadSingleSlot} with a limit on its answer (VW-1198), reporting instead of throwing. */
-function unloadSideInTime(state: ServerState, slotId: string): Promise<SideUnload> {
+function unloadSideInTime(
+  state: ServerState,
+  slotId: string,
+  landedLate = false,
+): Promise<SideUnload> {
   const slot = getSlot(state, slotId);
   return answerInTime<SideUnload>(
     slot,
@@ -108,6 +112,7 @@ function unloadSideInTime(state: ServerState, slotId: string): Promise<SideUnloa
       exitOwed: needsGuidedLoadExit(slot),
       late: { slotId, outcome: 'unconfirmed' },
       failed: (side) => side.outcome !== 'confirmed',
+      landedLate,
     },
     () => settleRelease(slotId, unloadSingleSlot(state, slotId)),
   );
@@ -126,20 +131,24 @@ export interface TimedRelease<T> {
   late: T;
   /** Whether a result that came after the deadline leaves the cable in doubt. */
   failed: (result: T) => boolean;
+  /** For a guided load that started after the queued release was decided (VW-1198). */
+  landedLate?: boolean;
 }
 
 /**
  * Run writes that take the load off a slot, with a limit on the answer (VW-1198). Past the
- * limit the slot is held until all of `work` has settled. On a held slot `work` is not run:
- * its writes would only queue behind the ones already waiting. `work` starts before this
- * yields.
+ * limit the slot is held until all of `work` has settled. A held slot answers `late` at once.
+ * `work` is run there only for an exit that nothing queued so far will send; its other writes
+ * would only repeat the ones already waiting. `work` starts before this yields.
  */
 export async function answerInTime<T>(
   slot: SlotState,
   spec: TimedRelease<T>,
   work: () => Promise<T>,
 ): Promise<T> {
-  if (isReleaseHeld(slot)) return spec.late;
+  const wasHeld = isReleaseHeld(slot);
+  const covered = slot.unloadHold?.exitOwed === true || !spec.exitOwed;
+  if (wasHeld && covered && spec.landedLate !== true) return spec.late;
   const hold = joinHold(slot, spec.exitOwed);
   const ended = work().then(
     (result) => {
@@ -151,6 +160,10 @@ export async function answerInTime<T>(
       throw err;
     },
   );
+  if (wasHeld && spec.landedLate !== true) {
+    void ended.catch((err: unknown) => log.warn(`a held release on ${slot.slotId} failed`, err));
+    return spec.late;
+  }
   let timer: NodeJS.Timeout | undefined;
   const deadline = new Promise<T>((resolve) => {
     timer = setTimeout(() => {
@@ -205,6 +218,18 @@ export async function settleUnitUnload(
   const located = locateUnit(state, unit);
   if (located === undefined) return { slotId, outcome: 'offline' };
   return { ...(await settleSideUnload(state, located.slot.slotId, unload)), slotId };
+}
+
+/**
+ * Release a unit whose guided load started after it was called off. On a held slot too: the release
+ * already queued there was decided before the start landed, so it does not end a guided load
+ * (VW-1198). Never rejects.
+ */
+export async function unloadLateStart(state: ServerState, unit: BoundUnit): Promise<SideUnload> {
+  const { slotId } = unit.slot;
+  const located = locateUnit(state, unit);
+  if (located?.client.isConnected !== true) return { slotId, outcome: 'offline' };
+  return { ...(await unloadSideInTime(state, located.slot.slotId, true)), slotId };
 }
 
 /** A side's release as a report: a rejected write becomes `failed`, never a throw. */
@@ -307,6 +332,7 @@ export async function releaseSlotMotor(state: ServerState, slotId: string): Prom
   // Unload acts now; a between-sets release still waiting on the lifter is moot (VW-1001).
   delete slot.motorRelease;
   const { client } = slot;
+  countRelease(client);
   await trackUnitWork(client, () => client.unloadDevice());
   if (slot.client === client) noteMotorCommandResult(slot);
   return readRelease(client);
@@ -328,6 +354,7 @@ export async function sendGuidedLoadExit(
   releaseConfirmed = false,
 ): Promise<void> {
   await trackUnitWork(unit.client, async () => {
+    countRelease(unit.client);
     try {
       await unit.client.exitGuidedLoad();
     } catch (err) {

@@ -30,7 +30,7 @@ import { randomUUID } from 'node:crypto';
 import { type TrainingMode, TrainingModeNames } from '@voltras/node-sdk';
 import { getPhaseMeanVelocity, getRepRangeOfMotion } from '@voltras/workout-analytics';
 
-import { type ServerState, PRIMARY_SLOT, getSlot } from '../state/server-state.js';
+import { type ServerState, PRIMARY_SLOT, getSlot, type SlotState } from '../state/server-state.js';
 import {
   SetEndInput,
   SetGetInput,
@@ -132,11 +132,9 @@ import { summarizeStoredSet, type StoredSetSummary } from './stored-set-summary.
 import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
 import type { SetStopOutcome } from '../state/device-exit.js';
 import { loadUnknownNote, readSlotLoadState } from '../state/load-state.js';
-import {
-  RELEASE_PENDING_NOTE,
-  assertNoUnloadRunning,
-  isReleaseHeld,
-} from '../state/unload-hold.js';
+import { RELEASE_PENDING_NOTE, isReleaseHeld } from '../state/unload-hold.js';
+import { beginSetStart, type SetStartLatch } from '../state/set-start-latch.js';
+import { startMotor, trackLoadStart, watchForRelease } from './motor-start.js';
 import {
   describeMotorRelease,
   requestReleaseWhenStill,
@@ -364,7 +362,9 @@ async function startSetTool(
   const plan = await planSetStart(state, input);
   assertLimbOnOneUnit(input.limb, plan.armed.length);
   const startOne = (slotId: string): Promise<{ setId: string } | UpgradedSet> =>
-    startSet(state, input.watch, slotId, intent);
+    trackLoadStart([getSlot(state, slotId).client], () =>
+      startSet(state, input.watch, slotId, intent),
+    );
   const [only] = plan.armed;
   if (plan.armed.length === 1 && only !== undefined) {
     const started = await startOne(only).catch((err: unknown) => {
@@ -721,6 +721,7 @@ async function startSet(
   const { setPurpose, lifter } = intent;
   const slotId = slotIdInput ?? PRIMARY_SLOT;
   const slot = getSlot(state, slotId);
+  const assertNotReleased = watchForRelease(slot);
   const session = slot.live.session;
   if (session === undefined) {
     throw new ToolError('NO_ACTIVE_SESSION', 'No session is active. Call session.start first.');
@@ -780,15 +781,17 @@ async function startSet(
   // in `finally` once the set is installed — after which `live.set` (the
   // SET_ALREADY_ACTIVE guard) takes over blocking concurrent starts. A throw
   // from `startRecording` clears the latch too, so a retry can proceed.
-  slot.setStartInFlight = true;
+  const latch = beginSetStart(slot);
   try {
     // VW-1001: the previous set's release must not land on this one.
     await settleMotorRelease(slot);
-    assertNoUnloadRunning(slot, slotId);
     // Engage the device motor — firmware-side equivalent of the "tap to load"
     // prompt on the unit. Without this the cable is free-running and no force
     // is applied. SDK: VoltraClient.startRecording → Workout.GO.
-    await slot.client.startRecording();
+    await startMotor(state, slot, () => {
+      assertStartStands(slot, latch);
+      assertNotReleased();
+    });
 
     slot.live.startSet({
       setId,
@@ -812,7 +815,7 @@ async function startSet(
       ...(intent.limb !== undefined ? { limb: intent.limb } : {}),
     });
   } finally {
-    slot.setStartInFlight = false;
+    latch.end();
   }
   const device = slot.live.snapshotDevice();
   state.setStartDeviceSnapshots.set(setId, device);
@@ -879,6 +882,19 @@ async function startSet(
     armIdleWatchdog(state, setId, startedAt, watch, slotId);
   }
   return { setId };
+}
+
+/** Refuse to go on with a start that was cancelled while it waited (VW-1198). */
+function assertStartStands(slot: SlotState, latch: SetStartLatch): void {
+  if (latch.stands()) return;
+  if (!slot.client.isConnected) {
+    throw new ToolError('NOT_CONNECTED', 'The unit disconnected before the set could open.');
+  }
+  throw new ToolError(
+    'LEASE_LOST',
+    'No set was opened: the device was handed over, or the unit changed, while the start was ' +
+      'still waiting. Read load_state before starting again.',
+  );
 }
 
 /**

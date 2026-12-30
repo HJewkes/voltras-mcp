@@ -56,7 +56,7 @@
     {
       "name": "a second unload queues a second release",
       "file": "src/state/device-exit.ts",
-      "find": "  if (isReleaseHeld(slot)) return spec.late;\n",
+      "find": "  if (wasHeld && covered && spec.landedLate !== true) return spec.late;\n",
       "replace": "",
       "kills": ["answers a second unload at once and queues no second release"]
     },
@@ -117,13 +117,13 @@
     {
       "name": "a running guided load still triggers",
       "file": "src/tools/device-tools.ts",
-      "find": "    assertNoUnloadRunning(slot, guidedSlotId);\n",
+      "find": "    assertNotReleased();\n",
       "replace": "",
       "kills": ["does not trigger a guided load once its own earlier writes come through"]
     },
     {
-      "name": "a waiting set still starts the motor",
-      "file": "src/tools/set-tools.ts",
+      "name": "a waiting set does not say that a release is still running",
+      "file": "src/tools/motor-start.ts",
       "find": "    assertNoUnloadRunning(slot, slotId);\n",
       "replace": "",
       "kills": [
@@ -306,6 +306,85 @@
       "replace": "await written",
       "kills": [
         "a hung trigger calls off the armed side in time, and its own late trigger is ended"
+      ]
+    },
+    {
+      "name": "a handover puts no limit on an unload",
+      "file": "src/state/device-exit.ts",
+      "find": "  return unloadSideInTime(state, slotId);\n",
+      "replace": "  return settleRelease(slotId, unloadSingleSlot(state, slotId));\n",
+      "kills": [
+        "a forced takeover ends in time, and names the side that may be loaded",
+        "with no side released it is refused in time, and the holder can go on",
+        "acceptLoadedDevice moves the lease, and the held side stays refused to its new holder",
+        "lease_release and a client that goes away let go in time"
+      ]
+    },
+    {
+      "name": "a start the handover gave up on still opens its set",
+      "file": "src/tools/device-surrender.ts",
+      "find": "    if (slot.setStartInFlight === true) cancelSetStart(slot);\n",
+      "replace": "",
+      "kills": ["acceptLoadedDevice still moves the lease, and the late start opens no set"]
+    },
+    {
+      "name": "a hung start blocks a takeover that accepts the risk",
+      "file": "src/tools/lease-tools.ts",
+      "find": "!surrender.setStartsSettled && input.acceptLoadedDevice !== true",
+      "replace": "!surrender.setStartsSettled",
+      "kills": ["acceptLoadedDevice still moves the lease, and the late start opens no set"]
+    },
+    {
+      "name": "a refused takeover does not say the side may be loaded",
+      "file": "src/tools/lease-tools.ts",
+      "find": "(surrender.anyUnloadFailed ? ` ${UNLOAD_UNCONFIRMED_WARNING}` : '')",
+      "replace": "''",
+      "kills": ["the takeover is refused in time, and says the side may be loaded"]
+    },
+    {
+      "name": "a cancelled start is not noticed after the motor write",
+      "file": "src/tools/motor-start.ts",
+      "find": "  releaseIfCalledOff(state, unit, mayStart);\n",
+      "replace": "",
+      "kills": ["acceptLoadedDevice still moves the lease, and the late start opens no set"]
+    },
+    {
+      "name": "a cancelled start still starts the motor",
+      "file": "src/tools/set-tools.ts",
+      "find": "      assertStartStands(slot, latch);\n",
+      "replace": "",
+      "kills": ["a set.start still waiting to begin does not start the motor after the takeover"]
+    },
+    {
+      "name": "a drop leaves the start in flight",
+      "file": "src/state/event-bridge.ts",
+      "find": "        cancelSetStart(slot);\n",
+      "replace": "",
+      "kills": ["a set.start cut off by a drop does not block the next connection"]
+    },
+    {
+      "name": "a reset leaves the start in flight",
+      "file": "src/state/slot-manager.ts",
+      "find": "  cancelSetStart(slot);\n",
+      "replace": "",
+      "kills": ["a reset of the primary slot ends a start still on its old client"]
+    },
+    {
+      "name": "a cancelled start still sets the unit up",
+      "file": "src/tools/motor-start.ts",
+      "find": "  mayStart();\n  const unit = bindUnit(slot);\n",
+      "replace": "  const unit = bindUnit(slot);\n",
+      "kills": ["a set.start still waiting to begin does not start the motor after the takeover"]
+    },
+    {
+      "name": "a held release that owes no exit stands for one that does",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (wasHeld && covered && spec.landedLate !== true) return spec.late;\n",
+      "replace": "  if (wasHeld && spec.landedLate !== true) return spec.late;\n",
+      "kills": [
+        "device.unload behind a held set.end still ends the guided load",
+        "device.exit_guided_load behind a held set.end still ends the guided load",
+        "a spoken stop behind a held set.end still ends the guided load"
       ]
     }
   ]

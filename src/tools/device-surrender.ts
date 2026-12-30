@@ -40,6 +40,7 @@ import { finalizeSet } from './set-tools.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { settleSideUnload, type SideUnload } from '../state/device-exit.js';
 import type { StoredSet } from '../store/types.js';
+import { cancelSetStart } from '../state/set-start-latch.js';
 import { bindUnit, mayUnitEngage, type BoundUnit } from '../state/device-load-marks.js';
 import { isDeviceEngaged, type ServerState } from '../state/server-state.js';
 import { RELEASE_PENDING_NOTE, isReleaseHeld } from '../state/unload-hold.js';
@@ -75,6 +76,11 @@ async function waitForSetStartsToSettle(state: ServerState): Promise<boolean> {
     await delay(SET_START_POLL_MS);
   }
   log.warn('surrender: a set.start was still in flight after the settle timeout');
+  // A start that still lands must not start the motor or open a set: nobody would be left to
+  // end it. One whose start write was already queued is released again (`motor-start.ts`).
+  for (const slot of state.slots.values()) {
+    if (slot.setStartInFlight === true) cancelSetStart(slot);
+  }
   return false;
 }
 
@@ -92,10 +98,9 @@ export interface SlotSurrender {
 export interface SurrenderResult {
   slots: SlotSurrender[];
   /**
-   * False when a `set.start` was STILL in flight when we gave up waiting. The
-   * caller must not complete a transfer in that case: the continuation will
-   * install an active set on a device the victim no longer owns, which is the
-   * orphan this module exists to prevent.
+   * False when a `set.start` was STILL in flight when we gave up waiting. It is
+   * cancelled then, so it opens no set if it lands later (VW-1198), but the motor
+   * may have started: the caller refuses the transfer unless told to accept that.
    */
   setStartsSettled: boolean;
   /**

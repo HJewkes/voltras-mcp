@@ -27,6 +27,7 @@ import {
   type PairAbortReason,
 } from '../state/pair-engagement.js';
 import { getSlot, type ServerState } from '../state/server-state.js';
+import { trackLoadStart } from './motor-start.js';
 import { trackSharedWork } from '../state/unit-work.js';
 import { callOffError, callOffPair, callOffWarning } from './pair-call-off.js';
 
@@ -92,7 +93,9 @@ export async function startPairedGuidedLoad(
   // Bound once: a side that goes missing must not stop the other's release (VW-1217).
   const units = slotIds.map((slotId) => bindUnit(getSlot(state, slotId)));
   const clients = units.map(({ client }) => client);
-  return trackSharedWork(clients, () => startOnPair(state, units, input, deps));
+  return trackSharedWork(clients, () =>
+    trackLoadStart(clients, () => startOnPair(state, units, input, deps)),
+  );
 }
 
 async function startOnPair(

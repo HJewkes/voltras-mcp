@@ -22,6 +22,7 @@
 
 import { handOverLoadMark, stowLoadMark } from './device-load-marks.js';
 import { isGuidedLoadTriggerInFlight } from './load-state.js';
+import { cancelSetStart } from './set-start-latch.js';
 import { hasUnitWork } from './unit-work.js';
 import { UserFacingError } from '../user-facing-error.js';
 import { VoltraClient } from '@voltras/node-sdk';
@@ -144,6 +145,8 @@ export function resetPrimarySlot(state: ServerState): void {
   // A teardown that failed part-way may have reported no drop, so end a held release here too.
   noteSlotDisconnect(slot, false);
   slot.client = new VoltraClient();
+  // A start still on the wire belongs to the outgoing client and must not hold up the next one.
+  cancelSetStart(slot);
   slot.live.markDisconnected(new Date().toISOString());
   slot.modeRevertGuard = new ModeRevertGuard();
   // Drop any pending coercion checks from the outgoing client so they can't

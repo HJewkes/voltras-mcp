@@ -1,0 +1,145 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "nothing looks again after the setup",
+      "file": "src/tools/motor-start.ts",
+      "find": "  try {\n    mayStart();\n  } catch (err) {\n    setupUndone.add(unit.client);\n    throw err;\n  }\n",
+      "replace": "",
+      "kills": [
+        "is called off by device.unload between its two writes",
+        "is called off by a spoken stop between its two writes"
+      ]
+    },
+    {
+      "name": "only a release still running calls a start off",
+      "file": "src/tools/motor-start.ts",
+      "find": "releasesOf(client) !== before || ",
+      "replace": "",
+      "kills": ["is called off by device.unload between its two writes"]
+    },
+    {
+      "name": "a unit released after its setup counts as set up",
+      "file": "src/tools/motor-start.ts",
+      "find": "    setupUndone.add(unit.client);\n",
+      "replace": "",
+      "kills": ["sets the unit up again for the next start after one that was called off"]
+    },
+    {
+      "name": "a start that landed late is not noticed",
+      "file": "src/tools/motor-start.ts",
+      "find": "  releaseIfCalledOff(state, unit, mayStart);\n",
+      "replace": "",
+      "kills": [
+        "with its start write hung through a handover, leaves no loaded cable when it lands"
+      ]
+    },
+    {
+      "name": "a start that landed late is not released again",
+      "file": "src/tools/motor-start.ts",
+      "find": "    const release = flowRuns ? unloadLateStart(state, unit) : settleUnitUnload(state, unit);\n",
+      "replace": "    const release = Promise.resolve({ outcome: 'offline' });\n",
+      "kills": ["is ended again when a release went out between its weight and its trigger"]
+    },
+    {
+      "name": "an unload is not counted as a release",
+      "file": "src/state/device-exit.ts",
+      "find": "  countRelease(client);\n",
+      "replace": "",
+      "kills": ["is called off by device.unload between its two writes"]
+    },
+    {
+      "name": "a guided load does not look before its trigger",
+      "file": "src/tools/device-tools.ts",
+      "find": "    assertNotReleased();\n",
+      "replace": "",
+      "kills": ["is called off by a release between its own preparation and its start"]
+    },
+    {
+      "name": "a guided load does not look after its trigger",
+      "file": "src/tools/device-tools.ts",
+      "find": "    releaseIfCalledOff(state, unit, assertNotReleased);\n",
+      "replace": "",
+      "kills": ["is ended again when a release went out between its weight and its trigger"]
+    },
+    {
+      "name": "a spoken stop ignores a load that is being started",
+      "file": "src/tools/device-tools.ts",
+      "find": "isLoadStarting(slot.client) ||",
+      "replace": "",
+      "kills": [
+        "calls off a guided load after its own unload",
+        "calls off a set.start that has not reached the unit yet",
+        "is called off by a spoken stop between its two writes"
+      ]
+    },
+    {
+      "name": "a guided load is not held as a start",
+      "file": "src/tools/device-tools.ts",
+      "find": "        trackLoadStart([client], async () => {",
+      "replace": "        ((_c: object[], run: () => Promise<void>) => run())([client], async () => {",
+      "kills": [
+        "calls off a guided load after its mode change",
+        "calls off a guided load after its own unload"
+      ]
+    },
+    {
+      "name": "a pair is not held as a start",
+      "file": "src/tools/bilateral-guided-load.ts",
+      "find": "    trackLoadStart(clients, () => startOnPair(state, units, input, deps)),",
+      "replace": "    startOnPair(state, units, input, deps),",
+      "kills": ["calls off a pair while one side waits for the other"]
+    },
+    {
+      "name": "a set.start is not held as a start",
+      "file": "src/tools/set-tools.ts",
+      "find": "    trackLoadStart([getSlot(state, slotId).client], () =>\n      startSet(state, input.watch, slotId, intent),\n    );",
+      "replace": "    startSet(state, input.watch, slotId, intent);",
+      "kills": ["calls off a set.start that has not reached the unit yet"]
+    },
+    {
+      "name": "a finished start still counts as under way",
+      "file": "src/tools/motor-start.ts",
+      "find": "    count(-1);\n",
+      "replace": "",
+      "kills": ["calls off a pair while one side waits for the other"]
+    },
+    {
+      "name": "a start may begin during a disconnect",
+      "file": "src/tools/motor-start.ts",
+      "find": " || isDisconnecting(client)",
+      "replace": "",
+      "kills": [
+        "set.start is refused when it begins during the disconnect",
+        "device.start_guided_load is refused when it begins during the disconnect"
+      ]
+    },
+    {
+      "name": "a guided load that lands on a held slot is not ended",
+      "file": "src/state/device-exit.ts",
+      "find": "unloadSideInTime(state, located.slot.slotId, true)",
+      "replace": "unloadSideInTime(state, located.slot.slotId)",
+      "kills": [
+        "with its trigger write hung through an unload, is ended before it reads unloaded",
+        "with its trigger write hung through a handover, is ended before it reads unloaded"
+      ]
+    },
+    {
+      "name": "a confirmed stop settles a guided load that landed late",
+      "file": "src/tools/motor-start.ts",
+      "find": "flowRuns ? markGuidedLoadExitFailed : markReleaseFailed",
+      "replace": "markReleaseFailed",
+      "kills": ["is ended again when a release went out between its weight and its trigger"]
+    },
+    {
+      "name": "a trigger on its way reads by the last report",
+      "file": "src/state/load-state.ts",
+      "find": "  if (client.isConnected && isGuidedLoadTriggerInFlight(client)) return 'unknown';\n",
+      "replace": "",
+      "kills": [
+        "with its weight write hung through an unload, is ended before it reads unloaded",
+        "with its weight write hung through a handover, is ended before it reads unloaded"
+      ]
+    }
+  ]
+}

@@ -172,6 +172,7 @@ import {
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { armIdleWatchdog, finalizeSet, resetIdleWatchdog } from '../tools/set-tools.js';
+import { cancelSetStart } from './set-start-latch.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
 import {
   clientMayHoldLoad,
@@ -1490,6 +1491,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           markGuidedLoadCutOff(slot);
         }
         mayHoldLoadWhileLinked = false;
+        cancelSetStart(slot);
         live.markDisconnected(new Date().toISOString());
         notifySlot(server, slotId, SESSION_URI, sessionUriForSlot);
         notifySlot(server, slotId, SET_URI, setUriForSlot);
