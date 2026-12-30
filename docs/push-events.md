@@ -406,7 +406,7 @@ spoken cue follows from it. It carries no `slot` — see the
 
 With `VMCP_DASHBOARD_CONTROL` on, a screen can also act on the units (VW-1143). Each command
 that ran sends one `ui_action`, after it has finished: `control.release_load`,
-`control.start_workout`, `control.end_workout`, `control.next_exercise`,
+`control.connect`, `control.start_workout`, `control.end_workout`, `control.next_exercise`,
 `control.apply_offered_load` or `control.step_load`. `confirmed` says how
 it ended:
 
@@ -517,6 +517,7 @@ has been read. Do not make a refused change with `device.set_weight`, which skip
 | `loads_differ`, `settings_unknown`              | A step from two different loads, or a unit that has not reported.             |
 | `nothing_to_undo`                               | No earlier spoken change on this lift to go back from.                        |
 | `already_lent`, `command_in_flight`             | Another change is still running; retry in a moment.                           |
+| `connecting`                                    | A tap is connecting the units. Retry when that has finished.                  |
 | `no_connected_slot`, `no_weight_context`        | No unit is connected, or the fast-path is not wired in this build.            |
 
 Conversation about weight ("how much should I use", "that was seventy pounds last

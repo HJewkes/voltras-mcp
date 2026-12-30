@@ -9,7 +9,9 @@
 
 import { VoltraManager } from '@voltras/node-sdk';
 import type { Config } from '../config.js';
+import { reportingMockManager } from './reporting-mock.js';
 
 export function selectAdapter(config: Config): VoltraManager {
-  return config.adapter === 'mock' ? VoltraManager.forMock() : VoltraManager.forNodeNoble();
+  if (config.adapter !== 'mock') return VoltraManager.forNodeNoble();
+  return config.mockReportsLoad === 'on' ? reportingMockManager() : VoltraManager.forMock();
 }

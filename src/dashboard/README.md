@@ -129,6 +129,8 @@ A command that may change a unit runs through `control/run-command.ts`, never th
 action layer, for the same reason as above. The runner claims the id, checks that the screen
 is fresh, takes a loan of the device, runs the command and completes the row. The row holds no
 load, so results live in memory and are gone after a restart. "Release load" does not use it.
+"Connect" (`control/connect-units.ts`, VW-1280) sets `withoutLoan`: it waits on the lifter for longer
+than a loan lasts, so it runs as a counted device command and every loan is refused meanwhile.
 To add a command, pass one built with `controlCommand` to `createDashboardControl`, and list
 its name in `remote/device-writes.ts`. "Start workout", "End workout" and "Next exercise"
 (`control/start-workout.ts`, `control/end-workout.ts`, `control/next-exercise.ts`) are the first

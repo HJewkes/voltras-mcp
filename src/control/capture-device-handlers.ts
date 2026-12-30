@@ -1,6 +1,6 @@
 // The tool handlers a control command may run (VW-1143), with no lease guard on them.
 //
-// Only code that runs on a loan may hold these. They are kept apart from the action layer's
+// Only code that runs as a control command may hold these. They are kept apart from the action layer's
 // captured tools, and no route takes a tool name to reach one.
 
 import { captureTools } from '../actions/capture-handlers.js';
@@ -15,6 +15,8 @@ import type { CommandResult } from './run-command.js';
 
 /** `set.start` and every guided load are absent, because they switch a motor on. */
 export const CONTROL_TOOLS = [
+  'device.scan',
+  'device.connect',
   'bilateral.cascade',
   'session.start',
   'session.end',

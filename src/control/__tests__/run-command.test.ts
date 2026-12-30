@@ -273,7 +273,7 @@ describe('the loan', () => {
 });
 
 describe('the captured handlers', () => {
-  it('are the five a command needs, and the action layer has no way to the device one', () => {
+  it('are the ones a command needs, and the action layer has no way to the device one', () => {
     expect(Object.keys(captureDeviceHandlers(state))).toEqual([...CONTROL_TOOLS]);
     expect(CONTROL_TOOLS).not.toContain('set.start');
     expect(captureActionHandlers(state).has('bilateral.cascade')).toBe(false);

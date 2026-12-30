@@ -24,6 +24,7 @@ describe('loadConfig', () => {
       cuesMidSet: 'off',
       cueDelivery: 'off',
       autoArm: 'on',
+      mockReportsLoad: 'off',
       effortCue: 'off',
       pushDetail: 'compact',
       debugTools: 'off',
