@@ -16,7 +16,7 @@
       "file": "src/state/device-exit.ts",
       "find": "      hold.held = true;\n",
       "replace": "",
-      "kills": ["refuses a spoken weight"]
+      "kills": ["answers a second unload at once and queues no second release"]
     },
     {
       "name": "the hold ends at the answer",
@@ -146,13 +146,6 @@
       "kills": ["refuses slot.swap {} before anything is queued"]
     },
     {
-      "name": "a spoken weight reaches a held slot",
-      "file": "src/state/load-state.ts",
-      "find": "  if (isReleaseHeld(slot)) return 'unknown';\n",
-      "replace": "",
-      "kills": ["refuses a spoken weight"]
-    },
-    {
       "name": "a motor start does not wait for a running unload",
       "file": "src/lease-guard.ts",
       "find": "if (MOTOR_START_COMMANDS.has(name)) await Promise.all(reach.map(unloadsAnswered));",
@@ -204,7 +197,6 @@
       "replace": "  return [...named];",
       "kills": [
         "refuses set.start on the other side, and names the held one",
-        "refuses a spoken weight on the other side",
         "waits for the other side to finish before it starts a motor"
       ]
     },

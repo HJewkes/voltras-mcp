@@ -157,6 +157,15 @@
       "find": " || readSlotLoadState(slot) === 'loaded'",
       "replace": "",
       "kills": ["is left alone while a unit reads loaded, and nothing is said"]
+    },
+    {
+      "name": "a held release does not count",
+      "file": "src/state/load-state.ts",
+      "find": "  if (isReleaseHeld(slot)) return 'unknown';\n",
+      "replace": "",
+      "kills": [
+        "is left alone while the release of one unit is held, though its motor reads unloaded"
+      ]
     }
   ]
 }

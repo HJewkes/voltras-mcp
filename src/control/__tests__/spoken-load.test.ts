@@ -250,6 +250,12 @@ describe('a load that may not be changed now', () => {
     await refuses('drop ten', 'engaged', 'a cable may be loaded');
   });
 
+  it('is left alone while the release of one unit is held, though its motor reads unloaded', async () => {
+    const hold = { running: 1, held: true, exitOwed: false, answered: Promise.resolve() };
+    bench.state.slots.get('right')!.unloadHold = hold;
+    await refuses('drop ten', 'engaged', 'a cable may be loaded');
+  });
+
   it('is left alone while a screen has the units', async () => {
     let end = (): void => undefined;
     const loan = bench.state.lease.borrow(() => new Promise<void>((resolve) => (end = resolve)));
