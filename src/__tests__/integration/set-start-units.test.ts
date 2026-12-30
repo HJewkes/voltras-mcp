@@ -71,6 +71,7 @@ class FakeVoltraClient {
   isRecording = false;
   isRowingActive = false;
   guidedLoadState = { phase: 'idle', countdownRemainingMs: null };
+  readonly recordingState = 'ready';
   startRecording(): Promise<void> {
     if (this.failStart) return Promise.reject(new Error('start write failed'));
     this.starts += 1;

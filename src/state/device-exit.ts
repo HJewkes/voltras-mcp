@@ -28,7 +28,7 @@ import {
 import { getSlot, type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
 import { trackUnitWork } from './unit-work.js';
-import { UNLOAD_ANSWER_MS, isReleaseHeld, type UnloadHold } from './unload-hold.js';
+import { UNLOAD_ANSWER_MS, countRelease, isReleaseHeld, type UnloadHold } from './unload-hold.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
 export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engaging', 'active']);
@@ -104,10 +104,14 @@ export function settleSideUnload(
  * `unconfirmed` and its slot is held until the whole unload has settled, the guided-load exit
  * included. On a held slot no second write goes out: it would only queue behind the first.
  */
-async function answerInTime(state: ServerState, slotId: string): Promise<SideUnload> {
+async function answerInTime(
+  state: ServerState,
+  slotId: string,
+  opts: { alsoWhenHeld?: boolean } = {},
+): Promise<SideUnload> {
   const slot = getSlot(state, slotId);
   const pending: SideUnload = { slotId, outcome: 'unconfirmed' };
-  if (isReleaseHeld(slot)) return pending;
+  if (isReleaseHeld(slot) && opts.alsoWhenHeld !== true) return pending;
   const hold = (slot.unloadHold ??= {
     running: 0,
     held: false,
@@ -160,6 +164,18 @@ export async function settleUnitUnload(
   const located = locateUnit(state, unit);
   if (located === undefined) return { slotId, outcome: 'offline' };
   return { ...(await settleSideUnload(state, located.slot.slotId, unload)), slotId };
+}
+
+/**
+ * Release a unit whose guided load started after it was called off. On a held slot too: the release
+ * already queued there was decided before the start landed, so it does not end a guided load
+ * (VW-1198). Never rejects.
+ */
+export async function unloadLateStart(state: ServerState, unit: BoundUnit): Promise<SideUnload> {
+  const { slotId } = unit.slot;
+  const located = locateUnit(state, unit);
+  if (located?.client.isConnected !== true) return { slotId, outcome: 'offline' };
+  return { ...(await answerInTime(state, located.slot.slotId, { alsoWhenHeld: true })), slotId };
 }
 
 /** A side's release as a report: a rejected write becomes `failed`, never a throw. */
@@ -262,6 +278,7 @@ export async function releaseSlotMotor(state: ServerState, slotId: string): Prom
   // Unload acts now; a between-sets release still waiting on the lifter is moot (VW-1001).
   delete slot.motorRelease;
   const { client } = slot;
+  countRelease(client);
   await trackUnitWork(client, () => client.unloadDevice());
   if (slot.client === client) noteMotorCommandResult(slot);
   return readRelease(client);
@@ -283,6 +300,7 @@ export async function sendGuidedLoadExit(
   releaseConfirmed = false,
 ): Promise<void> {
   await trackUnitWork(unit.client, async () => {
+    countRelease(unit.client);
     try {
       await unit.client.exitGuidedLoad();
     } catch (err) {

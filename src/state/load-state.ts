@@ -114,6 +114,8 @@ export function readSlotLoadState(slot: LoadStateSlot): LoadState {
   // VW-1198: a release that can still land late settles nothing until it has.
   if (isReleaseHeld(slot)) return 'unknown';
   const { client, loadUncertainty } = slot;
+  // A trigger on its way can still land behind a release that was confirmed.
+  if (client.isConnected && isGuidedLoadTriggerInFlight(client)) return 'unknown';
   const verdict = deriveLoadState(
     client.isConnected,
     client.guidedLoadState,

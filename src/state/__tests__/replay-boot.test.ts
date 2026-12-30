@@ -69,6 +69,7 @@ beforeEach(async () => {
   connection = createClientConnection();
   connection.activate(state);
   const { client, live } = getSlot(state);
+  vi.spyOn(client, 'prepareRecording').mockResolvedValue(undefined);
   vi.spyOn(client, 'startRecording').mockResolvedValue(undefined);
   vi.spyOn(client, 'connectedDeviceId', 'get').mockReturnValue('unit-a');
   unit = {};

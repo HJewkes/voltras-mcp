@@ -16,7 +16,7 @@ import type { ServerState, SlotState } from '../state/server-state.js';
 import { isStillBound, raiseLoadDoubt, type BoundUnit } from '../state/device-load-marks.js';
 import { noteSlotDisconnect } from '../state/load-state.js';
 import { trackUnitWork } from '../state/unit-work.js';
-import { isReleaseHeld } from '../state/unload-hold.js';
+import { countRelease, isReleaseHeld } from '../state/unload-hold.js';
 import { UserFacingError } from '../user-facing-error.js';
 
 /** For the return to Idle and the motor stop together. */
@@ -34,6 +34,8 @@ const running = new WeakMap<object, Promise<unknown>>();
 export function disconnectOnce<T>(client: VoltraClient, disconnect: () => Promise<T>): Promise<T> {
   const current = running.get(client) as Promise<T> | undefined;
   if (current !== undefined) return current;
+  // It stops the motor, so a start that is under way must not go on after it.
+  countRelease(client);
   const mine = trackUnitWork(client, disconnect).finally(() => running.delete(client));
   running.set(client, mine);
   return mine;

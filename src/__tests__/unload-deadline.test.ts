@@ -13,12 +13,21 @@ import { log } from '../logger.js';
 import { LOAD_COMMANDS } from '../lease-guard.js';
 import { noteSlotDisconnect, readSlotLoadState } from '../state/load-state.js';
 import { bootstrapState, type ServerState } from '../state/server-state.js';
-import { createSlot, removeSlot, swapSlots } from '../state/slot-manager.js';
+import { beginSetStart } from '../state/set-start-latch.js';
+import { createSlot, removeSlot, resetPrimarySlot, swapSlots } from '../state/slot-manager.js';
 import { isReleaseHeld, UNLOAD_ANSWER_MS } from '../state/unload-hold.js';
 import { isDeviceCommand } from '../state/device-command-gate.js';
 import { createWeightFastPath } from '../tools/voice-weight.js';
 import { makeVoiceWeight } from '../tools/voice-weight-context.js';
 import type { WriteToolName } from '../actions/command-summary.js';
+
+// The handover's wait for a set.start uses this module, which fake timers do not reach.
+vi.mock('node:timers/promises', () => ({
+  setTimeout: (ms: number) => new Promise((resolve) => setTimeout(resolve, ms)),
+}));
+
+/** How long a handover waits for a set.start before it gives up on it. */
+const SET_START_SETTLE_MS = 3000;
 
 interface QueuedUnit {
   /** Queue a write that never settles until `finish`, as a stalled radio write would. */
@@ -35,8 +44,8 @@ let writes: string[];
 
 type Payload = Record<string, unknown> & { code?: string; sides?: Record<string, unknown>[] };
 
-async function call(name: string, args: object = {}): Promise<Payload> {
-  const handler = coach.placeholders.get(name)!.handler as (
+async function call(name: string, args: object = {}, client = coach): Promise<Payload> {
+  const handler = client.placeholders.get(name)!.handler as (
     args: unknown,
     extra: unknown,
   ) => Promise<{ content: { text: string }[] }>;
@@ -65,6 +74,7 @@ function connect(slotId: string, answer: 'confirms' | 'fails' = 'confirms'): Que
   for (const name of ['setMode', 'setWeight', 'startRecording', 'startGuidedLoad']) {
     client[name] = record(name);
   }
+  client.recordingState = 'ready';
   client.exitGuidedLoad = async () => {
     await record('exit')();
     client.guidedLoadState = { phase: 'exited' };
@@ -607,4 +617,214 @@ it('every device command is either refused on a held slot or known to be safe th
       'slot.unbind',
     ].sort(),
   );
+});
+
+describe('a handover with a write to one unit hung', () => {
+  let next: ClientConnection;
+
+  /** The call's answer on the client that wants the lease, or `undefined` while it has none. */
+  function onNext(name: string, args: object = {}): { answer: Payload | undefined } {
+    const seen: { answer: Payload | undefined } = { answer: undefined };
+    void call(name, args, next).then((answer) => (seen.answer = answer));
+    return seen;
+  }
+
+  const sideOf = (answer: Payload | undefined, slotId: string) =>
+    (answer?.surrender as Payload[] | undefined)?.find((side) => side.slotId === slotId);
+
+  beforeEach(() => {
+    next = createClientConnection('next', { debugTools: 'off' });
+    next.activate(state);
+    state.lease.tryAcquire('coach');
+  });
+
+  it('a forced takeover ends in time, and names the side that may be loaded', async () => {
+    connect('left').hang();
+    connect('right');
+
+    const takeover = onNext('system.lease_acquire', { force: true });
+    await pass(0);
+    expect(writes).toEqual(['unload:right']);
+    await pass(UNLOAD_ANSWER_MS);
+
+    expect(takeover.answer).toMatchObject({ acquired: true, takenFrom: 'coach' });
+    expect(takeover.answer?.warning).toContain('may still be loaded');
+    expect(sideOf(takeover.answer, 'right')).toMatchObject({ unloaded: true });
+    expect(sideOf(takeover.answer, 'left')).toMatchObject({
+      unloaded: false,
+      error: expect.stringContaining("the unit's own controls") as string,
+    });
+    expect((await call('device.set_weight', { slot: 'right', lbs: 20 }, next)).code).toBe(
+      undefined,
+    );
+    expect(writes).toContain('setWeight:right');
+    expect((await call('device.set_weight', { slot: 'left', lbs: 20 }, next)).code).toBe(
+      'RELEASE_PENDING',
+    );
+  });
+
+  it('with no side released it is refused in time, and the holder can go on', async () => {
+    const unit = connect('left');
+    const older = unit.hang();
+
+    const takeover = onNext('system.lease_acquire', { force: true });
+    await pass(UNLOAD_ANSWER_MS);
+
+    expect(takeover.answer).toMatchObject({ acquired: false, forced: true });
+    expect(takeover.answer?.warning).toContain('THE CABLE MAY STILL BE LOADED');
+    expect(state.lease.isTransferring()).toBe(false);
+    expect(state.lease.isHeldBy('coach')).toBe(true);
+    older.finish();
+    await pass(0);
+    expect((await call('device.set_weight', { slot: 'left', lbs: 20 })).code).toBe(undefined);
+  });
+
+  it('acceptLoadedDevice moves the lease, and the held side stays refused to its new holder', async () => {
+    const older = connect('left').hang();
+
+    const takeover = onNext('system.lease_acquire', { force: true, acceptLoadedDevice: true });
+    await pass(UNLOAD_ANSWER_MS);
+
+    expect(takeover.answer).toMatchObject({ acquired: true, takenFrom: 'coach' });
+    const refused = await call('device.set_weight', { slot: 'left', lbs: 20 }, next);
+    expect(refused.code).toBe('RELEASE_PENDING');
+    older.finish();
+    await pass(0);
+    expect((await call('device.set_weight', { slot: 'left', lbs: 20 }, next)).code).toBe(undefined);
+    expect(writes).toEqual(['unload:left', 'setWeight:left']);
+  });
+
+  it('a takeover asked again while the side is held answers at once and queues nothing', async () => {
+    const older = connect('left').hang();
+    onNext('system.lease_acquire', { force: true });
+    await pass(UNLOAD_ANSWER_MS);
+
+    const again = onNext('system.lease_acquire', { force: true });
+    await pass(0);
+
+    expect(again.answer).toMatchObject({ acquired: false });
+    older.finish();
+    await pass(0);
+    expect(writes).toEqual(['unload:left']);
+  });
+
+  describe('that is a set.start', () => {
+    async function hungSetStart() {
+      const unit = connect('left');
+      await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+      const older = unit.hang();
+      const setStart = start('set.start', { slot: 'left' });
+      await pass(0);
+      return { older, setStart };
+    }
+
+    it('the takeover is refused in time, and says the side may be loaded', async () => {
+      const { older } = await hungSetStart();
+
+      const takeover = onNext('system.lease_acquire', { force: true });
+      await pass(SET_START_SETTLE_MS + UNLOAD_ANSWER_MS);
+
+      expect(takeover.answer).toMatchObject({ acquired: false, forced: true });
+      expect(takeover.answer?.warning).toContain('may still be loaded');
+      expect(state.lease.isTransferring()).toBe(false);
+      older.finish();
+      await pass(0);
+      expect(writes).toEqual(['startRecording:left', 'unload:left']);
+    });
+
+    it('acceptLoadedDevice still moves the lease, and the late start opens no set', async () => {
+      const { older, setStart } = await hungSetStart();
+
+      const takeover = onNext('system.lease_acquire', { force: true, acceptLoadedDevice: true });
+      await pass(SET_START_SETTLE_MS + UNLOAD_ANSWER_MS);
+
+      expect(takeover.answer).toMatchObject({ acquired: true, takenFrom: 'coach' });
+      expect(sideOf(takeover.answer, 'left')).toMatchObject({ unloaded: false });
+      older.finish();
+      await pass(0);
+      expect(setStart.answer?.code).toBe('LEASE_LOST');
+      expect(slotOf('left').live.set).toBeUndefined();
+      expect(writes).toEqual(['startRecording:left', 'unload:left']);
+      expect(loadOf('left')).toBe('unloaded');
+    });
+  });
+
+  it('a set.start still waiting to begin does not start the motor after the takeover', async () => {
+    connect('left');
+    await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    const setUp = vi.fn(async () => undefined);
+    Object.assign(slotOf('left').client, { recordingState: 'idle', prepareRecording: setUp });
+    let release!: () => void;
+    slotOf('left').releaseInFlight = new Promise((resolve) => (release = resolve));
+    const setStart = start('set.start', { slot: 'left' });
+    await pass(0);
+
+    const takeover = onNext('system.lease_acquire', { force: true, acceptLoadedDevice: true });
+    await pass(SET_START_SETTLE_MS + UNLOAD_ANSWER_MS);
+    expect(takeover.answer).toMatchObject({ acquired: true });
+    release();
+    await pass(0);
+
+    expect(setStart.answer?.code).toBe('LEASE_LOST');
+    expect(setUp).not.toHaveBeenCalled();
+    expect(writes).toEqual(['unload:left']);
+  });
+
+  it('a reset of the primary slot ends a start still on its old client', () => {
+    beginSetStart(slotOf('primary'));
+
+    resetPrimarySlot(state);
+
+    expect(slotOf('primary').setStartInFlight).toBe(false);
+  });
+
+  it('a set.start cut off by a drop does not block the next connection', async () => {
+    const settled = async (name: string, args: object = {}): Promise<Payload> => {
+      const work = call(name, args);
+      await pass(30_000);
+      return work;
+    };
+    await settled('device.scan');
+    const deviceId = state.manager.devices[0].id;
+    await settled('device.connect', { deviceId });
+    // Not `settled`: with a session open the mock unit soon starts lifting on its own.
+    start('session.start', { exerciseId: 'cable-chest-press' });
+    await pass(100);
+    const adapter = slotOf('primary').client.getAdapter()!;
+    vi.spyOn(adapter, 'write').mockImplementation(() => new Promise(() => {}));
+    start('set.start');
+    await pass(0);
+    expect(slotOf('primary').setStartInFlight).toBe(true);
+
+    await adapter.disconnect();
+    expect(slotOf('primary').setStartInFlight).toBe(false);
+    await settled('device.scan');
+    await settled('device.connect', { deviceId });
+    start('session.start', { exerciseId: 'cable-chest-press' });
+    await pass(100);
+    const next = start('set.start');
+    await pass(1000);
+    expect(next.answer).toHaveProperty('setId');
+  });
+
+  it('lease_release and a client that goes away let go in time', async () => {
+    const older = connect('left').hang();
+
+    const release = start('system.lease_release');
+    await pass(UNLOAD_ANSWER_MS);
+    expect(release.answer).toMatchObject({ released: true });
+    expect(release.answer?.warning).toContain('may still be loaded');
+    older.finish();
+    await pass(0);
+
+    state.lease.tryAcquire('coach');
+    (slotOf('left').client as { motorState: string }).motorState = 'engaged';
+    connect('right').hang();
+    let closed = false;
+    void coach.close(state).then(() => (closed = true));
+    await pass(UNLOAD_ANSWER_MS);
+    expect(closed).toBe(true);
+    expect(state.lease.peek()).toBeNull();
+    expect(state.lease.isTransferring()).toBe(false);
+  });
 });

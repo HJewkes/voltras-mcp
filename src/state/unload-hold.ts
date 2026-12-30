@@ -29,6 +29,18 @@ export interface UnloadHold {
   answered: Promise<unknown>;
 }
 
+const releases = new WeakMap<object, number>();
+
+/** Count a release that is about to be written to this client, whoever asked for it. */
+export function countRelease(client: object): void {
+  releases.set(client, releasesOf(client) + 1);
+}
+
+/** How many releases were written to this client so far, finished or not. */
+export function releasesOf(client: object): number {
+  return releases.get(client) ?? 0;
+}
+
 export interface HoldableSlot {
   unloadHold?: UnloadHold;
 }
