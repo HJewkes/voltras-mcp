@@ -4,35 +4,54 @@
     {
       "name": "the volume is one cable's",
       "file": "src/dashboard/read-models/session-totals.ts",
-      "find": "volume: own + other",
-      "replace": "volume: own",
-      "kills": [
-        "the session totals for work two units did (VW-1176) add both cables on a shared bar"
-      ]
-    },
-    {
-      "name": "one unit's work is doubled",
-      "file": "src/dashboard/read-models/session-totals.ts",
-      "find": "volume: own + other",
-      "replace": "volume: own * 2",
+      "find": "volume: (workOf(set) ?? 0) + (workOf(partner) ?? 0)",
+      "replace": "volume: workOf(set) ?? 0",
       "kills": [
         "the session totals for work two units did (VW-1176) add each side's own reps at its own load on separate handles"
       ]
     },
     {
+      "name": "one unit's work is doubled",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "volume: (workOf(set) ?? 0) + (workOf(partner) ?? 0)",
+      "replace": "volume: (workOf(set) ?? 0) * 2",
+      "kills": [
+        "the session totals for work two units did (VW-1176) add each side's own reps at its own load on separate handles"
+      ]
+    },
+    {
+      "name": "a bar adds each unit's own reps",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "if (isBar) return barWork(set, partner);",
+      "replace": "if (isBar) return { reps: barWork(set, partner).reps, volume: (workOf(set) ?? 0) + (workOf(partner) ?? 0) };",
+      "kills": [
+        "the session totals for work two units did (VW-1176) use the bar's one count for both the reps and the volume when the units disagree"
+      ]
+    },
+    {
       "name": "a missing load is taken as nothing",
       "file": "src/dashboard/read-models/session-totals.ts",
-      "find": "if (own === undefined || other === undefined) return { reps, volume: 'one_unit_missing' };",
-      "replace": "if (own === undefined || other === undefined) return { reps, volume: (own ?? 0) + (other ?? 0) };",
+      "find": "if ((set.weightLbs === undefined) !== (partner.weightLbs === undefined)) return true;",
+      "replace": "",
       "kills": [
         "the session totals for work two units did (VW-1176) leave a set out, and say so, when the other load is not on record"
       ]
     },
     {
+      "name": "a unit with no reps is taken as no work",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "return repsOf(set) > 0 !== repsOf(partner) > 0;",
+      "replace": "return false;",
+      "kills": [
+        "the session totals for work two units did (VW-1176) leave a set out when one unit has a load and no reps, on a shared bar",
+        "the session totals for work two units did (VW-1176) leave a set out when one unit has a load and no reps, on separate handles"
+      ]
+    },
+    {
       "name": "a lone unit's work passes as the whole",
       "file": "src/dashboard/read-models/session-totals.ts",
-      "find": "isHalfOfAPair(set, cards) ? 'one_unit_missing' : own",
-      "replace": "own",
+      "find": "isHalfOfAPair(set, cards) ? 'one_unit_missing' : work",
+      "replace": "work",
       "kills": [
         "the session totals for work two units did (VW-1176) never double one unit to fill the gap: a pair with no partner row"
       ]
@@ -49,8 +68,8 @@
     {
       "name": "each page shows its own side's reps",
       "file": "src/dashboard/read-models/session-totals.ts",
-      "find": "Math.max(rowOrLoggedReps(set), rowOrLoggedReps(partner))",
-      "replace": "rowOrLoggedReps(set)",
+      "find": "const most = Math.max(rowOrLoggedReps(set), rowOrLoggedReps(partner));",
+      "replace": "const most = rowOrLoggedReps(set);",
       "kills": [
         "the session totals for work two units did (VW-1176) add each side's own reps at its own load on separate handles"
       ]

@@ -101,7 +101,7 @@ export interface SessionSummaryExercise {
   volumeLbs: number | null;
   /** Sets with reps and no load, which `volumeLbs` leaves out. */
   unloadedSetCount: number;
-  /** Sets `volumeLbs` leaves out because the other unit's row or load is not on record. */
+  /** Sets `volumeLbs` leaves out because the other unit's row, load or reps are not on record. */
   oneUnitMissingCount: number;
   topWeightLbs: number | null;
   bestRepVelocity: number | null;

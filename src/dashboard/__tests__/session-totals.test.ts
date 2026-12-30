@@ -94,6 +94,26 @@ describe('the session totals for work two units did (VW-1176)', () => {
     });
   });
 
+  it("use the bar's one count for both the reps and the volume when the units disagree", async () => {
+    await pair(BAR, { count: 12, weightLbs: 40 }, { count: 10, weightLbs: 40 });
+
+    expect(await fromBothSides()).toMatchObject({ totalReps: 10, volumeLbs: 800 });
+  });
+
+  it.each([
+    ['a shared bar', BAR],
+    ['separate handles', HANDLES],
+  ])('leave a set out when one unit has a load and no reps, on %s', async (_, exerciseId) => {
+    await pair(exerciseId, { count: 10, weightLbs: 40 }, { count: 0, weightLbs: 40 });
+
+    expect(await fromBothSides()).toMatchObject({
+      setCount: 1,
+      totalReps: 10,
+      volumeLbs: null,
+      leftOutLabel: 'excl. 1 set missing one unit',
+    });
+  });
+
   it('count a pair once when one session holds both rows', async () => {
     const group = { bilateralGroupId: 'same-session' };
     await put(LEFT, HANDLES, { count: 12, weightLbs: 20, ...group });
