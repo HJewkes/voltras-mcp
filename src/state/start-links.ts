@@ -19,9 +19,18 @@ export function noteStartLink(state: ServerState, link: StartLink): void {
   state.startLinks.set(link.assignmentId, link);
 }
 
-/** The coach has asked for this link too, or it is gone: "End workout" may not take it back. */
-export function forgetStartLink(state: ServerState, assignmentId: string): void {
-  state.startLinks?.delete(assignmentId);
+/**
+ * The coach asks for this link too, so "End workout" may not take it back. Call it in the same tick
+ * as the store call that finds the link: a wait between the two would let the link go in between.
+ */
+export function forgetStartLink(
+  state: ServerState,
+  link: { sessionId: string; workoutTemplateId?: string | undefined },
+): void {
+  for (const { assignmentId, sessionId, workoutTemplateId } of state.startLinks?.values() ?? []) {
+    if (sessionId !== link.sessionId || workoutTemplateId !== link.workoutTemplateId) continue;
+    state.startLinks?.delete(assignmentId);
+  }
 }
 
 export function startLinksTo(state: ServerState, workoutTemplateId: string): StartLink[] {

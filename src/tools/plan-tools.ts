@@ -1776,6 +1776,7 @@ async function completeWorkout(
     throw new ToolError('NOT_FOUND', `No session with id "${sessionId}" exists.`);
   }
   const blockBoundary = await resolveCompleteWorkoutBlockBoundary(state, template);
+  forgetStartLink(state, { sessionId, workoutTemplateId: template.id });
   // Idempotent: a retry gets the existing (session, template) link back (VW-536).
   const { assignment } = await state.store.putProgramAssignmentIfAbsent({
     id: randomUUID(),
@@ -1783,7 +1784,6 @@ async function completeWorkout(
     workoutTemplateId: input.workoutTemplateId,
     assignedAt: new Date().toISOString(),
   });
-  forgetStartLink(state, assignment.id);
   return { assignment, blockBoundary, current: await readCurrent(state) };
 }
 
@@ -1803,11 +1803,9 @@ async function attachToSession(
   }
   // A retry gets its link back without re-resolving the target; the write below is what
   // guarantees one link per target when two calls race (VW-536).
+  forgetStartLink(state, input);
   const prior = await existingLink(state, input);
-  if (prior !== undefined) {
-    forgetStartLink(state, prior.id);
-    return { assignment: prior };
-  }
+  if (prior !== undefined) return { assignment: prior };
   if (input.plannedExerciseId !== undefined) {
     const planned = await findPlannedExerciseById(state, input.plannedExerciseId);
     if (planned === undefined) {

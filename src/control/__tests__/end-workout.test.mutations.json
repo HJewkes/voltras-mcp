@@ -125,12 +125,15 @@
       ]
     },
     {
-      "name": "a logged free-weight set does not count",
-      "file": "src/control/unused-start.ts",
-      "find": "    if (await hasLoggedSet(state, links)) continue;\n",
-      "replace": "",
+      "name": "a set on a session with no link does not count",
+      "file": "src/store/sqlite-store.ts",
+      "find": "(lifter IS NULL AND started_at >= ?)",
+      "replace": "(lifter IS NULL AND started_at >= ? AND 1 = 0)",
       "kills": [
-        "end workout with no set recorded marks it done when a free-weight set was logged since the start"
+        "end workout with no set recorded marks it done when a free-weight set was logged since the start",
+        "end workout with no set recorded keeps it done when a free-weight set is logged while it is ending",
+        "end workout with no set recorded keeps it done when a set is stored on a session with no link while it is ending",
+        "end workout with no set recorded keeps it done when the coach restarted a session, and the sets are on the new one"
       ]
     },
     {
@@ -146,16 +149,22 @@
     {
       "name": "the coach marking it done leaves the link to be taken back",
       "file": "src/tools/plan-tools.ts",
-      "find": "  forgetStartLink(state, assignment.id);\n",
+      "find": "  forgetStartLink(state, { sessionId, workoutTemplateId: template.id });\n",
       "replace": "",
-      "kills": ["end workout with no set recorded marks it done when the coach marked it done"]
+      "kills": [
+        "end workout with no set recorded marks it done when the coach marked it done",
+        "end workout with no set recorded keeps it done when the coach marks it done while it is ending"
+      ]
     },
     {
       "name": "the coach attaching it leaves the link to be taken back",
       "file": "src/tools/plan-tools.ts",
-      "find": "    forgetStartLink(state, prior.id);\n",
+      "find": "  forgetStartLink(state, input);\n",
       "replace": "",
-      "kills": ["end workout with no set recorded marks it done when the coach attached it as well"]
+      "kills": [
+        "end workout with no set recorded marks it done when the coach attached it as well",
+        "end workout with no set recorded keeps it done when the coach attaches it while it is ending"
+      ]
     },
     {
       "name": "a stored set does not keep the link",
@@ -166,6 +175,52 @@
         "end workout with no set recorded marks it done when one unit recorded a set",
         "end workout with no set recorded marks it done when the unit that recorded a set has already ended",
         "end workout with no set recorded keeps the link of a session that records a set while it is ending"
+      ]
+    },
+    {
+      "name": "a link the coach asked for while it was ending is taken back",
+      "file": "src/control/end-workout.ts",
+      "find": "  if (!unused.every(({ assignmentId }) => state.startLinks?.has(assignmentId))) return 'kept';\n",
+      "replace": "",
+      "kills": [
+        "end workout with no set recorded keeps it done when the coach marks it done while it is ending",
+        "end workout with no set recorded keeps it done when the coach attaches it while it is ending"
+      ]
+    },
+    {
+      "name": "the coach's mark counts only once the store has answered",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  forgetStartLink(state, { sessionId, workoutTemplateId: template.id });\n",
+      "replace": "  await Promise.resolve().then(() => state.store.putProgramAssignmentIfAbsent({ id: randomUUID(), sessionId, workoutTemplateId: template.id, assignedAt: '' }));\n  forgetStartLink(state, { sessionId, workoutTemplateId: template.id });\n",
+      "kills": [
+        "end workout with no set recorded keeps it done when plan.complete_workout has yet to hear from the store"
+      ]
+    },
+    {
+      "name": "the coach's attach counts only once the store has answered",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  forgetStartLink(state, input);\n  const prior = await existingLink(state, input);\n",
+      "replace": "  const prior = await existingLink(state, input);\n  forgetStartLink(state, input);\n",
+      "kills": [
+        "end workout with no set recorded keeps it done when plan.attach_to_session has yet to hear from the store"
+      ]
+    },
+    {
+      "name": "a guest's set counts",
+      "file": "src/store/sqlite-store.ts",
+      "find": "(lifter IS NULL AND started_at >= ?)",
+      "replace": "(started_at >= ?)",
+      "kills": [
+        "end workout with no set recorded offers it again when the only sets are a guest's or from before the start"
+      ]
+    },
+    {
+      "name": "a set from before the start counts",
+      "file": "src/store/sqlite-store.ts",
+      "find": "(lifter IS NULL AND started_at >= ?)",
+      "replace": "(lifter IS NULL AND ? != '')",
+      "kills": [
+        "end workout with no set recorded offers it again when the only sets are a guest's or from before the start"
       ]
     }
   ]

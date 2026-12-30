@@ -56,7 +56,7 @@ async function planEnd(state: ServerState): Promise<EndPlan> {
     const isOurs = !one.isIdle && one.session.lifter === undefined;
     return { ...one, workoutTemplateId: one.own ?? (isOurs ? workoutId : null) };
   });
-  const unused = await findUnusedStartLinks(state, counted);
+  const unused = findUnusedStartLinks(state, counted);
   const links = counted.flatMap(({ slotId, session, isIdle, workoutTemplateId }) => {
     if (isIdle || workoutTemplateId === null || isUnused(unused, workoutTemplateId)) return [];
     return [{ slotId, sessionId: session.sessionId, workoutTemplateId }];
@@ -100,19 +100,24 @@ async function endWorkout(deps: WorkoutDeps, plan: EndPlan): Promise<CommandResu
   return { outcome: 'ok', result };
 }
 
-/** `kept` when a set was stored after all, or when another client has the units by now. */
+/**
+ * `kept` when a set was stored after all, when the coach asked for one of the links meanwhile, or
+ * when another client has the units by now. No wait between these checks and the removal.
+ */
 async function takeBack(
   state: ServerState,
   unused: readonly StartLink[],
 ): Promise<'removed' | 'kept' | 'failed'> {
   if (unused.length === 0 || isLoanRevoked()) return 'kept';
+  if (!unused.every(({ assignmentId }) => state.startLinks?.has(assignmentId))) return 'kept';
   const ids = unused.map(({ assignmentId }) => assignmentId);
+  const since = unused.map(({ startedAt }) => startedAt).sort()[0];
   try {
-    if (!(await state.store.removeUnusedAssignments(ids))) return 'kept';
+    if (!(await state.store.removeUnusedAssignments(ids, since))) return 'kept';
   } catch (err) {
     log.warn('control: taking back the links of an unused start failed', err);
     return 'failed';
   }
-  for (const id of ids) forgetStartLink(state, id);
+  for (const link of unused) forgetStartLink(state, link);
   return 'removed';
 }
