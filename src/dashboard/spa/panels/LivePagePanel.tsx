@@ -30,6 +30,8 @@ import {
 } from './fatigue-view';
 import { selectLiveVariant } from '../live-page/stage-variant';
 import { deriveBarView } from '../bar-lane';
+import { hasOpenSet } from '../adapter';
+import { needsHold } from '../control/use-hold';
 import { useScreenWakeLock } from '../use-screen-wake-lock';
 
 /**
@@ -77,8 +79,9 @@ export function LivePagePanel({
 }: {
   variantOverride?: LivePageVariant | null;
 }): React.JSX.Element | null {
-  useScreenWakeLock();
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
+  // A phone is in a pocket during a set, where a dark screen takes no taps (VW-1143).
+  useScreenWakeLock(!(needsHold() && snapshot !== null && hasOpenSet(snapshot)));
   const accumulator = useStore(dashboardStore, (s) => s.accumulator);
   const prescription = useStore(dashboardStore, (s) => s.prescription);
   const live = useStore(dashboardStore, (s) => s.live);

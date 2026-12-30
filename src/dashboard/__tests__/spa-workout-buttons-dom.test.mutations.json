@@ -1,0 +1,42 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the list buttons stay during a set",
+      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "find": "snapshot?.session == null || hasOpenSet(snapshot)",
+      "replace": "snapshot?.session == null",
+      "kills": ["where the buttons show shows none of them while a set is open on any unit"]
+    },
+    {
+      "name": "the workout after a finished one is today's",
+      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "find": "isAfterWorkout ? LINES.following",
+      "replace": "isAfterWorkout ? LINES.today",
+      "kills": ["after a workout calls the workout on offer the next one"]
+    },
+    {
+      "name": "a locked phone shows the buttons",
+      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "find": "if (!isShut) return",
+      "replace": "if (!isShut || true) return",
+      "kills": ["the phone lock starts locked, and opens after a hold of one second"]
+    },
+    {
+      "name": "the page leaves from under a question",
+      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "find": "    if (isBusy) return;\n",
+      "replace": "",
+      "kills": ["after a workout does not move to the summary from under a question"]
+    },
+    {
+      "name": "an answer with no list to sit under is not shown",
+      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "find": "if (!hasNotice || (isInList && !isPhone))",
+      "replace": "if (!hasNotice || !isInList || !isPhone)",
+      "kills": [
+        "what it says afterwards keeps the words for a failed end above the next Start card, until the next tap"
+      ]
+    }
+  ]
+}

@@ -428,8 +428,9 @@ hides the button only on a fresh `false`: when updates stop arriving, the button
 
 Every other control route is a command: one `POST` for one thing a tap may do between sets.
 **[Start workout](#start-workout), [End workout](#end-workout), [Next exercise](#next-exercise),
-[Apply planned load](#apply-planned-load) and [Step the load](#step-the-load)**. No page has a button
-for any of them yet. This is what they share (`src/control/run-command.ts`).
+[Apply planned load](#apply-planned-load) and [Step the load](#step-the-load)**. The live page has
+buttons for the first three (`src/dashboard/spa/control/WorkoutButtons.tsx`), and none yet for the
+load. This is what they share (`src/control/run-command.ts`).
 
 The body is `{ actionId, freshness }`, and any fields of the command's own. An unknown field
 answers 400 `invalid_input`. `freshness` is the object of that name in `/api/snapshot`, sent back

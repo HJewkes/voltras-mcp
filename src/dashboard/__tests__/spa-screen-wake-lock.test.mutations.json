@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a phone stays awake in a pocket during a set",
+      "file": "src/dashboard/spa/panels/LivePagePanel.tsx",
+      "find": "useScreenWakeLock(!(needsHold() && snapshot !== null && hasOpenSet(snapshot)))",
+      "replace": "useScreenWakeLock(true)",
+      "kills": [
+        "the live page screen wake lock during a set, a phone (390 x 844) gives the lock up"
+      ]
+    },
+    {
+      "name": "an iPad goes dark during a set",
+      "file": "src/dashboard/spa/panels/LivePagePanel.tsx",
+      "find": "!(needsHold() && snapshot",
+      "replace": "!(snapshot",
+      "kills": ["the live page screen wake lock during a set, an iPad (1180 x 820) keeps the lock"]
+    }
+  ]
+}

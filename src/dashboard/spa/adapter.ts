@@ -488,6 +488,11 @@ export function allowsRelease(snapshot: Snapshot | null): boolean {
   return (snapshot?.control ?? 'off') !== 'off';
 }
 
+/** Whether the server lets a screen start, move on and end a workout (VW-1143). */
+export function allowsWorkout(snapshot: Snapshot | null): boolean {
+  return snapshot?.control === 'workout' || snapshot?.control === 'load';
+}
+
 /** Read the configured rep target from the set's `watch.notifyOn` triggers. */
 function resolveRepTarget(set: SnapshotActiveSet): number | null {
   const triggers = set.watch?.notifyOn;

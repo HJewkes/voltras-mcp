@@ -84,7 +84,8 @@ paired. It is off until you set `VMCP_REMOTE_HOST`. You pair a device from the *
 the Mac. The steps are in `docs/remote-access.md`.
 
 The live page asks the browser to keep the screen on while it is open. If the browser refuses,
-the page asks again at your next click (`src/dashboard/spa/use-screen-wake-lock.ts`).
+the page asks again at your next click (`src/dashboard/spa/use-screen-wake-lock.ts`). On a phone it
+lets the screen go dark during a set, so a phone in a pocket takes no taps.
 
 You can open it at any point in a session. While a session is open, the server sends that
 session's finished sets with every update, so a page opened or reloaded mid-session shows

@@ -14,6 +14,8 @@ vi.hoisted(() => {
 });
 
 import { LivePagePanel } from '../spa/panels/LivePagePanel.js';
+import type { Snapshot } from '../spa/adapter.js';
+import { dashboardStore } from '../spa/store.js';
 import { UnitToggle } from '../spa/UnitToggle.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,6 +54,11 @@ async function showPage(): Promise<void> {
 const tapPage = (): Promise<void> => act(async () => document.body.click());
 const openLivePage = (): Promise<void> =>
   act(async () => root.render(createElement(LivePagePanel)));
+const showSet = (active: Snapshot['sets']['active']): Promise<void> =>
+  act(async () => {
+    const sets = { active, completed: [] };
+    dashboardStore.getState().applySnapshot({ session: null, devices: [], sets }, Date.now());
+  });
 const leaveLivePage = (): Promise<void> => act(async () => root.render(null));
 
 beforeEach(() => {
@@ -143,6 +150,25 @@ describe('the live page screen wake lock', () => {
     await act(async () => kg?.click());
 
     expect(locks).toHaveLength(1);
+  });
+
+  it.each([
+    ['a phone', 390, 844, 'gives the lock up', true],
+    ['an iPad', 1180, 820, 'keeps the lock', false],
+  ])('during a set, %s (%i x %i) %s', async (_name, width, height, _does, isReleased) => {
+    vi.stubGlobal('screen', { width, height });
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('coarse'),
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    await openLivePage();
+    await showSet({ setId: 'set-1', reps: [], repCount: 0 });
+    expect(locks[0]?.released).toBe(isReleased);
+
+    await showSet(null);
+    expect(locks.at(-1)?.released).toBe(false);
+    vi.unstubAllGlobals();
   });
 
   it('does nothing where the browser has no wake lock', async () => {
