@@ -14,6 +14,7 @@ import {
   sessionTimeLine,
   lastSessionLine,
   nextLoad,
+  nextLoadText,
   nextTimeChip,
   repMarks,
   repScheme,
@@ -70,6 +71,11 @@ describe('last session line (VW-930)', () => {
 
   it('converts the load to kg', () => {
     expect(lineFor([pastSet(100, 15)], 'kg')).toBe('Last: 1×15 @ 45 kg');
+  });
+
+  it('says a dumbbell load is for each hand', () => {
+    const pair = { isPerHand: true } as const;
+    expect(lineFor([pastSet(35, 10, pair), pastSet(35, 10, pair)])).toBe('Last: 2×10 @ 35 lb each');
   });
 
   it('lists differing reps, and gives their range past five sets', () => {
@@ -440,5 +446,15 @@ describe('set kind', () => {
 
   it('names a technique set by its purpose', () => {
     expect(setKind(edges('Cable Lateral Raise').sets[0]!, false)).toBe('technique');
+  });
+});
+
+describe('next load for a dumbbell lift logged by hand (VW-1177)', () => {
+  it('counts one hand, as the sets it steps from do', () => {
+    const exercise = chestFly();
+    const perHand = exercise.sets.map((set) => ({ ...set, isPerHand: true as const }));
+
+    expect(nextLoadText(exercise, 'lbs')?.load).toBe('135 lb');
+    expect(nextLoadText({ ...exercise, sets: perHand }, 'lbs')?.load).toBe('135 lb each');
   });
 });

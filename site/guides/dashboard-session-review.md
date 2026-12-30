@@ -11,6 +11,7 @@ sources:
   - src/dashboard/spa/routing.ts
   - src/dashboard/read-models/session-summary.ts
   - src/dashboard/read-models/session-previous.ts
+  - src/dashboard/read-models/session-free-weights.ts
   - src/dashboard/read-models/session-totals.ts
   - src/dashboard/read-models/session-summary-view.ts
   - src/tools/plan-tools.ts
@@ -45,7 +46,8 @@ still open" tag replaces the duration (`src/dashboard/read-models/session-summar
 
 The page loads once and does not poll, because a finished session's numbers do not change
 (`src/dashboard/spa/planner/SessionSummaryPage.tsx`<!-- anchor: does not poll -->). If you opened it on a session in
-progress, reload the page after [`session.end`](/reference/session) to see the final numbers.
+progress, reload the page after [`session.end`](/reference/session) to see the final numbers. Reload
+it too after you log a free-weight set.
 
 <CaptureCallouts
   shot="session-summary"
@@ -99,6 +101,15 @@ On a bar two units share, the load reads "80 lb total", or "40 + 45 lb" when the
 differently, and the reps are the bar's one count. A line above the plan gives each unit's load and
 says that the bar's own weight is not measured. When the other unit's row or load is missing, the
 row reads "40 lb, one unit" (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function setLoadText( -->).
+
+Free-weight sets you logged with [`set.log`](/reference/set) come after the lifts the device
+recorded. A set goes with the last workout that had begun when you logged it, or with the day's first
+workout if you logged it before them all
+(`src/dashboard/read-models/session-free-weights.ts`<!-- anchor: export async function freeWeightsWith( -->).
+Their sets, reps and weight count in the header; the time is still the device session's. A dumbbell
+pair reads "35 lb each", and the weight lifted counts both hands. Nothing measured these sets, so the
+card shows no rep bars, "—" for how much they slowed, and "No bar-speed data" instead of a verdict. On
+a day with no other workout, the free-weight lifts have the page to themselves.
 
 ## 4. Read the verdict
 

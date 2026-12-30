@@ -85,6 +85,8 @@ import {
 import { normaliseVelocityToMps } from '../../store/velocity-units.js';
 import { isLoggedSet, rowOrLoggedReps } from '../../store/rep-count.js';
 import { bodySideOf } from '../../store/body-side.js';
+import { freeWeightsWith, isFreeWeightsSession, workoutOnDayOf } from './session-free-weights.js';
+import { perHandOf } from './per-hand.js';
 import type { PartnerStore } from '../../store/partner-rows.js';
 
 export type {
@@ -108,6 +110,8 @@ export interface DashboardSessionStore extends LoadDriftStore, PreviousSetsStore
     to?: string;
     /** Absent means `'training'` (VW-489); the summary's `'latest'` asks for `'any'`. */
     kind?: SessionKindFilter;
+    /** Absent means the owner's sessions only. */
+    lifter?: string;
   }): Promise<StoredSession[]>;
   /** This lifter's cross-session sets for one exercise — feeds `expectedRepRange` (VW-301). */
   getSetsForExercise(filter: ExerciseSetsFilter): Promise<StoredSet[]>;
@@ -149,6 +153,9 @@ const LATEST_SCAN_LIMIT = 20;
  * Every kind counts (VW-931): the summary reviews what just happened, the same
  * entitlement `session.get` has. The training-only default left a mock-mode or
  * unreviewed session with no summary at all.
+ *
+ * A set logged by hand after the workout ends the day's free-weights session last, but the
+ * workout's own page shows that set too, so `'latest'` stays on the workout (VW-1177).
  */
 export async function resolveSummarySessionId(
   store: DashboardSessionStore,
@@ -166,7 +173,9 @@ export async function resolveSummarySessionId(
   const ended = recent
     .filter((s): s is StoredSession & { endedAt: string } => s.endedAt !== undefined)
     .sort((a, b) => b.endedAt.localeCompare(a.endedAt));
-  return ended[0]?.id ?? recent[0]?.id;
+  const latest = ended[0] ?? recent[0];
+  if (latest === undefined || !isFreeWeightsSession(latest)) return latest?.id;
+  return ((await workoutOnDayOf(store, latest)) ?? latest).id;
 }
 
 export interface SessionSummaryDeps {
@@ -188,15 +197,11 @@ export async function buildSessionSummary(
   const session = await store.getSession(sessionId);
   if (session === undefined) return undefined;
 
-  const allSets = await store.getSetsForSession(sessionId);
   const { program } = await resolveCurrentBlock(store, todayLocal());
 
   const exercises: SessionSummaryExercise[] = [];
-  for (const exerciseId of groupExerciseIds(allSets, session.exerciseId)) {
-    const sets = exerciseId === null ? allSets : scopeSessionSetsToExerciseId(allSets, exerciseId);
-    exercises.push(
-      await buildExerciseSummary(deps, { exerciseId, sets, session, programId: program?.id }),
-    );
+  for (const lift of await liftsOf(store, session)) {
+    exercises.push(await buildExerciseSummary(deps, { ...lift, programId: program?.id }));
   }
 
   return {
@@ -212,6 +217,28 @@ export async function buildSessionSummary(
     },
     exercises,
   };
+}
+
+interface Lift {
+  exerciseId: string | null;
+  sets: StoredSet[];
+  /** The session that stores the sets: a free-weight lift keeps its own. */
+  session: StoredSession;
+}
+
+/** The session's own lifts, then the free-weight lifts logged with it. */
+async function liftsOf(store: DashboardSessionStore, session: StoredSession): Promise<Lift[]> {
+  const own = liftsIn(session, await store.getSetsForSession(session.id));
+  const logged = await freeWeightsWith(store, session);
+  return logged === undefined ? own : [...own, ...liftsIn(logged.session, logged.sets)];
+}
+
+function liftsIn(session: StoredSession, all: StoredSet[]): Lift[] {
+  return groupExerciseIds(all, session.exerciseId).map((exerciseId) => ({
+    exerciseId,
+    sets: exerciseId === null ? all : scopeSessionSetsToExerciseId(all, exerciseId),
+    session,
+  }));
 }
 
 /**
@@ -235,12 +262,7 @@ function groupExerciseIds(
 
 async function buildExerciseSummary(
   deps: SessionSummaryDeps,
-  args: {
-    exerciseId: string | null;
-    sets: StoredSet[];
-    session: StoredSession;
-    programId: string | undefined;
-  },
+  args: Lift & { programId: string | undefined },
 ): Promise<SessionSummaryExercise> {
   const { exerciseId, sets, session, programId } = args;
   const expectedRangeFor = await resolveExpectedRepRanges(deps.store, { exerciseId, programId });
@@ -352,6 +374,7 @@ function toSetView(
     endedAt: set.endedAt,
     weightLbs: set.weightLbs ?? null,
     loadLabel: describeLoad(set),
+    ...perHandOf(set),
     repCount: rowOrLoggedReps(set),
     setPurpose: setPurposeOf(set),
     velocityLossPct: velocity.lossPct ?? null,
