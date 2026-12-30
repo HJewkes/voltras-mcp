@@ -5,6 +5,14 @@ import { newActionId } from '../api-client';
 import { refreshSnapshot } from '../refresh-snapshot';
 import { dashboardStore } from '../store';
 import { isLocked, lockStore } from './control-lock';
+import {
+  hearUnits,
+  joinDoubt,
+  unitsOfTap,
+  withoutSlots,
+  type DoubtedUnit,
+  type LoadDoubt,
+} from './load-doubt';
 import { liftOf, type LoadTarget } from './load-view';
 import {
   askForResult,
@@ -36,9 +44,9 @@ interface LoadTaps {
   /**
    * The load nobody could confirm. The units in `slots` may hold it, the old one, or one of each,
    * so only an answer about those units ends it: never time, a reload, a set, or another lift
-   * (VW-1143).
+   * (VW-1143). A load that the server set and read back since is such an answer.
    */
-  unconfirmed: LoadTarget | null;
+  unconfirmed: LoadDoubt | null;
 }
 
 export const loadStore = createStore<LoadTaps>()(() => ({
@@ -82,7 +90,8 @@ async function setLoad(target: LoadTarget): Promise<void> {
     latestId: actionId,
     answer: null,
   });
-  remember({ actionId, target, doubt });
+  const units = unitsOfTap(target, dashboardStore.getState().snapshot?.devices ?? []);
+  remember({ actionId, target, units, doubt });
   const answer =
     target.kind === 'apply'
       ? sendCommand(
@@ -95,42 +104,54 @@ async function setLoad(target: LoadTarget): Promise<void> {
           { deltaLbs: target.deltaLbs, shownLbs: target.shownLbs },
           actionId,
         );
-  await settle({ actionId, target, doubt }, await answer);
+  await settle({ actionId, target, units, doubt }, await answer);
 }
 
-async function settle({ actionId, target, doubt }: Pending, answer: CommandAnswer): Promise<void> {
+async function settle(
+  { actionId, target, units, doubt }: Pending,
+  answer: CommandAnswer,
+): Promise<void> {
   await within(READ_TIMEOUT_MS, refreshSnapshot);
   // After the last wait: a page that was loaded again takes a new tap during any of them.
   if (loadStore.getState().latestId !== actionId) return;
   if (answer.outcome !== 'ok' && answer.outcome !== 'refused') {
-    loadStore.setState({ sending: null, answer: null, unconfirmed: joined(target, doubt) });
+    const unconfirmed = joinDoubt(target, units, doubt, endOf(answer));
+    loadStore.setState({ sending: null, answer: null, unconfirmed });
+    hearSnapshot();
     return;
   }
   // A refusal wrote nothing, which says nothing about an earlier doubt. `load_changed` does: every
   // unit it asked has reported one and the same load since.
   const hasHeard = answer.outcome === 'ok' || answer.error === 'load_changed';
-  const left = hasHeard ? without(doubt, target.slots) : doubt;
+  const left = hasHeard ? withoutSlots(doubt, target.slots) : doubt;
   // The doubt that is left is about an older load, so asking about this tap would not settle it.
-  remember(left === null ? null : { actionId: null, target: left, doubt: null });
+  remember(left === null ? null : { actionId: null, target: left, units: [], doubt: left });
   const shown: LoadAnswer =
     answer.outcome === 'ok'
       ? { outcome: 'ok', target }
       : { outcome: 'refused', error: answer.error, target };
   showBriefly(shown, left);
+  hearSnapshot();
 }
 
-/** The new doubt, with every unit an older one was about. */
-function joined(target: LoadTarget, doubt: LoadTarget | null): LoadTarget {
-  return { ...target, slots: [...new Set([...target.slots, ...(doubt?.slots ?? [])])] };
+function hearSnapshot(): void {
+  const { unconfirmed, sending } = loadStore.getState();
+  const devices = dashboardStore.getState().snapshot?.devices;
+  if (unconfirmed === null || devices === undefined) return;
+  const left = hearUnits(unconfirmed, devices);
+  loadStore.setState({ unconfirmed: left });
+  // What is kept for a reload is about the tap that is out, if there is one.
+  if (left === null && sending === null) remember(null);
 }
 
-/** What is left of a doubt once these units have answered. */
-function without(doubt: LoadTarget | null, heard: readonly string[]): LoadTarget | null {
-  const slots = doubt?.slots.filter((slot) => !heard.includes(slot)) ?? [];
-  return doubt === null || slots.length === 0 ? null : { ...doubt, slots };
+/** When the server was done with a failed tap. It leaves it out if a write may still land. */
+function endOf(answer: CommandAnswer): number | undefined {
+  if (answer.outcome !== 'failed') return undefined;
+  const { endedAt } = (answer.result ?? {}) as { endedAt?: unknown };
+  return typeof endedAt === 'number' ? endedAt : undefined;
 }
 
-function showBriefly(answer: LoadAnswer, unconfirmed: LoadTarget | null): void {
+function showBriefly(answer: LoadAnswer, unconfirmed: LoadDoubt | null): void {
   const isOnItsLift = answer.target.lift === liftOnScreen();
   loadStore.setState({ sending: null, answer: isOnItsLift ? answer : null, unconfirmed });
   setTimeout(() => {
@@ -142,8 +163,9 @@ interface Pending {
   /** Null when only the doubt is left, with no tap to ask about. */
   actionId: string | null;
   target: LoadTarget;
+  units: DoubtedUnit[];
   /** The load that was already not confirmed when this one was sent. */
-  doubt: LoadTarget | null;
+  doubt: LoadDoubt | null;
 }
 
 /** Kept in the tab, so that a page the phone threw away can still ask what became of its tap. */
@@ -169,7 +191,7 @@ export async function resumeLoad(): Promise<void> {
   const pending = recall();
   if (pending === null || loadStore.getState().sending !== null) return;
   // Not confirmed from the start: until there is an answer, that is all this page knows.
-  const unconfirmed = joined(pending.target, pending.doubt);
+  const unconfirmed = joinDoubt(pending.target, pending.units, pending.doubt);
   loadStore.setState({ unconfirmed, latestId: pending.actionId });
   if (pending.actionId === null) return;
   await settle(pending, await askForResult(pending.actionId));
@@ -178,7 +200,8 @@ export async function resumeLoad(): Promise<void> {
 lockStore.subscribe(({ isUnlocked }) => {
   if (!isUnlocked) cancelLoad();
 });
-dashboardStore.subscribe(({ snapshot }) => {
+dashboardStore.subscribe(({ snapshot }, { snapshot: before }) => {
+  if (snapshot !== before) hearSnapshot();
   const { question, answer } = loadStore.getState();
   if (snapshot === null || (question === null && answer === null)) return;
   if (hasOpenSet(snapshot)) return loadStore.setState({ question: null, answer: null });

@@ -204,7 +204,8 @@ describe('what is left to read afterwards', () => {
     await tap();
     answer = second;
     await tap();
-    expect(taps().unconfirmed).toEqual(left);
+    if (left === null) expect(taps().unconfirmed).toBeNull();
+    else expect(taps().unconfirmed).toMatchObject(left);
   });
 });
 
@@ -216,7 +217,7 @@ describe('a page that was loaded again', () => {
     result = never;
     void resumeLoad();
     await pass(0);
-    expect(taps().unconfirmed).toEqual(apply);
+    expect(taps().unconfirmed).toMatchObject(apply);
     result = ok;
     await pass(4000);
     expect(taps()).toMatchObject({ unconfirmed: null, answer: { outcome: 'ok' } });
@@ -241,7 +242,7 @@ describe('a page that was loaded again', () => {
     reload();
     result = reply({ outcome: 'refused', error: 'set_open', message: 'raw' });
     await resumeLoad();
-    expect(taps().unconfirmed).toEqual(apply);
+    expect(taps().unconfirmed).toMatchObject(apply);
   });
 
   it('leaves a tap made while it asks to its own answer', async () => {
@@ -311,7 +312,7 @@ describe('a page that was loaded again', () => {
     await tap(heavier);
     reload();
     await resumeLoad();
-    expect(taps().unconfirmed).toEqual(apply);
+    expect(taps().unconfirmed).toMatchObject(apply);
     expect(asked).toEqual([]);
   });
 
@@ -352,7 +353,7 @@ describe('another lift while a load is not confirmed', () => {
       await tap(target);
       show(idleOf(next));
       show(next);
-      expect(taps().unconfirmed).toEqual(target);
+      expect(taps().unconfirmed).toMatchObject(target);
       expect(button()).toMatchObject({ kind: 'apply', offerId: 'offer-row', toLbs: 25 });
     }
   });
@@ -361,7 +362,7 @@ describe('another lift while a load is not confirmed', () => {
     answer = failed;
     await tap(heavier);
     show({ ...next, ...NO_OFFER });
-    expect(taps().unconfirmed).toEqual(heavier);
+    expect(taps().unconfirmed).toMatchObject(heavier);
     expect(button()).toBeNull();
   });
 
@@ -425,7 +426,7 @@ describe('another lift while a load is not confirmed', () => {
     show(onNextLift());
     result = failed;
     await resumeLoad();
-    expect(taps().unconfirmed).toEqual(heavier);
+    expect(taps().unconfirmed).toMatchObject(heavier);
     expect(button()).toMatchObject({ offerId: 'offer-row', toLbs: 25 });
     expect(sent).toHaveLength(1);
   });
@@ -451,5 +452,125 @@ describe('another lift while a load is not confirmed', () => {
     result = ok;
     await resumeLoad();
     expect(taps().unconfirmed).toMatchObject({ slots: ['right'] });
+  });
+});
+
+describe('a load confirmed since, whoever set it', () => {
+  const END = 1000;
+  const ended = reply({ outcome: 'failed', error: 'X', message: 'raw', result: { endedAt: END } });
+  /** Unit A, and unit B, each on its slot, with the time its load was last confirmed. */
+  const on = (slotId: string, deviceId: string, loadConfirmedAt?: number, connected = true) => {
+    const entry = unit(slotId, 35, connected);
+    const at = loadConfirmedAt === undefined ? {} : { loadConfirmedAt };
+    return { ...entry, device: { ...entry.device, deviceId }, ...at };
+  };
+  const units = (a?: number, b?: number) =>
+    rest({ devices: [on('left', 'A', a), on('right', 'B', b)] });
+  const swapped = (a?: number, b?: number) =>
+    rest({ devices: [on('left', 'B', b), on('right', 'A', a)] });
+  const slots = () => taps().unconfirmed?.slots;
+
+  beforeEach(async () => {
+    show(units());
+    answer = ended;
+    await tap();
+  });
+
+  it('ends the doubt about each unit it was confirmed on', () => {
+    show(units(END + 1));
+    expect(slots()).toEqual(['right']);
+    show(units(END + 1, END + 2));
+    expect(taps().unconfirmed).toBeNull();
+  });
+
+  it('leaves the doubt when it was confirmed before the tap was over', () => {
+    show(units(END, END - 1));
+    expect(slots()).toEqual(['left', 'right']);
+  });
+
+  it('leaves the doubt while nobody can say that the tap is over', async () => {
+    for (const unsure of [cutOff, failed, reply({ outcome: 'unknown' })]) {
+      reload();
+      show(units());
+      answer = unsure;
+      await tap();
+      await pass(60_000);
+      show(units(END + 1, END + 1));
+      expect(slots()).toEqual(['left', 'right']);
+    }
+  });
+
+  it('leaves an older doubt that is not over, when a newer tap is', async () => {
+    reload();
+    answer = failed;
+    await tap();
+    answer = ended;
+    await tap();
+    show(units(END + 1, END + 1));
+    expect(slots()).toEqual(['left', 'right']);
+  });
+
+  it('is about the unit, not the slot, once the two have swapped', () => {
+    show(swapped());
+    show(swapped(undefined, END + 1));
+    expect(taps().unconfirmed?.doubted).toMatchObject([{ slot: 'right', deviceId: 'A' }]);
+    show(swapped(END + 1, END + 1));
+    expect(taps().unconfirmed).toBeNull();
+  });
+
+  it('is about the unit that answers a tap after a swap', async () => {
+    show(units(undefined, END + 1));
+    show(swapped());
+    expect(slots()).toEqual(['right']);
+    answer = ok;
+    await tap({ ...apply, slots: ['left'] });
+    expect(slots()).toEqual(['right']);
+  });
+
+  it('says nothing about a unit that is gone, when another has its slot', () => {
+    show(rest({ devices: [on('left', 'C', END + 1), on('right', 'B', END + 1)] }));
+    expect(taps().unconfirmed?.doubted).toMatchObject([{ slot: 'left', deviceId: 'A' }]);
+  });
+
+  it('is read where the unit is connected, not where it was', () => {
+    const offline = on('left', 'A', undefined, false);
+    show(rest({ devices: [offline, on('right', 'A', END + 1)] }));
+    expect(taps().unconfirmed?.doubted).toMatchObject([{ deviceId: 'B' }]);
+  });
+
+  it('is asked about no more after a reload', async () => {
+    show(units(END + 1, END + 1));
+    reload();
+    await resumeLoad();
+    expect(asked).toEqual([]);
+  });
+
+  it('counts after a reload too, once the server says when the tap was over', async () => {
+    reload();
+    result = ended;
+    show(units(END + 1));
+    await resumeLoad();
+    expect(slots()).toEqual(['right']);
+  });
+
+  it('counts after a reload for a doubt that outlived a refused tap', async () => {
+    answer = refused('extra_load');
+    await tap(heavier);
+    reload();
+    await resumeLoad();
+    expect(asked).toEqual([]);
+    show(units(END + 1));
+    expect(slots()).toEqual(['right']);
+  });
+
+  it('does not lose the tap that is out', async () => {
+    answer = never;
+    await tap(heavier);
+    show(units(END + 1, END + 1));
+    expect(taps()).toMatchObject({ unconfirmed: null, sending: heavier });
+    reload();
+    result = failed;
+    await resumeLoad();
+    expect(taps().unconfirmed).toMatchObject({ toLbs: heavier.toLbs });
   });
 });

@@ -8,14 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureTools } from '../../actions/capture-handlers.js';
 import { runHandler } from '../../actions/execute.js';
 import { log } from '../../logger.js';
-import { swapSlots } from '../../state/slot-manager.js';
 import type { UnloadHold } from '../../state/unload-hold.js';
 import type { UnitWrites } from '../../tools/cascade-stop.js';
 import { registerDeviceTools } from '../../tools/device-tools.js';
 import { applyLoadCommand } from '../apply-load.js';
 import type { LoadOffer } from '../offered-load.js';
 import { readOfferedLoad } from '../read-offer.js';
-import { takeLoads, type LoadUnit } from './fixtures/load-units.js';
+import { swapUnits, takeLoads, type LoadUnit } from './fixtures/load-units.js';
 import { BAR, confirmCard, HANDLES, openPress, planPress } from './fixtures/offered-lift.js';
 import { setUpBench, type Bench } from './fixtures/workout-bench.js';
 
@@ -61,18 +60,6 @@ const afterModes = (change: () => void) => {
     change();
   };
 };
-
-/** The real swap, which listens to each unit again, so the made-up units need the listeners. */
-function swap(): void {
-  const names = ['StateDump', 'SetSummary', 'InProgress', 'PerRep', 'Summary', 'Frame', 'RawFrame'];
-  for (const event of [...names, 'ConnectionStateChange', 'GuidedLoadState']) {
-    for (const side of SIDES) {
-      Object.assign(slotOf(side).client, { [`on${event}`]: () => () => undefined });
-    }
-  }
-  swapSlots(bench.state);
-  for (const side of SIDES) slotOf(side).unwireBridge?.();
-}
 
 async function tap() {
   const { id, perUnitLbs } = (await readOfferedLoad(bench.state)) as LoadOffer;
@@ -168,7 +155,7 @@ describe('a slot that changes hands between two writes', () => {
   });
 
   it.each<[string, Side[], () => void]>([
-    ['both slots are swapped', ['left', 'right'], swap],
+    ['both slots are swapped', ['left', 'right'], () => swapUnits(bench)],
     [
       'the one slot named takes another client',
       ['right'],
