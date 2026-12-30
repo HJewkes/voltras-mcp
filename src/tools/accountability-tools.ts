@@ -36,6 +36,7 @@ import {
   type AccountabilityState,
   type AdherenceRead,
   type AdherenceTrend,
+  type NextWorkoutExercise,
   type NextWorkoutRead,
   type PlanningDueRead,
   type ProactiveKind,
@@ -44,13 +45,19 @@ import {
 import { selectReEntry } from '../analytics/re-entry.js';
 import { localDate, readTrainingDaysMatching } from '../analytics/training-days.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
+import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
+import { readPlannedWeight } from '../plan/planned-weight-view.js';
 import {
   AccountabilityDeclareCommitmentInput,
   AccountabilityPreviewInput,
   AccountabilityStateInput,
 } from '../schemas/accountability.js';
 import type { ServerState } from '../state/server-state.js';
-import { LOCAL_USER_ID, type StoredCommitment } from '../store/types.js';
+import {
+  LOCAL_USER_ID,
+  type StoredCommitment,
+  type StoredPlannedExercise,
+} from '../store/types.js';
 import {
   commitmentRead,
   declareCommitment,
@@ -454,14 +461,26 @@ async function readNextWorkout(
   if (!('template' in result)) return { read: null, reEntry };
   const read: NextWorkoutRead = {
     templateName: result.template.name,
-    exercises: result.plannedExercises.map((plannedExercise) => ({
-      name: state.exercises.getById(plannedExercise.exerciseId)?.name ?? plannedExercise.exerciseId,
-      ...(plannedExercise.targetWeightLbs !== undefined
-        ? { targetWeightLbs: plannedExercise.targetWeightLbs }
-        : {}),
-    })),
+    exercises: await Promise.all(
+      result.plannedExercises.map(async (row) => ({
+        name: state.exercises.getById(row.exerciseId)?.name ?? row.exerciseId,
+        ...messageLoad(row, await readLiftUnits(state, row.exerciseId)),
+      })),
+    ),
   };
   return { read, reEntry };
+}
+
+/** The load a message may state, or nothing while the row's number is not known (VW-1176). */
+function messageLoad(
+  row: StoredPlannedExercise,
+  lift: LiftUnits,
+): Pick<NextWorkoutExercise, 'load'> {
+  if (row.targetWeightLbs === undefined) return {};
+  const { counts, eachLbs } = readPlannedWeight(row, lift);
+  if (counts === 'plain') return { load: { perUnitLbs: row.targetWeightLbs } };
+  if (counts !== 'total' || eachLbs === undefined) return {};
+  return { load: { perUnitLbs: eachLbs, totalLbs: eachLbs * 2 } };
 }
 
 /**

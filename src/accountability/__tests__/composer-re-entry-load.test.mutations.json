@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an unclear number is stated",
+      "file": "src/tools/accountability-tools.ts",
+      "find": "if (counts === 'plain') return",
+      "replace": "if (counts !== 'total') return",
+      "kills": [
+        "the load a message states for a shared bar (VW-1176) leaves the load out when nobody said what the number counts",
+        "the load a message states for a shared bar (VW-1176) leaves the load out when the number was written for another setup"
+      ]
+    },
+    {
+      "name": "the total is stated and scaled as one unit's number",
+      "file": "src/tools/accountability-tools.ts",
+      "find": "load: { perUnitLbs: eachLbs, totalLbs: eachLbs * 2 }",
+      "replace": "load: { perUnitLbs: row.targetWeightLbs }",
+      "kills": [
+        "the load a message states for a shared bar (VW-1176) says the total and each unit",
+        "the load a message states for a shared bar (VW-1176) scales one unit's number after a break, never the total"
+      ]
+    },
+    {
+      "name": "a return load drops the total",
+      "file": "src/accountability/composer.ts",
+      "find": "load.totalLbs === undefined ? {} : { totalLbs: perUnitLbs * 2 }",
+      "replace": "{}",
+      "kills": [
+        "the load a message states for a shared bar (VW-1176) scales one unit's number after a break, never the total"
+      ]
+    }
+  ]
+}

@@ -31,7 +31,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { todayLocal } from '../analytics/training-days.js';
-import { readLiftUnits, type LiftUnitsSource } from '../plan/lift-units.js';
+import { readLiftUnits, type LiftUnits, type LiftUnitsSource } from '../plan/lift-units.js';
 import { stampWeightScale } from '../plan/planned-scale.js';
 import { resolveCurrentBlock, type CurrentBlockRead } from '../plan/current-block.js';
 
@@ -118,6 +118,7 @@ export interface ActivePlanContext {
  */
 export async function fetchPlanTree(
   store: DashboardPlanStore,
+  units: LiftUnitsSource,
   nameOf: ExerciseNameLookup,
   opts: { programId?: string | undefined; active?: ActivePlanContext } = {},
 ): Promise<PlanTreeView> {
@@ -133,6 +134,7 @@ export async function fetchPlanTree(
     weeksByBlock: new Map(),
     templatesByWeek: new Map(),
     exercisesByTemplate: new Map(),
+    liftUnits: new Map(),
     completedTemplateIds: new Set(),
     activeExerciseId: opts.active?.exerciseId ?? null,
     activeTemplateId: await resolveActiveTemplateId(store, opts.active?.sessionId),
@@ -164,10 +166,31 @@ export async function fetchPlanTree(
     }
   }
 
+  const liftUnits = await readLifts(units, [...exercisesByTemplate.values()].flat());
   return buildPlanTreeView(
-    { ...rows, blocks, weeksByBlock, templatesByWeek, exercisesByTemplate, completedTemplateIds },
+    {
+      ...rows,
+      blocks,
+      weeksByBlock,
+      templatesByWeek,
+      exercisesByTemplate,
+      liftUnits,
+      completedTemplateIds,
+    },
     nameOf,
   );
+}
+
+/** How each planned lift uses the units, read once per lift however many rows it is on. */
+async function readLifts(
+  units: LiftUnitsSource,
+  rows: readonly StoredPlannedExercise[],
+): Promise<Map<string, LiftUnits>> {
+  const lifts = new Map<string, LiftUnits>();
+  for (const { exerciseId } of rows) {
+    if (!lifts.has(exerciseId)) lifts.set(exerciseId, await readLiftUnits(units, exerciseId));
+  }
+  return lifts;
 }
 
 /**
