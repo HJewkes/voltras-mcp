@@ -29,13 +29,6 @@
       ]
     },
     {
-      "name": "another unit's load counts",
-      "file": "src/dashboard/spa/control/load-view.ts",
-      "find": "slots === null ? connected : connected.filter((d) => slots.includes(d.slotId))",
-      "replace": "connected",
-      "kills": ["what the card shows and may send reads only the units the load goes to"]
-    },
-    {
       "name": "the card stays during a set",
       "file": "src/dashboard/spa/control/load-view.ts",
       "find": "snapshot.session === null || hasOpenSet(snapshot)",
@@ -49,24 +42,6 @@
       "replace": ";",
       "kills": [
         "the button on \"Not confirmed\" sends the same step again, or the planned load once the units differ"
-      ]
-    },
-    {
-      "name": "one unit of a bar reads as the whole",
-      "file": "src/dashboard/spa/control/load-view.ts",
-      "find": "return unitCoupling === 'rigid' && count < 2;",
-      "replace": "return false;",
-      "kills": [
-        "a bar with one unit gone has no number for the bar and no button when the server offers nothing"
-      ]
-    },
-    {
-      "name": "an offer for two goes to one",
-      "file": "src/dashboard/spa/control/load-view.ts",
-      "find": "return count < offeredLoad.slots.length;",
-      "replace": "return false;",
-      "kills": [
-        "a bar with one unit gone has no number for the bar and no button when the offer still names both units"
       ]
     },
     {
@@ -95,15 +70,6 @@
       "replace": "JSON.stringify([sessionId])",
       "kills": [
         "the button on \"Not confirmed\" once the lift changed is the load planned now, and never the old step"
-      ]
-    },
-    {
-      "name": "a disconnected unit counts",
-      "file": "src/dashboard/spa/control/load-view.ts",
-      "find": "snapshot.devices.filter(({ device }) => device.connected === true)",
-      "replace": "snapshot.devices",
-      "kills": [
-        "what the card shows and may send leaves out a unit that is not connected, and the weight it last had"
       ]
     },
     {
@@ -153,12 +119,49 @@
       ]
     },
     {
+      "name": "another unit's load counts",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "slots?.includes(slotId)",
+      "replace": "true",
+      "kills": [
+        "what the card shows and may send reads only the units the load goes to",
+        "what the card shows and may send steps only the unit the lift uses, and still does once the two differ"
+      ]
+    },
+    {
+      "name": "a disconnected unit counts",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "snapshot.devices.filter(({ device }) => device.connected === true)",
+      "replace": "snapshot.devices",
+      "kills": [
+        "a bar with one unit gone has no number for the bar and no button when there is one"
+      ]
+    },
+    {
+      "name": "a pair with one unit gone reads as whole",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": " || used.length < slots.length",
+      "replace": "",
+      "kills": [
+        "a bar with one unit gone has no number for the bar and no button when there is no planned load"
+      ]
+    },
+    {
+      "name": "unknown units show a step",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "slots === null || used.length",
+      "replace": "used.length",
+      "kills": [
+        "what the card shows and may send has no number and no step while the server cannot tell which units"
+      ]
+    },
+    {
       "name": "a broken pair can be applied",
       "file": "src/dashboard/spa/control/load-view.ts",
-      "find": "offer?.kind === 'offer' && !isPairBroken",
+      "find": "offer?.kind === 'offer' && !isUnclear",
       "replace": "offer?.kind === 'offer'",
       "kills": [
-        "a bar with one unit gone has no number for the bar and no button when the offer still names both units"
+        "a bar with one unit gone has no number for the bar and no button when there is one"
       ]
     }
   ]

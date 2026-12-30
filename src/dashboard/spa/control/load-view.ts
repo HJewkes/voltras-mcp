@@ -23,7 +23,10 @@ export interface LoadView {
   slots: string[];
   lift: string;
   plannedLbs: number | null;
-  /** What every unit says it is set to. Null when one has not said, or when two differ. */
+  /**
+   * What every unit of this lift is set to. Null when one has not said, when two differ, or when
+   * the server cannot tell which units the lift uses.
+   */
   nowLbs: number | null;
   /** Why there is no planned load, in the server's words. */
   noOffer: string | null;
@@ -43,14 +46,15 @@ export function readLoadView(snapshot: Snapshot | null): LoadView | null {
   if (snapshot === null || snapshot.control !== 'load') return null;
   if (snapshot.session === null || hasOpenSet(snapshot)) return null;
   const offer = snapshot.offeredLoad ?? null;
-  const slots = offer?.kind === 'offer' ? offer.slots : null;
   const connected = snapshot.devices.filter(({ device }) => device.connected === true);
-  const used = slots === null ? connected : connected.filter((d) => slots.includes(d.slotId));
-  // One unit of a pair says nothing about the load of both, so no number and no button.
-  const isPairBroken = lacksUnit(snapshot, used.length);
-  const units = unitsOf(snapshot, isPairBroken ? 2 : used.length);
+  // The server works the offer out a moment after it lists the units, so it may name one that is
+  // gone. One unit of a pair says nothing about the load of both: no number and no button.
+  const slots = offer?.slots ?? null;
+  const used = connected.filter(({ slotId }) => slots?.includes(slotId));
+  const isUnclear = slots === null || used.length < slots.length;
+  const units = unitsOf(snapshot, slots?.length ?? connected.length);
   const shared = { units, slots: used.map(({ slotId }) => slotId), lift: liftOf(snapshot) };
-  const nowLbs = isPairBroken ? null : sameWeight(used.map(({ device }) => device.weightLbs));
+  const nowLbs = isUnclear ? null : sameWeight(used.map(({ device }) => device.weightLbs));
   const plannedLbs = offer?.kind === 'offer' ? offer.perUnitLbs : null;
   const step = (deltaLbs: 5 | -5): LoadTarget | null => {
     if (nowLbs === null) return null;
@@ -68,7 +72,7 @@ export function readLoadView(snapshot: Snapshot | null): LoadView | null {
     nowLbs,
     noOffer: offer?.kind === 'none' ? offer.message : null,
     apply:
-      offer?.kind === 'offer' && !isPairBroken
+      offer?.kind === 'offer' && !isUnclear
         ? { kind: 'apply', ...shared, toLbs: offer.perUnitLbs, offerId: offer.id }
         : null,
     lighter: step(-STEP_LBS as -5),
@@ -85,15 +89,6 @@ export function retryLoad(unconfirmed: LoadTarget, view: LoadView): LoadTarget |
   const canStepAgain =
     unconfirmed.kind === 'step' && unconfirmed.lift === view.lift && view.nowLbs !== null;
   return canStepAgain ? { ...unconfirmed, slots: view.slots } : view.apply;
-}
-
-/**
- * Whether a unit of a pair is not connected. The server then offers no load, but it works the
- * offer out a moment after it lists the units, so an offer may still name the one that is gone.
- */
-function lacksUnit({ offeredLoad, unitCoupling }: Snapshot, count: number): boolean {
-  if (offeredLoad?.kind === 'offer') return count < offeredLoad.slots.length;
-  return unitCoupling === 'rigid' && count < 2;
 }
 
 function unitsOf({ unitCoupling }: Snapshot, count: number): LoadUnits {

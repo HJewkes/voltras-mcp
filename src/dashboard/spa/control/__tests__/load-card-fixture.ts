@@ -39,9 +39,14 @@ export const SHARED = {
   slots: ['left', 'right'],
   lift: JSON.stringify(['sess-1', 'cable-squat']),
 } as const;
-export const NO_OFFER = {
-  offeredLoad: { kind: 'none', reason: 'no_weight', message: 'Ask the coach.' },
-} as const;
+export const NO_OFFER: Pick<Snapshot, 'offeredLoad'> = {
+  offeredLoad: {
+    kind: 'none',
+    reason: 'no_weight',
+    message: 'Ask the coach.',
+    slots: ['left', 'right'],
+  },
+};
 export const MID_SET = rest({
   sets: { ...NO_SETS, active: { setId: 'set-1', reps: [], repCount: 0 } },
 });

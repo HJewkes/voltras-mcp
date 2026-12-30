@@ -44,10 +44,20 @@ describe('what the card shows and may send', () => {
     expect(view({ offeredLoad, devices })).toMatchObject({ units: 'one', nowLbs: 35 });
   });
 
-  it('leaves out a unit that is not connected, and the weight it last had', () => {
-    const devices = [unit('left', 35), unit('right', 90, false)];
-    const over = { unitCoupling: 'independent', devices, ...NO_OFFER } as const;
-    expect(view(over)).toMatchObject({ units: 'one', slots: ['left'], nowLbs: 35 });
+  it('steps only the unit the lift uses, and still does once the two differ', () => {
+    const none = { kind: 'none', reason: 'no_weight', message: 'm' } as const;
+    const offeredLoad = { ...none, slots: ['left'] };
+    const at = (lbs: number) =>
+      view({ offeredLoad, devices: [unit('left', lbs), unit('right', 35)] });
+    for (const lbs of [35, 30]) {
+      expect(at(lbs)).toMatchObject({ units: 'one', nowLbs: lbs, heavier: null });
+      expect(at(lbs).lighter).toMatchObject({ slots: ['left'], toLbs: lbs - 5 });
+    }
+  });
+
+  it('has no number and no step while the server cannot tell which units', () => {
+    const offeredLoad = { kind: 'none', reason: 'units_not_stated', message: 'm' } as const;
+    expect(view({ offeredLoad })).toMatchObject({ slots: [], nowLbs: null, lighter: null });
   });
 
   it('is not there before the first snapshot', () => {
@@ -95,8 +105,8 @@ describe('a bar with one unit gone', () => {
   const left = [unit('left', 35), unit('right', 35, false)];
 
   it.each([
-    ['the server offers nothing', { devices: left, ...NO_OFFER }],
-    ['the offer still names both units', { devices: left }],
+    ['there is no planned load', { devices: left, ...NO_OFFER }],
+    ['there is one', { devices: left }],
   ])('has no number for the bar and no button when %s', (_name, over) => {
     const none = { units: 'bar', nowLbs: null, apply: null, lighter: null, heavier: null };
     expect(view(over)).toMatchObject(none);

@@ -571,6 +571,10 @@ An offer is `{ kind: "offer", id, perUnitLbs, totalLbs, basis, slots }`:
 Anything the server does not know gives `{ kind: "none", reason, message }` instead. `message` is
 one line for the lifter. The last working load is never offered in place of a planned one.
 
+A step down needs no planned load, so this answer also carries `slots`, the units one would go to. It
+is left out when the server cannot tell which they are, for example with no setup card or with a unit
+missing. A step down is refused then too.
+
 | `reason`                                                                                                                | What is not known or not allowed                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `no_weight`                                                                                                             | The plan row has no weight                                                                                                                               |

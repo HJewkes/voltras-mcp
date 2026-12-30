@@ -15,8 +15,8 @@ import { log } from '../logger.js';
 import { loadCeilingLbs } from '../state/load-ceiling.js';
 import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
 import type { StoppedCascade, UnitWrites } from '../tools/cascade-stop.js';
-import { noOffer, targetUnits, workOutOffer, type LoadOffer } from './offered-load.js';
-import { readLiftFacts, readOfferFacts } from './read-offer.js';
+import { noOffer, workOutOffer, type LoadOffer } from './offered-load.js';
+import { readOfferFacts, readTargetUnits } from './read-offer.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import { checkThen, Refusal, type WorkoutDeps } from './workout-sessions.js';
 
@@ -104,7 +104,7 @@ async function raiseTo(state: ServerState): Promise<StepBounds> {
 }
 
 async function lowerOn(state: ServerState): Promise<StepBounds> {
-  const target = targetUnits(await readLiftFacts(state));
+  const target = await readTargetUnits(state);
   if ('reason' in target) throw new Refusal(target.reason, noOffer(target.reason).message);
   return { slots: target.slots, ceilingLbs: UNIT_LADDER.maxLbs };
 }
