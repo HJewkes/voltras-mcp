@@ -38,8 +38,8 @@
     {
       "name": "a missing partner is not noticed",
       "file": "src/tools/next-load-bar.ts",
-      "find": "if (partners.length !== 1) missing = true;",
-      "replace": "if (partners.length !== 1) missing = false;",
+      "find": "if (partner === undefined) missing = true;",
+      "replace": "if (partner === undefined) missing = false;",
       "kills": [
         "two units that give no total (VW-1176) holds with units with one not recorded, and says why"
       ]
@@ -47,8 +47,8 @@
     {
       "name": "uneven units are not noticed",
       "file": "src/tools/next-load-bar.ts",
-      "find": "partners[0]!.weightLbs !== set.weightLbs",
-      "replace": "partners[0]!.weightLbs === undefined",
+      "find": "else if (partner.weightLbs !== set.weightLbs)",
+      "replace": "else if (partner.weightLbs === undefined)",
       "kills": [
         "two units that give no total (VW-1176) holds with units set differently, and says why"
       ]
@@ -113,6 +113,36 @@
       "kills": [
         "the step on a shared bar (VW-1176) is the same on the tool, the summary and the report"
       ]
+    },
+    {
+      "name": "a set row shows one unit's load on a bar",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "barLoad === undefined ? view : { ...view, barLoad }",
+      "replace": "view",
+      "kills": ["the sets above the next load (VW-1176) show the total when both units match"]
+    },
+    {
+      "name": "a lone unit's load is not named as one unit",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "return `${own}, one unit`;",
+      "replace": "return own;",
+      "kills": [
+        "the sets above the next load (VW-1176) show one unit, named, when the other is not on record"
+      ]
+    },
+    {
+      "name": "uneven units show as a doubled load",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "if (otherUnitLbs === set.weightLbs) return",
+      "replace": "if (otherUnitLbs !== null) return",
+      "kills": ["the sets above the next load (VW-1176) show both settings when they differ"]
+    },
+    {
+      "name": "every lift's sets read as a bar",
+      "file": "src/dashboard/read-models/session-bar-loads.ts",
+      "find": "set.weightLbs !== undefined && readsAsBarRow(set, card)",
+      "replace": "set.weightLbs !== undefined",
+      "kills": ["the sets above the next load (VW-1176) show the plain load off the bar"]
     }
   ]
 }

@@ -57,6 +57,16 @@ export function nextLoadText(
   };
 }
 
+/** A set's load. On a bar two units share, what both held: `80 lb total`, or `40 + 45 lb`. */
+export function setLoadText(set: SessionSummarySet, unit: MassUnit): string {
+  const own = setLoad(set, unit);
+  if (set.barLoad === undefined || set.weightLbs === null) return own;
+  const { otherUnitLbs } = set.barLoad;
+  if (otherUnitLbs === null) return `${own}, one unit`;
+  if (otherUnitLbs === set.weightLbs) return `${formatWeightLbs(set.weightLbs * 2, unit)} total`;
+  return `${formatMass(set.weightLbs, unit).value} + ${formatWeightLbs(otherUnitLbs, unit)}`;
+}
+
 /**
  * The delta as the difference of the two loads the page displays, so a chip
  * always adds up with the numbers beside it: 140 to 135 lb reads 64 to 61 kg,

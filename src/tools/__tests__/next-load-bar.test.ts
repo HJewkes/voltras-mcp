@@ -9,7 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UNIT_LADDER } from '../../analytics/bar-target.js';
 import { buildSessionSummary } from '../../dashboard/read-models/session-summary.js';
 import type { SessionSummaryExercise } from '../../dashboard/read-models/session-summary-view.js';
-import { nextLoadText, nextTimeChip } from '../../dashboard/spa/planner/session-summary-model.js';
+import {
+  nextLoadText,
+  nextTimeChip,
+  setLoadText,
+} from '../../dashboard/spa/planner/session-summary-model.js';
 import type { ServerState } from '../../state/server-state.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID } from '../../store/types.js';
@@ -199,6 +203,32 @@ describe('a shared bar on the way back from a break (VW-1176)', () => {
     const { nextLoad } = await tool();
 
     expect(nextLoad!.perUnitLbs).toBeLessThanOrEqual(45);
+  });
+});
+
+describe('the sets above the next load (VW-1176)', () => {
+  const shown = async (exerciseId = BAR): Promise<string> =>
+    setLoadText((await onSummary(exerciseId)).sets[0]!, 'lbs');
+
+  it.each([
+    ['the total when both units match', [40, 40], '80 lb total'],
+    ['one unit, named, when the other is not on record', [40], '40 lb, one unit'],
+  ])('show %s', async (_, units, text) => {
+    await trained({ units });
+
+    expect(await shown()).toBe(text);
+  });
+
+  it('show both settings when they differ', async () => {
+    await trained({ units: [40, 45] });
+
+    expect(['40 + 45 lb', '45 + 40 lb']).toContain(await shown());
+  });
+
+  it('show the plain load off the bar', async () => {
+    await trained({ units: [40, 40], exerciseId: PLAIN });
+
+    expect(await shown(PLAIN)).toBe('40 lb');
   });
 });
 

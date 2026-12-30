@@ -19,6 +19,12 @@ import type { SetPurpose, StoredSide } from '../../store/types.js';
 // expected-rep-range shape.
 import type { RepsToThresholdRange } from '../../analytics/reps-to-threshold-range.js';
 
+/** The other unit's side of a set on a bar two units share. */
+export interface SessionSummaryBarLoad {
+  /** Null when the other unit's set, or its load, is not on record. */
+  otherUnitLbs: number | null;
+}
+
 /** One completed set, as the summary screen lists it. */
 export interface SessionSummarySet {
   id: string;
@@ -26,7 +32,10 @@ export interface SessionSummarySet {
   index: number;
   startedAt: string;
   endedAt: string;
+  /** One unit's setting, also on a bar two units share. */
   weightLbs: number | null;
+  /** Present only on a shared bar, where `weightLbs` is not the whole load. */
+  barLoad?: SessionSummaryBarLoad;
   /**
    * Truthful load label for the set, by its own `trainingMode` setting
    * (VMCP-02.74) — `damper 6` / `band` / `iso` for a Damper, Band or

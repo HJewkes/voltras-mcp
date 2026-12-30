@@ -46,8 +46,18 @@ export async function readBarProblem(
   lifter: string | undefined,
 ): Promise<BarProblem | null> {
   if (working.length === 0) return null;
-  const starts = working.map((set) => Date.parse(set.startedAt));
-  const rows = await store.getSetsForExercise({
+  return barProblem(working, await readRowsAround(store, exerciseId, working, lifter));
+}
+
+/** The lift's rows from about the time of `sets`, on either unit and of any session kind. */
+export async function readRowsAround(
+  store: Pick<SessionStore, 'getSetsForExercise'>,
+  exerciseId: string,
+  sets: readonly StoredSet[],
+  lifter: string | undefined,
+): Promise<StoredSet[]> {
+  const starts = sets.map((set) => Date.parse(set.startedAt));
+  return store.getSetsForExercise({
     userId: LOCAL_USER_ID,
     exerciseId,
     kind: 'any',
@@ -55,17 +65,21 @@ export async function readBarProblem(
     to: new Date(Math.max(...starts) + PARTNER_WINDOW_MS).toISOString(),
     ...(lifter === undefined ? {} : { lifter }),
   });
-  return barProblem(working, rows);
+}
+
+/** The other unit's row of the same set, or `undefined` when there is not exactly one. */
+export function partnerOf(set: StoredSet, rows: readonly StoredSet[]): StoredSet | undefined {
+  const partners = rows.filter((row) => row.id !== set.id && isSameEffort(row, set));
+  return partners.length === 1 ? partners[0] : undefined;
 }
 
 function barProblem(working: readonly StoredSet[], rows: readonly StoredSet[]): BarProblem | null {
   let missing = false;
   let uneven: [number | undefined, number | undefined] | undefined;
   for (const set of working) {
-    const partners = rows.filter((row) => row.id !== set.id && isSameEffort(row, set));
-    if (partners.length !== 1) missing = true;
-    else if (partners[0]!.weightLbs !== set.weightLbs)
-      uneven = [set.weightLbs, partners[0]!.weightLbs];
+    const partner = partnerOf(set, rows);
+    if (partner === undefined) missing = true;
+    else if (partner.weightLbs !== set.weightLbs) uneven = [set.weightLbs, partner.weightLbs];
   }
   if (uneven !== undefined) {
     const known = uneven.filter((lbs): lbs is number => lbs !== undefined).sort((a, b) => a - b);
