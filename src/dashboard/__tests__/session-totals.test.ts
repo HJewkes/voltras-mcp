@@ -122,6 +122,45 @@ describe('the session totals for work two units did (VW-1176)', () => {
     expect(await totals(LEFT)).toMatchObject({ setCount: 1, totalReps: 12, volumeLbs: 480 });
   });
 
+  it.each([
+    ['the owner first', [undefined, 'guest']],
+    ['the guest first', ['guest', undefined]],
+  ])('add both units for each of two people in one session, %s', async (_, lifters) => {
+    for (const lifter of lifters) {
+      const who = lifter === undefined ? {} : { lifter };
+      await pair(
+        HANDLES,
+        { count: 10, weightLbs: 20, ...who },
+        { count: 10, weightLbs: 20, ...who },
+      );
+    }
+
+    expect(await fromBothSides()).toMatchObject({
+      setCount: 2,
+      totalReps: 20,
+      volumeLbs: 800,
+      leftOutLabel: null,
+    });
+  });
+
+  it('add both units when only one row was given to another lifter', async () => {
+    await pair(HANDLES, { count: 10, weightLbs: 20 }, { count: 10, weightLbs: 20 });
+    await store.patchSetLifter('set-2', 'guest');
+
+    expect(await fromBothSides()).toMatchObject({ volumeLbs: 400, leftOutLabel: null });
+  });
+
+  it('never count a pair on two lifts when one row was moved to another lift', async () => {
+    const group = { bilateralGroupId: 'split' };
+    await put(LEFT, HANDLES, { count: 10, weightLbs: 20, ...group });
+    await put(LEFT, 'cable-row', { count: 10, weightLbs: 20, ...group });
+
+    expect(await totals(LEFT)).toMatchObject({
+      volumeLbs: null,
+      leftOutLabel: 'excl. 2 sets missing one unit',
+    });
+  });
+
   it('leave a set out, and say so, when the other load is not on record', async () => {
     await pair(BAR, { count: 12, weightLbs: 40 }, { count: 12, weightLbs: 40 });
     await pair(BAR, { count: 12, weightLbs: 40 }, { count: 12 });
@@ -172,6 +211,15 @@ describe('the session totals for work one unit did (VW-1176)', () => {
       leftOutLabel: null,
     });
   });
+
+  it.each(['left', 'both'] as const)(
+    'are complete on a bar lift when the set was stated as worked by: %s',
+    async (limb) => {
+      await put(LEFT, BAR, { count: 12, weightLbs: 40, limb });
+
+      expect(await totals(LEFT)).toMatchObject({ volumeLbs: 480, leftOutLabel: null });
+    },
+  );
 
   it('are complete on a bar lift whose card says one unit', async () => {
     const at = new Date(AT).toISOString();
