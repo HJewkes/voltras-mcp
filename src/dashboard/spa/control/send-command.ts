@@ -19,13 +19,13 @@ export type CommandAnswer =
 /**
  * Send one command from the screen as it is now, once (VW-1143). A phone that was away, or a
  * request that was cut off, asks for the result by its id. The command is never sent again: a
- * second try is a new tap. Never rejects.
+ * second try is a new tap. Never rejects. `actionId` is for a caller that has to remember it.
  */
 export async function sendCommand(
   name: string,
   fields: Record<string, unknown> = {},
+  actionId: string = newActionId(),
 ): Promise<CommandAnswer> {
-  const actionId = newActionId();
   const freshness = dashboardStore.getState().snapshot?.freshness;
   const url = `/api/control/${name}`;
   const body = { ...fields, freshness };
@@ -54,7 +54,8 @@ export async function within<T>(
   }
 }
 
-async function askForResult(actionId: string): Promise<CommandAnswer> {
+/** Ask what became of a command that was sent, from this page or from before it was reloaded. */
+export async function askForResult(actionId: string): Promise<CommandAnswer> {
   const stopAt = Date.now() + ASK_FOR_MS;
   while (Date.now() < stopAt) {
     try {
