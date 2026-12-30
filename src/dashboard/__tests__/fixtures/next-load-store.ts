@@ -3,6 +3,7 @@
 import type { NextLoadStore } from '../../../tools/plan-tools.js';
 
 export const NO_RETURN_RULES: Omit<NextLoadStore, 'getSession' | 'getSetsForSession'> = {
+  getSetsInBilateralGroup: async () => [],
   getMostRecentSessionIdForExercise: async () => null,
   getDietPhaseCovering: async () => undefined,
   getSelfReportsForUser: async () => [],

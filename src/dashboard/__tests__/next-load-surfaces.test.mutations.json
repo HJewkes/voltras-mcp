@@ -4,8 +4,8 @@
     {
       "name": "the summary steps up inside the return window",
       "file": "src/tools/plan-tools.ts",
-      "find": "const suggestion = await applyReturnRules(store, basis, plain, basisAge);",
-      "replace": "const suggestion = plain;",
+      "find": "const { suggestion, onReturn } = await applyReturnRules(store, basis, plain, basisAge);",
+      "replace": "const { suggestion, onReturn } = { suggestion: plain, onReturn: false };",
       "kills": [
         "a lift on its way back (VW-1212) holds at the window load on all three inside the return window"
       ]
@@ -59,8 +59,8 @@
     {
       "name": "the old load comes back whole after a break with no return load",
       "file": "src/tools/plan-tools.ts",
-      "find": "if (hasNoReturnLoad(suggestion)) return { suggestion, loadLbs: null };",
-      "replace": "",
+      "find": "if (hasNoReturnLoad(suggestion)) {",
+      "replace": "if (false) {",
       "kills": [
         "a lift on its way back (VW-1212) works out no load itself after a long break",
         "a lift on its way back (VW-1212) works out no load itself after a guest's break with none recorded"

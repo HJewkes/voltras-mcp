@@ -65,6 +65,7 @@ import {
   type LoadDriftStore,
 } from '../../analytics/load-drift.js';
 import type { DashboardPlanStore } from '../plan-api.js';
+import { readBarLoads } from './session-bar-loads.js';
 import { resolvePrevious, type PreviousSetsStore } from './session-previous.js';
 import { readExerciseTotals } from './session-totals.js';
 import type { ExerciseNameLookup } from './plan-tree.js';
@@ -243,7 +244,12 @@ async function buildExerciseSummary(
 ): Promise<SessionSummaryExercise> {
   const { exerciseId, sets, session, programId } = args;
   const expectedRangeFor = await resolveExpectedRepRanges(deps.store, { exerciseId, programId });
-  const setViews = sets.map((set, index) => toSetView(set, index, expectedRangeFor));
+  const barLoads = await readBarLoads(deps.store, exerciseId, sets);
+  const setViews = sets.map((set, index) => {
+    const barLoad = barLoads.get(set.id);
+    const view = toSetView(set, index, expectedRangeFor);
+    return barLoad === undefined ? view : { ...view, barLoad };
+  });
   const weights = sets.map((s) => s.weightLbs).filter((w): w is number => w !== undefined);
   const bestVelocities = setViews
     .map((s) => s.bestRepVelocity)
@@ -465,6 +471,7 @@ async function resolveProgression(
     tier: DEFAULT_PROGRESSION_CONTEXT.tier,
     lifter,
     plannedLbs: plannedLbs ?? undefined,
+    lift: units === undefined ? undefined : await readLiftUnits(units, args.exerciseId),
   });
   // A bare "Hold" over the old set rows would read as the old load again.
   if (startsOver(suggestion)) {
@@ -479,6 +486,7 @@ async function resolveProgression(
     progression: {
       delta: suggestion.delta,
       nextLoadLbs: loadLbs,
+      nextPerUnitLbs: suggestion.nextLoad?.perUnitLbs ?? null,
       reasoning: suggestion.reasoning,
       basedOnSessionId: suggestion.basedOnSessionId,
       targetSets: planned.targetSets,

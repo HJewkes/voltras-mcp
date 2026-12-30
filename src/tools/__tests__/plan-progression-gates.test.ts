@@ -643,7 +643,8 @@ describe('plan.suggest_progression — tier read', () => {
     // Arrange: a lifter who declared themselves a beginner, and one prior
     // session of the exercise to progress from.
     await seedPlanAndSession();
-    const state = { store, slots: new Map() } as unknown as ServerState;
+    const exercises = { getById: () => undefined };
+    const state = { store, slots: new Map(), exercises } as unknown as ServerState;
     const plan = fakePlaceholders(PLAN_TOOLS);
     const profile = fakePlaceholders(PROFILE_TOOLS);
     registerPlanTools({} as never, state, plan.placeholders as never);

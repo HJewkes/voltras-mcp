@@ -544,7 +544,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'plan.suggest_progression': {
     job: 'planSuggest',
     when: '"What next time?"',
-    rule: 'An estimated 1RM never moves load. An asymmetry never prescribes single-limb work. When the diet phase changed the answer, relay that clause, not the bare delta. When `lastTime` is stale, or the basis sits inside the return window, use the `loadLbs` in `reEntry` (none after a long break: use the starting prescription). After the window, `returnRamp` gives the climb-back load for this week; offer it as the next step back, never as a test. When it carries `setDelta: -1`, plan one working set fewer. On a shared bar every load here is for one unit: settle the planned number first (`03`). Never say how long the lifter was gone, even where the reasoning line counts it; do not count missed sessions or weeks, and never ask why',
+    rule: "An estimated 1RM never moves load. An asymmetry never prescribes single-limb work. When the diet phase changed the answer, relay that clause, not the bare delta. When `lastTime` is stale, or the basis sits inside the return window, use the `loadLbs` in `reEntry` (none after a long break: use the starting prescription). After the window, `returnRamp` gives the climb-back load for this week; offer it as the next step back, never as a test. When it carries `setDelta: -1`, plan one working set fewer. On a shared bar `delta` is both units together and `nextLoad` gives both numbers; `loadLbs` is one unit's. With no `nextLoad`, say why and change nothing. Never say how long the lifter was gone, even where the reasoning line counts it; do not count missed sessions or weeks, and never ask why",
   },
   'plan.warmup_ramp': {
     job: 'planSuggest',

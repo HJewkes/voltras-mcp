@@ -12,11 +12,10 @@ import {
 import { SUMMARY_FRAGMENTS as LINES } from '../../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../../coach-copy/fill.js';
 import { type MassUnit } from '../../live-page/mass';
-import { formatWeightLbs } from '../planner-model';
 import {
   disagreement,
   lastSessionLine,
-  nextLoad,
+  nextLoadText,
   nextTimeChip,
   repMarks,
   repScheme,
@@ -105,14 +104,14 @@ function Recommendation(
   props: ColumnProps & { progression: SessionSummaryProgression },
 ): React.JSX.Element {
   const chip = nextTimeChip(props.exercise, props.displayUnit) ?? '';
-  const load = nextLoad(props.exercise);
+  const load = nextLoadText(props.exercise, props.displayUnit);
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: SPACE.sm }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm }}>
         {/* No load to move from (a band or damper lift): the step alone is the advice. */}
         {load !== null && (
-          <Typography variant="h3" style={TABULAR}>
-            {formatWeightLbs(load, props.displayUnit)}
+          <Typography variant="h3" style={{ ...TABULAR, flexShrink: 0 }}>
+            {load.load}
           </Typography>
         )}
         <TipTrigger
@@ -129,6 +128,11 @@ function Recommendation(
           </Pill>
         </TipTrigger>
       </div>
+      {load !== null && load.each !== null && (
+        <Typography variant="body2" color="secondary" style={TABULAR}>
+          {load.each}
+        </Typography>
+      )}
       <RepEvidence exercise={props.exercise} />
     </>
   );

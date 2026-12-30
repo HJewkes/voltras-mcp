@@ -7,7 +7,6 @@
  * from `SUMMARY_FRAGMENTS`; this module returns kinds and numbers, plus the
  * two filled labels that carry numbers of their own.
  */
-import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 
 import { classifyRepsAgainstBand, type RepBandClass } from '../../../analytics/rep-band.js';
 import type { RepsToThresholdRange } from '../../../analytics/reps-to-threshold-range.js';
@@ -20,6 +19,8 @@ import {
   e1rmChangePct,
   e1rmSeries,
   nextTargetWeightLbs,
+  plannedWeightText,
+  setE1rm,
   sessionRollup,
   setLoad,
   type SessionRollup,
@@ -38,6 +39,31 @@ import type {
  */
 export function nextLoad(exercise: SessionSummaryExercise): number | null {
   return nextTargetWeightLbs(exercise);
+}
+
+/** The next load as the page prints it. On a bar two units share, `each` goes under the total. */
+export function nextLoadText(
+  exercise: SessionSummaryExercise,
+  unit: MassUnit,
+): { load: string; each: string | null } | null {
+  const lbs = nextLoad(exercise);
+  if (lbs === null) return null;
+  const eachLbs = exercise.progression?.nextPerUnitLbs ?? null;
+  if (eachLbs === null) return { load: formatWeightLbs(lbs, unit), each: null };
+  return {
+    load: plannedWeightText(lbs, { counts: 'total' }, unit),
+    each: `${formatWeightLbs(eachLbs, unit)} each`,
+  };
+}
+
+/** A set's load. On a bar two units share, what both held: `80 lb total`, or `40 + 45 lb`. */
+export function setLoadText(set: SessionSummarySet, unit: MassUnit): string {
+  const own = setLoad(set, unit);
+  if (set.barLoad === undefined || set.weightLbs === null) return own;
+  const { otherUnitLbs } = set.barLoad;
+  if (otherUnitLbs === null) return `${own}, one unit`;
+  if (otherUnitLbs === set.weightLbs) return `${formatWeightLbs(set.weightLbs * 2, unit)} total`;
+  return `${formatMass(set.weightLbs, unit).value} + ${formatWeightLbs(otherUnitLbs, unit)}`;
 }
 
 /**
@@ -129,11 +155,6 @@ export function e1rmBySet(exercise: SessionSummaryExercise): SetE1rm[] {
     index: set.index,
     e1rm: working.has(set) ? setE1rm(set) : null,
   }));
-}
-
-function setE1rm(set: SessionSummarySet): number | null {
-  if (set.weightLbs === null || set.weightLbs <= 0 || set.repCount <= 0) return null;
-  return Math.round(estimateE1RMFromReps(set.weightLbs, set.repCount).e1RM * 10) / 10;
 }
 
 /**

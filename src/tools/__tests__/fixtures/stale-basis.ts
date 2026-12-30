@@ -118,7 +118,11 @@ export function suggestProgressionOn(
     programId: 'prog-1',
     exerciseId: 'bench-press',
   },
-  state = { store, slots: new Map() } as unknown as ServerState,
+  state = {
+    store,
+    slots: new Map(),
+    exercises: { getById: () => undefined },
+  } as unknown as ServerState,
 ): () => Promise<Record<string, unknown>> {
   const callbacks = new Map<string, Callback>();
   const placeholders = new Map(

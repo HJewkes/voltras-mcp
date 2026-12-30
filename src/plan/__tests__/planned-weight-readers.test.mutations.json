@@ -14,8 +14,8 @@
     {
       "name": "the summary reads the total as one unit's number",
       "file": "src/dashboard/read-models/session-summary.ts",
-      "find": "?.perUnitLbs ?? null",
-      "replace": "?.totalLbs ?? null",
+      "find": "lift)?.perUnitLbs ?? null",
+      "replace": "lift)?.totalLbs ?? null",
       "kills": [
         "a planned weight in the session summary (VW-1186) is one unit's number when the row says it is the total"
       ]
