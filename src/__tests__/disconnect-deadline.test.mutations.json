@@ -153,6 +153,15 @@
       "kills": [
         "when its last write was taken and the read-back is awaited, does not let it answer ok"
       ]
+    },
+    {
+      "name": "a disconnect waits for an unload that is still running",
+      "file": "src/tools/device-disconnect.ts",
+      "find": "  if (isReleaseHeld(slot)) return false;\n",
+      "replace": "  if (isReleaseHeld(slot)) return false;\n  await slot.unloadHold?.answered;\n",
+      "kills": [
+        "with an unload still running, disconnects within its own limit and keeps the doubt"
+      ]
     }
   ]
 }
