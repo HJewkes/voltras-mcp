@@ -416,10 +416,9 @@ const PLAN_SUGGEST_PROGRESSION_DESCRIPTION =
   'recently completed session for it (completedSessionId, optional — inferred if omitted) ' +
   'within a program. Returns `delta` (lb) plus `repDelta` — above a ~15-rep prescription the ' +
   'rep is the finer dial than the load, so the suggestion adds a rep instead of weight. ' +
-  'On a bar two units share, `delta` is both units together (4 lb up, 6 lb down), ' +
-  '`perUnitDelta` is each unit\u2019s half, and `nextLoad` gives both numbers of the load to go to; ' +
-  'with no `nextLoad`, `reasoning` says why there is none. `loadLbs` in `reEntry` and ' +
-  '`returnRamp` stays one unit\u2019s. ' +
+  'On a shared bar `delta` is both units together, `perUnitDelta` one unit\u2019s half and ' +
+  '`nextLoad` the load in both numbers, absent when `reasoning` says why; every `loadLbs` is one ' +
+  'unit\u2019s. ' +
   '`gates` reports the ordered progression gates (technique, effort, setsUnlocked: whether ' +
   'adding a set is warranted) and `tier` the training-experience signal the gates were read ' +
   "against. `technique` is read from the prior session's own working sets, using the same " +

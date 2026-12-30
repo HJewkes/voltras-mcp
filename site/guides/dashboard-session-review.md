@@ -102,7 +102,8 @@ score, are greyed and labelled.
 
 The right of the band gives next time's load in large type, and the step that lands on it:
 "Add 5 lb", "Hold" or "Back off 5 lb". The load is the heaviest working load of this session
-plus the step (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function nextLoad -->). The step is never
+plus the step (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function nextLoad( -->). On a bar two units
+share, the load reads "84 lb total (42 each)" and the step counts both units. The step is never
 coloured as an alarm. Hover it for the rule's own reasoning; in kg that text keeps its lb
 numbers and says so.
 
