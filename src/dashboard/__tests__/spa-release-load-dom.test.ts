@@ -131,7 +131,12 @@ beforeAll(async () => {
   ({ dashboardStore: store } = await import('../spa/store.js'));
   release = await import('../spa/control/release-load.js');
   client = await import('../spa/api-client.js');
+  // The app polls every 2 s, and no snapshot is served here, so a poll between two lines of a test
+  // marks the feed as down and brings the button back (VW-1234). Its intervals go on a clock that
+  // never moves; a test that wants the feed down says so itself.
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   await act(async () => void (await import('../spa/main.js')));
+  vi.useRealTimers();
 });
 afterAll(() => vi.unstubAllGlobals());
 
