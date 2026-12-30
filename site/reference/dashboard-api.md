@@ -57,7 +57,10 @@ how much you actually trained each muscle this week, and whether that is a lot o
 stronger; it has [its own section below](#per-muscle-strength-api-muscle-strength).
 `/api/session-summary/:sessionId` lists each set with its reps, load, best rep and velocity loss,
 and `repVelocities`, the mean speed of every rep in m/s (`src/dashboard/read-models/session-summary-view.ts`<!-- anchor: repVelocities: number[]; -->).
-The list is empty for a set with no bar-speed data.
+The list is empty for a set with no bar-speed data. A set of a bar two units share also carries
+`barSet`: both loads added, the bar's one rep count and each unit's load, this session's unit first
+(`src/dashboard/read-models/session-summary-view.ts`<!-- anchor: export interface SessionSummaryBarSet -->). It is null for any other set, and when the
+other unit's row, load or reps are missing.
 `/api/muscle-recovery` (VW-332) answers the fourth: when you last trained each muscle, and
 how that session went against the one before it. The body-map page (VW-323) reads all four:
 the muscle side sheet's "Last trained" line comes from `/api/muscle-recovery`
