@@ -8,6 +8,7 @@
 import { mapSdkError, UserFacingError } from '../errors.js';
 import { log } from '../logger.js';
 import {
+  answerInTime,
   reapAfterExit,
   releaseSlotMotor,
   settleUnitUnload,
@@ -64,15 +65,32 @@ function faultedSide(unit: BoundUnit, err: unknown): CalledOffSide {
   return { slot: slotId, release: 'failed', flow_end: 'failed', load_state: 'unknown' };
 }
 
-/** The unload write is issued before this first yields. `async`, so a throw stays this side's. */
+/**
+ * One side, with a limit on its answer (VW-1202), so a hung unit never delays the other's. The
+ * unload write is issued before this first yields. `async`, so a throw stays this side's.
+ */
 async function callOffSide(
   state: ServerState,
   bound: BoundUnit,
   untriggered: boolean,
 ): Promise<CalledOffSide> {
-  const unit = locateUnit(state, bound) ?? bound;
-  const side = await trackUnitWork(unit.client, () => releaseAndEndFlow(state, unit, untriggered));
-  return { ...side, slot: bound.slot.slotId };
+  const slotId = bound.slot.slotId;
+  const located = locateUnit(state, bound);
+  const unit = located ?? bound;
+  const callOff = (): Promise<CalledOffSide> =>
+    trackUnitWork(unit.client, () => releaseAndEndFlow(state, unit, untriggered));
+  // A unit on no slot refuses its writes at once, and its old slot is not its own to hold.
+  if (located === undefined) return { ...(await callOff()), slot: slotId };
+  const side = await answerInTime<CalledOffSide>(
+    unit.slot,
+    {
+      exitOwed: true,
+      late: { slot: slotId, release: 'unconfirmed', flow_end: 'failed', load_state: 'unknown' },
+      failed: ({ load_state }) => load_state === 'unknown',
+    },
+    callOff,
+  );
+  return { ...side, slot: slotId };
 }
 
 async function releaseAndEndFlow(

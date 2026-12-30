@@ -428,7 +428,10 @@ describe('a guided load that hangs past a release, and then lands', () => {
   let order: string[];
 
   /** Hang the weight or the trigger write until `finish`. The unit takes writes one at a time. */
-  function hangWrite(hung: 'weight' | 'trigger'): { finish: () => void } {
+  function hangWrite(
+    hung: 'weight' | 'trigger',
+    opts: { stopFails?: boolean } = {},
+  ): { finish: () => void } {
     const { client } = slotOf(slot);
     const adapter = client.getAdapter()!;
     const write = adapter.write.bind(adapter);
@@ -445,6 +448,7 @@ describe('a guided load that hangs past a release, and then lands', () => {
         if (name === hung) await held;
         // Long enough for the unit to report a stop that went out before it.
         if (name === 'trigger') await pause(50);
+        if (name === 'stop' && opts.stopFails === true) throw new Error('write failed');
         await write(data);
         order.push(name);
         if (name === 'exit') order.push(`read ${readSlotLoadState(slotOf(slot))}`);
@@ -462,8 +466,11 @@ describe('a guided load that hangs past a release, and then lands', () => {
     });
     const exit = client.exitGuidedLoad.bind(client);
     vi.spyOn(client, 'exitGuidedLoad').mockImplementation(() => {
+      const before = sending;
       sending = 'exit';
-      return exit();
+      const sent = exit();
+      sending = before;
+      return sent;
     });
     return { finish };
   }
@@ -509,4 +516,44 @@ describe('a guided load that hangs past a release, and then lands', () => {
     expect(slotOf(slot).client.guidedLoadState.phase).toBe('exited');
     expect(readSlotLoadState(slotOf(slot))).toBe('unloaded');
   });
+
+  /** Past an earlier flow that timed out, so the held release owes an exit from the start. */
+  async function hangSecondLoad(hung: 'weight' | 'trigger', opts: { stopFails?: boolean } = {}) {
+    start('device.start_guided_load', { targetWeightLbs: 40, skipUnload: true });
+    await pass(30_000);
+    expect(slotOf(slot).client.guidedLoadState.phase).toBe('timeout');
+    const link = hangWrite(hung, opts);
+    start('device.start_guided_load', { targetWeightLbs: 40, skipUnload: true });
+    await pass(100);
+    start('device.unload', { slot });
+    start('device.exit_guided_load', { slot });
+    await pass(UNLOAD_ANSWER_MS);
+    expect(slotOf(slot).unloadHold).toMatchObject({ held: true, exitOwed: true });
+    link.finish();
+    await pass(20_000);
+  }
+
+  it.each(['weight', 'trigger'] as const)(
+    'with its %s write hung after an earlier one timed out, gets the owed exit after its trigger',
+    async (hung) => {
+      await hangSecondLoad(hung);
+
+      expect(order).toContain('trigger');
+      expect(order.indexOf('exit')).toBeGreaterThan(order.indexOf('trigger'));
+      expect(slotOf(slot).client.guidedLoadState.phase).toBe('exited');
+    },
+  );
+
+  // The SDK takes a failed write for a lost link, so no hold outlives an exit that failed.
+  it.each(['weight', 'trigger'] as const)(
+    'with its %s write hung and the stop then failing, stays in doubt with no hold left',
+    async (hung) => {
+      await hangSecondLoad(hung, { stopFails: true });
+
+      expect(slotOf(slot).client.isConnected).toBe(false);
+      expect(slotOf(slot).unloadHold).toBeUndefined();
+      expect(slotOf(slot).loadUncertainty?.flowMayRun).toBe(true);
+      expect(readSlotLoadState(slotOf(slot))).toBe('unknown');
+    },
+  );
 });

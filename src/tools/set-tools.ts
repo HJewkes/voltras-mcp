@@ -132,6 +132,7 @@ import { summarizeStoredSet, type StoredSetSummary } from './stored-set-summary.
 import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
 import type { SetStopOutcome } from '../state/device-exit.js';
 import { loadUnknownNote, readSlotLoadState } from '../state/load-state.js';
+import { RELEASE_PENDING_NOTE, isReleaseHeld } from '../state/unload-hold.js';
 import { beginSetStart, type SetStartLatch } from '../state/set-start-latch.js';
 import { startMotor, trackLoadStart, watchForRelease } from './motor-start.js';
 import {
@@ -1161,7 +1162,9 @@ export function motorStopReport(
     const release = describeMotorRelease(state, slot);
     return { motor_stop: outcome, motor_stop_note: String(release?.note ?? '') };
   }
-  const note = MOTOR_STOP_NOTES[outcome] ?? heldLoadNote(slot, outcome);
+  const note = isReleaseHeld(slot)
+    ? `The set is saved. ${RELEASE_PENDING_NOTE}`
+    : (MOTOR_STOP_NOTES[outcome] ?? heldLoadNote(slot, outcome));
   return note === undefined ? {} : { motor_stop: outcome, motor_stop_note: note };
 }
 
