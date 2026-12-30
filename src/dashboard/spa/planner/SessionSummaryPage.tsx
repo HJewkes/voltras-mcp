@@ -23,6 +23,7 @@ import { useStore } from 'zustand';
 import { Caption, EmptyState, Spinner, Surface } from '@titan-design/react-ui';
 
 import { dashboardStore } from '../store';
+import { useIsPhoneViewport } from '../use-viewport';
 import { fetchSessionSummary } from './planner-client';
 import { ErrorNote, PAGE_PADDING } from './PlanBuilderPage';
 import { SPACE } from './design';
@@ -101,8 +102,9 @@ function storeCheckin(sessionId: string, checkin: SessionCheckinView): void {
 }
 
 function PagePlane(props: { children: React.ReactNode }): React.JSX.Element {
+  const padding = useIsPhoneViewport() ? SPACE.sm : PAGE_PADDING;
   return (
-    <Surface level="base" style={{ minHeight: '100%', padding: PAGE_PADDING, gap: SPACE.sm }}>
+    <Surface level="base" style={{ minHeight: '100%', padding, gap: SPACE.sm }}>
       {props.children}
     </Surface>
   );

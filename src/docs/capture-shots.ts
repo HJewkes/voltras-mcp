@@ -428,7 +428,7 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
     expectValues: [
       // The duration follows the volume and is deliberately not asserted: it is
       // wall-clock, unlike everything before it.
-      '1 exercise · 2 sets · 10 reps · 1,400 lb',
+      '1 lift 2 sets 10 reps 1,400 lb lifted',
       // A verdict word and the set it read; no RPE and no RIR figure until a
       // trusted fitted profile exists (VW-485).
       'Cable Chest Fly HOW IT MOVED · WORST SET #2 · VL12% Good VEL ROM TEMPO',

@@ -1,5 +1,5 @@
 {
-  "definitionHash": "56f14296aaa4286c5a51f21253f7e4c2d6d6ccb4ead65ee76b72a21e50ec102a",
+  "definitionHash": "8dd2a2f0769b7b50bb8aed251e471529f9a04c19b8b067557fac9b901fa94f41",
   "viewport": {
     "width": 1440,
     "height": 900
@@ -125,7 +125,7 @@
       },
       "assertedText": ["Session complete", "RIR · Calibrating", "NEXT TIME · REPS VS PLAN"],
       "assertedValues": [
-        "1 exercise · 2 sets · 10 reps · 1,400 lb",
+        "1 lift 2 sets 10 reps 1,400 lb lifted",
         "Cable Chest Fly HOW IT MOVED · WORST SET #2 · VL12% Good VEL ROM TEMPO",
         "VL 12%→12% e1RM 163→163 · 0% #1 5 140 lb VL12% #2 5 140 lb VL12%",
         "NEXT TIME · REPS VS PLAN 135 lb Back off 5 lb 2×12–15 5 5 Moved well · missed reps",
@@ -133,8 +133,8 @@
       ],
       "width": 1440,
       "height": 900,
-      "bytes": 76028,
-      "sha256": "2565bdaf40ea806a9e3e96787803fc3ad77b908b27243c9c4c9cdf33326f2fce"
+      "bytes": 75173,
+      "sha256": "c11376c13a68bd8385ab635496af50217c57b826855bc1faf5aa4dd83940db8b"
     },
     {
       "name": "session-summary-tablet",
@@ -153,8 +153,8 @@
       ],
       "width": 820,
       "height": 1180,
-      "bytes": 71562,
-      "sha256": "c906fd4565f6a9730ee3f95d92d04aa965f758b7e7028230a10b45741b886d33"
+      "bytes": 70351,
+      "sha256": "f2b3b2c70cfe2a13463232016e3b1b3e24bd89f90b29cf020c6d223f10b1d87b"
     },
     {
       "name": "plan-builder",

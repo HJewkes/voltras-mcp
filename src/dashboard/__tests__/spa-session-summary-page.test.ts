@@ -31,7 +31,10 @@ vi.hoisted(() => {
 
 // Driven by a mock, not `matchMedia`: happy-dom lays nothing out, so the test reads the
 // layout the band asks for at each width rather than measured geometry.
-vi.mock('../spa/use-viewport.js', () => ({ useIsNarrowViewport: vi.fn(() => false) }));
+vi.mock('../spa/use-viewport.js', () => ({
+  useIsNarrowViewport: vi.fn(() => false),
+  useIsPhoneViewport: vi.fn(() => false),
+}));
 
 // Null is titan's own answer before the first layout pass, which happy-dom never runs.
 const measured = vi.hoisted(() => ({ width: null as number | null }));
@@ -183,6 +186,30 @@ describe('the session-complete ledger (VW-944)', () => {
 
     expect(text).toContain('Session still open');
     expect(text).not.toMatch(/\d+ min\b/);
+  });
+
+  it('puts the totals over their words, and says what the lifted weight leaves out', async () => {
+    const container = await mountFixture('2-full-session');
+    const totals = container.querySelector('[data-testid="summary-totals"]');
+    const cells = [...(totals?.children ?? [])].map((cell) =>
+      [...cell.children].map((line) => line.textContent),
+    );
+
+    expect(cells.map(([, label]) => label)).toEqual(['lifts', 'sets', 'reps', 'lifted', 'time']);
+    expect(cells[0]).toEqual(['4', 'lifts']);
+    expect(container.textContent).toContain('Lifted excl. 2 unloaded sets');
+  });
+
+  it('switches every load from the header, on buttons big enough for a finger', async () => {
+    const container = await mountFixture('1-current');
+    const kg = [...container.querySelectorAll<HTMLElement>('[role="button"]')].find(
+      (button) => button.textContent === 'kg',
+    )!;
+
+    expect(kg.style.minHeight).toBe('44px');
+    act(() => kg.click());
+
+    expect(container.textContent).toContain('61 kg');
   });
 
   it('heads a band with the display name and no raw catalog id', async () => {

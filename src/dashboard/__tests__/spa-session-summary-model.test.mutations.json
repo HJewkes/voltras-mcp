@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an open session shows a time",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "...(totals.durationMin === null ? [] : [",
+      "replace": "...(false ? [] : [",
+      "kills": ["header totals leaves the time out of a session still open"]
+    },
+    {
+      "name": "one lift reads as lifts",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "label: count === 1 ? one : `${one}s`",
+      "replace": "label: `${one}s`",
+      "kills": ["header totals gives each figure its word, singular for one"]
+    },
+    {
+      "name": "the ended time is dropped",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "return session.endedAt === null ? start :",
+      "replace": "return true ? start :",
+      "kills": ["header totals says when it ran on one short line, open or ended"]
+    }
+  ]
+}

@@ -10,7 +10,9 @@ import {
   displayDelta,
   e1rmBySet,
   fatigueFact,
+  headerCells,
   headerTotals,
+  sessionTimeLine,
   lastSessionLine,
   nextLoad,
   nextTimeChip,
@@ -263,6 +265,33 @@ describe('header totals', () => {
 
   it('has no note when every set had a load', () => {
     expect(headerTotals(loadSummary('1-current')).leftOutLabel).toBeNull();
+  });
+
+  it('gives each figure its word, singular for one', () => {
+    const cells = headerCells(headerTotals(loadSummary('1-current')), 'lbs');
+
+    expect(cells[0]).toEqual({ value: '1', label: 'lift' });
+    expect(cells[1]?.label).toBe('sets');
+  });
+
+  it('leaves the time out of a session still open', () => {
+    const labels = headerCells(headerTotals(loadSummary('3-edges')), 'lbs').map((c) => c.label);
+
+    expect(labels).not.toContain('time');
+  });
+
+  it('shows a dash for a session with no weight on record, never a zero', () => {
+    const totals = { ...headerTotals(loadSummary('1-current')), volumeLbs: null };
+
+    expect(headerCells(totals, 'lbs')).toContainEqual({ value: '—', label: 'lifted' });
+  });
+
+  it('says when it ran on one short line, open or ended', () => {
+    const session = { ...loadSummary('1-current').session };
+    const ran = { startedAt: '2026-03-17T09:47:00.000Z', endedAt: '2026-03-17T10:39:00.000Z' };
+
+    expect(sessionTimeLine({ ...session, ...ran })).toBe('Tue, Mar 17 · 9:47 AM – 10:39 AM');
+    expect(sessionTimeLine({ ...session, ...ran, endedAt: null })).toBe('Tue, Mar 17 · 9:47 AM');
   });
 });
 
