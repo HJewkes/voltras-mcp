@@ -21,6 +21,13 @@ function nameWidth(rows: readonly CardRow[], short: number): number {
   return rows.some((row) => row.name.length > SHORT_NAME_LENGTH) ? LONG_NAME_WIDTH : short;
 }
 
+/** The phone's load column holds "80 lb total"; three figures and "total" need more. */
+const SHORT_LOAD_LENGTH = 11;
+
+function loadWidth(rows: readonly CardRow[]): number {
+  return rows.some((row) => row.load.length > SHORT_LOAD_LENGTH) ? 100 : 82;
+}
+
 /** iPad and Mac: a set's figures, with its reps as a strip under them. */
 export function StackedRows(props: RowsProps & { isWide: boolean }): React.JSX.Element {
   const { rows, isWide } = props;
@@ -61,7 +68,7 @@ export function StackedRows(props: RowsProps & { isWide: boolean }): React.JSX.E
 /** Phone: one line per set, the reps drawn as bars inside it. */
 export function LineRows(props: RowsProps): React.JSX.Element {
   const { rows, isOpen } = props;
-  const columns = `${nameWidth(rows, 66)}px 82px 52px minmax(0,1fr) 52px`;
+  const columns = `${nameWidth(rows, 66)}px ${loadWidth(rows)}px 52px minmax(0,1fr) 52px`;
   const hasBars = rows.some((row) => row.speeds.length > 0);
   const heads = ['Set', 'Load', 'Reps', hasBars ? 'Each rep' : '', 'Slowed'];
   return (

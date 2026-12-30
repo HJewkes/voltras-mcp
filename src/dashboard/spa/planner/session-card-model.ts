@@ -6,9 +6,9 @@ import type { RepBandClass } from '../../../analytics/rep-band.js';
 import { SUMMARY_FRAGMENTS as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { selectWorkingSets } from '../../../store/working-sets.js';
-import type { MassUnit } from '../live-page/mass';
+import { formatMass, type MassUnit } from '../live-page/mass';
 import { formatWeightLbs, setLoad, visibleSets } from './planner-model';
-import { bestE1rmIndex, e1rmBySet, repMarks, setKind } from './session-summary-model';
+import { bestE1rmIndex, e1rmBySet, repMarks, setKind, topBarSet } from './session-summary-model';
 import type {
   SessionSummaryExercise,
   SessionSummarySet,
@@ -34,23 +34,56 @@ export interface CardRow {
 
 export function cardRows(exercise: SessionSummaryExercise, unit: MassUnit): CardRow[] {
   const working = new Set(selectWorkingSets(exercise.sets));
-  const marks = new Map(repMarks(exercise).map((m) => [m.index, m.mark]));
+  const counted = exercise.sets.map((set) => ({ ...set, repCount: repsOf(set) }));
+  const marks = new Map(repMarks({ ...exercise, sets: counted }).map((m) => [m.index, m.mark]));
   const e1rm = new Map(e1rmBySet(exercise).map((s) => [s.index, s.e1rm]));
   const best = bestE1rmIndex(exercise);
   const numberOf = workingNumbers(exercise.sets.filter((set) => working.has(set)));
-  return visibleSets(exercise).map((set) => ({
-    id: set.id,
-    name: working.has(set)
-      ? `${numberOf(set)}${sideSuffix(set)}`
-      : capitalised(`${setKind(set, false)}${sideSuffix(set)}`),
-    isWorking: working.has(set),
-    reps: set.repCount,
-    mark: marks.get(set.index) ?? null,
-    load: setLoad(set, unit),
-    e1rm: e1rm.get(set.index) ?? null,
-    isBestE1rm: set.index === best,
-    ...speedReadings(set),
-  }));
+  return visibleSets(exercise)
+    .filter(isFirstOfItsBarSet)
+    .map((set) => ({
+      id: set.id,
+      name: working.has(set)
+        ? `${numberOf(set)}${sideSuffix(set)}`
+        : capitalised(`${setKind(set, false)}${sideSuffix(set)}`),
+      isWorking: working.has(set),
+      reps: repsOf(set),
+      mark: marks.get(set.index) ?? null,
+      load: loadOf(set, unit),
+      e1rm: e1rm.get(set.index) ?? null,
+      isBestE1rm: set.index === best,
+      ...speedReadings(set),
+    }));
+}
+
+/** One session can hold both units' rows of a shared bar, which is one set. */
+function isFirstOfItsBarSet(
+  set: SessionSummarySet,
+  position: number,
+  sets: readonly SessionSummarySet[],
+): boolean {
+  if (set.barSet == null || set.bilateralGroupId === null) return true;
+  return sets.findIndex((other) => other.bilateralGroupId === set.bilateralGroupId) === position;
+}
+
+const repsOf = (set: SessionSummarySet): number => set.barSet?.repCount ?? set.repCount;
+
+function loadOf(set: SessionSummarySet, unit: MassUnit): string {
+  return set.barSet == null
+    ? setLoad(set, unit)
+    : `${formatWeightLbs(set.barSet.totalLbs, unit)} total`;
+}
+
+/** "Cables: 40 + 40 lb. Bar weight not measured.": what a shared bar's total adds up. */
+export function barLoadsLine(exercise: SessionSummaryExercise, unit: MassUnit): string | null {
+  const bar = topBarSet(exercise);
+  if (bar === null) return null;
+  const [own, other] = bar.unitLbs.map((lbs) => `${formatMass(lbs, unit).value}`);
+  return fillSlots(LINES.barLoadsLabel.text, {
+    own: own ?? '',
+    other: other ?? '',
+    unit: unit === 'kg' ? 'kg' : 'lb',
+  });
 }
 
 /** Counts efforts, so the two sides of one set share its number. */
@@ -60,7 +93,9 @@ function workingNumbers(sets: readonly SessionSummarySet[]): (set: SessionSummar
   return (set) => order.indexOf(keyOf(set)) + 1;
 }
 
+/** A shared bar is one set with no side, whichever unit's session this is. */
 function sideSuffix(set: SessionSummarySet): string {
+  if (set.barSet != null) return '';
   if (set.side === 'left') return ' L';
   return set.side === 'right' ? ' R' : '';
 }

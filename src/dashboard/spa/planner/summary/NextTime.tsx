@@ -15,9 +15,9 @@ import { formatWeightLbs } from '../planner-model';
 import {
   disagreement,
   lastSessionLine,
-  nextLoad,
   nextTimeChip,
   serverProse,
+  shownNextLoad,
   usualRange,
   type Disagreement,
 } from '../session-summary-model';
@@ -96,13 +96,14 @@ function Recommendation(
   props: CardProps & { progression: SessionSummaryProgression },
 ): React.JSX.Element {
   const chip = nextTimeChip(props.exercise, props.displayUnit) ?? '';
-  const load = nextLoad(props.exercise);
+  const load = shownNextLoad(props.exercise);
+  const reason = serverProse(props.progression.reasoning, props.displayUnit);
   return (
     <TipTrigger
       label={chip}
       content={
         <Typography variant="body2">
-          {serverProse(props.progression.reasoning, props.displayUnit)}
+          {load?.isBarTotal === true ? fillSlots(LINES.eachUnitTip.text, { reason }) : reason}
         </Typography>
       }
     >
@@ -117,7 +118,7 @@ function Recommendation(
         {/* No load to move from (a band or damper lift): the step alone is the advice. */}
         {load !== null && (
           <Typography variant="h6" numberOfLines={1} style={FIGURE}>
-            {formatWeightLbs(load, props.displayUnit)}
+            {`${formatWeightLbs(load.lbs, props.displayUnit)}${load.isBarTotal ? ' total' : ''}`}
           </Typography>
         )}
         {/* Neutral, never a status tone: a back-off is a plan, not an alarm. */}

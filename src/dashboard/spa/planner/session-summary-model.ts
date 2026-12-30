@@ -25,6 +25,7 @@ import {
   type SessionRollup,
 } from './planner-model';
 import type {
+  SessionSummaryBarSet,
   SessionSummaryExercise,
   SessionSummaryPreviousSet,
   SessionSummarySet,
@@ -40,16 +41,34 @@ export function nextLoad(exercise: SessionSummaryExercise): number | null {
   return nextTargetWeightLbs(exercise);
 }
 
+/** The working set at this lift's top load, when it was a shared bar with both units on record. */
+export function topBarSet(exercise: SessionSummaryExercise): SessionSummaryBarSet | null {
+  const working = selectWorkingSets(exercise.sets);
+  const top = Math.max(...working.map((set) => set.weightLbs ?? 0));
+  return working.find((set) => set.weightLbs === top)?.barSet ?? null;
+}
+
+/** The load the card names for next time: a shared bar's is both units' next loads added. */
+export function shownNextLoad(
+  exercise: SessionSummaryExercise,
+): { lbs: number; stepLbs: number; isBarTotal: boolean } | null {
+  const next = nextLoad(exercise);
+  if (next === null || exercise.progression === null) return null;
+  const { delta } = exercise.progression;
+  const bar = topBarSet(exercise);
+  if (bar === null) return { lbs: next, stepLbs: delta, isBarTotal: false };
+  return { lbs: bar.totalLbs + 2 * delta, stepLbs: 2 * delta, isBarTotal: true };
+}
+
 /**
  * The delta as the difference of the two loads the page displays, so a chip
  * always adds up with the numbers beside it: 140 to 135 lb reads 64 to 61 kg,
  * which is -3 kg, where converting the raw -5 lb would say -2 kg.
  */
 export function displayDelta(exercise: SessionSummaryExercise, unit: MassUnit): number | null {
-  const next = nextLoad(exercise);
-  if (next === null || exercise.progression === null) return null;
-  const from = next - exercise.progression.delta;
-  return formatMass(next, unit).value - formatMass(from, unit).value;
+  const next = shownNextLoad(exercise);
+  if (next === null) return null;
+  return formatMass(next.lbs, unit).value - formatMass(next.lbs - next.stepLbs, unit).value;
 }
 
 /** One scored set's rep count against the planned band. */
@@ -112,6 +131,21 @@ function mostSetsMissed(marks: readonly RepMark[]): boolean {
   return missed >= Math.floor(marks.length / 2) + 1;
 }
 
+/**
+ * The sets that strength is read from. A shared bar's are at the total, and a set with one unit
+ * missing is left out: beside a total, one unit's load would read as a fall in strength.
+ */
+export function strengthSets(exercise: SessionSummaryExercise): SessionSummarySet[] {
+  const onBar = exercise.sets.filter((set) => set.barSet != null);
+  return onBar.length === 0 ? exercise.sets : onBar.map(atBarTotal);
+}
+
+function atBarTotal(set: SessionSummarySet): SessionSummarySet {
+  if (set.barSet == null) return set;
+  const { totalLbs, repCount } = set.barSet;
+  return { ...set, weightLbs: totalLbs, repCount, side: null };
+}
+
 /** One set's estimated 1RM; null for a set that is not evidence of strength. */
 export interface SetE1rm {
   index: number;
@@ -124,8 +158,9 @@ export interface SetE1rm {
  * unloaded set gets null rather than a fabricated number.
  */
 export function e1rmBySet(exercise: SessionSummaryExercise): SetE1rm[] {
-  const working = new Set(selectWorkingSets(exercise.sets));
-  return exercise.sets.map((set) => ({
+  const sets = strengthSets(exercise);
+  const working = new Set(selectWorkingSets(sets));
+  return sets.map((set) => ({
     index: set.index,
     e1rm: working.has(set) ? setE1rm(set) : null,
   }));
@@ -330,7 +365,7 @@ export function serverProse(text: string, unit: MassUnit): string {
  * change within the session (VW-951).
  */
 function trendSets(exercise: SessionSummaryExercise): SessionSummarySet[] {
-  const working = selectWorkingSets(exercise.sets);
+  const working = selectWorkingSets(strengthSets(exercise));
   const side = working.at(-1)?.side ?? null;
   return side === null ? working : working.filter((set) => set.side === side);
 }

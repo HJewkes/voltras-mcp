@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type * as TitanUi from '@titan-design/react-ui';
 
-import type { SessionSummaryView } from '../read-models/session-summary-view.js';
+import type { SessionSummarySet, SessionSummaryView } from '../read-models/session-summary-view.js';
 import { loadSummary, type SummaryFixture } from './fixtures/session-summary/load.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -281,6 +281,44 @@ describe('the sets on a card (VW-1177)', () => {
 
     expect(curl.querySelector('[aria-expanded]')).toBeNull();
     expect(curl.textContent).toContain('No bar-speed data');
+  });
+});
+
+describe('a bar two units share (VW-1177)', () => {
+  function onBar(half: number): SessionSummaryView {
+    const view = loadSummary('1-current');
+    const barSet = { totalLbs: 2 * half, repCount: 5, unitLbs: [half, half] as [number, number] };
+    const share = (set: SessionSummarySet): SessionSummarySet => ({
+      ...set,
+      weightLbs: half,
+      side: 'left',
+      bilateralGroupId: set.id,
+      barSet,
+    });
+    const exercises = view.exercises.map((e) => ({
+      ...e,
+      topWeightLbs: half,
+      sets: e.sets.map(share),
+    }));
+    return { ...view, exercises };
+  }
+
+  it('shows the total on the sets and next time, and what it adds up', async () => {
+    const text = (await mountView(onBar(70))).textContent ?? '';
+
+    expect(text).toContain('Cables: 70 + 70 lb. Bar weight not measured.');
+    expect(count(text, '140 lb total')).toBe(2);
+    expect(text).toMatch(/Next time.*130 lb total.*Back off 10 lb/);
+  });
+
+  it('gives a longer total a wider column on a phone', async () => {
+    vi.mocked(useIsNarrowViewport).mockReturnValue(true);
+    const columns = async (half: number): Promise<string | undefined> =>
+      all(await mountView(onBar(half)), 'summary-set')[0]?.style.gridTemplateColumns;
+
+    expect(await columns(40)).toMatch(/^66px 82px/);
+    act(() => root?.unmount());
+    expect(await columns(70)).toMatch(/^66px 100px/);
   });
 });
 

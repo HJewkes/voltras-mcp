@@ -182,7 +182,7 @@ calculation: the analytics above already compute an estimate.
 The session summary works the same way. It shows each exercise's fatigue verdict and velocity
 figures, shows no RPE or RIR figure, and marks the gap "RIR · Calibrating"
 (`src/dashboard/read-models/session-summary.ts`<!-- anchor: No RIR or RPE -->,
-`src/dashboard/spa/planner/summary/SummaryHeader.tsx`). The verdict's three lights come from
+`src/dashboard/spa/planner/summary/SummaryHeader.tsx`). The verdict's words come from
 the titan design library the dashboard depends on (`package.json`<!-- anchor: "@titan-design/react-ui" -->).
 
 ## Where the maths lives

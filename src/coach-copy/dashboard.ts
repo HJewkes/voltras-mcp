@@ -326,6 +326,16 @@ export const SUMMARY_FRAGMENTS = {
     'Next time',
     'Heads the recommendation on a card, whose rows already set the reps against the plan.',
   ),
+  barLoadsLabel: engineeringDefault(
+    'summary.bar.loads.label',
+    'Cables: {{own}} + {{other}} {{unit}}. Bar weight not measured.',
+    'Says what the total on a shared bar adds up, and that the bar itself is not in it.',
+  ),
+  eachUnitTip: engineeringDefault(
+    'summary.bar.each-unit.tip',
+    'For each unit: {{reason}}',
+    'The rule steps one unit, while the card shows the total of both.',
+  ),
   setSlowedLabel: engineeringDefault(
     'summary.reason.set-slowed.label',
     '{{set}} slowed {{lossPct}}%',

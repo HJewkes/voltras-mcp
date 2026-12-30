@@ -695,6 +695,16 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says why a column is empty, so a missing verdict never reads as a good or a bad one.",
     "text": "No working sets here. The verdict reads working sets only.",
   },
+  "summary.bar.each-unit.tip": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "The rule steps one unit, while the card shows the total of both.",
+    "text": "For each unit: {{reason}}",
+  },
+  "summary.bar.loads.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the total on a shared bar adds up, and that the bar itself is not in it.",
+    "text": "Cables: {{own}} + {{other}} {{unit}}. Bar weight not measured.",
+  },
   "summary.disagreement.missed-reps.label": {
     "sourceKind": "engineering-default",
     "sourceRef": "The verdict reads bar speed, range and tempo while the recommendation reads reps against the plan, so the page names it when the two point opposite ways.",

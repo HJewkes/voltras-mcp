@@ -3,12 +3,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  barLoadsLine,
   cardRows,
   columnOfEach,
   repFacts,
   verdictReason,
   type CardRow,
 } from '../spa/planner/session-card-model.js';
+import { nextTimeChip, shownNextLoad, strengthFact } from '../spa/planner/session-summary-model.js';
 import type {
   SessionSummaryExercise,
   SessionSummarySet,
@@ -132,5 +134,81 @@ describe('column of each card', () => {
     // Set counts 5, 4, 4, 2: after a row of three, the first of the shortest takes the fourth.
     expect(columnOfEach(exercises, 3)).toEqual([0, 1, 2, 1]);
     expect(columnOfEach(exercises, 1)).toEqual([0, 0, 0, 0]);
+  });
+});
+
+describe('a bar two units share', () => {
+  /** The deadlift on two units at half its load each, logged from the left unit. */
+  function onBar(): SessionSummaryExercise {
+    const exercise = deadlift();
+    const sets = exercise.sets.map((set): SessionSummarySet => {
+      const half = set.weightLbs! / 2;
+      const barSet = { totalLbs: set.weightLbs!, repCount: set.repCount, unitLbs: [half, half] };
+      return {
+        ...set,
+        weightLbs: half,
+        side: 'left',
+        bilateralGroupId: `g${set.index}`,
+        barSet,
+      } as SessionSummarySet;
+    });
+    return { ...exercise, topWeightLbs: exercise.topWeightLbs! / 2, sets };
+  }
+
+  /** The same with the third working set's other unit missing. */
+  function missingOne(): SessionSummaryExercise {
+    const exercise = onBar();
+    return {
+      ...exercise,
+      sets: exercise.sets.map((s, i) => (i === 4 ? { ...s, barSet: null } : s)),
+    };
+  }
+
+  it('reads as one set at the total, with no side', () => {
+    const rows = cardRows(onBar(), 'lbs');
+
+    expect(rows.map((row) => row.name)).toEqual(['Warm-up', 'Warm-up', '1', '2', '3']);
+    expect(rows[2]?.load).toBe('120 lb total');
+    expect(rows.map((row) => row.e1rm)).toEqual(cardRows(deadlift(), 'lbs').map((row) => row.e1rm));
+    expect(barLoadsLine(onBar(), 'lbs')).toBe('Cables: 60 + 60 lb. Bar weight not measured.');
+  });
+
+  it('shows the bar’s one count, and marks that count against the plan', () => {
+    const exercise = onBar();
+    const sets = exercise.sets.map((set) => ({ ...set, barSet: { ...set.barSet!, repCount: 9 } }));
+
+    expect(cardRows({ ...exercise, sets }, 'lbs')[2]).toMatchObject({ reps: 9, mark: 'under' });
+  });
+
+  it('is one row when one session holds both units’ rows', () => {
+    const exercise = onBar();
+    const both = exercise.sets.flatMap((set) => [
+      set,
+      { ...set, id: `${set.id}-r`, side: 'right' as const },
+    ]);
+
+    expect(cardRows({ ...exercise, sets: both }, 'lbs')).toHaveLength(5);
+  });
+
+  it('never doubles a set with one unit missing, and keeps it out of the strength trend', () => {
+    const row = cardRows(missingOne(), 'lbs')[4];
+
+    expect(row).toMatchObject({ name: '3 L', load: '60 lb', e1rm: null });
+    expect(strengthFact(missingOne(), 'lbs')).toMatch(/^Est\. max 168→164/);
+  });
+
+  it('keeps the trend at the totals when a one-unit set is heavier than any of them', () => {
+    const exercise = missingOne();
+    const heavy = exercise.sets.map((s, i) => (i === 4 ? { ...s, weightLbs: 130 } : s));
+
+    expect(strengthFact({ ...exercise, sets: heavy }, 'lbs')).toMatch(/^Est\. max 168→164/);
+  });
+
+  it('names both units’ next loads added, and the step between the two totals', () => {
+    const exercise = onBar();
+    const adding = { ...exercise, progression: { ...exercise.progression!, delta: 5 } };
+
+    expect(shownNextLoad(adding)).toEqual({ lbs: 130, stepLbs: 10, isBarTotal: true });
+    expect(nextTimeChip(adding, 'lbs')).toBe('Add 10 lb');
   });
 });

@@ -12,7 +12,7 @@ import {
 import { TOUCH_TARGET_PX } from '../../checkin/CheckinSteps';
 import type { MassUnit } from '../../live-page/mass';
 import { RADIUS, SPACE, TABULAR } from '../design';
-import { cardRows } from '../session-card-model';
+import { barLoadsLine, cardRows } from '../session-card-model';
 import { repScheme, strengthFact } from '../session-summary-model';
 import { NextTime } from './NextTime';
 import { LineRows, StackedRows } from './SetRows';
@@ -33,6 +33,7 @@ export function ExerciseCard(props: {
   const [isOpen, setOpen] = useState(false);
   const { width, onLayout } = useMeasuredWidth();
   const rows = cardRows(exercise, displayUnit);
+  const scheme = repScheme(exercise);
   const shared = { rows, displayUnit, isOpen };
   return (
     <Surface level="raised" onLayout={onLayout} style={{ borderRadius: RADIUS.card }}>
@@ -50,7 +51,8 @@ export function ExerciseCard(props: {
           isOpen={isOpen}
           onPress={() => setOpen(!isOpen)}
         />
-        <Plan exercise={exercise} />
+        <QuietLine text={barLoadsLine(exercise, displayUnit)} />
+        <QuietLine text={scheme === null ? null : `Plan ${scheme}`} />
         {props.hasLineRows ? (
           <LineRows {...shared} />
         ) : (
@@ -122,12 +124,11 @@ function Disclosure(props: { isOpen: boolean }): React.JSX.Element {
   );
 }
 
-function Plan(props: { exercise: SessionSummaryExercise }): React.JSX.Element | null {
-  const scheme = repScheme(props.exercise);
-  if (scheme === null) return null;
+function QuietLine(props: { text: string | null }): React.JSX.Element | null {
+  if (props.text === null) return null;
   return (
     <Typography variant="body2" color="secondary" style={TABULAR}>
-      {`Plan ${scheme}`}
+      {props.text}
     </Typography>
   );
 }
@@ -138,14 +139,10 @@ const STRENGTH_INDENT = 18;
 function Strength(props: {
   exercise: SessionSummaryExercise;
   displayUnit: MassUnit;
-}): React.JSX.Element | null {
-  const fact = strengthFact(props.exercise, props.displayUnit);
-  if (fact === null) return null;
+}): React.JSX.Element {
   return (
     <div style={{ paddingLeft: STRENGTH_INDENT }}>
-      <Typography variant="body2" color="secondary" style={TABULAR}>
-        {fact}
-      </Typography>
+      <QuietLine text={strengthFact(props.exercise, props.displayUnit)} />
     </div>
   );
 }
