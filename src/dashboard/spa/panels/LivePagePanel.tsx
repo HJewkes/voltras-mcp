@@ -30,6 +30,8 @@ import {
 } from './fatigue-view';
 import { selectLiveVariant } from '../live-page/stage-variant';
 import { deriveBarView } from '../bar-lane';
+import { allowsWorkout, hasOpenSet } from '../adapter';
+import { needsHold } from '../control/use-hold';
 import { useScreenWakeLock } from '../use-screen-wake-lock';
 
 /**
@@ -77,8 +79,11 @@ export function LivePagePanel({
 }: {
   variantOverride?: LivePageVariant | null;
 }): React.JSX.Element | null {
-  useScreenWakeLock();
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
+  // A phone with workout buttons may be in a pocket during a set, where a dark screen takes no taps
+  // (VW-1143). Without them it stays on, for the live bars.
+  const isInPocket = needsHold() && allowsWorkout(snapshot) && hasOpenSet(snapshot!);
+  useScreenWakeLock(!isInPocket);
   const accumulator = useStore(dashboardStore, (s) => s.accumulator);
   const prescription = useStore(dashboardStore, (s) => s.prescription);
   const live = useStore(dashboardStore, (s) => s.live);
