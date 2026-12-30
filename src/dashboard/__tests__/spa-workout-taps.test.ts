@@ -70,19 +70,25 @@ const idle = (over: Partial<Snapshot> = {}): Snapshot => ({
 const midSet = idle({ sets: { ...NO_SETS, active: { setId: 'set-1', reps: [], repCount: 0 } } });
 let served: Snapshot;
 
+/** Like `fetch`: whatever the server does, a cancelled request ends. */
+const orAborted = (response: Promise<Response>, init?: RequestInit): Promise<Response> =>
+  Promise.race([
+    response,
+    new Promise<never>((_resolve, reject) =>
+      init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+    ),
+  ]);
+
 function serve(url: string, init?: RequestInit): Promise<Response> {
-  const aborted = new Promise<never>((_resolve, reject) =>
-    init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
-  );
   if (url === '/api/bootstrap') return reply({ token: 't' })();
-  if (url === '/api/snapshot') return isSnapshotStuck ? aborted : reply(served)();
+  if (url === '/api/snapshot') return orAborted((isSnapshotStuck ? never : reply(served))(), init);
   const path = url.slice('/api/control/'.length);
   if (init?.method === 'POST') {
     sent.push({ path, body: JSON.parse(String(init.body)) as Record<string, unknown> });
-    return Promise.race([answer(), aborted]);
+    return orAborted(answer(), init);
   }
   asked.push(path);
-  return Promise.race([results[Math.min(asked.length, results.length) - 1](), aborted]);
+  return orAborted(results[Math.min(asked.length, results.length) - 1](), init);
 }
 vi.stubGlobal('fetch', serve);
 afterAll(() => vi.unstubAllGlobals());
