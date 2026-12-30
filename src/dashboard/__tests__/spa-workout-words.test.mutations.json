@@ -27,6 +27,15 @@
       "kills": [
         "the words for an answer that is not ok says how far it got for the failure still_done"
       ]
+    },
+    {
+      "name": "a failure has no words",
+      "file": "src/dashboard/spa/control/workout-words.ts",
+      "find": "  link_failed: { title: LINES.started.text, detail: LINES.linkFailed.text },\n",
+      "replace": "",
+      "kills": [
+        "the words for an answer that is not ok says how far it got for the failure link_failed"
+      ]
     }
   ]
 }

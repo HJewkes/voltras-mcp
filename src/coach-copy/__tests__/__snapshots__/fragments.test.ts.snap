@@ -773,7 +773,7 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
   "live.workout.link-failed": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
-    "text": "The plan does not show it yet. End workout fixes that.",
+    "text": "Only one unit is linked to the plan. The other links when you end the workout.",
   },
   "live.workout.may-be-loaded": {
     "sourceKind": "engineering-default",

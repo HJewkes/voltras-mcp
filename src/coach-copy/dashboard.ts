@@ -359,7 +359,7 @@ export const WORKOUT_LINES = {
   started: engineeringDefault('live.workout.started', 'The workout started.', WORKOUT_WORDS),
   linkFailed: engineeringDefault(
     'live.workout.link-failed',
-    'The plan does not show it yet. End workout fixes that.',
+    'Only one unit is linked to the plan. The other links when you end the workout.',
     WORKOUT_WORDS,
   ),
   notStarted: engineeringDefault(

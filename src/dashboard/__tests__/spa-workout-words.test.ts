@@ -2,6 +2,8 @@
 //
 // MUTATION CONTROL: `spa-workout-words.test.mutations.json`.
 
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import type { WorkoutNotice } from '../spa/control/workout-taps.js';
@@ -23,16 +25,32 @@ describe('the words for an answer that is not ok', () => {
     expect(say({ outcome: 'refused', error })).toBe(`Not changed. ${why}`);
   });
 
-  it.each([
-    ['start_failed', 'The workout did not start. Try again, or ask the coach.'],
-    ['half_moved', 'Only one unit moved. Tap Next exercise again to finish.'],
-    ['end_failed', 'A session is still open. Tap End workout again.'],
-    [
-      'still_done',
+  // Every code the three commands can fail with. A new one needs its row here.
+  const FAILURES: Record<string, string> = {
+    link_failed: `The workout started. Only one unit is linked to the plan. The other links when you end the workout.`,
+    start_failed: 'The workout did not start. Try again, or ask the coach.',
+    start_not_undone: 'The workout did not start. A session is still open. Tap End workout.',
+    move_failed: 'The exercise did not change. Try again, or ask the coach.',
+    half_moved: 'Only one unit moved. Tap Next exercise again to finish.',
+    complete_failed: 'The workout is still open. Tap End workout again.',
+    end_failed: 'A session is still open. Tap End workout again.',
+    may_be_loaded: "The workout ended. A unit may still be loaded. Use the unit's controls.",
+    still_done:
       'The workout ended with no set recorded. The plan still counts it as done. Ask the coach.',
-    ],
-  ])('says how far it got for the failure %s', (error, words) => {
+  };
+
+  it.each(Object.entries(FAILURES))('says how far it got for the failure %s', (error, words) => {
     expect(say({ outcome: 'failed', error })).toBe(words);
+  });
+
+  it('has words for each code the commands fail with, and for no other', () => {
+    const commands = ['start-workout', 'next-exercise', 'end-workout'].map((name) =>
+      readFileSync(new URL(`../../control/${name}.ts`, import.meta.url), 'utf8'),
+    );
+    const raised = commands.flatMap((code) =>
+      [...code.matchAll(/outcome: 'failed', error: '(\w+)'/g)].map(([, error]) => error),
+    );
+    expect(new Set(raised)).toEqual(new Set(Object.keys(FAILURES)));
   });
 
   it('claims nothing for an unknown result, or a failure it does not know', () => {
