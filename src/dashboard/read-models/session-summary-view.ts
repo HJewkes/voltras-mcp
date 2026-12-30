@@ -63,6 +63,8 @@ export interface SessionSummarySet {
 export interface SessionSummaryProgression {
   /** Load delta in lbs: +5 / 0 / -5 under the v1 heuristic. */
   delta: number;
+  /** One unit's next load, by the rules the tool applies (VW-1212). Null when none is known. */
+  nextLoadLbs: number | null;
   reasoning: string;
   basedOnSessionId: string | null;
   /** The planned row the recommendation was scored against. */
@@ -123,6 +125,8 @@ export interface SessionSummaryExercise {
   progression: SessionSummaryProgression | null;
   /** Why `progression` is null, when it is. */
   progressionNote: string | null;
+  /** The lift was trained on a later day, which sets its next load: this page names none. */
+  trainedSince: boolean;
   /**
    * VW-300: set when a WORKING set at this exercise's programmed absolute
    * load implies a %1RM that has drifted materially from the programmed one,

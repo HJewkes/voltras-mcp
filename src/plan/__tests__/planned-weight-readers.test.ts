@@ -45,6 +45,7 @@ let store: SessionStore;
 let units: LiftUnitsSource;
 
 beforeEach(async () => {
+  vi.useFakeTimers({ now: new Date('2026-03-03T12:00:00.000Z'), toFake: ['Date'] });
   store = openTestStore();
   units = { store, exercises: { getById: () => undefined } };
   await store.putTrainingProgram({ id: 'p', name: 'p', createdAt: AT });
@@ -56,7 +57,10 @@ beforeEach(async () => {
   await store.putSession(session as never);
 });
 
-afterEach(() => store.close());
+afterEach(async () => {
+  vi.useRealTimers();
+  await store.close();
+});
 
 /** The session done with the plan's row, and one set that recorded `weightLbs`, or no load. */
 async function summarise(

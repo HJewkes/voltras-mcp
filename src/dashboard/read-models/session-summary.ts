@@ -12,7 +12,7 @@
 //     `tools/metrics-tools.ts` does (`{ reps }`, no rep math here). No RIR or RPE:
 //     WA's set summary reads them off velocity loss through a fixed table, the
 //     conversion VW-302 forbids, so the card states none (VW-485).
-//   * Progression: `computeProgressionDelta`, imported from `tools/plan-tools.ts`
+//   * Progression: `suggestNextLoad`, imported from `tools/plan-tools.ts`
 //     — the SAME function `plan.suggest_progression` runs. The heuristic is not
 //     re-implemented; this module only resolves its three inputs (the planned
 //     row, the exercise's sets, the basis session id).
@@ -31,6 +31,7 @@ import { todayLocal } from '../../analytics/training-days.js';
 import { resolveCurrentBlock } from '../../plan/current-block.js';
 import { driftSetFor } from '../../plan/drift-set.js';
 import { readLiftUnits, type LiftUnitsSource } from '../../plan/lift-units.js';
+import { withPlannedLoad } from '../../plan/planned-load-read.js';
 import { statedPlannedLoad } from '../../plan/planned-weight-view.js';
 import {
   getRepMeanVelocity,
@@ -40,7 +41,13 @@ import {
   type Set as AnalyticsSet,
 } from '@voltras/workout-analytics';
 
-import { computeProgressionDelta } from '../../tools/plan-tools.js';
+import {
+  DEFAULT_PROGRESSION_CONTEXT,
+  startsOver,
+  suggestNextLoad,
+  wasTrainedLater,
+  type NextLoadStore,
+} from '../../tools/plan-tools.js';
 import {
   historicalRepsToThreshold,
   repsToThresholdRange,
@@ -49,7 +56,7 @@ import {
 import { describeLoad } from '../../state/set-capture.js';
 import { VELOCITY_LOSS_DEFAULT_PCT } from '../../state/velocity-loss-intent.js';
 import { setPurposeOf } from '../../store/set-purpose.js';
-import { scopeSessionSetsToExerciseId } from '../../store/set-scope.js';
+import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../../store/set-scope.js';
 import { selectWorkingSets } from '../../store/working-sets.js';
 import type { SessionKindFilter } from '../../store/session-kind.js';
 import {
@@ -162,7 +169,7 @@ export async function resolveSummarySessionId(
 }
 
 export interface SessionSummaryDeps {
-  store: DashboardSessionStore & DashboardPlanStore;
+  store: DashboardSessionStore & DashboardPlanStore & NextLoadStore;
   nameOf: ExerciseNameLookup;
   /** How a lift uses the units, for the planned load. Without it no planned load is known. */
   units?: LiftUnitsSource;
@@ -243,7 +250,7 @@ async function buildExerciseSummary(
     .filter((v): v is number => v !== null);
   const scored = scoreVerdictSet(sets, setViews);
 
-  const { progression, progressionNote } = await resolveProgression(deps, {
+  const { progression, progressionNote, trainedSince } = await resolveProgression(deps, {
     exerciseId,
     sets,
     sessionId: session.id,
@@ -264,6 +271,7 @@ async function buildExerciseSummary(
     sets: setViews,
     progression,
     progressionNote,
+    trainedSince: trainedSince ?? false,
     loadDrift,
     previous: await resolvePrevious(deps.store, { exerciseId, session, sets }),
   };
@@ -399,6 +407,10 @@ async function resolveExpectedRepRanges(
   };
 }
 
+type ProgressionAnswer = Pick<SessionSummaryExercise, 'progression' | 'progressionNote'> & {
+  trainedSince?: true;
+};
+
 /**
  * Score this exercise's sets against its planned row using the SAME heuristic
  * `plan.suggest_progression` runs. The basis session is the one being summarised
@@ -413,11 +425,20 @@ async function resolveProgression(
     sessionId: string;
     programId: string | undefined;
   },
-): Promise<{ progression: SessionSummaryProgression | null; progressionNote: string | null }> {
+): Promise<ProgressionAnswer> {
   if (args.exerciseId === null) {
     return {
       progression: null,
       progressionNote: 'Sets recorded no exercise; nothing to progress.',
+    };
+  }
+  // Ahead of the plan checks: on an old page those would read as advice the lift lacks.
+  const lifter = args.sets.some((s) => s.lifter === undefined) ? undefined : args.sets[0]?.lifter;
+  if (await wasTrainedLater(store, args.exerciseId, args.sessionId, lifter)) {
+    return {
+      progression: null,
+      trainedSince: true,
+      progressionNote: 'You have trained this lift since, so the later session sets its next load.',
     };
   }
   if (args.programId === undefined) {
@@ -436,16 +457,34 @@ async function resolveProgression(
       progressionNote: 'Not in your current program, so there is no load to progress.',
     };
   }
-  const suggestion = computeProgressionDelta(planned, args.sets, args.sessionId);
+  const plannedLbs = await plannedUnitLoad(units, planned);
+  const { suggestion, loadLbs } = await suggestNextLoad(store, {
+    plannedExercise: units === undefined ? planned : await withPlannedLoad(units, planned),
+    sessionId: args.sessionId,
+    sets: scopeSetsToLifter(args.sets, lifter),
+    tier: DEFAULT_PROGRESSION_CONTEXT.tier,
+    lifter,
+    plannedLbs: plannedLbs ?? undefined,
+  });
+  // A bare "Hold" over the old set rows would read as the old load again.
+  if (startsOver(suggestion)) {
+    return {
+      progression: null,
+      progressionNote:
+        'It has been more than six months since this session, so its load is no guide. ' +
+        'Ask Claude for a starting load.',
+    };
+  }
   return {
     progression: {
       delta: suggestion.delta,
+      nextLoadLbs: loadLbs,
       reasoning: suggestion.reasoning,
       basedOnSessionId: suggestion.basedOnSessionId,
       targetSets: planned.targetSets,
       targetRepsLow: planned.targetRepsLow ?? null,
       targetRepsHigh: planned.targetRepsHigh ?? null,
-      targetWeightLbs: await plannedUnitLoad(units, planned),
+      targetWeightLbs: plannedLbs,
     },
     progressionNote: null,
   };

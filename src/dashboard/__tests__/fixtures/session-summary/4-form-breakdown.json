@@ -103,6 +103,7 @@
       ],
       "progression": {
         "delta": 5,
+        "nextLoadLbs": 95,
         "reasoning": "3/3 sets hit 12+ reps (target 10-12 reps); add 5 lb.",
         "basedOnSessionId": "session-form-breakdown",
         "targetSets": 3,
@@ -111,6 +112,7 @@
         "targetWeightLbs": 90
       },
       "progressionNote": null,
+      "trainedSince": false,
       "previous": null,
       "loadDrift": null
     },
@@ -166,6 +168,7 @@
       ],
       "progression": {
         "delta": 0,
+        "nextLoadLbs": null,
         "reasoning": "1/2 sets landed in band (target 12-15 reps); maintain load.",
         "basedOnSessionId": "session-form-breakdown",
         "targetSets": 2,
@@ -174,6 +177,7 @@
         "targetWeightLbs": null
       },
       "progressionNote": null,
+      "trainedSince": false,
       "previous": null,
       "loadDrift": null
     }

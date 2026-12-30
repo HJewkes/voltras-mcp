@@ -59,6 +59,7 @@
       ],
       "progression": {
         "delta": -5,
+        "nextLoadLbs": 135,
         "reasoning": "2/2 sets missed 12 reps (target 12-15 reps); back off 5 lb.",
         "basedOnSessionId": "session-current",
         "targetSets": 2,
@@ -67,6 +68,7 @@
         "targetWeightLbs": 140
       },
       "progressionNote": null,
+      "trainedSince": false,
       "previous": null,
       "loadDrift": null
     }

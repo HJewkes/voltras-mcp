@@ -10,7 +10,7 @@
 //      `computeProgressionDelta` says (the same function `plan.suggest_progression`
 //      runs), scored against THIS exercise's sets only.
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   addSampleToSet,
   createSet,
@@ -20,8 +20,8 @@ import {
 } from '@voltras/workout-analytics';
 
 import { buildSessionSummary, resolveSummarySessionId } from '../read-models/session-summary.js';
-import type { DashboardPlanStore } from '../plan-api.js';
-import type { DashboardSessionStore } from '../read-models/session-summary.js';
+import type { DashboardSessionStore, SessionSummaryDeps } from '../read-models/session-summary.js';
+import { NO_RETURN_RULES } from './fixtures/next-load-store.js';
 import type {
   StoredPlannedExercise,
   StoredSession,
@@ -172,9 +172,10 @@ function makeStore(
   sets: StoredSet[],
   plannedRows: StoredPlannedExercise[],
   opts: { programs?: StoredTrainingProgram[]; historicalSets?: StoredSet[] } = {},
-): DashboardSessionStore & DashboardPlanStore {
+): SessionSummaryDeps['store'] {
   const noop = async (): Promise<void> => undefined;
   return {
+    ...NO_RETURN_RULES,
     getSession: async (id) => (id === SESSION.id ? SESSION : undefined),
     getSetsForSession: async () => sets,
     getSetsForExercise: async ({ exerciseId }) =>
@@ -210,6 +211,14 @@ function makeStore(
 
 const nameOf = (id: string): string | undefined =>
   ({ 'cable-row': 'Cable Row', 'cable-chest-press': 'Cable Chest Press' })[id];
+
+// The day after the session, so its load is stepped from rather than eased back into.
+beforeAll(() => {
+  vi.useFakeTimers({ now: new Date('2026-07-31T10:00:00.000Z'), toFake: ['Date'] });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 describe('buildSessionSummary', () => {
   it('returns undefined for a session that does not exist', async () => {

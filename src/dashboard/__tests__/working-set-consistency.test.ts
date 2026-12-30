@@ -16,8 +16,8 @@ import { describe, expect, it } from 'vitest';
 import { addSampleToSet, createSet, MovementPhase, type Rep } from '@voltras/workout-analytics';
 
 import { buildSessionSummary } from '../read-models/session-summary.js';
-import type { DashboardPlanStore } from '../plan-api.js';
-import type { DashboardSessionStore } from '../read-models/session-summary.js';
+import type { SessionSummaryDeps } from '../read-models/session-summary.js';
+import { NO_RETURN_RULES } from './fixtures/next-load-store.js';
 import { selectWorkingSets } from '../../store/working-sets.js';
 import type { StoredSet, StoredSession } from '../../store/types.js';
 import {
@@ -123,7 +123,8 @@ describe('working-set count parity across the wall, the summary page and progres
     expect(selectWorkingSets(sets).length).toBe(2);
 
     // The session-summary page's real workingSetCount, end to end.
-    const store: DashboardSessionStore & DashboardPlanStore = {
+    const store: SessionSummaryDeps['store'] = {
+      ...NO_RETURN_RULES,
       getSession: async (id) => (id === SESSION.id ? SESSION : undefined),
       getSetsForSession: async () => sets,
       getSetsForExercise: async () => sets,

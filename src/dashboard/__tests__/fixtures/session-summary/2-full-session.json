@@ -116,6 +116,7 @@
       ],
       "progression": {
         "delta": 0,
+        "nextLoadLbs": 120,
         "reasoning": "2/3 sets landed in band (target 10-12 reps); maintain load.",
         "basedOnSessionId": "session-full",
         "targetSets": 3,
@@ -124,6 +125,7 @@
         "targetWeightLbs": 120
       },
       "progressionNote": null,
+      "trainedSince": false,
       "previous": null,
       "loadDrift": null
     },
@@ -205,6 +207,7 @@
       ],
       "progression": {
         "delta": 5,
+        "nextLoadLbs": 105,
         "reasoning": "3/3 sets hit 14+ reps (target 12-14 reps); add 5 lb.",
         "basedOnSessionId": "session-full",
         "targetSets": 3,
@@ -213,6 +216,7 @@
         "targetWeightLbs": 100
       },
       "progressionNote": null,
+      "trainedSince": false,
       "previous": {
         "startedAt": "2026-10-13T17:00:00.000Z",
         "sets": [
@@ -324,6 +328,7 @@
       ],
       "progression": {
         "delta": -5,
+        "nextLoadLbs": 75,
         "reasoning": "2/3 sets missed 8 reps (target 8-10 reps); back off 5 lb.",
         "basedOnSessionId": "session-full",
         "targetSets": 3,
@@ -332,6 +337,7 @@
         "targetWeightLbs": 80
       },
       "progressionNote": null,
+      "trainedSince": false,
       "previous": null,
       "loadDrift": null
     },
@@ -387,6 +393,7 @@
       ],
       "progression": null,
       "progressionNote": "Not in your current program, so there is no load to progress.",
+      "trainedSince": false,
       "previous": null,
       "loadDrift": null
     }
