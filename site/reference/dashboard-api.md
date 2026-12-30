@@ -58,7 +58,9 @@ how much you actually trained each muscle this week, and whether that is a lot o
 stronger; it has [its own section below](#per-muscle-strength-api-muscle-strength).
 `/api/session-summary/:sessionId` lists each set with its reps, load, best rep and velocity loss,
 and `repVelocities`, the mean speed of every rep in m/s (`src/dashboard/read-models/session-summary-view.ts`<!-- anchor: repVelocities: number[]; -->).
-The list is empty for a set with no bar-speed data.
+The list is empty for a set with no bar-speed data. A workout's answer ends with the free-weight
+lifts logged with it by hand. Their sets carry `isPerHand` when the load is one dumbbell of a pair
+(`src/dashboard/read-models/session-free-weights.ts`).
 `/api/muscle-recovery` (VW-332) answers the fourth: when you last trained each muscle, and
 how that session went against the one before it. The body-map page (VW-323) reads all four:
 the muscle side sheet's "Last trained" line comes from `/api/muscle-recovery`

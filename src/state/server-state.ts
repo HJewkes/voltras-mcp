@@ -39,7 +39,6 @@ import { UserFacingError } from '../errors.js';
 import { VoltraClient } from '@voltras/node-sdk';
 import type { VoltraManager } from '@voltras/node-sdk';
 import { setCatalog } from '@voltras/workout-analytics';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
 import { readEarlierMarks } from './guided-load-marks.js';
@@ -73,6 +72,8 @@ import type { ReplayRecord } from './replay-record.js';
 import type { CableRestTracker } from './cable-rest.js';
 import type { MotorReleaseRecord } from './motor-release.js';
 import type { StallWatch } from './stall-watch.js';
+import type { ResourceNotifier } from './event-hub.js';
+import { claimBeforeRadioUse, UnitOwner } from './unit-owner.js';
 import { createPassiveScanState, type PassiveScanState } from './passive-scanner.js';
 import { SlotBindingsStore } from './slot-bindings.js';
 import type { PushTimer } from '../tools/timer-tools.js';
@@ -329,9 +330,9 @@ export interface ServerState {
   store: SessionStore;
   exercises: ExerciseService;
   /**
-   * Publisher for `claude/channel` push events. Wired in `runServer` after
-   * the McpServer is constructed (see `server.ts`), then attached to this
-   * state object before tool registration. Tool handlers can call
+   * Publisher for `claude/channel` push events. One per process, wired by
+   * `bootProcess` in `server.ts` before any client; what is published reaches
+   * every client registered at the time (`state/event-hub.ts`). Tool handlers can call
    * `state.channels.publish(...)` to wake the model on lifecycle events
    * without requiring a polling tool. Fire-and-forget: when the host wasn't
    * launched with `--channels`, deliveries are silently dropped.
@@ -400,16 +401,12 @@ export interface ServerState {
   /** The lifter's +30 s and skip taps on the running rest (VW-1128). */
   restAdjustment: RestAdjustment;
   /**
-   * Live `McpServer` handle, set by `runServer` once the server is
-   * constructed. The event bridge needs this to publish
-   * `notifications/resource_updated` hints to the host. Optional because
-   * `bootstrapState` finishes before the server is available; it gets
-   * filled in (alongside `channels`) immediately after bootstrap returns.
-   * Tests that don't observe resource updates can leave it undefined —
-   * the per-slot bridge wirer detects the absence and skips subscription
-   * rather than NPE'ing.
+   * Where the event bridge sends its `notifications/resource_updated` hints:
+   * the process's event hub, which passes them to every client. Set right after
+   * bootstrap, with `channels`. Tests that don't observe resource updates can
+   * leave it undefined, and the bridge then skips the hints.
    */
-  server?: McpServer;
+  server?: ResourceNotifier;
   /**
    * Singleton holder for the voice listener — created at bootstrap with a
    * null inner listener; `system.listen_start` allocates the real
@@ -452,6 +449,8 @@ export interface ServerState {
    * mutex). See `state/passive-scanner.ts`.
    */
   passiveScan: PassiveScanState;
+  /** This process's claim on the real units (VW-1279). Absent with practice units. */
+  unitOwner?: UnitOwner;
   /**
    * Cross-slot bilateral rep-count reconciler (VMCP-02.67). `finalizeSet`
    * records every set close here; when two opposite-slot closes pair by
@@ -513,16 +512,22 @@ export interface ServerState {
  * Bring up every long-lived collaborator the server needs. On any failure,
  * roll back resources opened so far in reverse order before rethrowing
  * (EC-02). Returns a fully wired `ServerState`; subscribing the SDK event
- * bridge is `runServer`'s responsibility once it has the `McpServer` handle.
+ * bridge is the responsibility of `bootProcess` in `server.ts`.
  *
  * The primary slot is created with no `unwireBridge` set — `wireEventBridge`
  * (called by `runServer` after bootstrap) populates it. Test fixtures that
  * skip `runServer` must call `wireEventBridge(state)` themselves to get the
  * same wiring.
  */
-export async function bootstrapState(config: Config): Promise<ServerState> {
+export async function bootstrapState(
+  config: Config,
+  unitOwner: UnitOwner = new UnitOwner(config.unitLockPath, 'session'),
+): Promise<ServerState> {
   configureLogger(config);
   const manager = selectAdapter(config);
+  // A practice unit is not on the radio, so using one owns nothing.
+  const usesRadio = config.adapter === 'node';
+  if (usesRadio) claimBeforeRadioUse(manager, unitOwner);
 
   let store: SqliteSessionStore;
   try {
@@ -547,8 +552,8 @@ export async function bootstrapState(config: Config): Promise<ServerState> {
     const client = new VoltraClient();
     const live = new LiveState();
     const exercises = new ExerciseService();
-    // Default to a no-op publisher; `runServer` overwrites this with an
-    // `McpChannelPublisher` once the McpServer instance is available. Tests
+    // Default to a no-op publisher; `bootProcess` overwrites this with
+    // the process's event hub. Tests
     // that don't care about channel pushes can leave the no-op in place.
     const channels: ChannelPublisher = noopChannelPublisher;
     const channelDelivery = new ChannelDeliveryTracker();
@@ -598,6 +603,7 @@ export async function bootstrapState(config: Config): Promise<ServerState> {
       passiveScan: createPassiveScanState(),
       bilateralReconciler: new BilateralReconciler(),
       liveSignals: new LiveSignalHub(),
+      ...(usesRadio ? { unitOwner } : {}),
       ...(await readEarlierMarks(store)),
     };
     stateRef.value = state;

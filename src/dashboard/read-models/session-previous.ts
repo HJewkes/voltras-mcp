@@ -24,6 +24,7 @@ import {
   type StoredSet,
 } from '../../store/types.js';
 import { selectReportedWorkingSets } from '../../store/working-sets.js';
+import { perHandOf } from './per-hand.js';
 import type { SessionSummaryPrevious, SessionSummaryPreviousSet } from './session-summary-view.js';
 
 /** A store with no setup cards or chapters reads none stated. */
@@ -115,6 +116,7 @@ function toPreviousSet(set: StoredSet): SessionSummaryPreviousSet {
   return {
     weightLbs: set.weightLbs ?? null,
     loadLabel: describeLoad(set),
+    ...perHandOf(set),
     repCount: rowOrLoggedReps(set),
     side: bodySideOf(set) ?? null,
     // `asBarEfforts` leaves a rigid row only where it merged both units.

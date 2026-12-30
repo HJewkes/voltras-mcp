@@ -156,6 +156,14 @@ const SITES: Record<string, Site[]> = {
       count: 1,
     },
   ],
+  'state/event-hub.ts': [
+    {
+      event: 'any (sent on to every client)',
+      category: 'wrapper',
+      pattern: /channels\.publish\(stamped\)/g,
+      count: 1,
+    },
+  ],
   'state/push-detail.ts': [
     {
       event: 'any (push-detail compaction)',

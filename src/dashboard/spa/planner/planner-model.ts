@@ -293,10 +293,11 @@ function sessionDurationMin(summary: SessionSummaryView): number | null {
  * label with no number in it is never a mass to convert.
  */
 export function setLoad(
-  set: Pick<SessionSummarySet, 'weightLbs' | 'loadLabel'>,
+  set: Pick<SessionSummarySet, 'weightLbs' | 'loadLabel' | 'isPerHand'>,
   unit: MassUnit = 'lbs',
 ): string {
-  return set.weightLbs === null ? set.loadLabel : formatWeightLbs(set.weightLbs, unit);
+  if (set.weightLbs === null) return set.loadLabel;
+  return `${formatWeightLbs(set.weightLbs, unit)}${set.isPerHand ? ' each' : ''}`;
 }
 
 /**
