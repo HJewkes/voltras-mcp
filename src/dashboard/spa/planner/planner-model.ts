@@ -203,16 +203,26 @@ export interface E1RMPoint {
 export function e1rmSeries(exercise: SessionSummaryExercise): E1RMPoint[] {
   const points: E1RMPoint[] = [];
   for (const set of selectWorkingSets(exercise.sets)) {
-    if (set.weightLbs === null || set.weightLbs <= 0 || set.repCount <= 0) continue;
+    const e1rm = setE1rm(set);
+    if (e1rm === null) continue;
     points.push({
       date: set.startedAt,
-      e1rm: Math.round(estimateE1RMFromReps(set.weightLbs, set.repCount).e1RM * 10) / 10,
+      e1rm,
       sessionLabel: `Set ${set.index}`,
     });
   }
   const best = points.reduce<number>((max, p) => Math.max(max, p.e1rm), 0);
   return points.map((p) => (p.e1rm === best && points.length > 1 ? { ...p, isPR: true } : p));
 }
+
+/** A set's estimated 1RM. On a shared bar it is the bar's, as history and goals read it. */
+export function setE1rm(set: SessionSummarySet): number | null {
+  const { weightLbs, repCount } = set.barLoad === undefined ? set : (set.barLoad.effort ?? NO_LOAD);
+  if (weightLbs === null || weightLbs <= 0 || repCount <= 0) return null;
+  return Math.round(estimateE1RMFromReps(weightLbs, repCount).e1RM * 10) / 10;
+}
+
+const NO_LOAD = { weightLbs: null, repCount: 0 };
 
 /**
  * Percentage change in estimated 1RM from the exercise's first working set to its

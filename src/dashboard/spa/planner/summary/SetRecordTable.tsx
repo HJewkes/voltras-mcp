@@ -11,8 +11,8 @@ import {
 
 import { selectWorkingSets } from '../../../../store/working-sets.js';
 import { type MassUnit } from '../../live-page/mass';
-import { formatNumber, formatWeightLbs, setLoad, visibleSets } from '../planner-model';
-import { e1rmBySet, setKind, setLabel } from '../session-summary-model';
+import { formatNumber, formatWeightLbs, visibleSets } from '../planner-model';
+import { e1rmBySet, setKind, setLabel, setLoadText } from '../session-summary-model';
 import { SPACE } from '../design';
 import type { SessionSummaryExercise } from '../../../read-models/session-summary-view';
 
@@ -65,7 +65,7 @@ function exerciseRows(exercise: SessionSummaryExercise, unit: MassUnit): React.J
         setLabel(set),
         setKind(set, working.has(set)),
         `${set.repCount}`,
-        setLoad(set, unit),
+        setLoadText(set, unit),
         set.velocityLossPct === null ? '—' : `${formatNumber(set.velocityLossPct)}%`,
         formatNumber(set.bestRepVelocity),
         formatWeightLbs(e1rm.get(set.index), unit),

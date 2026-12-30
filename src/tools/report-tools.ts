@@ -35,7 +35,9 @@ import type { ServerState } from '../state/server-state.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import { DEFAULT_STOP_INTENT, VELOCITY_LOSS_DEFAULT_PCT } from '../state/velocity-loss-intent.js';
 import { checkFeatureGate } from '../store/baseline-gate.js';
+import { readLiftUnits } from '../plan/lift-units.js';
 import { withPlannedLoad } from '../plan/planned-load-read.js';
+import { statedPlannedLoad } from '../plan/planned-weight-view.js';
 import { scopeSetsToLifter } from '../store/set-scope.js';
 import {
   LOCAL_USER_ID,
@@ -538,7 +540,10 @@ export interface WeeklySessionEntry {
 export interface WeeklyProgressionLine {
   exerciseId: string;
   exerciseName: string;
+  /** Lb to add. On a bar two units share, both units together (VW-1176). */
   delta: number;
+  /** On such a bar only: one unit's half of `delta`. */
+  perUnitDelta?: number;
   repDelta: number;
   gates: ProgressionGates;
   tier: Tier;
@@ -777,16 +782,20 @@ async function buildProgressionLines(
     if (planned === undefined) continue;
     // An older report names no next load for a lift trained since: the later session decides it.
     if (await wasTrainedLater(state.store, exerciseId, basis.sessionId)) continue;
+    const lift = await readLiftUnits(state, exerciseId);
     const { suggestion } = await suggestNextLoad(state.store, {
       plannedExercise: await withPlannedLoad(state, planned),
       ...basis,
       tier: tierSignal.tier,
+      plannedLbs: statedPlannedLoad(planned, lift)?.perUnitLbs,
+      lift,
     });
     const exerciseName = state.exercises.getById(exerciseId)?.name ?? exerciseId;
     lines.push({
       exerciseId,
       exerciseName,
       delta: suggestion.delta,
+      ...(suggestion.perUnitDelta === undefined ? {} : { perUnitDelta: suggestion.perUnitDelta }),
       repDelta: suggestion.repDelta,
       gates: suggestion.gates,
       tier: tierSignal.tier,
@@ -802,7 +811,9 @@ function formatProgressionLine(
   tier: Tier,
 ): string {
   const deltaSign = suggestion.delta > 0 ? '+' : '';
-  const parts = [`${exerciseName}: ${deltaSign}${suggestion.delta} lb`];
+  const { delta, perUnitDelta: each } = suggestion;
+  const onBar = each === undefined ? '' : ` total (${deltaSign}${each} each)`;
+  const parts = [`${exerciseName}: ${deltaSign}${delta} lb${onBar}`];
   if (suggestion.repDelta !== 0) {
     const repSign = suggestion.repDelta > 0 ? '+' : '';
     parts.push(`${repSign}${suggestion.repDelta} reps`);

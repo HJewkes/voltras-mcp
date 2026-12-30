@@ -1,0 +1,186 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the plain 5 lb step is added to each unit",
+      "file": "src/tools/plan-tools.ts",
+      "find": "{ step: barStep(topLoadOf(working) ?? basis.plannedLbs) }",
+      "replace": "{}",
+      "kills": [
+        "the step on a shared bar (VW-1176) is up from 80 in the total",
+        "the step on a shared bar (VW-1176) is down from 80 in the total"
+      ]
+    },
+    {
+      "name": "one unit's load is given as the total",
+      "file": "src/tools/next-load-bar.ts",
+      "find": "totalLbs: loadLbs * 2,",
+      "replace": "totalLbs: loadLbs,",
+      "kills": ["the step on a shared bar (VW-1176) is up from 80 in the total"]
+    },
+    {
+      "name": "one unit's step is given as the total's",
+      "file": "src/tools/next-load-bar.ts",
+      "find": "delta: delta * 2,",
+      "replace": "delta,",
+      "kills": ["the step on a shared bar (VW-1176) is up from 80 in the total"]
+    },
+    {
+      "name": "the step down goes under the lightest setting",
+      "file": "src/tools/next-load-bar.ts",
+      "find": "Math.max(0, Math.min(BAR_DOWN_LBS, room))",
+      "replace": "BAR_DOWN_LBS",
+      "kills": [
+        "the step on a shared bar (VW-1176) is down from the lightest in the total",
+        "the step on a shared bar (VW-1176) is down from 2 above the lightest in the total"
+      ]
+    },
+    {
+      "name": "a missing partner is not noticed",
+      "file": "src/tools/next-load-bar.ts",
+      "find": "if (partner === undefined) missing = true;",
+      "replace": "if (partner === undefined) missing = false;",
+      "kills": [
+        "two units that give no total (VW-1176) holds with units with one not recorded, and says why"
+      ]
+    },
+    {
+      "name": "uneven units are not noticed",
+      "file": "src/tools/next-load-bar.ts",
+      "find": "else if (partner.weightLbs !== set.weightLbs)",
+      "replace": "else if (partner.weightLbs === undefined)",
+      "kills": [
+        "two units that give no total (VW-1176) holds with units set differently, and says why"
+      ]
+    },
+    {
+      "name": "a return load ignores the lighter unit",
+      "file": "src/tools/next-load-bar.ts",
+      "find": "Math.min(next.loadLbs, lightestLbs)",
+      "replace": "Math.max(next.loadLbs, lightestLbs)",
+      "kills": [
+        "a shared bar on the way back from a break (VW-1176) never goes above the lighter unit when the two were set differently"
+      ]
+    },
+    {
+      "name": "the tool does not pass the planned number",
+      "file": "src/tools/plan-tools.ts",
+      "find": "plannedLbs: statedPlannedLoad(plannedExercise, lift)?.perUnitLbs,",
+      "replace": "",
+      "kills": [
+        "the step on a shared bar (VW-1176) starts from the planned total when neither unit recorded a load"
+      ]
+    },
+    {
+      "name": "the bar's step is used on every lift",
+      "file": "src/tools/plan-tools.ts",
+      "find": "const isBar = basis.lift === 'shared_bar';",
+      "replace": "const isBar = basis.lift !== undefined;",
+      "kills": ["a lift off the bar (VW-1176) keeps its 5 lb step up and gains no bar fields"]
+    },
+    {
+      "name": "an unreadable card steps up",
+      "file": "src/tools/plan-tools.ts",
+      "find": "if (basis.lift === 'unreadable') return holdUnreadable({ suggestion, loadLbs });",
+      "replace": "",
+      "kills": [
+        "a lift off the bar (VW-1176) does not step up when the setup card cannot be read, since it may be a bar"
+      ]
+    },
+    {
+      "name": "the report does not say the lift is on a bar",
+      "file": "src/tools/report-tools.ts",
+      "find": "      plannedLbs: statedPlannedLoad(planned, lift)?.perUnitLbs,\n      lift,\n",
+      "replace": "",
+      "kills": [
+        "the step on a shared bar (VW-1176) is the same on the tool, the summary and the report"
+      ]
+    },
+    {
+      "name": "the summary does not say the lift is on a bar",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "    lift: units === undefined ? undefined : await readLiftUnits(units, args.exerciseId),\n",
+      "replace": "",
+      "kills": [
+        "the step on a shared bar (VW-1176) is the same on the tool, the summary and the report"
+      ]
+    },
+    {
+      "name": "the page leaves out each unit's number",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "each: `${formatWeightLbs(eachLbs, unit)} each`,",
+      "replace": "each: null,",
+      "kills": [
+        "the step on a shared bar (VW-1176) is the same on the tool, the summary and the report"
+      ]
+    },
+    {
+      "name": "a set row shows one unit's load on a bar",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "barLoad === undefined ? view : { ...view, barLoad }",
+      "replace": "view",
+      "kills": ["the sets above the next load (VW-1176) show the total when both units match"]
+    },
+    {
+      "name": "a lone unit's load is not named as one unit",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "return `${own}, one unit`;",
+      "replace": "return own;",
+      "kills": [
+        "the sets above the next load (VW-1176) show one unit, named, when the other is not on record"
+      ]
+    },
+    {
+      "name": "uneven units show as a doubled load",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "if (otherUnitLbs === set.weightLbs) return",
+      "replace": "if (otherUnitLbs !== null) return",
+      "kills": ["the sets above the next load (VW-1176) show both settings when they differ"]
+    },
+    {
+      "name": "every lift's sets read as a bar",
+      "file": "src/dashboard/read-models/session-bar-loads.ts",
+      "find": "readsAsBarRow(set, cards.coupling) &&",
+      "replace": "",
+      "kills": ["the sets above the next load (VW-1176) show the plain load off the bar"]
+    },
+    {
+      "name": "the estimated max is one unit's",
+      "file": "src/dashboard/spa/planner/planner-model.ts",
+      "find": "set.barLoad === undefined ? set : (set.barLoad.effort ?? NO_LOAD)",
+      "replace": "set",
+      "kills": [
+        "the sets above the next load (VW-1176) estimate the bar's max, not one unit's",
+        "the sets above the next load (VW-1176) estimate no max when the other unit is not on record"
+      ]
+    },
+    {
+      "name": "a missing unit falls back to one unit's max",
+      "file": "src/dashboard/spa/planner/planner-model.ts",
+      "find": "(set.barLoad.effort ?? NO_LOAD)",
+      "replace": "(set.barLoad.effort ?? set)",
+      "kills": [
+        "the sets above the next load (VW-1176) estimate no max when the other unit is not on record"
+      ]
+    },
+    {
+      "name": "a step from the planned load goes under the lightest setting",
+      "file": "src/tools/plan-tools.ts",
+      "find": "barStep(topLoadOf(working) ?? basis.plannedLbs)",
+      "replace": "barStep(topLoadOf(working))",
+      "kills": [
+        "the step on a shared bar (VW-1176) steps down from a light planned total to the lightest setting at most, on all three"
+      ]
+    },
+    {
+      "name": "the return fields keep the heavier unit's load",
+      "file": "src/tools/plan-tools.ts",
+      "find": "...returnAtMost(suggestion, nextLoad.perUnitLbs), ",
+      "replace": "",
+      "kills": [
+        "a shared bar on the way back from a break (VW-1176) never goes above the lighter unit when the two were set differently",
+        "a shared bar on the way back from a break (VW-1176) gives the climb back at the lighter unit too when the two were set differently"
+      ]
+    }
+  ]
+}

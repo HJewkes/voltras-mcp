@@ -26,7 +26,7 @@ export type ExerciseTotals = Pick<
 >;
 
 /** How the lift's setup cards say it is done. */
-interface LiftCards {
+export interface LiftCards {
   coupling: UnitCoupling | undefined;
   oneUnit: boolean;
 }
@@ -90,7 +90,7 @@ function isOneSided(set: StoredSet, partner: StoredSet, isBar: boolean): boolean
 
 /** The bar's one count at both loads added, so the reps and the volume always agree. */
 function barWork(set: StoredSet, partner: StoredSet): { reps: number; volume: number } {
-  const effort = mergeBarPair(partner.startedAt < set.startedAt ? [partner, set] : [set, partner]);
+  const effort = barEffortOf(set, partner);
   return { reps: rowOrLoggedReps(effort), volume: workOf(effort) ?? 0 };
 }
 
@@ -99,16 +99,24 @@ function workOf(set: StoredSet): number | undefined {
   return load === undefined ? undefined : load * rowOrLoggedReps(set);
 }
 
+/** Both units' rows as the one set the bar did. */
+export function barEffortOf(set: StoredSet, partner: StoredSet): StoredSet {
+  return mergeBarPair(partner.startedAt < set.startedAt ? [partner, set] : [set, partner]);
+}
+
 /**
  * A lone row that was one of two: it has a group, or it is on a bar and neither the card nor a
  * stated limb gives the set to one unit.
  */
-function isHalfOfAPair(set: StoredSet, { coupling, oneUnit }: LiftCards): boolean {
+export function isHalfOfAPair(set: StoredSet, { coupling, oneUnit }: LiftCards): boolean {
   if (set.bilateralGroupId !== undefined || set.coupling === 'rigid') return true;
   return !oneUnit && set.limb === undefined && readsAsBarRow(set, coupling);
 }
 
-async function readCards(store: BarEffortStore, exerciseId: string | null): Promise<LiftCards> {
+export async function readCards(
+  store: BarEffortStore,
+  exerciseId: string | null,
+): Promise<LiftCards> {
   if (exerciseId === null) return { coupling: undefined, oneUnit: false };
   const key = { userId: LOCAL_USER_ID, exerciseId };
   const coupling = await statedCardCoupling(store, key);

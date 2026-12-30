@@ -989,6 +989,7 @@ function hasNextLoadStore(
   return (
     typeof store.getSession === 'function' &&
     typeof store.getSetsForSession === 'function' &&
+    typeof store.getSetsInBilateralGroup === 'function' &&
     typeof store.getMostRecentSessionIdForExercise === 'function' &&
     typeof store.getDietPhaseCovering === 'function' &&
     typeof store.getSelfReportsForUser === 'function' &&

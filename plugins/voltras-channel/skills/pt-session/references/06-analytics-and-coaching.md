@@ -90,7 +90,7 @@ Every response states tier-specific values inline. **Never strip the tier.** Pas
 
 - A header: `trainingDaysCompleted` in the range and `rolling28DayTrainingDays`. **Both count training days**: distinct local dates trained, however many sessions a day holds. Never a streak. Plus adherence `planned N / done M` against the active program's touched weeks, and a coarse trend against the previous range.
 - One block per session: date, template, `preSessionCarbs` when reported, the `report.session_results` strings, and an RIR line **only when its gate allows**, labelled `fitted` or `general model, not a proximity-to-failure read`. Relay the label with the line.
-- One progression line per exercise, labelled "suggestion for the coach, not applied". On a shared bar its pounds are one unit's (`03`).
+- One progression line per exercise, labelled "suggestion for the coach, not applied". On a shared bar its pounds are both cables together, with each unit's half in brackets: "+4 lb total (+2 each)". In JSON, `delta` is the total and `perUnitDelta` the half (`03`).
 - Flags: weight mismatches, sets closed by inactivity with reps recorded, velocity-loss holds. `setting_coerced` is never listed; it is live-only.
 - A check-in section from recorded self-reports.
 

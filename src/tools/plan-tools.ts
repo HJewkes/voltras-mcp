@@ -144,12 +144,14 @@ import {
 import { lintMuscleFrequencyChange, type FrequencyTemplate } from '../plan/muscle-frequency.js';
 import { buildPlanningBrief } from './plan-planning-brief.js';
 import { getTierSignal, type Tier, type TierConfidence, type TierSource } from './tier-signal.js';
+import { barStep, onBar, readBarProblem, stepText, type LoadStep } from './next-load-bar.js';
 import { confirmPlannedLoad } from './plan-confirm-load.js';
 import { lintTemplateBlockRotation, type RotationWrite } from './plan-rotation-lint.js';
 import { swapCheckForEdit, type SwapCheck } from './plan-swap-check.js';
 import { rowOrLoggedReps } from '../store/rep-count.js';
-import { readLiftUnits } from '../plan/lift-units.js';
+import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
 import { withPlannedLoad, type RowWithLoad } from '../plan/planned-load-read.js';
+import { statedPlannedLoad } from '../plan/planned-weight-view.js';
 import { stampWeightScale } from '../plan/planned-scale.js';
 import { deviceRowsOnly, lintFreeWeightWindow, logOnlyRows } from './plan-free-weight.js';
 import {
@@ -414,6 +416,9 @@ const PLAN_SUGGEST_PROGRESSION_DESCRIPTION =
   'recently completed session for it (completedSessionId, optional — inferred if omitted) ' +
   'within a program. Returns `delta` (lb) plus `repDelta` — above a ~15-rep prescription the ' +
   'rep is the finer dial than the load, so the suggestion adds a rep instead of weight. ' +
+  'On a shared bar `delta` is both units together, `perUnitDelta` one unit\u2019s half and ' +
+  '`nextLoad` the load in both numbers, absent when `reasoning` says why; every `loadLbs` is one ' +
+  'unit\u2019s. ' +
   '`gates` reports the ordered progression gates (technique, effort, setsUnlocked: whether ' +
   'adding a set is warranted) and `tier` the training-experience signal the gates were read ' +
   "against. `technique` is read from the prior session's own working sets, using the same " +
@@ -1169,8 +1174,7 @@ async function listPlannedExercisesForTemplate(
  * this for an RPE-aware load curve, but the contract is intentionally rigid
  * so the suggestion is reproducible from a stored session alone.
  */
-const PROGRESSION_INCREMENT_LBS = 5;
-const PROGRESSION_DECREMENT_LBS = -5;
+const PLAIN_STEP: LoadStep = { upLbs: 5, downLbs: 5, onBar: false };
 const PROGRESSION_HOLD_LBS = 0;
 
 /**
@@ -1228,7 +1232,12 @@ export interface ProgressionGates {
 }
 
 export interface ProgressionSuggestion {
+  /** Lb to add. On a bar two units share, both units together (VW-1176). */
   delta: number;
+  /** VW-1176: what each unit adds. Present only on a bar two units share, as is `nextLoad`. */
+  perUnitDelta?: number;
+  /** Absent when the two units give no total to step from. */
+  nextLoad?: { totalLbs: number; perUnitLbs: number };
   repDelta: number;
   reasoning: string;
   basedOnSessionId: string | null;
@@ -1272,6 +1281,8 @@ export interface ProgressionContext {
    * input schema; test-only injection point.
    */
   incrementPercent?: number | null;
+  /** VW-1176: one unit's step. Omitted, the fixed 5 lb step for a lift that is not on a bar. */
+  step?: LoadStep;
   /**
    * VW-277: the lifter's declared diet phase and weeks in it, read once by
    * `suggestProgression` and passed in — this function stays store-free, the
@@ -1924,12 +1935,15 @@ async function suggestProgression(
     input.lifter,
   );
   const sets = scopeSessionSetsToExerciseId(sessionSets, input.exerciseId);
+  const lift = await readLiftUnits(state, input.exerciseId);
   const { suggestion } = await suggestNextLoad(state.store, {
     plannedExercise,
     sessionId: basisSessionId,
     sets,
     tier: tierSignal.tier,
     lifter: input.lifter,
+    plannedLbs: statedPlannedLoad(plannedExercise, lift)?.perUnitLbs,
+    lift,
   });
   return { plannedExercise, suggestion: { ...suggestion, tier } };
 }
@@ -1939,6 +1953,7 @@ export type NextLoadStore = Pick<
   SessionStore,
   | 'getSession'
   | 'getSetsForSession'
+  | 'getSetsInBilateralGroup'
   | 'getMostRecentSessionIdForExercise'
   | 'getDietPhaseCovering'
   | 'getSelfReportsForUser'
@@ -1957,11 +1972,16 @@ export interface NextLoadBasis {
   lifter?: string | undefined;
   /** One unit's planned load, to step from when the session recorded none. */
   plannedLbs?: number | undefined;
+  /** How the lift uses the units now. Absent only where nobody can look it up. */
+  lift?: LiftUnits | undefined;
 }
 
 export interface NextLoad {
   suggestion: ProgressionSuggestion;
-  /** One unit's load after `suggestion.delta`, or null when nothing says what to step from. */
+  /**
+   * The load after `suggestion.delta`: both units together on a shared bar, one unit's on any
+   * other lift. Null when nothing says what to step from.
+   */
   loadLbs: number | null;
 }
 
@@ -1981,18 +2001,67 @@ export async function suggestNextLoad(
   // a person who declared nothing.
   const dietPhase =
     lifter === undefined ? await readDietPhaseState({ store }) : UNKNOWN_DIET_PHASE_STATE;
-  const plain = computeProgressionDelta(plannedExercise, sets, sessionId, { tier, dietPhase });
+  const working = selectWorkingSets(sets);
+  const isBar = basis.lift === 'shared_bar';
+  const step = isBar ? { step: barStep(topLoadOf(working) ?? basis.plannedLbs) } : {};
+  const context = { tier, dietPhase, ...step };
+  const plain = computeProgressionDelta(plannedExercise, sets, sessionId, context);
   const basisAge = await readBasisAge(store, sessionId, sets);
-  const topLoadLbs = basisAge?.topLoadLbs ?? topLoadOf(selectWorkingSets(sets));
-  const suggestion = await applyReturnRules(store, basis, plain, basisAge);
+  const topLoadLbs = topLoadOf(working);
+  const { suggestion, onReturn } = await applyReturnRules(store, basis, plain, basisAge);
   // The rules hold at no load here: adding that zero to the old one would hand it back whole.
-  if (hasNoReturnLoad(suggestion)) return { suggestion, loadLbs: null };
-  if (topLoadLbs !== undefined) return { suggestion, loadLbs: topLoadLbs + suggestion.delta };
-  const { plannedLbs } = basis;
-  if (plannedLbs === undefined || !(await isSteady(store, basis, basisAge))) {
-    return { suggestion, loadLbs: null };
+  if (hasNoReturnLoad(suggestion)) {
+    return { suggestion: { ...suggestion, ...(isBar ? { perUnitDelta: 0 } : {}) }, loadLbs: null };
   }
-  return { suggestion, loadLbs: plannedLbs + suggestion.delta };
+  const loadLbs = await nextLoadLbs(store, basis, basisAge, topLoadLbs, suggestion.delta);
+  if (basis.lift === 'unreadable') return holdUnreadable({ suggestion, loadLbs });
+  if (!isBar) return { suggestion, loadLbs };
+  const problem = await readBarProblem(store, working);
+  const { delta, reasoning } = suggestion;
+  const bar = onBar({ delta, loadLbs, reasoning, onReturn }, problem);
+  const { nextLoad } = bar;
+  if (nextLoad === undefined) return { suggestion: { ...suggestion, ...bar }, loadLbs: null };
+  const said = { ...suggestion, ...returnAtMost(suggestion, nextLoad.perUnitLbs), ...bar };
+  return { suggestion: said, loadLbs: nextLoad.totalLbs };
+}
+
+/** The return fields at no more than `capLbs`, so no field names more than the next load does. */
+function returnAtMost(
+  { reEntry, returnRamp }: ProgressionSuggestion,
+  capLbs: number,
+): Pick<ProgressionSuggestion, 'reEntry' | 'returnRamp'> {
+  const capped = <T extends { loadLbs: number }>(read: T): T => ({
+    ...read,
+    loadLbs: Math.min(read.loadLbs, capLbs),
+  });
+  return {
+    ...(reEntry === undefined ? {} : { reEntry: capped(reEntry) }),
+    ...(returnRamp === undefined ? {} : { returnRamp: capped(returnRamp) }),
+  };
+}
+
+/** A card nobody can read may be a bar's, where one unit's step up would be taken twice. */
+function holdUnreadable({ suggestion, loadLbs }: NextLoad): NextLoad {
+  const { delta } = suggestion;
+  if (delta <= PROGRESSION_HOLD_LBS) return { suggestion, loadLbs };
+  const reasoning = `Hold: the setup card cannot be read. ${suggestion.reasoning}`;
+  return {
+    suggestion: { ...suggestion, delta: PROGRESSION_HOLD_LBS, reasoning },
+    loadLbs: loadLbs === null ? null : loadLbs - delta,
+  };
+}
+
+async function nextLoadLbs(
+  store: NextLoadStore,
+  basis: NextLoadBasis,
+  basisAge: BasisAge | null,
+  topLoadLbs: number | undefined,
+  delta: number,
+): Promise<number | null> {
+  if (topLoadLbs !== undefined) return topLoadLbs + delta;
+  const { plannedLbs } = basis;
+  if (plannedLbs === undefined || !(await isSteady(store, basis, basisAge))) return null;
+  return plannedLbs + delta;
 }
 
 async function applyReturnRules(
@@ -2000,7 +2069,7 @@ async function applyReturnRules(
   basis: NextLoadBasis,
   plain: ProgressionSuggestion,
   basisAge: BasisAge | null,
-): Promise<ProgressionSuggestion> {
+): Promise<{ suggestion: ProgressionSuggestion; onReturn: boolean }> {
   const staleRead = applyStaleBasis(plain, basisAge);
   const returnLoad = await readFreshReturnLoad(store, basis, basisAge);
   const returning = applyReturnLoad(staleRead, returnLoad, basisAge?.topLoadLbs);
@@ -2008,14 +2077,14 @@ async function applyReturnRules(
   const gapped = applyLiftGap(returning, liftGap, basisAge?.topLoadLbs);
   // The plain progression may pass the plan's number; a load on the way back may not.
   const onReturn = gapped !== staleRead || staleRead.reEntry !== undefined;
-  if (!onReturn) return gapped;
+  if (!onReturn) return { suggestion: gapped, onReturn };
   const capped = capAtPlan(gapped, basis.plannedExercise, basisAge?.topLoadLbs);
   // Today's load was settled by the work before today, so a step this session earned waits.
   const reasoning =
     basisAge?.lastTime.daysAgo === 0
       ? `For the next training day, not another set today. ${capped.reasoning}`
       : capped.reasoning;
-  return { ...capped, reasoning };
+  return { suggestion: { ...capped, reasoning }, onReturn };
 }
 
 /** The last session was before a break that scales no load from it: over 182 days, or none kept. */
@@ -2528,9 +2597,10 @@ export function computeProgressionDelta(
     );
   }
   if (sets.length === 0) {
+    const { delta, clause } = backOff(context);
     return ungatedSuggestion(
-      PROGRESSION_DECREMENT_LBS,
-      `Prior session has 0 completed sets (target ${planned.targetSets}); back off ${Math.abs(PROGRESSION_DECREMENT_LBS)} lb.`,
+      delta,
+      `Prior session has 0 completed sets (target ${planned.targetSets}); ${clause}.`,
       basisSessionId,
       context,
     );
@@ -2752,6 +2822,14 @@ function effortGate(workingSets: StoredSet[], maxLossPct: number): EffortGate {
 
 type RoutedSuggestion = Pick<ProgressionSuggestion, 'delta' | 'repDelta' | 'reasoning' | 'basis'>;
 
+/** The step down, or a hold when one unit is at its lightest setting already. */
+function backOff({ step = PLAIN_STEP }: ProgressionContext): { delta: number; clause: string } {
+  if (step.downLbs === 0) {
+    return { delta: PROGRESSION_HOLD_LBS, clause: 'already at the lightest setting, so hold' };
+  }
+  return { delta: -step.downLbs, clause: `back off ${stepText(step.downLbs, step)}` };
+}
+
 function routeSuggestion(
   tally: RepBandTally,
   gates: ProgressionGates,
@@ -2760,10 +2838,11 @@ function routeSuggestion(
   const { hitHigh, missed, setsCompleted, majority, repsLow, bandLabel } = tally;
   if (hitHigh >= majority) return routeHitHigh(tally, gates, context);
   if (missed >= majority) {
+    const { delta, clause } = backOff(context);
     return {
-      delta: PROGRESSION_DECREMENT_LBS,
+      delta,
       repDelta: 0,
-      reasoning: `${missed}/${setsCompleted} sets missed ${repsLow} reps (target ${bandLabel}); back off ${Math.abs(PROGRESSION_DECREMENT_LBS)} lb.`,
+      reasoning: `${missed}/${setsCompleted} sets missed ${repsLow} reps (target ${bandLabel}); ${clause}.`,
       basis: 'fixed',
     };
   }
@@ -2850,10 +2929,11 @@ function loadIncrement(
 ): RoutedSuggestion {
   const percent = context.incrementPercent ?? PROGRESSION_INCREMENT_PERCENT;
   if (percent === null || topLoadLbs === undefined) {
+    const step = context.step ?? PLAIN_STEP;
     return {
-      delta: PROGRESSION_INCREMENT_LBS,
+      delta: step.upLbs,
       repDelta: 0,
-      reasoning: `${hit}; add ${PROGRESSION_INCREMENT_LBS} lb.`,
+      reasoning: `${hit}; add ${stepText(step.upLbs, step)}.`,
       basis: 'fixed',
     };
   }

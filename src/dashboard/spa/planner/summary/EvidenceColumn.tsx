@@ -3,8 +3,14 @@ import { Caption, Typography } from '@titan-design/react-ui';
 
 import { selectWorkingSets } from '../../../../store/working-sets.js';
 import { type MassUnit } from '../../live-page/mass';
-import { setLoad, visibleSets } from '../planner-model';
-import { fatigueFact, setKind, setLabel, strengthFact } from '../session-summary-model';
+import { visibleSets } from '../planner-model';
+import {
+  fatigueFact,
+  setKind,
+  setLabel,
+  setLoadText,
+  strengthFact,
+} from '../session-summary-model';
 import { SPACE, TABULAR } from '../design';
 import type {
   SessionSummaryExercise,
@@ -52,7 +58,7 @@ function SetColumn(props: {
 }): React.JSX.Element {
   const { set } = props;
   const ink = props.working ? 'primary' : 'secondary';
-  const load = setLoad(set, props.displayUnit);
+  const load = setLoadText(set, props.displayUnit);
   const loss = set.velocityLossPct === null ? '—' : `VL${Math.round(set.velocityLossPct)}%`;
   return (
     <div

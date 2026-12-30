@@ -44,8 +44,8 @@ Each planned row with a weight carries `plannedLoad`. **Read the unit's setting 
 
 Which numbers are which, on a shared bar:
 
-- **Both cables together:** `targetWeightLbs` on a planned exercise, a goal target whose note says so, `metrics.compute` `history.trend`, the first number in a `report.session_results` line.
-- **One unit:** every setter, `bilateral.cascade`, `targetWeightLbs` on a guided load, `workingWeightLbs` (unless `workingWeightIs` is `bar_total`), `feeler`, `progression.get_for_exercise`, every load from `plan.suggest_progression`, and `reEntry.baselineSession`. Do not halve these. Double one before you write it into a plan.
+- **Both cables together:** `targetWeightLbs` on a planned exercise, a goal target whose note says so, `metrics.compute` `history.trend`, the first number in a `report.session_results` line, `delta` and `nextLoad.totalLbs` from `plan.suggest_progression`, and `delta` on a `report.weekly` progression line. Never double these. Never send one to a unit.
+- **One unit:** every setter, `bilateral.cascade`, `targetWeightLbs` on a guided load, `workingWeightLbs` (unless `workingWeightIs` is `bar_total`), `feeler`, `progression.get_for_exercise`, `perUnitDelta` and `nextLoad.perUnitLbs` from `plan.suggest_progression`, `loadLbs` in its `reEntry` and `returnRamp`, `preBreakLoadLbs`, and `reEntry.baselineSession`. Do not halve these. Double one before you write it into a plan; for a suggested load, write `nextLoad.totalLbs` as it is.
 
 ## Tool inventory
 
@@ -178,7 +178,7 @@ It reads the most recent session for the exercise (or `completedSessionId`), kee
 | No completed sets                                                   | **-5 lb**  | The session bailed                                   |
 | No rep band on the plan, or no prior session                        | **hold**   | Nothing to learn from                                |
 
-**On a shared bar these are one unit's pounds**, read from one unit's sets: +5 is 5 each, 10 both cables together. Settle the planned number first ("A planned load on a shared bar"), then say both numbers. An accepted +5 adds 10 to the planned total.
+**On a shared bar the step is on the total: +4 lb (2 each) or -6 lb (3 each).** `delta` is both cables together, the scale of the planned number, and `perUnitDelta` is each unit's half. Say `nextLoad` in both numbers (`totalLbs`, `perUnitLbs`); set each unit to `perUnitLbs`. With no `nextLoad`, the two units did not do the same set, or no load is on record: say the reason and change nothing. `loadLbs` in `reEntry` and `returnRamp` is one unit's.
 
 **A lift left out for more than two weeks climbs back on its own**, even while other lifts were trained: a lighter first day, then one step per session until a session reaches the load from before the gap, and never above the plan. A hard, unstable or badly rated session holds the step. `reasoning` says so.
 
