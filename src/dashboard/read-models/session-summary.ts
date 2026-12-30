@@ -30,7 +30,8 @@
 import { todayLocal } from '../../analytics/training-days.js';
 import { resolveCurrentBlock } from '../../plan/current-block.js';
 import { driftSetFor } from '../../plan/drift-set.js';
-import type { LiftUnitsSource } from '../../plan/lift-units.js';
+import { readLiftUnits, type LiftUnitsSource } from '../../plan/lift-units.js';
+import { statedPlannedLoad } from '../../plan/planned-weight-view.js';
 import {
   getSetFatigueVerdict,
   getSetVelocitySummary,
@@ -160,7 +161,7 @@ export async function resolveSummarySessionId(
 export interface SessionSummaryDeps {
   store: DashboardSessionStore & DashboardPlanStore;
   nameOf: ExerciseNameLookup;
-  /** How a lift uses the units, for the planned load. Without it no load drift is flagged. */
+  /** How a lift uses the units, for the planned load. Without it no planned load is known. */
   units?: LiftUnitsSource;
 }
 
@@ -239,7 +240,7 @@ async function buildExerciseSummary(
     .filter((v): v is number => v !== null);
   const scored = scoreVerdictSet(sets, setViews);
 
-  const { progression, progressionNote } = await resolveProgression(deps.store, {
+  const { progression, progressionNote } = await resolveProgression(deps, {
     exerciseId,
     sets,
     sessionId: session.id,
@@ -407,7 +408,7 @@ async function resolveExpectedRepRanges(
  * unlike the MCP tool there is no most-recent-session lookup to do.
  */
 async function resolveProgression(
-  store: DashboardPlanStore,
+  { store, units }: SessionSummaryDeps,
   args: {
     exerciseId: string | null;
     sets: StoredSet[];
@@ -446,10 +447,20 @@ async function resolveProgression(
       targetSets: planned.targetSets,
       targetRepsLow: planned.targetRepsLow ?? null,
       targetRepsHigh: planned.targetRepsHigh ?? null,
-      targetWeightLbs: planned.targetWeightLbs ?? null,
+      targetWeightLbs: await plannedUnitLoad(units, planned),
     },
     progressionNote: null,
   };
+}
+
+/** One unit's planned load, or null while the row's number is not known (VW-1186). */
+async function plannedUnitLoad(
+  units: LiftUnitsSource | undefined,
+  planned: StoredPlannedExercise,
+): Promise<number | null> {
+  // A lift nobody can look up is not one whose number is known.
+  const lift = units === undefined ? 'unreadable' : await readLiftUnits(units, planned.exerciseId);
+  return statedPlannedLoad(planned, lift)?.perUnitLbs ?? null;
 }
 
 /**

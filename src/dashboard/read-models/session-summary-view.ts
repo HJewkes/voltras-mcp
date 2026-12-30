@@ -64,6 +64,7 @@ export interface SessionSummaryProgression {
   targetSets: number;
   targetRepsLow: number | null;
   targetRepsHigh: number | null;
+  /** What the plan sets one unit to, like `topWeightLbs`. Null when that is not known (VW-1186). */
   targetWeightLbs: number | null;
 }
 
