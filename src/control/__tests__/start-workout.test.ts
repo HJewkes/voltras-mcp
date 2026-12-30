@@ -7,7 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { seedTrainingDay } from '../../__tests__/fixtures/training-day.js';
 import { log } from '../../logger.js';
-import { LOCAL_USER_ID } from '../../store/types.js';
+import type { ServerState } from '../../state/server-state.js';
+import { LOCAL_USER_ID, type SessionStore } from '../../store/types.js';
+import { nextWorkout } from '../../tools/plan-tools.js';
 import { endWorkoutCommand } from '../end-workout.js';
 import { startDashboardServer } from '../../dashboard/server.js';
 import { createDashboardControl } from '../release-load.js';
@@ -183,6 +185,44 @@ describe('start workout', () => {
   });
 });
 
+/** All a polled offer may read: the plan and what is linked to it. */
+const PLAN_READS = [
+  'getAssignmentsForTemplate',
+  'getLiveBlockSchedule',
+  'getPlannedExercisesForTemplate',
+  'getTrainingBlocksForProgram',
+  'getTrainingWeeksForBlock',
+  'getWorkoutTemplatesForWeek',
+  'listTrainingPrograms',
+];
+
+/** The same store, noting the name of each method called on it. */
+function recordCalls(store: SessionStore, calls: Set<string>): SessionStore {
+  return new Proxy(store, {
+    get(target, name) {
+      const member: unknown = Reflect.get(target, name);
+      if (typeof member !== 'function') return member;
+      return (...args: unknown[]): unknown => {
+        calls.add(String(name));
+        return Reflect.apply(member, target, args);
+      };
+    },
+  });
+}
+
+const declarePriority = ({ store }: ServerState) =>
+  store.putPriority({
+    id: 'priority',
+    userId: LOCAL_USER_ID,
+    blockId: 'before',
+    horizonWeeks: 6,
+    kind: 'lift',
+    ref: 'cable-chest-press',
+    level: 'specialize',
+    declaredAt: '2026-01-01T00:00:00Z',
+    mesosHeld: 0,
+  });
+
 describe('the workout a screen may offer to start', () => {
   const offer = () => readWorkoutOffer(bench.state);
   const DAY_A = { id: 'day-a', name: 'day-a · Block', exercises: 2, sets: 6 };
@@ -231,6 +271,23 @@ describe('the workout a screen may offer to start', () => {
     vi.spyOn(bench.state.store, 'getPlannedExercisesForTemplate').mockRejectedValue(broken);
     expect(await offer()).toBeNull();
     expect(log.warn).toHaveBeenCalledOnce();
+  });
+
+  it('reads the plan alone, even for the first workout of a later block', async () => {
+    bench.connect('left');
+    const { state } = bench;
+    const block = { programId: 'prog', weeksCount: 1 };
+    await state.store.putTrainingBlock({ ...block, id: 'block', orderIndex: 1, name: 'Block' });
+    await state.store.putTrainingBlock({ ...block, id: 'before', orderIndex: 0, name: 'Before' });
+    await declarePriority(state);
+    const reads = new Set<string>();
+    state.store = recordCalls(state.store, reads);
+
+    expect(await offer()).toEqual(DAY_A);
+    expect([...reads].sort()).toEqual(PLAN_READS);
+
+    expect(await nextWorkout(state, {})).toMatchObject({ blockBoundary: { crossed: true } });
+    expect(reads).toContain('listPriorities');
   });
 
   it('is on the snapshot from level workout up', async () => {

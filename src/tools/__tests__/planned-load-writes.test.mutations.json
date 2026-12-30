@@ -56,8 +56,8 @@
     {
       "name": "the next workout carries no reading",
       "file": "src/tools/plan-tools.ts",
-      "find": "await withRowLoads(state, await nextWorkoutFor(state, read, input.programId))",
-      "replace": "await nextWorkoutFor(state, read, input.programId)",
+      "find": "await withRowLoads(state, await withBlockBoundary(state, found))",
+      "replace": "await withBlockBoundary(state, found)",
       "kills": [
         "what the coach reads (VW-1176) plan.next_workout carries the reading on each row with a weight",
         "what the coach reads (VW-1176) gives no load once the card no longer matches what the plan was written for"

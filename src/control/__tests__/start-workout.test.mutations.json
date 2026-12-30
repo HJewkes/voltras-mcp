@@ -92,6 +92,15 @@
       "find": "isWorkoutOn ? readWorkout()",
       "replace": "isWorkoutOn || true ? readWorkout()",
       "kills": ["the workout a screen may offer to start is on the snapshot from level workout up"]
+    },
+    {
+      "name": "the polled lookup builds the block boundary",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  return nextWorkoutFor(state, await resolveCurrentBlock(state.store, todayLocal()), undefined);",
+      "replace": "  const read = await resolveCurrentBlock(state.store, todayLocal());\n  return withBlockBoundary(state, await nextWorkoutFor(state, read, undefined));",
+      "kills": [
+        "the workout a screen may offer to start reads the plan alone, even for the first workout of a later block"
+      ]
     }
   ]
 }

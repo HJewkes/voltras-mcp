@@ -1487,11 +1487,14 @@ async function readCurrentGoal(state: ServerState): Promise<string | null> {
  */
 async function resolveNextWorkoutBlockBoundary(
   state: ServerState,
-  orderedBlocks: StoredTrainingBlock[],
-  blockIndex: number,
-  isFirstOfBlock: boolean,
+  { template, week, block }: FoundWorkout,
 ): Promise<BlockBoundary | null> {
-  if (!isFirstOfBlock || blockIndex === 0) return null;
+  const [firstWeek] = await state.store.getTrainingWeeksForBlock(block.id);
+  const [firstTemplate] = await state.store.getWorkoutTemplatesForWeek(week.id);
+  if (firstWeek?.id !== week.id || firstTemplate?.id !== template.id) return null;
+  const orderedBlocks = await state.store.getTrainingBlocksForProgram(block.programId);
+  const blockIndex = orderedBlocks.findIndex((b) => b.id === block.id);
+  if (blockIndex < 1) return null;
   return buildBlockBoundary(
     state,
     orderedBlocks,
@@ -1524,14 +1527,16 @@ async function resolveCompleteWorkoutBlockBoundary(
   return buildBlockBoundary(state, orderedBlocks, blockIndex, await readCurrentGoal(state), true);
 }
 
-type NextWorkoutResult =
-  | {
-      template: StoredWorkoutTemplate;
-      plannedExercises: RowWithLoad[];
-      block: StoredTrainingBlock;
-      week: StoredTrainingWeek;
-      blockBoundary: BlockBoundary | null;
-    }
+interface FoundWorkout {
+  template: StoredWorkoutTemplate;
+  plannedExercises: RowWithLoad[];
+  block: StoredTrainingBlock;
+  week: StoredTrainingWeek;
+}
+
+type NextWorkoutResult = (FoundWorkout & { blockBoundary: BlockBoundary | null }) | NoNextWorkout;
+
+type NoNextWorkout =
   | { ok: true; completed: true }
   | {
       ok: true;
@@ -1556,7 +1561,8 @@ export async function nextWorkout(
   const now = new Date();
   const today = todayLocal();
   const read = await resolveCurrentBlock(state.store, today);
-  const result = await withRowLoads(state, await nextWorkoutFor(state, read, input.programId));
+  const found = await nextWorkoutFor(state, read, input.programId);
+  const result = await withRowLoads(state, await withBlockBoundary(state, found));
   const reEntry = await readReEntry(
     state.store,
     today,
@@ -1576,9 +1582,20 @@ export async function nextWorkout(
   };
 }
 
-/** The workout {@link nextWorkout} would name, without the reads around it. Cheap enough to poll. */
-export async function findNextWorkout(state: ServerState): Promise<NextWorkoutResult> {
+/**
+ * The workout {@link nextWorkout} would name, from the plan and its links alone. Screens poll this,
+ * so it never reads goals, body metrics or set history.
+ */
+export async function findNextWorkout(state: ServerState): Promise<FoundWorkout | NoNextWorkout> {
   return nextWorkoutFor(state, await resolveCurrentBlock(state.store, todayLocal()), undefined);
+}
+
+async function withBlockBoundary(
+  state: ServerState,
+  found: FoundWorkout | NoNextWorkout,
+): Promise<NextWorkoutResult> {
+  if (!('template' in found)) return found;
+  return { ...found, blockBoundary: await resolveNextWorkoutBlockBoundary(state, found) };
 }
 
 /** The next workout with each row's reading beside it; any other result unchanged. */
@@ -1670,7 +1687,10 @@ async function readBaselineHistory(
   return history;
 }
 
-function isDeloadWeek(read: CurrentBlockRead, result: NextWorkoutResult | undefined): boolean {
+function isDeloadWeek(
+  read: CurrentBlockRead,
+  result: FoundWorkout | NoNextWorkout | undefined,
+): boolean {
   return (
     read.week?.isDeload === true ||
     (result !== undefined && 'week' in result && result.week.isDeload)
@@ -1702,7 +1722,7 @@ async function nextWorkoutFor(
   state: ServerState,
   read: CurrentBlockRead,
   programId: string | undefined,
-): Promise<NextWorkoutResult> {
+): Promise<FoundWorkout | NoNextWorkout> {
   if (programId !== undefined) {
     const program = await resolveDefaultProgram(state, programId);
     return walkForNextWorkout(state, await state.store.getTrainingBlocksForProgram(program.id));
@@ -1713,7 +1733,7 @@ async function nextWorkoutFor(
 }
 
 /** In a gap or before the first dated block, nothing is planned today: say so, never continue. */
-function unplannedResult(read: CurrentBlockRead, state: 'gap' | 'upcoming'): NextWorkoutResult {
+function unplannedResult(read: CurrentBlockRead, state: 'gap' | 'upcoming'): NoNextWorkout {
   return {
     ok: true,
     unplanned: true,
@@ -1729,25 +1749,14 @@ async function walkForNextWorkout(
   state: ServerState,
   blocks: StoredTrainingBlock[],
   onlyBlock: StoredTrainingBlock | null = null,
-): Promise<NextWorkoutResult> {
-  for (let blockIndex = 0; blockIndex < blocks.length; blockIndex++) {
-    const block = blocks[blockIndex];
+): Promise<FoundWorkout | NoNextWorkout> {
+  for (const block of blocks) {
     if (onlyBlock !== null && block.id !== onlyBlock.id) continue;
-    const weeks = await state.store.getTrainingWeeksForBlock(block.id);
-    for (let weekIndex = 0; weekIndex < weeks.length; weekIndex++) {
-      const week = weeks[weekIndex];
-      const templates = await state.store.getWorkoutTemplatesForWeek(week.id);
-      for (let templateIndex = 0; templateIndex < templates.length; templateIndex++) {
-        const template = templates[templateIndex];
+    for (const week of await state.store.getTrainingWeeksForBlock(block.id)) {
+      for (const template of await state.store.getWorkoutTemplatesForWeek(week.id)) {
         if (await isWorkoutDone(state.store, template.id)) continue;
         const plannedExercises = await state.store.getPlannedExercisesForTemplate(template.id);
-        const blockBoundary = await resolveNextWorkoutBlockBoundary(
-          state,
-          blocks,
-          blockIndex,
-          weekIndex === 0 && templateIndex === 0,
-        );
-        return { template, plannedExercises, block, week, blockBoundary };
+        return { template, plannedExercises, block, week };
       }
     }
   }
