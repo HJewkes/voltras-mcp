@@ -16,6 +16,7 @@ import { fillSlots } from '../../../coach-copy/fill.js';
 import { selectWorkingSets } from '../../../store/working-sets.js';
 import { formatMass, type MassUnit } from '../live-page/mass';
 import {
+  formatWeightLbs,
   e1rmChangePct,
   e1rmSeries,
   nextTargetWeightLbs,
@@ -172,6 +173,47 @@ export function headerTotals(summary: SessionSummaryView): HeaderTotals {
     ...sessionRollup(summary),
     leftOutLabel: labels.length === 0 ? null : labels.join(', '),
   };
+}
+
+/** One header figure over its word: "213" over "reps". */
+export interface HeaderCell {
+  value: string;
+  label: string;
+}
+
+/** The header's figures in reading order. An open session has no time: it is still running. */
+export function headerCells(totals: HeaderTotals, unit: MassUnit): HeaderCell[] {
+  const counted = (count: number, one: string): HeaderCell => ({
+    value: `${count}`,
+    label: count === 1 ? one : `${one}s`,
+  });
+  return [
+    counted(totals.exerciseCount, 'lift'),
+    counted(totals.setCount, 'set'),
+    counted(totals.totalReps, 'rep'),
+    { value: formatWeightLbs(totals.volumeLbs, unit), label: 'lifted' },
+    ...(totals.durationMin === null ? [] : [{ value: `${totals.durationMin} min`, label: 'time' }]),
+  ];
+}
+
+/**
+ * "Tue, Dec 29 · 9:47 AM – 10:39 AM", in the viewer's own clock. Any year but this one is named:
+ * "Tue, Dec 29, 2026 · …". The times hold together, so a line too long for a phone breaks after
+ * the date; the word joiner is there because a dash allows a break after it.
+ */
+export function sessionTimeLine(session: SessionSummaryView['session'], now = new Date()): string {
+  const clock = (at: string): string =>
+    new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const startedAt = new Date(session.startedAt);
+  const day = startedAt.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(startedAt.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  });
+  const start = clock(session.startedAt);
+  const times = session.endedAt === null ? start : `${start} –\u2060 ${clock(session.endedAt)}`;
+  return `${day} · ${times.replaceAll(' ', '\u00a0')}`;
 }
 
 function countLabel(count: number, one: string, many: string): string | null {
