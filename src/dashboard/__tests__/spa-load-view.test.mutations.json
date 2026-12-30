@@ -68,6 +68,98 @@
       "kills": [
         "a bar with one unit gone has no number for the bar and no button when the offer still names both units"
       ]
+    },
+    {
+      "name": "a step crosses to another lift",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": " && unconfirmed.lift === view.lift && view.nowLbs",
+      "replace": " && view.nowLbs",
+      "kills": [
+        "the button on \"Not confirmed\" once the lift changed is the load planned now, and never the old step",
+        "the button on \"Not confirmed\" once another session started is gone when nothing is planned"
+      ]
+    },
+    {
+      "name": "a new session is the same lift",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "JSON.stringify([sessionId, exercise])",
+      "replace": "JSON.stringify([exercise])",
+      "kills": [
+        "the button on \"Not confirmed\" once another session started is the load planned now, and never the old step"
+      ]
+    },
+    {
+      "name": "a new exercise is the same lift",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "JSON.stringify([sessionId, exercise])",
+      "replace": "JSON.stringify([sessionId])",
+      "kills": [
+        "the button on \"Not confirmed\" once the lift changed is the load planned now, and never the old step"
+      ]
+    },
+    {
+      "name": "a disconnected unit counts",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "snapshot.devices.filter(({ device }) => device.connected === true)",
+      "replace": "snapshot.devices",
+      "kills": [
+        "what the card shows and may send leaves out a unit that is not connected, and the weight it last had"
+      ]
+    },
+    {
+      "name": "the card shows below level load",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "snapshot === null || snapshot.control !== 'load'",
+      "replace": "snapshot === null",
+      "kills": ["what the card shows and may send is not there below level load"]
+    },
+    {
+      "name": "the card shows with no workout",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "snapshot.session === null || hasOpenSet",
+      "replace": "hasOpenSet",
+      "kills": ["what the card shows and may send is not there with no workout open"]
+    },
+    {
+      "name": "lighter goes under 5 lb",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "? toLbs >= LIGHTEST_LBS",
+      "replace": "? true",
+      "kills": ["what the card shows and may send goes down to 5 lb"]
+    },
+    {
+      "name": "an old offer is tried again",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "unconfirmed.kind === 'step' && ",
+      "replace": "",
+      "kills": [
+        "the button on \"Not confirmed\" applies the offer on screen, not the one that was tried"
+      ]
+    },
+    {
+      "name": "a step goes to the units it was tried on",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "{ ...unconfirmed, slots: view.slots }",
+      "replace": "unconfirmed",
+      "kills": ["the button on \"Not confirmed\" steps the units on screen now"]
+    },
+    {
+      "name": "two handles read as a bar",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "return unitCoupling === 'rigid' ? 'bar' : 'each';",
+      "replace": "return 'bar';",
+      "kills": [
+        "what the card shows and may send calls two handles that are not on one bar \"each\""
+      ]
+    },
+    {
+      "name": "a broken pair can be applied",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "offer?.kind === 'offer' && !isPairBroken",
+      "replace": "offer?.kind === 'offer'",
+      "kills": [
+        "a bar with one unit gone has no number for the bar and no button when the offer still names both units"
+      ]
     }
   ]
 }

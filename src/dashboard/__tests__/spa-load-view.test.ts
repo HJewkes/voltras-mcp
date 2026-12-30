@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { Snapshot } from '../spa/adapter.js';
 import { readLoadView, retryLoad } from '../spa/control/load-view.js';
 import {
+  FRESHNESS,
   MID_SET,
   NO_OFFER,
   OFFER,
@@ -41,6 +42,16 @@ describe('what the card shows and may send', () => {
     const offeredLoad = { ...OFFER, slots: ['left'] };
     const devices = [unit('left', 35), unit('right', 90)];
     expect(view({ offeredLoad, devices })).toMatchObject({ units: 'one', nowLbs: 35 });
+  });
+
+  it('leaves out a unit that is not connected, and the weight it last had', () => {
+    const devices = [unit('left', 35), unit('right', 90, false)];
+    const over = { unitCoupling: 'independent', devices, ...NO_OFFER } as const;
+    expect(view(over)).toMatchObject({ units: 'one', slots: ['left'], nowLbs: 35 });
+  });
+
+  it('is not there before the first snapshot', () => {
+    expect(readLoadView(null)).toBeNull();
   });
 
   it('calls two handles that are not on one bar "each"', () => {
@@ -103,5 +114,39 @@ describe('the button on "Not confirmed"', () => {
     const devices = [unit('left', 35), unit('right', 40)];
     expect(retryLoad(heavier, view({ ...NO_OFFER, devices }))).toBeNull();
     expect(retryLoad(apply, view(NO_OFFER))).toBeNull();
+  });
+
+  describe.each([
+    ['the lift changed', { exercise: 'cable-fly' }],
+    ['another session started', { sessionId: 'sess-2' }],
+  ])('once %s', (_name, changed) => {
+    // The same weights as before, so only the lift tells the two apart.
+    const freshness = { ...FRESHNESS, ...changed };
+
+    it('is the load planned now, and never the old step', () => {
+      const offeredLoad = { ...OFFER, id: 'offer-2', perUnitLbs: 25, slots: [...OFFER.slots] };
+      expect(retryLoad(heavier, view({ freshness, offeredLoad }))).toMatchObject({
+        kind: 'apply',
+        offerId: 'offer-2',
+        toLbs: 25,
+      });
+    });
+
+    it('is gone when nothing is planned', () => {
+      expect(retryLoad(heavier, view({ freshness, ...NO_OFFER }))).toBeNull();
+    });
+  });
+
+  it('applies the offer on screen, not the one that was tried', () => {
+    const offeredLoad = { ...OFFER, id: 'offer-2', perUnitLbs: 30, slots: [...OFFER.slots] };
+    expect(retryLoad(apply, view({ offeredLoad }))).toMatchObject({
+      offerId: 'offer-2',
+      toLbs: 30,
+    });
+  });
+
+  it('steps the units on screen now', () => {
+    const now = view({ offeredLoad: { ...OFFER, slots: ['left'] } });
+    expect(retryLoad(heavier, now)).toMatchObject({ kind: 'step', slots: ['left'] });
   });
 });
