@@ -737,6 +737,8 @@ export function registerDeviceTools(
     DeviceSetPassiveScanInput,
     wrapHandler(DeviceSetPassiveScanInput, async (input) => {
       if (input.enabled) {
+        // Each scan claims the units too, but a refusal there would reach nobody.
+        state.unitOwner?.claim();
         const ctx: PassiveScanContext = {
           isAnyDeviceConnected: () => countConnectedSlots(state) > 0,
           scan: makeManagerScan(state.manager),
