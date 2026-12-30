@@ -37,8 +37,8 @@
     {
       "name": "a start that landed late is not released again",
       "file": "src/tools/motor-start.ts",
-      "find": "    void settleUnitUnload(state, unit).then(",
-      "replace": "    void Promise.resolve({ outcome: 'offline' }).then(",
+      "find": "    const release = flowRuns ? unloadLateStart(state, unit) : settleUnitUnload(state, unit);\n",
+      "replace": "    const release = Promise.resolve({ outcome: 'offline' });\n",
       "kills": ["is ended again when a release went out between its weight and its trigger"]
     },
     {
@@ -80,8 +80,7 @@
       "replace": "        ((_c: object[], run: () => Promise<void>) => run())([client], async () => {",
       "kills": [
         "calls off a guided load after its mode change",
-        "calls off a guided load after its weight",
-        "ends a guided load whose trigger is on its way"
+        "calls off a guided load after its own unload"
       ]
     },
     {
@@ -113,6 +112,33 @@
       "kills": [
         "set.start is refused when it begins during the disconnect",
         "device.start_guided_load is refused when it begins during the disconnect"
+      ]
+    },
+    {
+      "name": "a guided load that lands on a held slot is not ended",
+      "file": "src/state/device-exit.ts",
+      "find": "{ alsoWhenHeld: true }",
+      "replace": "{}",
+      "kills": [
+        "with its trigger write hung through an unload, is ended before it reads unloaded",
+        "with its trigger write hung through a handover, is ended before it reads unloaded"
+      ]
+    },
+    {
+      "name": "a confirmed stop settles a guided load that landed late",
+      "file": "src/tools/motor-start.ts",
+      "find": "flowRuns ? markGuidedLoadExitFailed : markReleaseFailed",
+      "replace": "markReleaseFailed",
+      "kills": ["is ended again when a release went out between its weight and its trigger"]
+    },
+    {
+      "name": "a trigger on its way reads by the last report",
+      "file": "src/state/load-state.ts",
+      "find": "  if (client.isConnected && isGuidedLoadTriggerInFlight(client)) return 'unknown';\n",
+      "replace": "",
+      "kills": [
+        "with its weight write hung through an unload, is ended before it reads unloaded",
+        "with its weight write hung through a handover, is ended before it reads unloaded"
       ]
     }
   ]

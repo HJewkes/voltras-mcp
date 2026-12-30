@@ -246,13 +246,20 @@ describe('a guided load', () => {
 
   it('is ended again when a release went out between its weight and its trigger', async () => {
     releaseAfter('setWeight');
-    const exit = vi.spyOn(slotOf(slot).client, 'exitGuidedLoad');
+    const { client } = slotOf(slot);
+    const end = client.exitGuidedLoad.bind(client);
+    let before: string | undefined;
+    const exit = vi.spyOn(client, 'exitGuidedLoad').mockImplementation(() => {
+      before = readSlotLoadState(slotOf(slot));
+      return end();
+    });
 
     const answer = await settled('device.start_guided_load', { targetWeightLbs: 40 }, 5000);
 
     expect(answer.code).toBe('START_CALLED_OFF');
     expect(exit).toHaveBeenCalledTimes(1);
     expect(motorWrites()).toEqual(['stop', 'stop', 'stop']);
+    expect(before).toBe('unknown');
     expectReleased(slot);
   });
 });
@@ -411,5 +418,95 @@ describe('a start while the unit is being disconnected', () => {
     expect(['START_CALLED_OFF', 'NOT_CONNECTED']).toContain(setStart.answer?.code);
     expect(motorWrites()).not.toContain('start');
     expect(disconnect.answer).toEqual({ ok: true });
+  });
+});
+
+describe('a guided load that hangs past a release, and then lands', () => {
+  const slot = 'primary';
+
+  /** Every write to the unit in order, the guided load's own by name. */
+  let order: string[];
+
+  /** Hang the weight or the trigger write until `finish`. The unit takes writes one at a time. */
+  function hangWrite(hung: 'weight' | 'trigger'): { finish: () => void } {
+    const { client } = slotOf(slot);
+    const adapter = client.getAdapter()!;
+    const write = adapter.write.bind(adapter);
+    let finish!: () => void;
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    let queue: Promise<unknown> = Promise.resolve();
+    let sending: string | undefined;
+    vi.spyOn(adapter, 'write').mockImplementation((data) => {
+      const kind = kindOf(data);
+      const name = kind === 'other' ? (sending ?? 'other') : kind;
+      if (sending === 'weight') sending = 'trigger';
+      else if (kind === 'other') sending = undefined;
+      const mine = queue.then(async () => {
+        if (name === hung) await held;
+        // Long enough for the unit to report a stop that went out before it.
+        if (name === 'trigger') await pause(50);
+        await write(data);
+        order.push(name);
+        if (name === 'exit') order.push(`read ${readSlotLoadState(slotOf(slot))}`);
+        // The unit reports a release a moment after the write.
+        if (name === 'stop' || name === 'exit') setTimeout(() => reportMotor(slot, 'stop'), 20);
+        if (name === 'trigger') setTimeout(() => (triggered = true), 0);
+      });
+      queue = mine.catch(() => undefined);
+      return mine;
+    });
+    const begin = client.startGuidedLoad.bind(client);
+    vi.spyOn(client, 'startGuidedLoad').mockImplementation((opts) => {
+      sending = 'weight';
+      return begin(opts);
+    });
+    const exit = client.exitGuidedLoad.bind(client);
+    vi.spyOn(client, 'exitGuidedLoad').mockImplementation(() => {
+      sending = 'exit';
+      return exit();
+    });
+    return { finish };
+  }
+
+  let triggered: boolean;
+
+  beforeEach(async () => {
+    order = [];
+    triggered = false;
+    await settled('device.scan');
+    await settled('device.connect', { deviceId: state.manager.devices[0].id });
+  });
+
+  it.each<['weight' | 'trigger', 'an unload' | 'a handover']>([
+    ['weight', 'an unload'],
+    ['weight', 'a handover'],
+    ['trigger', 'an unload'],
+    ['trigger', 'a handover'],
+  ])('with its %s write hung through %s, is ended before it reads unloaded', async (hung, by) => {
+    const link = hangWrite(hung);
+    const load = start('device.start_guided_load', { targetWeightLbs: 40, skipUnload: true });
+    await pass(100);
+    const release =
+      by === 'an unload'
+        ? start('device.unload', { slot })
+        : start('system.lease_acquire', { force: true, acceptLoadedDevice: true }, next);
+    await pass(SET_START_SETTLE_MS + UNLOAD_ANSWER_MS);
+    expect(release.answer).toBeDefined();
+    expect(order).not.toContain('trigger');
+
+    link.finish();
+    const seen: string[] = [];
+    for (let ms = 0; ms < 200; ms += 1) {
+      await pass(1);
+      if (!order.includes('exit')) seen.push(readSlotLoadState(slotOf(slot)));
+    }
+    await pass(6000);
+
+    expect(triggered).toBe(true);
+    expect(load.answer?.code).toBeDefined();
+    expect(seen).not.toContain('unloaded');
+    expect(order.lastIndexOf('exit')).toBeGreaterThan(order.lastIndexOf('trigger'));
+    expect(slotOf(slot).client.guidedLoadState.phase).toBe('exited');
+    expect(readSlotLoadState(slotOf(slot))).toBe('unloaded');
   });
 });

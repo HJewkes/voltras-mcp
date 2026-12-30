@@ -56,7 +56,7 @@
     {
       "name": "a second unload queues a second release",
       "file": "src/state/device-exit.ts",
-      "find": "  if (isReleaseHeld(slot)) return pending;\n",
+      "find": "  if (isReleaseHeld(slot) && opts.alsoWhenHeld !== true) return pending;\n",
       "replace": "",
       "kills": ["answers a second unload at once and queues no second release"]
     },
