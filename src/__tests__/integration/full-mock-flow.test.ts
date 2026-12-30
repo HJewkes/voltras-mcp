@@ -132,6 +132,7 @@ class FakeVoltraClient {
   setEccentric(_pct: number): Promise<void> {
     return Promise.resolve();
   }
+  readonly recordingState = 'ready';
   startRecording(): Promise<void> {
     return Promise.resolve();
   }

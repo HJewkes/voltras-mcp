@@ -76,8 +76,8 @@ async function waitForSetStartsToSettle(state: ServerState): Promise<boolean> {
     await delay(SET_START_POLL_MS);
   }
   log.warn('surrender: a set.start was still in flight after the settle timeout');
-  // The unload is queued behind it, so a start that still lands is released again. It must not
-  // open a set then: nobody would be left to end it.
+  // A start that still lands must not start the motor or open a set: nobody would be left to
+  // end it. One whose start write was already queued is released again (`motor-start.ts`).
   for (const slot of state.slots.values()) {
     if (slot.setStartInFlight === true) cancelSetStart(slot);
   }

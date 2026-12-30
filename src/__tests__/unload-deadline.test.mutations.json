@@ -117,13 +117,13 @@
     {
       "name": "a running guided load still triggers",
       "file": "src/tools/device-tools.ts",
-      "find": "    assertNoUnloadRunning(slot, guidedSlotId);\n",
+      "find": "    assertNotReleased();\n",
       "replace": "",
       "kills": ["does not trigger a guided load once its own earlier writes come through"]
     },
     {
-      "name": "a waiting set still starts the motor",
-      "file": "src/tools/set-tools.ts",
+      "name": "a waiting set does not say that a release is still running",
+      "file": "src/state/motor-start.ts",
       "find": "    assertNoUnloadRunning(slot, slotId);\n",
       "replace": "",
       "kills": [
@@ -271,16 +271,16 @@
     },
     {
       "name": "a cancelled start is not noticed after the motor write",
-      "file": "src/tools/set-tools.ts",
-      "find": "    await slot.client.startRecording();\n    assertStartStands(slot, latch);\n",
-      "replace": "    await slot.client.startRecording();\n",
+      "file": "src/state/motor-start.ts",
+      "find": "  releaseIfCalledOff(state, unit, mayStart);\n",
+      "replace": "",
       "kills": ["acceptLoadedDevice still moves the lease, and the late start opens no set"]
     },
     {
       "name": "a cancelled start still starts the motor",
       "file": "src/tools/set-tools.ts",
-      "find": "    assertNoUnloadRunning(slot, slotId);\n    assertStartStands(slot, latch);\n",
-      "replace": "    assertNoUnloadRunning(slot, slotId);\n",
+      "find": "      assertStartStands(slot, latch);\n",
+      "replace": "",
       "kills": ["a set.start still waiting to begin does not start the motor after the takeover"]
     },
     {
@@ -296,6 +296,13 @@
       "find": "  cancelSetStart(slot);\n",
       "replace": "",
       "kills": ["a reset of the primary slot ends a start still on its old client"]
+    },
+    {
+      "name": "a cancelled start still sets the unit up",
+      "file": "src/state/motor-start.ts",
+      "find": "  mayStart();\n  const unit = bindUnit(slot);\n",
+      "replace": "  const unit = bindUnit(slot);\n",
+      "kills": ["a set.start still waiting to begin does not start the motor after the takeover"]
     }
   ]
 }

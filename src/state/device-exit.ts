@@ -28,7 +28,7 @@ import {
 import { getSlot, type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
 import { trackUnitWork } from './unit-work.js';
-import { UNLOAD_ANSWER_MS, isReleaseHeld, type UnloadHold } from './unload-hold.js';
+import { UNLOAD_ANSWER_MS, countRelease, isReleaseHeld, type UnloadHold } from './unload-hold.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
 export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engaging', 'active']);
@@ -262,6 +262,7 @@ export async function releaseSlotMotor(state: ServerState, slotId: string): Prom
   // Unload acts now; a between-sets release still waiting on the lifter is moot (VW-1001).
   delete slot.motorRelease;
   const { client } = slot;
+  countRelease(client);
   await trackUnitWork(client, () => client.unloadDevice());
   if (slot.client === client) noteMotorCommandResult(slot);
   return readRelease(client);
@@ -283,6 +284,7 @@ export async function sendGuidedLoadExit(
   releaseConfirmed = false,
 ): Promise<void> {
   await trackUnitWork(unit.client, async () => {
+    countRelease(unit.client);
     try {
       await unit.client.exitGuidedLoad();
     } catch (err) {

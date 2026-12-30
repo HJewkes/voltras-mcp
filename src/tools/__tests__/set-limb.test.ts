@@ -146,6 +146,7 @@ function setup(): Harness {
   live.applySettings({ weightLbs: 20 });
   const store = openTestStore();
   const client = {
+    recordingState: 'ready',
     startRecording: vi.fn().mockResolvedValue(undefined),
     endSet: vi.fn().mockResolvedValue(undefined),
     isRowingActive: false,

@@ -117,6 +117,7 @@ class FakeVoltraClient {
   async disconnect(): Promise<void> {
     this.dropLink();
   }
+  readonly recordingState = 'ready';
   async startRecording(): Promise<void> {
     this.motorWrites.push('start');
     this.isRecording = true;

@@ -13,7 +13,7 @@ import { TrainingMode, type VoltraClient } from '@voltras/node-sdk';
 
 import { log } from '../logger.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
-import { isReleaseHeld } from '../state/unload-hold.js';
+import { countRelease, isReleaseHeld } from '../state/unload-hold.js';
 import { UserFacingError } from '../user-facing-error.js';
 
 /** For the return to Idle and the motor stop together. */
@@ -59,6 +59,7 @@ export async function closeLink(
 
 /** The unit leaves its workout, shows its home screen and stops its motor. */
 async function returnToIdle(client: VoltraClient): Promise<void> {
+  countRelease(client);
   await client.setMode(TrainingMode.Idle);
   if (isWorkoutOpen(client)) await client.stopRecording();
 }

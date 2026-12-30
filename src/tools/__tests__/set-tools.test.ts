@@ -254,6 +254,7 @@ function setup(
   const live = new LiveState();
   const store = makeStore();
   const client = {
+    recordingState: 'ready',
     startRecording: vi.fn().mockResolvedValue(undefined),
     endSet: vi.fn().mockResolvedValue(undefined),
     // <Bug-22> Default `isRowingActive` to false so existing tests are
@@ -3535,6 +3536,7 @@ describe('set.start -> event bridge — velocity_loss_watch_suppressed fires onc
   function makeBridgeFakeClient(): BridgeFakeClient {
     let frameCb: (frame: unknown) => void = () => undefined;
     return {
+      recordingState: 'ready',
       startRecording: vi.fn().mockResolvedValue(undefined),
       endSet: vi.fn().mockResolvedValue(undefined),
       isRowingActive: false,
@@ -4065,6 +4067,7 @@ describe('set.end waits for a still cable before releasing the motor (VW-1001)',
       const right = {
         slotId: 'right',
         client: {
+          recordingState: 'ready',
           startRecording: vi.fn().mockResolvedValue(undefined),
           endSet: vi.fn().mockResolvedValue(undefined),
           unloadDevice: vi.fn().mockResolvedValue(undefined),

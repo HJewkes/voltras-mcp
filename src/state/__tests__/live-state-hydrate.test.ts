@@ -60,6 +60,7 @@ async function boot(): Promise<void> {
   connection = createClientConnection();
   connection.activate(state);
   const { client } = getSlot(state);
+  vi.spyOn(client, 'prepareRecording').mockResolvedValue(undefined);
   vi.spyOn(client, 'startRecording').mockResolvedValue(undefined);
   vi.spyOn(client, 'connectedDeviceId', 'get').mockImplementation(() => unitId);
   unit = {};

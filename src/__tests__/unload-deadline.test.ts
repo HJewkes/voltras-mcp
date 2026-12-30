@@ -74,6 +74,7 @@ function connect(slotId: string, answer: 'confirms' | 'fails' = 'confirms'): Que
   for (const name of ['setMode', 'setWeight', 'startRecording', 'startGuidedLoad']) {
     client[name] = record(name);
   }
+  client.recordingState = 'ready';
   client.exitGuidedLoad = async () => {
     await record('exit')();
     client.guidedLoadState = { phase: 'exited' };
@@ -751,6 +752,8 @@ describe('a handover with a write to one unit hung', () => {
   it('a set.start still waiting to begin does not start the motor after the takeover', async () => {
     connect('left');
     await call('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+    const setUp = vi.fn(async () => undefined);
+    Object.assign(slotOf('left').client, { recordingState: 'idle', prepareRecording: setUp });
     let release!: () => void;
     slotOf('left').releaseInFlight = new Promise((resolve) => (release = resolve));
     const setStart = start('set.start', { slot: 'left' });
@@ -763,6 +766,7 @@ describe('a handover with a write to one unit hung', () => {
     await pass(0);
 
     expect(setStart.answer?.code).toBe('LEASE_LOST');
+    expect(setUp).not.toHaveBeenCalled();
     expect(writes).toEqual(['unload:left']);
   });
 

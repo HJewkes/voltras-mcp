@@ -138,10 +138,11 @@ import {
   teardownBleResources,
 } from './device-handler-helpers.js';
 import { waitForModeEcho } from '../state/mode-echo.js';
-import { assertNoUnloadRunning, isReleaseHeld } from '../state/unload-hold.js';
+import { isReleaseHeld } from '../state/unload-hold.js';
 import { bindUnit, handOverLoadMark } from '../state/device-load-marks.js';
 import { watchCascade } from './cascade-stop.js';
 import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
+import { releaseIfCalledOff, watchForRelease } from '../state/motor-start.js';
 import { trackUnitWork } from '../state/unit-work.js';
 import { closeLink, leaveIdle } from './device-disconnect.js';
 import { finalizeSet } from './set-tools.js';
@@ -2224,7 +2225,9 @@ async function prepareOnSlot(
   input: z.infer<typeof DeviceStartGuidedLoadInput>,
   guidedFence: LeaseFence,
 ): Promise<() => Promise<void>> {
-  const { client } = slot;
+  const unit = bindUnit(slot);
+  const { client } = unit;
+  const assertNotReleased = watchForRelease(slot);
   assertGuidedLoadWithinLimit(state, slot, input.targetWeightLbs);
   const guidedSlotId = input.slot ?? PRIMARY_SLOT;
   const opts: {
@@ -2369,7 +2372,7 @@ async function prepareOnSlot(
   // separate pass moves it onto the echo too.
   const fields = buildGuidedLoadTrackedFields(input.targetWeightLbs, preDevice);
   return async () => {
-    assertNoUnloadRunning(slot, guidedSlotId);
+    assertNotReleased();
     await trackedSetterCall(
       slot.coercionWatch,
       'device.start_guided_load',
@@ -2377,6 +2380,8 @@ async function prepareOnSlot(
       () => trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts)),
       { windowMs: COERCION_WINDOW_MS_GUIDED_LOAD },
     );
+    // The SDK writes the weight first, so a release can have gone out before the trigger.
+    releaseIfCalledOff(state, unit, assertNotReleased);
   };
 }
 
@@ -2517,6 +2522,8 @@ export function isSafetyUnloadWarranted(
   const slot = getSlot(state, slotId);
   if (!slot.client.isConnected) return { warranted: false, reason: 'none' };
   if (readMotorRelease(slot) !== undefined) return { warranted: true, reason: 'release_pending' };
+  // The motor is about to start, though nothing is loaded and no set is open yet (VW-1198).
+  if (slot.setStartInFlight === true) return { warranted: true, reason: 'active_set' };
   const set = slot.live.snapshotSet();
   if (set !== undefined && set.status === 'active')
     return { warranted: true, reason: 'active_set' };
