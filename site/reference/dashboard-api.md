@@ -489,26 +489,28 @@ are on with no saved side. Each entry of `sides` is `{ side, result, mayBeLoaded
 - `message` says what to do next, in words for the lifter. It is `null` when there is nothing to do.
 - A side is left out when it has no saved unit, the other side has one, and no unknown unit is on.
 
-| `result`            | Meaning                                                             |
-| ------------------- | ------------------------------------------------------------------- |
-| `connected`         | This tap connected it                                               |
-| `already_connected` | It was connected before the tap                                     |
-| `not_found`         | It is not on, or not near                                           |
-| `not_accepted`      | The unit refused, or nobody accepted on it in time                  |
-| `side_unknown`      | A unit is on that nothing saved ties to one side. Send `onlySide`   |
-| `other_side`        | With `onlySide`: the one unit that is on is saved as the other side |
-| `units_in_use`      | Another server on this computer has the units                       |
-| `failed`            | Anything else. `message` says what to try                           |
+| `result`              | Meaning                                                                       |
+| --------------------- | ----------------------------------------------------------------------------- |
+| `connected`           | This tap connected it                                                         |
+| `already_connected`   | It was connected before the tap                                               |
+| `not_found`           | It is not on, or not near                                                     |
+| `not_accepted`        | The unit refused, or nobody accepted on it in time                            |
+| `side_unknown`        | A unit is on that nothing saved ties to one side. Send `onlySide`             |
+| `other_side`          | With `onlySide`: the one unit that is on is saved as the other side           |
+| `units_in_use`        | Another server on this computer has the units                                 |
+| `bluetooth_not_ready` | The computer's Bluetooth is off or not allowed yet, so nothing was looked for |
+| `failed`              | Anything else. `message` says what to try                                     |
 
-| `outcome` | `error`              | What is left                                                         |
-| --------- | -------------------- | -------------------------------------------------------------------- |
-| `refused` | `connecting`         | Nothing changed. An earlier Connect is still running                 |
-| `refused` | `set_open`           | Nothing changed. A set is open on a connected unit                   |
-| `refused` | `command_in_flight`  | Nothing changed. The coach is changing something                     |
-| `refused` | `already_lent`       | Nothing changed. Another tap is still running                        |
-| `refused` | `transferring`       | Nothing changed. The units are being handed to another coach session |
-| `failed`  | `connect_incomplete` | At least one side needs something. `sides` says which                |
-| `failed`  | `units_in_use`       | Another server has the units                                         |
+| `outcome` | `error`               | What is left                                                          |
+| --------- | --------------------- | --------------------------------------------------------------------- |
+| `refused` | `connecting`          | Nothing changed. An earlier Connect is still running                  |
+| `refused` | `set_open`            | Nothing changed. A set is open on a connected unit                    |
+| `refused` | `command_in_flight`   | Nothing changed. The coach is changing something                      |
+| `refused` | `already_lent`        | Nothing changed. Another tap is still running                         |
+| `refused` | `transferring`        | Nothing changed. The units are being handed to another coach session  |
+| `failed`  | `connect_incomplete`  | At least one side needs something. `sides` says which                 |
+| `failed`  | `units_in_use`        | Another server has the units                                          |
+| `failed`  | `bluetooth_not_ready` | Nothing was looked for. Turn Bluetooth on or allow it, then tap again |
 
 ### Start workout
 

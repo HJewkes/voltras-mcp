@@ -131,9 +131,11 @@
     {
       "name": "units in use reads as a plain failure",
       "file": "src/control/connect-units.ts",
-      "find": "      case 'UNITS_IN_USE':\n        return { side, result: 'units_in_use', message };\n",
+      "find": "      case 'UNITS_IN_USE':\n        return unitsInUse(side);\n",
       "replace": "",
-      "kills": ["what each side is told says so when another server owns the units at the connect"]
+      "kills": [
+        "what each side is told says so when another server owns the units, before the search or after it"
+      ]
     },
     {
       "name": "it takes a normal loan",
@@ -210,6 +212,24 @@
       "find": "  const releases = slotsToRelease(state)",
       "replace": "  while (state.lease.commands.isRunning('control.connect')) {\n    await new Promise((resolve) => setTimeout(resolve, 5));\n  }\n  const releases = slotsToRelease(state)",
       "kills": ["while it connects still releases the load on a unit that is connected"]
+    },
+    {
+      "name": "units in use at the search reads as a plain failure",
+      "file": "src/control/connect-units.ts",
+      "find": "if (scan?.error === 'UNITS_IN_USE') return unitsInUse(side);",
+      "replace": "",
+      "kills": [
+        "what each side is told says so when another server owns the units, before the search or after it"
+      ]
+    },
+    {
+      "name": "Bluetooth that is not ready reads as not found",
+      "file": "src/control/connect-units.ts",
+      "find": "return bluetoothNotReady(side);",
+      "replace": "return notFound(side);",
+      "kills": [
+        "what each side is told says that Bluetooth is not ready, and not that the units were not found"
+      ]
     }
   ]
 }

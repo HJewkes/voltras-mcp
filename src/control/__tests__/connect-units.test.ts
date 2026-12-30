@@ -3,13 +3,16 @@
 //
 // MUTATION CONTROL: `connect-units.test.mutations.json`.
 
+import { dirname, join } from 'node:path';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { VoltraManager } from '@voltras/node-sdk';
+import { BluetoothUnavailableError, VoltraManager } from '@voltras/node-sdk';
 
 import { createClientConnection } from '../../client-connection.js';
 import { loadConfig } from '../../config.js';
 import { log } from '../../logger.js';
 import { bootstrapState } from '../../state/server-state.js';
+import { claimBeforeRadioUse, UnitOwner } from '../../state/unit-owner.js';
 import { UNIT_LIMIT_MS } from '../connect-units.js';
 import { installDashboardControl } from '../install.js';
 import { coded, gate, setUpConnectBench, type ConnectBench } from './fixtures/connect-bench.js';
@@ -187,20 +190,38 @@ describe('what each side is told', () => {
     );
   });
 
-  it.each(['scan', 'connect'] as const)(
-    'says so when another server owns the units at the %s',
-    async (step) => {
-      bothOn();
-      const message = 'The units are in use by another server.';
-      bench.manager[step].mockRejectedValue(coded('UNITS_IN_USE', message) as never);
-      expect(await connect()).toMatchObject({
-        outcome: 'failed',
-        error: 'units_in_use',
-        message,
-        ...sides(side('left', 'units_in_use'), side('right', 'units_in_use')),
-      });
-    },
-  );
+  it('says so when another server owns the units, before the search or after it', async () => {
+    bothOn();
+    const inUse = {
+      outcome: 'failed',
+      error: 'units_in_use',
+      message:
+        'Another Voltras server on this computer has the units. Stop that one, then try again.',
+      ...sides(side('left', 'units_in_use'), side('right', 'units_in_use')),
+    };
+    bench.manager.connect.mockRejectedValue(coded('UNITS_IN_USE'));
+    expect(await connect()).toMatchObject(inUse);
+
+    const lock = join(dirname(bench.state.config.slotBindingsPath), 'unit-owner.lock');
+    const other = new UnitOwner(lock, 'serve');
+    other.claim();
+    claimBeforeRadioUse(bench.state.manager, new UnitOwner(lock, 'session'));
+    bench.calls.length = 0;
+    expect(await connect()).toMatchObject(inUse);
+    expect(bench.calls).toEqual([]);
+    other.release();
+  });
+
+  it('says that Bluetooth is not ready, and not that the units were not found', async () => {
+    bothOn();
+    bench.manager.scan.mockRejectedValue(new BluetoothUnavailableError('synthetic'));
+    expect(await connect()).toMatchObject({
+      outcome: 'failed',
+      error: 'bluetooth_not_ready',
+      message: expect.stringContaining('click Allow') as string,
+      ...sides(side('left', 'bluetooth_not_ready'), side('right', 'bluetooth_not_ready')),
+    });
+  });
 
   it('gives up on a unit that never answers, goes on to the next, and lets taps through', async () => {
     bothOn();

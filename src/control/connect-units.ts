@@ -41,6 +41,8 @@ export type SideResult =
   | 'other_side'
   /** Another server has the units. */
   | 'units_in_use'
+  /** The computer's Bluetooth is off, or not allowed yet. Nothing was looked for. */
+  | 'bluetooth_not_ready'
   | 'failed';
 
 export interface SideReport {
@@ -172,7 +174,7 @@ class ConnectTry {
     return this.notConnected(side, answer);
   }
 
-  private notConnected(side: PhysicalSide, { error, message }: Refused): Outcome {
+  private notConnected(side: PhysicalSide, { error }: Refused): Outcome {
     switch (error) {
       case 'CONNECTION_REFUSED': {
         const button = this.onlySide === undefined ? 'Connect' : nameOf(side);
@@ -182,7 +184,7 @@ class ConnectTry {
       case 'ALREADY_CONNECTED':
         return alreadyConnected(side);
       case 'UNITS_IN_USE':
-        return { side, result: 'units_in_use', message };
+        return unitsInUse(side);
       case 'LEASE_LOST':
         return handedOver(side);
       case 'SLOT_LIMIT_EXCEEDED':
@@ -232,13 +234,16 @@ class ConnectTry {
     const result: ConnectResult = { sides, unknownUnits: this.unknownUnits };
     const messages = sides.flatMap(({ message }) => (message === null ? [] : [message]));
     if (messages.length === 0) return { outcome: 'ok', result };
-    const isInUse = sides.some((one) => one.result === 'units_in_use');
-    const error = isInUse ? 'units_in_use' : 'connect_incomplete';
+    const blocked = sides.find(({ result: one }) => WHOLE_TAP.includes(one))?.result;
+    const error = blocked ?? 'connect_incomplete';
     return { outcome: 'failed', error, message: [...new Set(messages)].join(' '), result };
   }
 }
 
 type Refused = Exclude<CommandResult, { outcome: 'ok' }>;
+
+/** These stop the whole tap, not one side of it. */
+const WHOLE_TAP: readonly SideResult[] = ['units_in_use', 'bluetooth_not_ready'];
 
 const nameOf = (side: PhysicalSide): string => (side === 'left' ? 'Left' : 'Right');
 
@@ -275,18 +280,29 @@ const failed = (side: PhysicalSide, why: string): Outcome => ({
 const handedOver = (side: PhysicalSide): Outcome =>
   failed(side, 'Another coach session took the units.');
 
+const unitsInUse = (side: PhysicalSide): Outcome => ({
+  side,
+  result: 'units_in_use',
+  message: 'Another Voltras server on this computer has the units. Stop that one, then try again.',
+});
+
+const bluetoothNotReady = (side: PhysicalSide): Outcome => ({
+  side,
+  result: 'bluetooth_not_ready',
+  message:
+    'Bluetooth is not ready on the computer. Turn it on, click Allow if the computer asks, then try again.',
+});
+
 const stillTrying = (side: PhysicalSide): Outcome =>
   failed(side, 'It has not answered. Turn the unit off and on, then try again.');
 
 /** `scan` is undefined when it did not end in time. */
 function scanFailed(side: PhysicalSide, scan: Refused | undefined): Outcome {
-  if (scan?.error === 'UNITS_IN_USE') {
-    return { side, result: 'units_in_use', message: scan.message };
-  }
+  if (scan?.error === 'UNITS_IN_USE') return unitsInUse(side);
   if (scan?.error === 'LEASE_LOST') return handedOver(side);
   log.warn(`control: the scan for units failed: ${scan?.error ?? 'no answer in time'}`);
-  const isBluetooth = scan?.error.startsWith('BLUETOOTH_') === true;
-  return failed(side, isBluetooth ? scan.message : 'The search for units failed. Try again.');
+  if (scan?.error.startsWith('BLUETOOTH_') === true) return bluetoothNotReady(side);
+  return failed(side, 'The search for units failed. Try again.');
 }
 
 /** Undefined when `work` takes longer. It cannot be stopped, so it goes on. */
