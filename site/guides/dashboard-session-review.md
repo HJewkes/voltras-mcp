@@ -49,7 +49,7 @@ progress, reload the page after [`session.end`](/reference/session) to see the f
   shot="session-summary"
   :callouts='[
     {"quote": "Session complete", "text": "The session has ended. A session still running reads Session in progress."},
-    {"quote": "1 exercise · 2 sets · 10 reps · 1,400 lb", "text": "Totals for the whole session, across every exercise, then its duration."},
+    {"quote": "1 lift 2 sets 10 reps 1,400 lb lifted", "text": "Totals for the whole session, across every exercise, then how long it took."},
     {"quote": "Cable Chest Fly HOW IT MOVED · WORST SET #2 · VL12% Good VEL ROM TEMPO", "text": "The verdict for this exercise, the set it read and that set’s velocity loss."},
     {"quote": "VL 12%→12% e1RM 163→163 · 0% #1 5 140 lb VL12% #2 5 140 lb VL12%", "text": "The sets behind the verdict: velocity loss and estimated one-rep max from first set to last, then one column per set."},
     {"quote": "NEXT TIME · REPS VS PLAN 135 lb Back off 5 lb 2×12–15 5 5 Moved well · missed reps", "text": "The load for next time, the step that lands on it, and the reps it scored against the plan."},
@@ -59,10 +59,10 @@ progress, reload the page after [`session.end`](/reference/session) to see the f
 
 ## 2. Read the totals
 
-The header counts the whole session: exercises, sets, reps, volume and duration. A set
-two units did together counts once, with both cables' work in the volume
-(`src/dashboard/read-models/session-totals.ts`<!-- anchor: export async function readExerciseTotals( -->). Volume leaves
-out sets with no load, such as band or damper sets, and sets where the other unit's row, load
+The header counts the whole session: lifts, sets, reps, the weight lifted and the time. A set
+two units did together counts once, with both cables' work in the weight
+(`src/dashboard/read-models/session-totals.ts`<!-- anchor: export async function readExerciseTotals( -->). The weight
+leaves out sets with no load, such as band or damper sets, and sets where the other unit's row, load
 or reps are missing. It says how many it left out
 (`src/dashboard/spa/planner/session-summary-model.ts`, `headerTotals`). Below it, the page
 draws one band per exercise the session touched, so a session that moved between lifts shows
@@ -72,7 +72,7 @@ right:
 
 ![The session summary on an iPad held upright, each band stacked top to bottom.](/captures/session-summary-tablet.png)
 
-The **LBS / KG** toggle in the header switches every load on the page. In kg, a step such as
+The **lbs / kg** buttons in the header switch every load on the page. In kg, a step such as
 "Back off 3 kg" is the difference between the two loads shown, so it always adds up.
 
 ## 3. Read the verdict

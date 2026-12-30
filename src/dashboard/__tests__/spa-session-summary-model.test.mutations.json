@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an open session shows a time",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "...(totals.durationMin === null ? [] : [",
+      "replace": "...(false ? [] : [",
+      "kills": ["header totals leaves the time out of a session still open"]
+    },
+    {
+      "name": "one lift reads as lifts",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "label: count === 1 ? one : `${one}s`",
+      "replace": "label: `${one}s`",
+      "kills": ["header totals gives each figure its word, singular for one"]
+    },
+    {
+      "name": "the ended time is dropped",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "session.endedAt === null ? start :",
+      "replace": "true ? start :",
+      "kills": [
+        "header totals says when it ran on one short line, open or ended",
+        "header totals names the year of a session from another year, from January 1 on",
+        "header totals keeps the times together, so a long line breaks after the date"
+      ]
+    },
+    {
+      "name": "another year goes unsaid",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "startedAt.getFullYear() === now.getFullYear() ?",
+      "replace": "true ?",
+      "kills": ["header totals names the year of a session from another year, from January 1 on"]
+    }
+  ]
+}
