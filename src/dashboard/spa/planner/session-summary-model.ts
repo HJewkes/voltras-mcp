@@ -217,17 +217,24 @@ export function headerCells(totals: HeaderTotals, unit: MassUnit): HeaderCell[] 
   ];
 }
 
-/** "Tue, Dec 29 · 9:47 AM – 10:39 AM", in the viewer's own clock. */
-export function sessionTimeLine(session: SessionSummaryView['session']): string {
+/**
+ * "Tue, Dec 29 · 9:47 AM – 10:39 AM", in the viewer's own clock. Any year but this one is named:
+ * "Tue, Dec 29, 2026 · …". The times hold together, so a line too long for a phone breaks after
+ * the date; the word joiner is there because a dash allows a break after it.
+ */
+export function sessionTimeLine(session: SessionSummaryView['session'], now = new Date()): string {
   const clock = (at: string): string =>
     new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  const day = new Date(session.startedAt).toLocaleDateString('en-US', {
+  const startedAt = new Date(session.startedAt);
+  const day = startedAt.toLocaleDateString('en-US', {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
+    ...(startedAt.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
   });
-  const start = `${day} · ${clock(session.startedAt)}`;
-  return session.endedAt === null ? start : `${start} – ${clock(session.endedAt)}`;
+  const start = clock(session.startedAt);
+  const times = session.endedAt === null ? start : `${start} –\u2060 ${clock(session.endedAt)}`;
+  return `${day} · ${times.replaceAll(' ', '\u00a0')}`;
 }
 
 function countLabel(count: number, one: string, many: string): string | null {

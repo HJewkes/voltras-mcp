@@ -249,6 +249,12 @@ describe('Est. max per set', () => {
 });
 
 describe('header totals', () => {
+  /** With plain spaces, to compare the words alone. */
+  const timeLine = (...args: Parameters<typeof sessionTimeLine>): string =>
+    sessionTimeLine(...args)
+      .replaceAll('\u00a0', ' ')
+      .replaceAll('\u2060', '');
+
   it('counts the unloaded sets the volume leaves out', () => {
     const totals = headerTotals(loadSummary('2-full-session'));
 
@@ -287,8 +293,29 @@ describe('header totals', () => {
     const session = { ...loadSummary('1-current').session };
     const ran = { startedAt: '2026-03-17T09:47:00.000Z', endedAt: '2026-03-17T10:39:00.000Z' };
 
-    expect(sessionTimeLine({ ...session, ...ran })).toBe('Tue, Mar 17 · 9:47 AM – 10:39 AM');
-    expect(sessionTimeLine({ ...session, ...ran, endedAt: null })).toBe('Tue, Mar 17 · 9:47 AM');
+    const now = new Date('2026-12-31T12:00:00.000Z');
+
+    expect(timeLine({ ...session, ...ran }, now)).toBe('Tue, Mar 17 · 9:47 AM – 10:39 AM');
+    expect(timeLine({ ...session, ...ran, endedAt: null }, now)).toBe('Tue, Mar 17 · 9:47 AM');
+  });
+
+  it('names the year of a session from another year, from January 1 on', () => {
+    const ran = { startedAt: '2026-12-29T09:47:00.000Z', endedAt: '2026-12-29T10:39:00.000Z' };
+    const session = { ...loadSummary('1-current').session, ...ran };
+
+    expect(timeLine(session, new Date('2026-12-31T23:59:00.000Z'))).toBe(
+      'Tue, Dec 29 · 9:47 AM – 10:39 AM',
+    );
+    expect(timeLine(session, new Date('2027-01-01T00:01:00.000Z'))).toBe(
+      'Tue, Dec 29, 2026 · 9:47 AM – 10:39 AM',
+    );
+  });
+
+  it('keeps the times together, so a long line breaks after the date', () => {
+    const ran = { startedAt: '2026-12-29T09:47:00.000Z', endedAt: '2026-12-29T10:39:00.000Z' };
+    const line = sessionTimeLine({ ...loadSummary('1-current').session, ...ran });
+
+    expect(line).toMatch(/ · 9:47\u00a0AM\u00a0–\u2060\u00a010:39\u00a0AM$/);
   });
 });
 

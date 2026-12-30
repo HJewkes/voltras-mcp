@@ -18,9 +18,20 @@
     {
       "name": "the ended time is dropped",
       "file": "src/dashboard/spa/planner/session-summary-model.ts",
-      "find": "return session.endedAt === null ? start :",
-      "replace": "return true ? start :",
-      "kills": ["header totals says when it ran on one short line, open or ended"]
+      "find": "session.endedAt === null ? start :",
+      "replace": "true ? start :",
+      "kills": [
+        "header totals says when it ran on one short line, open or ended",
+        "header totals names the year of a session from another year, from January 1 on",
+        "header totals keeps the times together, so a long line breaks after the date"
+      ]
+    },
+    {
+      "name": "another year goes unsaid",
+      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "find": "startedAt.getFullYear() === now.getFullYear() ?",
+      "replace": "true ?",
+      "kills": ["header totals names the year of a session from another year, from January 1 on"]
     }
   ]
 }
