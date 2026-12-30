@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the server leaves out the next exercise",
+      "file": "src/control/install.ts",
+      "find": "      next.command,\n",
+      "replace": "",
+      "kills": ["runs a workout from two screens while the coach keeps the units"]
+    },
+    {
+      "name": "a step does not compare the number shown",
+      "file": "src/control/apply-load.ts",
+      "find": "currentLbs !== shownLbs",
+      "replace": "false",
+      "kills": ["on a lift with its load set moves the load once when both screens tap +5 together"]
+    },
+    {
+      "name": "a release does not stop the writes",
+      "file": "src/tools/cascade-stop.ts",
+      "find": "for (const slot of reach) assertNoUnloadRunning(slot, slot.slotId);",
+      "replace": "",
+      "kills": [
+        "on a lift with its load set releases both units during a load change, which sends nothing more"
+      ]
+    }
+  ]
+}
