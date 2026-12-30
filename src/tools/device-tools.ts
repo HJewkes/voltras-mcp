@@ -42,6 +42,7 @@ import {
   loadUnknownNote,
   noteMotorCommandResult,
   readSlotLoadState,
+  trackGuidedLoadTrigger,
   type LoadState,
 } from '../state/load-state.js';
 import { z } from 'zod';
@@ -136,10 +137,28 @@ import {
   teardownBleResources,
 } from './device-handler-helpers.js';
 import { waitForModeEcho } from '../state/mode-echo.js';
-import { reapGuidedLoadScaffold } from '../state/guided-load-reap.js';
+import { isReleaseHeld } from '../state/unload-hold.js';
+import { bindUnit, handOverLoadMark, type BoundUnit } from '../state/device-load-marks.js';
+import { watchCascade } from './cascade-stop.js';
+import {
+  isLoadStarting,
+  releaseIfCalledOff,
+  trackLoadStart,
+  watchForRelease,
+} from './motor-start.js';
+import { trackUnitWork } from '../state/unit-work.js';
+import {
+  closeLink,
+  disconnectOnce,
+  isStillOnSlot,
+  leaveIdle,
+  noteLinkClosed,
+} from './device-disconnect.js';
+import { finalizeSet } from './set-tools.js';
+import { storeGuidedLoadMark } from '../state/guided-load-marks.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
-  sendGuidedLoadExit,
+  endGuidedLoadInTime,
   settleRelease,
   startBarUnload,
   stopGuidedLoadPoll,
@@ -486,6 +505,7 @@ const BILATERAL_CASCADE_DESCRIPTION =
   'Each `results[i]` reports `modeEcho`: `confirmed` (with `echoedAfterMs`), `skipped` (mode unchanged, nothing to wait for), or `timeout`. On `timeout` the slot FAILS and its other setters are never issued — re-issue `device.set_mode` for that slot and read `device.get_state` before retrying. ' +
   `\`results[i].readBack\` (VW-1031) is what each unit reported after the writes, both units waited on in parallel for up to ${CASCADE_READ_BACK_TIMEOUT_MS} ms: \`mode\`, \`weightLbs\`, \`eccentricOverloadLbs\`, \`chainsLbs\`, any one \`unconfirmed\` if unreported, and \`timeout: true\` if a written field never came back. \`leftover\` lists load settings for the target mode that read non-zero though the request did not ask for them (eccentric, chains, inverse chains, damper); \`unconfirmed\` lists those unreported. Nothing clears a leftover: clear it before the lifter takes the handle. ` +
   'SHARED BAR (VW-1112): when the two units are on one bar, `barLoad` says the load from what each unit read back, the unit setting first: `40 lb each, ≈ 94 lb on the bar` on a weighed bar, `(stated)` when nobody weighed it at the rack, `40 lb each, bar weight not measured` with no bar number when the bar was never weighed, and no total when a unit read back nothing. Say the per-unit setting first and the total only with "on the bar". The load limit stays per unit; a refusal on a bar adds what the limit comes to on it. ' +
+  '`stopped` means a release started, or a slot changed units, partway: `ok` is false, no unit got another write, and it lists per unit which settings were written and which were not, so the two sides may differ. ' +
   'When `abortOnFirstFailure: true`, setters within each slot run sequentially and the first rejection on any slot prevents subsequent setters from firing. ' +
   'Defaults `slots` to every currently-connected slot. Returns one `results[i]` entry per requested slot, with an `applied.<setter>` outcome for each of the four setters. ' +
   'Eccentric param: `eccentricOverloadLbs` is the preferred name (pounds added on the eccentric phase, -195..+195). The legacy alias `eccentricPercent` is accepted with a deprecation warning logged on use and will be removed in the next release. Isokinetic or Isometric adds `mountLoadWarning`. Isokinetic, Isometric and a positive eccentric overload are guarded, both sides checked before any write: ' +
@@ -595,6 +615,7 @@ const UNLOAD_DESCRIPTION =
   'SHARED BAR (VW-1005): when the slot shares a bar with a live partner (sets started together, or releases pending for both), both units are unloaded in the same call, written together, and the result adds `sides`, one verdict per side with any side not confirmed first, and a `warning` to read to the lifter at once. ' +
   'Idempotent — safe to call on an already-unloaded device. Note: `device.start_guided_load` auto-invokes unload before triggering the direct-load flow, so explicit `device.unload` is only needed for callers driving custom flows that bypass `start_guided_load`. ' +
   'After a guided-load timeout, a reconnect from a drop while the cable may have been loaded, or a connect with no motor report, `load_state` reads `unknown` until the device reports a release; a confirmed unload here is that report (VW-998, VW-1012, VW-1026). ' +
+  'It also ends a guided load that timed out or was cut off by a drop; after such a drop a reported release alone does not settle `load_state`, so call this (VW-1193). ' +
   'When called while a guided-load flow is active (phase armed/countdown/engaging/active), this also drives `exitGuidedLoad` and reaps the auto-created session/set, so `device.get_state` reports `load_state: unloaded` / `guided_load.phase: exited` and a terminal `guided_load_state` channel event (outcome: ended) is published — no separate `device.exit_guided_load` call is needed (VMCP-02.41). ' +
   '**Read-back (VMCP-02.88):** `read_back.verdict` is `confirmed` with `source: "device"` when the device reported the motor release, and `unconfirmed` when it did not. Unconfirmed means the cable is unverified: call again, and confirm by eye before loading a lifter; go by the verdict, not by `observed_load_state`. When the call tore down a live guided-load flow and the phase is still inside the active set afterwards, that is an `UNLOAD_UNCONFIRMED` error rather than a success.';
 
@@ -614,7 +635,7 @@ const SET_PASSIVE_SCAN_DESCRIPTION =
   'Turn the background BLE scanner on or off (off at server start). While on, a newly-seen Voltra publishes a `voltras_available` channel event; `intervalSeconds` (5-600) sets the sweep period. The scanner skips its window entirely while any slot is connected, so it never fights device.scan or device.connect for the adapter — do not rely on it to notice a device while one is already up. Idempotent in both directions. Returns `{ ok, enabled, intervalSeconds }` when enabling and `{ ok, enabled: false }` when disabling.';
 
 const DISCONNECT_DESCRIPTION =
-  'Drop the BLE link for one slot. Best-effort returns the device to Idle first so it leaves any active workout and shows its home screen; a failed mode write is logged and never blocks teardown. `slot` defaults to `primary`, which survives the disconnect with a fresh client and a fresh LiveState so the next device.connect works; any other slot is removed outright and frees its place against the slot cap. A disconnect against an already-idle primary slot is a true no-op and still returns `{ ok: true }`. An error from the underlying disconnect is rethrown only AFTER slot teardown, so the bookkeeping is clean either way. Does NOT close an open session or set — call set.end and session.end first or the in-flight set is left unpersisted.';
+  'Drop the BLE link for one slot. Best-effort returns the device to Idle and stops its motor first so it leaves any active workout and shows its home screen; when those writes fail or do not end within 2 seconds the link is dropped without them, and `load_state` reads `unknown` after a reconnect until the device reports a release (VW-1228). `slot` defaults to `primary`, which survives the disconnect with a fresh client and a fresh LiveState so the next device.connect works; any other slot is removed outright and frees its place against the slot cap. A disconnect against an already-idle primary slot is a true no-op and still returns `{ ok: true }`. An error from the underlying disconnect is rethrown only AFTER slot teardown, so the bookkeeping is clean either way. `DISCONNECT_TIMEOUT` means the link itself did not close: the unit is still connected and may be loaded. Does NOT close an open session; call set.end and session.end first. A set still open on a slot that is removed is saved as it stands; on `primary` it stays open, so call set.end.';
 
 const SET_WEIGHT_DESCRIPTION =
   'SETTINGS layer (see docs/vocabulary.md): set the base training weight for one slot (5-200 lbs, integer). This is a SETTING, not a load engagement: the firmware holds the previously-engaged load until the cable goes slack, so a change made under tension does not apply to the rep in progress or to the remainder of the current set (VW-170). When the change is made under tension — a set is active, or `load_state` reads `loaded` or `unknown` — the result carries a `weightChangeWarning` sentence saying so; the write still goes through and this is never an error. `weightChangeWarning` is null otherwise. The value is snapshotted into the set header at set.start, so set the weight BEFORE set.start or the recorded set carries the old number (VW-165). A device-side coercion (the firmware landing somewhere other than the requested value) surfaces asynchronously as a `setting_coerced` channel event, never as an error here — confirm with device.get_state.' +
@@ -790,7 +811,8 @@ export function registerDeviceTools(
       // `createSlot`, which self-wires the bridge against the new client
       // (see slot-manager.ts).
       const client = await connectAwaitingAcceptance(state, slotId, isNewSlot, device);
-      if (isNewSlot) {
+      // A disconnect that was still ending can have removed the slot meanwhile (VW-1232).
+      if (isNewSlot || !state.slots.has(slotId)) {
         createSlot(state, slotId, client);
       } else {
         const slot = getSlot(state, slotId);
@@ -798,7 +820,10 @@ export function registerDeviceTools(
         // on the stale handle can't fire mid-rebind, then re-wire against
         // the freshly-connected client.
         slot.unwireBridge?.();
+        handOverLoadMark(state, slot, client);
         slot.client = client;
+        // A stop still on the wire belongs to the old client and must not hold up this one.
+        delete slot.releaseInFlight;
         slot.unwireBridge = wireBridgeForSlot(state, slot);
         // The bridge's onConnectionStateChange listener wires AFTER
         // `manager.connect` already fired the SDK's initial 'connected'
@@ -849,67 +874,8 @@ export function registerDeviceTools(
     'device.disconnect',
     DeviceDisconnectInput,
     wrapHandler(DeviceDisconnectInput, async (input) => {
-      const slotId = input.slot ?? PRIMARY_SLOT;
-      const slot = getSlot(state, slotId);
-      const id = slot.client.connectedDeviceId;
-      const wasConnected = slot.client.isConnected && id !== null;
-      // Capture the adapter reference BEFORE manager.disconnect runs.
-      // `manager.disconnect(id)` calls `client.dispose()` internally, which
-      // clears the adapter reference; capturing here lets us still force-close
-      // the adapter even if the manager path errors mid-teardown. Fixes the
-      // slot-routing bug where a disconnect on one slot could strand the
-      // other slot's adapter handle.
-      const adapterRef = slot.client.getAdapter();
-      // Best-effort: return the device to Idle before tearing down the BLE
-      // link so the device exits any active workout and shows its home screen.
-      // If the write fails (link already dead, device rejected it, etc.) we
-      // log at info level and proceed — this must never block teardown.
-      if (wasConnected) {
-        try {
-          await slot.client.setMode(TrainingMode.Idle);
-        } catch (e) {
-          log.info('device.disconnect: setMode(Idle) failed (best-effort, proceeding)', e);
-        }
-      }
-      let managerDisconnectError: unknown = null;
-      if (wasConnected) {
-        try {
-          await state.manager.disconnect(id);
-        } catch (e) {
-          // Swallow into the local var; we still want the defensive teardown
-          // below to run so slot bookkeeping reaches a clean terminal state.
-          // The error is rethrown after slot teardown so the tool still
-          // surfaces failure to the caller.
-          managerDisconnectError = e;
-        }
-      }
-      // Belt-and-suspenders BLE teardown: force-close a captured adapter even
-      // if `manager.disconnect` succeeded silently against a partial-disconnect
-      // path (W3C `device.gatt.disconnect()` is fire-and-forget; the SimpleBLE
-      // handle map can leak), then dispose the slot client (idempotent —
-      // returns early if `manager.disconnect` already disposed it). Both steps
-      // are best-effort and log-at-info on failure so slot bookkeeping below
-      // still reaches a clean terminal state.
-      await teardownBleResources(adapterRef, slot.client);
-      // Slot teardown only runs when the slot was actually connected. A
-      // disconnect against an idle primary slot stays a true no-op (the
-      // existing test asserts manager.disconnect wasn't called); rebuilding
-      // a fresh client in that case would churn references for no reason.
-      // Non-primary slots are always removed when this tool is reached —
-      // the slot's existence implies a successful prior `device.connect`,
-      // so a `device.disconnect` on a non-primary slot is by definition a
-      // teardown.
-      if (slotId === PRIMARY_SLOT) {
-        if (wasConnected) {
-          resetPrimarySlot(state);
-        }
-      } else {
-        removeSlot(state, slotId);
-      }
-      if (managerDisconnectError !== null) {
-        throw managerDisconnectError;
-      }
-      return { ok: true };
+      const unit = bindUnit(getSlot(state, input.slot));
+      return disconnectOnce(unit.client, () => disconnectUnit(state, unit));
     }),
     DISCONNECT_DESCRIPTION,
   );
@@ -1333,15 +1299,17 @@ export function registerDeviceTools(
       if (bar.partnerIds.length > 0) return reportPairedUnload(state, slotId, bar, unloadFence);
       const [release] = await Promise.all([bar.named, bar.partners]);
       unloadFence?.check(slotId);
+      const held = isReleaseHeld(slot);
       return {
         ok: true,
         read_back: readBackUnload({
           slotId,
           phase: slot.client.guidedLoadState.phase,
           loadState: readSlotLoadState(slot),
-          guidedLoadWasActive,
+          // A held teardown is still queued, so a phase that has not moved is not a failure yet.
+          guidedLoadWasActive: guidedLoadWasActive && !held,
           release,
-          unconfirmedReason: flowMayRun(slot) ? loadUnknownNote(slot) : undefined,
+          unconfirmedReason: held || flowMayRun(slot) ? loadUnknownNote(slot) : undefined,
         }),
       };
     }),
@@ -1387,9 +1355,15 @@ export function registerDeviceTools(
       // Taken before this handler's first await, so a steal during any of them is seen.
       const guidedFence = fence(state, 'device.start_guided_load');
       const guidedSlotId = input.slot ?? PRIMARY_SLOT;
-      const trigger = await prepareGuidedLoad(state, input, guidedFence);
-      guidedFence.check(guidedSlotId);
-      await trigger();
+      const { client } = slot;
+      // One piece of work from the first write to the last, so no swap lands in a gap (VW-1216).
+      await trackUnitWork(client, () =>
+        trackLoadStart([client], async () => {
+          const trigger = await prepareGuidedLoad(state, input, guidedFence);
+          guidedFence.check(guidedSlotId);
+          await trigger();
+        }),
+      );
       await fenceGuidedLoadPoll(state, guidedSlotId, guidedFence).catch((err: unknown) => {
         throw flowMayRun(slot) ? withLoadNote(err, slot) : err;
       });
@@ -1401,7 +1375,7 @@ export function registerDeviceTools(
         read_back: await readBackGuidedLoadTrigger({
           slotId: guidedSlotId,
           targetWeightLbs: input.targetWeightLbs,
-          readPhase: () => slot.client.guidedLoadState.phase,
+          readPhase: () => client.guidedLoadState.phase,
           checkFence: () => guidedFence.check(guidedSlotId),
         }),
       };
@@ -1475,11 +1449,11 @@ export function registerDeviceTools(
       // back GUIDED_LOAD_EXIT_UNCONFIRMED, which names the device as the
       // problem when the problem is that the lease moved.
       const exitFence = fenceHolderOnly(state, 'device.exit_guided_load', self);
-      await sendGuidedLoadExit(slot);
-      // Reap before the fence check: it is local bookkeeping, not a device
-      // write, and skipping it would strand the auto-created session and set.
-      await reapGuidedLoadScaffold(state, slotId);
+      // It also closes the auto-created session and set, before the fence check: that is local
+      // bookkeeping, not a device write, and skipping it would strand them.
+      const exit = await endGuidedLoadInTime(state, slotId);
       exitFence?.check(slotId);
+      if (exit === 'late') return { ok: true, read_back: heldReadBack(slot) };
       return {
         ok: true,
         read_back: readBackGuidedLoadExit(slotId, slot.client.guidedLoadState.phase),
@@ -1675,20 +1649,21 @@ export function registerDeviceTools(
     BilateralCascadeInput,
     wrapHandler(BilateralCascadeInput, async (input) => {
       const targetSlotIds = resolveCascadeSlotIds(state, input.slots);
+      // Before the first wait: a slot can lose its unit, or take another one, in any of them.
+      const units = targetSlotIds.map((slotId) => bindUnit(getSlot(state, slotId)));
       const plan = buildCascadePlan(input);
       await refusingWithBarNote(state, targetSlotIds, limitRefusal(state), () =>
         assertCascadeWithinLoadLimit(state, plan, targetSlotIds),
       );
       await assertCascadeOutsideWindow(state, plan, targetSlotIds);
-      const targets = targetSlotIds.map((slotId) => {
-        const slot = getSlot(state, slotId);
-        return {
-          slotId,
-          client: slot.client,
-          coercionWatch: slot.coercionWatch,
-          modeRevertGuard: slot.modeRevertGuard,
-        };
-      });
+      const stop = await watchCascade(state, units);
+      const targets = units.map((unit) => ({
+        slotId: unit.slot.slotId,
+        client: unit.client,
+        coercionWatch: unit.slot.coercionWatch,
+        modeRevertGuard: unit.slot.modeRevertGuard,
+        isBound: () => stop.isBound(unit),
+      }));
       // VMCP-01.65: one fence for the whole cascade, taken before the first
       // BLE write. Every slot re-checks it after the mode-echo wait and before
       // each setter, so a steal mid-cascade stops the writes that have not
@@ -1696,8 +1671,12 @@ export function registerDeviceTools(
       const results = await cascadeAcrossSlots(targets, plan, input.abortOnFirstFailure, {
         fence: fence(state, 'bilateral.cascade'),
         oneAtATime: isOnLoan(),
+        mayWrite: stop.mayWrite,
       });
-      const out: Record<string, unknown> = { ok: cascadeAllOk(results), results };
+      const stopped = stop.report(plan, results);
+      const ok = stopped === undefined && cascadeAllOk(results);
+      const out: Record<string, unknown> = { ok, results };
+      if (stopped !== undefined) out.stopped = stopped;
       const barLoad = await cascadeBarLoad(state, results);
       if (barLoad !== undefined) out.barLoad = barLoad;
       const mountLoadWarning = modeMountLoadWarning(state.config.mountRatingLbs, input.mode ?? '');
@@ -1730,7 +1709,7 @@ export function registerDeviceTools(
       swapSlots(state);
       return { ok: true, bindings: snapshotSlotBindings(state) };
     }),
-    'Swap the device bindings between the two connected slots in place. No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Returns the new binding map.',
+    'Swap the device bindings between the two connected slots in place. No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Refused with `RELEASE_PENDING` while a release, a guided-load start or a disconnect on either unit has not ended. Returns the new binding map.',
   );
 }
 
@@ -1755,7 +1734,8 @@ function drainCascadeDisconnectNotices(
 ): Record<string, PendingDisconnectNotice> | undefined {
   const notices: Record<string, PendingDisconnectNotice> = {};
   for (const slotId of slotIds) {
-    const notice = getSlot(state, slotId).live.takePendingDisconnectNotice();
+    // A slot can be removed while the cascade runs.
+    const notice = state.slots.get(slotId)?.live.takePendingDisconnectNotice();
     if (notice !== undefined) {
       notices[slotId] = notice;
     }
@@ -1905,6 +1885,59 @@ async function connectAwaitingAcceptance(
     return await state.manager.connect(device);
   } finally {
     live?.setAwaitingAcceptance(false);
+  }
+}
+
+/** One disconnect. After each wait the slot can have a new connection, which is not touched. */
+async function disconnectUnit(state: ServerState, unit: BoundUnit): Promise<object> {
+  const { slot, client, deviceId } = unit;
+  const { slotId } = slot;
+  const wasConnected = client.isConnected && deviceId !== undefined;
+  // Captured before the link closes: the SDK's disconnect clears it, and it is still needed to
+  // force-close the adapter if that path fails part-way.
+  const adapterRef = client.getAdapter();
+  const leftIdle = wasConnected && (await leaveIdle(slot));
+  const isHere = isStillOnSlot(state, unit);
+  const setWasOpen = isHere && slot.live.set !== undefined;
+  // Started once the writes are over and before the link closes: it reads the unit in this
+  // same tick, and no frame can open another set on the slot after it.
+  const saved = !isHere || slotId === PRIMARY_SLOT ? true : saveOpenSet(state, slotId);
+  let sdkError: unknown = null;
+  if (wasConnected) {
+    // Rethrown after slot teardown, so the bookkeeping reaches a clean end state either way.
+    sdkError = await closeLink(state, unit, deviceId, leftIdle);
+    // A unit cut off mid-set, or one that never took its stop, may still hold the load.
+    noteLinkClosed(state, unit, setWasOpen || !leftIdle);
+  }
+  // The SDK's disconnect can succeed on a link it closed only in part, so close the captured
+  // adapter again and dispose the client. Best effort.
+  await teardownBleResources(adapterRef, client);
+  const setSaved = await saved;
+  if (isStillOnSlot(state, unit)) {
+    // An idle primary slot is left as it is; any other slot goes with its unit.
+    if (slotId !== PRIMARY_SLOT) removeSlot(state, slotId);
+    else if (wasConnected) resetPrimarySlot(state);
+  }
+  if (sdkError !== null) throw sdkError;
+  return setSaved ? { ok: true } : { ok: true, warning: SET_NOT_SAVED };
+}
+
+const SET_NOT_SAVED =
+  'The set that was open on this slot could not be saved, and it went with the slot.';
+
+/**
+ * Save the slot's open set before the slot is removed with it (VW-1228); the unit gets no write.
+ * False when the save failed.
+ */
+async function saveOpenSet(state: ServerState, slotId: string): Promise<boolean> {
+  try {
+    const stored = await finalizeSet(state, slotId, { cause: 'tool', disengageMotor: false });
+    // The save can start a rest timer, and the drop that would have ended it is over by now.
+    if (stored !== undefined) state.restTimers.cancel(slotId, 'disconnect');
+    return true;
+  } catch (err) {
+    log.error(`device.disconnect: could not save the open set on slot ${slotId}`, err);
+    return false;
   }
 }
 
@@ -2115,6 +2148,7 @@ export function weightChangeWarning(state: ServerState, slotId: string | undefin
  */
 async function enterWeightTrainingForGuidedLoad(
   slot: SlotState,
+  client: VoltraClient,
   ctx: { requestedMode: string; autoSwitch: boolean; fence: LeaseFence; slotId: string },
 ): Promise<void> {
   if (!ctx.autoSwitch) {
@@ -2126,7 +2160,7 @@ async function enterWeightTrainingForGuidedLoad(
         `autoSwitchMode: true to have it switched for you.`,
     );
   }
-  await slot.client.setMode(TrainingMode.WeightTraining);
+  await client.setMode(TrainingMode.WeightTraining);
   ctx.fence.check(ctx.slotId);
   slot.modeRevertGuard.arm(TrainingMode.WeightTraining);
   const echoedAfterMs = await waitForModeEcho(slot.modeRevertGuard, TrainingMode.WeightTraining);
@@ -2168,6 +2202,13 @@ function fenceHolderOnly(
  * preflight and the pre-unload. Resolves with the trigger itself, which issues
  * its write before it first yields, so `bilateral.start_guided_load` can fire
  * two of them in the same tick (VW-1005).
+ *
+ * Every write goes to the client the slot had at the call. When that link is gone
+ * the SDK refuses the write, so a unit that connects on the slot meanwhile gets
+ * none of them (VW-1216).
+ *
+ * Held as unit work here as well as by the callers: a paired start ends as soon as
+ * one side is refused, while the other side can still be writing.
  */
 export async function prepareGuidedLoad(
   state: ServerState,
@@ -2175,6 +2216,18 @@ export async function prepareGuidedLoad(
   guidedFence: LeaseFence,
 ): Promise<() => Promise<void>> {
   const slot = getSlot(state, input.slot);
+  return trackUnitWork(slot.client, () => prepareOnSlot(state, slot, input, guidedFence));
+}
+
+async function prepareOnSlot(
+  state: ServerState,
+  slot: SlotState,
+  input: z.infer<typeof DeviceStartGuidedLoadInput>,
+  guidedFence: LeaseFence,
+): Promise<() => Promise<void>> {
+  const unit = bindUnit(slot);
+  const { client } = unit;
+  const assertNotReleased = watchForRelease(slot);
   assertGuidedLoadWithinLimit(state, slot, input.targetWeightLbs);
   const guidedSlotId = input.slot ?? PRIMARY_SLOT;
   const opts: {
@@ -2268,12 +2321,12 @@ export async function prepareGuidedLoad(
   guidedFence.check(guidedSlotId);
   const requestedMode = slot.live.snapshotDevice().trainingMode;
   if (shouldPreflightWeightTraining(requestedMode)) {
-    await slot.client.setMode(TrainingMode.WeightTraining);
+    await client.setMode(TrainingMode.WeightTraining);
   } else {
     // VMCP-02.90: every other non-WeightTraining mode is a refusal (or an
     // opted-in switch) before anything is written — see the helper.
     if (requestedMode !== undefined && requestedMode !== weightTrainingName()) {
-      await enterWeightTrainingForGuidedLoad(slot, {
+      await enterWeightTrainingForGuidedLoad(slot, client, {
         requestedMode,
         autoSwitch: input.autoSwitchMode === true,
         fence: guidedFence,
@@ -2287,8 +2340,8 @@ export async function prepareGuidedLoad(
       // an auto-switch: the memory rule is Damper → WeightTraining → guided
       // load FROM AN UNLOADED STATE, and the mode write alone leaves any
       // residual cable tension in place.
-      await slot.client.unloadDevice();
-      noteMotorCommandResult(slot);
+      await client.unloadDevice();
+      if (slot.client === client) noteMotorCommandResult(slot);
     }
   }
   // F3 coercion correlation: guided-load runs a firmware safety
@@ -2319,13 +2372,19 @@ export async function prepareGuidedLoad(
   // separate pass moves it onto the echo too.
   const fields = buildGuidedLoadTrackedFields(input.targetWeightLbs, preDevice);
   return async () => {
+    assertNotReleased();
     await trackedSetterCall(
       slot.coercionWatch,
       'device.start_guided_load',
       fields,
-      () => slot.client.startGuidedLoad(opts),
+      () => {
+        storeGuidedLoadMark(state, client);
+        return trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts));
+      },
       { windowMs: COERCION_WINDOW_MS_GUIDED_LOAD },
     );
+    // The SDK writes the weight first, so a release can have gone out before the trigger.
+    releaseIfCalledOff(state, unit, assertNotReleased);
   };
 }
 
@@ -2354,17 +2413,17 @@ async function fenceGuidedLoadPoll(
   slotId: string,
   guidedFence: LeaseFence,
 ): Promise<void> {
-  const slot = getSlot(state, slotId);
+  const { client } = getSlot(state, slotId);
   if (!guidedFence.intact()) {
     // The lease loss is what the caller must hear; a failed exit leaves its mark on the slot.
-    await stopGuidedLoadPoll(state, slotId).catch((err: unknown) => {
+    await stopGuidedLoadPoll(state, client).catch((err: unknown) => {
       log.warn(`device.start_guided_load: could not stop the poll on slot ${slotId}`, err);
     });
     guidedFence.dispose();
     guidedFence.check(slotId);
     return;
   }
-  if (typeof slot.client.onGuidedLoadState !== 'function') {
+  if (typeof client.onGuidedLoadState !== 'function') {
     guidedFence.dispose();
     return;
   }
@@ -2379,13 +2438,13 @@ async function fenceGuidedLoadPoll(
     () => {
       guidedFence.report(slotId);
       stopWatching();
-      void stopGuidedLoadPoll(state, slotId).catch((err) => {
+      void stopGuidedLoadPoll(state, client).catch((err) => {
         log.warn(`device.start_guided_load: could not stop the poll on slot ${slotId}`, err);
       });
     },
     { once: true },
   );
-  unsubscribe = slot.client.onGuidedLoadState((gls) => {
+  unsubscribe = client.onGuidedLoadState((gls) => {
     if (!GUIDED_LOAD_ACTIVE_PHASES.has(gls.phase)) stopWatching();
   });
 }
@@ -2400,9 +2459,10 @@ async function reportPairedUnload(
   bar: BarUnload,
   unloadFence: LeaseFence | undefined,
 ): Promise<BarUnloadReport & { read_back?: unknown }> {
+  const units = [slotId, ...bar.partnerIds].map((id) => bindUnit(getSlot(state, id)));
   const sides = [await settleRelease(slotId, bar.named), ...(await bar.partners)];
   for (const side of sides) unloadFence?.check(side.slotId);
-  const report = reportBar(state, sides);
+  const report = reportBar(state, units, sides);
   return { ...report, read_back: report.sides.find((side) => side.slot === slotId) };
 }
 
@@ -2416,6 +2476,7 @@ async function reportPairedUnload(
 async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promise<UnloadReadBack> {
   const slot = getSlot(state, slotId);
   const release = await unloadSlot(state, slotId);
+  if (isReleaseHeld(slot)) return heldReadBack(slot);
   if (flowMayRun(slot)) throwSdkLike('GUIDED_LOAD_EXIT_UNCONFIRMED', loadUnknownNote(slot));
   return readBackUnload({
     slotId,
@@ -2424,6 +2485,17 @@ async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promi
     guidedLoadWasActive: false,
     release,
   });
+}
+
+/** The read-back while the teardown is still queued behind a hung write (VW-1202). */
+function heldReadBack(slot: SlotState): UnloadReadBack {
+  return {
+    verdict: 'unconfirmed',
+    source: 'server',
+    observed_phase: slot.client.guidedLoadState.phase,
+    observed_load_state: readSlotLoadState(slot),
+    unconfirmed_reason: loadUnknownNote(slot),
+  };
 }
 
 /** `err` with its own code, led by what the lifter must hear about the load. */
@@ -2471,6 +2543,12 @@ export function isSafetyUnloadWarranted(
   const load = readSlotLoadState(slot);
   if (load === 'loaded') return { warranted: true, reason: 'loaded' };
   if (load === 'unknown') return { warranted: true, reason: 'load_unknown' };
+  // The motor is about to start, though nothing is loaded and no set is open yet (VW-1198).
+  if (
+    isLoadStarting(slot.client) ||
+    GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase)
+  )
+    return { warranted: true, reason: 'active_set' };
   return { warranted: false, reason: 'none' };
 }
 

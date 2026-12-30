@@ -4,8 +4,8 @@
     {
       "name": "a failed exit sets no mark",
       "file": "src/state/device-exit.ts",
-      "find": "    markGuidedLoadExitFailed(slot);\n    throw err;",
-      "replace": "    throw err;",
+      "find": "      raiseLoadDoubt(state, unit, markGuidedLoadExitFailed);\n      throw err;",
+      "replace": "      throw err;",
       "kills": [
         "reads unconfirmed and marks the slot when the exit rejects",
         "leaves an offline unit reading unknown when a failed unload write took the link down",
@@ -16,8 +16,8 @@
     {
       "name": "a reported release reads confirmed while the unit may still engage",
       "file": "src/state/device-exit.ts",
-      "find": "  return outcome === 'confirmed' && !flowMayRun(slot) ? 'confirmed' : 'unconfirmed';",
-      "replace": "  return outcome === 'confirmed' ? 'confirmed' : 'unconfirmed';",
+      "find": "isStillBound(unit) && !mayUnitEngage(state, unit);",
+      "replace": "isStillBound(unit);",
       "kills": [
         "reads unconfirmed and marks the slot when the exit rejects",
         "a lease surrender does not count the unit as released"
@@ -65,8 +65,8 @@
     {
       "name": "an unload in phase timeout sends no exit",
       "file": "src/state/device-exit.ts",
-      "find": "  const exitOwed = flowMayRun(slot) || timedOut(slot);",
-      "replace": "  const exitOwed = flowMayRun(slot);",
+      "find": "  return flowMayRun(slot) || timedOut(slot);",
+      "replace": "  return flowMayRun(slot);",
       "kills": [
         "ends the flow as well as releasing the motor",
         "ends it after a reconnect, when only the mark still says it timed out",
@@ -94,6 +94,20 @@
       "find": "  if (flowMayRun(slot)) throwSdkLike('GUIDED_LOAD_EXIT_UNCONFIRMED', loadUnknownNote(slot));\n",
       "replace": "",
       "kills": ["marks the slot from phase timeout"]
+    },
+    {
+      "name": "UNLOAD_UNCONFIRMED drops the hands-off note",
+      "file": "src/tools/guided-load-readback.ts",
+      "find": "(ctx.unconfirmedReason === undefined ? '' : ` ${ctx.unconfirmedReason}`)",
+      "replace": "''",
+      "kills": ["device.unload says hands off when the phase is still active"]
+    },
+    {
+      "name": "a surrender after both writes failed names only the unload",
+      "file": "src/tools/device-surrender.ts",
+      "find": "  if (mayEngage && !outcome.unloaded) appendError(outcome, MAY_STILL_ENGAGE);",
+      "replace": "  if (mayEngage && side.outcome === 'unconfirmed') appendError(outcome, MAY_STILL_ENGAGE);",
+      "kills": ["a surrender says it may still engage when the unload and the exit both fail"]
     }
   ]
 }

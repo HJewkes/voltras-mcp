@@ -37,6 +37,13 @@ export async function setUpBench() {
       return submission.kind === 'report' ? submission.report : submission;
     },
     live: (slotId: string) => state.slots.get(slotId)!.live,
+    /** Close a set on the unit. Like a real one it is on its way to the store, not in it. */
+    closeSet: (slotId: string) => {
+      const { live } = state.slots.get(slotId)!;
+      const startedAt = new Date().toISOString();
+      live.startSet({ setId: 'set-1', startedAt, reps: [], status: 'active' } as never);
+      live.endSet();
+    },
     linked: () => state.store.getAssignmentsForTemplate('day-a'),
     openRows: () => state.store.listOpenSessions(),
   };
@@ -87,7 +94,11 @@ export const units = (left: boolean, right: boolean) => [
 /** Fail `count` store calls of this name in a row, starting with the `nth` from now. */
 export function failStore(
   { store }: ServerState,
-  method: 'putSession' | 'putProgramAssignmentIfAbsent' | 'getAssignmentsForSession',
+  method:
+    | 'putSession'
+    | 'putProgramAssignmentIfAbsent'
+    | 'removeUnusedAssignments'
+    | 'getAssignmentsForSession',
   nth: number,
   count = 1,
 ): void {

@@ -6,6 +6,8 @@
 
 import type { GuidedLoadState, VoltraClient } from '@voltras/node-sdk';
 
+import { RELEASE_PENDING_NOTE, isReleaseHeld, type UnloadHold } from './unload-hold.js';
+
 /**
  * `unknown` exists for three cases. VW-998: a guided load whose poll window
  * closed (`timeout`) without the device reporting engagement. The window is
@@ -26,6 +28,7 @@ type MotorState = VoltraClient['motorState'];
 export type LoadUncertaintyReason =
   | 'guided_load_timeout'
   | 'guided_load_exit_failed'
+  | 'late_release_failed'
   | 'disconnect';
 
 /**
@@ -96,6 +99,7 @@ function isCurrentRelease(
 export interface LoadStateSlot {
   client: Pick<VoltraClient, 'isConnected' | 'guidedLoadState' | 'isRowingActive' | 'motorState'>;
   loadUncertainty?: LoadUncertainty;
+  unloadHold?: UnloadHold;
 }
 
 /**
@@ -107,7 +111,11 @@ export interface LoadStateSlot {
  */
 export function readSlotLoadState(slot: LoadStateSlot): LoadState {
   observeMotorState(slot);
+  // VW-1198: a release that can still land late settles nothing until it has.
+  if (isReleaseHeld(slot)) return 'unknown';
   const { client, loadUncertainty } = slot;
+  // A trigger on its way can still land behind a release that was confirmed.
+  if (client.isConnected && isGuidedLoadTriggerInFlight(client)) return 'unknown';
   const verdict = deriveLoadState(
     client.isConnected,
     client.guidedLoadState,
@@ -145,6 +153,15 @@ export function markGuidedLoadExitFailed(slot: LoadStateSlot, now: number = Date
     motorStateAtTimeout: slot.client.motorState,
   };
   slot.loadUncertainty.flowMayRun = true;
+}
+
+/** Record that a release which had outlived its answer then failed (VW-1198). */
+export function markReleaseFailed(slot: LoadStateSlot, now: number = Date.now()): void {
+  slot.loadUncertainty ??= {
+    reason: 'late_release_failed',
+    since: now,
+    motorStateAtTimeout: slot.client.motorState,
+  };
 }
 
 /**
@@ -234,6 +251,10 @@ export function noteSlotDisconnect(
   mayHoldLoad: boolean,
   now: number = Date.now(),
 ): void {
+  const releaseHeld = isReleaseHeld(slot);
+  // VW-1198: the exit queued behind the release died with the link.
+  if (slot.unloadHold?.exitOwed === true) markGuidedLoadCutOff(slot, now);
+  delete slot.unloadHold;
   if (slot.loadUncertainty !== undefined) {
     slot.loadUncertainty.motorStateAtTimeout = 'unknown';
     if (slot.loadUncertainty.reason === 'guided_load_timeout') {
@@ -241,7 +262,7 @@ export function noteSlotDisconnect(
     }
     return;
   }
-  if (!mayHoldLoad) return;
+  if (!mayHoldLoad && !releaseHeld) return;
   slot.loadUncertainty = { reason: 'disconnect', since: now, motorStateAtTimeout: 'unknown' };
 }
 
@@ -259,6 +280,8 @@ const LOAD_UNKNOWN_CAUSE: Record<LoadUncertaintyReason | 'no_motor_report', stri
   guided_load_exit_failed:
     'A guided load was called off but the command to end it failed, and the unit may have ' +
     'engaged since: the cable may be loaded.',
+  late_release_failed:
+    'A release that took too long then failed, so the cable may still be loaded.',
   disconnect:
     'The connection dropped while the cable may have been loaded, and the unit can hold the ' +
     'load with no link. Since the reconnect the device has not reported a release, so the ' +
@@ -286,7 +309,50 @@ function flowMayRunCause(reason: LoadUncertaintyReason | 'no_motor_report'): str
 
 /** The guidance every surface gives while the load state is `unknown`. */
 export function loadUnknownNote(slot: LoadStateSlot): string {
+  if (isReleaseHeld(slot)) return RELEASE_PENDING_NOTE;
   const reason = slot.loadUncertainty?.reason ?? 'no_motor_report';
   if (flowMayRun(slot)) return flowMayRunCause(reason) + FLOW_MAY_RUN_GUIDANCE;
   return `${LOAD_UNKNOWN_CAUSE[reason]} ${RELEASE_GUIDANCE}`;
+}
+
+/**
+ * Guided-load phases that precede the settled `active` (engaged) state. Base
+ * weight and chains are still ramping through the firmware safety sequence
+ * during these phases, so a settings-update cascade can transiently echo the PRIOR
+ * value before the target lands. `active` is excluded — by then the setting
+ * has settled and a coerced echo is genuine. See `observeSettingsUpdateCoercions`
+ * in the event bridge.
+ */
+const GUIDED_LOAD_PRE_ENGAGED_PHASES: ReadonlySet<string> = new Set([
+  'armed',
+  'countdown',
+  'engaging',
+]);
+
+export function isGuidedLoadPreEngaged(phase: string | undefined): boolean {
+  return phase !== undefined && GUIDED_LOAD_PRE_ENGAGED_PHASES.has(phase);
+}
+
+/** Clients with a guided-load trigger on the wire: held per client, so a swap or a new link is safe. */
+const triggersInFlight = new WeakSet<object>();
+
+/**
+ * Run the guided-load trigger. The client reads `armed` only once the write has
+ * ended, but the unit may have acted on it already, so a drop inside this window
+ * leaves a flow that may be running (VW-1205).
+ */
+export async function trackGuidedLoadTrigger(
+  client: object,
+  trigger: () => Promise<void>,
+): Promise<void> {
+  triggersInFlight.add(client);
+  try {
+    await trigger();
+  } finally {
+    triggersInFlight.delete(client);
+  }
+}
+
+export function isGuidedLoadTriggerInFlight(client: object): boolean {
+  return triggersInFlight.has(client);
 }

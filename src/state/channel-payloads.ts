@@ -18,6 +18,7 @@
 // are silently dropped on serialization). Values must all be strings —
 // helpers `toFixed(N)` or `String(...)` numbers before assignment.
 
+import { RELEASE_PENDING_NOTE } from './unload-hold.js';
 import type { EffortMarker, EffortRep, Rep, SetEffort } from '@voltras/workout-analytics';
 import {
   getPhaseMeanVelocity,
@@ -2103,6 +2104,7 @@ export type VoiceCommandRejectReason =
   | 'unknown_current_weight'
   | 'nothing_to_undo'
   | 'device_lent'
+  | 'release_pending'
   | 'set_failed';
 
 const COMMAND_REJECT_DETAIL: Record<VoiceCommandRejectReason, string> = {
@@ -2116,6 +2118,7 @@ const COMMAND_REJECT_DETAIL: Record<VoiceCommandRejectReason, string> = {
   device_lent:
     'the lifter is changing something from a paired screen; retry in a moment, and read the ' +
     'current load first',
+  release_pending: RELEASE_PENDING_NOTE,
   set_failed: 'the weight write to the device failed',
 };
 
@@ -2406,6 +2409,8 @@ export function buildDeterministicStopTriggeredPayload(args: {
   trigger?: 'warranted' | 'bilateral_sweep';
   /** Whether the device reported the release; an unconfirmed one is never called unloaded. */
   release?: 'confirmed' | 'unconfirmed';
+  /** The release is still queued behind a write the unit has not answered (VW-1202). */
+  releaseHeld?: boolean;
 }): { meta: Record<string, string>; content: string } {
   const { slot, setId, matchedPhrase, predicateReason } = args;
   const trigger = args.trigger ?? 'warranted';
@@ -2427,7 +2432,9 @@ export function buildDeterministicStopTriggeredPayload(args: {
     trigger === 'bilateral_sweep' ? `slot ${slot}, cut with the warranted side` : `slot ${slot}`;
   const outcome = unloaded
     ? 'cable unloaded'
-    : 'unload sent but the device did not confirm the release; check the cable, and call device.unload to retry';
+    : args.releaseHeld === true
+      ? `NOT confirmed released. ${RELEASE_PENDING_NOTE}`
+      : 'unload sent but the device did not confirm the release; check the cable, and call device.unload to retry';
   const summary = `Emergency stop: heard "${matchedPhrase}" — ${outcome} (${scope}).`;
   const content = JSON.stringify({
     summary,

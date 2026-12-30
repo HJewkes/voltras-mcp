@@ -2726,6 +2726,12 @@ export interface SessionStore extends ExerciseSetupStore {
   putProgramAssignmentIfAbsent(
     a: StoredProgramAssignment,
   ): Promise<{ assignment: StoredProgramAssignment; created: boolean }>;
+  /**
+   * Remove these links, unless one of their sessions has a stored set, or the owner has any set
+   * started at or after `since`: then nothing is removed and this resolves `false`. The check and
+   * the removal are one transaction, made before the call returns (VW-1174).
+   */
+  removeUnusedAssignments(ids: readonly string[], since: string): Promise<boolean>;
   /** Return every assignment that links to a given session. */
   getAssignmentsForSession(sessionId: string): Promise<StoredProgramAssignment[]>;
   /**
@@ -2734,6 +2740,13 @@ export interface SessionStore extends ExerciseSetupStore {
    * already been completed in a program walk.
    */
   getAssignmentsForTemplate(templateId: string): Promise<StoredProgramAssignment[]>;
+
+  // --- Guided loads that may still run on a unit (VW-1201) ---
+
+  /** Mark the unit, or renew its mark. Both writes here happen before the call returns. */
+  putGuidedLoadMark(deviceId: string, at: string): Promise<void>;
+  removeGuidedLoadMark(deviceId: string): Promise<void>;
+  listGuidedLoadMarks(): Promise<{ deviceId: string; at: string }[]>;
 
   // --- Training profile (I4 / VW-96 Wave 3) ---
 

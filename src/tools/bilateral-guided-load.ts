@@ -18,6 +18,7 @@ import { z } from 'zod';
 
 import { UserFacingError } from '../errors.js';
 import { DeviceStartGuidedLoadInput } from '../schemas/device.js';
+import { bindUnit, type BoundUnit } from '../state/device-load-marks.js';
 import { fence, type LeaseFence } from '../state/lease-fence.js';
 import {
   PAIR_ENGAGE_SKEW_MS,
@@ -26,6 +27,8 @@ import {
   type PairAbortReason,
 } from '../state/pair-engagement.js';
 import { getSlot, type ServerState } from '../state/server-state.js';
+import { trackLoadStart } from './motor-start.js';
+import { trackSharedWork } from '../state/unit-work.js';
 import { callOffError, callOffPair, callOffWarning } from './pair-call-off.js';
 
 /** The SDK's default guided-load poll window: the pair's overall limit. */
@@ -77,13 +80,32 @@ interface Watch {
 type Outcome = { kind: 'engaged' } | { kind: 'abort'; reason: AbortReason; notEngaged: string[] };
 type AbortReason = PairAbortReason | 'trigger_rejected';
 
+/**
+ * Held as one piece of work on both units until both have engaged or been called
+ * off, so `slot.swap` cannot exchange the sides part-way (VW-1216).
+ */
 export async function startPairedGuidedLoad(
   state: ServerState,
   input: PairInput,
   deps: PairedGuidedLoadDeps,
 ): Promise<Record<string, unknown>> {
-  const now = deps.now ?? Date.now;
   const slotIds = resolvePairSlots(state, input.slots);
+  // Bound once: a side that goes missing must not stop the other's release (VW-1217).
+  const units = slotIds.map((slotId) => bindUnit(getSlot(state, slotId)));
+  const clients = units.map(({ client }) => client);
+  return trackSharedWork(clients, () =>
+    trackLoadStart(clients, () => startOnPair(state, units, input, deps)),
+  );
+}
+
+async function startOnPair(
+  state: ServerState,
+  units: readonly BoundUnit[],
+  input: PairInput,
+  deps: PairedGuidedLoadDeps,
+): Promise<Record<string, unknown>> {
+  const now = deps.now ?? Date.now;
+  const slotIds = units.map(({ slot }) => slot.slotId);
   // VW-1052: both sides pass the load limit before either side's preparation writes.
   for (const slotId of slotIds) deps.checkLoadLimit(slotInput(input, slotId));
   // One fence per side: the poll fence is disposed when that side's flow ends.
@@ -93,44 +115,66 @@ export async function startPairedGuidedLoad(
   );
   slotIds.forEach((slotId, i) => fences[i].check(slotId));
   const watch: Watch = { startedAtMs: now(), engagedAtMs: new Map() };
-  const writes = await Promise.allSettled(triggers.map((trigger) => trigger()));
-  const rejected = slotIds.filter((_, i) => writes[i].status === 'rejected');
+  const written = await Promise.all(triggers.map((trigger) => writtenInTime(trigger())));
+  const rejected = slotIds.filter((_, i) => !written[i]);
   const outcome: Outcome =
     rejected.length > 0
       ? { kind: 'abort', reason: 'trigger_rejected', notEngaged: rejected }
-      : await watchOrUnload(state, slotIds, () =>
-          watchPair(state, slotIds, input, deps, fences, watch),
+      : await watchOrUnload(state, units, () =>
+          watchPair(state, units, input, deps, fences, watch),
         );
-  if (outcome.kind === 'engaged') return engagedReport(state, slotIds, watch);
-  return abortPair(state, slotIds, outcome, input, watch);
+  if (outcome.kind === 'engaged') return engagedReport(state, units, watch);
+  return abortPair(state, units, outcome, input, watch);
+}
+
+/** How long a trigger may take before its side counts as not triggered (VW-1202). */
+export const TRIGGER_ANSWER_MS = 2000;
+
+/**
+ * Whether the trigger went out in time. A hung one must not delay calling off the other side,
+ * which is armed and could load the bar alone. It may still go out later, but the call-off's
+ * exit is queued behind it and ends the flow it started.
+ */
+async function writtenInTime(write: Promise<unknown>): Promise<boolean> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<boolean>((resolve) => {
+    timer = setTimeout(() => resolve(false), TRIGGER_ANSWER_MS);
+  });
+  const written = write.then(
+    () => true,
+    () => false,
+  );
+  const inTime = await Promise.race([written, limit]);
+  clearTimeout(timer);
+  return inTime;
 }
 
 /** A watch that throws (a lease steal, say) still calls off both sides, and says how each went. */
 async function watchOrUnload(
   state: ServerState,
-  slotIds: readonly string[],
+  units: readonly BoundUnit[],
   run: () => Promise<Outcome>,
 ): Promise<Outcome> {
   try {
     return await run();
   } catch (err) {
-    throw callOffError(err, await callOffPair(state, slotIds));
+    throw callOffError(err, await callOffPair(state, units));
   }
 }
 
 async function watchPair(
   state: ServerState,
-  slotIds: readonly string[],
+  units: readonly BoundUnit[],
   input: PairInput,
   deps: PairedGuidedLoadDeps,
   fences: readonly LeaseFence[],
   watch: Watch,
 ): Promise<Outcome> {
-  await Promise.all(slotIds.map((slotId, i) => deps.fencePoll(slotId, fences[i])));
+  await Promise.all(units.map(({ slot }, i) => deps.fencePoll(slot.slotId, fences[i])));
   const now = deps.now ?? Date.now;
   const sleep = deps.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
   for (;;) {
-    const phases = new Map(slotIds.map((slotId) => [slotId, phaseOf(state, slotId)]));
+    const phases = new Map(units.map((unit) => [unit.slot.slotId, phaseOf(state, unit)]));
     const nowMs = now();
     for (const [slotId, phase] of phases) {
       if (isEngaged(phase) && !watch.engagedAtMs.has(slotId)) watch.engagedAtMs.set(slotId, nowMs);
@@ -150,13 +194,13 @@ async function watchPair(
 
 async function abortPair(
   state: ServerState,
-  slotIds: readonly string[],
+  units: readonly BoundUnit[],
   outcome: Extract<Outcome, { kind: 'abort' }>,
   input: PairInput,
   watch: Watch,
 ): Promise<Record<string, unknown>> {
   const untriggered = outcome.reason === 'trigger_rejected' ? outcome.notEngaged : [];
-  const calledOff = await callOffPair(state, slotIds, untriggered);
+  const calledOff = await callOffPair(state, units, untriggered);
   const warning = callOffWarning(abortReasonText(outcome, input, watch), calledOff);
   const sides = calledOff.map(({ slot, ...facts }) => ({
     slot,
@@ -175,7 +219,7 @@ function abortReasonText(
   const engaged = [...watch.engagedAtMs.keys()].join(' and ');
   switch (outcome.reason) {
     case 'trigger_rejected':
-      return `the trigger write to ${missing} failed`;
+      return `the trigger write to ${missing} failed or did not finish in time`;
     case 'skew':
       return `${engaged} engaged but ${missing} had not within ${skewOf(input) / 1000} s`;
     case 'flow_ended':
@@ -187,17 +231,19 @@ function abortReasonText(
 
 function engagedReport(
   state: ServerState,
-  slotIds: readonly string[],
+  units: readonly BoundUnit[],
   watch: Watch,
 ): Record<string, unknown> {
-  const times = slotIds.map((slotId) => watch.engagedAtMs.get(slotId) ?? watch.startedAtMs);
+  const times = units.map(
+    ({ slot: { slotId } }) => watch.engagedAtMs.get(slotId) ?? watch.startedAtMs,
+  );
   return {
     ok: true,
     engaged: true,
     skew_ms: Math.max(...times) - Math.min(...times),
-    sides: slotIds.map((slotId, i) => ({
-      slot: slotId,
-      observed_phase: phaseOf(state, slotId),
+    sides: units.map((unit, i) => ({
+      slot: unit.slot.slotId,
+      observed_phase: phaseOf(state, unit),
       source: 'device',
       engaged_after_ms: times[i] - watch.startedAtMs,
     })),
@@ -229,10 +275,13 @@ function isConnected(state: ServerState, slotId: string): boolean {
   return state.slots.get(slotId)?.client.isConnected === true;
 }
 
-/** A side whose link dropped has no running flow, whatever phase the SDK left behind. */
-function phaseOf(state: ServerState, slotId: string): string {
-  const client = getSlot(state, slotId).client;
-  return client.isConnected ? client.guidedLoadState.phase : 'disconnected';
+/**
+ * A side whose link dropped, or whose slot was removed or given to another
+ * connection, has no flow to watch, whatever phase the SDK left behind.
+ */
+function phaseOf(state: ServerState, { slot, client }: BoundUnit): string {
+  const isThere = state.slots.get(slot.slotId)?.client === client && client.isConnected;
+  return isThere ? client.guidedLoadState.phase : 'disconnected';
 }
 
 function firstEngagement(watch: Watch): number | undefined {

@@ -4,8 +4,8 @@
     {
       "name": "a failed exit replaces LEASE_LOST",
       "file": "src/tools/device-tools.ts",
-      "find": "    await stopGuidedLoadPoll(state, slotId).catch((err: unknown) => {\n      log.warn(`device.start_guided_load: could not stop the poll on slot ${slotId}`, err);\n    });\n    guidedFence.dispose();",
-      "replace": "    await stopGuidedLoadPoll(state, slotId);\n    guidedFence.dispose();",
+      "find": "    await stopGuidedLoadPoll(state, client).catch((err: unknown) => {\n      log.warn(`device.start_guided_load: could not stop the poll on slot ${slotId}`, err);\n    });\n    guidedFence.dispose();",
+      "replace": "    await stopGuidedLoadPoll(state, client);\n    guidedFence.dispose();",
       "kills": [
         "a steal during the trigger stays LEASE_LOST when the exit fails, and says it may engage"
       ]
@@ -22,8 +22,8 @@
     {
       "name": "a failed exit after a steal is only logged",
       "file": "src/state/device-exit.ts",
-      "find": "    markGuidedLoadExitFailed(slot);\n    throw err;",
-      "replace": "    throw err;",
+      "find": "      raiseLoadDoubt(state, unit, markGuidedLoadExitFailed);\n      throw err;",
+      "replace": "      throw err;",
       "kills": ["a steal whose exit fails leaves the slot reading unknown"]
     }
   ]

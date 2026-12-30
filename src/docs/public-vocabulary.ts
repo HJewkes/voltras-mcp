@@ -306,6 +306,12 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // `'legacyFirstRep'` value isn't harvested from an enum the way a real
   // `z.enum` would be.
   'legacyFirstRep',
+  // VW-1200: `slot.swap`'s refusal while a release or guided-load write is in flight.
+  'RELEASE_PENDING',
+  // VW-1198: a set or guided load that was released while it was starting.
+  'START_CALLED_OFF',
+  // VW-1228: `device.disconnect`'s answer when the link itself did not close.
+  'DISCONNECT_TIMEOUT',
   // VW-1180: whether the call-off of a paired guided load could end each side's flow.
   'flow_end',
   // VW-998: `device.get_state`'s guidance while `load_state` reads `unknown`.

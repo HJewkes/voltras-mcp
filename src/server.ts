@@ -31,6 +31,7 @@ import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
 import { startSessionJournal } from './state/journal-install.js';
+import { applyLoadCommand, stepLoadCommand } from './control/apply-load.js';
 import { captureDeviceHandlers } from './control/capture-device-handlers.js';
 import { endWorkoutCommand } from './control/end-workout.js';
 import { createNextExercise } from './control/next-exercise.js';
@@ -159,7 +160,13 @@ export async function runServer(): Promise<void> {
     state.control = createDashboardControl(
       state.config,
       state,
-      [startWorkoutCommand(controlDeps), endWorkoutCommand(controlDeps), next.command],
+      [
+        startWorkoutCommand(controlDeps),
+        endWorkoutCommand(controlDeps),
+        next.command,
+        applyLoadCommand(controlDeps),
+        stepLoadCommand(controlDeps),
+      ],
       next.read,
       () => readOfferedLoad(state),
     );

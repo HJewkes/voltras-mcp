@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a stop that no unit took is not spoken of",
+      "file": "src/tools/voice-tools.ts",
+      "find": "  const open = slots.filter((slot) => answers.get(slot)?.release !== 'confirmed');\n",
+      "replace": "  if (answers.size === slots.length && [...answers.values()].every((a) => a.release === null)) return;\n  const open = slots.filter((slot) => answers.get(slot)?.release !== 'confirmed');\n",
+      "kills": [
+        "unload failure → voice_input + SAFETY_UNLOAD_FAILED, no stop event",
+        "says so out loud when no unit took the stop: [\"left\"]",
+        "says so out loud when no unit took the stop: [\"left\",\"right\"]"
+      ]
+    },
+    {
+      "name": "a fault in reporting the stop escapes",
+      "file": "src/tools/voice-tools.ts",
+      "find": "        log.error('voice: reporting a spoken stop failed', err);\n",
+      "replace": "        throw err;\n",
+      "kills": ["logs a fault in reporting the stop, and does not let it escape"]
+    }
+  ]
+}

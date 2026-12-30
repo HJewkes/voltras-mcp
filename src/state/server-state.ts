@@ -42,7 +42,10 @@ import { setCatalog } from '@voltras/workout-analytics';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
+import { readEarlierMarks } from './guided-load-marks.js';
 import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
+import type { StartLink } from './start-links.js';
+import type { UnloadHold } from './unload-hold.js';
 
 import type { Config } from '../config.js';
 import type { CapturedTools } from '../actions/capture-handlers.js';
@@ -199,6 +202,8 @@ export interface SlotState {
    * plain `unloaded`. See `readSlotLoadState`.
    */
   loadUncertainty?: LoadUncertainty;
+  /** The unloads still running on this slot (VW-1198). See `unload-hold.ts`. */
+  unloadHold?: UnloadHold;
 }
 
 export const PRIMARY_SLOT = 'primary' as const;
@@ -292,6 +297,15 @@ export interface ServerState {
    * allocation is a later wave.
    */
   slots: Map<string, SlotState>;
+  /**
+   * Load marks of units that are on no slot now, by device id (VW-1200). See
+   * `device-load-marks.ts`. Absent until the first one is stowed.
+   */
+  stowedLoadMarks?: Map<string, LoadUncertainty>;
+  /** The plan links "Start workout" made, by assignment id. See `start-links.ts` (VW-1174). */
+  startLinks?: Map<string, StartLink>;
+  /** See `guided-load-marks.ts`: units seen since the stored marks could not be read (VW-1201). */
+  unreadLoadMarks?: Set<string>;
   /**
    * Connected MCP clients, keyed by `clientId` (VMCP-01.60). Today `runServer`
    * registers exactly one — the stdio client — but every tool registration
@@ -584,6 +598,7 @@ export async function bootstrapState(config: Config): Promise<ServerState> {
       passiveScan: createPassiveScanState(),
       bilateralReconciler: new BilateralReconciler(),
       liveSignals: new LiveSignalHub(),
+      ...(await readEarlierMarks(store)),
     };
     stateRef.value = state;
     return state;

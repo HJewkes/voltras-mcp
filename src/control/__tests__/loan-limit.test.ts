@@ -19,6 +19,7 @@ import { BUSY_TIMEOUT_MS } from '../../store/busy-timeout.js';
 import { endWorkoutCommand } from '../end-workout.js';
 import { RELEASE_ANSWER_MS, releaseLoad } from '../release-load.js';
 import { controlCommand, type CommandResult } from '../run-command.js';
+import { startWorkoutCommand } from '../start-workout.js';
 import { setUpBench, type Bench } from './fixtures/workout-bench.js';
 
 const CASCADE = { mode: 'WeightTraining', weightLbs: 40, eccentricOverloadLbs: 0, chainsLbs: 0 };
@@ -205,17 +206,18 @@ describe('a command that was given up', () => {
   });
 });
 
-describe('"End workout" given up while a unit is confirming its stop', () => {
-  /** A rep opens a set on the left unit after the last check, and its stop never settles. */
-  async function hangOnStop(): Promise<{ finish: () => Promise<void> }> {
+describe('"End workout" given up while a set is being saved', () => {
+  /** A rep opens a set on the left unit after the last check, and saving that set never settles. */
+  async function hangOnSave(): Promise<{ finish: () => Promise<void> }> {
     for (const slot of ['left', 'right']) {
       await bench.deps.handlers['session.start']({ slot, exerciseId: 'cable-chest-press' });
     }
     const { sessionId } = bench.live('left').session!;
     await bench.deps.handlers['plan.attach_to_session']({ sessionId, workoutTemplateId: 'day-a' });
     const { step, finish } = held();
-    stub('left', { endSet: step });
     const { store } = bench.state;
+    vi.spyOn(store, 'putSet').mockImplementationOnce(step as never);
+    stub('left', { endSet: () => Promise.resolve() });
     const real = store.putProgramAssignmentIfAbsent.bind(store);
     vi.spyOn(store, 'putProgramAssignmentIfAbsent').mockImplementation((link) => {
       const set = { setId: 'set-1', sessionId, startedAt: new Date().toISOString(), reps: [] };
@@ -231,8 +233,7 @@ describe('"End workout" given up while a unit is confirming its stop', () => {
   }
 
   it("does not end the coach's next session, or the other unit's", async () => {
-    const { finish } = await hangOnStop();
-    stub('left', { endSet: () => Promise.resolve() });
+    const { finish } = await hangOnSave();
     await coachCalls('session.end', { slot: 'left' });
     await coachCalls('session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
     const next = bench.live('left').session?.sessionId;
@@ -245,11 +246,43 @@ describe('"End workout" given up while a unit is confirming its stop', () => {
   });
 
   it('does not bring back a session the coach ended', async () => {
-    const { finish } = await hangOnStop();
+    const { finish } = await hangOnSave();
     await coachCalls('session.end', { slot: 'left' });
     await finish();
     expect(bench.live('left').session).toBeUndefined();
   });
+});
+
+it('"End workout" does not bring back an idle session whose end fails after the limit', async () => {
+  await bench.deps.handlers['session.start']({ slot: 'left', exerciseId: 'cable-chest-press' });
+  bench.live('left').session!.startedAt = new Date(Date.now() - 7 * 3_600_000).toISOString();
+  const { step, finish } = held();
+  vi.spyOn(bench.state.store, 'putSession').mockImplementationOnce(async () => {
+    await step();
+    throw new Error('synthetic failure');
+  });
+  const tap = bench.tap(endWorkoutCommand(bench.deps));
+  await pass(LOAN_LIMIT_MS);
+  expect(await tap).toMatchObject(EXPIRED);
+  await finish();
+  expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('persisting'), expect.anything());
+  expect(bench.live('left').session).toBeUndefined();
+});
+
+it('"End workout" takes no start back once its loan is over', async () => {
+  await bench.tap(startWorkoutCommand(bench.deps), { workoutId: 'day-a' });
+  const { step, finish } = held();
+  const real = bench.state.store.putSession.bind(bench.state.store);
+  const ended = vi.spyOn(bench.state.store, 'putSession').mockImplementation(async (session) => {
+    if (ended.mock.calls.length === 2) await step();
+    return real(session);
+  });
+  const tap = bench.tap(endWorkoutCommand(bench.deps));
+  await pass(LOAN_LIMIT_MS);
+  expect(await tap).toMatchObject(EXPIRED);
+  await finish();
+  expect(await bench.openRows()).toEqual([]);
+  expect(await bench.linked()).toHaveLength(2);
 });
 
 it('a command that ends well after another client took the units is not confirmed', async () => {

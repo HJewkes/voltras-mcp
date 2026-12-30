@@ -8,7 +8,7 @@
 
 Swap the device bindings between the two connected slots in place.
 
-No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Returns the new binding map.
+No BLE writes, no SDK calls — pure in-memory mutation. Requires exactly two slots whose client is currently connected (unconnected placeholder slots are ignored). Refused with `RELEASE_PENDING` while a release, a guided-load start or a disconnect on either unit has not ended. Returns the new binding map.
 
 **Parameters:** none.
 

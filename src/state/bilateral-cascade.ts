@@ -87,6 +87,11 @@ export interface CascadeOptions {
    * after the fence has tripped.
    */
   oneAtATime?: boolean;
+  /**
+   * Asked right before every write, on every slot, with no wait in between. Once it answers
+   * `false` no slot gets another write; what was left out is absent from `applied`.
+   */
+  mayWrite?: () => boolean;
   /** VW-1031: bound on the post-write read-back wait. */
   readBackTimeoutMs?: number;
 }
@@ -164,6 +169,8 @@ export interface SlotTarget {
    * first but nothing waits on it.
    */
   modeRevertGuard?: Pick<ModeRevertGuard, 'arm' | 'echoedMode'>;
+  /** Whether the slot still has this unit. The slot's own watches are not for another one. */
+  isBound?: () => boolean;
 }
 
 /**
@@ -241,7 +248,7 @@ async function runSlotPlan(
 }
 
 /** The cascade's own setter keys, by the read-back field each one writes. */
-const READ_BACK_FIELD: Record<keyof SlotResult['applied'], ReadBackField> = {
+export const READ_BACK_FIELD: Record<keyof SlotResult['applied'], ReadBackField> = {
   mode: 'mode',
   weightLbs: 'weightLbs',
   eccentricPercent: 'eccentricOverloadLbs',
@@ -281,6 +288,7 @@ async function runSlotWrites(
   // changed hands. The lease guard checked at call entry; a two-slot cascade
   // can still reach here after a steal landed while another slot awaited.
   options.fence?.check(target.slotId);
+  if (options.mayWrite?.() === false) return result;
 
   // VW-162: the mode write runs alone and its echo is waited for before
   // anything else touches the slot, so the other setters cannot race it into
@@ -324,7 +332,7 @@ async function runFanOut(
   const record = (step: CascadeStep, outcome: SetterOutcome): void => {
     applied[step.key] = outcome;
     // A write that settles late must not be checked against the next owner's settings.
-    if (options.fence?.intact() === false) return;
+    if (options.fence?.intact() === false || target.isBound?.() === false) return;
     maybeRegisterCoercion(target.coercionWatch, step, outcome);
   };
   if (abortOnFirstFailure || options.oneAtATime === true) {
@@ -335,6 +343,7 @@ async function runFanOut(
     for (const step of steps) {
       if (abortFlag.aborted) break;
       options.fence?.check(target.slotId);
+      if (options.mayWrite?.() === false) break;
       record(step, await runSetter(step.invoke, step.value, abortOnFirstFailure, abortFlag));
     }
     return;
@@ -344,6 +353,7 @@ async function runFanOut(
   await Promise.all(
     steps.map(async (step) => {
       options.fence?.check(target.slotId);
+      if (options.mayWrite?.() === false) return;
       record(step, await runSetter(step.invoke, step.value, false, abortFlag));
     }),
   );
@@ -442,6 +452,7 @@ async function runModeStep(
   if (!outcome.ok) return { outcome, echo: 'skipped', proceed: !abortOnFirstFailure };
   // Before arming: a write that settles late must not set a guard against the next owner's mode.
   options.fence?.check(target.slotId);
+  if (target.isBound?.() === false) return { outcome, echo: 'skipped', proceed: false };
   // Arm even when the mode is unchanged: it is the same user request
   // `device.set_mode` makes, and arming for a mode the device already echoes
   // is what clears a stale revert latch (VW-163).

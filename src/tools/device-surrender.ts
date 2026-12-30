@@ -40,8 +40,10 @@ import { finalizeSet } from './set-tools.js';
 import { setTimeout as delay } from 'node:timers/promises';
 import { settleSideUnload, type SideUnload } from '../state/device-exit.js';
 import type { StoredSet } from '../store/types.js';
-import { flowMayRun } from '../state/load-state.js';
-import { getSlot, isDeviceEngaged, type ServerState } from '../state/server-state.js';
+import { cancelSetStart } from '../state/set-start-latch.js';
+import { bindUnit, mayUnitEngage, type BoundUnit } from '../state/device-load-marks.js';
+import { isDeviceEngaged, type ServerState } from '../state/server-state.js';
+import { RELEASE_PENDING_NOTE, isReleaseHeld } from '../state/unload-hold.js';
 import { log } from '../logger.js';
 import { mapSdkError } from '../errors.js';
 
@@ -74,6 +76,11 @@ async function waitForSetStartsToSettle(state: ServerState): Promise<boolean> {
     await delay(SET_START_POLL_MS);
   }
   log.warn('surrender: a set.start was still in flight after the settle timeout');
+  // A start that still lands must not start the motor or open a set: nobody would be left to
+  // end it. One whose start write was already queued is released again (`motor-start.ts`).
+  for (const slot of state.slots.values()) {
+    if (slot.setStartInFlight === true) cancelSetStart(slot);
+  }
   return false;
 }
 
@@ -91,10 +98,9 @@ export interface SlotSurrender {
 export interface SurrenderResult {
   slots: SlotSurrender[];
   /**
-   * False when a `set.start` was STILL in flight when we gave up waiting. The
-   * caller must not complete a transfer in that case: the continuation will
-   * install an active set on a device the victim no longer owns, which is the
-   * orphan this module exists to prevent.
+   * False when a `set.start` was STILL in flight when we gave up waiting. It is
+   * cancelled then, so it opens no set if it lands later (VW-1198), but the motor
+   * may have started: the caller refuses the transfer unless told to accept that.
    */
   setStartsSettled: boolean;
   /**
@@ -127,12 +133,16 @@ export async function surrenderDevice(state: ServerState): Promise<SurrenderResu
   // Every finalize first, then every unload write in this same tick: see the
   // header for why neither loop may await.
   const slotIds = [...state.slots.keys()];
+  // Bound now: a disconnect during the waits below can take a unit off its slot.
+  const units = [...state.slots.values()].map(bindUnit);
   const heldOffline = new Set(slotIds.filter((slotId) => mayHoldLoadOffline(state, slotId)));
   const saves = slotIds.map((slotId) => startFinalize(state, slotId));
   const sides = slotIds.map((slotId) => settleSideUnload(state, slotId));
   const [saved, released] = await Promise.all([Promise.all(saves), Promise.all(sides)]);
 
-  const slots = released.map((side, i) => toSlotSurrender(state, saved[i]!, side, heldOffline));
+  const slots = released.map((side, i) =>
+    toSlotSurrender(state, units[i]!, saved[i]!, side, heldOffline),
+  );
   const unloadFailures = slots.filter((slot) => !slot.unloaded).length;
   const mayHoldLoad = released.filter((side) => isReleaseOutstanding(side, heldOffline)).length;
   return {
@@ -178,7 +188,7 @@ const OFFLINE_MAY_BE_LOADED =
   "so it may still hold the load; release it with the unit's own controls before lifting";
 
 const MAY_STILL_ENGAGE =
-  'the unload was sent but the guided load could not be ended, so the unit may still engage; ' +
+  'the guided load could not be ended, so the unit may still engage; keep hands off once it is racked and ' +
   "use the unit's own controls before lifting";
 
 /** One slot's save: the finalized set's id, or why it could not be saved. */
@@ -207,6 +217,7 @@ function startFinalize(state: ServerState, slotId: string): Promise<SaveOutcome>
 /** Fold one slot's save and release into its report, the save's error first. */
 function toSlotSurrender(
   state: ServerState,
+  unit: BoundUnit,
   save: SaveOutcome,
   side: SideUnload,
   heldOffline: ReadonlySet<string>,
@@ -219,19 +230,20 @@ function toSlotSurrender(
   if ('error' in save) {
     appendError(outcome, `failed to finalize the active set: ${mapSdkError(save.error).message}`);
   }
+  const mayEngage = mayUnitEngage(state, unit);
   if (side.outcome === 'unconfirmed') {
-    const mayEngage = flowMayRun(getSlot(state, side.slotId));
-    appendError(
-      outcome,
-      mayEngage
-        ? MAY_STILL_ENGAGE
-        : 'the unload was sent but the device did not confirm the release',
-    );
+    // A side can be both held and still able to engage, so both notes are kept.
+    if (isReleaseHeld(unit.slot)) {
+      appendError(outcome, RELEASE_PENDING_NOTE);
+    } else if (!mayEngage) {
+      appendError(outcome, 'the unload was sent but the device did not confirm the release');
+    }
   } else if (side.outcome === 'offline' && heldOffline.has(side.slotId)) {
     appendError(outcome, OFFLINE_MAY_BE_LOADED);
   } else if (side.outcome === 'failed') {
     appendError(outcome, `failed to unload: ${mapSdkError(side.error).message}`);
     log.error(`surrender: could not unload slot ${side.slotId}`, side.error);
   }
+  if (mayEngage && !outcome.unloaded) appendError(outcome, MAY_STILL_ENGAGE);
   return outcome;
 }

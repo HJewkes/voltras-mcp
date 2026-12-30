@@ -14,7 +14,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 81047 |
+| tools/list | 81314 |
 | live-workout responses | 4418 |
 | live-workout push events | 8497 |
 | live-workout total | 12915 |
@@ -34,7 +34,7 @@ grows more than 5% over this table, or when a row is new.
 | `accountability.state` | 1363 | 417 |
 | `baselines.get` | 3314 | 962 |
 | `baselines.recalc` | 3276 | 969 |
-| `bilateral.cascade` | 4401 | 1338 |
+| `bilateral.cascade` | 4611 | 1393 |
 | `bilateral.start_guided_load` | 1518 | 602 |
 | `bilateral.unload` | 565 | 217 |
 | `coaching.explain` | 2956 | 1062 |
@@ -45,7 +45,7 @@ grows more than 5% over this table, or when a row is new.
 | `debug.recording_status` | 512 | 184 |
 | `device.configure_isokinetic` | 2375 | 803 |
 | `device.connect` | 1413 | 457 |
-| `device.disconnect` | 1289 | 407 |
+| `device.disconnect` | 1604 | 490 |
 | `device.enter_row_mode` | 726 | 260 |
 | `device.exit_guided_load` | 1650 | 504 |
 | `device.get_state` | 2505 | 727 |
@@ -65,7 +65,7 @@ grows more than 5% over this table, or when a row is new.
 | `device.set_weight` | 1935 | 596 |
 | `device.start_guided_load` | 6417 | 2070 |
 | `device.start_row` | 832 | 311 |
-| `device.unload` | 2715 | 782 |
+| `device.unload` | 2880 | 825 |
 | `driftguard.check` | 1017 | 384 |
 | `exercise.confirm_setup` | 2995 | 1025 |
 | `exercise.get` | 382 | 162 |
@@ -153,9 +153,9 @@ grows more than 5% over this table, or when a row is new.
 | `slot.bind` | 669 | 258 |
 | `slot.bindings_list` | 391 | 151 |
 | `slot.identify` | 1045 | 362 |
-| `slot.swap` | 435 | 161 |
+| `slot.swap` | 549 | 191 |
 | `slot.unbind` | 462 | 186 |
-| `system.lease_acquire` | 1211 | 393 |
+| `system.lease_acquire` | 1424 | 449 |
 | `system.lease_release` | 372 | 147 |
 | `system.lease_status` | 602 | 207 |
 | `system.listen_start` | 2136 | 674 |

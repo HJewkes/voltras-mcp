@@ -64,6 +64,8 @@ readBack: {mode: "WeightTraining", weightLbs: 30, eccentricOverloadLbs: 8, chain
 - A value is what the unit reported, never the request. `unconfirmed` means the unit did not report that field after the write; `timeout: true` means a written field never came back. Read `get_state` for that slot before going on.
 - `leftover` names load settings for the mode that read non-zero although the request did not set them, such as an eccentric left from isokinetic work. The cascade never clears them: clear each with its own setter before the lifter takes the handle. `unconfirmed` (the list) names the ones the unit did not report.
 
+**`stopped` in the answer means the cascade broke off partway:** a release started on one of the units, or a slot changed units. `ok` is false and the two sides may differ. `stopped.units` lists `written`, `failed` and `notWritten` for each unit. Keep the lifter off the handle, read every unit, and run the whole cascade again only once each reads `unloaded`.
+
 After ANY single setter, before "ready when you are":
 
 ```

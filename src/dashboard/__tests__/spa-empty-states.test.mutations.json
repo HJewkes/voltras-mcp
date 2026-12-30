@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a disconnected unit's last weight still shows",
+      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "find": "session.weightLbs !== null && !disconnected",
+      "replace": "session.weightLbs !== null",
+      "kills": [
+        "EmptyLiveView \"Loaded\" metric follows the display toggle (VW-63) hides the last weight of one unit known to be disconnected (VW-1176)"
+      ]
+    }
+  ]
+}

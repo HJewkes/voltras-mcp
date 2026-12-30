@@ -21,7 +21,14 @@ import {
   readSlotLoadState,
   type LoadState,
 } from '../state/load-state.js';
+import {
+  bindUnit,
+  readUnit,
+  type BoundUnit,
+  type UnitReading,
+} from '../state/device-load-marks.js';
 import { getSlot, type ServerState } from '../state/server-state.js';
+import { RELEASE_PENDING_NOTE, isReleaseHeld } from '../state/unload-hold.js';
 import { mayEngageText } from './pair-call-off.js';
 
 export const BilateralUnloadInput = z
@@ -57,8 +64,9 @@ export async function unloadBar(
   state: ServerState,
   slotIds: readonly string[],
 ): Promise<BarUnloadReport> {
+  const units = slotIds.map((slotId) => bindUnit(getSlot(state, slotId)));
   const sides = await Promise.all(slotIds.map((slotId) => settleSideUnload(state, slotId)));
-  return reportBar(state, sides);
+  return reportBar(state, units, sides);
 }
 
 /** The slots `bilateral.unload` acts on: the named ones, or every bound slot. */
@@ -83,37 +91,71 @@ export interface BarUnloadReport {
   sides: SideVerdict[];
 }
 
-/** Per-side verdicts, any side not confirmed first, with the lifter warning ahead of them. */
-export function reportBar(state: ServerState, sides: readonly SideUnload[]): BarUnloadReport {
-  const verdicts = sides.map((side) => sideVerdict(state, side));
-  const open = verdicts.filter((side) => side.verdict !== 'confirmed');
-  const confirmed = verdicts.filter((side) => side.verdict === 'confirmed');
-  if (open.length === 0) return { ok: true, sides: confirmed };
-  return { ok: false, warning: lifterWarning(state, open), sides: [...open, ...confirmed] };
+interface ReadSide extends UnitReading {
+  verdict: SideVerdict;
 }
 
-function sideVerdict(state: ServerState, side: SideUnload): SideVerdict {
-  const slot = getSlot(state, side.slotId);
+/**
+ * Per-side verdicts, any side not confirmed first, with the lifter warning ahead of them.
+ * `units` are the units the unloads went to, in the order of `sides` and bound before the
+ * wait: a slot can lose its unit, or take another, before its unload ends (VW-1217).
+ */
+export function reportBar(
+  state: ServerState,
+  units: readonly BoundUnit[],
+  sides: readonly SideUnload[],
+): BarUnloadReport {
+  const read = sides.map((side, i): ReadSide => {
+    const reading = readUnit(state, units[i]!);
+    return { ...reading, verdict: sideVerdict(reading, side) };
+  });
+  const open = read.filter(({ verdict }) => verdict.verdict !== 'confirmed');
+  const confirmed = read.filter(({ verdict }) => verdict.verdict === 'confirmed');
+  const verdicts = [...open, ...confirmed].map(({ verdict }) => verdict);
+  if (open.length === 0) return { ok: true, sides: verdicts };
+  return { ok: false, warning: lifterWarning(open), sides: verdicts };
+}
+
+function sideVerdict({ source: slot, departed }: UnitReading, side: SideUnload): SideVerdict {
   const flowStillRunning = GUIDED_LOAD_ACTIVE_PHASES.has(slot.client.guidedLoadState.phase);
   const verdict: SideVerdictName =
     side.outcome === 'confirmed' && flowStillRunning ? 'unconfirmed' : side.outcome;
-  const base = { slot: side.slotId, verdict, observed_load_state: readSlotLoadState(slot) };
+  // Without a link or a mark a slot reads `unloaded`; of a unit that has left, nothing is known.
+  const loadState = departed ? 'unknown' : readSlotLoadState(slot);
+  const base = { slot: side.slotId, verdict, observed_load_state: loadState };
   if (verdict === 'confirmed') return base;
   const reason = verdict === 'failed' ? ` ${mapSdkError(side.error).message}` : '';
+  if (isReleaseHeld(slot))
+    return { ...base, note: `Treat this side as loaded. ${RELEASE_PENDING_NOTE}` };
   if (!flowMayRun(slot)) return { ...base, note: SIDE_NOTES[verdict] + reason };
   // `unconfirmed` here can follow a release the device did report, so its usual note may be false.
   const lead = verdict === 'unconfirmed' ? 'Treat this side as loaded.' : SIDE_NOTES[verdict];
   return { ...base, note: `${lead}${reason} ${loadUnknownNote(slot)}` };
 }
 
-function lifterWarning(state: ServerState, open: readonly SideVerdict[]): string {
-  const engaging = open.filter((side) => flowMayRun(getSlot(state, side.slot)));
-  const mayEngage =
-    engaging.length === 0 ? '' : `${mayEngageText(engaging.map((side) => side.slot).join(', '))} `;
-  const names = open.map((side) => `${side.slot} (${side.verdict})`).join(', ');
+function lifterWarning(open: readonly ReadSide[]): string {
+  const engaging = slotNames(open.filter(({ source }) => flowMayRun(source)));
+  const mayEngage = engaging === '' ? '' : `${mayEngageText(engaging)} `;
+  const gone = departedText(open.filter((side) => side.departed));
+  const held = open.some(({ source }) => isReleaseHeld(source));
+  const names = open.map(({ verdict }) => `${verdict.slot} (${verdict.verdict})`).join(', ');
   return (
     `Not confirmed released: ${names}. Tell the lifter now that this side may still be loaded: ` +
-    `keep hold of the bar and rack it. ${mayEngage}Then call bilateral.unload again and check ` +
-    'each cable by eye.'
+    `keep hold of the bar and rack it. ${mayEngage}${gone}Then call bilateral.unload again and check ` +
+    `each cable by eye.${held ? ` ${RELEASE_PENDING_NOTE}` : ''}`
   );
+}
+
+function departedText(sides: readonly ReadSide[]): string {
+  if (sides.length === 0) return '';
+  const names = sides.map(({ verdict }) => verdict.slot).join(' and ');
+  return sides.length === 1
+    ? `The unit on ${names} is no longer connected here, so bilateral.unload cannot reach it. ` +
+        "Release it with the unit's own controls. "
+    : `The units on ${names} are no longer connected here, so bilateral.unload cannot reach ` +
+        "them. Release them with the units' own controls. ";
+}
+
+function slotNames(sides: readonly ReadSide[]): string {
+  return sides.map(({ verdict }) => verdict.slot).join(', ');
 }

@@ -13,8 +13,8 @@
     {
       "name": "finalizeSet pairs one-unit closes",
       "file": "src/tools/set-tools.ts",
-      "find": "  const oneUnit = (await statedUnitsFor(state, unGrouped.exerciseId))?.units === 1;",
-      "replace": "  const oneUnit = false;",
+      "find": "    (await statedUnitsFor(state, identified.exerciseId))?.units === 1;",
+      "replace": "    false;",
       "kills": [
         "set.start arms the units the setup card names (VW-1054) raises no divergence on a one-unit exercise even when both units were armed by hand"
       ]
@@ -40,8 +40,8 @@
     {
       "name": "half-start leaves the started side loaded",
       "file": "src/tools/set-start-units.ts",
-      "find": "  const unload = await unloadBar(state, slots);",
-      "replace": "  const unload = await unloadBar(state, []);",
+      "find": "units.map((unit) => settleUnitUnload(state, unit))",
+      "replace": "units.slice(0, 0).map((unit) => settleUnitUnload(state, unit))",
       "kills": [
         "set.start arms the units the setup card names (VW-1054) unloads both units when one side of a two-unit start fails"
       ]
@@ -182,6 +182,24 @@
       "find": "  if (set.coupling !== 'rigid') return { kind: 'not_a_bar' };\n  return estimatedBarLoad(set, await readRig(store, set.rigId));",
       "replace": "  return estimatedBarLoad({ ...set, coupling: 'rigid' }, await readRig(store, set.rigId));",
       "kills": ["adds no bar load to a set that is not on a shared bar"]
+    },
+    {
+      "name": "a half start always says the cable is released",
+      "file": "src/tools/set-start-units.ts",
+      "find": "    unload.warning === undefined\n",
+      "replace": "    unload.warning !== null\n",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) does not say the cable is released when an unload after a half start fails"
+      ]
+    },
+    {
+      "name": "set.start looks up a slot that has gone",
+      "file": "src/tools/set-tools.ts",
+      "find": "armed.find((slotId) => state.slots.has(slotId))",
+      "replace": "armed[0]",
+      "kills": [
+        "set.start arms the units the setup card names (VW-1054) still answers when the side that started leaves its slot during the unload"
+      ]
     }
   ]
 }

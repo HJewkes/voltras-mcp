@@ -3809,6 +3809,9 @@ function recencyExclusionClause(filter: {
   return { sql, params };
 }
 
+/** The `device_events` kind of a unit that may still run a guided load: one row a unit (VW-1201). */
+const GUIDED_LOAD_MARK = 'guided_load_may_run';
+
 /** SQLite-backed implementation of `SessionStore`. */
 export class SqliteSessionStore implements SessionStore {
   private readonly connection: DatabaseSync;
@@ -5507,6 +5510,23 @@ export class SqliteSessionStore implements SessionStore {
     );
   }
 
+  async removeUnusedAssignments(ids: readonly string[], since: string): Promise<boolean> {
+    const marks = ids.map(() => '?').join(', ');
+    return Promise.resolve(
+      this.atomically(() => {
+        const used = this.db
+          .prepare(
+            `SELECT 1 FROM sets WHERE (lifter IS NULL AND started_at >= ?) OR session_id IN
+              (SELECT session_id FROM program_assignments WHERE id IN (${marks})) LIMIT 1`,
+          )
+          .get(since, ...ids);
+        if (used !== undefined) return false;
+        this.db.prepare(`DELETE FROM program_assignments WHERE id IN (${marks})`).run(...ids);
+        return true;
+      }),
+    );
+  }
+
   /** The session's earliest link to the same planned lift, or else the same template. */
   private assignmentFor(a: StoredProgramAssignment): StoredProgramAssignment | undefined {
     const [column, target] =
@@ -5536,6 +5556,30 @@ export class SqliteSessionStore implements SessionStore {
       )
       .all(templateId) as unknown as ProgramAssignmentRow[];
     return Promise.resolve(rows.map(rowToProgramAssignment));
+  }
+
+  async putGuidedLoadMark(deviceId: string, at: string): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO device_events (id, device_id, kind, at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET at = excluded.at`,
+      )
+      .run(`${GUIDED_LOAD_MARK}:${deviceId}`, deviceId, GUIDED_LOAD_MARK, at);
+    return Promise.resolve();
+  }
+
+  async removeGuidedLoadMark(deviceId: string): Promise<void> {
+    this.db
+      .prepare(`DELETE FROM device_events WHERE id = ?`)
+      .run(`${GUIDED_LOAD_MARK}:${deviceId}`);
+    return Promise.resolve();
+  }
+
+  async listGuidedLoadMarks(): Promise<{ deviceId: string; at: string }[]> {
+    const rows = this.db
+      .prepare(`SELECT device_id AS deviceId, at FROM device_events WHERE kind = ?`)
+      .all(GUIDED_LOAD_MARK) as { deviceId: string; at: string }[];
+    return Promise.resolve(rows);
   }
 
   async putTrainingProfile(p: StoredTrainingProfile): Promise<void> {
