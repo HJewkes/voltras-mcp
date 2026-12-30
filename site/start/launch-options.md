@@ -196,7 +196,8 @@ VOLTRA_ADAPTER=mock VMCP_DB_PATH=/tmp/vmcp-serve.sqlite node dist/bin.js serve
 - **It keeps one address.** It takes port 7723, or the one in `VMCP_DASHBOARD_PORT`. If that port
   is taken it exits and says so. It never moves to another
   (`src/serve.ts`<!-- anchor: It never moves to another port -->).
-- **It stops when you stop it,** with Ctrl-C or a stop signal. Closing its input does not end it.
+- **It stops when you stop it.** Closing its input does not end it. See
+  [Stop it](#stop-voltras-mcp-serve).
 - **The page cannot connect a unit yet,** so it cannot start a workout by itself.
 
 One server at a time can use the units, for each account on the computer. `serve` takes them
@@ -205,6 +206,39 @@ scan or connect with real units, and keeps them until it ends
 (`src/state/unit-owner.ts`<!-- anchor: export function claimBeforeRadioUse -->). The second one is told
 which program has them, and nothing is taken from the first. If a server crashes or is killed,
 the units are free at once.
+
+### Stop voltras-mcp serve
+
+```bash
+node dist/bin.js stop
+```
+
+The command uses the same `VMCP_DASHBOARD_PORT` as `serve`, and works only from the same computer.
+
+- **It does not stop while a unit may be loaded.** It says which side, and exits with an error.
+  Unload the unit with its own controls, then stop again. A unit that is not connected has to
+  connect first, so that it can report
+  (`src/serve-stop.ts`<!-- anchor: function refusalWords -->).
+- **To stop and leave the weight on,** add the option `--leave-weight-on`.
+- **It never unloads a unit.** Neither does Ctrl-C, a stop signal, a closed terminal or a logout.
+  Those cannot be refused, so `serve` saves the open set with its reps, keeps the record of the
+  load, and shows "Voltras is stopping. The weight may still be on." on every open page
+  (`src/serve-stop.ts`<!-- anchor: export async function leaveUnits -->).
+
+A server that Claude started is different: when its session closes while Claude has the units, it
+sends an unload. A closed terminal now ends it the same way.
+
+### What it remembers of a load
+
+A unit keeps its load with no link and no server. So the server keeps a record for each unit it
+sees with a load on: the side, the weight and the time
+(`src/state/load-record.ts`<!-- anchor: export function recordLoads -->). A crash does not lose it.
+Only the unit's own report of a release removes it, and it does not expire.
+
+After a restart, until the unit connects, every page says for example "Left may be loaded. Last
+seen: 40 lb, 2 minutes ago." It never says that a unit is unloaded because it knows nothing. If
+you sold or replaced a unit that was last seen loaded, its record stays, so `stop` needs
+`--leave-weight-on`.
 
 ## Resources and subscriptions
 
