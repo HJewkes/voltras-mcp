@@ -136,6 +136,14 @@ describe('the step on a shared bar (VW-1176)', () => {
     expect((await reportLine())?.text).toContain('+4 lb total (+2 each)');
   });
 
+  it("keeps the total when only one unit's row was given to another lifter", async () => {
+    await trained({ units: [40, 40] });
+    await store.patchSetLifter(`2026-03-18-${BAR}-1`, 'guest');
+
+    expect(await tool()).toMatchObject({ delta: 4, nextLoad: { totalLbs: 84, perUnitLbs: 42 } });
+    expect((await onSummary()).sets[0]?.barLoad).toMatchObject({ otherUnitLbs: 40 });
+  });
+
   it('starts from the planned total when neither unit recorded a load', async () => {
     const row = { ...PLANNED, id: 'pe-bar', exerciseId: BAR, orderIndex: 1 };
     await store.putPlannedExercise({ ...row, targetWeightLbs: 80, targetWeightScale: 'bar_total' });

@@ -6,8 +6,8 @@
 // from: the load holds and says why, rather than doubling one unit's number.
 
 import { UNIT_LADDER } from '../analytics/bar-target.js';
-import { partnerOf, readRowsAround } from '../store/partner-rows.js';
-import type { SessionStore, StoredSet } from '../store/types.js';
+import { partnerOf, readPairRows, type PartnerStore } from '../store/partner-rows.js';
+import type { StoredSet } from '../store/types.js';
 
 /** What one unit goes up or down by. */
 export interface LoadStep {
@@ -39,12 +39,11 @@ export interface BarProblem {
 
 /** `null` when every working set has a partner at the same setting. */
 export async function readBarProblem(
-  store: Pick<SessionStore, 'getSetsForExercise'>,
-  exerciseId: string,
+  store: PartnerStore,
   working: readonly StoredSet[],
 ): Promise<BarProblem | null> {
   if (working.length === 0) return null;
-  return barProblem(working, await readRowsAround(store, exerciseId, working));
+  return barProblem(working, await readPairRows(store, working));
 }
 
 function barProblem(working: readonly StoredSet[], rows: readonly StoredSet[]): BarProblem | null {

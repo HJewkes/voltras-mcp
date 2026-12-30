@@ -36,6 +36,25 @@
       "kills": [
         "a lift on its way back (VW-1212) steps up the same way on all three with no break in force"
       ]
+    },
+    {
+      "name": "the page is not told the lift was trained since",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "trainedSince: trainedSince ?? false,",
+      "replace": "trainedSince: false,",
+      "kills": [
+        "a session the lift was trained after (VW-1212) names no next load on the summary or in an older report",
+        "a session the lift was trained after (VW-1212) says so ahead of the plan, for a lift the current program no longer has"
+      ]
+    },
+    {
+      "name": "a lift out of the program is checked against the plan first",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "if (await wasTrainedLater(store,",
+      "replace": "if ((await findPlannedExercise(store, args.programId ?? '', args.exerciseId)) !== undefined && await wasTrainedLater(store,",
+      "kills": [
+        "a session the lift was trained after (VW-1212) says so ahead of the plan, for a lift the current program no longer has"
+      ]
     }
   ]
 }

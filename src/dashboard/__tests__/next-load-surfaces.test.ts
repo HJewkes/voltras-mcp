@@ -159,6 +159,17 @@ describe('a session the lift was trained after (VW-1212)', () => {
 
     expect(exercise.progression).toBeNull();
     expect(exercise.progressionNote).toContain('trained this lift since');
+    expect(exercise.trainedSince).toBe(true);
     expect(await inReport('2026-03-08T00:00:00.000Z')).toBeUndefined();
+  });
+
+  it('says so ahead of the plan, for a lift the current program no longer has', async () => {
+    const older = await trained('2026-03-05', 90, OTHER);
+    const newest = await trained('2026-03-18', 90, OTHER);
+
+    expect((await onSummary(older)).trainedSince).toBe(true);
+    const latest = await onSummary(newest);
+    expect(latest.trainedSince).toBe(false);
+    expect(latest.progressionNote).toContain('Not in your current program');
   });
 });

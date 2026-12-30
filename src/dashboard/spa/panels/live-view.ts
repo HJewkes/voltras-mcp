@@ -33,7 +33,7 @@ import {
   type PrescriptionView,
   type Snapshot,
 } from '../adapter';
-import { barTotalLbs, deriveBarLane } from '../bar-lane';
+import { barTotalLbs, deriveBarLane, sharedBarUnits } from '../bar-lane';
 import { type LiveModel as StoreLiveModel } from '../live-stream';
 import { armSourceLabel } from '../live-page/live-copy';
 import {
@@ -310,6 +310,23 @@ function mapPrescriptionSource(
   };
 }
 
+/**
+ * Whether the cables behind the session's weight are loaded, for the worst unit. A bar whose total
+ * is not known may be loaded, whatever its units said last.
+ */
+function loadStateOf(snapshot: Snapshot): SessionModel['loadState'] {
+  const bar = sharedBarUnits(snapshot);
+  const device = pickRepresentativeDevice(snapshot);
+  const units = bar
+    ? [bar.left, bar.right]
+    : snapshot.devices.filter((entry) => entry.device === device);
+  if (units.some(({ loadState }) => loadState === 'loaded')) return 'loaded';
+  const isKnown = units.length > 0 && barTotalLbs(snapshot) !== null;
+  return isKnown && units.every(({ loadState }) => loadState === 'unloaded')
+    ? 'unloaded'
+    : 'unknown';
+}
+
 /** The session read-model. */
 function mapSession(
   snapshot: Snapshot,
@@ -318,6 +335,7 @@ function mapSession(
   targetReps: number | null,
   prescription: PrescriptionView | null,
   displayUnit: MassUnit,
+  loadState: SessionModel['loadState'],
 ): SessionModel {
   const plannedExercises = mapPlannedExercises(prescription);
   // VW-169: the open set's own label wins over the session default — it is
@@ -337,6 +355,7 @@ function mapSession(
     // The wall's chosen DISPLAY unit (VW-63) — `weightLbs` above stays lbs; this only
     // names what a consumer (e.g. EmptyLiveView's "Loaded" metric) should convert it to.
     unit: displayUnit,
+    loadState,
     // Target tempo tuple [ecc, pauseBottom, con, pauseTop], resolved server-side
     // from the exercise default (VW-41). Hidden when the prescription carries none.
     tempo: prescription?.tempo,
@@ -429,6 +448,8 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
       currentSet.repTarget,
       prescription,
       displayUnit,
+      // An old answer cannot say that a cable is still free.
+      pollStatus === 'ok' ? loadStateOf(snapshot) : 'unknown',
     ),
   };
 }

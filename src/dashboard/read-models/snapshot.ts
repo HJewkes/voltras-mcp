@@ -30,6 +30,7 @@ import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
 import { headlineRepCount } from '../../state/device-rep-count.js';
 import type { ReportedRir } from '../../schemas/set.js';
+import type { LoadState } from '../../state/load-state.js';
 import type { ReplayRecord } from '../../state/replay-record.js';
 import type { AdjustedRest } from '../../state/rest-adjustment.js';
 import { exerciseFatigueStop, type FatigueStop } from '../../state/velocity-loss-intent.js';
@@ -141,6 +142,16 @@ export interface DeviceEntry {
    * shows an awaiting state for that side rather than a fabricated one.
    */
   sets?: { active: SnapshotSet | null; completed: SnapshotCompletedSet[] };
+  /**
+   * When a load was last set on this unit and read back, on this connection, in this server's epoch
+   * ms (VW-1143). Only at `VMCP_DASHBOARD_CONTROL=load`.
+   */
+  loadConfirmedAt?: number;
+  /**
+   * Whether the cable is loaded, apart from the weight the unit is set to (VW-1143). `unknown` may
+   * be loaded. Absent in a replay.
+   */
+  loadState?: LoadState;
 }
 
 /**

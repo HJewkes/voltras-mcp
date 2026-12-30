@@ -3,7 +3,7 @@
 // unit's number above it would read as half the load.
 
 import { readsAsBarRow, type BarEffortStore } from '../../store/bar-efforts.js';
-import { partnerOf, readRowsAround } from '../../store/partner-rows.js';
+import { partnerOf, readPairRows, type PartnerStore } from '../../store/partner-rows.js';
 import { rowOrLoggedReps } from '../../store/rep-count.js';
 import type { StoredSet } from '../../store/types.js';
 import { barEffortOf, isHalfOfAPair, readCards } from './session-totals.js';
@@ -11,7 +11,7 @@ import type { SessionSummaryBarLoad } from './session-summary-view.js';
 
 /** Keyed by set id. A set two units did not share, or with no load, has no entry. */
 export async function readBarLoads(
-  store: BarEffortStore,
+  store: BarEffortStore & PartnerStore,
   exerciseId: string | null,
   sets: readonly StoredSet[],
 ): Promise<Map<string, SessionSummaryBarLoad>> {
@@ -23,7 +23,7 @@ export async function readBarLoads(
       readsAsBarRow(set, cards.coupling) &&
       isHalfOfAPair(set, cards),
   );
-  const rows = await readRowsAround(store, exerciseId, onBar);
+  const rows = await readPairRows(store, onBar);
   return new Map(onBar.map((set) => [set.id, barLoadOf(set, partnerOf(set, rows))]));
 }
 

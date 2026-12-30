@@ -1,14 +1,15 @@
-import { type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { type ReactElement, type ReactNode } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 import { useStore } from 'zustand';
 import { Surface, getSemanticColors, useOnSurfaceColor } from '@titan-design/react-ui';
 
 import { RELEASE_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
-import { BUTTON_TONES, BigButton } from '../live-page/BigButton';
+import { BigButton } from '../live-page/BigButton';
 import { limbSide } from '../limb';
+import { HoldButton } from './HoldButton';
 import { releaseStore, sendRelease, type ReleaseResult } from './release-load';
-import { HOLD_MS, needsHold, useHold } from './use-hold';
+import { needsHold } from './use-hold';
 
 const HAIRLINE = getSemanticColors('dark')['hairline-default'];
 
@@ -56,14 +57,6 @@ function sizeFor({ width, height }: { width: number; height: number }): Size {
   return width < WIDE_MIN_WIDTH ? TALL : WIDE;
 }
 
-/** Stops the browser from scrolling, selecting text or opening a menu under a held finger. */
-const HOLDABLE: CSSProperties = {
-  touchAction: 'none',
-  userSelect: 'none',
-  WebkitUserSelect: 'none',
-  WebkitTouchCallout: 'none',
-};
-
 /**
  * "Release load" beside the line that says how to stop (VW-848). It is not how a set is stopped:
  * a tap crosses the network and Bluetooth, and either can fail.
@@ -96,7 +89,7 @@ export function ReleaseLoad({ stopLine }: { stopLine: ReactNode }): ReactElement
             {size.result !== 'below' && words}
           </View>
           <View style={{ width: size.buttonWidth, flexDirection: 'row' }}>
-            {needsHold() ? <HoldButton size={size} /> : <TapButton size={size} />}
+            {needsHold() ? <HoldToRelease size={size} /> : <TapButton size={size} />}
           </View>
         </View>
         {size.result === 'below' && words}
@@ -118,41 +111,18 @@ function TapButton({ size }: { size: Size }): ReactElement {
   );
 }
 
-/** A click alone does nothing here, whether it comes from a touch, a key or a screen reader. */
-function HoldButton({ size }: { size: Size }): ReactElement {
-  const isSending = useStore(releaseStore, (s) => s.isSending);
-  const hold = useHold(() => void sendRelease());
+function HoldToRelease({ size }: { size: Size }): ReactElement {
+  const { isSending, isHolding } = useStore(releaseStore);
   return (
-    <div {...(isSending ? {} : hold)} style={{ ...HOLDABLE, flex: 1, display: 'flex' }}>
-      <BigButton
-        label={LINES.button.text}
-        accessibilityLabel={`${LINES.button.text}. ${LINES.holdHint.text}`}
-        hint={LINES.holdHint.text}
-        onPress={() => {}}
-        height={size.button}
-        fontSize={size.buttonText}
-        isDisabled={isSending}
-        backdrop={<HoldProgress />}
-      />
-    </div>
-  );
-}
-
-/** Fills the button from the left over the second the hold takes. */
-function HoldProgress(): ReactElement {
-  const isHolding = useStore(releaseStore, (s) => s.isHolding);
-  return (
-    <div
-      data-testid="hold-progress"
-      style={{
-        position: 'absolute',
-        top: 0,
-        bottom: 0,
-        left: 0,
-        width: isHolding ? '100%' : '0%',
-        transition: isHolding ? `width ${HOLD_MS}ms linear` : 'none',
-        backgroundColor: BUTTON_TONES.brand.bg,
-      }}
+    <HoldButton
+      label={LINES.button.text}
+      hint={LINES.holdHint.text}
+      height={size.button}
+      fontSize={size.buttonText}
+      isDisabled={isSending}
+      isHolding={isHolding}
+      onHolding={(held) => releaseStore.setState({ isHolding: held })}
+      onHeld={() => void sendRelease()}
     />
   );
 }

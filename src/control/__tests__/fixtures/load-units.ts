@@ -4,6 +4,7 @@ import { TrainingMode } from '@voltras/node-sdk';
 import { vi } from 'vitest';
 
 import type { SettingsReport } from '../../../state/cascade-read-back.js';
+import { swapSlots } from '../../../state/slot-manager.js';
 import type { Bench } from './workout-bench.js';
 
 type SetterName = 'setMode' | 'setWeight' | 'setEccentric' | 'setChains';
@@ -61,4 +62,14 @@ export function takeLoads(bench: Bench, slotId: string, weight: number): LoadUni
   // The mode is already live, so the cascade has no echo to wait for.
   vi.spyOn(slot.modeRevertGuard, 'echoedMode').mockReturnValue(TrainingMode.WeightTraining);
   return unit;
+}
+
+/** The real swap, which listens to each unit again, so the made-up units need the listeners. */
+export function swapUnits({ state }: Bench): void {
+  const names = ['StateDump', 'SetSummary', 'InProgress', 'PerRep', 'Summary', 'Frame', 'RawFrame'];
+  const events = [...names, 'ConnectionStateChange', 'GuidedLoadState'];
+  const listeners = Object.fromEntries(events.map((name) => [`on${name}`, () => () => undefined]));
+  for (const { client } of state.slots.values()) Object.assign(client, listeners);
+  swapSlots(state);
+  for (const slot of state.slots.values()) slot.unwireBridge?.();
 }

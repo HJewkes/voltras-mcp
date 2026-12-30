@@ -14,7 +14,7 @@ import {
   type BarEffortStore,
 } from '../../store/bar-efforts.js';
 import { effortKeyOf } from '../../store/effort-count.js';
-import { partnerOf, readRowsAround } from '../../store/partner-rows.js';
+import { partnerOf, readPairRows, type PartnerStore } from '../../store/partner-rows.js';
 import { countedReps, rowOrLoggedReps } from '../../store/rep-count.js';
 import { tonnageLoadLbs } from '../../store/tonnage.js';
 import { LOCAL_USER_ID, type StoredSet, type UnitCoupling } from '../../store/types.js';
@@ -32,12 +32,12 @@ export interface LiftCards {
 }
 
 export async function readExerciseTotals(
-  store: BarEffortStore,
+  store: BarEffortStore & PartnerStore,
   exerciseId: string | null,
   sets: readonly StoredSet[],
 ): Promise<ExerciseTotals> {
   const cards = await readCards(store, exerciseId);
-  const rows = exerciseId === null ? sets : await readRowsAround(store, exerciseId, sets);
+  const rows = await readPairRows(store, sets);
   const efforts = [...new Map(sets.map((set) => [effortKeyOf(set), set])).values()].map((set) =>
     readEffort(set, partnerOf(set, rows), cards),
   );
@@ -104,10 +104,13 @@ export function barEffortOf(set: StoredSet, partner: StoredSet): StoredSet {
   return mergeBarPair(partner.startedAt < set.startedAt ? [partner, set] : [set, partner]);
 }
 
-/** A lone row that was one of two: it has a group, or it is on a bar no card gives to one unit. */
+/**
+ * A lone row that was one of two: it has a group, or it is on a bar and neither the card nor a
+ * stated limb gives the set to one unit.
+ */
 export function isHalfOfAPair(set: StoredSet, { coupling, oneUnit }: LiftCards): boolean {
   if (set.bilateralGroupId !== undefined || set.coupling === 'rigid') return true;
-  return !oneUnit && readsAsBarRow(set, coupling);
+  return !oneUnit && set.limb === undefined && readsAsBarRow(set, coupling);
 }
 
 export async function readCards(

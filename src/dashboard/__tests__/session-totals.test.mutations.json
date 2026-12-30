@@ -77,10 +77,39 @@
     {
       "name": "a one-unit card is ignored",
       "file": "src/dashboard/read-models/session-totals.ts",
-      "find": "return !oneUnit && readsAsBarRow(set, coupling);",
-      "replace": "return readsAsBarRow(set, coupling);",
+      "find": "return !oneUnit && set.limb === undefined && readsAsBarRow(set, coupling);",
+      "replace": "return set.limb === undefined && readsAsBarRow(set, coupling);",
       "kills": [
         "the session totals for work one unit did (VW-1176) are complete on a bar lift whose card says one unit"
+      ]
+    },
+    {
+      "name": "a stated limb is ignored",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "return !oneUnit && set.limb === undefined && readsAsBarRow(set, coupling);",
+      "replace": "return !oneUnit && readsAsBarRow(set, coupling);",
+      "kills": [
+        "the session totals for work one unit did (VW-1176) are complete on a bar lift when the set was stated as worked by: left"
+      ]
+    },
+    {
+      "name": "partners are looked up among the first set's lifter only",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "await readPairRows(store, sets)",
+      "replace": "(await readPairRows(store, sets)).filter((row) => row.lifter === sets[0]?.lifter)",
+      "kills": [
+        "the session totals for work two units did (VW-1176) add both units for each of two people in one session, the owner first",
+        "the session totals for work two units did (VW-1176) add both units for each of two people in one session, the guest first",
+        "the session totals for work two units did (VW-1176) add both units when only one row was given to another lifter"
+      ]
+    },
+    {
+      "name": "a row moved to another lift is still the partner",
+      "file": "src/store/partner-rows.ts",
+      "find": "row.bilateralGroupId === set.bilateralGroupId &&\n      row.exerciseId === set.exerciseId,",
+      "replace": "row.bilateralGroupId === set.bilateralGroupId,",
+      "kills": [
+        "the session totals for work two units did (VW-1176) never count a pair on two lifts when one row was moved to another lift"
       ]
     }
   ]

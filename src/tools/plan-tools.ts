@@ -1952,8 +1952,8 @@ async function suggestProgression(
 export type NextLoadStore = Pick<
   SessionStore,
   | 'getSession'
-  | 'getSetsForExercise'
   | 'getSetsForSession'
+  | 'getSetsInBilateralGroup'
   | 'getMostRecentSessionIdForExercise'
   | 'getDietPhaseCovering'
   | 'getSelfReportsForUser'
@@ -2012,8 +2012,7 @@ export async function suggestNextLoad(
   const loadLbs = await nextLoadLbs(store, basis, basisAge, topLoadLbs, suggestion.delta);
   if (basis.lift === 'unreadable') return holdUnreadable({ suggestion, loadLbs });
   if (!isBar) return { suggestion, loadLbs };
-  const { exerciseId } = plannedExercise;
-  const problem = await readBarProblem(store, exerciseId, working);
+  const problem = await readBarProblem(store, working);
   const { delta, reasoning } = suggestion;
   const bar = onBar({ delta, loadLbs, reasoning, onReturn }, problem);
   return { suggestion: { ...suggestion, ...bar }, loadLbs: bar.nextLoad?.totalLbs ?? null };

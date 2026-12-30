@@ -218,6 +218,8 @@ export interface SessionModel {
   /** Null when the settings cascade has not reported a weight (e.g. mock adapter). */
   weightLbs: number | null;
   unit: 'lbs' | 'kg';
+  /** Whether the cable holds that weight, for the worst unit. Absent means not known (VW-1143). */
+  loadState?: 'loaded' | 'unloaded' | 'unknown';
   /**
    * Prescribed tempo tuple [ecc, pauseBottom, con, pauseTop]. OPTIONAL — a set may carry no
    * prescribed tempo (coach left it unset and no exercise default); the live view then hides

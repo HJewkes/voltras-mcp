@@ -238,6 +238,16 @@
       "kills": [
         "a lift left out for weeks while others were trained (VW-1207) suggests the plain step once the weeks of the climb have passed"
       ]
+    },
+    {
+      "name": "the units are not sent",
+      "file": "src/control/read-offer.ts",
+      "find": "{ ...offer, slots: target.slots }",
+      "replace": "offer",
+      "kills": [
+        "with no offer, the units a step down goes to are only the one the card names, with two connected",
+        "with no offer, the units a step down goes to are both units of a bar"
+      ]
     }
   ]
 }

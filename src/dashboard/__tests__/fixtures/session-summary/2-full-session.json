@@ -126,6 +126,7 @@
         "targetWeightLbs": 120
       },
       "progressionNote": null,
+      "trainedSince": false,
       "previous": null,
       "loadDrift": null
     },
@@ -217,6 +218,7 @@
         "targetWeightLbs": 100
       },
       "progressionNote": null,
+      "trainedSince": false,
       "previous": {
         "startedAt": "2026-10-13T17:00:00.000Z",
         "sets": [
@@ -338,6 +340,7 @@
         "targetWeightLbs": 80
       },
       "progressionNote": null,
+      "trainedSince": false,
       "previous": null,
       "loadDrift": null
     },
@@ -393,6 +396,7 @@
       ],
       "progression": null,
       "progressionNote": "Not in your current program, so there is no load to progress.",
+      "trainedSince": false,
       "previous": null,
       "loadDrift": null
     }

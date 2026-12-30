@@ -40,7 +40,7 @@ import type { SessionPaceView } from '../read-models/session-pace.js';
 import type { TrainingIntent, VelocityLossThresholdSource } from '../../schemas/set.js';
 import type { FatigueStop } from '../../state/velocity-loss-intent.js';
 import type { ResolvedRest } from '../../analytics/rest-defaults.js';
-import type { SnapshotRest as ServedRest } from '../read-models/snapshot.js';
+import type { SnapshotResponse, SnapshotRest as ServedRest } from '../read-models/snapshot.js';
 // Every user-facing limb/side label goes through here — never off `slotId` inline
 // (VMCP-04.12), so the coming snapshot `side` field is a one-function change.
 import { limbLabel, limbSlotBadge } from './limb';
@@ -317,6 +317,10 @@ export interface SnapshotDeviceEntry {
    * it — the dual view then shows an awaiting state for that side, never a fake one.
    */
   sets?: { active: SnapshotActiveSet | null; completed?: SnapshotCompletedSet[] };
+  /** When a load was last set on this unit and read back, by the server's clock (VW-1143). */
+  loadConfirmedAt?: number;
+  /** Whether the cable is loaded. `unknown` or absent may be loaded (VW-1143). */
+  loadState?: 'loaded' | 'unloaded' | 'unknown';
 }
 
 /** Client-side view of the `/api/snapshot` JSON shape (server: buildSnapshot). */
@@ -376,6 +380,14 @@ export interface Snapshot {
    * server or a hand-built test snapshot, which reads as true.
    */
   mayBeLoaded?: boolean;
+  /** Sent back untouched with a command (VW-1143). */
+  freshness?: SnapshotResponse['freshness'];
+  /** What "Next exercise" would move to; null when a tap would be refused. */
+  nextExercise?: SnapshotResponse['nextExercise'];
+  /** What "Start workout" would open; null when there is nothing to start. */
+  workoutOffer?: SnapshotResponse['workoutOffer'];
+  /** What "Apply" would set each unit to, or why there is nothing to offer. */
+  offeredLoad?: SnapshotResponse['offeredLoad'];
   /**
    * Monotonic server send-order stamp (VMCP-03.04). Present on both the poll
    * response and the `snapshot` SSE push; the store applies a snapshot only when

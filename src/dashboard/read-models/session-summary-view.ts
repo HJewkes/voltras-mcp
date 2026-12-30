@@ -52,6 +52,11 @@ export interface SessionSummarySet {
   velocityLossPct: number | null;
   bestRepVelocity: number | null;
   /**
+   * Each rep's mean concentric speed in m/s, in order: the numbers `bestRepVelocity` and
+   * `velocityLossPct` are read from. Empty when the set has no velocity telemetry (VW-1177).
+   */
+  repVelocities: number[];
+  /**
    * Expected rep range for a velocity-loss-terminated set at this load, from
    * this lifter's own history (VW-301) — never a point estimate, because
    * Jukic et al. 2023 found reps-to-a-fixed-VL-threshold carry 95% limits of
@@ -136,6 +141,8 @@ export interface SessionSummaryExercise {
   progression: SessionSummaryProgression | null;
   /** Why `progression` is null, when it is. */
   progressionNote: string | null;
+  /** The lift was trained on a later day, which sets its next load: this page names none. */
+  trainedSince: boolean;
   /**
    * VW-300: set when a WORKING set at this exercise's programmed absolute
    * load implies a %1RM that has drifted materially from the programmed one,

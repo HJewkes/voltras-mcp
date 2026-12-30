@@ -34,8 +34,10 @@ import { readLiftUnits, type LiftUnitsSource } from '../../plan/lift-units.js';
 import { withPlannedLoad } from '../../plan/planned-load-read.js';
 import { statedPlannedLoad } from '../../plan/planned-weight-view.js';
 import {
+  getRepMeanVelocity,
   getSetFatigueVerdict,
   getSetVelocitySummary,
+  type Rep,
   type Set as AnalyticsSet,
 } from '@voltras/workout-analytics';
 
@@ -82,6 +84,7 @@ import {
 import { normaliseVelocityToMps } from '../../store/velocity-units.js';
 import { isLoggedSet, rowOrLoggedReps } from '../../store/rep-count.js';
 import { bodySideOf } from '../../store/body-side.js';
+import type { PartnerStore } from '../../store/partner-rows.js';
 
 export type {
   SessionSummaryExercise,
@@ -91,7 +94,7 @@ export type {
 };
 
 /** The `SessionStore` slice the summary needs beyond the planning methods. */
-export interface DashboardSessionStore extends LoadDriftStore, PreviousSetsStore {
+export interface DashboardSessionStore extends LoadDriftStore, PreviousSetsStore, PartnerStore {
   getSession(id: string): Promise<StoredSession | undefined>;
   getSetsForSession(sessionId: string): Promise<StoredSet[]>;
   listSessions(filter: {
@@ -252,7 +255,7 @@ async function buildExerciseSummary(
     .filter((v): v is number => v !== null);
   const scored = scoreVerdictSet(sets, setViews);
 
-  const { progression, progressionNote } = await resolveProgression(deps, {
+  const { progression, progressionNote, trainedSince } = await resolveProgression(deps, {
     exerciseId,
     sets,
     sessionId: session.id,
@@ -273,6 +276,7 @@ async function buildExerciseSummary(
     sets: setViews,
     progression,
     progressionNote,
+    trainedSince: trainedSince ?? false,
     loadDrift,
     previous: await resolvePrevious(deps.store, { exerciseId, session, sets }),
   };
@@ -351,6 +355,7 @@ function toSetView(
     setPurpose: setPurposeOf(set),
     velocityLossPct: velocity.lossPct ?? null,
     bestRepVelocity: velocity.best ?? null,
+    repVelocities: velocity.reps,
     expectedRepRange: expectedRangeFor(set),
     side: bodySideOf(set) ?? null,
     bilateralGroupId: set.bilateralGroupId ?? null,
@@ -361,8 +366,11 @@ function toSetView(
  * A logged set carries no reps to measure, and the analytics summary reads an empty set as
  * 0 loss at 0 m/s: absent is the honest answer, so both fields render as unknown.
  */
-function setVelocity(set: StoredSet): { lossPct?: number; best?: number } {
-  return isLoggedSet(set) ? {} : getSetVelocitySummary(toAnalyticsSet(set));
+function setVelocity(set: StoredSet): { lossPct?: number; best?: number; reps: number[] } {
+  if (isLoggedSet(set)) return { reps: [] };
+  const analyticsSet = toAnalyticsSet(set);
+  const { lossPct, best } = getSetVelocitySummary(analyticsSet);
+  return { lossPct, best, reps: analyticsSet.reps.map((rep: Rep) => getRepMeanVelocity(rep)) };
 }
 
 /**
@@ -404,6 +412,10 @@ async function resolveExpectedRepRanges(
   };
 }
 
+type ProgressionAnswer = Pick<SessionSummaryExercise, 'progression' | 'progressionNote'> & {
+  trainedSince?: true;
+};
+
 /**
  * Score this exercise's sets against its planned row using the SAME heuristic
  * `plan.suggest_progression` runs. The basis session is the one being summarised
@@ -418,11 +430,20 @@ async function resolveProgression(
     sessionId: string;
     programId: string | undefined;
   },
-): Promise<{ progression: SessionSummaryProgression | null; progressionNote: string | null }> {
+): Promise<ProgressionAnswer> {
   if (args.exerciseId === null) {
     return {
       progression: null,
       progressionNote: 'Sets recorded no exercise; nothing to progress.',
+    };
+  }
+  // Ahead of the plan checks: on an old page those would read as advice the lift lacks.
+  const lifter = args.sets.some((s) => s.lifter === undefined) ? undefined : args.sets[0]?.lifter;
+  if (await wasTrainedLater(store, args.exerciseId, args.sessionId, lifter)) {
+    return {
+      progression: null,
+      trainedSince: true,
+      progressionNote: 'You have trained this lift since, so the later session sets its next load.',
     };
   }
   if (args.programId === undefined) {
@@ -439,13 +460,6 @@ async function resolveProgression(
       // The page heads the band with the exercise's display name, so the note
       // repeats no id (VW-944: the raw catalog id used to show here in quotes).
       progressionNote: 'Not in your current program, so there is no load to progress.',
-    };
-  }
-  const lifter = args.sets.some((s) => s.lifter === undefined) ? undefined : args.sets[0]?.lifter;
-  if (await wasTrainedLater(store, args.exerciseId, args.sessionId, lifter)) {
-    return {
-      progression: null,
-      progressionNote: 'You have trained this lift since, so the later session sets its next load.',
     };
   }
   const plannedLbs = await plannedUnitLoad(units, planned);

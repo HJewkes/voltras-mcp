@@ -55,6 +55,9 @@ planned exercises per muscle. `/api/muscle-week` (VW-329) answers the adjacent q
 how much you actually trained each muscle this week, and whether that is a lot or a little.
 `/api/muscle-strength` (VW-330) answers the third — which muscles are actually getting
 stronger; it has [its own section below](#per-muscle-strength-api-muscle-strength).
+`/api/session-summary/:sessionId` lists each set with its reps, load, best rep and velocity loss,
+and `repVelocities`, the mean speed of every rep in m/s (`src/dashboard/read-models/session-summary-view.ts`<!-- anchor: repVelocities: number[]; -->).
+The list is empty for a set with no bar-speed data.
 `/api/muscle-recovery` (VW-332) answers the fourth: when you last trained each muscle, and
 how that session went against the one before it. The body-map page (VW-323) reads all four:
 the muscle side sheet's "Last trained" line comes from `/api/muscle-recovery`
@@ -421,6 +424,12 @@ is not `off`. `mayBeLoaded` is `false` only when every unit reads unloaded. A un
 unknown, or that went offline while it may have been loaded, makes it `true`. Between sets a page
 hides the button only on a fresh `false`: when updates stop arriving, the button comes back.
 
+Each entry of `devices` has its own `loadState`, at every level: `loaded`, `unloaded` or `unknown`,
+which may be loaded. Before the first set the page says "Set to 40 lbs" only on a fresh `unloaded`,
+"Loaded" on `loaded`, and "May be loaded" otherwise
+(`src/dashboard/spa/live-page/EmptyLiveView.tsx`). A shared bar takes the worse of its two units.
+`weightLbs` is only what a unit is set to.
+
 ## Control commands
 
 Every other control route is a command: one `POST` for one thing a tap may do between sets.
@@ -571,6 +580,10 @@ An offer is `{ kind: "offer", id, perUnitLbs, totalLbs, basis, slots }`:
 Anything the server does not know gives `{ kind: "none", reason, message }` instead. `message` is
 one line for the lifter. The last working load is never offered in place of a planned one.
 
+A step down needs no planned load, so this answer also carries `slots`, the units one would go to. It
+is left out when the server cannot tell which they are, for example with no setup card or with a unit
+missing. A step down is refused then too.
+
 | `reason`                                                                                                                | What is not known or not allowed                                                                                                                         |
 | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `no_weight`                                                                                                             | The plan row has no weight                                                                                                                               |
@@ -600,6 +613,13 @@ coach's own [`bilateral.cascade`](/reference/bilateral) once, on every unit in t
 - `failed` means **not confirmed**, on every side, even if only one unit had the problem. The message is
   "Not confirmed. Do not lift. Check the unit's screen." There is no retry and no undo.
 - `result` is `{ perUnitLbs, slots }` on both: what was asked, not what a unit holds.
+- On `failed`, `result.endedAt` is when the command was over, in the server's epoch ms. It is left
+  out when a write may still be on its way, as after `LEASE_LOST` or `LOAN_EXPIRED`.
+- At this level `/api/snapshot` has `loadConfirmedAt` on each entry of `devices`: when
+  `bilateral.cascade` last set a load on that unit and read it back with no cable loaded, whoever
+  asked for it. A time after `endedAt` means that the failed load has been replaced. The next
+  cascade on the unit, or a new connection, takes it away. `device.set_weight` reads nothing back
+  and does not count.
 - A release that starts on any of these units, or on the other side of their bar, stops the writes
   to every unit (`RELEASE_PENDING`). So does a slot that takes another unit (`UNIT_CHANGED`).
   `result.units` then lists `written`, `failed` and `notWritten` per unit, because the two sides may
