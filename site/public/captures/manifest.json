@@ -1,5 +1,5 @@
 {
-  "definitionHash": "8dd2a2f0769b7b50bb8aed251e471529f9a04c19b8b067557fac9b901fa94f41",
+  "definitionHash": "b83c246249b1a4852347793a74ba9dc94374596ae467121e3b450ed231870029",
   "viewport": {
     "width": 1440,
     "height": 900
@@ -140,21 +140,21 @@
       "name": "session-summary-tablet",
       "scenario": "planned",
       "route": "/app#/summary",
-      "caption": "The session summary on an iPad held upright, each band stacked top to bottom.",
+      "caption": "The session summary on an iPad held upright, with the cards in two columns.",
       "file": "session-summary-tablet.png",
       "waitFor": {
         "kind": "sessions-ended",
         "minSessions": 3
       },
-      "assertedText": ["Session complete", "NEXT TIME · REPS VS PLAN"],
+      "assertedText": ["Session complete", "Next time"],
       "assertedValues": [
-        "VL 12%→12% e1RM 163→163 · 0% #1 5 140 lb VL12% #2 5 140 lb VL12%",
-        "NEXT TIME · REPS VS PLAN 135 lb Back off 5 lb 2×12–15 5 5 Moved well · missed reps"
+        "Set Reps Load Slowed 1 5 140 lb 12% 2 5 140 lb 12%",
+        "Next time 135 lb Back off 5 lb Moved well · missed reps"
       ],
       "width": 820,
       "height": 1180,
-      "bytes": 70351,
-      "sha256": "f2b3b2c70cfe2a13463232016e3b1b3e24bd89f90b29cf020c6d223f10b1d87b"
+      "bytes": 73379,
+      "sha256": "55454c46797c6e5ac199c929f01929cb3917c418f13a28fe101544e9f5838b97"
     },
     {
       "name": "plan-builder",
