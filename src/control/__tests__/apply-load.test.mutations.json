@@ -276,6 +276,33 @@
       "kills": [
         "apply planned load sets half a bar total on each unit, and is ok once both report it"
       ]
+    },
+    {
+      "name": "a repeat for another lift runs",
+      "file": "src/control/freshness.ts",
+      "find": "  if (shown.exercise !== current.exercise) return 'exercise_changed';\n",
+      "replace": "",
+      "kills": [
+        "a repeat of a tap made for another lift or session is refused on another lift, for the planned load and for a step"
+      ]
+    },
+    {
+      "name": "a repeat for another session runs",
+      "file": "src/control/freshness.ts",
+      "find": "  if (shown.sessionId !== current.sessionId) return 'session_changed';\n",
+      "replace": "",
+      "kills": [
+        "a repeat of a tap made for another lift or session is refused on a new session, for the planned load and for a step"
+      ]
+    },
+    {
+      "name": "an offer from another session is applied",
+      "file": "src/control/apply-load.ts",
+      "find": "if (id !== offerId || perUnitLbs !== shownLbs) {",
+      "replace": "if (id === '' || perUnitLbs !== shownLbs) {",
+      "kills": [
+        "a repeat of a tap made for another lift or session never sets the old planned load on a new session, even from a new screen"
+      ]
     }
   ]
 }
