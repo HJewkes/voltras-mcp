@@ -2726,6 +2726,12 @@ export interface SessionStore extends ExerciseSetupStore {
   putProgramAssignmentIfAbsent(
     a: StoredProgramAssignment,
   ): Promise<{ assignment: StoredProgramAssignment; created: boolean }>;
+  /**
+   * Remove these links, unless one of their sessions has a stored set, or the owner has any set
+   * started at or after `since`: then nothing is removed and this resolves `false`. The check and
+   * the removal are one transaction, made before the call returns (VW-1174).
+   */
+  removeUnusedAssignments(ids: readonly string[], since: string): Promise<boolean>;
   /** Return every assignment that links to a given session. */
   getAssignmentsForSession(sessionId: string): Promise<StoredProgramAssignment[]>;
   /**

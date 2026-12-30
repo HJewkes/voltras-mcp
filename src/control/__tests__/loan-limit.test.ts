@@ -19,6 +19,7 @@ import { BUSY_TIMEOUT_MS } from '../../store/busy-timeout.js';
 import { endWorkoutCommand } from '../end-workout.js';
 import { RELEASE_ANSWER_MS, releaseLoad } from '../release-load.js';
 import { controlCommand, type CommandResult } from '../run-command.js';
+import { startWorkoutCommand } from '../start-workout.js';
 import { setUpBench, type Bench } from './fixtures/workout-bench.js';
 
 const CASCADE = { mode: 'WeightTraining', weightLbs: 40, eccentricOverloadLbs: 0, chainsLbs: 0 };
@@ -266,6 +267,22 @@ it('"End workout" does not bring back an idle session whose end fails after the 
   await finish();
   expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('persisting'), expect.anything());
   expect(bench.live('left').session).toBeUndefined();
+});
+
+it('"End workout" takes no start back once its loan is over', async () => {
+  await bench.tap(startWorkoutCommand(bench.deps), { workoutId: 'day-a' });
+  const { step, finish } = held();
+  const real = bench.state.store.putSession.bind(bench.state.store);
+  const ended = vi.spyOn(bench.state.store, 'putSession').mockImplementation(async (session) => {
+    if (ended.mock.calls.length === 2) await step();
+    return real(session);
+  });
+  const tap = bench.tap(endWorkoutCommand(bench.deps));
+  await pass(LOAN_LIMIT_MS);
+  expect(await tap).toMatchObject(EXPIRED);
+  await finish();
+  expect(await bench.openRows()).toEqual([]);
+  expect(await bench.linked()).toHaveLength(2);
 });
 
 it('a command that ends well after another client took the units is not confirmed', async () => {

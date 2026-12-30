@@ -44,6 +44,7 @@ import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
 import { readEarlierMarks } from './guided-load-marks.js';
 import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
+import type { StartLink } from './start-links.js';
 import type { UnloadHold } from './unload-hold.js';
 
 import type { Config } from '../config.js';
@@ -301,6 +302,8 @@ export interface ServerState {
    * `device-load-marks.ts`. Absent until the first one is stowed.
    */
   stowedLoadMarks?: Map<string, LoadUncertainty>;
+  /** The plan links "Start workout" made, by assignment id. See `start-links.ts` (VW-1174). */
+  startLinks?: Map<string, StartLink>;
   /** See `guided-load-marks.ts`: units seen since the stored marks could not be read (VW-1201). */
   unreadLoadMarks?: Set<string>;
   /**

@@ -461,7 +461,8 @@ session on each connected unit, on the workout's first cable lift, and links eac
 needs `VMCP_DASHBOARD_CONTROL` at `workout` or higher.
 
 `result` is the same as for End workout below. Linking marks the workout done in the plan, as
-[`plan.attach_to_session`](/reference/plan) does.
+[`plan.attach_to_session`](/reference/plan) does. [End workout](#end-workout) takes that back when no
+set was recorded.
 
 | `outcome` | `error`              | What is left                                                       |
 | --------- | -------------------- | ------------------------------------------------------------------ |
@@ -485,6 +486,11 @@ at `workout` or higher. `result` is `{ workoutId, units: [{ slot, sessionOpen }]
 `failed`. `workoutId` is `null` when no session was linked to a planned workout; the sessions still
 end.
 
+**With no set recorded, a workout that Start workout opened is not marked done.** Its links are
+removed, the plan offers it again, and `workoutId` is `null`. It is marked done as usual when any unit
+recorded a set, when a free-weight set was logged since the start, or when the coach attached or
+completed the workout.
+
 | `outcome` | `error`           | What is left                                                          |
 | --------- | ----------------- | --------------------------------------------------------------------- |
 | `refused` | `set_open`        | Nothing changed. "Finish the set first."                              |
@@ -492,6 +498,7 @@ end.
 | `failed`  | `complete_failed` | Every session is still open                                           |
 | `failed`  | `end_failed`      | Marked done, with a session still open where `sessionOpen` is `true`  |
 | `failed`  | `may_be_loaded`   | Every session ended, but a unit may hold a load. Use its own controls |
+| `failed`  | `still_done`      | Every session ended with no set, but the workout still counts as done |
 
 A session idle for 6 hours is ended at its last rep, and is not counted as part of this workout.
 After `complete_failed` or `end_failed`, a new tap with a new `actionId` finishes the job.
