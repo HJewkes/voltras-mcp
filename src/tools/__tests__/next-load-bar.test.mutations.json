@@ -4,7 +4,7 @@
     {
       "name": "the plain 5 lb step is added to each unit",
       "file": "src/tools/plan-tools.ts",
-      "find": "{ step: barStep(topLoadOf(working)) }",
+      "find": "{ step: barStep(topLoadOf(working) ?? basis.plannedLbs) }",
       "replace": "{}",
       "kills": [
         "the step on a shared bar (VW-1176) is up from 80 in the total",
@@ -90,7 +90,7 @@
     {
       "name": "the report does not say the lift is on a bar",
       "file": "src/tools/report-tools.ts",
-      "find": "      lift: await readLiftUnits(state, exerciseId),\n",
+      "find": "      plannedLbs: statedPlannedLoad(planned, lift)?.perUnitLbs,\n      lift,\n",
       "replace": "",
       "kills": [
         "the step on a shared bar (VW-1176) is the same on the tool, the summary and the report"
@@ -161,6 +161,25 @@
       "replace": "(set.barLoad.effort ?? set)",
       "kills": [
         "the sets above the next load (VW-1176) estimate no max when the other unit is not on record"
+      ]
+    },
+    {
+      "name": "a step from the planned load goes under the lightest setting",
+      "file": "src/tools/plan-tools.ts",
+      "find": "barStep(topLoadOf(working) ?? basis.plannedLbs)",
+      "replace": "barStep(topLoadOf(working))",
+      "kills": [
+        "the step on a shared bar (VW-1176) steps down from a light planned total to the lightest setting at most, on all three"
+      ]
+    },
+    {
+      "name": "the return fields keep the heavier unit's load",
+      "file": "src/tools/plan-tools.ts",
+      "find": "...returnAtMost(suggestion, nextLoad.perUnitLbs), ",
+      "replace": "",
+      "kills": [
+        "a shared bar on the way back from a break (VW-1176) never goes above the lighter unit when the two were set differently",
+        "a shared bar on the way back from a break (VW-1176) gives the climb back at the lighter unit too when the two were set differently"
       ]
     }
   ]
