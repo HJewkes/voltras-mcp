@@ -68,6 +68,19 @@ export function hearUnits(doubt: LoadDoubt, devices: Units): LoadDoubt | null {
   return orNull(doubt, left);
 }
 
+/**
+ * The doubt, or null while the lift on screen uses none of its units (VW-1143). It is kept either
+ * way, and is back with the next lift that does. Units nobody can name count as used.
+ */
+export function doubtForLift(doubt: LoadDoubt | null, snapshot: Snapshot | null): LoadDoubt | null {
+  const ofLift = snapshot?.offeredLoad?.slots;
+  if (doubt === null || ofLift === undefined) return doubt;
+  // A set can run on a unit that the setup card does not name.
+  const inSet = snapshot!.devices.filter(({ sets }) => sets?.active != null);
+  const used = [...ofLift, ...inSet.map(({ slotId }) => slotId)];
+  return doubt.slots.some((slot) => used.includes(slot)) ? doubt : null;
+}
+
 /** A unit that moved can still be listed on its old slot, offline. */
 function findUnit({ deviceId }: DoubtedUnit, devices: Units): Units[number] | undefined {
   if (deviceId === undefined) return undefined;

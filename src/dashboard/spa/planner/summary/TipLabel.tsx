@@ -7,6 +7,7 @@ import {
   type TypographyVariant,
 } from '@titan-design/react-ui';
 
+import { TOUCH_TARGET_PX } from '../../checkin/CheckinSteps';
 import { SPACE } from '../design';
 
 /**
@@ -18,11 +19,20 @@ export function TipLabel(props: {
   label: string;
   tip: string;
   variant?: TypographyVariant;
+  /** `touch` gives the label a full-size tap area without growing its text. */
+  size?: 'touch';
 }): React.JSX.Element {
   const ink = useOnSurfaceColor('secondary');
   return (
     <TipTrigger label={props.label} content={<Typography variant="body2">{props.tip}</Typography>}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: SPACE.xxs }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: SPACE.xxs,
+          minHeight: props.size === 'touch' ? TOUCH_TARGET_PX : undefined,
+        }}
+      >
         <Typography variant={props.variant ?? 'body2'} color="secondary">
           {props.label}
         </Typography>

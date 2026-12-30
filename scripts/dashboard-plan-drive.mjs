@@ -53,6 +53,7 @@
 //   node scripts/dashboard-plan-drive.mjs                 # :7726, holds open
 //   node scripts/dashboard-plan-drive.mjs --port=7810 --sets=3
 //   node scripts/dashboard-plan-drive.mjs --pinned-reps=5 # deterministic sets
+//   node scripts/dashboard-plan-drive.mjs --plan-only     # start the workout from the page
 //   HOLD=0 node scripts/dashboard-plan-drive.mjs          # exit after the workout
 //
 // Open http://127.0.0.1:<port>/app BEFORE/DURING the run — while the session is open
@@ -97,6 +98,8 @@ const PINNED_REPS = Number(flag('pinned-reps', 0));
 /** How long a pinned set stays open, parked, after its burst — the window a screenshot lands in. */
 const SETTLE_MS = Number(flag('settle-ms', 8000));
 const HOLD = flag('hold', process.env.HOLD ?? '1') !== '0';
+/** Connect and seed the plan, and open no session: "Start workout" on the page does that. */
+const PLAN_ONLY = flag('plan-only', 'false') !== 'false';
 const DB_PATH =
   process.env.VMCP_DB_PATH ?? path.join(os.tmpdir(), `vmcp-plan-drive-${PORT}.sqlite`);
 const DEVICE_ID = 'mock-voltra-plan';
@@ -403,8 +406,12 @@ async function main() {
   }
 
   const templateId = await seedPlan();
-  for (let i = 0; i < PLANNED.length; i++) await runPlannedExercise(i, templateId);
-  log(`planned workout complete: ${PLANNED.length} exercises through the real pipeline`);
+  if (PLAN_ONLY) {
+    log('plan only: no session opened');
+  } else {
+    for (let i = 0; i < PLANNED.length; i++) await runPlannedExercise(i, templateId);
+    log(`planned workout complete: ${PLANNED.length} exercises through the real pipeline`);
+  }
 
   if (HOLD) {
     log('HOLD=1 — server + dashboard staying up. Ctrl-C to exit.');
