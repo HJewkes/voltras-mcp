@@ -181,6 +181,11 @@ export const REST_LINES = {
     'Next: {{exercise}}, set {{set}} of {{sets}}',
     'Names the set the rest leads into, from the plan.',
   ),
+  nextWeight: engineeringDefault(
+    'live.rest.next-weight',
+    'Tap Next exercise to set its weight.',
+    'The load card is away before a new lift, so this names the button that brings it back.',
+  ),
   extendButton: engineeringDefault('live.rest.extend.button', '+30 s', 'Names what one tap adds.'),
   skipButton: engineeringDefault('live.rest.skip.button', 'Skip', 'Names what the tap does.'),
   tapRestOver: engineeringDefault(
@@ -304,6 +309,11 @@ export const WORKOUT_LINES = {
   unlockToChange: engineeringDefault(
     'live.workout.unlock-to-change',
     'Hold 1 second to change the workout',
+    WORKOUT_WORDS,
+  ),
+  unlockForNext: engineeringDefault(
+    'live.workout.unlock-for-next',
+    'Hold 1 second for Next exercise',
     WORKOUT_WORDS,
   ),
   notChanged: engineeringDefault('live.workout.not-changed', 'Not changed.', WORKOUT_WORDS),

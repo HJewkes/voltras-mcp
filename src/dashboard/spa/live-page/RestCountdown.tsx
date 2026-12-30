@@ -1,33 +1,85 @@
 import { useState, type ReactElement } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
-import { TimerReadout, useOnSurfaceColor } from '@titan-design/react-ui';
+import { useStore } from 'zustand';
+import { Surface, TimerReadout, useOnSurfaceColor } from '@titan-design/react-ui';
 import { RestTimer } from '@titan-design/react-ui/workout';
 
-import { REST_LINES } from '../../../coach-copy/dashboard.js';
+import { LOAD_LINES, REST_LINES } from '../../../coach-copy/dashboard.js';
 import { LoadCard } from '../control/LoadCard';
-import { useHasLoadCard } from '../control/use-load-card';
+import { useHasLoadCard, useLoadDoubt } from '../control/use-load-card';
+import { dashboardStore } from '../store';
+import { hasNextExercise, NextExerciseControl } from '../control/WorkoutButtons';
+import { PlannedLockup } from '../PlannedLockup';
+import { useIsPhoneViewport } from '../use-viewport';
 import { BigButton } from './BigButton';
 import { nextSetLine, restCaption, setCountLine } from './live-copy';
-import { activeCompletedSets, type DashboardModel, type RestTapModel } from './model';
+import {
+  activeCompletedSets,
+  type DashboardModel,
+  type PlannedExerciseModel,
+  type RestTapModel,
+} from './model';
+import { nextNewLift } from './next-lift';
 import { restLayout, type RestLayout } from './rest-layout';
 import { sendRestTap, type RestTapFailure, type RestTapKind } from './rest-taps';
+
+interface NextSet {
+  line: string;
+  /** The planned lift whose sets, reps and load go under the line. */
+  lift?: PlannedExerciseModel;
+  /** How to get to its load. */
+  hint?: string;
+}
 
 /**
  * The honest "next up" line, or undefined when the store can't name one. Same exercise while
  * sets remain; otherwise the next planned exercise (VW-49). Never invented.
+ *
+ * The load card names the planned load of the lift in hand, so the lift is added only where there
+ * is no card, or for a new lift, which the card does not cover yet.
  */
-function nextSetInfo(model: DashboardModel): string | undefined {
+function nextSetInfo(model: DashboardModel, hasCard: boolean): NextSet | undefined {
   const { session } = model;
   const doneCount = activeCompletedSets(session).length;
   if (session.plannedSets !== null && doneCount < session.plannedSets) {
-    return setCountLine(
-      nextSetLine(session.exerciseName, doneCount + 1, session.plannedSets),
-      session,
-    );
+    const { exerciseName, plannedSets, plannedExercises } = session;
+    const line = setCountLine(nextSetLine(exerciseName, doneCount + 1, plannedSets), session);
+    // Last time's load is not a planned one.
+    if (hasCard || session.prescriptionSource === 'derived') return { line };
+    const [lift, ...repeats] = plannedExercises.filter((e) => e.active);
+    // Planned twice, the lift has two loads, and nothing says which one this set is.
+    if (lift === undefined || repeats.length > 0) return { line };
+    return { line, lift };
   }
-  const activeIndex = session.plannedExercises.findIndex((e) => e.active);
-  const next = activeIndex >= 0 ? session.plannedExercises[activeIndex + 1] : undefined;
-  return next && nextSetLine(next.name, 1, next.plannedSets);
+  const lift = nextNewLift(session);
+  return lift && { line: nextSetLine(lift.name, 1, lift.plannedSets), lift };
+}
+
+interface RestNext {
+  next: NextSet | undefined;
+  /** Whether the load card is due. */
+  hasCard: boolean;
+  /** Whether the screen has a Next exercise button of its own. */
+  hasNextButton: boolean;
+}
+
+function useRestNext(model: DashboardModel): RestNext {
+  const isNewLift = nextNewLift(model.session) !== undefined;
+  const hasDoubt = useLoadDoubt() !== null;
+  const hasLoadCard = useHasLoadCard();
+  const canMoveOn = useStore(dashboardStore, (s) => hasNextExercise(s.snapshot));
+  // A phone has the workout list, and its button, in a sheet.
+  const isPhone = useIsPhoneViewport();
+  // The card's buttons act on the lift just finished. "Do not lift" stays up whatever comes next.
+  const hasCard = hasLoadCard && (hasDoubt || !isNewLift);
+  const next = nextSetInfo(model, hasCard);
+  const isOffered = isNewLift && !hasDoubt && canMoveOn;
+  const isHinted = isOffered && !isPhone && hasLoadCard;
+  return {
+    next: next && isHinted ? { ...next, hint: REST_LINES.nextWeight.text } : next,
+    hasCard,
+    hasNextButton: isOffered && isPhone,
+  };
 }
 
 /**
@@ -109,6 +161,60 @@ function Line({
   );
 }
 
+function NextLines({
+  next: { line, lift, hint },
+  size,
+  hintSize = size,
+  tone = 'primary',
+}: {
+  next: NextSet;
+  size: number;
+  hintSize?: number;
+  tone?: 'primary' | 'secondary';
+}): ReactElement {
+  return (
+    <>
+      <Line size={size} tone={tone}>
+        {line}
+      </Line>
+      {lift !== undefined && (
+        <PlannedLockup
+          sets={lift.plannedSets}
+          reps={lift.repsLabel}
+          weightLbs={lift.weightLbs}
+          reading={lift.weightReading}
+          fontSize={Math.min(size, MAX_LOCKUP_TEXT)}
+        />
+      )}
+      {lift?.weightLbs === null && (
+        <Line size={hintSize} tone="secondary">
+          {LOAD_LINES.noOffer.text}
+        </Line>
+      )}
+      {hint !== undefined && (
+        <Line size={hintSize} tone="secondary">
+          {hint}
+        </Line>
+      )}
+    </>
+  );
+}
+
+/**
+ * The next lift and the button that moves on to it, on a phone. It goes under +30 s and Skip, so
+ * neither one moves when the button becomes a question.
+ */
+function NextLiftCard({ next, size }: { next: NextSet; size: number }): ReactElement {
+  return (
+    <Surface raise={1} testID="next-lift-card" style={{ padding: 14, gap: 12 }}>
+      <View style={{ gap: 2 }}>
+        <NextLines next={next} size={size} />
+      </View>
+      <NextExerciseControl />
+    </Surface>
+  );
+}
+
 /** What comes next, how long the rest is, and why the last tap did not count if it did not. */
 function RestLines({
   next,
@@ -116,16 +222,16 @@ function RestLines({
   failure,
   layout,
 }: {
-  next: string | undefined;
+  next: NextSet | undefined;
   caption: string;
   failure: string | null;
   layout: RestLayout;
 }): ReactElement {
   const { nextText, captionText } = layout;
   const nextLine = next !== undefined && (
-    <Line key="next" size={nextText} tone="primary">
-      {next}
-    </Line>
+    <View key="next" style={{ alignItems: layout.isBeside ? 'flex-start' : 'center' }}>
+      <NextLines next={next} size={nextText} hintSize={captionText} />
+    </View>
   );
   const captionLine = (
     <View key="caption" testID="rest-caption">
@@ -148,6 +254,8 @@ function RestLines({
   );
 }
 
+/** The longest load still fits beside an iPad's ring at this size. */
+const MAX_LOCKUP_TEXT = 20;
 const TIGHT_BUTTONS = { button: 64, buttonText: 24 };
 /** The rest buttons are shorter than this on a phone only. */
 const PHONE_BUTTON_BELOW = 100;
@@ -157,15 +265,15 @@ function RestRing({
   model,
   totalSeconds,
   next,
+  hasCard,
+  hasNextButton,
 }: {
   model: DashboardModel;
   totalSeconds: number;
-  next: string | undefined;
-}): ReactElement {
+} & RestNext): ReactElement {
   const layout = restLayout(useWindowDimensions());
   const rest = model.rest ?? null;
   const { tap, failure } = useRestTaps(rest);
-  const hasCard = useHasLoadCard();
   // Beside the ring there is room for the card or for tall buttons, not for both.
   const isTight = hasCard && layout.isBeside;
   const buttons = isTight ? { ...layout, ...TIGHT_BUTTONS } : layout;
@@ -193,7 +301,12 @@ function RestRing({
         />
       </View>
       <View style={{ ...(layout.isBeside ? { flex: 1 } : {}), gap: 16 }}>
-        <RestLines next={next} caption={caption} failure={failure} layout={layout} />
+        <RestLines
+          next={hasNextButton ? undefined : next}
+          caption={caption}
+          failure={failure}
+          layout={layout}
+        />
         {layout.isBeside && card}
         {rest !== null && (
           <RestButtons
@@ -204,6 +317,7 @@ function RestRing({
           />
         )}
         {!layout.isBeside && card}
+        {hasNextButton && next && <NextLiftCard next={next} size={layout.nextText} />}
       </View>
     </View>
   );
@@ -218,23 +332,25 @@ function RestRing({
 export function RestCountdown({ model }: { model: DashboardModel }): ReactElement | null {
   const { session, restElapsedMs } = model;
   const eyebrowColor = useOnSurfaceColor('tertiary');
-  const next = nextSetInfo(model);
+  const restNext = useRestNext(model);
+  const { next, hasCard, hasNextButton } = restNext;
   const isPhone = restLayout(useWindowDimensions()).button < PHONE_BUTTON_BELOW;
-  const card = <LoadCard isPhone={isPhone} />;
+  const card = hasCard && <LoadCard isPhone={isPhone} />;
   if (session.restSec !== null) {
-    return <RestRing model={model} totalSeconds={session.restSec} next={next} />;
+    return <RestRing {...{ model, ...restNext }} totalSeconds={session.restSec} />;
   }
-  if (restElapsedMs === null) return card;
+  if (restElapsedMs === null) return card || null;
   return (
     <View style={{ gap: 8 }}>
       <Text style={{ color: eyebrowColor, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>
         REST
       </Text>
       <TimerReadout mode="up" elapsedMs={restElapsedMs} running />
-      {next !== undefined && (
-        <Line size={13} tone="secondary">
-          {next}
-        </Line>
+      {hasNextButton && next && <NextLiftCard next={next} size={16} />}
+      {!hasNextButton && next !== undefined && (
+        <View>
+          <NextLines next={next} size={13} tone="secondary" />
+        </View>
       )}
       {card}
     </View>

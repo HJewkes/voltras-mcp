@@ -820,6 +820,11 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Names the set the rest leads into, from the plan.",
     "text": "Next: {{exercise}}, set {{set}} of {{sets}}",
   },
+  "live.rest.next-weight": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "The load card is away before a new lift, so this names the button that brings it back.",
+    "text": "Tap Next exercise to set its weight.",
+  },
   "live.rest.skip.button": {
     "sourceKind": "engineering-default",
     "sourceRef": "Names what the tap does.",
@@ -1089,6 +1094,11 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceKind": "engineering-default",
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
     "text": "Unlock",
+  },
+  "live.workout.unlock-for-next": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Hold 1 second for Next exercise",
   },
   "live.workout.unlock-hint": {
     "sourceKind": "engineering-default",

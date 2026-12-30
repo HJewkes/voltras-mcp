@@ -29,6 +29,7 @@ import {
   type DashboardModel,
   type LiveDashboardModel,
 } from './model';
+import { nextNewLift } from './next-lift';
 import { FATIGUE_PANEL_CHROME, FATIGUE_PANEL_FALLBACK_BODY } from './panel-geometry';
 import type { DivergingHeroModel, LimbAsymmetry, LiveFatigueModel } from './fatigue-model';
 import { BarLoadCaption, BarUnitsChip } from './BarUnits';
@@ -267,10 +268,12 @@ export function LivePage({
   const isPhone = useIsPhoneViewport();
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
   const isResting = !isSetOpen && !stageIsEmpty(model) && !stageIsEnded(model);
-  // The load card says what is on the units, so the line above it gives the plan.
+  // The load card says what is on the units, so the line above it gives the plan. A rest before a
+  // new lift has no card.
   const hasPlannedLine =
     isResting &&
     readLoadView(snapshot) !== null &&
+    nextNewLift(model.session) === undefined &&
     model.session.plannedExercises.some((e) => e.active && e.weightLbs !== null);
   const headerLoad = hasPlannedLine || hasLoadDoubt ? null : (bar?.load ?? null);
   const isCardDue = useHasLoadCard() && (stageIsEmpty(model) || hasLoadDoubt);

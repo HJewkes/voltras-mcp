@@ -1,0 +1,145 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the card stays before a new lift",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "hasLoadCard && (hasDoubt || !isNewLift)",
+      "replace": "hasLoadCard",
+      "kills": ["a rest before a new lift has no load card, and says how to set the weight"]
+    },
+    {
+      "name": "a doubt goes away with the card",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "hasLoadCard && (hasDoubt || !isNewLift)",
+      "replace": "hasLoadCard && !isNewLift",
+      "kills": ["a rest before a new lift keeps \"Do not lift\" up"]
+    },
+    {
+      "name": "the last set of a lift is not its last",
+      "file": "src/dashboard/spa/live-page/next-lift.ts",
+      "find": "length < plannedSets",
+      "replace": "length <= plannedSets",
+      "kills": ["a rest before a new lift has no load card, and says how to set the weight"]
+    },
+    {
+      "name": "the load is said twice in one lift",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "if (hasCard || session",
+      "replace": "if (session",
+      "kills": ["a rest before another set of the same lift leaves the load to the card"]
+    },
+    {
+      "name": "no planned load without a card",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "return { line, lift };",
+      "replace": "return { line };",
+      "kills": [
+        "a rest before another set of the same lift gives the planned load where there is no card"
+      ]
+    },
+    {
+      "name": "the hint shows where no load can be set",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": " && !isPhone && hasLoadCard;",
+      "replace": " && !isPhone;",
+      "kills": [
+        "a rest before a new lift says nothing about the weight when the page may not set a load"
+      ]
+    },
+    {
+      "name": "the hint names a button that is not there",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "isNewLift && !hasDoubt && canMoveOn",
+      "replace": "isNewLift && !hasDoubt",
+      "kills": [
+        "a rest before a new lift says nothing about the weight when there is no Next exercise button"
+      ]
+    },
+    {
+      "name": "the header gives the plan of the bar just finished",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "    nextNewLift(model.session) === undefined &&\n",
+      "replace": "",
+      "kills": [
+        "a rest before a new lift has the load of the bar in hand in the header, not the plan"
+      ]
+    },
+    {
+      "name": "a new lift with no load has only a dash",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "{lift?.weightLbs === null && (",
+      "replace": "{lift === null && (",
+      "kills": ["a rest before a new lift says when the new lift has no planned load"]
+    },
+    {
+      "name": "the phone has the line in place of the button",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "hasNextButton: isOffered && isPhone",
+      "replace": "hasNextButton: false",
+      "kills": [
+        "a rest before a new lift, on a phone has a locked Next exercise button with the lift, under +30 s and Skip",
+        "a rest before a new lift, on a phone asks, then sends the same command as the list"
+      ]
+    },
+    {
+      "name": "an iPad gets the phone card",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "hasNextButton: isOffered && isPhone",
+      "replace": "hasNextButton: isOffered",
+      "kills": ["a rest before a new lift has no load card, and says how to set the weight"]
+    },
+    {
+      "name": "the button is there under \"Do not lift\"",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "isNewLift && !hasDoubt && canMoveOn",
+      "replace": "isNewLift && canMoveOn",
+      "kills": ["a rest before a new lift, on a phone has no button while a load is in doubt"]
+    },
+    {
+      "name": "the button is there with no lift to move to",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "isNewLift && !hasDoubt && canMoveOn",
+      "replace": "isNewLift && !hasDoubt",
+      "kills": [
+        "a rest before a new lift, on a phone has no button when nothing comes next to move to"
+      ]
+    },
+    {
+      "name": "the button is there between sets of one lift",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "isNewLift && !hasDoubt && canMoveOn",
+      "replace": "!hasDoubt && canMoveOn",
+      "kills": [
+        "a rest before a new lift, on a phone has no button before another set of the same lift"
+      ]
+    },
+    {
+      "name": "the button ignores the control level",
+      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "find": "  return allowsWorkout(snapshot);",
+      "replace": "  return true;",
+      "kills": [
+        "a rest before a new lift, on a phone has no button when the page may not change the workout"
+      ]
+    },
+    {
+      "name": "the phone button has no lock",
+      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "find": "<Guarded size={{ ...LIST, buttonText: 22 }} hint={LINES.unlockForNext.text}>\n      <NextButton size={LIST} />\n    </Guarded>",
+      "replace": "<NextButton size={LIST} />",
+      "kills": [
+        "a rest before a new lift, on a phone has a locked Next exercise button with the lift, under +30 s and Skip"
+      ]
+    },
+    {
+      "name": "the phone button asks nothing",
+      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "find": "  if (isAsked) return <Question size={LIST} />;\n",
+      "replace": "  if (isAsked) return <View />;\n",
+      "kills": [
+        "a rest before a new lift, on a phone asks, then sends the same command as the list"
+      ]
+    }
+  ]
+}
