@@ -1999,7 +1999,7 @@ export async function suggestNextLoad(
   if (basis.lift === 'unreadable') return holdUnreadable({ suggestion, loadLbs });
   if (!isBar) return { suggestion, loadLbs };
   const { exerciseId } = plannedExercise;
-  const problem = await readBarProblem(store, exerciseId, working, lifter);
+  const problem = await readBarProblem(store, exerciseId, working);
   const { delta, reasoning } = suggestion;
   const bar = onBar({ delta, loadLbs, reasoning, onReturn }, problem);
   return { suggestion: { ...suggestion, ...bar }, loadLbs: bar.nextLoad?.totalLbs ?? null };

@@ -1,0 +1,68 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the volume is one cable's",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "volume: own + other",
+      "replace": "volume: own",
+      "kills": [
+        "the session totals for work two units did (VW-1176) add both cables on a shared bar"
+      ]
+    },
+    {
+      "name": "one unit's work is doubled",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "volume: own + other",
+      "replace": "volume: own * 2",
+      "kills": [
+        "the session totals for work two units did (VW-1176) add each side's own reps at its own load on separate handles"
+      ]
+    },
+    {
+      "name": "a missing load is taken as nothing",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "if (own === undefined || other === undefined) return { reps, volume: 'one_unit_missing' };",
+      "replace": "if (own === undefined || other === undefined) return { reps, volume: (own ?? 0) + (other ?? 0) };",
+      "kills": [
+        "the session totals for work two units did (VW-1176) leave a set out, and say so, when the other load is not on record"
+      ]
+    },
+    {
+      "name": "a lone unit's work passes as the whole",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "isHalfOfAPair(set, cards) ? 'one_unit_missing' : own",
+      "replace": "own",
+      "kills": [
+        "the session totals for work two units did (VW-1176) never double one unit to fill the gap: a pair with no partner row"
+      ]
+    },
+    {
+      "name": "a pair in one session counts twice",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "sets.map((set) => [effortKeyOf(set), set])",
+      "replace": "sets.map((set) => [set.id, set])",
+      "kills": [
+        "the session totals for work two units did (VW-1176) count a pair once when one session holds both rows"
+      ]
+    },
+    {
+      "name": "each page shows its own side's reps",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "Math.max(rowOrLoggedReps(set), rowOrLoggedReps(partner))",
+      "replace": "rowOrLoggedReps(set)",
+      "kills": [
+        "the session totals for work two units did (VW-1176) add each side's own reps at its own load on separate handles"
+      ]
+    },
+    {
+      "name": "a one-unit card is ignored",
+      "file": "src/dashboard/read-models/session-totals.ts",
+      "find": "return !oneUnit && readsAsBarRow(set, coupling);",
+      "replace": "return readsAsBarRow(set, coupling);",
+      "kills": [
+        "the session totals for work one unit did (VW-1176) are complete on a bar lift whose card says one unit"
+      ]
+    }
+  ]
+}

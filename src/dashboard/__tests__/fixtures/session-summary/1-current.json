@@ -14,6 +14,8 @@
       "workingSetCount": 2,
       "totalReps": 10,
       "volumeLbs": 1400,
+      "unloadedSetCount": 0,
+      "oneUnitMissingCount": 0,
       "topWeightLbs": 140,
       "bestRepVelocity": 0.5,
       "maxVelocityLossPct": 12,

@@ -6,10 +6,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { estimateE1RMFromReps } from '@voltras/workout-analytics';
+
 import { UNIT_LADDER } from '../../analytics/bar-target.js';
 import { buildSessionSummary } from '../../dashboard/read-models/session-summary.js';
 import type { SessionSummaryExercise } from '../../dashboard/read-models/session-summary-view.js';
 import {
+  e1rmBySet,
   nextLoadText,
   nextTimeChip,
   setLoadText,
@@ -223,6 +226,19 @@ describe('the sets above the next load (VW-1176)', () => {
     await trained({ units: [40, 45] });
 
     expect(['40 + 45 lb', '45 + 40 lb']).toContain(await shown());
+  });
+
+  it("estimate the bar's max, not one unit's", async () => {
+    await trained({ units: [40, 45] });
+    const uneven = e1rmBySet(await onSummary())[0]!.e1rm!;
+
+    expect(uneven).toBeCloseTo(estimateE1RMFromReps(85, UP).e1RM, 0);
+  });
+
+  it('estimate no max when the other unit is not on record', async () => {
+    await trained({ units: [40] });
+
+    expect(e1rmBySet(await onSummary())[0]!.e1rm).toBeNull();
   });
 
   it('show the plain load off the bar', async () => {

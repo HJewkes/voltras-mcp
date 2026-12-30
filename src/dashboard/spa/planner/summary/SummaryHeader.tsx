@@ -46,9 +46,9 @@ function timeLine(summary: SessionSummaryView): string {
 
 function totalsLine(totals: HeaderTotals, unit: MassUnit): string {
   const volume =
-    totals.unloadedLabel === null
+    totals.leftOutLabel === null
       ? formatWeightLbs(totals.volumeLbs, unit)
-      : `${formatWeightLbs(totals.volumeLbs, unit)} (${totals.unloadedLabel})`;
+      : `${formatWeightLbs(totals.volumeLbs, unit)} (${totals.leftOutLabel})`;
   return [
     plural(totals.exerciseCount, 'exercise'),
     plural(totals.setCount, 'set'),

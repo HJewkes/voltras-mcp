@@ -140,9 +140,28 @@
     {
       "name": "every lift's sets read as a bar",
       "file": "src/dashboard/read-models/session-bar-loads.ts",
-      "find": "set.weightLbs !== undefined && readsAsBarRow(set, card)",
-      "replace": "set.weightLbs !== undefined",
+      "find": "readsAsBarRow(set, cards.coupling) &&",
+      "replace": "",
       "kills": ["the sets above the next load (VW-1176) show the plain load off the bar"]
+    },
+    {
+      "name": "the estimated max is one unit's",
+      "file": "src/dashboard/spa/planner/planner-model.ts",
+      "find": "set.barLoad === undefined ? set : (set.barLoad.effort ?? NO_LOAD)",
+      "replace": "set",
+      "kills": [
+        "the sets above the next load (VW-1176) estimate the bar's max, not one unit's",
+        "the sets above the next load (VW-1176) estimate no max when the other unit is not on record"
+      ]
+    },
+    {
+      "name": "a missing unit falls back to one unit's max",
+      "file": "src/dashboard/spa/planner/planner-model.ts",
+      "find": "(set.barLoad.effort ?? NO_LOAD)",
+      "replace": "(set.barLoad.effort ?? set)",
+      "kills": [
+        "the sets above the next load (VW-1176) estimate no max when the other unit is not on record"
+      ]
     }
   ]
 }

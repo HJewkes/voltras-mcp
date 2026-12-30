@@ -280,6 +280,8 @@ function summaryExercise(overrides: Partial<SessionSummaryExercise> = {}): Sessi
     workingSetCount: 3,
     totalReps: 30,
     volumeLbs: 4050,
+    unloadedSetCount: 0,
+    oneUnitMissingCount: 0,
     topWeightLbs: 135,
     bestRepVelocity: 0.82,
     maxVelocityLossPct: 18.4,

@@ -6,7 +6,8 @@
 // from: the load holds and says why, rather than doubling one unit's number.
 
 import { UNIT_LADDER } from '../analytics/bar-target.js';
-import { LOCAL_USER_ID, type SessionStore, type StoredSet } from '../store/types.js';
+import { partnerOf, readRowsAround } from '../store/partner-rows.js';
+import type { SessionStore, StoredSet } from '../store/types.js';
 
 /** What one unit goes up or down by. */
 export interface LoadStep {
@@ -18,8 +19,6 @@ export interface LoadStep {
 
 const BAR_UP_LBS = 2;
 const BAR_DOWN_LBS = 3;
-/** Partner sets start together; the group id decides, and this only bounds the read. */
-const PARTNER_WINDOW_MS = 60 * 60 * 1000;
 
 /** The bar's step from `topLoadLbs` on one unit, never to under the lightest setting. */
 export function barStep(topLoadLbs: number | undefined): LoadStep {
@@ -43,34 +42,9 @@ export async function readBarProblem(
   store: Pick<SessionStore, 'getSetsForExercise'>,
   exerciseId: string,
   working: readonly StoredSet[],
-  lifter: string | undefined,
 ): Promise<BarProblem | null> {
   if (working.length === 0) return null;
-  return barProblem(working, await readRowsAround(store, exerciseId, working, lifter));
-}
-
-/** The lift's rows from about the time of `sets`, on either unit and of any session kind. */
-export async function readRowsAround(
-  store: Pick<SessionStore, 'getSetsForExercise'>,
-  exerciseId: string,
-  sets: readonly StoredSet[],
-  lifter: string | undefined,
-): Promise<StoredSet[]> {
-  const starts = sets.map((set) => Date.parse(set.startedAt));
-  return store.getSetsForExercise({
-    userId: LOCAL_USER_ID,
-    exerciseId,
-    kind: 'any',
-    from: new Date(Math.min(...starts) - PARTNER_WINDOW_MS).toISOString(),
-    to: new Date(Math.max(...starts) + PARTNER_WINDOW_MS).toISOString(),
-    ...(lifter === undefined ? {} : { lifter }),
-  });
-}
-
-/** The other unit's row of the same set, or `undefined` when there is not exactly one. */
-export function partnerOf(set: StoredSet, rows: readonly StoredSet[]): StoredSet | undefined {
-  const partners = rows.filter((row) => row.id !== set.id && isSameEffort(row, set));
-  return partners.length === 1 ? partners[0] : undefined;
+  return barProblem(working, await readRowsAround(store, exerciseId, working));
 }
 
 function barProblem(working: readonly StoredSet[], rows: readonly StoredSet[]): BarProblem | null {
@@ -88,10 +62,6 @@ function barProblem(working: readonly StoredSet[], rows: readonly StoredSet[]): 
   }
   if (!missing) return null;
   return { why: "the other unit's set is not on record", lightestLbs: working[0]!.weightLbs };
-}
-
-function isSameEffort(row: StoredSet, set: StoredSet): boolean {
-  return set.bilateralGroupId !== undefined && row.bilateralGroupId === set.bilateralGroupId;
 }
 
 export interface BarNextLoad {
