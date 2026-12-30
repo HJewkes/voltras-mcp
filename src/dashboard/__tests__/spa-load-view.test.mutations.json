@@ -1,0 +1,182 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "units that differ show one load",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "others.length === 0 ? (first ?? null) : null",
+      "replace": "first ?? null",
+      "kills": [
+        "what the card shows and may send gives no load now and no step when two units differ"
+      ]
+    },
+    {
+      "name": "a step goes any height",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "toLbs <= plannedLbs + OVER_PLAN_LBS",
+      "replace": "toLbs > 0",
+      "kills": [
+        "what the card shows and may send goes up to 10 lb over the plan on each unit, and no further"
+      ]
+    },
+    {
+      "name": "heavier needs no plan",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": ": plannedLbs !== null && toLbs <= plannedLbs + OVER_PLAN_LBS",
+      "replace": ": plannedLbs === null || toLbs <= plannedLbs + OVER_PLAN_LBS",
+      "kills": [
+        "what the card shows and may send only goes lighter with no planned load, and says why"
+      ]
+    },
+    {
+      "name": "the card stays during a set",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "snapshot.session === null || hasOpenSet(snapshot)",
+      "replace": "snapshot.session === null",
+      "kills": ["what the card shows and may send is not there during a set"]
+    },
+    {
+      "name": "a new session is the same lift",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "JSON.stringify([sessionId, exercise])",
+      "replace": "JSON.stringify([exercise])",
+      "kills": [
+        "the button on \"Not confirmed\" once another session started is the load planned now, and never the old step"
+      ]
+    },
+    {
+      "name": "a new exercise is the same lift",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "JSON.stringify([sessionId, exercise])",
+      "replace": "JSON.stringify([sessionId])",
+      "kills": [
+        "the button on \"Not confirmed\" once the lift changed is the load planned now, and never the old step"
+      ]
+    },
+    {
+      "name": "the card shows below level load",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "snapshot === null || snapshot.control !== 'load'",
+      "replace": "snapshot === null",
+      "kills": ["what the card shows and may send is not there below level load"]
+    },
+    {
+      "name": "the card shows with no workout",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "snapshot.session === null || hasOpenSet",
+      "replace": "hasOpenSet",
+      "kills": ["what the card shows and may send is not there with no workout open"]
+    },
+    {
+      "name": "lighter goes under 5 lb",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "? toLbs >= LIGHTEST_LBS",
+      "replace": "? true",
+      "kills": ["what the card shows and may send goes down to 5 lb"]
+    },
+    {
+      "name": "an old offer is tried again",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "unconfirmed.kind === 'step' && ",
+      "replace": "",
+      "kills": [
+        "the button on \"Not confirmed\" applies the offer on screen, not the one that was tried"
+      ]
+    },
+    {
+      "name": "two handles read as a bar",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "return unitCoupling === 'rigid' ? 'bar' : 'each';",
+      "replace": "return 'bar';",
+      "kills": [
+        "what the card shows and may send calls two handles that are not on one bar \"each\""
+      ]
+    },
+    {
+      "name": "another unit's load counts",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "slots?.includes(slotId)",
+      "replace": "true",
+      "kills": [
+        "what the card shows and may send reads only the units the load goes to",
+        "what the card shows and may send steps only the unit the lift uses, and still does once the two differ"
+      ]
+    },
+    {
+      "name": "a disconnected unit counts",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "snapshot.devices.filter(({ device }) => device.connected === true)",
+      "replace": "snapshot.devices",
+      "kills": [
+        "a bar with one unit gone has no number for the bar and no button when there is one"
+      ]
+    },
+    {
+      "name": "a pair with one unit gone reads as whole",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": " || used.length < slots.length",
+      "replace": "",
+      "kills": [
+        "a bar with one unit gone has no number for the bar and no button when there is no planned load"
+      ]
+    },
+    {
+      "name": "unknown units show a step",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "slots === null || used.length",
+      "replace": "used.length",
+      "kills": [
+        "what the card shows and may send has no number and no step while the server cannot tell which units"
+      ]
+    },
+    {
+      "name": "a broken pair can be applied",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "offer?.kind === 'offer' && !isUnclear",
+      "replace": "offer?.kind === 'offer'",
+      "kills": [
+        "a bar with one unit gone has no number for the bar and no button when there is one"
+      ]
+    },
+    {
+      "name": "a step crosses to another lift",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": " && unconfirmed.lift === view.lift",
+      "replace": "",
+      "kills": [
+        "the button on \"Not confirmed\" once the lift changed is the load planned now, and never the old step"
+      ]
+    },
+    {
+      "name": "the old step is sent, not the one on the card",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "unconfirmed.toLbs) return step;",
+      "replace": "unconfirmed.toLbs) return unconfirmed;",
+      "kills": [
+        "the button on \"Not confirmed\" steps the units on screen now",
+        "the button on \"Not confirmed\" is always one of the buttons on the card, or none"
+      ]
+    },
+    {
+      "name": "a step the card forbids is retried",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "if (step?.toLbs === unconfirmed.toLbs) return step;",
+      "replace": "return step ?? unconfirmed;",
+      "kills": ["the button on \"Not confirmed\" is not a step the plan no longer allows"]
+    },
+    {
+      "name": "a step that landed goes on",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "if (step?.toLbs === unconfirmed.toLbs) return step;",
+      "replace": "if (step !== null) return step;",
+      "kills": ["the button on \"Not confirmed\" is not a step that landed after all"]
+    },
+    {
+      "name": "lighter is retried as heavier",
+      "file": "src/dashboard/spa/control/load-view.ts",
+      "find": "unconfirmed.deltaLbs > 0 ? view.heavier : view.lighter",
+      "replace": "view.heavier",
+      "kills": ["the button on \"Not confirmed\" is not a step the plan no longer allows"]
+    }
+  ]
+}
