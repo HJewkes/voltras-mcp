@@ -2,7 +2,7 @@ import { createStore } from 'zustand/vanilla';
 
 import { hasOpenSet, type Snapshot } from '../adapter';
 import { refreshSnapshot } from '../refresh-snapshot';
-import { dashboardStore } from '../store';
+import { dashboardStore, type DashboardState } from '../store';
 import { isLocked, lockStore } from './control-lock';
 import { READ_TIMEOUT_MS, sendCommand, within, type CommandAnswer } from './send-command';
 
@@ -95,18 +95,24 @@ function send(question: WorkoutQuestion): Promise<CommandAnswer> {
 lockStore.subscribe(({ isUnlocked }) => {
   if (!isUnlocked) cancelQuestion();
 });
-dashboardStore.subscribe(({ snapshot }) => {
+dashboardStore.subscribe(({ snapshot, status }) => {
   const { question, askedAbout, notice } = workoutStore.getState();
   if (question !== null && subjectOf(question, snapshot) !== askedAbout) cancelQuestion();
   if (snapshot === null || (question === null && notice === null)) return;
   if (hasOpenSet(snapshot)) {
     cancelQuestion();
     workoutStore.setState({ notice: null });
-  } else if (isOver(notice, snapshot)) workoutStore.setState({ notice: null });
+  } else if (isOver(notice, { snapshot, status })) workoutStore.setState({ notice: null });
 });
 
-/** "A unit may still be loaded" ends when the server reads every unit as unloaded. */
-function isOver(notice: WorkoutNotice | null, snapshot: Snapshot): boolean {
+/**
+ * "A unit may still be loaded" ends when the server reads every unit as unloaded. A failed poll
+ * keeps the last snapshot, which may be from before the failure, so it cannot end it.
+ */
+function isOver(
+  notice: WorkoutNotice | null,
+  { snapshot, status }: Pick<DashboardState, 'snapshot' | 'status'>,
+): boolean {
   if (notice?.outcome !== 'failed' || notice.error !== 'may_be_loaded') return false;
-  return snapshot.mayBeLoaded === false;
+  return status === 'ok' && snapshot?.mayBeLoaded === false;
 }

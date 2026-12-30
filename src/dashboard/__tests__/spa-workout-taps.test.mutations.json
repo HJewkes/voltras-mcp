@@ -156,10 +156,19 @@
     {
       "name": "may be loaded is never taken back",
       "file": "src/dashboard/spa/control/workout-taps.ts",
-      "find": "return snapshot.mayBeLoaded === false;",
+      "find": "return status === 'ok' && snapshot?.mayBeLoaded === false;",
       "replace": "return false;",
       "kills": [
         "what is left to read afterwards drops \"may still be loaded\" once every unit reads unloaded, and no other"
+      ]
+    },
+    {
+      "name": "an old snapshot takes may be loaded back",
+      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "find": "return status === 'ok' && snapshot?.mayBeLoaded === false;",
+      "replace": "return snapshot?.mayBeLoaded === false;",
+      "kills": [
+        "what is left to read afterwards keeps \"may still be loaded\" while the only unloaded snapshot is an old one"
       ]
     },
     {

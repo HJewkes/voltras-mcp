@@ -250,6 +250,19 @@ describe('what is left to read afterwards', () => {
     expect(taps().notice).not.toBeNull();
   });
 
+  it('keeps "may still be loaded" while the only unloaded snapshot is an old one', async () => {
+    show(idle());
+    answer = failed('may_be_loaded');
+    isSnapshotStuck = true;
+    await tapThrough(END);
+    await pass(3000);
+    expect(taps().isSending).toBe(false);
+    dashboardStore.getState().tick(Date.now());
+    expect(taps().notice).not.toBeNull();
+    show(idle());
+    expect(taps().notice).toBeNull();
+  });
+
   it('waits 3 seconds at most for the new snapshot', async () => {
     isSnapshotStuck = true;
     await tapThrough(START);
