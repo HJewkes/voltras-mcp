@@ -54,6 +54,7 @@
     "captures:loaded-weight": "node scripts/loaded-weight-captures.mjs",
     "captures:pairing": "node scripts/pairing-captures.mjs",
     "captures:release-load": "node scripts/release-load-captures.mjs",
+    "captures:workout-buttons": "node scripts/workout-button-captures.mjs",
     "sweep": "node scripts/persona-sweep.mjs",
     "changelog:check": "node scripts/check-changelog.mjs",
     "changelog:fold": "node scripts/fold-changelog.mjs",
