@@ -111,21 +111,23 @@ function findSafetyPhrase(text: string): string | undefined {
   return undefined;
 }
 
-function wordsOnly(text: string): string {
-  return text.replace(/’/g, "'").replace(/[^\p{L}\p{N}']+/gu, ' ');
-}
-
 // No list of fillers holds every word a frightened person says, so a stop phrase
-// said twice in a row counts whatever is around it. A negation anywhere undoes that.
-function repeatsStop(words: string): boolean {
-  if (NEGATION_TOKENS.some((token) => phraseRegex(token).test(words))) return false;
-  return SAFETY_PHRASES.some((phrase) => phraseRegex(`${phrase} ${phrase}`).test(words));
+// said twice in a row counts whatever is around it. Only a negation directly in
+// front of a run undoes that run: a needless release is the cheaper mistake.
+function findRepeatedPhrase(text: string): string | undefined {
+  const spoken = text.replace(/’/g, "'");
+  return SAFETY_PHRASES.find((phrase) => {
+    const run = new RegExp(`\\b${phrase}(?:[^\\p{L}\\p{N}']+${phrase})+\\b`, 'gu');
+    return [...spoken.matchAll(run)].some((match) => !isNegated(spoken, match.index));
+  });
 }
 
 // The word cap keeps conversation out. A shout is not conversation at any length.
-function isShout(text: string): boolean {
-  const words = wordsOnly(text);
-  return ONLY_STOP_PHRASES.test(words) || repeatsStop(words);
+function findShout(text: string): string | undefined {
+  const phrase = findSafetyPhrase(text);
+  const isBare = ONLY_STOP_PHRASES.test(text.replace(/[^\p{L}\p{N}']+/gu, ' '));
+  if (phrase !== undefined && (wordCount(text) < MAX_SAFETY_WORDS || isBare)) return phrase;
+  return findRepeatedPhrase(text);
 }
 
 /** What was said around the wake phrase, or undefined when it was not said. */
@@ -146,10 +148,8 @@ export function routeTranscript(
   const text = stripSurroundingPunct(spoken);
   if (text === '') return { tier: 'ignore' };
 
-  const safety = findSafetyPhrase(text);
-  if (safety !== undefined && (wordCount(text) < MAX_SAFETY_WORDS || isShout(text))) {
-    return { tier: 'safety', matchedPhrase: safety };
-  }
+  const safety = findShout(text);
+  if (safety !== undefined) return { tier: 'safety', matchedPhrase: safety };
 
   // Weight commands are wake-free by design (hands are busy mid-set), but a
   // wake-prefixed one still has to reach the fast path, so the stripped

@@ -249,14 +249,19 @@ describe('routeTranscript — a stop phrase said over and over', () => {
     ['ow ow my back is hurting really badly here stop, stop! somebody help me', 'stop'],
     ['ow ow my back hurts, let go! Let go!', 'let go'],
     ['oh my god my shoulder drop it, drop it', 'drop it'],
+    ["I can't keep going, stop stop stop", 'stop'],
+    ["don't let me drop this, stop stop", 'stop'],
+    ["come on coach don't quit now stop stop", 'stop'],
+    ['there is no need to panic stop stop', 'stop'],
+    ["don't stop yet, ow ow, no, stop stop stop", 'stop'],
+    ["don't stop stop, ow ow, stop stop", 'stop'],
   ])('fires safety on the repeat in %j', (text, matchedPhrase) => {
     expect(routeTranscript(text)).toEqual({ tier: 'safety', matchedPhrase });
   });
 
   it.each([
-    "come on coach don't quit now stop stop",
-    'come on coach don’t quit now stop stop',
-    'there is no need to panic stop stop',
+    'don’t stop stop stop stop stop stop',
+    'there is no need to stop stop stop',
     'we can stop here or stop after this',
     'he ran nonstop stop signs all the way',
     'we can stop after this set',
