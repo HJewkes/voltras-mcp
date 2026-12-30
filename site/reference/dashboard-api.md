@@ -460,6 +460,12 @@ session on each connected unit, on the workout's first cable lift, and links eac
 (`src/control/start-workout.ts`). It never switches a motor on: your own reps open each set. It
 needs `VMCP_DASHBOARD_CONTROL` at `workout` or higher.
 
+`workoutOffer` in `/api/snapshot` is the workout a tap would open: `{ id, name, exercises, sets }`,
+from the same function as the command. `exercises` and `sets` count the whole plan, free-weight lifts
+included. It is `null` when the command would answer `no_unit`, `session_open` or `no_cable_lift`,
+when nothing is planned today, and below `VMCP_DASHBOARD_CONTROL=workout`. A return that is not
+cleared does not hide it: the tap is refused, and `message` says why.
+
 `result` is the same as for End workout below. Linking marks the workout done in the plan, as
 [`plan.attach_to_session`](/reference/plan) does. [End workout](#end-workout) takes that back when no
 set was recorded.

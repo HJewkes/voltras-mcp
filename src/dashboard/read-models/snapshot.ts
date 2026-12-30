@@ -23,6 +23,7 @@ import type { SetEffort } from '@voltras/workout-analytics';
 
 import type { Freshness } from '../../control/freshness.js';
 import type { NextExercise } from '../../control/next-exercise.js';
+import type { WorkoutOffer } from '../../control/start-workout.js';
 import type { OfferedLoad } from '../../control/offered-load.js';
 import { effortForSet } from '../../analytics/effort-for-set.js';
 import { log } from '../../logger.js';
@@ -115,6 +116,7 @@ export const REPLAY_UNKNOWN_FIELDS = [
   'unitCoupling',
   'barRig',
   'nextExercise',
+  'workoutOffer',
   'offeredLoad',
   'sets.active.effort',
   'sets.active.repCount',
@@ -223,6 +225,11 @@ export interface SnapshotResponse {
    */
   nextExercise: NextExercise | null;
   /**
+   * The workout "Start workout" would open (VW-1143). Null with no unit connected, a workout
+   * already open or nothing planned, in a replay, and below `VMCP_DASHBOARD_CONTROL=workout`.
+   */
+  workoutOffer: WorkoutOffer | null;
+  /**
    * The load a tap could put on each unit for the lift in hand (VW-1143), or why there is none.
    * Null in a replay, and below `VMCP_DASHBOARD_CONTROL=load`.
    */
@@ -309,6 +316,8 @@ export interface SnapshotInput {
   freshness?: Freshness | undefined;
   /** The next planned lift (VW-1162), when a tap could move to it. */
   nextExercise?: NextExercise | null | undefined;
+  /** The workout a tap could start (VW-1143). */
+  workoutOffer?: WorkoutOffer | null | undefined;
   /** The load a tap could apply, or why there is none (VW-1143). */
   offeredLoad?: OfferedLoad | null | undefined;
   /** What the replay recorded about its slots (VW-1060); absent on a live server. */
@@ -390,6 +399,7 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     barRig: input.barRig ?? null,
     freshness: input.freshness ?? null,
     nextExercise: input.nextExercise ?? null,
+    workoutOffer: input.workoutOffer ?? null,
     offeredLoad: input.offeredLoad ?? null,
     replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },
     control: input.control ?? 'off',
