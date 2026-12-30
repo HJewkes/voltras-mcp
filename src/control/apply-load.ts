@@ -13,10 +13,11 @@ import { z } from 'zod';
 import { UNIT_LADDER } from '../analytics/bar-target.js';
 import { log } from '../logger.js';
 import { loadCeilingLbs } from '../state/load-ceiling.js';
+import { isLoanRevoked } from '../state/loan-scope.js';
 import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
 import type { StoppedCascade, UnitWrites } from '../tools/cascade-stop.js';
-import { noOffer, targetUnits, workOutOffer, type LoadOffer } from './offered-load.js';
-import { readLiftFacts, readOfferFacts } from './read-offer.js';
+import { noOffer, workOutOffer, type LoadOffer } from './offered-load.js';
+import { readOfferFacts, readTargetUnits } from './read-offer.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import { checkThen, Refusal, type WorkoutDeps } from './workout-sessions.js';
 
@@ -29,6 +30,11 @@ export interface LoadResult {
   slots: string[];
   /** What each unit got, when the writes were stopped partway. Written is not confirmed. */
   units?: UnitWrites[];
+  /**
+   * On `failed`: when it was over, by this server's clock, so a load confirmed later is news. Left
+   * out when a write may still be on its way.
+   */
+  endedAt?: number;
 }
 
 export function applyLoadCommand(deps: WorkoutDeps): ControlCommand {
@@ -104,7 +110,7 @@ async function raiseTo(state: ServerState): Promise<StepBounds> {
 }
 
 async function lowerOn(state: ServerState): Promise<StepBounds> {
-  const target = targetUnits(await readLiftFacts(state));
+  const target = await readTargetUnits(state);
   if ('reason' in target) throw new Refusal(target.reason, noOffer(target.reason).message);
   return { slots: target.slots, ceilingLbs: UNIT_LADDER.maxLbs };
 }
@@ -148,8 +154,10 @@ async function setLoad({ state, handlers }: WorkoutDeps, plan: LoadResult): Prom
     // The tool's message goes to the log only: a result makes no claim about any one side.
     log.warn(`control: the load is not confirmed: ${answer.error}. ${answer.message}`);
     const result = answer.outcome === 'failed' ? answer.result : undefined;
-    const { stopped } = (result ?? {}) as { stopped?: StoppedCascade };
-    return notConfirmed(answer.error, stopped ? { ...plan, units: stopped.units } : plan);
+    const { stopped, results } = (result ?? {}) as { stopped?: StoppedCascade; results?: unknown };
+    const known = stopped ? { ...plan, units: stopped.units } : plan;
+    // Only a cascade that reports on its units has waited for every write.
+    return notConfirmed(answer.error, known, results !== undefined);
   }
   const problem = whyNotReady(state, slots);
   const isHeld = slotsOf(state, slots).every(
@@ -159,8 +167,9 @@ async function setLoad({ state, handlers }: WorkoutDeps, plan: LoadResult): Prom
   return isHeld ? { outcome: 'ok', result: plan } : notConfirmed('load_changed', plan);
 }
 
-function notConfirmed(error: string, result: LoadResult): CommandResult {
+function notConfirmed(error: string, plan: LoadResult, isOver = true): CommandResult {
   const message = "Not confirmed. Do not lift. Check the unit's screen.";
+  const result = isOver && !isLoanRevoked() ? { ...plan, endedAt: Date.now() } : plan;
   return { outcome: 'failed', error, message, result };
 }
 

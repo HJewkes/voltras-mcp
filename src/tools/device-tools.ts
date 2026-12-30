@@ -100,8 +100,10 @@ import {
   type SlotResult,
 } from '../state/bilateral-cascade.js';
 import { CASCADE_READ_BACK_TIMEOUT_MS } from '../state/cascade-read-back.js';
+import { forgetConfirmedLoad } from '../state/confirmed-load.js';
 import { refusingWithBarNote, type LoadLimitRefusal } from './bar-limit-note.js';
 import { cascadeBarLoad } from './bar-load-read.js';
+import { noteCascade } from './note-cascade.js';
 import {
   trackedSetterCall,
   COERCION_WINDOW_MS_GUIDED_LOAD,
@@ -1668,8 +1670,10 @@ export function registerDeviceTools(
       // BLE write. Every slot re-checks it after the mode-echo wait and before
       // each setter, so a steal mid-cascade stops the writes that have not
       // fired instead of driving a device this session no longer owns.
+      const held = fence(state, 'bilateral.cascade');
+      units.forEach(forgetConfirmedLoad);
       const results = await cascadeAcrossSlots(targets, plan, input.abortOnFirstFailure, {
-        fence: fence(state, 'bilateral.cascade'),
+        fence: held,
         oneAtATime: isOnLoan(),
         mayWrite: stop.mayWrite,
       });
@@ -1677,6 +1681,7 @@ export function registerDeviceTools(
       const ok = stopped === undefined && cascadeAllOk(results);
       const out: Record<string, unknown> = { ok, results };
       if (stopped !== undefined) out.stopped = stopped;
+      noteCascade(state, units, held, out);
       const barLoad = await cascadeBarLoad(state, results);
       if (barLoad !== undefined) out.barLoad = barLoad;
       const mountLoadWarning = modeMountLoadWarning(state.config.mountRatingLbs, input.mode ?? '');

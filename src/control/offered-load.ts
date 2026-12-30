@@ -53,6 +53,8 @@ export interface OfferFacts extends LiftFacts {
 
 type UnitsReason = 'units_not_stated' | 'unit_missing' | 'session_missing' | 'which_unit_unclear';
 
+export type TargetUnits = { slots: string[] } | { reason: UnitsReason };
+
 export type NoOfferReason =
   | NoLoadReason
   | UnitsReason
@@ -77,6 +79,8 @@ export interface NoOffer {
   kind: 'none';
   reason: string;
   message: string;
+  /** The units a step down would go to. Left out where the server cannot tell which they are. */
+  slots?: string[];
 }
 
 export type OfferedLoad = LoadOffer | NoOffer;
@@ -137,7 +141,7 @@ export function targetUnits({
   lift,
   stated,
   units,
-}: Pick<LiftFacts, 'lift' | 'stated' | 'units'>): { slots: string[] } | { reason: UnitsReason } {
+}: Pick<LiftFacts, 'lift' | 'stated' | 'units'>): TargetUnits {
   const connected = units.filter((unit) => unit.connected);
   if (lift === 'not_stated') return { reason: 'units_not_stated' };
   if (lift === 'unreadable' || lift === 'no_unit') return { reason: 'which_unit_unclear' };

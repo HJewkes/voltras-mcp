@@ -141,6 +141,11 @@ export interface DeviceEntry {
    * shows an awaiting state for that side rather than a fabricated one.
    */
   sets?: { active: SnapshotSet | null; completed: SnapshotCompletedSet[] };
+  /**
+   * When a load was last set on this unit and read back, on this connection, in this server's epoch
+   * ms (VW-1143). Only at `VMCP_DASHBOARD_CONTROL=load`.
+   */
+  loadConfirmedAt?: number;
 }
 
 /**
