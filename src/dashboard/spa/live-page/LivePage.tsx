@@ -20,6 +20,7 @@ import {
   deriveRailExercises,
   railBarLoads,
   railPlannedCaptions,
+  withLoadInDoubt,
   deriveRailMetrics,
   liveRepCount,
   stageIsEmpty,
@@ -37,6 +38,8 @@ import { type BarLoad, type BarView } from '../bar-lane';
 import { StartWorkoutCard, WorkoutListButtons, WorkoutNoticeCard } from '../control/WorkoutButtons';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
+import { StageLoadCard } from '../control/LoadCard';
+import { useCardGivesLoad, useHasLoadCard, useLoadDoubt } from '../control/use-load-card';
 import { readLoadView } from '../control/load-view';
 import { useIsPhoneViewport } from '../use-viewport';
 import { OpenSetLine, PhoneFatigueStage } from './PhoneFatigue';
@@ -233,9 +236,12 @@ export function LivePage({
     setStartMs,
     nowMs,
   });
-  const barLoads = railBarLoads(model.session, displayUnit, bar?.load ?? null);
-  const plannedCaptions = railPlannedCaptions(model.session, displayUnit, barLoads);
-  const exercises = deriveRailExercises(model, displayUnit, barLoads);
+  // While a load is in doubt, the header and the rail give the plan and not the units' last word.
+  const hasLoadDoubt = useLoadDoubt() !== null;
+  const told = hasLoadDoubt ? { ...model, session: withLoadInDoubt(model.session) } : model;
+  const barLoads = railBarLoads(told.session, displayUnit, bar?.load ?? null);
+  const plannedCaptions = railPlannedCaptions(told.session, displayUnit, barLoads);
+  const exercises = deriveRailExercises(told, displayUnit, barLoads);
   // Volume/Tonnage rollup (VW-52), plus a "Missed: N" tile (VW-262) when at
   // least one set missed its rep floor — appended, never replacing, so a
   // session with nothing to flag keeps the plain rollup.
@@ -261,7 +267,9 @@ export function LivePage({
     isResting &&
     readLoadView(snapshot) !== null &&
     model.session.plannedExercises.some((e) => e.active && e.weightLbs !== null);
-  const headerLoad = hasPlannedLine ? null : (bar?.load ?? null);
+  const headerLoad = hasPlannedLine || hasLoadDoubt ? null : (bar?.load ?? null);
+  const isCardDue = useHasLoadCard() && (stageIsEmpty(model) || hasLoadDoubt);
+  const loadCard = !isResting && isCardDue && <StageLoadCard isPhone={isPhone} />;
   const rail = {
     title: model.session.title ?? UNTITLED_SESSION,
     exercises,
@@ -314,7 +322,7 @@ export function LivePage({
 
   if (isPhone) {
     // The strip carries the session's title, and the rest screen names the next set itself.
-    const untitled = { ...model, session: { ...model.session, title: null } };
+    const untitled = { ...told, session: { ...told.session, title: null } };
     return (
       <Surface level="base" style={{ flex: 1 }}>
         <PhoneSessionStrip
@@ -332,8 +340,9 @@ export function LivePage({
           }
         />
         {!isResting && (
-          <ExerciseHeader model={untitled} displayUnit={displayUnit} barLoad={bar?.load ?? null} />
+          <ExerciseHeader model={untitled} displayUnit={displayUnit} barLoad={headerLoad} />
         )}
+        {loadCard}
         <WorkoutNoticeCard isPhone />
         {workoutCards}
         <View style={{ flex: 1, minHeight: 0 }}>{stage}</View>
@@ -360,7 +369,8 @@ export function LivePage({
       <View style={{ flex: 1, minWidth: PANEL_MIN_WIDTH }}>
         {/* workout title + targets + the active exercise's set strip — page-level, always
             visible, independent of single/dual. */}
-        <ExerciseHeader model={model} displayUnit={displayUnit} barLoad={headerLoad} />
+        <ExerciseHeader model={told} displayUnit={displayUnit} barLoad={headerLoad} />
+        {loadCard}
         <WorkoutNoticeCard isPhone={false} />
         {workoutCards}
         <View style={{ flex: 1, minHeight: 0 }}>{stage}</View>
@@ -389,6 +399,9 @@ function LiveStage({
   isPhone,
 }: Omit<Required<LivePageProps>, 'hero'> &
   Pick<LivePageProps, 'hero'> & { displayUnit: MassUnit; isPhone: boolean }) {
+  // "Do not lift" is above the stage then, so it must not say to start a set.
+  const hasLoadDoubt = useLoadDoubt() !== null;
+  const hasLoadOnCard = useCardGivesLoad();
   return variant === 'live-dual' && model.live !== null && fatigue && hero && hasBoundSide(hero) ? (
     // Dual + a set streaming + at least one BOUND slot ⇒ the diverging hero
     // (VMCP-04.05). Three guards worth keeping straight:
@@ -436,7 +449,12 @@ function LiveStage({
   ) : stageIsEmpty(model) ? (
     // Nothing streaming, logged, or resting ⇒ the designed idle stage, not a blank
     // RestView (the barren no-session / pre-first-set view).
-    <EmptyLiveView model={model} barLoad={bar?.load ?? null} />
+    <EmptyLiveView
+      model={model}
+      barLoad={bar?.load ?? null}
+      isBrief={hasLoadDoubt}
+      hasLoadOnCard={hasLoadOnCard}
+    />
   ) : stageIsEnded(model) ? (
     // The session that produced this recap has since ended (VW-261) ⇒ route to the
     // summary instead of leaving the rest recap on screen with no session behind it.

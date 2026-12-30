@@ -192,7 +192,7 @@ function CompactIdleCopy({
   description,
 }: {
   title: string;
-  description: string;
+  description?: string;
 }): ReactElement {
   const titleColor = useOnSurfaceColor('primary');
   const descriptionColor = useOnSurfaceColor('secondary');
@@ -201,9 +201,13 @@ function CompactIdleCopy({
       <Text style={{ color: titleColor, fontSize: 18, lineHeight: 24, fontWeight: '600' }}>
         {title}
       </Text>
-      <Text style={{ color: descriptionColor, fontSize: 14, lineHeight: 20, textAlign: 'center' }}>
-        {description}
-      </Text>
+      {description !== undefined && (
+        <Text
+          style={{ color: descriptionColor, fontSize: 14, lineHeight: 20, textAlign: 'center' }}
+        >
+          {description}
+        </Text>
+      )}
     </View>
   );
 }
@@ -267,17 +271,26 @@ function BarLoadReadout({
 /** The designed idle stage — replaces the blank `RestView` when `stageIsEmpty` (VW-68). */
 export function EmptyLiveView({
   model,
-  barLoad = null,
+  barLoad: knownBarLoad = null,
+  isBrief = false,
+  hasLoadOnCard = false,
 }: {
   model: DashboardModel;
   /** The load of a bar two units share (VW-1105); null for one unit or independent units. */
   barLoad?: BarLoad | null;
+  /** The exercise alone, while nobody can say what is on the units (VW-1143). */
+  isBrief?: boolean;
+  /** The load card above says what is on the units, so this stage does not. */
+  hasLoadOnCard?: boolean;
 }): ReactElement {
   const { session, connection } = model;
   // A KNOWN disconnect (the mapper folded a real connection status that says so). Undefined
   // connection = unknown ⇒ do NOT claim disconnected; the shell owns the authoritative banner.
   const disconnected = connection?.connected === false;
-  const { icon, title, description } = idleCopy(model, disconnected);
+  const barLoad = hasLoadOnCard ? null : knownBarLoad;
+  const copy = idleCopy(model, disconnected);
+  const { icon, description } = copy;
+  const title = isBrief && session.hasSession ? session.exerciseName : copy.title;
 
   // Measured exactly as `SingleFatigueStage` measures it, so the panel that replaces this
   // stage gets the same `bodyHeight` and the geometry does not jump on the first rep.
@@ -289,7 +302,7 @@ export function EmptyLiveView({
   // The weight setting, converted to the wall's chosen display unit (VW-63) —
   // `session.weightLbs` stays lbs; only this readout's value/label change.
   const load =
-    session.weightLbs !== null && !disconnected
+    session.weightLbs !== null && !disconnected && !hasLoadOnCard
       ? formatMass(session.weightLbs, session.unit)
       : null;
   const oneUnitHeight = load === null ? 0 : IDLE_LOAD_HEIGHT;
@@ -335,7 +348,9 @@ export function EmptyLiveView({
                 >
                   {/* The copy is what gets cut if a stage is shorter than any we plan for. */}
                   <View style={{ flexShrink: 1, minHeight: 0, overflow: 'hidden' }}>
-                    {hasFullCopy ? (
+                    {isBrief ? (
+                      <CompactIdleCopy title={title} />
+                    ) : hasFullCopy ? (
                       <EmptyState icon={icon} title={title} description={description} />
                     ) : (
                       <CompactIdleCopy title={title} description={description} />
