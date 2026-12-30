@@ -163,6 +163,23 @@ async function heldUnit(answer?: 'confirms' | 'fails') {
   return { ...unit, older };
 }
 
+/** Say a weight, and read what the coach is told about it. */
+async function sayFifty(): Promise<unknown> {
+  const publish = vi.fn();
+  const spoken = createWeightFastPath(
+    { publish } as never,
+    makeVoiceWeight(state, () => undefined),
+  );
+  await spoken({
+    command: { kind: 'absolute', lbs: 50 },
+    transcript: 'set it to fifty',
+    sttModel: 'synthetic',
+    latencyMs: 1,
+    audioDurationMs: 1,
+  });
+  return (publish.mock.calls[0][0] as { meta: unknown }).meta;
+}
+
 describe('a side whose release is still queued', () => {
   it('is held until the release itself has finished, not an older write', async () => {
     const unit = connect('left');
@@ -252,21 +269,8 @@ describe('a side whose release is still queued', () => {
 
   it('refuses a spoken weight', async () => {
     await heldUnit();
-    const publish = vi.fn();
-    const spoken = createWeightFastPath({ publish } as never, makeVoiceWeight(state));
-    await spoken({
-      command: { kind: 'absolute', lbs: 50 },
-      transcript: 'set it to fifty',
-      sttModel: 'synthetic',
-      latencyMs: 1,
-      audioDurationMs: 1,
-    } as never);
-
-    expect(publish).toHaveBeenCalledWith(
-      expect.objectContaining({
-        meta: expect.objectContaining({ reason: 'release_pending' }) as object,
-      }),
-    );
+    expect(await sayFifty()).toMatchObject({ reason: 'engaged', applied: 'false' });
+    expect(writes).toEqual([]);
   });
 
   it('can be disconnected without waiting on the hung write', async () => {
@@ -307,7 +311,8 @@ describe('two units on one bar with one side held', () => {
 
   it('refuses a spoken weight on the other side', async () => {
     await onExercise('vts-bench-press');
-    expect(await makeVoiceWeight(state).isReleaseHeld('right')).toBe(true);
+    expect(await sayFifty()).toMatchObject({ reason: 'engaged', applied: 'false' });
+    expect(writes).toEqual([]);
   });
 
   it('refuses a guided load that names the bar lift itself, with no session open', async () => {
@@ -321,7 +326,6 @@ describe('two units on one bar with one side held', () => {
     await onExercise('cable-chest-press');
     expect((await call('set.start', { slot: 'right' })).code).toBeUndefined();
     expect(writes).toEqual(['startRecording:right']);
-    expect(await makeVoiceWeight(state).isReleaseHeld('right')).toBe(false);
   });
 
   it('allows the other side again once the late release has finished', async () => {

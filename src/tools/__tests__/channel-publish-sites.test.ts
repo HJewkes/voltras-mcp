@@ -56,6 +56,7 @@ const SLOT_FREE_EVENTS = [
   'timer_complete',
   'voice_input_failed',
   'voice_input',
+  'voice_command_rejected',
   'voltras_available',
   'debug.push_test_channel',
   'isometric_result',
@@ -319,7 +320,7 @@ const SITES: Record<string, Site[]> = {
     },
     {
       event: 'voice_command_rejected',
-      category: 'embeds-slot',
+      category: 'slot-free',
       pattern: bare('\\.publish\\(\\s*buildVoiceCommandRejectedPayload\\('),
       count: 1,
     },

@@ -1,13 +1,11 @@
 // A spoken weight change against a loan of the device (VW-1163).
 //
-// The spoken path writes to the unit without passing `lease-guard.ts`, so it
-// carries its own refusal and its own count. Everything here goes through the
-// real `system.listen_start` on the mock adapter, with a fake mic and a
-// scripted transcript.
+// The spoken path does not pass `lease-guard.ts`: it takes a loan, as a tap does
+// (VW-1263). Everything here goes through the real `system.listen_start` on the
+// mock adapter, with a fake mic and a scripted transcript. What happens during a
+// spoken change's own loan is in `src/control/__tests__/spoken-load.test.ts`.
 //
-// MUTATION CONTROL. Dropping the refusal, dropping the count, and refusing the
-// spoken stop during a loan each fail a test here; see the sibling
-// `.mutations.json`.
+// MUTATION CONTROL: `voice-loan.test.mutations.json`.
 
 import { PassThrough } from 'node:stream';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -112,17 +110,6 @@ function holdLoan(): { end: () => Promise<void> } {
   };
 }
 
-/** Say a weight and hold its write open. */
-async function spokenWriteInFlight(): Promise<ReturnType<typeof deferred>> {
-  const write = deferred();
-  setWeight.mockReturnValueOnce(write.promise);
-  hear('set it to 70');
-  await vi.waitFor(() => expect(setWeight).toHaveBeenCalledWith(70));
-  return write;
-}
-
-const borrow = (): Promise<unknown> => state.lease.borrow(() => Promise.resolve('ran'));
-
 beforeEach(async () => {
   dbDir = mkdtempSync(join(tmpdir(), 'vmcp-voice-loan-'));
   process.env.VOLTRA_ADAPTER = 'mock';
@@ -155,48 +142,16 @@ afterEach(async () => {
 });
 
 describe('a spoken weight change while the device is on loan', () => {
-  it('is refused without writing, and says to retry', async () => {
+  it('is refused without writing', async () => {
     const loan = holdLoan();
 
     hear('set it to 70');
     const refusal = await waitForEvent('voice_command_rejected');
 
-    expect(refusal.meta).toMatchObject({ reason: 'device_lent', slot: 'primary' });
-    expect(refusal.content).toContain('retry in a moment');
+    expect(refusal.meta).toMatchObject({ reason: 'already_lent', applied: 'false' });
     expect(eventTypes()).toEqual(['voice_command_rejected', 'voice_input']);
     expect(setWeight).not.toHaveBeenCalled();
     await loan.end();
-  });
-
-  it('is applied as usual once the loan is back', async () => {
-    await holdLoan().end();
-
-    hear('set it to 70');
-
-    await waitForEvent('voice_command_applied');
-    expect(setWeight).toHaveBeenCalledWith(70);
-  });
-});
-
-describe('a loan while a spoken weight change is being written', () => {
-  it('is refused until the write lands', async () => {
-    const write = await spokenWriteInFlight();
-
-    expect(await borrow()).toEqual({ ok: false, reason: 'command_in_flight' });
-
-    write.resolve();
-    await waitForEvent('voice_command_applied');
-    expect(await borrow()).toEqual({ ok: true, value: 'ran' });
-  });
-
-  it('is refused until the write fails, and allowed after it', async () => {
-    const write = await spokenWriteInFlight();
-
-    expect(await borrow()).toEqual({ ok: false, reason: 'command_in_flight' });
-
-    write.reject(new Error('write failed'));
-    expect((await waitForEvent('voice_command_rejected')).meta.reason).toBe('set_failed');
-    expect(await borrow()).toEqual({ ok: true, value: 'ran' });
   });
 });
 
@@ -211,18 +166,5 @@ describe('the spoken stop', () => {
     expect(unloadDevice).toHaveBeenCalledTimes(1);
     expect(state.lease.isLent()).toBe(true);
     await loan.end();
-  });
-
-  it('does not wait for a spoken weight change still being written', async () => {
-    const write = await spokenWriteInFlight();
-    stubClient({ motorState: 'engaged' });
-
-    hear('stop');
-    await waitForEvent('deterministic_stop_triggered');
-
-    expect(unloadDevice).toHaveBeenCalledTimes(1);
-    expect(eventTypes()).not.toContain('voice_command_applied');
-    write.resolve();
-    await waitForEvent('voice_command_applied');
   });
 });

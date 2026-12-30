@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the reply ignores who is lifting",
+      "file": "src/tools/voice-weight.ts",
+      "find": "if (!context.isLifting()) context.say(text);",
+      "replace": "context.say(text);",
+      "kills": ["nothing about a change while somebody may be lifting, and the model is told"]
+    },
+    {
+      "name": "a failed change reads as refused",
+      "file": "src/tools/voice-weight.ts",
+      "find": "isUnconfirmed: why.outcome === 'failed'",
+      "replace": "isUnconfirmed: false",
+      "kills": ["a change nobody confirmed may have been made"]
+    },
+    {
+      "name": "a stolen lease is not seen",
+      "file": "src/tools/voice-weight.ts",
+      "find": "if (leaseFence !== null && !leaseFence.intact()) return leaseFence.report(slot);",
+      "replace": "",
+      "kills": ["asks for nothing, and says why, once the device changed hands"]
+    },
+    {
+      "name": "cancel goes back to the new load",
+      "file": "src/tools/voice-weight.ts",
+      "find": "held = load.before;",
+      "replace": "held = { ...load, exerciseId: undefined };",
+      "kills": ["asks for the load before the last change on \"cancel\""]
+    },
+    {
+      "name": "the model is invited to make a refused change",
+      "file": "src/state/channel-payloads.ts",
+      "find": "Do not set it another ",
+      "replace": "Set it another ",
+      "kills": ["a refusal comes with its reason, and does not invite the model to set it"]
+    }
+  ]
+}

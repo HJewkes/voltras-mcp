@@ -1,0 +1,220 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the bar total goes to each unit",
+      "file": "src/control/spoken-load.ts",
+      "find": "return isBar ? halfOfTotal(ask.lbs) : ask.lbs;",
+      "replace": "return ask.lbs;",
+      "kills": ["sets a total, half on each unit, and says both numbers"]
+    },
+    {
+      "name": "a step on a bar goes to each unit",
+      "file": "src/control/spoken-load.ts",
+      "find": "(isBar ? halfOfStep(ask.deltaLbs) : ask.deltaLbs)",
+      "replace": "ask.deltaLbs",
+      "kills": ["reads \"add ten\" as a change to both units together"]
+    },
+    {
+      "name": "an odd total is rounded down",
+      "file": "src/control/spoken-load.ts",
+      "find": "const half = lbs / 2;",
+      "replace": "const half = Math.floor(lbs / 2);",
+      "kills": ["refuses \"set it to 71\", and says what would work"]
+    },
+    {
+      "name": "an odd step is rounded down",
+      "file": "src/control/spoken-load.ts",
+      "find": "if (deltaLbs % 2 === 0) return deltaLbs / 2;",
+      "replace": "return Math.trunc(deltaLbs / 2);",
+      "kills": ["refuses \"add five\", and says what would work"]
+    },
+    {
+      "name": "add zero is offered",
+      "file": "src/control/spoken-load.ts",
+      "find": "lbs === 1 ? more : `",
+      "replace": "lbs === 0 ? more : `",
+      "kills": ["refuses \"add one\", and says what would work"]
+    },
+    {
+      "name": "a side is accepted on a bar",
+      "file": "src/control/spoken-load.ts",
+      "find": "if (side !== undefined && isBar) {",
+      "replace": "if (side === undefined && slots.length === 0) {",
+      "kills": ["refuses a named side in \"left to 40\""]
+    },
+    {
+      "name": "one unit of the pair is changed",
+      "file": "src/control/spoken-load.ts",
+      "find": "const named = side === undefined ? slots : [side];",
+      "replace": "const named = side === undefined ? slots.slice(0, 1) : [side];",
+      "kills": ["sets a total, half on each unit, and says both numbers"]
+    },
+    {
+      "name": "a named side is ignored",
+      "file": "src/control/spoken-load.ts",
+      "find": "const named = side === undefined ? slots : [side];",
+      "replace": "const named = slots;",
+      "kills": ["changes one side when it is named"]
+    },
+    {
+      "name": "no ceiling on speech",
+      "file": "src/control/spoken-load.ts",
+      "find": "(isRaise ? raiseCeiling() : Promise.resolve(UNIT_LADDER.maxLbs))",
+      "replace": "Promise.resolve(UNIT_LADDER.maxLbs)",
+      "kills": [
+        "stop a raise 10 lb over the plan on each unit",
+        "measure a raise from the return load after a break",
+        "passes the ceiling of a raise",
+        "refuse a raise with no planned weight, and let the load go down"
+      ]
+    },
+    {
+      "name": "the limits are not checked",
+      "file": "src/control/spoken-load.ts",
+      "find": "  checkMove(state, { perUnitLbs, isRaise, ceilingLbs });\n",
+      "replace": "",
+      "kills": [
+        "stop a raise over the lifter's own limit on one unit",
+        "stop a raise 10 lb over the plan on each unit"
+      ]
+    },
+    {
+      "name": "only a raise of every unit is a raise",
+      "file": "src/control/spoken-load.ts",
+      "find": ".some((lbs) => perUnitLbs > lbs)",
+      "replace": ".every((lbs) => perUnitLbs > lbs)",
+      "kills": ["count a change that raises one unit of two as a raise"]
+    },
+    {
+      "name": "the way down needs a plan",
+      "file": "src/control/spoken-load.ts",
+      "find": "(isRaise ? raiseCeiling() : Promise.resolve(UNIT_LADDER.maxLbs))",
+      "replace": "raiseCeiling()",
+      "kills": [
+        "let a load go down from any height",
+        "refuse a raise with no planned weight, and let the load go down",
+        "lowers each unit",
+        "lowers each unit by the number said, odd or not"
+      ]
+    },
+    {
+      "name": "a load that moved meanwhile is stepped from",
+      "file": "src/control/spoken-load.ts",
+      "find": "if (!isSame || ",
+      "replace": "if (",
+      "kills": ["is left alone when it moved while the plan was read"]
+    },
+    {
+      "name": "the return load is ignored",
+      "file": "src/control/offered-load.ts",
+      "find": "if (returnLimit.kind !== 'load') return",
+      "replace": "if (returnLimit.kind !== 'held') return",
+      "kills": ["measure a raise from the return load after a break"]
+    },
+    {
+      "name": "a set opened meanwhile is not seen",
+      "file": "src/control/apply-load.ts",
+      "find": "some(({ live }) => live.set !== undefined)",
+      "replace": "some(({ live }) => live.set === null)",
+      "kills": ["is left alone when a set opens after the first check"]
+    },
+    {
+      "name": "it runs with no loan",
+      "file": "src/control/spoken-load.ts",
+      "find": "return runLent(deps.state, 'a spoken weight change', () =>\n    checkThen(planSpoken(deps.state, ask), (plan) => setLoad(deps, plan)),\n  );",
+      "replace": "return checkThen(planSpoken(deps.state, ask), (plan) => setLoad(deps, plan));",
+      "kills": [
+        "is left alone while a screen has the units",
+        "no tap and no second spoken change gets the units"
+      ]
+    },
+    {
+      "name": "cancel reaches another exercise",
+      "file": "src/control/spoken-load.ts",
+      "find": "held.exerciseId === exerciseId && ",
+      "replace": "",
+      "kills": ["is refused on another exercise"]
+    },
+    {
+      "name": "the reply comes before the units answer",
+      "file": "src/tools/voice-weight.ts",
+      "find": "    const answer = await context.change(ask)",
+      "replace": "    context.say('70 total, 35 each.');\n    const answer = await context.change(ask)",
+      "kills": [
+        "says the load only after both units have reported it",
+        "says not to lift when one unit failed, and never says the load"
+      ]
+    },
+    {
+      "name": "a reply is spoken during a set",
+      "file": "src/tools/voice-weight-context.ts",
+      "find": "slot.live.set !== undefined || ",
+      "replace": "",
+      "kills": ["is left alone during a set, and nothing is said"]
+    },
+    {
+      "name": "a reply is spoken while a unit reads loaded",
+      "file": "src/tools/voice-weight-context.ts",
+      "find": " || readSlotLoadState(slot) === 'loaded'",
+      "replace": "",
+      "kills": ["is left alone while a unit reads loaded, and nothing is said"]
+    },
+    {
+      "name": "a held release does not count",
+      "file": "src/state/load-state.ts",
+      "find": "  if (isReleaseHeld(slot)) return 'unknown';\n",
+      "replace": "",
+      "kills": [
+        "is left alone while the release of one unit is held, though its motor reads unloaded"
+      ]
+    },
+    {
+      "name": "a raise needs no workout and no card",
+      "file": "src/control/spoken-load.ts",
+      "find": "() => Promise.reject(whyNoRaise as Error)",
+      "replace": "() => Promise.resolve(UNIT_LADDER.maxLbs)",
+      "kills": [
+        "refuses a raise, and a \"cancel\" that is one",
+        "refuses \"add five\"",
+        "refuses a load that raises one of them",
+        "refuses to go back up on \"cancel\""
+      ]
+    },
+    {
+      "name": "an unknown load counts as zero",
+      "file": "src/control/spoken-load.ts",
+      "find": "if (weight === undefined) throw notReported();\n    return weight;",
+      "replace": "return weight ?? 0;",
+      "kills": ["refuses to lower when a unit has not said what it holds"]
+    },
+    {
+      "name": "two loads are stepped from the first",
+      "file": "src/control/spoken-load.ts",
+      "find": "if (others.length === 0 && weight !== undefined) return weight;",
+      "replace": "if (weight !== undefined) return weight;",
+      "kills": ["steps from neither load when the units hold two"]
+    },
+    {
+      "name": "a bar with one unit out of the workout reads as two handles",
+      "file": "src/control/spoken-load.ts",
+      "find": "facts?.lift === 'shared_bar' ||\n",
+      "replace": "false ||\n",
+      "kills": ["still refuses a named side"]
+    },
+    {
+      "name": "a guest's bar is not looked for",
+      "file": "src/control/spoken-load.ts",
+      "find": "(await slotsSharingABar(state, [first], others)).length > 0",
+      "replace": "(await slotsSharingABar(state, [first], others)).length > 9",
+      "kills": ["keeps a guest on a bar from changing one side"]
+    },
+    {
+      "name": "half a bar is lowered",
+      "file": "src/control/spoken-load.ts",
+      "find": "if (isBar && slots.length !== 2) {",
+      "replace": "if (isBar && slots.length === 0) {",
+      "kills": ["is left alone when one unit is not connected"]
+    }
+  ]
+}

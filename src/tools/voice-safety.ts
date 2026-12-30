@@ -52,10 +52,18 @@ export function makeVoiceSafety(state: ServerState): VoiceSafetyContext {
  * and, through `state.safetySpeak`, by the stall release (VW-1004).
  */
 export function makeSafetySpeaker(state: ServerState): (text: string) => Promise<unknown> {
+  return makeSpeaker(state, true);
+}
+
+/** Speak one line. Without `interrupt` it waits for the line playing. */
+export function makeSpeaker(
+  state: ServerState,
+  interrupt: boolean,
+): (text: string) => Promise<unknown> {
   const deps: SpeakDeps = {
     platform: process.platform,
     spawn: spawn as SpeakDeps['spawn'],
     voiceListenerRef: state.voice,
   };
-  return (text) => speak({ text, interrupt: true, blocking: false }, deps);
+  return (text) => speak({ text, interrupt, blocking: false }, deps);
 }
