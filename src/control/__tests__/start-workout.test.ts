@@ -9,7 +9,9 @@ import { seedTrainingDay } from '../../__tests__/fixtures/training-day.js';
 import { log } from '../../logger.js';
 import { LOCAL_USER_ID } from '../../store/types.js';
 import { endWorkoutCommand } from '../end-workout.js';
-import { startWorkoutCommand } from '../start-workout.js';
+import { startDashboardServer } from '../../dashboard/server.js';
+import { createDashboardControl } from '../release-load.js';
+import { readWorkoutOffer, startWorkoutCommand } from '../start-workout.js';
 import { failStore, planLift, setUpBench, units, type Bench } from './fixtures/workout-bench.js';
 
 const HOUR_MS = 3_600_000;
@@ -178,5 +180,75 @@ describe('start workout', () => {
     bench.closeSet('right');
     expect(await end()).toMatchObject({ outcome: 'ok' });
     expect(await bench.linked()).toHaveLength(2);
+  });
+});
+
+describe('the workout a screen may offer to start', () => {
+  const offer = () => readWorkoutOffer(bench.state);
+  const DAY_A = { id: 'day-a', name: 'day-a · Block', exercises: 2, sets: 6 };
+
+  it('names the workout a tap would open, and counts its lifts and sets', async () => {
+    bench.connect('left', 'right');
+    const shown = await offer();
+    expect(shown).toEqual(DAY_A);
+    expect(await start(shown!.id)).toMatchObject({ outcome: 'ok' });
+  });
+
+  it('is null with no unit connected, a session open, or no cable lift in the workout', async () => {
+    expect(await offer()).toBeNull();
+    bench.connect('left');
+    await start();
+    expect(await offer()).toBeNull();
+    await end();
+    await bench.state.store.deletePlannedExercise('day-a-1');
+    expect(await offer()).toBeNull();
+  });
+
+  it('moves to the next workout once one is done, and is null once all are', async () => {
+    bench.connect('left');
+    await planLift(bench.state, 'day-b', 'cable-chest-fly', 0);
+    const train = async (workoutId: string): Promise<void> => {
+      await start(workoutId);
+      bench.closeSet('left');
+      expect(await end()).toMatchObject({ outcome: 'ok', result: { workoutId } });
+    };
+    await train('day-a');
+    expect(await offer()).toEqual({ id: 'day-b', name: 'day-b · Block', exercises: 1, sets: 3 });
+    await train('day-b');
+    expect(await offer()).toBeNull();
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  it('stays while a return is not cleared, because the refusal says what to do', async () => {
+    bench.connect('left');
+    await holdTheReturn();
+    expect(await offer()).toEqual(DAY_A);
+  });
+
+  it('is null, and logged, when the plan cannot be read', async () => {
+    bench.connect('left');
+    const broken = new Error('synthetic failure');
+    vi.spyOn(bench.state.store, 'getPlannedExercisesForTemplate').mockRejectedValue(broken);
+    expect(await offer()).toBeNull();
+    expect(log.warn).toHaveBeenCalledOnce();
+  });
+
+  it('is on the snapshot from level workout up', async () => {
+    bench.connect('left');
+    const { state } = bench;
+    const shownAt = async (dashboardControl: 'release' | 'workout' | 'load'): Promise<unknown> => {
+      const config = { ...state.config, dashboardControl };
+      state.control = createDashboardControl(config, state, [], undefined, undefined, offer);
+      const server = await startDashboardServer({ port: 0, state });
+      try {
+        const response = await fetch(`http://127.0.0.1:${server.port}/api/snapshot`);
+        return ((await response.json()) as { workoutOffer: unknown }).workoutOffer;
+      } finally {
+        await server.close();
+      }
+    };
+    expect(await shownAt('release')).toBeNull();
+    expect(await shownAt('workout')).toEqual(DAY_A);
+    expect(await shownAt('load')).toEqual(DAY_A);
   });
 });

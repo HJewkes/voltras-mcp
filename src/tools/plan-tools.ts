@@ -1576,6 +1576,11 @@ export async function nextWorkout(
   };
 }
 
+/** The workout {@link nextWorkout} would name, without the reads around it. Cheap enough to poll. */
+export async function findNextWorkout(state: ServerState): Promise<NextWorkoutResult> {
+  return nextWorkoutFor(state, await resolveCurrentBlock(state.store, todayLocal()), undefined);
+}
+
 /** The next workout with each row's reading beside it; any other result unchanged. */
 async function withRowLoads(
   state: ServerState,

@@ -3,13 +3,16 @@
 
 import { z } from 'zod';
 
+import { composeSessionTitle } from '../dashboard/read-models/session-title.js';
+import { UserFacingError } from '../errors.js';
+import { log } from '../logger.js';
 import { readStaleLiveSession } from '../state/idle-session-close.js';
 import type { LiveState } from '../state/live-state.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
 import { noteStartLink } from '../state/start-links.js';
-import type { StoredProgramAssignment } from '../store/types.js';
+import type { StoredPlannedExercise, StoredProgramAssignment } from '../store/types.js';
 import { deviceRowsOnly } from '../tools/plan-free-weight.js';
-import { nextWorkout } from '../tools/plan-tools.js';
+import { findNextWorkout } from '../tools/plan-tools.js';
 import { refuseUnclearedReturn, startingKind } from '../tools/return-hold.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import {
@@ -32,6 +35,33 @@ export function startWorkoutCommand(deps: WorkoutDeps): ControlCommand {
   });
 }
 
+/** The workout a "Start workout" tap would open, as the snapshot shows it. */
+export interface WorkoutOffer {
+  id: string;
+  /** As the session is titled once it is open. */
+  name: string;
+  exercises: number;
+  sets: number;
+}
+
+/**
+ * Null when there is nothing to start. A return that is not cleared does not hide the offer: only
+ * the tap reads it, and its refusal says what to do.
+ */
+export async function readWorkoutOffer(state: ServerState): Promise<WorkoutOffer | null> {
+  try {
+    freeUnits(state);
+    const { id, name, rows } = await offeredWorkout(state);
+    const sets = rows.reduce((sum, { targetSets }) => sum + targetSets, 0);
+    return { id, name, exercises: rows.length, sets };
+  } catch (err) {
+    if (!(err instanceof UserFacingError)) {
+      log.warn('snapshot: the workout to start could not be read', err);
+    }
+    return null;
+  }
+}
+
 interface StartPlan {
   workoutId: string;
   exerciseId: string;
@@ -39,6 +69,14 @@ interface StartPlan {
 }
 
 async function planStart(state: ServerState, workoutId: string): Promise<StartPlan> {
+  const slots = freeUnits(state);
+  await refuseUnclearedReturn(state, startingKind(state, undefined), undefined);
+  const { lift } = await offeredWorkout(state, workoutId);
+  return { workoutId, exerciseId: lift, slots };
+}
+
+/** The connected units. Throws when there is none, or when a workout is already open. */
+function freeUnits(state: ServerState): SlotState[] {
   const now = new Date();
   const all = [...state.slots.values()];
   const slots = all.filter(({ client }) => client.isConnected);
@@ -46,21 +84,30 @@ async function planStart(state: ServerState, workoutId: string): Promise<StartPl
   const isBusy = ({ live, slotId }: SlotState): boolean =>
     live.session !== undefined && readStaleLiveSession(state, slotId, now) === undefined;
   if (all.some(isBusy)) throw new Refusal('session_open', 'A session is already open.');
-  await refuseUnclearedReturn(state, startingKind(state, undefined), undefined);
-  return { workoutId, exerciseId: await firstCableLift(state, workoutId), slots };
+  return slots;
 }
 
-/** The lift the sessions open on. The server's own offer decides, never the id alone. */
-async function firstCableLift(state: ServerState, workoutId: string): Promise<string> {
-  const offered = await nextWorkout(state, {});
-  if (!('template' in offered) || offered.template.id !== workoutId) {
+/**
+ * The next workout in the plan, and the lift the sessions would open on. The server's own answer
+ * decides, never `shownId` alone.
+ */
+async function offeredWorkout(
+  state: ServerState,
+  shownId?: string,
+): Promise<{ id: string; name: string; rows: StoredPlannedExercise[]; lift: string }> {
+  const offered = await findNextWorkout(state);
+  const isShown = 'template' in offered && offered.template.id === (shownId ?? offered.template.id);
+  if (!isShown) {
     throw new Refusal('workout_changed', "This is not today's workout. Read the plan again.");
   }
   const lift = deviceRowsOnly(state, offered.plannedExercises)[0]?.exerciseId;
   if (lift === undefined || state.exercises.getById(lift) === undefined) {
     throw new Refusal('no_cable_lift', 'This workout has no lift the units can record.');
   }
-  return lift;
+  const { block, template } = offered;
+  const title = { templateName: template.name, blockName: block.name, focus: block.focus };
+  const name = composeSessionTitle(title) ?? template.name;
+  return { id: template.id, name, rows: offered.plannedExercises, lift };
 }
 
 async function startWorkout(deps: WorkoutDeps, plan: StartPlan): Promise<CommandResult> {

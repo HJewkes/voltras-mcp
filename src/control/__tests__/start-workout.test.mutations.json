@@ -30,8 +30,8 @@
     {
       "name": "the workout id is taken from the screen",
       "file": "src/control/start-workout.ts",
-      "find": "offered.template.id !== workoutId",
-      "replace": "workoutId === ''",
+      "find": "(shownId ?? offered.template.id)",
+      "replace": "offered.template.id",
       "kills": ["start workout is refused for any workout but the one offered today"]
     },
     {
@@ -58,6 +58,40 @@
       "kills": [
         "start workout leaves an idle session alone when the other unit fails, and says it is open"
       ]
+    },
+    {
+      "name": "a workout is offered while one is open or no unit is there",
+      "file": "src/control/start-workout.ts",
+      "find": "    freeUnits(state);\n    const",
+      "replace": "    const",
+      "kills": [
+        "the workout a screen may offer to start is null with no unit connected, a session open, or no cable lift in the workout"
+      ]
+    },
+    {
+      "name": "an uncleared return hides the workout",
+      "file": "src/control/start-workout.ts",
+      "find": "    freeUnits(state);\n    const",
+      "replace": "    freeUnits(state);\n    await refuseUnclearedReturn(state, startingKind(state, undefined), undefined);\n    const",
+      "kills": [
+        "the workout a screen may offer to start stays while a return is not cleared, because the refusal says what to do"
+      ]
+    },
+    {
+      "name": "a plan that cannot be read is not logged",
+      "file": "src/control/start-workout.ts",
+      "find": "!(err instanceof UserFacingError)",
+      "replace": "err === undefined",
+      "kills": [
+        "the workout a screen may offer to start is null, and logged, when the plan cannot be read"
+      ]
+    },
+    {
+      "name": "the workout is offered below its level",
+      "file": "src/control/release-load.ts",
+      "find": "isWorkoutOn ? readWorkout()",
+      "replace": "isWorkoutOn || true ? readWorkout()",
+      "kills": ["the workout a screen may offer to start is on the snapshot from level workout up"]
     }
   ]
 }
