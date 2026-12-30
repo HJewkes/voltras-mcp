@@ -100,11 +100,7 @@ export function settleSideUnload(
 }
 
 /** {@link unloadSingleSlot} with a limit on its answer (VW-1198), reporting instead of throwing. */
-function unloadSideInTime(
-  state: ServerState,
-  slotId: string,
-  landedLate = false,
-): Promise<SideUnload> {
+function unloadSideInTime(state: ServerState, slotId: string): Promise<SideUnload> {
   const slot = getSlot(state, slotId);
   return answerInTime<SideUnload>(
     slot,
@@ -112,7 +108,6 @@ function unloadSideInTime(
       exitOwed: needsGuidedLoadExit(slot),
       late: { slotId, outcome: 'unconfirmed' },
       failed: (side) => side.outcome !== 'confirmed',
-      landedLate,
     },
     () => settleRelease(slotId, unloadSingleSlot(state, slotId)),
   );
@@ -131,15 +126,14 @@ export interface TimedRelease<T> {
   late: T;
   /** Whether a result that came after the deadline leaves the cable in doubt. */
   failed: (result: T) => boolean;
-  /** For a guided load that started after the queued release was decided (VW-1198). */
-  landedLate?: boolean;
 }
 
 /**
  * Run writes that take the load off a slot, with a limit on the answer (VW-1198). Past the
  * limit the slot is held until all of `work` has settled. A held slot answers `late` at once.
- * `work` is run there only for an exit that nothing queued so far will send; its other writes
- * would only repeat the ones already waiting. `work` starts before this yields.
+ * `work` is run there only for an exit that nothing queued so far will send, as when a guided
+ * load landed after that release was decided; other writes would only repeat the waiting ones.
+ * `work` starts before this yields.
  */
 export async function answerInTime<T>(
   slot: SlotState,
@@ -148,7 +142,7 @@ export async function answerInTime<T>(
 ): Promise<T> {
   const wasHeld = isReleaseHeld(slot);
   const covered = slot.unloadHold?.exitOwed === true || !spec.exitOwed;
-  if (wasHeld && covered && spec.landedLate !== true) return spec.late;
+  if (wasHeld && covered) return spec.late;
   const hold = joinHold(slot, spec.exitOwed);
   const ended = work().then(
     (result) => {
@@ -160,7 +154,7 @@ export async function answerInTime<T>(
       throw err;
     },
   );
-  if (wasHeld && spec.landedLate !== true) {
+  if (wasHeld) {
     void ended.catch((err: unknown) => log.warn(`a held release on ${slot.slotId} failed`, err));
     return spec.late;
   }
@@ -218,18 +212,6 @@ export async function settleUnitUnload(
   const located = locateUnit(state, unit);
   if (located === undefined) return { slotId, outcome: 'offline' };
   return { ...(await settleSideUnload(state, located.slot.slotId, unload)), slotId };
-}
-
-/**
- * Release a unit whose guided load started after it was called off. On a held slot too: the release
- * already queued there was decided before the start landed, so it does not end a guided load
- * (VW-1198). Never rejects.
- */
-export async function unloadLateStart(state: ServerState, unit: BoundUnit): Promise<SideUnload> {
-  const { slotId } = unit.slot;
-  const located = locateUnit(state, unit);
-  if (located?.client.isConnected !== true) return { slotId, outcome: 'offline' };
-  return { ...(await unloadSideInTime(state, located.slot.slotId, true)), slotId };
 }
 
 /** A side's release as a report: a rejected write becomes `failed`, never a throw. */

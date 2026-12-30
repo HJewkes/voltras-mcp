@@ -10,11 +10,7 @@ import type { VoltraClient } from '@voltras/node-sdk';
 import { log } from '../logger.js';
 import { isDisconnecting } from './device-disconnect.js';
 import { UserFacingError } from '../user-facing-error.js';
-import {
-  GUIDED_LOAD_ACTIVE_PHASES,
-  settleUnitUnload,
-  unloadLateStart,
-} from '../state/device-exit.js';
+import { GUIDED_LOAD_ACTIVE_PHASES, settleUnitUnload } from '../state/device-exit.js';
 import { bindUnit, raiseLoadDoubt, type BoundUnit } from '../state/device-load-marks.js';
 import { markGuidedLoadExitFailed, markReleaseFailed } from '../state/load-state.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
@@ -101,10 +97,7 @@ export function releaseIfCalledOff(
     // A guided load runs on after a confirmed stop, so only its exit may settle that doubt.
     const flowRuns = GUIDED_LOAD_ACTIVE_PHASES.has(unit.client.guidedLoadState.phase);
     raiseLoadDoubt(state, unit, flowRuns ? markGuidedLoadExitFailed : markReleaseFailed);
-    // A stop already held on the slot was queued behind a set's start write, but it does not end
-    // a guided load.
-    const release = flowRuns ? unloadLateStart(state, unit) : settleUnitUnload(state, unit);
-    void release.then(({ outcome }) => {
+    void settleUnitUnload(state, unit).then(({ outcome }) => {
       log.warn(`the release after that start on slot ${unit.slot.slotId}: ${outcome}`);
     });
     throw err;

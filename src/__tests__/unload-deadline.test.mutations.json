@@ -56,7 +56,7 @@
     {
       "name": "a second unload queues a second release",
       "file": "src/state/device-exit.ts",
-      "find": "  if (wasHeld && covered && spec.landedLate !== true) return spec.late;\n",
+      "find": "  if (wasHeld && covered) return spec.late;\n",
       "replace": "",
       "kills": ["answers a second unload at once and queues no second release"]
     },
@@ -379,8 +379,8 @@
     {
       "name": "a held release that owes no exit stands for one that does",
       "file": "src/state/device-exit.ts",
-      "find": "  if (wasHeld && covered && spec.landedLate !== true) return spec.late;\n",
-      "replace": "  if (wasHeld && spec.landedLate !== true) return spec.late;\n",
+      "find": "  if (wasHeld && covered) return spec.late;\n",
+      "replace": "  if (wasHeld) return spec.late;\n",
       "kills": [
         "device.unload behind a held set.end still ends the guided load",
         "device.exit_guided_load behind a held set.end still ends the guided load",
