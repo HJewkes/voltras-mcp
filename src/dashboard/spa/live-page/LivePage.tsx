@@ -37,6 +37,7 @@ import { type BarLoad, type BarView } from '../bar-lane';
 import { StartWorkoutCard, WorkoutListButtons, WorkoutNoticeCard } from '../control/WorkoutButtons';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
+import { readLoadView } from '../control/load-view';
 import { useIsPhoneViewport } from '../use-viewport';
 import { OpenSetLine, PhoneFatigueStage } from './PhoneFatigue';
 import { PhoneSessionStrip, stripCount } from './PhoneSessionStrip';
@@ -253,6 +254,14 @@ export function LivePage({
   const completedSets = workingCompletedSets(model.session).length;
   const isLive = model.live !== null;
   const isPhone = useIsPhoneViewport();
+  const snapshot = useStore(dashboardStore, (s) => s.snapshot);
+  const isResting = !(isLive && fatigue) && !stageIsEmpty(model) && !stageIsEnded(model);
+  // The load card says what is on the units, so the line above it gives the plan.
+  const hasPlannedLine =
+    isResting &&
+    readLoadView(snapshot) !== null &&
+    model.session.plannedExercises.some((e) => e.active && e.weightLbs !== null);
+  const headerLoad = hasPlannedLine ? null : (bar?.load ?? null);
   const rail = {
     title: model.session.title ?? UNTITLED_SESSION,
     exercises,
@@ -306,7 +315,6 @@ export function LivePage({
   if (isPhone) {
     // The strip carries the session's title, and the rest screen names the next set itself.
     const untitled = { ...model, session: { ...model.session, title: null } };
-    const isResting = !(isLive && fatigue) && !stageIsEmpty(model) && !stageIsEnded(model);
     return (
       <Surface level="base" style={{ flex: 1 }}>
         <PhoneSessionStrip
@@ -352,13 +360,17 @@ export function LivePage({
       <View style={{ flex: 1, minWidth: PANEL_MIN_WIDTH }}>
         {/* workout title + targets + the active exercise's set strip — page-level, always
             visible, independent of single/dual. */}
-        <ExerciseHeader model={model} displayUnit={displayUnit} barLoad={bar?.load ?? null} />
+        <ExerciseHeader model={model} displayUnit={displayUnit} barLoad={headerLoad} />
         <WorkoutNoticeCard isPhone={false} />
         {workoutCards}
         <View style={{ flex: 1, minHeight: 0 }}>{stage}</View>
       </View>
       {/* Subtle wall-corner unit toggle — overlays the stage, out of the reading path. */}
-      <UnitToggle unit={displayUnit} onChange={setDisplayUnit} />
+      <UnitToggle
+        unit={displayUnit}
+        onChange={setDisplayUnit}
+        placement={isResting && snapshot?.control === 'load' ? 'top' : 'corner'}
+      />
       {overlays}
     </Surface>
   );
