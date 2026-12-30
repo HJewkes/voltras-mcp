@@ -106,6 +106,18 @@ const MOVING: LiveModel = {
   peakForce: 0,
 };
 
+/** Then one lighter set on each unit, at 20 on a cable, that the list does not count. */
+function thenTechnique(snapshot: Snapshot): Snapshot {
+  const devices = snapshot.devices!.map((held) => {
+    const first = held.sets!.completed![0];
+    const set = { ...first.set, setId: `light-${held.slotId}`, setPurpose: 'technique' as const };
+    const pair = first.side === undefined ? {} : { bilateralGroupId: 'light-pair' };
+    const light = { ...first, ...pair, set, device: { connected: true, weightLbs: 20 } };
+    return { ...held, sets: { active: null, completed: [first, light] } };
+  });
+  return { ...snapshot, devices, sets: devices[0].sets };
+}
+
 function withOpenSet(snapshot: Snapshot): Snapshot {
   const active = { setId: 'open', reps: [], repCount: 0 };
   const devices = snapshot.devices!.map((held) => ({ ...held, sets: { ...held.sets!, active } }));
@@ -481,6 +493,21 @@ describe.each([
       expect(document.body.textContent).toContain(`1 × 8 @ ${lifted}`);
       if (liftedCaption !== null) expect(text('rail-bar-captions')).toContain(liftedCaption);
     });
+
+    it.each([false, true])(
+      'keeps it after a lighter set the list does not count, with the load in doubt %s',
+      async (isInDoubt) => {
+        if (isInDoubt) {
+          answer = notConfirmed;
+          await tap('Apply');
+          await pass(0);
+        }
+        await show(thenTechnique(afterASet(page())));
+        expect(find('load-unconfirmed') !== null).toBe(isInDoubt);
+        expect(document.body.textContent).toContain(`1 × 8 @ ${lifted}`);
+        if (liftedCaption !== null) expect(text('rail-bar-captions')).toContain(liftedCaption);
+      },
+    );
 
     it('heads the set just completed with its own weight, or with the planned one', async () => {
       await show(afterASet(page()));

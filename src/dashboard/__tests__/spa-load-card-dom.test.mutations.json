@@ -227,8 +227,8 @@
     {
       "name": "a warm-up lends the list its load",
       "file": "src/dashboard/spa/live-page/model.ts",
-      "find": "  if (session.isLoadInDoubt) loads.delete(session.exerciseName);\n  else if (",
-      "replace": "  if (",
+      "find": "else if (session.isLoadInDoubt) loads.delete(session.exerciseName);\n  else if (",
+      "replace": "else if (",
       "kills": [
         "a load nobody could confirm on a bar gives the plan after a warm-up, which the list does not count"
       ]
@@ -260,6 +260,28 @@
       "replace": "if (last !== null) return prescribedLoad",
       "kills": [
         "the list after a set, with the load changed since, on one unit heads the set just completed with its own weight, or with the planned one"
+      ]
+    },
+    {
+      "name": "a bar's row takes the last finished set's load",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "const lifted = barSetLoad(counted, session, displayUnit);",
+      "replace": "const lifted = loads.get(session.exerciseName) ?? null;",
+      "kills": [
+        "the list after a set, with the load changed since, on a bar keeps it after a lighter set the list does not count, with the load in doubt false",
+        "the list after a set, with the load changed since, on a bar keeps it after a lighter set the list does not count, with the load in doubt true"
+      ]
+    },
+    {
+      "name": "the row takes the last finished set's load",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "  return workingCompletedSets(session)\n    .filter(",
+      "replace": "  return session.completedSets\n    .filter(",
+      "kills": [
+        "the list after a set, with the load changed since, on a bar keeps it after a lighter set the list does not count, with the load in doubt false",
+        "the list after a set, with the load changed since, on a bar keeps it after a lighter set the list does not count, with the load in doubt true",
+        "the list after a set, with the load changed since, on one unit keeps it after a lighter set the list does not count, with the load in doubt false",
+        "the list after a set, with the load changed since, on one unit keeps it after a lighter set the list does not count, with the load in doubt true"
       ]
     }
   ]

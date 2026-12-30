@@ -1069,8 +1069,8 @@ function buildUpcomingRow(
 }
 
 /**
- * The bar load behind each rail row, by exercise name (VW-1114): the last finished set's, or
- * `liveBar`, the one the page header shows, for the current exercise. An exercise that is not
+ * The bar load behind each rail row, by exercise name (VW-1114): the last finished set's. The
+ * current exercise has its last counted set's, or `liveBar`, as {@link activeRowLoad} does. An exercise that is not
  * on a bar two units share has no entry, and its row keeps its own load.
  */
 export function railBarLoads(
@@ -1086,8 +1086,13 @@ export function railBarLoads(
     if (load === null) loads.delete(name);
     else loads.set(name, load);
   }
-  if (keepsLiftedLoad(session, isSetOpen)) return loads;
-  if (session.isLoadInDoubt) loads.delete(session.exerciseName);
+  // The row's own source, so its weight and its caption are the same set's.
+  const counted = keepsLiftedLoad(session, isSetOpen) ? lastCountedSet(session) : undefined;
+  if (counted !== undefined) {
+    const lifted = barSetLoad(counted, session, displayUnit);
+    if (lifted === null) loads.delete(session.exerciseName);
+    else loads.set(session.exerciseName, lifted);
+  } else if (session.isLoadInDoubt) loads.delete(session.exerciseName);
   else if (liveBar !== null) loads.set(session.exerciseName, liveBar);
   return loads;
 }
