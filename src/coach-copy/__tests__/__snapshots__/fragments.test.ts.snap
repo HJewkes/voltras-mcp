@@ -555,6 +555,196 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "The range bars look like the speed bars above them, so they carry a label.",
     "text": "Range of each rep",
   },
+  "live.load.again": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Set {{load}} again",
+  },
+  "live.load.applied": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Applied",
+  },
+  "live.load.apply": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Apply",
+  },
+  "live.load.ask": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Set {{load}}?",
+  },
+  "live.load.ask-now": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Now {{load}}.",
+  },
+  "live.load.bar-note": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "5 lb on each unit is 10 lb in total.",
+  },
+  "live.load.changed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "The load changed since you looked. Check the number and tap again.",
+  },
+  "live.load.check-both": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Check both units' screens.",
+  },
+  "live.load.check-unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Check the unit's screen.",
+  },
+  "live.load.confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Set and confirmed",
+  },
+  "live.load.each": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "{{lbs}} lb each",
+  },
+  "live.load.each-unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "each unit",
+  },
+  "live.load.extra-load": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit has chains or eccentric set. Ask the coach.",
+  },
+  "live.load.heavier": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "+5",
+  },
+  "live.load.lighter": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "−5",
+  },
+  "live.load.lighter-start": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Lighter start",
+  },
+  "live.load.loads-differ": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "The two units are set to different loads. Ask the coach.",
+  },
+  "live.load.may-be-loaded": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A cable may be loaded.",
+  },
+  "live.load.no-offer": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "No planned load",
+  },
+  "live.load.not-confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Not confirmed. Do not lift.",
+  },
+  "live.load.now-both": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "On the units now",
+  },
+  "live.load.now-one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "On the unit now",
+  },
+  "live.load.one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "{{lbs}} lb",
+  },
+  "live.load.or-release": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Or release the load.",
+  },
+  "live.load.other-mode": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit is not in Weight Training. Ask the coach.",
+  },
+  "live.load.out-of-range": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit cannot be set to that.",
+  },
+  "live.load.over-limit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "That is over your load limit.",
+  },
+  "live.load.planned": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Planned",
+  },
+  "live.load.releasing": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit is still releasing its load.",
+  },
+  "live.load.sending": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Setting {{load}}. Wait.",
+  },
+  "live.load.settings-unknown": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit has not reported its settings. Ask the coach.",
+  },
+  "live.load.too-heavy": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "That is too far over the planned load. Ask the coach.",
+  },
+  "live.load.total": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "{{total}} lb total ({{lbs}} each)",
+  },
+  "live.load.total-alone": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "{{total}} lb total",
+  },
+  "live.load.total-short": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "{{total}} lb",
+  },
+  "live.load.tried": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Tried to set {{load}}.",
+  },
+  "live.load.unit-missing": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit this exercise uses is not connected.",
+  },
+  "live.load.yes": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Set {{load}}",
+  },
   "live.release.button": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",

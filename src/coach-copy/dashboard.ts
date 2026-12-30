@@ -418,6 +418,101 @@ export const WORKOUT_LINES = {
   ),
 } as const satisfies Record<string, Fragment>;
 
+const LOAD_WORDS =
+  'Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; ' +
+  'the lines for refusals follow the server.';
+
+// The planned load and the 5 lb steps on the live page (VW-1143).
+export const LOAD_LINES = {
+  planned: engineeringDefault('live.load.planned', 'Planned', LOAD_WORDS),
+  lighterStart: engineeringDefault('live.load.lighter-start', 'Lighter start', LOAD_WORDS),
+  nowOne: engineeringDefault('live.load.now-one', 'On the unit now', LOAD_WORDS),
+  nowBoth: engineeringDefault('live.load.now-both', 'On the units now', LOAD_WORDS),
+  apply: engineeringDefault('live.load.apply', 'Apply', LOAD_WORDS),
+  applied: engineeringDefault('live.load.applied', 'Applied', LOAD_WORDS),
+  lighter: engineeringDefault('live.load.lighter', '−5', LOAD_WORDS),
+  heavier: engineeringDefault('live.load.heavier', '+5', LOAD_WORDS),
+  eachUnit: engineeringDefault('live.load.each-unit', 'each unit', LOAD_WORDS),
+  barNote: engineeringDefault(
+    'live.load.bar-note',
+    '5 lb on each unit is 10 lb in total.',
+    LOAD_WORDS,
+  ),
+  one: engineeringDefault('live.load.one', '{{lbs}} lb', LOAD_WORDS),
+  each: engineeringDefault('live.load.each', '{{lbs}} lb each', LOAD_WORDS),
+  total: engineeringDefault('live.load.total', '{{total}} lb total ({{lbs}} each)', LOAD_WORDS),
+  totalShort: engineeringDefault('live.load.total-short', '{{total}} lb', LOAD_WORDS),
+  totalAlone: engineeringDefault('live.load.total-alone', '{{total}} lb total', LOAD_WORDS),
+  ask: engineeringDefault('live.load.ask', 'Set {{load}}?', LOAD_WORDS),
+  askNow: engineeringDefault('live.load.ask-now', 'Now {{load}}.', LOAD_WORDS),
+  yes: engineeringDefault('live.load.yes', 'Set {{load}}', LOAD_WORDS),
+  sending: engineeringDefault('live.load.sending', 'Setting {{load}}. Wait.', LOAD_WORDS),
+  confirmed: engineeringDefault('live.load.confirmed', 'Set and confirmed', LOAD_WORDS),
+  notConfirmed: engineeringDefault(
+    'live.load.not-confirmed',
+    'Not confirmed. Do not lift.',
+    LOAD_WORDS,
+  ),
+  checkUnit: engineeringDefault('live.load.check-unit', "Check the unit's screen.", LOAD_WORDS),
+  checkBoth: engineeringDefault('live.load.check-both', "Check both units' screens.", LOAD_WORDS),
+  tried: engineeringDefault('live.load.tried', 'Tried to set {{load}}.', LOAD_WORDS),
+  again: engineeringDefault('live.load.again', 'Set {{load}} again', LOAD_WORDS),
+  // Added only where the page has its "Release load" button.
+  orRelease: engineeringDefault('live.load.or-release', 'Or release the load.', LOAD_WORDS),
+  noOffer: engineeringDefault('live.load.no-offer', 'No planned load', LOAD_WORDS),
+  changed: engineeringDefault(
+    'live.load.changed',
+    'The load changed since you looked. Check the number and tap again.',
+    LOAD_WORDS,
+  ),
+  releasing: engineeringDefault(
+    'live.load.releasing',
+    'A unit is still releasing its load.',
+    LOAD_WORDS,
+  ),
+  mayBeLoaded: engineeringDefault('live.load.may-be-loaded', 'A cable may be loaded.', LOAD_WORDS),
+  otherMode: engineeringDefault(
+    'live.load.other-mode',
+    'A unit is not in Weight Training. Ask the coach.',
+    LOAD_WORDS,
+  ),
+  extraLoad: engineeringDefault(
+    'live.load.extra-load',
+    'A unit has chains or eccentric set. Ask the coach.',
+    LOAD_WORDS,
+  ),
+  unitMissing: engineeringDefault(
+    'live.load.unit-missing',
+    'A unit this exercise uses is not connected.',
+    LOAD_WORDS,
+  ),
+  settingsUnknown: engineeringDefault(
+    'live.load.settings-unknown',
+    'A unit has not reported its settings. Ask the coach.',
+    LOAD_WORDS,
+  ),
+  loadsDiffer: engineeringDefault(
+    'live.load.loads-differ',
+    'The two units are set to different loads. Ask the coach.',
+    LOAD_WORDS,
+  ),
+  outOfRange: engineeringDefault(
+    'live.load.out-of-range',
+    'A unit cannot be set to that.',
+    LOAD_WORDS,
+  ),
+  tooHeavy: engineeringDefault(
+    'live.load.too-heavy',
+    'That is too far over the planned load. Ask the coach.',
+    LOAD_WORDS,
+  ),
+  overLimit: engineeringDefault(
+    'live.load.over-limit',
+    'That is over your load limit.',
+    LOAD_WORDS,
+  ),
+} as const satisfies Record<string, Fragment>;
+
 export const CALIBRATION_FRAGMENTS = {
   startingRamp: engineeringDefault(
     'calibration.starting-ramp',
@@ -608,6 +703,7 @@ export const DASHBOARD_FRAGMENT_LIST: readonly Fragment[] = [
   ...Object.values(REST_LINES),
   ...Object.values(RELEASE_LINES),
   ...Object.values(WORKOUT_LINES),
+  ...Object.values(LOAD_LINES),
   ...Object.values(CALIBRATION_FRAGMENTS),
   ...Object.values(SUMMARY_FRAGMENTS),
 ];

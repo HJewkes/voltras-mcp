@@ -126,7 +126,8 @@ page keeps comparing with the one before it.
 The next load comes from the same rules that [`plan.suggest_progression`](/reference/plan) runs
 (`src/tools/plan-tools.ts`<!-- anchor: export async function suggestNextLoad( -->, `src/dashboard/read-models/session-summary.ts`<!-- anchor: await suggestNextLoad(store, { -->).
 After a break, or for a lift you left out for weeks, that is a lighter load, and both give the
-same one. The page assumes an intermediate tier, while the tool reads your own, so only the
+same one. After more than six months away neither gives a load, and the band reads "No
+recommendation": ask Claude for a starting load. The page assumes an intermediate tier, while the tool reads your own, so only the
 advice about adding a set can differ
 (`src/tools/plan-tools.ts`<!-- anchor: tier: 'intermediate' -->).
 
@@ -139,8 +140,8 @@ shows your usual rep range at this load, once your history has enough sets for o
 load whose effort has drifted from the plan. Hover any of these for the detail.
 
 The recommendation needs a plan. The band reads "No recommendation" when the sets named no
-exercise, when there is no active training program, or when the current program does not
-prescribe the exercise; hover it for which
+exercise, when there is no active training program, when the current program does not
+prescribe the exercise, or when the session was more than six months ago; hover it for which
 (`src/dashboard/read-models/session-summary.ts`<!-- anchor: No active training program -->). To get one, build the workout first:
 see [Build a plan on the dashboard](/guides/dashboard-plan-builder).
 
