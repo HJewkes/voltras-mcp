@@ -265,7 +265,7 @@ function refuseWhileReleasing(slot: SlotState): void {
   if (!busy) return;
   throw makeCodedError(
     'RELEASE_PENDING',
-    `Not swapped: a release or a guided-load start on slot \`${slot.slotId}\` has not ended. ` +
+    `Not swapped: a release, a guided-load start or a disconnect on slot \`${slot.slotId}\` has not ended. ` +
       'Try again when it has. If it never ends, release the load with the ' +
       "unit's own controls, then disconnect and connect that unit.",
   );

@@ -13,6 +13,9 @@ import { TrainingMode, type VoltraClient } from '@voltras/node-sdk';
 
 import { log } from '../logger.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
+import { isStillBound, raiseLoadDoubt, type BoundUnit } from '../state/device-load-marks.js';
+import { noteSlotDisconnect } from '../state/load-state.js';
+import { trackUnitWork } from '../state/unit-work.js';
 import { isReleaseHeld } from '../state/unload-hold.js';
 import { UserFacingError } from '../user-facing-error.js';
 
@@ -20,6 +23,48 @@ import { UserFacingError } from '../user-facing-error.js';
 export const DISCONNECT_WRITES_MS = 2000;
 /** For the link itself, once nothing is left to write. */
 export const LINK_CLOSE_MS = 5000;
+
+const running = new WeakMap<object, Promise<unknown>>();
+
+/**
+ * Run one disconnect of a unit (VW-1232). A call that comes while it runs gets the same answer: a second
+ * teardown could reach a connection made in the meantime. Held as unit work, so no swap moves
+ * the unit while it runs.
+ */
+export function disconnectOnce<T>(client: VoltraClient, disconnect: () => Promise<T>): Promise<T> {
+  const current = running.get(client) as Promise<T> | undefined;
+  if (current !== undefined) return current;
+  const mine = trackUnitWork(client, disconnect).finally(() => running.delete(client));
+  running.set(client, mine);
+  return mine;
+}
+
+/** Whether a disconnect of this client has begun and not ended. */
+export function isDisconnecting(client: object): boolean {
+  return running.has(client);
+}
+
+/** Whether the slot is still there with the unit the disconnect began on. */
+export function isStillOnSlot(state: ServerState, unit: BoundUnit): boolean {
+  return state.slots.get(unit.slot.slotId) === unit.slot && isStillBound(unit);
+}
+
+/** Keep the doubt with the unit, also when it was connected again before its old link closed. */
+export function noteLinkClosed(state: ServerState, unit: BoundUnit, mayHoldLoad: boolean): void {
+  if (isStillOnSlot(state, unit)) {
+    noteSlotDisconnect(unit.slot, mayHoldLoad);
+    return;
+  }
+  if (!mayHoldLoad) return;
+  // Only the doubt: a release held on the new connection is not this link's to end.
+  raiseLoadDoubt(state, unit, (holder) => {
+    holder.loadUncertainty ??= {
+      reason: 'disconnect',
+      since: Date.now(),
+      motorStateAtTimeout: 'unknown',
+    };
+  });
+}
 
 /**
  * Send the unit to Idle and stop its motor, with a limit. False when that failed or did not end
@@ -44,16 +89,19 @@ export async function leaveIdle(slot: SlotState): Promise<boolean> {
  */
 export async function closeLink(
   state: ServerState,
-  slot: SlotState,
+  { slot: { slotId }, client }: BoundUnit,
   deviceId: string,
   leftIdle: boolean,
 ): Promise<unknown> {
-  if (!leftIdle || isWorkoutOpen(slot.client)) await dropLink(slot);
+  if (!leftIdle || isWorkoutOpen(client)) await dropLink(slotId, client);
+  // The manager finds a client by device: by now that can be a new connection to the same unit.
+  const tracked = state.manager.getClient(deviceId);
+  if (tracked !== undefined && tracked !== client) return null;
   let error: unknown = null;
   const closing = state.manager.disconnect(deviceId).catch((err: unknown) => {
     error = err;
   });
-  if (!(await endsWithin(closing, LINK_CLOSE_MS))) throw linkStillOpen(slot.slotId);
+  if (!(await endsWithin(closing, LINK_CLOSE_MS))) throw linkStillOpen(slotId);
   return error;
 }
 
@@ -68,13 +116,15 @@ function isWorkoutOpen(client: VoltraClient): boolean {
   return ['preparing', 'ready', 'active', 'stopping'].includes(client.recordingState);
 }
 
-async function dropLink({ slotId, client }: SlotState): Promise<void> {
+async function dropLink(slotId: string, client: VoltraClient): Promise<void> {
   const adapter = client.getAdapter();
   if (adapter === null) return;
   const dropped = adapter.disconnect().catch((err: unknown) => {
     log.info('device.disconnect: could not drop the link through the adapter', err);
   });
-  if (!(await endsWithin(dropped, LINK_CLOSE_MS))) throw linkStillOpen(slotId);
+  const ended = await endsWithin(dropped, LINK_CLOSE_MS);
+  // The link can be gone although the call that closed it never ends.
+  if (!ended && client.isConnected) throw linkStillOpen(slotId);
 }
 
 /** Whether `work` ended within `ms`. It may still end later, and must not reject then. */
