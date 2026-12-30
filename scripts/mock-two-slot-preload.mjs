@@ -44,10 +44,12 @@
 // Env:
 //   VMCP_MOCK_DEVICES        JSON array of device profiles (see DEFAULT_DEVICES)
 //   VMCP_MOCK_CONTROL_PORT   control-server port (default 7735; 0 disables)
+//   VMCP_MOCK_UNLOADED       `1`: every unit reads unloaded. The mock never reports a release, so
+//                            without this no control command but Release load can run.
 
 import http from 'node:http';
 
-import { MockBLEAdapter, VoltraManager } from '@voltras/node-sdk';
+import { MockBLEAdapter, VoltraClient, VoltraManager } from '@voltras/node-sdk';
 
 /**
  * Per-device mock profile. `weight` / `repsPerSet` / `restBetweenSetsMs` are
@@ -118,6 +120,10 @@ VoltraManager.forMock = (config) =>
     platform: 'mock',
     adapterFactory: () => decorate(new MockBLEAdapter(config)),
   });
+
+if (process.env.VMCP_MOCK_UNLOADED === '1') {
+  Object.defineProperty(VoltraClient.prototype, 'motorState', { get: () => 'unloaded' });
+}
 
 // ── control server ─────────────────────────────────────────────────────────
 
