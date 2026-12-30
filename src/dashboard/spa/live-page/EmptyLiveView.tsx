@@ -339,9 +339,10 @@ export function EmptyLiveView({
                       <CompactIdleCopy title={title} description={description} />
                     )}
                   </View>
-                  {/* The weight the unit is set to, and whether the cable holds it. Shown only when the settings cascade reported one; hidden under the mock
-                      adapter, never a fabricated 0. Suppressed on a known disconnect (a stale
-                      weight would mislead). */}
+                  {/* The weight the unit is set to, and whether the cable holds it. Shown only when
+                      the settings cascade reported one; hidden under the mock adapter, never a
+                      fabricated 0. Suppressed on a known disconnect (a stale weight would
+                      mislead). */}
                   {barLoad !== null ? (
                     <BarLoadReadout load={barLoad} loadState={session.loadState} />
                   ) : (

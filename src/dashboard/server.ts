@@ -2220,12 +2220,6 @@ interface GatheredSnapshotState {
   restReading: RestReading;
 }
 
-/**
- * Gather the live device/session/set state (and the active exercise's catalog
- * entry) from every slot. Synchronous and side-effect-free over `state.slots`,
- * which is what lets `buildSnapshotWithRev` stamp `rev` immediately after this
- * runs — see its own docstring for why that ordering matters.
- */
 /** What a slot's load state is read from (VW-1143). Test fakes leave the client out. */
 type MaybeLoadState = Omit<LoadStateSlot, 'client'> & Partial<Pick<LoadStateSlot, 'client'>>;
 
@@ -2233,6 +2227,12 @@ function hasClient(slot: MaybeLoadState): slot is LoadStateSlot {
   return slot.client !== undefined;
 }
 
+/**
+ * Gather the live device/session/set state (and the active exercise's catalog
+ * entry) from every slot. Synchronous and side-effect-free over `state.slots`,
+ * which is what lets `buildSnapshotWithRev` stamp `rev` immediately after this
+ * runs — see its own docstring for why that ordering matters.
+ */
 function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState {
   const devices: DeviceEntry[] = [];
   let session: ActiveSession | undefined;
