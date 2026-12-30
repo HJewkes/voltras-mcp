@@ -43,6 +43,7 @@ import {
 
 import {
   DEFAULT_PROGRESSION_CONTEXT,
+  startsOver,
   suggestNextLoad,
   wasTrainedLater,
   type NextLoadStore,
@@ -465,6 +466,15 @@ async function resolveProgression(
     lifter,
     plannedLbs: plannedLbs ?? undefined,
   });
+  // A bare "Hold" over the old set rows would read as the old load again.
+  if (startsOver(suggestion)) {
+    return {
+      progression: null,
+      progressionNote:
+        'It has been more than six months since this session, so its load is no guide. ' +
+        'Ask Claude for a starting load.',
+    };
+  }
   return {
     progression: {
       delta: suggestion.delta,

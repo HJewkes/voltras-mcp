@@ -55,6 +55,25 @@
       "kills": [
         "a session the lift was trained after (VW-1212) says so ahead of the plan, for a lift the current program no longer has"
       ]
+    },
+    {
+      "name": "the old load comes back whole after a break with no return load",
+      "file": "src/tools/plan-tools.ts",
+      "find": "if (hasNoReturnLoad(suggestion)) return { suggestion, loadLbs: null };",
+      "replace": "",
+      "kills": [
+        "a lift on its way back (VW-1212) works out no load itself after a long break",
+        "a lift on its way back (VW-1212) works out no load itself after a guest's break with none recorded"
+      ]
+    },
+    {
+      "name": "a long break shows as a bare hold",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "if (startsOver(suggestion)) {",
+      "replace": "if (false) {",
+      "kills": [
+        "a lift on its way back (VW-1212) says why there is no load after a long break, with no bare hold"
+      ]
     }
   ]
 }

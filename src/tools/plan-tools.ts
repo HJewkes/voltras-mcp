@@ -1985,6 +1985,8 @@ export async function suggestNextLoad(
   const basisAge = await readBasisAge(store, sessionId, sets);
   const topLoadLbs = basisAge?.topLoadLbs ?? topLoadOf(selectWorkingSets(sets));
   const suggestion = await applyReturnRules(store, basis, plain, basisAge);
+  // The rules hold at no load here: adding that zero to the old one would hand it back whole.
+  if (hasNoReturnLoad(suggestion)) return { suggestion, loadLbs: null };
   if (topLoadLbs !== undefined) return { suggestion, loadLbs: topLoadLbs + suggestion.delta };
   const { plannedLbs } = basis;
   if (plannedLbs === undefined || !(await isSteady(store, basis, basisAge))) {
@@ -2014,6 +2016,16 @@ async function applyReturnRules(
       ? `For the next training day, not another set today. ${capped.reasoning}`
       : capped.reasoning;
   return { ...capped, reasoning };
+}
+
+/** The last session was before a break that scales no load from it: over 182 days, or none kept. */
+function hasNoReturnLoad({ lastTime, reEntry }: ProgressionSuggestion): boolean {
+  return lastTime?.stale === true && reEntry === undefined;
+}
+
+/** The session was before a break so long that the lift starts over. */
+export function startsOver({ lastTime }: ProgressionSuggestion): boolean {
+  return lastTime !== undefined && classifyBreak(lastTime.daysAgo) === 'long';
 }
 
 /** No break, window, ramp or gap is in force, so the plan's own number may be stepped from. */

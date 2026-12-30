@@ -25,6 +25,7 @@ vi.mock('@voltras/node-sdk', () => ({
 }));
 
 const { buildWeeklyReport } = await import('../../tools/report-tools.js');
+const { suggestNextLoad } = await import('../../tools/plan-tools.js');
 
 const LIFT = 'bench-press';
 const OTHER = 'seated-row';
@@ -97,6 +98,39 @@ describe('a lift on its way back (VW-1212)', () => {
     expect(await steps(last)).toEqual([0, 0, 0]);
     expect(nextLoad(await onSummary(last))).toBe(50);
     expect((await reportLine())?.text).toContain('held by the return from a break');
+  });
+
+  it.each([
+    ['the last day of a medium break', '2025-09-19', 50],
+    ['a long break', '2025-09-18', null],
+  ])('gives the load the tool gives after %s', async (_, day, loadLbs) => {
+    const last = await trained(day, OLD_LBS);
+    const tool = await suggestProgressionOn(store)();
+
+    expect((tool.reEntry as { loadLbs: number } | undefined)?.loadLbs ?? null).toBe(loadLbs);
+    expect(nextLoad(await onSummary(last))).toBe(loadLbs);
+  });
+
+  it('says why there is no load after a long break, with no bare hold', async () => {
+    const exercise = await onSummary(await trained('2025-09-18', OLD_LBS));
+
+    expect(exercise.progression).toBeNull();
+    expect(exercise.trainedSince).toBe(false);
+    expect(exercise.progressionNote).toContain('more than six months');
+  });
+
+  it.each([
+    ['a long break', '2025-09-18', OLD_LBS, {}],
+    ["a guest's break with none recorded", '2026-01-10', null, { lifter: 'guest' }],
+  ])('works out no load itself after %s', async (_, day, recorded, who) => {
+    const [planned] = await store.getPlannedExercisesForTemplate('tmpl-1');
+    const sessionId = await trained(day, recorded);
+    const sets = await store.getSetsForSession(sessionId);
+    const basis = { plannedExercise: planned!, sessionId, sets, tier: 'intermediate' as const };
+
+    const next = await suggestNextLoad(store, { ...basis, ...who, plannedLbs: OLD_LBS });
+
+    expect(next.loadLbs).toBeNull();
   });
 
   it('climbs back by the same ramp on all three', async () => {
