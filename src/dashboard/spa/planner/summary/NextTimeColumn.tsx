@@ -12,11 +12,10 @@ import {
 import { SUMMARY_FRAGMENTS as LINES } from '../../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../../coach-copy/fill.js';
 import { type MassUnit } from '../../live-page/mass';
-import { formatWeightLbs } from '../planner-model';
 import {
   disagreement,
   lastSessionLine,
-  nextLoad,
+  nextLoadText,
   nextTimeChip,
   repMarks,
   repScheme,
@@ -92,14 +91,14 @@ function Recommendation(
   props: ColumnProps & { progression: SessionSummaryProgression },
 ): React.JSX.Element {
   const chip = nextTimeChip(props.exercise, props.displayUnit) ?? '';
-  const load = nextLoad(props.exercise);
+  const load = nextLoadText(props.exercise, props.displayUnit);
   return (
     <>
       <div style={{ display: 'flex', alignItems: 'center', gap: SPACE.sm }}>
         {/* No load to move from (a band or damper lift): the step alone is the advice. */}
         {load !== null && (
           <Typography variant="h3" style={TABULAR}>
-            {formatWeightLbs(load, props.displayUnit)}
+            {load}
           </Typography>
         )}
         <TipTrigger

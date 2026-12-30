@@ -459,11 +459,13 @@ async function resolveProgression(
     tier: DEFAULT_PROGRESSION_CONTEXT.tier,
     lifter,
     plannedLbs: plannedLbs ?? undefined,
+    lift: units === undefined ? undefined : await readLiftUnits(units, args.exerciseId),
   });
   return {
     progression: {
       delta: suggestion.delta,
       nextLoadLbs: loadLbs,
+      nextPerUnitLbs: suggestion.nextLoad?.perUnitLbs ?? null,
       reasoning: suggestion.reasoning,
       basedOnSessionId: suggestion.basedOnSessionId,
       targetSets: planned.targetSets,

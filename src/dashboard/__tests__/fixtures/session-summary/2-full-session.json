@@ -115,6 +115,7 @@
       "progression": {
         "delta": 0,
         "nextLoadLbs": 120,
+        "nextPerUnitLbs": null,
         "reasoning": "2/3 sets landed in band (target 10-12 reps); maintain load.",
         "basedOnSessionId": "session-full",
         "targetSets": 3,
@@ -203,6 +204,7 @@
       "progression": {
         "delta": 5,
         "nextLoadLbs": 105,
+        "nextPerUnitLbs": null,
         "reasoning": "3/3 sets hit 14+ reps (target 12-14 reps); add 5 lb.",
         "basedOnSessionId": "session-full",
         "targetSets": 3,
@@ -321,6 +323,7 @@
       "progression": {
         "delta": -5,
         "nextLoadLbs": 75,
+        "nextPerUnitLbs": null,
         "reasoning": "2/3 sets missed 8 reps (target 8-10 reps); back off 5 lb.",
         "basedOnSessionId": "session-full",
         "targetSets": 3,

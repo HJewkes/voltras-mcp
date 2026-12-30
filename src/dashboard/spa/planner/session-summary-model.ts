@@ -20,6 +20,7 @@ import {
   e1rmSeries,
   isRealSummarySet,
   nextTargetWeightLbs,
+  plannedWeightText,
   sessionRollup,
   setLoad,
   type SessionRollup,
@@ -38,6 +39,15 @@ import type {
  */
 export function nextLoad(exercise: SessionSummaryExercise): number | null {
   return nextTargetWeightLbs(exercise);
+}
+
+/** The next load as the page prints it: `84 lb total (42 each)` on a bar two units share. */
+export function nextLoadText(exercise: SessionSummaryExercise, unit: MassUnit): string | null {
+  const load = nextLoad(exercise);
+  if (load === null) return null;
+  const each = exercise.progression?.nextPerUnitLbs ?? null;
+  const reading = each === null ? undefined : { counts: 'total' as const, eachLbs: each };
+  return plannedWeightText(load, reading, unit);
 }
 
 /**

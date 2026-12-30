@@ -261,6 +261,7 @@ function progression(
   return {
     delta: 5,
     nextLoadLbs: 140,
+    nextPerUnitLbs: null,
     reasoning: 'hit the band',
     basedOnSessionId: 'sess-1',
     targetSets: 3,

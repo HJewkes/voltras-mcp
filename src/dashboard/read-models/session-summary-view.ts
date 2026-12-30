@@ -56,10 +56,15 @@ export interface SessionSummarySet {
 
 /** The `plan.suggest_progression` recommendation, per exercise. */
 export interface SessionSummaryProgression {
-  /** Load delta in lbs: +5 / 0 / -5 under the v1 heuristic. */
+  /** Load delta in lbs. On a bar two units share, both units together (VW-1176). */
   delta: number;
-  /** One unit's next load, by the rules the tool applies (VW-1212). Null when none is known. */
+  /**
+   * The next load, by the rules the tool applies (VW-1212): both units together on a shared bar,
+   * one unit's on any other lift. Null when none is known.
+   */
   nextLoadLbs: number | null;
+  /** What each unit is set to for `nextLoadLbs`; null unless two units share a bar. */
+  nextPerUnitLbs: number | null;
   reasoning: string;
   basedOnSessionId: string | null;
   /** The planned row the recommendation was scored against. */
