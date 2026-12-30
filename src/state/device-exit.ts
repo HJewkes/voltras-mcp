@@ -344,7 +344,7 @@ export async function sendGuidedLoadExit(
       raiseLoadDoubt(state, unit, markGuidedLoadExitFailed);
       throw err;
     }
-    removeGuidedLoadMark(state, unit.deviceId);
+    removeGuidedLoadMark(state, unit.client, unit.deviceId);
     if (isStillBound(unit)) noteGuidedLoadExitSent(unit.slot, releaseConfirmed);
   });
 }

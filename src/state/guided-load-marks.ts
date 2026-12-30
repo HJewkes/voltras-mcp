@@ -8,7 +8,12 @@ import type { VoltraClient } from '@voltras/node-sdk';
 
 import { log } from '../logger.js';
 import type { SessionStore } from '../store/types.js';
-import { flowMayRun, isGuidedLoadPreEngaged, type LoadUncertainty } from './load-state.js';
+import {
+  flowMayRun,
+  isGuidedLoadPreEngaged,
+  isGuidedLoadTriggerInFlight,
+  type LoadUncertainty,
+} from './load-state.js';
 import type { ServerState, SlotState } from './server-state.js';
 
 /** What the last process left behind. */
@@ -48,12 +53,16 @@ export function storeGuidedLoadMark(state: ServerState, client: VoltraClient): v
   void inStore(() => state.store.putGuidedLoadMark(deviceId, new Date().toISOString()), 'stored');
 }
 
-/** The flow has ended for certain. A mark that stays by mistake costs one unload after a restart. */
+/**
+ * The unit's flow has ended. While the trigger of a next one is still on its way, the mark is that
+ * one's, and stays. A mark that stays by mistake costs one unload after a restart.
+ */
 export function removeGuidedLoadMark(
   state: ServerState,
+  client: VoltraClient,
   deviceId: string | null | undefined,
 ): void {
-  if (typeof deviceId !== 'string') return;
+  if (typeof deviceId !== 'string' || isGuidedLoadTriggerInFlight(client)) return;
   void inStore(() => state.store.removeGuidedLoadMark(deviceId), 'removed');
 }
 
@@ -63,7 +72,7 @@ export function removeGuidedLoadMark(
  */
 export function noteSetReleased(state: ServerState, slot: SlotState): void {
   if (flowMayRun(slot) || isGuidedLoadPreEngaged(slot.client.guidedLoadState?.phase)) return;
-  removeGuidedLoadMark(state, slot.client.connectedDeviceId);
+  removeGuidedLoadMark(state, slot.client, slot.client.connectedDeviceId);
 }
 
 async function inStore(write: () => Promise<void>, done: string): Promise<void> {

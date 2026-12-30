@@ -29,12 +29,15 @@ const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 const unit = () => state.slots.get('primary')!.client;
 const loadState = () => readSlotLoadState(state.slots.get('primary')!);
 
+type Answer = Promise<{ content: { text: string }[] }>;
+
+function send(name: string, args: object): Answer {
+  const { handler } = coach.placeholders.get(name)!;
+  return (handler as (args: unknown, extra: unknown) => Answer)(args, {});
+}
+
 async function call(name: string, args: object = {}, ms = 5000): Promise<Payload> {
-  const handler = coach.placeholders.get(name)!.handler as (
-    args: unknown,
-    extra: unknown,
-  ) => Promise<{ content: { text: string }[] }>;
-  const answer = handler(args, {});
+  const answer = send(name, args);
   await pass(ms);
   return JSON.parse((await answer).content[0].text) as Payload;
 }
@@ -143,11 +146,7 @@ describe('after a restart with a guided load armed', () => {
 
   it('a trigger that never finished counts as well', async () => {
     vi.spyOn(unit(), 'startGuidedLoad').mockReturnValue(new Promise(() => undefined));
-    const handler = coach.placeholders.get('device.start_guided_load')!.handler as (
-      args: unknown,
-      extra: unknown,
-    ) => Promise<unknown>;
-    void handler({ targetWeightLbs: 20 }, {});
+    void send('device.start_guided_load', { targetWeightLbs: 20 });
     await pass(10_000);
     expect(unit().startGuidedLoad).toHaveBeenCalledTimes(1);
     await restart();
@@ -188,6 +187,53 @@ it('a stop on a unit that still owes its exit does not count either', async () =
   await restart();
   await connect();
   expect(loadState()).toBe('unknown');
+});
+
+describe('when the flow seems to end while the trigger of the next one is still on its way', () => {
+  /** Start a guided load and hold it between its two writes. The returned function lets it go on. */
+  async function holdTrigger(): Promise<() => Promise<void>> {
+    const client = unit();
+    const setWeight = client.setWeight.bind(client);
+    const { promise, resolve } = Promise.withResolvers<void>();
+    vi.spyOn(client, 'setWeight').mockImplementationOnce(async (lbs) => {
+      await setWeight(lbs);
+      await promise;
+    });
+    void send('device.start_guided_load', { targetWeightLbs: 20 });
+    await pass(10_000);
+    return async () => {
+      resolve();
+      await pass(5000);
+    };
+  }
+
+  it('an exit between the two writes keeps the mark, should the exit after them fail', async () => {
+    await arm();
+    await restart();
+    await connect();
+    const letGo = await holdTrigger();
+    const exit = vi.spyOn(unit(), 'exitGuidedLoad');
+    await call('device.unload');
+    expect(exit).toHaveBeenCalledTimes(1);
+    exit.mockRejectedValue(new Error('synthetic failure'));
+    await letGo();
+    expect(exit).toHaveBeenCalledTimes(2);
+
+    await restart();
+    await connect();
+    expect(loadState()).toBe('unknown');
+  });
+
+  it('a set release between the two writes keeps the mark', async () => {
+    const letGo = await holdTrigger();
+    await endSet();
+    await letGo();
+    expect(unit().guidedLoadState.phase).toBe('armed');
+
+    await restart();
+    await connect();
+    expect(loadState()).toBe('unknown');
+  });
 });
 
 describe('when the store fails', () => {

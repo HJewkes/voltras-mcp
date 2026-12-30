@@ -35,7 +35,7 @@
     {
       "name": "the exit leaves the mark in the store",
       "file": "src/state/device-exit.ts",
-      "find": "    removeGuidedLoadMark(state, unit.deviceId);\n",
+      "find": "    removeGuidedLoadMark(state, unit.client, unit.deviceId);\n",
       "replace": "",
       "kills": [
         "a unit reads as it reports when its exit went out",
@@ -87,6 +87,20 @@
       "find": "    log.warn(`a guided-load mark could not be ${done}`, err);",
       "replace": "    throw err;",
       "kills": ["a mark that cannot be stored is logged, and the guided load goes on"]
+    },
+    {
+      "name": "an exit takes the mark of a trigger still on its way",
+      "file": "src/state/device-exit.ts",
+      "find": "removeGuidedLoadMark(state, unit.client, unit.deviceId)",
+      "replace": "removeGuidedLoadMark(state, {} as never, unit.deviceId)",
+      "kills": ["an exit between the two writes keeps the mark, should the exit after them fail"]
+    },
+    {
+      "name": "a set release takes the mark of a trigger still on its way",
+      "file": "src/state/guided-load-marks.ts",
+      "find": "removeGuidedLoadMark(state, slot.client, ",
+      "replace": "removeGuidedLoadMark(state, {} as never, ",
+      "kills": ["a set release between the two writes keeps the mark"]
     }
   ]
 }
