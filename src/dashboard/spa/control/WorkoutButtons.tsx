@@ -1,21 +1,18 @@
 import { type ReactElement, type ReactNode } from 'react';
-import { Text, View, type TextStyle } from 'react-native';
+import { View } from 'react-native';
 import { useStore } from 'zustand';
-import { Surface, getSemanticColors, useOnSurfaceColor } from '@titan-design/react-ui';
+import { Surface } from '@titan-design/react-ui';
 
 import { WORKOUT_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { allowsWorkout, hasOpenSet, type Snapshot } from '../adapter';
 import { BigButton } from '../live-page/BigButton';
 import { dashboardStore } from '../store';
+import { HEADING, Line, Marked, Row } from './card-parts';
 import { isLocked, lockStore, unlock } from './control-lock';
 import { HoldButton } from './HoldButton';
 import { ask, cancelQuestion, confirmQuestion, workoutStore } from './workout-taps';
 import { noticeWords } from './workout-words';
-
-const t = getSemanticColors('dark');
-const BODY = '"Nunito Sans", sans-serif';
-const HEADING = '"Space Grotesk", sans-serif';
 
 interface Size {
   button: number;
@@ -219,15 +216,12 @@ function NoticeLines(): ReactElement | null {
   if (notice === null) return null;
   const { title, detail } = noticeWords(notice);
   return (
-    <View testID="workout-notice" role="alert" style={{ flexDirection: 'row', gap: 12 }}>
-      <View style={{ width: 6, borderRadius: 3, backgroundColor: t['status-warning'] }} />
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Line size={18} weight="700">
-          {title}
-        </Line>
-        <Line size={16}>{detail}</Line>
-      </View>
-    </View>
+    <Marked tone="warning" testID="workout-notice">
+      <Line size={18} weight="700">
+        {title}
+      </Line>
+      <Line size={16}>{detail}</Line>
+    </Marked>
   );
 }
 
@@ -245,38 +239,5 @@ function Card({ isPhone, children }: { isPhone: boolean; children: ReactNode }):
         {children}
       </Surface>
     </View>
-  );
-}
-
-function Row({ children }: { children: ReactNode }): ReactElement {
-  return <View style={{ flexDirection: 'row', gap: 10 }}>{children}</View>;
-}
-
-function Line({
-  size,
-  isDim = false,
-  weight = '400',
-  font = BODY,
-  children,
-}: {
-  size: number;
-  isDim?: boolean;
-  weight?: TextStyle['fontWeight'];
-  font?: string;
-  children: string;
-}): ReactElement {
-  const color = useOnSurfaceColor(isDim ? 'secondary' : 'primary');
-  return (
-    <Text
-      style={{
-        color,
-        fontSize: size,
-        lineHeight: Math.round(size * 1.28),
-        fontFamily: font,
-        fontWeight: weight,
-      }}
-    >
-      {children}
-    </Text>
   );
 }
