@@ -121,13 +121,16 @@ otherwise it is taken for a warm-up and left out. On a bar two units share, the 
 units added and says "total". Test sessions and sessions you have not marked as training never count, and an older session's
 page keeps comparing with the one before it.
 
-The step comes from the same rule that [`plan.suggest_progression`](/reference/plan) runs
-(`src/tools/plan-tools.ts`<!-- anchor: session-completion screen computes its -->, `src/dashboard/read-models/session-summary.ts`<!-- anchor: computeProgressionDelta(planned, args.sets, args.sessionId) -->).
-The page runs that rule with a default intermediate tier and no diet phase. The tool reads
-your own tier and declared diet phase, so the two can disagree
-(`src/tools/plan-tools.ts`<!-- anchor: tier: 'intermediate' -->, `src/tools/plan-tools.ts`<!-- anchor: readDietPhaseState(state) -->). By default the
-tool also reads the most recent session that trained the exercise, while the page reads the
-session on screen. When they do, ask Claude for the tool's answer.
+The next load comes from the same rules that [`plan.suggest_progression`](/reference/plan) runs
+(`src/tools/plan-tools.ts`<!-- anchor: export async function suggestNextLoad( -->, `src/dashboard/read-models/session-summary.ts`<!-- anchor: await suggestNextLoad(store, { -->).
+After a break, or for a lift you left out for weeks, that is a lighter load, and both give the
+same one. After more than six months away neither gives a load, and the band reads "No
+recommendation": ask Claude for a starting load. The page assumes an intermediate tier, while the tool reads your own, so only the
+advice about adding a set can differ
+(`src/tools/plan-tools.ts`<!-- anchor: tier: 'intermediate' -->).
+
+If you have trained the exercise on a later day, an older session's page leaves "Next time" out:
+the later session sets it. Only the "Last:" line stays (`src/dashboard/read-models/session-summary.ts`<!-- anchor: await wasTrainedLater(store, -->).
 
 When the verdict and the step point opposite ways, a short label says so, for example "Moved
 well · missed reps" (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function disagreement -->). It also
@@ -135,8 +138,8 @@ shows your usual rep range at this load, once your history has enough sets for o
 load whose effort has drifted from the plan. Hover any of these for the detail.
 
 The recommendation needs a plan. The band reads "No recommendation" when the sets named no
-exercise, when there is no active training program, or when the current program does not
-prescribe the exercise; hover it for which
+exercise, when there is no active training program, when the current program does not
+prescribe the exercise, or when the session was more than six months ago; hover it for which
 (`src/dashboard/read-models/session-summary.ts`<!-- anchor: No active training program -->). To get one, build the workout first:
 see [Build a plan on the dashboard](/guides/dashboard-plan-builder).
 
