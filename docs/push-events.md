@@ -480,11 +480,15 @@ together or not at all: "set it to 70" is 35 on each and is spoken back as "70 t
 "Add ten" is 5 on each. A number that does not split evenly is refused, with the numbers that
 work, and so is a named side. On a lift with separate handles it is the setting of each unit.
 
-**What is refused.** A spoken change passes the checks a tap on the dashboard's load buttons
-passes. It is refused during a set, while a cable may be loaded, and while a release is pending.
-It needs an open workout whose exercise has a setup card. A raise also needs a planned weight,
-stops 10 lb over it on each unit, and holds to the return-from-a-break load and the lifter's own
-limit. "Cancel" passes the same checks.
+**What is refused.** Every spoken change is refused during a set, while a cable may be loaded,
+while a release is held, and while a unit has not reported its load. Beyond that, lowering works
+anywhere, with no open workout, setup card or plan. A raise takes what a tap on the dashboard's
+load buttons takes: an open workout whose exercise has a setup card and a planned weight. It stops
+10 lb over the plan on each unit, and holds to the return-from-a-break load and the lifter's own
+limit. A change that raises one unit of two is a raise, and so is a "cancel" of a lowering.
+
+With two units and nothing that says how they are used, a number is the setting of each unit, and
+one side may be named.
 
 **What the lifter hears.** The new load, only after every unit has reported it, or a short
 reason. While a set is open or a unit reads loaded nothing is said, because the mic hears
@@ -499,21 +503,21 @@ on a shared bar, `slots` names the units, and `previous_lbs` in the body is what
 It is `unknown` when a write went out and was not confirmed: nobody should lift until every unit
 has been read. Do not make a refused change with `device.set_weight`, which skips these limits.
 
-| Reason                                          | Meaning                                                                |
-| ----------------------------------------------- | ---------------------------------------------------------------------- |
-| `set_open`                                      | A set is open. Change it after the set.                                |
-| `engaged`, `may_be_loaded`                      | A cable may be loaded. A unit with a late release reads so too.        |
-| `release_pending`                               | A unit is still releasing its load.                                    |
-| `uneven`                                        | The number does not split evenly on a shared bar.                      |
-| `side_on_a_bar`, `side_not_used`                | One side was named on a shared bar, or a unit the lift does not use.   |
-| `over_tap_ceiling`, `over_load_limit`           | Too far over the planned load, or over the lifter's own limit.         |
-| `out_of_range`                                  | A unit takes 5 to 200 lb. Refused, not clamped.                        |
-| `no_session`, `units_not_stated`                | No workout is open, or no setup card says how the lift uses the units. |
-| `not_in_plan`, `no_weight` and other plan codes | A raise, and the plan has no weight to measure it from.                |
-| `loads_differ`, `settings_unknown`              | A step, and the units hold two loads, or one has not reported.         |
-| `nothing_to_undo`                               | No earlier spoken change on this lift to go back from.                 |
-| `already_lent`, `command_in_flight`             | Another change is still running; retry in a moment.                    |
-| `no_connected_slot`, `no_weight_context`        | No unit is connected, or the fast-path is not wired in this build.     |
+| Reason                                          | Meaning                                                                       |
+| ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `set_open`                                      | A set is open. Change it after the set.                                       |
+| `engaged`, `may_be_loaded`                      | A cable may be loaded. A unit with a late release reads so too.               |
+| `release_pending`                               | A unit is still releasing its load.                                           |
+| `uneven`                                        | The number does not split evenly on a shared bar.                             |
+| `side_on_a_bar`, `side_not_used`                | One side was named on a shared bar, or a unit the lift does not use.          |
+| `over_tap_ceiling`, `over_load_limit`           | Too far over the planned load, or over the lifter's own limit.                |
+| `out_of_range`                                  | A unit takes 5 to 200 lb. Refused, not clamped.                               |
+| `no_session`, `units_not_stated`                | A raise, and no workout is open or no setup card says how the units are used. |
+| `not_in_plan`, `no_weight` and other plan codes | A raise, and the plan has no weight to measure it from.                       |
+| `loads_differ`, `settings_unknown`              | A step from two different loads, or a unit that has not reported.             |
+| `nothing_to_undo`                               | No earlier spoken change on this lift to go back from.                        |
+| `already_lent`, `command_in_flight`             | Another change is still running; retry in a moment.                           |
+| `no_connected_slot`, `no_weight_context`        | No unit is connected, or the fast-path is not wired in this build.            |
 
 Conversation about weight ("how much should I use", "that was seventy pounds last
 time", "don't set it to 70") never reaches the fast-path — it routes to `voice_input`

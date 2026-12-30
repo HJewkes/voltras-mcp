@@ -60,8 +60,8 @@
     {
       "name": "no ceiling on speech",
       "file": "src/control/spoken-load.ts",
-      "find": "isRaise ? (await raiseTo(state)).ceilingLbs : UNIT_LADDER.maxLbs",
-      "replace": "isRaise ? UNIT_LADDER.maxLbs : UNIT_LADDER.maxLbs",
+      "find": "(isRaise ? raiseCeiling() : Promise.resolve(UNIT_LADDER.maxLbs))",
+      "replace": "Promise.resolve(UNIT_LADDER.maxLbs)",
       "kills": [
         "stop a raise 10 lb over the plan on each unit",
         "measure a raise from the return load after a break",
@@ -89,11 +89,13 @@
     {
       "name": "the way down needs a plan",
       "file": "src/control/spoken-load.ts",
-      "find": "isRaise ? (await raiseTo(state)).ceilingLbs : UNIT_LADDER.maxLbs",
-      "replace": "(await raiseTo(state)).ceilingLbs",
+      "find": "(isRaise ? raiseCeiling() : Promise.resolve(UNIT_LADDER.maxLbs))",
+      "replace": "raiseCeiling()",
       "kills": [
         "let a load go down from any height",
-        "refuse a raise with no planned weight, and let the load go down"
+        "refuse a raise with no planned weight, and let the load go down",
+        "lowers each unit",
+        "lowers each unit by the number said, odd or not"
       ]
     },
     {
@@ -166,6 +168,53 @@
       "kills": [
         "is left alone while the release of one unit is held, though its motor reads unloaded"
       ]
+    },
+    {
+      "name": "a raise needs no workout and no card",
+      "file": "src/control/spoken-load.ts",
+      "find": "() => Promise.reject(whyNoRaise as Error)",
+      "replace": "() => Promise.resolve(UNIT_LADDER.maxLbs)",
+      "kills": [
+        "refuses a raise, and a \"cancel\" that is one",
+        "refuses \"add five\"",
+        "refuses a load that raises one of them",
+        "refuses to go back up on \"cancel\""
+      ]
+    },
+    {
+      "name": "an unknown load counts as zero",
+      "file": "src/control/spoken-load.ts",
+      "find": "if (weight === undefined) throw notReported();\n    return weight;",
+      "replace": "return weight ?? 0;",
+      "kills": ["refuses to lower when a unit has not said what it holds"]
+    },
+    {
+      "name": "two loads are stepped from the first",
+      "file": "src/control/spoken-load.ts",
+      "find": "if (others.length === 0 && weight !== undefined) return weight;",
+      "replace": "if (weight !== undefined) return weight;",
+      "kills": ["steps from neither load when the units hold two"]
+    },
+    {
+      "name": "a bar with one unit out of the workout reads as two handles",
+      "file": "src/control/spoken-load.ts",
+      "find": "facts?.lift === 'shared_bar' ||\n",
+      "replace": "false ||\n",
+      "kills": ["still refuses a named side"]
+    },
+    {
+      "name": "a guest's bar is not looked for",
+      "file": "src/control/spoken-load.ts",
+      "find": "(await slotsSharingABar(state, [first], others)).length > 0",
+      "replace": "(await slotsSharingABar(state, [first], others)).length > 9",
+      "kills": ["keeps a guest on a bar from changing one side"]
+    },
+    {
+      "name": "half a bar is lowered",
+      "file": "src/control/spoken-load.ts",
+      "find": "if (isBar && slots.length !== 2) {",
+      "replace": "if (isBar && slots.length === 0) {",
+      "kills": ["is left alone when one unit is not connected"]
     }
   ]
 }

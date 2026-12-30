@@ -76,6 +76,13 @@ const useHandles = async (eachLbs = 45) => {
 };
 const openSet = () =>
   bench.live('left').startSet({ setId: 's', startedAt: '', reps: [], status: 'active' } as never);
+const holdRelease = () => {
+  const hold = { running: 1, held: true, exitOwed: false, answered: Promise.resolve() };
+  bench.state.slots.get('right')!.unloadHold = hold;
+};
+const clear = () => {
+  for (const list of [bench.writes, events, spoken]) list.length = 0;
+};
 const weights = () => bench.writes.filter((write) => write.startsWith('setWeight'));
 const both = (lbs: number) => SIDES.map((side) => `setWeight:${side}:${String(lbs)}`);
 const eventTypes = () => events.map(({ meta }) => meta.event_type);
@@ -221,16 +228,120 @@ describe('the limits of a tap', () => {
     await hear('drop ten');
     expect(weights()).toEqual(both(35));
   });
+});
 
-  it('refuse both ways with no setup card', async () => {
-    await confirmCard(bench, { anchor: 'low' });
-    const reply = 'No setup card says how this exercise uses the units. Ask the coach.';
-    await refuses('drop ten', 'units_not_stated', reply);
+const NO_CARD = 'No setup card says how this exercise uses the units. Ask the coach.';
+
+describe('with no setup card on two units', () => {
+  beforeEach(() => confirmCard(bench, { anchor: 'low' }));
+
+  it('lowers each unit by the number said, odd or not', async () => {
+    await hear('drop five');
+    expect(weights()).toEqual(both(35));
+    expect(spoken).toEqual(['35 each.']);
   });
 
-  it('refuse both ways outside a workout', async () => {
-    for (const side of SIDES) await bench.deps.handlers['session.end']({ slot: side });
-    await refuses('drop ten', 'no_session', 'No session is open.');
+  it('sets each unit to a load that lowers or keeps both', async () => {
+    hold(40, 50);
+    await hear('set it to 40');
+    expect(weights()).toEqual(both(40));
+    expect(spoken).toEqual(['40 each.']);
+  });
+
+  it('refuses a load that raises one of them', async () => {
+    hold(40, 50);
+    await refuses('set it to 45', 'units_not_stated', NO_CARD);
+  });
+
+  it.each(['add five', 'heavier'])('refuses %j', async (words) => {
+    await refuses(words, 'units_not_stated', NO_CARD);
+  });
+
+  it('lowers one side when it is named', async () => {
+    await hear('left down five');
+    expect(weights()).toEqual(['setWeight:left:35']);
+  });
+
+  it('refuses to go back up on "cancel"', async () => {
+    await hear('drop five');
+    clear();
+    await refuses('cancel', 'units_not_stated', NO_CARD);
+  });
+
+  it('steps from neither load when the units hold two', async () => {
+    hold(40, 50);
+    const reply = 'The units are set to different loads. Say the load you want instead.';
+    await refuses('drop five', 'loads_differ', reply);
+  });
+});
+
+describe('outside a workout', () => {
+  beforeEach(async () => {
+    for (const slot of SIDES) await bench.deps.handlers['session.end']({ slot });
+  });
+
+  it('lowers each unit', async () => {
+    await hear('drop five');
+    expect(weights()).toEqual(both(35));
+    expect(spoken).toEqual(['35 each.']);
+  });
+
+  it('refuses a raise, and a "cancel" that is one', async () => {
+    await refuses('add ten', 'no_session', 'No session is open.');
+    await hear('drop five');
+    clear();
+    await refuses('cancel', 'no_session', 'No session is open.');
+  });
+
+  it('refuses to lower when a unit has not said what it holds', async () => {
+    delete units.right.settings.weight;
+    const reply = 'A unit has not reported its settings. Ask the coach.';
+    await refuses('set it to 5', 'settings_unknown', reply);
+    clear();
+    await refuses('drop five', 'settings_unknown', reply);
+  });
+
+  it('changes nothing during a set', async () => {
+    openSet();
+    await refuses('drop five', 'set_open', null);
+  });
+
+  it('changes nothing while a unit reads loaded', async () => {
+    units.left.client.motorState = 'engaged';
+    await refuses('drop five', 'engaged', null);
+  });
+
+  it('changes nothing while a release is held', async () => {
+    holdRelease();
+    await refuses('drop five', 'engaged', 'a cable may be loaded');
+  });
+});
+
+describe('on a shared bar that is only partly in the workout', () => {
+  it('lowers both units together when one has no session', async () => {
+    await bench.deps.handlers['session.end']({ slot: 'right' });
+    await hear('drop ten');
+    expect(weights()).toEqual(both(35));
+    expect(spoken).toEqual(['70 total, 35 each.']);
+  });
+
+  it('still refuses a named side', async () => {
+    await bench.deps.handlers['session.end']({ slot: 'right' });
+    const reply = 'Both sides of the bar change together. Leave out left or right.';
+    await refuses('left down ten', 'side_on_a_bar', reply);
+  });
+
+  it('is left alone when one unit is not connected', async () => {
+    units.right.client.isConnected = false;
+    units.right.client.motorState = 'unloaded';
+    await hear('drop ten');
+    expect(bench.writes).toEqual([]);
+  });
+
+  it('keeps a guest on a bar from changing one side', async () => {
+    for (const side of SIDES) bench.live(side).session!.lifter = 'synthetic-guest';
+    const reply = 'Both sides of the bar change together. Leave out left or right.';
+    await refuses('left down ten', 'side_on_a_bar', reply);
   });
 });
 
@@ -251,8 +362,7 @@ describe('a load that may not be changed now', () => {
   });
 
   it('is left alone while the release of one unit is held, though its motor reads unloaded', async () => {
-    const hold = { running: 1, held: true, exitOwed: false, answered: Promise.resolve() };
-    bench.state.slots.get('right')!.unloadHold = hold;
+    holdRelease();
     await refuses('drop ten', 'engaged', 'a cable may be loaded');
   });
 
@@ -356,18 +466,14 @@ describe('"cancel"', () => {
   it('passes the ceiling of a raise', async () => {
     hold(80);
     await hear('set it to 70');
-    bench.writes.length = 0;
-    events.length = 0;
-    spoken.length = 0;
+    clear();
     const reply = 'That is too far over the planned load. Ask the coach.';
     await refuses('cancel', 'over_tap_ceiling', reply);
   });
 
   it('is refused during a set', async () => {
     await hear('set it to 70');
-    bench.writes.length = 0;
-    events.length = 0;
-    spoken.length = 0;
+    clear();
     openSet();
     await refuses('cancel', 'set_open', null);
   });

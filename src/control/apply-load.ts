@@ -130,7 +130,7 @@ async function currentOffer(state: ServerState): Promise<LoadOffer> {
 }
 
 /** The one weight every unit has reported on this connection. */
-export function reportedWeight(state: ServerState, slotIds: readonly string[]): number {
+function reportedWeight(state: ServerState, slotIds: readonly string[]): number {
   const [weight, ...others] = new Set(
     slotsOf(state, slotIds).map(({ client }) => client.confirmedSettings.weight),
   );

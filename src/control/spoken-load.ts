@@ -11,12 +11,12 @@ import {
   checkMove,
   notReported,
   raiseTo,
-  reportedWeight,
   setLoad,
   slotsOf,
   type LoadResult,
 } from './apply-load.js';
-import { noOffer, targetUnits } from './offered-load.js';
+import { slotsSharingABar } from '../tools/held-bar.js';
+import { noOffer, targetUnits, type LiftFacts } from './offered-load.js';
 import { readLiftFacts } from './read-offer.js';
 import { runLent, type CommandResult } from './run-command.js';
 import { checkThen, Refusal, type WorkoutDeps } from './workout-sessions.js';
@@ -55,25 +55,59 @@ interface SpokenLift {
   exerciseId: string | undefined;
   slots: string[];
   isBar: boolean;
+  /** Throws when a raise is not allowed here. A lowering has no ceiling. */
   ceilingFor(isRaise: boolean): Promise<number>;
 }
 
 /**
- * When speech may change a load at all: the buttons' rule, and the one place that says so. It
- * takes an open workout whose exercise has a setup card, and a raise also takes a planned weight.
+ * When speech may change a load at all, and the one place that says so. Lowering works anywhere.
+ * A raise takes what a tap takes: an open workout, a setup card and a planned weight.
  */
 async function readSpokenLift(state: ServerState): Promise<SpokenLift> {
-  const facts = await readLiftFacts(state);
-  const target = targetUnits(facts);
-  if ('reason' in target) throw new Refusal(target.reason, noOffer(target.reason).message);
-  const { slots } = target;
+  let facts: LiftFacts | undefined;
+  let whyNoRaise: unknown;
+  try {
+    facts = await readLiftFacts(state);
+    const target = targetUnits(facts);
+    if ('reason' in target) whyNoRaise = new Refusal(target.reason, noOffer(target.reason).message);
+    else return liftOn(facts, target.slots, async () => (await raiseTo(state)).ceilingLbs);
+  } catch (err) {
+    whyNoRaise = err;
+  }
+  const { slots, isBar } = await connectedUnits(state, facts);
+  return { ...liftOn(facts, slots, () => Promise.reject(whyNoRaise as Error)), isBar };
+}
+
+function liftOn(
+  facts: LiftFacts | undefined,
+  slots: string[],
+  raiseCeiling: () => Promise<number>,
+): SpokenLift {
   return {
-    exerciseId: facts.units.find(({ slotId }) => slots.includes(slotId))?.exerciseId,
+    exerciseId: facts?.units.find(({ slotId }) => slots.includes(slotId))?.exerciseId,
     slots,
-    isBar: facts.lift === 'shared_bar',
-    ceilingFor: async (isRaise) =>
-      isRaise ? (await raiseTo(state)).ceilingLbs : UNIT_LADDER.maxLbs,
+    isBar: facts?.lift === 'shared_bar',
+    ceilingFor: (isRaise) => (isRaise ? raiseCeiling() : Promise.resolve(UNIT_LADDER.maxLbs)),
   };
+}
+
+/** Every connected unit, for a lift nobody described. One side of a bar is never left out. */
+async function connectedUnits(
+  state: ServerState,
+  facts: LiftFacts | undefined,
+): Promise<Pick<SpokenLift, 'slots' | 'isBar'>> {
+  const [first, ...others] = state.slots.values();
+  const mayBeBar = facts === undefined || ['not_stated', 'unreadable'].includes(facts.lift);
+  const isBar =
+    facts?.lift === 'shared_bar' ||
+    (mayBeBar && (await slotsSharingABar(state, [first], others)).length > 0);
+  const slots = [...state.slots.values()].flatMap(({ client, slotId }) =>
+    client.isConnected ? [slotId] : [],
+  );
+  if (isBar && slots.length !== 2) {
+    throw new Refusal('unit_missing', noOffer('unit_missing').message);
+  }
+  return { slots, isBar };
 }
 
 async function planSpoken(state: ServerState, ask: SpokenAsk): Promise<SpokenLoad> {
@@ -124,12 +158,20 @@ function settingFor(
     case 'to':
       return isBar ? halfOfTotal(ask.lbs) : ask.lbs;
     case 'by':
-      return reportedWeight(state, slots) + (isBar ? halfOfStep(ask.deltaLbs) : ask.deltaLbs);
+      return sharedWeight(state, slots) + (isBar ? halfOfStep(ask.deltaLbs) : ask.deltaLbs);
     case 'step':
-      return reportedWeight(state, slots) + ask.sign * DEFAULT_STEP_LBS;
+      return sharedWeight(state, slots) + ask.sign * DEFAULT_STEP_LBS;
     case 'back':
       return ask.held.perUnitLbs;
   }
+}
+
+/** The one load a step is counted from. */
+function sharedWeight(state: ServerState, slots: readonly string[]): number {
+  const [weight, ...others] = new Set(weightsOf(state, slots));
+  if (others.length === 0 && weight !== undefined) return weight;
+  const message = 'The units are set to different loads. Say the load you want instead.';
+  throw new Refusal('loads_differ', message);
 }
 
 function halfOfTotal(lbs: number): number {
