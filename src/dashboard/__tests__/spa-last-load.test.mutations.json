@@ -1,0 +1,40 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the newer sighting speaks for a pair",
+      "file": "src/dashboard/spa/panels/last-load.ts",
+      "find": "Math.max(...ages)",
+      "replace": "Math.min(...ages)",
+      "kills": ["a unit that is away is one line for a pair, with the older sighting"]
+    },
+    {
+      "name": "one weight speaks for both units",
+      "file": "src/dashboard/spa/panels/last-load.ts",
+      "find": "  if (weights.length < loads.length) return null;\n",
+      "replace": "",
+      "kills": ["a unit that is away gives no weight for a pair when one is not known"]
+    },
+    {
+      "name": "a unit nothing is known of says nothing",
+      "file": "src/dashboard/spa/panels/last-load.ts",
+      "find": "  if (loads.length === 0) return null;\n",
+      "replace": "  if (loads.every(({ ageMs }) => ageMs === null)) return null;\n",
+      "kills": ["a unit that is away that nothing is known of may still be loaded"]
+    },
+    {
+      "name": "the age stands still while the server is gone",
+      "file": "src/dashboard/spa/panels/last-load.ts",
+      "find": " + staleMs",
+      "replace": "",
+      "kills": ["a unit that is away gets older while the server does not answer"]
+    },
+    {
+      "name": "the stopping line is left out",
+      "file": "src/dashboard/spa/panels/last-load.ts",
+      "find": "  if (snapshot?.isStopping === true) return LINES.stopping.text;\n",
+      "replace": "",
+      "kills": ["says that the server is stopping before anything else"]
+    }
+  ]
+}

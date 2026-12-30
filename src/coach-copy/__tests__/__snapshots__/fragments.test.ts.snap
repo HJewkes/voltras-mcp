@@ -125,6 +125,81 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says what a calibrating goal still waits on, so a starting ramp never reads as a target based on the lifter’s own lifts.",
     "text": "{{sessions}} to calibrate.",
   },
+  "chrome.last-load.a-side": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "{{weight}} a side",
+  },
+  "chrome.last-load.day": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "1 day ago",
+  },
+  "chrome.last-load.days": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "{{count}} days ago",
+  },
+  "chrome.last-load.each-side": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "{{left}} left and {{right}} right",
+  },
+  "chrome.last-load.hour": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "1 hour ago",
+  },
+  "chrome.last-load.hours": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "{{count}} hours ago",
+  },
+  "chrome.last-load.just-now": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "just now",
+  },
+  "chrome.last-load.left-may-be": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "Left may be loaded.",
+  },
+  "chrome.last-load.may-be": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "May be loaded.",
+  },
+  "chrome.last-load.minute": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "1 minute ago",
+  },
+  "chrome.last-load.minutes": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "{{count}} minutes ago",
+  },
+  "chrome.last-load.right-may-be": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "Right may be loaded.",
+  },
+  "chrome.last-load.seen": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "Last seen {{ago}}.",
+  },
+  "chrome.last-load.seen-with": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "Last seen: {{weight}}, {{ago}}.",
+  },
+  "chrome.last-load.stopping": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the pages say what was last seen on it and never that it is free. The first and last lines are worded in the plan for VW-1281.",
+    "text": "Voltras is stopping. The weight may still be on.",
+  },
   "composer.adherence-none": {
     "sourceKind": "engineering-default",
     "sourceRef": "An empty calendar is not a shortfall, so the line says there is nothing to compare.",

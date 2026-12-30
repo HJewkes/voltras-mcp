@@ -158,6 +158,7 @@ import {
 } from './device-disconnect.js';
 import { finalizeSet } from './set-tools.js';
 import { storeGuidedLoadMark } from '../state/guided-load-marks.js';
+import { recordLoadStarting, shownLoadNote, shownLoadState } from '../state/load-record.js';
 import {
   GUIDED_LOAD_ACTIVE_PHASES,
   endGuidedLoadInTime,
@@ -1628,7 +1629,7 @@ export function registerDeviceTools(
       // of a drop that landed while push channels were off — before it acts on
       // the state. Drain-once: not re-delivered on the next get_state.
       response.state_confirmed = slot.client.hasConfirmedState;
-      applyLoadState(response, slot);
+      applyLoadState(response, state, slot);
       response.motor_state = slot.client.motorState ?? 'unknown';
       const disconnectNotice = slot.live.takePendingDisconnectNotice();
       if (disconnectNotice !== undefined) {
@@ -2386,6 +2387,7 @@ async function prepareOnSlot(
       fields,
       () => {
         storeGuidedLoadMark(state, client);
+        if (slot.client === client) recordLoadStarting(state, slot, input.targetWeightLbs);
         return trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts));
       },
       { windowMs: COERCION_WINDOW_MS_GUIDED_LOAD },
@@ -2512,10 +2514,14 @@ function withLoadNote(err: unknown, slot: SlotState): UserFacingError {
 }
 
 /** `device.get_state`'s load fields; `load_note` appears only while the state is `unknown`. */
-function applyLoadState(response: Record<string, unknown>, slot: SlotState): void {
-  const loadState = readSlotLoadState(slot);
+function applyLoadState(
+  response: Record<string, unknown>,
+  state: ServerState,
+  slot: SlotState,
+): void {
+  const loadState = shownLoadState(state, slot);
   response.load_state = loadState;
-  if (loadState === 'unknown') response.load_note = loadUnknownNote(slot);
+  if (loadState === 'unknown') response.load_note = shownLoadNote(state, slot);
 }
 
 function weightWarningTrigger(load: LoadState): string {

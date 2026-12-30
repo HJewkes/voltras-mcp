@@ -38,6 +38,7 @@ import { buildSessionState, buildTopBarDevices } from '../adapter';
 import { routeHash, type Route } from '../routing';
 import { isOnTheMac } from '../devices/devices-model';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage';
+import { LastLoadBand } from './LastLoadBand';
 import { PinnedLiveStripSlot } from './PinnedLiveStripSlot';
 import { StopLine } from './StopLine';
 
@@ -239,6 +240,7 @@ export function DashboardChrome(props: {
       >
         <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
           <StopLine />
+          <LastLoadBand />
           {props.scroll === true ? (
             <>
               {props.header != null && <PinnedHeader>{props.header}</PinnedHeader>}

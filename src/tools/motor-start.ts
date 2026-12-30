@@ -13,6 +13,7 @@ import { UserFacingError } from '../user-facing-error.js';
 import { GUIDED_LOAD_ACTIVE_PHASES, settleUnitUnload } from '../state/device-exit.js';
 import { bindUnit, raiseLoadDoubt, type BoundUnit } from '../state/device-load-marks.js';
 import { markGuidedLoadExitFailed, markReleaseFailed } from '../state/load-state.js';
+import { recordLoadStarting } from '../state/load-record.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
 import { assertNoUnloadRunning, releasesOf } from '../state/unload-hold.js';
 
@@ -73,6 +74,7 @@ export async function startMotor(
     setupUndone.add(unit.client);
     throw err;
   }
+  recordLoadStarting(state, slot);
   // No wait between the check above and this: from `ready` it is one write.
   await unit.client.startRecording();
   releaseIfCalledOff(state, unit, mayStart);

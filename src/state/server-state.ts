@@ -43,6 +43,7 @@ import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
 import { readEarlierMarks } from './guided-load-marks.js';
 import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
+import { readLoadMemory, type LoadMemory, type RememberedLoad } from './load-record.js';
 import type { StartLink } from './start-links.js';
 import type { UnloadHold } from './unload-hold.js';
 
@@ -254,15 +255,16 @@ export const MAX_SLOTS = 2;
  * to another session while someone is attached to a loaded cable.
  */
 export function isDeviceEngaged(state: ServerState): boolean {
-  for (const slot of state.slots.values()) {
-    if (slot.setStartInFlight === true) return true;
-    if (slot.live.snapshotSet() !== undefined) return true;
-    // A release still waiting on the lifter leaves the cable loaded (VW-1001).
-    if (slot.motorRelease !== undefined) return true;
-    if (!slot.client.isConnected) continue;
-    if (readSlotLoadState(slot) !== 'unloaded') return true;
-  }
-  return false;
+  return [...state.slots.values()].some(isSlotEngaged);
+}
+
+/** {@link isDeviceEngaged} for one slot. */
+export function isSlotEngaged(slot: SlotState): boolean {
+  if (slot.setStartInFlight === true) return true;
+  if (slot.live.snapshotSet() !== undefined) return true;
+  // A release still waiting on the lifter leaves the cable loaded (VW-1001).
+  if (slot.motorRelease !== undefined) return true;
+  return slot.client.isConnected && readSlotLoadState(slot) !== 'unloaded';
 }
 
 /**
@@ -307,6 +309,12 @@ export interface ServerState {
   startLinks?: Map<string, StartLink>;
   /** See `guided-load-marks.ts`: units seen since the stored marks could not be read (VW-1201). */
   unreadLoadMarks?: Set<string>;
+  /** The load each unit was last seen with. See `load-record.ts` (VW-1281). */
+  loadMemory?: LoadMemory;
+  /** The units that are away and may hold a load, for the dashboard. Set once at boot. */
+  rememberedLoads?: () => RememberedLoad[];
+  /** Set once `voltras-mcp serve` has begun to stop, so every screen can say so (VW-1281). */
+  isStopping?: boolean;
   /**
    * Connected MCP clients, keyed by `clientId` (VMCP-01.60). Today `runServer`
    * registers exactly one — the stdio client — but every tool registration
@@ -605,6 +613,7 @@ export async function bootstrapState(
       liveSignals: new LiveSignalHub(),
       ...(usesRadio ? { unitOwner } : {}),
       ...(await readEarlierMarks(store)),
+      loadMemory: await readLoadMemory(store, config.adapter),
     };
     stateRef.value = state;
     return state;

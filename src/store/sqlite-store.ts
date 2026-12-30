@@ -209,6 +209,7 @@ import {
   type LoggedDayRange,
   type LoggedSetRemoval,
   type WorkingLoad,
+  type StoredLoadRecord,
 } from './types.js';
 
 export const SCHEMA_VERSION = 56;
@@ -3811,6 +3812,34 @@ function recencyExclusionClause(filter: {
 
 /** The `device_events` kind of a unit that may still run a guided load: one row a unit (VW-1201). */
 const GUIDED_LOAD_MARK = 'guided_load_may_run';
+/** The kind of a unit last seen with a load on: one row a unit (VW-1281). */
+const LOAD_RECORD = 'load_on';
+
+interface LoadRecordRow {
+  device_id: string;
+  slot: string | null;
+  at: string;
+  detail_json: string | null;
+}
+
+function rowToLoadRecord({ device_id, slot, at, detail_json }: LoadRecordRow): StoredLoadRecord {
+  const { weightLbs, isPractice } = readLoadDetail(detail_json);
+  return {
+    deviceId: device_id,
+    slotId: slot ?? '',
+    weightLbs: typeof weightLbs === 'number' ? weightLbs : null,
+    at,
+    isPractice: typeof isPractice === 'boolean' ? isPractice : null,
+  };
+}
+
+function readLoadDetail(json: string | null): { weightLbs?: unknown; isPractice?: unknown } {
+  try {
+    return (JSON.parse(json ?? '{}') ?? {}) as { weightLbs?: unknown; isPractice?: unknown };
+  } catch {
+    return {};
+  }
+}
 
 /** SQLite-backed implementation of `SessionStore`. */
 export class SqliteSessionStore implements SessionStore {
@@ -5580,6 +5609,37 @@ export class SqliteSessionStore implements SessionStore {
       .prepare(`SELECT device_id AS deviceId, at FROM device_events WHERE kind = ?`)
       .all(GUIDED_LOAD_MARK) as { deviceId: string; at: string }[];
     return Promise.resolve(rows);
+  }
+
+  async putLoadRecord({ deviceId, slotId, at, ...detail }: StoredLoadRecord): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO device_events (id, device_id, slot, kind, at, detail_json)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           slot = excluded.slot, at = excluded.at, detail_json = excluded.detail_json`,
+      )
+      .run(
+        `${LOAD_RECORD}:${deviceId}`,
+        deviceId,
+        slotId,
+        LOAD_RECORD,
+        at,
+        JSON.stringify({ weightLbs: detail.weightLbs, isPractice: detail.isPractice }),
+      );
+    return Promise.resolve();
+  }
+
+  async removeLoadRecord(deviceId: string): Promise<void> {
+    this.db.prepare(`DELETE FROM device_events WHERE id = ?`).run(`${LOAD_RECORD}:${deviceId}`);
+    return Promise.resolve();
+  }
+
+  async listLoadRecords(): Promise<StoredLoadRecord[]> {
+    const rows = this.db
+      .prepare(`SELECT device_id, slot, at, detail_json FROM device_events WHERE kind = ?`)
+      .all(LOAD_RECORD) as unknown as LoadRecordRow[];
+    return Promise.resolve(rows.map(rowToLoadRecord));
   }
 
   async putTrainingProfile(p: StoredTrainingProfile): Promise<void> {

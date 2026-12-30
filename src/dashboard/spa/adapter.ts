@@ -380,6 +380,10 @@ export interface Snapshot {
    * server or a hand-built test snapshot, which reads as true.
    */
   mayBeLoaded?: boolean;
+  /** Units that are not connected and may hold a load (VW-1281). Absent on an older server. */
+  rememberedLoads?: SnapshotResponse['rememberedLoads'];
+  /** The server is about to end, and leaves any load on (VW-1281). */
+  isStopping?: boolean;
   /** Sent back untouched with a command (VW-1143). */
   freshness?: SnapshotResponse['freshness'];
   /** What "Next exercise" would move to; null when a tap would be refused. */

@@ -261,7 +261,8 @@ import { getTierSignal, type TierSignalState } from '../tools/tier-signal.js';
 import { setPurposeOf } from '../store/set-purpose.js';
 import { readConfirmedLoadAt } from '../state/confirmed-load.js';
 import type { LiveSignalHub } from '../state/live-signal.js';
-import { readSlotLoadState, type LoadStateSlot } from '../state/load-state.js';
+import { shownLoadState, type LoadMemory, type RememberedLoad } from '../state/load-record.js';
+import type { LoadStateSlot } from '../state/load-state.js';
 import {
   adjustRest,
   RestAdjustment,
@@ -510,6 +511,12 @@ export interface DashboardServerState {
   control?: DashboardControl;
   /** Set only while replaying a stored moment (VW-1060). */
   replay?: ReplayRecord;
+  /** What was last seen on each unit (VW-1281). Without it a slot reads as it did before. */
+  loadMemory?: LoadMemory;
+  /** The units that are away and may hold a load. */
+  rememberedLoads?: () => RememberedLoad[];
+  /** The server has begun to stop. */
+  isStopping?: boolean;
 }
 
 /** Default `?limit=` for `/api/exercises`; the seed catalog is ~30 entries. */
@@ -2164,7 +2171,8 @@ const STREAM_HEARTBEAT_MS = 1000;
  * slow, ~2 s) reconciliation poll. The poll stays the correctness backstop;
  * losing the stream only costs latency on those transitions, never data.
  *
- * A `rest` event (VW-1128) pushes one too, so every open screen shows a +30 s or a skip.
+ * A `rest` event (VW-1128) pushes one too, so every open screen shows a +30 s or a skip. So does
+ * `stopping` (VW-1281): it is the last thing a screen hears before the server ends.
  *
  * Multi-client-safe (the hub's subscriber set costs nothing) and self-cleaning:
  * the heartbeat timer and hub subscription are torn down when the socket
@@ -2197,7 +2205,7 @@ function serveStream(res: ServerResponse, state: DashboardServerState): void {
     writeSseEvent(res, event.type, event.data);
     // A set lifecycle boundary is a structural transition: push the fresh
     // snapshot so the client updates structure without waiting for the poll.
-    if (event.type === 'set' || event.type === 'rest') {
+    if (event.type === 'set' || event.type === 'rest' || event.type === 'stopping') {
       pushSnapshot(res, state);
     }
   });
@@ -2282,7 +2290,7 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
       device,
       sets: { active: slotActive ?? null, completed: slotCompleted },
       ...(loadConfirmedAt === undefined ? {} : { loadConfirmedAt }),
-      ...(replayed || !hasClient(slot) ? {} : { loadState: readSlotLoadState(slot) }),
+      ...(replayed || !hasClient(slot) ? {} : { loadState: shownLoadState(state, slot) }),
     });
     // First slot wins for session/set — single-session contract today; if
     // a future slot has its own active session/set, the snapshot still
@@ -2563,7 +2571,9 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   const control = state.control?.level ?? 'off';
   // Both before any wait, so they are as old as the live state above.
   const freshness = snapshotFreshness(state);
-  const mayBeLoaded = state.control?.mayBeLoaded();
+  const remembered = state.rememberedLoads?.() ?? [];
+  const { isStopping } = state;
+  const mayBeLoaded = remembered.length > 0 || state.control?.mayBeLoaded();
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
     return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
@@ -2582,6 +2592,8 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
       ...guidance,
       control,
       mayBeLoaded,
+      rememberedLoads: remembered,
+      isStopping,
       freshness,
       nextExercise,
       workoutOffer,
