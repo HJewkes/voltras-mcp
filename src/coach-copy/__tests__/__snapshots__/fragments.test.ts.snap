@@ -755,6 +755,16 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says why no reps-in-reserve figure shows yet, so its absence never reads as a missing measurement.",
     "text": "Held back until fitted to your own sets.",
   },
+  "summary.totals.one-unit-missing.many.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the volume total leaves out two-unit sets with only one unit on record.",
+    "text": "excl. {{count}} sets missing one unit",
+  },
+  "summary.totals.one-unit-missing.one.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the volume total leaves out a two-unit set with only one unit on record.",
+    "text": "excl. {{count}} set missing one unit",
+  },
   "summary.totals.unloaded.many.label": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says the volume total leaves out sets with no load rather than counting them as zero.",

@@ -253,17 +253,16 @@ describe('header totals', () => {
   it('counts the unloaded sets the volume leaves out', () => {
     const totals = headerTotals(loadSummary('2-full-session'));
 
-    expect(totals.unloadedSetCount).toBe(2);
-    expect(totals.unloadedLabel).toBe('excl. 2 unloaded sets');
+    expect(totals.leftOutLabel).toBe('excl. 2 unloaded sets');
     expect(totals.exerciseCount).toBe(4);
   });
 
   it('says one unloaded set in the singular', () => {
-    expect(headerTotals(loadSummary('3-edges')).unloadedLabel).toBe('excl. 1 unloaded set');
+    expect(headerTotals(loadSummary('3-edges')).leftOutLabel).toBe('excl. 1 unloaded set');
   });
 
   it('has no note when every set had a load', () => {
-    expect(headerTotals(loadSummary('1-current')).unloadedLabel).toBeNull();
+    expect(headerTotals(loadSummary('1-current')).leftOutLabel).toBeNull();
   });
 });
 

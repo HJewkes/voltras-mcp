@@ -73,6 +73,7 @@ exports[`dashboard route JSON — byte-identical before/after the read-model ext
       "loadDrift": null,
       "maxVelocityLossPct": 33.333333333333336,
       "name": "Bench Press",
+      "oneUnitMissingCount": 0,
       "previous": null,
       "progression": {
         "basedOnSessionId": "sess-S",
@@ -135,6 +136,7 @@ exports[`dashboard route JSON — byte-identical before/after the read-model ext
       ],
       "topWeightLbs": 120,
       "totalReps": 23,
+      "unloadedSetCount": 0,
       "verdict": {
         "dimensions": {
           "rom": "ok",
@@ -154,6 +156,7 @@ exports[`dashboard route JSON — byte-identical before/after the read-model ext
       "loadDrift": null,
       "maxVelocityLossPct": 33.333333333333336,
       "name": "row",
+      "oneUnitMissingCount": 0,
       "previous": null,
       "progression": {
         "basedOnSessionId": "sess-S",
@@ -186,6 +189,7 @@ exports[`dashboard route JSON — byte-identical before/after the read-model ext
       ],
       "topWeightLbs": 90,
       "totalReps": 10,
+      "unloadedSetCount": 0,
       "verdict": {
         "dimensions": {
           "rom": "ok",
