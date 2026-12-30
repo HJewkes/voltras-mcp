@@ -33,8 +33,10 @@ import { driftSetFor } from '../../plan/drift-set.js';
 import { readLiftUnits, type LiftUnitsSource } from '../../plan/lift-units.js';
 import { statedPlannedLoad } from '../../plan/planned-weight-view.js';
 import {
+  getRepMeanVelocity,
   getSetFatigueVerdict,
   getSetVelocitySummary,
+  type Rep,
   type Set as AnalyticsSet,
 } from '@voltras/workout-analytics';
 
@@ -339,6 +341,7 @@ function toSetView(
     setPurpose: setPurposeOf(set),
     velocityLossPct: velocity.lossPct ?? null,
     bestRepVelocity: velocity.best ?? null,
+    repVelocities: velocity.reps,
     expectedRepRange: expectedRangeFor(set),
     side: bodySideOf(set) ?? null,
     bilateralGroupId: set.bilateralGroupId ?? null,
@@ -349,8 +352,11 @@ function toSetView(
  * A logged set carries no reps to measure, and the analytics summary reads an empty set as
  * 0 loss at 0 m/s: absent is the honest answer, so both fields render as unknown.
  */
-function setVelocity(set: StoredSet): { lossPct?: number; best?: number } {
-  return isLoggedSet(set) ? {} : getSetVelocitySummary(toAnalyticsSet(set));
+function setVelocity(set: StoredSet): { lossPct?: number; best?: number; reps: number[] } {
+  if (isLoggedSet(set)) return { reps: [] };
+  const analyticsSet = toAnalyticsSet(set);
+  const { lossPct, best } = getSetVelocitySummary(analyticsSet);
+  return { lossPct, best, reps: analyticsSet.reps.map((rep: Rep) => getRepMeanVelocity(rep)) };
 }
 
 /**
