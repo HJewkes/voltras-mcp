@@ -13,6 +13,16 @@ const UNITS: readonly MassUnit[] = ['lbs', 'kg'];
 // The live page floats the toggle in its corner; the summary page sets it in its header row.
 const CORNER: ViewStyle = { position: 'absolute', bottom: 14, right: 18, zIndex: 10 };
 
+// In the top bar, left of the session state. The corner would cover the load card's buttons, and
+// titan's shell has no slot for it.
+const TOP = {
+  position: 'fixed',
+  top: 'calc(env(safe-area-inset-top) + 8px)',
+  right: 'calc(env(safe-area-inset-right) + 215px)',
+  zIndex: 10,
+} as unknown as ViewStyle;
+const PLACES = { corner: CORNER, inline: {}, top: TOP };
+
 type ToggleSize = 'compact' | 'touch';
 
 const SEGMENT_BOX: Record<ToggleSize, ViewStyle> = {
@@ -28,14 +38,14 @@ const SEGMENT_TEXT: Record<ToggleSize, TextStyle> = {
 export function UnitToggle(props: {
   unit: MassUnit;
   onChange: (unit: MassUnit) => void;
-  placement?: 'corner' | 'inline';
+  placement?: 'corner' | 'inline' | 'top';
   /** `touch` is big enough for a finger on a phone or an iPad. */
   size?: ToggleSize;
 }) {
   return (
     <View
       style={{
-        ...(props.placement === 'inline' ? {} : CORNER),
+        ...PLACES[props.placement ?? 'corner'],
         flexDirection: 'row',
         borderRadius: 8,
         overflow: 'hidden',

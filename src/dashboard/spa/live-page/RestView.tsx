@@ -37,6 +37,7 @@ import { EffortBox } from './EffortBox';
 import { lastSetDoneLine } from './live-copy';
 import type { LiveFatigueModel } from './fatigue-model';
 import { PhoneLastSet } from './PhoneFatigue';
+import { useHasLoadCard } from '../control/use-load-card';
 import { RestCountdown } from './RestCountdown';
 import { isOneColumnRest } from './rest-layout';
 import { EffortCaption } from './ExerciseHeader';
@@ -409,6 +410,8 @@ export function RestView({
 }): ReactElement {
   const { session } = model;
   const isOneColumn = isOneColumnRest(useWindowDimensions());
+  // The load card needs the height an empty caption would hold open above the countdown.
+  const isCaptionBelow = useHasLoadCard() && isOneColumn;
   // SSE-fed independently of `model` (VW-289), like the isometric walkthrough a level up:
   // the store's 1 s tick is what expires the caption, so no timer lives in the component.
   const coachLine = useStore(dashboardStore, (s) => s.coachLine);
@@ -488,8 +491,9 @@ export function RestView({
     <Surface level="base" style={isOneColumn ? ONE_COLUMN : TWO_COLUMNS}>
       {/* left: the countdown + the just-completed exercise recap. */}
       <View style={{ ...(isOneColumn ? {} : { flex: 2 }), gap: 20 }}>
-        <CoachCaption caption={caption} />
+        {!isCaptionBelow && <CoachCaption caption={caption} />}
         <RestCountdown model={model} />
+        {isCaptionBelow && caption && <CoachCaption caption={caption} />}
         {isOneColumn && <EffortBox model={model} />}
         {recap}
       </View>

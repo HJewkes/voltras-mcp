@@ -31,13 +31,7 @@ import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
 import { startSessionJournal } from './state/journal-install.js';
-import { applyLoadCommand, stepLoadCommand } from './control/apply-load.js';
-import { captureDeviceHandlers } from './control/capture-device-handlers.js';
-import { endWorkoutCommand } from './control/end-workout.js';
-import { createNextExercise } from './control/next-exercise.js';
-import { createDashboardControl } from './control/release-load.js';
-import { readOfferedLoad } from './control/read-offer.js';
-import { readWorkoutOffer, startWorkoutCommand } from './control/start-workout.js';
+import { installDashboardControl } from './control/install.js';
 import { prepareReplay } from './state/replay-boot.js';
 import { installCueLayer } from './voice/cue-delivery/install.js';
 import {
@@ -155,22 +149,7 @@ export async function runServer(): Promise<void> {
     // work with zero MCP clients attached, and must not run the lease-wrapped
     // callbacks a connection installs (VW-502, `actions/capture-handlers.ts`).
     state.actionTools = captureActionHandlers(state);
-    const controlDeps = { state, handlers: captureDeviceHandlers(state) };
-    const next = createNextExercise(controlDeps);
-    state.control = createDashboardControl(
-      state.config,
-      state,
-      [
-        startWorkoutCommand(controlDeps),
-        endWorkoutCommand(controlDeps),
-        next.command,
-        applyLoadCommand(controlDeps),
-        stepLoadCommand(controlDeps),
-      ],
-      next.read,
-      () => readOfferedLoad(state),
-      () => readWorkoutOffer(state),
-    );
+    state.control = installDashboardControl(state);
     registerClient(state, connection);
     wireProcessState(state, connection);
     // Before activation, so the first real tool call is journaled (VW-1059).

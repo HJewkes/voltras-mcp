@@ -1,0 +1,171 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "words after the number are not checked",
+      "file": "src/voice/weight-command.ts",
+      "find": "if (tail === null || !before",
+      "replace": "if (!before",
+      "kills": [
+        "leaves the weight alone on \"go to twelve reps\"",
+        "leaves the weight alone on \"add thirty seconds\"",
+        "leaves the weight alone on \"add one more set\""
+      ]
+    },
+    {
+      "name": "words in front of the number are not checked",
+      "file": "src/voice/weight-command.ts",
+      "find": "if (tail === null || !before.every((token) => COMMAND_WORDS.has(token))) return null;",
+      "replace": "if (tail === null) return null;",
+      "kills": [
+        "leaves the weight alone on \"set the timer to ninety\"",
+        "leaves the weight alone on \"set rest to 90\""
+      ]
+    },
+    {
+      "name": "a unit makes the number a target again",
+      "file": "src/voice/weight-command.ts",
+      "find": "  const hasDirection = trailing",
+      "replace": "  if (spoken.hasUnit) return parseAbsolute(spoken);\n  const hasDirection = trailing",
+      "kills": ["reads \"add five pounds\" as a step", "reads \"drop twenty pounds\" as a step"]
+    },
+    {
+      "name": "a target after a direction is a step",
+      "file": "src/voice/weight-command.ts",
+      "find": "if (TARGET_PREPOSITIONS.has(before[before.length - 1])) return parseTarget(spoken);",
+      "replace": "",
+      "kills": [
+        "reads \"go up to 100 pounds\" as a target",
+        "reads \"lower it to forty pounds\" as a target"
+      ]
+    },
+    {
+      "name": "a lone to is an order",
+      "file": "src/voice/weight-command.ts",
+      "find": "return isOrder ? {",
+      "replace": "return spoken.value > 0 || isOrder ? {",
+      "kills": [
+        "leaves the weight alone on \"to ten\"",
+        "leaves the weight alone on \"up to ten\"",
+        "leaves the weight alone on \"down to ten\""
+      ]
+    },
+    {
+      "name": "a direction word is an order without a unit",
+      "file": "src/voice/weight-command.ts",
+      "find": "(isDirection(word) && (spoken.hasUnit || !DIRECTION_ADVERBS.has(word)))",
+      "replace": "isDirection(word)",
+      "kills": [
+        "leaves the weight alone on \"up to ten\"",
+        "leaves the weight alone on \"down to ten\""
+      ]
+    },
+    {
+      "name": "a small number with no unit is a target",
+      "file": "src/voice/weight-command.ts",
+      "find": "return hasUnit || value >= MIN_BARE_NUMBER ?",
+      "replace": "return hasUnit || value > 0 ?",
+      "kills": [
+        "leaves the weight alone on \"make it ten\"",
+        "leaves the weight alone on \"set ten\""
+      ]
+    },
+    {
+      "name": "a drop set is a step",
+      "file": "src/voice/weight-command.ts",
+      "find": "return before.lastIndexOf('set') > lead;",
+      "replace": "return before.lastIndexOf('set') > lead + 9;",
+      "kills": ["leaves the weight alone on \"drop set 20 pounds\""]
+    },
+    {
+      "name": "what remains is a side",
+      "file": "src/voice/weight-command.ts",
+      "find": "if (spoken.hasMore || spoken.trailing !== undefined || spoken.hasSideAfter) return null;\n  return parseAbsolute",
+      "replace": "if (spoken.hasMore || spoken.trailing !== undefined) return null;\n  return parseAbsolute",
+      "kills": [
+        "leaves the weight alone on \"thirty left\"",
+        "leaves the weight alone on \"40 pounds left\""
+      ]
+    },
+    {
+      "name": "counted numbers are added up",
+      "file": "src/voice/weight-command.ts",
+      "find": "if (value % 100 === 0) return true;",
+      "replace": "if (value % 10 === 0) return true;",
+      "kills": [
+        "leaves the weight alone on \"twenty, twenty one\"",
+        "leaves the weight alone on \"set it to seventy seventy\""
+      ]
+    },
+    {
+      "name": "a decimal or a percentage is a weight",
+      "file": "src/voice/weight-command.ts",
+      "find": "|| NOT_A_WHOLE_WEIGHT.test(transcript)",
+      "replace": "",
+      "kills": [
+        "leaves the weight alone on \"set it to 70%\"",
+        "leaves the weight alone on \"add .5\"",
+        "leaves the weight alone on \"set it to -30\""
+      ]
+    },
+    {
+      "name": "two directions that disagree make a step",
+      "file": "src/voice/weight-command.ts",
+      "find": "if (up === down) return null;",
+      "replace": "if (!up && !down) return null;",
+      "kills": ["leaves the weight alone on \"raise it 10 pounds lower\""]
+    },
+    {
+      "name": "a weight described is a step",
+      "file": "src/voice/weight-command.ts",
+      "find": "if (first === -1 && !before.some((word) => VERBS.has(word))) return null;",
+      "replace": "",
+      "kills": ["leaves the weight alone on \"the weight ten pounds heavier\""]
+    },
+    {
+      "name": "a target heard loosely is a step",
+      "file": "src/voice/weight-command.ts",
+      "find": "if (first !== -1 && before.slice(first)",
+      "replace": "if (first === -2 && before.slice(first)",
+      "kills": ["leaves the weight alone on \"go up to the 100\""]
+    },
+    {
+      "name": "any sentence with lighter in it is a step",
+      "file": "src/voice/weight-command.ts",
+      "find": "if (!tokens.every((token) => STEP_WORDS.has(token))) return null;",
+      "replace": "",
+      "kills": [
+        "leaves the weight alone on \"this is heavier\"",
+        "leaves the weight alone on \"lighter for 30s\""
+      ]
+    },
+    {
+      "name": "thinking aloud is a target",
+      "file": "src/voice/weight-command.ts",
+      "find": "return before.length === run.start ? parseBare(spoken) : null;",
+      "replace": "return parseBare(spoken);",
+      "kills": ["leaves the weight alone on \"so seventy\""]
+    },
+    {
+      "name": "more pounds is a target",
+      "file": "src/voice/weight-command.ts",
+      "find": "if (spoken.hasMore || previous === 'by' || previous === 'back') return null;",
+      "replace": "if (previous === 'by' || previous === 'back') return null;",
+      "kills": ["leaves the weight alone on \"make it 5 more pounds\""]
+    },
+    {
+      "name": "a report by we is an order",
+      "file": "src/voice/weight-command.ts",
+      "find": "(?:(?:can|could) (?:you|we) |let's |lets )?/",
+      "replace": "(?:(?:can|could)? ?(?:you|we) |let's |lets )?/",
+      "kills": ["leaves the weight alone on \"we set it to 70\""]
+    },
+    {
+      "name": "a step back is a target",
+      "file": "src/voice/weight-command.ts",
+      "find": "previous === 'by' || previous === 'back'",
+      "replace": "previous === 'by'",
+      "kills": ["leaves the weight alone on \"set it back 20\""]
+    }
+  ]
+}
