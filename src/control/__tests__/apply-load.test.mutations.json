@@ -1,0 +1,281 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "unknown is treated as unloaded",
+      "file": "src/control/apply-load.ts",
+      "find": "if (mayAnyUnitBeLoaded(state))",
+      "replace": "if ([...state.slots.values()].some(({ client }) => client.motorState === 'engaged'))",
+      "kills": [
+        "nothing is written to either unit when the left one stops saying if it is loaded during the tap",
+        "nothing is written to either unit when the right one stops saying if it is loaded during the tap",
+        "nothing is written to either unit when the left one may still run a guided load during the tap",
+        "nothing is written to either unit when the right one may still run a guided load during the tap"
+      ]
+    },
+    {
+      "name": "the load is not read before the write",
+      "file": "src/control/apply-load.ts",
+      "find": "if (mayAnyUnitBeLoaded(state))",
+      "replace": "if (state.slots.size === 0)",
+      "kills": [
+        "nothing is written to either unit when the left one engages during the tap",
+        "nothing is written to either unit when the right one engages during the tap"
+      ]
+    },
+    {
+      "name": "an open set does not stop a step",
+      "file": "src/control/apply-load.ts",
+      "find": "some(({ live }) => live.set !== undefined)",
+      "replace": "some(({ live }) => live.set === null)",
+      "kills": [
+        "nothing is written to either unit when the left one opens a set during the tap",
+        "nothing is written to either unit when the right one opens a set during the tap"
+      ]
+    },
+    {
+      "name": "the bar total goes to each unit",
+      "file": "src/control/apply-load.ts",
+      "find": "return { perUnitLbs, slots };\n}\n\nasync function planStep",
+      "replace": "return { perUnitLbs: perUnitLbs * slots.length, slots };\n}\n\nasync function planStep",
+      "kills": [
+        "apply planned load sets half a bar total on each unit, and is ok once both report it"
+      ]
+    },
+    {
+      "name": "the return load is ignored",
+      "file": "src/control/offered-load.ts",
+      "find": "if (returnLimit.kind !== 'load') return",
+      "replace": "if (returnLimit.kind !== 'held') return",
+      "kills": ["apply planned load sets the return load when that is the lower one"]
+    },
+    {
+      "name": "the offer id is not compared",
+      "file": "src/control/apply-load.ts",
+      "find": "id !== offerId || perUnitLbs !== shownLbs",
+      "replace": "perUnitLbs !== shownLbs",
+      "kills": [
+        "apply planned load is refused when the plan or the card changed after the screen was drawn"
+      ]
+    },
+    {
+      "name": "the number shown is not compared",
+      "file": "src/control/apply-load.ts",
+      "find": "id !== offerId || perUnitLbs !== shownLbs",
+      "replace": "id !== offerId",
+      "kills": ["apply planned load compares the number shown, and never uses it"]
+    },
+    {
+      "name": "a step does not compare the number shown",
+      "file": "src/control/apply-load.ts",
+      "find": "if (currentLbs !== shownLbs)",
+      "replace": "if (shownLbs < 0)",
+      "kills": ["-5 and +5 move the load once for two +5 taps from one screen"]
+    },
+    {
+      "name": "the ceiling is 11 lb",
+      "file": "src/control/apply-load.ts",
+      "find": "TAP_CEILING_LBS = 10",
+      "replace": "TAP_CEILING_LBS = 11",
+      "kills": ["-5 and +5 stop at 11 lb over"]
+    },
+    {
+      "name": "the ceiling is 9 lb",
+      "file": "src/control/apply-load.ts",
+      "find": "TAP_CEILING_LBS = 10",
+      "replace": "TAP_CEILING_LBS = 9",
+      "kills": ["-5 and +5 go 10 lb over the offered load and no further, however many taps"]
+    },
+    {
+      "name": "the ceiling follows the last number",
+      "file": "src/control/apply-load.ts",
+      "find": "ceilingLbs: perUnitLbs + TAP_CEILING_LBS",
+      "replace": "ceilingLbs: perUnitLbs * 9",
+      "kills": [
+        "-5 and +5 go 10 lb over the offered load and no further, however many taps",
+        "-5 and +5 measure the ceiling from the plan as it is now"
+      ]
+    },
+    {
+      "name": "a step down needs an offer",
+      "file": "src/control/apply-load.ts",
+      "find": "isRaise ? await raiseTo(state) : await lowerOn(state)",
+      "replace": "await raiseTo(state)",
+      "kills": [
+        "-5 and +5 go down from any load, over the ceiling and over the limit",
+        "-5 and +5 go down but not up when the plan has no number to read"
+      ]
+    },
+    {
+      "name": "a step up needs no offer",
+      "file": "src/control/apply-load.ts",
+      "find": "isRaise ? await raiseTo(state) : await lowerOn(state)",
+      "replace": "await lowerOn(state)",
+      "kills": ["-5 and +5 go down but not up when the plan has no number to read"]
+    },
+    {
+      "name": "the range is not checked",
+      "file": "src/control/apply-load.ts",
+      "find": "perUnitLbs < UNIT_LADDER.minLbs || perUnitLbs > UNIT_LADDER.maxLbs",
+      "replace": "perUnitLbs < 0",
+      "kills": ["-5 and +5 stay within 5 and 200"]
+    },
+    {
+      "name": "a step is not held to the limit",
+      "file": "src/control/apply-load.ts",
+      "find": "if (isRaise && limitLbs",
+      "replace": "if (!isRaise && limitLbs",
+      "kills": [
+        "-5 and +5 hold a step up to the limit on one unit",
+        "-5 and +5 go down from any load, over the ceiling and over the limit"
+      ]
+    },
+    {
+      "name": "two loads read as the first one",
+      "file": "src/control/apply-load.ts",
+      "find": "if (others.length > 0)",
+      "replace": "if (others.length > 9)",
+      "kills": ["-5 and +5 are refused when a pair reports two loads, and apply may still set both"]
+    },
+    {
+      "name": "the last-known settings are read",
+      "file": "src/control/apply-load.ts",
+      "find": "= client.confirmedSettings;\n  if (mode",
+      "replace": "= { mode: 1, chains: 0, inverseChains: 0, eccentric: 0, ...client.confirmedSettings };\n  if (mode",
+      "kills": [
+        "nothing is written to either unit when the left one reconnected and has reported its load alone, whatever was known before",
+        "nothing is written to either unit when the right one reconnected and has reported its load alone, whatever was known before",
+        "nothing is written to either unit when the left one has not reported its inverse chains",
+        "nothing is written to either unit when the right one has not reported its inverse chains"
+      ]
+    },
+    {
+      "name": "another mode is accepted",
+      "file": "src/control/apply-load.ts",
+      "find": "mode !== TrainingMode.WeightTraining ||",
+      "replace": "mode < 0 ||",
+      "kills": [
+        "nothing is written to either unit when the left one is in another mode",
+        "nothing is written to either unit when the right one is in another mode"
+      ]
+    },
+    {
+      "name": "a standing mode warning is cleared",
+      "file": "src/control/apply-load.ts",
+      "find": " || modeRevertGuard.peekAbort() !== null",
+      "replace": "",
+      "kills": [
+        "nothing is written to either unit when the left one left the mode it was asked for",
+        "nothing is written to either unit when the right one left the mode it was asked for"
+      ]
+    },
+    {
+      "name": "inverse chains are not checked",
+      "file": "src/control/apply-load.ts",
+      "find": "[chains, inverseChains, eccentric]",
+      "replace": "[chains, eccentric]",
+      "kills": [
+        "nothing is written to either unit when the left one has inverse chains",
+        "nothing is written to either unit when the right one has inverse chains",
+        "nothing is written to either unit when the left one has not reported its inverse chains",
+        "nothing is written to either unit when the right one has not reported its inverse chains"
+      ]
+    },
+    {
+      "name": "chains are not checked",
+      "file": "src/control/apply-load.ts",
+      "find": "[chains, inverseChains, eccentric]",
+      "replace": "[inverseChains, eccentric]",
+      "kills": [
+        "nothing is written to either unit when the left one has chains",
+        "nothing is written to either unit when the right one has chains",
+        "nothing is written to either unit when the left one has not reported its chains",
+        "nothing is written to either unit when the right one has not reported its chains"
+      ]
+    },
+    {
+      "name": "eccentric is not checked",
+      "file": "src/control/apply-load.ts",
+      "find": "[chains, inverseChains, eccentric]",
+      "replace": "[chains, inverseChains]",
+      "kills": [
+        "nothing is written to either unit when the left one has an eccentric load",
+        "nothing is written to either unit when the right one has an eccentric load",
+        "nothing is written to either unit when the left one has a lighter eccentric",
+        "nothing is written to either unit when the right one has a lighter eccentric",
+        "nothing is written to either unit when the left one has not reported its eccentric",
+        "nothing is written to either unit when the right one has not reported its eccentric"
+      ]
+    },
+    {
+      "name": "an unknown extra is accepted",
+      "file": "src/control/apply-load.ts",
+      "find": "if (extras.includes(undefined)) return notReported();\n  if (extras.some((lbs) => lbs !== 0))",
+      "replace": "if (extras.some((lbs) => (lbs ?? 0) !== 0))",
+      "kills": [
+        "nothing is written to either unit when the left one has not reported its chains",
+        "nothing is written to either unit when the right one has not reported its chains",
+        "nothing is written to either unit when the left one has not reported its eccentric",
+        "nothing is written to either unit when the right one has not reported its eccentric"
+      ]
+    },
+    {
+      "name": "only the first unit is checked",
+      "file": "src/control/apply-load.ts",
+      "find": "slots.map(unitProblem)",
+      "replace": "slots.slice(0, 1).map(unitProblem)",
+      "kills": [
+        "nothing is written to either unit when the right one is in another mode",
+        "nothing is written to either unit when the right one has chains"
+      ]
+    },
+    {
+      "name": "a failed cascade is ok",
+      "file": "src/control/apply-load.ts",
+      "find": "if (answer.outcome !== 'ok')",
+      "replace": "if (answer.outcome === 'refused')",
+      "kills": [
+        "a load that is not confirmed is a write that fails on the left unit",
+        "a load that is not confirmed is a write that fails on the right unit",
+        "a load that is not confirmed is a left unit that reports nothing",
+        "a load that is not confirmed is a handover to another client half way"
+      ]
+    },
+    {
+      "name": "the cascade is run twice",
+      "file": "src/control/apply-load.ts",
+      "find": "  const answer = await handlers['bilateral.cascade']({",
+      "replace": "  await handlers['bilateral.cascade']({\n    slots,\n    mode: 'WeightTraining',\n    weightLbs: perUnitLbs,\n    chainsLbs: 0,\n    eccentricOverloadLbs: 0,\n  });\n  const answer = await handlers['bilateral.cascade']({",
+      "kills": ["a load that is not confirmed is a write that fails on the left unit"]
+    },
+    {
+      "name": "the units are not read again after the write",
+      "file": "src/control/apply-load.ts",
+      "find": "if (problem !== null) return notConfirmed",
+      "replace": "if (slots.length === 0 && problem !== null) return notConfirmed",
+      "kills": [
+        "a load that is not confirmed is a left unit that engages, or stops saying, while it is set",
+        "a load that is not confirmed is a right unit that drops after it reported"
+      ]
+    },
+    {
+      "name": "the load is not read again after the write",
+      "file": "src/control/apply-load.ts",
+      "find": "return isHeld ?",
+      "replace": "return isHeld || slots.length > 0 ?",
+      "kills": [
+        "a load that is not confirmed is a left unit whose load moved again after it reported",
+        "a load that is not confirmed is a right unit whose load moved again after it reported"
+      ]
+    },
+    {
+      "name": "one unit of the pair is written",
+      "file": "src/control/apply-load.ts",
+      "find": "    slots,\n    mode: 'WeightTraining'",
+      "replace": "    slots: slots.slice(0, 1),\n    mode: 'WeightTraining'",
+      "kills": [
+        "apply planned load sets half a bar total on each unit, and is ok once both report it"
+      ]
+    }
+  ]
+}

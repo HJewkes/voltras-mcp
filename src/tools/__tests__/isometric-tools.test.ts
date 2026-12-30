@@ -36,6 +36,7 @@ import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ServerState } from '../../state/server-state.js';
 import type { TelemetryFrame } from '@voltras/node-sdk';
+import { UNLOAD_ANSWER_MS } from '../../state/unload-hold.js';
 import { FRAME_FORCE_TENTHS_PER_LB } from '../../state/live-signal.js';
 import type { ToolResult } from '../helpers.js';
 import type { Rep } from '@voltras/workout-analytics';
@@ -1841,6 +1842,18 @@ describe('the lease fence over an isometric assessment', () => {
     await vi.advanceTimersByTimeAsync(30_000);
 
     expect(client.writes).toEqual(['unloadDevice']);
+  });
+
+  it('measure_hold: a steal is still answered when the unload write hangs', async () => {
+    client.unloadDevice.mockImplementation(() => new Promise(() => undefined));
+    const promise = measureHoldCb({ holdMs: 5000 });
+    lease.steal();
+    await vi.advanceTimersByTimeAsync(UNLOAD_ANSWER_MS);
+
+    const result = await Promise.race([promise, Promise.resolve(undefined)]);
+    expect(result === undefined ? undefined : payload(result)).toMatchObject({
+      code: 'LEASE_LOST',
+    });
   });
 
   it('measure_max: a steal during the rest stops the remaining trials', async () => {

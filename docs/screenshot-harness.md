@@ -318,6 +318,15 @@ the rail. It exits 1 on a miss, after writing every PNG. The page has no phone l
 draws from a snapshot, not how the server builds one. The captures check runs it, and its PNGs
 are not published.
 
+## The loaded-weight check (VW-1176)
+
+`npm run captures:loaded-weight -- --out <dir>` (`scripts/loaded-weight-captures.mjs`) opens the
+page before the first set with one unit and with two, on an iPad both ways up, a phone held
+upright and the wall, each also with one text line less height. It fails when the value beside
+"Loaded" or its caption is wrong, when a disconnected unit still shows a load, or when any text on
+the stage is cut off, off the screen or under something else. The snapshots are
+canned. The captures check runs it, and its PNGs are not published.
+
 ## The pairing run (VW-854)
 
 `npm run captures:pairing -- --out <dir>` (`scripts/pairing-captures.mjs`) pairs a phone and an

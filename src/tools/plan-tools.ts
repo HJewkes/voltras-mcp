@@ -92,6 +92,7 @@ import type { RecompDegradationResult } from '../analytics/recomp-degradation.js
 import type { TrainingIntent } from '../schemas/set.js';
 import { peakConcentricBaseline } from '../state/channel-payloads.js';
 import { type ServerState } from '../state/server-state.js';
+import { forgetStartLink } from '../state/start-links.js';
 import { normalisePositionsToMetres } from '../store/position-units.js';
 import { normaliseVelocityToMps } from '../store/velocity-units.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
@@ -1775,6 +1776,7 @@ async function completeWorkout(
     throw new ToolError('NOT_FOUND', `No session with id "${sessionId}" exists.`);
   }
   const blockBoundary = await resolveCompleteWorkoutBlockBoundary(state, template);
+  forgetStartLink(state, { sessionId, workoutTemplateId: template.id });
   // Idempotent: a retry gets the existing (session, template) link back (VW-536).
   const { assignment } = await state.store.putProgramAssignmentIfAbsent({
     id: randomUUID(),
@@ -1801,6 +1803,7 @@ async function attachToSession(
   }
   // A retry gets its link back without re-resolving the target; the write below is what
   // guarantees one link per target when two calls race (VW-536).
+  forgetStartLink(state, input);
   const prior = await existingLink(state, input);
   if (prior !== undefined) return { assignment: prior };
   if (input.plannedExerciseId !== undefined) {

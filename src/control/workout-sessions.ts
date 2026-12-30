@@ -61,15 +61,15 @@ export async function endSessions(
 ): Promise<string[]> {
   for (const { slotId, live } of slots) {
     if (isLoanRevoked()) break;
-    await endStaleLiveSession(state, slotId, new Date());
     const { session } = live;
     if (session === undefined) continue;
-    const ended = await handlers['session.end']({ slot: slotId });
-    // `session.end` forgets the session before it stores the end. Put it back, so that the
+    const isEnded =
+      (await endStaleLiveSession(state, slotId, new Date())) ??
+      succeeded('session.end', slotId, await handlers['session.end']({ slot: slotId }));
+    // Either one forgets the session before it stores the end. Put it back, so that the
     // screen still shows it and the next "End workout" can finish.
     // Not once the loan is over: the coach may have ended it, or opened another.
-    const isMine = !isLoanRevoked();
-    if (!succeeded('session.end', slotId, ended) && isMine) live.startSession(session);
+    if (!isEnded && !isLoanRevoked()) live.startSession(session);
   }
   return slots.filter(({ live }) => live.session !== undefined).map(({ slotId }) => slotId);
 }

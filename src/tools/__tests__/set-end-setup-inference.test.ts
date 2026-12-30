@@ -140,6 +140,7 @@ function setup(): Harness {
   const live = new LiveState();
   const store = openTestStore();
   const client = {
+    recordingState: 'ready',
     startRecording: vi.fn().mockResolvedValue(undefined),
     endSet: vi.fn().mockResolvedValue(undefined),
     isRowingActive: false,

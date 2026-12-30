@@ -4,8 +4,8 @@
     {
       "name": "the failed exit is ignored",
       "file": "src/state/device-exit.ts",
-      "find": "    markGuidedLoadExitFailed(slot);\n    throw err;",
-      "replace": "    return;",
+      "find": "      raiseLoadDoubt(state, unit, markGuidedLoadExitFailed);\n      throw err;",
+      "replace": "      return;",
       "kills": [
         "puts the side whose exit rejects first, as one that may still engage",
         "names both sides when both exits fail, after both unloads went out together",
@@ -15,8 +15,8 @@
     {
       "name": "the failed exit is reported only in the log and the slot's mark",
       "file": "src/tools/pair-call-off.ts",
-      "find": "if (!(await tryGuidedLoadExit(slot, release === 'confirmed'))) return 'failed';",
-      "replace": "await tryGuidedLoadExit(slot, release === 'confirmed');",
+      "find": "if (!(await tryGuidedLoadExit(state, unit, release === 'confirmed'))) return 'failed';",
+      "replace": "await tryGuidedLoadExit(state, unit, release === 'confirmed');",
       "kills": [
         "puts the side whose exit rejects first, as one that may still engage",
         "reports a failed release and a failed exit on one side as two facts"
@@ -25,15 +25,15 @@
     {
       "name": "a failed scaffold clean-up is reported as a load risk",
       "file": "src/tools/pair-call-off.ts",
-      "find": "  await reapAfterExit(state, slotId);\n  return 'sent';",
-      "replace": "  await reapAfterExit(state, slotId);\n  if (slot.live.session !== undefined) return 'failed';\n  return 'sent';",
+      "find": "  await reapAfterExit(state, unit.slot.slotId);\n  return 'sent';",
+      "replace": "  await reapAfterExit(state, unit.slot.slotId);\n  if (unit.slot.live.session !== undefined) return 'failed';\n  return 'sent';",
       "kills": ["does not report a failed scaffold clean-up as a load risk"]
     },
     {
       "name": "the uncertainty mark is dropped",
       "file": "src/state/device-exit.ts",
-      "find": "    markGuidedLoadExitFailed(slot);\n    throw err;",
-      "replace": "    throw err;",
+      "find": "      raiseLoadDoubt(state, unit, markGuidedLoadExitFailed);\n      throw err;",
+      "replace": "      throw err;",
       "kills": [
         "puts the side whose exit rejects first, as one that may still engage",
         "holds the mark through a confirmed unload until the exit goes out"
@@ -42,8 +42,8 @@
     {
       "name": "a later unload does not retry the exit",
       "file": "src/state/device-exit.ts",
-      "find": "  const exitOwed = flowMayRun(slot) || timedOut(slot);",
-      "replace": "  const exitOwed = timedOut(slot);",
+      "find": "  return flowMayRun(slot) || timedOut(slot);",
+      "replace": "  return timedOut(slot);",
       "kills": ["holds the mark through a confirmed unload until the exit goes out"]
     },
     {
@@ -58,8 +58,8 @@
     {
       "name": "a watch that throws says nothing per side",
       "file": "src/tools/bilateral-guided-load.ts",
-      "find": "    throw callOffError(err, await callOffPair(state, slotIds));",
-      "replace": "    await callOffPair(state, slotIds);\n    throw err;",
+      "find": "    throw callOffError(err, await callOffPair(state, units));",
+      "replace": "    await callOffPair(state, units);\n    throw err;",
       "kills": [
         "keeps the code and names the side whose exit failed and the one not released",
         "says both releases were confirmed when they were"

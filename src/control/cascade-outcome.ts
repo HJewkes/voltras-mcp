@@ -7,6 +7,7 @@
 import { TrainingMode } from '@voltras/node-sdk';
 
 import type { SlotResult } from '../state/bilateral-cascade.js';
+import type { StoppedCascade } from '../tools/cascade-stop.js';
 import type { CommandResult } from './run-command.js';
 
 /**
@@ -14,7 +15,14 @@ import type { CommandResult } from './run-command.js';
  * whole answer stays in `result`, one entry per unit. The message names units and never a load.
  */
 export function judgeCascade(result: unknown): CommandResult {
-  const { ok, results } = (result ?? {}) as { ok?: unknown; results?: SlotResult[] };
+  const { ok, results, stopped } = (result ?? {}) as {
+    ok?: unknown;
+    results?: SlotResult[];
+    stopped?: StoppedCascade;
+  };
+  if (stopped !== undefined) {
+    return { outcome: 'failed', error: stopped.code, message: stopped.message, result };
+  }
   const units = Array.isArray(results) ? results : [];
   const notWritten = units.filter(({ applied }) => Object.values(applied).some((s) => !s.ok));
   if (ok !== true || units.length === 0 || notWritten.length > 0) {

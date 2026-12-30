@@ -21,8 +21,8 @@
     {
       "name": "refuse the spoken stop during a loan",
       "file": "src/tools/voice-safety.ts",
-      "find": "    unload: (slotId) => unloadSingleSlot(state, slotId),",
-      "replace": "    unload: (slotId) =>\n      state.lease.isLent()\n        ? Promise.reject(new Error('on loan'))\n        : unloadSingleSlot(state, slotId),",
+      "find": "    unload: (slotId) => unloadSlotInTime(state, slotId),",
+      "replace": "    unload: (slotId) =>\n      state.lease.isLent()\n        ? Promise.reject(new Error('on loan'))\n        : unloadSlotInTime(state, slotId),",
       "kills": ["unloads while the device is on loan"]
     }
   ]
