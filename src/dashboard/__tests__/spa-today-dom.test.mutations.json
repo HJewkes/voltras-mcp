@@ -20,6 +20,24 @@
       ]
     },
     {
+      "name": "a change ignores the kg switch",
+      "file": "src/dashboard/spa/start/StartScreen.tsx",
+      "find": "<ChangedBlock exercises={today.exercises} displayUnit={displayUnit} />",
+      "replace": "<ChangedBlock exercises={today.exercises} displayUnit=\"lbs\" />",
+      "kills": [
+        "the main area before a workout gives each change in kg as the difference of the two loads shown"
+      ]
+    },
+    {
+      "name": "a phone's change is not in its row's unit",
+      "file": "src/dashboard/spa/control/TodaysList.tsx",
+      "find": "loadNote(exercise, 'lbs')",
+      "replace": "loadNote(exercise, 'kg')",
+      "kills": [
+        "the start screen on a phone keeps each change in pounds with kg selected, as the load on its row is"
+      ]
+    },
+    {
       "name": "lifts with nothing to compare are dropped",
       "file": "src/dashboard/spa/start/blocks.tsx",
       "find": "{unknown.length > 0 && (",

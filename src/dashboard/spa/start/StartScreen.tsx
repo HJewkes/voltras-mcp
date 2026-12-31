@@ -70,7 +70,7 @@ function Look({ today, isPhone }: { today: TodaysWorkout; isPhone: boolean }): R
       {/* First, so an iPad held sideways shows it with no scrolling. */}
       <TrendCarousel exercises={today.exercises} displayUnit={displayUnit} />
       {/* A phone's list says it on each lift. */}
-      {!isPhone && <ChangedBlock exercises={today.exercises} />}
+      {!isPhone && <ChangedBlock exercises={today.exercises} displayUnit={displayUnit} />}
       <LastTimeBlock
         title={TODAY_LINES.lastTime.text}
         none={TODAY_LINES.noLastTime.text}

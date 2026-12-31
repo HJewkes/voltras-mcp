@@ -76,13 +76,25 @@ const START_SCENES = {
     units: ['left'],
     words: [
       ...START,
-      'up 5 from last time',
+      'up 5 lb from last time',
       'same as last time',
-      'down 5 from last time',
+      'down 5 lb from last time',
       'This workout last time',
     ],
     only: CHANGES,
     absent: ['No unit is connected.'],
+  },
+  // A phone's list keeps pounds, as its planned loads do.
+  'normal-day-kg': {
+    plan: NORMAL,
+    units: ['left'],
+    displayUnit: 'kg',
+    words: START,
+    only: {
+      phone: ['up 5 lb from last time'],
+      'ipad-landscape': ['up 3 kg from last time', 'down 3 kg from last time'],
+      'ipad-portrait': ['up 3 kg from last time', 'down 3 kg from last time'],
+    },
   },
   'carousel-lift-2': {
     plan: [SQUAT, PRESS, INCLINE, FLY, ROW, FACE_PULL],
@@ -98,7 +110,7 @@ const START_SCENES = {
   'shared-bar': {
     plan: [SQUAT, PRESS, FLY],
     units: ['left', 'right'],
-    words: [...START, 'up 10 from last time'],
+    words: [...START, 'up 10 lb from last time'],
     only: {
       phone: [/lb total \(40 each\)/],
       'ipad-landscape': [/lbs? total \(40 each\)/],
@@ -125,7 +137,7 @@ const START_SCENES = {
   'no-unit': {
     plan: NORMAL,
     units: [],
-    words: [...START, 'up 5 from last time', 'No unit is connected.'],
+    words: [...START, 'up 5 lb from last time', 'No unit is connected.'],
     absent: ['Start workout', 'Unlock'],
   },
 };
@@ -504,6 +516,11 @@ async function shoot(browser, port, out, name, size, scene) {
   const context = await browser.newContext(SIZES[size]);
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
+  if (scene.displayUnit !== undefined)
+    await page.addInitScript(
+      (unit) => localStorage.setItem('voltras.live.displayUnit', unit),
+      scene.displayUnit,
+    );
   if (!rest || scene.patch !== undefined) await changeSnapshot(page, scene);
   await page.goto(`http://127.0.0.1:${port}/app${scene.query ?? ''}`);
   await page.evaluate(() => document.fonts.ready);

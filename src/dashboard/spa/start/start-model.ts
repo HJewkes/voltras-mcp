@@ -4,8 +4,10 @@ import type { TodaysExercise, TodaysWorkout } from '../../read-models/todays-wor
 import { LOAD_LINES, TODAY_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { localDate } from '../../../analytics/training-days.js';
+import { formatMass, type MassUnit } from '../live-page/mass';
 import type { SessionModel } from '../live-page/model';
 import { mapPlannedExercises } from '../panels/live-view';
+import { shownPlannedLbs } from '../planned-weight-text';
 import { dayText } from '../weight/weight-model';
 
 /**
@@ -40,17 +42,23 @@ export function plannedCounts(exercises: readonly TodaysExercise[]): Record<stri
   return { exercises: count(exercises.length, 'exercise'), sets: count(setsIn(exercises), 'set') };
 }
 
-/** Null when nobody knows, so an unknown never reads as "same". */
-export function changeWords(changeLbs: number | undefined): string | null {
+/** What a lift says about its load, or null when the log has nothing to compare it with. */
+export function loadNote(exercise: TodaysExercise, unit: MassUnit): string | null {
+  const { weightLbs, weightReading, changeLbs } = exercise;
+  if (weightLbs == null) return LOAD_LINES.noOffer.text;
   if (changeLbs === undefined) return null;
   if (changeLbs === 0) return LINES.same.text;
   const line = changeLbs > 0 ? LINES.up : LINES.down;
-  return fillSlots(line.text, { lbs: String(Math.abs(changeLbs)) });
+  const plannedLbs = shownPlannedLbs(weightLbs, weightReading);
+  return fillSlots(line.text, { amount: changeAmount(plannedLbs, changeLbs, unit) });
 }
 
-/** What a lift says about its load, or null when the log has nothing to compare it with. */
-export function loadNote({ weightLbs, changeLbs }: TodaysExercise): string | null {
-  return weightLbs == null ? LOAD_LINES.noOffer.text : changeWords(changeLbs);
+/** In kg, the difference of the two loads as shown, so it adds up with the number beside it. */
+function changeAmount(plannedLbs: number, changeLbs: number, unit: MassUnit): string {
+  if (unit === 'lbs') return `${Math.abs(changeLbs)} lb`;
+  const lastLbs = plannedLbs - changeLbs;
+  const kg = Math.abs(formatMass(plannedLbs, unit).value - formatMass(lastLbs, unit).value);
+  return kg === 0 ? 'less than 1 kg' : `${kg} kg`;
 }
 
 /** `Plan made Nov 12`, for a plan old enough to need its date. */

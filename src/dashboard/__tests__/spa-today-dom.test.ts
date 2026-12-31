@@ -133,6 +133,7 @@ beforeEach(async () => {
     workoutTaps.workoutStore.setState(workoutTaps.workoutStore.getInitialState());
     taps.loadStore.setState(taps.loadStore.getInitialState());
     store.getState().applyHistorical({ prescription: null });
+    store.getState().setDisplayUnit('lbs');
   });
 });
 afterEach(() => vi.useRealTimers());
@@ -184,14 +185,36 @@ describe('the main area before a workout', () => {
     );
     expect(text('start-changed')).toBe(
       'What changed' +
-        'Lift 0up 5 from last time' +
+        'Lift 0up 5 lb from last time' +
         'Lift 1same as last time' +
-        'Lift 2down 5 from last time' +
+        'Lift 2down 5 lb from last time' +
         'Lift 4No planned load' +
         'Nothing to compare with yet: Lift 3',
     );
     expect(find('exercise-header')).toBeNull();
     expect(find('todays-list')).toBeNull();
+  });
+
+  it('gives each change in kg as the difference of the two loads shown', async () => {
+    await act(async () => store.getState().setDisplayUnit('kg'));
+    const bar = { weightLbs: 45, weightReading: { counts: 'total', eachLbs: 22 } as const };
+    await start(
+      workout([
+        lift(0, { weightLbs: 140, changeLbs: 5 }),
+        lift(1, { weightLbs: 45, changeLbs: -5 }),
+        lift(2, { changeLbs: 0 }),
+        lift(3, { weightLbs: 102, changeLbs: 1 }),
+        lift(4, { ...bar, changeLbs: 10 }),
+      ]),
+    );
+    expect(text('start-changed')).toBe(
+      'What changed' +
+        'Lift 0up 3 kg from last time' +
+        'Lift 1down 3 kg from last time' +
+        'Lift 2same as last time' +
+        'Lift 3up less than 1 kg from last time' +
+        'Lift 4up 5 kg from last time',
+    );
   });
 
   it('gives the last time its date and totals', async () => {
@@ -278,7 +301,7 @@ describe('the start screen on a phone', () => {
   it('has the list first, then the blocks, with Start under both', async () => {
     await start(workout([lift(0, { changeLbs: 5 }), lift(1, { ...BAR, changeLbs: 0 }), lift(2)]));
     expect([...find('todays-list')!.children].map((row) => row.textContent)).toEqual([
-      'Lift 03 × 8 @ 100 lbup 5 from last time',
+      'Lift 03 × 8 @ 100 lbup 5 lb from last time',
       'Lift 13 × 8 @ 80 lb total (40 each)same as last time',
       'Lift 23 × 8 @ 100 lb',
     ]);
@@ -288,6 +311,12 @@ describe('the start screen on a phone', () => {
     expect(isAfter('start-last-time', 'todays-list')).toBe(true);
     expect(isAfter('start-bar', 'start-last-time')).toBe(true);
     expect(text('start-bar')).toContain('Hold 1 second');
+  });
+
+  it('keeps each change in pounds with kg selected, as the load on its row is', async () => {
+    await act(async () => store.getState().setDisplayUnit('kg'));
+    await start(workout([lift(0, { changeLbs: 5 })]));
+    expect(text('todays-list')).toBe('Lift 03 × 8 @ 100 lbup 5 lb from last time');
   });
 });
 
