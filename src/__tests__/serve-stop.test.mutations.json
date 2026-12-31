@@ -1,0 +1,130 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a loaded unit does not refuse the stop",
+      "file": "src/serve-stop.ts",
+      "find": "if (!mayBeLoaded || leaveWeightOn) return",
+      "replace": "if (!mayBeLoaded || !leaveWeightOn) return",
+      "kills": [
+        "the stop command is refused while a unit is loaded, names the side, and sends it nothing",
+        "the stop command is refused after a restart, while nobody knows what the unit holds"
+      ]
+    },
+    {
+      "name": "a unit that is away does not refuse the stop",
+      "file": "src/state/load-record.ts",
+      "find": "  return [...connected, ...away];",
+      "replace": "  return away.length > 99 ? away : connected;",
+      "kills": [
+        "the stop command is refused after a restart, while nobody knows what the unit holds"
+      ]
+    },
+    {
+      "name": "the refusal names every unit",
+      "file": "src/state/load-record.ts",
+      "find": "    .filter((slot) => isSlotEngaged(slot))\n",
+      "replace": "",
+      "kills": [
+        "the stop command is refused while a unit is loaded, names the side, and sends it nothing",
+        "the stop command stops when every unit reported its release"
+      ]
+    },
+    {
+      "name": "the stop sends an unload",
+      "file": "src/serve-stop.ts",
+      "find": "disengageMotor: false",
+      "replace": "disengageMotor: true",
+      "kills": [
+        "an ending that nothing can refuse saves the open set with its reps, keeps the record and sends no unload"
+      ]
+    },
+    {
+      "name": "the open set is not saved",
+      "file": "src/serve-stop.ts",
+      "find": "    ...[...state.slots.keys()].map((id) => saveSet(state, id)),\n",
+      "replace": "",
+      "kills": [
+        "an ending that nothing can refuse saves the open set with its reps, keeps the record and sends no unload",
+        "an ending that nothing can refuse is one ending, however many ask during it"
+      ]
+    },
+    {
+      "name": "the stop disconnects the units",
+      "file": "src/serve.ts",
+      "find": "    await (await opening).close();\n",
+      "replace": "    await (await opening).close();\n    for (const { client } of state.slots.values()) await client.disconnect();\n",
+      "kills": [
+        "the stop command stops with the weight on only when told to, and sends the unit nothing",
+        "an ending that nothing can refuse saves the open set with its reps, keeps the record and sends no unload"
+      ]
+    },
+    {
+      "name": "the screens are not told",
+      "file": "src/serve-stop.ts",
+      "find": "  state.liveSignals?.emit({ type: 'stopping', data: {} });\n",
+      "replace": "",
+      "kills": ["an ending that nothing can refuse tells an open screen before the server goes"]
+    },
+    {
+      "name": "a second stop starts over",
+      "file": "src/serve.ts",
+      "find": "(closing ??= endServe(state, opening, owner))",
+      "replace": "(closing = endServe(state, opening, owner))",
+      "kills": ["an ending that nothing can refuse is one ending, however many ask during it"]
+    },
+    {
+      "name": "the route has no write guard",
+      "file": "src/serve-stop.ts",
+      "find": "  if (rejection !== null) return sendRejection(res, rejection);\n",
+      "replace": "",
+      "kills": [
+        "the stop route refuses another site, and does not stop",
+        "the stop route refuses no write token, and does not stop"
+      ]
+    },
+    {
+      "name": "the route takes any body",
+      "file": "src/serve-stop.ts",
+      "find": "z.strictObject(",
+      "replace": "z.looseObject(",
+      "kills": ["the stop route refuses a body it does not know, and does not stop"]
+    },
+    {
+      "name": "the command drops an option it does not know",
+      "file": "src/stop-command.ts",
+      "find": "  if (args.some((arg) => arg !== LEAVE_WEIGHT_ON)) return notStopped(USAGE);\n",
+      "replace": "",
+      "kills": ["the stop command refuses an option it does not know, and does not stop"]
+    },
+    {
+      "name": "every stop says a load may stay on",
+      "file": "src/serve-stop.ts",
+      "find": "  state.mayLeaveLoadOn = unitsThatMayBeLoaded(state).length > 0;\n",
+      "replace": "  state.mayLeaveLoadOn = true;\n",
+      "kills": [
+        "an ending that nothing can refuse tells it that no load stays on when every unit reported its release"
+      ]
+    },
+    {
+      "name": "no stop says a load may stay on",
+      "file": "src/serve-stop.ts",
+      "find": "  state.mayLeaveLoadOn = unitsThatMayBeLoaded(state).length > 0;\n",
+      "replace": "  state.mayLeaveLoadOn = false;\n",
+      "kills": [
+        "an ending that nothing can refuse tells an open screen before the server goes",
+        "an ending that nothing can refuse tells it that a load may stay on when a connected unit has not reported",
+        "an ending that nothing can refuse tells it that a load may stay on when only a unit that is away may hold one"
+      ]
+    },
+    {
+      "name": "only a unit that is known to be loaded counts at the stop",
+      "file": "src/state/server-state.ts",
+      "find": "return slot.client.isConnected && readSlotLoadState(slot) !== 'unloaded';",
+      "replace": "return slot.client.isConnected && readSlotLoadState(slot) === 'loaded';",
+      "kills": [
+        "an ending that nothing can refuse tells it that a load may stay on when a connected unit has not reported"
+      ]
+    }
+  ]
+}

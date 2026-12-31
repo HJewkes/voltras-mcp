@@ -1,0 +1,88 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a missing record reads as unloaded",
+      "file": "src/state/load-record.ts",
+      "find": "if (deviceId === undefined) return loadMemory.seen.size === 0 ? 'unknown' : 'unloaded';",
+      "replace": "if (deviceId === undefined) return 'unloaded';",
+      "kills": [
+        "with no record a unit that is not connected reads unknown, never unloaded",
+        "device.get_state says what was last seen, not unloaded"
+      ]
+    },
+    {
+      "name": "an unreadable store reads as no record",
+      "file": "src/state/load-record.ts",
+      "find": "return { records: new Map(), seen, isUnread: true };",
+      "replace": "return { records: new Map(), seen, isUnread: false };",
+      "kills": [
+        "with no record a store that cannot be read puts every unit with a saved side in doubt",
+        "with no record a store that cannot be read, with no unit ever saved, still leaves one in doubt"
+      ]
+    },
+    {
+      "name": "a record with unreadable details is dropped",
+      "file": "src/state/load-record.ts",
+      "find": "isPractice === null || ",
+      "replace": "",
+      "kills": ["a record whose details cannot be read still says the unit may be loaded"]
+    },
+    {
+      "name": "a disconnect clears the record",
+      "file": "src/state/load-record.ts",
+      "find": "  if (loadMemory === undefined || !client.isConnected || typeof deviceId !== 'string') return;\n",
+      "replace": "  if (loadMemory === undefined) return;\n  if (!client.isConnected) return forget(state, loadMemory, slot.live.snapshotDevice().deviceId ?? '');\n  if (typeof deviceId !== 'string') return;\n",
+      "kills": ["a record is not cleared by a disconnect"]
+    },
+    {
+      "name": "an old record expires",
+      "file": "src/state/load-record.ts",
+      "find": "lastKnown(state).map(",
+      "replace": "lastKnown(state).filter(({ atMs }) => !(now - atMs > 43_200_000)).map(",
+      "kills": ["a record from yesterday still says the unit may be loaded"]
+    },
+    {
+      "name": "the record is only kept in memory",
+      "file": "src/state/load-record.ts",
+      "find": "  void inStore(() => state.store.putLoadRecord(record), 'stored');\n",
+      "replace": "",
+      "kills": ["a record survives a crash with the side, the weight and its age"]
+    },
+    {
+      "name": "a release leaves the stored record",
+      "file": "src/state/load-record.ts",
+      "find": "  void inStore(() => state.store.removeLoadRecord(deviceId), 'removed');\n",
+      "replace": "",
+      "kills": ["a record goes when the unit reports its release"]
+    },
+    {
+      "name": "a start in flight does not hold the record",
+      "file": "src/state/load-record.ts",
+      "find": "    setStartInFlight === true ||\n",
+      "replace": "",
+      "kills": ["a record stays while the unit still reads released between a start and its report"]
+    },
+    {
+      "name": "one release clears every record",
+      "file": "src/state/load-record.ts",
+      "find": "  if (!records.delete(deviceId)) return;\n  void inStore(() => state.store.removeLoadRecord(deviceId), 'removed');",
+      "replace": "  for (const id of [...records.keys()]) {\n    records.delete(id);\n    void inStore(() => state.store.removeLoadRecord(id), 'removed');\n  }",
+      "kills": ["a record of two units is one each, and one release clears only its own"]
+    },
+    {
+      "name": "a connected unit is also shown as away",
+      "file": "src/state/load-record.ts",
+      "find": "    if (client.isConnected && client.connectedDeviceId) found.delete(client.connectedDeviceId);\n",
+      "replace": "    void client;\n",
+      "kills": ["a record is not shown beside the same unit once it is connected again"]
+    },
+    {
+      "name": "the recorder does nothing",
+      "file": "src/state/load-record.ts",
+      "find": "setInterval(() => recordLoads(state), SWEEP_MS)",
+      "replace": "setInterval(() => undefined, SWEEP_MS)",
+      "kills": ["a record is kept up to date by the recorder, once a second"]
+    }
+  ]
+}

@@ -53,6 +53,7 @@
     "captures:bar-load": "node scripts/bar-load-captures.mjs",
     "captures:load-card": "node scripts/load-card-captures.mjs",
     "captures:loaded-weight": "node scripts/loaded-weight-captures.mjs",
+    "captures:load-memory": "node scripts/load-memory-captures.mjs",
     "captures:pairing": "node scripts/pairing-captures.mjs",
     "captures:release-load": "node scripts/release-load-captures.mjs",
     "captures:workout-buttons": "node scripts/workout-button-captures.mjs",

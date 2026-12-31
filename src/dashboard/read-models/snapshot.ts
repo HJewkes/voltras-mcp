@@ -31,6 +31,7 @@ import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
 import { headlineRepCount } from '../../state/device-rep-count.js';
 import type { ReportedRir } from '../../schemas/set.js';
+import type { RememberedLoad } from '../../state/load-record.js';
 import type { LoadState } from '../../state/load-state.js';
 import type { ReplayRecord } from '../../state/replay-record.js';
 import type { AdjustedRest } from '../../state/rest-adjustment.js';
@@ -268,6 +269,18 @@ export interface SnapshotResponse {
    * unknown load, and an offline unit that may have dropped loaded, are both true.
    */
   mayBeLoaded: boolean;
+  /**
+   * Units that are not connected and may hold a load, with what was last seen on each (VW-1281).
+   * Empty when there is none, and in a replay.
+   */
+  rememberedLoads: RememberedLoad[];
+  /** The server is about to end, and leaves any load on (VW-1281). */
+  isStopping: boolean;
+  /**
+   * With `isStopping`: whether a unit may hold a load, decided as the stop began. A unit whose load
+   * is not known counts. It says nothing before a stop.
+   */
+  mayLeaveLoadOn: boolean;
 }
 
 /** The rig fields the wall reads (VW-1112). Absent fields are unknown, never 0. */
@@ -346,6 +359,9 @@ export interface SnapshotInput {
   control?: DashboardControlLevel;
   /** Whether any unit may hold a load (VW-848); true when the caller cannot say. */
   mayBeLoaded?: boolean | undefined;
+  rememberedLoads?: RememberedLoad[] | undefined;
+  isStopping?: boolean | undefined;
+  mayLeaveLoadOn?: boolean | undefined;
 }
 
 /**
@@ -425,5 +441,8 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },
     control: input.control ?? 'off',
     mayBeLoaded: input.mayBeLoaded ?? true,
+    rememberedLoads: input.rememberedLoads ?? [],
+    isStopping: input.isStopping ?? false,
+    mayLeaveLoadOn: input.mayLeaveLoadOn ?? true,
   };
 }

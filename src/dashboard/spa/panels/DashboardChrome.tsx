@@ -40,6 +40,7 @@ import { routeHash, type Route } from '../routing';
 import { isOnTheMac } from '../devices/devices-model';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage';
 import { ChromeTopBar } from './ChromeTopBar';
+import { LoadBanner } from './LoadBanner';
 import { PinnedLiveStripSlot } from './PinnedLiveStripSlot';
 import { StopLine } from './StopLine';
 
@@ -247,6 +248,7 @@ export function DashboardChrome(props: {
         }}
       >
         <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+          <LoadBanner />
           <StopLine />
           {props.scroll === true ? (
             <>

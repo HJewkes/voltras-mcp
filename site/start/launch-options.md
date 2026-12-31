@@ -181,9 +181,10 @@ claude mcp add voltras-b \
 
 ## Running without Claude: voltras-mcp serve
 
-::: warning Not ready for real units
-`voltras-mcp serve` runs with a practice unit only. With real units it exits and says so
-(`src/serve.ts`<!-- anchor: function refuseRealUnits -->). Keep using a Claude session to train.
+::: warning Not checked with real units yet
+Do not train with `voltras-mcp serve` yet. It starts with real units, but it has only been tested
+with practice units. A bench check with real units (bench visit A) comes first. Until this warning
+is gone, use a Claude session to train.
 :::
 
 `serve` starts the server with no Claude session: the database, the dashboard page, set
@@ -196,7 +197,8 @@ VOLTRA_ADAPTER=mock VMCP_DB_PATH=/tmp/vmcp-serve.sqlite node dist/bin.js serve
 - **It keeps one address.** It takes port 7723, or the one in `VMCP_DASHBOARD_PORT`. If that port
   is taken it exits and says so. It never moves to another
   (`src/serve.ts`<!-- anchor: It never moves to another port -->).
-- **It stops when you stop it,** with Ctrl-C or a stop signal. Closing its input does not end it.
+- **It stops when you stop it.** Closing its input does not end it. See
+  [Stop it](#stop-voltras-mcp-serve).
 - **The page cannot connect a unit yet,** so it cannot start a workout by itself.
 
 One server at a time can use the units, for each account on the computer. `serve` takes them
@@ -205,6 +207,40 @@ scan or connect with real units, and keeps them until it ends
 (`src/state/unit-owner.ts`<!-- anchor: export function claimBeforeRadioUse -->). The second one is told
 which program has them, and nothing is taken from the first. If a server crashes or is killed,
 the units are free at once.
+
+### Stop voltras-mcp serve
+
+```bash
+node dist/bin.js stop
+```
+
+The command uses the same `VMCP_DASHBOARD_PORT` as `serve`, and works only from the same computer.
+
+- **It does not stop while a unit may be loaded.** It says which side, and exits with an error.
+  Unload the unit with its own controls, then stop again. A unit that is not connected has to
+  connect first, so that it can report
+  (`src/serve-stop.ts`<!-- anchor: function refusalWords -->).
+- **To stop and leave the weight on,** add the option `--leave-weight-on`.
+- **It never unloads a unit.** Neither does Ctrl-C, a stop signal, a closed terminal or a logout.
+  Those cannot be refused, so `serve` saves the open set with its reps and keeps the record of the
+  load. If a unit may be loaded, every open page says "Voltras is stopping. The weight may still be
+  on." (`src/serve-stop.ts`<!-- anchor: export async function leaveUnits -->).
+
+A server that Claude started is different: when its session closes while Claude has the units, it
+sends an unload. A closed terminal now ends it the same way.
+
+### What it remembers of a load
+
+A unit keeps its load with no link and no server. So the server keeps a record for each unit it
+sees with a load on: the side, the weight and the time
+(`src/state/load-record.ts`<!-- anchor: export function recordLoads -->). A crash does not lose it.
+Only the unit's own report of a release removes it, and it does not expire.
+
+After a restart, a banner at the top of every page says for example "May still be loaded: 40 lb
+each", with how long ago that was seen. It goes when the unit connects, and has no close button
+(`src/dashboard/spa/panels/LoadBanner.tsx`). While no unit is connected, "Release load" is hidden,
+because it has nothing to reach. The server never calls a unit unloaded because it knows nothing
+about it.
 
 ## Resources and subscriptions
 

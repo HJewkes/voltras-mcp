@@ -2,11 +2,11 @@
   "v": 1,
   "mutations": [
     {
-      "name": "serve runs with real units",
+      "name": "serve refuses real units",
       "file": "src/serve.ts",
-      "find": "  if (adapter === 'mock') return;\n",
-      "replace": "  if (adapter === 'mock' || adapter === 'node') return;\n",
-      "kills": ["a serve that must not run refuses real units before it opens anything"]
+      "find": "  const fixedPort = requirePort(port);\n",
+      "replace": "  if (config.adapter !== 'mock') throw new UserFacingError('no real units');\n  const fixedPort = requirePort(port);\n",
+      "kills": ["starts with real units, and connects to none by itself"]
     },
     {
       "name": "serve does not take the units",

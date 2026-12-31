@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a release after a connect leaves the record",
+      "file": "src/state/load-record.ts",
+      "find": "  if (load === 'unloaded' && !isLoadOnItsWay(slot)) forget(state, loadMemory, deviceId);\n",
+      "replace": "",
+      "kills": ["a Connect tap after a restart clears the record when the unit reports its release"]
+    },
+    {
+      "name": "any connect clears the record",
+      "file": "src/state/load-record.ts",
+      "find": "  if (load === 'unloaded' && !isLoadOnItsWay(slot)) forget(state, loadMemory, deviceId);\n  if (load !== 'loaded') return;\n",
+      "replace": "  forget(state, loadMemory, deviceId);\n  if (load !== 'unloaded') return;\n",
+      "kills": [
+        "a Connect tap after a restart keeps the record when the unit does not report a release"
+      ]
+    },
+    {
+      "name": "no unit reads as released",
+      "file": "src/control/release-load.ts",
+      "find": "ok: sides.length > 0 && open.length === 0",
+      "replace": "ok: open.length === 0",
+      "kills": ["Release load with no unit connected releases nothing, and does not say it did"]
+    },
+    {
+      "name": "a boot forgets the records",
+      "file": "src/state/load-record.ts",
+      "find": "new Map(records.map((one) => [one.deviceId, one]))",
+      "replace": "new Map(records.slice(records.length).map((one) => [one.deviceId, one]))",
+      "kills": ["a Connect tap after a restart keeps the record when the unit is not found"]
+    }
+  ]
+}

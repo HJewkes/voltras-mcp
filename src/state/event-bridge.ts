@@ -183,6 +183,7 @@ import {
   noteSlotDisconnect,
   observeMotorState,
 } from './load-state.js';
+import { recordLoad } from './load-record.js';
 import { autoArmSet } from './auto-arm.js';
 import { endStaleLiveSession, noteLiveRep } from './idle-session-close.js';
 import { LOCAL_USER_ID } from '../store/sqlite-store.js';
@@ -1306,6 +1307,10 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
     unsubs,
     listeners.onSettingsUpdate((settings: SdkSettingsUpdate) => {
       sampleLoad();
+      // Once this returns: the SDK takes in the unit's motor report after its listeners.
+      queueMicrotask(() => {
+        if (slot.client === client) recordLoad(state, slot);
+      });
       debug.events.push({
         capturedAt: Date.now(),
         type: 'settings_update',

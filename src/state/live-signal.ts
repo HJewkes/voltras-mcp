@@ -266,7 +266,9 @@ export type LiveSignalEvent =
   | { type: 'isometric'; data: LiveIsometricSignal }
   | { type: 'isometric_result'; data: LiveIsometricResultSignal }
   | { type: 'coach_line'; data: LiveCoachLineSignal }
-  | { type: 'rest'; data: LiveRestSignal };
+  | { type: 'rest'; data: LiveRestSignal }
+  /** The server is about to end (VW-1281). A nudge only: the snapshot says the rest. */
+  | { type: 'stopping'; data: Record<string, never> };
 
 export type LiveSignalListener = (event: LiveSignalEvent) => void;
 

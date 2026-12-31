@@ -31,6 +31,7 @@ import { EventHub } from './state/event-hub.js';
 import type { UnitOwner } from './state/unit-owner.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
+import { recordLoads, rememberedLoads, startLoadRecorder } from './state/load-record.js';
 import { startSessionJournal } from './state/journal-install.js';
 import { installDashboardControl } from './control/install.js';
 import { prepareReplay } from './state/replay-boot.js';
@@ -47,6 +48,7 @@ import {
   DASHBOARD_SPA_PATH,
   type DashboardServerHandle,
   type DashboardServerOptions,
+  type LoopbackRoutes,
 } from './dashboard/server.js';
 import { startRemoteAccess } from './dashboard/remote/listener.js';
 import { PairedDevices } from './dashboard/remote/paired-devices.js';
@@ -138,7 +140,10 @@ export async function bootProcess(config: Config, unitOwner?: UnitOwner): Promis
   // callbacks a connection installs (VW-502, `actions/capture-handlers.ts`).
   state.actionTools = captureActionHandlers(state);
   state.control = installDashboardControl(state);
+  state.rememberedLoads = () => rememberedLoads(state);
   startSessionJournal(state, wireProcessState(state));
+  // Last, so a unit is read only once everything that reports on it is wired (VW-1281).
+  if (replay === undefined) startLoadRecorder(state);
   return state;
 }
 
@@ -151,23 +156,27 @@ export type ProcessPages = Pick<DashboardServerHandle, 'close'>;
 
 /**
  * Bring up the dashboard on loopback, then the paired-device port. `port` is
- * `null` when `VMCP_DASHBOARD_PORT=off` (or `=0`).
+ * `null` when `VMCP_DASHBOARD_PORT=off` (or `=0`). `ownRoutes` are the caller's own loopback
+ * routes, asked first.
  */
 export async function startPages(
   state: ServerState,
   port: number | null,
   openDashboard: OpenDashboard,
+  ownRoutes: LoopbackRoutes = () => null,
 ): Promise<ProcessPages> {
   // From `state.config`: a replay has its own, so it cannot revoke a real device.
   const pairing = {
     devices: new PairedDevices(state.config.pairedDevicesPath),
     codes: new PairingCodes(),
   };
-  const loopbackRoutes = pairingRoutes({
+  const forPairing = pairingRoutes({
     ...pairing,
     remoteHost: state.config.remoteHost,
     status: () => state.remoteAccess,
   });
+  const loopbackRoutes: LoopbackRoutes = (...request) =>
+    ownRoutes(...request) ?? forPairing(...request);
   const dashboard =
     port === null ? undefined : await openDashboard({ port, state, loopbackRoutes });
   if (dashboard !== undefined) {
@@ -247,7 +256,9 @@ export async function runServer(): Promise<void> {
     // or failed to bind. See VMCP-01.25 (F11): Claude Code abandons the
     // stdio pipe on reconnect rather than closing it cleanly, so we can't
     // rely on stdio teardown to propagate exit.
-    installShutdownHook(pages, () => connection.close(state));
+    installShutdownHook(pages, () =>
+      connection.close(state).finally(() => recordLoads(state, true)),
+    );
 
     // Single-line ready signal emitted once bootstrap is fully done and
     // the shutdown hook is armed. Used by the spawn-based lifecycle
@@ -333,17 +344,15 @@ export function shutdownOnce(
   };
 }
 
-export function onStopSignal(shutdown: () => void): void {
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
-}
+/** Ctrl-C, a stop or a logout, and a closed terminal. */
+export const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
 function installShutdownHook(
   handle: Pick<DashboardServerHandle, 'close'>,
   closeConnection: () => Promise<void>,
 ): void {
   const shutdown = shutdownOnce(handle, closeConnection);
-  onStopSignal(shutdown);
+  for (const signal of STOP_SIGNALS) process.once(signal, shutdown);
   // Claude Code may abandon the stdio pipe rather than closing it
   // cleanly; the 'end' / 'close' events on stdin fire when the parent
   // does close the write side, and let us exit promptly in that path
