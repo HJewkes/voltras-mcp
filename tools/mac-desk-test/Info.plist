@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Voltras Test</string>
+  <key>CFBundleDisplayName</key>
+  <string>Voltras Test</string>
+  <key>CFBundleIdentifier</key>
+  <string>local.voltras.desk-test</string>
+  <key>CFBundleExecutable</key>
+  <string>VoltrasTest</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>1.0</string>
+  <key>CFBundleVersion</key>
+  <string>BUILD_NUMBER</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>Voltras Test looks for your Voltra units and counts them.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Voltras will listen for spoken commands such as "stop". This test does not use the microphone.</string>
+</dict>
+</plist>

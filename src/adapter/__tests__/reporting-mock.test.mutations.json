@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a set start leaves the cable reading unloaded",
+      "file": "src/adapter/reporting-mock.ts",
+      "find": "this.state.motorEngaged = isStart;",
+      "replace": "this.state.motorEngaged = false;",
+      "kills": ["reads unloaded once connected, loaded in a set and unloaded after it"]
+    },
+    {
+      "name": "the SDK's own report of the motor goes through",
+      "file": "src/adapter/reporting-mock.ts",
+      "find": "motorState === undefined ? data : buildCoreStateReply(this.state)",
+      "replace": "data",
+      "kills": ["reads unloaded once connected, loaded in a set and unloaded after it"]
+    },
+    {
+      "name": "every mock reports, asked or not",
+      "file": "src/adapter/select.ts",
+      "find": "config.mockReportsLoad === 'on'",
+      "replace": "config.mockReportsLoad !== undefined",
+      "kills": ["leaves the plain mock as it was: never unloaded after a connect"]
+    }
+  ]
+}

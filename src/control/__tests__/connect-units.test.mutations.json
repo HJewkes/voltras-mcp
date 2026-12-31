@@ -1,0 +1,235 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the saved sides are swapped",
+      "file": "src/control/connect-units.ts",
+      "find": "found.filter((id) => this.savedSide(id) === side)",
+      "replace": "found.filter((id) => this.savedSide(id) !== side)",
+      "kills": [
+        "what each side is told keeps the unit that connected when the other one is refused, and tries neither again"
+      ]
+    },
+    {
+      "name": "the side comes from the scan order",
+      "file": "src/control/connect-units.ts",
+      "find": "{ deviceId, slot: 'auto' }",
+      "replace": "{ deviceId, slot: deviceId === this.deps.state.manager.devices[0]?.id ? 'left' : 'right' }",
+      "kills": ["which side is the saved one, whatever order the units are found in"]
+    },
+    {
+      "name": "the saved side is read the wrong way round when the unit is connected",
+      "file": "src/tools/device-tools.ts",
+      "find": "  return binding.physicalSide;",
+      "replace": "  return binding.physicalSide === 'left' ? 'right' : 'left';",
+      "kills": ["which side is the saved one, whatever order the units are found in"]
+    },
+    {
+      "name": "an unknown unit gets the side that is left over",
+      "file": "src/control/connect-units.ts",
+      "find": "const units = found.filter((id) => this.savedSide(id) === side);",
+      "replace": "const units = found.filter((id) => (this.savedSide(id) ?? side) === side);",
+      "kills": [
+        "which side is asked for on the side that is left over, and not worked out from the other"
+      ]
+    },
+    {
+      "name": "a named side is not saved",
+      "file": "src/control/connect-units.ts",
+      "find": "slotBindings.reassign([{ deviceId: unit, physicalSide: side }]);",
+      "replace": "slotBindings.reassign([]);",
+      "kills": ["which side is saved when the lifter turns on one unit and names it"]
+    },
+    {
+      "name": "a side stays saved for a unit nobody accepted",
+      "file": "src/control/connect-units.ts",
+      "find": "if (outcome.result !== 'connected') slotBindings.remove(unit);",
+      "replace": "",
+      "kills": [
+        "which side is not saved from a tap with two units on, or for a unit that was not accepted"
+      ]
+    },
+    {
+      "name": "a named side is saved with two units on",
+      "file": "src/control/connect-units.ts",
+      "find": "if (more.length > 0) return sideUnknown(side, 'More than one unit is on.');",
+      "replace": "",
+      "kills": [
+        "which side is not saved from a tap with two units on, or for a unit that was not accepted"
+      ]
+    },
+    {
+      "name": "a side reads unloaded before its unit reports",
+      "file": "src/control/connect-units.ts",
+      "find": "readSlotLoadState(slot) !== 'unloaded'",
+      "replace": "readSlotLoadState(slot) === 'loaded'",
+      "kills": [
+        "what each side is told may be loaded until its own unit reports, and nothing is sent to load it"
+      ]
+    },
+    {
+      "name": "a side with no unit reads unloaded",
+      "file": "src/control/connect-units.ts",
+      "find": "slot === undefined || readSlotLoadState",
+      "replace": "slot !== undefined && readSlotLoadState",
+      "kills": [
+        "what each side is told keeps the unit that connected when the other one is refused, and tries neither again"
+      ]
+    },
+    {
+      "name": "a refused unit is tried again",
+      "file": "src/control/connect-units.ts",
+      "find": "const answer = await within(UNIT_LIMIT_MS, attempt);",
+      "replace": "const first = await within(UNIT_LIMIT_MS, attempt);\n    const answer =\n      first?.outcome === 'failed'\n        ? await this.deps.handlers['device.connect']({ deviceId, slot: 'auto' })\n        : first;",
+      "kills": [
+        "what each side is told keeps the unit that connected when the other one is refused, and tries neither again"
+      ]
+    },
+    {
+      "name": "one refusal ends the whole tap",
+      "file": "src/control/connect-units.ts",
+      "find": "else if (units.length > 1)",
+      "replace": "if (outcomes.some(({ result }) => result === 'not_accepted')) break;\n      else if (units.length > 1)",
+      "kills": [
+        "what each side is told keeps the unit that connected when the other one is refused, and tries neither again"
+      ]
+    },
+    {
+      "name": "it connects at the start",
+      "file": "src/control/connect-units.ts",
+      "find": "  return controlCommand({\n",
+      "replace": "  void new ConnectTry(deps, unfinished, undefined).run();\n  return controlCommand({\n",
+      "kills": ["never scans or connects by itself: not at the start, not when a link drops"]
+    },
+    {
+      "name": "a unit that never answers holds every tap back",
+      "file": "src/control/connect-units.ts",
+      "find": "within(UNIT_LIMIT_MS, attempt)",
+      "replace": "within(2 * UNIT_LIMIT_MS, attempt)",
+      "kills": [
+        "what each side is told gives up on a unit that never answers, goes on to the next, and lets taps through"
+      ]
+    },
+    {
+      "name": "a unit is connected twice at once",
+      "file": "src/control/connect-units.ts",
+      "find": "if (this.unfinished.has(deviceId)) return stillTrying(side);",
+      "replace": "",
+      "kills": [
+        "what each side is told gives up on a unit that never answers, goes on to the next, and lets taps through"
+      ]
+    },
+    {
+      "name": "it goes on after a handover",
+      "file": "src/control/connect-units.ts",
+      "find": "if (this.wasHandedOver) return handedOver(side);",
+      "replace": "",
+      "kills": [
+        "while it connects connects no further unit once another session starts to take the units"
+      ]
+    },
+    {
+      "name": "units in use reads as a plain failure",
+      "file": "src/control/connect-units.ts",
+      "find": "      case 'UNITS_IN_USE':\n        return unitsInUse(side);\n",
+      "replace": "",
+      "kills": [
+        "what each side is told says so when another server owns the units, before the search or after it"
+      ]
+    },
+    {
+      "name": "it takes a normal loan",
+      "file": "src/control/connect-units.ts",
+      "find": "    withoutLoan: true,\n",
+      "replace": "",
+      "kills": [
+        "what each side is told may be loaded until its own unit reports, and nothing is sent to load it",
+        "while it connects refuses a second tap and every other one, in words about the units",
+        "what each side is told gives up on a unit that never answers, goes on to the next, and lets taps through"
+      ]
+    },
+    {
+      "name": "a second tap runs beside the first",
+      "file": "src/control/run-command.ts",
+      "find": "if (lease.commands.isBusy()) return refused(busyWith(lease));",
+      "replace": "",
+      "kills": [
+        "while it connects refuses a second tap and every other one, in words about the units",
+        "it does not start while a command of the coach runs"
+      ]
+    },
+    {
+      "name": "it is not counted as a running command",
+      "file": "src/control/run-command.ts",
+      "find": "return lease.commands.run(() => runSafely(body), name);",
+      "replace": "return runSafely(body);",
+      "kills": [
+        "while it connects refuses a second tap and every other one, in words about the units"
+      ]
+    },
+    {
+      "name": "it runs during a handover",
+      "file": "src/control/run-command.ts",
+      "find": "if (lease.isTransferring()) return refused('transferring');",
+      "replace": "",
+      "kills": ["it does not start during a handover"]
+    },
+    {
+      "name": "it runs while a tap has the units",
+      "file": "src/control/run-command.ts",
+      "find": "if (lease.isLent()) return refused('already_lent');",
+      "replace": "",
+      "kills": ["it does not start while another tap has the units"]
+    },
+    {
+      "name": "it runs during a set",
+      "file": "src/control/run-command.ts",
+      "find": "if (isSetOpen) return refused('set_open');\n  return lease",
+      "replace": "return lease",
+      "kills": [
+        "is refused during a set on a connected unit, and not for one whose link has dropped"
+      ]
+    },
+    {
+      "name": "a set on a dropped unit keeps it from coming back",
+      "file": "src/control/run-command.ts",
+      "find": "client.isConnected && live.set !== undefined",
+      "replace": "live.set !== undefined",
+      "kills": [
+        "is refused during a set on a connected unit, and not for one whose link has dropped"
+      ]
+    },
+    {
+      "name": "a tap from before a restart runs",
+      "file": "src/control/freshness.ts",
+      "find": "if (shown.bootId !== current.bootId) return 'server_restarted';",
+      "replace": "",
+      "kills": ["it does not start on a tap from a screen drawn before the server restarted"]
+    },
+    {
+      "name": "the release waits for the connect",
+      "file": "src/control/release-load.ts",
+      "find": "  const releases = slotsToRelease(state)",
+      "replace": "  while (state.lease.commands.isRunning('control.connect')) {\n    await new Promise((resolve) => setTimeout(resolve, 5));\n  }\n  const releases = slotsToRelease(state)",
+      "kills": ["while it connects still releases the load on a unit that is connected"]
+    },
+    {
+      "name": "units in use at the search reads as a plain failure",
+      "file": "src/control/connect-units.ts",
+      "find": "if (scan?.error === 'UNITS_IN_USE') return unitsInUse(side);",
+      "replace": "",
+      "kills": [
+        "what each side is told says so when another server owns the units, before the search or after it"
+      ]
+    },
+    {
+      "name": "Bluetooth that is not ready reads as not found",
+      "file": "src/control/connect-units.ts",
+      "find": "return bluetoothNotReady(side);",
+      "replace": "return notFound(side);",
+      "kills": [
+        "what each side is told says that Bluetooth is not ready, and not that the units were not found"
+      ]
+    }
+  ]
+}

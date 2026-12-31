@@ -34,6 +34,7 @@ export const UI_ACTION_SUMMARIES: Readonly<Record<string, string>> = {
   'rest.extend': 'Rest extended by 30 s',
   'rest.skip': 'Rest skipped',
   'control.release_load': 'Load released on every unit',
+  'control.connect': 'Units connected',
   'control.start_workout': 'Workout started',
   'control.end_workout': 'Workout ended',
   'control.next_exercise': 'Moved to the next exercise',

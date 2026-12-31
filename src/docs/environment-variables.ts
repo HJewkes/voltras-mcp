@@ -40,6 +40,16 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     source: CONFIG,
   },
   {
+    name: 'VMCP_MOCK_REPORTS_LOAD',
+    section: 'Core',
+    defaultValue: '`off`',
+    accepts: ON_OFF,
+    onInvalid: 'stops startup',
+    purpose:
+      'With `VOLTRA_ADAPTER=mock` only: the simulated device reports whether its cable is loaded, as a real unit does. Without it a simulated device never reads unloaded, so a dashboard tap that needs slack cables is refused. A real unit ignores it.',
+    source: CONFIG,
+  },
+  {
     name: 'VMCP_DB_PATH',
     section: 'Core',
     defaultValue: '`~/.voltras/vmcp.sqlite`',
@@ -124,7 +134,7 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     accepts: '`off` \\| `release` \\| `workout` \\| `load`',
     onInvalid: 'stops startup',
     purpose:
-      "What a dashboard screen may do to the units, on this computer and on a paired device. Each level includes the ones before it. `release` allows [Release load](/reference/dashboard-api#release-load); `workout` allows [Start workout](/reference/dashboard-api#start-workout), which opens a session on each connected unit and links it to the plan, [Next exercise](/reference/dashboard-api#next-exercise), which moves each open session to the next planned lift and leaves the load as it is, and [End workout](/reference/dashboard-api#end-workout), which marks the planned workout done and ends every open session; `load` shows the [load the server offers](/reference/dashboard-api#the-offered-load) and allows a tap to [set it](/reference/dashboard-api#apply-planned-load) on each unit or to [step the load](/reference/dashboard-api#step-the-load) by 5 lb, between sets and without switching the load on. Read once at startup, and `server.health` shows it. The unit's own controls are the stop.",
+      "What a dashboard screen may do to the units, on this computer and on a paired device. Each level includes the ones before it. `release` allows [Release load](/reference/dashboard-api#release-load); `workout` allows [Connect](/reference/dashboard-api#connect), which finds the units that are on and connects each saved one, [Start workout](/reference/dashboard-api#start-workout), which opens a session on each connected unit and links it to the plan, [Next exercise](/reference/dashboard-api#next-exercise), which moves each open session to the next planned lift and leaves the load as it is, and [End workout](/reference/dashboard-api#end-workout), which marks the planned workout done and ends every open session; `load` shows the [load the server offers](/reference/dashboard-api#the-offered-load) and allows a tap to [set it](/reference/dashboard-api#apply-planned-load) on each unit or to [step the load](/reference/dashboard-api#step-the-load) by 5 lb, between sets and without switching the load on. Read once at startup, and `server.health` shows it. The unit's own controls are the stop.",
     source: CONFIG,
   },
   {

@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "every failed scan blames Bluetooth",
+      "file": "src/adapter/bluetooth-ready.ts",
+      "find": "err instanceof Error && err.message === NOT_READY",
+      "replace": "err instanceof Error",
+      "kills": ["is named, and any other failure is left as it was"]
+    },
+    {
+      "name": "the words drift from the library's",
+      "file": "src/adapter/bluetooth-ready.ts",
+      "find": "Timeout waiting for Noble to be powered on",
+      "replace": "Bluetooth is off",
+      "kills": ["is still what the Bluetooth library says"]
+    }
+  ]
+}

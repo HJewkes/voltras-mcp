@@ -21,8 +21,8 @@
     {
       "name": "a command runs with no record of it",
       "file": "src/control/run-command.ts",
-      "find": "claim === 'failed' ? refused('not_recorded') : await this.runOnLoan(command, body)",
-      "replace": "await this.runOnLoan(command, body)",
+      "find": "claim === 'failed' ? refused('not_recorded') : await this.runIfFresh(command, body)",
+      "replace": "await this.runIfFresh(command, body)",
       "kills": ["the record must be claimed first, or nothing runs"]
     },
     {
