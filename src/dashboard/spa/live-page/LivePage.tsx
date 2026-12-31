@@ -38,6 +38,10 @@ import { type BarLoad, type BarView } from '../bar-lane';
 import { StartWorkoutCard, WorkoutListButtons, WorkoutNoticeCard } from '../control/WorkoutButtons';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
+import { useTodaysWorkout } from '../control/use-todays-workout';
+import { ReadyScreen } from '../start/ReadyScreen';
+import { StartScreen } from '../start/StartScreen';
+import { withTodaysPlan } from '../start/start-model';
 import { StageLoadCard } from '../control/LoadCard';
 import { useCardGivesLoad, useHasLoadCard, useLoadDoubt } from '../control/use-load-card';
 import { readLoadView } from '../control/load-view';
@@ -240,10 +244,14 @@ export function LivePage({
   const hasLoadDoubt = useLoadDoubt() !== null;
   // The live readout outlasts its set, and in a rest it would count as one more set (VW-1260).
   const isSetOpen = model.live !== null && fatigue !== null;
+  const isBeforeWorkout = stageIsEmpty(model) && !model.session.hasSession;
+  const todaysWorkout = useTodaysWorkout();
+  const today = isBeforeWorkout ? todaysWorkout : null;
+  const session = today === null ? model.session : withTodaysPlan(model.session, today, nowMs);
   const told = {
     ...model,
     live: isSetOpen ? model.live : null,
-    session: hasLoadDoubt ? withLoadInDoubt(model.session) : model.session,
+    session: hasLoadDoubt ? withLoadInDoubt(session) : session,
   };
   const barLoads = railBarLoads(told.session, displayUnit, bar?.load ?? null, isSetOpen);
   const plannedCaptions = railPlannedCaptions(told.session, displayUnit, barLoads);
@@ -255,7 +263,7 @@ export function LivePage({
   // The plan-derived pace footer (VW-290) — "Left" / "ETA" tiles, and the
   // minutes half of the same estimate as the rail's own clock + budget below.
   // Empty with no plan attached, which is what keeps the footer hidden.
-  const pace = model.session.sessionPace;
+  const pace = session.sessionPace;
   const metrics = [
     ...(deriveRailMetrics(model, displayUnit) ?? []),
     ...(missedTile ? [missedTile] : []),
@@ -275,10 +283,11 @@ export function LivePage({
     snapshot?.restNext?.move !== 'next_exercise' &&
     model.session.plannedExercises.some((e) => e.active && e.weightLbs !== null);
   const headerLoad = hasPlannedLine || hasLoadDoubt ? null : (bar?.load ?? null);
+  const hasLoadOnCard = useCardGivesLoad();
   const isCardDue = useHasLoadCard() && (stageIsEmpty(model) || hasLoadDoubt);
   const loadCard = !isResting && isCardDue && <StageLoadCard isPhone={isPhone} />;
   const rail = {
-    title: model.session.title ?? UNTITLED_SESSION,
+    title: session.title ?? UNTITLED_SESSION,
     exercises,
     // Fractional credit for the set in progress — the lab's 0.75 stood in for
     // "part-way through"; with real reps we know how far.
@@ -298,9 +307,9 @@ export function LivePage({
     // than showing zeros. No Fatigue tile — no honest session-wide signal to source it.
     metrics: metrics.length > 0 ? metrics : undefined,
   };
-  const isPlanned = model.session.plannedExercises.length > 0;
+  const isPlanned = session.plannedExercises.length > 0;
   const workoutButtons = <WorkoutListButtons setsDone={stripCount(rail, isPlanned)} />;
-  const workoutCards = (stageIsEmpty(model) || stageIsEnded(model)) && (
+  const workoutCards = today === null && (stageIsEmpty(model) || stageIsEnded(model)) && (
     <StartWorkoutCard isPhone={isPhone} isAfterWorkout={stageIsEnded(model)} />
   );
   const railNotes = (
@@ -315,11 +324,21 @@ export function LivePage({
       />
     </>
   );
-  const stage = (
-    <LiveStage
-      {...{ variant, model, hero, asymmetry, fatigue, lastSet, bar, displayUnit, isPhone }}
-    />
-  );
+  // The load card has to say what is on the units, because this screen does not.
+  const isReady = stageIsEmpty(model) && isCardDue && hasLoadOnCard && !hasLoadDoubt;
+  const readyLift = isReady
+    ? todaysWorkout?.exercises.find(({ name }) => name === model.session.exerciseName)
+    : undefined;
+  const stage =
+    today !== null ? (
+      <StartScreen {...{ today, isPhone }} />
+    ) : readyLift !== undefined ? (
+      <ReadyScreen lift={readyLift} {...{ displayUnit, isPhone }} />
+    ) : (
+      <LiveStage
+        {...{ variant, model, hero, asymmetry, fatigue, lastSet, bar, displayUnit, isPhone }}
+      />
+    );
   const overlays = (
     <>
       <IsometricWalkthrough signal={isometric} />
@@ -346,7 +365,7 @@ export function LivePage({
             </>
           }
         />
-        {!isResting && (
+        {!isResting && today === null && (
           <ExerciseHeader model={untitled} displayUnit={displayUnit} barLoad={headerLoad} />
         )}
         {loadCard}
@@ -363,12 +382,15 @@ export function LivePage({
     // stage below (header, live/rest/empty) resolves its text colour from this Surface instead
     // of grabbing a token. Layout still via `style` — see the PORTING RULE above.
     <Surface level="base" style={{ flex: 1, flexDirection: 'row' }}>
-      <View style={{ width: 272 }}>
-        {/* Fills the wrapper's height the way it filled the page row before the caption. */}
-        <SessionRail {...rail} width={272} style={{ flex: 1 }} />
-        {railNotes}
-        {workoutButtons}
-      </View>
+      {/* With no workout and no plan there is no session to show. */}
+      {!(isBeforeWorkout && today === null) && (
+        <View style={{ width: 272 }}>
+          {/* Fills the wrapper's height the way it filled the page row before the caption. */}
+          <SessionRail {...rail} width={272} style={{ flex: 1 }} />
+          {railNotes}
+          {workoutButtons}
+        </View>
+      )}
       {/* The lab hardcoded 76% / 7.3k / MOD here; the tiles above are the real rollup. */}
 
       {/* Panel floors at ~phone width so the live view stops collapsing; rail-aware
@@ -376,7 +398,9 @@ export function LivePage({
       <View style={{ flex: 1, minWidth: PANEL_MIN_WIDTH }}>
         {/* workout title + targets + the active exercise's set strip — page-level, always
             visible, independent of single/dual. */}
-        <ExerciseHeader model={told} displayUnit={displayUnit} barLoad={headerLoad} />
+        {today === null && (
+          <ExerciseHeader model={told} displayUnit={displayUnit} barLoad={headerLoad} />
+        )}
         {loadCard}
         <WorkoutNoticeCard isPhone={false} />
         {workoutCards}

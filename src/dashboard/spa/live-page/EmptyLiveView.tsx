@@ -306,11 +306,17 @@ export function EmptyLiveView({
       ? formatMass(session.weightLbs, session.unit)
       : null;
   const oneUnitHeight = load === null ? 0 : IDLE_LOAD_HEIGHT;
-  const { heroHeight, cardHeight, hasFullCopy } = idleStageSplit(
-    panelBodyHeight(stageSize.height),
+  const bodyHeight = panelBodyHeight(stageSize.height);
+  const split = idleStageSplit(
+    bodyHeight,
     layout,
     barLoad === null ? oneUnitHeight : IDLE_BAR_LOAD_HEIGHT,
   );
+  // An open workout has no stand-ins: velocity and fatigue show when a set starts (VW-1273).
+  const hasOutline = !session.hasSession;
+  const { heroHeight, cardHeight } = hasOutline
+    ? split
+    : { heroHeight: bodyHeight, cardHeight: null };
 
   return (
     <View
@@ -336,7 +342,7 @@ export function EmptyLiveView({
           >
             {/* PRIMARY — the velocity hero's footprint, holding the idle copy. */}
             <View style={{ flex: 1, gap: 8 }}>
-              <PanelEyebrow>VELOCITY · this set</PanelEyebrow>
+              {hasOutline && <PanelEyebrow>VELOCITY · this set</PanelEyebrow>}
               <View style={{ height: heroHeight, justifyContent: 'space-between' }}>
                 <View
                   style={{
@@ -350,7 +356,7 @@ export function EmptyLiveView({
                   <View style={{ flexShrink: 1, minHeight: 0, overflow: 'hidden' }}>
                     {isBrief ? (
                       <CompactIdleCopy title={title} />
-                    ) : hasFullCopy ? (
+                    ) : split.hasFullCopy ? (
                       <EmptyState icon={icon} title={title} description={description} />
                     ) : (
                       <CompactIdleCopy title={title} description={description} />
@@ -375,20 +381,22 @@ export function EmptyLiveView({
                 {/* The hero's baseline, with the reps still to come sitting on it. Segmented
                     to the PLANNED rep count when the prescription gives one; otherwise a
                     single undifferentiated rule, because we do not know how many reps. */}
-                <View style={{ gap: 10 }}>
-                  <PlaceholderStrip
-                    mode={session.targetReps != null ? 'segmented' : 'single'}
-                    segments={session.targetReps ?? undefined}
-                  />
-                  <View
-                    style={{
-                      height: 2,
-                      borderRadius: 1,
-                      backgroundColor: axisColor,
-                      opacity: 0.35,
-                    }}
-                  />
-                </View>
+                {hasOutline && (
+                  <View style={{ gap: 10 }}>
+                    <PlaceholderStrip
+                      mode={session.targetReps != null ? 'segmented' : 'single'}
+                      segments={session.targetReps ?? undefined}
+                    />
+                    <View
+                      style={{
+                        height: 2,
+                        borderRadius: 1,
+                        backgroundColor: axisColor,
+                        opacity: 0.35,
+                      }}
+                    />
+                  </View>
+                )}
               </View>
             </View>
             {/* SECONDARY — the fatigue card's outline. */}

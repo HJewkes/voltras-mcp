@@ -736,10 +736,18 @@ export function buildTopBarDevices(
  * Global session state for the shell TopBar status pill: an in-progress set →
  * `live`, a session between sets → `rest`, no session → `idle`. Mirrors the
  * live page's own live/rest split so the pill and the stage never disagree.
+ * Before the first set there is nothing to rest from, so that is `idle` too (VW-1273).
  */
 export function buildSessionState(snapshot: Snapshot): SessionState {
   if (!snapshot.session) return 'idle';
-  return snapshot.sets.active ? 'live' : 'rest';
+  if (snapshot.sets.active) return 'live';
+  return hasNoSetYet(snapshot) ? 'idle' : 'rest';
+}
+
+/** False when an older server sends no list of finished sets, because then nobody knows. */
+function hasNoSetYet({ sets, devices }: Snapshot): boolean {
+  if (sets.completed === undefined || sets.completed.length > 0) return false;
+  return devices.every((entry) => (entry.sets?.completed ?? []).length === 0);
 }
 
 // ── Completed-set accumulator (mirrors legacy updateSetLog/updateRestState) ───

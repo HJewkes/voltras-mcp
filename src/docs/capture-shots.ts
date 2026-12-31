@@ -339,7 +339,8 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
     caption: 'The wall dashboard before a Voltra is connected.',
     waitFor: { kind: 'idle' },
     expectText: ['No Voltra connected', 'VELOCITY · this set'],
-    expectValues: ['Session 0/0 sets'],
+    // With nothing planned or logged, the bar's state is all the page works out.
+    expectValues: ['IDLE'],
     holdsPageOpen: false,
   },
   {

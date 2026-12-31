@@ -905,6 +905,111 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
     "text": "Rest {{total}}",
   },
+  "live.today.changed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "What changed",
+  },
+  "live.today.down": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "down {{lbs}} from last time",
+  },
+  "live.today.last-time": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "This workout last time",
+  },
+  "live.today.left-out": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "The total leaves out {{sets}} with no load on record.",
+  },
+  "live.today.lift-last-time": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "{{name}}, last time",
+  },
+  "live.today.muscles": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Muscles today",
+  },
+  "live.today.no-last-time": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Not done before in this plan.",
+  },
+  "live.today.no-lift-last-time": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "No sets on record.",
+  },
+  "live.today.no-trend": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "No sets on record in the last 12 weeks.",
+  },
+  "live.today.not-logged": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Nothing to compare with yet: {{names}}",
+  },
+  "live.today.old-plan": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Plan made {{date}}",
+  },
+  "live.today.same": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "same as last time",
+  },
+  "live.today.trend": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "{{name}}, last 12 weeks",
+  },
+  "live.today.trend-bar": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Heaviest working set of each week, bar total",
+  },
+  "live.today.trend-line": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Load",
+  },
+  "live.today.trend-one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Heaviest working set of each week, one unit",
+  },
+  "live.today.trend-short": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "{{weeks}} on record so far. A trend needs three.",
+  },
+  "live.today.trends": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Load over the last 12 weeks",
+  },
+  "live.today.up": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "up {{lbs}} from last time",
+  },
+  "live.today.week": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "These muscles this week",
+  },
+  "live.today.week-row": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "{{done}} done, {{today}} today, {{planned}} planned",
+  },
   "live.workout.ask-coach": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",

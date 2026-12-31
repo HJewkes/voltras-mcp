@@ -1,5 +1,5 @@
 {
-  "definitionHash": "bb1c336347a2de7c68d74e44b3274667fa448ad164d3f9bd6862b4cc25d7e672",
+  "definitionHash": "390fe3dd81305ded8e089c2fb31bdaed56946755e4a4ada40e6261bf8fa52b68",
   "viewport": {
     "width": 1440,
     "height": 900
@@ -16,11 +16,11 @@
         "kind": "idle"
       },
       "assertedText": ["No Voltra connected", "VELOCITY · this set"],
-      "assertedValues": ["Session 0/0 sets"],
+      "assertedValues": ["IDLE"],
       "width": 1440,
       "height": 900,
-      "bytes": 45937,
-      "sha256": "d24211c1385a2315a0673f6f839e6403a29a7833de32d3f9f728feed49243dc7"
+      "bytes": 41969,
+      "sha256": "5d6fd1eb67107731c82c104d48a9844f1bbfcb37b5e6dca759cc5cd7c5d10135"
     },
     {
       "name": "checkin",

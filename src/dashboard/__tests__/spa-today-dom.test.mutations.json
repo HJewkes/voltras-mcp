@@ -1,0 +1,189 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an unknown change reads as none",
+      "file": "src/dashboard/spa/start/start-model.ts",
+      "find": "if (changeLbs === undefined) return null;",
+      "replace": "if (changeLbs === undefined) return LINES.same.text;",
+      "kills": [
+        "the main area before a workout says how each load moved, and names what it cannot compare"
+      ]
+    },
+    {
+      "name": "a lighter plan reads as heavier",
+      "file": "src/dashboard/spa/start/start-model.ts",
+      "find": "changeLbs > 0 ? LINES.up : LINES.down",
+      "replace": "changeLbs !== 0 ? LINES.up : LINES.down",
+      "kills": [
+        "the main area before a workout says how each load moved, and names what it cannot compare"
+      ]
+    },
+    {
+      "name": "lifts with nothing to compare are dropped",
+      "file": "src/dashboard/spa/start/blocks.tsx",
+      "find": "{unknown.length > 0 && (",
+      "replace": "{unknown.length < 0 && (",
+      "kills": [
+        "the main area before a workout says how each load moved, and names what it cannot compare"
+      ]
+    },
+    {
+      "name": "the clock starts without an estimate",
+      "file": "src/dashboard/spa/start/start-model.ts",
+      "find": "if (plannedMinutes === null) return",
+      "replace": "if (plannedMinutes !== null) return",
+      "kills": [
+        "the session rail before a workout has today's lifts, all to come, with the clock a start now would have"
+      ]
+    },
+    {
+      "name": "the rail does not take the plan",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "today === null ? model.session : withTodaysPlan(model.session, today, nowMs)",
+      "replace": "model.session",
+      "kills": [
+        "the session rail before a workout has today's lifts, all to come, with the clock a start now would have"
+      ]
+    },
+    {
+      "name": "an empty rail with no plan",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "!(isBeforeWorkout && today === null) && (",
+      "replace": "true && (",
+      "kills": ["the session rail before a workout is not there when nothing is planned"]
+    },
+    {
+      "name": "a missing total reads as zero",
+      "file": "src/dashboard/spa/start/blocks.tsx",
+      "find": "{last.volumeLbs !== null && (",
+      "replace": "{last.sets > 0 && (",
+      "kills": [
+        "the main area before a workout says what the total leaves out, and has none when no set gives a load"
+      ]
+    },
+    {
+      "name": "the total does not say what it leaves out",
+      "file": "src/dashboard/spa/start/blocks.tsx",
+      "find": "{last.leftOutSets > 0 && (",
+      "replace": "{last.leftOutSets < 0 && (",
+      "kills": [
+        "the main area before a workout says what the total leaves out, and has none when no set gives a load"
+      ]
+    },
+    {
+      "name": "a face with nothing on it is drawn",
+      "file": "src/dashboard/spa/start/blocks.tsx",
+      "find": "ON_THE_BACK.has(muscle) !== (view === 'back')",
+      "replace": "muscle === ''",
+      "kills": ["the main area before a workout draws only the face that has a muscle of today"]
+    },
+    {
+      "name": "Start opens a workout the page does not show",
+      "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
+      "find": "offer?.id === workoutId ?",
+      "replace": "offer != null ?",
+      "kills": ["the Start button is not there for a workout the page is not showing"]
+    },
+    {
+      "name": "no word for a missing unit",
+      "file": "src/dashboard/spa/start/StartScreen.tsx",
+      "find": "{!hasUnit && ",
+      "replace": "{hasUnit && ",
+      "kills": ["the Start button is not there with no unit connected, and the plan still is"]
+    },
+    {
+      "name": "a phone has no list",
+      "file": "src/dashboard/spa/start/StartScreen.tsx",
+      "find": "{isPhone && <TodaysList",
+      "replace": "{!isPhone && <TodaysList",
+      "kills": [
+        "the start screen on a phone has the list first, then the blocks, with Start under both"
+      ]
+    },
+    {
+      "name": "the plan's date is left out",
+      "file": "src/dashboard/spa/start/StartScreen.tsx",
+      "find": "{oldPlan !== null && ",
+      "replace": "{oldPlan === '' && ",
+      "kills": ["the main area before a workout gives an old plan its date"]
+    },
+    {
+      "name": "the weight set is in the page again",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "hasLoadOnCard || isFreeBetweenWorkouts(model)",
+      "replace": "hasLoadOnCard",
+      "kills": ["the unit state before a workout is in the top bar and not in the page"]
+    },
+    {
+      "name": "the lift in hand counts from nothing after Start",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "return session.plannedExercises.find((planned) => planned.active);",
+      "replace": "return undefined;",
+      "kills": ["the row of the lift in hand keeps the plan after Start, until a set is logged"]
+    },
+    {
+      "name": "the row never leaves the plan",
+      "file": "src/dashboard/spa/live-page/model.ts",
+      "find": "  if (lastCountedSet(session) !== undefined) return undefined;\n",
+      "replace": "",
+      "kills": ["the row of the lift in hand keeps the plan after Start, until a set is logged"]
+    },
+    {
+      "name": "stand-ins in an open workout",
+      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "find": "const hasOutline = !session.hasSession;",
+      "replace": "const hasOutline = true;",
+      "kills": [
+        "between Start and the first set, on an iPad has no stand-ins for a lift that is not in the plan either",
+        "between Start and the first set, on a phone has no stand-ins for a lift that is not in the plan either"
+      ]
+    },
+    {
+      "name": "the ready screen hides the unit state",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "stageIsEmpty(model) && isCardDue && hasLoadOnCard && !hasLoadDoubt",
+      "replace": "stageIsEmpty(model) && !hasLoadDoubt",
+      "kills": [
+        "between Start and the first set, on an iPad keeps the unit state on the page where there is no load card",
+        "between Start and the first set, on a phone keeps the unit state on the page where there is no load card"
+      ]
+    },
+    {
+      "name": "the plan is dropped at Start",
+      "file": "src/dashboard/spa/control/use-todays-workout.ts",
+      "find": "snapshot.session === null || (snapshot.sets.completed ?? []).length === 0",
+      "replace": "snapshot.session === null",
+      "kills": [
+        "between Start and the first set, on an iPad has the load card, then how that lift went before, and no stand-ins",
+        "between Start and the first set, on a phone has the load card, then how that lift went before, and no stand-ins"
+      ]
+    },
+    {
+      "name": "a lift planned twice has two charts",
+      "file": "src/dashboard/spa/start/history-blocks.tsx",
+      "find": "const lifts = [...new Map(exercises.map((lift) => [lift.exerciseId, lift])).values()];",
+      "replace": "const lifts = exercises.map((lift) => ({ ...lift, exerciseId: String(lift.order) }));",
+      "kills": [
+        "the lifts' charts has one for each lift in the plan's order, starting at the first"
+      ]
+    },
+    {
+      "name": "no line for a lift with no history",
+      "file": "src/dashboard/spa/start/history-blocks.tsx",
+      "find": "{weeks.length === 0 ? LINES.noTrend.text : short}",
+      "replace": "{short}",
+      "kills": ["the lifts' charts says so in one line for a lift with no history"]
+    },
+    {
+      "name": "the bar says rest before the first set",
+      "file": "src/dashboard/spa/adapter.ts",
+      "find": "hasNoSetYet(snapshot) ? 'idle' : 'rest'",
+      "replace": "'rest'",
+      "kills": [
+        "between Start and the first set, on an iPad has the load card, then how that lift went before, and no stand-ins",
+        "between Start and the first set, on a phone has the load card, then how that lift went before, and no stand-ins"
+      ]
+    }
+  ]
+}

@@ -17,6 +17,7 @@ import { describeLoad } from '../../state/set-capture.js';
 import { asBarEfforts, statedCardCoupling } from '../../store/bar-efforts.js';
 import { bodySideOf } from '../../store/body-side.js';
 import { rowOrLoggedReps } from '../../store/rep-count.js';
+import { setPurposeOf } from '../../store/set-purpose.js';
 import {
   LOCAL_USER_ID,
   type SessionStore,
@@ -56,6 +57,35 @@ export async function resolvePrevious(
     (set) => rowOrLoggedReps(set) > 0 && isOnTodaysSide(set, sets),
   );
   return latestWorkingSets(efforts, earlier);
+}
+
+/** A lift's last session, for a plan not started yet. */
+export interface LastSession {
+  /** Every working set of it, each unit's own. */
+  rows: StoredSet[];
+  /** Null when the sets cannot be read as efforts: an older session is not last time. */
+  previous: SessionSummaryPrevious | null;
+}
+
+/** The lifter's last session of a lift before `before`. Null when there is none. */
+export async function readLastSession(
+  store: PreviousSetsStore,
+  exerciseId: string,
+  before: string,
+): Promise<LastSession | null> {
+  const key = { userId: LOCAL_USER_ID, exerciseId };
+  const since = await chapterStart(store, key, { startedAt: before });
+  const earlier = (await store.getSetsForExercise(key)).filter(
+    (set) => set.startedAt < before && set.startedAt >= since,
+  );
+  const worked = earlier.filter((s) => rowOrLoggedReps(s) > 0 && setPurposeOf(s) === 'working');
+  if (worked.length === 0) return null;
+  const latest = worked.reduce((a, b) => (b.startedAt > a.startedAt ? b : a));
+  const ids = pairedSessionIds(earlier, latest.sessionId);
+  const rows = worked.filter((set) => ids.has(set.sessionId));
+  const efforts = asBarEfforts(rows, await statedCardCoupling(store, key));
+  const previous = efforts.loneBarRows > 0 ? null : latestWorkingSets(efforts.sets, earlier);
+  return { rows, previous };
 }
 
 /** Newest session first, skipping any that held no working set. */
@@ -104,7 +134,7 @@ function isOnTodaysSide(set: StoredSet, today: readonly StoredSet[]): boolean {
 async function chapterStart(
   store: PreviousSetsStore,
   key: { userId: string; exerciseId: string },
-  session: StoredSession,
+  session: Pick<StoredSession, 'startedAt'>,
 ): Promise<string> {
   const chapters = (await store.listExerciseChapters?.(key.userId, key.exerciseId)) ?? [];
   return chapters

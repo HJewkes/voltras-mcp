@@ -432,12 +432,15 @@ describe('a load nobody could confirm', () => {
     ])('gives the plan above the card and in the list, in %s', async (_when, over) => {
       await showPlan(weightLbs, over);
       expect(text('exercise-header')).toContain(`3 × 8 @ ${weightLbs}`);
-      expect(rail()).toContain(`0 × — @ ${weightLbs}`);
+      expect(rail()).toContain(`3 × 8 @ ${weightLbs}`);
       expect(rail()).not.toContain('35');
       expect(rail()).not.toContain('70');
       expect(text('rail-bar-captions')).toBe(caption && `Cable Squat · ${caption}`);
+      // The list keeps the plan until a set is logged (VW-1273), and the header has the units' load.
       await act(async () => taps.loadStore.setState({ unconfirmed: null }));
-      expect(rail()).toContain(`0 × — @ ${held}`);
+      const list = document.querySelector('[data-testid="session-rail"]')!.textContent;
+      expect(list).toContain(`3 × 8 @ ${weightLbs}`);
+      expect(list).not.toContain(held);
     });
 
     it.each([
@@ -460,14 +463,14 @@ describe('a load nobody could confirm', () => {
     it('gives the plan after a warm-up, which the list does not count', async () => {
       await showPlan(weightLbs, {});
       await show(afterASet(page(), 'warmup'));
-      expect(rail()).toContain(`0 × 8 @ ${weightLbs}`);
+      expect(rail()).toContain(`3 × 8 @ ${weightLbs}`);
       expect(text('rail-bar-captions')).toBe(caption && `Cable Squat · ${caption}`);
     });
 
     it('gives a dash with no planned weight', async () => {
       await showPlan(null, { rest: null });
       expect(text('exercise-header')).toContain('3 × 8 @ —');
-      expect(rail()).toContain('0 × — @ —');
+      expect(rail()).toContain('3 × 8 @ —');
       expect(rail()).not.toContain('35');
       expect(rail()).not.toContain('70');
     });

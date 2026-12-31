@@ -1,6 +1,7 @@
 // Every command a dashboard screen has, wired to the server's state (VW-1143). One place, so that
 // a test drives the same set the server runs.
 
+import { readTodaysWorkout } from '../dashboard/read-models/todays-workout.js';
 import type { ServerState } from '../state/server-state.js';
 import { applyLoadCommand, stepLoadCommand } from './apply-load.js';
 import { captureDeviceHandlers } from './capture-device-handlers.js';
@@ -29,6 +30,7 @@ export function installDashboardControl(state: ServerState): DashboardControl {
     next.read,
     () => readOfferedLoad(state),
     () => readWorkoutOffer(state),
+    () => readTodaysWorkout(state),
     (offered) => readRestNext(state, offered),
   );
 }

@@ -795,6 +795,13 @@ export async function serveDashboardRequest(
     sendJson(res, 200, { plan });
     return;
   }
+  if (pathname === '/api/todays-workout') {
+    // A replay shows a stored moment, and today's plan is not part of it (VW-1060).
+    const isLive = state.replay === undefined;
+    const workout = isLive ? ((await state.control?.todaysWorkout()) ?? null) : null;
+    sendJson(res, 200, { workout });
+    return;
+  }
   if (pathname === '/api/exercises') {
     sendJson(res, 200, { exercises: fetchCatalog(state, url) });
     return;

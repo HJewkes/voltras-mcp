@@ -17,6 +17,7 @@ import type { NextExercise } from './next-exercise.js';
 import type { RestNext } from './rest-next.js';
 import type { WorkoutOffer } from './start-workout.js';
 import type { OfferedLoad } from './offered-load.js';
+import type { TodaysWorkout } from '../dashboard/read-models/todays-workout.js';
 import { CommandRunner, type ControlCommand } from './run-command.js';
 
 export interface ReleaseLoadReport {
@@ -42,6 +43,8 @@ export interface DashboardControl {
   workoutOffer(): Promise<WorkoutOffer | null>;
   /** The load a tap could apply (VW-1143), or null below level `load`. */
   offeredLoad(): Promise<OfferedLoad | null>;
+  /** Today's planned lifts, at every level: it is a read, and starts nothing. */
+  todaysWorkout(): Promise<TodaysWorkout | null>;
   /** The next planned set, given the lift `nextExercise` names, or null when it is not certain. */
   restNext(offered: NextExercise | null): Promise<RestNext | null>;
 }
@@ -53,6 +56,7 @@ export function createDashboardControl(
   nextExercise: DashboardControl['nextExercise'] = () => Promise.resolve(null),
   readOffer: DashboardControl['offeredLoad'] = () => Promise.resolve(null),
   readWorkout: DashboardControl['workoutOffer'] = () => Promise.resolve(null),
+  todaysWorkout: DashboardControl['todaysWorkout'] = () => Promise.resolve(null),
   restNext: DashboardControl['restNext'] = () => Promise.resolve(null),
 ): DashboardControl {
   const bootId = randomUUID();
@@ -66,6 +70,7 @@ export function createDashboardControl(
     commands: new CommandRunner(state, bootId, commands),
     nextExercise,
     workoutOffer: () => (isWorkoutOn ? readWorkout() : Promise.resolve(null)),
+    todaysWorkout,
     offeredLoad: () => (isLoadOn ? readOffer() : Promise.resolve(null)),
     restNext,
   });
