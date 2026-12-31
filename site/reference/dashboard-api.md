@@ -427,11 +427,38 @@ is not `off`. `mayBeLoaded` is `false` only when every unit reads unloaded. A un
 unknown, or that went offline while it may have been loaded, makes it `true`. Between sets a page
 hides the button only on a fresh `false`: when updates stop arriving, the button comes back.
 
+`rememberedLoads` lists the units that are not connected and may hold a load, left first. Each is
+`{ side, weightLbs, ageMs }`: the weight last seen on it and how long ago. A field is `null` when
+it is not known (`src/state/load-record.ts`<!-- anchor: export interface RememberedLoad -->). While
+the list is not empty, `mayBeLoaded` is `true`. An empty list does not mean that a unit is unloaded.
+Every page shows a banner while the list is not empty, and during a stop that may leave a load on.
+While the
+banner shows and no unit is connected, the button is hidden, because a release has nothing to
+reach: a call then releases nothing and answers `{ ok: false, sides: [] }`
+(`src/dashboard/spa/control/release-load.ts`<!-- anchor: export function hasNoUnitToRelease -->).
+
 Each entry of `devices` has its own `loadState`, at every level: `loaded`, `unloaded` or `unknown`,
-which may be loaded. Before the first set the page says "Set to 40 lbs" only on a fresh `unloaded`,
+which may be loaded. A unit that is not connected reads `unknown`, unless it reported its release
+before the link closed. Before the first set the page says "Set to 40 lbs" only on a fresh `unloaded`,
 "Loaded" on `loaded`, and "May be loaded" otherwise
 (`src/dashboard/spa/live-page/EmptyLiveView.tsx`). A shared bar takes the worse of its two units.
 `weightLbs` is only what a unit is set to.
+
+## Stop the server
+
+`POST /api/serve/stop` stops `voltras-mcp serve`
+(`src/serve-stop.ts`<!-- anchor: export const STOP_PATH -->). It answers only on this computer, needs
+the page's write token, and is a 404 on a server that Claude started. The body is
+`{ leaveWeightOn }`, and may be `{}`.
+
+- While a unit may be loaded it answers 409 with `{ error: "may_be_loaded", message, sides }`, and
+  the server runs on. A side is `null` when it is not known.
+- With `leaveWeightOn: true`, or with every unit unloaded, it answers `{ ok: true, mayBeLoaded }` and
+  stops. It never sends an unload.
+
+Before the server ends, by this route or by a signal, `/api/stream` sends a `stopping` event and a
+last snapshot with `isStopping: true`. Its `mayLeaveLoadOn` is decided as the stop begins: `false`
+only when no unit may be loaded, and an unknown load counts as loaded. Then the page shows no banner.
 
 ## Control commands
 

@@ -3,11 +3,12 @@
 //
 // MUTATION CONTROL: `serve.test.mutations.json`.
 
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { VoltraManager } from '@voltras/node-sdk';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { captureTools } from '../actions/capture-handlers.js';
@@ -67,8 +68,6 @@ async function start(port: number): Promise<RunningServe> {
   running.push(serve);
   return serve;
 }
-
-const lockPath = () => join(home, '.voltras', 'unit-owner.lock');
 
 /**
  * The screen has no Connect button yet, so the test connects the practice unit. That unit never
@@ -138,14 +137,20 @@ describe('with practice units and no client', () => {
   });
 });
 
-describe('a serve that must not run', () => {
-  it('refuses real units before it opens anything', async () => {
-    const real = config({ VOLTRA_ADAPTER: 'node', VMCP_DB_PATH: join(home, 'store.sqlite') });
-    await expect(startServe(real, await freePort())).rejects.toThrow('not ready for real units');
-    expect(existsSync(lockPath())).toBe(false);
-    expect(existsSync(real.dbPath)).toBe(false);
-  });
+it('starts with real units, and connects to none by itself', async () => {
+  // The practice radio in place of the real one: a test must never reach Bluetooth.
+  const radio = VoltraManager.forMock();
+  const scan = vi.spyOn(radio, 'scan');
+  const real = vi.spyOn(VoltraManager, 'forNodeNoble').mockReturnValue(radio);
+  const port = await freePort();
+  const serve = await startServe(config({ VOLTRA_ADAPTER: 'node' }), port);
+  running.push(serve);
+  expect(real).toHaveBeenCalledTimes(1);
+  expect((await fetch(`http://127.0.0.1:${String(port)}/api/health`)).status).toBe(200);
+  expect(scan).not.toHaveBeenCalled();
+});
 
+describe('a serve that must not run', () => {
   it('refuses a second serve, and leaves the first running', async () => {
     const first = await start(await freePort());
     await expect(startServe(config(), await freePort())).rejects.toThrow('`voltras-mcp serve`');

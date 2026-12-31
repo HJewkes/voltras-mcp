@@ -451,3 +451,44 @@ describe('its words', () => {
     expect(all).not.toMatch(/stop(?!-line)|emergency|safety|octagon/i);
   });
 });
+
+describe('with no unit connected', () => {
+  const away = { side: 'left', weightLbs: 40, ageMs: 0 } as const;
+  const remembered = (connected: string[] = []): Snapshot => {
+    const base = snapshot(null, 'release', true);
+    const devices = base.devices.map((unit) => ({
+      ...unit,
+      device: { connected: connected.includes(unit.slotId) },
+    }));
+    return { ...base, devices, rememberedLoads: [away] };
+  };
+  const stopLine = () => document.querySelector('[data-testid="stop-line"]')?.textContent;
+
+  it('hides the button and keeps the stop line', async () => {
+    await show(LIVE, remembered());
+    expect(button()).toBeNull();
+    expect(stopLine()).toBe("Stop: use the unit's controls");
+    await show(LIVE, { ...remembered(), rememberedLoads: [], isStopping: true });
+    expect(button()).toBeNull();
+  });
+
+  it('brings the button back as soon as one unit is connected', async () => {
+    await show(LIVE, remembered());
+    await show(LIVE, remembered(['right']));
+    expect(button()).not.toBeNull();
+  });
+
+  it('brings the button back when the server stops answering', async () => {
+    await show(LIVE, remembered());
+    await act(async () => store.setState({ status: 'error' }));
+    expect(button()).not.toBeNull();
+  });
+
+  it('keeps a release that is on its way', async () => {
+    answers = [never];
+    await show(LIVE, snapshot(null, 'release', true));
+    await tap();
+    await show(LIVE, remembered());
+    expect(button()).not.toBeNull();
+  });
+});

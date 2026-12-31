@@ -4,8 +4,8 @@
     {
       "name": "a rest tap pushes no snapshot to the open streams",
       "file": "src/dashboard/server.ts",
-      "find": "    if (event.type === 'set' || event.type === 'rest') {",
-      "replace": "    if (event.type === 'set') {",
+      "find": "event.type === 'set' || event.type === 'rest' || event.type === 'stopping'",
+      "replace": "event.type === 'set' || event.type === 'stopping'",
       "kills": ["a rest tap pushes the new rest to every open stream"]
     },
     {

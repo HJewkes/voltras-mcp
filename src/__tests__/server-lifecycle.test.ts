@@ -22,6 +22,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
 
 import type { SnapshotResponse } from '../dashboard/read-models/index.js';
 import { PairedDevices } from '../dashboard/remote/paired-devices.js';
@@ -324,15 +325,12 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
       expect((await waitForExit(child)).code).toBe(0);
     });
 
-    it.each([
-      ['45729', { VOLTRA_ADAPTER: 'node' }, 'not ready for real units'],
-      ['off', {}, 'needs a fixed dashboard port'],
-    ])('exits with a plain message (port %s, %o)', async (port, env, message) => {
-      const child = spawnServe(port, env);
+    it('exits with a plain message when its port is off', async () => {
+      const child = spawnServe('off');
       let stderr = '';
       child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
       expect((await waitForExit(child)).code).toBe(1);
-      expect(stderr).toContain(message);
+      expect(stderr).toContain('needs a fixed dashboard port');
       expect(stderr).not.toContain('    at ');
     });
 
@@ -347,5 +345,116 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
       first.kill('SIGTERM');
       await waitForExit(first);
     });
+
+    // A closed terminal also takes the pipe the server logs to.
+    it.each([
+      ['serve', '45731'],
+      ['session', '45732'],
+    ])('ends cleanly when the terminal of a %s closes (VW-1281)', async (kind, port) => {
+      const env = { HOME: home, VMCP_DASHBOARD_PORT: port };
+      const child = spawnServer(env, kind === 'serve' ? ['serve'] : []);
+      await waitForReady(child);
+      child.stderr.destroy();
+      child.kill('SIGHUP');
+      expect(await waitForExit(child)).toMatchObject({ code: 0, signal: null });
+    });
+
+    it.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
+      'finishes the first stop when a second %s comes during it (VW-1281)',
+      async (signal) => {
+        const child = spawnServe('45733');
+        await waitForReady(child);
+        child.kill(signal);
+        await new Promise((r) => setTimeout(r, 100));
+        child.kill(signal);
+        expect(await waitForExit(child)).toMatchObject({ code: 0, signal: null });
+      },
+    );
   });
+
+  // Runs `dist` too.
+  it('after a kill with a load on, serve says so and does not stop unasked (VW-1281)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'vmcp-load-memory-'));
+    const port = '45734';
+    const env = {
+      HOME: home,
+      VMCP_DB_PATH: join(home, 'store.sqlite'),
+      VMCP_DASHBOARD_PORT: port,
+    };
+    const loaded = spawnServer({ ...env, VMCP_DASHBOARD_PORT: 'off' });
+    await loadPracticeUnit(loaded, 40);
+    loaded.kill('SIGKILL');
+    await waitForExit(loaded);
+
+    const serve = spawnServer(env, ['serve']);
+    try {
+      await waitForReady(serve);
+      const page = await fetch(`http://127.0.0.1:${port}/api/snapshot`);
+      const snapshot = (await page.json()) as SnapshotResponse;
+      expect(snapshot.rememberedLoads).toMatchObject([{ side: 'left', weightLbs: 40 }]);
+      expect(snapshot.mayBeLoaded).toBe(true);
+
+      const refused = await runStopCommand(env, []);
+      expect(refused).toMatchObject({ code: 1 });
+      expect(refused.stderr).toContain('The left unit may be loaded');
+      expect(serve.exitCode).toBeNull();
+
+      const [stopped, ended] = await Promise.all([
+        runStopCommand(env, ['--leave-weight-on']),
+        waitForExit(serve),
+      ]);
+      expect(stopped).toMatchObject({ code: 0 });
+      expect(stopped.stdout).toContain('The weight may still be on.');
+      expect(ended.code).toBe(0);
+    } finally {
+      serve.kill('SIGKILL');
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
+
+async function runStopCommand(env: Record<string, string>, args: string[]) {
+  const child = spawnServer(env, ['stop', ...args]);
+  let [stdout, stderr] = ['', ''];
+  child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
+  child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+  const { code } = await waitForExit(child);
+  return { code, stdout, stderr };
+}
+
+/** As Claude would: connect the practice unit on the left and give it a weight. */
+async function loadPracticeUnit(child: ChildProcessWithoutNullStreams, lbs: number): Promise<void> {
+  const answers = new Map<number, (result: ToolAnswer) => void>();
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    const { id, result } = JSON.parse(line) as { id?: number; result?: ToolAnswer };
+    if (id !== undefined && result !== undefined) answers.get(id)?.(result);
+  });
+  let lastId = 0;
+  const send = (message: object) => child.stdin.write(`${JSON.stringify(message)}\n`);
+  const request = (method: string, params: object) =>
+    new Promise<ToolAnswer>((resolveAnswer) => {
+      lastId += 1;
+      answers.set(lastId, resolveAnswer);
+      send({ jsonrpc: '2.0', id: lastId, method, params });
+    });
+  const call = async (name: string, args: object) => {
+    const { isError, content } = await request('tools/call', { name, arguments: args });
+    expect(isError, `${name}: ${content[0]?.text}`).toBeFalsy();
+  };
+
+  const ready = waitForReady(child);
+  const clientInfo = { name: 'lifecycle-test', version: '0' };
+  await request('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo });
+  send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  await ready;
+  await call('device.scan', { timeoutMs: 1000 });
+  await call('device.connect', { deviceId: 'mock-voltra-001', slot: 'left' });
+  await call('device.set_weight', { lbs, slot: 'left' });
+  await call('session.start', { exerciseName: 'Cable Row', slot: 'left' });
+  await call('set.start', { slot: 'left' });
+}
+
+interface ToolAnswer {
+  isError?: boolean;
+  content: { text: string }[];
+}

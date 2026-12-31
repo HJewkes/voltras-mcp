@@ -11,8 +11,8 @@
     {
       "name": "the mark is stored only once the trigger has ended",
       "file": "src/tools/device-tools.ts",
-      "find": "        storeGuidedLoadMark(state, client);\n        return trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts));",
-      "replace": "        return trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts)).then(() =>\n          storeGuidedLoadMark(state, client),\n        );",
+      "find": "        storeGuidedLoadMark(state, client);\n        if (slot.client === client) recordLoadStarting(state, slot, input.targetWeightLbs);\n        return trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts));",
+      "replace": "        if (slot.client === client) recordLoadStarting(state, slot, input.targetWeightLbs);\n        return trackGuidedLoadTrigger(client, () => client.startGuidedLoad(opts)).then(() =>\n          storeGuidedLoadMark(state, client),\n        );",
       "kills": ["a trigger that never finished counts as well"]
     },
     {

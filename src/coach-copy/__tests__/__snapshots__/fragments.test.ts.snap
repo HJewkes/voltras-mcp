@@ -125,6 +125,101 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says what a calibrating goal still waits on, so a starting ramp never reads as a target based on the lifter’s own lifts.",
     "text": "{{sessions}} to calibrate.",
   },
+  "chrome.load-banner.a-unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "A unit",
+  },
+  "chrome.load-banner.check": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "Check the unit, then reconnect.",
+  },
+  "chrome.load-banner.day": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "1 day ago",
+  },
+  "chrome.load-banner.days": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{count}} days ago",
+  },
+  "chrome.load-banner.each": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{weight}} each",
+  },
+  "chrome.load-banner.hour": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "1 hour ago",
+  },
+  "chrome.load-banner.hours": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{count}} hours ago",
+  },
+  "chrome.load-banner.just-now": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "just now",
+  },
+  "chrome.load-banner.left": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "Left",
+  },
+  "chrome.load-banner.minute": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "1 minute ago",
+  },
+  "chrome.load-banner.minutes": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{count}} minutes ago",
+  },
+  "chrome.load-banner.one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{unit}} may still be loaded",
+  },
+  "chrome.load-banner.one-with": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{unit}} may still be loaded: {{weight}}",
+  },
+  "chrome.load-banner.right": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "Right",
+  },
+  "chrome.load-banner.seen": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "Last seen {{ago}}.",
+  },
+  "chrome.load-banner.sides": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{left}} left, {{right}} right",
+  },
+  "chrome.load-banner.stopping": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "Voltras is stopping. The weight may still be on.",
+  },
+  "chrome.load-banner.units": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "The units may still be loaded",
+  },
+  "chrome.load-banner.units-with": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "May still be loaded: {{weight}}",
+  },
   "chrome.units.connected": {
     "sourceKind": "engineering-default",
     "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",

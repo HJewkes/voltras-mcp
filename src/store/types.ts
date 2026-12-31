@@ -2250,6 +2250,19 @@ export interface FailureHarvestCounts {
  * `src/store/sqlite-store.ts` opens a `node:sqlite` database; consumers depend
  * only on this interface.
  */
+/** A unit that had a load on, and has not reported its release since (VW-1281). */
+export interface StoredLoadRecord {
+  deviceId: string;
+  /** The slot it was on, for a unit with no saved side. */
+  slotId: string;
+  /** Null when the unit had not said, or when a weight does not describe the load. */
+  weightLbs: number | null;
+  /** When the load was last seen on it. */
+  at: string;
+  /** A practice unit, so its record says nothing about a real one. */
+  isPractice: boolean | null;
+}
+
 export interface SessionStore extends ExerciseSetupStore {
   /**
    * Upsert via `ON CONFLICT(id) DO UPDATE` (see the SqliteSessionStore
@@ -2747,6 +2760,14 @@ export interface SessionStore extends ExerciseSetupStore {
   putGuidedLoadMark(deviceId: string, at: string): Promise<void>;
   removeGuidedLoadMark(deviceId: string): Promise<void>;
   listGuidedLoadMarks(): Promise<{ deviceId: string; at: string }[]>;
+
+  // --- The load each unit was last seen with (VW-1281) ---
+
+  /** One row a unit, replaced each time. Both writes here happen before the call returns. */
+  putLoadRecord(record: StoredLoadRecord): Promise<void>;
+  removeLoadRecord(deviceId: string): Promise<void>;
+  /** A row whose detail cannot be read keeps its place, with no weight. */
+  listLoadRecords(): Promise<StoredLoadRecord[]>;
 
   // --- Training profile (I4 / VW-96 Wave 3) ---
 

@@ -133,3 +133,43 @@ describe('the stop line', () => {
     expect((line?.firstElementChild as HTMLElement).style.fontSize).toBe(fontSize);
   });
 });
+
+describe('the load banner', () => {
+  const loadBanner = (): HTMLElement | null =>
+    document.querySelector('[data-testid="load-banner"]');
+  const away = { side: 'left', weightLbs: 40, ageMs: 0 } as const;
+
+  it.each(ROUTES)('is above all else on the $name route while a unit is away', async (route) => {
+    await show(route, { ...snapshot(OPEN_SET, null), rememberedLoads: [away] });
+
+    expect(loadBanner()?.textContent).toBe(
+      'Left may still be loaded: 40 lbLast seen just now. Check the unit, then reconnect.',
+    );
+    const order = loadBanner()!.compareDocumentPosition(band()!);
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it('is under the top bar, which marks the same unit as lost and in doubt', async () => {
+    const left = { ...unit('left', null), device: { connected: true, weightLbs: 40 } };
+    await show(EVERY_ROUTE.live, {
+      ...snapshot(null, null),
+      devices: [{ ...left, loadState: 'loaded' }],
+      mayBeLoaded: true,
+      rememberedLoads: [{ ...away, side: 'right' }],
+    });
+
+    const bar = document.querySelector('[data-testid="unit-status"]')!;
+    expect(bar.textContent).toBe('40 lb?');
+    expect(bar.querySelectorAll('[data-testid="unit-logo-crossed"]')).toHaveLength(1);
+    const order = bar.compareDocumentPosition(loadBanner()!);
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it('goes by itself when the unit is back, and cannot be closed', async () => {
+    await show(EVERY_ROUTE.live, { ...snapshot(null, null), rememberedLoads: [away] });
+    expect(loadBanner()?.querySelector('[role="button"], button')).toBeNull();
+    await show(EVERY_ROUTE.live, { ...snapshot(null, null), rememberedLoads: [] });
+
+    expect(loadBanner()).toBeNull();
+  });
+});
