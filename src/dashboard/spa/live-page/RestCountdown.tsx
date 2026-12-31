@@ -19,7 +19,7 @@ import {
   type PlannedExerciseModel,
   type RestTapModel,
 } from './model';
-import { nextNewLift } from './next-lift';
+import { nextNewLift, nextPlanned } from './next-lift';
 import { restLayout, type RestLayout } from './rest-layout';
 import { sendRestTap, type RestTapFailure, type RestTapKind } from './rest-taps';
 
@@ -51,8 +51,12 @@ function nextSetInfo(model: DashboardModel, hasCard: boolean): NextSet | undefin
     if (lift === undefined || repeats.length > 0) return { line };
     return { line, lift };
   }
-  const lift = nextNewLift(session);
-  return lift && { line: nextSetLine(lift.name, 1, lift.plannedSets), lift };
+  const next = nextPlanned(session);
+  if (next === undefined) return undefined;
+  const { lift, setNumber, isNewLift } = next;
+  const line = nextSetLine(lift.name, setNumber, lift.plannedSets);
+  // Another row of the lift in hand has a load of its own, and the card has the units'.
+  return isNewLift || !hasCard ? { line, lift } : { line };
 }
 
 interface RestNext {
@@ -64,16 +68,22 @@ interface RestNext {
 }
 
 function useRestNext(model: DashboardModel): RestNext {
-  const isNewLift = nextNewLift(model.session) !== undefined;
+  const newLift = nextNewLift(model.session);
+  const isNewLift = newLift !== undefined;
   const hasDoubt = useLoadDoubt() !== null;
   const hasLoadCard = useHasLoadCard();
-  const canMoveOn = useStore(dashboardStore, (s) => hasNextExercise(s.snapshot));
+  // The button skips free-weight lifts, so it may lead to a later one than the plan's next.
+  const canMoveOn = useStore(
+    dashboardStore,
+    ({ snapshot }) =>
+      hasNextExercise(snapshot) && snapshot?.nextExercise?.id === newLift?.exerciseId,
+  );
   // A phone has the workout list, and its button, in a sheet.
   const isPhone = useIsPhoneViewport();
   // The card's buttons act on the lift just finished. "Do not lift" stays up whatever comes next.
   const hasCard = hasLoadCard && (hasDoubt || !isNewLift);
   const next = nextSetInfo(model, hasCard);
-  const isOffered = isNewLift && !hasDoubt && canMoveOn;
+  const isOffered = !hasDoubt && canMoveOn;
   const isHinted = isOffered && !isPhone && hasLoadCard;
   return {
     next: next && isHinted ? { ...next, hint: REST_LINES.nextWeight.text } : next,

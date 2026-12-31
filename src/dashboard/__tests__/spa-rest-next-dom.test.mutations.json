@@ -18,8 +18,8 @@
     {
       "name": "the last set of a lift is not its last",
       "file": "src/dashboard/spa/live-page/next-lift.ts",
-      "find": "length < plannedSets",
-      "replace": "length <= plannedSets",
+      "find": "left < row.plannedSets",
+      "replace": "left <= row.plannedSets",
       "kills": ["a rest before a new lift has no load card, and says how to set the weight"]
     },
     {
@@ -50,8 +50,8 @@
     {
       "name": "the hint names a button that is not there",
       "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
-      "find": "isNewLift && !hasDoubt && canMoveOn",
-      "replace": "isNewLift && !hasDoubt",
+      "find": "isOffered = !hasDoubt && canMoveOn",
+      "replace": "isOffered = !hasDoubt && isNewLift",
       "kills": [
         "a rest before a new lift says nothing about the weight when there is no Next exercise button"
       ]
@@ -92,26 +92,17 @@
     {
       "name": "the button is there under \"Do not lift\"",
       "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
-      "find": "isNewLift && !hasDoubt && canMoveOn",
-      "replace": "isNewLift && canMoveOn",
+      "find": "isOffered = !hasDoubt && canMoveOn",
+      "replace": "isOffered = canMoveOn",
       "kills": ["a rest before a new lift, on a phone has no button while a load is in doubt"]
     },
     {
       "name": "the button is there with no lift to move to",
       "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
-      "find": "isNewLift && !hasDoubt && canMoveOn",
-      "replace": "isNewLift && !hasDoubt",
+      "find": "isOffered = !hasDoubt && canMoveOn",
+      "replace": "isOffered = !hasDoubt && isNewLift",
       "kills": [
         "a rest before a new lift, on a phone has no button when nothing comes next to move to"
-      ]
-    },
-    {
-      "name": "the button is there between sets of one lift",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
-      "find": "isNewLift && !hasDoubt && canMoveOn",
-      "replace": "!hasDoubt && canMoveOn",
-      "kills": [
-        "a rest before a new lift, on a phone has no button before another set of the same lift"
       ]
     },
     {
@@ -139,6 +130,36 @@
       "replace": "  if (isAsked) return <View />;\n",
       "kills": [
         "a rest before a new lift, on a phone asks, then sends the same command as the list"
+      ]
+    },
+    {
+      "name": "the button's lift is not compared",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "hasNextExercise(snapshot) && snapshot?.nextExercise?.id === newLift?.exerciseId",
+      "replace": "hasNextExercise(snapshot)",
+      "kills": [
+        "a workout the Next exercise button reads differently, on an iPad does not pair a free-weight lift with the button for a later one",
+        "a workout the Next exercise button reads differently, on a phone does not pair a free-weight lift with the button for a later one"
+      ]
+    },
+    {
+      "name": "a second row reads as a new lift",
+      "file": "src/dashboard/spa/live-page/next-lift.ts",
+      "find": "isNewLift: !lift.active",
+      "replace": "isNewLift: true",
+      "kills": [
+        "a workout the Next exercise button reads differently, on an iPad keeps the load card in the second row of a lift, after 1 sets",
+        "a workout the Next exercise button reads differently, on a phone keeps the load card in the second row of a lift, after 1 sets"
+      ]
+    },
+    {
+      "name": "only the first row's sets count",
+      "file": "src/dashboard/spa/live-page/next-lift.ts",
+      "find": "if (left === 0) break;",
+      "replace": "break;",
+      "kills": [
+        "a workout the Next exercise button reads differently, on an iPad comes back to a lift planned again later",
+        "a workout the Next exercise button reads differently, on a phone comes back to a lift planned again later"
       ]
     }
   ]

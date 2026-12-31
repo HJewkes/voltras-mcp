@@ -236,6 +236,63 @@ describe('a rest before a new lift', () => {
   });
 });
 
+const SQUAT = planOf(1).exercises![0]!;
+const ROW = planOf(1).exercises![1]!;
+/** A rest after `done` sets of the squat, in a workout with these rows. */
+async function showPlan(rows: (typeof SQUAT)[], done = 1): Promise<void> {
+  const exercises = rows.map((row, order) => ({ ...row, order }));
+  const completed = Array.from({ length: done }, (_, i) => ({
+    ...DONE.completed[0]!,
+    set: { ...DONE.completed[0]!.set, setId: `set-${i}` },
+  }));
+  const sets = { ...DONE, completed };
+  await act(async () =>
+    store.getState().applyHistorical({ prescription: { ...planOf(1), exercises } }),
+  );
+  await show(resting({ sets, devices: [{ ...unit('left', 35), sets }] }));
+}
+
+describe.each([
+  ['an iPad', 1180, 820],
+  ['a phone', 390, 844],
+] as const)('a workout the Next exercise button reads differently, on %s', (_name, w, h) => {
+  beforeEach(() => useDevice(w, h));
+
+  it('does not pair a free-weight lift with the button for a later one', async () => {
+    const press = { ...SQUAT, exerciseId: 'dumbbell-press', name: 'Dumbbell Press', active: false };
+    await showPlan([SQUAT, { ...press, sets: 4, weightLbs: 50 }, ROW]);
+    expect(text('rest-countdown')).toContain('Next: Dumbbell Press, set 1 of 44 × 8 @ 50 lb');
+    expect(text('rest-countdown')).not.toContain(HINT);
+    expect(find('next-lift-card')).toBeNull();
+  });
+
+  it.each([
+    [1, 'set 1 of 3'],
+    [2, 'set 2 of 3'],
+  ])('keeps the load card in the second row of a lift, after %i sets', async (done, place) => {
+    await showPlan([SQUAT, { ...SQUAT, sets: 3 }, ROW], done);
+    expect(find('load-card')).not.toBeNull();
+    expect(text('rest-countdown')).toContain(`Next: Cable Squat, ${place}`);
+    expect(text('rest-countdown')).not.toContain(HINT);
+    expect(find('next-lift-card')).toBeNull();
+  });
+
+  it('moves on once both rows are done', async () => {
+    await showPlan([SQUAT, { ...SQUAT, sets: 3 }, ROW], 4);
+    expect(find('load-card')).toBeNull();
+    expect(text('rest-countdown')).toContain('Next: Cable Row, set 1 of 3');
+  });
+
+  it('comes back to a lift planned again later', async () => {
+    const plan = [SQUAT, ROW, { ...SQUAT, sets: 3 }];
+    await showPlan(plan);
+    expect(text('rest-countdown')).toContain('Next: Cable Row, set 1 of 3');
+    await showPlan(plan, 2);
+    expect(find('load-card')).not.toBeNull();
+    expect(text('rest-countdown')).toContain('Next: Cable Squat, set 2 of 3');
+  });
+});
+
 describe('a rest before a new lift, on a phone', () => {
   const card = () => text('next-lift-card');
   beforeEach(() => useDevice(390, 844));
