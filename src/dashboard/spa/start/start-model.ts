@@ -7,6 +7,7 @@ import { localDate } from '../../../analytics/training-days.js';
 import { formatMass, type MassUnit } from '../live-page/mass';
 import type { SessionModel } from '../live-page/model';
 import { mapPlannedExercises } from '../panels/live-view';
+import { shownPlannedLbs } from '../planned-weight-text';
 import { dayText } from '../weight/weight-model';
 
 /**
@@ -49,17 +50,18 @@ export function loadNote(exercise: TodaysExercise, unit: MassUnit): string | nul
   const { weightLbs, weightReading, changeLbs } = exercise;
   if (weightLbs == null) return LOAD_LINES.noOffer.text;
   if (changeLbs === undefined) return null;
-  const plannedLbs = weightReading?.eachLbs === undefined ? weightLbs : weightReading.eachLbs * 2;
-  const change = shownChange(plannedLbs, changeLbs, unit);
-  if (change === 0) return LINES.same.text;
-  const line = change > 0 ? LINES.up : LINES.down;
-  return fillSlots(line.text, { load: `${Math.abs(change)} ${unit === 'kg' ? 'kg' : 'lb'}` });
+  if (changeLbs === 0) return LINES.same.text;
+  const line = changeLbs > 0 ? LINES.up : LINES.down;
+  const plannedLbs = shownPlannedLbs(weightLbs, weightReading);
+  return fillSlots(line.text, { load: changeAmount(plannedLbs, changeLbs, unit) });
 }
 
 /** In kg, the difference between the two loads as shown, so it adds up with the number beside it. */
-function shownChange(plannedLbs: number, changeLbs: number, unit: MassUnit): number {
-  if (unit === 'lbs') return changeLbs;
-  return formatMass(plannedLbs, unit).value - formatMass(plannedLbs - changeLbs, unit).value;
+function changeAmount(plannedLbs: number, changeLbs: number, unit: MassUnit): string {
+  if (unit === 'lbs') return `${Math.abs(changeLbs)} lb`;
+  const lastLbs = plannedLbs - changeLbs;
+  const kg = Math.abs(formatMass(plannedLbs, unit).value - formatMass(lastLbs, unit).value);
+  return kg === 0 ? 'less than 1 kg' : `${kg} kg`;
 }
 
 /** `Plan made Nov 12`, for a plan old enough to need its date. */

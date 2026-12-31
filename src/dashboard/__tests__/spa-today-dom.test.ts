@@ -206,6 +206,7 @@ describe('the main area before a workout', () => {
       lift(1, { changeLbs: -5 }),
       lift(2, { changeLbs: 0 }),
       lift(3, { ...bar, changeLbs: 10 }),
+      lift(4, { weightLbs: 102, changeLbs: 1 }),
     ];
     await inKg(() => start(workout(lifts)));
     // 140 and 135 lb show as 64 and 61 kg; 80 and 70 lb on the bar as 36 and 32.
@@ -214,7 +215,8 @@ describe('the main area before a workout', () => {
         'Lift 0up 3 kg from last time' +
         'Lift 1down 3 kg from last time' +
         'Lift 2same as last time' +
-        'Lift 3up 4 kg from last time',
+        'Lift 3up 4 kg from last time' +
+        'Lift 4up less than 1 kg from last time',
     );
   });
 
