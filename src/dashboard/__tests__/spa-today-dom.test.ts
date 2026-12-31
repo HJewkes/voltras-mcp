@@ -132,6 +132,7 @@ beforeEach(async () => {
     lock.lock();
     workoutTaps.workoutStore.setState(workoutTaps.workoutStore.getInitialState());
     taps.loadStore.setState(taps.loadStore.getInitialState());
+    store.setState({ displayUnit: 'lbs' });
     store.getState().applyHistorical({ prescription: null });
   });
 });
@@ -143,6 +144,10 @@ const LAST = { startedAt: '2020-10-16T12:00:00Z', sets: 8, reps: 78, volumeLbs: 
 const look = (over: Partial<TodaysWorkout['look']>) => ({
   look: { muscles: [], lastTime: null, ...over },
 });
+async function inKg(run: () => Promise<void>): Promise<void> {
+  await act(async () => store.setState({ displayUnit: 'kg' }));
+  await run();
+}
 const rail = () => document.querySelector('[data-testid="session-rail"]')?.textContent ?? null;
 
 describe('the session rail before a workout', () => {
@@ -184,14 +189,33 @@ describe('the main area before a workout', () => {
     );
     expect(text('start-changed')).toBe(
       'What changed' +
-        'Lift 0up 5 from last time' +
+        'Lift 0up 5 lb from last time' +
         'Lift 1same as last time' +
-        'Lift 2down 5 from last time' +
+        'Lift 2down 5 lb from last time' +
         'Lift 4No planned load' +
         'Nothing to compare with yet: Lift 3',
     );
     expect(find('exercise-header')).toBeNull();
     expect(find('todays-list')).toBeNull();
+  });
+
+  it('says how each load moved in kg, as the difference between the loads shown', async () => {
+    const bar = { ...BAR, weightLbs: 81 };
+    const lifts = [
+      lift(0, { weightLbs: 140, changeLbs: 5 }),
+      lift(1, { changeLbs: -5 }),
+      lift(2, { changeLbs: 0 }),
+      lift(3, { ...bar, changeLbs: 10 }),
+    ];
+    await inKg(() => start(workout(lifts)));
+    // 140 and 135 lb show as 64 and 61 kg; 80 and 70 lb on the bar as 36 and 32.
+    expect(text('start-changed')).toBe(
+      'What changed' +
+        'Lift 0up 3 kg from last time' +
+        'Lift 1down 3 kg from last time' +
+        'Lift 2same as last time' +
+        'Lift 3up 4 kg from last time',
+    );
   });
 
   it('gives the last time its date and totals', async () => {
@@ -278,7 +302,7 @@ describe('the start screen on a phone', () => {
   it('has the list first, then the blocks, with Start under both', async () => {
     await start(workout([lift(0, { changeLbs: 5 }), lift(1, { ...BAR, changeLbs: 0 }), lift(2)]));
     expect([...find('todays-list')!.children].map((row) => row.textContent)).toEqual([
-      'Lift 03 × 8 @ 100 lbup 5 from last time',
+      'Lift 03 × 8 @ 100 lbup 5 lb from last time',
       'Lift 13 × 8 @ 80 lb total (40 each)same as last time',
       'Lift 23 × 8 @ 100 lb',
     ]);
@@ -288,6 +312,11 @@ describe('the start screen on a phone', () => {
     expect(isAfter('start-last-time', 'todays-list')).toBe(true);
     expect(isAfter('start-bar', 'start-last-time')).toBe(true);
     expect(text('start-bar')).toContain('Hold 1 second');
+  });
+
+  it('says how a load moved in pounds, as the load beside it, with kg selected', async () => {
+    await inKg(() => start(workout([lift(0, { changeLbs: 5 })])));
+    expect(text('todays-list')).toBe('Lift 03 × 8 @ 100 lbup 5 lb from last time');
   });
 });
 

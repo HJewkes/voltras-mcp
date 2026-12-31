@@ -43,14 +43,16 @@ export function Block({
 /** Every lift and how its load moved. Lifts with nothing to compare are named, not left out. */
 export function ChangedBlock({
   exercises,
+  displayUnit,
 }: {
   exercises: readonly TodaysExercise[];
+  displayUnit: MassUnit;
 }): ReactElement {
   const rows = exercises.flatMap((exercise) => {
-    const note = loadNote(exercise);
+    const note = loadNote(exercise, displayUnit);
     return note === null ? [] : [{ order: exercise.order, name: exercise.name, note }];
   });
-  const unknown = exercises.filter((exercise) => loadNote(exercise) === null);
+  const unknown = exercises.filter((exercise) => loadNote(exercise, displayUnit) === null);
   return (
     <Block title={LINES.changed.text} testID="start-changed">
       {rows.map(({ order, name, note }) => (

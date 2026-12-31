@@ -25,7 +25,8 @@ export function TodaysList({ exercises }: { exercises: readonly TodaysExercise[]
 /** Sets and reps, the planned load, what changed, and a bar for each set. */
 function ExerciseRow({ exercise }: { exercise: TodaysExercise }): ReactElement {
   const { sets, repsLow, repsHigh, weightLbs, weightReading } = exercise;
-  const note = loadNote(exercise);
+  // The planned load beside it is in pounds whatever the switch says, as on the load card.
+  const note = loadNote(exercise, 'lbs');
   const strip = plannedSetStates(sets, repsLow, repsHigh);
   return (
     <View style={{ gap: 5, paddingVertical: 8, borderTopWidth: 1, borderColor: HAIRLINE }}>

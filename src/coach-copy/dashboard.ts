@@ -438,8 +438,8 @@ const TODAY_WORDS =
 
 // The list of today's exercises on the start screen.
 export const TODAY_LINES = {
-  up: engineeringDefault('live.today.up', 'up {{lbs}} from last time', TODAY_WORDS),
-  down: engineeringDefault('live.today.down', 'down {{lbs}} from last time', TODAY_WORDS),
+  up: engineeringDefault('live.today.up', 'up {{load}} from last time', TODAY_WORDS),
+  down: engineeringDefault('live.today.down', 'down {{load}} from last time', TODAY_WORDS),
   same: engineeringDefault('live.today.same', 'same as last time', TODAY_WORDS),
   oldPlan: engineeringDefault('live.today.old-plan', 'Plan made {{date}}', TODAY_WORDS),
   muscles: engineeringDefault('live.today.muscles', 'Muscles today', TODAY_WORDS),

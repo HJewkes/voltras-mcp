@@ -913,7 +913,7 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
   "live.today.down": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
-    "text": "down {{lbs}} from last time",
+    "text": "down {{load}} from last time",
   },
   "live.today.last-time": {
     "sourceKind": "engineering-default",
@@ -998,7 +998,7 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
   "live.today.up": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
-    "text": "up {{lbs}} from last time",
+    "text": "up {{load}} from last time",
   },
   "live.today.week": {
     "sourceKind": "engineering-default",

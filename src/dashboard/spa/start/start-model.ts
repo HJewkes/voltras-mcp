@@ -4,6 +4,7 @@ import type { TodaysExercise, TodaysWorkout } from '../../read-models/todays-wor
 import { LOAD_LINES, TODAY_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { localDate } from '../../../analytics/training-days.js';
+import { formatMass, type MassUnit } from '../live-page/mass';
 import type { SessionModel } from '../live-page/model';
 import { mapPlannedExercises } from '../panels/live-view';
 import { dayText } from '../weight/weight-model';
@@ -40,17 +41,25 @@ export function plannedCounts(exercises: readonly TodaysExercise[]): Record<stri
   return { exercises: count(exercises.length, 'exercise'), sets: count(setsIn(exercises), 'set') };
 }
 
-/** Null when nobody knows, so an unknown never reads as "same". */
-export function changeWords(changeLbs: number | undefined): string | null {
+/**
+ * What a lift says about its load, in the unit the loads beside it are in. Null when the log has
+ * nothing to compare it with, so an unknown never reads as "same".
+ */
+export function loadNote(exercise: TodaysExercise, unit: MassUnit): string | null {
+  const { weightLbs, weightReading, changeLbs } = exercise;
+  if (weightLbs == null) return LOAD_LINES.noOffer.text;
   if (changeLbs === undefined) return null;
-  if (changeLbs === 0) return LINES.same.text;
-  const line = changeLbs > 0 ? LINES.up : LINES.down;
-  return fillSlots(line.text, { lbs: String(Math.abs(changeLbs)) });
+  const plannedLbs = weightReading?.eachLbs === undefined ? weightLbs : weightReading.eachLbs * 2;
+  const change = shownChange(plannedLbs, changeLbs, unit);
+  if (change === 0) return LINES.same.text;
+  const line = change > 0 ? LINES.up : LINES.down;
+  return fillSlots(line.text, { load: `${Math.abs(change)} ${unit === 'kg' ? 'kg' : 'lb'}` });
 }
 
-/** What a lift says about its load, or null when the log has nothing to compare it with. */
-export function loadNote({ weightLbs, changeLbs }: TodaysExercise): string | null {
-  return weightLbs == null ? LOAD_LINES.noOffer.text : changeWords(changeLbs);
+/** In kg, the difference between the two loads as shown, so it adds up with the number beside it. */
+function shownChange(plannedLbs: number, changeLbs: number, unit: MassUnit): number {
+  if (unit === 'lbs') return changeLbs;
+  return formatMass(plannedLbs, unit).value - formatMass(plannedLbs - changeLbs, unit).value;
 }
 
 /** `Plan made Nov 12`, for a plan old enough to need its date. */

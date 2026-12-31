@@ -13,10 +13,47 @@
     {
       "name": "a lighter plan reads as heavier",
       "file": "src/dashboard/spa/start/start-model.ts",
-      "find": "changeLbs > 0 ? LINES.up : LINES.down",
-      "replace": "changeLbs !== 0 ? LINES.up : LINES.down",
+      "find": "change > 0 ? LINES.up : LINES.down",
+      "replace": "change !== 0 ? LINES.up : LINES.down",
       "kills": [
         "the main area before a workout says how each load moved, and names what it cannot compare"
+      ]
+    },
+    {
+      "name": "the change stays in pounds with kg selected",
+      "file": "src/dashboard/spa/start/start-model.ts",
+      "find": "if (unit === 'lbs') return changeLbs;",
+      "replace": "if (unit !== undefined) return changeLbs;",
+      "kills": [
+        "the main area before a workout says how each load moved in kg, as the difference between the loads shown"
+      ]
+    },
+    {
+      "name": "a kg change does not add up with the loads shown",
+      "file": "src/dashboard/spa/start/start-model.ts",
+      "find": "return formatMass(plannedLbs, unit).value - formatMass(plannedLbs - changeLbs, unit).value;",
+      "replace": "return formatMass(changeLbs, unit).value;",
+      "kills": [
+        "the main area before a workout says how each load moved in kg, as the difference between the loads shown"
+      ]
+    },
+    {
+      "name": "the change has no unit",
+      "file": "src/dashboard/spa/start/start-model.ts",
+      "find": "${Math.abs(change)} ${unit === 'kg' ? 'kg' : 'lb'}",
+      "replace": "${Math.abs(change)}",
+      "kills": [
+        "the main area before a workout says how each load moved, and names what it cannot compare",
+        "the main area before a workout says how each load moved in kg, as the difference between the loads shown"
+      ]
+    },
+    {
+      "name": "a phone's change is in kg beside a load in pounds",
+      "file": "src/dashboard/spa/control/TodaysList.tsx",
+      "find": "loadNote(exercise, 'lbs')",
+      "replace": "loadNote(exercise, 'kg')",
+      "kills": [
+        "the start screen on a phone says how a load moved in pounds, as the load beside it, with kg selected"
       ]
     },
     {
