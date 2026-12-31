@@ -14,12 +14,12 @@ import { useIsPhoneViewport } from '../use-viewport';
 import { BigButton } from './BigButton';
 import { nextSetLine, restCaption, setCountLine } from './live-copy';
 import {
-  activeCompletedSets,
   type DashboardModel,
   type PlannedExerciseModel,
   type RestTapModel,
+  type SessionModel,
 } from './model';
-import { nextNewLift, nextPlanned } from './next-lift';
+import { agreedNewLift, nextPlanned, nextUnplannedSet } from './next-lift';
 import { restLayout, type RestLayout } from './rest-layout';
 import { sendRestTap, type RestTapFailure, type RestTapKind } from './rest-taps';
 
@@ -38,25 +38,22 @@ interface NextSet {
  * The load card names the planned load of the lift in hand, so the lift is added only where there
  * is no card, or for a new lift, which the card does not cover yet.
  */
-function nextSetInfo(model: DashboardModel, hasCard: boolean): NextSet | undefined {
-  const { session } = model;
-  const doneCount = activeCompletedSets(session).length;
-  if (session.plannedSets !== null && doneCount < session.plannedSets) {
-    const { exerciseName, plannedSets, plannedExercises } = session;
-    const line = setCountLine(nextSetLine(exerciseName, doneCount + 1, plannedSets), session);
-    // Last time's load is not a planned one.
-    if (hasCard || session.prescriptionSource === 'derived') return { line };
-    const [lift, ...repeats] = plannedExercises.filter((e) => e.active);
-    // Planned twice, the lift has two loads, and nothing says which one this set is.
-    if (lift === undefined || repeats.length > 0) return { line };
-    return { line, lift };
-  }
+function nextSetInfo({ session }: DashboardModel, hasCard: boolean): NextSet | undefined {
   const next = nextPlanned(session);
-  if (next === undefined) return undefined;
+  if (next === undefined) return unplannedNext(session);
   const { lift, setNumber, isNewLift } = next;
   const line = nextSetLine(lift.name, setNumber, lift.plannedSets);
-  // Another row of the lift in hand has a load of its own, and the card has the units'.
-  return isNewLift || !hasCard ? { line, lift } : { line };
+  if (isNewLift) return { line, lift };
+  // Last time's load is not a planned one.
+  const isCovered = hasCard || session.prescriptionSource === 'derived';
+  return { line: setCountLine(line, session), ...(isCovered ? {} : { lift }) };
+}
+
+function unplannedNext(session: SessionModel): NextSet | undefined {
+  const { exerciseName, plannedSets } = session;
+  const setNumber = nextUnplannedSet(session);
+  if (setNumber === undefined || plannedSets === null) return undefined;
+  return { line: setCountLine(nextSetLine(exerciseName, setNumber, plannedSets), session) };
 }
 
 interface RestNext {
@@ -68,22 +65,19 @@ interface RestNext {
 }
 
 function useRestNext(model: DashboardModel): RestNext {
-  const newLift = nextNewLift(model.session);
-  const isNewLift = newLift !== undefined;
+  const isNewLift = useStore(
+    dashboardStore,
+    ({ snapshot }) => agreedNewLift(model.session, snapshot?.nextExercise) !== undefined,
+  );
+  const canMoveOn = useStore(dashboardStore, ({ snapshot }) => hasNextExercise(snapshot));
   const hasDoubt = useLoadDoubt() !== null;
   const hasLoadCard = useHasLoadCard();
-  // The button skips free-weight lifts, so it may lead to a later one than the plan's next.
-  const canMoveOn = useStore(
-    dashboardStore,
-    ({ snapshot }) =>
-      hasNextExercise(snapshot) && snapshot?.nextExercise?.id === newLift?.exerciseId,
-  );
   // A phone has the workout list, and its button, in a sheet.
   const isPhone = useIsPhoneViewport();
   // The card's buttons act on the lift just finished. "Do not lift" stays up whatever comes next.
   const hasCard = hasLoadCard && (hasDoubt || !isNewLift);
   const next = nextSetInfo(model, hasCard);
-  const isOffered = !hasDoubt && canMoveOn;
+  const isOffered = !hasDoubt && isNewLift && canMoveOn;
   const isHinted = isOffered && !isPhone && hasLoadCard;
   return {
     next: next && isHinted ? { ...next, hint: REST_LINES.nextWeight.text } : next,
