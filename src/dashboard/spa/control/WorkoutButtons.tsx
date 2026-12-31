@@ -87,8 +87,7 @@ export function StartWorkoutCard({
 export function WorkoutListButtons({ setsDone }: { setsDone: string }): ReactElement | null {
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
   const { question, notice } = useStore(workoutStore);
-  if (!allowsWorkout(snapshot) || snapshot?.session == null || hasOpenSet(snapshot)) return null;
-  const next = snapshot.nextExercise ?? null;
+  if (!canChangeWorkout(snapshot)) return null;
   return (
     <Surface raise={1} testID="workout-buttons" style={{ padding: 14, gap: 12, borderRadius: 0 }}>
       {question !== null && question.kind !== 'start' ? (
@@ -98,15 +97,9 @@ export function WorkoutListButtons({ setsDone }: { setsDone: string }): ReactEle
           {notice !== null && <NoticeLines />}
           <Guarded size={{ ...LIST, buttonText: 22 }} hint={LINES.unlockToChange.text}>
             <View style={{ flex: 1, gap: 10 }}>
-              {next !== null && (
+              {hasNextExercise(snapshot) && (
                 <Row>
-                  <BigButton
-                    label={LINES.next.text}
-                    hint={next.name}
-                    height={LIST.button}
-                    fontSize={LIST.buttonText}
-                    onPress={() => ask({ kind: 'next', exerciseId: next.id, name: next.name })}
-                  />
+                  <NextButton size={LIST} />
                 </Row>
               )}
               <Row>
@@ -122,6 +115,42 @@ export function WorkoutListButtons({ setsDone }: { setsDone: string }): ReactEle
         </>
       )}
     </Surface>
+  );
+}
+
+/** Between sets of an open workout, where a tap may change it. */
+function canChangeWorkout(snapshot: Snapshot | null): snapshot is Snapshot {
+  if (snapshot?.session == null || hasOpenSet(snapshot)) return false;
+  return allowsWorkout(snapshot);
+}
+
+/** Whether "Next exercise" is there to tap now. */
+export function hasNextExercise(snapshot: Snapshot | null): boolean {
+  return canChangeWorkout(snapshot) && snapshot.nextExercise != null;
+}
+
+function NextButton({ size }: { size: Size }): ReactElement | null {
+  const next = useStore(dashboardStore, (s) => s.snapshot?.nextExercise ?? null);
+  if (next === null) return null;
+  return (
+    <BigButton
+      label={LINES.next.text}
+      hint={next.name}
+      height={size.button}
+      fontSize={size.buttonText}
+      onPress={() => ask({ kind: 'next', exerciseId: next.id, name: next.name })}
+    />
+  );
+}
+
+/** The list's own Next exercise button, for a phone's rest screen, where the list is out of sight. */
+export function NextExerciseControl(): ReactElement {
+  const isAsked = useStore(workoutStore, (s) => s.question?.kind === 'next');
+  if (isAsked) return <Question size={LIST} />;
+  return (
+    <Guarded size={{ ...LIST, buttonText: 22 }} hint={LINES.unlockForNext.text}>
+      <NextButton size={LIST} />
+    </Guarded>
   );
 }
 

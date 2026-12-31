@@ -23,6 +23,7 @@ import type { SetEffort } from '@voltras/workout-analytics';
 
 import type { Freshness } from '../../control/freshness.js';
 import type { NextExercise } from '../../control/next-exercise.js';
+import type { RestNext } from '../../control/rest-next.js';
 import type { WorkoutOffer } from '../../control/start-workout.js';
 import type { OfferedLoad } from '../../control/offered-load.js';
 import { effortForSet } from '../../analytics/effort-for-set.js';
@@ -118,6 +119,7 @@ export const REPLAY_UNKNOWN_FIELDS = [
   'unitCoupling',
   'barRig',
   'nextExercise',
+  'restNext',
   'workoutOffer',
   'offeredLoad',
   'sets.active.effort',
@@ -237,6 +239,11 @@ export interface SnapshotResponse {
    */
   nextExercise: NextExercise | null;
   /**
+   * The planned set this rest leads into, and whether to move on to it (VW-1273). Null when that
+   * is not certain, while a set is open, in a replay, or with no dashboard control wired.
+   */
+  restNext: RestNext | null;
+  /**
    * The workout "Start workout" would open (VW-1143). Null with no unit connected, a workout
    * already open or nothing planned, in a replay, and below `VMCP_DASHBOARD_CONTROL=workout`.
    */
@@ -340,6 +347,8 @@ export interface SnapshotInput {
   freshness?: Freshness | undefined;
   /** The next planned lift (VW-1162), when a tap could move to it. */
   nextExercise?: NextExercise | null | undefined;
+  /** The planned set the rest leads into (VW-1273). */
+  restNext?: RestNext | null | undefined;
   /** The workout a tap could start (VW-1143). */
   workoutOffer?: WorkoutOffer | null | undefined;
   /** The load a tap could apply, or why there is none (VW-1143). */
@@ -426,6 +435,7 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     barRig: input.barRig ?? null,
     freshness: input.freshness ?? null,
     nextExercise: input.nextExercise ?? null,
+    restNext: input.restNext ?? null,
     workoutOffer: input.workoutOffer ?? null,
     offeredLoad: input.offeredLoad ?? null,
     replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },

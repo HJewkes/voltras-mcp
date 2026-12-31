@@ -1,0 +1,270 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "any purpose counts",
+      "file": "src/control/set-tally.ts",
+      "find": "setPurposeOf(set) === 'working' && ",
+      "replace": "",
+      "kills": [
+        "one lift, then another labelled warm-ups only",
+        "one lift, then another a probe",
+        "one lift, then another a technique set"
+      ]
+    },
+    {
+      "name": "a set with no rep counts",
+      "file": "src/control/set-tally.ts",
+      "find": " && countedReps(set) > 0",
+      "replace": "",
+      "kills": ["one lift, then another sets with no rep"]
+    },
+    {
+      "name": "an unlabelled light set counts",
+      "file": "src/control/set-tally.ts",
+      "find": "return load >= target ? 'done' : 'lighter';",
+      "replace": "return 'done';",
+      "kills": [
+        "one lift, then another a ramp nobody labelled",
+        "one lift, then another one planned set, a lone light one",
+        "one lift, then another sets under the plan nobody labelled"
+      ]
+    },
+    {
+      "name": "a stated set is held to the load",
+      "file": "src/control/set-tally.ts",
+      "find": "if (effort.some(({ purposeStated }) => purposeStated === true)) return 'done';",
+      "replace": "",
+      "kills": [
+        "one lift, then another stated working sets under the plan",
+        "one lift, then another stated sets of a lift with no load"
+      ]
+    },
+    {
+      "name": "an unknown load is no doubt",
+      "file": "src/control/set-tally.ts",
+      "find": "load === undefined || target === undefined || others.length > 0",
+      "replace": "others.length > 0",
+      "kills": ["one lift, then another a set with no load recorded"]
+    },
+    {
+      "name": "two loads are no doubt",
+      "file": "src/control/set-tally.ts",
+      "find": " || others.length > 0",
+      "replace": "",
+      "kills": [
+        "one lift, then another a load turned down during a set",
+        "two units on one bar are in doubt when set to different loads, or under half"
+      ]
+    },
+    {
+      "name": "a rep under another load is no doubt",
+      "file": "src/control/set-tally.ts",
+      "find": "loads: isChanged ? [undefined] : [set.weightLbs]",
+      "replace": "loads: [set.weightLbs]",
+      "kills": ["one lift, then another a rep under another load"]
+    },
+    {
+      "name": "the load at the close is not read",
+      "file": "src/control/set-tally.ts",
+      "find": "loads: [...stored.loads, ...unit.loads]",
+      "replace": "loads: stored.loads",
+      "kills": ["one lift, then another a load turned down during a set"]
+    },
+    {
+      "name": "a ramp stays in doubt for good",
+      "file": "src/control/set-tally.ts",
+      "find": "unclear + (done === 0 ? lighterFirst : 0)",
+      "replace": "unclear + lighterFirst",
+      "kills": [
+        "one lift, then another that ramp and one set at the load",
+        "one lift, then another that ramp and every set at the load"
+      ]
+    },
+    {
+      "name": "a ramp is taken for nothing",
+      "file": "src/control/set-tally.ts",
+      "find": "unclear + (done === 0 ? lighterFirst : 0)",
+      "replace": "unclear",
+      "kills": ["one lift, then another a ramp nobody labelled"]
+    },
+    {
+      "name": "a later light set is no doubt",
+      "file": "src/control/set-tally.ts",
+      "find": "else if (verdict === 'lighter' && done === 0)",
+      "replace": "else if (verdict === 'lighter')",
+      "kills": [
+        "one lift, then another a lighter set in between",
+        "one lift, then another a drop set after the last one"
+      ]
+    },
+    {
+      "name": "two rows of one set are two sets",
+      "file": "src/control/set-tally.ts",
+      "find": "const key = effortKeyOf(set);",
+      "replace": "const key = set.id;",
+      "kills": ["two units on one bar do one set together, at half the planned total each"]
+    },
+    {
+      "name": "sets never joined are counted apart",
+      "file": "src/control/set-tally.ts",
+      "find": "if (isSplit(efforts))",
+      "replace": "if (efforts.length < 0)",
+      "kills": ["two units on one bar are in doubt when their sets were never joined"]
+    },
+    {
+      "name": "each unit is held to the whole bar",
+      "file": "src/control/rest-next.ts",
+      "find": "lowerOf(planned, cap).perUnitLbs",
+      "replace": "row.targetWeightLbs",
+      "kills": ["two units on one bar do one set together, at half the planned total each"]
+    },
+    {
+      "name": "the return load is not read",
+      "file": "src/control/rest-next.ts",
+      "find": "lowerOf(planned, cap).perUnitLbs",
+      "replace": "planned.perUnitLbs",
+      "kills": [
+        "one lift, then another on the way back from a break counts sets at the lighter load that is offered, and not under it"
+      ]
+    },
+    {
+      "name": "a held load is the planned one",
+      "file": "src/control/rest-next.ts",
+      "find": "return planned.perUnitLbs <= (cap.upToLbs ?? -1) ? planned.perUnitLbs : undefined;",
+      "replace": "return planned.perUnitLbs;",
+      "kills": [
+        "one lift, then another on the way back from a break is in doubt when nothing says how heavy, or the load is held"
+      ]
+    },
+    {
+      "name": "the button is not compared",
+      "file": "src/control/rest-next.ts",
+      "find": " && row.exerciseId === offered?.id",
+      "replace": "",
+      "kills": [
+        "a free-weight lift between two cable lifts comes next, and is not the lift the button goes to",
+        "the order the lifter takes is not the button when the next lift was done early"
+      ]
+    },
+    {
+      "name": "doubt still moves on",
+      "file": "src/control/rest-next.ts",
+      "find": "!progress[own[0]!]!.isUnclear && ",
+      "replace": "",
+      "kills": ["one lift, then another a drop set after the last one"]
+    },
+    {
+      "name": "doubt still names a set",
+      "file": "src/control/rest-next.ts",
+      "find": "  if (isUnclear) return null;\n",
+      "replace": "",
+      "kills": ["one lift, then another a ramp nobody labelled"]
+    },
+    {
+      "name": "rows apart are taken in order",
+      "file": "src/control/rest-next.ts",
+      "find": "return isApart ? null : ",
+      "replace": "return ",
+      "kills": ["a lift in two rows with another lift between them never says to move"]
+    },
+    {
+      "name": "a move back is not seen",
+      "file": "src/control/rest-next.ts",
+      "find": "  if (onUnits.at(-1)?.exerciseId !== from) return null;\n",
+      "replace": "",
+      "kills": ["the order the lifter takes is in doubt after a move back to a finished lift"]
+    },
+    {
+      "name": "the plan goes back to its start",
+      "file": "src/control/rest-next.ts",
+      "find": "i > own.at(-1)! && left > 0",
+      "replace": "left > 0",
+      "kills": ["the order the lifter takes does not go back to a lift left out"]
+    },
+    {
+      "name": "a guest's sets count",
+      "file": "src/control/rest-next.ts",
+      "find": "lifter === undefined && ",
+      "replace": "",
+      "kills": [
+        "one lift, then another sets a guest did",
+        "a free-weight lift between two cable lifts is still ahead when they were logged by a guest"
+      ]
+    },
+    {
+      "name": "sets from before the workout count",
+      "file": "src/control/rest-next.ts",
+      "find": " && Date.parse(startedAt) >= startMs",
+      "replace": "",
+      "kills": [
+        "a free-weight lift between two cable lifts is still ahead when they were logged before the workout"
+      ]
+    },
+    {
+      "name": "logged sets are not read",
+      "file": "src/control/rest-next.ts",
+      "find": ", ...logged.map(fromStore)]",
+      "replace": "]",
+      "kills": ["a free-weight lift between two cable lifts is behind once its sets are logged"]
+    },
+    {
+      "name": "the unit alone is read",
+      "file": "src/control/rest-next.ts",
+      "find": "  for (const row of await state.store.getSetsForSession(live.session!.sessionId)) {",
+      "replace": "  for (const row of [] as Parameters<typeof fromStore>) {",
+      "kills": [
+        "one lift, then another knows a set before it is stored, and one the unit has forgotten",
+        "one lift, then another takes a later correction of a set from the store"
+      ]
+    },
+    {
+      "name": "the store alone is read",
+      "file": "src/control/rest-next.ts",
+      "find": "live.snapshotCompletedSets().map((r)",
+      "replace": "live.snapshotCompletedSets().slice(0, 0).map((r)",
+      "kills": [
+        "one lift, then another knows a set before it is stored, and one the unit has forgotten"
+      ]
+    },
+    {
+      "name": "an earlier part is not looked for",
+      "file": "src/control/rest-next.ts",
+      "find": "if (await hasEarlierPart(state, workoutId, openIds, from)) return null;",
+      "replace": "",
+      "kills": ["what it cannot place is null when the workout began in an earlier session today"]
+    },
+    {
+      "name": "any old session is an earlier part",
+      "file": "src/control/rest-next.ts",
+      "find": "session !== undefined && session.startedAt >= today",
+      "replace": "session !== undefined",
+      "kills": ["what it cannot place is null when the workout began in an earlier session today"]
+    },
+    {
+      "name": "it speaks during a set",
+      "file": "src/control/rest-next.ts",
+      "find": "    if (place.slots.some(({ live }) => live.set !== undefined)) return null;\n",
+      "replace": "",
+      "kills": [
+        "what it cannot place is null while a set is open, or when one opens during the read"
+      ]
+    },
+    {
+      "name": "a set that opens during the read is missed",
+      "file": "src/control/rest-next.ts",
+      "find": "return liveKey(state) === before ? next : null;",
+      "replace": "return next;",
+      "kills": [
+        "what it cannot place is null while a set is open, or when one opens during the read"
+      ]
+    },
+    {
+      "name": "the snapshot does not carry it",
+      "file": "src/dashboard/server.ts",
+      "find": "      restNext,\n",
+      "replace": "",
+      "kills": ["the snapshot carries it beside the lift the button goes to"]
+    }
+  ]
+}

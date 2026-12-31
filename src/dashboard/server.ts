@@ -2586,6 +2586,7 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   const unitCoupling = await resolveUnitCoupling(state, gathered.exerciseId);
   const barRig = await resolveBarRig(state, gathered.exerciseId, unitCoupling);
   const nextExercise = await state.control?.nextExercise();
+  const restNext = await state.control?.restNext(nextExercise ?? null);
   const workoutOffer = await state.control?.workoutOffer();
   const offeredLoad = await state.control?.offeredLoad();
   return {
@@ -2599,6 +2600,7 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
       mayLeaveLoadOn,
       freshness,
       nextExercise,
+      restNext,
       workoutOffer,
       offeredLoad,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),

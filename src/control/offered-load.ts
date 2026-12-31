@@ -169,7 +169,8 @@ function inWorkout(
   return { slots: units.map(({ slotId }) => slotId) };
 }
 
-function lowerOf(
+/** The planned setting, or the load on the way back from a break where that is less. */
+export function lowerOf(
   planned: Extract<PlannedUnitSetting, { kind: 'set' }>,
   returnLimit: Exclude<ReturnCap, { kind: 'unknown' }>,
 ): Pick<LoadOffer, 'perUnitLbs' | 'basis'> {
