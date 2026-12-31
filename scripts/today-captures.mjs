@@ -134,6 +134,22 @@ const START_SCENES = {
     absent: ['same as last time'],
   },
   'old-plan': { plan: NORMAL, ageDays: 75, units: ['left'], words: [...START, /^Plan made /] },
+  // The server reports these loads itself, from its stored records (VW-1281).
+  'remembered-load': {
+    plan: [SQUAT, PRESS, FLY],
+    units: ['left'],
+    remembered: { right: 40 },
+    words: [...START, 'Right may still be loaded: 40 lb'],
+    labels: ['Left unit connected, not loaded', 'Right unit not connected, may be loaded'],
+  },
+  'remembered-pair': {
+    plan: [SQUAT, PRESS, FLY],
+    units: [],
+    remembered: { left: 40, right: 40 },
+    words: [...START, 'May still be loaded: 40 lb each', 'No unit is connected.'],
+    labels: ['Left unit not connected, may be loaded', 'Right unit not connected, may be loaded'],
+    absent: ['Start workout', 'Unlock'],
+  },
   'no-unit': {
     plan: NORMAL,
     units: [],
@@ -181,6 +197,13 @@ const BAR_SCENES = {
     patch: { left: FREE, right: { isGone: true, loadState: 'unknown' } },
     top: { mayBeLoaded: true },
     labels: ['Left unit connected, not loaded', 'Right unit not connected, may be loaded'],
+  },
+  'topbar-one-remembered': {
+    plan: [SQUAT, PRESS, FLY],
+    units: ['left'],
+    remembered: { right: 40 },
+    patch: { left: loaded(40) },
+    labels: ['Left unit connected, 40 lb loaded', 'Right unit not connected, may be loaded'],
   },
   'topbar-one-unit': {
     plan: NORMAL,
@@ -272,10 +295,18 @@ function option(name) {
 const BLOCK = { id: 'block', programId: 'program', orderIndex: 0, name: 'Block 1' };
 
 /** This week's Push A, after an earlier week's that was done, and one more workout this week. */
-async function seed(dbPath, { plan, ageDays = 10, hasHistory = true }) {
+async function seed(dbPath, { plan, ageDays = 10, hasHistory = true, remembered = {} }) {
   const store = SqliteSessionStore.open(dbPath);
   const ago = (days) => new Date(Date.now() - days * DAY_MS).toISOString();
   try {
+    for (const [slotId, weightLbs] of Object.entries(remembered))
+      await store.putLoadRecord({
+        deviceId: UNITS[slotId],
+        slotId,
+        weightLbs,
+        at: ago(2 / 24),
+        isPractice: true,
+      });
     if (plan === null) return;
     const createdAt = ago(ageDays);
     await store.putTrainingProgram({ id: 'program', name: 'Synthetic plan', createdAt });
@@ -462,12 +493,25 @@ function patched({ slotId, device, loadState }, patch) {
   };
 }
 
-/** The chart has to be on an iPad's first screen, whole, and with room above for one more line. */
-async function chartFindings(page) {
+/** The chart has to be on an iPad's first screen, whole, and with `spare` pixels under it. */
+async function chartFindings(page, spare) {
   const chart = await page.getByTestId('start-trends').boundingBox();
   const bar = await page.getByTestId('start-bar').boundingBox();
   const room = Math.round(bar.y - chart.y - chart.height);
-  return room >= BANNER_PX ? [] : [`only ${room} px under the chart`];
+  return room >= spare ? [] : [`only ${room} px under the chart`];
+}
+
+/** The banner is over the page, and Start, or why there is none, is still on the screen. */
+async function bannerFindings(page) {
+  const banner = await page.getByTestId('load-banner').boundingBox();
+  const screen = await page.getByTestId('start-screen').boundingBox();
+  const bar = await page.getByTestId('start-bar').boundingBox();
+  const { height } = page.viewportSize();
+  return [
+    ...(banner.y + banner.height > screen.y ? ['the banner covers the page'] : []),
+    ...(bar.y < banner.y + banner.height ? ['the banner covers Start'] : []),
+    ...(bar.y + bar.height > height ? ['Start is off the screen'] : []),
+  ];
 }
 
 /** A phone starts with the top of the screen; the blocks are below it. */
@@ -533,7 +577,9 @@ async function shoot(browser, port, out, name, size, scene) {
   if (scene.labels !== undefined) findings.push(...(await barFindings(page, scene.labels)));
   await sleep(1200);
   if (scene.isStart === true && size === 'ipad-landscape')
-    findings.push(...(await chartFindings(page)));
+    findings.push(...(await chartFindings(page, scene.remembered ? 0 : BANNER_PX)));
+  if (scene.isStart === true && scene.remembered !== undefined)
+    findings.push(...(await bannerFindings(page)));
   const file = path.join(out, `r5-${name}-${size}`);
   await page.screenshot({ path: `${file}.png` });
   if (scene.isStart === true) await shootBelow(page, `${file}-below.png`);
