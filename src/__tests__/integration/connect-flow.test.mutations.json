@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a paired device may not connect",
+      "file": "src/dashboard/remote/device-writes.ts",
+      "find": "  'control.connect',\n",
+      "replace": "",
+      "kills": [
+        "finishes when the phone loses its link, tells it what happened, and a start tap may follow",
+        "is open to an iPad, and answers it in the same words"
+      ]
+    },
+    {
+      "name": "the result is not kept for a phone that lost its link",
+      "file": "src/control/run-command.ts",
+      "find": "      run.report = report;\n",
+      "replace": "",
+      "kills": [
+        "finishes when the phone loses its link, tells it what happened, and a start tap may follow"
+      ]
+    },
+    {
+      "name": "the practice unit never reports a slack cable",
+      "file": "src/adapter/select.ts",
+      "find": "config.mockReportsLoad === 'on'",
+      "replace": "config.mockReportsLoad === undefined",
+      "kills": [
+        "finishes when the phone loses its link, tells it what happened, and a start tap may follow"
+      ]
+    }
+  ]
+}

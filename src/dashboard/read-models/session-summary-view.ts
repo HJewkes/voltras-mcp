@@ -45,6 +45,8 @@ export interface SessionSummarySet {
    * `describeLoad` in `state/set-capture.ts`, the one place this is decided.
    */
   loadLabel: string;
+  /** Present only when `weightLbs` is one dumbbell of a pair, as the lifter logged it. */
+  isPerHand?: true;
   repCount: number;
   /** Why this set was performed — the same enum `CompletedSet.setPurpose` carries (VW-283). */
   setPurpose: SetPurpose;
@@ -96,6 +98,8 @@ export interface SessionSummaryPreviousSet {
   weightLbs: number | null;
   /** Same label rule as {@link SessionSummarySet.loadLabel}. */
   loadLabel: string;
+  /** Same rule as {@link SessionSummarySet.isPerHand}. */
+  isPerHand?: true;
   repCount: number;
   side: StoredSide | null;
   /** `weightLbs` is both units' settings added, for a bar they share (VW-1106). */

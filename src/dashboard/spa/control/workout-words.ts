@@ -21,6 +21,7 @@ const REFUSED: Readonly<Record<string, string>> = {
   transferring: LINES.busy.text,
   command_in_flight: LINES.busy.text,
   already_lent: LINES.busy.text,
+  connecting: LINES.busy.text,
   no_unit: LINES.noUnit.text,
   session_open: LINES.sessionOpen.text,
   no_session: LINES.noSession.text,

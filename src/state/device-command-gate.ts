@@ -113,18 +113,29 @@ export function isDeviceCommand(name: WriteToolName): boolean {
 /** Counts device commands from the call until its handler settles. */
 export class DeviceCommandGate {
   private running = 0;
+  private readonly named = new Set<string>();
 
   isBusy(): boolean {
     return this.running > 0;
   }
 
-  /** Calls `command` before the first await, so counting never delays a release. */
-  async run<T>(command: () => Promise<T> | T): Promise<T> {
+  /** Whether the command that gave this name to {@link run} is running. */
+  isRunning(name: string): boolean {
+    return this.named.has(name);
+  }
+
+  /**
+   * Calls `command` before the first await, so counting never delays a release. A `name` is for a
+   * command that never runs beside itself.
+   */
+  async run<T>(command: () => Promise<T> | T, name?: string): Promise<T> {
     this.running += 1;
+    if (name !== undefined) this.named.add(name);
     try {
       return await command();
     } finally {
       this.running -= 1;
+      if (name !== undefined) this.named.delete(name);
     }
   }
 }

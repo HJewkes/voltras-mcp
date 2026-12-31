@@ -21,9 +21,14 @@ function nameWidth(rows: readonly CardRow[], short: number): number {
   return rows.some((row) => row.name.length > SHORT_NAME_LENGTH) ? LONG_NAME_WIDTH : short;
 }
 
-/** The phone's load column by its longest text: "80 lb total", "120 lb total", "40 lb, one unit". */
+/**
+ * The phone's load column by its longest text: "80 lb total", "120 lb total", "40 lb, one unit".
+ * "each" is as wide as a word one letter longer, so "105 lb each" needs the middle width.
+ */
 function loadWidth(rows: readonly CardRow[]): number {
-  const longest = Math.max(...rows.map((row) => row.load.length));
+  const longest = Math.max(
+    ...rows.map(({ load }) => load.length + (load.endsWith(' each') ? 1 : 0)),
+  );
   if (longest <= 11) return 82;
   return longest <= 12 ? 96 : 120;
 }

@@ -34,6 +34,7 @@ const LOCAL_TIME_TEST_FILES = [
   'src/dashboard/__tests__/muscle-local-day-denver.test.ts',
   'src/dashboard/__tests__/muscle-local-day-tokyo.test.ts',
   'src/dashboard/__tests__/muscle-set-scope-local-time.test.ts',
+  'src/dashboard/__tests__/session-free-weights.test.ts',
   'src/plan/__tests__/block-calendar-local-time.test.ts',
   'src/plan/__tests__/calendar-dates-local-time.test.ts',
   'src/store/portable/__tests__/anonymize.test.ts',

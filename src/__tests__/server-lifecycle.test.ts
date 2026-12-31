@@ -16,7 +16,7 @@
 // the test. The mock adapter keeps spawn-time bootstrap fast and avoids
 // touching real BLE.
 
-import { describe, it, expect, beforeAll } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,6 +27,7 @@ import type { SnapshotResponse } from '../dashboard/read-models/index.js';
 import { PairedDevices } from '../dashboard/remote/paired-devices.js';
 import type { DevicesReply } from '../dashboard/remote/pairing-routes.js';
 import { WRITE_TOKEN_HEADER } from '../dashboard/write-guard.js';
+import { UnitOwner } from '../state/unit-owner.js';
 import { openTestStore } from '../store/__tests__/open-test-store.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -73,7 +74,7 @@ function waitForReady(child: ChildProcessWithoutNullStreams): Promise<void> {
     );
     const onData = (chunk: Buffer): void => {
       buf += chunk.toString('utf8');
-      if (buf.includes('voltras-mcp ready')) {
+      if (/voltras-mcp (serve )?ready/.test(buf)) {
         clearTimeout(timer);
         child.stderr.off('data', onData);
         resolveReady();
@@ -83,11 +84,14 @@ function waitForReady(child: ChildProcessWithoutNullStreams): Promise<void> {
   });
 }
 
-function spawnServer(env: Record<string, string> = {}): ChildProcessWithoutNullStreams {
+function spawnServer(
+  env: Record<string, string> = {},
+  args: string[] = [],
+): ChildProcessWithoutNullStreams {
   // Force pipes for stdin/stdout/stderr so we can drive EOF + capture
   // logs. `VOLTRA_ADAPTER=mock` skips real BLE bootstrap. Use a unique
   // dashboard port per spawn so parallel tests don't collide on bind.
-  return spawn(process.execPath, [BIN_PATH], {
+  return spawn(process.execPath, [BIN_PATH, ...args], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: {
       ...process.env,
@@ -282,5 +286,66 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
       child.kill('SIGTERM');
       await waitForExit(child);
     }
+  });
+
+  // These run `dist`, so rebuild before trying a change to `serve.ts`.
+  describe('voltras-mcp serve (VW-1279)', () => {
+    let home: string;
+    beforeEach(() => (home = mkdtempSync(join(tmpdir(), 'vmcp-serve-spawn-'))));
+    afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+    const spawnServe = (port: string, env: Record<string, string> = {}) =>
+      spawnServer({ HOME: home, VMCP_DASHBOARD_PORT: port, ...env }, ['serve']);
+    const claimUnits = (): void => {
+      const owner = new UnitOwner(join(home, '.voltras', 'unit-owner.lock'), 'session');
+      try {
+        owner.claim();
+      } finally {
+        owner.release();
+      }
+    };
+
+    it('frees the units when it is killed', async () => {
+      const child = spawnServe('45727');
+      await waitForReady(child);
+      expect(claimUnits).toThrow(`\`voltras-mcp serve\` (process ${String(child.pid)}`);
+      child.kill('SIGKILL');
+      expect((await waitForExit(child)).signal).toBe('SIGKILL');
+      expect(claimUnits).not.toThrow();
+    });
+
+    it('runs on when stdin closes, and stops cleanly on SIGTERM', async () => {
+      const child = spawnServe('45728');
+      await waitForReady(child);
+      child.stdin.end();
+      await new Promise((r) => setTimeout(r, 300));
+      expect((await fetch('http://127.0.0.1:45728/api/health')).status).toBe(200);
+      child.kill('SIGTERM');
+      expect((await waitForExit(child)).code).toBe(0);
+    });
+
+    it.each([
+      ['45729', { VOLTRA_ADAPTER: 'node' }, 'not ready for real units'],
+      ['off', {}, 'needs a fixed dashboard port'],
+    ])('exits with a plain message (port %s, %o)', async (port, env, message) => {
+      const child = spawnServe(port, env);
+      let stderr = '';
+      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+      expect((await waitForExit(child)).code).toBe(1);
+      expect(stderr).toContain(message);
+      expect(stderr).not.toContain('    at ');
+    });
+
+    it('exits when its port is taken', async () => {
+      const first = spawnServe('45730');
+      await waitForReady(first);
+      const second = spawnServe('45730', { HOME: join(home, 'other') });
+      let stderr = '';
+      second.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+      expect((await waitForExit(second)).code).toBe(1);
+      expect(stderr).toContain('Port 45730 is already in use');
+      first.kill('SIGTERM');
+      await waitForExit(first);
+    });
   });
 });

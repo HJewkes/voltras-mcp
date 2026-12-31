@@ -24,6 +24,7 @@ describe('loadConfig', () => {
       cuesMidSet: 'off',
       cueDelivery: 'off',
       autoArm: 'on',
+      mockReportsLoad: 'off',
       effortCue: 'off',
       pushDetail: 'compact',
       debugTools: 'off',
@@ -42,6 +43,7 @@ describe('loadConfig', () => {
       remoteHost: undefined,
       remotePort: 7724,
       pairedDevicesPath: expect.stringMatching(/\.voltras\/paired-devices\.json$/),
+      unitLockPath: expect.stringMatching(/\.voltras\/unit-owner\.lock$/),
       dashboardControl: 'off',
       journal: expect.objectContaining({ enabled: false, retentionDays: 90 }),
     });

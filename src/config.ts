@@ -14,6 +14,7 @@
 //   - VMCP_CUES_MIDSET                 — 'on' | 'off' | 'risk', default 'off'.
 //   - VMCP_CUE_DELIVERY                — 'on' | 'off', default 'off'.
 //   - VMCP_AUTO_ARM                    — 'on' | 'off', default 'on'.
+//   - VMCP_MOCK_REPORTS_LOAD           — 'on' | 'off', default 'off'. Mock adapter only.
 //   - VOLTRAS_EFFORT_CUE               — 'on' | 'off', default 'off'.
 //   - VMCP_PUSH_DETAIL                 — 'compact' | 'full', default 'compact'.
 //   - VMCP_DEBUG_TOOLS                 — 'on' or anything else (off), default off.
@@ -266,6 +267,8 @@ export interface TrueCoachConfig {
 
 export interface Config {
   readonly adapter: AdapterKind;
+  /** Practice units only (VW-1280). See `adapter/reporting-mock.ts`. */
+  readonly mockReportsLoad: 'off' | 'on';
   readonly dbPath: string;
   readonly slotBindingsPath: string;
   readonly logLevel: LogLevel;
@@ -302,6 +305,8 @@ export interface Config {
   /** `null` when set to something that is not a port. No default then: Serve points at one port. */
   readonly remotePort: number | null;
   readonly pairedDevicesPath: string;
+  /** Held by the one server that may use the real units (VW-1279). See `state/unit-owner.ts`. */
+  readonly unitLockPath: string;
   readonly dashboardControl: DashboardControlLevel;
   readonly journal: JournalConfig;
 }
@@ -382,6 +387,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const home = env.HOME ?? homedir();
   return Object.freeze({
     adapter: raw,
+    mockReportsLoad: onOffFlag(env.VMCP_MOCK_REPORTS_LOAD, 'VMCP_MOCK_REPORTS_LOAD', 'off'),
     dbPath: env.VMCP_DB_PATH ?? `${home}/.voltras/vmcp.sqlite`,
     slotBindingsPath: env.VMCP_SLOT_BINDINGS_PATH ?? `${home}/.voltras/slot-bindings.json`,
     logLevel: (env.VMCP_LOG_LEVEL as LogLevel | undefined) ?? 'info',
@@ -405,6 +411,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     remoteHost: env.VMCP_REMOTE_HOST?.trim() || undefined,
     remotePort: parseRemotePort(env.VMCP_REMOTE_PORT),
     pairedDevicesPath: `${home}/.voltras/paired-devices.json`,
+    unitLockPath: `${home}/.voltras/unit-owner.lock`,
     dashboardControl: parseDashboardControl(env.VMCP_DASHBOARD_CONTROL),
     journal: loadJournalConfig(env, raw, home),
   }) satisfies Config;

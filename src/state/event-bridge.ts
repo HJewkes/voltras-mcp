@@ -99,7 +99,6 @@
 // LiveState mutation. The promise is `void`-discarded to satisfy
 // `no-floating-promises` linting.
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {
   GuidedLoadState,
   InProgressEvent,
@@ -170,6 +169,7 @@ import {
   velocityLossWindow,
 } from './velocity-loss-gate.js';
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
+import type { ResourceNotifier } from './event-hub.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { armIdleWatchdog, finalizeSet, resetIdleWatchdog } from '../tools/set-tools.js';
 import { cancelSetStart } from './set-start-latch.js';
@@ -1558,10 +1558,10 @@ function pushUnsub(unsubs: Array<() => void>, handle: unknown): void {
   }
 }
 
-function notify(server: McpServer | undefined, uri: string): void {
+function notify(server: ResourceNotifier | undefined, uri: string): void {
   // Fire-and-forget: the notification is a best-effort poll hint per R14.
   // `server` is optional to keep test wirings (which build a partial
-  // ServerState) from having to construct an McpServer just to observe
+  // ServerState) from having to construct an event hub just to observe
   // channel publishes — a missing server skips the resource hint.
   if (server === undefined) return;
   void server.server.sendResourceUpdated({ uri });
@@ -1575,7 +1575,7 @@ function notify(server: McpServer | undefined, uri: string): void {
  * `voltra://device/{slot}/current` get a per-slot push.
  */
 function notifySlot(
-  server: McpServer | undefined,
+  server: ResourceNotifier | undefined,
   slotId: string,
   legacyUri: string,
   buildSlotUri: (slotId: string) => string,

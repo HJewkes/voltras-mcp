@@ -40,7 +40,7 @@ Stdio is single-client by transport design — each Claude Code session spawns i
 
 ## Source-Layout Conventions
 
-- `src/bin.ts` — process entry, defers to `src/server.ts`
+- `src/bin.ts` — process entry, defers to `src/server.ts`, or to `src/serve.ts` for `voltras-mcp serve` (no MCP client; mock units only until it can stop safely)
 - `src/server.ts` — MCP server bootstrap (peer task)
 - `src/tools/` — domain-grouped tool modules (`device.*`, `session.*`, `set.*`, `metrics.*`, `exercise.*`, `mock.*`)
 - `src/resources/` — `voltra://device/current`, `voltra://session/active`, `voltra://set/active`
