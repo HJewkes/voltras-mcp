@@ -384,6 +384,8 @@ export interface Snapshot {
   rememberedLoads?: SnapshotResponse['rememberedLoads'];
   /** The server is about to end, and leaves any load on (VW-1281). */
   isStopping?: boolean;
+  /** Whether that stop may leave a load on. Absent reads as true. */
+  mayLeaveLoadOn?: boolean;
   /** Sent back untouched with a command (VW-1143). */
   freshness?: SnapshotResponse['freshness'];
   /** What "Next exercise" would move to; null when a tap would be refused. */
@@ -489,11 +491,16 @@ export function hasOpenSet(snapshot: Snapshot): boolean {
   );
 }
 
+type LoadBannerInput = Pick<Snapshot, 'rememberedLoads' | 'isStopping' | 'mayLeaveLoadOn'>;
+
+/** The server is stopping, and a unit may hold a load that this leaves on (VW-1281). */
+export function isLeavingLoadOn(snapshot: LoadBannerInput | null): boolean {
+  return snapshot?.isStopping === true && snapshot.mayLeaveLoadOn !== false;
+}
+
 /** A unit that is away may hold a load, or the server is about to leave one on (VW-1281). */
-export function isLoadBannerShown(
-  snapshot: Pick<Snapshot, 'rememberedLoads' | 'isStopping'> | null,
-): boolean {
-  return snapshot?.isStopping === true || (snapshot?.rememberedLoads ?? []).length > 0;
+export function isLoadBannerShown(snapshot: LoadBannerInput | null): boolean {
+  return isLeavingLoadOn(snapshot) || (snapshot?.rememberedLoads ?? []).length > 0;
 }
 
 /** Whether the server lets a screen release the load (VW-848). Every level above `off` does. */

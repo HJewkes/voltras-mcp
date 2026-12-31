@@ -315,6 +315,8 @@ export interface ServerState {
   rememberedLoads?: () => RememberedLoad[];
   /** Set once `voltras-mcp serve` has begun to stop, so every screen can say so (VW-1281). */
   isStopping?: boolean;
+  /** Decided once, as the stop begins: a unit may hold a load that this leaves on (VW-1281). */
+  mayLeaveLoadOn?: boolean;
   /**
    * Connected MCP clients, keyed by `clientId` (VMCP-01.60). Today `runServer`
    * registers exactly one — the stdio client — but every tool registration

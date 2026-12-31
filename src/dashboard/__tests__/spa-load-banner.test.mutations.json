@@ -32,9 +32,26 @@
     {
       "name": "the stopping line is left out",
       "file": "src/dashboard/spa/panels/load-banner.ts",
-      "find": "  if (snapshot?.isStopping === true) return { title: LINES.stopping.text, detail: null };\n",
+      "find": "  if (isLeavingLoadOn(snapshot)) return { title: LINES.stopping.text, detail: null };\n",
       "replace": "",
       "kills": ["says that the server is stopping before anything else"]
+    },
+    {
+      "name": "a stop always shows the banner",
+      "file": "src/dashboard/spa/adapter.ts",
+      "find": "snapshot?.isStopping === true && snapshot.mayLeaveLoadOn !== false",
+      "replace": "snapshot?.isStopping === true",
+      "kills": ["says nothing of a stop that leaves no load on"]
+    },
+    {
+      "name": "a stop that does not say shows no banner",
+      "file": "src/dashboard/spa/adapter.ts",
+      "find": "snapshot?.isStopping === true && snapshot.mayLeaveLoadOn !== false",
+      "replace": "snapshot?.isStopping === true && snapshot.mayLeaveLoadOn === true",
+      "kills": [
+        "says so when an older server does not say whether a load stays on",
+        "says that the server is stopping before anything else"
+      ]
     }
   ]
 }

@@ -431,7 +431,8 @@ hides the button only on a fresh `false`: when updates stop arriving, the button
 `{ side, weightLbs, ageMs }`: the weight last seen on it and how long ago. A field is `null` when
 it is not known (`src/state/load-record.ts`<!-- anchor: export interface RememberedLoad -->). While
 the list is not empty, `mayBeLoaded` is `true`. An empty list does not mean that a unit is unloaded.
-Every page shows a banner while the list is not empty, and while `isStopping` is `true`. While the
+Every page shows a banner while the list is not empty, and during a stop that may leave a load on.
+While the
 banner shows and no unit is connected, the button is hidden, because a release has nothing to
 reach: a call then releases nothing and answers `{ ok: false, sides: [] }`
 (`src/dashboard/spa/control/release-load.ts`<!-- anchor: export function hasNoUnitToRelease -->).
@@ -456,7 +457,8 @@ the page's write token, and is a 404 on a server that Claude started. The body i
   stops. It never sends an unload.
 
 Before the server ends, by this route or by a signal, `/api/stream` sends a `stopping` event and a
-last snapshot with `isStopping: true`.
+last snapshot with `isStopping: true`. Its `mayLeaveLoadOn` is decided as the stop begins: `false`
+only when no unit may be loaded, and an unknown load counts as loaded. Then the page shows no banner.
 
 ## Control commands
 

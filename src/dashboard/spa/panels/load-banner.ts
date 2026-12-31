@@ -4,7 +4,7 @@
 import { LOAD_BANNER_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import type { RememberedLoad } from '../../../state/load-record.js';
-import { isLoadBannerShown, type Snapshot } from '../adapter';
+import { isLeavingLoadOn, isLoadBannerShown, type Snapshot } from '../adapter';
 import { formatMass, type MassUnit } from '../live-page/mass';
 
 const MINUTE_MS = 60_000;
@@ -18,12 +18,12 @@ export interface LoadBannerWords {
 
 /** Null when there is nothing to say. `staleMs` is how long ago the snapshot came. */
 export function loadBannerWords(
-  snapshot: Pick<Snapshot, 'rememberedLoads' | 'isStopping'> | null,
+  snapshot: Pick<Snapshot, 'rememberedLoads' | 'isStopping' | 'mayLeaveLoadOn'> | null,
   unit: MassUnit,
   staleMs = 0,
 ): LoadBannerWords | null {
   if (!isLoadBannerShown(snapshot)) return null;
-  if (snapshot?.isStopping === true) return { title: LINES.stopping.text, detail: null };
+  if (isLeavingLoadOn(snapshot)) return { title: LINES.stopping.text, detail: null };
   const loads = snapshot?.rememberedLoads ?? [];
   return { title: titleWords(loads, unit), detail: detailWords(loads, staleMs) };
 }

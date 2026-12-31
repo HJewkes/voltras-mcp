@@ -74,6 +74,14 @@ it('says that the server is stopping before anything else', () => {
   });
 });
 
+it('says so when an older server does not say whether a load stays on', () => {
+  expect(loadBannerWords({ isStopping: true }, 'lbs')?.title).toContain('may still be on');
+});
+
+it('says nothing of a stop that leaves no load on', () => {
+  expect(loadBannerWords({ isStopping: true, mayLeaveLoadOn: false }, 'lbs')).toBeNull();
+});
+
 it('says nothing with nothing to say', () => {
   expect(words()).toBeNull();
   expect(loadBannerWords(null, 'lbs')).toBeNull();

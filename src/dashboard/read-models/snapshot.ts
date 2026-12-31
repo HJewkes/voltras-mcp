@@ -269,6 +269,11 @@ export interface SnapshotResponse {
   rememberedLoads: RememberedLoad[];
   /** The server is about to end, and leaves any load on (VW-1281). */
   isStopping: boolean;
+  /**
+   * With `isStopping`: whether a unit may hold a load, decided as the stop began. A unit whose load
+   * is not known counts. It says nothing before a stop.
+   */
+  mayLeaveLoadOn: boolean;
 }
 
 /** The rig fields the wall reads (VW-1112). Absent fields are unknown, never 0. */
@@ -347,6 +352,7 @@ export interface SnapshotInput {
   mayBeLoaded?: boolean | undefined;
   rememberedLoads?: RememberedLoad[] | undefined;
   isStopping?: boolean | undefined;
+  mayLeaveLoadOn?: boolean | undefined;
 }
 
 /**
@@ -427,5 +433,6 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     mayBeLoaded: input.mayBeLoaded ?? true,
     rememberedLoads: input.rememberedLoads ?? [],
     isStopping: input.isStopping ?? false,
+    mayLeaveLoadOn: input.mayLeaveLoadOn ?? true,
   };
 }

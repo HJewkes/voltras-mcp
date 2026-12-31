@@ -517,6 +517,8 @@ export interface DashboardServerState {
   rememberedLoads?: () => RememberedLoad[];
   /** The server has begun to stop. */
   isStopping?: boolean;
+  /** That stop may leave a load on. */
+  mayLeaveLoadOn?: boolean;
 }
 
 /** Default `?limit=` for `/api/exercises`; the seed catalog is ~30 entries. */
@@ -2572,7 +2574,7 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
   // Both before any wait, so they are as old as the live state above.
   const freshness = snapshotFreshness(state);
   const remembered = state.rememberedLoads?.() ?? [];
-  const { isStopping } = state;
+  const { isStopping, mayLeaveLoadOn } = state;
   const mayBeLoaded = remembered.length > 0 || state.control?.mayBeLoaded();
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
@@ -2594,6 +2596,7 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
       mayBeLoaded,
       rememberedLoads: remembered,
       isStopping,
+      mayLeaveLoadOn,
       freshness,
       nextExercise,
       workoutOffer,

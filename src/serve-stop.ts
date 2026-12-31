@@ -88,6 +88,8 @@ function unitNames(held: HeldUnit[]): string {
 /** Everything `serve` does for the units before it ends. Never rejects, and sends them nothing. */
 export async function leaveUnits(state: ServerState): Promise<void> {
   state.isStopping = true;
+  // Decided here, because a screen keeps the last snapshot after the server has gone.
+  state.mayLeaveLoadOn = unitsThatMayBeLoaded(state).length > 0;
   recordLoads(state, true);
   state.liveSignals?.emit({ type: 'stopping', data: {} });
   await Promise.all([

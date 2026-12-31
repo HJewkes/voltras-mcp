@@ -19,6 +19,7 @@ import { log } from '../logger.js';
 import { startServe, type RunningServe } from '../serve.js';
 import { STOP_PATH } from '../serve-stop.js';
 import { recordLoads } from '../state/load-record.js';
+import { readSlotLoadState } from '../state/load-state.js';
 import { LEAVE_WEIGHT_ON, stopServe } from '../stop-command.js';
 import { connectUnit, offerTwoUnits, report, type Side } from './fixtures/practice-units.js';
 
@@ -104,6 +105,16 @@ async function hearUntilCut({ body }: Response): Promise<string> {
     // The server closes with the stream open.
   }
   return heard;
+}
+
+/** What an open screen keeps showing once the server has gone. */
+async function lastSnapshotOf(serve: RunningServe & { port: number }): Promise<SnapshotResponse> {
+  const stream = await fetch(`${originOf(serve.port)}/api/stream`);
+  serve.stop();
+  const snapshots = (await hearUntilCut(stream))
+    .split('\n\n')
+    .filter((event) => event.startsWith('event: snapshot'));
+  return JSON.parse(snapshots.at(-1)!.split('data: ')[1]!) as SnapshotResponse;
 }
 
 async function post(port: number, body: unknown, headers = {}): Promise<Response> {
@@ -240,9 +251,31 @@ describe('an ending that nothing can refuse', () => {
   it('tells an open screen before the server goes', async () => {
     const serve = await start();
     await connect(serve, 'left');
-    const stream = await fetch(`${originOf(serve.port)}/api/stream`);
-    serve.stop();
-    expect(await hearUntilCut(stream)).toContain('"isStopping":true');
+    expect(await lastSnapshotOf(serve)).toMatchObject({ isStopping: true, mayLeaveLoadOn: true });
+  });
+
+  it('tells it that no load stays on when every unit reported its release', async () => {
+    const serve = await start();
+    await connect(serve, 'left');
+    report(serve.state, 'left', 'released');
+    recordLoads(serve.state);
+    expect(await lastSnapshotOf(serve)).toMatchObject({ isStopping: true, mayLeaveLoadOn: false });
+  });
+
+  it('tells it that a load may stay on when a connected unit has not reported', async () => {
+    const serve = await start();
+    await connect(serve, 'left');
+    Object.assign(serve.state.slots.get('left')!.client, { _motorState: 'unknown' });
+    expect(readSlotLoadState(serve.state.slots.get('left')!)).toBe('unknown');
+    expect(await lastSnapshotOf(serve)).toMatchObject({ isStopping: true, mayLeaveLoadOn: true });
+  });
+
+  it('tells it that a load may stay on when only a unit that is away may hold one', async () => {
+    const first = await start();
+    await connect(first, 'right');
+    await first.close();
+    const second = await start();
+    expect(await lastSnapshotOf(second)).toMatchObject({ isStopping: true, mayLeaveLoadOn: true });
   });
 
   it('is one ending, however many ask during it', async () => {

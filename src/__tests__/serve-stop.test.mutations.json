@@ -96,6 +96,35 @@
       "find": "  if (args.some((arg) => arg !== LEAVE_WEIGHT_ON)) return notStopped(USAGE);\n",
       "replace": "",
       "kills": ["the stop command refuses an option it does not know, and does not stop"]
+    },
+    {
+      "name": "every stop says a load may stay on",
+      "file": "src/serve-stop.ts",
+      "find": "  state.mayLeaveLoadOn = unitsThatMayBeLoaded(state).length > 0;\n",
+      "replace": "  state.mayLeaveLoadOn = true;\n",
+      "kills": [
+        "an ending that nothing can refuse tells it that no load stays on when every unit reported its release"
+      ]
+    },
+    {
+      "name": "no stop says a load may stay on",
+      "file": "src/serve-stop.ts",
+      "find": "  state.mayLeaveLoadOn = unitsThatMayBeLoaded(state).length > 0;\n",
+      "replace": "  state.mayLeaveLoadOn = false;\n",
+      "kills": [
+        "an ending that nothing can refuse tells an open screen before the server goes",
+        "an ending that nothing can refuse tells it that a load may stay on when a connected unit has not reported",
+        "an ending that nothing can refuse tells it that a load may stay on when only a unit that is away may hold one"
+      ]
+    },
+    {
+      "name": "only a unit that is known to be loaded counts at the stop",
+      "file": "src/state/server-state.ts",
+      "find": "return slot.client.isConnected && readSlotLoadState(slot) !== 'unloaded';",
+      "replace": "return slot.client.isConnected && readSlotLoadState(slot) === 'loaded';",
+      "kills": [
+        "an ending that nothing can refuse tells it that a load may stay on when a connected unit has not reported"
+      ]
     }
   ]
 }

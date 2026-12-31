@@ -222,8 +222,9 @@ The command uses the same `VMCP_DASHBOARD_PORT` as `serve`, and works only from 
   (`src/serve-stop.ts`<!-- anchor: function refusalWords -->).
 - **To stop and leave the weight on,** add the option `--leave-weight-on`.
 - **It never unloads a unit.** Neither does Ctrl-C, a stop signal, a closed terminal or a logout.
-  Those cannot be refused, so `serve` saves the open set with its reps, keeps the record of the
-  load, and shows "Voltras is stopping. The weight may still be on." on every open page (`src/serve-stop.ts`<!-- anchor: export async function leaveUnits -->).
+  Those cannot be refused, so `serve` saves the open set with its reps and keeps the record of the
+  load. If a unit may be loaded, every open page says "Voltras is stopping. The weight may still be
+  on." (`src/serve-stop.ts`<!-- anchor: export async function leaveUnits -->).
 
 A server that Claude started is different: when its session closes while Claude has the units, it
 sends an unload. A closed terminal now ends it the same way.
