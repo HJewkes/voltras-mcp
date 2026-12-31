@@ -67,8 +67,8 @@
     {
       "name": "units the coach set apart are moved together",
       "file": "src/control/next-exercise.ts",
-      "find": "if (others.length > 0) {\n    if (half",
-      "replace": "if (others.length > 1) {\n    if (half",
+      "find": "if (others.length > 0) {\n    throw new Refusal('units_differ'",
+      "replace": "if (others.length > 1) {\n    throw new Refusal('units_differ'",
       "kills": [
         "two units that differ are left alone when the coach set them apart, and the snapshot offers nothing"
       ]

@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { log } from '../logger.js';
 import { readStaleLiveSession } from '../state/idle-session-close.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
+import type { StoredPlannedExercise } from '../store/types.js';
 import { deviceRowsOnly } from '../tools/plan-free-weight.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import { checkThen, Refusal, succeeded, type WorkoutDeps } from './workout-sessions.js';
@@ -83,16 +84,31 @@ async function planTap(plan: () => Promise<Move>, shownId: string): Promise<Move
 
 async function planMove(state: ServerState, half: HalfMove | undefined): Promise<Move> {
   const slots = ownerSessions(state);
+  const isApart = new Set(slots.map(exerciseIdOf)).size > 1;
+  if (isApart && half !== undefined && isUnfinished(half, slots)) return { ...half, slots };
+  const { workoutId, from, rows } = await readPlace(state, slots);
+  return { workoutId, from, to: nextLift(state, rows, from), slots };
+}
+
+/** Where the open workout is in the plan: what a move and the rest screen both start from. */
+export interface Place {
+  workoutId: string;
+  /** The lift in hand, on every unit. */
+  from: string;
+  rows: StoredPlannedExercise[];
+  slots: SlotState[];
+}
+
+/** Throws a `Refusal` when the units differ, or the lift in hand is not in the plan. */
+export async function readPlace(state: ServerState, slots: SlotState[]): Promise<Place> {
   const [from, ...others] = new Set(slots.map(exerciseIdOf));
   if (others.length > 0) {
-    if (half !== undefined && isUnfinished(half, slots)) return { ...half, slots };
     throw new Refusal('units_differ', 'The units are on different exercises. Ask the coach.');
   }
-  const workoutIds = await sharedWorkouts(state, slots);
-  for (const workoutId of workoutIds) {
+  for (const workoutId of await sharedWorkouts(state, slots)) {
     const rows = await state.store.getPlannedExercisesForTemplate(workoutId);
     if (from === undefined || !rows.some(({ exerciseId }) => exerciseId === from)) continue;
-    return { workoutId, from, to: nextLift(state, rows, from), slots };
+    return { workoutId, from, rows, slots };
   }
   throw new Refusal('not_in_plan', 'This exercise is not in the planned workout. Ask the coach.');
 }

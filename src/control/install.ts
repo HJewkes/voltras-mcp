@@ -9,6 +9,7 @@ import { endWorkoutCommand } from './end-workout.js';
 import { createNextExercise } from './next-exercise.js';
 import { readOfferedLoad } from './read-offer.js';
 import { createDashboardControl, type DashboardControl } from './release-load.js';
+import { readRestNext } from './rest-next.js';
 import { readWorkoutOffer, startWorkoutCommand } from './start-workout.js';
 
 export function installDashboardControl(state: ServerState): DashboardControl {
@@ -28,5 +29,6 @@ export function installDashboardControl(state: ServerState): DashboardControl {
     next.read,
     () => readOfferedLoad(state),
     () => readWorkoutOffer(state),
+    (offered) => readRestNext(state, offered),
   );
 }

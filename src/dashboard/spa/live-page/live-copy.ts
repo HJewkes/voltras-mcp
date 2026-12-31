@@ -206,9 +206,3 @@ export function derivedTargetsCaption(session: TargetProvenance): string | null 
   const line = session.derivedStaleDays == null ? LINES.derivedTargets : LINES.derivedTargetsStale;
   return fillSlots(line.text, { date });
 }
-
-/** A "set n of m" line, marked when the set count is last time's rather than the plan's. */
-export function setCountLine(line: string, session: TargetProvenance): string {
-  if (session.prescriptionSource !== 'derived') return line;
-  return fillSlots(LINES.derivedSetCount.text, { line });
-}

@@ -267,10 +267,12 @@ export function LivePage({
   const isPhone = useIsPhoneViewport();
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
   const isResting = !isSetOpen && !stageIsEmpty(model) && !stageIsEnded(model);
-  // The load card says what is on the units, so the line above it gives the plan.
+  // The load card says what is on the units, so the line above it gives the plan. A rest before a
+  // new lift has no card.
   const hasPlannedLine =
     isResting &&
     readLoadView(snapshot) !== null &&
+    snapshot?.restNext?.move !== 'next_exercise' &&
     model.session.plannedExercises.some((e) => e.active && e.weightLbs !== null);
   const headerLoad = hasPlannedLine || hasLoadDoubt ? null : (bar?.load ?? null);
   const isCardDue = useHasLoadCard() && (stageIsEmpty(model) || hasLoadDoubt);

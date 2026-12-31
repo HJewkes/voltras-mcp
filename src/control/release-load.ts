@@ -14,6 +14,7 @@ import { unloadBar, type SideVerdictName } from '../tools/bar-unload.js';
 import { readSlotLoadState } from '../state/load-state.js';
 import { mayAnyUnitBeLoaded, type ServerState } from '../state/server-state.js';
 import type { NextExercise } from './next-exercise.js';
+import type { RestNext } from './rest-next.js';
 import type { WorkoutOffer } from './start-workout.js';
 import type { OfferedLoad } from './offered-load.js';
 import { CommandRunner, type ControlCommand } from './run-command.js';
@@ -41,6 +42,8 @@ export interface DashboardControl {
   workoutOffer(): Promise<WorkoutOffer | null>;
   /** The load a tap could apply (VW-1143), or null below level `load`. */
   offeredLoad(): Promise<OfferedLoad | null>;
+  /** The next planned set, given the lift `nextExercise` names, or null when it is not certain. */
+  restNext(offered: NextExercise | null): Promise<RestNext | null>;
 }
 
 export function createDashboardControl(
@@ -50,6 +53,7 @@ export function createDashboardControl(
   nextExercise: DashboardControl['nextExercise'] = () => Promise.resolve(null),
   readOffer: DashboardControl['offeredLoad'] = () => Promise.resolve(null),
   readWorkout: DashboardControl['workoutOffer'] = () => Promise.resolve(null),
+  restNext: DashboardControl['restNext'] = () => Promise.resolve(null),
 ): DashboardControl {
   const bootId = randomUUID();
   const isWorkoutOn = controlIncludes(config.dashboardControl, 'workout');
@@ -63,6 +67,7 @@ export function createDashboardControl(
     nextExercise,
     workoutOffer: () => (isWorkoutOn ? readWorkout() : Promise.resolve(null)),
     offeredLoad: () => (isLoadOn ? readOffer() : Promise.resolve(null)),
+    restNext,
   });
 }
 
