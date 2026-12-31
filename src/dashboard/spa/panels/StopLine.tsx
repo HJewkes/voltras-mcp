@@ -9,7 +9,7 @@ import {
 
 import { allowsRelease, hasOpenSet } from '../adapter';
 import { ReleaseLoad } from '../control/ReleaseLoad';
-import { isReleaseShown, releaseStore } from '../control/release-load';
+import { hasNoUnitToRelease, isReleaseShown, releaseStore } from '../control/release-load';
 import { dashboardStore } from '../store';
 
 const WALL_MIN_WIDTH = 1600;
@@ -25,7 +25,8 @@ function fontSizeFor(width: number): number {
  * How to stop, on every route while any unit has a set open (VW-1130). Deliberately not a
  * control: a plain full-width band with no handler, icon or alarm colour, because the page
  * cannot stop a unit and must not look as if it can. Where the server allows it, "Release load"
- * sits beside the line, and both stay between sets while a unit may be loaded (VW-848).
+ * sits beside the line, and both stay between sets while a unit may be loaded (VW-848). With no
+ * unit connected the line stays alone (VW-1281).
  */
 export function StopLine(): React.JSX.Element | null {
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
@@ -38,7 +39,8 @@ export function StopLine(): React.JSX.Element | null {
         <StopText fontSize={fontSizeFor(width)} />
       </View>
     );
-    return isReleaseDue ? <ReleaseLoad stopLine={line} /> : null;
+    if (isReleaseDue) return <ReleaseLoad stopLine={line} />;
+    return hasNoUnitToRelease({ snapshot, status }) ? <StopBand /> : null;
   }
   return snapshot !== null && hasOpenSet(snapshot) ? <StopBand /> : null;
 }

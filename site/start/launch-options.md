@@ -222,8 +222,8 @@ The command uses the same `VMCP_DASHBOARD_PORT` as `serve`, and works only from 
   (`src/serve-stop.ts`<!-- anchor: function refusalWords -->).
 - **To stop and leave the weight on,** add the option `--leave-weight-on`.
 - **It never unloads a unit.** Neither does Ctrl-C, a stop signal, a closed terminal or a logout.
-  Those cannot be refused, so `serve` saves the open set with its reps and keeps the record of the
-  load (`src/serve-stop.ts`<!-- anchor: export async function leaveUnits -->).
+  Those cannot be refused, so `serve` saves the open set with its reps, keeps the record of the
+  load, and shows "Voltras is stopping. The weight may still be on." on every open page (`src/serve-stop.ts`<!-- anchor: export async function leaveUnits -->).
 
 A server that Claude started is different: when its session closes while Claude has the units, it
 sends an unload. A closed terminal now ends it the same way.
@@ -235,11 +235,11 @@ sees with a load on: the side, the weight and the time
 (`src/state/load-record.ts`<!-- anchor: export function recordLoads -->). A crash does not lose it.
 Only the unit's own report of a release removes it, and it does not expire.
 
-After a restart, until the unit connects and reports, the server counts it as "may be loaded". The
-pages read that as [`mayBeLoaded` and `rememberedLoads`](/reference/dashboard-api#release-load), and
-"Release load" shows if it is turned on. With no unit connected a tap releases nothing and answers
-"Not confirmed. Use the unit's controls." The server never calls a unit unloaded because it knows
-nothing about it.
+After a restart, a banner at the top of every page says for example "May still be loaded: 40 lb
+each", with how long ago that was seen. It goes when the unit connects, and has no close button
+(`src/dashboard/spa/panels/LoadBanner.tsx`). While no unit is connected, "Release load" is hidden,
+because it has nothing to reach. The server never calls a unit unloaded because it knows nothing
+about it.
 
 ## Resources and subscriptions
 

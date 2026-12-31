@@ -1,6 +1,6 @@
 import { createStore } from 'zustand/vanilla';
 
-import { hasOpenSet, type Snapshot } from '../adapter';
+import { hasOpenSet, isLoadBannerShown, type Snapshot } from '../adapter';
 import { writeJson } from '../api-client';
 import { dashboardStore, type DashboardState } from '../store';
 
@@ -108,6 +108,21 @@ export function isReleaseShown(
   { snapshot, status }: Pick<DashboardState, 'snapshot' | 'status'>,
 ): boolean {
   if (snapshot !== null && hasOpenSet(snapshot)) return true;
+  if (state.isHolding || state.isSending) return true;
+  if (hasNoUnitToRelease({ snapshot, status })) return false;
   if (status !== 'ok' || snapshot?.mayBeLoaded !== false) return true;
-  return state.isHolding || state.isSending || state.result !== null;
+  return state.result !== null;
+}
+
+/**
+ * The load banner is up and no unit is connected, so a release has nothing to reach (VW-1281).
+ * An old snapshot cannot say that no unit has connected since, unless the server was stopping.
+ */
+export function hasNoUnitToRelease({
+  snapshot,
+  status,
+}: Pick<DashboardState, 'snapshot' | 'status'>): boolean {
+  if (snapshot === null || !isLoadBannerShown(snapshot)) return false;
+  if (status !== 'ok' && snapshot.isStopping !== true) return false;
+  return !snapshot.devices.some(({ device }) => device.connected === true);
 }

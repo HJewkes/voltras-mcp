@@ -431,6 +431,10 @@ hides the button only on a fresh `false`: when updates stop arriving, the button
 `{ side, weightLbs, ageMs }`: the weight last seen on it and how long ago. A field is `null` when
 it is not known (`src/state/load-record.ts`<!-- anchor: export interface RememberedLoad -->). While
 the list is not empty, `mayBeLoaded` is `true`. An empty list does not mean that a unit is unloaded.
+Every page shows a banner while the list is not empty, and while `isStopping` is `true`. While the
+banner shows and no unit is connected, the button is hidden, because a release has nothing to
+reach: a call then releases nothing and answers `{ ok: false, sides: [] }`
+(`src/dashboard/spa/control/release-load.ts`<!-- anchor: export function hasNoUnitToRelease -->).
 
 Each entry of `devices` has its own `loadState`, at every level: `loaded`, `unloaded` or `unknown`,
 which may be loaded. A unit that is not connected reads `unknown`, unless it reported its release

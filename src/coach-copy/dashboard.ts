@@ -263,6 +263,65 @@ export const RELEASE_LINES = {
   ),
 } as const satisfies Record<string, Fragment>;
 
+const LOAD_BANNER_WORDS =
+  'A unit holds its load with no link and no server, so the banner says what was last seen on it and ' +
+  'never that it is free. The owner gave these words for VW-1281.';
+
+// The banner for a unit that is away and may hold a load, and for a server that is stopping (VW-1281).
+export const LOAD_BANNER_LINES = {
+  left: engineeringDefault('chrome.load-banner.left', 'Left', LOAD_BANNER_WORDS),
+  right: engineeringDefault('chrome.load-banner.right', 'Right', LOAD_BANNER_WORDS),
+  aUnit: engineeringDefault('chrome.load-banner.a-unit', 'A unit', LOAD_BANNER_WORDS),
+  one: engineeringDefault(
+    'chrome.load-banner.one',
+    '{{unit}} may still be loaded',
+    LOAD_BANNER_WORDS,
+  ),
+  oneWith: engineeringDefault(
+    'chrome.load-banner.one-with',
+    '{{unit}} may still be loaded: {{weight}}',
+    LOAD_BANNER_WORDS,
+  ),
+  units: engineeringDefault(
+    'chrome.load-banner.units',
+    'The units may still be loaded',
+    LOAD_BANNER_WORDS,
+  ),
+  unitsWith: engineeringDefault(
+    'chrome.load-banner.units-with',
+    'May still be loaded: {{weight}}',
+    LOAD_BANNER_WORDS,
+  ),
+  each: engineeringDefault('chrome.load-banner.each', '{{weight}} each', LOAD_BANNER_WORDS),
+  sides: engineeringDefault(
+    'chrome.load-banner.sides',
+    '{{left}} left, {{right}} right',
+    LOAD_BANNER_WORDS,
+  ),
+  seen: engineeringDefault('chrome.load-banner.seen', 'Last seen {{ago}}.', LOAD_BANNER_WORDS),
+  check: engineeringDefault(
+    'chrome.load-banner.check',
+    'Check the unit, then reconnect.',
+    LOAD_BANNER_WORDS,
+  ),
+  justNow: engineeringDefault('chrome.load-banner.just-now', 'just now', LOAD_BANNER_WORDS),
+  minute: engineeringDefault('chrome.load-banner.minute', '1 minute ago', LOAD_BANNER_WORDS),
+  minutes: engineeringDefault(
+    'chrome.load-banner.minutes',
+    '{{count}} minutes ago',
+    LOAD_BANNER_WORDS,
+  ),
+  hour: engineeringDefault('chrome.load-banner.hour', '1 hour ago', LOAD_BANNER_WORDS),
+  hours: engineeringDefault('chrome.load-banner.hours', '{{count}} hours ago', LOAD_BANNER_WORDS),
+  day: engineeringDefault('chrome.load-banner.day', '1 day ago', LOAD_BANNER_WORDS),
+  days: engineeringDefault('chrome.load-banner.days', '{{count}} days ago', LOAD_BANNER_WORDS),
+  stopping: engineeringDefault(
+    'chrome.load-banner.stopping',
+    'Voltras is stopping. The weight may still be on.',
+    LOAD_BANNER_WORDS,
+  ),
+} as const satisfies Record<string, Fragment>;
+
 const WORKOUT_WORDS =
   'Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in ' +
   'VW-1143; the lines for refusals and failures follow them.';
@@ -742,6 +801,7 @@ export const DASHBOARD_FRAGMENT_LIST: readonly Fragment[] = [
   ...Object.values(LIVE_FRAGMENTS),
   ...Object.values(REST_LINES),
   ...Object.values(RELEASE_LINES),
+  ...Object.values(LOAD_BANNER_LINES),
   ...Object.values(WORKOUT_LINES),
   ...Object.values(LOAD_LINES),
   ...Object.values(CALIBRATION_FRAGMENTS),

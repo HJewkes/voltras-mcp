@@ -71,13 +71,6 @@
       "kills": ["where the button shows is absent when control is off"]
     },
     {
-      "name": "the answer goes with the set",
-      "file": "src/dashboard/spa/control/release-load.ts",
-      "find": "return state.isHolding || state.isSending || state.result !== null;",
-      "replace": "return false;",
-      "kills": ["what it says afterwards keeps the answer on screen when the release ends the set"]
-    },
-    {
       "name": "a stale snapshot hides the button",
       "file": "src/dashboard/spa/control/release-load.ts",
       "find": "status !== 'ok' || ",
@@ -134,6 +127,48 @@
       "kills": [
         "what it says afterwards shows \"Released\" for its full time on units that now read unloaded"
       ]
+    },
+    {
+      "name": "the answer goes with the set",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "return state.result !== null;",
+      "replace": "return false;",
+      "kills": ["what it says afterwards keeps the answer on screen when the release ends the set"]
+    },
+    {
+      "name": "a hold goes with the unit",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "  if (state.isHolding || state.isSending) return true;\n",
+      "replace": "",
+      "kills": ["with no unit connected keeps a release that is on its way"]
+    },
+    {
+      "name": "the button stays with no unit to release",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "  if (hasNoUnitToRelease({ snapshot, status })) return false;\n",
+      "replace": "",
+      "kills": ["with no unit connected hides the button and keeps the stop line"]
+    },
+    {
+      "name": "the button stays away once a unit is connected",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "return !snapshot.devices.some(({ device }) => device.connected === true);",
+      "replace": "return true;",
+      "kills": ["with no unit connected brings the button back as soon as one unit is connected"]
+    },
+    {
+      "name": "an old snapshot hides the button",
+      "file": "src/dashboard/spa/control/release-load.ts",
+      "find": "  if (status !== 'ok' && snapshot.isStopping !== true) return false;\n",
+      "replace": "",
+      "kills": ["with no unit connected brings the button back when the server stops answering"]
+    },
+    {
+      "name": "the stop line goes with the button",
+      "file": "src/dashboard/spa/panels/StopLine.tsx",
+      "find": "return hasNoUnitToRelease({ snapshot, status }) ? <StopBand /> : null;",
+      "replace": "return null;",
+      "kills": ["with no unit connected hides the button and keeps the stop line"]
     }
   ]
 }

@@ -489,6 +489,13 @@ export function hasOpenSet(snapshot: Snapshot): boolean {
   );
 }
 
+/** A unit that is away may hold a load, or the server is about to leave one on (VW-1281). */
+export function isLoadBannerShown(
+  snapshot: Pick<Snapshot, 'rememberedLoads' | 'isStopping'> | null,
+): boolean {
+  return snapshot?.isStopping === true || (snapshot?.rememberedLoads ?? []).length > 0;
+}
+
 /** Whether the server lets a screen release the load (VW-848). Every level above `off` does. */
 export function allowsRelease(snapshot: Snapshot | null): boolean {
   return (snapshot?.control ?? 'off') !== 'off';

@@ -133,3 +133,27 @@ describe('the stop line', () => {
     expect((line?.firstElementChild as HTMLElement).style.fontSize).toBe(fontSize);
   });
 });
+
+describe('the load banner', () => {
+  const loadBanner = (): HTMLElement | null =>
+    document.querySelector('[data-testid="load-banner"]');
+  const away = { side: 'left', weightLbs: 40, ageMs: 0 } as const;
+
+  it.each(ROUTES)('is above all else on the $name route while a unit is away', async (route) => {
+    await show(route, { ...snapshot(OPEN_SET, null), rememberedLoads: [away] });
+
+    expect(loadBanner()?.textContent).toBe(
+      'Left may still be loaded: 40 lbLast seen just now. Check the unit, then reconnect.',
+    );
+    const order = loadBanner()!.compareDocumentPosition(band()!);
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it('goes by itself when the unit is back, and cannot be closed', async () => {
+    await show(EVERY_ROUTE.live, { ...snapshot(null, null), rememberedLoads: [away] });
+    expect(loadBanner()?.querySelector('[role="button"], button')).toBeNull();
+    await show(EVERY_ROUTE.live, { ...snapshot(null, null), rememberedLoads: [] });
+
+    expect(loadBanner()).toBeNull();
+  });
+});
