@@ -18,15 +18,15 @@
     {
       "name": "the load is said twice in one lift",
       "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
-      "find": "isCovered = hasCard || session",
-      "replace": "isCovered = session",
+      "find": "  if (isCovered) return { line };\n",
+      "replace": "",
       "kills": ["a rest before another set of the same lift leaves the load to the card"]
     },
     {
       "name": "no planned load without a card",
       "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
-      "find": "(isCovered ? {} : { lift })",
-      "replace": "{}",
+      "find": "return { line, lift, ",
+      "replace": "return { line, ",
       "kills": [
         "a rest before another set of the same lift gives the planned load where there is no card"
       ]
@@ -41,18 +41,9 @@
       ]
     },
     {
-      "name": "the card goes with no button to move on",
-      "file": "src/dashboard/spa/live-page/next-lift.ts",
-      "find": "!next.isNewLift || offered == null) return undefined;\n  return next.lift.exerciseId === offered.id ? next.lift : undefined;",
-      "replace": "!next.isNewLift) return undefined;\n  return next.lift;",
-      "kills": [
-        "a rest before a new lift keeps the load card when there is no Next exercise button"
-      ]
-    },
-    {
       "name": "the header gives the plan of the bar just finished",
       "file": "src/dashboard/spa/live-page/LivePage.tsx",
-      "find": "    agreedNewLift(model.session, snapshot?.nextExercise) === undefined &&\n",
+      "find": "    snapshot?.restNext?.move !== 'next_exercise' &&\n",
       "replace": "",
       "kills": [
         "a rest before a new lift has the load of the bar in hand in the header, not the plan"
@@ -61,8 +52,8 @@
     {
       "name": "a new lift with no load has only a dash",
       "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
-      "find": "{lift?.weightLbs === null && (",
-      "replace": "{lift === null && (",
+      "find": "lift.weightLbs === undefined && (",
+      "replace": "lift.weightLbs === null && (",
       "kills": ["a rest before a new lift says when the new lift has no planned load"]
     },
     {
@@ -85,8 +76,8 @@
     {
       "name": "the button is there under \"Do not lift\"",
       "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
-      "find": "isOffered = !hasDoubt && isNewLift",
-      "replace": "isOffered = isNewLift",
+      "find": "!hasDoubt && isNewLift && canMoveOn",
+      "replace": "isNewLift && canMoveOn",
       "kills": ["a rest before a new lift, on a phone has no button while a load is in doubt"]
     },
     {
@@ -117,67 +108,54 @@
       ]
     },
     {
-      "name": "the button's lift is not compared",
-      "file": "src/dashboard/spa/live-page/next-lift.ts",
-      "find": "next.lift.exerciseId === offered.id ? next.lift : undefined",
-      "replace": "next.lift",
+      "name": "the page counts the sets itself",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "const isNewLift = next?.move === 'next_exercise';",
+      "replace": "const isNewLift =\n    next?.move === 'next_exercise' ||\n    session.completedSets.length >= (session.plannedSets ?? Infinity);",
       "kills": [
-        "the place in the plan, on an iPad does not pair a free-weight lift with the button for a later one",
-        "the place in the plan, on a phone does not pair a free-weight lift with the button for a later one"
+        "the server alone says where the plan is, on an iPad keeps the card and names nothing when the server says it is not certain",
+        "the server alone says where the plan is, on an iPad keeps the card for another set, whatever the log says",
+        "the server alone says where the plan is, on a phone keeps the card and names nothing when the server says it is not certain",
+        "the server alone says where the plan is, on a phone keeps the card for another set, whatever the log says"
       ]
     },
     {
-      "name": "a second row reads as a new lift",
-      "file": "src/dashboard/spa/live-page/next-lift.ts",
-      "find": "isNewLift: !lift.active",
-      "replace": "isNewLift: true",
-      "kills": ["a rest before another set of the same lift leaves the load to the card"]
-    },
-    {
-      "name": "a warm-up counts as a planned set",
-      "file": "src/dashboard/spa/live-page/next-lift.ts",
-      "find": "set.setPurpose === 'working' && ",
-      "replace": "",
+      "name": "the page wants its own count to agree",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "const isNewLift = next?.move === 'next_exercise';",
+      "replace": "const isNewLift =\n    next?.move === 'next_exercise' &&\n    session.completedSets.length >= (session.plannedSets ?? 0);",
       "kills": [
-        "the place in the plan, on an iPad does not count a warmup set as a planned one",
-        "the place in the plan, on an iPad does not count a probe set as a planned one",
-        "the place in the plan, on an iPad does not count a technique set as a planned one",
-        "the place in the plan, on a phone does not count a warmup set as a planned one",
-        "the place in the plan, on a phone does not count a probe set as a planned one",
-        "the place in the plan, on a phone does not count a technique set as a planned one",
-        "does not count a warm-up of a lift that copies last time"
+        "the server alone says where the plan is, on an iPad moves on when told to, whatever the log says",
+        "the server alone says where the plan is, on a phone moves on when told to, whatever the log says"
       ]
     },
     {
-      "name": "only the lift in hand's sets count",
-      "file": "src/dashboard/spa/live-page/next-lift.ts",
-      "find": "row, i) => left[i]! > 0 &&",
-      "replace": "row, i) => row.active && left[i]! > 0 &&",
+      "name": "any next lift takes the card away",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "const isNewLift = next?.move === 'next_exercise';",
+      "replace": "const isNewLift = next != null && next.name !== session.exerciseName;",
       "kills": [
-        "the place in the plan, on an iPad is right after a lift done early",
-        "the place in the plan, on a phone is right after a lift done early"
+        "the server alone says where the plan is, on an iPad keeps the card before a lift the button does not go to, with its load",
+        "the server alone says where the plan is, on a phone keeps the card before a lift the button does not go to, with its load"
       ]
     },
     {
-      "name": "a move back reads as still finished",
-      "file": "src/dashboard/spa/live-page/next-lift.ts",
-      "find": "isInHand && current !== -1",
-      "replace": "current !== -1",
+      "name": "the load of another lift is left out",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": " && next?.name === session.exerciseName;",
+      "replace": ";",
       "kills": [
-        "the place in the plan, on an iPad is right after an early move back",
-        "the place in the plan, on an iPad is right after a move back to a finished lift",
-        "the place in the plan, on a phone is right after an early move back",
-        "the place in the plan, on a phone is right after a move back to a finished lift"
+        "the server alone says where the plan is, on an iPad keeps the card before a lift the button does not go to, with its load",
+        "the server alone says where the plan is, on a phone keeps the card before a lift the button does not go to, with its load"
       ]
     },
     {
-      "name": "the plan goes back to its start",
-      "file": "src/dashboard/spa/live-page/next-lift.ts",
-      "find": "i >= current && sets > 0",
-      "replace": "sets > 0",
+      "name": "the hint names a button that is not there",
+      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "find": "isNewLift && canMoveOn;",
+      "replace": "isNewLift;",
       "kills": [
-        "the place in the plan, on an iPad is right after a lift left out",
-        "the place in the plan, on a phone is right after a lift left out"
+        "a rest before a new lift says nothing about the weight when there is no Next exercise button"
       ]
     }
   ]

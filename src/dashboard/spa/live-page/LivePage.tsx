@@ -29,7 +29,6 @@ import {
   type DashboardModel,
   type LiveDashboardModel,
 } from './model';
-import { agreedNewLift } from './next-lift';
 import { FATIGUE_PANEL_CHROME, FATIGUE_PANEL_FALLBACK_BODY } from './panel-geometry';
 import type { DivergingHeroModel, LimbAsymmetry, LiveFatigueModel } from './fatigue-model';
 import { BarLoadCaption, BarUnitsChip } from './BarUnits';
@@ -273,7 +272,7 @@ export function LivePage({
   const hasPlannedLine =
     isResting &&
     readLoadView(snapshot) !== null &&
-    agreedNewLift(model.session, snapshot?.nextExercise) === undefined &&
+    snapshot?.restNext?.move !== 'next_exercise' &&
     model.session.plannedExercises.some((e) => e.active && e.weightLbs !== null);
   const headerLoad = hasPlannedLine || hasLoadDoubt ? null : (bar?.load ?? null);
   const isCardDue = useHasLoadCard() && (stageIsEmpty(model) || hasLoadDoubt);

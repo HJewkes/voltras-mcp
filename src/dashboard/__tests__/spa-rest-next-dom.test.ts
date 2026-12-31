@@ -65,6 +65,26 @@ const DONE = {
     },
   ],
 };
+type RestNext = NonNullable<Snapshot['restNext']>;
+const SQUAT_NEXT: RestNext = {
+  exerciseId: 'cable-squat',
+  name: 'Cable Squat',
+  sets: 3,
+  repsLow: 8,
+  weightLbs: 40,
+  setNumber: 2,
+  move: 'stay',
+};
+const TO_ROW: RestNext = {
+  exerciseId: 'cable-row',
+  name: 'Cable Row',
+  sets: 3,
+  repsLow: 8,
+  weightLbs: 80,
+  weightReading: { counts: 'total', eachLbs: 40 },
+  setNumber: 1,
+  move: 'next_exercise',
+};
 /** A rest after one set of Cable Squat, with Cable Row planned after it. */
 const resting = (over: Partial<Snapshot> = {}): Snapshot =>
   rest({
@@ -73,6 +93,7 @@ const resting = (over: Partial<Snapshot> = {}): Snapshot =>
     unitCoupling: undefined,
     offeredLoad: { ...OFFER, slots: ['left'] },
     nextExercise: { id: 'cable-row', name: 'Cable Row' },
+    restNext: TO_ROW,
     rest: TIMER,
     ...over,
   });
@@ -107,9 +128,13 @@ async function show(snapshot: Snapshot): Promise<void> {
   served = snapshot;
   await act(async () => store.getState().applySnapshot(snapshot, Date.now()));
 }
-async function showRest(plannedSets: number, over: Partial<Snapshot> = {}): Promise<void> {
-  await act(async () => store.getState().applyHistorical({ prescription: planOf(plannedSets) }));
-  await show(resting(over));
+/** A rest in which the server says this comes next. The plan and the log beside it stay the same. */
+async function showRest(
+  restNext: Snapshot['restNext'],
+  over: Partial<Snapshot> = {},
+): Promise<void> {
+  await act(async () => store.getState().applyHistorical({ prescription: planOf(3) }));
+  await show(resting({ restNext, ...over }));
 }
 
 const find = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
@@ -170,14 +195,14 @@ afterEach(() => vi.useRealTimers());
 
 describe('a rest before another set of the same lift', () => {
   it('leaves the load to the card', async () => {
-    await showRest(3);
+    await showRest(SQUAT_NEXT);
     expect(text('rest-countdown')).toContain('Next: Cable Squat, set 2 of 3Rest');
     expect(text('load-card')).toContain('Planned40lb');
     expect(text('rest-countdown')).not.toContain(HINT);
   });
 
   it('gives the planned load where there is no card', async () => {
-    await showRest(3, { control: 'workout' });
+    await showRest(SQUAT_NEXT, { control: 'workout' });
     expect(find('load-card')).toBeNull();
     expect(text('rest-countdown')).toContain('Next: Cable Squat, set 2 of 33 × 8 @ 40 lbRest');
   });
@@ -191,7 +216,7 @@ describe('a rest before a new lift', () => {
   const NEXT = 'Next: Cable Row, set 1 of 33 × 8 @ 80 lb total (40 each)';
 
   it('has no load card, and says how to set the weight', async () => {
-    await showRest(1);
+    await showRest(TO_ROW);
     expect(find('load-card')).toBeNull();
     expect(button('+5')).toBeNull();
     expect(text('rest-countdown')).toContain(NEXT + HINT);
@@ -203,198 +228,81 @@ describe('a rest before a new lift', () => {
     ['the page may not set a load', { control: 'workout' } as const],
     ['there is no Next exercise button', { nextExercise: null }],
   ])('says nothing about the weight when %s', async (_name, over) => {
-    await showRest(1, over);
+    await showRest(TO_ROW, over);
     expect(text('rest-countdown')).toContain(NEXT);
     expect(text('rest-countdown')).not.toContain(HINT);
   });
 
-  it('keeps the load card when there is no Next exercise button', async () => {
-    await showRest(1, { nextExercise: null });
-    expect(find('load-card')).not.toBeNull();
-  });
-
   it('has the load of the bar in hand in the header, not the plan', async () => {
-    await showRest(1, BAR);
+    await showRest(TO_ROW, BAR);
     expect(find('load-card')).toBeNull();
     expect(text('exercise-header')).toContain('35 + 35 lbs');
   });
 
   it('says when the new lift has no planned load', async () => {
-    const plan = planOf(1);
-    const [squat, row] = plan.exercises!;
-    const exercises = [squat, { ...row, weightLbs: undefined, weightReading: undefined }];
-    await act(async () =>
-      store.getState().applyHistorical({ prescription: { ...plan, exercises } }),
-    );
-    await show(resting());
+    const { weightLbs: _load, weightReading: _reading, ...bare } = TO_ROW;
+    await showRest(bare);
     expect(text('rest-countdown')).toContain('3 × 8 @ — lbNo planned load');
   });
 
   it('keeps "Do not lift" up', async () => {
-    await showRest(3);
+    await showRest(SQUAT_NEXT);
     await act(async () => button('Apply')!.click());
     await pass(0);
     expect(find('load-unconfirmed')).not.toBeNull();
-    await showRest(1);
+    await showRest(TO_ROW);
     expect(find('load-unconfirmed')).not.toBeNull();
     expect(text('rest-countdown')).not.toContain(HINT);
   });
 });
 
-const SQUAT = planOf(1).exercises![0]!;
-const ROW = planOf(1).exercises![1]!;
-const PRESS = {
-  ...SQUAT,
-  exerciseId: 'dumbbell-press',
-  name: 'Dumbbell Press',
-  active: false,
-  sets: 4,
-  weightLbs: 50,
-};
-type Lift = typeof SQUAT;
-type Purpose = 'working' | 'warmup' | 'probe' | 'technique';
-
-interface Step {
-  /** The lifts of the finished sets, in the order they were done. */
-  log: (Lift | [Lift, Purpose])[];
-  /** The lift the session is on. */
-  on?: Lift;
-  /** The lift the server's Next exercise button goes to; null where it refuses. */
-  offered?: Lift | null;
-}
-/** A rest in a workout with these rows. */
-async function showPlan(rows: Lift[], { log, on = SQUAT, offered = ROW }: Step): Promise<void> {
-  const exercises = rows.map((row, order) => ({
-    ...row,
-    order,
-    active: row.exerciseId === on.exerciseId,
-  }));
-  const completed = log.map((entry, i) => {
-    const [lift, setPurpose] = Array.isArray(entry) ? entry : [entry, 'working' as const];
-    const { device, set } = DONE.completed[0]!;
-    const { exerciseId, name: exerciseName } = lift;
-    return { device, exerciseId, exerciseName, set: { ...set, setId: `set-${i}`, setPurpose } };
-  });
-  const sets = { ...DONE, completed };
-  const { sets: count } = exercises.find((row) => row.active)!;
-  const prescription = { ...planOf(1), sets: count, exercises };
-  await act(async () => store.getState().applyHistorical({ prescription }));
-  await show(
-    resting({
-      sets,
-      devices: [{ ...unit('left', 35), sets }],
-      session: { sessionId: 'sess-1', exerciseName: on.name },
-      nextExercise: offered && { id: offered.exerciseId!, name: offered.name },
-    }),
-  );
-}
-const restText = () => text('rest-countdown');
-const isToldToMove = () => restText()!.includes(HINT) || find('next-lift-card') !== null;
-
 describe.each([
   ['an iPad', 1180, 820],
   ['a phone', 390, 844],
-] as const)('the place in the plan, on %s', (_name, w, h) => {
+] as const)('the server alone says where the plan is, on %s', (_name, w, h) => {
   beforeEach(() => useDevice(w, h));
-  const SQUAT_3 = { ...SQUAT, sets: 3 };
+  const isToldToMove = () =>
+    text('rest-countdown')!.includes(HINT) || find('next-lift-card') !== null;
+  /** Every planned squat done, by any count a page could make. */
+  const ALL_DONE = {
+    ...DONE,
+    completed: ['a', 'b', 'c', 'd'].map((setId) => ({
+      ...DONE.completed[0]!,
+      set: { ...DONE.completed[0]!.set, setId, purposeStated: true as const },
+      device: { connected: true, weightLbs: 100 },
+    })),
+  };
+  const done = { sets: ALL_DONE, devices: [{ ...unit('left', 35), sets: ALL_DONE }] };
 
-  it('does not pair a free-weight lift with the button for a later one', async () => {
-    await showPlan([SQUAT, PRESS, ROW], { log: [SQUAT] });
-    expect(restText()).toContain('Next: Dumbbell Press, set 1 of 44 × 8 @ 50 lb');
-    expect(isToldToMove()).toBe(false);
+  it.each([
+    ['says it is not certain', null],
+    ['is older and says nothing', undefined],
+  ])('keeps the card and names nothing when the server %s', async (_what, restNext) => {
+    await showRest(restNext, done);
     expect(find('load-card')).not.toBeNull();
+    expect(text('rest-countdown')).not.toContain('Next:');
+    expect(isToldToMove()).toBe(false);
   });
 
-  it.each(['warmup', 'probe', 'technique'] as const)(
-    'does not count a %s set as a planned one',
-    async (purpose) => {
-      const early: Step['log'] = [
-        [SQUAT, purpose],
-        [SQUAT, purpose],
-      ];
-      await showPlan([SQUAT, ROW], { log: early });
-      expect(restText()).toContain('Next: Cable Squat, set 1 of 1');
-      expect(find('load-card')).not.toBeNull();
-      expect(isToldToMove()).toBe(false);
-
-      await showPlan([SQUAT_3, ROW], { log: [...early, SQUAT] });
-      expect(restText()).toContain('Next: Cable Squat, set 2 of 3');
-      expect(find('load-card')).not.toBeNull();
-      expect(isToldToMove()).toBe(false);
-    },
-  );
-
-  // Every rest of two workouts with a lift planned twice. The server refuses a next exercise
-  // where the lift's two rows lead to different ones.
-  const AROUND = [SQUAT, ROW, SQUAT_3];
-  const TOGETHER = [SQUAT, SQUAT_3, ROW];
-  const rows3 = [ROW, ROW, ROW];
-  const onSquat = { on: SQUAT, offered: null };
-  const onRow = { on: ROW, offered: SQUAT };
-  const place = (lift: Lift, set: number, sets: number) =>
-    `Next: ${lift.name}, set ${set} of ${sets}`;
-  const STEPS: [string, Lift[], Step, string | null, 'stay' | 'move'][] = [
-    ['the 1st squat', AROUND, { ...onSquat, log: [SQUAT] }, place(ROW, 1, 3), 'stay'],
-    ['the move to the rows', AROUND, { ...onRow, log: [SQUAT] }, place(ROW, 1, 3), 'stay'],
-    ['the 1st row', AROUND, { ...onRow, log: [SQUAT, ROW] }, place(ROW, 2, 3), 'stay'],
-    ['the last row', AROUND, { ...onRow, log: [SQUAT, ...rows3] }, place(SQUAT, 1, 3), 'move'],
-    ['the move back', AROUND, { ...onSquat, log: [SQUAT, ...rows3] }, place(SQUAT, 1, 3), 'stay'],
-    ['an early move back', AROUND, { ...onSquat, log: [SQUAT, ROW] }, place(SQUAT, 1, 3), 'stay'],
-    [
-      'the 2nd squat',
-      AROUND,
-      { ...onSquat, log: [SQUAT, ...rows3, SQUAT] },
-      place(SQUAT, 2, 3),
-      'stay',
-    ],
-    [
-      'the last squat',
-      AROUND,
-      { ...onSquat, log: [SQUAT, ...rows3, SQUAT, SQUAT, SQUAT] },
-      null,
-      'stay',
-    ],
-    ['the 1st squat of two rows', TOGETHER, { log: [SQUAT] }, place(SQUAT, 1, 3), 'stay'],
-    ['the 2nd squat of two rows', TOGETHER, { log: [SQUAT, SQUAT] }, place(SQUAT, 2, 3), 'stay'],
-    [
-      'the last squat of two rows',
-      TOGETHER,
-      { log: [SQUAT, SQUAT, SQUAT, SQUAT] },
-      place(ROW, 1, 3),
-      'move',
-    ],
-    [
-      'a move back to a finished lift',
-      [SQUAT, ROW],
-      { log: [SQUAT, [ROW, 'warmup']] },
-      null,
-      'stay',
-    ],
-    ['a lift left out', [PRESS, SQUAT, ROW], { log: [SQUAT] }, place(ROW, 1, 3), 'move'],
-    [
-      'a lift done early',
-      [SQUAT, ROW, PRESS],
-      { log: [...rows3, SQUAT] },
-      place(PRESS, 1, 4),
-      'stay',
-    ],
-  ];
-  it.each(STEPS)('is right after %s', async (_step, rows, step, line, way) => {
-    await showPlan(rows, step);
-    if (line === null) expect(restText()).not.toContain('Next:');
-    else expect(restText()).toContain(line);
-    expect(find('load-card') === null).toBe(way === 'move');
-    expect(isToldToMove()).toBe(way === 'move');
+  it('keeps the card for another set, whatever the log says', async () => {
+    await showRest(SQUAT_NEXT, done);
+    expect(find('load-card')).not.toBeNull();
+    expect(text('rest-countdown')).toContain('Next: Cable Squat, set 2 of 3');
+    expect(isToldToMove()).toBe(false);
   });
-});
 
-it('does not count a warm-up of a lift that copies last time', async () => {
-  const prescription = { ...planOf(3), source: 'derived' as const, exercises: undefined };
-  await act(async () => store.getState().applyHistorical({ prescription }));
-  const { device, set } = DONE.completed[0]!;
-  const warmup = { device, set: { ...set, setPurpose: 'warmup' as const } };
-  await show(resting({ sets: { ...DONE, completed: [warmup] } }));
-  expect(restText()).toContain('Next: Cable Squat, set 1 of 3 (last time)');
+  it('keeps the card before a lift the button does not go to, with its load', async () => {
+    await showRest({ ...TO_ROW, name: 'Dumbbell Press', move: 'stay' }, done);
+    expect(find('load-card')).not.toBeNull();
+    expect(text('rest-countdown')).toContain('Next: Dumbbell Press, set 1 of 33 × 8 @ 80 lb');
+    expect(isToldToMove()).toBe(false);
+  });
+
+  it('moves on when told to, whatever the log says', async () => {
+    await showRest(TO_ROW);
+    expect(find('load-card')).toBeNull();
+    expect(isToldToMove()).toBe(true);
+  });
 });
 
 describe('a rest before a new lift, on a phone', () => {
@@ -402,7 +310,7 @@ describe('a rest before a new lift, on a phone', () => {
   beforeEach(() => useDevice(390, 844));
 
   it('has a locked Next exercise button with the lift, under +30 s and Skip', async () => {
-    await showRest(1);
+    await showRest(TO_ROW);
     expect(card()).toContain('Next: Cable Row, set 1 of 33 × 8 @ 80 lb total (40 each)');
     expect(card()).toContain('Hold 1 second for Next exercise');
     expect(button('Next exercise')).toBeNull();
@@ -412,7 +320,7 @@ describe('a rest before a new lift, on a phone', () => {
   });
 
   it('asks, then sends the same command as the list', async () => {
-    await showRest(1);
+    await showRest(TO_ROW);
     await holdUnlock();
     await act(async () => button('Next exercise')!.click());
     expect(card()).toContain('Cable Row');
@@ -428,25 +336,25 @@ describe('a rest before a new lift, on a phone', () => {
     ['nothing comes next to move to', { nextExercise: null }],
     ['the page may not change the workout', { control: 'release' } as const],
   ])('has no button when %s', async (_name, over) => {
-    await showRest(1, over);
+    await showRest(TO_ROW, over);
     expect(card()).toBeNull();
     expect(text('rest-countdown')).toContain('Next: Cable Row, set 1 of 3');
   });
 
   it('has no button before another set of the same lift', async () => {
-    await showRest(3);
+    await showRest(SQUAT_NEXT);
     expect(card()).toBeNull();
   });
 
   it('has no button while a load is in doubt', async () => {
-    await showRest(3);
+    await showRest(SQUAT_NEXT);
     await act(async () => lock.unlock());
     await act(async () => button('Apply')!.click());
     await pass(400);
     await act(async () => button('Set 40 lb')!.click());
     await pass(0);
     expect(find('load-unconfirmed')).not.toBeNull();
-    await showRest(1);
+    await showRest(TO_ROW);
     expect(find('load-unconfirmed')).not.toBeNull();
     expect(card()).toBeNull();
   });

@@ -141,11 +141,6 @@ export const LIVE_FRAGMENTS = {
     sourceKind: 'paper',
     sourceRef: BREAK_AGE_SOURCE,
   },
-  derivedSetCount: engineeringDefault(
-    'live.derived-targets.set-count',
-    '{{line}} (last time)',
-    MARKS_LAST_TIME,
-  ),
 } as const satisfies Record<string, Fragment>;
 
 const SAYS_REST_LENGTH =
