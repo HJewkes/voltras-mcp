@@ -133,20 +133,3 @@ describe('the stop line', () => {
     expect((line?.firstElementChild as HTMLElement).style.fontSize).toBe(fontSize);
   });
 });
-
-describe('the last-seen load', () => {
-  const lastLoad = (): HTMLElement | null => document.querySelector('[data-testid="last-load"]');
-  const away = { side: 'left', weightLbs: 40, ageMs: 0 } as const;
-
-  it.each(ROUTES)('shows on the $name route while a unit is away', async (route) => {
-    await show(route, { ...snapshot(null, null), rememberedLoads: [away] });
-
-    expect(lastLoad()?.textContent).toBe('Left may be loaded. Last seen: 40 lb, just now.');
-  });
-
-  it('is absent with no such unit', async () => {
-    await show(EVERY_ROUTE.live, { ...snapshot(null, null), rememberedLoads: [] });
-
-    expect(lastLoad()).toBeNull();
-  });
-});

@@ -263,49 +263,6 @@ export const RELEASE_LINES = {
   ),
 } as const satisfies Record<string, Fragment>;
 
-const LAST_LOAD_WORDS =
-  'A unit holds its load with no link and no server, so the pages say what was last seen on it and ' +
-  'never that it is free. The first and last lines are worded in the plan for VW-1281.';
-
-// A unit that is not connected and may hold a load, and a server that is stopping (VW-1281).
-export const LAST_LOAD_LINES = {
-  mayBeLoaded: engineeringDefault('chrome.last-load.may-be', 'May be loaded.', LAST_LOAD_WORDS),
-  leftMayBeLoaded: engineeringDefault(
-    'chrome.last-load.left-may-be',
-    'Left may be loaded.',
-    LAST_LOAD_WORDS,
-  ),
-  rightMayBeLoaded: engineeringDefault(
-    'chrome.last-load.right-may-be',
-    'Right may be loaded.',
-    LAST_LOAD_WORDS,
-  ),
-  seenWith: engineeringDefault(
-    'chrome.last-load.seen-with',
-    'Last seen: {{weight}}, {{ago}}.',
-    LAST_LOAD_WORDS,
-  ),
-  seen: engineeringDefault('chrome.last-load.seen', 'Last seen {{ago}}.', LAST_LOAD_WORDS),
-  aSide: engineeringDefault('chrome.last-load.a-side', '{{weight}} a side', LAST_LOAD_WORDS),
-  eachSide: engineeringDefault(
-    'chrome.last-load.each-side',
-    '{{left}} left and {{right}} right',
-    LAST_LOAD_WORDS,
-  ),
-  justNow: engineeringDefault('chrome.last-load.just-now', 'just now', LAST_LOAD_WORDS),
-  minute: engineeringDefault('chrome.last-load.minute', '1 minute ago', LAST_LOAD_WORDS),
-  minutes: engineeringDefault('chrome.last-load.minutes', '{{count}} minutes ago', LAST_LOAD_WORDS),
-  hour: engineeringDefault('chrome.last-load.hour', '1 hour ago', LAST_LOAD_WORDS),
-  hours: engineeringDefault('chrome.last-load.hours', '{{count}} hours ago', LAST_LOAD_WORDS),
-  day: engineeringDefault('chrome.last-load.day', '1 day ago', LAST_LOAD_WORDS),
-  days: engineeringDefault('chrome.last-load.days', '{{count}} days ago', LAST_LOAD_WORDS),
-  stopping: engineeringDefault(
-    'chrome.last-load.stopping',
-    'Voltras is stopping. The weight may still be on.',
-    LAST_LOAD_WORDS,
-  ),
-} as const satisfies Record<string, Fragment>;
-
 const WORKOUT_WORDS =
   'Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in ' +
   'VW-1143; the lines for refusals and failures follow them.';
@@ -785,7 +742,6 @@ export const DASHBOARD_FRAGMENT_LIST: readonly Fragment[] = [
   ...Object.values(LIVE_FRAGMENTS),
   ...Object.values(REST_LINES),
   ...Object.values(RELEASE_LINES),
-  ...Object.values(LAST_LOAD_LINES),
   ...Object.values(WORKOUT_LINES),
   ...Object.values(LOAD_LINES),
   ...Object.values(CALIBRATION_FRAGMENTS),
