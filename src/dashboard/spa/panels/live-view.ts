@@ -314,7 +314,7 @@ function mapPrescriptionSource(
  * Whether the cables behind the session's weight are loaded, for the worst unit. A bar whose total
  * is not known may be loaded, whatever its units said last.
  */
-function loadStateOf(snapshot: Snapshot): SessionModel['loadState'] {
+export function loadStateOf(snapshot: Snapshot): SessionModel['loadState'] {
   const bar = sharedBarUnits(snapshot);
   const device = pickRepresentativeDevice(snapshot);
   const units = bar

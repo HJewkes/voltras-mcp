@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a lost unit has the plain logo",
+      "file": "src/dashboard/spa/panels/ChromeTopBar.tsx",
+      "find": "{link === 'connected' ? (",
+      "replace": "{link !== 'none' ? (",
+      "kills": ["a logo for each unit is crossed and red for a unit that dropped off"]
+    },
+    {
+      "name": "a doubt is not amber",
+      "file": "src/dashboard/spa/panels/ChromeTopBar.tsx",
+      "find": "isDoubt ? t['status-warning'] : ink",
+      "replace": "ink",
+      "kills": [
+        "a logo for each unit has an amber question mark when a cable may be loaded and no unit is connected"
+      ]
+    },
+    {
+      "name": "the switch is on every page",
+      "file": "src/dashboard/spa/panels/DashboardChrome.tsx",
+      "find": "props.route.name === 'live' && !isPhone",
+      "replace": "!isPhone",
+      "kills": [
+        "the lb and kg switch is in the top bar of a live page that can set a load, and of no other"
+      ]
+    }
+  ]
+}

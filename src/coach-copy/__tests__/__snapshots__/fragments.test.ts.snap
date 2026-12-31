@@ -125,6 +125,56 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says what a calibrating goal still waits on, so a starting ramp never reads as a target based on the lifter’s own lifts.",
     "text": "{{sessions}} to calibrate.",
   },
+  "chrome.units.connected": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "{{unit}} connected",
+  },
+  "chrome.units.free": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "not loaded",
+  },
+  "chrome.units.left": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "Left unit",
+  },
+  "chrome.units.loaded": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "{{load}} loaded",
+  },
+  "chrome.units.loaded-unknown": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "loaded, weight not known",
+  },
+  "chrome.units.lost": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "{{unit}} not connected",
+  },
+  "chrome.units.may-be-loaded": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "may be loaded",
+  },
+  "chrome.units.none": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "No unit connected",
+  },
+  "chrome.units.right": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "Right unit",
+  },
+  "chrome.units.unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "Unit",
+  },
   "composer.adherence-none": {
     "sourceKind": "engineering-default",
     "sourceRef": "An empty calendar is not a shortfall, so the line says there is nothing to compare.",

@@ -432,6 +432,28 @@ const LOAD_WORDS =
   'Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; ' +
   'the lines for refusals follow the server.';
 
+const UNIT_WORDS =
+  'Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a ' +
+  'question mark. Free is said only when the unit itself reports it.';
+
+// Each unit in the top bar, in words (VW-1273).
+export const UNIT_LINES = {
+  connected: engineeringDefault('chrome.units.connected', '{{unit}} connected', UNIT_WORDS),
+  lost: engineeringDefault('chrome.units.lost', '{{unit}} not connected', UNIT_WORDS),
+  none: engineeringDefault('chrome.units.none', 'No unit connected', UNIT_WORDS),
+  loaded: engineeringDefault('chrome.units.loaded', '{{load}} loaded', UNIT_WORDS),
+  loadedUnknown: engineeringDefault(
+    'chrome.units.loaded-unknown',
+    'loaded, weight not known',
+    UNIT_WORDS,
+  ),
+  free: engineeringDefault('chrome.units.free', 'not loaded', UNIT_WORDS),
+  mayBeLoaded: engineeringDefault('chrome.units.may-be-loaded', 'may be loaded', UNIT_WORDS),
+  unit: engineeringDefault('chrome.units.unit', 'Unit', UNIT_WORDS),
+  left: engineeringDefault('chrome.units.left', 'Left unit', UNIT_WORDS),
+  right: engineeringDefault('chrome.units.right', 'Right unit', UNIT_WORDS),
+} as const satisfies Record<string, Fragment>;
+
 // The planned load and the 5 lb steps on the live page (VW-1143).
 export const LOAD_LINES = {
   planned: engineeringDefault('live.load.planned', 'Planned', LOAD_WORDS),
@@ -748,6 +770,7 @@ export const DASHBOARD_FRAGMENT_LIST: readonly Fragment[] = [
   ...Object.values(REST_LINES),
   ...Object.values(RELEASE_LINES),
   ...Object.values(WORKOUT_LINES),
+  ...Object.values(UNIT_LINES),
   ...Object.values(LOAD_LINES),
   ...Object.values(CALIBRATION_FRAGMENTS),
   ...Object.values(SUMMARY_FRAGMENTS),
