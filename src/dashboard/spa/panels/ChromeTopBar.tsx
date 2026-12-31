@@ -1,30 +1,34 @@
 import { type ReactElement } from 'react';
-import { Text, View, useWindowDimensions, type TextStyle } from 'react-native';
+import { Text, View, useWindowDimensions } from 'react-native';
 import { useStore } from 'zustand';
 import {
+  BluetoothIcon,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   TopBar,
   getSemanticColors,
   primitiveBreakpoints,
   useOnSurfaceColor,
 } from '@titan-design/react-ui';
-import {
-  DeviceIndicator,
-  DeviceMenu,
-  SessionStatePill,
-  type SessionState,
-} from '@titan-design/react-ui/workout';
+import { DeviceRow, SessionStatePill, type SessionState } from '@titan-design/react-ui/workout';
 
 import { buildTopBarDevices } from '../adapter';
 import { loadStore } from '../control/load-taps';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
-import { isAnyConnected, unitLines, type UnitLine, type UnitTone } from './unit-status';
+import { unitReadings, type UnitLink, type UnitReading } from './unit-status';
 
-const WARNING = getSemanticColors('dark')['status-warning'];
+const t = getSemanticColors('dark');
+const LINK_COLORS: Record<UnitLink, string> = {
+  connected: t['status-success'],
+  lost: t['status-error-vivid'],
+  none: t['text-tertiary'],
+};
 
 /**
- * titan's `WorkoutTopBar`, composed here from the same parts because it has no slot for what the
- * units hold (VW-1273).
+ * titan's `WorkoutTopBar`, composed here from the same parts because it has one Bluetooth logo for
+ * all units and no slot for what each one holds (VW-1273).
  */
 export function ChromeTopBar({
   state,
@@ -43,64 +47,92 @@ export function ChromeTopBar({
       subtitle={subtitle}
       trailing={[
         hasUnitToggle && (
-          <UnitToggle key="unit" unit={displayUnit} onChange={setDisplayUnit} placement="inline" />
+          <UnitToggle key="mass" unit={displayUnit} onChange={setDisplayUnit} placement="inline" />
         ),
         <SessionStatePill key="state" state={state} testID="session-state-pill" />,
-        <UnitReadout key="units" />,
+        <UnitsMenu key="units" />,
       ]}
     />
   );
 }
 
-/** What the units hold, and the Bluetooth icon it belongs to. */
-function UnitReadout(): ReactElement {
+/** A logo and a load per unit. A tap lists the units, as titan's own device menu does. */
+function UnitsMenu(): ReactElement {
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
   const status = useStore(dashboardStore, (s) => s.status);
   const displayUnit = useStore(dashboardStore, (s) => s.displayUnit);
-  const hasLoadDoubt = useStore(loadStore, (s) => s.unconfirmed !== null);
-  const lines = unitLines({ snapshot, status, hasLoadDoubt, displayUnit });
+  const doubt = useStore(loadStore, (s) => s.unconfirmed);
+  const doubtedSlots = doubt?.doubted.map(({ slot }) => slot) ?? [];
+  const readings = unitReadings({ snapshot, status, doubtedSlots, displayUnit });
+  const devices = snapshot === null ? [] : buildTopBarDevices(snapshot, status);
+  const logos = (
+    <View testID="unit-status" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      {readings.map((reading) => (
+        <UnitLogo key={reading.key} reading={reading} />
+      ))}
+    </View>
+  );
+  if (devices.length === 0) return logos;
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      {snapshot !== null && isAnyConnected(snapshot) ? (
-        <DeviceMenu devices={buildTopBarDevices(snapshot, status)} />
-      ) : (
-        // An empty DeviceMenu draws its icon green.
-        <DeviceIndicator status="lost" className="text-text-tertiary" />
-      )}
-      <View testID="unit-status" role="status">
-        {lines.map((line) => (
-          <StatusLine key={line.text} line={line} />
+    <Popover placement="bottom">
+      <PopoverTrigger>{logos}</PopoverTrigger>
+      <PopoverContent className="right-0 left-auto mt-2.5 w-[326px] bg-surface-elevated border border-hairline-strong rounded-[10px] p-inset-sm">
+        {devices.map((device) => (
+          <DeviceRow key={device.id} device={device} />
         ))}
-      </View>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function UnitLogo({ reading }: { reading: UnitReading }): ReactElement {
+  const { link, load, isDoubt, label } = reading;
+  const { width } = useWindowDimensions();
+  const ink = useOnSurfaceColor('primary');
+  const isPhone = width < primitiveBreakpoints.sm;
+  return (
+    <View
+      role="img"
+      aria-label={label}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}
+    >
+      {link === 'connected' ? (
+        <BluetoothIcon size={18} color={LINK_COLORS.connected} />
+      ) : (
+        <CrossedLogo color={LINK_COLORS[link]} />
+      )}
+      {load !== null && (
+        <Text
+          numberOfLines={1}
+          style={{
+            color: isDoubt ? t['status-warning'] : ink,
+            fontSize: isPhone ? 14 : 17,
+            fontFamily: '"Nunito Sans", sans-serif',
+            fontWeight: '700',
+          }}
+        >
+          {load}
+        </Text>
+      )}
     </View>
   );
 }
 
-const WEIGHTS: Record<UnitTone, TextStyle['fontWeight']> = {
-  quiet: '400',
-  missing: '600',
-  loaded: '700',
-  doubt: '700',
-};
-
-function StatusLine({ line }: { line: UnitLine }): ReactElement {
-  const { width } = useWindowDimensions();
-  const primary = useOnSurfaceColor('primary');
-  const secondary = useOnSurfaceColor('secondary');
-  const isPhone = width < primitiveBreakpoints.sm;
-  const quiet = line.tone === 'quiet' ? secondary : primary;
+/** titan has no crossed Bluetooth logo, so this one is drawn to match its 24-unit stroke set. */
+function CrossedLogo({ color }: { color: string }): ReactElement {
   return (
-    <Text
-      numberOfLines={1}
-      style={{
-        color: line.tone === 'doubt' ? WARNING : quiet,
-        fontSize: isPhone ? 14 : 16,
-        lineHeight: isPhone ? 18 : 20,
-        fontFamily: '"Nunito Sans", sans-serif',
-        fontWeight: WEIGHTS[line.tone],
-      }}
+    <svg
+      data-testid="unit-logo-crossed"
+      width={18}
+      height={18}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={color}
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
     >
-      {line.text}
-    </Text>
+      <path d="m17 17-5 5V12l-5 5M2 2l20 20M14.5 9.5 17 7l-5-5v4.5" />
+    </svg>
   );
 }

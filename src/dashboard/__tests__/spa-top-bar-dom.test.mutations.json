@@ -2,11 +2,20 @@
   "v": 1,
   "mutations": [
     {
-      "name": "the icon is green with no unit",
+      "name": "a lost unit has the plain logo",
       "file": "src/dashboard/spa/panels/ChromeTopBar.tsx",
-      "find": "snapshot !== null && isAnyConnected(snapshot) ?",
-      "replace": "snapshot !== null ?",
-      "kills": ["the unit state in the top bar has no green icon when there is none"]
+      "find": "{link === 'connected' ? (",
+      "replace": "{link !== 'none' ? (",
+      "kills": ["a logo for each unit is crossed and red for a unit that dropped off"]
+    },
+    {
+      "name": "a doubt is not amber",
+      "file": "src/dashboard/spa/panels/ChromeTopBar.tsx",
+      "find": "isDoubt ? t['status-warning'] : ink",
+      "replace": "ink",
+      "kills": [
+        "a logo for each unit has an amber question mark when a cable may be loaded and no unit is connected"
+      ]
     },
     {
       "name": "the switch is on every page",

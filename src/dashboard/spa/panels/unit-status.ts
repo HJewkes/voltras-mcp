@@ -1,110 +1,139 @@
-// What the top bar says about the units beside the Bluetooth icon (VW-1273). The weight is given
-// only while a cable is loaded. Anything the server has not said reads as "May be loaded". Pure.
+// What the top bar says about each unit beside its Bluetooth logo (VW-1273): the load, "–" when the
+// unit reports that its cable is free, and "?" whenever nobody knows. Pure.
 
 import { UNIT_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import type { Snapshot, SnapshotDeviceEntry } from '../adapter';
 import { sharedBarUnits, unitReporting } from '../bar-lane';
-import { limbSide } from '../limb';
+import { limbSide, type LimbSide } from '../limb';
 import { formatMass, type MassUnit } from '../live-page/mass';
 import { loadStateOf } from './live-view';
 
 type PollStatus = 'ok' | 'stale' | 'error';
-type LoadState = NonNullable<SnapshotDeviceEntry['loadState']>;
-export type UnitTone = 'quiet' | 'loaded' | 'doubt' | 'missing';
+/** `lost` was here and is not now; `none` is no unit at all. */
+export type UnitLink = 'connected' | 'lost' | 'none';
 
-export interface UnitLine {
-  text: string;
-  tone: UnitTone;
+export interface UnitReading {
+  key: string;
+  link: UnitLink;
+  /** What stands beside the logo. Null when there is nothing to say of a load. */
+  load: string | null;
+  isDoubt: boolean;
+  /** The whole of it in words, for a screen reader. */
+  label: string;
 }
 
+/** Units that are away and may hold a load (VW-1281). Absent on an older server. */
+type UnitSnapshot = Snapshot & { rememberedLoads?: readonly { side: LimbSide | null }[] };
+
 export interface UnitStatusInput {
-  snapshot: Snapshot | null;
+  snapshot: UnitSnapshot | null;
   status: PollStatus;
-  /** A tap changed a load and nobody could confirm it. */
-  hasLoadDoubt: boolean;
+  /** The slots a tap changed a load on that nobody could confirm. */
+  doubtedSlots: readonly string[];
   displayUnit: MassUnit;
 }
 
-const DOUBT: UnitLine = { text: LINES.mayBeLoaded.text, tone: 'doubt' };
-const SIDES = { left: LINES.left.text, right: LINES.right.text };
-
-/** One line, or two when the units do not agree. Empty before the first answer. */
-export function unitLines(input: UnitStatusInput): UnitLine[] {
-  const { snapshot, status, hasLoadDoubt } = input;
-  if (status !== 'ok' || hasLoadDoubt) return [DOUBT];
-  if (snapshot === null) return [];
-  const load = loadLines(snapshot, input.displayUnit);
-  const missing = missingLines(snapshot);
-  if (load.length + missing.length > 0) return [...load, ...missing].slice(0, 2);
-  return [
-    isAnyConnected(snapshot)
-      ? { text: LINES.connected.text, tone: 'quiet' }
-      : { text: LINES.none.text, tone: 'missing' },
-  ];
+interface Unit {
+  key: string;
+  side: LimbSide | null;
+  link: UnitLink;
+  state: 'free' | 'loaded' | 'unknown';
+  weightLbs: number | null;
 }
 
-export function isAnyConnected(snapshot: Snapshot | null): boolean {
-  return snapshot?.devices.some(({ device }) => device.connected === true) ?? false;
+const NOBODY: Unit = { key: 'none', side: null, link: 'none', state: 'free', weightLbs: null };
+
+/** One reading per unit, left first. Always at least one. */
+export function unitReadings(input: UnitStatusInput): UnitReading[] {
+  const { snapshot, status, displayUnit } = input;
+  const known = snapshot === null ? [] : unitsIn(snapshot, input.doubtedSlots);
+  const units = known.length === 0 ? [NOBODY] : known;
+  const isServerSure = status === 'ok' && !isDoubtUnclaimed(snapshot, units);
+  return units.map((unit) => readingOf(isServerSure ? unit : inDoubt(unit, status), displayUnit));
 }
 
-/** A unit that dropped off while loaded still counts: the server keeps it as unknown. */
-function stateOf({ device, loadState }: SnapshotDeviceEntry): LoadState {
-  return loadState ?? (device.connected === true ? 'unknown' : 'unloaded');
-}
-
-function loadLines(snapshot: Snapshot, unit: MassUnit): UnitLine[] {
-  const units = [...snapshot.devices].sort((a, b) => rank(a) - rank(b));
-  const held = units.filter((entry) => stateOf(entry) === 'loaded');
-  const unsure = units.filter((entry) => stateOf(entry) === 'unknown');
-  const isSplit = held.length + unsure.length === 1 && units.length > 1;
-  if (held.length === 0) {
-    if (unsure.length === 0) return isDoubtElsewhere(snapshot) ? [DOUBT] : [];
-    return [isSplit ? sided(unsure[0]!, DOUBT) : DOUBT];
-  }
-  const text = [LINES.loaded.text, weightWords(held, unit)].filter(Boolean).join(' ');
-  const loaded: UnitLine = { text, tone: 'loaded' };
-  if (unsure.length > 0) return [sided(unsure[0]!, DOUBT), sided(held[0]!, loaded)];
-  return [isSplit ? sided(held[0]!, loaded) : loaded];
-}
-
-/** The server's word for all units together, and the live page's for a bar with a silent unit. */
-function isDoubtElsewhere(snapshot: Snapshot): boolean {
-  if (snapshot.mayBeLoaded === true) return true;
-  return sharedBarUnits(snapshot) !== null && loadStateOf(snapshot) === 'unknown';
-}
-
-const rank = (entry: SnapshotDeviceEntry): number => (limbSide(entry) === 'right' ? 1 : 0);
-
-/** `Left: loaded 40 lb`, when the other unit is not in the same state. */
-function sided(entry: SnapshotDeviceEntry, line: UnitLine): UnitLine {
-  const side = limbSide(entry);
-  if (side === null) return line;
-  const state = line.text.charAt(0).toLowerCase() + line.text.slice(1);
-  return { ...line, text: `${SIDES[side]}: ${state}` };
-}
-
-/** Empty when a loaded unit has not said its weight. */
-function weightWords(held: readonly SnapshotDeviceEntry[], displayUnit: MassUnit): string {
-  const loads = held.flatMap(({ device }) =>
-    unitReporting(device) && device.weightLbs != null
-      ? [String(formatMass(device.weightLbs, displayUnit).value)]
-      : [],
-  );
-  if (loads.length < held.length) return '';
-  const unit = displayUnit === 'kg' ? 'kg' : 'lb';
-  const [left, right] = loads;
-  if (right === undefined) return `${left} ${unit}`;
-  if (left === right) return `${left} ${unit} each`;
-  return `${fillSlots(LINES.both.text, { left: left!, right })} ${unit}`;
-}
-
-/** The side of a pair that has no unit on it, while the other side does. */
-function missingLines(snapshot: Snapshot): UnitLine[] {
-  if (!isAnyConnected(snapshot)) return [];
-  return snapshot.devices.flatMap((entry) => {
-    const side = limbSide(entry);
-    if (side === null || entry.device.connected === true) return [];
-    return [{ text: fillSlots(LINES.missing.text, { side: SIDES[side] }), tone: 'missing' }];
+function unitsIn(snapshot: UnitSnapshot, doubtedSlots: readonly string[]): Unit[] {
+  const isAllFree = snapshot.mayBeLoaded === false;
+  const isBarUnknown = sharedBarUnits(snapshot) !== null && loadStateOf(snapshot) === 'unknown';
+  const inSlots = snapshot.devices.filter(hasUnit).map((entry): Unit => {
+    const isUnsure =
+      doubtedSlots.includes(entry.slotId) || (isBarUnknown && !unitReporting(entry.device));
+    return {
+      key: entry.slotId,
+      side: limbSide(entry),
+      link: entry.device.connected === true ? 'connected' : 'lost',
+      state: isUnsure ? 'unknown' : stateOf(entry, isAllFree),
+      weightLbs: unitReporting(entry.device) ? (entry.device.weightLbs ?? null) : null,
+    };
   });
+  return withRemembered(inSlots, snapshot.rememberedLoads ?? []).sort((a, b) => rank(a) - rank(b));
+}
+
+/** Whether a slot has a unit, or had one: the empty first slot has neither. */
+function hasUnit(entry: SnapshotDeviceEntry): boolean {
+  const { connected, deviceId } = entry.device;
+  return connected === true || deviceId !== undefined || limbSide(entry) !== null;
+}
+
+/** A slot with no link reads unknown until its unit was seen free, unless every cable is free. */
+function stateOf({ device, loadState }: SnapshotDeviceEntry, isAllFree: boolean): Unit['state'] {
+  if (loadState === 'loaded') return 'loaded';
+  if (loadState === 'unloaded') return 'free';
+  return device.connected !== true && (isAllFree || loadState === undefined) ? 'free' : 'unknown';
+}
+
+/** A unit that is away and may hold a load takes its side's place, or one of its own. */
+function withRemembered(
+  units: readonly Unit[],
+  remembered: readonly { side: LimbSide | null }[],
+): Unit[] {
+  const away = remembered.map(
+    ({ side }, index): Unit => ({
+      key: `away-${side ?? index}`,
+      side,
+      link: 'lost',
+      state: 'unknown',
+      weightLbs: null,
+    }),
+  );
+  const isAway = ({ link, side }: Unit): boolean =>
+    link === 'lost' && away.some((unit) => unit.side === side);
+  return [...units.filter((unit) => !isAway(unit)), ...away];
+}
+
+const rank = ({ side }: Unit): number => (side === 'right' ? 1 : 0);
+
+/** The server says a cable may be loaded, and no unit here accounts for it. */
+function isDoubtUnclaimed(snapshot: Snapshot | null, units: readonly Unit[]): boolean {
+  return snapshot?.mayBeLoaded === true && units.every(({ state }) => state === 'free');
+}
+
+/** With no answer from the server, no logo may say that a unit is there. */
+function inDoubt(unit: Unit, status: PollStatus): Unit {
+  const link = unit.link === 'connected' && status === 'error' ? 'lost' : unit.link;
+  return { ...unit, link, state: 'unknown' };
+}
+
+function readingOf({ key, side, link, state, weightLbs }: Unit, unit: MassUnit): UnitReading {
+  const place = side === null ? LINES.unit.text : LINES[side].text;
+  const where = link === 'none' ? LINES.none.text : fillSlots(LINES[link].text, { unit: place });
+  const load = state === 'loaded' && weightLbs !== null ? massText(weightLbs, unit) : null;
+  const isDoubt = state === 'unknown';
+  const words = {
+    free: link === 'connected' ? LINES.free.text : null,
+    loaded: load === null ? LINES.loadedUnknown.text : fillSlots(LINES.loaded.text, { load }),
+    unknown: LINES.mayBeLoaded.text,
+  }[state];
+  return {
+    key,
+    link,
+    isDoubt: isDoubt || (state === 'loaded' && load === null),
+    load: state === 'free' ? (link === 'connected' ? '–' : null) : (load ?? '?'),
+    label: words === null ? where : `${where}, ${words}`,
+  };
+}
+
+function massText(weightLbs: number, displayUnit: MassUnit): string {
+  return `${formatMass(weightLbs, displayUnit).value} ${displayUnit === 'kg' ? 'kg' : 'lb'}`;
 }

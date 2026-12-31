@@ -1,9 +1,9 @@
-// What the top bar says the units hold (VW-1273).
+// What the top bar says each unit holds (VW-1273).
 
 import { describe, expect, it } from 'vitest';
 
 import type { Snapshot, SnapshotDeviceEntry } from '../spa/adapter.js';
-import { unitLines, type UnitStatusInput } from '../spa/panels/unit-status.js';
+import { unitReadings, type UnitStatusInput } from '../spa/panels/unit-status.js';
 
 const unit = (
   slotId: string,
@@ -14,94 +14,169 @@ const unit = (
   device: { connected: true, weightLbs: 40, ...device },
   ...(loadState === undefined ? {} : { loadState }),
 });
-const read = (devices: SnapshotDeviceEntry[], over: Partial<UnitStatusInput> = {}) =>
-  unitLines({
-    snapshot: { session: null, devices, sets: { active: null } } as Snapshot,
+const GONE = { connected: false, deviceId: 'unit-1' };
+/** The slot a server starts with, before any unit has connected. */
+const EMPTY = unit('primary', 'unknown', { connected: false, weightLbs: undefined });
+
+const readings = (
+  devices: SnapshotDeviceEntry[],
+  over: Partial<UnitStatusInput> = {},
+  rest: object = {},
+) =>
+  unitReadings({
+    snapshot: { session: null, devices, sets: { active: null }, ...rest } as Snapshot,
     status: 'ok',
-    hasLoadDoubt: false,
+    doubtedSlots: [],
     displayUnit: 'lbs',
     ...over,
-  }).map(({ text }) => text);
+  });
+/** `connected 40 lb`, or `lost ?!` for a doubt. */
+const read = (...args: Parameters<typeof readings>) =>
+  readings(...args).map(({ link, load, isDoubt }) =>
+    [link, load === null ? '' : ` ${load}`, isDoubt ? '!' : ''].join(''),
+  );
 
-const GONE = { connected: false };
-
-describe('the unit state in the top bar', () => {
+describe('the units in the top bar', () => {
   it.each<[string, SnapshotDeviceEntry[], string[]]>([
-    ['one free unit', [unit('primary', 'unloaded')], ['Connected']],
-    ['two free units', [unit('left', 'unloaded'), unit('right', 'unloaded')], ['Connected']],
-    ['one loaded unit', [unit('primary', 'loaded')], ['Loaded 40 lb']],
-    ['two loaded alike', [unit('left', 'loaded'), unit('right', 'loaded')], ['Loaded 40 lb each']],
+    ['one free unit', [unit('primary', 'unloaded')], ['connected –']],
+    ['one loaded unit', [unit('primary', 'loaded')], ['connected 40 lb']],
     [
-      'two loaded apart, right first',
+      'two loaded units, left first',
       [unit('right', 'loaded', { weightLbs: 35 }), unit('left', 'loaded')],
-      ['Loaded 40 and 35 lb'],
+      ['connected 40 lb', 'connected 35 lb'],
     ],
     [
-      'one of two loaded',
-      [unit('left', 'unloaded'), unit('right', 'loaded')],
-      ['Right: loaded 40 lb'],
+      'two free units',
+      [unit('left', 'unloaded'), unit('right', 'unloaded')],
+      ['connected –', 'connected –'],
     ],
+    [
+      'one of each',
+      [unit('left', 'loaded'), unit('right', 'unloaded')],
+      ['connected 40 lb', 'connected –'],
+    ],
+    [
+      'one not known',
+      [unit('left', 'loaded'), unit('right', 'unknown')],
+      ['connected 40 lb', 'connected ?!'],
+    ],
+    ['a unit that has not said', [unit('primary', undefined)], ['connected ?!']],
     [
       'a loaded unit with no weight',
       [unit('primary', 'loaded', { weightLbs: undefined })],
-      ['Loaded'],
+      ['connected ?!'],
     ],
     [
       'a loaded unit with an old weight',
       [unit('primary', 'loaded', { isStale: true })],
-      ['Loaded'],
-    ],
-    ['a unit in doubt', [unit('primary', 'unknown')], ['May be loaded']],
-    ['a unit that has not said', [unit('primary', undefined)], ['May be loaded']],
-    ['two in doubt', [unit('left', 'unknown'), unit('right', 'unknown')], ['May be loaded']],
-    [
-      'one in doubt and one loaded',
-      [unit('left', 'loaded'), unit('right', 'unknown')],
-      ['Right: may be loaded', 'Left: loaded 40 lb'],
+      ['connected ?!'],
     ],
     [
-      'one side missing',
+      'a side that dropped off free',
       [unit('left', 'unloaded'), unit('right', 'unloaded', GONE)],
-      ['Right unit missing'],
+      ['connected –', 'lost'],
     ],
     [
-      'one side that dropped off with a load',
+      'a side that dropped off with a load',
       [unit('left', 'unknown', GONE), unit('right', 'unloaded')],
-      ['Left: may be loaded', 'Left unit missing'],
+      ['lost ?!', 'connected –'],
     ],
-    ['no unit', [], ['No unit']],
-    ['a slot nobody connected', [unit('primary', undefined, GONE)], ['No unit']],
-    ['the only unit gone with a load', [unit('primary', 'unknown', GONE)], ['May be loaded']],
+    ['the only unit gone with a load', [unit('primary', 'unknown', GONE)], ['lost ?!']],
+    ['no slot at all', [], ['none']],
   ])('%s', (_name, devices, lines) => {
     expect(read(devices)).toEqual(lines);
   });
 
-  it('is in doubt when the server does not answer, or a tap was never confirmed', () => {
-    const free = [unit('primary', 'unloaded')];
-    expect(read(free, { status: 'stale' })).toEqual(['May be loaded']);
-    expect(read(free, { status: 'error' })).toEqual(['May be loaded']);
-    expect(read(free, { hasLoadDoubt: true })).toEqual(['May be loaded']);
-  });
-
-  it('is in doubt when the server says a unit may be loaded and no unit does', () => {
-    const snapshot = { session: null, devices: [], sets: { active: null }, mayBeLoaded: true };
-    expect(read([], { snapshot: snapshot as Snapshot })).toEqual(['May be loaded']);
-  });
-
-  it('is in doubt about a shared bar with a silent unit, whatever the units said last', () => {
-    const devices = [unit('left', 'unloaded'), unit('right', 'unloaded', GONE)];
-    const snapshot = { session: null, devices, sets: { active: null }, unitCoupling: 'rigid' };
-    expect(read([], { snapshot: snapshot as Snapshot })).toEqual([
-      'May be loaded',
-      'Right unit missing',
-    ]);
+  it('gives no dash for a unit that is not there to report', () => {
+    const all = [unit('left', 'unloaded', GONE), unit('right', undefined, GONE)];
+    expect(read(all)).toEqual(['lost', 'lost']);
   });
 
   it('gives the weight in the unit the page shows', () => {
-    expect(read([unit('primary', 'loaded')], { displayUnit: 'kg' })).toEqual(['Loaded 18 kg']);
+    expect(read([unit('primary', 'loaded')], { displayUnit: 'kg' })).toEqual(['connected 18 kg']);
+  });
+});
+
+describe('a load nobody can vouch for', () => {
+  const pair = [unit('left', 'unloaded'), unit('right', 'unloaded')];
+
+  it('is a question mark on every unit when the server does not answer', () => {
+    expect(read(pair, { status: 'stale' })).toEqual(['connected ?!', 'connected ?!']);
+    expect(read(pair, { status: 'error' })).toEqual(['lost ?!', 'lost ?!']);
+    expect(read([], { status: 'error', snapshot: null })).toEqual(['none ?!']);
   });
 
-  it('says nothing before the first answer', () => {
-    expect(read([], { snapshot: null })).toEqual([]);
+  it('is on the unit whose tap was never confirmed', () => {
+    expect(read(pair, { doubtedSlots: ['right'] })).toEqual(['connected –', 'connected ?!']);
+  });
+
+  it('is on every unit when the server doubts and no unit does', () => {
+    expect(read(pair, {}, { mayBeLoaded: true })).toEqual(['connected ?!', 'connected ?!']);
+  });
+
+  it('shows with no unit connected until the server says every cable is free', () => {
+    for (const devices of [[], [EMPTY]]) {
+      expect(read(devices, {}, { mayBeLoaded: true })).toEqual(['none ?!']);
+      expect(read(devices, {}, { mayBeLoaded: false })).toEqual(['none']);
+    }
+    const dropped = [unit('primary', 'unknown', GONE)];
+    expect(read(dropped, {}, { mayBeLoaded: true })).toEqual(['lost ?!']);
+    expect(read(dropped, {}, { mayBeLoaded: false })).toEqual(['lost']);
+  });
+
+  it('is on the silent unit of a shared bar, whatever it said last', () => {
+    const bar = [unit('left', 'unloaded'), unit('right', 'unloaded', GONE)];
+    expect(read(bar, {}, { unitCoupling: 'rigid' })).toEqual(['connected –', 'lost ?!']);
+  });
+});
+
+describe('a load remembered on a unit that is away', () => {
+  const away = (side: 'left' | 'right' | null) => ({
+    mayBeLoaded: true,
+    rememberedLoads: [{ side }],
+  });
+
+  it.each([
+    ['loaded', 'connected 40 lb'],
+    ['unloaded', 'connected –'],
+  ] as const)('keeps its own logo beside a left unit that is %s', (loadState, left) => {
+    expect(read([unit('left', loadState)], {}, away('right'))).toEqual([left, 'lost ?!']);
+  });
+
+  it('shows once when the slot it left is still there', () => {
+    const devices = [unit('left', 'unloaded'), unit('right', 'unloaded', GONE)];
+    expect(read(devices, {}, away('right'))).toEqual(['connected –', 'lost ?!']);
+  });
+
+  it('shows when its side is not known, and with nothing connected', () => {
+    expect(read([unit('primary', 'loaded')], {}, away(null))).toEqual([
+      'connected 40 lb',
+      'lost ?!',
+    ]);
+    expect(read([EMPTY], {}, away('left'))).toEqual(['lost ?!']);
+  });
+});
+
+describe('the words a screen reader gets', () => {
+  it.each<[string, SnapshotDeviceEntry[], string[]]>([
+    [
+      'a pair',
+      [unit('left', 'loaded'), unit('right', 'unloaded')],
+      ['Left unit connected, 40 lb loaded', 'Right unit connected, not loaded'],
+    ],
+    [
+      'a lost side',
+      [unit('left', 'unknown'), unit('right', 'unknown', GONE)],
+      ['Left unit connected, may be loaded', 'Right unit not connected, may be loaded'],
+    ],
+    ['one unit', [unit('primary', 'loaded')], ['Unit connected, 40 lb loaded']],
+    [
+      'a loaded unit with no weight',
+      [unit('primary', 'loaded', { weightLbs: undefined })],
+      ['Unit connected, loaded, weight not known'],
+    ],
+    ['no unit', [], ['No unit connected']],
+  ])('%s', (_name, devices, labels) => {
+    expect(readings(devices).map(({ label }) => label)).toEqual(labels);
   });
 });

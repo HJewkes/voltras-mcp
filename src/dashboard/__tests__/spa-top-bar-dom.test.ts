@@ -7,6 +7,7 @@
 
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { getSemanticColors } from '@titan-design/react-ui';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { Snapshot } from '../spa/adapter.js';
@@ -44,8 +45,17 @@ async function show(snapshot: Snapshot, route: Route = { name: 'live' }): Promis
     root!.render(createElement(DashboardChrome, { route, children: null }));
   });
 }
-const text = (id: string) => document.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
-const icon = () => document.querySelector<HTMLElement>('[aria-label^="Devices, "]')!;
+const logos = () =>
+  [...document.querySelectorAll('[data-testid="unit-status"] [role="img"]')].map((logo) => ({
+    label: logo.getAttribute('aria-label'),
+    shown: logo.textContent,
+    isCrossed: logo.querySelector('[data-testid="unit-logo-crossed"]') !== null,
+  }));
+const strokes = () =>
+  [...document.querySelectorAll('[data-testid="unit-logo-crossed"]')].map((logo) =>
+    logo.getAttribute('stroke'),
+  );
+const COLORS = getSemanticColors('dark');
 const switches = () =>
   [...document.querySelectorAll('[role="button"]')].filter((b) => b.textContent === 'LBS').length;
 
@@ -59,21 +69,42 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('the unit state in the top bar', () => {
+describe('a logo for each unit', () => {
   it.each<Route>([{ name: 'live' }, { name: 'plan' }])('is on the $name page', async (route) => {
-    await show(at([{ slotId: 'left', device: UNIT, loadState: 'loaded' }]), route);
-    expect(text('unit-status')).toBe('Loaded 40 lb');
-    expect(icon().getAttribute('aria-label')).toBe('Devices, Connected');
+    const pair: Snapshot['devices'] = [
+      { slotId: 'left', device: UNIT, loadState: 'loaded' },
+      { slotId: 'right', device: UNIT, loadState: 'unloaded' },
+    ];
+    await show(at(pair), route);
+    expect(logos()).toEqual([
+      { label: 'Left unit connected, 40 lb loaded', shown: '40 lb', isCrossed: false },
+      { label: 'Right unit connected, not loaded', shown: '–', isCrossed: false },
+    ]);
   });
 
-  it.each([
-    ['there is none', []],
-    ['the only one is off', [{ slotId: 'primary', device: { connected: false } }]],
-  ])('has no green icon when %s', async (_name, devices) => {
-    await show(at(devices));
-    expect(text('unit-status')).toBe('No unit');
-    expect(icon().getAttribute('aria-label')).toBe('Devices, Disconnected');
-    expect(icon().className).not.toContain('text-status-success');
+  it('is crossed and grey with no unit, and never green', async () => {
+    await show(at([{ slotId: 'primary', device: { connected: false } }], { mayBeLoaded: false }));
+    expect(logos()).toEqual([{ label: 'No unit connected', shown: '', isCrossed: true }]);
+    expect(strokes()).toEqual([COLORS['text-tertiary']]);
+  });
+
+  it('is crossed and red for a unit that dropped off', async () => {
+    const gone = { connected: false, deviceId: 'unit-1' };
+    await show(at([{ slotId: 'left', device: gone, loadState: 'unloaded' }]));
+    expect(logos()[0]).toMatchObject({ shown: '', isCrossed: true });
+    expect(strokes()).toEqual([COLORS['status-error-vivid']]);
+  });
+
+  it('has an amber question mark when a cable may be loaded and no unit is connected', async () => {
+    await show(at([], { mayBeLoaded: true }));
+    expect(logos()).toEqual([
+      { label: 'No unit connected, may be loaded', shown: '?', isCrossed: true },
+    ]);
+    const mark = document.querySelector<HTMLElement>('[data-testid="unit-status"] [dir="auto"]')!;
+    const [red, green, blue] = [1, 3, 5].map((i) =>
+      parseInt(COLORS['status-warning'].slice(i, i + 2), 16),
+    );
+    expect(getComputedStyle(mark).color).toContain(`${red}, ${green}, ${blue}`);
   });
 });
 

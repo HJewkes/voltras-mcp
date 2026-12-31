@@ -428,19 +428,25 @@ const LOAD_WORDS =
   'the lines for refusals follow the server.';
 
 const UNIT_WORDS =
-  'Says beside the Bluetooth icon what the units hold: a weight only while loaded, and "May be ' +
-  'loaded" whenever the server has not said the cables are free.';
+  'Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a ' +
+  'question mark. Free is said only when the unit itself reports it.';
 
-// The unit state in the top bar (VW-1273).
+// Each unit in the top bar, in words (VW-1273).
 export const UNIT_LINES = {
-  connected: engineeringDefault('chrome.units.connected', 'Connected', UNIT_WORDS),
-  loaded: engineeringDefault('chrome.units.loaded', 'Loaded', UNIT_WORDS),
-  both: engineeringDefault('chrome.units.both', '{{left}} and {{right}}', UNIT_WORDS),
-  mayBeLoaded: engineeringDefault('chrome.units.may-be-loaded', 'May be loaded', UNIT_WORDS),
-  missing: engineeringDefault('chrome.units.missing', '{{side}} unit missing', UNIT_WORDS),
-  none: engineeringDefault('chrome.units.none', 'No unit', UNIT_WORDS),
-  left: engineeringDefault('chrome.units.left', 'Left', UNIT_WORDS),
-  right: engineeringDefault('chrome.units.right', 'Right', UNIT_WORDS),
+  connected: engineeringDefault('chrome.units.connected', '{{unit}} connected', UNIT_WORDS),
+  lost: engineeringDefault('chrome.units.lost', '{{unit}} not connected', UNIT_WORDS),
+  none: engineeringDefault('chrome.units.none', 'No unit connected', UNIT_WORDS),
+  loaded: engineeringDefault('chrome.units.loaded', '{{load}} loaded', UNIT_WORDS),
+  loadedUnknown: engineeringDefault(
+    'chrome.units.loaded-unknown',
+    'loaded, weight not known',
+    UNIT_WORDS,
+  ),
+  free: engineeringDefault('chrome.units.free', 'not loaded', UNIT_WORDS),
+  mayBeLoaded: engineeringDefault('chrome.units.may-be-loaded', 'may be loaded', UNIT_WORDS),
+  unit: engineeringDefault('chrome.units.unit', 'Unit', UNIT_WORDS),
+  left: engineeringDefault('chrome.units.left', 'Left unit', UNIT_WORDS),
+  right: engineeringDefault('chrome.units.right', 'Right unit', UNIT_WORDS),
 } as const satisfies Record<string, Fragment>;
 
 // The planned load and the 5 lb steps on the live page (VW-1143).
