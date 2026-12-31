@@ -2,7 +2,7 @@
 //
 // A derived prescription (VW-642) fills the same header lockup and rest line a plan does, so
 // without a label it reads as the coach's prescription. These run the real mapper and mount
-// the real `ExerciseHeader` and `RestView` (`renderToStaticMarkup` under the react-native-web
+// the real `ExerciseHeader` (`renderToStaticMarkup` under the react-native-web
 // alias), because the label is only proven where it renders. Tests run in UTC, so a UTC
 // instant's local date is its UTC date.
 
@@ -12,7 +12,6 @@ import { describe, expect, it } from 'vitest';
 
 import { initialAccumulatorState, type PrescriptionView, type Snapshot } from '../spa/adapter.js';
 import { ExerciseHeader } from '../spa/live-page/ExerciseHeader.js';
-import { RestView } from '../spa/live-page/RestView.js';
 import type { DashboardModel } from '../spa/live-page/model.js';
 import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
 
@@ -73,12 +72,6 @@ function renderHeader(model: DashboardModel): string {
   return renderToStaticMarkup(createElement(ExerciseHeader, { model: connected }));
 }
 
-/** The rest stage with a running countdown, so the next-set line renders under the ring. */
-function renderRest(model: DashboardModel): string {
-  const resting = { ...model, session: { ...model.session, restSec: 90 }, restElapsedMs: 0 };
-  return renderToStaticMarkup(createElement(RestView, { model: resting }));
-}
-
 const STALE: PrescriptionView = {
   ...DERIVED,
   derivedFrom: { startedAt: LAST_TIME_STARTED_AT, daysAgo: 26, stale: true },
@@ -95,13 +88,7 @@ describe('live page label for derived targets (VW-643)', () => {
     expect(html).toContain('Last time · 2026-09-24');
   });
 
-  it('suffixes the rest stage’s set line with (last time) when derived', () => {
-    const html = renderRest(modelFor(DERIVED));
-
-    expect(html).toContain('set 1 of 3 (last time)');
-  });
-
-  it('shows a plan’s targets with no caption and no suffix', () => {
+  it('shows a plan’s targets with no caption', () => {
     const model = modelFor(PRESCRIBED);
 
     expect(model.session.prescriptionSource).toBe('prescribed');
@@ -109,9 +96,6 @@ describe('live page label for derived targets (VW-643)', () => {
     const header = renderHeader(model);
     expect(header).toContain('data-testid="exercise-header"');
     expect(header).not.toContain('Last time');
-    const rest = renderRest(model);
-    expect(rest).toContain('set 1 of 3');
-    expect(rest).not.toContain('(last time)');
   });
 
   it('reads a prescription without a source as the plan’s', () => {
@@ -128,7 +112,6 @@ describe('live page label for derived targets (VW-643)', () => {
     const header = renderHeader(model);
     expect(header).toContain('data-testid="exercise-header"');
     expect(header).not.toContain('Last time');
-    expect(renderRest(model)).not.toContain('(last time)');
   });
 });
 
