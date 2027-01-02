@@ -7,7 +7,8 @@
 // speech path can neither delay nor stop the release.
 //
 // Covered: an open set of a bar lift over the lifter (bench, squat, overhead
-// press), from the end of rep 1 on. Not covered: rep 1 (no range yet), rows and RDLs
+// press), from the end of rep 1 on, and before rep 1 once the bar has come down
+// from the rack. Not covered: a rep 1 from the bottom (no range yet), rows and RDLs
 // (the lifter can let go, so arm's length under load is not a stall), and any
 // cable exercise. `set.start` says which, so the coach can tell the lifter.
 
@@ -19,11 +20,14 @@ import { settleRelease, settleSideUnload, startBarUnload, type SideUnload } from
 import { type ServerState, type SlotState } from './server-state.js';
 import { barPartners } from './slot-pair.js';
 import {
+  STALL_DESCENT_HOLD_MS,
   STALL_RELEASE_HOLD_MS,
   isBackAtBottom,
   isStallDue,
   newStallWatch,
   noteStallSample,
+  noteTravel,
+  rangeOfDescent,
   rangeOfFinishedReps,
   stalledForMs,
   type StallSample,
@@ -80,7 +84,7 @@ export function noteStallFrame(
   nowMs: number = Date.now(),
   deps?: StallReleaseDeps,
 ): void {
-  const watch = currentWatch(slot);
+  const watch = currentWatch(slot, sample);
   if (watch === undefined) return;
   slot.stallWatch = noteStallSample(watch, sample, nowMs);
   if (!isStallDue(slot.stallWatch, nowMs)) return;
@@ -93,7 +97,7 @@ export function noteStallFrame(
  * re-armed whenever another rep starts or finishes. Undefined with no open set or an
  * uncovered exercise, which costs one field read per frame.
  */
-function currentWatch(slot: SlotState): StallWatch | undefined {
+function currentWatch(slot: SlotState, sample: StallSample): StallWatch | undefined {
   const set = slot.live.set;
   if (set === undefined) {
     delete slot.stallWatch;
@@ -105,23 +109,34 @@ function currentWatch(slot: SlotState): StallWatch | undefined {
     slot.stallWatch = watch;
   }
   if (!watch.covered) return undefined;
-  return watch.armedAtReps === set.reps.length ? watch : rearm(slot, watch, set.reps);
+  return watch.armedAtReps === set.reps.length ? watch : rearm(slot, watch, set.reps, sample);
 }
 
 /**
  * Every rep before the last has finished, and their range settles the arming until
  * the next rep starts. With no range from them, the last rep gives it once the bar
  * is back at the bottom: a lifter pinned there after rep 1 never starts the rep that
- * would mark rep 1 finished (VW-1045).
+ * would mark rep 1 finished (VW-1045). Before that, a descent from the rack gives it,
+ * with a longer hold.
  */
-function rearm(slot: SlotState, watch: StallWatch, reps: StallRepList): StallWatch {
+function rearm(
+  slot: SlotState,
+  watch: StallWatch,
+  reps: StallRepList,
+  sample: StallSample,
+): StallWatch {
   const settled = rangeOfFinishedReps(reps.slice(0, -1));
-  const range = settled ?? rangeOfFinishedReps(reps.slice(-1).filter(isBackAtBottom));
+  const ofReps = settled ?? rangeOfFinishedReps(reps.slice(-1).filter(isBackAtBottom));
   const loadLbs = slot.live.snapshotDevice().weightLbs;
+  const travel = noteTravel(watch.travel, sample, loadLbs);
+  const range = ofReps ?? rangeOfDescent(travel);
+  const holdMs = ofReps === undefined ? STALL_DESCENT_HOLD_MS : STALL_RELEASE_HOLD_MS;
   const next: StallWatch = { ...watch };
+  if (travel !== undefined) next.travel = travel;
   if (settled !== undefined) next.armedAtReps = reps.length;
-  if (range !== undefined && loadLbs !== undefined && loadLbs > 0) next.arming = { range, loadLbs };
-  else delete next.arming;
+  if (range !== undefined && loadLbs !== undefined && loadLbs > 0) {
+    next.arming = { range, loadLbs, holdMs };
+  } else delete next.arming;
   return next;
 }
 

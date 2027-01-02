@@ -2,7 +2,7 @@
 // metres of cable extension (lockout at the top), speeds m/s, force lb. Frames
 // are spaced at the ~90 ms native cadence. None of this is recorded data.
 
-import type { StallArming, StallSample } from '../../stall-watch.js';
+import { STALL_RELEASE_HOLD_MS, type StallArming, type StallSample } from '../../stall-watch.js';
 
 export const FRAME_MS = 90;
 export const LOAD_LBS = 100;
@@ -14,6 +14,7 @@ export const SEVENTY_PCT_M = BOTTOM_M + (TOP_M - BOTTOM_M) * 0.7;
 export const ARMING: StallArming = {
   range: { bottomM: BOTTOM_M, topM: TOP_M },
   loadLbs: LOAD_LBS,
+  holdMs: STALL_RELEASE_HOLD_MS,
 };
 
 export interface Frame {

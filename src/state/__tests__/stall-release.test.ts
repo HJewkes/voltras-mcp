@@ -443,10 +443,6 @@ describe('stall release after rep 1, before rep 2 starts', () => {
           .move((TOP_M + BOTTOM_M) / 2, 800)
           .hold(20_000),
     ],
-    [
-      'stuck at the bottom after only lifting the bar off the rack',
-      () => new Trace(0, 0.42).move(TOP_M, 500).hold(300).move(BOTTOM_M, 1500).hold(20_000),
-    ],
   ])('keeps rep 1 exempt when the lifter is %s', async (_name, build) => {
     const rig = makeRig(PAIR);
     expect(feedFromFirstRep(rig, build())).toBeUndefined();
@@ -463,6 +459,55 @@ describe('stall release after rep 1, before rep 2 starts', () => {
   it.each(['vts-row', 'cable-chest-press'])('does nothing on %s', (exerciseId) => {
     const rig = makeRig({ left: { exerciseId }, right: { ...PAIR.right, exerciseId } });
     expect(feedFromFirstRep(rig, firstRep().hold(20_000))).toBeUndefined();
+  });
+});
+
+describe('stall release before rep 1, with the bar lowered from the rack', () => {
+  const RACK_M = 0.42;
+  const lowered = (fromM = RACK_M): Trace =>
+    new Trace(0, fromM).move(TOP_M, 500).hold(300).move(BOTTOM_M, 1500);
+
+  it.each([
+    ['after lifting it off', () => lowered()],
+    ['after starting at the top', () => new Trace(0, TOP_M).hold(300).move(BOTTOM_M, 1500)],
+  ])('releases both units 10 s after the bar stops at the bottom %s', async (_name, build) => {
+    const rig = makeRig(PAIR);
+    const trace = build();
+    const stoppedAtMs = trace.endMs;
+    const firedAtMs = feedFromFirstRep(rig, trace.hold(10_500));
+    await settle();
+    expect(writes(rig).sort()).toEqual(['write:left', 'write:right']);
+    expect(firedAtMs! - stoppedAtMs).toBeGreaterThanOrEqual(10_000);
+    expect(firedAtMs! - stoppedAtMs).toBeLessThanOrEqual(10_000 + 2 * FRAME_MS);
+  });
+
+  it('releases 7 s into a stall once the lifter has started to push', () => {
+    const rig = makeRig(PAIR);
+    const trace = lowered().hold(5000).move(0.15, 500);
+    const stoppedAtMs = trace.endMs;
+    const firedAtMs = feedFromFirstRep(rig, trace.hold(7500));
+    expect(firedAtMs! - stoppedAtMs).toBeLessThanOrEqual(7000 + 2 * FRAME_MS);
+  });
+
+  it.each([
+    ['a 9.9 s rest at the bottom and then reps', () => lowered().hold(9900).rep().rep()],
+    ['a long wait at the top', () => new Trace(0, RACK_M).move(TOP_M, 500).hold(30_000)],
+    ['a long wait on the rack', () => new Trace(0, RACK_M).hold(30_000)],
+    ['a short settle under the bar', () => new Trace(0, TOP_M).move(0.35, 800).hold(30_000)],
+    ['a cable that goes slack at the bottom', () => lowered().hold(30_000, 0)],
+    [
+      'a bar lowered with no load on the cable',
+      () => new Trace(0, TOP_M).move(BOTTOM_M, 1500, 0).hold(30_000),
+    ],
+    ['a wait at the bottom before a rep 1 from there', () => new Trace().hold(30_000).rep()],
+  ])('does nothing for %s', (_name, build) => {
+    const rig = makeRig(PAIR);
+    expect(feedFromFirstRep(rig, build())).toBeUndefined();
+  });
+
+  it.each(['vts-row', 'cable-chest-press'])('does nothing on %s', (exerciseId) => {
+    const rig = makeRig({ left: { exerciseId }, right: { ...PAIR.right, exerciseId } });
+    expect(feedFromFirstRep(rig, lowered().hold(20_000))).toBeUndefined();
   });
 });
 
