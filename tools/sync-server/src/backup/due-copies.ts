@@ -35,13 +35,15 @@ export async function makeDueCopies(options: DueCopiesOptions): Promise<unknown[
     try {
       await work();
     } catch (error) {
+      // Told to stop, which is no fault. The next start makes the copy.
+      if (signal?.aborted) return;
       failures.push(error);
       const reason = error instanceof CopyRefusedError ? error.code : errorKind(error);
       log({ event: 'copy_failed', copy, error: reason });
     }
   };
-  await attempt('nightly', () => {
-    const made = makeNightlyCopy({ db, folder: copies.folder, now: now() });
+  await attempt('nightly', async () => {
+    const made = await makeNightlyCopy({ db, folder: copies.folder, now: now(), signal });
     if (made === null) return;
     const { removed, ...sizes } = made;
     log({ event: 'copy_made', copy: 'nightly', ...sizes });
@@ -49,7 +51,7 @@ export async function makeDueCopies(options: DueCopiesOptions): Promise<unknown[
   });
   const { nas, folder } = copies;
   await attempt('nas', async () => {
-    if (nas === null || !isNasCopyDue(db, now())) return;
+    if (signal?.aborted || nas === null || !isNasCopyDue(db, now())) return;
     const sent = await sendToNas({ nas, copiesFolder: folder, ...(signal && { signal }) });
     noteNasCopy(db, now());
     log({ event: 'copy_made', copy: 'nas', ...sent });

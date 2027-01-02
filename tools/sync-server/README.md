@@ -51,7 +51,20 @@ Setting up the network folder:
 again whatever the copy lacks. A device revoked after the copy was made stays revoked if the file in
 use can still be read; otherwise `restore` tells you to check.
 
+The server goes on answering while it makes a copy. On a made-up two-year history of one unit
+(75 MB) the copy took under a second, and held up another request for 0.2 seconds at most.
+
+## Filling a new device
+
+`src/store/first-copy/` makes the file on the device that has the history: its store without the
+unit events, the unit-to-side bindings and the button trail. This server holds it, in the folder
+`<server file>.first-copy`, until the new device confirms it or a day has passed. Any paired device
+can fetch it, and it is not encrypted there. `src/sync/first-copy.ts` describes the requests. Nothing
+sends or fetches one yet.
+
 ## Limits
+
+A first copy may be up to 4 GB, and is refused if it would leave less than 1 GB free.
 
 A push may be up to 32 MB and a pairing request up to 1 KB.
 

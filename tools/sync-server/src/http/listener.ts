@@ -17,8 +17,10 @@ import { SyncRefusedError, type VersionServer } from '../../../../src/sync/versi
 import { isPaired, noteSeen } from '../auth/devices.js';
 import { redeemPairCode } from '../auth/pair-codes.js';
 import { errorKind, type ServerLog } from '../log.js';
+import { type FirstCopyStore } from '../first-copy/first-copy-store.js';
 import { readEpoch } from '../versions/database.js';
 import { readJson, type ReceivedJson } from './body.js';
+import { FileReply } from './file-reply.js';
 import { checkProxy, type ProxyProblem, type ProxyRules } from './gate.js';
 import { findRoute, type Route, type RouteServices } from './routes.js';
 
@@ -27,6 +29,8 @@ const LOOPBACK = '127.0.0.1';
 const PROXY_LOG_INTERVAL_MS = 60_000;
 /** How long requests in progress may take to finish once the server is told to stop. */
 const STOP_GRACE_MS = 5000;
+/** A first copy may be large and its way here slow. Node would cut a request off after 5 minutes. */
+const REQUEST_TIMEOUT_MS = 60 * 60 * 1000;
 
 export type CopyAges = Pick<StatusReply, 'nightlyCopyAgeSec' | 'nasCopyAgeSec'>;
 
@@ -36,6 +40,7 @@ export interface ListenerOptions {
   readonly proxy: ProxyRules;
   readonly db: DatabaseSync;
   readonly versions: VersionServer;
+  readonly firstCopy: FirstCopyStore;
   readonly copyAges: () => CopyAges;
   readonly now: () => Date;
   readonly log: ServerLog;
@@ -51,6 +56,7 @@ export interface Listener {
 export async function startListener(options: ListenerOptions): Promise<Listener> {
   const handle = requestHandler(options);
   const server = createServer((req, res) => void handle(req, res));
+  server.requestTimeout = REQUEST_TIMEOUT_MS;
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(options.port, LOOPBACK, resolve);
@@ -105,7 +111,10 @@ function requestHandler(options: ListenerOptions) {
       // A large body takes a while to arrive, and the owner may have revoked the device meanwhile.
       mustBePaired();
     }
-    return route.answer({ deviceId, url, body: received.value }, services);
+    return route.answer(
+      { deviceId, url, body: received.value, request: req, mustBePaired },
+      services,
+    );
   };
 
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -123,7 +132,10 @@ function requestHandler(options: ListenerOptions) {
       status = SYNC_ERROR_STATUS[refusal.error];
       reply = refusal;
     }
-    const sentBytes = send(req, res, status, reply);
+    const sentBytes =
+      reply instanceof FileReply
+        ? await reply.send(res, COMMON_HEADERS)
+        : send(req, res, status, reply);
     // A request the proxy check refused has its own line, at most one a minute.
     if (exchange.route === null) return;
     const { route, ...rest } = exchange;
@@ -131,9 +143,18 @@ function requestHandler(options: ListenerOptions) {
   };
 }
 
-function routeServices({ db, versions, copyAges, now, log }: ListenerOptions): RouteServices {
+function routeServices({
+  db,
+  versions,
+  firstCopy,
+  copyAges,
+  now,
+  log,
+}: ListenerOptions): RouteServices {
   return {
     versions,
+    firstCopy,
+    epoch: () => readEpoch(db),
     pair: (code) => {
       const credential = redeemPairCode(db, code, now());
       if (credential !== null) log({ event: 'device_paired', deviceId: credential.deviceId });
@@ -161,13 +182,14 @@ function toRefusal(error: unknown): SyncErrorReply {
   return { error: 'server_error', message: 'the server failed' };
 }
 
+const COMMON_HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+
 function send(req: IncomingMessage, res: ServerResponse, status: number, reply: unknown): number {
   const bytes = Buffer.from(JSON.stringify(reply), 'utf8');
   res.writeHead(status, {
     'content-type': 'application/json',
     'content-length': bytes.byteLength,
-    'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff',
+    ...COMMON_HEADERS,
     // After a refusal the rest of a body may still be on its way, so the connection is not reused.
     ...(req.complete ? {} : { connection: 'close' }),
   });

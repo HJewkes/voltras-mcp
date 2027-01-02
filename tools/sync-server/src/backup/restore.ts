@@ -53,12 +53,12 @@ export async function restoreCopy(options: RestoreOptions): Promise<RestoreResul
     } else {
       readInto(copy, unfinished);
     }
-    const { versions } = checkCopy(unfinished);
+    const { versions } = await checkCopy(unfinished);
     const revokedAgain = startAfresh(unfinished, readDevices(current));
-    syncToDisk(unfinished);
+    await syncToDisk(unfinished);
     // Unlike a rename, a link fails when something has taken the name meanwhile.
     linkSync(unfinished, target);
-    syncToDisk(dirname(target));
+    await syncToDisk(dirname(target));
     return { versions, revokedAgain };
   } catch (error) {
     throw (error as NodeJS.ErrnoException).code === 'EEXIST' ? targetExists() : error;

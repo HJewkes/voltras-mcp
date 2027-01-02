@@ -13,6 +13,7 @@ import { writeDeviceAuth, type DeviceCredential } from '../../../../../src/sync/
 import { SYNC_PATHS, type SyncErrorCode } from '../../../../../src/sync/protocol.js';
 import { addDevice, listDevices, revokeDevice } from '../../auth/devices.js';
 import { issuePairCode } from '../../auth/pair-codes.js';
+import { createFirstCopyStore } from '../../first-copy/first-copy-store.js';
 import { type ServerLogEvent } from '../../log.js';
 import { openVersionsDatabase } from '../../versions/database.js';
 import { createVersionStore } from '../../versions/version-store.js';
@@ -46,6 +47,7 @@ async function start(): Promise<Running> {
   const listener = await startListener({
     ...{ port: 0, proxy: { host: HOST, login: LOGIN }, db, now, log },
     versions: createVersionStore({ db, sha256, now, log }),
+    firstCopy: createFirstCopyStore({ folder: '/nowhere', now }),
     copyAges: () => ({ nightlyCopyAgeSec: 60, nasCopyAgeSec: null }),
   });
   cleanups.push(() => db.close(), listener.close);
@@ -94,6 +96,7 @@ describe('the address it listens on', () => {
     const again = startListener({
       ...{ port, proxy: { host: HOST, login: LOGIN }, db, now: () => NOW, log: () => undefined },
       versions: createVersionStore({ db, sha256, now: () => NOW, log: () => undefined }),
+      firstCopy: createFirstCopyStore({ folder: '/nowhere', now: () => NOW }),
       copyAges: () => ({ nightlyCopyAgeSec: null, nasCopyAgeSec: null }),
     });
     await expect(again).rejects.toMatchObject({ code: 'EADDRINUSE' });
@@ -277,7 +280,7 @@ describe('what it reads', () => {
   it.each([
     ['GET', '/v1/pair'],
     ['DELETE', SYNC_PATHS.versions],
-    ['GET', '/v1/first-copy'],
+    ['POST', SYNC_PATHS.firstCopy],
     ['GET', '//'],
   ])('has no %s %s', async (method, path) => {
     const { ask, pair } = await start();

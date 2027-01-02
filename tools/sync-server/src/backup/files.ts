@@ -1,4 +1,5 @@
-import { closeSync, fsyncSync, openSync } from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
+import { open } from 'node:fs/promises';
 
 const PRIVATE_FILE = 0o600;
 
@@ -8,11 +9,11 @@ export function createPrivate(path: string): void {
 }
 
 /** Waits until a file, or the names in a folder, would survive a power cut. */
-export function syncToDisk(path: string): void {
-  const fd = openSync(path, 'r');
+export async function syncToDisk(path: string): Promise<void> {
+  const file = await open(path, 'r');
   try {
-    fsyncSync(fd);
+    await file.sync();
   } finally {
-    closeSync(fd);
+    await file.close();
   }
 }
