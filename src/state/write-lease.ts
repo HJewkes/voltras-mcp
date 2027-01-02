@@ -22,6 +22,7 @@
 
 import { AsyncResource } from 'node:async_hooks';
 
+import { quietTimer } from '../host/timers.js';
 import { UserFacingError } from '../user-facing-error.js';
 import type { ClientId } from '../client-connection.js';
 import { DeviceCommandGate } from './device-command-gate.js';
@@ -369,7 +370,7 @@ export class WriteLease {
         this.notifyWatchers();
         reject(new LoanExpiredError());
       }, LOAN_LIMIT_MS);
-      timer.unref();
+      quietTimer(timer);
     });
     try {
       return { ok: true, value: await Promise.race([runOnLoan(loan, body), limit]) };

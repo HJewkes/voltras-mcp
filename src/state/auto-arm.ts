@@ -20,7 +20,7 @@
 //
 // Opt out with `VMCP_AUTO_ARM=off`; `server.health` reports the live value.
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 import type { Rep } from '@voltras/workout-analytics';
 
 import { buildSetStartedPayload } from './channel-payloads.js';

@@ -23,6 +23,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
+import { bytesToHex } from '../host/bytes.js';
 import { log } from '../logger.js';
 
 /** Bumped if the capture line schema ever changes (loader compatibility). */
@@ -78,7 +79,7 @@ export class SessionRecorder {
       const line = JSON.stringify({
         type: 'frame_in',
         ts: this.now() - this.startMs,
-        hex: Buffer.from(data).toString('hex'),
+        hex: bytesToHex(data),
       });
       appendFileSync(this.path as string, `${line}\n`);
       this.frameCount += 1;

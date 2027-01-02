@@ -3,7 +3,7 @@
 //
 // The snapshot and a tap both come through here, so a screen shows what a tap would do.
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 
 import { getStatedUnits } from '../analytics/setup-cards.js';
 import { log } from '../logger.js';

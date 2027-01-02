@@ -33,7 +33,7 @@ import {
   type GoalBlockFrame,
 } from './goal-block-frame.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 import type { z } from 'zod';
 
 import type { GoalBand } from '../analytics/goal-band.js';
