@@ -69,7 +69,7 @@ describe('v57 -> v58 migration', () => {
     );
     expect({ ...row }).toEqual({ gear_json: null, avoid_json: null, attachments_json: null });
     expect(onDb((db) => db.prepare('PRAGMA user_version').get())).toMatchObject({
-      user_version: 59,
+      user_version: 60,
     });
   });
 

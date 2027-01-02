@@ -31,6 +31,8 @@ export const RECORD_REFRESH_MS = 10_000;
 export interface LoadMemory {
   /** The stored records, by device id. */
   readonly records: Map<string, StoredLoadRecord>;
+  /** The records as this process found them, which says what the one before it last saw. */
+  readonly atStart: readonly StoredLoadRecord[];
   /** The last reading of every unit connected since this process started. */
   readonly seen: Map<string, { load: LoadState; slotId: string; atMs: number }>;
   /** The stored records could not be read, so every unit not seen since is in doubt. */
@@ -55,10 +57,11 @@ export async function readLoadMemory(
     const records = stored.filter(
       ({ isPractice }) => isPractice === null || isPractice === (adapter === 'mock'),
     );
-    return { records: new Map(records.map((one) => [one.deviceId, one])), seen, isUnread: false };
+    const byDevice = new Map(records.map((one) => [one.deviceId, one]));
+    return { records: byDevice, atStart: records, seen, isUnread: false };
   } catch (err) {
     log.warn('the stored load records could not be read, so every unit may be loaded', err);
-    return { records: new Map(), seen, isUnread: true };
+    return { records: new Map(), atStart: [], seen, isUnread: true };
   }
 }
 

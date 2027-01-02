@@ -50,6 +50,8 @@ function stateWith(rows: StoredSet[], planned?: StoredPlannedExercise): ServerSt
                 },
               ],
         ),
+      getAssignmentsForTemplate: async () => [],
+      listAdvisoryDecisions: async () => [],
       getPlannedExercisesForTemplate: () => Promise.resolve(planned === undefined ? [] : [planned]),
       getPlannedExercise: () => Promise.resolve(undefined),
     },

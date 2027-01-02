@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an unclear old load is read as a bar total",
+      "file": "src/ui/planner/store/loads.ts",
+      "find": "return units === 'one_unit' ? EACH_UNIT : null;",
+      "replace": "return units === 'one_unit' ? EACH_UNIT : BAR_TOTAL;",
+      "kills": [
+        "what a planned number counts calls an old row unclear when nobody wrote down what it counts"
+      ]
+    },
+    {
+      "name": "a later week's number is shown as settled",
+      "file": "src/ui/planner/store/loads.ts",
+      "find": "if (isLater) return { kind: 'projected'",
+      "replace": "if (isLater) return { kind: 'chosen'",
+      "kills": ["what a planned number counts shows a week that has not begun as an estimate"]
+    },
+    {
+      "name": "an easy week sets a record",
+      "file": "src/ui/planner/store/program.ts",
+      "find": "isInBlock(day) && !day.isEasy",
+      "replace": "isInBlock(day)",
+      "kills": ["Program says what a finished block gave, with no easy week in it"]
+    }
+  ]
+}

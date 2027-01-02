@@ -11,7 +11,7 @@ import {
   type PlannedExerciseView,
 } from '../dashboard/read-models/session-plan.js';
 import { log } from '../logger.js';
-import { readLiftUnits } from '../plan/lift-units.js';
+import { isFreeWeight, readLiftUnits } from '../plan/lift-units.js';
 import { plannedUnitSetting } from '../plan/planned-load.js';
 import { statedPlannedLoad } from '../plan/planned-weight-view.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
@@ -118,7 +118,7 @@ async function plannedSettingLbs(
 ): Promise<number | undefined> {
   const lift = await readLiftUnits(state, row.exerciseId);
   // No unit holds this load: it is the number the lifter reports.
-  if (lift === 'no_unit') return statedPlannedLoad(row, lift)?.perUnitLbs;
+  if (isFreeWeight(lift)) return statedPlannedLoad(row, lift)?.perUnitLbs;
   const planned = plannedUnitSetting(row, lift, UNIT_LADDER);
   if (planned.kind === 'no_load') return undefined;
   const cap = await readReturnCap(state, row, openIds);
@@ -157,7 +157,7 @@ async function readSlotSets(state: ServerState, { live }: SlotState): Promise<Do
   return [...sets.values()];
 }
 
-/** After a restart the workout goes on in a new session, and its first sets are in the old one. */
+/** Started again after a restart and not continued, a workout has its first sets in another session. */
 async function hasEarlierPart(
   { store }: ServerState,
   workoutId: string,

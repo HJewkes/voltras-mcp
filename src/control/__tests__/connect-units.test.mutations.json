@@ -230,6 +230,15 @@
       "kills": [
         "what each side is told says that Bluetooth is not ready, and not that the units were not found"
       ]
+    },
+    {
+      "name": "a finished connect still reads as running",
+      "file": "src/control/connect-units.ts",
+      "find": "      delete this.deps.state.connecting;\n",
+      "replace": "",
+      "kills": [
+        "what the snapshot can say meanwhile is that it looks, then which unit it waits on, and nothing once it has ended"
+      ]
     }
   ]
 }

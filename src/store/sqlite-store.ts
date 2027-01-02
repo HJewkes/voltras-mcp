@@ -53,6 +53,12 @@ import { inMigrationTransaction } from './migration-transaction.js';
 import { migrateV56ToV57 } from './migrations/v57-sync-state.js';
 import { migrateV57ToV58 } from './migrations/v58-draft-answers.js';
 import { migrateV58ToV59 } from './migrations/v59-plan-sync.js';
+import {
+  LOAD_REASON_DDL,
+  migrateV59ToV60,
+  TARGET_LOAD_BASIS_DDL,
+} from './migrations/v60-plan-load-reason.js';
+import { keptReasonFromJson } from './kept-reason.js';
 import { isLeannessBand, LEANNESS_BANDS } from './leanness-band.js';
 import {
   BODY_METRIC_DATE_PRECISIONS,
@@ -152,6 +158,8 @@ import {
   type SessionPatch,
   type SessionStore,
   type SetCountFilter,
+  type SetHead,
+  type SetHeadsFilter,
   type SetupCard,
   type SetupCardAnchor,
   type StoredIdleRep,
@@ -166,6 +174,7 @@ import {
   type PlanImportTemplate,
   type PlanGoalKind,
   type StoredPlannedExercise,
+  isTargetLoadBasis,
   PLANNED_WEIGHT_SCALES,
   type PlannedWeightScale,
   type StoredTargetTempo,
@@ -217,7 +226,7 @@ import {
   type StoredLoadRecord,
 } from './types.js';
 
-export const SCHEMA_VERSION = 59;
+export const SCHEMA_VERSION = 60;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -1173,7 +1182,11 @@ const SCHEMA_SQL = `
     -- v14. tc:item:<id> for a TrueCoach import; see workout_templates above.
     external_id TEXT,
     -- v56 (VW-1176). What target_weight_lbs counts; NULL means not known.
-    target_weight_scale ${TARGET_WEIGHT_SCALE_DDL}
+    target_weight_scale ${TARGET_WEIGHT_SCALE_DDL},
+    -- v60 (VW-1298). Why the row has its load, as a code and its data; NULL means not known.
+    load_reason_json ${LOAD_REASON_DDL},
+    -- v60. For two dumbbells, what target_weight_lbs counts; NULL means not known.
+    target_load_basis ${TARGET_LOAD_BASIS_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_planned_exercises_template
     ON planned_exercises(workout_template_id, order_index);
@@ -3760,8 +3773,8 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
     target_reps_low, target_reps_high, target_weight_lbs, target_rpe,
     rest_sec, notes, target_tempo_json, training_intent, goal_kind,
     target_velocity_loss_pct, rest_learning, external_id, target_rir,
-    target_weight_scale)
- VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    target_weight_scale, load_reason_json, target_load_basis)
+ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
  ON CONFLICT(id) DO UPDATE SET
    workout_template_id = excluded.workout_template_id,
    exercise_id = excluded.exercise_id,
@@ -3780,7 +3793,9 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
    rest_learning = excluded.rest_learning,
    external_id = excluded.external_id,
    target_rir = excluded.target_rir,
-   target_weight_scale = excluded.target_weight_scale`;
+   target_weight_scale = excluded.target_weight_scale,
+   load_reason_json = excluded.load_reason_json,
+   target_load_basis = excluded.target_load_basis`;
 
 interface WorkoutTemplateRow {
   id: string;
@@ -3812,6 +3827,8 @@ interface PlannedExerciseRow {
   external_id: string | null;
   target_rir: number | null;
   target_weight_scale: string | null;
+  load_reason_json: string | null;
+  target_load_basis: string | null;
 }
 
 interface ProgramAssignmentRow {
@@ -4167,11 +4184,13 @@ export class SqliteSessionStore implements SessionStore {
   private writeSessionPatch(s: StoredSession): void {
     this.db
       .prepare(
-        `UPDATE sessions SET lifter = ?, diet_phase = ?,
+        `UPDATE sessions SET exercise_id = ?, exercise_name = ?, lifter = ?, diet_phase = ?,
            pre_session_carbs_level = ?, pre_session_carbs_hours_since_meal = ?
          WHERE id = ?`,
       )
       .run(
+        s.exerciseId ?? null,
+        s.exerciseName ?? null,
         s.lifter ?? null,
         this.stampableDietPhase(s),
         s.preSessionCarbs?.level ?? null,
@@ -4872,6 +4891,27 @@ export class SqliteSessionStore implements SessionStore {
     );
   }
 
+  async listSetHeads(filter: SetHeadsFilter): Promise<SetHead[]> {
+    const wanted = [
+      // One lift's history leaves out a set with no user, as `getSetsForExercise` does; one
+      // session's sets do not, as in `getSetsForSession`.
+      ['user_id = ?', filter.exerciseId === undefined ? undefined : LOCAL_USER_ID],
+      ['exercise_id = ?', filter.exerciseId],
+      ['session_id = ?', filter.sessionId],
+      ['started_at >= ?', filter.from],
+      ['started_at <= ?', filter.to],
+    ].filter((part): part is [string, string] => part[1] !== undefined);
+    const where = [...wanted.map(([clause]) => clause), 'lifter IS NULL', `kind = 'training'`];
+    const rows = this.db
+      .prepare(
+        `SELECT ${SET_HEAD_COLUMNS.join(', ')},
+                (SELECT COUNT(*) FROM reps WHERE reps.set_id = sets.id) AS rep_rows
+           FROM sets WHERE ${where.join(' AND ')} ORDER BY started_at ASC`,
+      )
+      .all(...wanted.map(([, value]) => value));
+    return Promise.resolve((rows as (SetHeadRow & { rep_rows: number })[]).map(rowToSetHead));
+  }
+
   // --- Idle reps (v7 schema) ---
 
   async putIdleRep(rep: StoredIdleRep): Promise<void> {
@@ -5451,6 +5491,8 @@ export class SqliteSessionStore implements SessionStore {
       e.externalId ?? null,
       e.targetRir ?? null,
       e.targetWeightScale ?? null,
+      e.loadReason === undefined ? null : JSON.stringify(e.loadReason),
+      e.targetLoadBasis ?? null,
     );
   }
 
@@ -5592,6 +5634,7 @@ export class SqliteSessionStore implements SessionStore {
       existing?.target_rir ?? null,
       // Set only when the lifter's earlier answer still stands (`keepAnsweredWeight`).
       next.targetWeightScale ?? null,
+      ...keptWithWeight(existing, next),
     );
   }
 
@@ -5664,6 +5707,11 @@ export class SqliteSessionStore implements SessionStore {
         return true;
       }),
     );
+  }
+
+  async deleteProgramAssignment(id: string): Promise<void> {
+    this.db.prepare(`DELETE FROM program_assignments WHERE id = ?`).run(id);
+    return Promise.resolve();
   }
 
   /** The session's earliest link to the same planned lift, or else the same template. */
@@ -6552,6 +6600,14 @@ export class SqliteSessionStore implements SessionStore {
       clauses.push('user_response = ?');
       bindings.push(filter.userResponse);
     }
+    if (filter?.issuedFrom !== undefined) {
+      clauses.push('issued_at >= ?');
+      bindings.push(filter.issuedFrom);
+    }
+    if (filter?.issuedBefore !== undefined) {
+      clauses.push('issued_at < ?');
+      bindings.push(filter.issuedBefore);
+    }
     const rows = this.db
       .prepare(
         `SELECT * FROM advisory_decisions WHERE ${clauses.join(' AND ')}
@@ -7365,18 +7421,40 @@ export class SqliteSessionStore implements SessionStore {
 
   /** The report on a set: the current filter version's row first, else the newest older one. */
   private reportedRirOf(setId: string): number | undefined {
-    const row = this.db
+    return this.exactRirs([setId]).get(setId);
+  }
+
+  /** The report on each set: the current filter version's row first, else the newest older one. */
+  private exactRirs(setIds: readonly string[]): Map<string, number> {
+    const rows = this.db
       .prepare(
-        `SELECT self_reported_rir FROM failure_anchors
-          WHERE set_id = ? AND self_reported_rir IS NOT NULL
-          ORDER BY filter_version = ? DESC, rowid DESC LIMIT 1`,
+        `SELECT set_id, self_reported_rir AS rir FROM failure_anchors
+          WHERE set_id IN (${setIds.map(() => '?').join(', ')}) AND self_reported_rir IS NOT NULL
+          ORDER BY filter_version = ? ASC, rowid ASC`,
       )
-      .get(setId, FAILURE_FILTER_VERSION) as { self_reported_rir: number } | undefined;
-    return row?.self_reported_rir;
+      .all(...setIds, FAILURE_FILTER_VERSION) as { set_id: string; rir: number }[];
+    // The row that wins is read last, and a later entry replaces an earlier one.
+    return new Map(rows.map(({ set_id: id, rir }) => [id, rir]));
   }
 
   async getReportedRir(setId: string): Promise<ReportedRir | undefined> {
-    return Promise.resolve(this.readReportedRir(setId));
+    return (await this.getReportedRirs([setId])).get(setId);
+  }
+
+  async getReportedRirs(setIds: readonly string[]): Promise<Map<string, ReportedRir>> {
+    const found = new Map<string, ReportedRir>();
+    for (let at = 0; at < setIds.length; at += MAX_IDS_PER_READ) {
+      const ids = setIds.slice(at, at + MAX_IDS_PER_READ);
+      const atLeast = this.db
+        .prepare(
+          `SELECT set_id FROM self_reports WHERE kind = ? AND question_code = ?
+              AND set_id IN (${ids.map(() => '?').join(', ')})`,
+        )
+        .all(RIR_REPORT_KIND, RIR_AT_LEAST, ...ids) as { set_id: string }[];
+      for (const { set_id: id } of atLeast) found.set(id, RIR_FOUR_OR_MORE);
+      for (const [id, rir] of this.exactRirs(ids)) found.set(id, rir);
+    }
+    return Promise.resolve(found);
   }
 
   /** `getReportedRir` with nothing to await, for sync. */
@@ -7988,6 +8066,9 @@ function applyMigrations(db: SqlDriver): void {
   if (current <= 58) {
     migrateV58ToV59(db);
   }
+  if (current <= 59) {
+    migrateV59ToV60(db);
+  }
 }
 
 function probeWriteLock(db: SqlDriver, path: string): void {
@@ -8102,6 +8183,13 @@ function patchedSession(s: StoredSession, patch: SessionPatch): StoredSession {
   if (patch.lifter === null) delete next.lifter;
   else if (patch.lifter !== undefined) next.lifter = patch.lifter;
   if (patch.preSessionCarbs !== undefined) next.preSessionCarbs = patch.preSessionCarbs;
+  if (patch.exercise !== undefined) {
+    const { id, name } = patch.exercise;
+    delete next.exerciseId;
+    delete next.exerciseName;
+    if (id !== undefined) next.exerciseId = id;
+    if (name !== undefined) next.exerciseName = name;
+  }
   return next;
 }
 
@@ -8492,6 +8580,90 @@ function codedError(code: string, message: string): UserFacingError {
   return err;
 }
 
+/** SQLite builds differ in how many values one statement may bind; the lowest limit is 999. */
+const MAX_IDS_PER_READ = 500;
+
+/** What `listSetHeads` reads: the columns a {@link SetHead} is made of, and no others. */
+const SET_HEAD_COLUMNS = [
+  'id',
+  'session_id',
+  'exercise_id',
+  'started_at',
+  'ended_at',
+  'lifter',
+  'source',
+  'capture',
+  'set_purpose',
+  'is_warmup',
+  'purpose_stated',
+  'partial',
+  'training_mode',
+  'weight_lbs',
+  'chains_lbs',
+  'damper_level',
+  'load_basis',
+  'logged_reps',
+  'stated_rir',
+  'firmware_rep_count',
+  'firmware_reps_json',
+  'device_id',
+  'side',
+  'limb',
+  'coupling',
+  'bilateral_group_id',
+] as const satisfies readonly (keyof SetRow)[];
+type SetHeadRow = Pick<SetRow, (typeof SET_HEAD_COLUMNS)[number]>;
+
+function rowToSetHead(row: SetHeadRow & { rep_rows: number }): SetHead {
+  const out: SetHead = {
+    id: row.id,
+    sessionId: row.session_id,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    partial: row.partial !== 0,
+    reps: { length: row.rep_rows },
+  };
+  applySetHead(row, out);
+  return out;
+}
+
+/** The part of a set every reader gets, whole or head. */
+function applySetHead(row: SetHeadRow, out: Omit<SetHead, 'reps'>): void {
+  // Absent, never coalesced. Substituting 0 / 'Unknown' here would reintroduce
+  // the exact silent default v6 exists to remove — a gap is detectable
+  // downstream, a plausible wrong value is not. Choosing how to DISPLAY a gap
+  // belongs to the read-model, not the store.
+  if (row.training_mode !== null) out.trainingMode = row.training_mode;
+  if (row.weight_lbs !== null) out.weightLbs = row.weight_lbs;
+  // `set_purpose` is the stored value and `is_warmup` the column GENERATED
+  // from it, so reading both cannot produce a disagreeing pair. A `'working'`
+  // row contributes neither key, keeping the pre-enum shape (VMCP-02.84).
+  if (isSetPurpose(row.set_purpose) && row.set_purpose !== 'working') {
+    out.setPurpose = row.set_purpose;
+  }
+  if (row.is_warmup !== 0) out.isWarmup = true;
+  if (row.purpose_stated === 1) out.purposeStated = true;
+  if (row.device_id !== null) out.deviceId = row.device_id;
+  // `side` is a free-text column at the SQLite level; narrow on read rather
+  // than casting, so a row carrying anything other than the two legal values
+  // reads back as side-unknown instead of as a bogus side.
+  if (row.side === 'left' || row.side === 'right') out.side = row.side;
+  if (row.limb === 'left' || row.limb === 'right' || row.limb === 'both') out.limb = row.limb;
+  if (row.coupling === 'rigid' || row.coupling === 'independent') out.coupling = row.coupling;
+  if (row.exercise_id !== null) out.exerciseId = row.exercise_id;
+  if (row.source === 'local' || row.source === 'imported' || row.source === 'mock') {
+    out.source = row.source;
+  }
+  // Absent = the owner (VW-169), which is what every pre-v14 row is.
+  if (row.lifter !== null) out.lifter = row.lifter;
+  if (row.firmware_rep_count !== null) out.firmwareRepCount = row.firmware_rep_count;
+  if (row.firmware_reps_json !== null) out.firmwareRepsJson = row.firmware_reps_json;
+  if (row.bilateral_group_id !== null) out.bilateralGroupId = row.bilateral_group_id;
+  if (row.chains_lbs !== null) out.chainsLbs = row.chains_lbs;
+  if (row.damper_level !== null) out.damperLevel = row.damper_level;
+  applyLoggedCapture(row, out);
+}
+
 function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   const out: StoredSet = {
     id: row.id,
@@ -8501,49 +8673,25 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
     partial: row.partial !== 0,
     reps,
   };
-  // Absent, never coalesced. Substituting 0 / 'Unknown' here would reintroduce
-  // the exact silent default v6 exists to remove — a gap is detectable
-  // downstream, a plausible wrong value is not. Choosing how to DISPLAY a gap
-  // belongs to the read-model, not the store.
-  if (row.training_mode !== null) out.trainingMode = row.training_mode;
-  if (row.weight_lbs !== null) out.weightLbs = row.weight_lbs;
+  applySetHead(row, out);
   if (row.partial_reason !== null) out.partialReason = row.partial_reason;
-  // `set_purpose` is the stored value and `is_warmup` the column GENERATED
-  // from it, so reading both cannot produce a disagreeing pair. A `'working'`
-  // row contributes neither key, keeping the pre-enum shape (VMCP-02.84).
   // VW-489: denormalised from the session; absent = never reviewed.
   if (row.kind !== null && isSessionKind(row.kind)) out.kind = row.kind;
-  if (isSetPurpose(row.set_purpose) && row.set_purpose !== 'working') {
-    out.setPurpose = row.set_purpose;
-  }
-  if (row.is_warmup !== 0) out.isWarmup = true;
-  if (row.purpose_stated === 1) out.purposeStated = true;
   // Absent (not null / not `'primary'`) on pre-v5 rows: unknown slot is not
   // the same claim as "the primary slot did it".
   if (row.slot !== null) out.slot = row.slot;
-  if (row.device_id !== null) out.deviceId = row.device_id;
-  // `side` is a free-text column at the SQLite level; narrow on read rather
-  // than casting, so a row carrying anything other than the two legal values
-  // reads back as side-unknown instead of as a bogus side.
-  if (row.side === 'left' || row.side === 'right') out.side = row.side;
-  if (row.limb === 'left' || row.limb === 'right' || row.limb === 'both') out.limb = row.limb;
-  if (row.coupling === 'rigid' || row.coupling === 'independent') out.coupling = row.coupling;
   if (row.rig_id !== null) out.rigId = row.rig_id;
 
   // v7 capture columns. Absent stays absent throughout — every one of these is
   // unrecoverable if it was not captured, so a NULL is a real gap and must not
   // be papered over with a default.
   if (row.user_id !== null) out.userId = row.user_id;
-  if (row.exercise_id !== null) out.exerciseId = row.exercise_id;
   // VW-119: stamped by `stampSetSetup`, never by `putSet`. Absent means this
   // set has not been clustered yet — not "the default setup".
   if (row.setup_id !== null) out.setupId = row.setup_id;
   if (row.set_index_in_session !== null) out.setIndexInSession = row.set_index_in_session;
   if (row.rest_before_sec !== null) out.restBeforeSec = row.rest_before_sec;
   if (row.battery_pct !== null) out.batteryPct = row.battery_pct;
-  if (row.source === 'local' || row.source === 'imported' || row.source === 'mock') {
-    out.source = row.source;
-  }
   if (row.position_units === 'device_native' || row.position_units === 'meters') {
     out.positionUnits = row.position_units;
   }
@@ -8554,10 +8702,7 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
     out.autoCreatedBy = row.auto_created_by;
   }
   if (row.upgraded !== null && row.upgraded !== 0) out.upgraded = true;
-  // Absent = the owner (VW-169), which is what every pre-v14 row is.
-  if (row.lifter !== null) out.lifter = row.lifter;
   if (row.sample_rate_hz !== null) out.sampleRateHz = row.sample_rate_hz;
-  if (row.firmware_rep_count !== null) out.firmwareRepCount = row.firmware_rep_count;
   if (row.firmware_summary_duration_ms !== null) {
     out.firmwareSummaryDurationMs = row.firmware_summary_duration_ms;
   }
@@ -8565,13 +8710,9 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
     out.firmwarePeakForceLbs = row.firmware_peak_force_lbs;
   }
   if (row.firmware_peak_power !== null) out.firmwarePeakPower = row.firmware_peak_power;
-  if (row.firmware_reps_json !== null) out.firmwareRepsJson = row.firmware_reps_json;
-  if (row.bilateral_group_id !== null) out.bilateralGroupId = row.bilateral_group_id;
   if (row.group_source === 'live' || row.group_source === 'inferred') {
     out.groupSource = row.group_source;
   }
-  if (row.chains_lbs !== null) out.chainsLbs = row.chains_lbs;
-  if (row.damper_level !== null) out.damperLevel = row.damper_level;
   if (row.eccentric_pct !== null) out.eccentricPct = row.eccentric_pct;
   if (row.inverse_chains_lbs !== null) out.inverseChainsLbs = row.inverse_chains_lbs;
   if (row.assist_mode !== null) out.assistMode = row.assist_mode;
@@ -8581,12 +8722,11 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   if (effortContext !== undefined) out.effortContext = effortContext;
   const cueRecord = parseJsonObject(row.cue_record_json);
   if (cueRecord !== undefined) out.cueRecord = cueRecord;
-  applyLoggedCapture(row, out);
   return out;
 }
 
 /** v48 (VW-1038): absent on every device set; each value is narrowed rather than cast. */
-function applyLoggedCapture(row: SetRow, out: StoredSet): void {
+function applyLoggedCapture(row: SetHeadRow, out: Omit<SetHead, 'reps'>): void {
   if (row.capture === 'logged') out.capture = 'logged';
   if (row.logged_reps !== null) out.loggedReps = row.logged_reps;
   if (row.stated_rir !== null) out.statedRir = row.stated_rir;
@@ -9041,6 +9181,17 @@ function keepAnsweredWeight(
   return { ...next, targetWeightLbs: stored, targetWeightScale: row.target_weight_scale };
 }
 
+/** The reason and the basis, while the row still has the lift and the weight they were about. */
+function keptWithWeight(
+  row: PlannedExerciseRow | undefined,
+  next: StoredPlannedExercise,
+): [string | null, string | null] {
+  const isSame =
+    row?.exercise_id === next.exerciseId &&
+    (row.target_weight_lbs ?? undefined) === next.targetWeightLbs;
+  return isSame ? [row.load_reason_json, row.target_load_basis] : [null, null];
+}
+
 function sameExercise(row: PlannedExerciseRow | undefined, next: StoredPlannedExercise): boolean {
   if (row === undefined) return false;
   return (
@@ -9115,6 +9266,9 @@ function rowToPlannedExercise(row: PlannedExerciseRow): StoredPlannedExercise {
   if (isPlannedWeightScale(row.target_weight_scale)) {
     out.targetWeightScale = row.target_weight_scale;
   }
+  const loadReason = keptReasonFromJson(row.load_reason_json);
+  if (loadReason !== undefined) out.loadReason = loadReason;
+  if (isTargetLoadBasis(row.target_load_basis)) out.targetLoadBasis = row.target_load_basis;
   if (row.target_rpe !== null) out.targetRpe = row.target_rpe;
   if (row.target_rir !== null) out.targetRir = row.target_rir;
   if (row.rest_sec !== null) out.restSec = row.rest_sec;

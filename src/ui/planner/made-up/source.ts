@@ -12,7 +12,15 @@ import type {
 } from '../types.js';
 import { NOTHING_GIVEN, type Given } from './answers.js';
 import { give } from './give.js';
-import { blockView, found, NONE, programView, todayView, workoutView } from './plan-views.js';
+import {
+  blockView,
+  found,
+  NONE,
+  programView,
+  reviewNews,
+  todayView,
+  workoutView,
+} from './plan-views.js';
 import {
   bodyweightView,
   calendarView,
@@ -38,7 +46,7 @@ export interface Keeper {
   write(text: string): void;
 }
 
-const FORMAT = 2;
+const FORMAT = 3;
 function restore(keeper: Keeper | undefined): Given {
   try {
     const kept: unknown = JSON.parse(keeper?.read() ?? 'null');
@@ -56,6 +64,8 @@ function look(query: PlannerQuery, year: Year): AnyRead {
   switch (query.page) {
     case 'today':
       return found(todayView(year));
+    case 'today_review':
+      return reviewNews(year);
     case 'program':
       return found(programView(year));
     case 'block':

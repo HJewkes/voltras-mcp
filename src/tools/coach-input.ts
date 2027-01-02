@@ -22,20 +22,27 @@ import type {
 } from '../coaching/types.js';
 import { isLoggedLift } from '../exercises/logged-lift.js';
 import { isWorkoutDone } from '../plan/current-block.js';
-import { readLiftUnits } from '../plan/lift-units.js';
+import { isFreeWeight, readLiftUnits } from '../plan/lift-units.js';
 import type { ServerState } from '../state/server-state.js';
-import { asBarEfforts, statedCardCoupling } from '../store/bar-efforts.js';
+import { asBarEfforts, statedCardCoupling, withNeededReps } from '../store/bar-efforts.js';
 import { setPurposeOf } from '../store/set-purpose.js';
 import {
   LOCAL_USER_ID,
+  type SessionStore,
+  type SetHead,
   type StoredSet,
   type StoredTrainingBlock,
   type StoredWorkoutTemplate,
+  type UnitCoupling,
 } from '../store/types.js';
 import { readDietPhaseState } from './diet-phase-state.js';
 import { readTopLoadTrend } from './plan-brief-advisories.js';
 import { calendarOf, placedBlocks } from './plan-schedule-tools.js';
 import { getTierSignal } from './tier-signal.js';
+
+/** The `advisory_decisions.code` of a block drafted on its own, and of one rolled over. */
+export const BLOCK_DRAFT_CODE = 'block_draft';
+export const BLOCK_ROLLOVER_CODE = 'block_rollover';
 
 /** What the lifter says for one draft, and the clock. `null` gear or avoid: read the saved answer. */
 export interface CoachAsked extends Pick<
@@ -79,7 +86,7 @@ export async function readCoachInput(state: ServerState, asked: CoachAsked): Pro
   };
 }
 
-async function readPriorities({ store }: ServerState): Promise<CoachPriority[]> {
+export async function readPriorities({ store }: ServerState): Promise<CoachPriority[]> {
   const live = await store.listPriorities(LOCAL_USER_ID);
   return live.map(({ kind, ref, level, mesosHeld }) => ({
     kind,
@@ -98,7 +105,7 @@ async function readLifts(state: ServerState, nowIso: string): Promise<LiftHistor
   for (const { id } of COACH_CATALOG) {
     const sessions = await readLiftSessions(state, id, nowIso, endedOn);
     const units = await readLiftUnits(state, id);
-    if (sessions.length === 0 && (units === 'not_stated' || units === 'no_unit')) continue;
+    if (sessions.length === 0 && (units === 'not_stated' || isFreeWeight(units))) continue;
     const found = sessions.length === 0 ? null : await readTopLoadTrend(state, id);
     const edit = { outgoingExerciseId: id, incomingExerciseId: id };
     const { trend, slopeLbsPerWeek, windowDays } = swapCheckOf(edit, found);
@@ -113,7 +120,9 @@ async function readLifts(state: ServerState, nowIso: string): Promise<LiftHistor
 }
 
 /** The local day a session counts for, by the training-day rule: the day it ended. */
-function sessionDays({ store }: ServerState): (id: string, sets: StoredSet[]) => Promise<string> {
+export function sessionDays({
+  store,
+}: Pick<ServerState, 'store'>): (id: string, sets: readonly SetHead[]) => Promise<string> {
   const known = new Map<string, string>();
   return async (sessionId, sets) => {
     const seen = known.get(sessionId);
@@ -126,32 +135,61 @@ function sessionDays({ store }: ServerState): (id: string, sets: StoredSet[]) =>
   };
 }
 
-async function readLiftSessions(
-  { store, exercises }: ServerState,
+export async function readLiftSessions(
+  { store, exercises }: Pick<ServerState, 'store' | 'exercises'>,
   exerciseId: string,
   nowIso: string,
   dayOf: ReturnType<typeof sessionDays>,
 ): Promise<LiftSession[]> {
   const key = { userId: LOCAL_USER_ID, exerciseId };
-  const bySession = new Map<string, StoredSet[]>();
-  for (const set of await store.getSetsForExercise({ ...key, to: nowIso })) {
+  const card = await statedCardCoupling(store, key);
+  const bySession = new Map<string, SetHead[]>();
+  for (const set of await setsToJudge(store, key, nowIso, card)) {
     if (setPurposeOf(set) !== 'working') continue;
     bySession.set(set.sessionId, [...(bySession.get(set.sessionId) ?? []), set]);
   }
-  if (bySession.size === 0) return [];
-  const card = await statedCardCoupling(store, key);
   const isFree = isLoggedLift(exercises.getById(exerciseId));
   const sessions: LiftSession[] = [];
   for (const [sessionId, rows] of bySession) {
     const sets = rows.filter((set) => !set.partial);
     const top = topOf(asBarEfforts(sets, card).sets, isFree);
-    sessions.push({ sessionId, on: await dayOf(sessionId, rows), top, sets });
+    sessions.push({ sessionId, on: await dayOf(sessionId, rows), top, sets: sets as StoredSet[] });
   }
   return sessions.sort((a, b) => a.on.localeCompare(b.on));
 }
 
+const JUDGED_MS = 12 * 7 * 86_400_000;
+const JUDGED_SESSIONS = 2;
+
+/**
+ * Every set of a lift, with its rep rows only where a rule judges reps: the last twelve weeks, and
+ * the last two sessions however old. Reading every rep ever done took most of a draft's time. An
+ * older set has the number of its rows and no rows, so a rule that loops over them fails at once.
+ */
+async function setsToJudge(
+  store: SessionStore,
+  key: { readonly userId: string; readonly exerciseId: string },
+  nowIso: string,
+  card: UnitCoupling | undefined,
+): Promise<SetHead[]> {
+  const heads = await store.listSetHeads({ exerciseId: key.exerciseId, to: nowIso });
+  if (heads.length === 0) return [];
+  const startOf = new Map<string, string>();
+  for (const { sessionId, startedAt } of heads) {
+    const known = startOf.get(sessionId);
+    if (known === undefined || startedAt < known) startOf.set(sessionId, startedAt);
+  }
+  const lastStarts = [...startOf.values()].sort().slice(-JUDGED_SESSIONS);
+  const recent = new Date(Date.parse(nowIso) - JUDGED_MS).toISOString();
+  const from = lastStarts[0]! < recent ? lastStarts[0]! : recent;
+  const whole = await store.getSetsForExercise({ ...key, from, to: nowIso });
+  const wholeIds = new Set(whole.map(({ id }) => id));
+  const older = heads.filter(({ id }) => !wholeIds.has(id));
+  return [...(await withNeededReps(store, older, card)), ...whole];
+}
+
 /** The heaviest load of the day. A mode with no set weight has none to compare. */
-function topOf(efforts: readonly StoredSet[], isFree: boolean): ScaledLbs | null {
+function topOf(efforts: readonly SetHead[], isFree: boolean): ScaledLbs | null {
   const loads = efforts.flatMap(({ weightLbs, coupling, trainingMode }): ScaledLbs[] => {
     if (weightLbs === undefined) return [];
     if (isFree) return [{ lbs: weightLbs, scale: 'free_weight' }];

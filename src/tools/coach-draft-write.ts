@@ -6,14 +6,25 @@
 // An estimate for a later week is not written. A planned row that held one would be offered to a
 // unit as if it were known, so the estimate stays with the draft.
 
-import { randomUUID } from 'node:crypto';
-
 import { todayLocal } from '../analytics/training-days.js';
-import type { BlockDraft, BlockGoal, DraftDay, DraftLift, Load } from '../coaching/types.js';
+import { keptReason } from '../coaching/load-reasons.js';
+import type {
+  BlockDraft,
+  BlockGoal,
+  DraftDay,
+  DraftLift,
+  DraftWeek,
+  Load,
+  Reason,
+  ScaledLbs,
+} from '../coaching/types.js';
 import { UserFacingError } from '../errors.js';
+import { defaultLoadBasis } from '../exercises/load-basis.js';
+import { randomUUID } from '../host/ids.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { defaultGoalKind } from '../plan/goal-kind.js';
 import { readLiftUnits } from '../plan/lift-units.js';
+import type { RowWeight } from '../plan/todays-plan.js';
 import type { ServerState } from '../state/server-state.js';
 import type {
   PlannedWeightScale,
@@ -37,6 +48,8 @@ export interface AcceptedDraft {
   readonly goal: BlockGoal;
   readonly startsOn: string;
   readonly draft: BlockDraft;
+  /** A light block is stored as one, so the next one does not build on its few sets. */
+  readonly light?: boolean | undefined;
 }
 
 /** The program named, else the one in force, else a new one. */
@@ -62,7 +75,7 @@ export async function programFor(
 export async function writeBlock(
   state: ServerState,
   program: StoredTrainingProgram,
-  { goal, startsOn, draft }: AcceptedDraft,
+  { goal, startsOn, draft, light }: AcceptedDraft,
   name: string | undefined,
 ): Promise<StoredTrainingBlock> {
   const { store } = state;
@@ -73,7 +86,7 @@ export async function writeBlock(
     programId: program.id,
     orderIndex,
     name: name ?? `Block ${orderIndex + 1}`,
-    focus: goal,
+    focus: light === true ? 'deload' : goal,
     weeksCount: draft.weeks.length,
   };
   const weeks = draft.weeks.map(
@@ -87,8 +100,8 @@ export async function writeBlock(
   );
   const dating = await datingRow(state, block, startsOn, todayLocal());
   await store.scaffoldTrainingWeeks(block, weeks, dating);
-  for (const [at, { days }] of draft.weeks.entries()) {
-    await writeDays(state, weeks[at]!.id, days, goal);
+  for (const [at, week] of draft.weeks.entries()) {
+    await writeDays(state, weeks[at]!.id, week.days, { goal, why: reasonsOf(draft, week) });
   }
   return block;
 }
@@ -97,23 +110,38 @@ async function writeDays(
   state: ServerState,
   weekId: string,
   days: readonly DraftDay[],
-  goal: BlockGoal,
+  { goal, why }: { goal: BlockGoal; why: (weekday: string, lift: DraftLift) => Reason | undefined },
 ): Promise<void> {
   for (const [orderIndex, { weekday, name, lifts }] of days.entries()) {
     const id = randomUUID();
     await state.store.putWorkoutTemplate({ id, weekId, dayLabel: weekday, name, orderIndex });
     for (const [at, lift] of lifts.entries()) {
       const placed = { workoutTemplateId: id, orderIndex: at, trainingIntent: goal };
-      await state.store.putPlannedExercise({ ...placed, ...(await rowOf(state, lift)) });
+      await state.store.putPlannedExercise({
+        ...placed,
+        ...(await rowOf(state, lift, why(weekday, lift))),
+      });
     }
   }
 }
 
+/** Week 1 has a reason for each lift. The later ones follow from the block's own two. */
+function reasonsOf({ reasons }: BlockDraft, { index, easy }: DraftWeek) {
+  const byPath = reasons as Readonly<Record<string, Reason | undefined>>;
+  return (weekday: string, { exerciseId }: DraftLift): Reason | undefined =>
+    index > 1
+      ? reasons[easy ? 'block/easy_week' : 'block/ramp']
+      : byPath[`lift/${weekday}/${exerciseId}/load`];
+}
+
 type LiftRow = Omit<StoredPlannedExercise, 'workoutTemplateId' | 'orderIndex'>;
 
-async function rowOf(state: ServerState, lift: DraftLift): Promise<LiftRow> {
+async function rowOf(
+  state: ServerState,
+  lift: DraftLift,
+  why: Reason | undefined,
+): Promise<LiftRow> {
   const { exerciseId, sets, repsLow, repsHigh, restSec, load } = lift;
-  const rir = load.kind === 'find_it' ? load.topSetRir : lift.rir;
   const goalKind = defaultGoalKind({ targetRepsLow: repsLow });
   return {
     id: randomUUID(),
@@ -124,26 +152,44 @@ async function rowOf(state: ServerState, lift: DraftLift): Promise<LiftRow> {
     restSec,
     restLearning: true,
     ...(goalKind === null ? {} : { goalKind }),
-    ...(rir === null ? {} : { targetRir: rir }),
-    ...(await weightOf(state, exerciseId, load)),
+    ...(lift.rir === null ? {} : { targetRir: lift.rir }),
+    ...(await openingWeight(state, exerciseId, load, why)),
+  };
+}
+
+/** What a row says of a load the rules gave. One to be found has no weight, and the reps to leave. */
+export async function openingWeight(
+  state: ServerState,
+  exerciseId: string,
+  load: Load,
+  why: Reason | undefined,
+): Promise<RowWeight> {
+  const from = load.kind === 'known' ? load.from : undefined;
+  return {
+    ...(load.kind === 'find_it' ? { targetRir: load.topSetRir } : {}),
+    ...(load.kind === 'known' ? await plannedWeightOf(state, exerciseId, load) : {}),
+    ...(why === undefined ? {} : { loadReason: keptReason(why, from) }),
   };
 }
 
 /**
- * Only a load with lifted sets behind it is written. While no card says how two units are joined,
+ * The weight as a row holds it. While no card says how two units are joined,
  * its scale stays unmarked, as on any row written here: a mark made now would pass as known later.
+ * The rules and the screens give a pair of dumbbells the weight of one of them.
  */
-async function weightOf(
+export async function plannedWeightOf(
   state: ServerState,
   exerciseId: string,
-  load: Load,
-): Promise<Pick<StoredPlannedExercise, 'targetWeightLbs' | 'targetWeightScale'>> {
-  if (load.kind !== 'known') return {};
-  const { lbs, scale } = load;
+  { lbs, scale }: ScaledLbs,
+): Promise<
+  Pick<StoredPlannedExercise, 'targetWeightLbs' | 'targetWeightScale' | 'targetLoadBasis'>
+> {
   const isUnmarked =
     scale === 'free_weight' || (await readLiftUnits(state, exerciseId)) === 'not_stated';
   const mark: { targetWeightScale?: PlannedWeightScale } = isUnmarked
     ? {}
     : { targetWeightScale: scale };
-  return { targetWeightLbs: lbs, ...mark };
+  const exercise = scale === 'free_weight' ? state.exercises.getById(exerciseId) : undefined;
+  const isPair = exercise !== undefined && defaultLoadBasis(exercise) === 'dumbbell_each';
+  return { targetWeightLbs: lbs, ...mark, ...(isPair ? { targetLoadBasis: 'dumbbell_each' } : {}) };
 }

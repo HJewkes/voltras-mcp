@@ -94,7 +94,9 @@
         "target_velocity_loss_pct": null,
         "rest_learning": 1,
         "external_id": null,
-        "target_weight_scale": null
+        "target_weight_scale": null,
+        "load_reason_json": "{\"code\":\"load_last_block\",\"data\":{\"isLevel\":true}}",
+        "target_load_basis": "dumbbell_each"
       },
       {
         "id": "exercise-2",
@@ -116,7 +118,9 @@
         "target_velocity_loss_pct": null,
         "rest_learning": 1,
         "external_id": null,
-        "target_weight_scale": null
+        "target_weight_scale": null,
+        "load_reason_json": null,
+        "target_load_basis": null
       },
       {
         "id": "exercise-3",
@@ -138,7 +142,9 @@
         "target_velocity_loss_pct": null,
         "rest_learning": 1,
         "external_id": "outside-item",
-        "target_weight_scale": null
+        "target_weight_scale": null,
+        "load_reason_json": null,
+        "target_load_basis": null
       }
     ],
     "deleted": [
@@ -149,8 +155,8 @@
       }
     ]
   },
-  "bodyHash": "f292a0e36cc6c4874fa4a04f228ab3cbc5e4c010d9d9ffafe1a03ba237cb6e2e",
+  "bodyHash": "cac900ee72d315fdaa29eb6c88b0dc6b1f86abdd0c917d241677ce7f0cd01ec0",
   "parents": [],
   "notes": [],
-  "versionId": "03416d88fe68e011b55142755bc8c69f55243fba9c14fc6faabbd103aa77511c"
+  "versionId": "4f8465ba5c51a83b93178f017b003539dbc669e9d27914761d09dd8ad42928cb"
 }

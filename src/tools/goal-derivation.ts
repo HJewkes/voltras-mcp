@@ -39,13 +39,13 @@ import {
   type SessionStore,
   type StoredGoalTarget,
   type StoredPriority,
-  type StoredSet,
+  type SetHead,
   type StoredTrainingBlock,
 } from '../store/types.js';
 import { readDietPhaseState } from './diet-phase-state.js';
 import { computeHistoryTrend } from './metrics-tools.js';
 import { goalTargetScaleFor } from '../analytics/bar-goal-scale.js';
-import { getEffortSetsForExercise } from '../store/bar-efforts.js';
+import { asBarEfforts, getSetHeadsForExercise, statedCardCoupling } from '../store/bar-efforts.js';
 import { getTierSignal, type Tier } from './tier-signal.js';
 import { rampClassForExerciseId } from '../exercises/ramp-class.js';
 import { blockCalendar } from '../plan/block-calendar.js';
@@ -74,7 +74,8 @@ export interface GoalDerivationState {
     | 'getSetsForExercise'
     | 'getBaseline'
     | 'chapterStartedAt'
-  >;
+  > &
+    Partial<Pick<SessionStore, 'listSetHeads' | 'getSet' | 'listExerciseSetups'>>;
 }
 
 /** A gap of this long makes the next mesocycle a return, not a continuation. rp:rp-s7-early-strength-gains-not-pure-muscle-signal */
@@ -620,11 +621,10 @@ async function liftSets(
   exerciseId: string,
   perUnit = false,
 ): Promise<RepCountedSet[]> {
-  const filter = { userId: LOCAL_USER_ID, exerciseId };
+  const key = { userId: LOCAL_USER_ID, exerciseId };
+  const rows = await getSetHeadsForExercise(state.store, key);
   return repCountedSets(
-    perUnit
-      ? await state.store.getSetsForExercise(filter)
-      : (await getEffortSetsForExercise(state.store, filter)).sets,
+    perUnit ? rows : asBarEfforts(rows, await statedCardCoupling(state.store, key)).sets,
   );
 }
 
@@ -682,7 +682,7 @@ function bandFor(
 }
 
 /** Working sets only, reduced to the four fields a matched-reps read needs. */
-function repCountedSets(sets: readonly StoredSet[]): RepCountedSet[] {
+function repCountedSets(sets: readonly SetHead[]): RepCountedSet[] {
   return sets
     .filter((set) => setPurposeOf(set) === 'working')
     .map((set) => ({

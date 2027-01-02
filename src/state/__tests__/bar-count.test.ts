@@ -7,11 +7,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  barCountOfStoredPair,
   countBarReps,
   describeBarCount,
   type BarUnitReading,
   type CableRep,
 } from '../bar-count.js';
+import type { SetHead } from '../../store/types.js';
 
 // Synthetic readings only: one rep every 3 s from a made-up start, 0.6 m of travel.
 const START_MS = 1_000_000;
@@ -144,5 +146,16 @@ describe('the instrument note', () => {
     expect(describeBarCount(countBarReps(left, right))).toBe(
       'units no count/8, counted 8 (left unit sent no count, right unit 8)',
     );
+  });
+});
+
+describe('a stored pair read without its rep rows', () => {
+  const head = (id: string, firmwareRepCount: number): SetHead => ({
+    ...{ id, sessionId: id, startedAt: '', endedAt: '', firmwareRepCount, reps: { length: 8 } },
+  });
+
+  it('counts when the units agree, and refuses to guess when they do not', () => {
+    expect(barCountOfStoredPair(head('L', 8), head('R', 8)).count).toBe(8);
+    expect(() => barCountOfStoredPair(head('L', 9), head('R', 8))).toThrow('needs their rep rows');
   });
 });

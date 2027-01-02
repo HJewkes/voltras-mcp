@@ -99,9 +99,11 @@ class ConnectTry {
     const unwatch = lease.onChange(() => {
       this.wasHandedOver ||= lease.isTransferring();
     });
+    this.deps.state.connecting = { side: null };
     try {
       return this.report(await this.connect());
     } finally {
+      delete this.deps.state.connecting;
       unwatch();
     }
   }
@@ -166,6 +168,7 @@ class ConnectTry {
   private async connectUnit(side: PhysicalSide, deviceId: string): Promise<Outcome> {
     if (this.wasHandedOver) return handedOver(side);
     if (this.unfinished.has(deviceId)) return stillTrying(side);
+    this.deps.state.connecting = { side };
     const attempt = this.deps.handlers['device.connect']({ deviceId, slot: 'auto' });
     this.unfinished.add(deviceId);
     void attempt.finally(() => this.unfinished.delete(deviceId));

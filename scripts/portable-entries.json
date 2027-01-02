@@ -9,5 +9,6 @@
   "src/plan/specialization.ts",
   "src/state/build-state.ts",
   "src/state/event-bridge.ts",
-  "src/store/sqlite-store.ts"
+  "src/store/sqlite-store.ts",
+  "src/ui/planner/store/source.ts"
 ]

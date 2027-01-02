@@ -65,6 +65,8 @@ function makeState(fixture: Fixture): ServerState {
       getSession: () => Promise.resolve(session),
       getSetsForSession: () => Promise.resolve(fixture.sets),
       getAssignmentsForSession: () => Promise.resolve(fixture.assignments ?? []),
+      getAssignmentsForTemplate: async () => [],
+      listAdvisoryDecisions: async () => [],
       getPlannedExercisesForTemplate: () => Promise.resolve(fixture.planned ?? []),
       getPlannedExercise: () => Promise.resolve(undefined),
     },

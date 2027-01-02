@@ -9,6 +9,8 @@ import type {
   LifterReport,
   PlannedDay,
   PlannedWeek,
+  RolloverInput,
+  RolloverResult,
   WeekChange,
   WeekInput,
   WeekProposal,
@@ -42,6 +44,11 @@ export interface DraftAsked {
   readonly result: DraftResult;
 }
 
+export interface RolloverAsked {
+  readonly input: RolloverInput;
+  readonly result: RolloverResult;
+}
+
 export interface WeekAsked {
   readonly input: WeekInput;
   readonly proposal: WeekProposal;
@@ -53,6 +60,7 @@ export type WeekKind = 'trained' | 'away' | 'refused';
 export interface YearRun {
   readonly weeks: readonly { readonly startsOn: string; readonly kind: WeekKind }[];
   readonly drafts: readonly DraftAsked[];
+  readonly rollovers: readonly RolloverAsked[];
   readonly proposals: readonly WeekAsked[];
   readonly trained: readonly TrainedDay[];
   /** Planned days nobody turned up for. */
@@ -79,10 +87,12 @@ class Year {
   readonly #answer: Random;
   #log: TrainingLog = EMPTY_LOG;
   #block: Block | null = null;
+  #ended: Block | null = null;
   #weekInBlock = 0;
   readonly #answered: { key: string; response: 'accepted' | 'declined' }[] = [];
   readonly #weeks: { startsOn: string; kind: WeekKind }[] = [];
   readonly #drafts: DraftAsked[] = [];
+  readonly #rollovers: RolloverAsked[] = [];
   readonly #proposals: WeekAsked[] = [];
   readonly #missed: { dayId: string; on: string }[] = [];
   readonly #repeatFindings: Finding[] = [];
@@ -103,6 +113,7 @@ class Year {
     return {
       weeks: this.#weeks,
       drafts: this.#drafts,
+      rollovers: this.#rollovers,
       proposals: this.#proposals,
       trained: this.#log.days,
       missed: this.#missed,
@@ -130,6 +141,15 @@ class Year {
   }
 
   #draft(startsOn: string): Block | null {
+    const { input, result } = this.#rollOver(startsOn) ?? this.#draftFresh(startsOn);
+    this.#drafts.push({ input, result });
+    this.#weekInBlock = 0;
+    return result.ok
+      ? { id: `block-${this.#drafts.length}`, plan: plannedWeeks(result.draft, startsOn) }
+      : null;
+  }
+
+  #draftFresh(startsOn: string): DraftAsked {
     const input: BlockDraftInput = {
       ...coachInput(this.#lifter.known, this.#log, startsOn),
       goal: 'hypertrophy',
@@ -138,11 +158,29 @@ class Year {
     };
     const { answer: result, findings } = askTwice(this.#rules.draftBlock, input);
     this.#repeatFindings.push(...findings);
-    this.#drafts.push({ input, result });
-    this.#weekInBlock = 0;
-    return result.ok
-      ? { id: `block-${this.#drafts.length}`, plan: plannedWeeks(result.draft, startsOn) }
-      : null;
+    return { input, result };
+  }
+
+  /** The next block from the one that ended, when the rules can and there is one. */
+  #rollOver(nextStartsOn: string): DraftAsked | null {
+    const { rollOverBlock } = this.#rules;
+    if (rollOverBlock === undefined || this.#ended === null) return null;
+    const input: RolloverInput = {
+      ...coachInput(this.#lifter.known, this.#log, nextStartsOn),
+      blockId: this.#ended.id,
+      goal: 'hypertrophy',
+      plan: this.#ended.plan,
+      done: doneDays(this.#log),
+      reports: this.#log.reports,
+      answered: [...this.#answered],
+      goals: [],
+      nextStartsOn,
+      placed: [],
+    };
+    const { answer: result, findings } = askTwice(rollOverBlock, input);
+    this.#repeatFindings.push(...findings);
+    this.#rollovers.push({ input, result });
+    return { input: result.next, result: result.draft };
   }
 
   #train(planned: PlannedWeek): void {
@@ -230,6 +268,7 @@ class Year {
       exerciseIds: [...new Set(lifts.map(({ exerciseId }) => exerciseId))],
     };
     this.#log = { ...this.#log, pastBlocks: [...this.#log.pastBlocks, ended] };
+    this.#ended = this.#block;
     this.#block = null;
   }
 

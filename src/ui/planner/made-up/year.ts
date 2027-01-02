@@ -7,7 +7,7 @@ import { addDays, mondayOf } from '../dates.js';
 import { EASY_WEEK, firstWeekBack } from '../reason-words.js';
 import type { BlockSummary, DayStatus, WeekKind } from '../types.js';
 import type { Reason } from '../../../coaching/types.js';
-import { NOTHING_GIVEN, type Given, type TakenOffers } from './answers.js';
+import { HELD, NOTHING_GIVEN, type Given, type TakenOffers } from './answers.js';
 import {
   CHANGES,
   CURRENT,
@@ -249,9 +249,11 @@ export const nextStart = (day: MadeUpDay): string =>
   day === 'back' ? addDays(NEXT_START, AWAY_DAYS) : NEXT_START;
 
 /** The next block as the rules propose it, with the offers taken so far. */
-function proposed(day: MadeUpDay, { isLight, days }: TakenOffers, log: readonly Session[]): Draft {
+function proposed(day: MadeUpDay, taken: TakenOffers, log: readonly Session[]): Draft {
+  const { isLight, days, first } = taken;
   const answers = {
     ...{ ...DEFAULT_ANSWERS, startsOn: nextStart(day), days: days ?? DEFAULT_ANSWERS.days },
+    first: DEFAULT_ANSWERS.first.map((area) => (area === HELD.ref ? (first ?? area) : area)),
     weeks: isLight ? COACH_NUMBERS.lightBlockWeeks.value : DEFAULT_ANSWERS.weeks,
   };
   const draft = makeDraft(answers, log, isLight);

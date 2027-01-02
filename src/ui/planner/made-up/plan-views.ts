@@ -1,5 +1,7 @@
 // What Today and Program read.
 
+import { shortDay } from '../../../coaching/short-day.js';
+import type { CoachPriority } from '../../../coaching/types.js';
 import type { TitanMuscleGroup } from '../../../exercises/muscle-map.js';
 import { addDays, daysBetween, mondayOf } from '../dates.js';
 import type {
@@ -8,6 +10,7 @@ import type {
   MuscleToday,
   PlannerRead,
   ProgramView,
+  ReviewNews,
   SinceLast,
   TodayLift,
   TodayNews,
@@ -16,7 +19,7 @@ import type {
   WeighIn,
   WorkoutView,
 } from '../types.js';
-import { NO_EDITS, type DayEdits } from './answers.js';
+import { HELD, NO_EDITS, type DayEdits } from './answers.js';
 import { CHANGES, type PlanRow } from './blocks.js';
 import { because } from './reasons.js';
 import { carriedLoad } from './draft.js';
@@ -33,7 +36,7 @@ import {
   summaryOf,
   swapsFor,
 } from './dress.js';
-import { isCompound, liftFor, specFor } from './lifts.js';
+import { liftFor, specFor } from './lifts.js';
 import { inWeek, liftPoints, minutesOf, muscleSets, setsDone, weighInsUntil } from './log.js';
 import {
   WAY_BACK,
@@ -49,15 +52,16 @@ export const NONE = { kind: 'none' } as const;
 
 // --- today's workout, with today's changes ---
 
-const MIN_LIFTS = 2;
-const SHORT_DROPS = 2;
-/** The short day leaves out the smaller lifts, the last ones first. What is left keeps its sets. */
-function shortDrops(rows: readonly PlanRow[]): PlanRow[] {
-  const most = Math.max(0, Math.min(SHORT_DROPS, rows.length - MIN_LIFTS));
-  return [...rows]
-    .reverse()
-    .filter(({ liftId }) => !isCompound(specFor(liftId)))
-    .slice(0, most);
+const PUT_FIRST: readonly CoachPriority[] = [
+  { kind: 'muscle', ref: HELD.ref, level: 'specialize', blocksHeld: HELD.blocks },
+];
+
+function shortRows(rows: readonly PlanRow[]) {
+  const lifts = rows.map((row) => ({
+    row,
+    ...{ exerciseId: row.liftId, muscles: specFor(row.liftId).muscles, isBegun: false },
+  }));
+  return shortDay(lifts, PUT_FIRST);
 }
 
 function swappedRow(row: PlanRow, to: string, { log }: Year): PlanRow {
@@ -113,17 +117,21 @@ function todayLift(planned: PlanRow, day: YearDay, edits: DayEdits, year: Year):
 
 function todayWorkout(day: YearDay, year: Year): TodayWorkout {
   const edits = year.given.days[day.dayId] ?? NO_EDITS;
-  const drops = shortDrops(day.rows);
-  const rows = edits.isShort ? day.rows.filter((row) => !drops.includes(row)) : day.rows;
+  const { drops, reason } = shortRows(day.rows);
+  const isLeft = (row: PlanRow): boolean => drops.every((drop) => drop.row !== row);
+  const rows = edits.isShort ? day.rows.filter(isLeft) : day.rows;
   const lifts = rows.map((row) => todayLift(row, day, edits, year));
   const counted = lifts.map(({ lift, sets }) => ({ liftId: lift.exerciseId, sets }));
+  const isDone = edits.isFinished || lifts.every(({ logged, sets }) => logged.length >= sets);
   const last = year.log.filter((one) => one.name === day.name && one.on < year.today).at(-1);
   return {
     ...dressDay(day, year),
     lifts,
+    ...(isDone ? { status: 'done' } : {}),
     minutes: minutesOf(counted),
     isShort: edits.isShort,
-    shortDrops: drops.map(({ liftId }) => liftFor(liftId)),
+    shortDrops: drops.map(({ row }) => liftFor(row.liftId)),
+    shortReason: reason,
     plannedSets: day.rows.reduce((sum, { sets }) => sum + sets, 0),
     lastTime: last === undefined ? null : dressSession(last),
   };
@@ -191,15 +199,19 @@ function newsOf(year: Year): TodayNews[] {
   return [
     ...(day === 'back' ? [backNews(year)] : []),
     ...(day === 'end' ? [endNews(year)] : []),
-    ...(day === 'rest' ? [reviewNews(given.isWeekSettled)] : []),
     ...(week === undefined ? [] : missed.map((one) => missedNews(one, week, year))),
     ...changed.map((one): TodayNews => ({ kind: 'day_changed', day: dressDay(one, year) })),
   ];
 }
-const reviewNews = (isSettled: boolean): TodayNews =>
-  isSettled
-    ? { kind: 'review_done', week: 2 }
-    : { kind: 'review_due', week: 2, changes: CHANGES.length };
+
+export function reviewNews({ day, given }: Year): PlannerRead<ReviewNews> {
+  if (day !== 'rest') return NONE;
+  return found(
+    given.isWeekSettled
+      ? { kind: 'review_done', week: 2 }
+      : { kind: 'review_due', week: 2, changes: CHANGES.length },
+  );
+}
 
 /** The lifter's own weigh-in stands in for a made-up one on the same day. */
 export function weighInsOf({ today, given }: Year): WeighIn[] {

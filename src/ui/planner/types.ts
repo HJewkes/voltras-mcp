@@ -223,6 +223,8 @@ export interface TodayWorkout extends Omit<PlanDay, 'lifts'> {
   readonly isShort: boolean;
   /** Lifts the short day leaves out, or would. The first to go comes first. */
   readonly shortDrops: readonly Lift[];
+  /** Why those and not others. `null`: the day has nothing to spare. */
+  readonly shortReason: Reason | null;
   /** The day's sets before any change made for today. */
   readonly plannedSets: number;
   /** The same workout the time before. `null`: never done. */
@@ -259,10 +261,16 @@ export type TodayNews =
       /** How this week is loaded, then how the next ones climb. */
       readonly reasons: readonly Reason[];
     }
-  | { readonly kind: 'review_due'; readonly week: number; readonly changes: number }
-  | { readonly kind: 'review_done'; readonly week: number }
   | { readonly kind: 'block_finished'; readonly block: BlockSummary }
   | { readonly kind: 'next_block_set'; readonly block: BlockSummary };
+
+/**
+ * What Today says of the weekly review. It is a page of its own because working it out is slow, and
+ * the workout must not wait for it. `none`: there is no review to speak of.
+ */
+export type ReviewNews =
+  | { readonly kind: 'review_due'; readonly week: number; readonly changes: number }
+  | { readonly kind: 'review_done'; readonly week: number };
 
 export interface TodayView {
   readonly today: string;
@@ -447,10 +455,27 @@ export interface BlockEndView {
   readonly gains: readonly LiftGain[];
 }
 
+/** What the rules put to the lifter about the next block, with what a screen needs to take it. */
+export type NextBlockOffer =
+  | Extract<RolloverOffer, { kind: 'light_block' | 'days' }>
+  | (Extract<RolloverOffer, { kind: 'change_priority' }> & {
+      /** The blocks in a row it has been first. */
+      readonly held: number;
+      /** `ref` in words, as it stands inside a sentence: "back". A priority can be a lift too. */
+      readonly name: string;
+      /** What can come first instead. Never what already does. */
+      readonly choices: readonly MuscleArea[];
+    });
+
 export interface NextBlockView {
   /** The three or four things that change, each with its reason. */
-  readonly headlines: readonly { readonly title: string; readonly reason: Reason }[];
-  readonly offers: readonly RolloverOffer[];
+  readonly headlines: readonly {
+    readonly title: string;
+    readonly reason: Reason;
+    /** The offer this change came from, as it was taken. `null`: the rules' own change. */
+    readonly taken: TakenOffer | null;
+  }[];
+  readonly offers: readonly NextBlockOffer[];
   readonly draft: DraftView;
   readonly isApproved: boolean;
 }
@@ -580,6 +605,7 @@ export interface BodyweightView {
 
 export interface PlannerViews {
   readonly today: TodayView;
+  readonly today_review: ReviewNews;
   readonly program: ProgramView;
   readonly block: BlockView;
   readonly workout: WorkoutView;
@@ -647,7 +673,12 @@ export type LoggedSetAnswer =
       readonly rowId: string;
       readonly set: DoneSet;
     }
-  | { readonly kind: 'undo_set'; readonly dayId: string; readonly rowId: string };
+  | { readonly kind: 'undo_set'; readonly dayId: string; readonly rowId: string }
+  /**
+   * The workout is done as it stands. It is done by itself once every planned set is; with some
+   * left, only this ends it. Refused when no set of it was logged by hand.
+   */
+  | { readonly kind: 'finish_today'; readonly dayId: string };
 
 export type DayAnswer =
   | { readonly kind: 'move_day'; readonly dayId: string; readonly to: string }
@@ -670,10 +701,26 @@ export type BuildAnswer =
     }
   | { readonly kind: 'approve_draft' };
 
-/** `change_priority` is shown only: the rollover cannot take it as a choice yet (VW-1300). */
 export type TakenOffer =
   | { readonly kind: 'light_block' }
-  | { readonly kind: 'days'; readonly to: number };
+  | { readonly kind: 'days'; readonly to: number }
+  /** `ref` is the offer's own. One at a time: no other one is offered while it is taken. */
+  | { readonly kind: 'change_priority'; readonly ref: string; readonly to: MuscleArea };
+
+/**
+ * Why an answer about the next block is refused: the `code` of its reason. A screen has its own
+ * line for each. After any of them the next read gives the block as it is now.
+ */
+export const NEXT_BLOCK_REFUSALS = [
+  'NOT_FOUND',
+  'ADVISORY_ALREADY_ANSWERED',
+  'OFFER_NOT_MADE',
+  'NOT_FIRST',
+  'ALREADY_FIRST',
+  'UNKNOWN_MUSCLE',
+  'DRAFT_OUT_OF_DATE',
+] as const;
+export type NextBlockRefusal = (typeof NEXT_BLOCK_REFUSALS)[number];
 
 export type ReviewAnswer =
   /** `basedOn` is the change's own. If the plan moved on since, the answer is refused. */
@@ -697,6 +744,11 @@ export type ReviewAnswer =
    * taken before it, to look at: nothing is approved. Refused when the offer is no longer there.
    */
   | { readonly kind: 'take_offer'; readonly offer: TakenOffer }
+  /**
+   * Takes back an offer that was taken. The block is proposed again without it, and with every
+   * other one still in it. Refused when that offer is not taken, or the block is approved.
+   */
+  | { readonly kind: 'undo_offer'; readonly offer: TakenOffer }
   | { readonly kind: 'approve_next_block' }
   /** Opens the proposed block in Build a block. */
   | { readonly kind: 'edit_next_block' };

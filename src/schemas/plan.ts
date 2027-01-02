@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { IdSchema, SlotIdSchema } from './common.js';
 import { LifterLabel } from './session.js';
 import { TrainingIntent } from './set.js';
-import { PLAN_GOAL_KINDS, PLANNED_WEIGHT_SCALES } from '../store/types.js';
+import { PLAN_GOAL_KINDS, PLANNED_WEIGHT_SCALES, TARGET_LOAD_BASES } from '../store/types.js';
 
 /** A local calendar date, 'YYYY-MM-DD'. The Monday rule is checked by the handler, which can name the Monday meant. */
 const LocalDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected a date as YYYY-MM-DD');
@@ -206,6 +206,10 @@ export const PlanExerciseCreateInput = z
       .number()
       .min(0)
       .describe("Shared bar: both cables together. Any other cable lift: one unit's setting.")
+      .optional(),
+    targetLoadBasis: z
+      .enum(TARGET_LOAD_BASES)
+      .describe('Two dumbbells only: what targetWeightLbs counts. Ask; omit if not said.')
       .optional(),
     targetRpe: z.number().min(0).max(10).optional(),
     /** Reps in reserve each working set should stop at (VW-1042). */

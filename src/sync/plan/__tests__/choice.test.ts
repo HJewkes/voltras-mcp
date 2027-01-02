@@ -43,6 +43,33 @@ describe('two open versions of a plan', () => {
   });
 });
 
+describe('two plans and the reasons for their loads', () => {
+  const why = (code: string): string => `{"code": "${code}",  "data":{"b":1,"a":2.50}}`;
+  const because = (body: PlanBody, code: string): PlanBody =>
+    editExercise(body, 'exercise-1', { load_reason_json: why(code) });
+
+  it('need no choice when only the reasons differ, and every device takes the same plan', () => {
+    const [a, b] = [because(four, 'a'), because(four, 'b')];
+
+    expect(merge(base, a, b)!.body).toEqual(a);
+    expect(merge(base, b, a)!.body).toEqual(a);
+    expect(merge(null, b, a)!.body).toEqual(a);
+  });
+
+  it('take the changed plan whole when the other changed only a reason', () => {
+    expect(merge(base, because(base, 'a'), four)!.body).toEqual(four);
+    expect(merge(base, four, because(base, 'a'))!.body).toEqual(four);
+  });
+
+  it('keep a reason that changed on one device alone', () => {
+    expect(merge(base, base, because(base, 'a'))!.body).toEqual(because(base, 'a'));
+  });
+
+  it('still ask when the training differs too', () => {
+    expect(merge(base, because(four, 'a'), because(five, 'b'))).toBeNull();
+  });
+});
+
 describe('the chosen plan', () => {
   const extra = {
     ...five,

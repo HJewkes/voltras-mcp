@@ -1,7 +1,7 @@
 # The phone and iPad app
 
-A practice build: the frame, with empty pages and a made-up year of training behind them. It has no
-Bluetooth code and cannot connect to a unit.
+A practice build: the frame, with empty pages and a made-up year of training behind them. It cannot
+connect to a unit: the Bluetooth code is in `bluetooth/`, and no screen uses it yet.
 
 **It does not draw on a phone or in the simulator yet.** titan's icons are web drawings until its
 next release, and the frame has three of them. The browser build works.
@@ -68,17 +68,20 @@ These run on any computer:
 | `npm run format`       | Formats the files                                        |
 | `npm run bundle`       | Builds for iOS, compiled for the phone, and the browser  |
 | `npm run check:shared` | Bundles a shared screen and checks it has one React      |
+| `npm run check:store`  | Runs the store on the app's SQLite, in a browser         |
 | `npm run photograph`   | Pictures of the browser build in `photos/`, after bundle |
 
-`photograph` needs a browser once: `npx playwright-core install chromium`. None of these shows that
-the app runs on a phone.
+`photograph` and `check:store` need a browser once: `npx playwright-core install chromium`. None of
+these shows that the app runs on a phone.
 
-Run `bundle` and `check:shared` one after the other. NativeWind keeps one styles file per
-platform, and two builds at once overwrite it.
+Run `bundle`, `check:shared` and `check:store` one after the other. NativeWind keeps one styles file per
+platform, and builds at the same time overwrite it.
 
 ## How shared code works
 
 - The app imports `../src` by path. It is not an npm workspace and has its own lockfile.
+- When shared code imports a file from `src/host/`, the app gets the file of the same name in `host/`.
+  One that is missing stops the build.
 - Any package that shared code imports comes from `app/node_modules`, never the root's. The rules
   are in `bundler/`. If one is missing, the error says to add it to `app/package.json`.
 - A package in both `package.json` files needs the same range and the same locked version.

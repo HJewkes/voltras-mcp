@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 83084 |
-| live-workout responses | 4453 |
-| live-workout push events | 8498 |
-| live-workout total | 12951 |
+| tools/list | 86164 |
+| live-workout responses | 4416 |
+| live-workout push events | 8497 |
+| live-workout total | 12913 |
 | sunday-sitting responses | 9594 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9594 |
@@ -94,15 +94,16 @@ grows more than 5% over this table, or when a row is new.
 | `plan.block.draft` | 1937 | 854 |
 | `plan.block.list_for_program` | 322 | 153 |
 | `plan.block.planning_brief` | 2652 | 760 |
+| `plan.block.roll_over` | 3070 | 1472 |
 | `plan.block.schedule` | 1530 | 522 |
 | `plan.block.schedule_history` | 652 | 239 |
 | `plan.block.update` | 1110 | 411 |
 | `plan.complete_workout` | 2900 | 846 |
 | `plan.current_block` | 1044 | 323 |
 | `plan.exercise.confirm_load` | 1811 | 654 |
-| `plan.exercise.create` | 5194 | 1759 |
+| `plan.exercise.create` | 5359 | 1826 |
 | `plan.exercise.list_for_template` | 441 | 190 |
-| `plan.next_workout` | 3269 | 920 |
+| `plan.next_workout` | 3391 | 952 |
 | `plan.program.archive` | 322 | 148 |
 | `plan.program.create` | 472 | 206 |
 | `plan.program.get` | 262 | 131 |
@@ -113,8 +114,10 @@ grows more than 5% over this table, or when a row is new.
 | `plan.template.get` | 272 | 134 |
 | `plan.template.list_for_week` | 321 | 152 |
 | `plan.warmup_ramp` | 4728 | 1447 |
+| `plan.week.answer_change` | 738 | 290 |
 | `plan.week.create` | 796 | 347 |
 | `plan.week.list_for_block` | 396 | 171 |
+| `plan.week.review` | 2541 | 1219 |
 | `plan.week.skip` | 1394 | 474 |
 | `plan.week.update` | 519 | 227 |
 | `profile.get_body_metrics` | 1687 | 514 |
@@ -185,15 +188,15 @@ grows more than 5% over this table, or when a row is new.
 | `server.health` | 1 | 596 | 314 | 314 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
-| `set.end` | 2 | 770 | 270 | 152 |
-| `set.get` | 1 | 1675 | 877 | 877 |
+| `set.end` | 2 | 638 | 235 | 118 |
+| `set.get` | 1 | 1671 | 875 | 875 |
 | `set.start` | 2 | 356 | 165 | 83 |
 
 ## live-workout: push events
 
 | Event | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
-| `rep_finalized` | 16 | 5136 | 2547 | 159 |
+| `rep_finalized` | 16 | 5133 | 2546 | 159 |
 | `set_ended` | 2 | 2132 | 1080 | 540 |
 | `set_started` | 2 | 1807 | 867 | 462 |
 | `set_target_reached` | 2 | 2306 | 1173 | 587 |

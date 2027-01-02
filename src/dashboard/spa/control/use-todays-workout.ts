@@ -15,12 +15,13 @@ function isBeforeFirstSet(snapshot: Snapshot | null): boolean {
 }
 
 /**
- * Today's planned lifts, until the first set. Read again when the offered workout changes, so the
- * list never waits a whole refresh behind the Start button.
+ * Today's planned lifts, until the first set. Read again when the workout to start or to continue
+ * changes, so the list never waits a whole refresh behind the buttons.
  */
 export function useTodaysWorkout(): TodaysWorkout | null {
   const isDue = useStore(dashboardStore, (s) => isBeforeFirstSet(s.snapshot));
   const offeredId = useStore(dashboardStore, (s) => s.snapshot?.workoutOffer?.id ?? null);
+  const unfinishedId = useStore(dashboardStore, (s) => s.snapshot?.unfinishedWorkout?.id ?? null);
   const [workout, setWorkout] = useState<TodaysWorkout | null>(null);
   useEffect(() => {
     if (!isDue) return;
@@ -40,6 +41,6 @@ export function useTodaysWorkout(): TodaysWorkout | null {
       stop.abort();
       clearInterval(timer);
     };
-  }, [isDue, offeredId]);
+  }, [isDue, offeredId, unfinishedId]);
   return isDue ? workout : null;
 }

@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+import { LOAD_REASONS } from '../../../coaching/load-reasons.js';
 import { BY_RULE } from '../made-up/reasons.js';
 
 /** From the rollover, which lands after the rules for a draft and a week. */
@@ -9,6 +10,7 @@ const ROLLOVER: Record<string, string> = {
   offer_light_block: 'You have trained ',
   offer_priority: 'You have put ',
   offer_more_days: 'You have held ',
+  priority_changes: 'Accepting this draft also puts ',
 };
 /** Codes the coaching rules give (VW-1300), with the sentence up to its first filled-in word. */
 const RULES: Record<string, string> = {
@@ -46,10 +48,8 @@ describe('a reason in the made-up year that a rule would give', () => {
     () => {
       const files = readdirSync(folder).filter((name) => name.endsWith('.ts'));
       const source = files.map((name) => readFileSync(`${folder}${name}`, 'utf8')).join('\n');
-      // `load_${rule}` is put together from the rule's name.
       const has = (code: string): boolean =>
-        source.includes(`'${code}'`) ||
-        (source.includes('`load_${rule}`') && source.includes(`${code.replace('load_', '')}: '`));
+        source.includes(`'${code}'`) || Object.hasOwn(LOAD_REASONS, code);
       const isThere = ([code]: [string, string]): boolean =>
         existsSync(`${folder}roll-over.ts`) || !Object.hasOwn(ROLLOVER, code);
       const gone = Object.entries(RULES)

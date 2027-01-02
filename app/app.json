@@ -10,7 +10,10 @@
     "backgroundColor": "#1C1916",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.example.practiceworkout"
+      "bundleIdentifier": "com.example.practiceworkout",
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "The app uses Bluetooth to find your training units and connect to them. It connects only when you tap Connect."
+      }
     },
     "web": {
       "bundler": "metro",

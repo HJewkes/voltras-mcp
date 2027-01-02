@@ -1,5 +1,6 @@
 // What the start screen says about today's workout (VW-1273), from the server's own answer. Pure.
 
+import type { UnfinishedWorkout } from '../../../control/continue-workout.js';
 import type { TodaysExercise, TodaysWorkout } from '../../read-models/todays-workout.js';
 import { LOAD_LINES, TODAY_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
@@ -7,26 +8,32 @@ import { localDate } from '../../../analytics/training-days.js';
 import { formatMass, type MassUnit } from '../live-page/mass';
 import type { SessionModel } from '../live-page/model';
 import { mapPlannedExercises } from '../panels/live-view';
-import { shownPlannedLbs } from '../planned-weight-text';
+import { loggedScaleLbs, shownPlannedLbs } from '../planned-weight-text';
 import { dayText } from '../weight/weight-model';
 
 /**
  * The session the rail draws before there is one: today's plan, with every lift still to come, and
- * the clock a workout started now would have. So Start moves no row.
+ * the clock a workout started now would have. So Start moves no row. A workout that a restart `cutOff`
+ * keeps its own start and its finished sets.
  */
 export function withTodaysPlan(
   session: SessionModel,
   today: TodaysWorkout,
   nowMs: number,
+  cutOff: UnfinishedWorkout | null = null,
 ): SessionModel {
   const { name, plannedMinutes, exercises } = today;
   const plannedExercises = mapPlannedExercises(today);
   if (plannedMinutes === null) return { ...session, title: name, plannedExercises };
+  const planned = setsIn(exercises);
+  const left = Math.max(0, planned - (cutOff?.setsDone ?? 0));
+  const startedMs = cutOff === null ? nowMs : Date.parse(cutOff.startedAt);
+  const minutesLeft = planned === 0 ? plannedMinutes : (plannedMinutes * left) / planned;
   const sessionPace = {
     plannedMinutes,
-    elapsedMinutes: 0,
-    plannedSetsRemaining: setsIn(exercises),
-    projectedEndAt: new Date(nowMs + plannedMinutes * 60_000).toISOString(),
+    elapsedMinutes: Math.max(0, (nowMs - startedMs) / 60_000),
+    plannedSetsRemaining: left,
+    projectedEndAt: new Date(nowMs + minutesLeft * 60_000).toISOString(),
     state: 'idle' as const,
     slipMinutes: 0,
   };
@@ -52,8 +59,10 @@ export function loadNote(exercise: TodaysExercise, unit: MassUnit): string | nul
   if (changeLbs === undefined) return null;
   if (changeLbs === 0) return LINES.same.text;
   const line = changeLbs > 0 ? LINES.up : LINES.down;
-  const plannedLbs = shownPlannedLbs(weightLbs, weightReading);
-  return fillSlots(line.text, { load: changeAmount(plannedLbs, changeLbs, unit) });
+  const plannedLbs = shownPlannedLbs(loggedScaleLbs(weightLbs, weightReading), weightReading);
+  const each = weightReading?.counts === 'pair' || weightReading?.counts === 'each_dumbbell';
+  const load = `${changeAmount(plannedLbs, changeLbs, unit)}${each ? ' each' : ''}`;
+  return fillSlots(line.text, { load });
 }
 
 /** In kg, the difference between the two loads as shown, so it adds up with the number beside it. */

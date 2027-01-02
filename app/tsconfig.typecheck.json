@@ -7,6 +7,7 @@
       "react": ["./node_modules/@types/react"],
       "react/*": ["./node_modules/@types/react/*"],
       "react-native": ["./node_modules/react-native/types_generated/index.d.ts"],
+      "vitest": ["./test/store/vitest-types.d.ts"],
       "zustand": ["./node_modules/zustand/index.d.ts"],
       "zod": ["./node_modules/zod"],
       "react-native-body-highlighter": ["./node_modules/react-native-body-highlighter"],

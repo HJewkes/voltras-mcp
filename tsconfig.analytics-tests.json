@@ -8,6 +8,7 @@
   "files": [
     "src/analytics/__tests__/deload-ladder.test.ts",
     "src/analytics/__tests__/workout-analytics-types.test.ts",
+    "src/coaching/__tests__/apply-change.test.ts",
     "src/coaching/__tests__/attachments.test.ts",
     "src/coaching/__tests__/block-loads.test.ts",
     "src/coaching/__tests__/dose.test.ts",
@@ -15,15 +16,21 @@
     "src/coaching/__tests__/movements.test.ts",
     "src/coaching/__tests__/numbers.test.ts",
     "src/coaching/__tests__/pick-lifts.test.ts",
+    "src/coaching/__tests__/roll-over.test.ts",
+    "src/coaching/__tests__/roll-over-sim.test.ts",
     "src/coaching/__tests__/split-dose-grid.test.ts",
     "src/coaching/__tests__/split.test.ts",
     "src/coaching/__tests__/types.test.ts",
+    "src/coaching/__tests__/week-changes.test.ts",
+    "src/coaching/__tests__/week-days.test.ts",
     "src/coaching/__tests__/sim/all-lifters.test.ts",
     "src/coaching/__tests__/sim/checks/checks.test.ts",
     "src/coaching/__tests__/sim/observed.test.ts",
     "src/coaching/__tests__/sim/year.test.ts",
     "src/tools/__tests__/coach-draft-tools.test.ts",
-    "src/tools/__tests__/coach-input.test.ts"
+    "src/tools/__tests__/coach-input.test.ts",
+    "src/tools/__tests__/coach-rollover-tools.test.ts",
+    "src/tools/__tests__/coach-week-tools.test.ts"
   ],
   "include": []
 }

@@ -1,0 +1,37 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the step leaves the old triggers",
+      "file": "src/store/migrations/v60-plan-load-reason.ts",
+      "find": "    installSyncTriggers(db);\n",
+      "replace": "",
+      "kills": [
+        "v59 -> v60 migration watches both columns, so that a changed one is sent to the other devices"
+      ]
+    },
+    {
+      "name": "old rows are taken to be one dumbbell",
+      "file": "src/store/migrations/v60-plan-load-reason.ts",
+      "find": "    installSyncTriggers(db);\n",
+      "replace": "    db.exec(`UPDATE planned_exercises SET target_load_basis = 'dumbbell_each'`);\n    installSyncTriggers(db);\n",
+      "kills": ["v59 -> v60 migration leaves an old row saying neither, and keeps the rest of it"]
+    },
+    {
+      "name": "an import keeps the reason of another load",
+      "file": "src/store/sqlite-store.ts",
+      "find": "return isSame ? [row.load_reason_json, row.target_load_basis] : [null, null];",
+      "replace": "return [row?.load_reason_json ?? null, row?.target_load_basis ?? null];",
+      "kills": [
+        "a plan imported again keeps what was said of a load that is the same, and drops it with a new one"
+      ]
+    },
+    {
+      "name": "the way back leaves the columns",
+      "file": "src/store/step-back-v56.ts",
+      "find": "for (const column of ['load_reason_json', 'target_load_basis']) {",
+      "replace": "for (const column of [] as string[]) {",
+      "kills": ["takes both columns away on the way back to an older build"]
+    }
+  ]
+}

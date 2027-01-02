@@ -1,5 +1,6 @@
 // A plan, synthetic units and a tapping screen for the workout command tests (VW-1143).
 
+import { randomUUID } from 'node:crypto';
 import { vi } from 'vitest';
 
 import { loadConfig } from '../../../config.js';
@@ -14,15 +15,20 @@ const BOOT = 'boot-1';
 
 export type Bench = Awaited<ReturnType<typeof setUpBench>>;
 
-/** Two planned workouts, `day-a` first. Its first lift is a free-weight one. */
-export async function setUpBench() {
-  const config = loadConfig({ VOLTRA_ADAPTER: 'mock', VMCP_DB_PATH: ':memory:' });
+/**
+ * Two planned workouts, `day-a` first. Its first lift is a free-weight one. On a `dbPath` that
+ * has the plan already, this is the server after a restart.
+ */
+export async function setUpBench(dbPath = ':memory:') {
+  const config = loadConfig({ VOLTRA_ADAPTER: 'mock', VMCP_DB_PATH: dbPath });
   const state = await bootstrapState(config);
   /** The same tools with no loan, as the coach runs them. */
   const deps = { state, handlers: coachTools(state) };
-  await seedPlan(state);
+  if ((await state.store.getTrainingProgram('prog')) === undefined) await seedPlan(state);
   /** Every write that reached a synthetic unit. */
   const writes: string[] = [];
+  /** An id is never run twice, so a server on a used store needs ids of its own. */
+  const boot = dbPath === ':memory:' ? 'tap' : randomUUID();
   let taps = 0;
   return {
     state,
@@ -32,7 +38,7 @@ export async function setUpBench() {
     /** One new tap from a screen that has just refreshed. */
     tap: async (command: ControlCommand, input: object = {}) => {
       const freshness = readFreshness(state.slots.values(), BOOT, Date.now());
-      const body = { actionId: `tap-${String((taps += 1))}`, freshness, ...input };
+      const body = { actionId: `${boot}-${String((taps += 1))}`, freshness, ...input };
       const runner = new CommandRunner(state, BOOT, [command]);
       const submission = await runner.submit(command, body, { surface: 'wall' });
       return submission.kind === 'report' ? submission.report : submission;

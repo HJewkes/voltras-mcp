@@ -133,7 +133,7 @@ async function lastTimeOf(
   return startedAt === undefined ? null : { startedAt, ...(await totalsOf(state, sets)) };
 }
 
-const nameKey = (name: string): string => name.trim().toLowerCase();
+export const nameKey = (name: string): string => name.trim().toLowerCase();
 
 /** Two units log a session each, so a workout can have more than one. */
 async function workingSetsOf({ store }: ServerState, templateId: string): Promise<StoredSet[]> {

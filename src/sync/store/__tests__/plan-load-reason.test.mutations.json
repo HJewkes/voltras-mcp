@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "plans that differ only in the reasons are a question",
+      "file": "src/sync/plan/choice.ts",
+      "find": "[withoutReasons(one), withoutReasons(other)]",
+      "replace": "[one, other]",
+      "kills": [
+        "plans that differ in the reason for a load ask nothing and settle on one plan: the reasons only",
+        "plans that differ in the reason for a load ask nothing and settle on one plan: three reasons on three devices"
+      ]
+    },
+    {
+      "name": "a reason counts as a change beside changed sets",
+      "file": "src/sync/plan/choice.ts",
+      "find": "const plainBefore = withoutReasons(before);",
+      "replace": "const plainBefore = before;",
+      "kills": [
+        "plans that differ in the reason for a load ask nothing and settle on one plan: a reason on one device and the sets on the other"
+      ]
+    }
+  ]
+}

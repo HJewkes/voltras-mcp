@@ -325,11 +325,18 @@ function tierSets(input: DoseInput): SetsWanted {
 function setsWanted(exerciseId: string, input: DoseInput): SetsWanted {
   const carried = input.carry?.lifts.find((lift) => lift.exerciseId === exerciseId);
   const wanted =
-    carried === undefined
+    carried?.sets === undefined
       ? tierSets(input)
       : {
           sets: carried.sets,
-          reason: reason('sets_from_last_block', 'Set by how your last block went.'),
+          reason:
+            input.carry?.light === true
+              ? reason(
+                  'sets_light_block',
+                  'About half the sets, because the whole block is light.',
+                  ['easyWeekShare'],
+                )
+              : reason('sets_from_last_block', 'Set by how your last block went.'),
         };
   const { perLift } = setCeilings(input.tier);
   if (wanted.sets <= perLift) return wanted;
@@ -380,8 +387,14 @@ function workOn(
   };
 }
 
-const repsKey = ({ exerciseType }: PickedLift, tier: Tier) =>
+const repsKey = ({ exerciseType }: Pick<PickedLift, 'exerciseType'>, tier: Tier) =>
   TIER_KEYS[tier][exerciseType === 'compound' ? 'compound' : 'isolation'];
+
+/** The reps a lift works through at a tier. */
+export const repRangeOf = (
+  lift: Pick<PickedLift, 'exerciseType'>,
+  tier: Tier,
+): { readonly low: number; readonly high: number } => COACH_NUMBERS[repsKey(lift, tier)].value;
 
 function dosed({ picked, exerciseId, targets, sets, restSec }: Work, tier: Tier): DosedLift {
   const { low, high } = COACH_NUMBERS[repsKey(picked, tier)].value;

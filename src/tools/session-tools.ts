@@ -26,9 +26,12 @@
 // enforces "at least one"; this file enforces "if both, id wins" by clearing
 // `exerciseName` whenever `exerciseId` is present before persisting.
 
+import { readTodaysRows } from '../plan/todays-plan.js';
 import { runAfterSessionEnd } from '../state/after-session-end.js';
 import { endStaleLiveSession } from '../state/idle-session-close.js';
 import { LeaseLostError } from '../state/lease-fence.js';
+import { saveHeldSets } from '../state/unsaved-sets.js';
+import { log } from '../logger.js';
 import { UserFacingError } from '../errors.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from '../host/ids.js';
@@ -404,13 +407,16 @@ async function startSession(
   // (session.start requires no active session, so any latch is stale) cannot
   // block this session's first set.start. `arm` alone does not clear the
   // latch.
-  slot.modeRevertGuard.reset();
-  const requestedMode = trainingModeFromSnapshot(slot.live.snapshotDevice().trainingMode);
-  if (requestedMode !== undefined) {
-    slot.modeRevertGuard.arm(requestedMode);
-  }
+  armModeRevertGuard(slot);
 
   return { sessionId };
+}
+
+/** Forget any earlier latch, and watch for a change from the mode the unit is in now. */
+export function armModeRevertGuard(slot: SlotState): void {
+  slot.modeRevertGuard.reset();
+  const mode = trainingModeFromSnapshot(slot.live.snapshotDevice().trainingMode);
+  if (mode !== undefined) slot.modeRevertGuard.arm(mode);
 }
 
 /**
@@ -468,13 +474,9 @@ function sessionHasAttributedSet(slot: SlotState): boolean {
  * what makes switching exercises between sets, without ending the session,
  * the feature's point.
  *
- * Deferred persistence: no direct `store.putSession` call here. The stored
- * session row's `exerciseId`/`exerciseName` are already advisory-only
- * ("the session-level column stays as a hint" — sqlite-store.ts) and get
- * refreshed from `active.exerciseId`/`exerciseName` the next time the
- * session row is written (`session.end`). A crash between this call and
- * `session.end` loses the in-memory pointer, same as any other live-only
- * LiveState mutation.
+ * The stored row follows at once, so that a workout continued after a crash is
+ * on the lift it was on (VW-1282). A failed write is only logged: the live
+ * pointer has moved, and `session.end` writes the row again.
  */
 async function setSessionExercise(
   state: ServerState,
@@ -550,12 +552,27 @@ async function setSessionExercise(
     previous,
   );
   state.channels.forSlot(input.slot ?? PRIMARY_SLOT).publish(payload);
+  await storeExercise(state, active.sessionId, exerciseId, exerciseName);
 
   return {
     sessionId: active.sessionId,
     ...(exerciseId !== undefined ? { exerciseId } : {}),
     ...(exerciseName !== undefined ? { exerciseName } : {}),
   };
+}
+
+async function storeExercise(
+  { store }: ServerState,
+  sessionId: string,
+  id: string | undefined,
+  name: string | undefined,
+): Promise<void> {
+  const exercise = { ...(id === undefined ? {} : { id }), ...(name === undefined ? {} : { name }) };
+  try {
+    await store.patchSession(sessionId, { exercise });
+  } catch (err) {
+    log.warn('session.set_exercise: the stored session still names the old exercise', err);
+  }
 }
 
 /**
@@ -609,11 +626,23 @@ function trainingModeFromSnapshot(name: string | undefined): TrainingMode | unde
   return undefined;
 }
 
+interface SessionEndResult {
+  ok: true;
+  checkin?: CheckinWriteResult;
+  /** Finished sets still held in memory (VW-1306). */
+  unsaved_sets?: number;
+  unsaved_note?: string;
+}
+
+const UNSAVED_NOTE =
+  'The session ended, but a finished set could not be saved yet. It is kept in memory. Keep ' +
+  'Voltras running: it is saved with the next set, or when Voltras stops.';
+
 async function endSession(
   state: ServerState,
   slotId: string | undefined,
   checkin: z.infer<typeof SessionEndInput>['checkin'],
-): Promise<{ ok: true; checkin?: CheckinWriteResult } & ReturnType<typeof motorStopReport>> {
+): Promise<SessionEndResult & ReturnType<typeof motorStopReport>> {
   const resolvedSlotId = slotId ?? PRIMARY_SLOT;
   const slot = getSlot(state, resolvedSlotId);
   const active = slot.live.session;
@@ -686,14 +715,18 @@ async function endSession(
     );
   }
   await state.store.putSession(stored);
+  const unsavedSets = await saveHeldSets(state);
   // Strictly after the session row lands: the outbox renders from the store,
   // so it has to read the ended session.
   await runAfterSessionEnd(state, active.sessionId);
   void finalizedSession; // referenced via `active` snapshot for upsert payload
   const release = motorStopReport(state, resolvedSlotId, motorStop);
-  return checkinResult !== undefined
-    ? { ok: true, checkin: checkinResult, ...release }
-    : { ok: true, ...release };
+  return {
+    ok: true,
+    ...(checkinResult === undefined ? {} : { checkin: checkinResult }),
+    ...(unsavedSets === 0 ? {} : { unsaved_sets: unsavedSets, unsaved_note: UNSAVED_NOTE }),
+    ...release,
+  };
 }
 
 interface CheckinTarget {
@@ -966,9 +999,7 @@ async function resolveSessionPace(
   const planned: StoredPlannedExercise[] = [];
   for (const assignment of assignments) {
     if (assignment.workoutTemplateId === undefined) continue;
-    planned.push(
-      ...(await state.store.getPlannedExercisesForTemplate(assignment.workoutTemplateId)),
-    );
+    planned.push(...(await readTodaysRows(state.store, assignment.workoutTemplateId)));
   }
   const endedMs = session.endedAt !== undefined ? Date.parse(session.endedAt) : NaN;
   return buildSessionPaceView(

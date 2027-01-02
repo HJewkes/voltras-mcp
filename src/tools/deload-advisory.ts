@@ -37,7 +37,7 @@ import {
   LOCAL_USER_ID,
   type SessionStore,
   type StoredAdvisoryDecision,
-  type StoredSet,
+  type SetHead,
 } from '../store/types.js';
 import { getTierSignal, type TierSignalState } from './tier-signal.js';
 
@@ -336,7 +336,7 @@ async function exercisesTrainedInWindow(store: SessionStore, now: Date): Promise
   return [...ids].sort();
 }
 
-function isWorkingSet(set: StoredSet): boolean {
+function isWorkingSet(set: SetHead): boolean {
   return isEligibleForComparison(set, {});
 }
 
@@ -376,11 +376,7 @@ async function recentSessions(
   exerciseId: string,
   now: Date,
 ): Promise<ExerciseSession[]> {
-  const sets = await store.getSetsForExercise({
-    userId: LOCAL_USER_ID,
-    exerciseId,
-    to: now.toISOString(),
-  });
+  const sets = await store.listSetHeads({ exerciseId, to: now.toISOString() });
   const lastSetAt = new Map<string, string>();
   for (const set of sets.filter(isWorkingSet)) {
     const seen = lastSetAt.get(set.sessionId);

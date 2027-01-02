@@ -370,3 +370,23 @@ it('never scans or connects by itself: not at the start, not when a link drops',
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(bench.calls).toEqual([]);
 });
+
+describe('what the snapshot can say meanwhile', () => {
+  it('is that it looks, then which unit it waits on, and nothing once it has ended', async () => {
+    const seen: unknown[] = [bench.control.connecting()];
+    const note = () => void seen.push(bench.control.connecting());
+    bothOn();
+    bench.manager.scan.mockImplementationOnce(async () => {
+      note();
+      return Promise.resolve([
+        { id: 'alpha', name: 'alpha', rssi: -50 },
+        { id: 'beta', name: 'beta', rssi: -50 },
+      ]);
+    });
+    bench.answers.set('alpha', async () => (note(), REFUSE()));
+    bench.answers.set('beta', async () => Promise.resolve(note()));
+    await connect();
+    note();
+    expect(seen).toEqual([null, { side: null }, { side: 'left' }, { side: 'right' }, null]);
+  });
+});

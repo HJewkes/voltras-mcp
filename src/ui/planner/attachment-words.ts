@@ -20,9 +20,11 @@ export function attachmentLabel(attachment: Attachment): string {
   return name[0]!.toUpperCase() + name.slice(1);
 }
 
-/** For a lift: "Needs rope or straight bar, and low block." `null`: nothing left to ask. */
+const withA = (name: string): string => `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+
+/** For a lift: "Needs a rope or a straight bar, and a low block." `null`: nothing left to ask. */
 export function needsLine(unconfirmed: readonly AttachmentNeed[]): string | null {
   if (unconfirmed.length === 0) return null;
-  const needs = unconfirmed.map((need) => need.map((one) => NAMES[one]).join(' or '));
+  const needs = unconfirmed.map((need) => need.map((one) => withA(NAMES[one])).join(' or '));
   return `Needs ${needs.join(', and ')}.`;
 }

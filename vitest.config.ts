@@ -23,6 +23,8 @@ process.env.TZ = 'UTC';
 const LAUNCHER_TEST_FILE = 'src/__tests__/launcher.test.ts';
 // Boots the compiled server twice in parallel and waits on pinned rep bursts (VW-597).
 const TRANSCRIPT_EXPORT_TEST_FILE = 'src/__tests__/integration/agent-transcript-export.test.ts';
+// Kills the compiled server in the middle of a set and starts it again (VW-1282).
+const CONTINUE_TEST_FILE = 'src/__tests__/continue-after-kill.test.ts';
 // These files pin `process.env.TZ` to a local zone before any Date is built (VW-477).
 // A worker THREAD cannot change its zone after start (Node reads TZ once per
 // process), so they run on the forks pool; everything else runs on threads.
@@ -130,6 +132,7 @@ export default defineConfig({
           exclude: [
             LAUNCHER_TEST_FILE,
             TRANSCRIPT_EXPORT_TEST_FILE,
+            CONTINUE_TEST_FILE,
             ...LOCAL_TIME_TEST_FILES,
             ...STORE_SUITE_TEST_FILES,
           ],
@@ -187,6 +190,20 @@ export default defineConfig({
           include: [TRANSCRIPT_EXPORT_TEST_FILE],
           // After the launcher group, so its two server boots never share the CPU with it.
           sequence: { groupOrder: 2 },
+        },
+      },
+      {
+        plugins,
+        resolve: resolution,
+        test: {
+          name: 'continue-after-kill',
+          pool: 'threads',
+          environment: 'node',
+          globals: false,
+          server,
+          include: [CONTINUE_TEST_FILE],
+          // Last, and alone: it waits on real reps.
+          sequence: { groupOrder: 3 },
         },
       },
     ],

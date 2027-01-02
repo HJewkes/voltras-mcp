@@ -15,7 +15,8 @@ import {
   type StoredPlannedExercise,
   type StoredWorkoutTemplate,
 } from '../../store/types.js';
-import { BLOCK_DRAFT_CODE, registerCoachDraftTools } from '../coach-draft-tools.js';
+import { registerCoachDraftTools } from '../coach-draft-tools.js';
+import { BLOCK_DRAFT_CODE } from '../coach-input.js';
 import { confirmCard, liftedOn, storeOnlyState } from './coach-store.js';
 
 const BAR = 'vts-squat';
@@ -207,6 +208,27 @@ describe('accepting a draft', () => {
     const row = rowsOf(await storedWeeks(body.block.id)).find((r) => r.targetWeightLbs === 45);
     expect(row).toMatchObject({ exerciseId: lift.exerciseId });
     expect(row).not.toHaveProperty('targetWeightScale');
+  });
+
+  it('says on every row why it has its load, or has none', async () => {
+    const asked = { gear: { units: 2, bar: true } };
+    await liftedOn(store, '2026-03-02', [{ exerciseId: BAR, lbs: [70, 70] }]);
+    await liftedOn(store, '2026-03-05', [{ exerciseId: BAR, lbs: [70, 70] }]);
+    const { body: shown } = await draft(asked);
+
+    const { body } = await answer(shown.draftId);
+
+    const [first, ...later] = await storedWeeks(body.block.id);
+    const isBar = (row: StoredPlannedExercise): boolean => row.exerciseId === BAR;
+    const known = rowsOf([first!]).filter(isBar);
+    const unknown = rowsOf([first!]).filter((row) => !isBar(row));
+    expect(known[0]!.loadReason).toEqual({
+      code: 'load_last_working_sets',
+      from: { rule: 'last_working_sets', on: '2026-03-05', liftedLbs: 140 },
+    });
+    expect(unknown[0]!.loadReason).toEqual({ code: 'load_find_it', data: { wasLifted: false } });
+    const codes = rowsOf(later).map(({ loadReason }) => loadReason?.code);
+    expect(new Set(codes)).toEqual(new Set(['ramp_by_tier']));
   });
 
   it('follows the block in force, in the same program', async () => {

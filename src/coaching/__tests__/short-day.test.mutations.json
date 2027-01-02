@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "what the lifter put first goes too",
+      "file": "src/coaching/short-day.ts",
+      "find": "!isBegun && !isFirst && !isOnlyOne",
+      "replace": "!isBegun && !isOnlyOne",
+      "kills": [
+        "a short day keeps every lift for a muscle the lifter put first, and a lift put first itself"
+      ]
+    },
+    {
+      "name": "the only lift for a muscle goes",
+      "file": "src/coaching/short-day.ts",
+      "find": "!isBegun && !isFirst && !isOnlyOne",
+      "replace": "!isBegun && !isFirst",
+      "kills": ["a short day keeps the first lift for each muscle, and drops the rest from the end"]
+    },
+    {
+      "name": "a lift that was begun goes",
+      "file": "src/coaching/short-day.ts",
+      "find": "!isBegun && !isFirst && !isOnlyOne",
+      "replace": "!isFirst && !isOnlyOne",
+      "kills": ["a short day keeps a lift that was begun, and one whose muscles nobody knows"]
+    },
+    {
+      "name": "the first ones go first",
+      "file": "src/coaching/short-day.ts",
+      "find": "drops: drops.reverse()",
+      "replace": "drops",
+      "kills": ["a short day keeps the first lift for each muscle, and drops the rest from the end"]
+    }
+  ]
+}

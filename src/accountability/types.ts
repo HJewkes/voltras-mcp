@@ -130,6 +130,8 @@ export interface NextWorkoutExercise {
 export interface PlannedMessageLoad {
   perUnitLbs: number;
   totalLbs?: number;
+  /** `perUnitLbs` is one dumbbell of two. */
+  perHand?: true;
 }
 
 /** Shaped like `plan.next_workout`'s result, with exercise ids already resolved to names. */

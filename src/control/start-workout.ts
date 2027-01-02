@@ -15,6 +15,7 @@ import { deviceRowsOnly } from '../tools/plan-free-weight.js';
 import { findNextWorkout } from '../tools/plan-tools.js';
 import { refuseUnclearedReturn, startingKind } from '../tools/return-hold.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
+import { findUnfinished } from './unfinished-workout.js';
 import {
   checkThen,
   endSessions,
@@ -51,6 +52,7 @@ export interface WorkoutOffer {
 export async function readWorkoutOffer(state: ServerState): Promise<WorkoutOffer | null> {
   try {
     freeUnits(state);
+    await refuseUnfinished(state);
     const { id, name, rows } = await offeredWorkout(state);
     const sets = rows.reduce((sum, { targetSets }) => sum + targetSets, 0);
     return { id, name, exercises: rows.length, sets };
@@ -70,9 +72,16 @@ interface StartPlan {
 
 async function planStart(state: ServerState, workoutId: string): Promise<StartPlan> {
   const slots = freeUnits(state);
+  await refuseUnfinished(state);
   await refuseUnclearedReturn(state, startingKind(state, undefined), undefined);
   const { lift } = await offeredWorkout(state, workoutId);
   return { workoutId, exerciseId: lift, slots };
+}
+
+/** A workout that can go on has its own offer, and the next one must not take its place. */
+async function refuseUnfinished(state: ServerState): Promise<void> {
+  if ((await findUnfinished(state))?.canContinue !== true) return;
+  throw new Refusal('workout_unfinished', 'A workout is not finished. Continue it or end it.');
 }
 
 /** The connected units. Throws when there is none, or when a workout is already open. */

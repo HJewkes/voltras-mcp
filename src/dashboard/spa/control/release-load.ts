@@ -1,8 +1,9 @@
 import { createStore } from 'zustand/vanilla';
 
 import { hasOpenSet, isLoadBannerShown, type Snapshot } from '../adapter';
-import { writeJson } from '../api-client';
 import { dashboardStore, type DashboardState } from '../store';
+import { webSource } from '../web-source';
+import { isConnecting } from './connect-taps';
 
 /** With no answer by then, the screen gives up and cancels the request (VW-848). */
 export const RELEASE_TIMEOUT_MS = 3000;
@@ -10,7 +11,8 @@ export const RELEASE_TIMEOUT_MS = 3000;
 export const RELEASED_SHOWN_MS = 6000;
 
 export type ReleaseResult =
-  | { kind: 'released' }
+  /** `only` names the units it reached, when more may still connect (VW-1303). */
+  | { kind: 'released'; only?: string[] }
   /** `slots` names the units not confirmed, only when the server answered for two or more. */
   | { kind: 'not-confirmed'; slots: string[] };
 
@@ -41,7 +43,8 @@ export function readReleaseAnswer(body: unknown): ReleaseResult {
   if (!Array.isArray(sides)) return UNKNOWN;
   const units = sides as ({ slot?: unknown; verdict?: unknown } | null)[];
   const open = units.filter((unit) => unit?.verdict !== 'confirmed');
-  if (ok === true && units.length > 0 && open.length === 0) return { kind: 'released' };
+  if (ok === true && units.length > 0 && open.length === 0)
+    return { kind: 'released', only: units.map((unit) => String(unit?.slot)) };
   const slots = units.length > 1 ? open.map((unit) => String(unit?.slot)) : [];
   return { kind: 'not-confirmed', slots };
 }
@@ -56,11 +59,7 @@ async function requestRelease(): Promise<ReleaseResult> {
       controller.abort();
     }, RELEASE_TIMEOUT_MS);
   });
-  const url = '/api/control/release-load';
-  const answer = writeJson<unknown>('POST', url, undefined, undefined, controller.signal).then(
-    readReleaseAnswer,
-    () => UNKNOWN,
-  );
+  const answer = webSource.release(controller.signal).then(readReleaseAnswer, () => UNKNOWN);
   try {
     return await Promise.race([answer, gaveUp]);
   } finally {
@@ -71,8 +70,12 @@ async function requestRelease(): Promise<ReleaseResult> {
 /** Send one release and keep its result for the screen. A tap while one is out does nothing. */
 export async function sendRelease(): Promise<void> {
   if (releaseStore.getState().isSending) return;
+  const wasConnecting = isConnecting(dashboardStore.getState());
   releaseStore.setState({ isSending: true, result: null });
-  const result = await requestRelease();
+  const answer = await requestRelease();
+  const isPartial = wasConnecting || isConnecting(dashboardStore.getState());
+  const result: ReleaseResult =
+    answer.kind === 'released' && !isPartial ? { kind: 'released' } : answer;
   const resultSetIds = openSetIds(dashboardStore.getState().snapshot);
   releaseStore.setState({ isSending: false, result, resultSetIds });
   if (result.kind !== 'released') return;

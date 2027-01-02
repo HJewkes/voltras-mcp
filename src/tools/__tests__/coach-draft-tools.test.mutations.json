@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a draft's rows do not say why",
+      "file": "src/tools/coach-draft-write.ts",
+      "find": "    ...(why === undefined ? {} :",
+      "replace": "    ...(why !== undefined ? {} :",
+      "kills": ["accepting a draft says on every row why it has its load, or has none"]
+    }
+  ]
+}

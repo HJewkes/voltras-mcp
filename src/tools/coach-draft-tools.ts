@@ -1,5 +1,5 @@
 // `plan.block.draft` and `plan.block.answer_draft` (VW-1300): a whole block drafted by rule, and the
-// lifter's answer to it.
+// lifter's answer to it. The answer tool also takes a block drafted by `plan.block.roll_over`.
 //
 // A draft is a proposal. It is stored as one `block_draft` row with the plan and its reasons, and
 // nothing of it is in the plan until the lifter accepts it. Accepting:
@@ -30,17 +30,20 @@ import { addDays, mondayOf } from '../plan/block-calendar.js';
 import { PlanBlockAnswerDraftInput, PlanBlockDraftInput } from '../schemas/coach.js';
 import type { ServerState } from '../state/server-state.js';
 import { withStore } from '../state/with-store.js';
-import { LOCAL_USER_ID, type StoredAdvisoryDecision } from '../store/types.js';
+import {
+  LOCAL_USER_ID,
+  type StoredAdvisoryDecision,
+  type StoredTrainingBlock,
+} from '../store/types.js';
 import { alreadyAnsweredError, answerIfOpen } from './advisory-answer.js';
 import { programFor, writeBlock } from './coach-draft-write.js';
-import { readCoachInput } from './coach-input.js';
+import { BLOCK_DRAFT_CODE, BLOCK_ROLLOVER_CODE, readCoachInput } from './coach-input.js';
+import { rollOverFromStore, type RolloverRequest } from './coach-rollover-input.js';
+import { storeDeclaration } from './goal-tools.js';
 import { wrapHandler } from './helpers.js';
 import { placedBlocks } from './plan-schedule-tools.js';
 
-/** The draft's `advisory_decisions.code`. */
-export const BLOCK_DRAFT_CODE = 'block_draft';
-
-type DraftRequest = z.infer<typeof PlanBlockDraftInput>;
+export type DraftRequest = z.infer<typeof PlanBlockDraftInput>;
 type DraftAnswer = z.infer<typeof PlanBlockAnswerDraftInput>;
 
 class ToolError extends UserFacingError {
@@ -107,7 +110,10 @@ function install<T>(
 
 // --- the draft ---
 
-async function draftFromStore(state: ServerState, request: DraftRequest): Promise<DraftResult> {
+export async function draftFromStore(
+  state: ServerState,
+  request: DraftRequest,
+): Promise<DraftResult> {
   const { goal, startsOn, endsBy, daysWanted, gear, avoid, sessionMinutes, weekdays } = request;
   const today = todayLocal();
   if (startsOn < mondayOf(today)) {
@@ -135,11 +141,21 @@ async function draftFromStore(state: ServerState, request: DraftRequest): Promis
 }
 
 async function draftForLifter(state: ServerState, request: DraftRequest): Promise<object> {
-  const result = await draftFromStore(state, request);
+  const { draftId, result } = await makeDraft(state, request);
   if (!result.ok) {
     const { why, needs } = result;
     return { drafted: false, code: why.code, why: why.text, asks: asksOf(needs) };
   }
+  return { drafted: true, draftId, ...draftView(request, result.draft) };
+}
+
+/** Drafts a block and keeps it, unanswered. `draftId` is `null` when there was nothing to keep. */
+export async function makeDraft(
+  state: ServerState,
+  request: DraftRequest,
+): Promise<{ readonly draftId: string | null; readonly result: DraftResult }> {
+  const result = await draftFromStore(state, request);
+  if (!result.ok) return { draftId: null, result };
   const { draft } = result;
   const saved = await state.store.putAdvisoryDecision({
     userId: LOCAL_USER_ID,
@@ -150,12 +166,12 @@ async function draftForLifter(state: ServerState, request: DraftRequest): Promis
     algorithmVersion: draft.rulesVersion,
     verdict: 'drafted',
   });
-  return { drafted: true, draftId: saved.id, ...draftView(request, draft) };
+  return { draftId: saved.id, result };
 }
 
 // --- what the coach reads back ---
 
-const asksOf = (unknowns: BlockDraft['unknowns']): string[] =>
+export const asksOf = (unknowns: BlockDraft['unknowns']): string[] =>
   unknowns.flatMap(({ ask }) => (ask === undefined ? [] : [ask]));
 
 const endsOnOf = (startsOn: string, { weeks }: BlockDraft): string =>
@@ -165,7 +181,10 @@ const isAvoidUnanswered = ({ unknowns }: BlockDraft): boolean =>
   unknowns.some(({ field }) => field === 'avoid');
 
 /** Week 1 with its reasons, then only what differs in the later weeks. */
-function draftView({ startsOn }: DraftRequest, draft: BlockDraft): object {
+export function draftView(
+  { startsOn }: Pick<DraftRequest | RolloverRequest, 'startsOn'>,
+  draft: BlockDraft,
+): object {
   const { weeks, reasons, unknowns, gaps, warnings } = draft;
   const [first, ...later] = weeks;
   const block = Object.entries(reasons).filter(([path]) => path.startsWith('block/'));
@@ -217,12 +236,30 @@ const laterLift = ({ exerciseId, sets, repsLow, repsHigh, rir, load }: DraftLift
 
 // --- the answer ---
 
-interface StoredDraft {
-  readonly request: DraftRequest;
+type StoredDraft = {
+  readonly request: DraftRequest | RolloverRequest;
   readonly draft: BlockDraft;
+  /** A rollover's only: the stored priorities it was drafted from. */
+  readonly priorities?: unknown;
+};
+
+/** The same request drafted from today's facts, by the rule that drafted it first. */
+async function draftAgain(
+  state: ServerState,
+  { code, inputs }: StoredAdvisoryDecision,
+): Promise<{ readonly result: DraftResult; readonly priorities?: unknown }> {
+  if (code !== BLOCK_ROLLOVER_CODE) {
+    return { result: await draftFromStore(state, inputs.request as DraftRequest) };
+  }
+  const { result, priorities } = await rollOverFromStore(state, inputs.request as RolloverRequest);
+  return { result: result.draft, priorities };
 }
 
-async function answerDraft(state: ServerState, input: DraftAnswer): Promise<object> {
+/** `block` is the one that was written. A no writes none. */
+export async function answerDraft(
+  state: ServerState,
+  input: DraftAnswer,
+): Promise<{ readonly block?: StoredTrainingBlock }> {
   return state.store.transaction(async (tx) => {
     const inside = withStore(state, tx);
     const row = await requireOpenDraft(inside, input.draftId);
@@ -231,9 +268,11 @@ async function answerDraft(state: ServerState, input: DraftAnswer): Promise<obje
       return { answer: 'declined', draftId: row.id };
     }
     const { request, draft } = row.inputs as unknown as StoredDraft;
-    await assertStillTrue(inside, request, draft);
+    await assertStillTrue(inside, row);
     const program = await programFor(inside, input.programId);
-    const block = await writeBlock(inside, program, { ...request, draft }, input.name);
+    const { lightBlock: light, changePriority } = request as Partial<RolloverRequest>;
+    const block = await writeBlock(inside, program, { ...request, draft, light }, input.name);
+    if (changePriority !== undefined) await storePriority(inside, changePriority, block.id);
     await record(inside, row, 'accepted', block.id);
     const endsOn = endsOnOf(request.startsOn, draft);
     return {
@@ -247,12 +286,35 @@ async function answerDraft(state: ServerState, input: DraftAnswer): Promise<obje
   });
 }
 
+/** The old one is kept up rather than retired, so its goals and its history stay. */
+async function storePriority(
+  state: ServerState,
+  { ref, to }: NonNullable<RolloverRequest['changePriority']>,
+  blockId: string,
+): Promise<void> {
+  const live = await state.store.listPriorities(LOCAL_USER_ID);
+  const old = live.find((one) => one.ref === ref && one.level === 'specialize');
+  if (old === undefined) throw outOfDate();
+  const items = [
+    { kind: old.kind, ref, level: 'maintain' as const },
+    { kind: 'muscle' as const, ref: to, level: 'specialize' as const },
+  ];
+  await storeDeclaration(state, { items, blockId }, new Date().toISOString());
+}
+
+const outOfDate = (): ToolError =>
+  new ToolError(
+    'DRAFT_OUT_OF_DATE',
+    'Something this draft rests on has changed since it was made. Draft again and show the new one.',
+  );
+
 async function requireOpenDraft(
   { store }: ServerState,
   draftId: string,
 ): Promise<StoredAdvisoryDecision> {
-  const rows = await store.listAdvisoryDecisions(LOCAL_USER_ID, { code: BLOCK_DRAFT_CODE });
-  const row = rows.find(({ id }) => id === draftId);
+  const drafts = await store.listAdvisoryDecisions(LOCAL_USER_ID, { code: BLOCK_DRAFT_CODE });
+  const rollovers = await store.listAdvisoryDecisions(LOCAL_USER_ID, { code: BLOCK_ROLLOVER_CODE });
+  const row = [...drafts, ...rollovers].find(({ id }) => id === draftId);
   if (row === undefined) {
     throw new ToolError('NOT_FOUND', `No block draft with id "${draftId}" exists.`);
   }
@@ -281,12 +343,9 @@ const planOf = ({ weeks }: BlockDraft): string =>
   JSON.stringify(weeks, (key, value: unknown) => (key === 'unconfirmed' ? undefined : value));
 
 /** Refuses a draft with an open question, or one today's facts would draft differently. */
-async function assertStillTrue(
-  state: ServerState,
-  request: DraftRequest,
-  draft: BlockDraft,
-): Promise<void> {
-  const again = await draftFromStore(state, request);
+async function assertStillTrue(state: ServerState, row: StoredAdvisoryDecision): Promise<void> {
+  const { request, draft, priorities } = row.inputs as unknown as StoredDraft;
+  const { result: again, priorities: now } = await draftAgain(state, row);
   if (!again.ok) throw new ToolError('DRAFT_OUT_OF_DATE', `${again.why.text} Draft again.`);
   if (isAvoidUnanswered(again.draft)) {
     throw new ToolError(
@@ -294,10 +353,7 @@ async function assertStillTrue(
       "Ask which movements to avoid, then draft again. 'None' is an answer too.",
     );
   }
-  if (planOf(again.draft) !== planOf(draft)) {
-    throw new ToolError(
-      'DRAFT_OUT_OF_DATE',
-      'Something this draft rests on has changed since it was made. Draft again and show the new one.',
-    );
-  }
+  if (planOf(again.draft) !== planOf(draft)) throw outOfDate();
+  const changesPriority = (request as Partial<RolloverRequest>).changePriority !== undefined;
+  if (changesPriority && JSON.stringify(now) !== JSON.stringify(priorities)) throw outOfDate();
 }

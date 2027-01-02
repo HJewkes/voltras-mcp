@@ -20,23 +20,25 @@ import { rowOrLoggedReps } from '../../store/rep-count.js';
 import { setPurposeOf } from '../../store/set-purpose.js';
 import {
   LOCAL_USER_ID,
+  type ExerciseSetsFilter,
   type SessionStore,
   type StoredSession,
-  type StoredSet,
+  type SetHead,
 } from '../../store/types.js';
 import { selectReportedWorkingSets } from '../../store/working-sets.js';
 import { perHandOf } from './per-hand.js';
 import type { SessionSummaryPrevious, SessionSummaryPreviousSet } from './session-summary-view.js';
 
 /** A store with no setup cards or chapters reads none stated. */
-export type PreviousSetsStore = Pick<SessionStore, 'getSetsForExercise'> &
-  Partial<Pick<SessionStore, 'listExerciseSetups' | 'listExerciseChapters'>>;
+export type PreviousSetsStore<T extends SetHead = SetHead> = {
+  getSetsForExercise(filter: ExerciseSetsFilter): Promise<T[]>;
+} & Partial<Pick<SessionStore, 'listExerciseSetups' | 'listExerciseChapters'>>;
 
 export interface PreviousSetsQuery {
   exerciseId: string | null;
   session: StoredSession;
   /** The summarised session's own sets of this exercise. */
-  sets: readonly StoredSet[];
+  sets: readonly SetHead[];
 }
 
 export async function resolvePrevious(
@@ -60,19 +62,19 @@ export async function resolvePrevious(
 }
 
 /** A lift's last session, for a plan not started yet. */
-export interface LastSession {
+export interface LastSession<T extends SetHead> {
   /** Every working set of it, each unit's own. */
-  rows: StoredSet[];
+  rows: T[];
   /** Null when the sets cannot be read as efforts: an older session is not last time. */
   previous: SessionSummaryPrevious | null;
 }
 
 /** The lifter's last session of a lift before `before`. Null when there is none. */
-export async function readLastSession(
-  store: PreviousSetsStore,
+export async function readLastSession<T extends SetHead>(
+  store: PreviousSetsStore<T>,
   exerciseId: string,
   before: string,
-): Promise<LastSession | null> {
+): Promise<LastSession<T> | null> {
   const key = { userId: LOCAL_USER_ID, exerciseId };
   const since = await chapterStart(store, key, { startedAt: before });
   const earlier = (await store.getSetsForExercise(key)).filter(
@@ -90,8 +92,8 @@ export async function readLastSession(
 
 /** Newest session first, skipping any that held no working set. */
 function latestWorkingSets(
-  efforts: readonly StoredSet[],
-  rows: readonly StoredSet[],
+  efforts: readonly SetHead[],
+  rows: readonly SetHead[],
 ): SessionSummaryPrevious | null {
   let remaining = efforts;
   while (remaining.length > 0) {
@@ -110,7 +112,7 @@ function latestWorkingSets(
 }
 
 /** The session and, for a two-unit lift, the other unit's session of the same work. */
-function pairedSessionIds(rows: readonly StoredSet[], sessionId: string): Set<string> {
+function pairedSessionIds(rows: readonly SetHead[], sessionId: string): Set<string> {
   const groups = new Set(
     rows.filter((row) => row.sessionId === sessionId).map((row) => row.bilateralGroupId),
   );
@@ -123,7 +125,7 @@ function pairedSessionIds(rows: readonly StoredSet[], sessionId: string): Set<st
  * One unit's summary compares with that unit's side of an independent pair. A merged
  * bar has no side, and an unpaired set is not held to the unit it happened to run on.
  */
-function isOnTodaysSide(set: StoredSet, today: readonly StoredSet[]): boolean {
+function isOnTodaysSide(set: SetHead, today: readonly SetHead[]): boolean {
   const side = bodySideOf(set);
   if (side === undefined || set.bilateralGroupId === undefined) return true;
   const sides = new Set(today.map(bodySideOf));
@@ -142,7 +144,7 @@ async function chapterStart(
     .reduce((latest, c) => (c.startedAt > latest ? c.startedAt : latest), '');
 }
 
-function toPreviousSet(set: StoredSet): SessionSummaryPreviousSet {
+function toPreviousSet(set: SetHead): SessionSummaryPreviousSet {
   return {
     weightLbs: set.weightLbs ?? null,
     loadLabel: describeLoad(set),

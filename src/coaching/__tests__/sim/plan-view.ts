@@ -47,7 +47,10 @@ export function applyChanges(week: PlannedWeek, changes: readonly WeekChange[]):
 function applyOne(days: readonly PlannedDay[], change: WeekChange): readonly PlannedDay[] {
   switch (change.kind) {
     case 'load':
-      return editLift(days, change.exerciseId, () => ({ weight: weightOf(change.to) }));
+      return editLift(days, change.exerciseId, (lift) => ({
+        weight: weightOf(change.to),
+        ...shiftReps(change.repsBy ?? 0)(lift),
+      }));
     case 'swap':
       return editLift(days, change.from, () => ({
         exerciseId: change.to,

@@ -12,7 +12,9 @@ import { DASHBOARD_CONTROL_LEVELS, type Config, type DashboardControlLevel } fro
 import { log } from '../logger.js';
 import { unloadBar, type SideVerdictName } from '../tools/bar-unload.js';
 import { readSlotLoadState } from '../state/load-state.js';
+import type { ConnectProgress } from '../state/connect-progress.js';
 import { mayAnyUnitBeLoaded, type ServerState } from '../state/server-state.js';
+import type { UnfinishedWorkout } from './continue-workout.js';
 import type { NextExercise } from './next-exercise.js';
 import type { RestNext } from './rest-next.js';
 import type { WorkoutOffer } from './start-workout.js';
@@ -36,6 +38,8 @@ export interface DashboardControl {
   releaseLoad(): Promise<ReleaseLoadReport>;
   /** False only when every unit reads unloaded; `unknown` counts as loaded (VW-848). */
   mayBeLoaded(): boolean;
+  /** How far a tapped Connect is (VW-1303), or null while none runs. */
+  connecting(): ConnectProgress | null;
   readonly commands: CommandRunner;
   /** What a "Next exercise" tap would move to (VW-1162), or null when it would be refused. */
   nextExercise(): Promise<NextExercise | null>;
@@ -47,6 +51,8 @@ export interface DashboardControl {
   todaysWorkout(): Promise<TodaysWorkout | null>;
   /** The next planned set, given the lift `nextExercise` names, or null when it is not certain. */
   restNext(offered: NextExercise | null): Promise<RestNext | null>;
+  /** The workout a restart cut off (VW-1282), or null below level `workout`. */
+  unfinishedWorkout(): Promise<UnfinishedWorkout | null>;
 }
 
 export function createDashboardControl(
@@ -58,6 +64,7 @@ export function createDashboardControl(
   readWorkout: DashboardControl['workoutOffer'] = () => Promise.resolve(null),
   todaysWorkout: DashboardControl['todaysWorkout'] = () => Promise.resolve(null),
   restNext: DashboardControl['restNext'] = () => Promise.resolve(null),
+  readUnfinished: DashboardControl['unfinishedWorkout'] = () => Promise.resolve(null),
 ): DashboardControl {
   const bootId = randomUUID();
   const isWorkoutOn = controlIncludes(config.dashboardControl, 'workout');
@@ -67,12 +74,14 @@ export function createDashboardControl(
     bootId,
     releaseLoad: () => releaseLoad(state),
     mayBeLoaded: () => mayAnyUnitBeLoaded(state),
+    connecting: () => state.connecting ?? null,
     commands: new CommandRunner(state, bootId, commands),
     nextExercise,
     workoutOffer: () => (isWorkoutOn ? readWorkout() : Promise.resolve(null)),
     todaysWorkout,
     offeredLoad: () => (isLoadOn ? readOffer() : Promise.resolve(null)),
     restNext,
+    unfinishedWorkout: () => (isWorkoutOn ? readUnfinished() : Promise.resolve(null)),
   });
 }
 

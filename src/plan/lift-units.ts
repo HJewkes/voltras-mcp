@@ -10,6 +10,7 @@
 import { getStatedCoupling, getStatedUnits } from '../analytics/setup-cards.js';
 import { couplingAtClose } from '../exercises/bar-lift.js';
 import type { Exercise } from '../exercises/exercise-service.js';
+import { defaultLoadBasis } from '../exercises/load-basis.js';
 import { isLoggedLift } from '../exercises/logged-lift.js';
 import { log } from '../logger.js';
 import { LOCAL_USER_ID, type SessionStore, type StoredExerciseSetup } from '../store/types.js';
@@ -25,15 +26,21 @@ export type LiftUnits =
    */
   | 'not_stated'
   | 'one_unit'
-  /** A free-weight lift: no unit holds its load. */
+  /** A free-weight or machine lift: no unit holds its load. */
   | 'no_unit'
+  /** As `no_unit`, with a dumbbell in each hand: a weight may be one dumbbell's or the pair's. */
+  | 'two_dumbbells'
   /** The card could not be read, or its answers contradict each other. */
   | 'unreadable';
+
+/** No unit holds the lift's load: the lifter says what they lifted. */
+export const isFreeWeight = (lift: LiftUnits): lift is 'no_unit' | 'two_dumbbells' =>
+  lift === 'no_unit' || lift === 'two_dumbbells';
 
 export interface LiftUnitsSource {
   readonly store: Pick<SessionStore, 'listExerciseSetups'>;
   readonly exercises: {
-    getById(id: string): Pick<Exercise, 'id' | 'cableEquivalent'> | undefined;
+    getById(id: string): Pick<Exercise, 'id' | 'cableEquivalent' | 'equipment'> | undefined;
   };
 }
 
@@ -41,7 +48,10 @@ export async function readLiftUnits(
   source: LiftUnitsSource,
   exerciseId: string,
 ): Promise<LiftUnits> {
-  if (isLoggedLift(source.exercises.getById(exerciseId))) return 'no_unit';
+  const exercise = source.exercises.getById(exerciseId);
+  if (exercise !== undefined && isLoggedLift(exercise)) {
+    return defaultLoadBasis(exercise) === 'dumbbell_each' ? 'two_dumbbells' : 'no_unit';
+  }
   try {
     const key = { userId: LOCAL_USER_ID, exerciseId };
     const setups = await source.store.listExerciseSetups(key);

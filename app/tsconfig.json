@@ -7,5 +7,14 @@
     "noUnusedParameters": true,
     "types": ["jest", "node"]
   },
-  "include": ["index.ts", "nativewind-env.d.ts", "src", "screens", "test"]
+  "include": [
+    "index.ts",
+    "nativewind-env.d.ts",
+    "bluetooth",
+    "host",
+    "screens",
+    "src",
+    "store",
+    "test"
+  ]
 }

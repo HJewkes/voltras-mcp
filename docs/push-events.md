@@ -94,6 +94,8 @@ Four events also carry `slot_id`, and all four carry `slot` too. Filter on `slot
 | `set_started`                    | `set.start` succeeds, or the server auto-arms on the lifter's own reps (`auto_armed: true`).                                                                                                    | —                      |
 | `set_updated`                    | `set.start` upgraded an auto-armed set in place (`upgraded: true`). See [auto-armed sets](#auto-armed-sets).                                                                                    | —                      |
 | `set_ended`                      | `set.end` succeeds. Carries one row per rep and the VBT summary. See [push detail](#push-detail).                                                                                               | —                      |
+| `set_not_saved`                  | A set closed and the store would not take it. Its reps are kept in memory and saved later. No `set_ended` follows.                                                                              | —                      |
+| `set_saved_late`                 | A set reported by `set_not_saved` is saved now.                                                                                                                                                 | —                      |
 | `connection_changed`             | Any connection-state transition. Disconnects include active-set context.                                                                                                                        | —                      |
 | `timer_complete`                 | A `timer.start` duration elapses.                                                                                                                                                               | —                      |
 | `set_target_reached`             | A `rep_count_reached` trigger matches. `rep_count_source` says whose count: `device` or `server`.                                                                                               | No — advisory cue only |
@@ -406,7 +408,8 @@ spoken cue follows from it. It carries no `slot` — see the
 
 With `VMCP_DASHBOARD_CONTROL` on, a screen can also act on the units (VW-1143). Each command
 that ran sends one `ui_action`, after it has finished: `control.release_load`,
-`control.connect`, `control.start_workout`, `control.end_workout`, `control.next_exercise`,
+`control.connect`, `control.start_workout`, `control.continue_workout`, `control.end_workout`,
+`control.next_exercise`,
 `control.apply_offered_load` or `control.step_load`. `confirmed` says how
 it ended:
 

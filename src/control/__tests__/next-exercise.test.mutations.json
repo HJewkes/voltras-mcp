@@ -105,11 +105,30 @@
     },
     {
       "name": "the snapshot does not carry the next lift",
-      "file": "src/dashboard/server.ts",
+      "file": "src/dashboard/snapshot-builder.ts",
       "find": "      nextExercise,\n",
       "replace": "",
       "kills": [
         "the snapshot carries the lift a tap would move to, and null when a tap would be refused"
+      ]
+    },
+    {
+      "name": "the second unit waits for the first one's save",
+      "file": "src/control/next-exercise.ts",
+      "find": "    if (exerciseIdOf(slot) !== to.id) break;\n",
+      "replace": "    await saved;\n    if (exerciseIdOf(slot) !== to.id) break;\n",
+      "kills": [
+        "the lift is saved after both units have moved leaves no unit behind when another client takes the units during a save",
+        "the lift is saved after both units have moved leaves no unit behind when a handover begins during a save"
+      ]
+    },
+    {
+      "name": "a failed save stops the move",
+      "file": "src/tools/session-tools.ts",
+      "find": "    log.warn('session.set_exercise: the stored session still names the old exercise', err);\n",
+      "replace": "    throw err;\n",
+      "kills": [
+        "the lift is saved after both units have moved goes on when no save works, with the older lift in the store until the next one"
       ]
     }
   ]

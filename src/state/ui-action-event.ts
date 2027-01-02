@@ -36,6 +36,7 @@ export const UI_ACTION_SUMMARIES: Readonly<Record<string, string>> = {
   'control.release_load': 'Load released on every unit',
   'control.connect': 'Units connected',
   'control.start_workout': 'Workout started',
+  'control.continue_workout': 'Workout continued after a restart',
   'control.end_workout': 'Workout ended',
   'control.next_exercise': 'Moved to the next exercise',
   'control.apply_offered_load': 'Planned load set on the units',

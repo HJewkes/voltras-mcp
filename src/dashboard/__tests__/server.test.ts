@@ -162,6 +162,9 @@ function paceState(
           assignedAt: '2026-05-09T12:00:00.000Z',
         },
       ],
+      getAssignmentsForTemplate: async () => [],
+      listAdvisoryDecisions: async () => [],
+      getPlannedExercise: async () => undefined,
       getPlannedExercisesForTemplate: async () => [
         { id: 'pe1', workoutTemplateId: 't1', exerciseId: 'bench', orderIndex: 0, targetSets: 3 },
         { id: 'pe2', workoutTemplateId: 't1', exerciseId: 'row', orderIndex: 1, targetSets: 3 },
@@ -748,6 +751,9 @@ describe('GET /api/history', () => {
           Promise.resolve([
             { id: 'a1', sessionId: 'sess-P', workoutTemplateId: 't1', assignedAt: '' },
           ]),
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () =>
           Promise.resolve([
             {
@@ -820,6 +826,9 @@ describe('GET /api/history', () => {
           Promise.resolve([
             { id: 'a1', sessionId: 'sess-T', workoutTemplateId: 't1', assignedAt: '' },
           ]),
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () =>
           Promise.resolve([
             {
@@ -869,6 +878,9 @@ describe('GET /api/history', () => {
           Promise.resolve([
             { id: 'a1', sessionId: 'sess-U', workoutTemplateId: 't1', assignedAt: '' },
           ]),
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () =>
           Promise.resolve([
             {
@@ -908,6 +920,9 @@ describe('GET /api/history', () => {
             { id: 'a1', sessionId: 'sess-L', workoutTemplateId: 't1', assignedAt: '' },
           ]),
         // Deliberately out of order — the server must sort by orderIndex.
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () =>
           Promise.resolve([
             {
@@ -966,6 +981,9 @@ describe('GET /api/history', () => {
           Promise.resolve([
             { id: 'a1', sessionId: 'sess-T', workoutTemplateId: 't1', assignedAt: '' },
           ]),
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () =>
           Promise.resolve([
             {
@@ -1003,6 +1021,9 @@ describe('GET /api/history', () => {
           Promise.resolve([
             { id: 'a1', sessionId: 'sess-C', workoutTemplateId: 't1', assignedAt: '' },
           ]),
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () =>
           Promise.resolve([
             {
@@ -1042,6 +1063,9 @@ describe('GET /api/history', () => {
           Promise.resolve([
             { id: 'a1', sessionId: 'sess-M', workoutTemplateId: 't1', assignedAt: '' },
           ]),
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () =>
           Promise.resolve([
             {
@@ -1080,6 +1104,9 @@ describe('GET /api/history', () => {
           Promise.resolve([
             { id: 'a1', sessionId: 'sess-N', workoutTemplateId: 't1', assignedAt: '' },
           ]),
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () =>
           Promise.resolve([
             {
@@ -1116,6 +1143,9 @@ describe('GET /api/history', () => {
           Promise.resolve([
             { id: 'a1', sessionId: 'sess-R', workoutTemplateId: 't1', assignedAt: '' },
           ]),
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () =>
           Promise.resolve([
             {
@@ -1153,6 +1183,9 @@ describe('GET /api/history', () => {
       store: {
         ...base.store,
         getAssignmentsForSession: () => Promise.resolve([]),
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () => Promise.resolve([]),
       },
     };
@@ -1208,6 +1241,9 @@ describe('GET /api/session-plan tier (VW-668)', () => {
           Promise.resolve([
             { id: 'a1', sessionId: 'sess-tier', workoutTemplateId: 't1', assignedAt: '' },
           ]),
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
+        getPlannedExercise: async () => undefined,
         getPlannedExercisesForTemplate: () =>
           Promise.resolve([
             {

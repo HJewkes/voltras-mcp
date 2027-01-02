@@ -15,13 +15,22 @@
 // Pure: nothing here reads a store or writes to a unit.
 
 import type { UnitLadder } from '../analytics/bar-target.js';
-import type { StoredPlannedExercise } from '../store/types.js';
-import type { LiftUnits } from './lift-units.js';
+import type { StoredPlannedExercise, TargetLoadBasis } from '../store/types.js';
+import { isFreeWeight, type LiftUnits } from './lift-units.js';
 
-export type PlannedLoadRow = Pick<
+/**
+ * A planned weight with everything that says what it counts: a stored row, or a part of one that
+ * names its basis even where nobody said one. A pair's weight read without it is taken for one
+ * dumbbell's: double.
+ */
+export type PlannedLoadRow = StoredPlannedExercise | PlannedLoadFields;
+
+interface PlannedLoadFields extends Pick<
   StoredPlannedExercise,
   'targetWeightLbs' | 'targetWeightScale' | 'externalId'
->;
+> {
+  targetLoadBasis: TargetLoadBasis | undefined;
+}
 
 export type NoLoadReason =
   | 'no_weight'
@@ -50,7 +59,7 @@ export function plannedUnitSetting(
   const planned = row.targetWeightLbs;
   if (planned === undefined) return noLoad('no_weight');
   if (lift === 'unreadable') return noLoad('lift_unreadable');
-  if (lift === 'no_unit') return noLoad('not_on_units');
+  if (isFreeWeight(lift)) return noLoad('not_on_units');
   const mismatch = scaleProblem(row, lift);
   if (mismatch !== undefined) return noLoad(mismatch);
   const units = lift === 'shared_bar' ? 2 : 1;
@@ -66,13 +75,15 @@ export function plannedUnitSetting(
   };
 }
 
-type LiftOnUnits = Exclude<LiftUnits, 'no_unit' | 'unreadable'>;
+type LiftOnUnits = Exclude<LiftUnits, 'no_unit' | 'two_dumbbells' | 'unreadable'>;
 
 /** Why the row's scale cannot be read on this lift, or `undefined` when it can. */
 function scaleProblem(
   row: PlannedLoadRow,
   lift: LiftOnUnits,
 ): 'scale_unknown' | 'scale_mismatch' | undefined {
+  // Written for dumbbells, so it says nothing of a unit.
+  if (row.targetLoadBasis !== undefined) return 'scale_mismatch';
   if (row.targetWeightScale === undefined) return unknownScaleProblem(row, lift);
   const fits = lift === 'shared_bar' ? 'bar_total' : 'each_unit';
   return row.targetWeightScale === fits ? undefined : 'scale_mismatch';

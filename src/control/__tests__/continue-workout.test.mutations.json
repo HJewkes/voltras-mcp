@@ -1,0 +1,144 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the next planned workout is offered in its place",
+      "file": "src/control/start-workout.ts",
+      "find": "if ((await findUnfinished(state))?.canContinue !== true) return;",
+      "replace": "if ((await findUnfinished(state)) !== undefined) return;",
+      "kills": [
+        "a workout on two units, cut off after two sets is offered in place of the next planned workout, which cannot be started"
+      ]
+    },
+    {
+      "name": "today's list shows the next workout",
+      "file": "src/dashboard/read-models/todays-workout.ts",
+      "find": "unfinished?.canContinue === true ?",
+      "replace": "unfinished?.canContinue === undefined ?",
+      "kills": [
+        "a workout on two units, cut off after two sets is offered in place of the next planned workout, which cannot be started"
+      ]
+    },
+    {
+      "name": "the finished sets are forgotten",
+      "file": "src/control/continue-workout.ts",
+      "find": "live.resumeSession(sessionOf(part), records);",
+      "replace": "live.resumeSession(sessionOf(part), records.slice(0, 0));",
+      "kills": [
+        "a workout on two units, cut off after two sets goes on in the same sessions, with its finished sets and the right next set"
+      ]
+    },
+    {
+      "name": "sessions go to units by slot name only",
+      "file": "src/control/continue-workout.ts",
+      "find": "client.connectedDeviceId === deviceId",
+      "replace": "client.connectedDeviceId === undefined && deviceId === undefined",
+      "kills": [
+        "a workout on two units, cut off after two sets follows each unit to the slot it is on now"
+      ]
+    },
+    {
+      "name": "a missing unit is ignored",
+      "file": "src/control/continue-workout.ts",
+      "find": "if (missing !== undefined) throw unitMissing(missing.slotId);",
+      "replace": "",
+      "kills": [
+        "a workout on two units, cut off after two sets waits for a unit that is not connected, and names it"
+      ]
+    },
+    {
+      "name": "a session with no set takes any unit",
+      "file": "src/control/continue-workout.ts",
+      "find": "  refuseUnclear(unknown, free.size);\n",
+      "replace": "",
+      "kills": [
+        "with no set to say which unit a session was on asks for the one unit it was on, and never guesses",
+        "with no set to say which unit a session was on never gives a guest the owner’s session"
+      ]
+    },
+    {
+      "name": "an old workout goes on",
+      "file": "src/control/unfinished-workout.ts",
+      "find": "canContinue: recent.length > 0",
+      "replace": "canContinue: true",
+      "kills": [
+        "a workout from long ago can only be ended, and does not stand in the way of a new one"
+      ]
+    },
+    {
+      "name": "the idle time counts from the start",
+      "file": "src/control/continue-workout.ts",
+      "find": "  const lastSet = part.sets.at(-1);\n  if (lastSet !== undefined) state.lastSetEndedAtMs.set(slotId, Date.parse(lastSet.endedAt));\n  noteLiveRep(state, slotId, new Date(part.lastRepAt));\n",
+      "replace": "",
+      "kills": [
+        "a workout from long ago is measured from its last rep, before and after it goes on"
+      ]
+    },
+    {
+      "name": "a lost set is not mentioned",
+      "file": "src/control/continue-workout.ts",
+      "find": "Date.parse(seen.at) > savedUntil + STOP_MS",
+      "replace": "Date.parse(seen.at) < 0",
+      "kills": ["a set that was open when the server died is said to be lost, and is not made up"]
+    },
+    {
+      "name": "a normal stop reads as a lost set",
+      "file": "src/control/continue-workout.ts",
+      "find": "savedUntil + STOP_MS",
+      "replace": "savedUntil - STOP_MS",
+      "kills": [
+        "a set that was open when the server died is not claimed when the load was last seen as the finished set ended"
+      ]
+    },
+    {
+      "name": "a load still on blocks the tap",
+      "file": "src/control/continue-workout.ts",
+      "find": "    withoutLoan: true,\n",
+      "replace": "",
+      "kills": [
+        "a workout on two units, cut off after two sets goes on while a unit still has its load on"
+      ]
+    },
+    {
+      "name": "the check before the sessions go back is gone",
+      "file": "src/control/continue-workout.ts",
+      "find": "if (isMoved || hasLiveSession(state) || state.lease.isTransferring())",
+      "replace": "if (isMoved)",
+      "kills": [
+        "a workout on two units, cut off after two sets gives no unit its session when a handover or another session comes in between"
+      ]
+    },
+    {
+      "name": "the exercise is not stored when it changes",
+      "file": "src/tools/session-tools.ts",
+      "find": "  await storeExercise(state, active.sessionId, exerciseId, exerciseName);\n",
+      "replace": "",
+      "kills": ["the lift in hand is the one the lifter had moved to"]
+    },
+    {
+      "name": "a guest's session becomes the owner's",
+      "file": "src/control/continue-workout.ts",
+      "find": "    ...(lifter === undefined ? {} : { lifter }),\n",
+      "replace": "",
+      "kills": ["other sessions keeps a guest’s workout the guest’s"]
+    },
+    {
+      "name": "a workout that is not continued ends now",
+      "file": "src/control/end-unfinished.ts",
+      "find": "endedAt: lastRepAt",
+      "replace": "endedAt: new Date().toISOString()",
+      "kills": [
+        "a workout on two units, cut off after two sets can be ended without continuing, at its last rep and with no unit connected"
+      ]
+    },
+    {
+      "name": "with both units missing only one is named",
+      "file": "src/control/continue-workout.ts",
+      "find": "other === undefined ? missing.slotId : undefined",
+      "replace": "missing.slotId",
+      "kills": [
+        "a workout on two units, cut off after two sets waits for a unit that is not connected, and names it"
+      ]
+    }
+  ]
+}
