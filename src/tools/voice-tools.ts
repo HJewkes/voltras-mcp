@@ -459,7 +459,8 @@ async function armListener(
   const leaseFence =
     state.lease === undefined ? null : fence({ lease: state.lease, channels }, 'voice.weight');
   const applyWeightCommand = createWeightFastPath(channels, weight, leaseFence);
-  const listener = new VoiceListener(deps, {
+  const listenerDeps = { confirmedReleaseLines: SAFETY_ACK_PHRASES, ...deps };
+  const listener = new VoiceListener(listenerDeps, {
     onVoiceInput: ({ transcript, latencyMs, sttModel, audioDurationMs }) => {
       channels.publish(buildVoiceInputPayload(transcript, latencyMs, sttModel, audioDurationMs));
     },

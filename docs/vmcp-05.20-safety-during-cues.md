@@ -129,10 +129,11 @@ below found no such case, but they used synthetic voices and no room.
 garble the cue so badly that too many words are left over. A stop right after a cue
 word that reads as a negation ("keep stop") is also dropped.
 
-**The unload ack can trigger the safety tier.** Whisper can hear "Stopping. Weight
-off." as "Stop it! Wait off!", which is too garbled for the echo filter. This comes
-from listening during speech at all, not from the second look, which ignores it. The
-extra trigger can only unload again, but it can add an event and another ack.
+**The unload ack no longer triggers the safety tier.** Whisper can hear "Stopping. Weight
+off." as "Stop it! Wait off!", which is too garbled for the echo filter. Nothing captured over
+one of the `SAFETY_ACK_PHRASES` is acted on now: they are spoken only once every unit has
+confirmed its release, so a stop over them has nothing left to do. A stop after the line is
+heard as usual, and the answer spoken when a release is not confirmed still lets one through.
 
 For **cue templates** that risk is bounded by keeping safety words out of the
 text: **0 of the 29 slot-filled `CUE_CATALOG` templates contains one**, verified

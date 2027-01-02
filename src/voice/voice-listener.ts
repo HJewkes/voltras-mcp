@@ -151,6 +151,8 @@ export interface VoiceListenerDeps {
   whisper: WhisperFn;
   prewarm?: PrewarmFn;
   now?: NowFn;
+  /** Lines spoken only once every unit has confirmed its release. */
+  confirmedReleaseLines?: readonly string[];
   /** Override the mic-readiness bound; tests inject a small value. */
   micReadyTimeoutMs?: number;
 }
@@ -744,6 +746,10 @@ export class VoiceListener {
     transcript: string,
     spokenTexts: readonly string[],
   ): string | undefined {
+    // Whisper hears "Stopping. Weight off." as "Stop it. Wait off." Every unit has confirmed
+    // its release by then, so a stop over that line has nothing left to do (VW-173).
+    const isReleased = spokenTexts.some((t) => this.deps.confirmedReleaseLines?.includes(t));
+    if (isReleased) return undefined;
     if (!isSpeechEcho(transcript, spokenTexts)) {
       const result = routeTranscript(transcript);
       if (result.tier === 'safety') return result.matchedPhrase;
