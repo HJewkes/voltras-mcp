@@ -136,6 +136,13 @@
       "find": "<ConnectAlone {...{ view, isPhone, beside, below }} />",
       "replace": "<ConnectAlone {...{ view, isPhone, beside: choices, below }} />",
       "kills": ["a workout that stopped hours ago can be ended with no unit connected"]
+    },
+    {
+      "name": "a missing unit is told twice",
+      "file": "src/dashboard/spa/control/Connect.tsx",
+      "find": "blocked === null || isSaid ?",
+      "replace": "blocked === null ?",
+      "kills": ["with a unit missing says it once when Connect has just failed"]
     }
   ]
 }

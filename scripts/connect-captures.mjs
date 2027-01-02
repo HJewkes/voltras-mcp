@@ -192,7 +192,7 @@ Object.assign(SCENES, {
     cutOff: {},
     isUnloaded: true,
     meets: { on: [UNITS.left] },
-    words: [OPEN, LOST, 'Connect the right unit, then continue.'],
+    words: [OPEN, LOST],
     buttons: [CONTINUE, 'Connect right', END],
   },
   '24-continue-set-may-be-lost': {

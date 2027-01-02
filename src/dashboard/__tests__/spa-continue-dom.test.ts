@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { UnfinishedWorkout } from '../../control/continue-workout.js';
 import type { Snapshot } from '../spa/adapter.js';
+import type * as ConnectTaps from '../spa/control/connect-taps.js';
 import type * as Lock from '../spa/control/control-lock.js';
 import type * as Taps from '../spa/control/workout-taps.js';
 import type * as Store from '../spa/store.js';
@@ -58,6 +59,7 @@ const OFFER = { id: 'day-a', name: 'Day A', exercises: 2, sets: 8 };
 
 let store: typeof Store.dashboardStore;
 let taps: typeof Taps;
+let connectTaps: typeof ConnectTaps;
 let lock: typeof Lock;
 let served: Snapshot;
 let today: object | null;
@@ -143,6 +145,7 @@ beforeAll(async () => {
   today = TODAY;
   served = cutOff([]);
   ({ dashboardStore: store } = await import('../spa/store.js'));
+  connectTaps = await import('../spa/control/connect-taps.js');
   lock = await import('../spa/control/control-lock.js');
   taps = await import('../spa/control/workout-taps.js');
   // The app's own 2 s poll goes on a clock that never moves.
@@ -166,6 +169,7 @@ beforeEach(async () => {
   useDevice(1180, 820);
   await act(async () => {
     lock.lock();
+    connectTaps.connectStore.setState(connectTaps.connectStore.getInitialState());
     taps.workoutStore.setState(taps.workoutStore.getInitialState());
   });
   // Another workout first, so that the page reads the plan again.
@@ -246,6 +250,17 @@ describe('with a unit missing', () => {
     expect(find('connect-notes')).toBeNull();
     await press('Continue');
     expect(sent).toHaveLength(1);
+  });
+
+  it('says it once when Connect has just failed', async () => {
+    const message = 'The right unit was not found. Turn it on, then try again.';
+    const right = { side: 'right', result: 'not_found', mayBeLoaded: true, message };
+    const result = { sides: [right], unknownUnits: 0 };
+    await show(cutOff(['left'], { blocked: LOST_RIGHT }));
+    answer = respond({ outcome: 'failed', error: 'connect_incomplete', message: 'raw', result });
+    await press('Connect right');
+    expect(text('connect-notes')).toBe(message);
+    expect(buttons()).toEqual(['Continue', 'Connect right', 'End workout']);
   });
 
   it('can be ended with no unit at all', async () => {

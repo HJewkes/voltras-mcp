@@ -84,7 +84,9 @@ function Choices({
   const isBelow = !isWide || view.choices.length > 1;
   if (workout?.canContinue === true) {
     const { blocked } = workout;
-    const notes = blocked === null ? view.notes : [...view.notes, blocked.message];
+    // What Connect has just said of a missing unit already says what to do.
+    const isSaid = blocked?.error === 'unit_missing' && view.notes.length > 0;
+    const notes = blocked === null || isSaid ? view.notes : [...view.notes, blocked.message];
     return (
       <ContinueControl
         {...{ workout, isPhone, isBelow, hasUnit }}
