@@ -2,8 +2,11 @@
 // so a screen that looks at a code works the same on real data. `because` is for what no rule
 // decides: an answer that is refused, or something the lifter did.
 
+import { COACH_NUMBERS } from '../../../coaching/numbers.js';
 import type { Reason } from '../../../coaching/types.js';
 import { specFor } from './lifts.js';
+
+const BLOCKS_HELD = COACH_NUMBERS.steadyBlocksBeforeAddedDay.value;
 
 const rule = (code: string, text: string, numbers: Reason['numbers'] = []): Reason => ({
   code,
@@ -56,34 +59,57 @@ export const BY_RULE = {
       'climb_back',
       `One step of the climb back to the ${ruleLoad(liftId, before)} from before your break.`,
     ),
+  lightLoad: rule(
+    'load_light_for_fewer_reps',
+    'Starts light on purpose: the load of your last block, for fewer reps.',
+  ),
+  offerLightBlock: (hard: number, weeks: number): Reason =>
+    rule(
+      'offer_light_block',
+      `You have trained ${hard} hard blocks in a row. A light block of ${weeks} weeks can help you recover before the next one.`,
+      ['hardBlocksBeforeLightBlock', 'lightBlockWeeks'],
+    ),
+  offerPriority: (ref: string, held: number): Reason =>
+    rule(
+      'offer_priority',
+      `You have put ${ref} first for ${held} blocks. Keep it, or pick something else to put first.`,
+      ['blocksBeforePriorityChange'],
+    ),
+  offerMoreDays: (from: number, to: number): Reason =>
+    rule(
+      'offer_more_days',
+      `You have held ${from} days a week for ${BLOCKS_HELD} blocks and can make ${to}. You could go to ${to}.`,
+      ['steadyBlocksBeforeAddedDay', 'mostDaysAdded'],
+    ),
   notAMonday: rule('not_a_monday', 'A block starts on a Monday.'),
   gearNotAsked: rule('gear_not_asked', 'Lifts cannot be picked before the gear is known.'),
 } as const;
 
 /** What no rule decides. A code that a rule gives too belongs in {@link BY_RULE}. */
-export type OwnCode =
-  | 'already_done'
-  | 'already_there'
-  | 'avoid_not_asked'
-  | 'climb_next_week'
-  | 'day_taken'
-  | 'goal_missed'
-  | 'goal_turn'
-  | 'no_draft'
-  | 'no_review'
-  | 'not_in_plan'
-  | 'plan_moved_on'
-  | 'return_effort'
-  | 'swap_fits'
-  | 'swap_stalled'
-  | 'swapped_today'
-  | 'week_away'
-  | 'week_back'
-  | 'week_climb'
-  | 'wrong_block'
-  | 'wrong_load'
-  | 'wrong_sets'
-  | 'wrong_weight'
-  | 'you_changed';
+export const OWN_CODES = [
+  'already_done',
+  'already_there',
+  'avoid_not_asked',
+  'climb_next_week',
+  'day_taken',
+  'goal_missed',
+  'goal_turn',
+  'no_draft',
+  'no_review',
+  'not_in_plan',
+  'plan_moved_on',
+  'return_effort',
+  'swap_fits',
+  'swap_stalled',
+  'swapped_today',
+  'week_away',
+  'week_climb',
+  'wrong_block',
+  'wrong_load',
+  'wrong_sets',
+  'wrong_weight',
+  'you_changed',
+] as const;
+export type OwnCode = (typeof OWN_CODES)[number];
 
 export const because = (code: OwnCode, text: string): Reason => rule(code, text);

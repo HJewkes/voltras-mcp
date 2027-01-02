@@ -4,6 +4,12 @@ import { describe, expect, it } from 'vitest';
 
 import { BY_RULE } from '../made-up/reasons.js';
 
+/** From the rollover, which lands after the rules for a draft and a week. */
+const ROLLOVER: Record<string, string> = {
+  offer_light_block: 'You have trained ',
+  offer_priority: 'You have put ',
+  offer_more_days: 'You have held ',
+};
 /** Codes the coaching rules give (VW-1300), with the sentence up to its first filled-in word. */
 const RULES: Record<string, string> = {
   easy_week_planned: 'Ends on ',
@@ -17,11 +23,14 @@ const RULES: Record<string, string> = {
   load_holds: 'You lifted ',
   load_stays: 'Stays at the ',
   climb_back: 'One step of ',
+  load_light_for_fewer_reps:
+    'Starts light on purpose: the load of your last block, for fewer reps.',
   not_a_monday: 'A block starts on a Monday.',
   gear_not_asked: 'Lifts cannot be picked before the gear is known.',
+  ...ROLLOVER,
 };
 const reasons = Object.values(BY_RULE).map((one) =>
-  typeof one === 'function' ? one('chest-press', 135) : one,
+  typeof one === 'function' ? one('chest-press' as never, 135) : one,
 );
 
 describe('a reason in the made-up year that a rule would give', () => {
@@ -41,9 +50,11 @@ describe('a reason in the made-up year that a rule would give', () => {
       const has = (code: string): boolean =>
         source.includes(`'${code}'`) ||
         (source.includes('`load_${rule}`') && source.includes(`${code.replace('load_', '')}: '`));
-      const gone = Object.entries(RULES).filter(
-        ([code, text]) => !has(code) || !source.includes(text),
-      );
+      const isThere = ([code]: [string, string]): boolean =>
+        existsSync(`${folder}roll-over.ts`) || !Object.hasOwn(ROLLOVER, code);
+      const gone = Object.entries(RULES)
+        .filter(isThere)
+        .filter(([code, text]) => !has(code) || !source.includes(text));
       expect(gone).toEqual([]);
     },
   );

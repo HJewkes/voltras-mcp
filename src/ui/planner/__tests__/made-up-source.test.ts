@@ -28,6 +28,7 @@ const openOn = (day: MadeUpDay): PlannerSource => open({ day, keeper: inMemory()
 describePlannerSource('the made-up year', {
   workoutDay: () => openOn('workout'),
   reviewDay: () => openOn('rest'),
+  blockEnd: () => openOn('end'),
   missedDay: () => openOn('missed'),
   reopen: (source) => open(opened.get(source)!),
 });
@@ -168,5 +169,35 @@ describe('the end of a made-up block', () => {
     expect(attendance).toMatchObject({ done: 24, planned: 24 });
     expect((await view(source, { page: 'next_block' })).isApproved).toBe(true);
     expect((await view(source, { page: 'today' })).news[0]!.kind).toBe('next_block_set');
+  });
+
+  it('puts every offer that was taken into one proposal, then into the plan', async () => {
+    const source = openOn('end');
+    await send(source, { kind: 'take_offer', offer: { kind: 'light_block' } });
+    await send(source, { kind: 'take_offer', offer: { kind: 'days', to: 5 } });
+    const { draft, offers, headlines } = await view(source, { page: 'next_block' });
+    await send(source, { kind: 'approve_next_block' });
+    const { weeks } = await view(source, { page: 'block', blockId: 'b10' });
+
+    expect(draft.weeks.map(({ days, isEasy }) => [days.length, isEasy])).toEqual([
+      [5, false],
+      [5, false],
+      [5, false],
+    ]);
+    expect(offers.map(({ kind }) => kind)).toEqual(['change_priority']);
+    expect(headlines.map(({ reason }) => reason.code).slice(0, 2)).toEqual([
+      'offer_light_block',
+      'offer_more_days',
+    ]);
+    expect(weeks.map(({ kind }) => kind)).toEqual(['normal', 'normal', 'normal']);
+  });
+
+  it('takes no offer after the next block is approved', async () => {
+    const source = openOn('end');
+    await send(source, { kind: 'approve_next_block' });
+    const late = await send(source, { kind: 'take_offer', offer: { kind: 'light_block' } });
+
+    expect(late.outcome).toBe('refused');
+    expect((await view(source, { page: 'next_block' })).offers).toEqual([]);
   });
 });

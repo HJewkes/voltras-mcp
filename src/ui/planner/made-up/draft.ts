@@ -5,7 +5,7 @@ import type { Gear, Reason, Unknown } from '../../../coaching/types.js';
 import { addDays } from '../dates.js';
 import type { BlockAnswers, MuscleArea } from '../types.js';
 import { easyOf, easyReps, NEXT_START, projected, STRENGTH_REPS } from './blocks.js';
-import { isBig, isCompound, specFor, type Reps } from './lifts.js';
+import { isBig, isCompound, specFor, type LiftSpec, type Reps } from './lifts.js';
 import type { Session } from './log.js';
 import { BY_RULE } from './reasons.js';
 
@@ -27,6 +27,8 @@ export interface DraftDay {
 }
 export interface Draft {
   readonly answers: BlockAnswers;
+  /** Light all through, so it has no easy week. */
+  readonly isLight: boolean;
   readonly name: string;
   readonly days: readonly DraftDay[];
   readonly gaps: readonly string[];
@@ -134,22 +136,31 @@ const START_SETS = 2;
 export function draftRow(
   rowId: string,
   liftId: string,
-  answers: BlockAnswers,
+  { answers, isLight }: Pick<Draft, 'answers' | 'isLight'>,
   log: readonly Session[],
 ): DraftRow {
   const spec = specFor(liftId);
   const start = carriedLoad(log, liftId);
+  const base = { rowId, liftId, isChanged: false, isLoadChosen: false };
+  if (isLight) return { ...base, ...lightRow(spec, start, answers.weeks) };
   const hard = Array.from({ length: answers.weeks - 1 }, (_, i) => ({
     sets: START_SETS,
     load: projected(spec, start, i),
   }));
   return {
-    ...{ rowId, liftId, isChanged: false, isLoadChosen: false },
+    ...base,
     reps: answers.goal === 'strength' && isBig(spec) ? STRENGTH_REPS : spec.reps,
     weeks: [...hard, easyOf(spec, hard.at(-1) ?? { sets: START_SETS, load: start })],
     reason: start === null ? BY_RULE.noHistory : BY_RULE.lastBlock,
   };
 }
+
+/** As the rules make one: the load of the last block, for fewer reps and half the sets. */
+const lightRow = (spec: LiftSpec, load: number | null, weeks: number) => ({
+  reps: easyReps(spec.reps),
+  weeks: Array.from({ length: weeks }, () => ({ sets: START_SETS / 2, load })),
+  reason: load === null ? BY_RULE.noHistory : BY_RULE.lightLoad,
+});
 
 const gearUnknown: Unknown = {
   field: 'gear',
@@ -167,15 +178,19 @@ const BLOCK_NAME = { hypertrophy: 'Build muscle', strength: 'Heavier lifts' } as
 export function makeDraft(
   answers: BlockAnswers,
   log: readonly Session[],
+  isLight = false,
 ): Draft | { readonly needs: readonly Unknown[] } {
   const { gear, goal, days } = answers;
   if (gear === null) return { needs: [gearUnknown] };
   const made = shapesFor(days).map((shape, day) => ({
     name: shape.name,
     weekday: shape.weekday,
-    rows: pick(shape, answers).map((id, i) => draftRow(`${day}/${i}`, id, answers, log)),
+    rows: pick(shape, answers).map((id, i) =>
+      draftRow(`${day}/${i}`, id, { answers, isLight }, log),
+    ),
   }));
-  return { answers, name: BLOCK_NAME[goal], days: made, gaps: gapsOf(answers, gear) };
+  const name = isLight ? 'Light block' : BLOCK_NAME[goal];
+  return { answers, isLight, name, days: made, gaps: gapsOf(answers, gear) };
 }
 function gapsOf({ first, avoid }: BlockAnswers, gear: Gear): string[] {
   if (avoid?.includes('squat')) return ['Quads have no lift here. You left out squats.'];
@@ -188,6 +203,5 @@ function gapsOf({ first, avoid }: BlockAnswers, gear: Gear): string[] {
 export const draftEnd = ({ answers }: Draft): string =>
   addDays(answers.startsOn, answers.weeks * 7 - 1);
 
-/** The reps of a row in one week: half of them in the last. */
-export const repsIn = ({ reps, weeks }: DraftRow, week: number): Reps =>
-  week === weeks.length - 1 ? easyReps(reps) : reps;
+export const isEasyWeek = ({ answers, isLight }: Draft, week: number): boolean =>
+  !isLight && week === answers.weeks - 1;
