@@ -359,7 +359,8 @@ async function shoot(browser, port, file, size, scene) {
     await routePage(page, scene);
     await page.goto(`http://127.0.0.1:${port}/app`);
     await page.evaluate(() => document.fonts.ready);
-    await page.getByTestId('start-bar').waitFor();
+    // The plan is read after the page is drawn, and the start screen then takes the bar's place.
+    await page.getByTestId(scene.hasPlan === false ? 'start-bar' : 'start-screen').waitFor();
     if (size === 'iphone' && scene.isLocked !== true) await unlock(page);
     for (const label of scene.taps ?? ['Connect'])
       await page.getByTestId('start-bar').getByLabel(label, { exact: true }).click();
