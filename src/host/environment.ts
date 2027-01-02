@@ -3,7 +3,10 @@
 
 import { homedir } from 'node:os';
 
-export function environment(): Record<string, string | undefined> {
+/** Settings by name. Not `NodeJS.ProcessEnv`, to which an app's tools add names of their own. */
+export type Environment = Record<string, string | undefined>;
+
+export function environment(): Environment {
   return process.env;
 }
 

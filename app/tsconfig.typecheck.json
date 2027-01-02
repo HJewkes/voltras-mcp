@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    // Shared code in ../src takes its types from the app's packages too, never from the root's.
+    // Kept out of tsconfig.json because Expo and Jest would follow these paths to run the code.
+    "paths": {
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"],
+      "react-native": ["./node_modules/react-native/types_generated/index.d.ts"],
+      "vitest": ["./test/store/vitest-types.d.ts"],
+      "@voltras/node-sdk": ["./node_modules/@voltras/node-sdk/dist/types/index.d.ts"],
+      "@voltras/node-sdk/testing": [
+        "./node_modules/@voltras/node-sdk/dist/types/testing/index.d.ts"
+      ],
+      "zustand": ["./node_modules/zustand/index.d.ts"],
+      "@titan-design/react-ui": ["./node_modules/@titan-design/react-ui/dist/index.d.ts"],
+      "@titan-design/react-ui/*": [
+        "./node_modules/@titan-design/react-ui/dist/*.d.ts",
+        "./node_modules/@titan-design/react-ui/dist/*/index.d.ts"
+      ]
+    }
+  }
+}
