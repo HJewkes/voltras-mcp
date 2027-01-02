@@ -128,7 +128,10 @@ const respond = (body: object) => () => Promise.resolve(Response.json(body));
 function useDevice(width: number, height: number): void {
   vi.stubGlobal('screen', { width, height });
   window.matchMedia = ((query: string) => ({
-    matches: query.includes('coarse') || width <= Number(/max-width: (\d+)/.exec(query)?.[1] ?? 0),
+    matches:
+      query.includes('coarse') ||
+      width <= Number(/max-width: (\d+)/.exec(query)?.[1] ?? 0) ||
+      width >= Number(/min-width: (\d+)/.exec(query)?.[1] ?? Infinity),
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   })) as unknown as typeof window.matchMedia;
@@ -188,7 +191,7 @@ describe('a workout that can go on', () => {
     await show(cutOff(['left', 'right']));
     answer = () => new Promise(() => undefined);
     await press('Continue');
-    await press('Continue');
+    await act(async () => void taps.tapContinue('sess-1'));
     await press('End workout');
     expect(sent).toHaveLength(1);
     expect(text('start-bar')).toContain('Sending. Wait.');
@@ -225,6 +228,10 @@ describe('a workout that can go on', () => {
   it('is not offered where a screen may not change a workout', async () => {
     await show(cutOff(['left'], {}, { control: 'release' }));
     expect(buttons()).toEqual([]);
+    today = null;
+    await show(cutOff(['left'], { id: 'sess-2' }, { control: 'release' }));
+    expect(find('start-screen')).toBeNull();
+    expect(find('workout-card')).toBeNull();
   });
 });
 
