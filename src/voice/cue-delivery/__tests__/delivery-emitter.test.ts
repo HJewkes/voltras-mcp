@@ -12,7 +12,7 @@ import {
   type SpeakRequest,
 } from '../delivery-emitter.js';
 import { readSetFaults } from '../focus-select.js';
-import { focusPhrase, nextSetPhrase } from '../focus-phrases.js';
+import { focusPhrase, nextSetPhrase, reinforcementPhrase } from '../focus-phrases.js';
 import {
   ended,
   reps,
@@ -287,7 +287,7 @@ describe('DeliveryEmitter', () => {
     await tick(h, ended('work', STEADY_REPS));
 
     const post = h.records.filter((r) => r.setId === 'work' && r.interval === 'post');
-    expect(post[0]?.text).toBe('Good, your range held all set.');
+    expect(post[0]?.text).toBe(reinforcementPhrase('full_range'));
   });
 
   it('keeps bilateral slots on separate budgets', async () => {
