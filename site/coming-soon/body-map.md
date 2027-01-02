@@ -63,7 +63,7 @@ Three more things can leave the page empty after real training:
 - The page always shows the current week (`src/dashboard/spa/body/body-client.ts`<!-- anchor: json('/api/muscle-week') -->,
   `src/dashboard/server.ts`<!-- anchor: if (raw === null || raw === '') return new Date() -->). If you have not trained this week, the figure is blank.
 - Next up is empty unless a program week is active today
-  (`src/dashboard/server.ts`<!-- anchor: const active = await findActiveWeek(state.store); -->, `src/dashboard/spa/body/body-client.ts`<!-- anchor: /** `null` when no training week is active — see this module's header. */ -->).
+  (`src/dashboard/muscle-plan-api.ts`<!-- anchor: const active = await findActiveWeek(state.store); -->, `src/dashboard/spa/body/body-client.ts`<!-- anchor: /** `null` when no training week is active — see this module's header. */ -->).
 
 <CaptureCallouts
   shot="body-week"

@@ -168,25 +168,11 @@ import { fileURLToPath } from 'node:url';
 import {
   buildFatigueAxesLookup,
   buildHistoryView,
-  buildMusclePlanView,
   buildMuscleRecoveryView,
-  buildDerivedPrescriptionView,
   buildMuscleWeekView,
-  buildSessionPlanView,
-  buildSessionSummary,
-  composeSessionTitle,
-  deriveExerciseTargets,
-  lastTimeEfforts,
-  resolveSummarySessionId,
   startOfCalendarWeekIso,
-  type DashboardSessionStore,
-  type MusclePlanTemplateRow,
-  type MusclePlanView,
   type MuscleRecoveryView,
   type MuscleWeekView,
-  type PrescriptionView,
-  type SessionPlanRows,
-  type TierView,
 } from './read-models/index.js';
 import type { DashboardCatalogEntry } from './read-models/catalog-entry.js';
 import {
@@ -196,11 +182,22 @@ import {
   deletePlannedExercise,
   fetchPlanTree,
   PlanApiError,
-  readLifts,
   reorderPlannedExercises,
   updatePlannedExercise,
   type DashboardPlanStore,
 } from './plan-api.js';
+import {
+  activeSessionContext,
+  catalogNameLookup,
+  hasActionStore,
+  hasPlanStore,
+  hasSessionStore,
+  liftUnitsSource,
+  type DashboardServerState,
+} from './dashboard-state.js';
+import { fetchMusclePlan } from './muscle-plan-api.js';
+import { fetchSessionPlan } from './session-plan-api.js';
+import { fetchSessionSummary } from './session-summary-api.js';
 import { fetchMuscleStrength, type MuscleStrengthStore } from './muscle-strength-api.js';
 import {
   bootstrapFetchSiteAllowed,
@@ -215,7 +212,6 @@ import {
 } from './write-guard.js';
 import { isDeviceWriteAllowed } from './remote/device-writes.js';
 import type { DeviceKind } from './remote/paired-devices.js';
-import type { CapturedTools } from '../actions/capture-handlers.js';
 import type { UiActionSurface } from '../store/types.js';
 import {
   isUiActionDeviceId,
@@ -228,7 +224,6 @@ import {
   hashInput,
   type ActionOutcome,
   type ActionRequest,
-  type ActionStore,
   type HandlerOutcome,
 } from '../actions/execute.js';
 
@@ -240,19 +235,15 @@ import {
 import { readUnreviewed } from '../analytics/session-review.js';
 import { readOnlyTestSessions } from './read-models/test-only-sessions.js';
 import { log } from '../logger.js';
-import { getTierSignal, type TierSignalState } from '../tools/tier-signal.js';
-import type { LiveSignalHub } from '../state/live-signal.js';
-import type { RestTimerRegistry } from '../state/rest-timer.js';
-import type { ChannelPublisher } from '../state/channel-publisher.js';
 import { controlIncludes } from '../control/control-level.js';
 import type { DashboardControl } from '../control/release-load.js';
 import type { CommandReport, CommandSource, ControlCommand } from '../control/run-command.js';
 import { publishCommandEvent, publishUiAction } from '../state/ui-action-event.js';
+import { recordRelease } from './release-record.js';
 import {
   matchCommandLookup,
   matchControlRoute,
   readReleaseRequest,
-  recordRelease,
   submissionReply,
   RELEASE_LOAD_ACTION,
 } from './control-routes.js';
@@ -263,40 +254,23 @@ import {
   readRestTapInput,
   type RestActionName,
 } from './rest-routes.js';
-import type { ActiveSession } from '../state/live-state.js';
 import {
   LOCAL_USER_ID,
-  type StoredDietPhase,
   type StoredSession,
-  type StoredPlannedExercise,
   type StoredPriority,
   type StoredSet,
-  type StoredTrainingProfile,
-  type StoredTrainingWeek,
-  type SessionStore,
 } from '../store/types.js';
-import { statedCardCoupling } from '../store/bar-efforts.js';
-import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
 import type { LiftUnitsSource } from '../plan/lift-units.js';
-import type { NextLoadStore } from '../tools/plan-tools.js';
-import type { SessionKindFilter } from '../store/session-kind.js';
-import { localDate, todayLocal } from '../analytics/training-days.js';
-import { resolveCurrentBlock } from '../plan/current-block.js';
+import { localDate } from '../analytics/training-days.js';
 import { fetchMesocycle, type MesocycleStore } from './read-models/mesocycle.js';
-import { readSessionCheckin, type SessionCheckinStore } from './read-models/session-checkin.js';
 import { readTopBanner, type BannerStore } from './read-models/banners.js';
 import { readWeightOverview, type WeightOverviewStore } from './read-models/weight-overview.js';
 import { openLiveFeed } from './live-feed.js';
-import {
-  buildSnapshotWithRev,
-  restSecondsLeft,
-  runningRest,
-  type SnapshotCatalogEntry,
-  type SnapshotState,
-  type SnapshotStore,
-} from './snapshot-builder.js';
+import { buildSnapshotWithRev, restSecondsLeft, runningRest } from './snapshot-builder.js';
 import { parseActivityQuery, readActivity } from './activity.js';
 import { parseSessionReviewQuery, readSessionReview } from './session-review-api.js';
+
+export type { DashboardServerState } from './dashboard-state.js';
 
 /** Default loopback port. Configurable via `VMCP_DASHBOARD_PORT`. */
 export const DEFAULT_DASHBOARD_PORT = 7723;
@@ -341,92 +315,6 @@ export type LoopbackRoutes = (
   url: URL,
   access: RequestAccess,
 ) => Promise<void> | null;
-
-/**
- * Narrow slice of `ServerState` the dashboard actually needs. Defining this
- * locally (rather than `Pick<ServerState, ...>`) keeps the test fakes simple
- * — they don't have to fabricate a full ServerState shape.
- */
-export interface DashboardServerState extends SnapshotState {
-  /**
-   * The store slice the dashboard reads. `listSessions` is the only hard
-   * requirement; the planning + session-read methods are optional so the server
-   * test fakes (and any store build without planning) degrade to a disabled
-   * route rather than failing. The real sqlite store supplies all of them, so
-   * `hasPlanStore` / `hasSessionStore` pass in production.
-   */
-  store: {
-    listSessions(filter: {
-      sort: 'startedAt:desc' | 'startedAt:asc';
-      limit: number;
-      offset: number;
-      exerciseId?: string;
-      /** Inclusive/exclusive ISO bounds — the muscle-plan route's calendar-week scope (VW-331). */
-      from?: string;
-      to?: string;
-      kind?: SessionKindFilter;
-    }): Promise<StoredSession[]>;
-    /** The declared diet phase covering a window — `history.trend`'s own read (VW-330). */
-    getDietPhaseCovering?(
-      userId: string,
-      from: string,
-      to: string,
-    ): Promise<StoredDietPhase | undefined>;
-    /** Self-reported training background, read for the early-phase flag (VW-330). */
-    getTrainingProfile?(userId: string): Promise<StoredTrainingProfile | undefined>;
-    /** Last time's session of an exercise, for the derived prescription (VW-642). */
-    getMostRecentSessionIdForExercise?: SessionStore['getMostRecentSessionIdForExercise'];
-    /** The action audit trail (VW-502). Optional for the same reason the rest are. */
-    claimUiAction?: ActionStore['claimUiAction'];
-    completeUiAction?: ActionStore['completeUiAction'];
-    /** The feed behind `GET /api/activity` (VW-893). */
-    listActivity?: SessionStore['listActivity'];
-  } & SnapshotStore &
-    Partial<DashboardPlanStore> &
-    Partial<DashboardSessionStore> &
-    Partial<NextLoadStore> &
-    Partial<SessionCheckinStore> &
-    Partial<GoalProgressStore> &
-    Partial<WeightOverviewStore>;
-  /**
-   * Exercise catalog lookup, used to join the active session's `exerciseId` to
-   * its display name and its target muscle groups for the dashboard BodyMap
-   * (VMCP-01.47). Optional so the server test fakes need not fabricate a
-   * catalog; the real `ServerState` always supplies it. Names and muscle groups
-   * are plain fitness metadata (not protocol data), so surfacing them in the
-   * loopback snapshot JSON respects confidentiality NF-07.
-   */
-  exercises?: {
-    getById(id: string): SnapshotCatalogEntry | undefined;
-    /**
-     * Catalog browse/search for the plan builder (VW-120). Optional for the same
-     * reason `exercises` itself is — a fake without them yields an empty catalog
-     * list, never a 500.
-     */
-    list?(): DashboardCatalogEntry[];
-    search?(query: string): DashboardCatalogEntry[];
-    byMuscleGroup?(muscleGroup: string): DashboardCatalogEntry[];
-    /** The free-weight lifts, all or those matching a query (VW-1041). */
-    freeWeight?(query: string): DashboardCatalogEntry[];
-  };
-  /**
-   * Fan-out hub for the derived live signal, feeding the `GET /api/stream` SSE
-   * endpoint (VMCP-01.59). Optional so the server test fakes (and any wiring
-   * that never opens a telemetry source) can omit it — the stream route still
-   * serves a valid, heartbeat-only `text/event-stream` in that case.
-   */
-  liveSignals?: LiveSignalHub;
-  /** The opt-in `rest_status` ticks, which a skip cancels. */
-  restTimers?: Pick<RestTimerRegistry, 'cancel'>;
-  /** Where the coach hears a dashboard write (VW-1129). Optional: without it none is published. */
-  channels?: ChannelPublisher;
-  /**
-   * Tool schemas and handlers for `POST /api/actions/:name` (VW-502), captured
-   * once at boot. Optional so every existing test fake and the preview harness
-   * keep working — the action route answers 501 without it, rather than 500.
-   */
-  actionTools?: CapturedTools;
-}
 
 /** Default `?limit=` for `/api/exercises`; the seed catalog is ~30 entries. */
 export const CATALOG_DEFAULT_LIMIT = 200;
@@ -865,94 +753,6 @@ export function sendRejection(res: ServerResponse, rejection: WriteGuardRejectio
 // ── Plan builder + session completion (VW-120) ────────────────────────────
 
 /**
- * True when the wired store carries the whole planning surface. The dashboard
- * state types every planning method as optional (test fakes supply none), so
- * this is the one place that narrows it; routes 501 when it fails rather than
- * throwing on a missing method halfway through a tree walk.
- */
-function hasPlanStore(
-  store: DashboardServerState['store'],
-): store is DashboardServerState['store'] & DashboardPlanStore {
-  return (
-    typeof store.listTrainingPrograms === 'function' &&
-    typeof store.putPlannedExercise === 'function' &&
-    typeof store.getPlannedExercise === 'function' &&
-    typeof store.getWorkoutTemplate === 'function' &&
-    typeof store.getAssignmentsForTemplate === 'function' &&
-    typeof store.getAssignmentsForSession === 'function' &&
-    typeof store.getPlannedExercisesForTemplate === 'function' &&
-    typeof store.deletePlannedExercise === 'function' &&
-    typeof store.getTrainingBlocksForProgram === 'function' &&
-    typeof store.getTrainingWeeksForBlock === 'function' &&
-    typeof store.getWorkoutTemplatesForWeek === 'function' &&
-    typeof store.putTrainingProgram === 'function' &&
-    typeof store.putTrainingBlock === 'function' &&
-    typeof store.putTrainingWeek === 'function' &&
-    typeof store.putWorkoutTemplate === 'function' &&
-    typeof store.getTrainingProgram === 'function' &&
-    typeof store.getLiveBlockSchedule === 'function'
-  );
-}
-
-/** @see hasPlanStore — same narrowing, for the session-read methods. */
-function hasSessionStore(
-  store: DashboardServerState['store'],
-): store is DashboardServerState['store'] & DashboardSessionStore {
-  return (
-    typeof store.getSession === 'function' &&
-    typeof store.getSetsForSession === 'function' &&
-    typeof store.getSetsForExercise === 'function'
-  );
-}
-
-/** @see hasPlanStore — same narrowing, for the reads behind the summary's next load (VW-1212). */
-function hasNextLoadStore(
-  store: DashboardServerState['store'],
-): store is DashboardServerState['store'] & NextLoadStore {
-  return (
-    typeof store.getSession === 'function' &&
-    typeof store.getSetsForSession === 'function' &&
-    typeof store.getSetsInBilateralGroup === 'function' &&
-    typeof store.getMostRecentSessionIdForExercise === 'function' &&
-    typeof store.getDietPhaseCovering === 'function' &&
-    typeof store.getSelfReportsForUser === 'function' &&
-    typeof store.getTrainingProfile === 'function' &&
-    typeof store.listOwnerWorkingLoads === 'function' &&
-    typeof store.listTrainingDayInstants === 'function'
-  );
-}
-
-/** @see hasPlanStore — same narrowing, for the summary's check-in read (VW-1131). */
-function hasCheckinStore(
-  store: DashboardServerState['store'],
-): store is DashboardServerState['store'] & SessionCheckinStore {
-  return (
-    typeof store.getSession === 'function' &&
-    typeof store.getSelfReportsForSession === 'function' &&
-    typeof store.listTrainingDayInstants === 'function'
-  );
-}
-
-/** Catalog name lookup handed to the plan read-models. */
-function catalogNameLookup(state: DashboardServerState): (id: string) => string | undefined {
-  return (id) => state.exercises?.getById(id)?.name;
-}
-
-/** The live session's id + exercise, used to flag "training now" in the plan tree. */
-function activeSessionContext(state: DashboardServerState): {
-  sessionId?: string | undefined;
-  exerciseId?: string | undefined;
-} {
-  for (const [, slot] of state.slots) {
-    const session = slot.live.snapshotSession();
-    if (session !== undefined) {
-      return { sessionId: session.sessionId, exerciseId: session.exerciseId };
-    }
-  }
-  return {};
-}
-
-/**
  * `GET /api/exercises` — catalog browse for the plan builder. `?q=` runs the
  * catalog's own free-text search, `?muscle=` its primary-muscle filter, and
  * neither returns everything. Filters compose: `?q=press&muscle=chest` searches
@@ -1003,105 +803,6 @@ async function servePlanTree(
   sendJson(res, 200, tree);
 }
 
-/** The active week's plan structure, resolved by `findActiveWeek`. */
-interface ActiveWeek {
-  week: StoredTrainingWeek;
-  templates: MusclePlanTemplateRow[];
-}
-
-/**
- * The active training week — the same "first template with no assignment" walk
- * `plan.next_workout` (`plan-tools.ts`) runs, reimplemented here against
- * `DashboardPlanStore` for the same reason `fetchPlanTree` reimplements its own
- * tree walk rather than importing the MCP-bound tool handler (VW-331). The plan
- * in force comes from the shared current-block rule (VW-475): only a current
- * block is walked, and a gap has no active week.
- */
-async function findActiveWeek(store: DashboardPlanStore): Promise<ActiveWeek | null> {
-  const read = await resolveCurrentBlock(store, todayLocal());
-  if (read.program === null || read.state === 'gap' || read.state === 'upcoming') return null;
-  const blocks =
-    read.state === 'current' && read.block !== null
-      ? [read.block]
-      : await store.getTrainingBlocksForProgram(read.program.id);
-  for (const block of blocks) {
-    for (const week of await store.getTrainingWeeksForBlock(block.id)) {
-      const templates: MusclePlanTemplateRow[] = [];
-      let hasIncomplete = false;
-      for (const template of await store.getWorkoutTemplatesForWeek(week.id)) {
-        const completed = (await store.getAssignmentsForTemplate(template.id)).length > 0;
-        if (!completed) hasIncomplete = true;
-        templates.push({
-          id: template.id,
-          name: template.name,
-          completed,
-          ...(template.dayLabel !== undefined ? { dayLabel: template.dayLabel } : {}),
-        });
-      }
-      if (hasIncomplete) return { week, templates };
-    }
-  }
-  return null;
-}
-
-/**
- * Generous cap on sessions fetched for one calendar week — matches the
- * convention `HISTORY_WEEKLY_VOLUME_SESSION_LIMIT` sets in `metrics-tools.ts`.
- */
-const MUSCLE_PLAN_SESSION_LIMIT = 200;
-
-/**
- * `GET /api/muscle-plan` (VW-331, B4 of the body-map plan): planned vs done
- * working sets this week per titan muscle group, plus the upcoming planned
- * exercises per muscle, for the active training week. Answers 200 `null` when
- * no training week is active: lifting without a program is a normal state, and
- * a 404 there logs a console error on every Body page load (VW-948).
- */
-async function serveMusclePlan(res: ServerResponse, state: DashboardServerState): Promise<void> {
-  if (!hasPlanStore(state.store) || !hasSessionStore(state.store)) {
-    sendJson(res, 501, { error: 'plan_store_unavailable' });
-    return;
-  }
-  const active = await findActiveWeek(state.store);
-  if (active === null) {
-    sendJson(res, 200, null);
-    return;
-  }
-  const { week, templates } = active;
-  const plannedExercises: StoredPlannedExercise[] = [];
-  for (const template of templates) {
-    plannedExercises.push(...(await state.store.getPlannedExercisesForTemplate(template.id)));
-  }
-
-  const now = new Date();
-  const weekStart = startOfCalendarWeekIso(now);
-  // Slack past the exact week boundary — `buildMusclePlanView` applies the
-  // authoritative filter, so this only needs to not miss a session.
-  const queryEnd = new Date(weekStart);
-  queryEnd.setUTCDate(queryEnd.getUTCDate() + 8);
-  const sessions = await state.store.listSessions({
-    sort: 'startedAt:asc',
-    limit: MUSCLE_PLAN_SESSION_LIMIT,
-    offset: 0,
-    from: weekStart,
-    to: queryEnd.toISOString(),
-  });
-  const completedSets: StoredSet[] = [];
-  for (const session of sessions) {
-    completedSets.push(...(await state.store.getSetsForSession(session.id)));
-  }
-
-  const view: MusclePlanView = buildMusclePlanView({
-    week,
-    templates,
-    plannedExercises,
-    completedSets,
-    catalog: (id) => state.exercises?.getById(id),
-    now,
-  });
-  sendJson(res, 200, view);
-}
-
 /**
  * How far back of `lastTrainedAt` the muscle-week route can see. A muscle not
  * trained inside this window reports `lastTrainedAt: null` rather than a date,
@@ -1121,6 +822,12 @@ function parseWeekStartParam(url: URL): Date | null {
   if (raw === null || raw === '') return new Date();
   const parsed = new Date(raw);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+async function serveMusclePlan(res: ServerResponse, state: DashboardServerState): Promise<void> {
+  const view = await fetchMusclePlan(state);
+  if (view === undefined) sendJson(res, 501, { error: 'plan_store_unavailable' });
+  else sendJson(res, 200, view);
 }
 
 /**
@@ -1411,30 +1118,11 @@ async function serveSessionSummary(
   state: DashboardServerState,
   requestedId: string,
 ): Promise<void> {
-  const { store } = state;
-  if (!hasPlanStore(store) || !hasSessionStore(store) || !hasNextLoadStore(store)) {
-    sendJson(res, 501, { error: 'plan_store_unavailable' });
-    return;
-  }
-  const sessionId = await resolveSummarySessionId(store, requestedId);
-  if (sessionId === undefined) {
-    // No session at all is an answer for `latest` (VW-948); a named id that is gone is not.
-    if (requestedId === 'latest') sendJson(res, 200, null);
-    else sendJson(res, 404, { error: 'not_found' });
-    return;
-  }
-  const summary = await buildSessionSummary(
-    { store, nameOf: catalogNameLookup(state), units: liftUnitsSource(state) },
-    sessionId,
-  );
-  if (summary === undefined) {
-    sendJson(res, 404, { error: 'not_found' });
-    return;
-  }
-  const checkin = hasCheckinStore(store)
-    ? await readSessionCheckin(store, sessionId, new Date())
-    : undefined;
-  sendJson(res, 200, checkin === undefined ? summary : { ...summary, checkin });
+  const summary = await fetchSessionSummary(state, requestedId);
+  if (summary === undefined) sendJson(res, 501, { error: 'plan_store_unavailable' });
+  // No session at all is an answer for `latest` (VW-948); a named id that is gone is not.
+  else if (summary === null && requestedId !== 'latest') sendJson(res, 404, { error: 'not_found' });
+  else sendJson(res, 200, summary);
 }
 
 /** @see hasPlanStore — same narrowing, for the per-muscle strength reads (VW-330). */
@@ -1761,18 +1449,6 @@ function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value
   return typeof value === 'string' && (allowed as readonly string[]).includes(value);
 }
 
-/** @see hasPlanStore — same narrowing, for the action audit methods. */
-function hasActionStore(
-  store: DashboardServerState['store'],
-): store is DashboardServerState['store'] & ActionStore {
-  return (
-    typeof store.claimUiAction === 'function' &&
-    typeof store.completeUiAction === 'function' &&
-    'transaction' in store &&
-    typeof store.transaction === 'function'
-  );
-}
-
 /**
  * Route the plan-builder writes. Every branch resolves to a `plan-api.ts` call;
  * `PlanApiError.code` maps onto the HTTP status (`invalid_input` → 400,
@@ -1869,27 +1545,6 @@ export const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
   updateExercise: 'plan.exercise.update',
   deleteExercise: 'plan.exercise.delete',
 };
-
-/** What a planned weight's reading needs. No card store reads as unreadable, never as no card. */
-function liftUnitsSource(
-  state: Pick<DashboardServerState, 'store'> & {
-    exercises?: DashboardServerState['exercises'] | undefined;
-  },
-): LiftUnitsSource {
-  const list = state.store.listExerciseSetups?.bind(state.store);
-  return {
-    store: {
-      listExerciseSetups:
-        list ?? (() => Promise.reject(new Error('this store holds no setup cards'))),
-    },
-    exercises: {
-      getById: (id) => {
-        const cableEquivalent = state.exercises?.getById(id)?.cableEquivalent;
-        return cableEquivalent === undefined ? undefined : { id, cableEquivalent };
-      },
-    },
-  };
-}
 
 /** Run one plan route, mapping `PlanApiError` onto the status it always had. */
 async function runPlanRoute(
@@ -2129,188 +1784,6 @@ async function fetchHistory(
     offset: 0,
   });
   return buildHistoryView({ sessions });
-}
-
-/**
- * The active exercise's prescription, when the live session is attached to a
- * plan (plan.attach_to_session): a whole workout template, or one planned
- * exercise. The first assignment covering the active exercise wins, as in
- * `findPlannedExerciseForSession`. With no attachment covering it, the targets
- * are derived from the lifter's last training session of the exercise and
- * labelled `derived` (VW-642). Returns null when the plan store isn't
- * available, no session/exercise is active, or neither source knows anything.
- * Plan metadata only (NF-07).
- */
-async function fetchSessionPlan(state: DashboardServerState): Promise<PrescriptionView | null> {
-  const { store } = state;
-  if (
-    store.getAssignmentsForSession === undefined ||
-    store.getPlannedExercisesForTemplate === undefined
-  ) {
-    return null;
-  }
-  const live = findLiveSessionForPlan(state);
-  if (live === undefined) return null;
-  const { session, exerciseId } = live;
-  const attached = await resolveAttachedPlan(store, session.sessionId, exerciseId);
-  if (attached === undefined) return fetchDerivedPrescription(state, live);
-  // VW-669: the tier signal is the owner's; a guest or partner on the cable gets no tier.
-  const tier = live.lifter === undefined ? await readTierView(store) : undefined;
-  const rows: SessionPlanRows = {
-    activeExerciseId: exerciseId,
-    match: attached.match,
-    planned: attached.planned,
-    liftUnits: await readLifts(liftUnitsSource(state), attached.planned),
-    title: await resolveSessionTitle(store, attached.match.workoutTemplateId),
-    ...(tier !== undefined && { tier }),
-  };
-  return buildSessionPlanView(rows, state.exercises);
-}
-
-/** The live session a prescription is for; `lifter` absent means the owner is lifting. */
-interface LiveSessionForPlan {
-  session: ActiveSession;
-  exerciseId: string;
-  lifter?: string;
-}
-
-/** The first slot's open session with an active exercise, and who is lifting on it. */
-function findLiveSessionForPlan(state: DashboardServerState): LiveSessionForPlan | undefined {
-  for (const [, slot] of state.slots) {
-    const session = slot.live.snapshotSession();
-    if (session === undefined) continue;
-    if (session.exerciseId === undefined) return undefined;
-    const lifter = slot.live.snapshotSet()?.lifter ?? session.lifter;
-    return { session, exerciseId: session.exerciseId, ...(lifter !== undefined && { lifter }) };
-  }
-  return undefined;
-}
-
-/** Every slot's open session id: none of them is "last time" (VW-642). */
-function openSessionIds(state: DashboardServerState): string[] {
-  const ids: string[] = [];
-  for (const [, slot] of state.slots) {
-    const session = slot.live.snapshotSession();
-    if (session !== undefined) ids.push(session.sessionId);
-  }
-  return ids;
-}
-
-/**
- * Last time's targets for the live exercise (VW-642): this lifter's most recent
- * training session of it, before the live one and excluding every open session.
- * A guest reads only the guest's history and the owner only the owner's.
- */
-async function fetchDerivedPrescription(
-  state: DashboardServerState,
-  live: LiveSessionForPlan,
-): Promise<PrescriptionView | null> {
-  const { store } = state;
-  const { getMostRecentSessionIdForExercise, getSession, getSetsForSession } = store;
-  if (!getMostRecentSessionIdForExercise || !getSession || !getSetsForSession) return null;
-  const { session, exerciseId, lifter } = live;
-  const lastId = await getMostRecentSessionIdForExercise.call(store, {
-    userId: LOCAL_USER_ID,
-    exerciseId,
-    ...(lifter !== undefined && { lifter }),
-    excludeSessionIds: openSessionIds(state),
-    startedBefore: session.startedAt,
-  });
-  if (lastId === null) return null;
-  const last = await getSession.call(store, lastId);
-  if (last === undefined) return null;
-  const sessionSets = await getSetsForSession.call(store, lastId);
-  const sets = scopeSetsToLifter(scopeSessionSetsToExerciseId(sessionSets, exerciseId), lifter);
-  const card = await statedCardCoupling(store, { userId: LOCAL_USER_ID, exerciseId });
-  const targets = deriveExerciseTargets(lastTimeEfforts(sets, card));
-  if (targets === null) return null;
-  return buildDerivedPrescriptionView(
-    {
-      activeExerciseId: exerciseId,
-      targets,
-      derivedFromStartedAt: last.startedAt,
-      today: localDate(session.startedAt),
-    },
-    state.exercises,
-  );
-}
-
-/** The planned row covering `exerciseId` and the rail it sits in: its whole template, or itself alone. */
-async function resolveAttachedPlan(
-  store: DashboardServerState['store'],
-  sessionId: string,
-  exerciseId: string,
-): Promise<
-  { match: StoredPlannedExercise; planned: readonly StoredPlannedExercise[] } | undefined
-> {
-  if (
-    store.getAssignmentsForSession === undefined ||
-    store.getPlannedExercisesForTemplate === undefined
-  ) {
-    return undefined;
-  }
-  for (const assignment of await store.getAssignmentsForSession(sessionId)) {
-    if (assignment.workoutTemplateId !== undefined) {
-      const planned = await store.getPlannedExercisesForTemplate(assignment.workoutTemplateId);
-      const match = planned.find((p) => p.exerciseId === exerciseId);
-      if (match !== undefined) return { match, planned };
-    } else if (assignment.plannedExerciseId !== undefined && store.getPlannedExercise) {
-      const match = await store.getPlannedExercise(assignment.plannedExerciseId);
-      if (match?.exerciseId === exerciseId) return { match, planned: [match] };
-    }
-  }
-  return undefined;
-}
-
-/** @see hasPlanStore — same narrowing, for the tier read on the plan channel (VW-668). */
-function hasTierStore(
-  store: DashboardServerState['store'],
-): store is DashboardServerState['store'] & TierSignalState['store'] {
-  return (
-    typeof store.getTrainingProfile === 'function' &&
-    typeof store.listTrainingDayInstants === 'function' &&
-    typeof store.getSessionDateSpan === 'function' &&
-    typeof store.listSessionReviewRows === 'function'
-  );
-}
-
-/** The tier signal as of now; fails soft, so a tier-read error never blanks the prescription. */
-async function readTierView(store: DashboardServerState['store']): Promise<TierView | undefined> {
-  if (!hasTierStore(store)) return undefined;
-  try {
-    const { tier, confidence, source } = await getTierSignal({ store });
-    return { tier, confidence, source };
-  } catch (err) {
-    log.debug('session-plan: tier read failed; omitting the tier', err);
-    return undefined;
-  }
-}
-
-/**
- * Walk the template → week → block chain (VW-43) and compose the session title.
- * Each hop is optional on the store slice and each lookup can miss — either yields
- * null, never a fabricated title.
- */
-async function resolveSessionTitle(
-  store: DashboardServerState['store'],
-  workoutTemplateId: string,
-): Promise<string | null> {
-  if (
-    store.getWorkoutTemplate === undefined ||
-    store.getTrainingWeek === undefined ||
-    store.getTrainingBlock === undefined
-  ) {
-    return null;
-  }
-  const template = await store.getWorkoutTemplate(workoutTemplateId);
-  if (template === undefined) return null;
-  const week = await store.getTrainingWeek(template.weekId);
-  const block = week === undefined ? undefined : await store.getTrainingBlock(week.blockId);
-  return composeSessionTitle({
-    templateName: template.name,
-    blockName: block?.name,
-    focus: block?.focus,
-  });
 }
 
 function parseLimit(raw: string | null): number {

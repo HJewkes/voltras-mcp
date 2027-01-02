@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "last time reads one unit's row",
-      "file": "src/dashboard/server.ts",
+      "file": "src/dashboard/session-plan-api.ts",
       "find": "deriveExerciseTargets(lastTimeEfforts(sets, card))",
       "replace": "deriveExerciseTargets(sets)",
       "kills": [

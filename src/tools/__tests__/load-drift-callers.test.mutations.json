@@ -52,7 +52,7 @@
     },
     {
       "name": "the summary route passes no way to read the setup card",
-      "file": "src/dashboard/server.ts",
+      "file": "src/dashboard/session-summary-api.ts",
       "find": "nameOf: catalogNameLookup(state), units: liftUnitsSource(state) }",
       "replace": "nameOf: catalogNameLookup(state) }",
       "kills": [

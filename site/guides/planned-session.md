@@ -6,7 +6,7 @@ sources:
   - src/tools/plan-tools.ts
   - src/coaching/progression.ts
   - src/dashboard/read-models/session-plan.ts
-  - src/dashboard/server.ts
+  - src/dashboard/session-plan-api.ts
   - src/schemas/plan.ts
   - src/tools/warmup-ramp-tools.ts
   - src/tools/profile-tools.ts
@@ -57,7 +57,7 @@ dashboard (and any reader of the same state) resolves the prescription for which
 exercise the session is currently pinned to by matching it against that template's
 planned-exercise rows — so one `plan.attach_to_session` call covers the whole session,
 not just the exercise you started on
-(`fetchSessionPlan` in `src/dashboard/server.ts`).
+(`fetchSessionPlan` in `src/dashboard/session-plan-api.ts`).
 
 To move from one planned exercise to the next inside that same session, use
 [`session.set_exercise`](/reference/session) rather than ending and restarting the

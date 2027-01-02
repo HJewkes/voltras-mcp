@@ -1,22 +1,14 @@
-// `POST /api/control/release-load` (VW-848): what the route reads, and what it records.
-// The release itself is `control/release-load.ts`. The other control routes (VW-1143) are
-// `control/run-command.ts`; only their paths and answers are here.
+// `POST /api/control/release-load` (VW-848): what the route reads. The release itself is
+// `control/release-load.ts`, and its record is `release-record.ts`. The other control routes
+// (VW-1143) are `control/run-command.ts`; only their paths and answers are here.
 
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 
-import {
-  executeAudited,
-  hashInput,
-  type ActionStore,
-  type AuditedWrite,
-} from '../actions/execute.js';
-import { log } from '../logger.js';
-import type { ReleaseLoadReport } from '../control/release-load.js';
 import type { Submission } from '../control/run-command.js';
+import { RELEASE_LOAD_ACTION } from './release-record.js';
 
-/** The audit name, and the name the paired-device policy lists. Not a tool. */
-export const RELEASE_LOAD_ACTION = 'control.release_load';
+export { RELEASE_LOAD_ACTION };
 
 /**
  * How long a release waits for a body that has not finished arriving. A complete one ends
@@ -105,46 +97,5 @@ function parseObject(text: string): Record<string, unknown> {
     return isObject ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};
-  }
-}
-
-/** Who tapped: from the pairing on the remote listener, never from the body. */
-export type ReleaseSource = Pick<AuditedWrite, 'surface' | 'deviceId' | 'sessionId'>;
-
-/**
- * Record a release that has already happened. Never throws, because nothing about the audit
- * may change what the lifter is told. A repeated id released again, so it gets a row of its own.
- * Returns whether the id was a repeat; false when that could not be read.
- */
-export async function recordRelease(
-  store: ActionStore,
-  actionId: string,
-  source: ReleaseSource,
-  report: ReleaseLoadReport,
-): Promise<boolean> {
-  const record = (id: string) =>
-    executeAudited(
-      {
-        ...source,
-        actionName: RELEASE_LOAD_ACTION,
-        actionId: id,
-        actor: 'user',
-        inputHash: hashInput({ route: RELEASE_LOAD_ACTION }),
-        run: () =>
-          Promise.resolve({
-            ok: report.ok,
-            result: report,
-            ...(report.ok ? {} : { code: 'NOT_CONFIRMED' }),
-          }),
-      },
-      { store, tools: new Map(), now: () => new Date() },
-    );
-  try {
-    const first = await record(actionId);
-    if (first.body.replayed !== false) await record(randomUUID());
-    return first.body.replayed === true;
-  } catch (err) {
-    log.warn('dashboard: the load was released, but recording it failed', err);
-    return false;
   }
 }
