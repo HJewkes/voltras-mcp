@@ -1,4 +1,5 @@
 import { View } from 'react-native';
+import type { WeekChange } from '../../../src/coaching/types';
 import { Choice } from '../../../src/ui/planner/parts/Choice';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Tag } from '../../../src/ui/planner/parts/Tag';
@@ -105,14 +106,17 @@ function FromTo({ from, to }: { from: string | null; to: string }) {
   );
 }
 
-/** Before an answer both sides are in view: why it is offered, and what "no" leaves. */
+/** "135 to 140 lb" already says what "no" leaves. For the other kinds it is not plain. */
+const PLAIN_KINDS: readonly WeekChange['kind'][] = ['load', 'reps', 'sets'];
+
+/** Why it is offered, or after a "no" what stays. */
 function Why({ offered: { change, ifDeclined, answer } }: { offered: OfferedChange }) {
+  if (answer === 'declined') return <Words isDim>{`${ifDeclined}.`}</Words>;
+  const needsNo = answer === null && !PLAIN_KINDS.includes(change.kind);
   return (
     <View style={{ gap: 2 }}>
-      {answer !== 'declined' && <Words isDim>{change.reason.text}</Words>}
-      {answer !== 'accepted' && (
-        <Words isDim>{answer === null ? `No: ${ifDeclined}.` : `${ifDeclined}.`}</Words>
-      )}
+      <Words isDim>{change.reason.text}</Words>
+      {needsNo && <Words isDim>{`No: ${ifDeclined}.`}</Words>}
     </View>
   );
 }

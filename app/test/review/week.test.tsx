@@ -27,14 +27,41 @@ async function openWeek(shown: WeekReviewView | null = view) {
   return source;
 }
 
-test('a change shows from, to, why, and what "no" means', async () => {
+test('a change shows from, to and why', async () => {
   await openWeek();
 
   const shown = card(PRESS);
-  for (const text of ['Cable Chest Press', '135', '140 lb', 'No: Stay at 135 lb.']) {
+  for (const text of ['Cable Chest Press', '135', '140 lb']) {
     expect(shown.getByText(text)).toBeOnTheScreen();
   }
   expect(shown.getByText(view.changes[0].change.reason.text)).toBeOnTheScreen();
+});
+
+const base = {
+  key: PRESS,
+  basedOn: 'b',
+  evidence: [],
+  reason: { code: 'r', text: 'Why.', numbers: [] },
+};
+const numbers = { ...base, exerciseId: 'x', dayId: 'd', from: 2, to: 3 };
+const load = { kind: 'find_it', start: null, topSetRir: 2 } as const;
+test.each<[OfferedChange['change'], boolean]>([
+  [{ ...numbers, kind: 'sets' }, false],
+  [{ ...numbers, kind: 'reps' }, false],
+  [{ ...base, kind: 'swap', from: 'x', to: 'y', load }, true],
+  [{ ...base, kind: 'move_day', dayId: 'd', to: '2027-01-15' }, true],
+  [{ ...base, kind: 'drop_day', dayId: 'd' }, true],
+  [{ ...base, kind: 'easy', scope: 'week', muscles: [] }, true],
+])('what "no" means is said only where it is not plain: %j', async (change, isSaid) => {
+  await openWeek(withChange(PRESS, { change, ifDeclined: 'It stays' }));
+
+  expect(card(PRESS).queryAllByText('No: It stays.')).toHaveLength(isSaid ? 1 : 0);
+});
+
+test('a load does not repeat what "no" means', async () => {
+  await openWeek();
+
+  expect(screen.queryByText(/^No:/)).toBeNull();
 });
 
 test('a change without an answer shows neither yes nor no', async () => {
