@@ -199,7 +199,8 @@ const TRAIT_REASONS: Readonly<
   cable: (lift, muscle) => ({ text: `${lift} trains ${muscle} on the cable.`, numbers: [] }),
 };
 
-function pickReason(
+/** Why a lift fits. `passedOver`: the better one that only an avoided movement rules out. */
+export function pickReason(
   lift: Exercise,
   muscle: TitanMuscleGroup,
   input: KnownGearInput,

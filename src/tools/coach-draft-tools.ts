@@ -30,7 +30,11 @@ import { addDays, mondayOf } from '../plan/block-calendar.js';
 import { PlanBlockAnswerDraftInput, PlanBlockDraftInput } from '../schemas/coach.js';
 import type { ServerState } from '../state/server-state.js';
 import { withStore } from '../state/with-store.js';
-import { LOCAL_USER_ID, type StoredAdvisoryDecision } from '../store/types.js';
+import {
+  LOCAL_USER_ID,
+  type StoredAdvisoryDecision,
+  type StoredTrainingBlock,
+} from '../store/types.js';
 import { alreadyAnsweredError, answerIfOpen } from './advisory-answer.js';
 import { programFor, writeBlock } from './coach-draft-write.js';
 import { BLOCK_DRAFT_CODE, BLOCK_ROLLOVER_CODE, readCoachInput } from './coach-input.js';
@@ -39,7 +43,7 @@ import { storeDeclaration } from './goal-tools.js';
 import { wrapHandler } from './helpers.js';
 import { placedBlocks } from './plan-schedule-tools.js';
 
-type DraftRequest = z.infer<typeof PlanBlockDraftInput>;
+export type DraftRequest = z.infer<typeof PlanBlockDraftInput>;
 type DraftAnswer = z.infer<typeof PlanBlockAnswerDraftInput>;
 
 class ToolError extends UserFacingError {
@@ -106,7 +110,10 @@ function install<T>(
 
 // --- the draft ---
 
-async function draftFromStore(state: ServerState, request: DraftRequest): Promise<DraftResult> {
+export async function draftFromStore(
+  state: ServerState,
+  request: DraftRequest,
+): Promise<DraftResult> {
   const { goal, startsOn, endsBy, daysWanted, gear, avoid, sessionMinutes, weekdays } = request;
   const today = todayLocal();
   if (startsOn < mondayOf(today)) {
@@ -134,11 +141,21 @@ async function draftFromStore(state: ServerState, request: DraftRequest): Promis
 }
 
 async function draftForLifter(state: ServerState, request: DraftRequest): Promise<object> {
-  const result = await draftFromStore(state, request);
+  const { draftId, result } = await makeDraft(state, request);
   if (!result.ok) {
     const { why, needs } = result;
     return { drafted: false, code: why.code, why: why.text, asks: asksOf(needs) };
   }
+  return { drafted: true, draftId, ...draftView(request, result.draft) };
+}
+
+/** Drafts a block and keeps it, unanswered. `draftId` is `null` when there was nothing to keep. */
+export async function makeDraft(
+  state: ServerState,
+  request: DraftRequest,
+): Promise<{ readonly draftId: string | null; readonly result: DraftResult }> {
+  const result = await draftFromStore(state, request);
+  if (!result.ok) return { draftId: null, result };
   const { draft } = result;
   const saved = await state.store.putAdvisoryDecision({
     userId: LOCAL_USER_ID,
@@ -149,7 +166,7 @@ async function draftForLifter(state: ServerState, request: DraftRequest): Promis
     algorithmVersion: draft.rulesVersion,
     verdict: 'drafted',
   });
-  return { drafted: true, draftId: saved.id, ...draftView(request, draft) };
+  return { draftId: saved.id, result };
 }
 
 // --- what the coach reads back ---
@@ -238,7 +255,11 @@ async function draftAgain(
   return { result: result.draft, priorities };
 }
 
-async function answerDraft(state: ServerState, input: DraftAnswer): Promise<object> {
+/** `block` is the one that was written. A no writes none. */
+export async function answerDraft(
+  state: ServerState,
+  input: DraftAnswer,
+): Promise<{ readonly block?: StoredTrainingBlock }> {
   return state.store.transaction(async (tx) => {
     const inside = withStore(state, tx);
     const row = await requireOpenDraft(inside, input.draftId);

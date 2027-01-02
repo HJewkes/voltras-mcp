@@ -419,7 +419,7 @@ const PLAIN_MERGE_FIELDS = [
  * when the corresponding value changes this call; `onboardedAt` is stamped
  * once, the first time any field is written.
  */
-async function setTrainingBackground(
+export async function setTrainingBackground(
   state: ServerState,
   input: z.infer<typeof ProfileSetTrainingBackgroundInput>,
 ): Promise<{ profile: StoredTrainingProfile }> {
