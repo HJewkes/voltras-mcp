@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a version is picked before the lifter picks one",
+      "file": "src/ui/plan-choice/view.ts",
+      "find": "return { kind: 'versions', id, program, versions, comparisons, chosen };",
+      "replace": "return { kind: 'versions', id, program, versions, comparisons, chosen: chosen ?? versions[0]!.versionId };",
+      "kills": [
+        "a plan changed on two devices is asked with both devices, what differs, and nothing chosen"
+      ]
+    },
+    {
+      "name": "the other program is archived than the one passed over",
+      "file": "src/ui/plan-choice/store-source.ts",
+      "find": "const archive = answer.use === 'here' ? 'waiting' : 'here';",
+      "replace": "const archive = answer.use;",
+      "kills": ["two programs that overlap go on with the one here, and archive b"]
+    },
+    {
+      "name": "keeping both keeps one",
+      "file": "src/ui/plan-choice/store-source.ts",
+      "find": "return answer.keepOthers\n",
+      "replace": "return answer.keepOthers === null\n",
+      "kills": [
+        "a plan changed on two devices can keep the other one too, archived and named after its device"
+      ]
+    },
+    {
+      "name": "an answer that was not saved reads as a changed question",
+      "file": "src/ui/plan-choice/store-source.ts",
+      "find": "return saved === null ? 'failed' : saved ? 'saved' : 'changed';",
+      "replace": "return saved ? 'saved' : 'changed';",
+      "kills": ["a plan changed on two devices says that saving failed, and is still open"]
+    },
+    {
+      "name": "a difference without words is left out",
+      "file": "src/ui/plan-choice/changes.ts",
+      "find": "return Object.keys(values).some((column) => !covered.has(column));",
+      "replace": "return Object.keys(values).some((column) => column === '' && !covered.has(column));",
+      "kills": ["two versions side by side never hide a difference that has no words"]
+    }
+  ]
+}

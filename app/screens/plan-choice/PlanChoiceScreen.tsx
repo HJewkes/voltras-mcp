@@ -120,7 +120,7 @@ function Footer({ state, children }: { state: PlanSendState; children: ReactNode
   return (
     <View style={{ gap: 8 }}>
       {problem !== undefined && (
-        <View accessibilityRole="alert">
+        <View accessible accessibilityRole="alert">
           <Words isBold>{problem}</Words>
         </View>
       )}

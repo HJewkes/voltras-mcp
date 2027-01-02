@@ -21,7 +21,7 @@ export function SideCard({ title, sub, isPicked, onPick, children }: SideCardPro
       onPress={onPick}
       accessibilityRole="radio"
       accessibilityLabel={`${title}, ${sub}`}
-      accessibilityState={{ checked: isPicked }}
+      aria-checked={isPicked}
       style={{ flexGrow: 1 }}
     >
       <Surface
