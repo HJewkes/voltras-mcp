@@ -472,7 +472,8 @@ Every other control route is a command: one `POST` for one thing a tap may do be
 **[Connect](#connect), [Start workout](#start-workout), [End workout](#end-workout),
 [Next exercise](#next-exercise), [Apply planned load](#apply-planned-load) and
 [Step the load](#step-the-load)**. The live page has buttons for the three workout commands
-(`src/dashboard/spa/control/WorkoutButtons.tsx`), and none yet for connecting or for the load. This is what they share (`src/control/run-command.ts`).
+(`src/dashboard/spa/control/WorkoutButtons.tsx`), and the start screen has one for connecting
+(`src/dashboard/spa/control/Connect.tsx`). This is what they share (`src/control/run-command.ts`).
 
 The body is `{ actionId, freshness }`, and any fields of the command's own. An unknown field
 answers 400 `invalid_input`. `freshness` is the object of that name in `/api/snapshot`, sent back
@@ -510,6 +511,11 @@ It can take over a minute, because a unit gives you 30 seconds to accept on it. 
 to 20 seconds and each unit up to 60. A screen should ask `GET /api/control/:id` for at least 140
 seconds. Meanwhile every other command is refused with `connecting`, a second Connect included.
 [Release load](#release-load) still works, on the units that are connected by then.
+
+`connecting` in `/api/snapshot` says how far it is, on every screen: `{ side: null }` while it looks
+for units, `{ side: "left" }` or `{ side: "right" }` while it waits on that unit, and `null` when none
+runs. A unit that was given up on may still connect later, so follow `devices` and not only the
+answer.
 
 A side is never worked out from the order units were found in. For a unit with no saved side, turn on
 only that unit and send `onlySide`, `"left"` or `"right"`. That side is saved once the unit has
