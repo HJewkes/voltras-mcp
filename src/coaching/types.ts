@@ -143,6 +143,21 @@ export const MOVEMENTS = [
   'raise_side',
   'trunk_twist',
   'trunk_bend',
+  /** Flies. */
+  'arms_across',
+  'raise_front',
+  /** Rear-delt fly and face pull. */
+  'pull_apart',
+  /** Straight-arm pulldown. */
+  'sweep_down',
+  'kick_back',
+  /** Leg out to the side, or in across the body. */
+  'hip_side',
+  /** Leg curl. */
+  'knee_bend',
+  /** Knee extension. */
+  'knee_straighten',
+  'calf_raise',
 ] as const;
 
 export type Movement = (typeof MOVEMENTS)[number];
