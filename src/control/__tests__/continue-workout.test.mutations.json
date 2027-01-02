@@ -40,7 +40,7 @@
     {
       "name": "a missing unit is ignored",
       "file": "src/control/continue-workout.ts",
-      "find": "if (missing !== undefined) throw unitMissing(missing.slotId);",
+      "find": "if (missing !== undefined) throw unitMissing(other === undefined ? missing.slotId : undefined);",
       "replace": "",
       "kills": [
         "a workout on two units, cut off after two sets waits for a unit that is not connected, and names it"

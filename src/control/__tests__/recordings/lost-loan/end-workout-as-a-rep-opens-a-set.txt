@@ -47,6 +47,14 @@ Lost once "store putProgramAssignmentIfAbsent right" had gone out
     nothing more
     answer: failed, LOAN_EXPIRED
 
+Lost once "left endSet" had gone out
+  handover begun, handover given up, units taken:
+    store putSet left
+    answer: failed, end_failed
+  time limit:
+    store putSet left
+    answer: failed, LOAN_EXPIRED
+
 Lost once "store putSet left" had gone out
   handover begun, handover given up, units taken:
     nothing more
