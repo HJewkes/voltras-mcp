@@ -5,7 +5,9 @@ import type { Fragment } from './fragments.js';
 
 const MOTIVATIONAL =
   'Motivational wording written for the voice layer; no corpus or paper claim sets any of it.';
-const MEASURED_LOSS = 'Reports a slowdown the set measured; the urging around it is our wording.';
+// One word, because the lifter is under load: a "stop" said over a line is mostly missed, and
+// one said after it is not (VW-173).
+const MID_SET = 'Marks a target or slowdown the set measured; the word for it is ours.';
 const SET_READOUT =
   'Reads back the reps, time and loss the set recorded; the closing word is our wording.';
 
@@ -29,24 +31,8 @@ export const CUE_FRAGMENTS = {
     'Next set — let’s go.',
     'Fresh set. Make it count.',
   ]),
-  targetHit: cues('target-hit', MOTIVATIONAL, [
-    'That’s your ${target} — bonus reps now.',
-    'Target ${target} hit at ${actual}. Keep going.',
-    '${actual} reps — you cleared ${target}.',
-    'Goal reached: ${target}. Everything now is extra.',
-    'You hit ${target}. Free reps from here.',
-    '${target} down. Push for more.',
-    'Past ${target} now — ${actual} and climbing.',
-  ]),
-  slowdown: cues('slowdown', MEASURED_LOSS, [
-    'Velocity down ${pct} percent. Stay tight.',
-    'That rep was ${pct} percent slower. Reset.',
-    'Down ${pct} percent — make each rep count.',
-    'Rep ${rep} slowed — control it.',
-    'Losing speed on rep ${rep}. Brace.',
-    'Speed’s dropping — keep every rep clean.',
-    'Bar speed fading. Finish strong.',
-  ]),
+  targetHit: cues('target-hit', MID_SET, ['Target.', 'Bonus.', 'Extra.', 'More.']),
+  slowdown: cues('slowdown', MID_SET, ['Brace.', 'Tight.', 'Push.', 'Drive.']),
   setComplete: cues('set-complete', SET_READOUT, [
     'Nice — ${reps} reps, done.',
     '${reps} reps in ${seconds} seconds. Solid.',
