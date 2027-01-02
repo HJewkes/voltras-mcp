@@ -216,6 +216,19 @@ describe('the load', () => {
     expect(proposal.changes[0].reason.numbers).toEqual(['mostLoadRisePerWeekLbsPerUnit']);
   });
 
+  it('goes up in the first week of a block, though the one before ended easy', () => {
+    const lifts = [
+      historyOf(PRESS, [
+        { on: addDays(WEEK_ONE, -14), lbs: 50 },
+        { on: addDays(WEEK_ONE, -7), lbs: 25, reps: 5 },
+        { on: WEEK_ONE, lbs: 50, reps: 10 },
+      ]),
+    ];
+    const proposal = ask({ lifts, finished: 1, today: addDays(WEEK_TWO, -1) });
+
+    expect(brief(proposal)).toEqual([`${PRESS} 55 each_unit`]);
+  });
+
   it('stays after a missed day, which is not a failed one', () => {
     const lifts = [historyOf(PRESS, [{ on: WEEK_ONE, lbs: 50, reps: 10 }])];
     const proposal = ask({ lifts });

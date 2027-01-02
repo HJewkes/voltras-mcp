@@ -37,6 +37,7 @@ import type {
   PlannedLift,
   Reason,
   ScaledLbs,
+  WeekInput,
   Weekday,
 } from './types.js';
 import {
@@ -190,9 +191,16 @@ const NO_GATES: ProgressionGates = { technique: 'unknown', effort: 'unknown', se
 
 // --- the ordinary step ---
 
+const blockStart = ({ plan }: WeekInput): string =>
+  plan.map(({ startsOn }) => startsOn).reduce((first, next) => (next < first ? next : first));
+
 /** The most a lift may reach after this week: one week's rise over where the week began. */
 function weeklyCap({ input, finished }: WeekContext, sessions: readonly LoadedSession[]): number {
-  const before = sessions.filter(({ on }) => on < finished.startsOn && !wasEased(input, on)).at(-1);
+  const inBlock = sessions.filter(
+    ({ on }) => on >= blockStart(input) && on < finished.startsOn && !wasEased(input, on),
+  );
+  // The plan says which of its own weeks were easy, and nothing about the block before it.
+  const before = inBlock.at(-1) ?? standingBefore(sessions, blockStart(input));
   if (before === undefined) return Infinity;
   const rise = COACH_NUMBERS.mostLoadRisePerWeekLbsPerUnit.value;
   return before.top.lbs + rise * unitsIn(before.top.scale);
