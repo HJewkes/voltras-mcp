@@ -121,6 +121,28 @@ describe('a made-up draft', () => {
     expect(names).not.toEqual(expect.arrayContaining(['squat']));
   });
 
+  it('leaves out what needs a thing the lifter does not have, and says what is then missing', async () => {
+    const attachments = { handle: false, bench: false, rope: true, straight_bar: true };
+    const draft = await draftOf(await drafted({ attachments }));
+    const names = namesIn(draft);
+
+    expect(names).toContain('pulldown');
+    expect(names.filter((id) => ['chest-press', 'one-arm-row', 'db-incline'].includes(id))).toEqual(
+      [],
+    );
+    expect(draft.gaps).toEqual([expect.stringContaining('chest')]);
+  });
+
+  it('asks about a bench on the one lift that needs it', async () => {
+    const { weeks } = await draftOf(await drafted());
+    const open = weeks[0]!.days.flatMap(({ lifts }) =>
+      lifts.filter(({ unconfirmed }) => unconfirmed.length > 0),
+    );
+    expect(open.map(({ lift, unconfirmed }) => [lift.exerciseId, unconfirmed])).toEqual([
+      ['db-incline', [['bench']]],
+    ]);
+  });
+
   it('has no number in any week for a lift with no history', async () => {
     const { weeks } = await draftOf(await drafted());
     const kinds = weeks.map(
