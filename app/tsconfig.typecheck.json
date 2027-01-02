@@ -13,6 +13,9 @@
         "./node_modules/@voltras/node-sdk/dist/types/testing/index.d.ts"
       ],
       "zustand": ["./node_modules/zustand/index.d.ts"],
+      "zod": ["./node_modules/zod"],
+      "react-native-body-highlighter": ["./node_modules/react-native-body-highlighter"],
+      "@voltras/workout-analytics": ["./node_modules/@voltras/workout-analytics"],
       "@titan-design/react-ui": ["./node_modules/@titan-design/react-ui/dist/index.d.ts"],
       "@titan-design/react-ui/*": [
         "./node_modules/@titan-design/react-ui/dist/*.d.ts",

@@ -26,21 +26,11 @@ import {
 import { frequencyBumpAdvisories, isFinalBeforeActiveRest } from './plan-brief-specialization.js';
 import { isSpecializedMuscle } from '../plan/specialization.js';
 import { readDietPhaseState } from './diet-phase-state.js';
+import type { BriefAdvisory } from './brief-advisory.js';
 import { calendarOf, placedBlocks } from './plan-schedule-tools.js';
 import { getTierSignal, type TierSignal } from './tier-signal.js';
 
-export interface BriefAdvisory {
-  kind:
-    | 'staleness'
-    | 'deload_cadence'
-    | 'tier_evidence'
-    | 'active_rest'
-    | 'frequency_progression'
-    | 'specialization_frequency_bump';
-  exerciseId: string | null;
-  text: string;
-  rpIds: string[];
-}
+export type { BriefAdvisory };
 
 type AdvisoryState = Pick<ServerState, 'store'>;
 
