@@ -18,7 +18,9 @@ import { loadConfig } from '../config.js';
 import { LEASE_EXEMPT_TOOLS } from '../lease-guard.js';
 import { DEVICE_COMMANDS, isDeviceCommand } from '../state/device-command-gate.js';
 import { fence } from '../state/lease-fence.js';
-import { bootstrapState, type ServerState, type SlotState } from '../state/server-state.js';
+import { onLoan, type Loan } from '../state/loan-scope.js';
+import { bootstrapState } from '../state/bootstrap-state.js';
+import type { ServerState, SlotState } from '../state/server-state.js';
 import { WriteLease } from '../state/write-lease.js';
 import { TOOL_ACCESS, type ToolName } from '../tool-registry.js';
 import { registerDeviceTools } from '../tools/device-tools.js';
@@ -45,16 +47,16 @@ async function call(from: ClientConnection, name: string, args: unknown = {}): P
   return payloadOf(await handler(args, {}));
 }
 
-/** The cascade handler with no lease guard on it, as a command runner would hold it. */
-function unguardedCascade(): () => Promise<Payload> {
+/** The cascade handler with no lease guard on it, on the units of `loan`, as a command has it. */
+function unguardedCascade(loan: Loan): Promise<Payload> {
   const handlers = new Map<string, Handler>();
   const recorder = {
     get: (name: string) => ({
       update: (updates: { callback: Handler }) => handlers.set(name, updates.callback),
     }),
   };
-  registerDeviceTools({} as never, state, recorder as never);
-  return async () => payloadOf(await handlers.get('bilateral.cascade')!(CASCADE));
+  registerDeviceTools({} as never, onLoan(state, loan), recorder as never);
+  return Promise.resolve(handlers.get('bilateral.cascade')!(CASCADE)).then(payloadOf);
 }
 
 function stubClient(target: SlotState, fields: Record<string, unknown>): void {
@@ -268,8 +270,8 @@ describe('returning the loan', () => {
   it('trips a fence the body left running', async () => {
     const later = deferred();
     let intact: Promise<boolean> | undefined;
-    await state.lease.borrow(() => {
-      const left = fence(state, 'test');
+    await state.lease.borrow((own) => {
+      const left = fence(onLoan(state, own), 'test');
       intact = later.promise.then(() => left.intact());
       return Promise.resolve();
     });
@@ -341,7 +343,7 @@ describe('a handover during a loan', () => {
     if (holder !== null) state.lease.tryAcquire(holder);
     const modeWrite = deferred();
     setters.setMode.mockReturnValue(modeWrite.promise);
-    const loan = state.lease.borrow(unguardedCascade());
+    const loan = state.lease.borrow(unguardedCascade);
     await vi.waitFor(() => expect(setters.setMode).toHaveBeenCalled());
     return {
       finish: async () => {
@@ -391,9 +393,8 @@ describe('a handover during a loan', () => {
 
   it('stops a loan whose handler had not started when the handover finished', async () => {
     state.lease.tryAcquire('client-a');
-    const cascade = unguardedCascade();
     const checks = deferred();
-    const loan = state.lease.borrow(() => checks.promise.then(cascade));
+    const loan = state.lease.borrow((own) => checks.promise.then(() => unguardedCascade(own)));
 
     await call(b, 'system.lease_acquire', { force: true });
     checks.resolve();

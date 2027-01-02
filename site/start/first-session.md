@@ -8,11 +8,11 @@ sources:
   - src/schemas/session.ts
   - src/schemas/set.ts
   - src/state/event-bridge.ts
-  - src/dashboard/spa/live-page/ExerciseHeader.tsx
+  - src/ui/live/ExerciseHeader.tsx
   - scripts/dashboard-mock-drive.mjs
   - docs/dashboard-drivers.md
   - src/state/auto-arm.ts
-  - src/dashboard/spa/live-page/RestView.tsx
+  - src/ui/live/RestView.tsx
   - src/state/arm-defaults.ts
   - src/state/idle-session-close.ts
 lastVerified: 2026-10-15
@@ -88,7 +88,7 @@ progression, or session history. If a set already ran under the wrong name,
 long as they're set as the lifter — the header is yours by default, so a name only
 appears while someone else is actually on the cable, and it goes back to showing nothing
 extra the moment you clear it
-(`src/dashboard/spa/live-page/ExerciseHeader.tsx`<!-- anchor: session.lifter !== null -->).
+(`src/ui/live/ExerciseHeader.tsx`<!-- anchor: session.lifter !== null -->).
 
 Afterwards: [`session.list`](/reference/session) / `session.get` for history, `set.get`
 for one set's full rep detail, [`metrics.compute`](/reference/metrics) for the analytics
@@ -152,7 +152,7 @@ you didn't call `set.start` yourself and a set appears anyway, this is why. It i
 bug, and the reps that opened the set are counted in it. The wall dashboard marks such a set with a
 compact "AUTO" badge on the live header while it's active. The rest recap shows the same
 label once it closes, unless the set has a warm-up, probe or technique label instead
-(`src/dashboard/spa/live-page/RestView.tsx`).
+(`src/ui/live/RestView.tsx`).
 
 A set auto-arm opens still gets a velocity-loss watch, so Claude hears about slowing reps even
 when nobody called `set.start`. When the session's plan has a row for the lift, the watch takes

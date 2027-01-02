@@ -1,5 +1,13 @@
 {
   "extends": "./tsconfig.json",
+  "include": [
+    "index.ts",
+    "nativewind-env.d.ts",
+    "src",
+    "test",
+    "../src/**/*.native.ts",
+    "../src/**/*.native.tsx"
+  ],
   "compilerOptions": {
     // Shared code in ../src takes its types from the app's packages too, never from the root's.
     // Kept out of tsconfig.json because Expo and Jest would follow these paths to run the code.
@@ -7,7 +15,28 @@
       "react": ["./node_modules/@types/react"],
       "react/*": ["./node_modules/@types/react/*"],
       "react-native": ["./node_modules/react-native/types_generated/index.d.ts"],
+      "vitest": ["./test/store/vitest-types.d.ts"],
+      "@voltras/node-sdk": ["./node_modules/@voltras/node-sdk/dist/types/index.d.ts"],
+      "@voltras/node-sdk/testing": [
+        "./node_modules/@voltras/node-sdk/dist/types/testing/index.d.ts"
+      ],
+      "react-native-safe-area-context": [
+        "./node_modules/react-native-safe-area-context/lib/typescript/src/index.d.ts"
+      ],
+      "react-native-svg": ["./node_modules/react-native-svg/lib/typescript/index.d.ts"],
+      "@voltras/workout-analytics": [
+        "./node_modules/@voltras/workout-analytics/dist/types/index.d.ts"
+      ],
+      "@voltras/workout-analytics/*": [
+        "./node_modules/@voltras/workout-analytics/dist/types/*/index.d.ts"
+      ],
+      "zod": ["./node_modules/zod/index.d.cts"],
+      // Packages the app does not have, because it never runs the code that needs them.
+      "@modelcontextprotocol/sdk/*": ["./types/mcp-sdk.d.ts"],
+      "onnxruntime-node": ["./types/onnxruntime-node.d.ts"],
       "zustand": ["./node_modules/zustand/index.d.ts"],
+      "zustand/vanilla": ["./node_modules/zustand/vanilla.d.ts"],
+      "react-native-body-highlighter": ["./node_modules/react-native-body-highlighter"],
       "@titan-design/react-ui": ["./node_modules/@titan-design/react-ui/dist/index.d.ts"],
       "@titan-design/react-ui/*": [
         "./node_modules/@titan-design/react-ui/dist/*.d.ts",

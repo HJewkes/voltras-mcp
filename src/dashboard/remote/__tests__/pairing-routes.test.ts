@@ -11,7 +11,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { loadConfig } from '../../../config.js';
 import { log } from '../../../logger.js';
-import { bootstrapState, type ServerState } from '../../../state/server-state.js';
+import { bootstrapState } from '../../../state/bootstrap-state.js';
+import type { ServerState } from '../../../state/server-state.js';
 import { startDashboardServer, type DashboardServerHandle } from '../../server.js';
 import { WRITE_TOKEN_HEADER } from '../../write-guard.js';
 import { startRemoteAccess, type RemoteAccessHandle } from '../listener.js';

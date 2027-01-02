@@ -1,0 +1,120 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "it connects by itself when a unit is missing",
+      "file": "src/ui/control/connect-taps.ts",
+      "find": "  const { answer, answeredBy } = connectStore.getState();",
+      "replace": "  if (snapshot?.devices.length === 0) void tapConnect();\n  const { answer, answeredBy } = connectStore.getState();",
+      "kills": ["with no unit connected has Connect, and sends nothing until it is tapped"]
+    },
+    {
+      "name": "the screen gives up as early as for any other tap",
+      "file": "src/ui/control/connect-taps.ts",
+      "find": "CONNECT_ASK_MS = 150_000",
+      "replace": "CONNECT_ASK_MS = 15_000",
+      "kills": ["while the units connect waits out the whole 140 seconds, and sends nothing again"]
+    },
+    {
+      "name": "a connect from another screen is not shown",
+      "file": "src/ui/control/connect-taps.ts",
+      "find": "status === 'ok' && snapshot?.connecting != null",
+      "replace": "status === 'ok' && snapshot === null",
+      "kills": ["while the units connect shows on a screen that did not tap"]
+    },
+    {
+      "name": "the screen says a unit is unloaded before it reports",
+      "file": "src/coach-copy/dashboard.ts",
+      "find": "'If it asks, accept on the unit.'",
+      "replace": "'The units are unloaded.'",
+      "kills": ["while the units connect never says that a unit is free"]
+    },
+    {
+      "name": "a release during a connect reads as every unit released",
+      "file": "src/ui/control/release-load.ts",
+      "find": "answer.kind === 'released' && !isPartial",
+      "replace": "answer.kind === 'released'",
+      "kills": ["a release while the units connect names the one unit it reached"]
+    },
+    {
+      "name": "an answer outlives a unit that connected later",
+      "file": "src/ui/control/connect-taps.ts",
+      "find": "connectedSides(snapshot).length === 2 ||",
+      "replace": "",
+      "kills": ["after a connect drops what it said of a unit that connects later"]
+    },
+    {
+      "name": "an answer outlives the server that gave it",
+      "file": "src/ui/control/connect-taps.ts",
+      "find": "snapshot.freshness?.bootId !== answeredBy",
+      "replace": "false",
+      "kills": ["after a connect drops an answer from before the server restarted"]
+    },
+    {
+      "name": "the named side is not sent",
+      "file": "src/ui/control/connect-taps.ts",
+      "find": "onlySide === null ? {} : { onlySide }",
+      "replace": "{}",
+      "kills": ["a unit with no saved side is named by the lifter, with only that one on"]
+    },
+    {
+      "name": "the lifter is told to turn off the unit that is connected",
+      "file": "src/ui/control/connect-view.ts",
+      "find": "if (!isBesideOther) return message ?? '';",
+      "replace": "if (message !== null) return message;",
+      "kills": [
+        "a unit with no saved side is asked about beside the one that is here, without turning that one off"
+      ]
+    },
+    {
+      "name": "the missing side is named the wrong way round",
+      "file": "src/ui/control/connect-view.ts",
+      "find": "first === 'left' ? 'right' : 'left'",
+      "replace": "first",
+      "kills": ["after a connect offers the other side beside Start with one unit here"]
+    },
+    {
+      "name": "a locked phone connects",
+      "file": "src/ui/control/connect-taps.ts",
+      "find": " || isLocked(lockStore.getState())",
+      "replace": "",
+      "kills": ["on a phone is behind the lock"]
+    },
+    {
+      "name": "an unknown end reads as a failure",
+      "file": "src/ui/control/connect-view.ts",
+      "find": "if (answer.outcome === 'unknown') return [LINES.noAnswer.text];",
+      "replace": "",
+      "kills": [
+        "a tap that did not run, or that nobody can answer for does not call an unknown end a failure of the units"
+      ]
+    },
+    {
+      "name": "a day with no plan has no Connect",
+      "file": "src/ui/live/LivePage.tsx",
+      "find": "isBeforeWorkout && today === null && <ConnectBar",
+      "replace": "isBeforeWorkout && today !== null && <ConnectBar",
+      "kills": [
+        "on a day with nothing planned has the same Connect, and sends nothing until it is tapped"
+      ]
+    },
+    {
+      "name": "the bar stays, empty, with both units here",
+      "file": "src/ui/control/connect-view.ts",
+      "find": "countConnected(snapshot) < 2 ||",
+      "replace": "countConnected(snapshot) < 3 ||",
+      "kills": [
+        "on a day with nothing planned says the same while the units connect, and is gone once both are here"
+      ]
+    },
+    {
+      "name": "an offered workout gets a second bar",
+      "file": "src/ui/control/connect-view.ts",
+      "find": " || snapshot.workoutOffer != null",
+      "replace": "",
+      "kills": [
+        "on a day with nothing planned leaves a workout that is offered before its list is read to its own card"
+      ]
+    }
+  ]
+}

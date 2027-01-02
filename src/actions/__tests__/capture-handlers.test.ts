@@ -17,7 +17,9 @@ import { captureActionHandlers } from '../capture-handlers.js';
 import { ACTION_ALLOWLIST } from '../allowlist.js';
 import { createClientConnection, __resetClientIdSequence } from '../../client-connection.js';
 import { loadConfig } from '../../config.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
+import { LOCAL_USER_ID } from '../../store/types.js';
 import { TOOL_ACCESS, type ToolName } from '../../tool-registry.js';
 
 let dbDir: string;
@@ -44,6 +46,38 @@ function payloadOf(result: unknown): Record<string, unknown> {
   const content = (result as { content?: { text?: string }[] }).content;
   return JSON.parse(content?.[0]?.text ?? '{}') as Record<string, unknown>;
 }
+
+describe('a captured handler inside a store transaction (VW-1301)', () => {
+  const reading = { bodyweightLbs: 180 };
+  const readings = () => state.store.listBodyMetrics(LOCAL_USER_ID);
+  const logBodyweight = () => captureActionHandlers(state).get('profile.log_bodyweight')!;
+
+  it('is refused, and writes nothing, on the store it was captured with', async () => {
+    const answer = await state.store.transaction(async () => logBodyweight().handler(reading));
+
+    expect(payloadOf(answer).code).toBe('STORE_TRANSACTION_BUSY');
+    expect(await readings()).toEqual([]);
+  });
+
+  it('writes with the transaction when captured again on its store', async () => {
+    const answer = await state.store.transaction(async (tx) =>
+      logBodyweight().handlerOn(tx)(reading),
+    );
+
+    expect(answer.isError).not.toBe(true);
+    expect(await readings()).toHaveLength(1);
+  });
+
+  it('loses its write when the transaction around it fails', async () => {
+    const run = state.store.transaction(async (tx) => {
+      await logBodyweight().handlerOn(tx)(reading);
+      throw new Error('failed after the handler');
+    });
+
+    await expect(run).rejects.toThrow('failed after the handler');
+    expect(await readings()).toEqual([]);
+  });
+});
 
 describe('captureActionHandlers', () => {
   it('captures every tool the allowlist names', () => {

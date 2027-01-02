@@ -17,14 +17,20 @@
 // load drift) do not come through here: they stay at the per-unit scale they act on.
 
 import { getStatedCoupling } from '../analytics/setup-cards.js';
-import { barCountOfStoredPair } from '../state/bar-count.js';
+import { barCountOfStoredPair, needsRepRows } from '../state/bar-count.js';
 import { barLiftKind } from '../exercises/bar-lift.js';
 import { log } from '../logger.js';
-import type { ExerciseSetsFilter, SessionStore, StoredSet, UnitCoupling } from './types.js';
+import type {
+  ExerciseSetsFilter,
+  SessionStore,
+  SetHead,
+  StoredSet,
+  UnitCoupling,
+} from './types.js';
 
 /** The rows a series reads, and how many bar rows were left out for having no partner. */
-export interface BarEffortRead {
-  sets: StoredSet[];
+export interface BarEffortRead<T extends SetHead = StoredSet> {
+  sets: T[];
   loneBarRows: number;
 }
 
@@ -32,7 +38,7 @@ export interface BarEffortRead {
  * Whether a row is one unit of a bar: frozen `rigid`, or no coupling recorded on a catalog
  * bar lift whose card does not say the units are independent.
  */
-export function readsAsBarRow(set: StoredSet, card: UnitCoupling | undefined): boolean {
+export function readsAsBarRow(set: SetHead, card: UnitCoupling | undefined): boolean {
   if (set.coupling !== undefined) return set.coupling === 'rigid';
   return card !== 'independent' && barLiftKind(set.exerciseId) !== null;
 }
@@ -41,12 +47,12 @@ export function readsAsBarRow(set: StoredSet, card: UnitCoupling | undefined): b
  * The rows as efforts: each bar pair becomes one row at the summed load and the bar's
  * count, placed where its first row was. Other rows pass through unchanged. Pure.
  */
-export function asBarEfforts(
-  sets: readonly StoredSet[],
+export function asBarEfforts<T extends SetHead>(
+  sets: readonly T[],
   card: UnitCoupling | undefined,
-): BarEffortRead {
+): BarEffortRead<T> {
   const pairs = barPairsByGroup(sets, card);
-  const out: StoredSet[] = [];
+  const out: T[] = [];
   let loneBarRows = 0;
   const merged = new Set<string>();
   for (const set of sets) {
@@ -65,17 +71,17 @@ export function asBarEfforts(
 }
 
 /** Groups holding exactly two bar rows, earlier start first. */
-function barPairsByGroup(
-  sets: readonly StoredSet[],
+export function barPairsByGroup<T extends SetHead>(
+  sets: readonly T[],
   card: UnitCoupling | undefined,
-): Map<string, [StoredSet, StoredSet]> {
-  const groups = new Map<string, StoredSet[]>();
+): Map<string, [T, T]> {
+  const groups = new Map<string, T[]>();
   for (const set of sets) {
     const groupId = set.bilateralGroupId;
     if (groupId === undefined || !readsAsBarRow(set, card)) continue;
     groups.set(groupId, [...(groups.get(groupId) ?? []), set]);
   }
-  const pairs = new Map<string, [StoredSet, StoredSet]>();
+  const pairs = new Map<string, [T, T]>();
   for (const [groupId, rows] of groups) {
     const [a, b] = [...rows].sort((x, y) => x.startedAt.localeCompare(y.startedAt));
     if (rows.length === 2 && a !== undefined && b !== undefined) pairs.set(groupId, [a, b]);
@@ -87,18 +93,14 @@ function barPairsByGroup(
  * One row for the bar: the two loads added (so unequal settings total their sum), the
  * bar's one count, no side. Tonnage reads the bar's count at the total.
  */
-export function mergeBarPair([first, second]: readonly [StoredSet, StoredSet]): StoredSet {
-  const { side: _side, limb: _limb, ...rest } = first;
+export function mergeBarPair<T extends SetHead>([first, second]: readonly [T, T]): T {
   const load = totalLoad(first.weightLbs, second.weightLbs);
   const count = barCountOfStoredPair(first, second).count;
   // Both counts a reader may take (`countedReps`, `rowOrLoggedReps`) read the bar's; the rep
   // rows stay the first unit's, as both cables moved together.
-  const merged: StoredSet = {
-    ...rest,
-    firmwareRepCount: count,
-    loggedReps: count,
-    coupling: 'rigid',
-  };
+  const merged: T = { ...first, firmwareRepCount: count, loggedReps: count, coupling: 'rigid' };
+  delete merged.side;
+  delete merged.limb;
   if (load === undefined) delete merged.weightLbs;
   else merged.weightLbs = load;
   return merged;
@@ -111,6 +113,34 @@ function totalLoad(a: number | undefined, b: number | undefined): number | undef
 /** The store slice the effort read needs. A store with no setup cards reads none stated. */
 export type BarEffortStore = Pick<SessionStore, 'getSetsForExercise'> &
   Partial<Pick<SessionStore, 'listExerciseSetups'>>;
+
+/** A store that cannot leave the rep rows out gives whole sets, which read the same. */
+export type SetHeadStore = BarEffortStore & Partial<Pick<SessionStore, 'listSetHeads' | 'getSet'>>;
+
+/** One exercise's training sets for a reader that only counts reps (VW-1298). */
+export async function getSetHeadsForExercise(
+  store: SetHeadStore,
+  key: { userId: string; exerciseId: string },
+): Promise<SetHead[]> {
+  if (store.listSetHeads === undefined) return store.getSetsForExercise(key);
+  const heads = await store.listSetHeads({ exerciseId: key.exerciseId });
+  return withNeededReps(store, heads, await statedCardCoupling(store, key));
+}
+
+/** Rep rows are read for one thing: a bar's set that its two units did not count alike. */
+export async function withNeededReps(
+  store: Partial<Pick<SessionStore, 'getSet'>>,
+  heads: readonly SetHead[],
+  card: UnitCoupling | undefined,
+): Promise<SetHead[]> {
+  const pairs = [...barPairsByGroup(heads, card).values()];
+  const wanted = new Set(pairs.filter(([a, b]) => needsRepRows(a, b)).flat());
+  return Promise.all(
+    heads.map(async (head) =>
+      wanted.has(head) ? ((await store.getSet?.(head.id)) ?? head) : head,
+    ),
+  );
+}
 
 /** One exercise's rows as efforts, with the card's stated coupling applied. */
 export async function getEffortSetsForExercise(

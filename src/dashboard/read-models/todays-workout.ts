@@ -8,21 +8,22 @@
 
 import { classifyBreak, daysBetween } from '../../analytics/re-entry.js';
 import { localDate } from '../../analytics/training-days.js';
+import { findUnfinished } from '../../control/unfinished-workout.js';
 import { log } from '../../logger.js';
-import { readLiftUnits, type LiftUnits } from '../../plan/lift-units.js';
-import { statedPlannedLoad } from '../../plan/planned-weight-view.js';
+import { readLiftUnits } from '../../plan/lift-units.js';
 import type { ServerState } from '../../state/server-state.js';
 import type {
   StoredPlannedExercise,
+  StoredSet,
   StoredTrainingBlock,
   StoredWorkoutTemplate,
   SessionStore,
 } from '../../store/types.js';
 import { findNextWorkout } from '../../tools/plan-tools.js';
+import { loadChange } from './load-change.js';
 import { estimateSessionMinutes } from './session-pace.js';
 import { buildPlannedExerciseList, type PlannedExerciseView } from './session-plan.js';
 import { readLastSession, type LastSession } from './session-previous.js';
-import type { SessionSummaryPreviousSet } from './session-summary-view.js';
 import { composeSessionTitle } from './session-title.js';
 import {
   readLiftHistory,
@@ -52,7 +53,7 @@ export interface TodaysWorkout {
   look: TodaysLook;
 }
 
-/** The open workout, else the next one. Null when nothing is planned, or the open one is unplanned. */
+/** The open workout, one a restart cut off, else the next one. Null when nothing is planned, or the open one is unplanned. */
 export async function readTodaysWorkout(
   state: ServerState,
   now = new Date(),
@@ -79,13 +80,13 @@ interface PlannedDay {
 }
 
 async function findTodaysWorkout(state: ServerState): Promise<PlannedDay | null> {
-  const open = [...state.slots.values()].flatMap(({ live }) => live.session ?? []);
+  const open = await openSessions(state);
   if (open.length > 0) {
     // A guest's own lifts are not in this plan, nor is their history in this log.
     if (open.some(({ lifter }) => lifter !== undefined)) return null;
     return findOpenWorkout(
       state.store,
-      open.map(({ sessionId }) => sessionId),
+      open.map(({ id }) => id),
     );
   }
   const found = await findNextWorkout(state);
@@ -93,7 +94,17 @@ async function findTodaysWorkout(state: ServerState): Promise<PlannedDay | null>
   return { template: found.template, block: found.block, rows: found.plannedExercises };
 }
 
-async function findOpenWorkout(
+async function openSessions(
+  state: ServerState,
+): Promise<{ id: string; lifter?: string | undefined }[]> {
+  const live = [...state.slots.values()].flatMap(({ live: { session } }) => session ?? []);
+  if (live.length > 0) return live.map(({ sessionId, lifter }) => ({ id: sessionId, lifter }));
+  const unfinished = await findUnfinished(state);
+  return unfinished?.canContinue === true ? unfinished.parts.map(({ session }) => session) : [];
+}
+
+/** The planned workout these sessions are linked to. */
+export async function findOpenWorkout(
   store: SessionStore,
   sessionIds: readonly string[],
 ): Promise<PlannedDay | null> {
@@ -138,49 +149,13 @@ async function readLast(
   store: SessionStore,
   exerciseId: string,
   now: Date,
-): Promise<LastSession | null> {
+): Promise<LastSession<StoredSet> | null> {
   try {
     return await readLastSession(store, exerciseId, now.toISOString());
   } catch (err) {
     log.warn("today's workout: the last session of a lift could not be read", err);
     return null;
   }
-}
-
-export function loadChange(
-  row: StoredPlannedExercise,
-  lift: LiftUnits,
-  last: readonly SessionSummaryPreviousSet[],
-): number | undefined {
-  const planned = statedPlannedLoad(row, lift);
-  if (planned === undefined || !isSameSetup(last, lift, planned.totalLbs !== undefined)) {
-    return undefined;
-  }
-  const lastLbs = topLoad(last);
-  return lastLbs === undefined ? undefined : (planned.totalLbs ?? planned.perUnitLbs) - lastLbs;
-}
-
-/** 80 on one unit and 40 on each of two are the same work, and must never read as "down 40". */
-function isSameSetup(
-  last: readonly SessionSummaryPreviousSet[],
-  lift: LiftUnits,
-  isTotal: boolean,
-): boolean {
-  if (last.some(({ isBarTotal }) => isBarTotal !== isTotal)) return false;
-  const sides = new Set(last.flatMap(({ side }) => (side === null ? [] : [side]))).size;
-  if (lift === 'separate') return sides === 2;
-  return lift !== 'one_unit' || sides < 2;
-}
-
-/** The heaviest working load. Unknown when a set has none, or when the two sides differ. */
-function topLoad(sets: readonly SessionSummaryPreviousSet[]): number | undefined {
-  const tops = new Map<string | null, number>();
-  for (const { side, weightLbs } of sets) {
-    if (weightLbs === null) return undefined;
-    tops.set(side, Math.max(weightLbs, tops.get(side) ?? weightLbs));
-  }
-  const [top, ...others] = new Set(tops.values());
-  return others.length === 0 ? top : undefined;
 }
 
 /**

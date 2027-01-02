@@ -8,14 +8,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { EmptyLiveView, SessionEndedView } from '../spa/live-page/EmptyLiveView.js';
+import { EmptyLiveView, SessionEndedView } from '../../ui/live/EmptyLiveView.js';
 import {
   stageIsEmpty,
   stageIsEnded,
   type CompletedSet,
   type DashboardModel,
   type SessionModel,
-} from '../spa/live-page/model.js';
+} from '../../ui/live/model.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 
 function sessionModel(over: Partial<SessionModel> = {}): SessionModel {

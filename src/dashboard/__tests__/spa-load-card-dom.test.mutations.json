@@ -3,28 +3,28 @@
   "mutations": [
     {
       "name": "a bar gives one unit's number",
-      "file": "src/dashboard/spa/control/load-words.ts",
+      "file": "src/ui/control/load-words.ts",
       "find": "bar: LINES.total }",
       "replace": "bar: LINES.one }",
       "kills": ["the load card gives a bar its total and each share, and says what a step does"]
     },
     {
       "name": "a lighter start is called planned",
-      "file": "src/dashboard/spa/control/LoadCard.tsx",
+      "file": "src/ui/control/LoadCard.tsx",
       "find": "offer.basis === 'return_load'",
       "replace": "offer.basis === 'planned'",
       "kills": ["the load card calls a load under the plan after a break a lighter start"]
     },
     {
       "name": "the plan can be applied twice",
-      "file": "src/dashboard/spa/control/LoadCard.tsx",
+      "file": "src/ui/control/LoadCard.tsx",
       "find": "const isApplied = plannedLbs !== null && plannedLbs === nowLbs;",
       "replace": "const isApplied = false;",
       "kills": ["the load card has nothing to apply once the units hold the plan"]
     },
     {
       "name": "the reason for no load is left out",
-      "file": "src/dashboard/spa/control/LoadCard.tsx",
+      "file": "src/ui/control/LoadCard.tsx",
       "find": "if (noOffer === null) return null;",
       "replace": "return null;",
       "kills": [
@@ -33,7 +33,7 @@
     },
     {
       "name": "the units' load stays above the card",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "hasPlannedLine || hasLoadDoubt ? null",
       "replace": "hasLoadDoubt ? null",
       "kills": [
@@ -42,14 +42,14 @@
     },
     {
       "name": "buttons stay on while a load is on its way",
-      "file": "src/dashboard/spa/control/LoadCard.tsx",
+      "file": "src/ui/control/LoadCard.tsx",
       "find": "isDisabled={isSending || target === null}",
       "replace": "isDisabled={target === null}",
       "kills": ["a tap turns every button off while it is on its way"]
     },
     {
       "name": "a doubt leaves the card in place",
-      "file": "src/dashboard/spa/control/LoadCard.tsx",
+      "file": "src/ui/control/LoadCard.tsx",
       "find": "if (unconfirmed !== null) return",
       "replace": "if (unconfirmed !== null && view === null) return",
       "kills": [
@@ -58,35 +58,35 @@
     },
     {
       "name": "the next lift's load is called the same again",
-      "file": "src/dashboard/spa/control/LoadCard.tsx",
+      "file": "src/ui/control/LoadCard.tsx",
       "find": "return retry.lift === tried.lift && toLbs === tried.toLbs",
       "replace": "return retry.lift !== ''",
       "kills": ["a load nobody could confirm offers the load of the next lift, in full"]
     },
     {
       "name": "a doubt is gone where there is no rest timer",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "(stageIsEmpty(model) || hasLoadDoubt)",
       "replace": "stageIsEmpty(model)",
       "kills": ["a load nobody could confirm has no button when no workout is open"]
     },
     {
       "name": "the release is named without its button",
-      "file": "src/dashboard/spa/control/LoadCard.tsx",
+      "file": "src/ui/control/LoadCard.tsx",
       "find": "retry === null && canRelease ?",
       "replace": "retry === null ?",
       "kills": ["a load nobody could confirm names the release only while its button is up (false)"]
     },
     {
       "name": "a refusal gives its code's fallback",
-      "file": "src/dashboard/spa/control/load-words.ts",
+      "file": "src/ui/control/load-words.ts",
       "find": "extra_load: LINES.extraLoad.text,",
       "replace": "",
       "kills": ["a tap says why a load was refused, in words for a lifter"]
     },
     {
       "name": "two units in doubt read as one",
-      "file": "src/dashboard/spa/control/LoadCard.tsx",
+      "file": "src/ui/control/LoadCard.tsx",
       "find": "unconfirmed.slots.length > 1 ?",
       "replace": "unconfirmed.slots.length > 2 ?",
       "kills": [
@@ -95,28 +95,28 @@
     },
     {
       "name": "the stage says to start a set under a doubt",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "isBrief={hasLoadDoubt}",
       "replace": "isBrief={false}",
       "kills": ["a load nobody could confirm leaves no word about starting a set under it"]
     },
     {
       "name": "a doubted unit is called loaded",
-      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "file": "src/ui/live/EmptyLiveView.tsx",
       "find": "!disconnected && !hasLoadOnCard",
       "replace": "!disconnected",
       "kills": ["a load nobody could confirm shows no weight on the waiting page, for one unit"]
     },
     {
       "name": "a doubted bar is called loaded",
-      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "file": "src/ui/live/EmptyLiveView.tsx",
       "find": "hasLoadOnCard ? null : knownBarLoad",
       "replace": "knownBarLoad",
       "kills": ["a load nobody could confirm shows no weight on the waiting page, for a shared bar"]
     },
     {
       "name": "no card before the first set",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "(stageIsEmpty(model) || hasLoadDoubt)",
       "replace": "hasLoadDoubt",
       "kills": [
@@ -125,7 +125,7 @@
     },
     {
       "name": "a card with no number hides the bar warning",
-      "file": "src/dashboard/spa/control/use-load-card.ts",
+      "file": "src/ui/control/use-load-card.ts",
       "find": "return hasDoubt || nowLbs !== null;",
       "replace": "return hasDoubt || nowLbs !== undefined;",
       "kills": [
@@ -134,7 +134,7 @@
     },
     {
       "name": "a doubt stays on a lift that cannot meet it",
-      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "file": "src/ui/control/load-doubt.ts",
       "find": "doubt.slots.some((slot) => used.includes(slot)) ? doubt : null",
       "replace": "doubt",
       "kills": [
@@ -144,7 +144,7 @@
     },
     {
       "name": "a doubt is lost where the units are not named",
-      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "file": "src/ui/control/load-doubt.ts",
       "find": "if (doubt === null || ofLift === undefined) return doubt;",
       "replace": "if (doubt === null || ofLift === undefined) return null;",
       "kills": [
@@ -154,7 +154,7 @@
     },
     {
       "name": "a set on the doubted unit is not seen",
-      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "file": "src/ui/control/load-doubt.ts",
       "find": "[...ofLift, ...inSet.map(({ slotId }) => slotId)]",
       "replace": "[...ofLift]",
       "kills": [
@@ -163,7 +163,7 @@
     },
     {
       "name": "the list gives the last load in doubt",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "hasLoadDoubt ? withLoadInDoubt(session) : session",
       "replace": "session",
       "kills": [
@@ -173,7 +173,7 @@
     },
     {
       "name": "the header gives a doubted bar its last load",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "hasPlannedLine || hasLoadDoubt ? null",
       "replace": "hasPlannedLine ? null",
       "kills": [
@@ -183,7 +183,7 @@
     },
     {
       "name": "the list gives the load in use beside finished sets",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "&& (!isSetOpen || session.isLoadInDoubt === true)",
       "replace": "&& session.isLoadInDoubt === true",
       "kills": [
@@ -193,7 +193,7 @@
     },
     {
       "name": "the list leaves out what the plan counts",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "planned.active && planUntilLogged(session) === undefined",
       "replace": "planned.active",
       "kills": [
@@ -203,7 +203,7 @@
     },
     {
       "name": "the plan caption is given beside a finished set",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "planned.active && planUntilLogged(session) === undefined",
       "replace": "planned.active && !session.isLoadInDoubt",
       "kills": [
@@ -212,7 +212,7 @@
     },
     {
       "name": "the row gives the plan beside finished sets",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "  if (keepsLiftedLoad(session, live !== null)) {",
       "replace": "  if (!session.isLoadInDoubt && keepsLiftedLoad(session, live !== null)) {",
       "kills": [
@@ -222,7 +222,7 @@
     },
     {
       "name": "a warm-up lends the list its load",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "} else if (session.isLoadInDoubt || planUntilLogged(session) !== undefined) {",
       "replace": "} else if (false) {",
       "kills": [
@@ -231,7 +231,7 @@
     },
     {
       "name": "the list keeps the last set's load while the next one is open",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "&& (!isSetOpen || session.isLoadInDoubt === true)",
       "replace": "&& true",
       "kills": [
@@ -241,7 +241,7 @@
     },
     {
       "name": "the last reading counts as an open set",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "model.live !== null && fatigue !== null",
       "replace": "model.live !== null",
       "kills": [
@@ -251,7 +251,7 @@
     },
     {
       "name": "the set just completed is headed with the load in use",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "if (isPlanned || last === undefined) return prescribedLoad",
       "replace": "if (last !== null) return prescribedLoad",
       "kills": [
@@ -260,7 +260,7 @@
     },
     {
       "name": "a bar's row takes the last finished set's load",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "const lifted = barSetLoad(counted, session, displayUnit);",
       "replace": "const lifted = loads.get(session.exerciseName) ?? null;",
       "kills": [
@@ -270,7 +270,7 @@
     },
     {
       "name": "the row takes the last finished set's load",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "  return workingCompletedSets(session)\n    .filter(",
       "replace": "  return session.completedSets\n    .filter(",
       "kills": [

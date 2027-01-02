@@ -34,6 +34,7 @@ import type { TrainingIntent } from '../schemas/set.js';
 import type { AsymmetryEquation } from '../state/isometric-protocol.js';
 import type { AnchorSelectionReport } from './exercise-baselines.js';
 import type { FailureVerdict } from './failure-harvest.js';
+import type { AttachmentAnswers, Gear, Movement } from '../coaching/types.js';
 import type { StoredReturnClearance } from '../profile/return-clearance.js';
 import type { SessionKind, SessionKindFilter } from './session-kind.js';
 
@@ -647,9 +648,15 @@ export const RIR_REPORT_KIND = 'rir';
 export const RIR_AT_LEAST = 'at_least';
 
 /**
+ * `self_reports.kind` for a planned exercise the lifter chose to skip (VW-1301). `value_text` is the
+ * exercise id. It was not done, so nothing counts it as work.
+ */
+export const SKIPPED_EXERCISE_KIND = 'exercise_skipped';
+
+/**
  * One row of `self_reports` (VMCP-06.12 / B41) — a subjective answer the
  * hardware cannot measure. `kind` names the reporting instrument
- * (`'checkin'`, `'set_note'`, {@link RIR_REPORT_KIND}); `questionCode` distinguishes rows
+ * (`'checkin'`, `'set_note'`, {@link RIR_REPORT_KIND}, {@link SKIPPED_EXERCISE_KIND}); `questionCode` distinguishes rows
  * within one kind. `muscleGroup` and `setId` are absent on every `'checkin'`
  * row, which is session-scoped, not set-scoped.
  */
@@ -860,6 +867,8 @@ export interface SessionPatch {
   /** `null` clears the label: the session is the owner's again. */
   lifter?: string | null;
   preSessionCarbs?: StoredPreSessionCarbs;
+  /** The lift in hand, replaced whole: an id or a name left out is cleared. */
+  exercise?: { id?: string; name?: string };
 }
 
 export interface StoredPreSessionCarbs {
@@ -1613,6 +1622,50 @@ export interface SessionDateSpan {
  */
 export type SetPurpose = 'working' | 'warmup' | 'probe' | 'technique';
 
+/**
+ * What a set was and how many rep rows it has, without the rows or the device's settings. A reader
+ * that takes this cannot reach a rep by mistake: it does not compile.
+ */
+export type SetHead = Pick<
+  StoredSet,
+  | 'id'
+  | 'sessionId'
+  | 'exerciseId'
+  | 'startedAt'
+  | 'endedAt'
+  | 'lifter'
+  | 'source'
+  | 'capture'
+  | 'setPurpose'
+  | 'isWarmup'
+  | 'partial'
+  | 'purposeStated'
+  | 'trainingMode'
+  | 'weightLbs'
+  | 'chainsLbs'
+  | 'damperLevel'
+  | 'loadBasis'
+  | 'loggedReps'
+  | 'statedRir'
+  | 'firmwareRepCount'
+  | 'firmwareRepsJson'
+  | 'deviceId'
+  | 'side'
+  | 'limb'
+  | 'coupling'
+  | 'bilateralGroupId'
+> & { readonly reps: { readonly length: number } };
+
+/** Which of the owner's training sets {@link SessionStore.listSetHeads} gives. They compose. */
+export interface SetHeadsFilter {
+  exerciseId?: string;
+  sessionId?: string;
+  /** Inclusive lower bound on `startedAt`. */
+  from?: string;
+  /** Inclusive upper bound on `startedAt`. */
+  to?: string;
+}
+
 /** Filter parameters for `countSets`. */
 export interface SetCountFilter {
   userId?: string;
@@ -1967,6 +2020,12 @@ export interface StoredTrainingProfile {
    * three answers was given: what a limit is never reaches the store.
    */
   returnClearance?: StoredReturnClearance;
+  /** What a block draft may use (v58, VW-1300). Absent: never asked. */
+  gear?: Gear;
+  /** Movements a draft must leave out. `[]`: asked, none. Absent: never asked. */
+  avoid?: readonly Movement[];
+  /** Yes or no for each attachment asked about. A missing key: not answered. */
+  attachments?: AttachmentAnswers;
   onboardedAt?: string;
   /** Per-field `{field: 'user'|'llm'|'default'}` — which answers the user
    * actually gave and which were assumed on their behalf. */
@@ -2507,6 +2566,12 @@ export interface SessionStore extends ExerciseSetupStore {
     startedBefore?: string;
     excludeSessionIds?: readonly string[];
   }): Promise<WorkingLoad[]>;
+
+  /**
+   * The OWNER's training sets, oldest first, each with its rep count and no rep rows (VW-1298).
+   * For a reader of whole histories: the rows are most of what such a read costs.
+   */
+  listSetHeads(filter: SetHeadsFilter): Promise<SetHead[]>;
 
   // --- Self-reports (VMCP-06.12 / B41) ---
 
@@ -3223,6 +3288,9 @@ export interface SessionStore extends ExerciseSetupStore {
    */
   getReportedRir(setId: string): Promise<ReportedRir | undefined>;
 
+  /** {@link getReportedRir} for many sets in one read. A set with no report has no entry. */
+  getReportedRirs(setIds: readonly string[]): Promise<Map<string, ReportedRir>>;
+
   /** Replace the report on a set, or remove it with `null`. A harvested failure verdict stays. */
   putReportedRir(set: StoredSet, rir: ReportedRir | null): Promise<void>;
 
@@ -3259,23 +3327,23 @@ export interface SessionStore extends ExerciseSetupStore {
   refitStaleRirVelocityModels(): Promise<RirVelocityRefitCounts>;
 
   /**
-   * Run `fn` as one caller-owned transaction (VW-512): every store call it awaits joins as a
-   * savepoint, and all of its writes commit when `fn` resolves or roll back when it throws.
-   * Callers queue first-in first-out, one open transaction at a time. While one is open, a store
-   * call from outside its async context throws `STORE_TRANSACTION_BUSY` rather than joining it,
-   * and a nested `transaction` from inside becomes a savepoint. Nest in sequence: a second nested
-   * `transaction` opened beside one still open throws `STORE_TRANSACTION_OVERLAP`. `fn` should
-   * await only the store: a transaction that spans an event-loop turn logs a warning, and one
-   * still open after `TRANSACTION_STALL_WARN_MS` logs another.
+   * Run `fn` as one caller-owned transaction (VW-512, VW-1301). `fn` gets `tx`, this same store
+   * allowed inside, and must use nothing else: its writes commit when `fn` resolves and roll back
+   * when it throws. Callers queue first-in first-out, one open transaction at a time.
    *
-   * Two hazards follow from ownership, and neither is detected:
-   * - Deadlock: if `fn` awaits a promise started outside its context that itself calls
-   *   `transaction`, that call queues behind `fn`, and `fn` never resolves.
-   * - Same-turn foreign work: a foreign microtask that runs while `fn` is pending throws
-   *   `STORE_TRANSACTION_BUSY`, even within one macrotask. So never run an audited action beside
-   *   other store work in `Promise.all`; await it alone.
+   * While one is open, every call on another store object throws `STORE_TRANSACTION_BUSY`, reads
+   * too. `tx.transaction` is a savepoint with a `tx` of its own, and the outer `tx` is refused
+   * until it ends. A second one opened beside it throws `STORE_TRANSACTION_OVERLAP`, and a `tx`
+   * used after its transaction throws `STORE_TRANSACTION_OVER`.
+   *
+   * `fn` should await only the store: a transaction that spans an event-loop turn logs a warning,
+   * and one still open after `TRANSACTION_STALL_WARN_MS` logs another.
+   *
+   * At that limit every caller still queued is refused with `STORE_TRANSACTION_BUSY`, and so is
+   * each new one until the transaction ends. Without that, an `fn` that awaits `transaction` on the
+   * outer store would wait for ever behind itself.
    */
-  transaction<T>(fn: () => Promise<T>): Promise<T>;
+  transaction<T>(fn: (tx: SessionStore) => Promise<T>): Promise<T>;
 
   /** Release the underlying database handle. Idempotent. */
   close(): Promise<void>;

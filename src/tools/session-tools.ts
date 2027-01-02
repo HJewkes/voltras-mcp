@@ -4,8 +4,7 @@
 //   * `session.start` — begins a session, validating exercise context (R21).
 //   * `session.end` — closes the session, force-ending any active set with
 //     `partialReason: 'session_end'` (EC-06) before writing the final row, then
-//     dropping the rendered coach results in the local outbox when
-//     `VMCP_TRUECOACH_OUTBOX=on` (a by-product; it cannot fail the close).
+//     running `state.afterSessionEnd` (by-products; none can fail the close).
 //   * `session.list` — read-side query, default sort `startedAt:desc` (R19).
 //   * `session.get` — composes a stored session with its sets.
 //
@@ -27,12 +26,14 @@
 // enforces "at least one"; this file enforces "if both, id wins" by clearing
 // `exerciseName` whenever `exerciseId` is present before persisting.
 
+import { runAfterSessionEnd } from '../state/after-session-end.js';
 import { endStaleLiveSession } from '../state/idle-session-close.js';
 import { LeaseLostError } from '../state/lease-fence.js';
-import { isLoanRevoked } from '../state/loan-scope.js';
+import { saveHeldSets } from '../state/unsaved-sets.js';
+import { log } from '../logger.js';
 import { UserFacingError } from '../errors.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 import type { z } from 'zod';
 import { type TrainingMode, TrainingModeNames } from '@voltras/node-sdk';
 
@@ -77,7 +78,6 @@ import type { SetEndRelease } from '../state/motor-release.js';
 import { refuseUnclearedReturn, startingKind } from './return-hold.js';
 import { wrapHandler } from './helpers.js';
 import { buildSessionExerciseChangedPayload } from '../state/channel-payloads.js';
-import { writeSessionOutbox } from '../integrations/truecoach/outbox.js';
 import { MUSCLE_MAP_VERSION } from '../exercises/muscle-map.js';
 
 /**
@@ -406,13 +406,16 @@ async function startSession(
   // (session.start requires no active session, so any latch is stale) cannot
   // block this session's first set.start. `arm` alone does not clear the
   // latch.
-  slot.modeRevertGuard.reset();
-  const requestedMode = trainingModeFromSnapshot(slot.live.snapshotDevice().trainingMode);
-  if (requestedMode !== undefined) {
-    slot.modeRevertGuard.arm(requestedMode);
-  }
+  armModeRevertGuard(slot);
 
   return { sessionId };
+}
+
+/** Forget any earlier latch, and watch for a change from the mode the unit is in now. */
+export function armModeRevertGuard(slot: SlotState): void {
+  slot.modeRevertGuard.reset();
+  const mode = trainingModeFromSnapshot(slot.live.snapshotDevice().trainingMode);
+  if (mode !== undefined) slot.modeRevertGuard.arm(mode);
 }
 
 /**
@@ -470,13 +473,9 @@ function sessionHasAttributedSet(slot: SlotState): boolean {
  * what makes switching exercises between sets, without ending the session,
  * the feature's point.
  *
- * Deferred persistence: no direct `store.putSession` call here. The stored
- * session row's `exerciseId`/`exerciseName` are already advisory-only
- * ("the session-level column stays as a hint" — sqlite-store.ts) and get
- * refreshed from `active.exerciseId`/`exerciseName` the next time the
- * session row is written (`session.end`). A crash between this call and
- * `session.end` loses the in-memory pointer, same as any other live-only
- * LiveState mutation.
+ * The stored row follows at once, so that a workout continued after a crash is
+ * on the lift it was on (VW-1282). A failed write is only logged: the live
+ * pointer has moved, and `session.end` writes the row again.
  */
 async function setSessionExercise(
   state: ServerState,
@@ -552,12 +551,27 @@ async function setSessionExercise(
     previous,
   );
   state.channels.forSlot(input.slot ?? PRIMARY_SLOT).publish(payload);
+  await storeExercise(state, active.sessionId, exerciseId, exerciseName);
 
   return {
     sessionId: active.sessionId,
     ...(exerciseId !== undefined ? { exerciseId } : {}),
     ...(exerciseName !== undefined ? { exerciseName } : {}),
   };
+}
+
+async function storeExercise(
+  { store }: ServerState,
+  sessionId: string,
+  id: string | undefined,
+  name: string | undefined,
+): Promise<void> {
+  const exercise = { ...(id === undefined ? {} : { id }), ...(name === undefined ? {} : { name }) };
+  try {
+    await store.patchSession(sessionId, { exercise });
+  } catch (err) {
+    log.warn('session.set_exercise: the stored session still names the old exercise', err);
+  }
 }
 
 /**
@@ -611,11 +625,23 @@ function trainingModeFromSnapshot(name: string | undefined): TrainingMode | unde
   return undefined;
 }
 
+interface SessionEndResult {
+  ok: true;
+  checkin?: CheckinWriteResult;
+  /** Finished sets still held in memory (VW-1306). */
+  unsaved_sets?: number;
+  unsaved_note?: string;
+}
+
+const UNSAVED_NOTE =
+  'The session ended, but a finished set could not be saved yet. It is kept in memory. Keep ' +
+  'Voltras running: it is saved with the next set, or when Voltras stops.';
+
 async function endSession(
   state: ServerState,
   slotId: string | undefined,
   checkin: z.infer<typeof SessionEndInput>['checkin'],
-): Promise<{ ok: true; checkin?: CheckinWriteResult } & ReturnType<typeof motorStopReport>> {
+): Promise<SessionEndResult & Awaited<ReturnType<typeof motorStopReport>>> {
   const resolvedSlotId = slotId ?? PRIMARY_SLOT;
   const slot = getSlot(state, resolvedSlotId);
   const active = slot.live.session;
@@ -646,7 +672,7 @@ async function endSession(
   }
 
   // VW-1166: the close above can outlast a loan. The slot may hold the coach's next session now.
-  if (isLoanRevoked()) throw new LeaseLostError('session.end', resolvedSlotId);
+  if (state.lease.isLoanOver()) throw new LeaseLostError('session.end', resolvedSlotId);
 
   // VMCP-02.72: clear the mode-revert guard on the session boundary. A latched
   // safety abort must not outlive the session that produced it — the
@@ -688,15 +714,18 @@ async function endSession(
     );
   }
   await state.store.putSession(stored);
+  const unsavedSets = await saveHeldSets(state);
   // Strictly after the session row lands: the outbox renders from the store,
-  // so it has to read the ended session, and it must never be able to fail a
-  // close that already succeeded (it swallows its own errors).
-  await writeSessionOutbox(state, active.sessionId);
+  // so it has to read the ended session.
+  await runAfterSessionEnd(state, active.sessionId);
   void finalizedSession; // referenced via `active` snapshot for upsert payload
-  const release = motorStopReport(state, resolvedSlotId, motorStop);
-  return checkinResult !== undefined
-    ? { ok: true, checkin: checkinResult, ...release }
-    : { ok: true, ...release };
+  const release = await motorStopReport(state, resolvedSlotId, motorStop);
+  return {
+    ok: true,
+    ...(checkinResult === undefined ? {} : { checkin: checkinResult }),
+    ...(unsavedSets === 0 ? {} : { unsaved_sets: unsavedSets, unsaved_note: UNSAVED_NOTE }),
+    ...release,
+  };
 }
 
 interface CheckinTarget {

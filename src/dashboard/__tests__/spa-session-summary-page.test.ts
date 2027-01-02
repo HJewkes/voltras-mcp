@@ -45,7 +45,7 @@ vi.mock('@titan-design/react-ui', async (importOriginal) => ({
 }));
 
 const { useIsNarrowViewport, useIsWideViewport } = await import('../spa/use-viewport.js');
-const { SessionSummaryPage } = await import('../spa/planner/SessionSummaryPage.js');
+const { SessionSummaryPage } = await import('../../ui/summary/SessionSummaryPage.js');
 const { dashboardStore } = await import('../spa/store.js');
 
 let root: Root | null = null;
@@ -100,6 +100,12 @@ function fullSessionAdding(exercise: string): SessionSummaryView {
       : e,
   );
   return { ...view, exercises };
+}
+
+/** How wide the first `n` columns of a set's row are. */
+function columnWidths(row: HTMLElement | undefined, n: number): string[] {
+  const cells = [...(row?.firstElementChild?.children ?? [])] as HTMLElement[];
+  return cells.slice(0, n).map((cell) => cell.style.width);
 }
 
 function count(text: string, needle: string): number {
@@ -351,12 +357,12 @@ describe('a bar two units share (VW-1177)', () => {
 
   it('gives a longer load a wider column on a phone', async () => {
     vi.mocked(useIsNarrowViewport).mockReturnValue(true);
-    const columns = async (half: number): Promise<string | undefined> =>
-      all(await mountView(onBar(half)), 'summary-set')[0]?.style.gridTemplateColumns;
+    const columns = async (half: number): Promise<string[]> =>
+      columnWidths(all(await mountView(onBar(half)), 'summary-set')[0], 2);
 
-    expect(await columns(40)).toMatch(/^66px 82px/);
+    expect(await columns(40)).toEqual(['66px', '82px']);
     act(() => root?.unmount());
-    expect(await columns(70)).toMatch(/^66px 96px/);
+    expect(await columns(70)).toEqual(['66px', '96px']);
   });
 });
 
@@ -389,12 +395,12 @@ describe('a dumbbell lift logged by hand (VW-1177)', () => {
 
   it('gives a three-digit load a wider column on a phone, so "each" is not cut off', async () => {
     vi.mocked(useIsNarrowViewport).mockReturnValue(true);
-    const columns = async (weightLbs: number): Promise<string | undefined> =>
-      all(await mountView(onDumbbells(weightLbs)), 'summary-set')[0]?.style.gridTemplateColumns;
+    const columns = async (weightLbs: number): Promise<string[]> =>
+      columnWidths(all(await mountView(onDumbbells(weightLbs)), 'summary-set')[0], 2);
 
-    expect(await columns(35)).toMatch(/^66px 82px/);
+    expect(await columns(35)).toEqual(['66px', '82px']);
     act(() => root?.unmount());
-    expect(await columns(105)).toMatch(/^66px 96px/);
+    expect(await columns(105)).toEqual(['66px', '96px']);
   });
 });
 
@@ -418,6 +424,16 @@ describe('where the cards go (VW-1177)', () => {
     expect(columnsOf(container)).toEqual([4]);
     expect(names[0]).toMatch(/^Cable Romanian Deadlift/);
     expect(names[3]).toMatch(/^Face Pull/);
-    expect(all(container, 'summary-set')[2]?.textContent).toBe('1120 lb×1214%');
+    expect(
+      all(container, 'summary-set')
+        .slice(0, 5)
+        .map((row) => row.textContent),
+    ).toEqual([
+      'Warm-up60 lb×85%',
+      'Warm-up90 lb×66%',
+      '1120 lb×1214%',
+      '2120 lb×1118%',
+      '3120 lb×1023%',
+    ]);
   });
 });

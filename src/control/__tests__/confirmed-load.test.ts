@@ -52,7 +52,7 @@ const cascade = (slots: string[], weightLbs: number) =>
   });
 async function tapApply() {
   const { id, perUnitLbs } = (await readOfferedLoad(bench.state)) as LoadOffer;
-  const report = await bench.tap(applyLoadCommand(bench.deps), {
+  const report = await bench.tap(applyLoadCommand(), {
     offerId: id,
     shownLbs: perUnitLbs,
   });

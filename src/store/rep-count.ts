@@ -9,7 +9,7 @@
 import type { StoredSet } from './types.js';
 
 export type RepCountBearing = Pick<StoredSet, 'firmwareRepCount' | 'loggedReps'> & {
-  readonly reps: readonly unknown[];
+  readonly reps: { readonly length: number };
 };
 
 /** The device count, else the count the lifter stated, else the rep rows. */

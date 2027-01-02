@@ -9,12 +9,14 @@ import { captureTools } from '../../actions/capture-handlers.js';
 import { loadConfig } from '../../config.js';
 import type { SlotResult } from '../../state/bilateral-cascade.js';
 import type { SettingsReport } from '../../state/cascade-read-back.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
+import { onLoan } from '../../state/loan-scope.js';
 import { registerDeviceTools } from '../../tools/device-tools.js';
 import { textResult } from '../../tools/helpers.js';
 import { registerPlanTools } from '../../tools/plan-tools.js';
 import { registerSessionTools } from '../../tools/session-tools.js';
-import { captureDeviceHandlers } from '../capture-device-handlers.js';
+import { bindUnits } from '../capture-device-handlers.js';
 import type { CommandResult } from '../run-command.js';
 import { addUnit } from './fixtures/release-units.js';
 
@@ -56,8 +58,9 @@ function connect(slotId: string, setters: Setters = {}): void {
 
 /** Run the cascade the way a command does: on a loan. */
 async function cascade(): Promise<CommandResult> {
-  const handlers = captureDeviceHandlers(state);
-  const loan = await state.lease.borrow(() => handlers['bilateral.cascade'](ASKED));
+  const loan = await state.lease.borrow((own) =>
+    bindUnits(onLoan(state, own)).handlers['bilateral.cascade'](ASKED),
+  );
   if (!loan.ok) throw new Error(`no loan: ${loan.reason}`);
   return loan.value;
 }
@@ -141,7 +144,7 @@ describe('any other captured handler', () => {
     const handler = () => textResult({ ok: false, detail: 'kept' });
     const answered = new Map([...tools, ['session.end', { paramsShape: {}, handler }]]);
     vi.mocked(captureTools).mockReturnValueOnce(answered);
-    const handlers = captureDeviceHandlers(state);
+    const { handlers } = bindUnits(onLoan(state, { revoked: false }));
     expect(await handlers['session.end']({})).toMatchObject({
       outcome: 'failed',
       error: 'TOOL_ERROR',

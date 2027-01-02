@@ -9,8 +9,8 @@
 import { mapSdkError, UserFacingError } from '../errors.js';
 import { log } from '../logger.js';
 import { endStaleLiveSession } from '../state/idle-session-close.js';
-import { isLoanRevoked } from '../state/loan-scope.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
+import type { LeftOutUnit } from '../state/set-aside.js';
 import type { ControlHandlers } from './capture-device-handlers.js';
 import type { CommandResult } from './run-command.js';
 
@@ -19,8 +19,11 @@ export interface WorkoutResult {
   /** `null` when the sessions that ended were not linked to a planned workout. */
   workoutId: string | null;
   units: { slot: string; sessionOpen: boolean }[];
+  /** A warning on "End workout": the lifter went on without these, and they may hold a load. */
+  mayStillBeLoaded?: LeftOutUnit[];
 }
 
+/** The units as one command has them: both parts belong to its own loan (`bindUnits`). */
 export interface WorkoutDeps {
   state: ServerState;
   handlers: ControlHandlers;
@@ -30,6 +33,8 @@ export class Refusal extends UserFacingError {
   constructor(
     readonly code: string,
     message: string,
+    /** What a screen can act on. Plain data, and never a load. */
+    readonly result?: object,
   ) {
     super(message);
     this.name = 'Refusal';
@@ -46,7 +51,8 @@ export async function checkThen<P>(
     plan = await check;
   } catch (err) {
     const { code, message } = mapSdkError(err);
-    return { outcome: 'refused', error: code, message };
+    const result = err instanceof Refusal ? err.result : undefined;
+    return { outcome: 'refused', error: code, message, ...(result && { result }) };
   }
   return act(plan);
 }
@@ -60,7 +66,7 @@ export async function endSessions(
   slots: readonly SlotState[],
 ): Promise<string[]> {
   for (const { slotId, live } of slots) {
-    if (isLoanRevoked()) break;
+    if (state.lease.isLoanOver()) break;
     const { session } = live;
     if (session === undefined) continue;
     const isEnded =
@@ -69,7 +75,7 @@ export async function endSessions(
     // Either one forgets the session before it stores the end. Put it back, so that the
     // screen still shows it and the next "End workout" can finish.
     // Not once the loan is over: the coach may have ended it, or opened another.
-    if (!isEnded && !isLoanRevoked()) live.startSession(session);
+    if (!isEnded && !state.lease.isLoanOver()) live.startSession(session);
   }
   return slots.filter(({ live }) => live.session !== undefined).map(({ slotId }) => slotId);
 }

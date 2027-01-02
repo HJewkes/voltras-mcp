@@ -17,15 +17,15 @@ vi.hoisted(() => {
 
 import type { Snapshot } from '../spa/adapter.js';
 import { forgetWriteToken } from '../spa/api-client.js';
-import { lock, unlock } from '../spa/control/control-lock.js';
+import { lock, unlock } from '../../ui/control/control-lock.js';
 import {
   confirmLoad,
   cancelLoad,
   loadStore,
   resumeLoad,
   tapLoad,
-} from '../spa/control/load-taps.js';
-import { readLoadView, retryLoad } from '../spa/control/load-view.js';
+} from '../../ui/control/load-taps.js';
+import { readLoadView, retryLoad } from '../../ui/control/load-view.js';
 import { dashboardStore } from '../spa/store.js';
 import {
   FRESHNESS,
@@ -35,7 +35,7 @@ import {
   rest,
   unit,
   view,
-} from '../spa/control/__tests__/load-card-fixture.js';
+} from '../../ui/control/__tests__/load-card-fixture.js';
 
 type Answer = () => Promise<Response>;
 let sent: { path: string; body: Record<string, unknown> }[];

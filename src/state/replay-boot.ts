@@ -101,6 +101,9 @@ function isolated(config: Config, dir: string): Config {
     dashboardControl: 'off',
     pairedDevicesPath: join(dir, 'paired-devices.json'),
     unitLockPath: join(dir, 'unit-owner.lock'),
+    // Without an address the copy is never synced.
+    syncServer: undefined,
+    syncKeyPath: join(dir, 'sync-key.json'),
     journal: { ...config.journal, enabled: false, dir: join(dir, 'journal') },
     trueCoachOutbox: 'off',
     trueCoachSubmitOnEnd: 'off',

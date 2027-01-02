@@ -8,8 +8,8 @@ sources:
   - src/state/event-bridge.ts
   - src/tools/metrics-tools.ts
   - src/analytics/rom-integrity.ts
-  - src/dashboard/spa/panels/fatigue-view.ts
-  - src/dashboard/spa/live-page/fatigue-model.ts
+  - src/ui/live/fatigue-view.ts
+  - src/ui/live/fatigue-model.ts
   - src/tools/isometric-tools.ts
   - docs/push-events.md
   - package.json
@@ -82,10 +82,10 @@ and it scores each rep against it (`src/tools/metrics-tools.ts`<!-- anchor: '`qu
 
 **Tempo** is how long each part of a rep takes: lowering, pause at the bottom, lifting, pause at
 the top. The live card shows your set's tempo next to the target tempo when there is one
-(`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: targetTempoSeconds -->).
+(`src/ui/live/fatigue-view.ts`<!-- anchor: targetTempoSeconds -->).
 
 The card also carries three lights under its fatigue verdict: velocity loss, form (ROM) and
-tempo (`src/dashboard/spa/live-page/fatigue-model.ts`<!-- anchor: three dimension lights -->,
+tempo (`src/ui/live/fatigue-model.ts`<!-- anchor: three dimension lights -->,
 `src/tools/metrics-tools.ts`<!-- anchor: A ROM or tempo alarm OVERRIDES -->). A ROM or tempo alarm turns the verdict to form breakdown,
 even when your speed looks fine. [Fatigue and pacing](/concepts/fatigue-and-pacing#the-fatigue-verdict)
 explains the lights and how they combine.
@@ -98,10 +98,10 @@ Most push events name their slot, so the two rep streams stay apart
 
 The live card stays one card. Its verdict and lights describe you as a whole. The only per-side
 figure on it is the imbalance: the gap in mean rep speed between the two sides, as a share of the
-faster side (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: function buildAsymmetry( -->). If the two units were set up differently,
+faster side (`src/ui/live/fatigue-view.ts`<!-- anchor: function buildAsymmetry( -->). If the two units were set up differently,
 the card withholds that figure and shows the reason instead. A different anchor makes the same
 load a different effort, so the gap would describe the rig, not you
-(`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: function liveSetupSignature -->, `src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: return compareSetupSignatures( -->).
+(`src/ui/live/fatigue-view.ts`<!-- anchor: function liveSetupSignature -->, `src/ui/live/fatigue-view.ts`<!-- anchor: return compareSetupSignatures( -->).
 
 [`isometric.measure_imbalance`](/reference/isometric) is the formal test. It tests each side in
 turn with a rest between them, 120 seconds by default. When your dominant side is known, it tests

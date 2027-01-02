@@ -2,14 +2,16 @@
 // up: 90 lb on a shared bar, 45 on each unit.
 
 import { fence, LeaseLostError, waitFenced } from '../../../state/lease-fence.js';
+import { setAsideUnit, takeBackUnit } from '../../../state/set-aside.js';
 import { makeVoiceWeight } from '../../../tools/voice-weight-context.js';
 import { installDashboardControl } from '../../install.js';
 import { readOfferedLoad } from '../../read-offer.js';
 import type { LoadOffer } from '../../offered-load.js';
 import { controlCommand, type CommandResult } from '../../run-command.js';
+import type { WorkoutDeps } from '../../workout-sessions.js';
 import { takeLoads, type LoadUnit } from './load-units.js';
 import { reportLater, type LoanWorld } from './loan-world.js';
-import { BAR, confirmCard, openPress, planPress } from './offered-lift.js';
+import { BAR, confirmCard, openPress, planPress, PRESS } from './offered-lift.js';
 import { failStore, planLift, type Bench } from './workout-bench.js';
 
 const SIDES = ['left', 'right'] as const;
@@ -26,6 +28,8 @@ export interface Scenario {
   prepare(bench: Bench, world: () => LoanWorld): Promise<object | void>;
   /** Runs once the world is watched, before the command. */
   arrange?(bench: Bench, world: LoanWorld): void;
+  /** Before the next set, when that set needs both units again. */
+  afterwards?(bench: Bench): void;
   /** In place of a tap on `path`. */
   run?(bench: Bench, world: LoanWorld): Promise<unknown>;
 }
@@ -35,6 +39,17 @@ export const tapPath = (bench: Bench, path: string, input: object = {}): Promise
 
 async function openBoth(bench: Bench): Promise<void> {
   for (const side of SIDES) await openPress(bench, side);
+}
+
+function goOnWithoutLeft(bench: Bench): void {
+  bench.live('left').applySettings({ deviceId: 'unit-left' });
+  Object.assign(bench.state.slots.get('left')!.client, { isConnected: false });
+  setAsideUnit(bench.state, 'unit-left');
+}
+
+function connectLeftAgain(bench: Bench): void {
+  Object.assign(bench.state.slots.get('left')!.client, { isConnected: true });
+  takeBackUnit(bench.state, 'unit-left');
 }
 
 async function openIdle(bench: Bench): Promise<void> {
@@ -75,9 +90,9 @@ function openSetOnce(bench: Bench, world: LoanWorld): void {
 
 /** No command of today waits on its fence, so this one stands in for the next that does. */
 function waitOnFence(bench: Bench, world: LoanWorld): Promise<unknown> {
-  const run = async (): Promise<CommandResult> => {
-    await bench.state.store.listOpenSessions();
-    const held = fence(bench.state, 'test');
+  const run = async ({ state }: WorkoutDeps): Promise<CommandResult> => {
+    await state.store.listOpenSessions();
+    const held = fence(state, 'test');
     void world.wait(3000, () => undefined);
     try {
       await waitFenced(3000, held, 'left');
@@ -91,7 +106,7 @@ function waitOnFence(bench: Bench, world: LoanWorld): Promise<unknown> {
     return { outcome: 'ok', result: null };
   };
   const spec = { name: 'control.test_wait', path: '/api/control/t', level: 'load' } as const;
-  return bench.tap(controlCommand({ ...spec, input: {}, run }));
+  return bench.tap(controlCommand({ ...spec, input: {}, run: (_input, units) => run(units) }));
 }
 
 export const SCENARIOS: readonly Scenario[] = [
@@ -120,6 +135,30 @@ export const SCENARIOS: readonly Scenario[] = [
       await openBoth(bench);
       return { exerciseId: FLY };
     },
+  },
+  {
+    name: 'start workout, past a lift to skip',
+    path: START,
+    prepare: async (bench) => {
+      await planLift(bench.state, 'day-a', FLY, 2);
+      bench.connect(...SIDES);
+      await confirmCard(bench, BAR);
+      return { workoutId: 'day-a', skipExerciseIds: [PRESS] };
+    },
+    arrange: goOnWithoutLeft,
+    afterwards: connectLeftAgain,
+  },
+  {
+    name: 'skip exercise',
+    path: '/api/control/skip-exercise',
+    prepare: async (bench) => {
+      await planLift(bench.state, 'day-a', FLY, 2);
+      await openBoth(bench);
+      await confirmCard(bench, BAR, undefined, FLY);
+      return { exerciseId: FLY };
+    },
+    arrange: goOnWithoutLeft,
+    afterwards: connectLeftAgain,
   },
   { name: 'end workout', path: END, prepare: openBoth },
   {

@@ -44,6 +44,8 @@ describe('loadConfig', () => {
       remotePort: 7724,
       pairedDevicesPath: expect.stringMatching(/\.voltras\/paired-devices\.json$/),
       unitLockPath: expect.stringMatching(/\.voltras\/unit-owner\.lock$/),
+      syncServer: undefined,
+      syncKeyPath: expect.stringMatching(/\.voltras\/sync-key\.json$/),
       dashboardControl: 'off',
       journal: expect.objectContaining({ enabled: false, retentionDays: 90 }),
     });

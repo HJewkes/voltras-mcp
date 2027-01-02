@@ -12,7 +12,7 @@
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Exercise } from '../exercises/exercise-service.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 import type { z } from 'zod';
 
 import { openReEntryWindowEnd } from '../analytics/re-entry-window.js';
@@ -47,7 +47,8 @@ interface PlaceholderTools {
   get(name: string): RegisteredTool | undefined;
 }
 
-type SetLogArgs = z.infer<typeof SetLogInput>;
+/** A set can be told without its load, as in the app. The tool asks for one. */
+type SetLogArgs = Omit<z.infer<typeof SetLogInput>, 'weightLbs'> & { weightLbs?: number };
 
 /** What the coach reads back after a log, and what the window says about it. */
 export interface SetLogResult {
@@ -55,7 +56,7 @@ export interface SetLogResult {
   sessionId: string;
   exerciseId: string;
   exerciseName: string;
-  weightLbs: number;
+  weightLbs: number | null;
   loadBasis: LoadBasis | null;
   reps: number;
   rir: number | null;
@@ -126,7 +127,7 @@ export async function logSet(state: ServerState, input: SetLogArgs): Promise<Set
     sessionId: day.sessionId,
     exerciseId: exercise.id,
     exerciseName: exercise.name,
-    weightLbs: input.weightLbs,
+    weightLbs: input.weightLbs ?? null,
     loadBasis: loadBasis ?? null,
     reps: input.reps,
     rir: input.rir ?? null,
@@ -199,7 +200,7 @@ function resolveLifter(state: ServerState, stated: string | null | undefined): s
 }
 
 /** Today's local day as a half-open instant range, for one lifter. */
-function todayRange(nowIso: string, lifter: string | undefined): LoggedDayRange {
+export function todayRange(nowIso: string, lifter: string | undefined): LoggedDayRange {
   const today = new Date(localMidnightIso(localDate(nowIso)));
   const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
   return {
@@ -254,7 +255,7 @@ function loggedSet(
     startedAt: at.now,
     endedAt: at.now,
     partial: false,
-    weightLbs: input.weightLbs,
+    ...(input.weightLbs === undefined ? {} : { weightLbs: input.weightLbs }),
     setPurpose: input.setPurpose ?? 'working',
     ...purposeStatedFields(input.setPurpose),
     userId: LOCAL_USER_ID,
@@ -274,8 +275,9 @@ export function describeLoggedSet(
   name: string,
   set: Pick<StoredSet, 'weightLbs' | 'loadBasis' | 'loggedReps' | 'statedRir' | 'setPurpose'>,
 ): string {
-  const load =
-    set.loadBasis === 'dumbbell_each' ? `${set.weightLbs} each hand` : `${set.weightLbs}`;
+  const lbs = set.weightLbs === undefined ? 'no weight given' : `${set.weightLbs}`;
+  const isEach = set.loadBasis === 'dumbbell_each' && set.weightLbs !== undefined;
+  const load = isEach ? `${lbs} each hand` : lbs;
   const rir = set.statedRir === undefined ? '' : `, ${set.statedRir} in reserve`;
   const purpose =
     set.setPurpose === undefined || set.setPurpose === 'working' ? '' : ` (${set.setPurpose})`;

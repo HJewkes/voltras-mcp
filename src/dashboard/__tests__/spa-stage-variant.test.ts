@@ -17,18 +17,18 @@ import {
   type Snapshot,
   type SnapshotDeviceEntry,
 } from '../spa/adapter.js';
-import { type LiveViewSources } from '../spa/panels/live-view.js';
+import { type LiveViewSources } from '../../ui/live/live-view.js';
 import {
   mapStoreToDivergingHeroModel,
   mapStoreToFatigueModel,
-} from '../spa/panels/fatigue-view.js';
-import { hasBoundSide } from '../spa/live-page/diverging-stage-model.js';
+} from '../../ui/live/fatigue-view.js';
+import { hasBoundSide } from '../../ui/live/diverging-stage-model.js';
 import {
   boundLimbSides,
   isSlotBound,
   readVariantOverride,
   selectLiveVariant,
-} from '../spa/live-page/stage-variant.js';
+} from '../../ui/live/stage-variant.js';
 
 // --- Fixtures ----------------------------------------------------------------
 

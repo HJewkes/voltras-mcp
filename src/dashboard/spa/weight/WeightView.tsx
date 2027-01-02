@@ -21,7 +21,7 @@ import {
 } from '@titan-design/react-ui';
 
 import type { WeightOverview } from '../../read-models/weight-overview.js';
-import type { MassUnit } from '../live-page/mass.js';
+import type { MassUnit } from '../../../ui/live/mass.js';
 import { SPACE } from '../planner/design.js';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage.js';
 import { routeHash } from '../routing.js';

@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a measurement is mixed from two",
+      "file": "src/sync/rig/rules.ts",
+      "find": "[MEASUREMENT]",
+      "replace": "[]",
+      "kills": [
+        "a rig changed on two devices takes the whole of the later measurement, and notes the other"
+      ]
+    },
+    {
+      "name": "the order of the two sides decides",
+      "file": "src/sync/rig/rules.ts",
+      "find": "compareByRank(a, b) <= 0 ? [a, b] : [b, a]",
+      "replace": "compareByRank(a, b) <= 9 ? [a, b] : [b, a]",
+      "kills": [
+        "a rig changed on two devices takes the whole of the later measurement, and notes the other"
+      ]
+    }
+  ]
+}

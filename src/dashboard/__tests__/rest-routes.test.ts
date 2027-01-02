@@ -9,13 +9,14 @@ import { LiveSignalHub, type LiveSignalEvent } from '../../state/live-signal.js'
 import type { ActiveSet } from '../../state/live-state.js';
 import { RestAdjustment } from '../../state/rest-adjustment.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
+import { SqliteSessionStore } from '../../store/sqlite-store.js';
 import {
   startDashboardServer,
   type DashboardServerHandle,
   type DashboardServerState,
 } from '../server.js';
 import { initialAccumulatorState, reduceSnapshot, type Snapshot } from '../spa/adapter.js';
-import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
+import { mapStoreToDashboardModel } from '../../ui/live/live-view.js';
 import { WRITE_TOKEN_HEADER } from '../write-guard.js';
 
 const ENDED_AT = '2026-09-18T12:01:00.000Z';
@@ -98,7 +99,7 @@ function makeState(): DashboardServerState {
     actionTools: new Map(
       ['timer.start', 'timer.cancel', 'timer.wait'].map((name) => [
         name,
-        { paramsShape: {}, handler: toolCalls },
+        { paramsShape: {}, handler: toolCalls, handlerOn: () => toolCalls },
       ]),
     ),
     channels: { publish: channelCalls },
@@ -341,7 +342,9 @@ describe('a rest tap', () => {
 
   it('leaves no change when its transaction fails', async () => {
     await extend('a1');
-    vi.spyOn(store, 'completeUiAction').mockRejectedValueOnce(new Error('disk full'));
+    vi.spyOn(SqliteSessionStore.prototype, 'completeUiAction').mockRejectedValueOnce(
+      new Error('disk full'),
+    );
 
     expect((await extend('a2')).status).toBe(500);
 
@@ -352,7 +355,9 @@ describe('a rest tap', () => {
 
   it('keeps the first tap when a resend of its id fails', async () => {
     await extend('a1');
-    vi.spyOn(store, 'claimUiAction').mockRejectedValueOnce(new Error('disk full'));
+    vi.spyOn(SqliteSessionStore.prototype, 'claimUiAction').mockRejectedValueOnce(
+      new Error('disk full'),
+    );
 
     expect((await extend('a1')).status).toBe(500);
 

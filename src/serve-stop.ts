@@ -21,6 +21,7 @@ import { checkWriteAccess, type RequestAccess } from './dashboard/write-guard.js
 import { log } from './logger.js';
 import { recordLoads, unitsThatMayBeLoaded, type HeldUnit } from './state/load-record.js';
 import type { ServerState } from './state/server-state.js';
+import { saveHeldSetsAtStop } from './state/unsaved-sets.js';
 import { finalizeSet } from './tools/set-tools.js';
 
 export const STOP_PATH = '/api/serve/stop';
@@ -96,6 +97,7 @@ export async function leaveUnits(state: ServerState): Promise<void> {
     delay(ANNOUNCE_MS),
     ...[...state.slots.keys()].map((id) => saveSet(state, id)),
   ]);
+  await saveHeldSetsAtStop(state);
   recordLoads(state, true);
 }
 

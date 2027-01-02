@@ -161,8 +161,11 @@ vi.mock('@modelcontextprotocol/sdk/server/stdio.js', () => ({
 }));
 
 const bootstrapMock = vi.fn();
-vi.mock('../state/server-state.js', () => ({
+vi.mock('../state/bootstrap-state.js', () => ({
   bootstrapState: (...args: unknown[]) => bootstrapMock(...(args as [unknown])) as Promise<unknown>,
+}));
+
+vi.mock('../state/server-state.js', () => ({
   // `getSlot` is consumed by `runServer` to resolve the primary slot before
   // wiring the event bridge. The mock replaces the whole module so we must
   // mirror this helper here; the test's `fakeBootstrapResult` already shapes

@@ -54,7 +54,7 @@ import type {
   LiveIsometricResultSignal,
   LiveIsometricSignal,
 } from '../../state/live-signal';
-import { type MassUnit } from './live-page/mass';
+import { type MassUnit } from '../../ui/live/mass';
 import { parseRoute, type Route } from './routing';
 import type { DashboardCatalogEntry } from '../read-models/catalog-entry';
 import type { PlanTreeView } from '../read-models/plan-tree';
@@ -134,7 +134,8 @@ interface DisplayUnitSlice {
 }
 
 function readStoredDisplayUnit(): MassUnit {
-  if (typeof window === 'undefined') return 'lbs';
+  // A phone has a `window` with no `localStorage`.
+  if (typeof window === 'undefined' || window.localStorage === undefined) return 'lbs';
   return window.localStorage.getItem(DISPLAY_UNIT_KEY) === 'kg' ? 'kg' : 'lbs';
 }
 
@@ -351,7 +352,7 @@ export const dashboardStore = createStore<DashboardState>((set) => ({
 
   setDisplayUnit: (unit) =>
     set(() => {
-      if (typeof window !== 'undefined') window.localStorage.setItem(DISPLAY_UNIT_KEY, unit);
+      if (typeof window !== 'undefined') window.localStorage?.setItem(DISPLAY_UNIT_KEY, unit);
       return { displayUnit: unit };
     }),
 

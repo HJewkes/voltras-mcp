@@ -131,6 +131,8 @@ is fresh, takes a loan of the device, runs the command and completes the row. Th
 load, so results live in memory and are gone after a restart. "Release load" does not use it.
 "Connect" (`control/connect-units.ts`, VW-1280) sets `withoutLoan`: it waits on the lifter for longer
 than a loan lasts, so it runs as a counted device command and every loan is refused meanwhile.
+"Continue" (`control/continue-workout.ts`, VW-1282) sets it too: it sends nothing, and the load from
+before the restart may still be on.
 To add a command, pass one built with `controlCommand` to `createDashboardControl`, and list
 its name in `remote/device-writes.ts`. "Start workout", "End workout" and "Next exercise"
 (`control/start-workout.ts`, `control/end-workout.ts`, `control/next-exercise.ts`) are the first
@@ -311,14 +313,18 @@ spa/
 ├── store.ts                   # zustand store: snapshot/historical/live/planner slices
 ├── web-source.ts                # the one source the screens use (`src/ui/source/`), over HTTP
 ├── live-stream.ts               # /api/stream SSE subscription
-├── live-page/                     # the live page itself (LivePage, ExerciseHeader, RestView, ...)
-├── panels/                          # LivePagePanel + its view-model mappers (fatigue-view.ts, live-view.ts)
+├── panels/                          # the web shell: nav, top bar and page frame around every route
 ├── planner/                           # plan builder + session-completion pages, their client and mappers
 ├── vite.config.ts                       # build config (react-native-web alias + Tailwind wiring)
 ├── tailwind.config.cjs               # scans titan's dist for the classes it emits
 ├── postcss.config.cjs                  # Tailwind + autoprefixer pipeline
 └── index.html                            # Vite HTML entry, mounts #root
 ```
+
+The screens the phone app also shows are in `src/ui/`: `live/` has the live and rest screens and
+their view-model mappers, and `control/` has the start screen, the load card, the hold button and
+Release load. Where a phone needs other code, a `.native.ts` or `.native.tsx` file sits beside the
+web one. The web build never reads it.
 
 `main.tsx` polls `/api/snapshot` every 2 s as a reconciliation backstop (a
 separate 1 s tick drives the rest-timer count-up and a staleness watchdog); the

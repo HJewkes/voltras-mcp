@@ -9,14 +9,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { loadConfig } from '../../config.js';
 import { addUnit, dropWhileLoaded } from '../../control/__tests__/fixtures/release-units.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { startDashboardServer } from '../server.js';
 import type { Snapshot, SnapshotDeviceEntry } from '../spa/adapter.js';
 import { initialAccumulatorState } from '../spa/adapter.js';
-import { EmptyLiveView } from '../spa/live-page/EmptyLiveView.js';
+import { EmptyLiveView } from '../../ui/live/EmptyLiveView.js';
 import { deriveBarView } from '../spa/bar-lane.js';
-import { snapshotOf, unit } from '../spa/live-page/__tests__/bar-snapshot-fixture.js';
-import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
+import { snapshotOf, unit } from '../../ui/live/__tests__/bar-snapshot-fixture.js';
+import { mapStoreToDashboardModel } from '../../ui/live/live-view.js';
 
 describe('the load state in the snapshot', () => {
   let state: ServerState;

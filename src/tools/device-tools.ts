@@ -33,6 +33,7 @@
 // the SDK's `timeout` field.
 
 import { mapSdkError, UserFacingError } from '../errors.js';
+import { quietTimer } from '../host/timers.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { TrainingMode, TrainingModeNames } from '@voltras/node-sdk';
 import type { DiscoveredDevice, GuidedLoadState, VoltraClient } from '@voltras/node-sdk';
@@ -121,7 +122,6 @@ import {
   VELOCITY_LOSS_NO_THRESHOLD_MESSAGE,
 } from '../state/velocity-loss-intent.js';
 import { fence, type LeaseFence } from '../state/lease-fence.js';
-import { isOnLoan } from '../state/loan-scope.js';
 import { checkMountLoad, modeMountLoadWarning } from '../state/mount-load-gate.js';
 import {
   assertEngagedLoadWithinLimit,
@@ -1677,7 +1677,7 @@ export function registerDeviceTools(
       units.forEach(forgetConfirmedLoad);
       const results = await cascadeAcrossSlots(targets, plan, input.abortOnFirstFailure, {
         fence: held,
-        oneAtATime: isOnLoan(),
+        oneAtATime: state.lease.isOnLoan(),
         mayWrite: stop.mayWrite,
       });
       const stopped = stop.report(plan, results);
@@ -1931,7 +1931,8 @@ async function disconnectUnit(state: ServerState, unit: BoundUnit): Promise<obje
 }
 
 const SET_NOT_SAVED =
-  'The set that was open on this slot could not be saved, and it went with the slot.';
+  'The set that was open on this slot could not be saved yet. Its reps are kept in memory and ' +
+  'saved with the next set or when the session ends. Keep Voltras running until then.';
 
 /**
  * Save the slot's open set before the slot is removed with it (VW-1228); the unit gets no write.
@@ -2753,13 +2754,8 @@ function collectResponses(
     unsubscribe();
     resolveFn(captured);
   };
-  const timer = setTimeout(finalize, windowMs);
-  // Allow process exit / test teardown to proceed without blocking on this
-  // timer when the host doesn't wait for the response (defensive — the
-  // tool always awaits `done`, but unref keeps shutdowns clean).
-  if (typeof timer === 'object' && timer !== null && typeof timer.unref === 'function') {
-    timer.unref();
-  }
+  // The tool always awaits `done`; quiet, so that a shutdown or a test teardown does not wait.
+  const timer = quietTimer(setTimeout(finalize, windowMs));
   return {
     done,
     cancel: () => {

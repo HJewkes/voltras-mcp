@@ -6,7 +6,7 @@
 
 import { addDays } from '../plan/block-calendar.js';
 import type { StoredTrainingBlock } from '../store/types.js';
-import type { BriefAdvisory } from './plan-brief-advisories.js';
+import type { BriefAdvisory } from './brief-advisory.js';
 import type { TierSignal } from './tier-signal.js';
 
 const LADDER = 'rp:rp-s2-fatigue-reduction-ladder';
@@ -14,10 +14,10 @@ const BEGINNER_NO_DELOAD = 'rp:rp-s4-beginner-no-deload-for-months';
 const RATIO_PRIOR = 'The ratio is a planning prior and the trigger stays performance-based.';
 
 /** The long end of each tier's accumulation-to-deload ratio: 5:1 intermediate, 4:1 advanced. */
-const ACCUMULATION_CEILING: Record<CadenceTier, number> = { intermediate: 5, advanced: 4 };
+export const ACCUMULATION_CEILING: Record<CadenceTier, number> = { intermediate: 5, advanced: 4 };
 
 /** An intermediate with no deload on record commits to this many weeks, then extends. */
-const UNKNOWN_TOLERANCE_WEEKS = 3;
+export const UNKNOWN_TOLERANCE_WEEKS = 3;
 
 /** Weeks without a deload that RP reads as evidence against an advanced claim (6 to 8). */
 const ADVANCED_EVIDENCE_WEEKS = 6;

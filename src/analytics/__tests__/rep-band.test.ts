@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Phase, Rep } from '@voltras/workout-analytics';
 
 import { classifyRepsAgainstBand, type RepBandClass } from '../rep-band.js';
-import { repMarks } from '../../dashboard/spa/planner/session-summary-model.js';
+import { repMarks } from '../../ui/summary/session-summary-model.js';
 import type {
   SessionSummaryExercise,
   SessionSummarySet,

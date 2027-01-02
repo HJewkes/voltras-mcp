@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the engine checks no level",
+      "file": "src/control/run-command.ts",
+      "find": "if (!controlIncludes(this.level, command.level)) {",
+      "replace": "if (this.level === undefined) {",
+      "kills": ["a command sent straight to the engine is refused at level workout: step-load"]
+    },
+    {
+      "name": "the control gives its runner every command",
+      "file": "src/control/release-load.ts",
+      "find": "bootId, config.dashboardControl, commands)",
+      "replace": "bootId, 'load', commands)",
+      "kills": [
+        "a command sent straight to the engine is refused at level workout: apply-offered-load"
+      ]
+    }
+  ]
+}

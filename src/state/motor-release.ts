@@ -13,8 +13,10 @@
 // unload or the device closing its own set clears it, and the fire itself
 // re-checks that no set has started since.
 
+import { delay } from '../host/timers.js';
 import {
   CABLE_STILL_HOLD_MS,
+  MAX_FRAME_GAP_MS,
   isCableAtRest,
   isFrameStreamStalled,
   noteCableSample,
@@ -235,15 +237,38 @@ function waitingOn(state: ServerState, slot: SlotState): string[] {
   return others;
 }
 
+/** Frames that queued up during a save are all read within this long. Our choice. */
+const QUEUED_FRAMES_MS = 100;
+const FRAME_POLL_MS = 20;
+
+/**
+ * Whether the stream has stopped, for an answer that follows a save (VW-1312). A save blocks the
+ * process, so after a slow one the newest frame is old whether or not the unit is still sending.
+ * Only then does this wait, up to {@link MAX_FRAME_GAP_MS}, for a frame sent after the save:
+ * the queued ones cannot tell a live stream from one that stopped during the save.
+ */
+export async function isStreamStalledAfterSave(slot: SlotState): Promise<boolean> {
+  const savedAt = Date.now();
+  if (!isFrameStreamStalled(slot.cableRest, savedAt)) return false;
+  const requestedAt = readMotorRelease(slot)?.requestedAt;
+  if (requestedAt === undefined || isFrameStreamStalled(slot.cableRest, requestedAt)) return true;
+  while (Date.now() - savedAt < MAX_FRAME_GAP_MS) {
+    await delay(FRAME_POLL_MS);
+    const lastFrameAt = slot.cableRest?.lastFrameAt ?? 0;
+    if (lastFrameAt > savedAt + QUEUED_FRAMES_MS) return false;
+  }
+  return true;
+}
+
 /** Plain-language account of a slot's release, or undefined when none is outstanding. */
 export function describeMotorRelease(
   state: ServerState,
   slot: SlotState,
   nowMs: number = Date.now(),
+  stalled: boolean = isFrameStreamStalled(slot.cableRest, nowMs),
 ): Record<string, unknown> | undefined {
   const record = readMotorRelease(slot);
   if (record === undefined) return undefined;
-  const stalled = isFrameStreamStalled(slot.cableRest, nowMs);
   const others = record.status === 'pending' ? waitingOn(state, slot) : [];
   const together =
     others.length > 0 ? ` It releases together with ${others.join(', ')}, once all are still.` : '';

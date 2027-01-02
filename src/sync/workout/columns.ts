@@ -10,52 +10,24 @@
 // The change triggers are to be built from this same list (`syncedColumns`), so that whatever
 // travels also marks its workout when it is edited.
 
-/**
- * What sync does with a column.
- *
- * - `synced`: the document carries it.
- * - `derived`: worked out on each device from what was synced. Never sent, never overwritten.
- * - `implied`: the document's own structure says it, such as the set a rep belongs to. A writer
- *   fills it in from there.
- * - `local`: means something on one device only.
- */
-export type ColumnUse = 'synced' | 'derived' | 'implied' | 'local';
+import {
+  carriedColumns,
+  syncedColumnNames,
+  type CarriedRow,
+  type TableColumns,
+  derived,
+  implied,
+  local,
+  text,
+  integer,
+  jsonText,
+  textOrNull,
+  integerOrNull,
+  realOrNull,
+  jsonTextOrNull,
+} from '../document/columns.js';
 
-/**
- * How a value is carried. `json_text` is a string holding JSON, carried as its exact stored text:
- * never parse it and write it back, because that can change the text and so the hash.
- */
-export type ColumnType = 'text' | 'json_text' | 'integer' | 'real';
-
-/** Document fields that carry a column somewhere other than its table's own row. */
-export type CarriedIn = 'statedEffort' | 'links';
-
-export interface SyncedColumn {
-  readonly use: 'synced';
-  readonly type: ColumnType;
-  /** True when the column may hold NULL, which the document writes as `null`. */
-  readonly nullable: boolean;
-  /** Set when the value is not in the row object but in this field of the document. */
-  readonly carriedIn?: CarriedIn;
-}
-
-export interface UnsyncedColumn {
-  readonly use: Exclude<ColumnUse, 'synced'>;
-}
-
-export type ColumnRule = SyncedColumn | UnsyncedColumn;
-
-const derived = { use: 'derived' } as const;
-const implied = { use: 'implied' } as const;
-const local = { use: 'local' } as const;
-
-const text = { use: 'synced', type: 'text', nullable: false } as const;
-const integer = { use: 'synced', type: 'integer', nullable: false } as const;
-const jsonText = { use: 'synced', type: 'json_text', nullable: false } as const;
-const textOrNull = { use: 'synced', type: 'text', nullable: true } as const;
-const integerOrNull = { use: 'synced', type: 'integer', nullable: true } as const;
-const realOrNull = { use: 'synced', type: 'real', nullable: true } as const;
-const jsonTextOrNull = { use: 'synced', type: 'json_text', nullable: true } as const;
+export { type ColumnRule } from '../document/columns.js';
 
 export const WORKOUT_COLUMNS = {
   sessions: {
@@ -189,48 +161,21 @@ export const WORKOUT_COLUMNS = {
     weight_lbs: realOrNull,
     payload: jsonTextOrNull,
   },
-} as const satisfies Record<string, Record<string, ColumnRule>>;
+} as const satisfies TableColumns;
 
 type Columns = typeof WORKOUT_COLUMNS;
 export type WorkoutTable = keyof Columns;
 
-type CarriedValue<Rule> = Rule extends SyncedColumn
-  ? (Rule['type'] extends 'text' | 'json_text' ? string : number) | NullIfNullable<Rule>
-  : never;
-type NullIfNullable<Rule extends SyncedColumn> = Rule['nullable'] extends true ? null : never;
-
-type RowColumn<Table extends WorkoutTable> = {
-  [Name in keyof Columns[Table]]: Columns[Table][Name] extends { readonly carriedIn: CarriedIn }
-    ? never
-    : Columns[Table][Name] extends SyncedColumn
-      ? Name
-      : never;
-}[keyof Columns[Table]];
-
-/**
- * One row as the document carries it: column names as in the store, every one present, NULL as
- * `null`. A column that is missing is a fault, never a NULL.
- */
-export type SyncedRow<Table extends WorkoutTable> = {
-  readonly [Name in RowColumn<Table>]: CarriedValue<Columns[Table][Name]>;
-};
-
-const rulesOf = (table: WorkoutTable): [string, ColumnRule][] =>
-  Object.entries(WORKOUT_COLUMNS[table]);
+/** One workout row, see `CarriedRow`. */
+export type SyncedRow<Table extends WorkoutTable> = CarriedRow<Columns[Table]>;
 
 /**
  * Every column whose edit changes the document, wherever the document carries it. This is the list
  * for change triggers. To build or read a row object use `rowColumns`.
  */
-export function syncedColumns(table: WorkoutTable): string[] {
-  return rulesOf(table)
-    .filter(([, rule]) => rule.use === 'synced')
-    .map(([name]) => name);
-}
+export const syncedColumns = (table: WorkoutTable): string[] =>
+  syncedColumnNames(WORKOUT_COLUMNS[table]);
 
 /** The columns in `SyncedRow<table>`: the synced ones, less those carried in another field. */
-export function rowColumns(table: WorkoutTable): (SyncedColumn & { readonly name: string })[] {
-  return rulesOf(table).flatMap(([name, rule]) =>
-    rule.use === 'synced' && rule.carriedIn === undefined ? [{ name, ...rule }] : [],
-  );
-}
+export const rowColumns = (table: WorkoutTable): ReturnType<typeof carriedColumns> =>
+  carriedColumns(WORKOUT_COLUMNS[table]);

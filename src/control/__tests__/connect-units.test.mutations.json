@@ -161,8 +161,8 @@
     {
       "name": "it is not counted as a running command",
       "file": "src/control/run-command.ts",
-      "find": "return lease.commands.run(() => runSafely(body), name);",
-      "replace": "return runSafely(body);",
+      "find": "return lease.commands.run(() => runSafely(state, body), name);",
+      "replace": "return runSafely(state, body);",
       "kills": [
         "while it connects refuses a second tap and every other one, in words about the units"
       ]
@@ -230,6 +230,22 @@
       "kills": [
         "what each side is told says that Bluetooth is not ready, and not that the units were not found"
       ]
+    },
+    {
+      "name": "a finished connect still reads as running",
+      "file": "src/control/connect-units.ts",
+      "find": "      delete this.deps.state.connecting;\n",
+      "replace": "",
+      "kills": [
+        "what the snapshot can say meanwhile is that it looks, then which unit it waits on, and nothing once it has ended"
+      ]
+    },
+    {
+      "name": "it starts while the app is left",
+      "file": "src/control/run-command.ts",
+      "find": "  if (lease.isAppLeft()) return refused('app_left');\n",
+      "replace": "",
+      "kills": ["it does not start while the app is left"]
     }
   ]
 }

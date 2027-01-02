@@ -12,7 +12,7 @@ import type {
   SessionSummaryExercise,
   SessionSummaryPrevious,
 } from '../read-models/session-summary-view.js';
-import { lastSessionLine } from '../spa/planner/session-summary-model.js';
+import { lastSessionLine } from '../../ui/summary/session-summary-model.js';
 
 const ROW = 'cable-row';
 

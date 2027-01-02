@@ -14,8 +14,8 @@ import {
   type BarUnits,
 } from '../spa/bar-lane.js';
 import type { SnapshotBarRig } from '../spa/adapter.js';
-import { selectLiveVariant } from '../spa/live-page/stage-variant.js';
-import { repsAt, snapshotOf, unit } from '../spa/live-page/__tests__/bar-snapshot-fixture.js';
+import { selectLiveVariant } from '../../ui/live/stage-variant.js';
+import { repsAt, snapshotOf, unit } from '../../ui/live/__tests__/bar-snapshot-fixture.js';
 
 const SPEEDS = [0.6, 0.58, 0.56, 0.54];
 

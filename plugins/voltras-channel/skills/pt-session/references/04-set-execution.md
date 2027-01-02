@@ -64,7 +64,7 @@ Time →
 
 `rep_finalized` fires when the **next** rep begins, because a rep is only provably complete once the following one starts. Treat it as "the user just started a new rep; here are the previous one's numbers." The **final rep is published by the set close**, right before `set_ended`. The one exception is an inactivity close, which drops its trailing in-progress rep. Cues written the other way land one rep late. **Do not narrate reps.** A `rep_finalized` is for your own tracking; say nothing about one during the set unless the lifter asks.
 
-`set_ended.meta.closed_by` is the discriminator: `device`, `tool`, `inactivity_timeout`, `disconnect`, `session_end`, `guided_load_exited`. There is no separate device-ended event; the generated push-events table still lists one, but nothing publishes it.
+`set_ended.meta.closed_by` is the discriminator: `device`, `tool`, `inactivity_timeout`, `disconnect`, `session_end`, `guided_load_exited`, `app_left`, `unit_set_aside`. There is no separate device-ended event; the generated push-events table still lists one, but nothing publishes it.
 
 **Who ends the set.** Let the device close it. Call `set.end` only once the lifter has let go, or said "racked" on a bar lift; never while they may be moving, and never in the same batch as a cue. To drop a load now, call `device.unload`. Bar lifts: "Under a loaded bar" in `SKILL.md`.
 

@@ -9,7 +9,8 @@ import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 import { loadConfig } from '../../config.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { applyMcpAudit } from '../mcp-audit.js';
 
 let dbDir: string;

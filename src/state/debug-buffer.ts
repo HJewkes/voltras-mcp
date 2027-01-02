@@ -13,6 +13,8 @@
 // Buffers are intentionally process-local. Restart drops them; that's fine
 // for a diagnostic surface.
 
+import { environment, type Environment } from '../host/environment.js';
+
 const DEFAULT_CAPACITY = 256;
 
 /** A single telemetry frame snapshot retained by the debug buffer. */
@@ -134,7 +136,7 @@ export interface DebugBuffers {
   capacity: number;
 }
 
-function readCapacity(env: NodeJS.ProcessEnv = process.env): number {
+function readCapacity(env: Environment = environment()): number {
   const raw = env.VMCP_DEBUG_BUFFER_SIZE;
   if (raw === undefined || raw === '') return DEFAULT_CAPACITY;
   const parsed = Number.parseInt(raw, 10);

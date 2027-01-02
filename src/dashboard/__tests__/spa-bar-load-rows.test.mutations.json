@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "the rail keeps the cables' total on a weighed bar",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "  const exercises = deriveRailExercises(model, displayUnit, barLoads);",
       "replace": "  const exercises = deriveRailExercises(model, displayUnit);",
       "kills": [
@@ -12,7 +12,7 @@
     },
     {
       "name": "the recap row falls back to one cable",
-      "file": "src/dashboard/spa/live-page/RestView.tsx",
+      "file": "src/ui/live/RestView.tsx",
       "find": "    return { row, weight: load.value, bar: barSetLoad(set, session, displayUnit) };",
       "replace": "    return { row, weight: load.value, bar: null };",
       "kills": [
@@ -22,7 +22,7 @@
     },
     {
       "name": "the rail drops what a bar row's load covers",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "  if (captions.length === 0) return null;",
       "replace": "  if (captions.length >= 0) return null;",
       "kills": [
@@ -31,7 +31,7 @@
     },
     {
       "name": "an exercise already left borrows the current bar's weight",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "current ? (session.barRig ?? null) : 'not_carried'",
       "replace": "session.barRig ?? null",
       "kills": [
@@ -40,7 +40,7 @@
     },
     {
       "name": "a finished planned bar exercise shows one unit's plan",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "  return railRows(model, displayUnit).map((row) => withRailBarLoad(row, barLoads.get(row.name)));",
       "replace": "  return railRows(model, displayUnit).map((row) =>\n    withRailBarLoad(row, row.name === model.session.exerciseName ? barLoads.get(row.name) : undefined),\n  );",
       "kills": [
@@ -49,7 +49,7 @@
     },
     {
       "name": "every pair of units reads as a bar",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "  if (set.coupling !== 'rigid') return null;",
       "replace": "",
       "kills": [
@@ -58,7 +58,7 @@
     },
     {
       "name": "a missing partner setting falls back to one cable (VW-1111)",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "  if (parts === null) return null;\n  const current",
       "replace": "  if (parts === null || parts[0] === null || parts[1] === null) return null;\n  const current",
       "kills": [
@@ -68,7 +68,7 @@
     },
     {
       "name": "the heading keeps one unit's plan when the bar's total is unknown (VW-1111)",
-      "file": "src/dashboard/spa/live-page/RestView.tsx",
+      "file": "src/ui/live/RestView.tsx",
       "find": "  if (bar === null) return heading;",
       "replace": "  if (bar === null || bar.total === null) return heading;",
       "kills": [
@@ -77,7 +77,7 @@
     },
     {
       "name": "a rig the snapshot does not carry reads as a bar nobody weighed",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "(session.barRig ?? null) : 'not_carried'",
       "replace": "(session.barRig ?? null) : null",
       "kills": [
@@ -86,7 +86,7 @@
     },
     {
       "name": "a finished bar exercise still ahead in the plan keeps one unit's load",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "  return railRows(model, displayUnit).map((row) => withRailBarLoad(row, barLoads.get(row.name)));",
       "replace": "  return railRows(model, displayUnit).map((row) =>\n    row.upcoming ? row : withRailBarLoad(row, barLoads.get(row.name)),\n  );",
       "kills": [
@@ -95,7 +95,7 @@
     },
     {
       "name": "an exercise already left falls back to one unit's load",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "set.coupling === 'rigid' ? barSetTotalLbs(set, session) : set.weightLbs",
       "replace": "set.weightLbs",
       "kills": [
@@ -115,7 +115,7 @@
     },
     {
       "name": "the rail does not say what a planned number counts",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "if (caption !== null) captions.set(planned.name, caption);",
       "replace": "",
       "kills": [
@@ -125,7 +125,7 @@
     },
     {
       "name": "the page drops what the server says a number counts",
-      "file": "src/dashboard/spa/panels/live-view.ts",
+      "file": "src/ui/live/live-view.ts",
       "find": "    ...(e.weightReading !== undefined && { weightReading: e.weightReading }),\n",
       "replace": "",
       "kills": [
@@ -134,7 +134,7 @@
     },
     {
       "name": "the heading is silent about a planned number",
-      "file": "src/dashboard/spa/live-page/ExerciseHeader.tsx",
+      "file": "src/ui/live/ExerciseHeader.tsx",
       "find": "barLoad?.caption ?? plannedLoadCaption(active, displayUnit)",
       "replace": "barLoad?.caption ?? null",
       "kills": [

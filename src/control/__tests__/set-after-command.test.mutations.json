@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the stall release is gone",
+      "file": "src/state/stall-release.ts",
+      "find": "  fireStallRelease(state, slot, nowMs, deps ?? defaultStallReleaseDeps(state));\n",
+      "replace": "",
+      "kills": [
+        "a whole set opens by itself, is released when a rep stalls, and is closed by the units"
+      ]
+    },
+    {
+      "name": "a command turns automatic opening off for good",
+      "file": "src/control/run-command.ts",
+      "find": "    const result = await body(bindUnits(state));\n",
+      "replace": "    Object.assign(state.config, { autoArm: 'off' });\n    const result = await body(bindUnits(state));\n",
+      "kills": [
+        "a whole set does the same after: start workout",
+        "a whole set does the same after: a wait on a fence"
+      ]
+    },
+    {
+      "name": "what a command leaves behind stops the release",
+      "file": "src/control/run-command.ts",
+      "find": "    const result = await body(bindUnits(state));\n",
+      "replace": "    for (const slot of state.slots.values()) {\n      const release = slot.client.unloadDevice.bind(slot.client);\n      slot.client.unloadDevice = async () => {\n        if (!state.lease.isTransferring()) await release();\n      };\n    }\n    const result = await body(bindUnits(state));\n",
+      "kills": [
+        "a whole set does the same after: start workout",
+        "a whole set does the same after: a wait on a fence"
+      ]
+    }
+  ]
+}

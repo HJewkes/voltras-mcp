@@ -20,7 +20,7 @@ export interface PlacementConflict {
   other: PlacedBlock;
 }
 
-function overlaps(a: PlacedBlock, b: PlacedBlock): boolean {
+export function overlaps(a: PlacedBlock, b: PlacedBlock): boolean {
   return a.startsOn <= b.endsOn && b.startsOn <= a.endsOn;
 }
 

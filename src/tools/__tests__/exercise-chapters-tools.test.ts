@@ -15,7 +15,7 @@
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { toExerciseIsPR } from '../../dashboard/spa/panels/exercise-hero-view.js';
+import { toExerciseIsPR } from '../../ui/live/exercise-hero-view.js';
 import type { ServerState } from '../../state/server-state.js';
 import { LOCAL_USER_ID } from '../../store/sqlite-store.js';
 import type { StoredRep, StoredSet } from '../../store/types.js';

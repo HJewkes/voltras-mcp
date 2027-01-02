@@ -16,23 +16,15 @@
  * `matchMedia` call and no listeners that ever fire.
  */
 import { useSyncExternalStore } from 'react';
-import { primitiveBreakpoints } from '@titan-design/react-ui';
 
-/**
- * Below this width the two-column planner stacks. 768px is the tablet-portrait
- * boundary: at 390px (iPhone) the right column collapsed to ~110px and wrapped
- * caption text one character per line, and anything under ~768 is squeezed
- * enough that two columns of cards is worse than one.
- */
-export const NARROW_BREAKPOINT_PX = 768;
+import {
+  NARROW_BREAKPOINT_PX,
+  PHONE_BREAKPOINT_PX,
+  WIDE_BREAKPOINT_PX,
+} from './viewport-breakpoints';
 
 const NARROW_QUERY = `(max-width: ${NARROW_BREAKPOINT_PX - 1}px)`;
-/** Where titan's nav rail becomes a bottom bar, so the live page turns to its phone layout with it. */
-const PHONE_QUERY = `(max-width: ${primitiveBreakpoints.sm - 1}px)`;
-
-/** From here the session summary fits three cards side by side. An iPad held sideways is 1180 px. */
-export const WIDE_BREAKPOINT_PX = 1100;
-
+const PHONE_QUERY = `(max-width: ${PHONE_BREAKPOINT_PX - 1}px)`;
 const WIDE_QUERY = `(min-width: ${WIDE_BREAKPOINT_PX}px)`;
 
 function subscribeTo(query: string, onChange: () => void): () => void {

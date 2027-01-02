@@ -11,8 +11,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import type { Snapshot } from '../spa/adapter.js';
 import type * as Client from '../spa/api-client.js';
-import type * as Lock from '../spa/control/control-lock.js';
-import type * as Taps from '../spa/control/workout-taps.js';
+import type * as Lock from '../../ui/control/control-lock.js';
+import type * as Taps from '../../ui/control/workout-taps.js';
 import type * as Store from '../spa/store.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -142,8 +142,8 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', serve);
   document.body.innerHTML = '<div id="root"></div>';
   ({ dashboardStore: store } = await import('../spa/store.js'));
-  taps = await import('../spa/control/workout-taps.js');
-  lock = await import('../spa/control/control-lock.js');
+  taps = await import('../../ui/control/workout-taps.js');
+  lock = await import('../../ui/control/control-lock.js');
   client = await import('../spa/api-client.js');
   served = idle();
   // The app's own 2 s poll goes on a clock that never moves.

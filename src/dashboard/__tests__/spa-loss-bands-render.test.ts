@@ -8,12 +8,12 @@ import type { Phase, Rep } from '@voltras/workout-analytics';
 
 import { initialAccumulatorState, type Snapshot } from '../spa/adapter.js';
 import type { LiveModel as StoreLiveModel } from '../spa/live-stream.js';
-import { DivergingLiveStage } from '../spa/live-page/DivergingLiveStage.js';
-import { LivePage } from '../spa/live-page/LivePage.js';
-import type { DivergingHeroSide } from '../spa/live-page/fatigue-model.js';
-import type { LiveDashboardModel } from '../spa/live-page/model.js';
-import { mapStoreToFatigueModel } from '../spa/panels/fatigue-view.js';
-import { mapStoreToDashboardModel, type LiveViewSources } from '../spa/panels/live-view.js';
+import { DivergingLiveStage } from '../../ui/live/DivergingLiveStage.js';
+import { LivePage } from '../../ui/live/LivePage.js';
+import type { DivergingHeroSide } from '../../ui/live/fatigue-model.js';
+import type { LiveDashboardModel } from '../../ui/live/model.js';
+import { mapStoreToFatigueModel } from '../../ui/live/fatigue-view.js';
+import { mapStoreToDashboardModel, type LiveViewSources } from '../../ui/live/live-view.js';
 import type { TrainingIntent } from '../../schemas/set.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 

@@ -64,6 +64,7 @@ function serverOn(store: SessionStore, live: InstanceType<typeof LiveState>): Se
   const slot = { slotId: 'primary', live, modeRevertGuard: new ModeRevertGuard() };
   const state = {
     config: {},
+    lease: { isLoanOver: () => false },
     store,
     slots: new Map([['primary', slot]]),
   } as unknown as ServerState;

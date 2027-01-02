@@ -6,7 +6,7 @@ sources:
   - site/status.md
   - src/dashboard/spa/body/BodyPage.tsx
   - src/dashboard/spa/goals/GoalsPage.tsx
-  - src/dashboard/spa/panels/fatigue-view.ts
+  - src/ui/live/fatigue-view.ts
 lastVerified: 2026-09-30
 sourced: 2026-09-30
 ---

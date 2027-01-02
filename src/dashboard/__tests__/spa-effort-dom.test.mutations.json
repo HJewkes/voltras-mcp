@@ -3,14 +3,14 @@
   "mutations": [
     {
       "name": "undo leaves the stored answer",
-      "file": "src/dashboard/spa/live-page/effort-taps.ts",
+      "file": "src/ui/live/effort-taps.ts",
       "find": "rir === null ? 'set.clear_effort' : 'set.report_effort'",
       "replace": "rir === null ? 'set.report_effort' : 'set.report_effort'",
       "kills": ["the effort question (VW-499) clears the answer on Undo and asks again"]
     },
     {
       "name": "two quick taps send two answers",
-      "file": "src/dashboard/spa/live-page/EffortBox.tsx",
+      "file": "src/ui/live/EffortBox.tsx",
       "find": "    if (isBusy.current) return;\n",
       "replace": "",
       "kills": ["the effort question (VW-499) sends one answer for two quick taps"]

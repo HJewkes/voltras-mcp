@@ -22,7 +22,7 @@ import {
   setKind,
   strengthFact,
   usualRange,
-} from '../spa/planner/session-summary-model.js';
+} from '../../ui/summary/session-summary-model.js';
 import type {
   SessionSummaryExercise,
   SessionSummaryPreviousSet,

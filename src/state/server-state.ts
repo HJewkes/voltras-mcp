@@ -1,31 +1,9 @@
-// Aggregate state container assembled by `bootstrapState()` and threaded into
-// every tool/resource registration as a single argument.
+// Aggregate state container threaded into every tool/resource registration as a
+// single argument: its types, and the small questions every layer asks of it.
 //
-// Wave 1 shipped this file as a typed STUB; Wave 2C (Task 09) finalizes
-// `bootstrapState` with the real implementation: open the BLE adapter via
-// `selectAdapter`, open the SQLite store, construct the long-lived
-// collaborators, and return the wired `ServerState`.
-//
-// ── Partial-init cleanup (EC-02) ──────────────────────────────────────────
-//
-// Cleanup follows reverse-acquisition order. The adapter manager opens
-// first (synchronous construction); the SQLite store opens next
-// (synchronous, may throw on schema mismatch or lock contention). If
-// store-open throws, manager is disposed before rethrow. If a later
-// construction step throws, both store and manager are released. The
-// pre-existing manager release is `dispose()` (synchronous, void) — not
-// `close()`, which is not part of the SDK's surface.
-//
-// ── Why each slot's `client` is constructed parameter-less ───────────────
-//
-// Each `SlotState.client` is a `VoltraClient` allocated at bootstrap with no
-// adapter. `manager.connect(device)` happens later, when the `device.connect`
-// tool runs against the slot. Wave 3's `device.connect` assigns an adapter
-// and calls `client.connect(device)` directly. Subscribing to events on a
-// slot's client (via `wireEventBridge` in `runServer`) is safe because the
-// listener slots persist across `setAdapter`. Step 1 of P0 dual-Voltras
-// support seeds a single `PRIMARY_SLOT` so existing single-device flows are
-// unchanged; later steps add slot allocation tools.
+// `build-state.ts` makes one from its parts, on any host. `bootstrap-state.ts`
+// opens the parts this server uses. This file imports neither, so shared code
+// can load it on a phone (VW-1301).
 //
 // Slot lifecycle helpers (`createSlot`, `removeSlot`, `resetPrimarySlot`)
 // live in `slot-manager.ts` so this module can stay free of
@@ -34,52 +12,47 @@
 // Do NOT remove or change the exported names/shapes; downstream wiring
 // (event-bridge, tool registries) imports them by these exact identifiers.
 
-import { closeIdleSessionsAtBoot } from './idle-session-close.js';
 import { UserFacingError } from '../errors.js';
-import { VoltraClient } from '@voltras/node-sdk';
-import type { VoltraManager } from '@voltras/node-sdk';
-import { setCatalog } from '@voltras/workout-analytics';
+import type { VoltraClient, VoltraManager } from '@voltras/node-sdk';
 import type { ClientId, ClientConnection } from '../client-connection.js';
-import { WriteLease } from './write-lease.js';
-import { readEarlierMarks } from './guided-load-marks.js';
+import type { WriteLease } from './write-lease.js';
 import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
-import { readLoadMemory, type LoadMemory, type RememberedLoad } from './load-record.js';
+import { isSetAside } from './set-aside.js';
+import type { LoadMemory, RememberedLoad } from './load-record.js';
 import type { StartLink } from './start-links.js';
+import type { AfterSessionEnd } from './after-session-end.js';
 import type { UnloadHold } from './unload-hold.js';
 
 import type { Config } from '../config.js';
 import type { CapturedTools } from '../actions/capture-handlers.js';
-import { configureLogger, log } from '../logger.js';
-import { LiveState, type DeviceSnapshot } from './live-state.js';
+import type { DeviceSnapshot, LiveState } from './live-state.js';
 import type { ResolvedWatchConfig } from '../schemas/set.js';
 import type { SessionStore } from '../store/types.js';
-import { SqliteSessionStore } from '../store/sqlite-store.js';
-import { ExerciseService } from '../exercises/exercise-service.js';
-import { HISTORY_SEED_EXERCISES } from '../exercises/history-seed-catalog.js';
-import { SEED_CABLE_EXERCISES } from '../exercises/seed-catalog.js';
-import { selectAdapter } from '../adapter/select.js';
-import { noopChannelPublisher, type ChannelPublisher } from './channel-publisher.js';
-import { LiveSignalHub } from './live-signal.js';
+import type { ExerciseService } from '../exercises/exercise-service.js';
+import type { ChannelPublisher } from './channel-publisher.js';
+import type { LiveSignalHub } from './live-signal.js';
 import type { SessionJournal } from './session-journal.js';
-import { ChannelDeliveryTracker } from './channel-delivery.js';
-import { SetWatchdog } from './set-watchdog.js';
-import { ModeRevertGuard } from './mode-revert-guard.js';
-import { CoercionWatch } from './coercion-watch.js';
-import { BilateralReconciler } from './bilateral-reconciler.js';
-import { RestAdjustment } from './rest-adjustment.js';
-import { RestTimerRegistry } from './rest-timer.js';
+import type { ChannelDeliveryTracker } from './channel-delivery.js';
+import type { SetWatchdog } from './set-watchdog.js';
+import type { ModeRevertGuard } from './mode-revert-guard.js';
+import type { CoercionWatch } from './coercion-watch.js';
+import type { BilateralReconciler } from './bilateral-reconciler.js';
+import type { RestAdjustment } from './rest-adjustment.js';
+import type { RestTimerRegistry } from './rest-timer.js';
 import type { DashboardControl } from '../control/release-load.js';
 import type { ReplayRecord } from './replay-record.js';
 import type { CableRestTracker } from './cable-rest.js';
 import type { MotorReleaseRecord } from './motor-release.js';
 import type { StallWatch } from './stall-watch.js';
 import type { ResourceNotifier } from './event-hub.js';
-import { claimBeforeRadioUse, UnitOwner } from './unit-owner.js';
-import { createPassiveScanState, type PassiveScanState } from './passive-scanner.js';
-import { SlotBindingsStore } from './slot-bindings.js';
+import type { UnitOwner } from './unit-owner.js';
+import type { PassiveScanState } from './passive-scanner.js';
+import type { UnsavedSet } from './unsaved-sets.js';
+import type { SlotBindingsStore } from './slot-bindings.js';
+import type { ConnectProgress } from './connect-progress.js';
 import type { PushTimer } from '../tools/timer-tools.js';
-import { makeVoiceHolder, type VoiceListenerHolder } from './voice-holder.js';
-import { makeCueSettings, type CueSettings } from '../voice/cue-settings.js';
+import type { VoiceListenerHolder } from './voice-holder.js';
+import type { CueSettings } from '../voice/cue-settings.js';
 
 /**
  * Per-slot processing unit. A slot owns one BLE connection (`client`) and the
@@ -276,6 +249,16 @@ export function mayAnyUnitBeLoaded(state: ServerState): boolean {
   return [...state.slots.values()].some((slot) => readSlotLoadState(slot) !== 'unloaded');
 }
 
+/**
+ * Whether a load holds up a command. As {@link mayAnyUnitBeLoaded}, but without a unit the lifter
+ * goes on without (`set-aside.ts`). Never for what a screen says: that unit may still be loaded.
+ */
+export function mayUnitInUseBeLoaded(state: ServerState): boolean {
+  return [...state.slots.values()]
+    .filter((slot) => !isSetAside(state, slot))
+    .some((slot) => isSlotEngaged(slot) || readSlotLoadState(slot) !== 'unloaded');
+}
+
 /** Whether paired devices can reach the dashboard, and why not when they cannot (VW-854). */
 export interface RemoteAccessStatus {
   listening: boolean;
@@ -305,12 +288,16 @@ export interface ServerState {
    * `device-load-marks.ts`. Absent until the first one is stowed.
    */
   stowedLoadMarks?: Map<string, LoadUncertainty>;
+  /** The units the lifter goes on without, by device id. See `set-aside.ts` (VW-1301). */
+  setAsideUnits?: Set<string>;
   /** The plan links "Start workout" made, by assignment id. See `start-links.ts` (VW-1174). */
   startLinks?: Map<string, StartLink>;
   /** See `guided-load-marks.ts`: units seen since the stored marks could not be read (VW-1201). */
   unreadLoadMarks?: Set<string>;
   /** The load each unit was last seen with. See `load-record.ts` (VW-1281). */
   loadMemory?: LoadMemory;
+  /** Set while a tapped Connect runs (VW-1303). */
+  connecting?: ConnectProgress;
   /** The units that are away and may hold a load, for the dashboard. Set once at boot. */
   rememberedLoads?: () => RememberedLoad[];
   /** Set once `voltras-mcp serve` has begun to stop, so every screen can say so (VW-1281). */
@@ -338,6 +325,8 @@ export interface ServerState {
    */
   lease: WriteLease;
   store: SessionStore;
+  /** Finished sets the store has not taken yet, by set id. See `unsaved-sets.ts` (VW-1306). */
+  unsavedSets?: Map<string, UnsavedSet>;
   exercises: ExerciseService;
   /**
    * Publisher for `claude/channel` push events. One per process, wired by
@@ -516,146 +505,8 @@ export interface ServerState {
    * under a connection's client id, and the wall runs with no client attached.
    */
   actionTools?: CapturedTools;
-}
-
-/**
- * Bring up every long-lived collaborator the server needs. On any failure,
- * roll back resources opened so far in reverse order before rethrowing
- * (EC-02). Returns a fully wired `ServerState`; subscribing the SDK event
- * bridge is the responsibility of `bootProcess` in `server.ts`.
- *
- * The primary slot is created with no `unwireBridge` set — `wireEventBridge`
- * (called by `runServer` after bootstrap) populates it. Test fixtures that
- * skip `runServer` must call `wireEventBridge(state)` themselves to get the
- * same wiring.
- */
-export async function bootstrapState(
-  config: Config,
-  unitOwner: UnitOwner = new UnitOwner(config.unitLockPath, 'session'),
-): Promise<ServerState> {
-  configureLogger(config);
-  const manager = selectAdapter(config);
-  // A practice unit is not on the radio, so using one owns nothing.
-  const usesRadio = config.adapter === 'node';
-  if (usesRadio) claimBeforeRadioUse(manager, unitOwner);
-
-  let store: SqliteSessionStore;
-  try {
-    store = SqliteSessionStore.open(config.dbPath);
-  } catch (err) {
-    log.debug('bootstrapState: SQLite open failed — disposing adapter manager');
-    safeDisposeManager(manager);
-    throw err;
-  }
-
-  try {
-    // Seed the analytics exercise catalog before constructing the service so
-    // the first `exercise.search` call has data to return. The shipped
-    // `@voltras/workout-analytics` catalog.json is empty (its collection
-    // pipeline hasn't been run + published), so without this injection
-    // every search returns []. `setCatalog` is global module-state inside
-    // the analytics package; calling once at boot is sufficient. When the
-    // upstream catalog ships, swap to `loadCatalog()` and drop the seed.
-    setCatalog([...SEED_CABLE_EXERCISES, ...HISTORY_SEED_EXERCISES]);
-    await refitStaleRirVelocityModels(store);
-    await closeIdleSessionsAtBoot(store);
-    const client = new VoltraClient();
-    const live = new LiveState();
-    const exercises = new ExerciseService();
-    // Default to a no-op publisher; `bootProcess` overwrites this with
-    // the process's event hub. Tests
-    // that don't care about channel pushes can leave the no-op in place.
-    const channels: ChannelPublisher = noopChannelPublisher;
-    const channelDelivery = new ChannelDeliveryTracker();
-    const timers = new Map<string, PushTimer>();
-    const setStartDeviceSnapshots = new Map<string, DeviceSnapshot>();
-    const lastSetEndedAtMs = new Map<string, number>();
-    const setWatchdog = new SetWatchdog();
-    const restTimers = new RestTimerRegistry();
-    const slots = new Map<string, SlotState>();
-    slots.set(PRIMARY_SLOT, {
-      slotId: PRIMARY_SLOT,
-      client,
-      live,
-      modeRevertGuard: new ModeRevertGuard(),
-      coercionWatch: new CoercionWatch(),
-    });
-    const slotBindings = SlotBindingsStore.open(config.slotBindingsPath);
-    // The lease ASKS whether a set is in progress rather than being told at
-    // set.start / set.end (see write-lease.ts), which needs a reference to the
-    // state we are about to build — hence the box. Asking means a set that ends
-    // by device, not by `set.end`, unpins the lease with no extra wiring.
-    const stateRef: { value?: ServerState } = {};
-    const lease = new WriteLease({
-      isPinned: () => (stateRef.value === undefined ? false : isDeviceEngaged(stateRef.value)),
-      mayBeLoaded: () => stateRef.value === undefined || mayAnyUnitBeLoaded(stateRef.value),
-    });
-    const state: ServerState = {
-      config,
-      manager,
-      slots,
-      clients: new Map<ClientId, ClientConnection>(),
-      lease,
-      store,
-      exercises,
-      channels,
-      channelDelivery,
-      timers,
-      setStartDeviceSnapshots,
-      lastSetEndedAtMs,
-      lastIdleRepAtMs: new Map<string, number>(),
-      setWatchdog,
-      restTimers,
-      restAdjustment: new RestAdjustment(),
-      voice: makeVoiceHolder(),
-      cueSettings: makeCueSettings(config),
-      slotBindings,
-      passiveScan: createPassiveScanState(),
-      bilateralReconciler: new BilateralReconciler(),
-      liveSignals: new LiveSignalHub(),
-      ...(usesRadio ? { unitOwner } : {}),
-      ...(await readEarlierMarks(store)),
-      loadMemory: await readLoadMemory(store, config.adapter),
-    };
-    stateRef.value = state;
-    return state;
-  } catch (err) {
-    log.debug('bootstrapState: post-store init failed — closing store + disposing manager');
-    await safeCloseStore(store);
-    safeDisposeManager(manager);
-    throw err;
-  }
-}
-
-/**
- * A curve fitted under an older rule reads as untrusted until it is refitted, so
- * refit them here, once. A failure leaves them untrusted rather than failing the boot.
- */
-async function refitStaleRirVelocityModels(store: SessionStore): Promise<void> {
-  try {
-    const counts = await store.refitStaleRirVelocityModels();
-    if (counts.refitted + counts.removed === 0) return;
-    log.info(
-      `refitted ${String(counts.refitted)} and removed ${String(counts.removed)} of ` +
-        `${String(counts.stored)} stored RIR-velocity curves under the current rules`,
-    );
-  } catch (err) {
-    log.warn('bootstrapState: refitting stale RIR-velocity curves failed', err);
-  }
-}
-
-function safeDisposeManager(manager: VoltraManager): void {
-  try {
-    manager.dispose();
-  } catch (err) {
-    log.warn('bootstrapState cleanup: manager.dispose() failed', err);
-  }
-}
-
-async function safeCloseStore(store: SqliteSessionStore): Promise<void> {
-  try {
-    await store.close();
-  } catch (err) {
-    log.warn('bootstrapState cleanup: store.close() failed', err);
-  }
+  /** Run in turn once `session.end` has stored the session. None can fail the close (VW-1301). */
+  afterSessionEnd?: readonly AfterSessionEnd[];
+  /** Set at boot when sync is on (VW-1304). `nudge` returns at once. */
+  sync?: { nudge(): void };
 }

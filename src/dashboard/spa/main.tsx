@@ -47,18 +47,18 @@ import { dashboardStore, type HistoricalPatch } from './store';
 import { refreshSnapshot } from './refresh-snapshot';
 import { createLiveStreamController } from './live-stream';
 import { LivePagePanel } from './panels/LivePagePanel';
-import { readVariantOverride } from './live-page/stage-variant';
+import { readVariantOverride } from '../../ui/live/stage-variant';
 import { parseRoute } from './routing';
 import { DashboardChrome } from './panels/DashboardChrome';
 import { PlanBuilderPage } from './planner/PlanBuilderPage';
-import { SessionSummaryPage } from './planner/SessionSummaryPage';
+import { SessionSummaryPage } from '../../ui/summary/SessionSummaryPage';
 import { GoalsRoute } from './goals/GoalsRoute';
 import { CheckinPage } from './checkin/CheckinPage';
 import { WeightPage } from './weight/WeightPage';
 import { BodyPage } from './body/BodyPage';
 import { DaysPage } from './days/DaysPage';
 import { DevicesPage } from './devices/DevicesPage';
-import { resumeLoad } from './control/load-taps';
+import { resumeLoad } from '../../ui/control/load-taps';
 import type { PrescriptionView } from './adapter';
 
 // Reconciliation backstop (VMCP-03.04): structural changes now arrive instantly via

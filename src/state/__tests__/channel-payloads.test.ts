@@ -1204,6 +1204,12 @@ describe('buildSetEndedPayload — closed_by discriminator', () => {
     expect(meta.closed_by).toBe('guided_load_exited');
   });
 
+  it.each(['app_left', 'unit_set_aside'])('closed_by="%s" when that is the reason', (reason) => {
+    const stored = buildStored([makeRep(1, 800, 500)], reason);
+    const { meta } = buildSetEndedPayload(stored, 'tool');
+    expect(meta.closed_by).toBe(reason);
+  });
+
   it('closed_by="tool" for graceful set.end (no partial reason)', () => {
     const stored = buildStored([makeRep(1, 800, 500)]);
     const { meta, content } = buildSetEndedPayload(stored, 'tool');

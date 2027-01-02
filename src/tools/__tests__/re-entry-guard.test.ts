@@ -138,7 +138,7 @@ function registerTools(): void {
   const state = {
     config: { adapter: 'mock', mountRatingLbs: undefined },
     store,
-    lease: { generation: () => 0, isTransferring: () => false },
+    lease: { generation: () => 0, isTransferring: () => false, isOnLoan: () => false },
     slots: new Map([
       ['primary', fakeSlot('primary', client)],
       ['secondary', fakeSlot('secondary', { ...client })],

@@ -101,7 +101,7 @@ describe('v54 -> v55 migration (VW-1107)', () => {
     const rigs = await store.listRigs(LOCAL_USER_ID);
     await store.close();
 
-    expect(userVersion()).toBe(56);
+    expect(userVersion()).toBe(59);
     expect(set).not.toHaveProperty('rigId');
     expect(setup).toEqual(OLD_SETUP);
     expect(rigs).toEqual([]);

@@ -37,7 +37,7 @@
 // finalize starts, so nothing this surrender does can change the answer.
 
 import { finalizeSet } from './set-tools.js';
-import { setTimeout as delay } from 'node:timers/promises';
+import { delay } from '../host/timers.js';
 import { settleSideUnload, type SideUnload } from '../state/device-exit.js';
 import type { StoredSet } from '../store/types.js';
 import { cancelSetStart } from '../state/set-start-latch.js';

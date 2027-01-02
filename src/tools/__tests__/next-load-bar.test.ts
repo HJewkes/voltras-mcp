@@ -16,7 +16,7 @@ import {
   nextLoadText,
   nextTimeChip,
   setLoadText,
-} from '../../dashboard/spa/planner/session-summary-model.js';
+} from '../../ui/summary/session-summary-model.js';
 import type { ServerState } from '../../state/server-state.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID } from '../../store/types.js';

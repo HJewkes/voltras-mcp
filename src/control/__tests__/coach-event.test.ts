@@ -24,7 +24,7 @@ let heard: ChannelEvent[];
 beforeEach(async () => {
   bench = await setUpBench();
   bench.connect('left', 'right');
-  runner = new CommandRunner(bench.state, BOOT);
+  runner = new CommandRunner(bench.state, BOOT, 'load');
   heard = [];
   hearWith((event) => void heard.push(event));
   vi.spyOn(log, 'warn').mockImplementation(() => undefined);
@@ -51,8 +51,8 @@ async function send(command: ControlCommand, sent: unknown) {
 }
 
 const DAY = { workoutId: 'day-a' };
-const start = (id = 'start-1') => send(startWorkoutCommand(bench.deps), body(id, DAY));
-const end = (id = 'end-1') => send(endWorkoutCommand(bench.deps), body(id));
+const start = (id = 'start-1') => send(startWorkoutCommand(), body(id, DAY));
+const end = (id = 'end-1') => send(endWorkoutCommand(), body(id));
 const summary = ({ content }: ChannelEvent) => (JSON.parse(content) as { summary: string }).summary;
 
 function leaveLoadUnknown(): void {
@@ -124,7 +124,7 @@ describe('a command that may have changed something', () => {
 
 describe('nothing is sent', () => {
   it('for a repeat of the same id, whether it worked or not', async () => {
-    const command = startWorkoutCommand(bench.deps);
+    const command = startWorkoutCommand();
     failStore(bench.state, 'putSession', 2);
     const failing = body('tap-1', DAY);
     await send(command, failing);
@@ -139,9 +139,9 @@ describe('nothing is sent', () => {
 
   it('for an id an earlier server run already took', async () => {
     const sent = body('tap-1', DAY);
-    await send(startWorkoutCommand(bench.deps), sent);
-    runner = new CommandRunner(bench.state, BOOT);
-    const report = await send(startWorkoutCommand(bench.deps), sent);
+    await send(startWorkoutCommand(), sent);
+    runner = new CommandRunner(bench.state, BOOT, 'load');
+    const report = await send(startWorkoutCommand(), sent);
     expect(report).toMatchObject({ outcome: 'unknown' });
     expect(heard).toHaveLength(1);
   });
@@ -149,7 +149,7 @@ describe('nothing is sent', () => {
   it('for a refusal or a stale screen', async () => {
     expect(await end()).toMatchObject({ outcome: 'refused', error: 'no_session' });
     const stale = body('tap-2', DAY, { lastSetId: 'gone' });
-    const report = await send(startWorkoutCommand(bench.deps), stale);
+    const report = await send(startWorkoutCommand(), stale);
     expect(report).toMatchObject({ outcome: 'refused', error: 'set_changed' });
     expect(heard).toEqual([]);
   });

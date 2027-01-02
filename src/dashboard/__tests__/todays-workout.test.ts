@@ -12,7 +12,8 @@ import { readWorkoutOffer, startWorkoutCommand } from '../../control/start-worko
 import { rep } from '../../docs/personas/rep.js';
 import type { LiftUnits } from '../../plan/lift-units.js';
 import type { StoredPlannedExercise } from '../../store/types.js';
-import { loadChange, readTodaysWorkout } from '../read-models/todays-workout.js';
+import { loadChange } from '../read-models/load-change.js';
+import { readTodaysWorkout } from '../read-models/todays-workout.js';
 import type { SessionSummaryPreviousSet } from '../read-models/session-summary-view.js';
 
 const DAY_MS = 86_400_000;
@@ -186,7 +187,7 @@ describe("today's workout", () => {
 
   it('stays on the workout that is open', async () => {
     bench.connect('left');
-    const tapped = await bench.tap(startWorkoutCommand(bench.deps), { workoutId: 'day-a' });
+    const tapped = await bench.tap(startWorkoutCommand(), { workoutId: 'day-a' });
     expect(tapped).toMatchObject({ outcome: 'ok' });
     expect(await readTodaysWorkout(bench.state)).toMatchObject({ id: 'day-a' });
   });

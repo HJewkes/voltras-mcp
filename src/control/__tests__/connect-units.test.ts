@@ -11,9 +11,10 @@ import { BluetoothUnavailableError, VoltraManager } from '@voltras/node-sdk';
 import { createClientConnection } from '../../client-connection.js';
 import { loadConfig } from '../../config.js';
 import { log } from '../../logger.js';
-import { bootstrapState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
 import { claimBeforeRadioUse, UnitOwner } from '../../state/unit-owner.js';
 import { UNIT_LIMIT_MS } from '../connect-units.js';
+import { buildSnapshotWithRev } from '../../dashboard/snapshot-builder.js';
 import { installDashboardControl } from '../install.js';
 import { coded, gate, setUpConnectBench, type ConnectBench } from './fixtures/connect-bench.js';
 
@@ -306,6 +307,11 @@ describe('it does not start', () => {
     expect(await connect()).toMatchObject({ outcome: 'refused', error: 'transferring' });
   });
 
+  it('while the app is left', async () => {
+    bench.state.lease.appLeft();
+    expect(await connect()).toMatchObject({ outcome: 'refused', error: 'app_left' });
+  });
+
   it('while a command of the coach runs', async () => {
     const coach = gate();
     const running = bench.state.lease.commands.run(() => coach.wait);
@@ -369,4 +375,25 @@ it('never scans or connects by itself: not at the start, not when a link drops',
   expect(await startTap()).toMatchObject({ outcome: 'refused' });
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(bench.calls).toEqual([]);
+});
+
+describe('what the snapshot can say meanwhile', () => {
+  it('is that it looks, then which unit it waits on, and nothing once it has ended', async () => {
+    const seen: unknown[] = [];
+    const note = async () => void seen.push((await buildSnapshotWithRev(bench.state)).connecting);
+    await note();
+    bothOn();
+    bench.manager.scan.mockImplementationOnce(async () => {
+      await note();
+      return [
+        { id: 'alpha', name: 'alpha', rssi: -50 },
+        { id: 'beta', name: 'beta', rssi: -50 },
+      ];
+    });
+    bench.answers.set('alpha', async () => (await note(), REFUSE()));
+    bench.answers.set('beta', note);
+    await connect();
+    await note();
+    expect(seen).toEqual([null, { side: null }, { side: 'left' }, { side: 'right' }, null]);
+  });
 });

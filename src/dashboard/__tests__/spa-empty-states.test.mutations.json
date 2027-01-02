@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "a disconnected unit's last weight still shows",
-      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "file": "src/ui/live/EmptyLiveView.tsx",
       "find": "session.weightLbs !== null && !disconnected",
       "replace": "session.weightLbs !== null",
       "kills": [
@@ -12,7 +12,7 @@
     },
     {
       "name": "a loaded cable reads as a setting",
-      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "file": "src/ui/live/EmptyLiveView.tsx",
       "find": "loadState === 'unloaded'",
       "replace": "loadState !== 'unknown'",
       "kills": [
@@ -22,7 +22,7 @@
     },
     {
       "name": "an unknown cable reads as loaded for certain",
-      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "file": "src/ui/live/EmptyLiveView.tsx",
       "find": "loadState === 'loaded' ? 'Loaded' : 'May be loaded'",
       "replace": "'Loaded'",
       "kills": [

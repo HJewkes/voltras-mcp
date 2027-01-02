@@ -19,14 +19,14 @@ import {
   type Snapshot,
   type SnapshotCompletedSet,
 } from '../spa/adapter.js';
-import { RestView } from '../spa/live-page/RestView.js';
+import { RestView } from '../../ui/live/RestView.js';
 import {
   activeCompletedSets,
   completedSetVerdict,
   deriveRailExercises,
   type DashboardModel,
-} from '../spa/live-page/model.js';
-import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
+} from '../../ui/live/model.js';
+import { mapStoreToDashboardModel } from '../../ui/live/live-view.js';
 
 const SQUAT = { exerciseId: 'squat', exerciseName: 'Squat' };
 const ROW = { exerciseId: 'row', exerciseName: 'Cable Row' };

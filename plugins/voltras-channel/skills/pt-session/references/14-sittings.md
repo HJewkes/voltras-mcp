@@ -428,7 +428,7 @@ The merge review recommends one Sunday coach over both the health and the workou
 
 ## The next planning sitting (in the dated block's last week)
 
-Ruling (b): planning for the block after the re-entry block waits until that block's last week. `plan.current_block` → `planning.due`. It turns true on the first day of the dated block's last week, while nothing is dated after it. Read the date from `plan.current_block`, not from memory. Ask first. Then `plan.block.planning_brief`. This time `finishing` is the block just run, with `trained` and `realignment` filled in. Date or create the block, relay the `realignment` re-ask (keep, restate, re-architect), declare priorities for the new block, propose, accept. Depth in `11`.
+Ruling (b): planning for the block after the re-entry block waits until that block's last week. `plan.current_block` → `planning.due`. It turns true on the first day of the dated block's last week, while nothing is dated after it. Read the date from `plan.current_block`, not from memory. Ask first. Then `plan.block.planning_brief`. This time `finishing` is the block just run, with `trained` and `realignment` filled in. Ask about pain and recovery, then call `plan.block.roll_over`, relay its offers and draft, record the answer, and propose targets. Depth in `11`.
 
 ## Cross-refs
 

@@ -28,7 +28,7 @@ import {
   barSourceNote,
 } from '../../analytics/bar-load-text.js';
 import { findLimbEntry, type LimbSide } from './limb';
-import { formatMass, type MassUnit } from './live-page/mass';
+import { formatMass, type MassUnit } from '../../ui/live/mass';
 
 /** A rep's speed gap between the units that counts against agreement, m/s (engineering default). */
 export const BAR_SPEED_GAP_MPS = 0.08;

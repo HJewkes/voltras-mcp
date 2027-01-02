@@ -15,10 +15,10 @@ import {
   type SnapshotCompletedSet,
 } from '../spa/adapter.js';
 import type { LiveModel as StoreLiveModel } from '../spa/live-stream.js';
-import { LivePage } from '../spa/live-page/LivePage.js';
-import { deriveLivePageProps } from '../spa/panels/LivePagePanel.js';
-import type { LiveViewSources } from '../spa/panels/live-view.js';
-import { repsAt, snapshotOf, unit } from '../spa/live-page/__tests__/bar-snapshot-fixture.js';
+import { LivePage } from '../../ui/live/LivePage.js';
+import { deriveLivePageProps } from '../../ui/live/live-page-props.js';
+import type { LiveViewSources } from '../../ui/live/live-view.js';
+import { repsAt, snapshotOf, unit } from '../../ui/live/__tests__/bar-snapshot-fixture.js';
 
 const LIVE: StoreLiveModel = {
   connected: true,

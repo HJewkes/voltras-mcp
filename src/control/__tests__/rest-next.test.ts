@@ -125,7 +125,7 @@ async function logged(exerciseId: string, weightLbs: number, over: Partial<Store
   });
 }
 
-const offered = () => createNextExercise(bench.deps).read();
+const offered = () => createNextExercise().read(bench.state);
 const read = async () => readRestNext(bench.state, await offered());
 
 type Expected = null | [exerciseId: string, setNumber: number, move: 'stay' | 'next_exercise'];

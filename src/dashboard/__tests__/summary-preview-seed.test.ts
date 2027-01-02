@@ -14,7 +14,7 @@ import {
 } from '../../docs/summary-preview-seed.js';
 import { PREVIEW_PAGES } from '../../docs/preview-seeds.js';
 import { buildSessionSummary, type SessionSummaryView } from '../read-models/session-summary.js';
-import { lastSessionLine } from '../spa/planner/session-summary-model.js';
+import { lastSessionLine } from '../../ui/summary/session-summary-model.js';
 import { openTestStore } from '../../store/__tests__/open-test-store.js';
 
 const nameOf = (id: string): string | undefined =>

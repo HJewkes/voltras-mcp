@@ -27,7 +27,7 @@
     },
     {
       "name": "a session takes the lock at boot",
-      "file": "src/state/server-state.ts",
+      "file": "src/state/bootstrap-state.ts",
       "find": "  if (usesRadio) claimBeforeRadioUse(manager, unitOwner);",
       "replace": "  if (usesRadio) unitOwner.claim();",
       "kills": ["a server that a client started takes no lock until its first scan, then holds it"]
@@ -62,7 +62,7 @@
     },
     {
       "name": "a practice unit takes the lock",
-      "file": "src/state/server-state.ts",
+      "file": "src/state/bootstrap-state.ts",
       "find": "const usesRadio = config.adapter === 'node';",
       "replace": "const usesRadio = true;",
       "kills": ["a server that a client started takes no lock for a practice unit"]

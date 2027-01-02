@@ -13,10 +13,11 @@ import { UNIT_LADDER } from '../../analytics/bar-target.js';
 import { workOutOffer, type OfferFacts } from '../../control/offered-load.js';
 import { buildSessionSummary } from '../../dashboard/read-models/session-summary.js';
 import type { SessionSummaryExercise } from '../../dashboard/read-models/session-summary-view.js';
-import { nextLoad } from '../../dashboard/spa/planner/session-summary-model.js';
+import { nextLoad } from '../../ui/summary/session-summary-model.js';
 import type { ServerState } from '../../state/server-state.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID, type StoredPlannedExercise } from '../../store/types.js';
+import { plannedLoad } from '../../ui/planner/store/loads.js';
 import { driftSetFor } from '../drift-set.js';
 import type { LiftUnitsSource } from '../lift-units.js';
 import { withPlannedLoad } from '../planned-load-read.js';
@@ -96,6 +97,12 @@ describe('an unexplained weight on a shared bar (VW-1186)', () => {
     expect(workOutOffer(facts)).toMatchObject({ kind: 'none', reason: 'scale_unknown' });
   });
 
+  it('is shown by the app as unclear', () => {
+    const at = { exercise: undefined, isLater: false };
+
+    expect(plannedLoad(UNMARKED, 'shared_bar', at)).toEqual({ kind: 'unclear', lbs: 80 });
+  });
+
   it('gives a warm-up nothing to climb to', async () => {
     await store.putPlannedExercise(UNMARKED);
     const input = { exerciseId: BAR, plannedExerciseId: UNMARKED.id } as never;
@@ -153,7 +160,11 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'plan/planned-load-read.ts',
       'plan/planned-load.ts',
       'plan/planned-weight-view.ts',
+      'tools/coach-week-input.ts',
       'tools/warmup-working-load.ts',
+      'ui/plan-choice/changes.ts',
+      'ui/planner/store/loads.ts',
+      'ui/planner/store/plan.ts',
     ],
   ],
   [
@@ -161,7 +172,7 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
     [
       'dashboard/read-models/session-summary-view.ts',
       'dashboard/spa/planner/planner-model.ts',
-      'dashboard/spa/planner/session-summary-model.ts',
+      'ui/summary/session-summary-model.ts',
     ],
   ],
   [
@@ -175,23 +186,34 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'integrations/truecoach/instruction.ts',
       'plan/planned-scale.ts',
       'schemas/plan.ts',
+      'tools/coach-draft-write.ts',
+      'tools/coach-week-write.ts',
       'tools/plan-tools.ts',
       'tools/truecoach-tools.ts',
+      'ui/planner/store/dress.ts',
+      'ui/planner/store/open-draft.ts',
     ],
   ],
   ['Asks what an unmarked number counts, and stores the answer.', ['tools/plan-confirm-load.ts']],
   [
-    'Keeps the number and its scale together in the store.',
+    'Keeps the number and its scale together, in the store or on the way to another device.',
     [
       'store/portable/anonymize-rules.ts',
       'store/sqlite-store.ts',
       'store/step-back-v56.ts',
       'store/types.ts',
+      'sync/plan/columns.ts',
     ],
   ],
   [
     'Synthetic data or generated text.',
-    ['docs/personas/plan.ts', 'docs/skill-inventory-notes.ts', 'docs/summary-preview-seed.ts'],
+    [
+      'docs/personas/plan.ts',
+      'docs/skill-inventory-notes.ts',
+      'docs/summary-preview-seed.ts',
+      'ui/plan-choice/made-up/plans.ts',
+      'ui/plan-choice/made-up/source.ts',
+    ],
   ],
   [
     "Another number: one unit's guided load.",
@@ -204,7 +226,7 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
   ],
   [
     "Another number: the live set's own target.",
-    ['dashboard/spa/adapter.ts', 'dashboard/spa/panels/exercise-hero-view.ts'],
+    ['dashboard/spa/adapter.ts', 'ui/live/exercise-hero-view.ts'],
   ],
   ['Names it in a comment only.', ['store/working-sets.ts']],
 ];

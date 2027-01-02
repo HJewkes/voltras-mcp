@@ -20,7 +20,7 @@ import {
 } from '@titan-design/react-ui';
 
 import type { ReviewDay, ReviewDayExercise } from '../../../analytics/session-review.js';
-import type { MassUnit } from '../live-page/mass.js';
+import type { MassUnit } from '../../../ui/live/mass.js';
 import { formatWeightLbs } from '../planner/planner-model.js';
 import { RADIUS, SPACE } from '../planner/design.js';
 import type { MarkKind } from './days-model.js';

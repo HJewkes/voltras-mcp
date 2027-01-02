@@ -131,6 +131,16 @@ export const CORE_TOOL_NAMES = [
   'plan.current_block',
   // The planning sitting's read (VW-476): writes nothing.
   'plan.block.planning_brief',
+  // A block drafted by rule, and the lifter's answer to it (VW-1300). See
+  // src/tools/coach-draft-tools.ts.
+  'plan.block.draft',
+  'plan.block.answer_draft',
+  // The next block from the one that ended (VW-1300). See src/tools/coach-rollover-tools.ts.
+  'plan.block.roll_over',
+  // Next week's changes, offered and answered one by one (VW-1300). See
+  // src/tools/coach-week-tools.ts.
+  'plan.week.review',
+  'plan.week.answer_change',
   // Progression / session-link tools (compose the CRUD layer above).
   'plan.next_workout',
   'plan.respond_deload_advisory',
@@ -445,6 +455,13 @@ export const TOOL_ACCESS = {
   'plan.exercise.list_for_template': 'read',
   'plan.current_block': 'read',
   'plan.block.planning_brief': 'read',
+  // `write`: both store one `advisory_decisions` row, and an accepted draft writes a block.
+  'plan.block.draft': 'write',
+  'plan.block.answer_draft': 'write',
+  'plan.block.roll_over': 'write',
+  // `write`: a review stores what the lifter was asked, and an accepted change edits the plan.
+  'plan.week.review': 'write',
+  'plan.week.answer_change': 'write',
   'plan.next_workout': 'read',
   'plan.respond_deload_advisory': 'write',
   'plan.complete_workout': 'write',

@@ -19,7 +19,12 @@ import { join } from 'node:path';
 import type { Rep } from '@voltras/workout-analytics';
 import type { LiveState as LiveStateType } from '../../state/live-state.js';
 import type { ServerState } from '../../state/server-state.js';
-import { feedStillCable } from '../../state/__tests__/fixtures/cable-frames.js';
+import {
+  blockForSlowSave,
+  feedFrames,
+  feedStillCable,
+  sendFrames,
+} from '../../state/__tests__/fixtures/cable-frames.js';
 import type { SessionStore, StoredSession, StoredSet } from '../../store/types.js';
 import type { Exercise, ExerciseService } from '../../exercises/exercise-service.js';
 import { MUSCLE_MAP_VERSION } from '../../exercises/muscle-map.js';
@@ -59,6 +64,7 @@ vi.mock('@voltras/node-sdk', () => {
 });
 
 const { LiveState } = await import('../../state/live-state.js');
+const { writeSessionOutbox } = await import('../../integrations/truecoach/outbox.js');
 const { registerSessionTools } = await import('../session-tools.js');
 const { ModeRevertGuard } = await import('../../state/mode-revert-guard.js');
 
@@ -269,6 +275,7 @@ function setup(): Harness {
       has: vi.fn(() => false),
     },
     restTimers: { start: vi.fn(), cancel: vi.fn(), dispose: vi.fn(), has: vi.fn(() => false) },
+    lease: { isLoanOver: () => false },
     setStartDeviceSnapshots,
     lastSetEndedAtMs: new Map(),
     channels: { forSlot: () => slotPublisher },
@@ -524,6 +531,35 @@ describe('session.end', () => {
     const r = await h.invoke('session.end', {});
     expect(r.isError).toBe(true);
     expect((parseResult(r) as { code: string }).code).toBe('NO_ACTIVE_SESSION');
+  });
+
+  // VW-1312: the session row is a second save between the release request and the answer.
+  it.each([
+    ['says nothing of the data while the unit keeps sending', true],
+    ['reports a stream that stopped during the save', false],
+  ])('%s, after a slow save of the session', async (_name, keepsSending) => {
+    const slot = h.state.slots.get('primary')!;
+    Object.assign(slot.client, { isConnected: true, isRecording: true });
+    await h.invoke('session.start', { exerciseName: 'Test' });
+    h.live.startSet({
+      setId: 'slow-save',
+      sessionId: h.live.session!.sessionId,
+      startedAt: new Date().toISOString(),
+      reps: [],
+      status: 'active',
+    });
+    feedFrames(h.state, slot, { velocityMps: 0.6, durationMs: 1000 });
+    let stopSending = (): void => undefined;
+    h.store.putSession.mockImplementationOnce(async () => {
+      if (keepsSending) stopSending = sendFrames(h.state, slot);
+      blockForSlowSave(h.state, slot, { blockMs: 1200, queuedFrames: 6 });
+    });
+
+    const body = parseResult(await h.invoke('session.end', {})) as Record<string, unknown>;
+    stopSending();
+
+    expect(body).toMatchObject({ ok: true, motor_stop: 'pending_until_still' });
+    expect(/No movement data is arriving/.test(String(body.motor_stop_note))).toBe(!keepsSending);
   });
 
   // ── VMCP-02.72 — latch clears on the session boundary ──────────────────
@@ -1143,8 +1179,8 @@ describe('session.list', () => {
 //
 // The rendering itself is covered by report-tools.test.ts and the writer's own
 // skip conditions by integrations/truecoach/__tests__/outbox.test.ts. What is
-// specific to this file is the WIRING: that `session.end` triggers the write
-// after the session row lands, and that a failed write cannot fail the close.
+// specific to this file is the WIRING: that `session.end` runs `afterSessionEnd`
+// after the session row lands, and that a failure there cannot fail the close.
 describe('session.end coach-results outbox', () => {
   let h: Harness;
   let dir: string;
@@ -1158,6 +1194,7 @@ describe('session.end coach-results outbox', () => {
       trueCoachOutbox: 'on',
       trueCoachOutboxDir: dir,
     };
+    h.state.afterSessionEnd = [writeSessionOutbox];
     // The writer re-reads the session it just persisted.
     let saved: StoredSession | undefined;
     h.store.putSession.mockImplementation((s: StoredSession) => {
@@ -1197,6 +1234,29 @@ describe('session.end coach-results outbox', () => {
     expect(new Date(payload.generatedAt).getTime()).toBeGreaterThanOrEqual(
       new Date(payload.endedAt).getTime(),
     );
+  });
+
+  it('still ends the session when a step throws, and runs the next one', async () => {
+    const calls: string[] = [];
+    h.state.afterSessionEnd = [
+      () => {
+        throw new Error('synthetic failure');
+      },
+      () => Promise.reject(new Error('synthetic failure')),
+      (state, id) => {
+        calls.push(`${id} after ${String(h.store.putSession.mock.calls.length)} saves`);
+        return Promise.resolve(void state);
+      },
+    ];
+    await h.invoke('session.start', { exerciseId: 'bench-press' });
+    const sessionId = h.live.session!.sessionId;
+    const savesAtStart = h.store.putSession.mock.calls.length;
+
+    const r = await h.invoke('session.end', {});
+
+    expect(r.isError).toBeFalsy();
+    expect(h.live.session).toBeUndefined();
+    expect(calls).toEqual([`${sessionId} after ${String(savesAtStart + 1)} saves`]);
   });
 
   it('still ends the session when the outbox write fails', async () => {

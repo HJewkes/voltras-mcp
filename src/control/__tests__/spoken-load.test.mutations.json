@@ -122,8 +122,8 @@
     {
       "name": "it runs with no loan",
       "file": "src/control/spoken-load.ts",
-      "find": "return runLent(deps.state, 'a spoken weight change', () =>\n    checkThen(planSpoken(deps.state, ask), (plan) => setLoad(deps, plan)),\n  );",
-      "replace": "return checkThen(planSpoken(deps.state, ask), (plan) => setLoad(deps, plan));",
+      "find": "return runLent(state, 'a spoken weight change', setSpoken(ask));",
+      "replace": "return setSpoken(ask)({ state, handlers: undefined as never });",
       "kills": [
         "is left alone while a screen has the units",
         "no tap and no second spoken change gets the units"

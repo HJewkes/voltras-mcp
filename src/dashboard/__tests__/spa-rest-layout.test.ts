@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { effortLayout, isOneColumnRest, restLayout } from '../spa/live-page/rest-layout.js';
+import { effortLayout, isOneColumnRest, restLayout } from '../../ui/live/rest-layout.js';
 
 const RAIL_AND_NAV = 332;
 const PADDING = 40;

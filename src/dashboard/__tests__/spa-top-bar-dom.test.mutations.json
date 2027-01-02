@@ -3,14 +3,14 @@
   "mutations": [
     {
       "name": "a lost unit has the plain logo",
-      "file": "src/dashboard/spa/panels/ChromeTopBar.tsx",
+      "file": "src/ui/live/ChromeTopBar.tsx",
       "find": "{link === 'connected' ? (",
       "replace": "{link !== 'none' ? (",
       "kills": ["a logo for each unit is crossed and red for a unit that dropped off"]
     },
     {
       "name": "a doubt is not amber",
-      "file": "src/dashboard/spa/panels/ChromeTopBar.tsx",
+      "file": "src/ui/live/ChromeTopBar.tsx",
       "find": "isDoubt ? t['status-warning'] : ink",
       "replace": "ink",
       "kills": [

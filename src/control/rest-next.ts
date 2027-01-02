@@ -17,7 +17,13 @@ import { statedPlannedLoad } from '../plan/planned-weight-view.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
 import type { StoredPlannedExercise } from '../store/types.js';
 import { readReturnCap } from '../tools/plan-tools.js';
-import { ownerSessions, readPlace, type NextExercise, type Place } from './next-exercise.js';
+import {
+  notSkipped,
+  ownerSessions,
+  readPlace,
+  type NextExercise,
+  type Place,
+} from './next-exercise.js';
 import { lowerOf } from './offered-load.js';
 import { fromStore, fromUnit, joined, tally, type DoneSet } from './set-tally.js';
 import { Refusal } from './workout-sessions.js';
@@ -51,9 +57,10 @@ export async function readRestNext(
 
 async function findNext(
   state: ServerState,
-  { workoutId, from, rows, slots }: Place,
+  { workoutId, from, rows: planned, slots }: Place,
   offered: NextExercise | null,
 ): Promise<RestNext | null> {
+  const rows = notSkipped(planned, slots);
   const openIds = slots.map(({ live }) => live.session!.sessionId);
   const sets = await readSets(state, workoutId, slots, openIds);
   if (sets === null) return null;
@@ -157,7 +164,7 @@ async function readSlotSets(state: ServerState, { live }: SlotState): Promise<Do
   return [...sets.values()];
 }
 
-/** After a restart the workout goes on in a new session, and its first sets are in the old one. */
+/** Started again after a restart and not continued, a workout has its first sets in another session. */
 async function hasEarlierPart(
   { store }: ServerState,
   workoutId: string,

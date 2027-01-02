@@ -1,5 +1,5 @@
 // Shared "new e1RM PR" verdict (VW-314) — the SPA hero card's `toExerciseIsPR`
-// (`dashboard/spa/panels/exercise-hero-view.ts`) and `metrics.compute`'s
+// (`ui/live/exercise-hero-view.ts`) and `metrics.compute`'s
 // `strength.e1rm` pipeline both compare a fresh e1RM estimate against a prior
 // historical best through this one function, so the two never drift apart on
 // what counts as a PR.

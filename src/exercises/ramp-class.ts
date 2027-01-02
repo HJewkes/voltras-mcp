@@ -6,7 +6,7 @@
 // or rotation as an upper-body one. An exercise the catalog cannot place gets
 // the band's own default class rather than a guess.
 
-import { UserFacingError } from '../errors.js';
+import { UserFacingError } from '../user-facing-error.js';
 import { GOAL_BAND_CONSTANTS, type RampClass } from '../analytics/goal-band.js';
 import { ExerciseService, type Exercise } from './exercise-service.js';
 

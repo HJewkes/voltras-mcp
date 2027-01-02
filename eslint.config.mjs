@@ -20,10 +20,16 @@
 //   (`no-restricted-imports`). Root-only exports (types, rep/phase/set primitives,
 //   non-view-model analytics functions) are unaffected.
 
+// - VW-1301: a command learns that its loan is over from the units it is handed.
+//   `loan/units-from-the-loan` keeps any other state out of its reach, and
+//   `no-restricted-imports` keeps out a value that follows a call through its waits,
+//   because a phone has no such thing.
+
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 import voltras from './eslint-rules/no-protocol-detail.mjs';
+import loan from './eslint-rules/units-from-the-loan.mjs';
 import { STORE_CONSTRUCTOR_ALLOW_LIST } from './eslint-rules/store-constructor-allow-list.mjs';
 
 // NF-07: ban Buffer.* references inside any function whose identifier ends with `Handler`.
@@ -56,18 +62,33 @@ const STORE_CONSTRUCTOR_IN_TESTS = {
     'Open the store with openTestStore() from src/store/__tests__/open-test-store.ts, not SqliteSessionStore.open (VW-532).',
 };
 
+const NO_DEEP_ANALYTICS_IMPORT = {
+  group: ['@voltras/workout-analytics/dist/*', '@voltras/workout-analytics/dist/**'],
+  message:
+    'Do not deep-import into @voltras/workout-analytics/dist; use "@voltras/workout-analytics/view" instead (VW-64).',
+};
+
+// VW-1301: the tool-call journal may keep its scope, because it only takes notes.
+const CALL_SCOPE_ALLOW_LIST = ['src/tools/tool-call-journal.ts', 'src/tools/tool-call-scope.ts'];
+const NO_CALL_SCOPE = {
+  group: ['node:async_hooks', 'async_hooks', '**/host/call-scope.js'],
+  message:
+    'A phone cannot follow a call through its waits (VW-1301). Hand the value on, as `control/run-command.ts` hands a command its units.',
+};
+
 export default tseslint.config(
   {
     // `tools/**` holds standalone packages with their own dependencies and
     // toolchains (see tools/truecoach-submit). They are never part of this
-    // package's lint, typecheck, test or build. The exception is
-    // tools/truecoach-retro, which imports src modules by relative path.
+    // package's lint, typecheck, test or build. The exceptions are
+    // tools/truecoach-retro and tools/sync-server, which import src modules by relative path.
     ignores: [
       'dist/**',
       'coverage/**',
       'node_modules/**',
       'tools/*',
       '!tools/truecoach-retro',
+      '!tools/sync-server',
       'site/.vitepress/dist/**',
       'site/.vitepress/cache/**',
     ],
@@ -80,7 +101,7 @@ export default tseslint.config(
     linterOptions: { reportUnusedDisableDirectives: 'error' },
   },
   {
-    files: ['src/**/*.{ts,tsx,cjs}', 'tools/truecoach-retro/**/*.ts'],
+    files: ['src/**/*.{ts,tsx,cjs}', 'tools/{truecoach-retro,sync-server}/**/*.ts'],
     plugins: { voltras },
     rules: { 'voltras/no-protocol-detail': 'error' },
   },
@@ -91,7 +112,7 @@ export default tseslint.config(
     rules: { 'voltras/no-protocol-detail': 'off' },
   },
   {
-    files: ['src/**/*.ts', 'tools/truecoach-retro/**/*.ts'],
+    files: ['src/**/*.ts', 'tools/{truecoach-retro,sync-server}/**/*.ts'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
@@ -113,16 +134,24 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            {
-              group: ['@voltras/workout-analytics/dist/*', '@voltras/workout-analytics/dist/**'],
-              message:
-                'Do not deep-import into @voltras/workout-analytics/dist; use "@voltras/workout-analytics/view" instead (VW-64).',
-            },
-          ],
+          patterns: [NO_DEEP_ANALYTICS_IMPORT],
         },
       ],
     },
+  },
+  {
+    files: ['src/{state,control,tools}/**/*.ts'],
+    ignores: ['src/**/__tests__/**', ...CALL_SCOPE_ALLOW_LIST],
+    // This replaces the options above, so the first pattern is repeated on purpose.
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [NO_DEEP_ANALYTICS_IMPORT, NO_CALL_SCOPE] }],
+    },
+  },
+  {
+    files: ['src/control/**/*.ts', 'src/tools/voice-weight-context.ts'],
+    ignores: ['src/**/__tests__/**'],
+    plugins: { loan },
+    rules: { 'loan/units-from-the-loan': 'error' },
   },
   {
     files: ['src/**/*.test.ts', 'src/**/*.spec.ts'],
@@ -166,7 +195,9 @@ export default tseslint.config(
     // TypeScript sources, where the compiler (not ESLint) resolves symbols; the
     // SPA's own tsconfig provides the DOM/browser lib so undefined-symbol errors
     // still surface at typecheck.
-    files: ['src/dashboard/spa/**/*.{ts,tsx}'],
+    files: ['src/{dashboard/spa,ui}/**/*.{ts,tsx}'],
+    // These keep the rules for tests above.
+    ignores: ['src/ui/**/*.test.ts'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

@@ -26,7 +26,7 @@ import type {
   WeightMilestoneView,
   WeightOverview,
 } from '../../read-models/weight-overview.js';
-import { convertMass, type MassUnit } from '../live-page/mass.js';
+import { convertMass, type MassUnit } from '../../../ui/live/mass.js';
 import {
   clampLabelX,
   dayMs,

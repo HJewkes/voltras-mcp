@@ -3,12 +3,13 @@
 //
 // Written through the store's own port methods wherever one exists, so the rows
 // are shaped the way the server shapes them rather than the way a test author
-// guesses. TEN TABLES HAVE NO WRITER ANYWHERE IN `src/` — `cue_state`,
+// guesses. SEVENTEEN TABLES HAVE NO WRITER ANYWHERE IN `src/` — `cue_state`,
 // `device_bindings`, `device_events`, `disruption_windows`,
 // `exercise_substitutions`, `import_batches`, `learned_rest`, `limitations`,
 // `rir_velocity_models` (whose only writer refuses to insert without a real
-// velocity corpus) and `weight_milestones`. Those ten are seeded with direct
-// inserts, marked below.
+// velocity corpus), `weight_milestones`, and seven of the nine sync tables, which
+// wait for the sync engine. Those are seeded with direct inserts, marked below.
+// Triggers fill `sync_marks` and `sync_links`.
 //
 // `everyTableIsPopulated` is the guard: a table added by a later migration and
 // not seeded here fails the round-trip test loudly instead of quietly exporting
@@ -368,7 +369,7 @@ async function seedAudit(store: SqliteSessionStore): Promise<void> {
 export const FIXTURE_IMPORT_BATCH_ID = 'batch-scale-1';
 
 /**
- * The ten tables no code in `src/` writes. Seeded with direct inserts so the
+ * The seventeen tables no code in `src/` writes. Seeded with direct inserts so the
  * round trip covers them; the moment one of them grows a port method this block
  * should shrink.
  */
@@ -380,6 +381,7 @@ function seedTablesWithNoWriter(path: string): void {
     seedDeclaredRows(db);
     seedDerivedRows(db);
     seedWeightRows(db);
+    seedSyncRows(db);
   } finally {
     db.close();
   }
@@ -499,4 +501,18 @@ function seedWeightRows(db: DatabaseSync): void {
        (id, user_id, kind, value_lbs, window_days, min_readings, starts_on, declared_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run('wm-1', LOCAL_USER_ID, 'held_below', 180, 28, 16, '2026-03-02', AT);
+}
+
+/** What sync would remember about a few made-up documents (v57). */
+function seedSyncRows(db: DatabaseSync): void {
+  const insert = (table: string, ...values: (string | number | null)[]): void => {
+    db.prepare(`INSERT INTO ${table} VALUES (${values.map(() => '?').join(', ')})`).run(...values);
+  };
+  insert('sync_docs', 'workout', FIXTURE_SESSION_ID, 'version-1', 'a'.repeat(64));
+  insert('sync_sending', 'workout', FIXTURE_SESSION_ID, '{"versionId":"version-2"}');
+  insert('sync_parked', 'workout', 'sess-parked', '[{"versionId":"version-9"}]', 'missing', null);
+  insert('sync_deletions', 'workout', FIXTURE_SESSION_ID, 'set', 'set-deleted', AT);
+  insert('sync_notes', 'version-3', 0, 'workout', FIXTURE_SESSION_ID, '{"at":["session"]}', null);
+  insert('sync_tidy', FIXTURE_EXERCISE_ID);
+  insert('sync_state', 'workout', 'epoch-1', 42);
 }

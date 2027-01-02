@@ -3,35 +3,35 @@
   "mutations": [
     {
       "name": "the newer sighting speaks for a pair",
-      "file": "src/dashboard/spa/panels/load-banner.ts",
+      "file": "src/ui/live/load-banner.ts",
       "find": "Math.max(...ages)",
       "replace": "Math.min(...ages)",
       "kills": ["a unit that is away gives the older sighting of two"]
     },
     {
       "name": "one weight speaks for both units",
-      "file": "src/dashboard/spa/panels/load-banner.ts",
+      "file": "src/ui/live/load-banner.ts",
       "find": "  if (weights.length < loads.length) return null;\n",
       "replace": "",
       "kills": ["a unit that is away is said for one weight missing"]
     },
     {
       "name": "a record that cannot be read gets a time",
-      "file": "src/dashboard/spa/panels/load-banner.ts",
+      "file": "src/ui/live/load-banner.ts",
       "find": "  if (ages.length < loads.length) return LINES.check.text;\n",
       "replace": "",
       "kills": ["a unit that is away is said without a time when the record cannot be read"]
     },
     {
       "name": "the age stands still while the server is gone",
-      "file": "src/dashboard/spa/panels/load-banner.ts",
+      "file": "src/ui/live/load-banner.ts",
       "find": " + staleMs",
       "replace": "",
       "kills": ["a unit that is away gets older while the server does not answer"]
     },
     {
       "name": "the stopping line is left out",
-      "file": "src/dashboard/spa/panels/load-banner.ts",
+      "file": "src/ui/live/load-banner.ts",
       "find": "  if (isLeavingLoadOn(snapshot)) return { title: LINES.stopping.text, detail: null };\n",
       "replace": "",
       "kills": ["says that the server is stopping before anything else"]

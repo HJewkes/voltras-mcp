@@ -19,6 +19,7 @@ import { BUSY_TIMEOUT_MS } from '../../store/busy-timeout.js';
 import { endWorkoutCommand } from '../end-workout.js';
 import { RELEASE_ANSWER_MS, releaseLoad } from '../release-load.js';
 import { controlCommand, type CommandResult } from '../run-command.js';
+import type { WorkoutDeps } from '../workout-sessions.js';
 import { startWorkoutCommand } from '../start-workout.js';
 import { setUpBench, type Bench } from './fixtures/workout-bench.js';
 
@@ -55,16 +56,16 @@ function held(): { step: () => Promise<void>; finish: () => Promise<void> } {
   return { step: () => promise, finish };
 }
 
-const command = (run: () => Promise<CommandResult>) =>
+const command = (run: (units: WorkoutDeps) => Promise<CommandResult>) =>
   controlCommand({
     name: 'control.end_workout',
     path: '/api/control/t',
     level: 'load',
     input: {},
-    run,
+    run: (_input, units) => run(units),
   });
 
-const cascade = () => command(() => bench.deps.handlers['bilateral.cascade'](CASCADE));
+const cascade = () => command(({ handlers }) => handlers['bilateral.cascade'](CASCADE));
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
 async function coachCalls(name: string, args: object): Promise<{ code?: string }> {
@@ -121,8 +122,8 @@ describe('the limit', () => {
     const rest = fence(bench.state, 'timer.wait').signal();
     let inside: AbortSignal | undefined;
     const tap = bench.tap(
-      command(() => {
-        inside = fence(bench.state, 'test').signal();
+      command(({ state }) => {
+        inside = fence(state, 'test').signal();
         return held().step() as never;
       }),
     );
@@ -196,9 +197,12 @@ describe('a command that was given up', () => {
 
   it('starts no other handler', async () => {
     const { step, finish } = held();
-    const start = () => bench.deps.handlers['session.start']({ slot: 'left' });
     let late: CommandResult | undefined;
-    void bench.tap(command(async () => (late = await step().then(start))));
+    const run = async ({ handlers }: WorkoutDeps): Promise<CommandResult> => {
+      await step();
+      return (late = await handlers['session.start']({ slot: 'left' }));
+    };
+    void bench.tap(command(run));
     await pass(LOAN_LIMIT_MS);
     await finish();
     expect(late).toMatchObject({ outcome: 'failed', error: 'LEASE_LOST' });
@@ -226,7 +230,7 @@ describe('"End workout" given up while a set is being saved', () => {
       }
       return real(link);
     });
-    const tap = bench.tap(endWorkoutCommand(bench.deps));
+    const tap = bench.tap(endWorkoutCommand());
     await pass(LOAN_LIMIT_MS);
     expect(await tap).toMatchObject(EXPIRED);
     return { finish };
@@ -261,7 +265,7 @@ it('"End workout" does not bring back an idle session whose end fails after the 
     await step();
     throw new Error('synthetic failure');
   });
-  const tap = bench.tap(endWorkoutCommand(bench.deps));
+  const tap = bench.tap(endWorkoutCommand());
   await pass(LOAN_LIMIT_MS);
   expect(await tap).toMatchObject(EXPIRED);
   await finish();
@@ -270,14 +274,14 @@ it('"End workout" does not bring back an idle session whose end fails after the 
 });
 
 it('"End workout" takes no start back once its loan is over', async () => {
-  await bench.tap(startWorkoutCommand(bench.deps), { workoutId: 'day-a' });
+  await bench.tap(startWorkoutCommand(), { workoutId: 'day-a' });
   const { step, finish } = held();
   const real = bench.state.store.putSession.bind(bench.state.store);
   const ended = vi.spyOn(bench.state.store, 'putSession').mockImplementation(async (session) => {
     if (ended.mock.calls.length === 2) await step();
     return real(session);
   });
-  const tap = bench.tap(endWorkoutCommand(bench.deps));
+  const tap = bench.tap(endWorkoutCommand());
   await pass(LOAN_LIMIT_MS);
   expect(await tap).toMatchObject(EXPIRED);
   await finish();

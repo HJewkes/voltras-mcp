@@ -47,7 +47,7 @@ import { TEST_ONLY_NOTE } from '../test-only-note.js';
 import { EMPTY_DRILL_STACK, type DrillStack } from '../drill/drill-stack.js';
 import { openMuscle, type BodyDrillHandlers } from './body-drill.js';
 import { muscleSheetProps } from './body-sheet-model.js';
-import type { MassUnit } from '../live-page/mass.js';
+import type { MassUnit } from '../../../ui/live/mass.js';
 import {
   bodyMapData,
   muscleGroupOf,

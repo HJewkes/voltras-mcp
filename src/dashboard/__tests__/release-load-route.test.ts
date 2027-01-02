@@ -19,7 +19,9 @@ import {
 } from '../../control/__tests__/fixtures/release-units.js';
 import { createDashboardControl } from '../../control/release-load.js';
 import type { ChannelEvent } from '../../state/channel-publisher.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
+import { SqliteSessionStore } from '../../store/sqlite-store.js';
 import { startRemoteListener } from '../remote/listener.js';
 import { PairedDevices, type DeviceKind } from '../remote/paired-devices.js';
 import { PairingCodes } from '../remote/pairing-codes.js';
@@ -212,10 +214,13 @@ describe('a release', () => {
   });
 
   it('is recorded only after the unit has answered', async () => {
-    const claim = state.store.claimUiAction.bind(state.store);
-    vi.spyOn(state.store, 'claimUiAction').mockImplementation((input) => {
+    const claim = SqliteSessionStore.prototype.claimUiAction;
+    vi.spyOn(SqliteSessionStore.prototype, 'claimUiAction').mockImplementation(function (
+      this: SqliteSessionStore,
+      input,
+    ) {
       events.push('audit');
-      return claim(input);
+      return claim.call(this, input);
     });
     const reply = tap(laptop(), { actionId: 'tap-1' });
     await vi.waitFor(() => expect(events).toContain('write:left'));
@@ -237,7 +242,9 @@ describe('a release', () => {
 
   it('is answered as released when its audit row cannot be written', async () => {
     const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined);
-    vi.spyOn(state.store, 'claimUiAction').mockRejectedValue(new Error('synthetic store failure'));
+    vi.spyOn(SqliteSessionStore.prototype, 'claimUiAction').mockRejectedValue(
+      new Error('synthetic store failure'),
+    );
     left.answer();
 
     expect(await tap(laptop())).toEqual({ status: 200, body: RELEASED });
@@ -250,7 +257,9 @@ describe('a release', () => {
   });
 
   it('is answered while its audit row is still waiting', async () => {
-    vi.spyOn(state.store, 'claimUiAction').mockReturnValue(new Promise(() => undefined));
+    vi.spyOn(SqliteSessionStore.prototype, 'claimUiAction').mockReturnValue(
+      new Promise(() => undefined),
+    );
     left.answer();
 
     expect(await tap(laptop())).toEqual({ status: 200, body: RELEASED });

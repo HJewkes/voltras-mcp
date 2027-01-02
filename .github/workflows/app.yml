@@ -56,9 +56,15 @@ jobs:
         run: npm run bundle
       - name: The iOS bundle is compiled for Hermes, the phone's engine
         run: ls dist/_expo/static/js/ios/*.hbc
+      - name: Real units are off, and no build holds the Bluetooth library
+        run: npm run check:real-units
       - name: Shared screens bundle on the app's own React
         run: npm run check:shared
       - name: Photograph the browser build
         run: npm run photograph
+        env:
+          PLAYWRIGHT_CHANNEL: chrome
+      - name: Run the store on the app's SQLite, in the browser
+        run: npm run check:store
         env:
           PLAYWRIGHT_CHANNEL: chrome

@@ -29,7 +29,7 @@ import type { GoalMesoTarget } from '../../read-models/goal-milestone.js';
 import type { GoalPriorityRow } from '../../goal-progress-api.js';
 import type { StoredPriority } from '../../../store/types.js';
 import { mapCatalogMuscle } from '../../../exercises/muscle-map.js';
-import { convertMass, formatMass, type MassUnit } from '../live-page/mass.js';
+import { convertMass, formatMass, type MassUnit } from '../../../ui/live/mass.js';
 import { calibrationCopy } from './calibration-copy.js';
 
 /** The two fetched payloads this page renders from. */

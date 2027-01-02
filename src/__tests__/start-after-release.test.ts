@@ -13,7 +13,8 @@ import { createClientConnection, type ClientConnection } from '../client-connect
 import { loadConfig } from '../config.js';
 import { log } from '../logger.js';
 import { readSlotLoadState } from '../state/load-state.js';
-import { bootstrapState, type ServerState } from '../state/server-state.js';
+import { bootstrapState } from '../state/bootstrap-state.js';
+import type { ServerState } from '../state/server-state.js';
 import { createSlot } from '../state/slot-manager.js';
 import { UNLOAD_ANSWER_MS } from '../state/unload-hold.js';
 import { makeVoiceSafety } from '../tools/voice-safety.js';

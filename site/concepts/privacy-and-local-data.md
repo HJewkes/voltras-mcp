@@ -24,7 +24,16 @@ sources:
   - CLAUDE.md
   - src/store/types.ts
   - src/actions/execute.ts
-lastVerified: 2026-12-07
+  - src/sync-command.ts
+  - src/sync/host/node/sync-setup.ts
+  - src/sync/host/node/sync-key.ts
+  - src/sync/host/sync-runner.ts
+  - src/sync/host/open-workout.ts
+  - src/sync/store/workout-reader.ts
+  - src/sync/workout/columns.ts
+  - src/sync/rig/columns.ts
+  - tools/sync-server/src/versions/database.ts
+lastVerified: 2027-01-02
 sourced: 2026-09-30
 ---
 
@@ -117,6 +126,35 @@ Two TrueCoach features can send or fetch data, and both are opt-in:
 
 [Consent and the data loop](/coaches/consent-and-data-loop) covers both features, TrueCoach's
 terms of service, and how to switch each one off.
+
+### Sync between your own devices
+
+Sync copies finished workouts to a sync server that you run yourself. **It is off until you turn it
+on.** That takes two steps: pair this computer with `voltras-mcp sync pair`, and set
+`VMCP_SYNC_SERVER` (`src/sync/host/node/sync-setup.ts`<!-- anchor: if (syncServer === undefined) return 'no_address'; -->).
+With either one missing, no request is made.
+
+- **What is sent.** Each finished workout: its times, exercises, loads, sets and reps with the
+  recorded movement, your notes, and your answers about effort, food and how you feel. Workouts you
+  recorded for someone else go too, with the name you gave them
+  (`src/sync/workout/columns.ts`<!-- anchor: export const WORKOUT_COLUMNS = { -->). So does each bar you named, with its weight
+  (`src/sync/rig/columns.ts`<!-- anchor: export const RIG_COLUMNS = { -->). The first sync sends your whole history.
+- **When.** Soon after Voltras starts, soon after a session ends, and every 5 minutes, but never
+  while a workout is open (`src/sync/host/sync-runner.ts`<!-- anchor: export const SYNC_TIMING: SyncTiming = -->,
+  `src/sync/host/open-workout.ts`).
+- **Where.** Only to the server you paired with, over https. This computer also fetches what your
+  other paired devices sent there. The server keeps every version it received, also of a workout you
+  delete later (`tools/sync-server/src/versions/database.ts`).
+- **What is not sent.** Your plans and goals, the session journal, log lines, a workout still
+  open, and a workout done only on practice units
+  (`src/sync/store/workout-reader.ts`<!-- anchor: export const IS_SENDABLE -->). A server started with practice
+  units does not sync at all.
+
+The key for your server is in a file of its own that only you can read, not in the database. It is
+sent to that server only, and is never printed or logged (`src/sync/host/node/sync-key.ts`).
+
+`voltras-mcp sync status` shows whether sync is on and how much is waiting. `voltras-mcp sync unpair`
+deletes the key and stops it. What was sent stays on your server.
 
 ## Backing up
 

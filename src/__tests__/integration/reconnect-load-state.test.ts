@@ -219,7 +219,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-const { bootstrapState, getSlot, isDeviceEngaged, mayAnyUnitBeLoaded } =
+const { bootstrapState } = await import('../../state/bootstrap-state.js');
+const { getSlot, isDeviceEngaged, mayAnyUnitBeLoaded } =
   await import('../../state/server-state.js');
 const { wireEventBridge } = await import('../../state/event-bridge.js');
 const { errorResult } = await import('../../tools/helpers.js');

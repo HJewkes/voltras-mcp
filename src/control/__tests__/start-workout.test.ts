@@ -30,8 +30,8 @@ afterEach(async () => {
   await bench.state.store.close();
 });
 
-const start = (workoutId = 'day-a') => bench.tap(startWorkoutCommand(bench.deps), { workoutId });
-const end = () => bench.tap(endWorkoutCommand(bench.deps));
+const start = (workoutId = 'day-a') => bench.tap(startWorkoutCommand(), { workoutId });
+const end = () => bench.tap(endWorkoutCommand());
 
 /** The owner's last training was long ago, and the return is not cleared. */
 async function holdTheReturn(): Promise<void> {
@@ -193,6 +193,7 @@ const PLAN_READS = [
   'getTrainingBlocksForProgram',
   'getTrainingWeeksForBlock',
   'getWorkoutTemplatesForWeek',
+  'listOpenSessions',
   'listTrainingPrograms',
 ];
 

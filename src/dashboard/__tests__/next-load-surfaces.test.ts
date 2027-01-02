@@ -16,7 +16,7 @@ import {
 } from '../../tools/__tests__/fixtures/stale-basis.js';
 import { buildSessionSummary } from '../read-models/session-summary.js';
 import type { SessionSummaryExercise } from '../read-models/session-summary-view.js';
-import { nextLoad } from '../spa/planner/session-summary-model.js';
+import { nextLoad } from '../../ui/summary/session-summary-model.js';
 
 vi.mock('@voltras/node-sdk', () => ({
   VoltraSDKError: class extends Error {},

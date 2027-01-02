@@ -9,7 +9,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { RELEASE_LINES } from '../../coach-copy/dashboard.js';
 import type { Snapshot, SnapshotDeviceEntry } from '../spa/adapter.js';
 import type * as Client from '../spa/api-client.js';
-import type * as Release from '../spa/control/release-load.js';
+import type * as Release from '../../ui/control/release-load.js';
 import { routeHash, type Route } from '../spa/routing.js';
 import type * as Store from '../spa/store.js';
 
@@ -129,7 +129,7 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', serve);
   document.body.innerHTML = '<div id="root"></div>';
   ({ dashboardStore: store } = await import('../spa/store.js'));
-  release = await import('../spa/control/release-load.js');
+  release = await import('../../ui/control/release-load.js');
   client = await import('../spa/api-client.js');
   // The app polls every 2 s, and no snapshot is served here, so a poll between two lines of a test
   // marks the feed as down and brings the button back (VW-1234). Its intervals go on a clock that

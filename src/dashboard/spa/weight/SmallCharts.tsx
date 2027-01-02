@@ -7,7 +7,7 @@
 import React from 'react';
 
 import type { WaistReading, WeeklyChange } from '../../read-models/weight-overview.js';
-import type { MassUnit } from '../live-page/mass.js';
+import type { MassUnit } from '../../../ui/live/mass.js';
 import { WEIGHT_CHART_COLORS as C } from './chart-colors.js';
 import { buildWaist, buildWeeklyBars, SMALL_CHART_HEIGHT } from './small-chart-model.js';
 import type { PlacedText } from './trend-chart-model.js';

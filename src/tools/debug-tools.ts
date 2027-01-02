@@ -26,7 +26,7 @@
 // configured capacity (default 256, override via `VMCP_DEBUG_BUFFER_SIZE`).
 // The buffers are process-local — a server restart drops them.
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { z } from 'zod';

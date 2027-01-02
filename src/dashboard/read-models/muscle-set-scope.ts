@@ -24,7 +24,7 @@ import type { TitanMuscleGroup } from '../../exercises/muscle-map.js';
 import { attributionOfExercise } from '../../exercises/seed-attribution.js';
 import { addDays, mondayOf } from '../../plan/block-calendar.js';
 import { setPurposeOf } from '../../store/set-purpose.js';
-import type { StoredSet } from '../../store/types.js';
+import type { SetHead } from '../../store/types.js';
 import { countedReps } from '../../store/rep-count.js';
 
 /** Narrow catalog lookup the per-muscle read models need: muscle groups and name, nothing else. */
@@ -57,7 +57,7 @@ export function endOfCalendarWeekIso(weekStartIso: string): string {
  * `fromIso` / `toIsoExcl` bound `startedAt`; pass the calendar week for a
  * weekly count, or a wider trailing window for a "last trained" scan.
  */
-export function isEligibleWorkingSet(set: StoredSet, fromIso: string, toIsoExcl: string): boolean {
+export function isEligibleWorkingSet(set: SetHead, fromIso: string, toIsoExcl: string): boolean {
   if (set.lifter !== undefined) return false;
   if (set.source === 'mock') return false;
   if (setPurposeOf(set) !== 'working') return false;

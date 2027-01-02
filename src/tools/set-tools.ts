@@ -26,7 +26,7 @@
 import { UserFacingError } from '../errors.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { z } from 'zod';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 import { type TrainingMode, TrainingModeNames } from '@voltras/node-sdk';
 import { getPhaseMeanVelocity, getRepRangeOfMotion } from '@voltras/workout-analytics';
 
@@ -125,6 +125,13 @@ import { log } from '../logger.js';
 import { cueRecordFor } from '../state/effort-cue.js';
 import { markSettingChange, repinEffortContext } from '../state/effort-pin.js';
 import { onSetStarted } from '../state/set-start-seam.js';
+import {
+  isStoreBusy,
+  markSaved,
+  saveClosedSet,
+  saveHeldSets,
+  type UnsavedSet,
+} from '../state/unsaved-sets.js';
 import { isMaxTestMode } from '../analytics/re-entry-window.js';
 import { assertOutsideReEntryWindow } from './re-entry-guard.js';
 import { wrapHandler } from './helpers.js';
@@ -137,6 +144,7 @@ import { beginSetStart, type SetStartLatch } from '../state/set-start-latch.js';
 import { startMotor, trackLoadStart, watchForRelease } from './motor-start.js';
 import {
   describeMotorRelease,
+  isStreamStalledAfterSave,
   requestReleaseWhenStill,
   settleMotorRelease,
   stopSlotMotorForRest,
@@ -1126,7 +1134,7 @@ async function endSetTool(
     ...(await barCountField(state, stored)),
     ...(await barLoadField(state.store, stored)),
     closed_by: closedByFor('tool', stored.partialReason),
-    ...motorStopReport(state, slotId, motorStop),
+    ...(await motorStopReport(state, slotId, motorStop)),
   };
 }
 
@@ -1148,18 +1156,19 @@ const ENGAGED_WITHOUT_RECORDING_NOTE =
  * `set.end`'s account of the between-sets stop; silent only when the stop was
  * confirmed, or when nothing was sent and the cable reads unloaded.
  */
-export function motorStopReport(
+export async function motorStopReport(
   state: ServerState,
   slotId: string,
   outcome: SetEndRelease | undefined,
-): {
+): Promise<{
   motor_stop?: SetEndRelease;
   motor_stop_note?: string;
-} {
+}> {
   if (outcome === undefined) return {};
   const slot = getSlot(state, slotId);
   if (outcome === 'pending_until_still') {
-    const release = describeMotorRelease(state, slot);
+    const stalled = await isStreamStalledAfterSave(slot);
+    const release = describeMotorRelease(state, slot, Date.now(), stalled);
     return { motor_stop: outcome, motor_stop_note: String(release?.note ?? '') };
   }
   const note = isReleaseHeld(slot)
@@ -1185,6 +1194,14 @@ function heldLoadNote(
     return `The set is saved, but set.end sent no release. ${loadUnknownNote(slot)}`;
   return load === 'loaded' ? ENGAGED_WITHOUT_RECORDING_NOTE : undefined;
 }
+
+/** Why a set is stored as incomplete. The last two are the phone app's (VW-1301). */
+export type IncompleteReason =
+  | 'inactivity_timeout'
+  | 'guided_load_exited'
+  | 'session_end'
+  | 'app_left'
+  | 'unit_set_aside';
 
 /**
  * Shared finalize sequence used by the explicit `set.end` tool, the bridge's
@@ -1226,7 +1243,7 @@ export async function finalizeSet(
      * `set_ended` are not delayed. Emergency paths leave this off.
      */
     releaseWhenStill?: boolean;
-    partialReason?: 'inactivity_timeout' | 'guided_load_exited' | 'session_end';
+    partialReason?: IncompleteReason;
     /** Told how the `disengageMotor` stop went; not called when no stop was sent. */
     onMotorStop?: (outcome: SetEndRelease) => void;
   },
@@ -1354,41 +1371,13 @@ export async function finalizeSet(
     side: resolvePersistedSide(state, slot.client.connectedDeviceId),
     capture: buildSetCapture(state, slotId, correctedForStore, device, deviceSetSummary),
   });
-  // Schema v7 grouping: reconcile BEFORE the first write so this side's row
-  // carries its `bilateralGroupId` from the outset. The partner's row was
-  // written during its own close, so it takes a column patch (below).
-  // VW-1054: a one-unit lift has no second side, so its close never pairs or diverges.
-  // VW-1055: nor does a set whose one working limb was stated.
-  const oneUnit =
-    identified.limb !== undefined ||
-    (await statedUnitsFor(state, identified.exerciseId))?.units === 1;
-  const unGrouped = await withRigAtClose(
-    state,
-    await withCouplingAtClose(state, identified, oneUnit),
-  );
-  const match = oneUnit
-    ? undefined
-    : state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));
-  const stored: StoredSet =
-    match !== undefined
-      ? { ...unGrouped, bilateralGroupId: match.groupId, groupSource: 'live' }
-      : unGrouped;
-  await state.store.putSet(stored);
-  if (match !== undefined) {
-    await stampPartnerGroup(state, match.b.setId, match.groupId);
-  }
-  const bar = await barCountAtClose(state, stored, match);
-  annotateLiveCompletedSets(state, slot.live, stored, match, bar);
-  // INFER THE SETUP FIRST (VW-204), so the harvest inside `recalcBaselineForSet`
-  // stamps this set's anchor with the setup it was performed at rather than
-  // leaving it unkeyed until someone runs a reharvest.
-  await inferSetupForSet(state, stored);
-  await recalcBaselineForSet(state, stored);
   // Record this close so the NEXT set on this slot can measure its achieved
   // rest. In-memory on purpose: after a restart the previous close time is
   // genuinely unknown, and an absent rest beats one computed across a gap of
   // unknown length.
-  state.lastSetEndedAtMs.set(slotId, Date.parse(stored.endedAt));
+  // Set before the save, so a set that stays unsaved (VW-1306) does not hide its rest.
+  state.lastSetEndedAtMs.set(slotId, Date.parse(identified.endedAt));
+  const { stored, match, bar } = await storeClosedSet(state, slot, identified);
   // Push a lifecycle event so a channel-enabled host wakes the model on set
   // close. The payload carries the full rep array plus a pre-computed VBT
   // summary (first/last rep velocity + velocity-loss %), so PT Claude can
@@ -1474,8 +1463,101 @@ export async function finalizeSet(
   if (state.config?.restTimer === 'on' && opts.partialReason !== 'session_end') {
     state.restTimers.start(slotId, stored.id, slotChannels);
   }
+  await saveHeldSets(state);
   if (deferredRelease !== undefined) opts.onMotorStop?.(await deferredRelease);
   return stored;
+}
+
+interface ClosedSet {
+  stored: StoredSet;
+  match: BilateralMatch | undefined;
+  bar: BarCount | undefined;
+}
+
+/**
+ * Write a closed set's row and derive from it. Until the row is written the set is held in
+ * `state.unsavedSets`, and a later try runs the same steps (VW-1306).
+ */
+async function storeClosedSet(
+  state: ServerState,
+  slot: SlotState,
+  closed: StoredSet,
+): Promise<ClosedSet> {
+  let grouped: Pick<ClosedSet, 'stored' | 'match'> | undefined;
+  let result: ClosedSet | undefined;
+  const held: UnsavedSet = {
+    setId: closed.id,
+    sessionId: closed.sessionId,
+    slotId: slot.slotId,
+    save: async () => {
+      // The reads below treat a refused store as "nothing stated", so find a refusal out first.
+      await assertStoreFree(state, closed.sessionId);
+      // Once only: the reconciler forgets a partner as soon as it has paired it.
+      grouped ??= await groupAtClose(state, slot.slotId, closed);
+      const { match } = grouped;
+      const groupId = held.bilateralGroupId;
+      const stored: StoredSet =
+        groupId === undefined
+          ? grouped.stored
+          : { ...grouped.stored, bilateralGroupId: groupId, groupSource: 'live' };
+      await state.store.putSet(stored);
+      markSaved(state, stored.id);
+      result = { stored, match, bar: await deriveFromClose(state, slot.live, stored, match) };
+    },
+  };
+  await saveClosedSet(state, held);
+  return result!;
+}
+
+async function assertStoreFree(state: ServerState, sessionId: string): Promise<void> {
+  try {
+    await state.store.getSession?.(sessionId);
+  } catch (err) {
+    if (isStoreBusy(err)) throw err;
+  }
+}
+
+async function groupAtClose(
+  state: ServerState,
+  slotId: string,
+  closed: StoredSet,
+): Promise<Pick<ClosedSet, 'stored' | 'match'>> {
+  // Schema v7 grouping: reconcile BEFORE the first write so this side's row
+  // carries its `bilateralGroupId` from the outset. The partner's row was
+  // written during its own close, so it takes a column patch.
+  // VW-1054: a one-unit lift has no second side, so its close never pairs or diverges.
+  // VW-1055: nor does a set whose one working limb was stated.
+  const oneUnit =
+    closed.limb !== undefined || (await statedUnitsFor(state, closed.exerciseId))?.units === 1;
+  const unGrouped = await withRigAtClose(state, await withCouplingAtClose(state, closed, oneUnit));
+  const match = oneUnit
+    ? undefined
+    : state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));
+  const stored: StoredSet =
+    match !== undefined
+      ? { ...unGrouped, bilateralGroupId: match.groupId, groupSource: 'live' }
+      : unGrouped;
+  return { stored, match };
+}
+
+/** What follows from a row that is written. Nothing here can fail the close. */
+async function deriveFromClose(
+  state: ServerState,
+  live: LiveState,
+  stored: StoredSet,
+  match: BilateralMatch | undefined,
+): Promise<BarCount | undefined> {
+  if (match !== undefined) {
+    await stampPartnerGroup(state, match.b.setId, match.groupId);
+  }
+  const bar = await barCountAtClose(state, stored, match);
+  annotateLiveCompletedSets(state, live, stored, match, bar);
+  // INFER THE SETUP FIRST (VW-204), so the harvest inside `recalcBaselineForSet`
+  // stamps this set's anchor with the setup it was performed at rather than
+  // leaving it unkeyed until someone runs a reharvest.
+  await inferSetupForSet(state, stored);
+  await recalcBaselineForSet(state, stored);
+  return bar;
 }
 
 /**
@@ -1572,6 +1654,11 @@ async function stampPartnerGroup(
   partnerSetId: string,
   groupId: string,
 ): Promise<void> {
+  const heldPartner = state.unsavedSets?.get(partnerSetId);
+  if (heldPartner !== undefined) {
+    heldPartner.bilateralGroupId = groupId;
+    return;
+  }
   try {
     const partner = await state.store.patchSetBilateralGroup(partnerSetId, groupId, 'live');
     if (partner === undefined) {

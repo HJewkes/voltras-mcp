@@ -42,8 +42,10 @@ function countBarTotals(storePath: string): number {
   const db = openReadOnly(storePath);
   try {
     const version = readSchemaVersion(db);
-    if (version !== 56) {
-      throw new Error(`the store is at schema ${version}; this step only goes from 56 to 55`);
+    if (version < 56 || version > 59) {
+      throw new Error(
+        `the store is at schema ${version}; this step only goes from 56, 57, 58 or 59 to 55`,
+      );
     }
     const row = db
       .prepare(

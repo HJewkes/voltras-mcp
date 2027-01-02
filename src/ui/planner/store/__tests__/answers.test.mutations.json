@@ -1,0 +1,107 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a change for today stays on the next day",
+      "file": "src/ui/planner/store/today-edits.ts",
+      "find": "one.dayId === dayId && one.on === on",
+      "replace": "one.dayId === dayId",
+      "kills": ["a change for today is gone the next day"]
+    },
+    {
+      "name": "a load chosen for one lift is kept for the one swapped in",
+      "file": "src/ui/planner/store/today-edits.ts",
+      "find": "const { load: _load, to: _to, ...rest } = edit;",
+      "replace": "const { to: _to, ...rest } = edit;",
+      "kills": ["a change for today drops the load chosen for the lift before a swap"]
+    },
+    {
+      "name": "two moves in one moment share a time",
+      "file": "src/ui/planner/store/days.ts",
+      "find": "return new Date(Date.parse(last.issuedAt) + 1).toISOString();",
+      "replace": "return nowIso;",
+      "kills": ["a day that was moved or skipped goes back to the first day after two moves"]
+    },
+    {
+      "name": "a workout that is done can be moved",
+      "file": "src/ui/planner/store/days.ts",
+      "find": "if (day.sessions.length > 0)",
+      "replace": "if (false)",
+      "kills": ["a day that was moved or skipped refuses a workout that is done"]
+    },
+    {
+      "name": "a second weight in a day is added",
+      "file": "src/ui/planner/store/answers.ts",
+      "find": "first ?? { measuredAt: nowIso }",
+      "replace": "{ ...first, id: undefined, measuredAt: nowIso }",
+      "kills": ["a bodyweight sent twice in a day is corrected, not added"]
+    },
+    {
+      "name": "an answer that broke is called done",
+      "file": "src/ui/planner/store/answers.ts",
+      "find": "return { result: { outcome: 'unknown' }, isNew: false };",
+      "replace": "return { result: { outcome: 'done' }, isNew: true };",
+      "kills": ["an answer leaves nothing behind when it breaks half way, and is not called done"]
+    },
+    {
+      "name": "a question nobody answered is saved as an answer",
+      "file": "src/ui/planner/store/build.ts",
+      "find": "given !== null && JSON.stringify(given)",
+      "replace": "JSON.stringify(given)",
+      "kills": ["Build a block saves only the questions that were answered"]
+    },
+    {
+      "name": "a draft does not say that what to avoid was never asked",
+      "file": "src/ui/planner/store/draft-view.ts",
+      "find": "isAsked ? null : AVOID_FIRST",
+      "replace": "null",
+      "kills": ["Build a block cannot be used while nobody has said what to avoid"]
+    },
+    {
+      "name": "the lifter's changes to a draft are not written",
+      "file": "src/ui/planner/store/open-draft.ts",
+      "find": "await writeEdits(state, block!, weeks, rowsOfDraft(draft, reads));",
+      "replace": "",
+      "kills": ["Build a block writes the draft with what the lifter changed in it"]
+    },
+    {
+      "name": "an estimate for a later week is written as a load",
+      "file": "src/ui/planner/store/open-draft.ts",
+      "find": "load.kind === 'known' || load.kind === 'chosen'",
+      "replace": "'lbs' in load",
+      "kills": [
+        "Build a block writes a load the lifter chose for week 1, and only an estimate moves after it"
+      ]
+    },
+    {
+      "name": "undoing one offer undoes them all",
+      "file": "src/ui/planner/store/next-block.ts",
+      "find": "key !== CHOICE[kind]",
+      "replace": "!(Object.values(CHOICE) as string[]).includes(key) || kind === undefined",
+      "kills": ["the next block keeps every other offer when one is undone"]
+    },
+    {
+      "name": "a yes to another block than the one shown counts",
+      "file": "src/ui/planner/store/next-block.ts",
+      "find": "markOf(now.view) !== shown",
+      "replace": "false",
+      "kills": ["the next block is refused when it is not the one that was shown"]
+    },
+    {
+      "name": "an area that is already first is offered",
+      "file": "src/ui/planner/store/next-block.ts",
+      "find": "AREAS.filter((area) => !first.includes(area))",
+      "replace": "AREAS.filter((area) => area !== undefined || first)",
+      "kills": [
+        "the next block takes every area it offers to put first, and stores it with the yes"
+      ]
+    },
+    {
+      "name": "answers run over each other",
+      "file": "src/ui/planner/store/source.ts",
+      "find": "this.last.then(work)",
+      "replace": "work()",
+      "kills": ["an answer waits for the one before it"]
+    }
+  ]
+}

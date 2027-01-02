@@ -2,7 +2,7 @@
 // cannot say different things about one number. Pure.
 
 import type { PlannedWeightReading } from '../../plan/planned-weight-view';
-import { formatMass, type MassUnit } from './live-page/mass';
+import { formatMass, type MassUnit } from '../../ui/live/mass';
 
 /** `value` with what it counts: `80 lb total (40 each)`, or `80 lb, each or total?`. */
 export function withWeightReading(

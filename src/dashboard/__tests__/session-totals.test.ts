@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID, type StoredSet } from '../../store/types.js';
 import { buildSessionSummary } from '../read-models/session-summary.js';
-import { headerTotals, type HeaderTotals } from '../spa/planner/session-summary-model.js';
+import { headerTotals, type HeaderTotals } from '../../ui/summary/session-summary-model.js';
 
 const AT = Date.parse('2026-03-18T12:00:00.000Z');
 const BAR = 'vts-squat';

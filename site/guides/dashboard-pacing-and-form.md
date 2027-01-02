@@ -6,15 +6,15 @@ sources:
   - src/docs/capture-shots.ts
   - scripts/dashboard-plan-drive.mjs
   - src/dashboard/tempo-defaults.ts
-  - src/dashboard/spa/panels/fatigue-view.ts
-  - src/dashboard/spa/live-page/fatigue-model.ts
-  - src/dashboard/spa/live-page/ExerciseHeader.tsx
-  - src/dashboard/spa/live-page/RestView.tsx
-  - src/dashboard/spa/live-page/live-copy.ts
-  - src/dashboard/spa/live-page/LivePage.tsx
-  - src/dashboard/spa/live-page/model.ts
-  - src/dashboard/spa/live-page/DivergingLiveStage.tsx
-  - src/dashboard/spa/live-page/stage-variant.ts
+  - src/ui/live/fatigue-view.ts
+  - src/ui/live/fatigue-model.ts
+  - src/ui/live/ExerciseHeader.tsx
+  - src/ui/live/RestView.tsx
+  - src/ui/live/live-copy.ts
+  - src/ui/live/LivePage.tsx
+  - src/ui/live/model.ts
+  - src/ui/live/DivergingLiveStage.tsx
+  - src/ui/live/stage-variant.ts
   - src/dashboard/read-models/session-pace.ts
   - src/tools/session-tools.ts
   - src/analytics/rest-defaults.ts
@@ -39,9 +39,9 @@ A tempo target is four numbers in seconds: lowering, pause at the bottom, liftin
 top (`src/dashboard/tempo-defaults.ts`<!-- anchor: export type TempoTuple -->). The dashboard uses the tempo your coach set on the
 planned exercise, else the exercise's default, else none
 (`src/dashboard/tempo-defaults.ts`<!-- anchor: export function resolveTargetTempo -->). When one applies, it sits in the header under the
-prescription, at the end of the set strip (`src/dashboard/spa/live-page/ExerciseHeader.tsx`<!-- anchor: session.tempo && -->).
+prescription, at the end of the set strip (`src/ui/live/ExerciseHeader.tsx`<!-- anchor: session.tempo && -->).
 With none, the header shows no tempo rather than an invented one
-(`src/dashboard/spa/live-page/ExerciseHeader.tsx`<!-- anchor: no prescribed tempo -->).
+(`src/ui/live/ExerciseHeader.tsx`<!-- anchor: no prescribed tempo -->).
 
 <CaptureCallouts
   shot="live-mid-set"
@@ -52,21 +52,21 @@ With none, the header shows no tempo rather than an invented one
   ]'
 />
 
-The tint compares each rep with the target (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: function tempoDeviationFor -->,
-`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: per-rep tempo-deviation tint -->). The card also shows the set's own tempo
-next to the target (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: targetTempoSeconds -->).
+The tint compares each rep with the target (`src/ui/live/fatigue-view.ts`<!-- anchor: function tempoDeviationFor -->,
+`src/ui/live/fatigue-view.ts`<!-- anchor: per-rep tempo-deviation tint -->). The card also shows the set's own tempo
+next to the target (`src/ui/live/fatigue-view.ts`<!-- anchor: targetTempoSeconds -->).
 
 ## 2. The tempo and form lights
 
 The fatigue card carries three lights under its verdict: velocity loss, form (range of motion)
-and tempo (`src/dashboard/spa/live-page/fatigue-model.ts`<!-- anchor: three dimension lights -->). Each light is ok, warn or
+and tempo (`src/ui/live/fatigue-model.ts`<!-- anchor: three dimension lights -->). Each light is ok, warn or
 alarm.
 
 - The **tempo light** compares your reps with each other, not with the target. A tint far from
   the target does not by itself change this light.
 - The **form light** compares each rep's range of motion with the set's own working range. The
   card draws a line at 75% of that range on its range-of-motion chart
-  (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: workingStandard * 0.75 -->).
+  (`src/ui/live/fatigue-view.ts`<!-- anchor: workingStandard * 0.75 -->).
 
 A form or tempo alarm turns the verdict to form breakdown, even when the bars look fast.
 [The fatigue verdict](/concepts/fatigue-and-pacing#the-fatigue-verdict) gives the thresholds.
@@ -88,13 +88,13 @@ When a set closes, the live page switches to its rest stage.
 />
 
 The **rest ring** counts down the rest length for this exercise
-(`src/dashboard/spa/live-page/RestCountdown.tsx`<!-- anchor: function RestCountdown -->). In this capture that is the plan's own
+(`src/ui/live/RestCountdown.tsx`<!-- anchor: function RestCountdown -->). In this capture that is the plan's own
 rest, 90 seconds for Cable Chest Press (`scripts/dashboard-plan-drive.mjs`<!-- anchor: restSec: 90 -->). When the
 plan sets no rest, the ring counts down a default for the exercise's training intent and says
 "Default rest" beside it, so a default never reads as your coach's number
 (`src/coach-copy/dashboard.ts`, `src/analytics/rest-defaults.ts`<!-- anchor: source: extensionSeconds > 0 ? 'intent_default_extended' : 'intent_default', -->).
 With no rest length at all, a clock counts up from the end of the set instead
-(`src/dashboard/spa/live-page/RestCountdown.tsx`<!-- anchor: mode="up" -->).
+(`src/ui/live/RestCountdown.tsx`<!-- anchor: mode="up" -->).
 [Rest between sets](/concepts/fatigue-and-pacing#rest-between-sets) explains the defaults.
 
 **+30 s** and **Skip** change this rest on every open screen. +30 s adds time from where the
@@ -104,20 +104,20 @@ touches the Voltra or a timer your agent has started.
 The **pace footer** sits at the bottom of the rail. It shows **Left**, the planned sets still
 to do, **ETA**, the time the plan projects the session to end, and, once the first set starts,
 **Pace**: `on pace`, or how many minutes behind or ahead of the plan you are
-(`src/dashboard/spa/live-page/model.ts`<!-- anchor: export function derivePaceMetrics -->). When you are behind or ahead and the plan has
+(`src/ui/live/model.ts`<!-- anchor: export function derivePaceMetrics -->). When you are behind or ahead and the plan has
 sets left to change, a sentence under the rail suggests sets to trim or add
-(`src/dashboard/spa/live-page/LivePage.tsx`<!-- anchor: derivePaceSuggestion(pace -->,
+(`src/ui/live/LivePage.tsx`<!-- anchor: derivePaceSuggestion(pace -->,
 `src/dashboard/read-models/session-pace.ts`<!-- anchor: export function suggestPaceAdjustment -->). The same estimate drives the clock and
-pace marker at the top of the rail (`src/dashboard/spa/live-page/LivePage.tsx`<!-- anchor: budgetMs: pace.plannedMinutes -->). Without
+pace marker at the top of the rail (`src/ui/live/LivePage.tsx`<!-- anchor: budgetMs: pace.plannedMinutes -->). Without
 an attached plan there is no footer at all, rather than a guessed finish time
-(`src/dashboard/spa/live-page/LivePage.tsx`<!-- anchor: Empty with no plan attached -->, `src/dashboard/spa/live-page/model.ts`<!-- anchor: if (pace === null) return [] -->).
+(`src/ui/live/LivePage.tsx`<!-- anchor: Empty with no plan attached -->, `src/ui/live/model.ts`<!-- anchor: if (pace === null) return [] -->).
 The capture does not pin the ETA, because it is wall-clock time.
 
 ## 4. Left and right
 
 With two Voltras bound to the `left` and `right` [slots](/reference/slot), the live page switches to
 its diverging stage on its own: one velocity chart per side
-(`src/dashboard/spa/live-page/stage-variant.ts`<!-- anchor: return boundLimbSides(snapshot).length === LIMB_SIDES.length ? 'live-dual' : 'live'; -->).
+(`src/ui/live/stage-variant.ts`<!-- anchor: return boundLimbSides(snapshot).length === LIMB_SIDES.length ? 'live-dual' : 'live'; -->).
 
 <CaptureCallouts
   shot="live-dual-mid-set"
@@ -129,16 +129,16 @@ its diverging stage on its own: one velocity chart per side
 />
 
 The fatigue card stays one card for both sides: its verdict and lights describe you as a whole
-(`src/dashboard/spa/live-page/fatigue-model.ts`<!-- anchor: ATHLETE AS A WHOLE -->). Only the velocity story is per side:
+(`src/ui/live/fatigue-model.ts`<!-- anchor: ATHLETE AS A WHOLE -->). Only the velocity story is per side:
 each side's bars, its rep-shape curves, and the **L/R** figure
-(`src/dashboard/spa/live-page/DivergingLiveStage.tsx`<!-- anchor: WHAT IS PER-LIMB -->,
-`src/dashboard/spa/live-page/DivergingLiveStage.tsx`<!-- anchor: {asymmetry.pct.toFixed(0)}% -->). If the
+(`src/ui/live/DivergingLiveStage.tsx`<!-- anchor: WHAT IS PER-LIMB -->,
+`src/ui/live/DivergingLiveStage.tsx`<!-- anchor: {asymmetry.pct.toFixed(0)}% -->). If the
 two units were set up differently, the stage shows "L/R held back" and the reason instead,
 because the gap would describe the rig rather than you
-(`src/dashboard/spa/live-page/DivergingLiveStage.tsx`<!-- anchor: L/R held back -->). A side with no device bound reads
-"awaiting" plus that side (`src/dashboard/spa/live-page/DivergingLiveStage.tsx`<!-- anchor: {`awaiting ${missing.join(' + ')} Voltra`} -->). You
+(`src/ui/live/DivergingLiveStage.tsx`<!-- anchor: L/R held back -->). A side with no device bound reads
+"awaiting" plus that side (`src/ui/live/DivergingLiveStage.tsx`<!-- anchor: {`awaiting ${missing.join(' + ')} Voltra`} -->). You
 see that only with `?variant=live-dual` in the URL, because without it the page leaves the
-diverging stage as soon as a side drops (`src/dashboard/spa/live-page/stage-variant.ts`<!-- anchor: ?variant=live-dual -->).
+diverging stage as soon as a side drops (`src/ui/live/stage-variant.ts`<!-- anchor: ?variant=live-dual -->).
 [Left and right](/concepts/technique-signals#left-and-right) covers the measurement, and the
 [bilateral guide](/guides/bilateral) covers the setup.
 

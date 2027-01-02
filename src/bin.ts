@@ -12,6 +12,7 @@ const [, , command, ...args] = process.argv;
 const run = async (): Promise<void> => {
   if (command === 'serve') return (await import('./serve.js')).runServe();
   if (command === 'stop') return (await import('./stop-command.js')).runStop(args);
+  if (command === 'sync') return (await import('./sync-command.js')).runSync(args);
   return (await import('./server.js')).runServer();
 };
 run().catch((err) => {

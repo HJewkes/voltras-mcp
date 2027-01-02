@@ -1,7 +1,7 @@
 // The other unit's rows of a set two units did together (VW-1176). Each unit logs its own
 // session, so one session's rows can hold half of a pair.
 
-import type { SessionStore, StoredSet } from './types.js';
+import type { SessionStore, SetHead, StoredSet } from './types.js';
 
 export type PartnerStore = Pick<SessionStore, 'getSetsInBilateralGroup'>;
 
@@ -23,7 +23,7 @@ export async function readPairRows(
  * The other unit's row of the same set, or `undefined` when there is not exactly one. A row since
  * moved to another lift is not one: each lift would count the pair.
  */
-export function partnerOf(set: StoredSet, rows: readonly StoredSet[]): StoredSet | undefined {
+export function partnerOf<T extends SetHead>(set: T, rows: readonly T[]): T | undefined {
   if (set.bilateralGroupId === undefined) return undefined;
   const partners = rows.filter(
     (row) =>

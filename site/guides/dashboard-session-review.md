@@ -3,10 +3,9 @@ diataxis: tutorial
 audience: [lifter, coach]
 status: available
 sources:
-  - src/dashboard/spa/planner/SessionSummaryPage.tsx
-  - src/dashboard/spa/planner/summary/
-  - src/dashboard/spa/planner/session-summary-model.ts
-  - src/dashboard/spa/planner/session-card-model.ts
+  - src/ui/summary/SessionSummaryPage.tsx
+  - src/ui/summary/session-summary-model.ts
+  - src/ui/summary/session-card-model.ts
   - src/dashboard/spa/panels/DashboardChrome.tsx
   - src/dashboard/spa/routing.ts
   - src/dashboard/read-models/session-summary.ts
@@ -43,10 +42,10 @@ With no session named, the page shows the session that ended most recently, look
 20 that started most recently. If none of those has ended, it shows the one that started most
 recently, the title reads "Session in progress" instead of "Session complete", and a "Session
 still open" tag replaces the duration (`src/dashboard/read-models/session-summary.ts`<!-- anchor: const LATEST_SCAN_LIMIT = 20; -->,
-`src/dashboard/spa/planner/summary/SummaryHeader.tsx`).
+`src/ui/summary/SummaryHeader.tsx`).
 
 The page loads once and does not poll, because a finished session's numbers do not change
-(`src/dashboard/spa/planner/SessionSummaryPage.tsx`<!-- anchor: does not poll -->). If you opened it on a session in
+(`src/ui/summary/SessionSummaryPage.tsx`<!-- anchor: does not poll -->). If you opened it on a session in
 progress, reload the page after [`session.end`](/reference/session) to see the final numbers. Reload
 it too after you log a free-weight set.
 
@@ -69,13 +68,13 @@ two units did together counts once, with both cables' work in the weight
 (`src/dashboard/read-models/session-totals.ts`<!-- anchor: export async function readExerciseTotals( -->). The weight
 leaves out sets with no load, such as band or damper sets, and sets where the other unit's row, load
 or reps are missing. It says how many it left out
-(`src/dashboard/spa/planner/session-summary-model.ts`, `headerTotals`). Below it, the page
+(`src/ui/summary/session-summary-model.ts`, `headerTotals`). Below it, the page
 draws one card per exercise the session touched, so a session that moved between lifts shows
-each one (`src/dashboard/spa/planner/SessionSummaryPage.tsx`<!-- anchor: One card per exercise the session TOUCHED -->).
+each one (`src/ui/summary/SessionSummaryPage.tsx`<!-- anchor: One card per exercise the session TOUCHED -->).
 
 A phone lists the cards in workout order. An iPad held upright has two columns and a wider screen
 three. There each card goes to the shortest column so far, so past the first row the cards can sit
-out of workout order (`src/dashboard/spa/planner/session-card-model.ts`<!-- anchor: export function columnOfEach( -->):
+out of workout order (`src/ui/summary/session-card-model.ts`<!-- anchor: export function columnOfEach( -->):
 
 ![The session summary on an iPad held upright, with the cards in two columns.](/captures/session-summary-tablet.png)
 
@@ -87,7 +86,7 @@ The **lbs / kg** buttons in the header switch every load on the page. In kg, a s
 A card opens with the plan, such as "Plan 3×10–12", then one row per set. Working sets are numbered
 within the exercise. Any other set is greyed and named for what it was: "Warm-up", "Technique", or
 "Not scored" for a working set the recommendation left out. The two sides of one set share its
-number, as "2 L" and "2 R" (`src/dashboard/spa/planner/session-card-model.ts`<!-- anchor: export function cardRows( -->).
+number, as "2 L" and "2 R" (`src/ui/summary/session-card-model.ts`<!-- anchor: export function cardRows( -->).
 
 Each row gives the reps, the load and how much the bar slowed from the best rep to the last. A wide
 card adds the best rep's speed and the estimated one-rep max. An arrow up beside the reps means the
@@ -101,7 +100,7 @@ bar slowed.
 On a bar two units share, the load reads "80 lb total", or "40 + 45 lb" when the units were set
 differently, and the reps are the bar's one count. A line above the plan gives each unit's load and
 says that the bar's own weight is not measured. When the other unit's row or load is missing, the
-row reads "40 lb, one unit" (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function setLoadText( -->).
+row reads "40 lb, one unit" (`src/ui/summary/session-summary-model.ts`<!-- anchor: export function setLoadText( -->).
 
 Free-weight sets you logged with [`set.log`](/reference/set) come after the lifts the device
 recorded. A set goes with the last workout that had begun when you logged it, or with the day's first
@@ -116,7 +115,7 @@ a day with no other workout, the free-weight lifts have the page to themselves.
 
 Under the sets comes the fatigue verdict: the same word the live page shows mid-set, then what it
 read, such as "Set 3 slowed 23% · range and tempo held"
-(`src/dashboard/spa/planner/summary/VerdictLine.tsx`). The coloured bar beside it only repeats the
+(`src/ui/summary/VerdictLine.tsx`). The coloured bar beside it only repeats the
 word. The verdict reads the exercise's worst working set, measured by velocity loss
 (`src/dashboard/read-models/session-summary-view.ts`<!-- anchor: Worst within-set velocity loss -->). On a tie it reads the later set
 (`src/dashboard/read-models/session-summary.ts`<!-- anchor: Ties go to the LATER set -->). What the verdict words mean is
@@ -135,7 +134,7 @@ trust. Hover it for the reason. That work is VW-485; see
 
 The bottom of the card gives next time's load, and the step that lands on it: "Add 5 lb", "Hold" or
 "Back off 5 lb". The load is the heaviest working load of this session plus the step
-(`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function nextLoad( -->). On a bar two units
+(`src/ui/summary/session-summary-model.ts`<!-- anchor: export function nextLoad( -->). On a bar two units
 share, the load reads "84 lb total" with "42 lb each" under it, and the step counts both units. The step
 is never coloured as an alarm. Hover it for the rule's own reasoning; in kg that text keeps its lb
 numbers and says so.
@@ -160,7 +159,7 @@ If you have trained the exercise on a later day, an older session's page leaves 
 the later session sets it. Only the "Last:" line stays (`src/dashboard/read-models/session-summary.ts`<!-- anchor: await wasTrainedLater(store, -->).
 
 When the verdict and the step point opposite ways, a short label says so, for example "Moved
-well · missed reps" (`src/dashboard/spa/planner/session-summary-model.ts`<!-- anchor: export function disagreement -->). It also
+well · missed reps" (`src/ui/summary/session-summary-model.ts`<!-- anchor: export function disagreement -->). It also
 shows your usual rep range at this load, once your history has enough sets for one, and flags a
 load whose effort has drifted from the plan. Hover any of these for the detail.
 

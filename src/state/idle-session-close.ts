@@ -8,7 +8,8 @@
 // pause ends the stale in-memory session at its last rep before the new
 // activity attaches. Neither runs while a set is open.
 
-import { createHash, randomUUID } from 'node:crypto';
+import { sha256Hex } from '../host/hash.js';
+import { randomUUID } from '../host/ids.js';
 
 import { getSlot, type ServerState } from './server-state.js';
 import type { SessionCloser, SessionStore, StoredSession } from '../store/types.js';
@@ -24,11 +25,11 @@ export const IDLE_SESSION_CLOSE_HOURS = 6;
 export const IDLE_SESSION_CLOSER = 'rule:idle' satisfies SessionCloser;
 
 /** Stored on the rule's audit row in place of a hash of an input it never had. */
-const IDLE_CLOSE_INPUT_HASH = createHash('sha256').update('rule:idle').digest('hex');
+const IDLE_CLOSE_INPUT_HASH = sha256Hex('rule:idle');
 
 const HOUR_MS = 3_600_000;
 
-function isIdle(lastRepAt: string, now: Date): boolean {
+export function isIdle(lastRepAt: string, now: Date): boolean {
   return Date.parse(lastRepAt) <= now.getTime() - IDLE_SESSION_CLOSE_HOURS * HOUR_MS;
 }
 

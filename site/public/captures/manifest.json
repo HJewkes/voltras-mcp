@@ -1,5 +1,5 @@
 {
-  "definitionHash": "390fe3dd81305ded8e089c2fb31bdaed56946755e4a4ada40e6261bf8fa52b68",
+  "definitionHash": "0e3efad4f6cebbf339ea9260f483a9ab5bb33e4626bc1b2ef521039ab5331161",
   "viewport": {
     "width": 1440,
     "height": 900
@@ -160,15 +160,19 @@
       "name": "plan-builder",
       "scenario": "planned",
       "route": "/app#/plan",
-      "caption": "The plan builder, showing a seeded workout template and the exercise catalog.",
+      "caption": "The plan builder, showing a seeded workout template and the exercise catalog searched for chest.",
       "file": "plan-builder.png",
       "waitFor": {
         "kind": "plan-seeded",
         "minExercises": 3
       },
-      "assertedText": ["Push A — planned exercises", "Cable Incline Chest Press", "Save targets"],
+      "assertedText": [
+        "Exercise catalog",
+        "Push A — planned exercises",
+        "Cable Incline Chest Press",
+        "Save targets"
+      ],
       "assertedValues": [
-        "35 exercises",
         "Push A Block 1 · Week 1 · 3 exercises completed",
         "1. Cable Chest Press 3 × 8-10 · @ 140 lb · 90s rest",
         "2. Cable Incline Chest Press 3 × 10 · @ 95 lb · 75s rest",
@@ -176,8 +180,8 @@
       ],
       "width": 1440,
       "height": 900,
-      "bytes": 122021,
-      "sha256": "b357945078302ba6b59de193084e6e73278651cd3d366506cafa9111db31cf99"
+      "bytes": 105477,
+      "sha256": "b06ee40551320c375d6b3d76334a4f6ded2bfdad934d922883be06495110c465"
     },
     {
       "name": "live-slowing",

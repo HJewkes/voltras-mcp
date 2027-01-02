@@ -247,8 +247,8 @@ function liftsIn(session: StoredSession, all: StoredSet[]): Lift[] {
  * (unattributed) group when neither does — never an empty screen for a session
  * that has sets.
  */
-function groupExerciseIds(
-  sets: readonly StoredSet[],
+export function groupExerciseIds(
+  sets: readonly Pick<StoredSet, 'exerciseId'>[],
   sessionExerciseId: string | undefined,
 ): (string | null)[] {
   const seen: string[] = [];

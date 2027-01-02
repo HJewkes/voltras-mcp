@@ -1,6 +1,6 @@
 /**
  * Tests for the PROVISIONAL fatigue-card / diverging-hero mapper
- * (`spa/panels/fatigue-view.ts`).
+ * (`ui/live/fatigue-view.ts`).
  *
  * Builds REAL WA reps (with per-sample streams) via the model API so the mapper
  * exercises the same code path the live `/api/snapshot` reps take — the point of
@@ -16,12 +16,12 @@ import {
   type WorkoutSample,
 } from '@voltras/workout-analytics';
 import { initialAccumulatorState, type Snapshot } from '../spa/adapter.js';
-import { type LiveViewSources } from '../spa/panels/live-view.js';
+import { type LiveViewSources } from '../../ui/live/live-view.js';
 import { mmToM, mmsToMps } from '../../state/live-signal.js';
 import {
   mapStoreToDivergingHeroModel,
   mapStoreToFatigueModel,
-} from '../spa/panels/fatigue-view.js';
+} from '../../ui/live/fatigue-view.js';
 
 // --- Rep/set builders (real WA reps with samples) ----------------------------
 

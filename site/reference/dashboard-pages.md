@@ -15,9 +15,9 @@ sources:
   - src/server.ts
   - src/dashboard/read-models/muscle-set-scope.ts
   - src/dashboard/read-models/session-summary.ts
-  - src/dashboard/spa/live-page/stage-variant.ts
-  - src/dashboard/spa/live-page/RestView.tsx
-  - src/dashboard/spa/live-page/ExerciseHeader.tsx
+  - src/ui/live/stage-variant.ts
+  - src/ui/live/RestView.tsx
+  - src/ui/live/ExerciseHeader.tsx
   - src/tool-registry.ts
   - src/tools/truecoach-tools.ts
   - src/dashboard/spa/checkin/CheckinPage.tsx
@@ -91,7 +91,7 @@ effort, bodyweight and check-ins. It can also release the load where
 [`VMCP_DASHBOARD_CONTROL`](/reference/environment-variables) allows it, which is off by default. It
 can start or end a workout and move to the next exercise at the `workout` level. At the `load`
 level it can also change the weight a unit is set to, between sets
-(`src/dashboard/spa/control/LoadCard.tsx`). No page has a button that loads a unit.
+(`src/ui/control/LoadCard.tsx`). No page has a button that loads a unit.
 
 **Weight (`#/weight`).** One chart of the bodyweight over 3 months, a year or all of it: each
 counted reading as a dot and the 7-day trend as a line (the mean of the counted readings, drawn
