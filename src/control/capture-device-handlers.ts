@@ -12,6 +12,7 @@ import { registerPlanTools } from '../tools/plan-tools.js';
 import { registerSessionTools } from '../tools/session-tools.js';
 import { judgeCascade } from './cascade-outcome.js';
 import type { CommandResult } from './run-command.js';
+import type { WorkoutDeps } from './workout-sessions.js';
 
 /** `set.start` and every guided load are absent, because they switch a motor on. */
 export const CONTROL_TOOLS = [
@@ -30,8 +31,17 @@ export type ControlHandlers = Readonly<
   Record<ControlTool, (args: unknown) => Promise<CommandResult>>
 >;
 
+/** What runs with no loan: connecting the units (VW-1280). */
+const WITHOUT_LOAN: readonly ControlTool[] = ['device.scan', 'device.connect'];
+
+/** The units for one command. Only the runner calls this, with the state of that command's loan. */
+export function bindUnits(state: ServerState): WorkoutDeps {
+  return { state, handlers: captureDeviceHandlers(state) };
+}
+
 /**
- * Capture once, at startup. A tool error comes back as `failed` with the tool's own code, and so
+ * Captured again for each command, so that everything below a handler reads that command's loan.
+ * From any other state every handler refuses, except the two that connect. A tool error comes back as `failed` with the tool's own code, and so
  * does an answer whose own `ok` is false. A cascade is also held to what each unit reported.
  */
 export function captureDeviceHandlers(state: ServerState): ControlHandlers {
@@ -39,8 +49,11 @@ export function captureDeviceHandlers(state: ServerState): ControlHandlers {
   const handlers = CONTROL_TOOLS.map((name) => {
     const tool = tools.get(name);
     if (tool === undefined) throw new Error(`${name} was not captured`);
-    const run = async (args: unknown): Promise<HandlerOutcome> =>
-      state.lease.isTransferring() ? LEASE_LOST : runHandler(tool.handler, args);
+    const mayRun = WITHOUT_LOAN.includes(name) || state.lease.isOnLoan();
+    const run = async (args: unknown): Promise<HandlerOutcome> => {
+      if (!mayRun) return NO_LOAN;
+      return state.lease.isTransferring() ? LEASE_LOST : runHandler(tool.handler, args);
+    };
     const isCascade = name === 'bilateral.cascade';
     return [
       name,
@@ -49,6 +62,15 @@ export function captureDeviceHandlers(state: ServerState): ControlHandlers {
   });
   return Object.freeze(Object.fromEntries(handlers) as ControlHandlers);
 }
+
+/** A handler somebody kept from outside the command, which could not tell that the loan is over. */
+const NO_LOAN: HandlerOutcome = {
+  ok: false,
+  code: 'NO_LOAN',
+  result: {
+    message: 'Nothing was changed: this did not come from the command that has the units.',
+  },
+};
 
 /** A command whose loan is over starts nothing more, not even in the store. */
 const LEASE_LOST: HandlerOutcome = {

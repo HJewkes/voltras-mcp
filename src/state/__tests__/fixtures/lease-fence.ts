@@ -34,6 +34,7 @@ export function makeFakeLease(holder?: string): FakeLease {
   return {
     generation: () => epoch,
     isTransferring: () => transferring,
+    isLoanOver: () => false,
     isHeldBy: (clientId: string) => heldBy !== undefined && clientId === heldBy,
     onChange: (listener: () => void) => {
       watchers.add(listener);

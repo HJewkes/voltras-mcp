@@ -20,13 +20,11 @@
 // With a single stdio client — today's only shape — the first WRITE call
 // acquires and nothing ever contends, so behaviour is unchanged.
 
-import { AsyncResource } from 'node:async_hooks';
-
 import { quietTimer } from '../host/timers.js';
 import { UserFacingError } from '../user-facing-error.js';
 import type { ClientId } from '../client-connection.js';
 import { DeviceCommandGate } from './device-command-gate.js';
-import { isLoanRevoked, runOnLoan, type Loan } from './loan-scope.js';
+import type { Loan } from './loan-scope.js';
 
 /**
  * How long a holder may sit idle before another client may take the lease
@@ -82,6 +80,9 @@ export type LeaseDecision = LeaseGranted | LeaseDenied;
 
 /** Why a loan was refused. Nothing ran. */
 export type LoanRefusal = 'engaged' | 'transferring' | 'command_in_flight' | 'already_lent';
+
+/** Only the lease may end a loan. */
+type OwnLoan = { -readonly [K in keyof Loan]: Loan[K] };
 
 export type LoanResult<T> = { ok: true; value: T } | { ok: false; reason: LoanRefusal };
 
@@ -168,7 +169,7 @@ export class WriteLease {
   /** The device commands running now; a loan waits for none of them, it is refused. */
   readonly commands = new DeviceCommandGate();
   /** The loan that is out, if any. See {@link borrow}. */
-  private loan: Loan | null = null;
+  private loan: OwnLoan | null = null;
 
   constructor(options: WriteLeaseOptions = {}) {
     this.now = options.now ?? Date.now;
@@ -220,8 +221,8 @@ export class WriteLease {
    * throw: one bad subscriber would strand the rest.
    */
   onChange(listener: () => void): () => void {
-    // Run as the subscriber, so that a loan's own fence reads its own loan.
-    const watcher = AsyncResource.bind(listener);
+    // Its own entry, so that one listener added twice is told twice and dropped once.
+    const watcher = (): void => listener();
     this.watchers.add(watcher);
     return (): void => {
       this.watchers.delete(watcher);
@@ -334,19 +335,26 @@ export class WriteLease {
   }
 
   /**
-   * Whether the caller must not write because the device is changing hands.
-   *
-   * Inside a revoked loan this stays true for good. A loan has no counter value
-   * of its own, so the counter alone would miss a handover that was abandoned
-   * (the counter never moved) and one that finished before the loan's handler
-   * took its fence (the fence would read the new holder's value).
+   * Whether the caller must not write because the device is changing hands. On a
+   * loan that is over this stays true for good, see `loan-scope.ts`.
    */
   isTransferring(): boolean {
-    return this.transferring || isLoanRevoked();
+    return this.transferring;
+  }
+
+  /** Whether the caller runs on a loan, over or not. Only a command's own state says so. */
+  isOnLoan(): boolean {
+    return false;
+  }
+
+  /** Whether the caller runs on a loan that is over. It must change nothing more. */
+  isLoanOver(): boolean {
+    return false;
   }
 
   /**
-   * Lend the device to `body` without taking the lease (VW-1143).
+   * Lend the device to `body` without taking the lease (VW-1143). The body must reach the units
+   * through `onLoan(state, loan)` and nothing else, as `control/run-command.ts` does.
    *
    * The holder and the counter do not move, so the holder's running
    * `timer.wait` survives. While the loan is out the holder's device commands
@@ -355,13 +363,13 @@ export class WriteLease {
    *
    * So does {@link LOAN_LIMIT_MS}. The body cannot be stopped, so this rejects with
    * {@link LoanExpiredError} and leaves it behind: the holder's commands are accepted
-   * again at once, and whatever the body still tries finds its loan revoked. But a unit's writes
+   * again at once, and whatever the body still tries finds its loan over. But a unit's writes
    * go out in turn, so on a unit whose write hangs every later one waits, a release included.
    */
-  async borrow<T>(body: () => Promise<T>): Promise<LoanResult<T>> {
+  async borrow<T>(body: (loan: Loan) => Promise<T>): Promise<LoanResult<T>> {
     const reason = this.loanRefusal();
     if (reason !== null) return { ok: false, reason };
-    const loan: Loan = { revoked: false };
+    const loan: OwnLoan = { revoked: false };
     this.loan = loan;
     let timer: NodeJS.Timeout | undefined;
     const limit = new Promise<never>((_resolve, reject) => {
@@ -373,7 +381,7 @@ export class WriteLease {
       quietTimer(timer);
     });
     try {
-      return { ok: true, value: await Promise.race([runOnLoan(loan, body), limit]) };
+      return { ok: true, value: await Promise.race([body(loan), limit]) };
     } finally {
       clearTimeout(timer);
       this.endLoan(loan);
@@ -381,7 +389,7 @@ export class WriteLease {
   }
 
   /** A write the body left running is not covered once the loan is back. */
-  private endLoan(loan: Loan): void {
+  private endLoan(loan: OwnLoan): void {
     loan.revoked = true;
     if (this.loan === loan) this.loan = null;
   }

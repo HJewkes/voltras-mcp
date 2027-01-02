@@ -28,7 +28,6 @@
 import { UserFacingError } from '../errors.js';
 import { buildLeaseLostPayload } from './channel-payloads.js';
 import type { ChannelPublisher } from './channel-publisher.js';
-import { isLoanRevoked } from './loan-scope.js';
 
 /**
  * Thrown by {@link LeaseFence.check}. `code` is what `mapSdkError` reads, so a
@@ -52,6 +51,7 @@ export class LeaseLostError extends UserFacingError {
 export interface FenceableLease {
   generation(): number;
   isTransferring(): boolean;
+  isLoanOver(): boolean;
   /** Subscribe to lease changes; returns the unsubscribe handle. */
   onChange(listener: () => void): () => void;
 }
@@ -110,7 +110,7 @@ export function fence(deps: FenceDeps, tool: string): LeaseFence {
   let reported = false;
   const intact = (): boolean => deps.lease.generation() === taken && !deps.lease.isTransferring();
   const report = (slot: string): void => {
-    if (reported || isLoanRevoked()) return;
+    if (reported || deps.lease.isLoanOver()) return;
     reported = true;
     deps.channels.forSlot(slot).publish(buildLeaseLostPayload({ tool, slot }));
   };

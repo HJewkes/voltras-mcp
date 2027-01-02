@@ -513,7 +513,7 @@ describe('"cancel"', () => {
 
 it('a tap on the step button passes the same ceiling', async () => {
   hold(55);
-  const step = stepLoadCommand(bench.deps);
+  const step = stepLoadCommand();
   expect(await bench.tap(step, { deltaLbs: 5, shownLbs: 55 })).toMatchObject({
     outcome: 'refused',
     error: 'over_tap_ceiling',

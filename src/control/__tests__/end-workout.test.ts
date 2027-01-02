@@ -37,7 +37,7 @@ async function coachStarts(slot: string, extra: object = {}, isLinked = true): P
   if (isLinked) await handlers['plan.attach_to_session'](link);
 }
 
-const end = () => bench.tap(endWorkoutCommand(bench.deps));
+const end = () => bench.tap(endWorkoutCommand());
 
 describe('end workout', () => {
   beforeEach(async () => {
@@ -160,7 +160,7 @@ describe('end workout', () => {
 });
 
 describe('end workout with no set recorded', () => {
-  const start = () => bench.tap(startWorkoutCommand(bench.deps), { workoutId: 'day-a' });
+  const start = () => bench.tap(startWorkoutCommand(), { workoutId: 'day-a' });
   const isOffered = async () => (await start()).outcome === 'ok';
 
   beforeEach(async () => {

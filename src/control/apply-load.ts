@@ -13,7 +13,6 @@ import { z } from 'zod';
 import { UNIT_LADDER } from '../analytics/bar-target.js';
 import { log } from '../logger.js';
 import { loadCeilingLbs } from '../state/load-ceiling.js';
-import { isLoanRevoked } from '../state/loan-scope.js';
 import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
 import type { StoppedCascade, UnitWrites } from '../tools/cascade-stop.js';
 import { noOffer, workOutOffer, type LoadOffer } from './offered-load.js';
@@ -37,25 +36,25 @@ export interface LoadResult {
   endedAt?: number;
 }
 
-export function applyLoadCommand(deps: WorkoutDeps): ControlCommand {
+export function applyLoadCommand(): ControlCommand {
   return controlCommand({
     name: 'control.apply_offered_load',
     path: '/api/control/apply-offered-load',
     level: 'load',
     input: { offerId: z.string().min(1), shownLbs: z.number() },
-    run: ({ offerId, shownLbs }) =>
-      checkThen(planApply(deps.state, offerId, shownLbs), (plan) => setLoad(deps, plan)),
+    run: ({ offerId, shownLbs }, units) =>
+      checkThen(planApply(units.state, offerId, shownLbs), (plan) => setLoad(units, plan)),
   });
 }
 
-export function stepLoadCommand(deps: WorkoutDeps): ControlCommand {
+export function stepLoadCommand(): ControlCommand {
   return controlCommand({
     name: 'control.step_load',
     path: '/api/control/step-load',
     level: 'load',
     input: { deltaLbs: z.union([z.literal(5), z.literal(-5)]), shownLbs: z.number() },
-    run: ({ deltaLbs, shownLbs }) =>
-      checkThen(planStep(deps.state, deltaLbs, shownLbs), (plan) => setLoad(deps, plan)),
+    run: ({ deltaLbs, shownLbs }, units) =>
+      checkThen(planStep(units.state, deltaLbs, shownLbs), (plan) => setLoad(units, plan)),
   });
 }
 
@@ -168,19 +167,24 @@ export async function setLoad(
     const { stopped, results } = (result ?? {}) as { stopped?: StoppedCascade; results?: unknown };
     const known = stopped ? { ...plan, units: stopped.units } : plan;
     // Only a cascade that reports on its units has waited for every write.
-    return notConfirmed(answer.error, known, results !== undefined);
+    return notConfirmed(state, answer.error, known, results !== undefined);
   }
   const problem = whyNotReady(state, slots);
   const isHeld = slotsOf(state, slots).every(
     ({ client }) => client.confirmedSettings.weight === perUnitLbs,
   );
-  if (problem !== null) return notConfirmed(problem.code, plan);
-  return isHeld ? { outcome: 'ok', result: plan } : notConfirmed('load_changed', plan);
+  if (problem !== null) return notConfirmed(state, problem.code, plan);
+  return isHeld ? { outcome: 'ok', result: plan } : notConfirmed(state, 'load_changed', plan);
 }
 
-function notConfirmed(error: string, plan: LoadResult, isOver = true): CommandResult {
+function notConfirmed(
+  { lease }: ServerState,
+  error: string,
+  plan: LoadResult,
+  isOver = true,
+): CommandResult {
   const message = "Not confirmed. Do not lift. Check the unit's screen.";
-  const result = isOver && !isLoanRevoked() ? { ...plan, endedAt: Date.now() } : plan;
+  const result = isOver && !lease.isLoanOver() ? { ...plan, endedAt: Date.now() } : plan;
   return { outcome: 'failed', error, message, result };
 }
 

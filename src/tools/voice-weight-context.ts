@@ -6,7 +6,6 @@
 // graph closes a cycle through the device schemas. Only `client-connection`
 // builds this, and only it pays that import cost.
 
-import { captureDeviceHandlers, type ControlHandlers } from '../control/capture-device-handlers.js';
 import { changeLoadBySpeech } from '../control/spoken-load.js';
 import { readSlotLoadState } from '../state/load-state.js';
 import type { ServerState } from '../state/server-state.js';
@@ -22,14 +21,10 @@ export function makeVoiceWeight(
   state: ServerState,
   say: VoiceWeightContext['say'] = makeReplySpeaker(state),
 ): VoiceWeightContext {
-  let handlers: ControlHandlers | undefined;
   const slots = () => [...state.slots.values()];
   return {
     slots: () => slots().flatMap(({ client, slotId }) => (client.isConnected ? [slotId] : [])),
-    change: async (ask) => {
-      handlers ??= captureDeviceHandlers(state);
-      return changeLoadBySpeech({ state, handlers }, ask);
-    },
+    change: (ask) => changeLoadBySpeech(state, ask),
     isLifting: () =>
       slots().some((slot) => slot.live.set !== undefined || readSlotLoadState(slot) === 'loaded'),
     say,

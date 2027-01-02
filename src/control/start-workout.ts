@@ -24,14 +24,14 @@ import {
   type WorkoutDeps,
 } from './workout-sessions.js';
 
-export function startWorkoutCommand(deps: WorkoutDeps): ControlCommand {
+export function startWorkoutCommand(): ControlCommand {
   return controlCommand({
     name: 'control.start_workout',
     path: '/api/control/start-workout',
     level: 'workout',
     input: { workoutId: z.string().min(1) },
-    run: ({ workoutId }) =>
-      checkThen(planStart(deps.state, workoutId), (plan) => startWorkout(deps, plan)),
+    run: ({ workoutId }, units) =>
+      checkThen(planStart(units.state, workoutId), (plan) => startWorkout(units, plan)),
   });
 }
 

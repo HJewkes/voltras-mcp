@@ -122,7 +122,6 @@ import {
   VELOCITY_LOSS_NO_THRESHOLD_MESSAGE,
 } from '../state/velocity-loss-intent.js';
 import { fence, type LeaseFence } from '../state/lease-fence.js';
-import { isOnLoan } from '../state/loan-scope.js';
 import { checkMountLoad, modeMountLoadWarning } from '../state/mount-load-gate.js';
 import {
   assertEngagedLoadWithinLimit,
@@ -1678,7 +1677,7 @@ export function registerDeviceTools(
       units.forEach(forgetConfirmedLoad);
       const results = await cascadeAcrossSlots(targets, plan, input.abortOnFirstFailure, {
         fence: held,
-        oneAtATime: isOnLoan(),
+        oneAtATime: state.lease.isOnLoan(),
         mayWrite: stop.mayWrite,
       });
       const stopped = stop.report(plan, results);
