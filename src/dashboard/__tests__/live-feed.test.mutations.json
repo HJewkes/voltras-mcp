@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a stop pushes no snapshot",
+      "file": "src/dashboard/live-feed.ts",
+      "find": " || event.type === 'stopping'",
+      "replace": "",
+      "kills": ["openLiveFeed follows a stopping with a snapshot"]
+    },
+    {
+      "name": "a closed feed keeps listening",
+      "file": "src/dashboard/live-feed.ts",
+      "find": "  return () => unsubscribe?.();",
+      "replace": "  return () => void unsubscribe;",
+      "kills": ["openLiveFeed hears nothing more once closed"]
+    }
+  ]
+}
