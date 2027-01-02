@@ -126,15 +126,15 @@
     {
       "name": "Start opens a workout the page does not show",
       "file": "src/dashboard/spa/control/WorkoutButtons.tsx",
-      "find": "offer?.id === workoutId ?",
-      "replace": "offer != null ?",
+      "find": "if (offer?.id === workoutId) return",
+      "replace": "if (offer != null) return",
       "kills": ["the Start button is not there for a workout the page is not showing"]
     },
     {
       "name": "no word for a missing unit",
-      "file": "src/dashboard/spa/start/StartScreen.tsx",
-      "find": "{!hasUnit && ",
-      "replace": "{hasUnit && ",
+      "file": "src/dashboard/spa/control/Connect.tsx",
+      "find": "if (!hasUnit) return <ConnectAlone {...{ view, isPhone }} />;",
+      "replace": "if (!hasUnit) return null;",
       "kills": ["the Start button is not there with no unit connected, and the plan still is"]
     },
     {
