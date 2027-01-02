@@ -1048,23 +1048,20 @@ class FakeActionRows {
     return Promise.resolve(row);
   };
 
-  transaction = <T>(fn: () => Promise<T>): Promise<T> => fn();
+  /** The fake plan store these methods sit on is what a transaction hands out. */
+  async transaction<T>(this: unknown, fn: (tx: unknown) => Promise<T>): Promise<T> {
+    return fn(this);
+  }
 }
 
 /** A captured tool the action route can run, counting its calls. */
 function actionTools(counter: { runs: number }): Map<string, unknown> {
-  return new Map([
-    [
-      'profile.log_bodyweight',
-      {
-        paramsShape: { weightLbs: zNumber() },
-        handler: () => {
-          counter.runs += 1;
-          return { content: [{ type: 'text', text: JSON.stringify({ logged: true }) }] };
-        },
-      },
-    ],
-  ]);
+  const handler = (): unknown => {
+    counter.runs += 1;
+    return { content: [{ type: 'text', text: JSON.stringify({ logged: true }) }] };
+  };
+  const tool = { paramsShape: { weightLbs: zNumber() }, handler, handlerOn: () => handler };
+  return new Map([['profile.log_bodyweight', tool]]);
 }
 
 function zNumber(): unknown {

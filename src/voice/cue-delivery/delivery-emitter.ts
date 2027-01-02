@@ -23,7 +23,7 @@ import {
   type LedgerEntry,
   type LedgerRisk,
 } from './budget.js';
-import { focusPhrase, reinforcementPhrase } from './focus-phrases.js';
+import { focusPhrase, nextSetPhrase, reinforcementPhrase } from './focus-phrases.js';
 import { readSetFaults } from './focus-select.js';
 import {
   beginSet,
@@ -95,6 +95,8 @@ export interface DeliveryEmitterDeps {
   intraSetPermit?: IntraSetPermit;
   /** The set's pinned set-risk reading; read only under `VMCP_CUES_MIDSET=risk` (VW-615). */
   setRiskFor?: (context: SetContext) => SetRiskReading | undefined;
+  /** Whether every unit reads unloaded. Without it a cable is taken to be loaded. */
+  isUnloaded?: () => boolean;
   onDecision?: (record: DeliveryRecord) => void;
 }
 
@@ -220,9 +222,16 @@ export class DeliveryEmitter {
     const next = this.nextFocus(slotSet);
     return [
       ...(reinforced === null ? [] : [focusCandidate(reinforced, reinforcementPhrase(reinforced))]),
-      ...(next === null ? [] : [focusCandidate(next, focusPhrase(next, 'affirming'))]),
+      ...(next === null ? [] : [focusCandidate(next, this.nextFocusLine(next))]),
       ...this.announcement(decision),
     ];
+  }
+
+  /** A set ends before its cable is released (VW-1001), and a "stop" over a line is missed. */
+  private nextFocusLine(focusId: CueFocusId): string {
+    return this.deps.isUnloaded?.() === true
+      ? nextSetPhrase(focusId)
+      : focusPhrase(focusId, 'affirming');
   }
 
   private nextFocus(slotSet: SlotSet): CueFocusId | null {

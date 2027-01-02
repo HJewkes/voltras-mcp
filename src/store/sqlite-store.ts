@@ -19,7 +19,6 @@
 // disconnect followed by an explicit re-end) never leave stale reps behind.
 
 import { UserFacingError } from '../user-facing-error.js';
-import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import type { BaselineKey, Rep } from '@voltras/workout-analytics';
 import { log } from '../logger.js';
@@ -3342,10 +3341,22 @@ function nestedTransactionOverlap(): Error {
 /** How long a caller transaction may stay open before it logs that it is holding the store. */
 export const TRANSACTION_STALL_WARN_MS = 30_000;
 
-/** The owner of the open caller transaction, and the level its code runs at. */
+/** One open level of a caller transaction. The store handed to its callback carries it. */
 interface TransactionFrame {
-  readonly owner: object;
-  readonly depth: number;
+  readonly parent: TransactionFrame | undefined;
+  isOver: boolean;
+}
+
+/** What the store and every store its transactions hand out have in common. */
+interface SharedConnection {
+  readonly driver: SqlDriver;
+  depth: number;
+  /** The innermost open caller transaction. */
+  open: TransactionFrame | undefined;
+  queue: Promise<void>;
+  /** Refuses each caller still queued, and is `undefined` once the open transaction has stalled. */
+  waiting: Set<(reason: Error) => void> | undefined;
+  isClosed: boolean;
 }
 
 function transactionBusy(): Error {
@@ -3353,6 +3364,32 @@ function transactionBusy(): Error {
     'The store is inside a caller-owned transaction, and this call came from outside it.',
   );
   (err as Error & { code: string }).code = 'STORE_TRANSACTION_BUSY';
+  return err;
+}
+
+/** Ends `last` and every level still open inside it, which `fn` opened and did not await. */
+function endFrames(innermost: TransactionFrame | undefined, last: TransactionFrame): void {
+  for (let frame = innermost; frame !== undefined; frame = frame.parent) {
+    frame.isOver = true;
+    if (frame === last) return;
+  }
+}
+
+function transactionStalled(): Error {
+  const err = new UserFacingError(
+    `The store has been held by one transaction for over ${TRANSACTION_STALL_WARN_MS / 1000} seconds, ` +
+      'so this one was refused and wrote nothing. Either that transaction is slow, or it is waiting ' +
+      'for this one, which it opened on the outer store instead of its own.',
+  );
+  (err as Error & { code: string }).code = 'STORE_TRANSACTION_BUSY';
+  return err;
+}
+
+function transactionOver(): Error {
+  const err = new UserFacingError(
+    'This store belongs to a transaction that has ended, so nothing was read or written.',
+  );
+  (err as Error & { code: string }).code = 'STORE_TRANSACTION_OVER';
   return err;
 }
 
@@ -3836,25 +3873,23 @@ function readLoadDetail(json: string | null): { weightLbs?: unknown; isPractice?
 
 /** SQLite-backed implementation of `SessionStore`. */
 export class SqliteSessionStore implements SessionStore {
-  private readonly connection: SqlDriver;
-  private closed = false;
-  private transactionDepth = 0;
-  private readonly transactionFrame = new AsyncLocalStorage<TransactionFrame>();
-  private openOwner: object | undefined;
-  private transactionQueue: Promise<void> = Promise.resolve();
+  /**
+   * `frame` is absent on the store itself. A transaction hands its callback a second store on
+   * the same connection that carries the frame, and only the innermost open one may be used.
+   */
+  private constructor(
+    private readonly shared: SharedConnection,
+    private readonly frame?: TransactionFrame,
+  ) {}
 
-  private constructor(db: SqlDriver) {
-    this.connection = db;
-  }
-
-  /** Every statement goes through here, so a foreign context cannot join an open caller transaction. */
+  /** Every statement goes through here, so no other caller can join an open transaction. */
   private get db(): SqlDriver {
-    if (this.openOwner !== undefined && !this.insideOpenTransaction()) throw transactionBusy();
-    return this.connection;
+    if (this.shared.open === this.frame) return this.shared.driver;
+    throw this.frame?.isOver === true ? transactionOver() : transactionBusy();
   }
 
-  private insideOpenTransaction(): boolean {
-    return this.transactionFrame.getStore()?.owner === this.openOwner;
+  private get transactionDepth(): number {
+    return this.shared.depth;
   }
 
   /**
@@ -3864,42 +3899,58 @@ export class SqliteSessionStore implements SessionStore {
    * Synchronous by construction: a callback that returns a thenable is refused.
    */
   private atomically<T>(fn: () => T): T {
-    const depth = this.transactionDepth;
-    enterTransactionLevel(this.db, depth);
-    this.transactionDepth = depth + 1;
+    const { shared, db, transactionDepth: depth } = this;
+    enterTransactionLevel(db, depth);
+    shared.depth = depth + 1;
     try {
       const result = fn();
       if (isThenable(result)) throw asyncTransactionRefused();
-      leaveTransactionLevel(this.connection, depth, true);
+      leaveTransactionLevel(db, depth, true);
       return result;
     } catch (err) {
-      leaveTransactionLevel(this.connection, depth, false);
+      leaveTransactionLevel(db, depth, false);
       throw err;
     } finally {
-      this.transactionDepth = depth;
+      shared.depth = depth;
     }
   }
 
-  async transaction<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.openOwner !== undefined && this.insideOpenTransaction()) {
+  async transaction<T>(fn: (tx: SessionStore) => Promise<T>): Promise<T> {
+    const { shared, frame } = this;
+    if (frame !== undefined) {
+      if (frame.isOver) throw transactionOver();
+      if (shared.open !== frame) throw nestedTransactionOverlap();
       return this.nestedTransaction(fn);
     }
-    const previous = this.transactionQueue;
+    const previous = shared.queue;
     let releaseTurn!: () => void;
-    this.transactionQueue = new Promise<void>((resolve) => (releaseTurn = resolve));
-    await previous;
+    shared.queue = new Promise<void>((resolve) => (releaseTurn = resolve));
     try {
+      await this.waitForTurn(previous);
       return await this.ownedTransaction(fn);
     } finally {
       releaseTurn();
     }
   }
 
-  private async ownedTransaction<T>(fn: () => Promise<T>): Promise<T> {
-    enterTransactionLevel(this.db, 0);
-    this.transactionDepth = 1;
-    const owner = {};
-    this.openOwner = owner;
+  /**
+   * Resolves when `previous` ends. Refused if the open transaction stalls first: it may be waiting
+   * for this very call, and then neither would ever end (VW-1301).
+   */
+  private waitForTurn(previous: Promise<void>): Promise<void> {
+    const { shared } = this;
+    return new Promise((resolve, reject) => {
+      if (shared.waiting === undefined) return reject(transactionStalled());
+      const { waiting } = shared;
+      waiting.add(reject);
+      void previous.then(() => {
+        waiting.delete(reject);
+        resolve();
+      });
+    });
+  }
+
+  private async ownedTransaction<T>(fn: (tx: SessionStore) => Promise<T>): Promise<T> {
     const yieldSentinel = setImmediate(() =>
       log.warn('store.transaction spanned an event-loop turn; foreign store calls during it throw'),
     );
@@ -3907,38 +3958,46 @@ export class SqliteSessionStore implements SessionStore {
       log.warn(
         `store.transaction still open after ${TRANSACTION_STALL_WARN_MS} ms; the store is held`,
       );
+      const { waiting } = this.shared;
+      this.shared.waiting = undefined;
+      waiting?.forEach((refuse) => refuse(transactionStalled()));
     }, TRANSACTION_STALL_WARN_MS);
     stallSentinel.unref();
     try {
-      const result = await this.transactionFrame.run({ owner, depth: 1 }, fn);
-      leaveTransactionLevel(this.connection, 0, true);
-      return result;
-    } catch (err) {
-      leaveTransactionLevel(this.connection, 0, false);
-      throw err;
+      return await this.nestedTransaction(fn);
     } finally {
       clearImmediate(yieldSentinel);
       clearTimeout(stallSentinel);
-      this.openOwner = undefined;
-      this.transactionDepth = 0;
+      this.shared.waiting ??= new Set();
     }
   }
 
-  private async nestedTransaction<T>(fn: () => Promise<T>): Promise<T> {
-    const depth = this.transactionDepth;
-    const frame = this.transactionFrame.getStore()!;
-    if (frame.depth !== depth) throw nestedTransactionOverlap();
-    enterTransactionLevel(this.connection, depth);
-    this.transactionDepth = depth + 1;
+  /**
+   * Opens one level, the owned one included, hands `fn` the only store allowed inside it, and
+   * closes the level.
+   */
+  private async nestedTransaction<T>(fn: (tx: SessionStore) => Promise<T>): Promise<T> {
+    const { shared, db, transactionDepth: depth } = this;
+    enterTransactionLevel(db, depth);
+    const frame: TransactionFrame = { parent: this.frame, isOver: false };
+    shared.depth = depth + 1;
+    shared.open = frame;
     try {
-      const result = await this.transactionFrame.run({ owner: frame.owner, depth: depth + 1 }, fn);
-      leaveTransactionLevel(this.connection, depth, true);
+      const result = await fn(new SqliteSessionStore(shared, frame));
+      if (frame.isOver) throw transactionOver();
+      if (shared.open !== frame) throw nestedTransactionOverlap();
+      leaveTransactionLevel(db, depth, true);
       return result;
     } catch (err) {
-      leaveTransactionLevel(this.connection, depth, false);
+      if (!frame.isOver) leaveTransactionLevel(db, depth, false);
       throw err;
     } finally {
-      this.transactionDepth = depth;
+      // Already over when the transaction around it ended first and undid this level with its own.
+      if (!frame.isOver) {
+        endFrames(shared.open, frame);
+        shared.open = frame.parent;
+        shared.depth = depth;
+      }
     }
   }
 
@@ -3982,7 +4041,14 @@ export class SqliteSessionStore implements SessionStore {
       db.exec(SCHEMA_SQL);
       applyMigrations(db);
       db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-      return new SqliteSessionStore(db);
+      return new SqliteSessionStore({
+        driver: db,
+        depth: 0,
+        open: undefined,
+        queue: Promise.resolve(),
+        waiting: new Set(),
+        isClosed: false,
+      });
     } catch (err) {
       try {
         db.close();
@@ -4844,6 +4910,11 @@ export class SqliteSessionStore implements SessionStore {
   // --- Self-reports (VMCP-06.12 / B41) ---
 
   async putSelfReport(r: StoredSelfReport): Promise<void> {
+    this.writeSelfReport(r);
+    return Promise.resolve();
+  }
+
+  private writeSelfReport(r: StoredSelfReport): void {
     // Plain INSERT, unlike putSession/putSet/putIdleRep's upserts: every
     // write generates a fresh id (one row per check-in answer), so there is
     // no legitimate re-put path to guard against.
@@ -4866,7 +4937,6 @@ export class SqliteSessionStore implements SessionStore {
         r.valueText ?? null,
         r.recordedAt,
       );
-    return Promise.resolve();
   }
 
   async getSelfReportsForSession(sessionId: string, kind?: string): Promise<StoredSelfReport[]> {
@@ -7144,6 +7214,11 @@ export class SqliteSessionStore implements SessionStore {
    * EVERY WRITTEN COLUMN MUST APPEAR IN BOTH LISTS.
    */
   async putFailureAnchor(a: StoredFailureAnchor): Promise<void> {
+    this.writeFailureAnchor(a);
+    return Promise.resolve();
+  }
+
+  private writeFailureAnchor(a: StoredFailureAnchor): void {
     this.db
       .prepare(
         `INSERT INTO failure_anchors
@@ -7189,7 +7264,6 @@ export class SqliteSessionStore implements SessionStore {
         a.selfReportedRir ?? null,
         a.lifter ?? null,
       );
-    return Promise.resolve();
   }
 
   /**
@@ -7208,9 +7282,11 @@ export class SqliteSessionStore implements SessionStore {
    * the report: the row is the only place it is stored (VW-499).
    */
   async harvestFailureAnchor(set: StoredSet, reportedRir?: number): Promise<FailureVerdict> {
-    if (set.exerciseId === undefined || set.userId === undefined) {
-      return Promise.resolve('not_candidate');
-    }
+    return Promise.resolve(this.harvestAnchor(set, reportedRir));
+  }
+
+  private harvestAnchor(set: StoredSet, reportedRir?: number): FailureVerdict {
+    if (set.exerciseId === undefined || set.userId === undefined) return 'not_candidate';
     const evaluation = evaluateFailureCandidate(set, this.harvestContext(set));
     const reported = reportedRir ?? this.reportedRirOf(set.id);
     if (evaluation.verdict === 'not_candidate' && reported === undefined) return evaluation.verdict;
@@ -7223,7 +7299,7 @@ export class SqliteSessionStore implements SessionStore {
       evaluation,
       setupId === undefined ? {} : { setupId },
     );
-    await this.putFailureAnchor(
+    this.writeFailureAnchor(
       reported === undefined ? anchor : { ...anchor, selfReportedRir: reported },
     );
     return evaluation.verdict;
@@ -7251,14 +7327,21 @@ export class SqliteSessionStore implements SessionStore {
   }
 
   async putReportedRir(set: StoredSet, rir: ReportedRir | null): Promise<void> {
-    await this.transaction(async () => {
+    // On the outer store this waits its turn like any caller transaction, as it always has.
+    if (this.frame === undefined) return this.transaction((tx) => tx.putReportedRir(set, rir));
+    this.writeReportedRir(set, rir);
+  }
+
+  /** `putReportedRir` with nothing to await, for sync, whose transactions are synchronous. */
+  writeReportedRir(set: StoredSet, rir: ReportedRir | null): void {
+    this.atomically(() => {
       this.clearReportedRir(set.id);
       if (rir === null) return;
       if (rir !== RIR_FOUR_OR_MORE) {
-        await this.harvestFailureAnchor(set, rir);
+        this.harvestAnchor(set, rir);
         return;
       }
-      await this.putSelfReport({
+      this.writeSelfReport({
         id: randomUUID(),
         userId: set.userId ?? LOCAL_USER_ID,
         sessionId: set.sessionId,
@@ -7458,10 +7541,10 @@ export class SqliteSessionStore implements SessionStore {
   }
 
   async close(): Promise<void> {
-    if (this.closed) return Promise.resolve();
-    this.closed = true;
+    if (this.shared.isClosed) return Promise.resolve();
+    this.shared.isClosed = true;
     try {
-      this.connection.close();
+      this.shared.driver.close();
     } catch (err) {
       log.warn('SqliteSessionStore.close() failed', err);
     }
