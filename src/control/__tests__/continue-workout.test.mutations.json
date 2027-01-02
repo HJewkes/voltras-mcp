@@ -68,9 +68,11 @@
     {
       "name": "the idle time counts from the start",
       "file": "src/control/continue-workout.ts",
-      "find": "  noteLiveRep(state, slotId, new Date(part.lastRepAt));\n",
+      "find": "  const lastSet = part.sets.at(-1);\n  if (lastSet !== undefined) state.lastSetEndedAtMs.set(slotId, Date.parse(lastSet.endedAt));\n  noteLiveRep(state, slotId, new Date(part.lastRepAt));\n",
       "replace": "",
-      "kills": []
+      "kills": [
+        "a workout from long ago is measured from its last rep, before and after it goes on"
+      ]
     },
     {
       "name": "a lost set is not mentioned",
