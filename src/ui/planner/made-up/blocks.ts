@@ -14,6 +14,7 @@ export interface BlockSpec {
   readonly goal: BlockGoal;
   readonly start: string;
   readonly weeks: number;
+  readonly hasNoEasyWeek?: boolean;
 }
 
 const block = (

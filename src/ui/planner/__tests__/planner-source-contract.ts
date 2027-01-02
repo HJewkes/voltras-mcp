@@ -4,6 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
+import type { AttachmentAnswers } from '../../../coaching/types.js';
 import type { PlannerSource } from '../source.js';
 import type {
   PlanLift,
@@ -20,6 +21,8 @@ export interface PlannerUnderTest {
   workoutDay(): PlannerSource;
   /** A weekly review is due, with at least two changes offered. */
   reviewDay(): PlannerSource;
+  /** A block is over, and the next one is proposed with an offer that can be taken. */
+  blockEnd(): PlannerSource;
   /** One day of this week was missed, and a free day is left. */
   missedDay(): PlannerSource;
   /** The same source after the app was closed and opened again. */
@@ -265,6 +268,71 @@ function describeReview(given: PlannerUnderTest): void {
   });
 }
 
+function describeAttachments(given: PlannerUnderTest): void {
+  describe('what the lifter can clip on', () => {
+    const build = (source: PlannerSource) => view(source, { page: 'build' });
+    async function answer(source: PlannerSource, attachments: AttachmentAnswers) {
+      const { answers } = await build(source);
+      await source.answer({ kind: 'answer_block', answers: { ...answers, attachments } }, tap());
+      const { preview, ...rest } = await build(source);
+      if ('needs' in preview) throw new Error('the answers make no block');
+      const lifts = preview.weeks.flatMap(({ days }) => days.flatMap((day) => day.lifts));
+      return { ...rest, open: lifts.flatMap(({ unconfirmed }) => unconfirmed) };
+    }
+
+    it('is named on a lift while nobody has answered', async () => {
+      const { attachments, open } = await answer(given.workoutDay(), {});
+      expect(open.length).toBeGreaterThan(0);
+      expect(open.flat().filter((one) => !attachments.includes(one))).toEqual([]);
+    });
+
+    it('is not asked on a lift once it is answered, and stays in the question', async () => {
+      const source = given.workoutDay();
+      const { attachments } = await build(source);
+      const all = Object.fromEntries(attachments.map((one) => [one, true]));
+      const after = await answer(source, all);
+
+      expect(after.open).toEqual([]);
+      expect(after.attachments).toEqual(attachments);
+      expect(after.answers.attachments).toEqual(all);
+    });
+  });
+}
+
+function describeNextBlock(given: PlannerUnderTest): void {
+  describe('an offer on the next block', () => {
+    const proposed = (source: PlannerSource) => view(source, { page: 'next_block' });
+    async function takeOne(source: PlannerSource) {
+      const { offers } = await proposed(source);
+      const offer = offers.find((one) => one.kind !== 'change_priority');
+      if (offer === undefined) throw new Error('no offer');
+      return { offer, result: await source.answer({ kind: 'take_offer', offer }, tap()) };
+    }
+
+    it('proposes another block when it is taken, and approves nothing', async () => {
+      const source = given.blockEnd();
+      const before = await proposed(source);
+      const { offer, result } = await takeOne(source);
+      const after = await proposed(given.reopen(source));
+
+      expect(result.outcome).toBe('done');
+      expect(after.isApproved).toBe(false);
+      expect(after.draft.weeks).not.toEqual(before.draft.weeks);
+      expect(after.offers.map(({ kind }) => kind)).not.toContain(offer.kind);
+    });
+
+    it('is refused once it is gone', async () => {
+      const source = given.blockEnd();
+      const { offer } = await takeOne(source);
+      const before = await proposed(source);
+      const again = await source.answer({ kind: 'take_offer', offer }, tap());
+
+      expect(again.outcome).toBe('refused');
+      expect(await proposed(source)).toEqual(before);
+    });
+  });
+}
+
 function describeMissedDay(given: PlannerUnderTest): void {
   describe('a missed day', () => {
     async function missed(source: PlannerSource) {
@@ -312,6 +380,8 @@ export function describePlannerSource(name: string, given: PlannerUnderTest): vo
     describeToday(given);
     describeAnswers(given);
     describeReview(given);
+    describeAttachments(given);
+    describeNextBlock(given);
     describeMissedDay(given);
   });
 }

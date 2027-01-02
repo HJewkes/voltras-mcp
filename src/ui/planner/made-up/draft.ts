@@ -1,11 +1,18 @@
 // Turns the answers in Build a block into weeks. A made-up stand-in for the rules' `draftBlock`,
 // so a screen can be clicked through; every lift still carries its reason.
 
-import type { Gear, Reason, Unknown } from '../../../coaching/types.js';
+import {
+  ATTACHMENTS,
+  type Attachment,
+  type AttachmentNeed,
+  type Gear,
+  type Reason,
+  type Unknown,
+} from '../../../coaching/types.js';
 import { addDays } from '../dates.js';
 import type { BlockAnswers, MuscleArea } from '../types.js';
 import { easyOf, easyReps, NEXT_START, projected, STRENGTH_REPS } from './blocks.js';
-import { isBig, isCompound, specFor, type Reps } from './lifts.js';
+import { ALL_LIFTS, isBig, isCompound, specFor, type LiftSpec, type Reps } from './lifts.js';
 import type { Session } from './log.js';
 import { BY_RULE } from './reasons.js';
 
@@ -27,6 +34,8 @@ export interface DraftDay {
 }
 export interface Draft {
   readonly answers: BlockAnswers;
+  /** Light all through, so it has no easy week. */
+  readonly isLight: boolean;
   readonly name: string;
   readonly days: readonly DraftDay[];
   readonly gaps: readonly string[];
@@ -38,6 +47,8 @@ export const DEFAULT_ANSWERS: BlockAnswers = {
   first: ['chest', 'back'],
   gear: { units: 2, bar: true, freeWeights: ['dumbbell'] },
   avoid: [],
+  // Nobody has said whether there is a bench, so a draft has a lift that asks.
+  attachments: { ankle_strap: true, handle: true, rope: true, straight_bar: true },
   startsOn: NEXT_START,
   weeks: 5,
 };
@@ -96,15 +107,33 @@ const CABLE_FOR: Record<string, string> = {
 };
 
 /** The lift itself, one that fits what the lifter has, or nothing. */
-export function usable(id: string, { gear, avoid }: BlockAnswers): string | null {
-  const { kind, movements } = specFor(id);
+export function usable(id: string, answers: BlockAnswers): string | null {
+  const { gear, avoid, attachments } = answers;
+  const { kind, movements, needs } = specFor(id);
+  const isRuledOut = needs.some((need) => need.every((one) => attachments[one] === false));
   if (movements.some((movement) => avoid?.includes(movement))) return null;
   if (kind === 'bar' && gear?.bar !== true) return null;
-  if (kind !== 'pair') return gear?.units === 0 ? null : id;
-  if (gear?.freeWeights.includes('dumbbell')) return id;
+  if (kind !== 'pair') return gear?.units === 0 || isRuledOut ? null : id;
+  if (gear?.freeWeights.includes('dumbbell') && !isRuledOut) return id;
   const cable = CABLE_FOR[id];
-  return cable === undefined ? null : usable(cable, { ...DEFAULT_ANSWERS, gear, avoid });
+  return cable === undefined ? null : usable(cable, answers);
 }
+
+/** What the lifts that fit the gear may need, whatever was answered about it so far. */
+export function attachmentsToAsk(answers: BlockAnswers): Attachment[] {
+  const open = { ...answers, attachments: {} };
+  const needed = ALL_LIFTS.filter((id) => usable(id, open) === id).flatMap((id) =>
+    specFor(id).needs.flat(),
+  );
+  return ATTACHMENTS.filter((one) => needed.includes(one));
+}
+
+/** Each need with no yes yet, without what the lifter said they do not have. */
+export const unconfirmedFor = (liftId: string, { attachments }: BlockAnswers): AttachmentNeed[] =>
+  specFor(liftId)
+    .needs.filter((need) => need.every((one) => attachments[one] !== true))
+    .map((need) => need.filter((one) => attachments[one] === undefined))
+    .filter((need) => need.length > 0);
 
 const AREAS: readonly MuscleArea[] = ['legs', 'chest', 'back', 'shoulders', 'arms'];
 
@@ -134,22 +163,31 @@ const START_SETS = 2;
 export function draftRow(
   rowId: string,
   liftId: string,
-  answers: BlockAnswers,
+  { answers, isLight }: Pick<Draft, 'answers' | 'isLight'>,
   log: readonly Session[],
 ): DraftRow {
   const spec = specFor(liftId);
   const start = carriedLoad(log, liftId);
+  const base = { rowId, liftId, isChanged: false, isLoadChosen: false };
+  if (isLight) return { ...base, ...lightRow(spec, start, answers.weeks) };
   const hard = Array.from({ length: answers.weeks - 1 }, (_, i) => ({
     sets: START_SETS,
     load: projected(spec, start, i),
   }));
   return {
-    ...{ rowId, liftId, isChanged: false, isLoadChosen: false },
+    ...base,
     reps: answers.goal === 'strength' && isBig(spec) ? STRENGTH_REPS : spec.reps,
     weeks: [...hard, easyOf(spec, hard.at(-1) ?? { sets: START_SETS, load: start })],
     reason: start === null ? BY_RULE.noHistory : BY_RULE.lastBlock,
   };
 }
+
+/** As the rules make one: the load of the last block, for fewer reps and half the sets. */
+const lightRow = (spec: LiftSpec, load: number | null, weeks: number) => ({
+  reps: easyReps(spec.reps),
+  weeks: Array.from({ length: weeks }, () => ({ sets: START_SETS / 2, load })),
+  reason: load === null ? BY_RULE.noHistory : BY_RULE.lightLoad,
+});
 
 const gearUnknown: Unknown = {
   field: 'gear',
@@ -167,15 +205,28 @@ const BLOCK_NAME = { hypertrophy: 'Build muscle', strength: 'Heavier lifts' } as
 export function makeDraft(
   answers: BlockAnswers,
   log: readonly Session[],
+  isLight = false,
 ): Draft | { readonly needs: readonly Unknown[] } {
   const { gear, goal, days } = answers;
   if (gear === null) return { needs: [gearUnknown] };
   const made = shapesFor(days).map((shape, day) => ({
     name: shape.name,
     weekday: shape.weekday,
-    rows: pick(shape, answers).map((id, i) => draftRow(`${day}/${i}`, id, answers, log)),
+    rows: pick(shape, answers).map((id, i) =>
+      draftRow(`${day}/${i}`, id, { answers, isLight }, log),
+    ),
   }));
-  return { answers, name: BLOCK_NAME[goal], days: made, gaps: gapsOf(answers, gear) };
+  const name = isLight ? 'Light block' : BLOCK_NAME[goal];
+  const gaps = [...gapsOf(answers, gear), ...emptyAreas(answers)];
+  return { answers, isLight, name, days: made, gaps };
+}
+/** Areas where what the lifter does not have to clip on rules out every lift. */
+function emptyAreas(answers: BlockAnswers): string[] {
+  const hasLift = (area: MuscleArea, given: BlockAnswers): boolean =>
+    shapesFor(given.days).some(({ pool }) => pool[area]?.some((id) => usable(id, given) !== null));
+  return AREAS.filter(
+    (area) => hasLift(area, { ...answers, attachments: {} }) && !hasLift(area, answers),
+  ).map((area) => `No lift here for your ${area}. Each needs something you do not have.`);
 }
 function gapsOf({ first, avoid }: BlockAnswers, gear: Gear): string[] {
   if (avoid?.includes('squat')) return ['Quads have no lift here. You left out squats.'];
@@ -188,6 +239,5 @@ function gapsOf({ first, avoid }: BlockAnswers, gear: Gear): string[] {
 export const draftEnd = ({ answers }: Draft): string =>
   addDays(answers.startsOn, answers.weeks * 7 - 1);
 
-/** The reps of a row in one week: half of them in the last. */
-export const repsIn = ({ reps, weeks }: DraftRow, week: number): Reps =>
-  week === weeks.length - 1 ? easyReps(reps) : reps;
+export const isEasyWeek = ({ answers, isLight }: Draft, week: number): boolean =>
+  !isLight && week === answers.weeks - 1;

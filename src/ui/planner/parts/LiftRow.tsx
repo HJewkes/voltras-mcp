@@ -1,9 +1,10 @@
-import { type ReactElement, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
-import { ChevronRightIcon, getSemanticColors } from '@titan-design/react-ui';
+import { useState, type ReactElement, type ReactNode } from 'react';
+import { Pressable, useWindowDimensions, View } from 'react-native';
+import { ChevronRightIcon, getSemanticColors, primitiveBreakpoints } from '@titan-design/react-ui';
 import { SetsRepsLoad } from '@titan-design/react-ui/workout';
 
 import { badgeFor, loadCells, loadText, repsText } from '../load-words';
+import { liftedFor, shortReason } from '../reason-words';
 import type { PlanLift } from '../types';
 import { Tag } from './Tag';
 import { Words } from './Words';
@@ -17,7 +18,32 @@ export function LiftBadge({ row }: { row: Pick<PlanLift, 'load' | 'since'> }): R
   return <Tag tone={badge.tone}>{badge.text}</Tag>;
 }
 
-/** A planned lift: its name, a badge, `3 × 8–10 @ 140 lb` and the reason. */
+const LOAD_SIZE = 16;
+/** titan draws the line in JetBrains Mono, where every letter is this share of its size wide. */
+const LETTER_WIDTH = 0.6;
+
+/** `3 × 8–10 @ 190 lb total`, with `(95 each)` on an iPad when one line holds it. */
+function LoadLine({ row }: { row: PlanLift }): ReactElement {
+  const { sets, load } = row;
+  const isPhone = useWindowDimensions().width < primitiveBreakpoints.sm;
+  const [width, setWidth] = useState(0);
+  const reps = repsText(row);
+  const full = loadCells(load);
+  const letters = `${sets} × ${reps} @ ${full.load} ${full.unit}`.length;
+  const hasRoom = !isPhone && letters * LOAD_SIZE * LETTER_WIDTH <= width;
+  return (
+    <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}>
+      <SetsRepsLoad
+        {...{ sets, reps, fontSize: LOAD_SIZE }}
+        {...loadCells(load, { hasRoom })}
+        accessibilityLabel={`${sets} sets of ${reps} reps, ${loadText(load)}`}
+        style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap' }}
+      />
+    </View>
+  );
+}
+
+/** A planned lift: its name, a badge, `3 × 8–10 @ 140 lb` and the reason in a few words. */
 export function LiftRow({
   row,
   isFirst = false,
@@ -31,8 +57,7 @@ export function LiftRow({
   /** Under the reason, such as today's sets. */
   children?: ReactNode;
 }): ReactElement {
-  const { lift, sets, load, reason } = row;
-  const reps = repsText(row);
+  const { lift, load, reason } = row;
   const style = {
     gap: 4,
     paddingVertical: 11,
@@ -52,15 +77,10 @@ export function LiftRow({
           {onPress !== undefined && <ChevronRightIcon size={18} color={t['text-tertiary']} />}
         </View>
       </View>
-      <SetsRepsLoad
-        {...{ sets, reps, fontSize: 16 }}
-        {...loadCells(load)}
-        accessibilityLabel={`${sets} sets of ${reps} reps, ${loadText(load)}`}
-        style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap' }}
-      />
+      <LoadLine row={row} />
       {reason !== null && (
         <Words isDim size={15}>
-          {reason.text}
+          {shortReason(reason, liftedFor(load))}
         </Words>
       )}
       {children}

@@ -154,6 +154,27 @@ export type Gear = { readonly freeWeights: readonly FreeWeight[] } & (
   | { readonly units: 2; readonly bar: boolean }
 );
 
+/** What a lift may need beside a unit, a bar or a free weight. */
+export const ATTACHMENTS = [
+  'ankle_strap',
+  'belt',
+  'bench',
+  'handle',
+  'low_block',
+  'rope',
+  'straight_bar',
+  'thigh_strap',
+  'v_bar',
+] as const;
+
+export type Attachment = (typeof ATTACHMENTS)[number];
+
+/** A missing key: not answered, which is neither yes nor no. */
+export type AttachmentAnswers = Readonly<Partial<Record<Attachment, boolean | undefined>>>;
+
+/** Any one of these will do. */
+export type AttachmentNeed = readonly Attachment[];
+
 export interface CoachPriority {
   readonly kind: StoredPriorityKind;
   readonly ref: string;
