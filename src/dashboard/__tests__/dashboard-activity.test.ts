@@ -260,18 +260,14 @@ describe('GET /api/activity paging', () => {
 
 describe('wall taps in the feed', () => {
   function bodyweightTool(): Map<string, unknown> {
-    return new Map([
-      [
-        'profile.log_bodyweight',
-        {
-          paramsShape: { bodyweightLbs: z.number() },
-          handler: () =>
-            Promise.resolve({
-              content: [{ type: 'text', text: JSON.stringify({ logged: true }) }],
-            }),
-        },
-      ],
-    ]);
+    const handler = () =>
+      Promise.resolve({ content: [{ type: 'text', text: JSON.stringify({ logged: true }) }] });
+    const tool = {
+      paramsShape: { bodyweightLbs: z.number() },
+      handler,
+      handlerOn: () => handler,
+    };
+    return new Map([['profile.log_bodyweight', tool]]);
   }
 
   it('records the summary and the open session on an action row', async () => {

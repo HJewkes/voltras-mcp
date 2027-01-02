@@ -37,7 +37,7 @@ machine. The short answer: it all stays on your machine unless you turn somethin
 
 Every session, set and rep goes into one database file: `~/.voltras/vmcp.sqlite` unless you set
 `VMCP_DB_PATH` to move it (`src/config.ts`<!-- anchor: //   - VMCP_DB_PATH               (R8) — sqlite path, default ~/.voltras/vmcp.sqlite. -->). The database is SQLite, run by Node's own built-in
-module, so there is no database server and no account (`src/store/sqlite-store.ts`<!-- anchor: import { DatabaseSync, type StatementSync } from 'node:sqlite'; -->).
+module, so there is no database server and no account (`src/store/node-driver.ts`<!-- anchor: import { DatabaseSync, type StatementSync } from 'node:sqlite'; -->).
 
 The same folder can hold a few other files. The device slot assignments sit there
 (`src/config.ts`<!-- anchor: //   - VMCP_SLOT_BINDINGS_PATH         — slot-bindings JSON, default ~/.voltras/slot-bindings.json. -->). A TrueCoach login token, cache and outbox appear there only if you use those
