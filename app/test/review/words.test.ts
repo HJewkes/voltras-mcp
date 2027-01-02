@@ -23,10 +23,19 @@ const set = (reps: number, load: ReadLbs | null): DoneSet => ({ reps, load, reps
 const reason = { code: 'r', text: 'Why.', numbers: [] };
 const base = { key: 'k', reason, evidence: [], basedOn: 'b' };
 const source = { rule: 'weekly_step', on: '2027-01-04', liftedLbs: 150 } as const;
+const MONDAY = { name: 'Upper A', on: '2027-01-11' };
 const offered = (
   change: OfferedChange['change'],
   reads: LoadReading | null = null,
-): OfferedChange => ({ change, lift, reads, ifDeclined: 'Stay', answer: null });
+): OfferedChange => ({
+  change,
+  lift,
+  swapTo: null,
+  day: MONDAY,
+  reads,
+  ifDeclined: 'Stay',
+  answer: null,
+});
 const loadChange = (from: { lbs: number; scale: 'bar_total' | 'each_unit' | null } | null) =>
   offered(
     {
@@ -57,23 +66,52 @@ test.each<[OfferedChange['change'], string | null, string]>([
   [{ ...base, ...day, kind: 'sets', from: 2, to: 3 }, '2', '3 sets'],
   [{ ...base, ...day, kind: 'reps', from: 9, to: 10 }, '9', '10 reps'],
   [
-    { ...base, kind: 'easy', scope: 'session', muscles: ['back'] as never },
+    { ...base, kind: 'easy', scope: 'session', muscles: ['lats', 'rear_delts'] },
     null,
     'One easy workout',
   ],
   [{ ...base, kind: 'easy', scope: 'half_week', muscles: [] }, null, 'Half the week easy'],
   [{ ...base, kind: 'easy', scope: 'week', muscles: [] }, null, 'An easy week'],
-  [{ ...base, kind: 'move_day', dayId: 'd', to: '2027-01-15' }, null, 'Fri, Jan 15'],
+  [{ ...base, kind: 'move_day', dayId: 'd', to: '2027-01-15' }, 'Mon, Jan 11', 'Fri, Jan 15'],
   [{ ...base, kind: 'drop_day', dayId: 'd' }, null, 'Leave it out'],
 ])('change %j has words of its own', (change, from, to) => {
   expect(changeWords(offered(change))).toMatchObject({ from, to });
 });
 
-test('a swap with no weight yet says it is still to find', () => {
-  const load = { kind: 'find_it', start: null, topSetRir: 2 } as const;
-  const words = changeWords(offered({ ...base, kind: 'swap', from: 'row', to: 'x', load }));
+test('an easy workout names the muscles it is for', () => {
+  const change = {
+    ...base,
+    kind: 'easy',
+    scope: 'session',
+    muscles: ['lats', 'rear_delts'],
+  } as const;
 
-  expect(words.to).toContain('weight to find');
+  expect(changeWords(offered(change)).title).toBe('Lats, Rear shoulders');
+});
+
+test('a swap names the new lift, and says when its weight is still to find', () => {
+  const load = { kind: 'find_it', start: null, topSetRir: 2 } as const;
+  const swap = offered({ ...base, kind: 'swap', from: 'row', to: 'x', load });
+  const swapTo = { ...lift, exerciseId: 'x', name: 'Dumbbell Row' };
+
+  expect(changeWords({ ...swap, swapTo }).to).toBe('Dumbbell Row, weight to find');
+  expect(changeWords(swap).to).toBe('a lift not known, weight to find');
+});
+
+test('the load of a swap says what it counts', () => {
+  const load = { kind: 'known', lbs: 30, scale: 'free_weight', from: source } as const;
+  const change = { ...base, kind: 'swap', from: 'row', to: 'x', load } as const;
+
+  expect(changeWords(offered(change, 'each_dumbbell')).to).toContain('30 lb each');
+});
+
+test('a day the plan cannot name is said to be not known', () => {
+  const change = { ...base, kind: 'move_day', dayId: 'd', to: '2027-01-15' } as const;
+
+  expect(changeWords({ ...offered(change), day: null })).toMatchObject({
+    title: 'Workout not known',
+    from: 'Day not known',
+  });
 });
 
 test.each([

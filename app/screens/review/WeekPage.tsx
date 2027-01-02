@@ -93,7 +93,10 @@ function Notes({ title, notes }: { title: string; notes: readonly string[] }) {
 function SettleWeek({ view: { changes, week }, taps }: { view: WeekReviewView; taps: Taps }) {
   const { go } = useNavigation();
   const { state, send, retry } = useSendOnce();
-  const left = changes.filter(({ answer }) => answer === null).length;
+  // Only what stood here is agreed to. If the plan has moved on, the week is refused.
+  const seen = changes
+    .filter(({ answer }) => answer === null)
+    .map(({ change: { key, basedOn } }) => ({ key, basedOn }));
   // Settling says yes to what has no answer, so a "no" still on its way has to land first.
   const isWaiting = changes.some((one) => isInDoubt(taps[one.change.key] ?? null, one));
   const follow = (outcome: Outcome): void => {
@@ -106,9 +109,9 @@ function SettleWeek({ view: { changes, week }, taps }: { view: WeekReviewView; t
         isWide
         tone="main"
         isDisabled={isWaiting || state.kind === 'sending'}
-        onPress={() => void send({ kind: 'settle_week', week }).then(follow)}
+        onPress={() => void send({ kind: 'settle_week', week, seen }).then(follow)}
       >
-        {settleWords(left, changes.length)}
+        {settleWords(seen.length, changes.length)}
       </Act>
     </>
   );

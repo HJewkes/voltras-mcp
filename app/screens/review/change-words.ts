@@ -4,6 +4,7 @@
 import type { KnownLoad, PlannedWeight, WeekChange } from '../../../src/coaching/types';
 import { dayDate } from '../../../src/ui/planner/dates';
 import { loadText } from '../../../src/ui/planner/load-words';
+import { MUSCLE_WORDS } from '../../../src/ui/planner/muscle-words';
 import type { LoadReading, OfferedChange, PlanLoad } from '../../../src/ui/planner/types';
 import { count } from './words';
 
@@ -37,11 +38,15 @@ const EASY_WORDS = {
 } as const;
 
 function easyWords({ scope, muscles }: ChangeOf<'easy'>): ChangeWords {
-  const names = muscles.map((muscle) => muscle.replaceAll('_', ' ')).join(', ');
+  const names = muscles.map((muscle) => MUSCLE_WORDS[muscle]).join(', ');
   return { title: names === '' ? 'Whole body' : names, from: null, to: EASY_WORDS[scope] };
 }
 
-export function changeWords({ change, lift, reads }: OfferedChange): ChangeWords {
+type ChangedDay = OfferedChange['day'];
+const dayName = (day: ChangedDay): string => day?.name ?? `Workout ${NOT_KNOWN}`;
+const dayOn = (day: ChangedDay): string => (day?.on ? dayDate(day.on) : `Day ${NOT_KNOWN}`);
+
+export function changeWords({ change, lift, swapTo, day, reads }: OfferedChange): ChangeWords {
   const title = lift?.name ?? `Lift ${NOT_KNOWN}`;
   switch (change.kind) {
     case 'load':
@@ -51,13 +56,17 @@ export function changeWords({ change, lift, reads }: OfferedChange): ChangeWords
     case 'reps':
       return { title, from: String(change.from), to: count(change.to, 'rep') };
     case 'swap':
-      return { title, from: null, to: `Swap for another lift, ${swapLoad(change, reads)}` };
+      return {
+        title,
+        from: 'Swap',
+        to: `${swapTo?.name ?? `a lift ${NOT_KNOWN}`}, ${swapLoad(change, reads)}`,
+      };
     case 'easy':
       return easyWords(change);
     case 'move_day':
-      return { title: 'Move a workout', from: null, to: dayDate(change.to) };
+      return { title: dayName(day), from: dayOn(day), to: dayDate(change.to) };
     case 'drop_day':
-      return { title: 'Missed workout', from: null, to: 'Leave it out' };
+      return { title: dayName(day), from: null, to: 'Leave it out' };
   }
 }
 

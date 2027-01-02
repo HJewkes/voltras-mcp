@@ -149,7 +149,8 @@ test('setting the week waits for a "no" that is on its way, then goes to Today',
   source.reply = () => Promise.resolve({ outcome: 'done' });
   await fireEvent.press(await screen.findByLabelText('Yes to the other 4, and set next week'));
 
-  expect(source.sent[1].answer).toMatchObject({ kind: 'settle_week', week: 2 });
+  const seen = view.changes.slice(1).map(({ change: { key, basedOn } }) => ({ key, basedOn }));
+  expect(source.sent[1].answer).toEqual({ kind: 'settle_week', week: 2, seen });
   await waitFor(() => expect(pathNow()).toBe('/today'));
 });
 
