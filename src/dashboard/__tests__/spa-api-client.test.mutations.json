@@ -12,9 +12,9 @@
     },
     {
       "name": "the snapshot poll reads without the shared helper",
-      "file": "src/dashboard/spa/refresh-snapshot.ts",
-      "find": "    const data = await webSource.snapshot(signal);\n",
-      "replace": "    const data = (await (await fetch('/api/snapshot')).json()) as Awaited<ReturnType<typeof webSource.snapshot>>;\n",
+      "file": "src/dashboard/spa/web-source.ts",
+      "find": "snapshot: (signal) => readJson<Snapshot>('/api/snapshot', signal),",
+      "replace": "snapshot: () => fetch('/api/snapshot').then((r) => r.json() as Promise<Snapshot>),",
       "kills": [
         "on a paired phone (VW-854) reloads when the regular snapshot poll is what finds the pairing ended"
       ]
