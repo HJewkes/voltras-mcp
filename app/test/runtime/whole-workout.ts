@@ -10,7 +10,7 @@ import { defaultStallReleaseDeps } from '../../../src/state/stall-release';
 import { LOCAL_USER_ID } from '../../../src/store/types';
 import { delay } from '../../host/timers';
 import type { AppSignal, KeptSet } from '../../runtime/leaving';
-import { startRuntime, stopRuntime, type Runtime, type SyncParts } from '../../runtime/runtime';
+import { startRuntime, stopRuntime, type Runtime, type RuntimeSync } from '../../runtime/runtime';
 import { openAppDriver } from '../../store/expo-driver';
 import type { Kit } from '../kit';
 import {
@@ -90,7 +90,7 @@ async function seedPlan({ store }: ServerState): Promise<void> {
   }
 }
 
-async function startApp(sync?: SyncParts): Promise<Runtime> {
+async function startApp(sync?: RuntimeSync): Promise<Runtime> {
   const runtime = await startRuntime(sync === undefined ? PARTS : { ...PARTS, sync });
   if (runtime === null) throw new Error('the runtime was stopped while it started');
   return runtime;
@@ -218,7 +218,7 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
   /** A new database, and units nobody has named. */
   async function inNewApp(
     body: (state: ServerState, runtime: Runtime) => Promise<void>,
-    sync?: SyncParts,
+    sync?: RuntimeSync,
   ): Promise<void> {
     const runtime = await startApp(sync);
     const { state } = runtime;
@@ -380,14 +380,15 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
   describe('the place for a sync', () => {
     it('has the engine, the ended sessions, the app signal and an open store until it stops', async () => {
       const seen: unknown[] = [];
-      const sync: SyncParts = {
+      let engine: ServerState;
+      const sync: RuntimeSync = {
         afterSessionEnd: (_state, id) => Promise.resolve(void seen.push(id)),
-        start(state, signal) {
-          signal.onChange((isInFront) => seen.push([isInFront, state.lease.isLent()]));
-          return async () => {
-            await delay(50);
-            seen.push((await state.store.listTrainingPrograms()).length);
-          };
+        started: (state) => void seen.push(typeof (engine = state).control),
+        left: () => Promise.resolve(void seen.push(['left', engine.lease.isAppLeft()])),
+        returned: () => void seen.push('returned'),
+        async stopping() {
+          await delay(50);
+          seen.push((await engine.store.listTrainingPrograms()).length);
         },
       };
       let ids: string[] = [];
@@ -397,9 +398,12 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
         ids = sessionIds(state);
         await tap(state, 'end-workout');
         phone.show(false);
+        phone.show(true);
       }, sync);
+      phone.show(false);
+      phone.show(true);
 
-      expect(seen).toEqual([...ids, [false, false], 1]);
+      expect(seen).toEqual(['object', ...ids, ['left', true], 'returned', 1]);
     });
   });
 

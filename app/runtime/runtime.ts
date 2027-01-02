@@ -1,5 +1,5 @@
 // Starts and stops the engine inside the app: what `bootProcess` in src/server.ts is to the server.
-// Practice units only. Nothing here can open the radio.
+// On practice units, unless the build turns real ones on (real-units.ts).
 
 import type { VoltraManager } from '@voltras/node-sdk';
 
@@ -17,18 +17,21 @@ import { SlotBindingsStore } from '../../src/state/slot-bindings';
 import { SqliteSessionStore } from '../../src/store/sqlite-store';
 import { openAppDriver } from '../store/expo-driver';
 import type { AppSignal, Leaving } from './leaving';
+import { openUnitManager, UNIT_SETTINGS } from './real-units';
 import { makeLeaving, makeUnits, OpenSets } from './unit-parts';
 import type { Units } from './units';
 
-/** The sync, as the runtime needs it. */
-export interface SyncParts {
+/** What the runtime tells the sync. None of it may throw, and the engine works without a sync. */
+export interface RuntimeSync {
   /** Runs once `session.end` has stored a session. */
   afterSessionEnd: AfterSessionEnd;
-  /**
-   * Called last in a start, with the signal `Leaving` listens to. `Leaving` is told first. Gives
-   * what stops it, and the database stays open until that has ended.
-   */
-  start: (state: ServerState, app: AppSignal) => () => Promise<void>;
+  /** The last thing in a start. Returns at once. */
+  started(state: ServerState): void;
+  /** Ends when no sync work touches the database any more. It stays open until then. */
+  stopping(): Promise<void>;
+  /** The app went to the background. `Leaving` is told first. */
+  left(): Promise<void>;
+  returned(): void;
 }
 
 export interface RuntimeParts {
@@ -37,7 +40,7 @@ export interface RuntimeParts {
   speak: (text: string) => Promise<unknown>;
   /** Whether the app is in front. `appSignal` on a phone. */
   app: AppSignal;
-  sync?: SyncParts;
+  sync?: RuntimeSync;
 }
 
 /** What the screens use. */
@@ -52,16 +55,10 @@ export interface Runtime {
 interface Running {
   runtime: Runtime;
   sets: OpenSets;
-  stopSync: () => Promise<void>;
+  sync: RuntimeSync | undefined;
   /** In the order they started. */
   stops: (() => void)[];
 }
-
-const SETTINGS = {
-  VOLTRA_ADAPTER: 'mock',
-  VMCP_MOCK_REPORTS_LOAD: 'on',
-  VMCP_DASHBOARD_CONTROL: 'load',
-};
 
 let started: Promise<Running> | undefined;
 /** Ends when nothing is open any more, so that a start never meets the stop before it. */
@@ -98,10 +95,10 @@ export function stopRuntime(): Promise<void> {
 
 async function open(parts: RuntimeParts): Promise<Running> {
   const { databaseName } = parts;
-  const config = loadConfig(SETTINGS);
+  const config = loadConfig(UNIT_SETTINGS);
   configureLogger(config);
   const store = SqliteSessionStore.openOn(await openAppDriver(databaseName), databaseName);
-  const manager = reportingMockManager();
+  const manager = openUnitManager(reportingMockManager);
   try {
     const state = await assemble(config, manager, store, parts);
     wireEventBridge(state);
@@ -119,19 +116,19 @@ function run(state: ServerState, { app, sync }: RuntimeParts): Running {
   const units = makeUnits(state, sets);
   const leaving = makeLeaving(state, app, units, sets);
   const stops = [startLoadRecorder(state), units.start(), leaving.start()];
-  const stopSync = startSync(state, app, sync);
-  return { runtime: { state, units, leaving }, sets, stopSync, stops };
+  if (sync !== undefined) stops.push(tellSync(sync, app));
+  sync?.started(state);
+  return { runtime: { state, units, leaving }, sets, sync, stops };
 }
 
-/** The app works without its sync, so one that cannot start is only logged. */
-function startSync(state: ServerState, app: AppSignal, sync?: SyncParts): () => Promise<void> {
-  const nothing = (): Promise<void> => Promise.resolve();
-  try {
-    return sync?.start(state, app) ?? nothing;
-  } catch (error) {
-    log.warn('the sync did not start', error);
-    return nothing;
-  }
+/** Tells the sync when the app is left and when it is back. Gives what ends that. */
+function tellSync(sync: RuntimeSync, app: AppSignal): () => void {
+  const tell = (isInFront: boolean): void => {
+    if (isInFront) return sync.returned();
+    sync.left().catch((error: unknown) => log.warn('the sync did not pause', error));
+  };
+  if (!app.isInFront()) tell(false);
+  return app.onChange(tell);
 }
 
 async function assemble(
@@ -152,7 +149,7 @@ async function assemble(
   return state;
 }
 
-async function close({ runtime: { state }, sets, stopSync, stops }: Running): Promise<void> {
+async function close({ runtime: { state }, sets, sync, stops }: Running): Promise<void> {
   state.isStopping = true;
   for (const stop of stops.reverse()) stop();
   const slots = [...state.slots.values()];
@@ -162,7 +159,9 @@ async function close({ runtime: { state }, sets, stopSync, stops }: Running): Pr
   recordLoads(state, true);
   for (const slot of slots) slot.unwireBridge?.();
   await endLinks(state.manager);
-  await stopSync().catch((error: unknown) => log.warn('the sync did not stop cleanly', error));
+  await sync
+    ?.stopping()
+    .catch((error: unknown) => log.warn('the sync did not stop cleanly', error));
   await state.store.close();
 }
 

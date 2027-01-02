@@ -16,7 +16,7 @@ const { resolveRequest } = require('../bundler/metro-resolver');
 const { withRealUnits } = require('../bundler/real-units');
 const { APP_DIR } = require('../bundler/shared-code');
 
-const ENTRY = path.join(APP_DIR, 'runtime/real-units.ts');
+const ENTRY = path.join(APP_DIR, 'runtime/runtime.ts');
 const BUILT = path.join(APP_DIR, 'dist/_expo/static/js');
 /** One of the library's own messages. Names are shortened in a compiled bundle, and texts are not. */
 const LIBRARY_TEXT = 'BluetoothLE is powered off';
