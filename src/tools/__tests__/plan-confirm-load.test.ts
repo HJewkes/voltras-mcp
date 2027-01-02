@@ -12,6 +12,7 @@ import { SEED_CABLE_EXERCISES } from '../../exercises/seed-catalog.js';
 import { PlanExerciseConfirmLoadInput } from '../../schemas/plan.js';
 import type { ServerState } from '../../state/server-state.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
+import { SqliteSessionStore } from '../../store/sqlite-store.js';
 import {
   LOCAL_USER_ID,
   type PlanImportTemplate,
@@ -39,6 +40,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await store.close();
 });
 
@@ -196,10 +198,13 @@ describe('plan.exercise.confirm_load on a shared bar (VW-1176)', () => {
   it('writes no row when a later write fails', async () => {
     await seedRow('a');
     await seedRow('b', { orderIndex: 1 });
-    const put = store.putPlannedExercise.bind(store);
-    vi.spyOn(store, 'putPlannedExercise').mockImplementation((row) =>
-      row.id === 'b' ? Promise.reject(new Error('synthetic failure')) : put(row),
-    );
+    const put = SqliteSessionStore.prototype.putPlannedExercise;
+    vi.spyOn(SqliteSessionStore.prototype, 'putPlannedExercise').mockImplementation(function (
+      this: SqliteSessionStore,
+      row,
+    ) {
+      return row.id === 'b' ? Promise.reject(new Error('synthetic failure')) : put.call(this, row);
+    });
     const rows = [told('a'), told('b')];
 
     const each = confirm({ exerciseId: BAR, answer: 'each_unit', rows });
