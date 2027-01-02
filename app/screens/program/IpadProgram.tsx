@@ -37,7 +37,7 @@ export function IpadProgram({ route }: { route: ProgramRoute }) {
   const isEmpty = program.kind === 'found' && program.view.blocks.length === 0;
   const weeks = isEmpty ? (
     <Words isDim>No blocks yet.</Words>
-  ) : (
+  ) : program.kind === 'failed' ? null : (
     <Weeks look={look} week={shown?.week} dayId={dayId} />
   );
   if (!isWide && route.at !== 'workout') {

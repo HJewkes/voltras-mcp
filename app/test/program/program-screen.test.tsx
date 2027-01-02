@@ -262,18 +262,22 @@ test.each([
   expect(await screen.findByText(words)).toBeOnTheScreen();
 });
 
-test('a plan that cannot be read says so and can be read again', async () => {
-  const { source } = watched();
-  let isBroken = true;
-  const read: PlannerSource['read'] = (query) =>
-    isBroken ? Promise.reject(new Error('no')) : source.read(query);
-  await open('/program', { ...source, read });
-  expect(await screen.findByText('Your plan could not be read.')).toBeOnTheScreen();
-  isBroken = false;
-  await tap('Try again');
+test.each([PHONE, WIDE])(
+  'at %i wide, a plan that cannot be read says so once and can be read again',
+  async (width) => {
+    const { source } = watched();
+    let isBroken = true;
+    const read: PlannerSource['read'] = (query) =>
+      isBroken ? Promise.reject(new Error('no')) : source.read(query);
+    await open('/program', { ...source, read }, width);
+    expect(await screen.findByText('Your plan could not be read.')).toBeOnTheScreen();
+    expect(screen.getAllByText(/could not be read/)).toHaveLength(1);
+    isBroken = false;
+    await tap('Try again');
 
-  expect(await screen.findByText('Finished')).toBeOnTheScreen();
-});
+    expect(await screen.findByText('Chest and back')).toBeOnTheScreen();
+  },
+);
 
 test('a plan with no blocks says so and still offers to build one', async () => {
   await open(
