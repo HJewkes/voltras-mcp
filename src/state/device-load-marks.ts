@@ -12,6 +12,7 @@ import type { VoltraClient } from '@voltras/node-sdk';
 import { takeUnreadMark } from './guided-load-marks.js';
 import type { LoadStateSlot, LoadUncertainty } from './load-state.js';
 import type { ServerState, SlotState } from './server-state.js';
+import { takeBackUnit } from './set-aside.js';
 
 /**
  * A unit as a write found it: the client the write goes to, and the device it is.
@@ -145,6 +146,7 @@ export function handOverLoadMark(
 ): void {
   const deviceId = incoming.connectedDeviceId;
   if (typeof deviceId !== 'string') return;
+  takeBackUnit(state, deviceId);
   const previous = deviceIdOf(slot);
   if (previous !== undefined && previous !== deviceId) {
     stowLoadMark(state, slot);

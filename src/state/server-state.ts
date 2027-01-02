@@ -43,6 +43,7 @@ import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
 import { readEarlierMarks } from './guided-load-marks.js';
 import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
+import { isSetAside } from './set-aside.js';
 import { readLoadMemory, type LoadMemory, type RememberedLoad } from './load-record.js';
 import type { StartLink } from './start-links.js';
 import type { UnloadHold } from './unload-hold.js';
@@ -276,6 +277,16 @@ export function mayAnyUnitBeLoaded(state: ServerState): boolean {
   return [...state.slots.values()].some((slot) => readSlotLoadState(slot) !== 'unloaded');
 }
 
+/**
+ * Whether a load holds up a command. As {@link mayAnyUnitBeLoaded}, but without a unit the lifter
+ * goes on without (`set-aside.ts`). Never for what a screen says: that unit may still be loaded.
+ */
+export function mayUnitInUseBeLoaded(state: ServerState): boolean {
+  return [...state.slots.values()]
+    .filter((slot) => !isSetAside(state, slot))
+    .some((slot) => isSlotEngaged(slot) || readSlotLoadState(slot) !== 'unloaded');
+}
+
 /** Whether paired devices can reach the dashboard, and why not when they cannot (VW-854). */
 export interface RemoteAccessStatus {
   listening: boolean;
@@ -305,6 +316,8 @@ export interface ServerState {
    * `device-load-marks.ts`. Absent until the first one is stowed.
    */
   stowedLoadMarks?: Map<string, LoadUncertainty>;
+  /** The units the lifter goes on without, by device id. See `set-aside.ts` (VW-1301). */
+  setAsideUnits?: Set<string>;
   /** The plan links "Start workout" made, by assignment id. See `start-links.ts` (VW-1174). */
   startLinks?: Map<string, StartLink>;
   /** See `guided-load-marks.ts`: units seen since the stored marks could not be read (VW-1201). */
@@ -588,7 +601,7 @@ export async function bootstrapState(
     const stateRef: { value?: ServerState } = {};
     const lease = new WriteLease({
       isPinned: () => (stateRef.value === undefined ? false : isDeviceEngaged(stateRef.value)),
-      mayBeLoaded: () => stateRef.value === undefined || mayAnyUnitBeLoaded(stateRef.value),
+      mayBeLoaded: () => stateRef.value === undefined || mayUnitInUseBeLoaded(stateRef.value),
     });
     const state: ServerState = {
       config,

@@ -52,7 +52,7 @@
     {
       "name": "ignore an offline unit that may be loaded",
       "file": "src/state/server-state.ts",
-      "find": "mayAnyUnitBeLoaded(stateRef.value)",
+      "find": "mayUnitInUseBeLoaded(stateRef.value)",
       "replace": "isDeviceEngaged(stateRef.value)",
       "kills": ["while an offline unit may still hold a load"]
     },

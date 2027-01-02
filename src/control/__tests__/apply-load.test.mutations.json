@@ -4,7 +4,7 @@
     {
       "name": "unknown is treated as unloaded",
       "file": "src/control/apply-load.ts",
-      "find": "if (mayAnyUnitBeLoaded(state))",
+      "find": "if (mayUnitInUseBeLoaded(state))",
       "replace": "if ([...state.slots.values()].some(({ client }) => client.motorState === 'engaged'))",
       "kills": [
         "nothing is written to either unit when the left one stops saying if it is loaded during the tap",
@@ -16,7 +16,7 @@
     {
       "name": "the load is not read before the write",
       "file": "src/control/apply-load.ts",
-      "find": "if (mayAnyUnitBeLoaded(state))",
+      "find": "if (mayUnitInUseBeLoaded(state))",
       "replace": "if (state.slots.size === 0)",
       "kills": [
         "nothing is written to either unit when the left one engages during the tap",

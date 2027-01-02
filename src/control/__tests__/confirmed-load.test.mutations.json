@@ -10,7 +10,7 @@
     {
       "name": "a load under a loaded cable counts",
       "file": "src/tools/note-cascade.ts",
-      "find": "mayAnyUnitBeLoaded(state) || ",
+      "find": "mayUnitInUseBeLoaded(state) || ",
       "replace": "",
       "kills": [
         "the time a load was confirmed is gone from both units when a cable engages, since the unit then still holds the old load"

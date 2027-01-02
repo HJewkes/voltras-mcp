@@ -1,0 +1,144 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the lease still counts the unit",
+      "file": "src/state/server-state.ts",
+      "find": "mayUnitInUseBeLoaded(stateRef.value)",
+      "replace": "mayAnyUnitBeLoaded(stateRef.value)",
+      "kills": [
+        "after the lifter says so a workout starts on the other unit alone",
+        "after the lifter says so the next exercise comes"
+      ]
+    },
+    {
+      "name": "the load command still counts the unit",
+      "file": "src/control/apply-load.ts",
+      "find": "if (mayUnitInUseBeLoaded(state))",
+      "replace": "if ([...state.slots.values()].some((slot) => slot.loadUncertainty !== undefined))",
+      "kills": [
+        "after the lifter says so the load changes on the other unit only, and is confirmed"
+      ]
+    },
+    {
+      "name": "every unit that dropped is left out",
+      "file": "src/state/set-aside.ts",
+      "find": "return deviceId !== undefined && setAsideUnits.has(deviceId);",
+      "replace": "return deviceId !== undefined;",
+      "kills": ["what stays refused the other unit drops too, and nobody went on without it"]
+    },
+    {
+      "name": "nothing needs the lifter to say so",
+      "file": "src/state/server-state.ts",
+      "find": ".filter((slot) => !isSetAside(state, slot))",
+      "replace": ".filter(({ client }) => client.isConnected)",
+      "kills": [
+        "before the lifter says so, a unit that dropped loaded refuses a start",
+        "before the lifter says so, a unit that dropped loaded refuses the next exercise",
+        "before the lifter says so, a unit that dropped loaded refuses a step of the load, and the end of the workout",
+        "what stays refused the other unit drops too, and nobody went on without it"
+      ]
+    },
+    {
+      "name": "no load is counted once a unit is left out",
+      "file": "src/state/server-state.ts",
+      "find": ".some((slot) => isSlotEngaged(slot) || readSlotLoadState(slot) !== 'unloaded');\n}\n\n/** Whether paired",
+      "replace": ".some((slot) => state.setAsideUnits === undefined && (isSlotEngaged(slot) || readSlotLoadState(slot) !== 'unloaded'));\n}\n\n/** Whether paired",
+      "kills": [
+        "what stays refused the other unit reads engaged",
+        "what stays refused the other unit reads unknown"
+      ]
+    },
+    {
+      "name": "a connected unit can be left out",
+      "file": "src/state/set-aside.ts",
+      "find": "    return false;\n  }\n  state",
+      "replace": "    void deviceId;\n  }\n  state",
+      "kills": ["what stays refused a unit that is connected cannot be left out"]
+    },
+    {
+      "name": "the unit is called unloaded",
+      "file": "src/state/set-aside.ts",
+      "find": "  state.setAsideUnits.add(deviceId);",
+      "replace": "  state.setAsideUnits.add(deviceId);\n  for (const slot of state.slots.values()) if (isSetAside(state, slot)) delete slot.loadUncertainty;",
+      "kills": [
+        "after the lifter says so the unit is never called unloaded",
+        "when the unit is connected again its doubt about the load is still there"
+      ]
+    },
+    {
+      "name": "a bar may be loaded on one unit",
+      "file": "src/control/offered-load.ts",
+      "find": "    lift === 'separate' && connected",
+      "replace": "    connected",
+      "kills": ["a lift on one bar is refused when the load is stepped or applied"]
+    },
+    {
+      "name": "one handle needs nobody to say so",
+      "file": "src/control/offered-load.ts",
+      "find": " && units.some(({ isSetAside }) => isSetAside)",
+      "replace": "",
+      "kills": [
+        "what stays refused a lift with a handle on each unit, while nobody went on without the other"
+      ]
+    },
+    {
+      "name": "a workout starts on a bar",
+      "file": "src/control/start-workout.ts",
+      "find": "  await refuseBarOnOneUnit(state, lift);\n",
+      "replace": "",
+      "kills": [
+        "a lift on one bar is refused when a workout would start on it",
+        "a lift on one bar is refused when its card cannot be read"
+      ]
+    },
+    {
+      "name": "the next exercise is a bar",
+      "file": "src/control/next-exercise.ts",
+      "find": "  await refuseBarOnOneUnit(state, move.to.id);\n",
+      "replace": "",
+      "kills": ["a lift on one bar is refused when it is next, and the screen is offered nothing"]
+    },
+    {
+      "name": "an unreadable card passes",
+      "file": "src/control/bar-on-one-unit.ts",
+      "find": " && lift !== 'unreadable'",
+      "replace": "",
+      "kills": ["a lift on one bar is refused when its card cannot be read"]
+    },
+    {
+      "name": "one unit never starts a bar",
+      "file": "src/state/set-aside.ts",
+      "find": "(state.setAsideUnits?.size ?? 0) > 0 && ",
+      "replace": "",
+      "kills": [
+        "a lift on one bar is refused but not with one unit that nobody went on without, as before"
+      ]
+    },
+    {
+      "name": "two other units are not enough for a bar",
+      "file": "src/state/set-aside.ts",
+      "find": " && connectedSlots(state).length < 2",
+      "replace": "",
+      "kills": [
+        "when the unit is connected again another unit does not end it, and two units can lift the bar"
+      ]
+    },
+    {
+      "name": "connecting does not end it",
+      "file": "src/state/device-load-marks.ts",
+      "find": "  takeBackUnit(state, deviceId);\n",
+      "replace": "",
+      "kills": ["when the unit is connected again it counts again, so its next drop refuses again"]
+    },
+    {
+      "name": "any unit that connects ends it",
+      "file": "src/state/set-aside.ts",
+      "find": "state.setAsideUnits?.delete(deviceId);",
+      "replace": "void deviceId, state.setAsideUnits?.clear();",
+      "kills": [
+        "when the unit is connected again another unit does not end it, and two units can lift the bar"
+      ]
+    }
+  ]
+}
