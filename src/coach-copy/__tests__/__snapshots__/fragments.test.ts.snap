@@ -325,6 +325,11 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "One unit's planned load, inside a load clause; the wording is ours.",
     "text": "{{each}} lb",
   },
+  "composer.load-per-hand": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "One dumbbell's planned load where the lifter holds two, inside a load clause; the wording is ours.",
+    "text": "{{each}} lb each",
+  },
   "composer.load-shared-bar": {
     "sourceKind": "engineering-default",
     "sourceRef": "Both numbers of a planned load on a shared bar, so neither can be taken for the other; the wording is ours.",
