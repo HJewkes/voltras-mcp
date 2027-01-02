@@ -48,11 +48,17 @@ function pressFor(on: string, day: PlanDay | undefined, props: StripProps) {
   return day === undefined || onOpen === undefined ? undefined : () => onOpen(day);
 }
 
+/** A workout moved onto a skipped day stands there in its place. */
+function dayOn(on: string, days: readonly PlanDay[]): PlanDay | undefined {
+  const here = days.filter((one) => one.on === on);
+  return here.find(({ status }) => status !== 'skipped') ?? here[0];
+}
+
 function DayTile({ on, ...props }: StripProps & { on: string }): ReactElement {
   const { week, today, picked, freeDays } = props;
-  const day = week.days.find((one) => one.on === on);
-  const press = pressFor(on, day, props);
   const isFree = freeDays?.includes(on) === true;
+  const day = isFree ? undefined : dayOn(on, week.days);
+  const press = pressFor(on, day, props);
   const empty = isFree ? 'Free' : 'Rest';
   const movedAway = week.days.find((one) => one.plannedOn === on && one.on !== on);
   const words =
@@ -114,7 +120,7 @@ function DayWords(props: {
         {day === undefined ? empty : shortName(day.name)}
       </Words>
       {said !== null && (
-        <Words size={12} isDim lines={1}>
+        <Words size={11} isDim lines={1}>
           {said}
         </Words>
       )}

@@ -28,7 +28,6 @@ import type {
   StoredPriorityLevel,
   StoredSet,
 } from '../store/types.js';
-import type { SwapCheck, SwapTrend } from '../tools/plan-swap-check.js';
 import type { CoachNumberKey } from './numbers.js';
 
 // --- labels ---
@@ -189,6 +188,9 @@ export interface LiftSession {
   readonly sets: readonly StoredSet[];
 }
 
+/** What `swapCheckOf` calls a lift's trend. Written out here: its file leads to the server's. */
+export type SwapTrend = 'progressing' | 'flat' | 'declining' | 'too_little_history';
+
 /** What was really lifted on one lift. */
 export interface LiftHistory {
   readonly exerciseId: string;
@@ -197,7 +199,11 @@ export interface LiftHistory {
   /** Oldest first. A day the lift was planned and not started has no entry. */
   readonly sessions: readonly LiftSession[];
   /** What `swapCheckOf` read from the top loads. `too_little_history` has no slope. */
-  readonly trend: Pick<SwapCheck, 'trend' | 'slopeLbsPerWeek' | 'windowDays'>;
+  readonly trend: {
+    readonly trend: SwapTrend;
+    readonly slopeLbsPerWeek: number | null;
+    readonly windowDays: number | null;
+  };
 }
 
 /** An ended block in brief. */

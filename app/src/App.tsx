@@ -13,6 +13,9 @@ import { useTitanFonts } from './fonts';
 import { Frame } from './frame/Frame';
 import { NavigationProvider, useNavigation } from './frame/navigation';
 import { keptAnswers } from './kept-answers';
+import { shareThemeWithSheets } from './theme-variables';
+
+shareThemeWithSheets();
 
 const source = createMadeUpSource('workout', keptAnswers);
 
