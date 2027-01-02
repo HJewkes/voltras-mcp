@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Act } from '../../../src/ui/planner/parts/Act';
-import { Wrap } from './Layout';
+import { OneRow } from './Layout';
 import { LiftRow } from '../../../src/ui/planner/parts/LiftRow';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
@@ -10,6 +10,7 @@ import type { PastWorkout, PlanLift, WorkoutView } from '../../../src/ui/planner
 import { usePlannerSend } from '../../../src/ui/planner/use-planner';
 import { useNavigation } from '../../src/frame/navigation';
 import { TODAY } from '../../src/frame/routes';
+import { useFrameSize } from '../../src/frame/sizes';
 import { MovePanel } from './MovePanel';
 import { SendNote } from './SendNote';
 import { doneText, isWeeksReason, undoText } from './words';
@@ -43,21 +44,30 @@ function DayActions({ view }: { view: WorkoutView }) {
   const [isMoving, setIsMoving] = useState(false);
   const isSending = state.kind === 'sending';
   const undo = undoText(day);
+  // Today's workout can also have been moved here, and a phone's row has no room for three long names.
+  const isCrowded = useFrameSize() === 'phone' && day.status === 'today' && undo !== null;
   const canSkip = day.status !== 'done' && day.status !== 'skipped';
   const canMove = day.status !== 'done' && freeDays.length > 0;
   return (
     <>
-      <Wrap>
+      <OneRow>
         {day.status === 'today' && (
-          <Act tone="main" onPress={() => go(TODAY)}>
-            Go to today
+          <Act isTight={isCrowded} tone="main" label="Go to today" onPress={() => go(TODAY)}>
+            {isCrowded ? 'Today' : 'Go to today'}
           </Act>
         )}
         {(canMove || canSkip) && !isMoving && (
-          <Act onPress={() => setIsMoving(true)}>{canSkip ? 'Move or skip' : 'Move'}</Act>
+          <Act
+            isTight={isCrowded}
+            label={canSkip ? 'Move or skip' : 'Move'}
+            onPress={() => setIsMoving(true)}
+          >
+            {canSkip && !isCrowded ? 'Move or skip' : 'Move'}
+          </Act>
         )}
         {undo !== null && !isMoving && (
           <Act
+            isTight={isCrowded}
             isDisabled={isSending}
             onPress={() => void send({ kind: 'restore_day', dayId: day.dayId })}
           >
@@ -65,7 +75,7 @@ function DayActions({ view }: { view: WorkoutView }) {
           </Act>
         )}
         {done !== null && <ResultsLink sessionId={done.sessionId} />}
-      </Wrap>
+      </OneRow>
       {isMoving && (
         <MovePanel
           view={view}

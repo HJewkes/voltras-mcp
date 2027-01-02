@@ -7,7 +7,7 @@ import { Choice } from '../../../src/ui/planner/parts/Choice';
 import { Sheet } from '../../../src/ui/planner/parts/Sheet';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { MuscleArea } from '../../../src/ui/planner/types';
-import { areaName, heldWords, type PriorityOffer } from './offers';
+import { areaName, CHANGE_FIRST, heldWords, type PriorityOffer } from './offers';
 import type { Decision } from './use-decision';
 
 export function PriorityPicker({ offer, decision }: { offer: PriorityOffer; decision: Decision }) {
@@ -21,7 +21,7 @@ export function PriorityPicker({ offer, decision }: { offer: PriorityOffer; deci
   return (
     <View style={{ gap: 4 }}>
       <Act isDisabled={decision.isOpen} onPress={() => setIsPicking(true)}>
-        Change what comes first
+        {CHANGE_FIRST}
       </Act>
       <Words isDim>{heldWords(offer)}</Words>
       <Sheet title={`What comes first, not ${name}?`} isOpen={isPicking} onClose={close}>

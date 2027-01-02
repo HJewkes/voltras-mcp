@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { dayDate } from '../../../src/ui/planner/dates';
+import { dayDate, weekdayName } from '../../../src/ui/planner/dates';
 import { Act } from '../../../src/ui/planner/parts/Act';
-import { Wrap } from './Layout';
+import { useFrameSize } from '../../src/frame/sizes';
+import { OneRow } from './Layout';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { WeekStrip } from '../../../src/ui/planner/parts/WeekStrip';
 import { Words } from '../../../src/ui/planner/parts/Words';
@@ -19,6 +20,7 @@ interface MovePanelProps {
 export function MovePanel({ view, isSending, onSend, onCancel }: MovePanelProps) {
   const { day, week, today, freeDays } = view;
   const { dayId } = day;
+  const isPhone = useFrameSize() === 'phone';
   const [to, setTo] = useState<string | null>(null);
   // A day that has filled up since the tap is no longer picked.
   const picked = freeDays.find(({ on }) => on === to) ?? null;
@@ -34,23 +36,31 @@ export function MovePanel({ view, isSending, onSend, onCancel }: MovePanelProps)
       <Words isDim size={15}>
         {moveNote(picked, freeDays)}
       </Words>
-      <Wrap>
+      <OneRow>
         <Act
+          isTight={isPhone}
           tone="main"
+          label={picked === null ? 'Move' : `Move to ${dayDate(picked.on)}`}
           isDisabled={picked === null || isSending}
           onPress={() => picked !== null && onSend({ kind: 'move_day', dayId, to: picked.on })}
         >
-          {picked === null ? 'Move' : `Move to ${dayDate(picked.on)}`}
+          {picked === null
+            ? 'Move'
+            : `Move to ${isPhone ? weekdayName(picked.on).slice(0, 3) : dayDate(picked.on)}`}
         </Act>
         {day.status !== 'skipped' && (
-          <Act isDisabled={isSending} onPress={() => onSend({ kind: 'skip_day', dayId })}>
+          <Act
+            isTight={isPhone}
+            isDisabled={isSending}
+            onPress={() => onSend({ kind: 'skip_day', dayId })}
+          >
             Skip it
           </Act>
         )}
-        <Act tone="quiet" onPress={onCancel}>
+        <Act isTight={isPhone} tone="quiet" onPress={onCancel}>
           Cancel
         </Act>
-      </Wrap>
+      </OneRow>
     </Panel>
   );
 }

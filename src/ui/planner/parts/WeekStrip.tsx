@@ -1,8 +1,9 @@
 import { type ReactElement } from 'react';
-import { Pressable, View } from 'react-native';
-import { getSemanticColors } from '@titan-design/react-ui';
+import { Pressable, useWindowDimensions, View } from 'react-native';
+import { getSemanticColors, primitiveBreakpoints } from '@titan-design/react-ui';
 
 import { addDays, dayDate, weekdayName } from '../dates';
+import { shortWord } from '../short-names';
 import type { DayStatus, PlanDay, PlanWeek } from '../types';
 import { Words } from './Words';
 
@@ -98,8 +99,8 @@ function DayTile({ on, ...props }: StripProps & { on: string }): ReactElement {
 
 const SAID: readonly DayStatus[] = ['done', 'missed', 'skipped'];
 const wordFor = (status: DayStatus): string | null => (SAID.includes(status) ? status : null);
-/** `Upper A` is `Upper` here: seven names share a phone's width. */
-const shortName = (name: string): string => name.replace(/ [A-Z]$/, '');
+/** Seven names share a phone's width. */
+const NAME_SIZE = { phone: 12, ipad: 14 };
 
 function DayWords(props: {
   on: string;
@@ -110,14 +111,20 @@ function DayWords(props: {
   hasMoved: boolean;
 }): ReactElement {
   const { on, day, empty, isToday, hasMoved } = props;
+  const isPhone = useWindowDimensions().width < primitiveBreakpoints.sm;
   const said = day === undefined ? (hasMoved ? 'moved' : null) : wordFor(day.status);
   return (
     <>
       <Words size={13} isDim={!isToday} isBold={isToday} lines={1}>
         {isToday ? 'Today' : weekdayName(on).slice(0, 3)}
       </Words>
-      <Words size={14} isDim={day === undefined} isBold={day !== undefined} lines={1}>
-        {day === undefined ? empty : shortName(day.name)}
+      <Words
+        size={isPhone ? NAME_SIZE.phone : NAME_SIZE.ipad}
+        isDim={day === undefined}
+        isBold={day !== undefined}
+        lines={1}
+      >
+        {day === undefined ? empty : shortWord(day.name)}
       </Words>
       {said !== null && (
         <Words size={11} isDim lines={1}>

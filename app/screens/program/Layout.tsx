@@ -15,6 +15,11 @@ export function Between({ children }: { children: ReactNode }) {
   );
 }
 
+/** Buttons that fit beside each other on the narrowest phone. They never run over. */
+export function OneRow({ children }: { children: ReactNode }) {
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>{children}</View>;
+}
+
 export function Wrap({ children }: { children: ReactNode }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>

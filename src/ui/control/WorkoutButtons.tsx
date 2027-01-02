@@ -8,6 +8,7 @@ import { fillSlots } from '../../coach-copy/fill.js';
 import { allowsWorkout, hasOpenSet, type Snapshot } from '../../dashboard/spa/adapter';
 import { BigButton } from '../live/BigButton';
 import { dashboardStore } from '../../dashboard/spa/store';
+import { useIsPhoneViewport } from '../../dashboard/spa/use-viewport';
 import { HEADING, Line, Marked, Row } from './card-parts';
 import { isLocked, lockStore, unlock } from './control-lock';
 import { HoldButton } from './HoldButton';
@@ -22,6 +23,15 @@ export interface Size {
 export const START_WIDE: Size = { button: 84, buttonText: 28, question: 26 };
 export const START_PHONE: Size = { button: 72, buttonText: 22, question: 21 };
 export const LIST: Size = { button: 68, buttonText: 20, question: 20 };
+/** For a phone's row with three buttons, which then also have short words. */
+const CROWDED_TEXT = 18;
+
+/** The buttons' size on a screen, with `others` beside the first one. */
+export function startSize(isPhone: boolean, others: number): Size & { isCrowded: boolean } {
+  const isCrowded = isPhone && others > 1;
+  const size = isPhone ? START_PHONE : START_WIDE;
+  return { ...size, ...(isCrowded && { buttonText: CROWDED_TEXT }), isCrowded };
+}
 
 /** What a tap could start, or null while a workout or a set is open. */
 export function offeredWorkout(
@@ -89,9 +99,10 @@ export function StartControl({
 }): ReactElement | null {
   const offer = useStore(dashboardStore, (s) => offeredWorkout(s.snapshot));
   const isAsked = useStore(workoutStore, (s) => s.question?.kind === 'start');
-  const size = isPhone ? START_PHONE : START_WIDE;
-  if (isAsked) return <Question size={size} />;
-  if (offer?.id === workoutId) return <StartButton {...{ offer, size, beside, below }} />;
+  const { isCrowded, ...size } = startSize(isPhone, beside.length);
+  if (isAsked) return <Question size={isPhone ? START_PHONE : START_WIDE} />;
+  if (offer?.id === workoutId)
+    return <StartButton {...{ offer, size, isCrowded, beside, below }} />;
   if (beside.length === 0 && below === null) return null;
   return (
     <Guarded size={size} hint={LINES.unlockHint.text} below={below}>
@@ -103,11 +114,13 @@ export function StartControl({
 function StartButton({
   offer,
   size,
+  isCrowded = false,
   beside = [],
   below = null,
 }: {
   offer: NonNullable<Snapshot['workoutOffer']>;
   size: Size;
+  isCrowded?: boolean;
   beside?: ReactElement[];
   below?: ReactElement | null;
 }): ReactElement {
@@ -115,7 +128,8 @@ function StartButton({
     <>
       <Guarded size={size} hint={LINES.unlockHint.text} below={below}>
         <BigButton
-          label={LINES.start.text}
+          label={(isCrowded ? LINES.yesStart : LINES.start).text}
+          accessibilityLabel={LINES.start.text}
           tone="brand"
           height={size.button}
           fontSize={size.buttonText}
@@ -134,6 +148,7 @@ function StartButton({
 export function WorkoutListButtons({ setsDone }: { setsDone: string }): ReactElement | null {
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
   const { question, notice } = useStore(workoutStore);
+  const isPhone = useIsPhoneViewport();
   if (!canChangeWorkout(snapshot)) return null;
   return (
     <Surface raise={1} testID="workout-buttons" style={{ padding: 14, gap: 12, borderRadius: 0 }}>
@@ -143,25 +158,35 @@ export function WorkoutListButtons({ setsDone }: { setsDone: string }): ReactEle
         <>
           {notice !== null && <NoticeLines />}
           <Guarded size={{ ...LIST, buttonText: 22 }} hint={LINES.unlockToChange.text}>
-            <View style={{ flex: 1, gap: 10 }}>
+            {/* A phone has one row of buttons; the wall's list column is too narrow for both. */}
+            <View style={{ flex: 1, flexDirection: isPhone ? 'row' : 'column', gap: 10 }}>
               {hasNextExercise(snapshot) && (
-                <Row>
+                <ListSlot isPhone={isPhone}>
                   <NextButton size={LIST} />
-                </Row>
+                </ListSlot>
               )}
-              <Row>
+              <ListSlot isPhone={isPhone}>
                 <BigButton
                   label={LINES.end.text}
                   height={LIST.button}
                   fontSize={LIST.buttonText}
                   onPress={() => ask({ kind: 'end' })}
                 />
-              </Row>
+              </ListSlot>
             </View>
           </Guarded>
         </>
       )}
     </Surface>
+  );
+}
+
+/** Half of the phone's row, or a row of its own. */
+function ListSlot({ isPhone, children }: { isPhone: boolean; children: ReactNode }): ReactElement {
+  return (
+    <View style={isPhone ? { flex: 1, minWidth: 0 } : {}}>
+      <Row>{children}</Row>
+    </View>
   );
 }
 

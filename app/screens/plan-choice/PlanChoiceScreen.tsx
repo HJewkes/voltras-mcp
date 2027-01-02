@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { Children, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
@@ -85,14 +85,14 @@ function Question({ question, answer, after }: QuestionProps) {
       {...(sub !== '' && { sub })}
       footer={
         <Footer state={answer.state}>
-          <Act tone="main" isWide isDisabled={!canSend} onPress={() => use(false)}>
-            Use this one
-          </Act>
           {question.kind === 'versions' && (
             <Act isWide isDisabled={!canSend} onPress={() => use(true)}>
               {question.versions.length === 2 ? 'Keep both' : 'Keep all'}
             </Act>
           )}
+          <Act tone="main" isWide isDisabled={!canSend} onPress={() => use(false)}>
+            Use this one
+          </Act>
         </Footer>
       }
     >
@@ -124,7 +124,13 @@ function Footer({ state, children }: { state: PlanSendState; children: ReactNode
           <Words isBold>{problem}</Words>
         </View>
       )}
-      {children}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {Children.toArray(children).map((button, i) => (
+          <View key={i} style={{ flex: 1, minWidth: 0 }}>
+            {button}
+          </View>
+        ))}
+      </View>
     </View>
   );
 }

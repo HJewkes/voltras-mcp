@@ -17,7 +17,7 @@ import {
   weekNow,
   weekToOpen,
 } from '../../screens/program/places';
-import { isNumbered, weekRows } from '../../screens/program/week-pills';
+import { isNumbered, weekCells } from '../../screens/program/week-cells';
 import {
   blockLine,
   dayLine,
@@ -47,7 +47,7 @@ function dayIn(view: BlockView, dayId: string): PlanDay {
   if (day === undefined) throw new Error(`no day ${dayId}`);
   return day;
 }
-const pillsOf = (view: BlockView) => weekRows(view, () => undefined).flatMap((row) => row.workouts);
+const cellsOf = (view: BlockView) => weekCells(view).flatMap(({ cells }) => cells);
 
 test('an iPad opens the week and workout that a link names', async () => {
   const view = await blockOn('workout');
@@ -88,7 +88,7 @@ test('a missed day says missed', async () => {
 
   expect(missed).toHaveLength(1);
   expect(dayNote(missed[0])).toBe('Missed');
-  expect(pillsOf(await blockOn('missed')).filter(({ status }) => status === 'missed')).toHaveLength(
+  expect(cellsOf(await blockOn('missed')).filter(({ status }) => status === 'missed')).toHaveLength(
     1,
   );
 });
@@ -100,8 +100,8 @@ test('a skipped day says skipped and is never shown as missed', async () => {
   expect(dayNote(day)).toBe('Skipped');
   expect(dayLine(day, null)).toContain('Tue, Jan 12, skipped.');
   expect(undoText(day)).toBe('Undo skip');
-  expect(pillsOf(view).map(({ name }) => name)).toContain('Lower A, skipped');
-  expect(pillsOf(view).map(({ status }) => status)).not.toContain('missed');
+  expect(cellsOf(view).map(({ label }) => label)).toContain('Lower A workout, skipped');
+  expect(cellsOf(view).map(({ status }) => status)).not.toContain('missed');
 });
 
 test('a skipped day no longer counts in its week', async () => {
@@ -154,17 +154,25 @@ test('easy, away and return weeks are each marked', async () => {
   );
 });
 
-test('only a block with a number on every week goes in the numbered card', async () => {
+test('only a block with a number on every week shows its weeks as rows', async () => {
   expect(isNumbered(await blockOn('workout'))).toBe(true);
   expect(isNumbered(await blockOn('back'))).toBe(false);
 });
 
-test('an easy week says in words which workouts are done', async () => {
-  const rows = weekRows(await blockOn('workout', undefined, 'b8'), () => undefined);
+test('an easy week is marked and keeps the state of its workouts', async () => {
+  const rows = weekCells(await blockOn('workout', undefined, 'b8'));
 
-  expect(rows.at(-1)).toMatchObject({ isDeload: true });
-  expect(rows.at(-1)?.workouts[0].name).toBe('Upper A, done');
-  expect(rows[0].workouts[0].name).toBe('Upper A');
+  expect(rows.map(({ isEasy }) => isEasy)).toEqual([false, false, false, false, true]);
+  expect(rows.at(-1)?.cells[0]).toMatchObject({ name: 'Upper A', status: 'done' });
+});
+
+test('a cell has a short name, and its label has the whole one', async () => {
+  const view = await blockOn('workout');
+  const days = view.weeks[2].days.map((day, i) => ({ ...day, name: `Whole body ${i + 1}` }));
+  const [week] = weekCells({ ...view, weeks: [{ ...view.weeks[2], days }] });
+
+  expect(week.cells.map(({ name }) => name)).toEqual(['Full 1', 'Full 2', 'Full 3', 'Full 4']);
+  expect(week.cells[0].label).toBe('Whole body 1 workout, today');
 });
 
 test('a block with no goal says so', async () => {

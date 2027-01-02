@@ -20,11 +20,14 @@ interface ActProps {
   /** What a screen reader says, when the words alone are not enough. */
   label?: string;
   isWide?: boolean;
+  /** Less room at the sides, where several share a phone's row. */
+  isTight?: boolean;
 }
 
 /** titan's Button, at a size that can be hit with gloves on. */
 export function Act(props: ActProps): ReactElement {
-  const { children, onPress, tone = 'plain', isDisabled = false, label, isWide = false } = props;
+  const { children, onPress, tone = 'plain', isDisabled = false, label } = props;
+  const { isWide = false, isTight = false } = props;
   const { bg, ink, edge } = TONES[tone];
   return (
     <Button
@@ -34,7 +37,7 @@ export function Act(props: ActProps): ReactElement {
       accessibilityLabel={label ?? children}
       style={{
         ...{ height: 'auto', minHeight: tone === 'main' || isWide ? 52 : 44 },
-        ...{ paddingHorizontal: 16, paddingVertical: 8 },
+        ...{ paddingHorizontal: isTight ? 10 : 16, paddingVertical: 8 },
         ...{ alignItems: 'center', justifyContent: 'center' },
         ...{ borderRadius: 12, borderWidth: 1, borderColor: edge, backgroundColor: bg },
         opacity: isDisabled ? 0.4 : 1,

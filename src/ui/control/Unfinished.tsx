@@ -6,17 +6,25 @@ import type { UnfinishedWorkout } from '../../control/continue-workout.js';
 import { CONNECT_LINES, WORKOUT_LINES as LINES } from '../../coach-copy/dashboard.js';
 import { fillSlots } from '../../coach-copy/fill.js';
 import { BigButton } from '../live/BigButton';
+import { Row as ListRow } from '../planner/parts/Row';
 import { Line } from './card-parts';
 import { unfinishedTitle } from './unfinished-view';
-import { count, Guarded, LIST, Question, START_PHONE, START_WIDE } from './WorkoutButtons';
+import {
+  count,
+  Guarded,
+  LIST,
+  Question,
+  START_PHONE,
+  START_WIDE,
+  startSize,
+} from './WorkoutButtons';
 import { ask, tapContinue, workoutStore } from './workout-taps';
 
 interface Props {
   workout: UnfinishedWorkout;
   isPhone: boolean;
 }
-interface EndProps {
-  workout: UnfinishedWorkout;
+interface EndProps extends Props {
   /** In a row of its own, where the other buttons fill theirs. */
   isBelow: boolean;
 }
@@ -33,16 +41,15 @@ export function ContinueControl({
   hasUnit,
   notes,
   connect,
-}: Props &
-  EndProps & {
-    isPlanShown: boolean;
-    hasUnit: boolean;
-    notes: ReactElement;
-    connect: ReactElement[];
-  }): ReactElement {
+}: EndProps & {
+  isPlanShown: boolean;
+  hasUnit: boolean;
+  notes: ReactElement;
+  connect: ReactElement[];
+}): ReactElement {
   const isSending = useStore(workoutStore, (s) => s.isSending);
-  const size = isPhone ? START_PHONE : START_WIDE;
-  const end = <EndUnfinishedButton {...{ workout, isBelow }} />;
+  const size = startSize(isPhone, connect.length);
+  const end = <EndUnfinishedButton {...{ workout, isPhone, isBelow }} />;
   const hint = hasUnit ? LINES.continueNoLoad : CONNECT_LINES.turnOn;
   return (
     <>
@@ -86,14 +93,28 @@ export function NeverEnded(): ReactElement {
   return <Line size={17}>{LINES.neverEnded.text}</Line>;
 }
 
-export function EndUnfinishedButton({ workout, isBelow }: EndProps): ReactElement {
-  const size = isBelow ? LIST : START_WIDE;
+/** On a phone whose row is full it is a list row, which opens the same question. */
+export function EndUnfinishedButton({ workout, isPhone, isBelow }: EndProps): ReactElement {
+  const label = (workout.canContinue ? LINES.end : LINES.endEarlier).text;
+  const press = (): void => ask({ kind: 'end', unfinishedId: workout.id });
+  if (isPhone && isBelow) {
+    return (
+      <View style={{ flex: 1 }}>
+        <ListRow label={label} isLast onPress={press}>
+          <Line size={18} weight="700">
+            {label}
+          </Line>
+        </ListRow>
+      </View>
+    );
+  }
+  const size = isBelow || isPhone ? LIST : START_WIDE;
   return (
     <BigButton
-      label={(workout.canContinue ? LINES.end : LINES.endEarlier).text}
-      height={size.button}
+      label={label}
+      height={isPhone ? START_PHONE.button : size.button}
       fontSize={size.buttonText}
-      onPress={() => ask({ kind: 'end', unfinishedId: workout.id })}
+      onPress={press}
     />
   );
 }

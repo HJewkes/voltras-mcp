@@ -1,6 +1,5 @@
 // What Today says first, when there is something to say.
 
-import { View } from 'react-native';
 import { dayDate, shortDate, weekdayName } from '../../../src/ui/planner/dates';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
@@ -8,8 +7,9 @@ import { Words } from '../../../src/ui/planner/parts/Words';
 import type { ReviewNews, TodayNews } from '../../../src/ui/planner/types';
 import { usePlanner, usePlannerSend } from '../../../src/ui/planner/use-planner';
 import { useNavigation } from '../../src/frame/navigation';
+import { useFrameSize } from '../../src/frame/sizes';
 import { AnswerNote } from './AnswerNote';
-import { Wrap } from './layout';
+import { Buttons, Wrap } from './layout';
 import { changedText, plural, skipText } from './today-model';
 
 type News<K extends TodayNews['kind']> = Extract<TodayNews, { kind: K }>;
@@ -44,25 +44,30 @@ function NewsCard({ news }: { news: TodayNews }) {
 
 function MissedCard({ news }: { news: News<'missed_day'> }) {
   const answer = usePlannerSend();
+  const isPhone = useFrameSize() === 'phone';
   const { dayId, name, plannedOn } = news.day;
   const [free] = news.freeDays;
   const when = plannedOn === null ? '' : ` on ${weekdayName(plannedOn)}`;
   return (
     <Panel tone="warning" title={`You missed ${name}${when}`} testID="missed">
-      <View style={{ gap: 8 }}>
+      <Buttons isOneRow={isPhone}>
         {free !== undefined && (
           <Act
             tone="main"
             isWide
+            isTight={isPhone}
+            label={`Move it to ${weekdayName(free.on)}`}
             onPress={() => void answer.send({ kind: 'move_day', dayId, to: free.on })}
           >
-            {`Move it to ${weekdayName(free.on)}`}
+            {isPhone
+              ? `Move to ${weekdayName(free.on).slice(0, 3)}`
+              : `Move it to ${weekdayName(free.on)}`}
           </Act>
         )}
         <Act isWide onPress={() => void answer.send({ kind: 'skip_day', dayId })}>
           Skip it
         </Act>
-      </View>
+      </Buttons>
       <AnswerNote answer={answer} />
       {free === undefined && <Words size={15}>No day is free this week.</Words>}
       {free !== undefined && free.nextTo !== null && (

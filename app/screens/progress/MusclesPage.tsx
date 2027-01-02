@@ -7,6 +7,7 @@ import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Tag } from '../../../src/ui/planner/parts/Tag';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { MusclesView, MuscleSets, MuscleWeek } from '../../../src/ui/planner/types';
+import { useFrameSize } from '../../src/frame/sizes';
 import { Between, Grid } from './layout';
 import { Look } from './Look';
 import { Bodies } from '../../../src/ui/planner/parts/Bodies';
@@ -24,12 +25,14 @@ export function MusclesPage(): ReactElement {
 
 function Weeks({ today, weeks }: MusclesView): ReactElement {
   const [picked, setPicked] = useState<string | null>(null);
+  const isPhone = useFrameSize() === 'phone';
   const week = weeks.find(({ startsOn }) => startsOn === picked) ?? weeks[0];
   if (week === undefined) return <Words size={17}>No sets on record yet.</Words>;
   const newest = weeks[0]?.startsOn === mondayOf(today) ? 'This week' : 'Last week';
   return (
     <>
       <Choice
+        isOneRow={isPhone}
         label="Week"
         options={weeks.map(({ startsOn }, i) => ({
           value: startsOn,

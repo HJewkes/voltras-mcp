@@ -10,7 +10,10 @@ import type {
 } from '../../../src/ui/planner/types';
 import { count } from './words';
 
+const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+
 export type PriorityOffer = Extract<NextBlockOffer, { kind: 'change_priority' }>;
+export const CHANGE_FIRST = 'Change what comes first';
 export type PlainOffer = Exclude<NextBlockOffer, PriorityOffer>;
 
 export const plainTitle = (offer: PlainOffer): string =>
@@ -18,10 +21,18 @@ export const plainTitle = (offer: PlainOffer): string =>
     ? `Take a light block of ${offer.weeks} weeks`
     : `Train ${offer.to} days a week, not ${offer.from}`;
 
+/** On the one row that opens them all: `Light block, other priority, 5 days`. */
+export function offersSummary(offers: readonly NextBlockOffer[]): string {
+  const words = offers.map((offer) => {
+    if (offer.kind === 'light_block') return 'light block';
+    return offer.kind === 'days' ? `${offer.to} days` : 'another priority';
+  });
+  return capital([...new Set(words)].join(', '));
+}
+
 export const plainTaken = (offer: PlainOffer): TakenOffer =>
   offer.kind === 'light_block' ? { kind: 'light_block' } : { kind: 'days', to: offer.to };
 
-const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 export const areaName = (area: MuscleArea): string => capital(area);
 /** `Back first for 2 blocks.` */
 export const heldWords = ({ name, held }: PriorityOffer): string =>

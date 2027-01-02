@@ -19,7 +19,7 @@ import {
   NeverEnded,
 } from './Unfinished';
 import { unfinishedWorkout } from './unfinished-view';
-import { Card, Guarded, START_PHONE, START_WIDE, StartControl } from './WorkoutButtons';
+import { Card, Guarded, START_PHONE, START_WIDE, StartControl, startSize } from './WorkoutButtons';
 import { workoutStore } from './workout-taps';
 
 /**
@@ -81,7 +81,7 @@ function Choices({
   const answer = useStore(connectStore, (s) => s.answer);
   const view = connectView(snapshot, answer);
   const isWide = useIsWideViewport();
-  const isBelow = !isWide || view.choices.length > 1;
+  const isBelow = isPhone ? view.choices.length > 0 : !isWide || view.choices.length > 1;
   if (workout?.canContinue === true) {
     const { blocked } = workout;
     // What Connect has just said of a missing unit already says what to do.
@@ -92,12 +92,18 @@ function Choices({
         {...{ workout, isPhone, isBelow, hasUnit }}
         isPlanShown={workoutId !== null}
         notes={<Notes {...{ notes, isPhone }} />}
-        connect={choiceButtons(view, { isPhone, isMain: blocked !== null })}
+        connect={choiceButtons(view, {
+          ...{ isPhone, isMain: blocked !== null },
+          isCrowded: startSize(isPhone, view.choices.length).isCrowded,
+        })}
       />
     );
   }
-  const end = workout && <EndUnfinishedButton key="end" {...{ workout, isBelow }} />;
-  const choices = choiceButtons(view, { isPhone, isMain: !hasUnit, isAlone: !hasUnit });
+  const end = workout && <EndUnfinishedButton key="end" {...{ workout, isPhone, isBelow }} />;
+  const choices = choiceButtons(view, {
+    ...{ isPhone, isMain: !hasUnit, isAlone: !hasUnit },
+    isCrowded: hasUnit && startSize(isPhone, view.choices.length).isCrowded,
+  });
   const beside = end === null || isBelow ? choices : [...choices, end];
   const below = isBelow ? end : null;
   return (
@@ -152,6 +158,8 @@ interface ChoiceProps {
   isMain?: boolean;
   /** With no workout button in its row. */
   isAlone?: boolean;
+  /** One of three in a phone's row. */
+  isCrowded?: boolean;
 }
 
 function ChoiceButton({
@@ -159,14 +167,16 @@ function ChoiceButton({
   isPhone,
   isMain = false,
   isAlone = false,
+  isCrowded = false,
 }: ChoiceProps): ReactElement {
   const size = isPhone ? START_PHONE : START_WIDE;
   return (
     <BigButton
-      label={choice.label}
+      label={isCrowded && choice.onlySide === null ? LINES.connect.text : choice.label}
+      accessibilityLabel={choice.label}
       tone={isMain ? 'brand' : 'neutral'}
       height={size.button}
-      fontSize={isPhone && !isAlone ? 19 : size.buttonText}
+      fontSize={isCrowded ? 18 : isPhone && !isAlone ? 19 : size.buttonText}
       onPress={() => void tapConnect(choice.onlySide)}
     />
   );

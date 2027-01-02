@@ -14,17 +14,21 @@ interface ChoiceProps<T extends string | number> {
   value: T | readonly T[] | null;
   onPick: (value: T) => void;
   label: string;
+  /** The options share the whole width, and never run over into a second row. */
+  isOneRow?: boolean;
 }
+
+const SHARED = { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 4 } as const;
 
 /** One choice out of a few: titan's Chip in a row, as it has no segmented control. */
 export function Choice<T extends string | number>(props: ChoiceProps<T>): ReactElement {
-  const { options, value, onPick, label } = props;
+  const { options, value, onPick, label, isOneRow = false } = props;
   const isOn = (one: T): boolean => (Array.isArray(value) ? value.includes(one) : value === one);
   return (
     <View
       role="group"
       accessibilityLabel={label}
-      style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+      style={{ flexDirection: 'row', flexWrap: isOneRow ? 'nowrap' : 'wrap', gap: 8 }}
     >
       {options.map((option) => (
         <Chip
@@ -35,7 +39,7 @@ export function Choice<T extends string | number>(props: ChoiceProps<T>): ReactE
           isSelected={isOn(option.value)}
           onPress={() => onPick(option.value)}
           accessibilityLabel={option.spoken ?? option.label}
-          style={{ minHeight: 44 }}
+          style={{ minHeight: 44, ...(isOneRow ? SHARED : {}) }}
         >
           {option.label}
         </Chip>

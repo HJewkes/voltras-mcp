@@ -9,6 +9,7 @@ import { Words } from '../../../src/ui/planner/parts/Words';
 import type { BlockView, PlanWeek } from '../../../src/ui/planner/types';
 import { useNavigation } from '../../src/frame/navigation';
 import { OpenHere } from '../../src/frame/Scroller';
+import { useFrameSize } from '../../src/frame/sizes';
 import { BlockResult } from './BlockResult';
 import { DayCard } from './DayCard';
 import { toWeek, toWorkout, weekNow } from './places';
@@ -54,6 +55,7 @@ interface WeekPanelProps {
 function WeekPanel({ view, week, isOpen, openDayId }: WeekPanelProps) {
   const { go } = useNavigation();
   const isNow = weekNow(view) === week;
+  const isPhone = useFrameSize() === 'phone';
   const tone = isNow ? ({ tone: 'brand' } as const) : {};
   const head = <WeekHead week={week} isNow={isNow} />;
   if (week.kind === 'away') return <Panel {...tone}>{head}</Panel>;
@@ -63,6 +65,7 @@ function WeekPanel({ view, week, isOpen, openDayId }: WeekPanelProps) {
         onPress={() => go(toWeek(view.block.blockId, week.weekId))}
         accessibilityRole="button"
         accessibilityLabel={`${weekName(week)} of ${view.block.name}`}
+        style={isPhone ? { minHeight: 44, justifyContent: 'center' } : {}}
       >
         {head}
       </Pressable>

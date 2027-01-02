@@ -1,4 +1,3 @@
-import { MesoCard } from '@titan-design/react-ui/workout';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Between, Wrap } from './Layout';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
@@ -11,7 +10,8 @@ import { usePlanner } from '../../../src/ui/planner/use-planner';
 import { useNavigation } from '../../src/frame/navigation';
 import { toBlock, toWorkout, weekNow } from './places';
 import { Waiting } from './Waiting';
-import { isNumbered, weekRows } from './week-pills';
+import { isNumbered, weekCells } from './week-cells';
+import { WeekRow } from './WeekRow';
 import { blockDates, goalText, plural, weekName, weekTag } from './words';
 
 /** This block and the next as cards, then the finished ones, newest first. */
@@ -54,25 +54,29 @@ function BlockCard({ block }: { block: BlockSummary }) {
   const { view } = look;
   const open = () => go(toBlock(block.blockId));
   if (!isNumbered(view)) return <BreakCard view={view} onOpen={open} />;
-  const week = weekNow(view);
   const days = view.weeks[0]?.days.length;
+  const split = days === undefined ? 'No days yet' : `${plural(days, 'day')} a week`;
+  const isNow = block.status === 'now';
   return (
-    <MesoCard
-      name={block.name}
-      goal={goalText(block)}
-      split={days === undefined ? 'No days yet' : `${plural(days, 'day')} a week`}
-      weekRange={blockDates(block)}
-      totalWeeks={view.weeks.length}
-      {...(week?.index == null ? {} : { currentWeek: week.index })}
-      weeks={weekRows(view, (dayId) => go(toWorkout(dayId)))}
-      expanded={block.status === 'now'}
-      onToggle={open}
-      highlighted={block.status === 'now'}
-    />
+    <Panel {...(isNow ? { tone: 'brand' } : {})} gap={4}>
+      <Row label={block.name} isLast onPress={open}>
+        <Words isTitle size={17}>
+          {block.name}
+        </Words>
+        <Words isDim size={15}>{`${goalText(block)}. ${blockDates(block)}`}</Words>
+        <Words isDim size={15}>
+          {split}
+        </Words>
+      </Row>
+      {isNow &&
+        weekCells(view).map((week) => (
+          <WeekRow key={week.weekId} week={week} onOpen={(dayId) => go(toWorkout(dayId))} />
+        ))}
+    </Panel>
   );
 }
 
-/** titan's MesoCard numbers every week, and the weeks around a break have no number. */
+/** The weeks around a break have no number, so the year shows only the one it is. */
 function BreakCard({ view, onOpen }: { view: BlockView; onOpen: () => void }) {
   const { go } = useNavigation();
   const week = weekNow(view);

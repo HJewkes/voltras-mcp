@@ -19,6 +19,7 @@ import { Screen } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
 import { Between, NotSaved, Tiles } from './parts';
 import { plainTaken, plainTitle, type PlainOffer } from './offers';
+import { OffersRow } from './OffersRow';
 import { PriorityPicker } from './PriorityPicker';
 import { useDecision, type Decision } from './use-decision';
 import { range, setsWords } from './words';
@@ -30,7 +31,8 @@ interface NextBlockPageProps {
   onRefused: (why: Reason) => void;
 }
 export function NextBlockPage({ view, refused, onRefused }: NextBlockPageProps) {
-  const isWide = useFrameSize() === 'wide';
+  const size = useFrameSize();
+  const isWide = size === 'wide';
   const decision = useDecision(view, refused, onRefused);
   const { draft, headlines, offers } = view;
   const { startsOn, endsOn, gaps, unknowns } = draft;
@@ -48,7 +50,10 @@ export function NextBlockPage({ view, refused, onRefused }: NextBlockPageProps) 
               <Change key={headline.title} headline={headline} view={view} decision={decision} />
             ))}
           </Panel>
-          {offers.length > 0 && (
+          {offers.length > 0 && size === 'phone' && (
+            <OffersRow offers={offers} decision={decision} />
+          )}
+          {offers.length > 0 && size !== 'phone' && (
             <Panel title="You could also">
               {offers.map((offer) =>
                 offer.kind === 'change_priority' ? (
