@@ -1,11 +1,14 @@
 // "End workout" from a dashboard screen (VW-1143): mark it done, then end each session. One that
 // the dashboard started and that recorded no set is not marked done (VW-1174).
 
+import { z } from 'zod';
+
 import { log } from '../logger.js';
 import { readStaleLiveSession } from '../state/idle-session-close.js';
 import { isLoanRevoked } from '../state/loan-scope.js';
 import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
 import { forgetStartLink, type StartLink } from '../state/start-links.js';
+import { endUnfinished } from './end-unfinished.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import { findUnusedStartLinks } from './unused-start.js';
 import {
@@ -22,8 +25,11 @@ export function endWorkoutCommand(deps: WorkoutDeps): ControlCommand {
     name: 'control.end_workout',
     path: '/api/control/end-workout',
     level: 'workout',
-    input: {},
-    run: () => checkThen(planEnd(deps.state), (plan) => endWorkout(deps, plan)),
+    input: { unfinishedId: z.string().min(1).optional() },
+    run: ({ unfinishedId }) =>
+      unfinishedId === undefined
+        ? checkThen(planEnd(deps.state), (plan) => endWorkout(deps, plan))
+        : endUnfinished(deps, unfinishedId),
   });
 }
 

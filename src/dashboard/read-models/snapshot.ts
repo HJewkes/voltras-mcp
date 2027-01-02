@@ -24,6 +24,7 @@ import type { SetEffort } from '@voltras/workout-analytics';
 import type { Freshness } from '../../control/freshness.js';
 import type { NextExercise } from '../../control/next-exercise.js';
 import type { RestNext } from '../../control/rest-next.js';
+import type { UnfinishedWorkout } from '../../control/continue-workout.js';
 import type { WorkoutOffer } from '../../control/start-workout.js';
 import type { OfferedLoad } from '../../control/offered-load.js';
 import { effortForSet } from '../../analytics/effort-for-set.js';
@@ -121,6 +122,7 @@ export const REPLAY_UNKNOWN_FIELDS = [
   'nextExercise',
   'restNext',
   'workoutOffer',
+  'unfinishedWorkout',
   'offeredLoad',
   'sets.active.effort',
   'sets.active.repCount',
@@ -249,6 +251,11 @@ export interface SnapshotResponse {
    */
   workoutOffer: WorkoutOffer | null;
   /**
+   * The workout a restart cut off (VW-1282), which a tap can continue or end. Null while a session
+   * is open, in a replay, and below `VMCP_DASHBOARD_CONTROL=workout`.
+   */
+  unfinishedWorkout: UnfinishedWorkout | null;
+  /**
    * The load a tap could put on each unit for the lift in hand (VW-1143), or why there is none.
    * Null in a replay, and below `VMCP_DASHBOARD_CONTROL=load`.
    */
@@ -351,6 +358,8 @@ export interface SnapshotInput {
   restNext?: RestNext | null | undefined;
   /** The workout a tap could start (VW-1143). */
   workoutOffer?: WorkoutOffer | null | undefined;
+  /** The workout a restart cut off (VW-1282). */
+  unfinishedWorkout?: UnfinishedWorkout | null | undefined;
   /** The load a tap could apply, or why there is none (VW-1143). */
   offeredLoad?: OfferedLoad | null | undefined;
   /** What the replay recorded about its slots (VW-1060); absent on a live server. */
@@ -437,6 +446,7 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     nextExercise: input.nextExercise ?? null,
     restNext: input.restNext ?? null,
     workoutOffer: input.workoutOffer ?? null,
+    unfinishedWorkout: input.unfinishedWorkout ?? null,
     offeredLoad: input.offeredLoad ?? null,
     replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },
     control: input.control ?? 'off',

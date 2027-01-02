@@ -77,6 +77,7 @@ import type { SetEndRelease } from '../state/motor-release.js';
 import { refuseUnclearedReturn, startingKind } from './return-hold.js';
 import { wrapHandler } from './helpers.js';
 import { buildSessionExerciseChangedPayload } from '../state/channel-payloads.js';
+import { log } from '../logger.js';
 import { writeSessionOutbox } from '../integrations/truecoach/outbox.js';
 import { MUSCLE_MAP_VERSION } from '../exercises/muscle-map.js';
 
@@ -406,13 +407,16 @@ async function startSession(
   // (session.start requires no active session, so any latch is stale) cannot
   // block this session's first set.start. `arm` alone does not clear the
   // latch.
-  slot.modeRevertGuard.reset();
-  const requestedMode = trainingModeFromSnapshot(slot.live.snapshotDevice().trainingMode);
-  if (requestedMode !== undefined) {
-    slot.modeRevertGuard.arm(requestedMode);
-  }
+  armModeRevertGuard(slot);
 
   return { sessionId };
+}
+
+/** Forget any earlier latch, and watch for a change from the mode the unit is in now. */
+export function armModeRevertGuard(slot: SlotState): void {
+  slot.modeRevertGuard.reset();
+  const mode = trainingModeFromSnapshot(slot.live.snapshotDevice().trainingMode);
+  if (mode !== undefined) slot.modeRevertGuard.arm(mode);
 }
 
 /**
@@ -470,13 +474,9 @@ function sessionHasAttributedSet(slot: SlotState): boolean {
  * what makes switching exercises between sets, without ending the session,
  * the feature's point.
  *
- * Deferred persistence: no direct `store.putSession` call here. The stored
- * session row's `exerciseId`/`exerciseName` are already advisory-only
- * ("the session-level column stays as a hint" — sqlite-store.ts) and get
- * refreshed from `active.exerciseId`/`exerciseName` the next time the
- * session row is written (`session.end`). A crash between this call and
- * `session.end` loses the in-memory pointer, same as any other live-only
- * LiveState mutation.
+ * The stored row follows at once, so that a workout continued after a crash is
+ * on the lift it was on (VW-1282). A failed write is only logged: the live
+ * pointer has moved, and `session.end` writes the row again.
  */
 async function setSessionExercise(
   state: ServerState,
@@ -552,12 +552,27 @@ async function setSessionExercise(
     previous,
   );
   state.channels.forSlot(input.slot ?? PRIMARY_SLOT).publish(payload);
+  await storeExercise(state, active.sessionId, exerciseId, exerciseName);
 
   return {
     sessionId: active.sessionId,
     ...(exerciseId !== undefined ? { exerciseId } : {}),
     ...(exerciseName !== undefined ? { exerciseName } : {}),
   };
+}
+
+async function storeExercise(
+  { store }: ServerState,
+  sessionId: string,
+  id: string | undefined,
+  name: string | undefined,
+): Promise<void> {
+  const exercise = { ...(id === undefined ? {} : { id }), ...(name === undefined ? {} : { name }) };
+  try {
+    await store.patchSession(sessionId, { exercise });
+  } catch (err) {
+    log.warn('session.set_exercise: the stored session still names the old exercise', err);
+  }
 }
 
 /**
