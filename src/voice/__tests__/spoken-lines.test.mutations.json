@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a cue says stop",
+      "file": "src/coach-copy/cues.ts",
+      "find": "'Bar speed fading. Finish strong.'",
+      "replace": "'Bar speed fading. Stop soon.'",
+      "kills": ["in the automatic cues"]
+    },
+    {
+      "name": "a technique cue says let go",
+      "file": "src/voice/cue-delivery/focus-phrases.ts",
+      "find": "'Control down.'",
+      "replace": "'Do not let go.'",
+      "kills": ["in the technique cues"]
+    },
+    {
+      "name": "the answer to a stop says release",
+      "file": "src/tools/voice-tools.ts",
+      "find": "'Stopping now. Weight off.'",
+      "replace": "'Release sent. Weight off.'",
+      "kills": ["in the answers to a spoken stop"]
+    },
+    {
+      "name": "a refusal says stop",
+      "file": "src/control/run-command.ts",
+      "find": "'Finish the set first.'",
+      "replace": "'Stop the set first.'",
+      "kills": ["in the answers to a spoken weight change from control/run-command.ts"]
+    },
+    {
+      "name": "a second stall line says unload",
+      "file": "src/state/stall-release.ts",
+      "find": "'Released.'",
+      "replace": "'Released. Unload done.'",
+      "kills": ["in the stall release lines, apart from the one that is known"]
+    },
+    {
+      "name": "an exercise is named for a drop",
+      "file": "src/exercises/seed-catalog.ts",
+      "find": "'standing cable press'",
+      "replace": "'press and release'",
+      "kills": ["in the cable catalog"]
+    }
+  ]
+}
