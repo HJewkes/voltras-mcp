@@ -34,7 +34,7 @@ test('a change shows from, to and why', async () => {
   for (const text of ['Cable Chest Press', '135', '140 lb']) {
     expect(shown.getByText(text)).toBeOnTheScreen();
   }
-  expect(shown.getByText(view.changes[0].change.reason.text)).toBeOnTheScreen();
+  expect(shown.getByText('Reached your reps at 135 lb.')).toBeOnTheScreen();
 });
 
 const base = {

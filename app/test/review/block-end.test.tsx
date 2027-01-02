@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { createMadeUpSource } from '../../../src/ui/planner/made-up/source';
 import type { BlockEndView, LiftGoal, NextBlockView } from '../../../src/ui/planner/types';
 import { madeUp, OneView, openAt, pathNow } from './harness';
@@ -134,18 +134,87 @@ describe('the next block', () => {
     expect(source.sent).toEqual([]);
   });
 
-  test('each kind of offer has words', async () => {
-    const offers: NextBlockView['offers'] = [
-      { kind: 'light_block', weeks: 3, reason: reason('a') },
-      { kind: 'change_priority', ref: 'chest', reason: reason('b') },
-      { kind: 'days', from: 4, to: 3, reason: reason('c') },
-    ];
+  const LIGHT = 'Take a light block of 3 weeks';
+  const offers: NextBlockView['offers'] = [
+    { kind: 'light_block', weeks: 3, reason: reason('a') },
+    { kind: 'change_priority', ref: 'chest', reason: reason('b') },
+    { kind: 'days', from: 4, to: 3, reason: reason('c') },
+  ];
+
+  test.each([
+    [LIGHT, { kind: 'light_block' }],
+    ['Train 3 days a week, not 4', { kind: 'days', to: 3 }],
+  ])('"%s" sends that offer once and stays on the page', async (label, offer) => {
+    const source = await open({ ...ready(), offers });
+    source.reply = () => new Promise(() => undefined);
+
+    await fireEvent.press(screen.getByLabelText(label));
+    await fireEvent.press(screen.getByLabelText(label));
+    await fireEvent.press(screen.getByLabelText('Use this block'));
+
+    expect(source.sent.map(({ answer }) => answer)).toEqual([{ kind: 'take_offer', offer }]);
+    expect(pathNow()).toBe('/review/next');
+  });
+
+  test('another priority is shown, and is not a button', async () => {
     await open({ ...view, offers, headlines: [] });
 
     expect(screen.getByText('Nothing changes.')).toBeOnTheScreen();
-    expect(screen.getByText('Take a light block of 3 weeks')).toBeOnTheScreen();
     expect(screen.getByText('Change what comes first')).toBeOnTheScreen();
-    expect(screen.getByText('Train 3 days a week, not 4')).toBeOnTheScreen();
+    expect(screen.queryByLabelText('Change what comes first')).toBeNull();
+  });
+
+  test('a taken offer shows the new proposal, and a second one keeps the first', async () => {
+    await openAt('/review/next', createMadeUpSource('end'));
+    const light = (await screen.findByLabelText(/light block/)).props.accessibilityLabel as string;
+
+    await fireEvent.press(screen.getByLabelText(light));
+    expect(await screen.findByText('Train light for 3 weeks')).toBeOnTheScreen();
+    expect(screen.getByText('Week 1 of 3')).toBeOnTheScreen();
+    expect(screen.queryByLabelText(light)).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('Train 5 days a week, not 4'));
+    await waitFor(() => expect(screen.queryByLabelText('Train 5 days a week, not 4')).toBeNull());
+    expect(screen.getByText('Train light for 3 weeks')).toBeOnTheScreen();
+  });
+
+  test('a block is not used while it is not known if an offer was taken', async () => {
+    const source = await open({ ...ready(), offers });
+    source.reply = () => Promise.resolve({ outcome: 'unknown' });
+    await fireEvent.press(screen.getByLabelText(LIGHT));
+    await screen.findByText('This may not have been saved.');
+
+    await fireEvent.press(screen.getByLabelText('Use this block'));
+    expect(source.sent).toHaveLength(1);
+
+    await act(() => source.change({ ...ready(), offers: offers.slice(1) }));
+    await waitFor(() => expect(screen.queryByText('This may not have been saved.')).toBeNull());
+    await fireEvent.press(screen.getByLabelText('Use this block'));
+    expect(source.sent[1].answer).toEqual({ kind: 'approve_next_block' });
+  });
+
+  test('a refused offer says why, and the block can still be used', async () => {
+    const source = await open({ ...ready(), offers });
+    const why = reason('Your plan has changed since.');
+    source.reply = () => Promise.resolve({ outcome: 'refused', why });
+    await fireEvent.press(screen.getByLabelText(LIGHT));
+
+    expect(await screen.findByText(why.text)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText('Use this block'));
+    expect(source.sent).toHaveLength(2);
+  });
+
+  test('a lift says what it needs that nobody has answered for', async () => {
+    const [first, ...weeks] = view.draft.weeks;
+    const [day, ...days] = first.days;
+    const lifts = day.lifts.map((row, i) => ({
+      ...row,
+      unconfirmed: i === 0 ? [['rope' as const, 'v_bar' as const]] : [],
+    }));
+    const week = { ...first, days: [{ ...day, lifts }, ...days] };
+    await open({ ...view, draft: { ...view.draft, weeks: [week, ...weeks] } });
+
+    expect(screen.getByText('Needs rope or V-bar.')).toBeOnTheScreen();
   });
 
   test('a block already in the program offers no second yes', async () => {

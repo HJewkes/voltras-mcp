@@ -4,6 +4,7 @@ import { Choice } from '../../../src/ui/planner/parts/Choice';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Tag } from '../../../src/ui/planner/parts/Tag';
 import { Words } from '../../../src/ui/planner/parts/Words';
+import { shortChange } from '../../../src/ui/planner/reason-words';
 import type { OfferedChange, YesNo } from '../../../src/ui/planner/types';
 import { changeWords } from './change-words';
 import { NotSaved } from './parts';
@@ -110,12 +111,13 @@ function FromTo({ from, to }: { from: string | null; to: string }) {
 const PLAIN_KINDS: readonly WeekChange['kind'][] = ['load', 'reps', 'sets'];
 
 /** Why it is offered, or after a "no" what stays. */
-function Why({ offered: { change, ifDeclined, answer } }: { offered: OfferedChange }) {
+function Why({ offered }: { offered: OfferedChange }) {
+  const { change, ifDeclined, answer } = offered;
   if (answer === 'declined') return <Words isDim>{`${ifDeclined}.`}</Words>;
   const needsNo = answer === null && !PLAIN_KINDS.includes(change.kind);
   return (
     <View style={{ gap: 2 }}>
-      <Words isDim>{change.reason.text}</Words>
+      <Words isDim>{shortChange(offered)}</Words>
       {needsNo && <Words isDim>{`No: ${ifDeclined}.`}</Words>}
     </View>
   );

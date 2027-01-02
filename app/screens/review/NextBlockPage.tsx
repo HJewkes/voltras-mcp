@@ -1,43 +1,50 @@
 // The block the rules propose next: what changes and why, and its first week.
 
-import { useRef } from 'react';
 import { View } from 'react-native';
 import type { RolloverOffer } from '../../../src/coaching/types';
+import { needsLine } from '../../../src/ui/planner/attachment-words';
 import { weekdayName } from '../../../src/ui/planner/dates';
 import { loadText } from '../../../src/ui/planner/load-words';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
-import type { DraftDayView, DraftView, NextBlockView } from '../../../src/ui/planner/types';
-import { useNavigation } from '../../src/frame/navigation';
+import { shortReason } from '../../../src/ui/planner/reason-words';
+import type {
+  DraftDayView,
+  DraftLiftView,
+  DraftView,
+  NextBlockView,
+  TakenOffer,
+} from '../../../src/ui/planner/types';
 import { Screen } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
 import { Between, NotSaved, Tiles } from './parts';
-import { useSendOnce, type Outcome } from './use-send-once';
+import { useDecision, type Decision } from './use-decision';
 import { range, setsWords } from './words';
 
 export function NextBlockPage({ view }: { view: NextBlockView }) {
   const isWide = useFrameSize() === 'wide';
+  const decision = useDecision(view);
   const { draft, headlines, offers } = view;
   const { startsOn, endsOn, gaps, unknowns } = draft;
   return (
     <Screen
       title={`Next: ${draft.name}`}
       sub={`${range(startsOn, endsOn)}, starts ${weekdayName(startsOn)}`}
-      footer={<Decide view={view} />}
+      footer={<Decide view={view} decision={decision} />}
     >
       <Tiles columns={isWide ? 2 : 1}>
         <View style={{ gap: 14 }}>
           <Panel title="What changes and why">
             {headlines.length === 0 && <Words isDim>Nothing changes.</Words>}
             {headlines.map(({ title, reason }) => (
-              <Why key={title} title={title} text={reason.text} />
+              <Why key={title} title={title} text={shortReason(reason)} />
             ))}
           </Panel>
           {offers.length > 0 && (
             <Panel title="You could also">
               {offers.map((offer) => (
-                <Why key={offer.reason.code} title={offerTitle(offer)} text={offer.reason.text} />
+                <Offer key={offer.reason.code} offer={offer} decision={decision} />
               ))}
             </Panel>
           )}
@@ -62,6 +69,37 @@ function offerTitle(offer: RolloverOffer): string {
     case 'days':
       return `Train ${offer.to} days a week, not ${offer.from}`;
   }
+}
+
+/** `null`: shown only, as the rules cannot take it as a choice yet. */
+function takenOf(offer: RolloverOffer): TakenOffer | null {
+  switch (offer.kind) {
+    case 'light_block':
+      return { kind: 'light_block' };
+    case 'days':
+      return { kind: 'days', to: offer.to };
+    case 'change_priority':
+      return null;
+  }
+}
+
+/** A tap proposes the block again with the offer in it. Nothing is approved. */
+function Offer({ offer, decision }: { offer: RolloverOffer; decision: Decision }) {
+  const taken = takenOf(offer);
+  const title = offerTitle(offer);
+  const why = shortReason(offer.reason);
+  if (taken === null) return <Why title={title} text={why} />;
+  return (
+    <View style={{ gap: 4 }}>
+      <Act
+        isDisabled={decision.isOpen}
+        onPress={() => decision.give({ kind: 'take_offer', offer: taken })}
+      >
+        {title}
+      </Act>
+      <Words isDim>{why}</Words>
+    </View>
+  );
 }
 
 function Why({ title, text }: { title: string; text: string }) {
@@ -98,54 +136,52 @@ function DayPanel({ day: { name, weekday, lifts } }: { day: DraftDayView }) {
       }
     >
       {lifts.map((row) => (
-        <Between key={row.rowId}>
-          <Words>{row.lift.name}</Words>
-          <Words isDim>{`${setsWords(row)}, ${loadText(row.load)}`}</Words>
-        </Between>
+        <LiftLine key={row.rowId} row={row} />
       ))}
     </Panel>
   );
 }
 
-type Decision = 'edit_next_block' | 'approve_next_block';
-const LEADS_TO = {
-  edit_next_block: { screen: 'build', at: 'draft' },
-  approve_next_block: { screen: 'program', at: 'year' },
-} as const;
+function LiftLine({ row }: { row: DraftLiftView }) {
+  const needs = needsLine(row.unconfirmed);
+  return (
+    <View>
+      <Between>
+        <Words>{row.lift.name}</Words>
+        <Words isDim>{`${setsWords(row)}, ${loadText(row.load)}`}</Words>
+      </Between>
+      {needs !== null && (
+        <Words isDim size={15}>
+          {needs}
+        </Words>
+      )}
+    </View>
+  );
+}
 
-function Decide({ view: { draft, isApproved } }: { view: NextBlockView }) {
-  const { go } = useNavigation();
-  const { state, send, retry } = useSendOnce();
-  const last = useRef<Decision>('edit_next_block');
-  const follow = (outcome: Outcome): void => {
-    if (outcome === 'done') go(LEADS_TO[last.current]);
-  };
-  const decide = (kind: Decision): void => {
-    if (isBusy) return;
-    last.current = kind;
-    void send({ kind }).then(follow);
-  };
-  const isBusy = state.kind === 'sending';
-  if (isApproved) {
+function Decide({ view, decision }: { view: NextBlockView; decision: Decision }) {
+  const { blockedBy } = view.draft;
+  const { failure, isOpen, give, again, seeProgram } = decision;
+  if (view.isApproved) {
     return (
-      <Act isWide onPress={() => go(LEADS_TO.approve_next_block)}>
+      <Act isWide onPress={seeProgram}>
         See it in your program
       </Act>
     );
   }
   return (
     <>
-      {draft.blockedBy !== null && <Words>{draft.blockedBy.text}</Words>}
-      <NotSaved state={state} onRetry={() => void retry().then(follow)} />
+      {blockedBy !== null && <Words>{blockedBy.text}</Words>}
+      <NotSaved state={failure} onRetry={again} />
       <Tiles columns={2} gap={10}>
-        <Act isWide isDisabled={isBusy} onPress={() => decide('edit_next_block')}>
+        <Act isWide isDisabled={isOpen} onPress={() => give({ kind: 'edit_next_block' })}>
           Change it
         </Act>
         <Act
           isWide
           tone="main"
-          isDisabled={isBusy || draft.blockedBy !== null}
-          onPress={() => decide('approve_next_block')}
+          isDisabled={isOpen || blockedBy !== null}
+          onPress={() => give({ kind: 'approve_next_block' })}
         >
           Use this block
         </Act>
