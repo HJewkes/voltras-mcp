@@ -64,6 +64,11 @@ describe('the short line for a reason', () => {
     expect(shortReason(reason, liftedFor(chosen))).toBe('Fell short.');
   });
 
+  it('names the loads for a later week, as it can stand alone above a workout', () => {
+    const reason = { code: 'ramp_by_tier', text: 'The whole sentence.', numbers: [] };
+    expect(shortReason(reason)).toBe('Loads are set again each week.');
+  });
+
   it('is the whole sentence for a code that has none', () => {
     const reason = { code: 'a_new_code', text: 'The whole sentence.', numbers: [] };
     expect(shortReason(reason, liftedFor(BAR))).toBe('The whole sentence.');

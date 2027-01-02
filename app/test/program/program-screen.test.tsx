@@ -376,7 +376,7 @@ test('an iPad sideways still says a shared reason that the week does not give', 
   await open('/program/workout/d-2027-01-19', watched().source, WIDE);
 
   expect(await screen.findByText('Cable Squat')).toBeOnTheScreen();
-  expect(screen.getAllByText('Set again each week.')).toHaveLength(1);
+  expect(screen.getAllByText('Loads are set again each week.')).toHaveLength(1);
 });
 
 test('lifts with different reasons each keep their own', async () => {
