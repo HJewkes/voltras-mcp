@@ -3,6 +3,7 @@
 
 import { type Sha256 } from '../document/version.js';
 import { SyncRefusedError } from '../version-server.js';
+import { sendAnswers } from './choice.js';
 import { retryParked } from './owners.js';
 import { SyncUnreachableError, type SyncServer, type SyncStore } from './ports.js';
 import { pullChanges } from './pull.js';
@@ -24,6 +25,8 @@ export interface SyncParts<Body> {
   readonly server: SyncServer;
   readonly rules: DocumentRules<Body>;
   readonly sha256: Sha256;
+  /** Kinds that another engine in this app syncs. Any further kind is parked until an update. */
+  readonly otherKinds?: readonly string[];
 }
 
 export interface SyncReport {
@@ -98,7 +101,12 @@ async function exchange<Body>(
     if (epoch === null) await store.startEpoch(current);
     try {
       return await exchangeWith(
-        { ...parts, server: forEpoch(parts.server, current), tally },
+        {
+          ...parts,
+          otherKinds: parts.otherKinds ?? [],
+          server: forEpoch(parts.server, current),
+          tally,
+        },
         options,
       );
     } catch (error) {
@@ -114,6 +122,7 @@ async function exchangeWith<Body>(run: Run<Body>, options: SyncOptions): Promise
   for (let before = -1; before !== progress(run); ) {
     before = progress(run);
     await pushMarked(run);
+    await sendAnswers(run);
     await pullChanges(run);
     await retryParked(run);
   }

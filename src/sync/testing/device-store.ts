@@ -11,28 +11,33 @@ import { type WorkoutBody } from '../workout/schema.js';
  */
 export type StepHook = (step: string) => void;
 
-export interface DeviceStore {
+/** One kind of document on a made-up device. */
+export interface KindStore<Body> {
   onStep: StepHook;
   /** The store as the engine sees it. */
-  readonly forEngine: SyncStore<WorkoutBody>;
+  readonly forEngine: SyncStore<Body>;
 
-  startWorkout(docId: string, body: WorkoutBody): void;
-  finishWorkout(): void;
-  /** Changes a finished workout. Marks it even when nothing differs, as the real triggers do. */
-  edit(docId: string, change: (body: WorkoutBody) => WorkoutBody): void;
-  moveSet(setId: string, from: string, to: string, at: string): void;
-  /** An app update: every stored workout is rewritten, which marks nothing. */
-  migrate(change: (body: WorkoutBody) => WorkoutBody): void;
+  /** Changes a document. Marks it even when nothing differs, as the real triggers do. */
+  edit(docId: string, change: (body: Body) => Body): void;
   /** Loses a mark without sending anything, as a fault might. */
   loseMark(docId: string): void;
 
-  isWorkoutOpen(): boolean;
-  workouts(): ReadonlyMap<string, WorkoutBody>;
-  openWorkout(): WorkoutBody | null;
+  documents(): ReadonlyMap<string, Body>;
   /** The notes of the last merge applied here. */
   notes(docId: string): readonly MergeNote[];
   /** What `tidyUp` still has to do. */
   untidy(): readonly string[];
   markedDocuments(): readonly string[];
   parkedDocuments(): readonly ParkedDocument[];
+}
+
+/** The workouts of a made-up device. */
+export interface DeviceStore extends KindStore<WorkoutBody> {
+  startWorkout(docId: string, body: WorkoutBody): void;
+  finishWorkout(): void;
+  isWorkoutOpen(): boolean;
+  openWorkout(): WorkoutBody | null;
+  moveSet(setId: string, from: string, to: string, at: string): void;
+  /** An app update: every stored workout is rewritten, which marks nothing. */
+  migrate(change: (body: WorkoutBody) => WorkoutBody): void;
 }

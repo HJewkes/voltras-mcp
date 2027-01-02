@@ -103,8 +103,12 @@ async function finishSending<Body>(
 ): Promise<LocalDocument<Body>> {
   if (local.sending === null) return local;
   const refusal = await push(run, local.sending);
-  if (refusal === null) await run.store.recordSent(docId, agreedOn(local.sending), null);
-  else await run.store.recordSending(docId, null);
+  if (refusal === null) {
+    await run.store.recordSent(docId, agreedOn(local.sending), null);
+    run.tally.sent += 1;
+  } else {
+    await run.store.recordSending(docId, null);
+  }
   return run.store.read(docId);
 }
 

@@ -4,9 +4,22 @@
 // column names; `columns.ts` says which columns they hold.
 
 import { compareText, isPlainObject } from '../document/canonical-json.js';
+import {
+  check,
+  fields,
+  isNumber,
+  isText,
+  KEY,
+  list,
+  orderProblems,
+  rowCheck,
+  sortBy,
+  TEXT,
+  type Check,
+} from '../document/checks.js';
 import { type UpgradeStep } from '../document/upgrade.js';
 import { type DocumentType } from '../document/version.js';
-import { rowColumns, type SyncedRow, type WorkoutTable } from './columns.js';
+import { WORKOUT_COLUMNS, type SyncedRow, type WorkoutTable } from './columns.js';
 
 export const WORKOUT_KIND = 'workout';
 
@@ -131,10 +144,6 @@ export function arrangeWorkout(body: WorkoutBody): WorkoutBody {
   };
 }
 
-function sortBy<T>(rows: readonly T[], keyOf: (row: T) => string): T[] {
-  return [...rows].sort((a, b) => compareText(keyOf(a), keyOf(b)));
-}
-
 type RepKey = Pick<SyncedRow<'reps'>, 'id' | 'rep_index'>;
 const compareReps = (a: RepKey, b: RepKey): number =>
   a.rep_index - b.rep_index || compareText(a.id, b.id);
@@ -155,56 +164,14 @@ export const WORKOUT_DOCUMENT: DocumentType<WorkoutBody> = {
   problems: workoutProblems,
 };
 
-type Check = (value: unknown, path: string) => string[];
-
-const check =
-  (ok: (value: unknown) => boolean, expected: string): Check =>
-  (value, path) =>
-    ok(value) ? [] : [`${path} is not ${expected}`];
-
-const isText = (value: unknown): value is string => typeof value === 'string';
-const isNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value);
-
-const TEXT = check(isText, 'text');
-const KEY = check((value) => isText(value) && value !== '', 'a key');
 const TARGET = check(
   (value) => value === 'planned_exercise' || value === 'workout_template',
   'a plan target',
 );
 
-/** An object with exactly these fields: a missing one is a fault, and so is an unknown one. */
-const fields =
-  (checks: Readonly<Record<string, Check>>): Check =>
-  (value, path) => {
-    if (!isPlainObject(value)) return [`${path} is not an object`];
-    const unknown = Object.keys(value).filter((key) => !Object.hasOwn(checks, key));
-    return [
-      ...unknown.map((key) => `${path}.${key} is not a known field`),
-      ...Object.entries(checks).flatMap(([key, checkField]) =>
-        Object.hasOwn(value, key)
-          ? checkField(value[key], `${path}.${key}`)
-          : [`${path}.${key} is missing`],
-      ),
-    ];
-  };
-
-const list =
-  (item: Check): Check =>
-  (value, path) =>
-    Array.isArray(value)
-      ? Array.from(value, (entry, i) => item(entry, `${path}[${i}]`)).flat()
-      : [`${path} is not a list`];
-
-/** A stored row. Numbers are not held to INTEGER, because SQLite does not hold them to it. */
-function row(table: WorkoutTable, overrides: Readonly<Record<string, Check>> = {}): Check {
-  const columns = rowColumns(table).map(({ name, type, nullable }): [string, Check] => {
-    const isType = type === 'text' || type === 'json_text' ? isText : isNumber;
-    const expected = `${isType === isText ? 'text' : 'a number'}${nullable ? ' or null' : ''}`;
-    return [name, check((value) => isType(value) || (nullable && value === null), expected)];
-  });
-  return fields({ ...Object.fromEntries(columns), ...overrides });
-}
+/** A stored row, see `rowCheck`. */
+const row = (table: WorkoutTable, overrides: Readonly<Record<string, Check>> = {}): Check =>
+  rowCheck(WORKOUT_COLUMNS[table], overrides);
 
 const EFFORT: Check = (value, path) => {
   if (value === null) return [];
@@ -271,12 +238,6 @@ function ruleProblems(body: WorkoutBody): string[] {
 }
 
 const idsOf = (rows: readonly { readonly id: string }[]): string[] => rows.map((entry) => entry.id);
-
-/** Strictly rising keys: sorted, and none twice. */
-function orderProblems(name: string, keys: readonly string[]): string[] {
-  const sorted = keys.every((key, i) => i === 0 || compareText(keys[i - 1]!, key) < 0);
-  return sorted ? [] : [`body.${name} is out of order or holds a key twice`];
-}
 
 function bothProblems(name: string, live: readonly string[], deleted: readonly string[]): string[] {
   const gone = new Set(deleted);

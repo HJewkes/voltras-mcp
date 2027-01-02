@@ -12,6 +12,8 @@ export const toNext = (body: WorkoutBody): NextBody => ({ mood: null, ...body })
 
 const withoutMood = ({ mood: _mood, ...body }: NextBody): WorkoutBody => body;
 
+const WORKOUT_MOVES = WORKOUT_RULES.moves!;
+
 export const NEXT_RULES: DocumentRules<NextBody> = {
   type: {
     kind: WORKOUT_DOCUMENT.kind,
@@ -27,7 +29,7 @@ export const NEXT_RULES: DocumentRules<NextBody> = {
   merge: (base, a, b) => {
     const [low, high] = compareByRank(a, b) <= 0 ? [a, b] : [b, a];
     const plain = (side: typeof a) => ({ ...side, body: withoutMood(side.body) });
-    const merged = WORKOUT_RULES.merge(base && withoutMood(base), plain(a), plain(b));
+    const merged = WORKOUT_RULES.merge(base && withoutMood(base), plain(a), plain(b))!;
     const onlyLow = base !== null && high.body.mood === base.mood;
     const mood = onlyLow ? low.body.mood : high.body.mood;
     return { body: { ...merged.body, mood }, notes: merged.notes };
@@ -39,8 +41,17 @@ export const NEXT_RULES: DocumentRules<NextBody> = {
   },
   ownedIds: WORKOUT_RULES.ownedIds,
   deletedIds: WORKOUT_RULES.deletedIds,
-  release: (body, id, at) => ({
-    ...WORKOUT_RULES.release(withoutMood(body), id, at),
-    mood: body.mood,
-  }),
+  choose: null,
+  moves: {
+    carry: (base, winner, loser, ids) => {
+      const plain = (side: typeof winner) => ({ ...side, body: withoutMood(side.body) });
+      const plainBase = base && withoutMood(base);
+      const merged = WORKOUT_MOVES.carry(plainBase, plain(winner), plain(loser), ids);
+      return { body: { ...merged.body, mood: winner.body.mood }, notes: merged.notes };
+    },
+    release: (body, id, at) => ({
+      ...WORKOUT_MOVES.release(withoutMood(body), id, at),
+      mood: body.mood,
+    }),
+  },
 };

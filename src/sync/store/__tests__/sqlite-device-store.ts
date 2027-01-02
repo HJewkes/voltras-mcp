@@ -118,7 +118,7 @@ export class SqliteDeviceStore implements DeviceStore {
     return this.openSession() !== undefined;
   }
 
-  workouts(): ReadonlyMap<string, WorkoutBody> {
+  documents(): ReadonlyMap<string, WorkoutBody> {
     const ids = this.db
       .prepare(
         `SELECT id FROM sessions WHERE ended_at IS NOT NULL

@@ -115,7 +115,7 @@ export class Simulation {
   }
 
   private editSomething(device: Device): void {
-    const docIds = [...device.store.workouts()].filter(([, body]) => !body.deleted);
+    const docIds = [...device.store.documents()].filter(([, body]) => !body.deleted);
     if (docIds.length === 0) return;
     const [docId, body] = this.random.pick(docIds) as [string, WorkoutContents];
     const set = body.sets.length > 0 ? this.random.pick(body.sets) : undefined;
@@ -150,7 +150,7 @@ export class Simulation {
   }
 
   private moveSet(device: Device, docId: string, set: WorkoutSet): void {
-    const others = [...device.store.workouts()].filter(
+    const others = [...device.store.documents()].filter(
       ([id, body]) => !body.deleted && id !== docId,
     );
     if (others.length === 0) return;
@@ -161,7 +161,7 @@ export class Simulation {
 
   private deleteWorkout(device: Device, docId: string): void {
     const at = this.clock(device);
-    const ids = [...liveSets(device.store.workouts().get(docId)!).keys()];
+    const ids = [...liveSets(device.store.documents().get(docId)!).keys()];
     device.store.edit(docId, (body) => {
       const deletedSets = [...body.deletedSets, ...ids.map((id) => ({ id, deletedAt: at }))];
       const gone = { deleted: true, deletedAt: at, deletedSets } as const;
@@ -294,11 +294,11 @@ export class Simulation {
 }
 
 const setsOf = (device: Device): string[] =>
-  [...device.store.workouts().values()].flatMap((body) => [...liveSets(body).keys()]);
+  [...device.store.documents().values()].flatMap((body) => [...liveSets(body).keys()]);
 
 /** Everything a device holds, as one text. */
 export function contentsOf(device: Device): string {
-  const workouts = [...device.store.workouts()];
+  const workouts = [...device.store.documents()];
   return canonicalJson(
     Object.fromEntries(workouts.map(([id, body]) => [id, arrangeWorkout(body)])),
   );

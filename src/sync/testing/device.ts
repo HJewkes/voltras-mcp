@@ -11,8 +11,8 @@ import {
 } from '../engine/sync.js';
 import { type VersionServer } from '../version-server.js';
 import { type WorkoutBody } from '../workout/schema.js';
-import { type DeviceStore } from './device-store.js';
-import { MemoryStore } from './memory-store.js';
+import { type DeviceStore, type KindStore } from './device-store.js';
+import { WorkoutMemoryStore } from './memory-store.js';
 import { NEXT_RULES, toNext, type NextBody } from './next-schema.js';
 
 /** The app died here. Whatever the store had saved is still there. */
@@ -33,37 +33,21 @@ export type RunHook = (step: string) => void;
 /** Far more steps than any run in the simulator needs. */
 const ENDLESS = 5000;
 
-export class Device {
+/** A device that syncs one kind of document. */
+export class SyncingDevice<Body, Store extends KindStore<Body>> {
   online = true;
   /** How far this device's clock is off, in milliseconds. */
   clockOffset = 0;
-  private rules: DocumentRules<WorkoutBody> = WORKOUT_RULES;
+  /** Kinds another engine on this device would sync. */
+  otherKinds: readonly string[] = [];
 
   constructor(
     readonly name: string,
     private server: VersionServer,
     private readonly sha256: Sha256,
-    readonly store: DeviceStore = new MemoryStore(),
+    protected rules: DocumentRules<Body>,
+    readonly store: Store,
   ) {}
-
-  get schema(): number {
-    return this.rules.type.schema;
-  }
-
-  /** Installs the made-up next version of the app. */
-  update(): void {
-    // The store holds whatever body the installed app uses; only this class sees both.
-    this.rules = NEXT_RULES as unknown as DocumentRules<WorkoutBody>;
-    this.store.migrate(toNext);
-  }
-
-  mood(docId: string): string | null {
-    return (this.store.workouts().get(docId) as NextBody).mood;
-  }
-
-  setMood(docId: string, mood: string): void {
-    this.store.edit(docId, (body) => ({ ...body, mood }) as NextBody);
-  }
 
   connectTo(server: VersionServer): void {
     this.server = server;
@@ -91,6 +75,7 @@ export class Device {
       server: this.network(hook),
       rules: this.rules,
       sha256: this.sha256,
+      otherKinds: this.otherKinds,
     });
   }
 
@@ -109,5 +94,36 @@ export class Device {
       version: (versionId) => ask('version', () => this.server.version(versionId)),
       documents: () => ask('documents', () => this.server.documents()),
     };
+  }
+}
+
+/** A device that trains. */
+export class Device extends SyncingDevice<WorkoutBody, DeviceStore> {
+  constructor(
+    name: string,
+    server: VersionServer,
+    sha256: Sha256,
+    store: DeviceStore = new WorkoutMemoryStore(),
+  ) {
+    super(name, server, sha256, WORKOUT_RULES, store);
+  }
+
+  get schema(): number {
+    return this.rules.type.schema;
+  }
+
+  /** Installs the made-up next version of the app. */
+  update(): void {
+    // The store holds whatever body the installed app uses; only this class sees both.
+    this.rules = NEXT_RULES as unknown as DocumentRules<WorkoutBody>;
+    this.store.migrate(toNext);
+  }
+
+  mood(docId: string): string | null {
+    return (this.store.documents().get(docId) as NextBody).mood;
+  }
+
+  setMood(docId: string, mood: string): void {
+    this.store.edit(docId, (body) => ({ ...body, mood }) as NextBody);
   }
 }
