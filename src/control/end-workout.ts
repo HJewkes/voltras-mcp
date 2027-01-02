@@ -5,8 +5,8 @@ import { z } from 'zod';
 
 import { log } from '../logger.js';
 import { readStaleLiveSession } from '../state/idle-session-close.js';
-import { isLoanRevoked } from '../state/loan-scope.js';
-import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
+import { mayUnitInUseBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
+import { leftOutUnits } from '../state/set-aside.js';
 import { forgetStartLink, type StartLink } from '../state/start-links.js';
 import { endUnfinished } from './end-unfinished.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
@@ -20,16 +20,16 @@ import {
   type WorkoutDeps,
 } from './workout-sessions.js';
 
-export function endWorkoutCommand(deps: WorkoutDeps): ControlCommand {
+export function endWorkoutCommand(): ControlCommand {
   return controlCommand({
     name: 'control.end_workout',
     path: '/api/control/end-workout',
     level: 'workout',
     input: { unfinishedId: z.string().min(1).optional() },
-    run: ({ unfinishedId }) =>
+    run: ({ unfinishedId }, units) =>
       unfinishedId === undefined
-        ? checkThen(planEnd(deps.state), (plan) => endWorkout(deps, plan))
-        : endUnfinished(deps, unfinishedId),
+        ? checkThen(planEnd(units.state), (plan) => endWorkout(units, plan))
+        : endUnfinished(units, unfinishedId),
   });
 }
 
@@ -93,9 +93,13 @@ async function endWorkout(deps: WorkoutDeps, plan: EndPlan): Promise<CommandResu
   }
   const takenBack = await takeBack(deps.state, unused);
   const isUndone = takenBack === 'removed' && isUnused(unused, workoutId);
-  const result = report(isUndone ? null : workoutId, slots);
+  const leftOut = leftOutUnits(deps.state);
+  const result = {
+    ...report(isUndone ? null : workoutId, slots),
+    ...(leftOut.length > 0 && { mayStillBeLoaded: leftOut }),
+  };
   // Only when a rep opened a set after the last check, and its release is not confirmed.
-  if (mayAnyUnitBeLoaded(deps.state)) {
+  if (mayUnitInUseBeLoaded(deps.state)) {
     const message = "The workout ended, but a unit may still be loaded. Use the unit's controls.";
     return { outcome: 'failed', error: 'may_be_loaded', message, result };
   }
@@ -114,7 +118,7 @@ async function takeBack(
   state: ServerState,
   unused: readonly StartLink[],
 ): Promise<'removed' | 'kept' | 'failed'> {
-  if (unused.length === 0 || isLoanRevoked()) return 'kept';
+  if (unused.length === 0 || state.lease.isLoanOver()) return 'kept';
   if (!unused.every(({ assignmentId }) => state.startLinks?.has(assignmentId))) return 'kept';
   const ids = unused.map(({ assignmentId }) => assignmentId);
   const since = unused.map(({ startedAt }) => startedAt).sort()[0];

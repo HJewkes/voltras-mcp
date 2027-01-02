@@ -409,7 +409,7 @@ spoken cue follows from it. It carries no `slot` — see the
 With `VMCP_DASHBOARD_CONTROL` on, a screen can also act on the units (VW-1143). Each command
 that ran sends one `ui_action`, after it has finished: `control.release_load`,
 `control.connect`, `control.start_workout`, `control.continue_workout`, `control.end_workout`,
-`control.next_exercise`,
+`control.next_exercise`, `control.skip_exercise`,
 `control.apply_offered_load` or `control.step_load`. `confirmed` says how
 it ended:
 
@@ -428,6 +428,8 @@ it ended:
 - `control.apply_offered_load` and `control.step_load` set a number and never switch the load on. The
   event names no load: read each unit. `confirmed: false` means no unit's load is known.
 - `control.next_exercise` never changes the load. Each unit still holds the last lift's weight.
+- `control.skip_exercise` marks the next planned lift as skipped, not done. The units stay on the
+  lift in hand. A start that skipped the first lift sends only `control.start_workout`.
 - With two units, `session_id` names one of the two sessions.
 - No load or other number is ever in the event. Units are named by slot only.
 - A refused tap, a tap from a stale screen and a repeat of the same action id send nothing.

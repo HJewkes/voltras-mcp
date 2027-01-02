@@ -40,8 +40,8 @@ let step: ControlCommand;
 beforeEach(async () => {
   vi.spyOn(log, 'warn').mockImplementation(() => undefined);
   bench = await setUpBench();
-  apply = applyLoadCommand(bench.deps);
-  step = stepLoadCommand(bench.deps);
+  apply = applyLoadCommand();
+  step = stepLoadCommand();
   await planTotal(90);
   await confirmCard(bench, BAR);
   for (const side of SIDES) await openPress(bench, side);

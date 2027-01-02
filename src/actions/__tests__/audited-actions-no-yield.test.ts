@@ -33,7 +33,8 @@ import {
 } from '../../dashboard/plan-api.js';
 import { executeRestTap } from '../../dashboard/rest-routes.js';
 import { log } from '../../logger.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { withStore } from '../../state/with-store.js';
 import { LOCAL_USER_ID, type SessionStore, type StoredRep } from '../../store/types.js';
 import { registerPlanTools } from '../../tools/plan-tools.js';

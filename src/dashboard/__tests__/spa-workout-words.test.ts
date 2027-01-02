@@ -44,6 +44,9 @@ describe('the words for an answer that is not ok', () => {
     expect(say({ outcome: 'failed', error })).toBe(words);
   });
 
+  // Only for a start that names lifts to skip, and this page never sends one (VW-1301).
+  const NEVER_ON_THIS_PAGE = ['skip_not_saved'];
+
   it('has words for each code the commands fail with, and for no other', () => {
     const commands = ['start-workout', 'next-exercise', 'end-workout'].map((name) =>
       readFileSync(new URL(`../../control/${name}.ts`, import.meta.url), 'utf8'),
@@ -51,7 +54,7 @@ describe('the words for an answer that is not ok', () => {
     const raised = commands.flatMap((code) =>
       [...code.matchAll(/outcome: 'failed', error: '(\w+)'/g)].map(([, error]) => error),
     );
-    expect(new Set(raised)).toEqual(new Set(Object.keys(FAILURES)));
+    expect(new Set(raised)).toEqual(new Set([...Object.keys(FAILURES), ...NEVER_ON_THIS_PAGE]));
   });
 
   it('claims nothing for an unknown result, or a failure it does not know', () => {

@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captureActionHandlers, type CapturedTools } from '../capture-handlers.js';
 import { executeAction, type ActionOutcome } from '../execute.js';
 import { loadConfig } from '../../config.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import type { SessionKind } from '../../store/session-kind.js';
 
 const savedEnv = { ...process.env };

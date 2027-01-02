@@ -24,6 +24,8 @@ import type { ReturnCap } from '../tools/plan-tools.js';
 export interface OfferUnit {
   slotId: string;
   connected: boolean;
+  /** The lifter goes on without it (VW-1301). */
+  isSetAside?: boolean;
   deviceId?: string | undefined;
   sessionId?: string | undefined;
   exerciseId?: string | undefined;
@@ -145,7 +147,10 @@ export function targetUnits({
   if (lift === 'not_stated') return { reason: 'units_not_stated' };
   if (lift === 'unreadable' || lift === 'no_unit') return { reason: 'which_unit_unclear' };
   if (lift === 'one_unit') return namedUnit(stated, connected);
-  if (connected.length !== 2) return { reason: 'unit_missing' };
+  // With a handle on each unit, the one that is left can go on alone. A bar never can.
+  const isOneLeft =
+    lift === 'separate' && connected.length === 1 && units.some(({ isSetAside }) => isSetAside);
+  if (connected.length !== 2 && !isOneLeft) return { reason: 'unit_missing' };
   return inWorkout(connected);
 }
 

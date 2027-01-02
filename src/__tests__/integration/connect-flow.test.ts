@@ -17,7 +17,8 @@ import { PairedDevices, type DeviceKind } from '../../dashboard/remote/paired-de
 import { PairingCodes } from '../../dashboard/remote/pairing-codes.js';
 import type { ListenerHandle } from '../../dashboard/server.js';
 import { WRITE_TOKEN_HEADER } from '../../dashboard/write-guard.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 
 const HOST = 'mac.example.ts.net';
 const LOGIN = 'owner@example.com';

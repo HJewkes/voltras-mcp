@@ -164,6 +164,7 @@ function setup(): Harness {
   } as unknown as ExerciseService;
   const state = {
     config: { restTimer: 'off' } as never,
+    lease: { isLoanOver: () => false },
     manager: {} as never,
     slots,
     store,

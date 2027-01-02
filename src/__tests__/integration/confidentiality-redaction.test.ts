@@ -145,7 +145,8 @@ import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server
 import type { Rep } from '@voltras/workout-analytics';
 import { z } from 'zod';
 
-const { bootstrapState, getSlot } = await import('../../state/server-state.js');
+const { bootstrapState } = await import('../../state/bootstrap-state.js');
+const { getSlot } = await import('../../state/server-state.js');
 const { wireEventBridge } = await import('../../state/event-bridge.js');
 const { errorResult } = await import('../../tools/helpers.js');
 const { registerDeviceTools } = await import('../../tools/device-tools.js');

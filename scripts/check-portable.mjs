@@ -34,6 +34,8 @@ import ts from 'typescript';
 export const HOST_FILES = [
   'src/host/bytes.ts',
   'src/host/call-scope.ts',
+  'src/host/database.ts',
+  'src/host/environment.ts',
   'src/host/hash.ts',
   'src/host/ids.ts',
   'src/host/text-file.ts',
@@ -179,14 +181,14 @@ function inspect(root, file) {
 }
 
 /** Breadth first, so the path reported for a file is a shortest one. */
-function walk(root, entry) {
+function walk(root, entry, inspectOnce) {
   const start = join(root, entry);
   if (!existsSync(start)) return [`${entry}: entry file not found`];
   const chains = new Map([[start, [entry]]]);
   const faults = [];
   // A Map visits keys added during iteration, so it doubles as the queue.
   for (const [file, chain] of chains) {
-    const { reasons, next } = inspect(root, file);
+    const { reasons, next } = inspectOnce(file);
     faults.push(...reasons.map((reason) => `${chain.join(' -> ')}: ${reason}`));
     for (const target of next) {
       const path = relative(root, target);
@@ -199,7 +201,13 @@ function walk(root, entry) {
 
 export function findPortabilityFaults(root, entries) {
   const realRoot = realpathSync(root);
-  return entries.flatMap((entry) => walk(realRoot, entry));
+  // The entries share most of what they reach, so each file is read once.
+  const inspected = new Map();
+  const inspectOnce = (file) => {
+    if (!inspected.has(file)) inspected.set(file, inspect(realRoot, file));
+    return inspected.get(file);
+  };
+  return entries.flatMap((entry) => walk(realRoot, entry, inspectOnce));
 }
 
 function main() {

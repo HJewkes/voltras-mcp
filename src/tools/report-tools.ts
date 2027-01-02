@@ -42,6 +42,7 @@ import { scopeSetsToLifter } from '../store/set-scope.js';
 import {
   LOCAL_USER_ID,
   RIR_REPORT_KIND,
+  SKIPPED_EXERCISE_KIND,
   type StoredPlannedExercise,
   type StoredPreSessionCarbs,
   type StoredSelfReport,
@@ -899,17 +900,19 @@ async function buildFlags(
   return flags;
 }
 
+const NOT_CHECK_INS = [SET_NOTE_KIND, RIR_REPORT_KIND, SKIPPED_EXERCISE_KIND];
+
 async function buildCheckIn(
   state: ServerState,
   input: z.infer<typeof ReportWeeklyInput>,
   from: string,
   to: string,
 ): Promise<WeeklyCheckIn | null> {
-  // A set note (VW-1102) or a set's reps in reserve (VW-499) is about one set, not the
-  // lifter's week, so it is not a check-in.
+  // A set note (VW-1102), a set's reps in reserve (VW-499) or a skipped exercise (VW-1301) is not
+  // about the lifter's week, so it is not a check-in.
   const rows = (
     await state.store.getSelfReportsForUser({ userId: LOCAL_USER_ID, from, to })
-  ).filter((row) => row.kind !== SET_NOTE_KIND && row.kind !== RIR_REPORT_KIND);
+  ).filter(({ kind }) => !NOT_CHECK_INS.includes(kind));
   if (rows.length === 0) {
     return input.notes === undefined
       ? null

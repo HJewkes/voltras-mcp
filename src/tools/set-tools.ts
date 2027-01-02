@@ -1195,6 +1195,14 @@ function heldLoadNote(
   return load === 'loaded' ? ENGAGED_WITHOUT_RECORDING_NOTE : undefined;
 }
 
+/** Why a set is stored as incomplete. The last two are the phone app's (VW-1301). */
+export type IncompleteReason =
+  | 'inactivity_timeout'
+  | 'guided_load_exited'
+  | 'session_end'
+  | 'app_left'
+  | 'unit_set_aside';
+
 /**
  * Shared finalize sequence used by the explicit `set.end` tool, the bridge's
  * autonomous device-signal handler, the inactivity-watchdog force-close,
@@ -1235,7 +1243,7 @@ export async function finalizeSet(
      * `set_ended` are not delayed. Emergency paths leave this off.
      */
     releaseWhenStill?: boolean;
-    partialReason?: 'inactivity_timeout' | 'guided_load_exited' | 'session_end';
+    partialReason?: IncompleteReason;
     /** Told how the `disengageMotor` stop went; not called when no stop was sent. */
     onMotorStop?: (outcome: SetEndRelease) => void;
   },

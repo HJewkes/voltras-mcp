@@ -11,7 +11,7 @@ import { BluetoothUnavailableError, VoltraManager } from '@voltras/node-sdk';
 import { createClientConnection } from '../../client-connection.js';
 import { loadConfig } from '../../config.js';
 import { log } from '../../logger.js';
-import { bootstrapState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
 import { claimBeforeRadioUse, UnitOwner } from '../../state/unit-owner.js';
 import { UNIT_LIMIT_MS } from '../connect-units.js';
 import { installDashboardControl } from '../install.js';
@@ -304,6 +304,11 @@ describe('it does not start', () => {
   it('during a handover', async () => {
     bench.state.lease.beginTransfer();
     expect(await connect()).toMatchObject({ outcome: 'refused', error: 'transferring' });
+  });
+
+  it('while the app is left', async () => {
+    bench.state.lease.appLeft();
+    expect(await connect()).toMatchObject({ outcome: 'refused', error: 'app_left' });
   });
 
   it('while a command of the coach runs', async () => {

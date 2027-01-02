@@ -11,17 +11,17 @@
     {
       "name": "the tap never hears of the limit",
       "file": "src/state/write-lease.ts",
-      "find": "        reject(new LoanExpiredError());\n",
-      "replace": "        void reject;\n",
+      "find": "    loan.giveUp(reason);\n",
+      "replace": "",
       "kills": [
         "a command that was given up stays failed when it ends well later, and the coach hears it is not confirmed"
       ]
     },
     {
       "name": "the old body keeps its loan after the limit",
-      "file": "src/state/loan-scope.ts",
-      "find": "scope.getStore()?.revoked === true",
-      "replace": "false",
+      "file": "src/control/run-command.ts",
+      "find": "onLoan(state, own)",
+      "replace": "onLoan(state, { revoked: false })",
       "kills": [
         "a command that was given up writes nothing more when its mode write settles, and arms no guard",
         "a command that was given up starts no other handler"
@@ -30,15 +30,15 @@
     {
       "name": "a waiting body is not told of the limit",
       "file": "src/state/write-lease.ts",
-      "find": "        this.notifyWatchers();\n        reject",
-      "replace": "        reject",
+      "find": "    this.notifyWatchers();\n    loan.giveUp",
+      "replace": "    loan.giveUp",
       "kills": ["the limit leaves the holder and its counter alone, and lets the next tap run"]
     },
     {
-      "name": "a watcher runs as whoever caused the change",
-      "file": "src/state/write-lease.ts",
-      "find": "AsyncResource.bind(listener)",
-      "replace": "(): void => listener()",
+      "name": "a waiting body does not see that its own loan is over",
+      "file": "src/state/loan-scope.ts",
+      "find": "loan.revoked || lease.isTransferring()",
+      "replace": "lease.isTransferring()",
       "kills": ["the limit leaves the holder and its counter alone, and lets the next tap run"]
     },
     {
@@ -51,7 +51,7 @@
     {
       "name": "the coach's rest is told the lease is lost for a loan",
       "file": "src/state/lease-fence.ts",
-      "find": "reported || isLoanRevoked()",
+      "find": "reported || deps.lease.isLoanOver()",
       "replace": "reported",
       "kills": [
         "a command that was given up writes nothing more when its mode write settles, and arms no guard"
@@ -60,7 +60,7 @@
     {
       "name": "writes to a unit are queued behind each other on a loan",
       "file": "src/tools/device-tools.ts",
-      "find": "        oneAtATime: isOnLoan(),\n",
+      "find": "        oneAtATime: state.lease.isOnLoan(),\n",
       "replace": "",
       "kills": ["a command that was given up has no write queued behind the one that hung"]
     },
@@ -90,7 +90,7 @@
     {
       "name": "a late end closes the coach's next session",
       "file": "src/tools/session-tools.ts",
-      "find": "  if (isLoanRevoked()) throw new LeaseLostError('session.end', resolvedSlotId);\n",
+      "find": "  if (state.lease.isLoanOver()) throw new LeaseLostError('session.end', resolvedSlotId);\n",
       "replace": "",
       "kills": [
         "\"End workout\" given up while a set is being saved does not end the coach's next session, or the other unit's"
@@ -99,7 +99,7 @@
     {
       "name": "a late end brings an ended session back",
       "file": "src/control/workout-sessions.ts",
-      "find": " && !isLoanRevoked()",
+      "find": " && !state.lease.isLoanOver()",
       "replace": "",
       "kills": [
         "\"End workout\" given up while a set is being saved does not bring back a session the coach ended",
@@ -109,7 +109,7 @@
     {
       "name": "a command that lost the units reads as done",
       "file": "src/control/run-command.ts",
-      "find": "result.outcome !== 'ok' || !isLoanRevoked()",
+      "find": "result.outcome !== 'ok' || !state.lease.isLoanOver()",
       "replace": "result.outcome !== 'never'",
       "kills": ["a command that ends well after another client took the units is not confirmed"]
     },
@@ -135,7 +135,7 @@
     {
       "name": "a late end takes the start back",
       "file": "src/control/end-workout.ts",
-      "find": "unused.length === 0 || isLoanRevoked()",
+      "find": "unused.length === 0 || state.lease.isLoanOver()",
       "replace": "unused.length === 0",
       "kills": ["\"End workout\" takes no start back once its loan is over"]
     }

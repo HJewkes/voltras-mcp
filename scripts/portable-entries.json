@@ -2,8 +2,12 @@
   "src/analytics/deload-ladder.ts",
   "src/analytics/re-entry.ts",
   "src/coaching/progression.ts",
+  "src/control/install.ts",
   "src/plan/block-calendar.ts",
   "src/plan/lint-plan.ts",
   "src/plan/muscle-frequency.ts",
-  "src/plan/specialization.ts"
+  "src/plan/specialization.ts",
+  "src/state/build-state.ts",
+  "src/state/event-bridge.ts",
+  "src/store/sqlite-store.ts"
 ]

@@ -44,8 +44,8 @@
     {
       "name": "an unlinked session is not mentioned",
       "file": "src/control/start-workout.ts",
-      "find": "if (unlinked.length === 0) return",
-      "replace": "if (unlinked.length >= 0) return",
+      "find": "if (unlinked.length === 0 && isNoted) return",
+      "replace": "if (unlinked.length >= 0 && isNoted) return",
       "kills": [
         "start workout keeps both sessions when one is not linked, and End workout links it"
       ]

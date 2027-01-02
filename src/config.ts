@@ -41,7 +41,7 @@
 // failure surfaces before bootstrapState begins. VMCP_TRUECOACH_OUTBOX throws
 // on the same terms.
 
-import { homedir } from 'node:os';
+import { environment, homeFolder, type Environment } from './host/environment.js';
 import { loadJournalConfig, type JournalConfig } from './state/journal-config.js';
 
 export type AdapterKind = 'mock' | 'node';
@@ -311,7 +311,7 @@ export interface Config {
   readonly journal: JournalConfig;
 }
 
-function loadTrueCoachConfig(env: NodeJS.ProcessEnv, home: string): TrueCoachConfig {
+function loadTrueCoachConfig(env: Environment, home: string): TrueCoachConfig {
   return Object.freeze({
     username: env.VMCP_TRUECOACH_USERNAME,
     password: env.VMCP_TRUECOACH_PASSWORD,
@@ -322,7 +322,7 @@ function loadTrueCoachConfig(env: NodeJS.ProcessEnv, home: string): TrueCoachCon
   }) satisfies TrueCoachConfig;
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+export function loadConfig(env: Environment = environment()): Config {
   const raw = env.VOLTRA_ADAPTER ?? 'node';
   if (raw !== 'mock' && raw !== 'node') {
     throw new Error(`Invalid VOLTRA_ADAPTER="${raw}". Must be "mock" or "node".`);
@@ -383,8 +383,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const mountRatingLbs = parseMountRatingLbs(env.VMCP_MOUNT_RATING_LBS);
   const loadLimitLbs = parseLoadLimitLbs(env.VMCP_LOAD_LIMIT_LBS);
   // HOME is normally set on every supported platform but is typed as
-  // possibly-undefined; fall back to os.homedir() when absent.
-  const home = env.HOME ?? homedir();
+  // possibly-undefined; fall back to the host's own when absent.
+  const home = env.HOME ?? homeFolder();
   return Object.freeze({
     adapter: raw,
     mockReportsLoad: onOffFlag(env.VMCP_MOCK_REPORTS_LOAD, 'VMCP_MOCK_REPORTS_LOAD', 'off'),

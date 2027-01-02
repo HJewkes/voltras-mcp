@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Runs the store's driver contract and a full schema upgrade on expo-sqlite, in a browser.
+// Runs the store's driver contract, a full schema upgrade and whole workouts on expo-sqlite, in a
+// browser.
 //
 // PLAYWRIGHT_CHANNEL=chrome uses an installed Chrome in place of Playwright's own browser.
 
@@ -11,7 +12,9 @@ import { chromium } from 'playwright-core';
 
 const APP_DIR = path.resolve(import.meta.dirname, '..');
 const WEB_DIR = path.join(APP_DIR, 'dist/store-check');
-const LIMIT_MS = 45_000;
+/** The workout's sets take their real time. */
+const LIMIT_MS = 120_000;
+const PARTS = ['store', 'workout'];
 const CONTENT_TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
@@ -34,14 +37,24 @@ function serve(request, response) {
   createReadStream(file).pipe(response);
 }
 
+/** One part of test/store/browser-suite.ts, with storage of its own. */
+async function runPart(browser, url) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.on('pageerror', (error) => console.error(`page error: ${error.message}`));
+  await page.goto(url);
+  await page.waitForFunction(() => globalThis.storeReport, null, { timeout: LIMIT_MS });
+  return page.evaluate(() => globalThis.storeReport);
+}
+
 async function readReport(url) {
   const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
   try {
-    const page = await browser.newPage();
-    page.on('pageerror', (error) => console.error(`page error: ${error.message}`));
-    await page.goto(url);
-    await page.waitForFunction(() => globalThis.storeReport, null, { timeout: LIMIT_MS });
-    return await page.evaluate(() => globalThis.storeReport);
+    const reports = await Promise.all(PARTS.map((part) => runPart(browser, `${url}#${part}`)));
+    return {
+      passed: reports.flatMap(({ passed }) => passed),
+      failed: reports.flatMap(({ failed }) => failed),
+    };
   } finally {
     await browser.close();
   }

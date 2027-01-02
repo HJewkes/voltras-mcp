@@ -10,6 +10,7 @@ import { log } from '../logger.js';
 import { readLiftUnits } from '../plan/lift-units.js';
 import { loadCeilingLbs } from '../state/load-ceiling.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
+import { isSetAside } from '../state/set-aside.js';
 import {
   LOCAL_USER_ID,
   type StoredExerciseSetup,
@@ -127,6 +128,7 @@ function readUnits(state: ServerState): OfferUnit[] {
     return {
       slotId,
       connected: client.isConnected,
+      isSetAside: isSetAside(state, slot),
       deviceId: live.snapshotDevice().deviceId,
       sessionId: session?.sessionId,
       exerciseId: session?.exerciseId,

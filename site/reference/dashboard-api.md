@@ -21,6 +21,7 @@ sources:
   - src/control/start-workout.ts
   - src/control/end-workout.ts
   - src/control/next-exercise.ts
+  - src/control/skip-exercise.ts
   - src/control/offered-load.ts
   - src/control/apply-load.ts
   - src/control/read-offer.ts
@@ -470,8 +471,8 @@ only when no unit may be loaded, and an unknown load counts as loaded. Then the 
 
 Every other control route is a command: one `POST` for one thing a tap may do between sets.
 **[Connect](#connect), [Start workout](#start-workout), [End workout](#end-workout),
-[Next exercise](#next-exercise), [Apply planned load](#apply-planned-load) and
-[Step the load](#step-the-load)**. The live page has buttons for the three workout commands
+[Next exercise](#next-exercise), [Skip exercise](#skip-exercise),
+[Apply planned load](#apply-planned-load) and [Step the load](#step-the-load)**. The live page has buttons for the three workout commands
 (`src/dashboard/spa/control/WorkoutButtons.tsx`), and one for connecting, with or without a
 planned workout (`src/dashboard/spa/control/Connect.tsx`). This is what they share (`src/control/run-command.ts`).
 
@@ -569,17 +570,20 @@ cleared does not hide it: the tap is refused, and `message` says why.
 [`plan.attach_to_session`](/reference/plan) does. [End workout](#end-workout) takes that back when no
 set was recorded.
 
-| `outcome` | `error`              | What is left                                                       |
-| --------- | -------------------- | ------------------------------------------------------------------ |
-| `refused` | `workout_changed`    | Nothing changed. It is not the workout the server offers today     |
-| `refused` | `session_open`       | Nothing changed. A repeat after a success gets this                |
-| `refused` | `workout_unfinished` | Nothing changed. A workout can be continued. Do that, or end it    |
-| `refused` | `RETURN_NOT_CLEARED` | Nothing changed. `message` says why                                |
-| `refused` | `no_unit`            | Nothing changed. No unit is connected                              |
-| `refused` | `no_cable_lift`      | Nothing changed. The units cannot record any lift in it            |
-| `failed`  | `start_failed`       | Every session it opened has ended, and it can start again          |
-| `failed`  | `start_not_undone`   | A session is still open where `sessionOpen` is `true`. End it      |
-| `failed`  | `link_failed`        | Every session is open, but one is not linked. End workout links it |
+| `outcome` | `error`                | What is left                                                       |
+| --------- | ---------------------- | ------------------------------------------------------------------ |
+| `refused` | `workout_changed`      | Nothing changed. It is not the workout the server offers today     |
+| `refused` | `session_open`         | Nothing changed. A repeat after a success gets this                |
+| `refused` | `workout_unfinished`   | Nothing changed. A workout can be continued. Do that, or end it    |
+| `refused` | `RETURN_NOT_CLEARED`   | Nothing changed. `message` says why                                |
+| `refused` | `no_unit`              | Nothing changed. No unit is connected                              |
+| `refused` | `no_cable_lift`        | Nothing changed. The units cannot record any lift in it            |
+| `refused` | `bar_needs_both_units` | Nothing changed. See [Skip exercise](#skip-exercise)               |
+| `refused` | `nothing_left`         | Nothing changed. Every cable lift was skipped                      |
+| `failed`  | `start_failed`         | Every session it opened has ended, and it can start again          |
+| `failed`  | `start_not_undone`     | A session is still open where `sessionOpen` is `true`. End it      |
+| `failed`  | `link_failed`          | Every session is open, but one is not linked. End workout links it |
+| `failed`  | `skip_not_saved`       | The workout is open, but the skipped lift is not marked            |
 
 A session nobody ended does not block a start once it has been idle for 6 hours: the start replaces
 it. After `start_failed` such a session can still read `sessionOpen: true`.
@@ -654,6 +658,9 @@ the id is not the one offered now. With no set recorded it answers `still_done`,
 restart nobody knows which link the coach made.
 
 A session idle for 6 hours is ended at its last rep, and is not counted as part of this workout.
+`result.mayStillBeLoaded` is a warning: `[{ deviceId, slot }]`, the units the lifter went on without.
+Each may still hold a load, so show it with the unit's own controls as the way to clear it. It is
+left out when there is none. No dashboard screen can go on without a unit yet.
 After `complete_failed` or `end_failed`, a new tap with a new `actionId` finishes the job.
 
 ### Next exercise
@@ -676,26 +683,51 @@ command would refuse whatever id it was sent; an open set does not make it `null
 - A free-weight lift is passed over, because the units never record it.
 - The two lifts of a superset are two rows, so it moves from the first to the second and then on. It
   never goes back for another round.
-- A lift that was skipped is not offered again.
+- A lift that was passed over, or [skipped](#skip-exercise), is not offered again.
 - A lift planned twice in a row counts as one. If it is planned twice with others between, and its
   places lead to different lifts, the command is refused.
 
-| `outcome` | `error`             | What is left                                                          |
-| --------- | ------------------- | --------------------------------------------------------------------- |
-| `refused` | `next_changed`      | Nothing changed. The next lift is not the one the screen showed       |
-| `refused` | `set_open`          | Nothing changed. "Finish the set first."                              |
-| `refused` | `no_session`        | Nothing changed. No session is open                                   |
-| `refused` | `no_linked_plan`    | Nothing changed. No session is linked to a planned workout            |
-| `refused` | `not_in_plan`       | Nothing changed. The current lift is not in that workout              |
-| `refused` | `last_exercise`     | Nothing changed. No cable lift comes after this one                   |
-| `refused` | `repeated_exercise` | Nothing changed. The current lift is planned more than once           |
-| `refused` | `unknown_exercise`  | Nothing changed. The next lift is not in the catalog                  |
-| `refused` | `guest_session`     | Nothing changed. A guest is lifting on a unit                         |
-| `refused` | `units_differ`      | Nothing changed. The coach set the units to different lifts           |
-| `failed`  | `move_failed`       | Every unit is still on the old lift                                   |
-| `failed`  | `half_moved`        | One unit moved. `units` says where each is, and a new tap finishes it |
+| `outcome` | `error`                | What is left                                                          |
+| --------- | ---------------------- | --------------------------------------------------------------------- |
+| `refused` | `next_changed`         | Nothing changed. The next lift is not the one the screen showed       |
+| `refused` | `set_open`             | Nothing changed. "Finish the set first."                              |
+| `refused` | `no_session`           | Nothing changed. No session is open                                   |
+| `refused` | `no_linked_plan`       | Nothing changed. No session is linked to a planned workout            |
+| `refused` | `not_in_plan`          | Nothing changed. The current lift is not in that workout              |
+| `refused` | `last_exercise`        | Nothing changed. No cable lift comes after this one                   |
+| `refused` | `repeated_exercise`    | Nothing changed. The current lift is planned more than once           |
+| `refused` | `unknown_exercise`     | Nothing changed. The next lift is not in the catalog                  |
+| `refused` | `guest_session`        | Nothing changed. A guest is lifting on a unit                         |
+| `refused` | `units_differ`         | Nothing changed. The coach set the units to different lifts           |
+| `refused` | `bar_needs_both_units` | Nothing changed. See [Skip exercise](#skip-exercise)                  |
+| `failed`  | `move_failed`          | Every unit is still on the old lift                                   |
+| `failed`  | `half_moved`           | One unit moved. `units` says where each is, and a new tap finishes it |
 
 A session idle for 6 hours is not part of the workout, and is left alone.
+
+### Skip exercise
+
+Once the lifter went on without a unit, a lift that needs both units on one bar cannot be done.
+[Next exercise](#next-exercise) and [Start workout](#start-workout) answer it with
+`bar_needs_both_units`, and `result.exercise` is `{ id, name }`, so a screen can offer "Skip it"
+beside "Connect the unit". A lift whose setup cannot be read is treated the same way.
+
+`POST /api/control/skip-exercise` takes that id as `exerciseId` (`src/control/skip-exercise.ts`). It
+needs `VMCP_DASHBOARD_CONTROL` at `workout` or higher. It marks the lift as skipped, not done, and
+sends nothing to a unit. The session stays on the lift in hand, and Next exercise then leads to the
+lift after it, which can be skipped the same way. `result` on `ok` is
+`{ workoutId, skipped: { id, name } }`.
+
+A workout that is not open yet has nothing to mark. There, Start workout takes the ids in
+`skipExerciseIds` and opens on the first lift that is left. An id of a lift the units can do changes
+nothing.
+
+It refuses for the same reasons as Next exercise, and for one more:
+
+| `outcome` | `error`          | What is left                                |
+| --------- | ---------------- | ------------------------------------------- |
+| `refused` | `not_skippable`  | Nothing changed. The units can do this lift |
+| `failed`  | `skip_not_saved` | Nothing is skipped. Tap again               |
 
 ### The offered load
 

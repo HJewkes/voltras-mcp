@@ -12,6 +12,7 @@
     "nativewind-env.d.ts",
     "bluetooth",
     "host",
+    "runtime",
     "screens",
     "src",
     "store",

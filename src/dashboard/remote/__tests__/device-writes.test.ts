@@ -45,6 +45,7 @@ describe.each(['phone', 'ipad'] as const)('a paired %s', (kind) => {
       'continue_workout',
       'end_workout',
       'next_exercise',
+      'skip_exercise',
     ];
     const taps = ['apply_offered_load', 'step_load', ...workout];
     const names = taps.map((name) => `control.${name}`);

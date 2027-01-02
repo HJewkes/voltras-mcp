@@ -12,7 +12,8 @@ import {
   RELEASE_ANSWER_MS,
   releaseLoad,
 } from '../release-load.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { RELEASE_BODY_WAIT_MS } from '../../dashboard/control-routes.js';
 import { addUnit, connectSlowUnit, dropWhileLoaded } from './fixtures/release-units.js';
 

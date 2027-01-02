@@ -44,7 +44,7 @@ Stdio is single-client by transport design — each Claude Code session spawns i
 - `src/server.ts` — MCP server bootstrap (peer task)
 - `src/tools/` — domain-grouped tool modules (`device.*`, `session.*`, `set.*`, `metrics.*`, `exercise.*`, `mock.*`)
 - `src/resources/` — `voltra://device/current`, `voltra://session/active`, `voltra://set/active`
-- `src/state/` — in-process `LiveState` collector + SDK `event-bridge`
+- `src/state/` — in-process `LiveState` collector + SDK `event-bridge`; `build-state.ts` builds the `ServerState` from open parts on any host, `bootstrap-state.ts` opens this server's
 - `src/store/` — `node:sqlite`-backed `SessionStore`
 - `src/docs/` — pure renderers + confidentiality guard behind `npm run docs:reference`, the screenshot definition behind `npm run docs:captures`, and the preview seeds behind `npm run dashboard:preview`
 - `src/host/` — the only Node code that shared files may import; the app build swaps each file for its own version, so a new one is also listed in `HOST_FILES` in `scripts/check-portable.mjs`

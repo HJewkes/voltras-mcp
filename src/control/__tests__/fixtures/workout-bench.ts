@@ -4,11 +4,11 @@ import { randomUUID } from 'node:crypto';
 import { vi } from 'vitest';
 
 import { loadConfig } from '../../../config.js';
-import { bootstrapState, type ServerState } from '../../../state/server-state.js';
-import { captureDeviceHandlers } from '../../capture-device-handlers.js';
+import { bootstrapState } from '../../../state/bootstrap-state.js';
+import type { ServerState } from '../../../state/server-state.js';
 import { readFreshness } from '../../freshness.js';
 import { CommandRunner, type ControlCommand } from '../../run-command.js';
-import type { WorkoutDeps } from '../../workout-sessions.js';
+import { coachTools } from './coach-tools.js';
 import { addUnit } from './release-units.js';
 
 const BOOT = 'boot-1';
@@ -22,7 +22,8 @@ export type Bench = Awaited<ReturnType<typeof setUpBench>>;
 export async function setUpBench(dbPath = ':memory:') {
   const config = loadConfig({ VOLTRA_ADAPTER: 'mock', VMCP_DB_PATH: dbPath });
   const state = await bootstrapState(config);
-  const deps: WorkoutDeps = { state, handlers: captureDeviceHandlers(state) };
+  /** The same tools with no loan, as the coach runs them. */
+  const deps = { state, handlers: coachTools(state) };
   if ((await state.store.getTrainingProgram('prog')) === undefined) await seedPlan(state);
   /** Every write that reached a synthetic unit. */
   const writes: string[] = [];

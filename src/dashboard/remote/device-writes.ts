@@ -13,9 +13,9 @@ const EFFORT_ACTIONS = ['set.report_effort', 'set.clear_effort'];
 const SELF_REPORTS = ['profile.log_bodyweight', 'profile.log_weekly_checkin', 'session.checkin'];
 
 /**
- * "Release load" (VW-848), "Connect" (VW-1280), "Continue" (VW-1282) and the five taps (VW-1143,
- * VW-1162). The routes also refuse while `VMCP_DASHBOARD_CONTROL` is below their level, and a name
- * alone opens no route.
+ * "Release load" (VW-848), "Connect" (VW-1280), "Continue" (VW-1282) and the taps on a workout and
+ * its load (VW-1143, VW-1162, VW-1301). The routes also refuse while `VMCP_DASHBOARD_CONTROL` is
+ * below their level, and a name alone opens no route.
  */
 const CONTROL = [
   'control.release_load',
@@ -26,6 +26,7 @@ const CONTROL = [
   'control.continue_workout',
   'control.end_workout',
   'control.next_exercise',
+  'control.skip_exercise',
 ];
 
 const ALLOWED: readonly string[] = [

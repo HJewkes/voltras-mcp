@@ -579,6 +579,8 @@ export interface DeviceSetSummaryBlock {
  *   * `'disconnect'`         — connection loss cascade.
  *   * `'session_end'`        — explicit `session.end` cascade.
  *   * `'guided_load_exited'` — `device.exit_guided_load` reap path.
+ *   * `'app_left'`           — the phone app was left or stopped with the set open.
+ *   * `'unit_set_aside'`     — the lifter went on without a unit that lost its link.
  *   * `'tool'`               — explicit `set.end` MCP-tool path.
  *
  * The optional `deviceSummary` carries the device-asserted rep count +
@@ -760,7 +762,9 @@ export type SetClosedBy =
   | 'inactivity_timeout'
   | 'disconnect'
   | 'session_end'
-  | 'guided_load_exited';
+  | 'guided_load_exited'
+  | 'app_left'
+  | 'unit_set_aside';
 
 /**
  * Map a finalize `cause` + `partialReason` to the unified `closed_by`
@@ -776,6 +780,8 @@ export function closedByFor(cause: SetEndedCause, partialReason: string | undefi
   if (partialReason === 'disconnect') return 'disconnect';
   if (partialReason === 'session_end') return 'session_end';
   if (partialReason === 'guided_load_exited') return 'guided_load_exited';
+  if (partialReason === 'app_left') return 'app_left';
+  if (partialReason === 'unit_set_aside') return 'unit_set_aside';
   return 'tool';
 }
 

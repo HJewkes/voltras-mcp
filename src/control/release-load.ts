@@ -53,6 +53,8 @@ export interface DashboardControl {
   restNext(offered: NextExercise | null): Promise<RestNext | null>;
   /** The workout a restart cut off (VW-1282), or null below level `workout`. */
   unfinishedWorkout(): Promise<UnfinishedWorkout | null>;
+  /** What a "Skip it" tap would pass over, while `nextExercise` is null because of it (VW-1301). */
+  skippableExercise(): Promise<NextExercise | null>;
 }
 
 export function createDashboardControl(
@@ -65,6 +67,7 @@ export function createDashboardControl(
   todaysWorkout: DashboardControl['todaysWorkout'] = () => Promise.resolve(null),
   restNext: DashboardControl['restNext'] = () => Promise.resolve(null),
   readUnfinished: DashboardControl['unfinishedWorkout'] = () => Promise.resolve(null),
+  skippable: DashboardControl['skippableExercise'] = () => Promise.resolve(null),
 ): DashboardControl {
   const bootId = randomUUID();
   const isWorkoutOn = controlIncludes(config.dashboardControl, 'workout');
@@ -82,6 +85,7 @@ export function createDashboardControl(
     offeredLoad: () => (isLoadOn ? readOffer() : Promise.resolve(null)),
     restNext,
     unfinishedWorkout: () => (isWorkoutOn ? readUnfinished() : Promise.resolve(null)),
+    skippableExercise: skippable,
   });
 }
 
