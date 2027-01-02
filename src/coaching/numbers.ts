@@ -4,13 +4,18 @@
 // gives a reason names the keys it used, so a screen can say "sourced", "inferred" or "our choice"
 // beside each one.
 //
-// The ceilings in `lint-plan.ts` and the steps in `computeProgressionDelta` are still private to
-// their files. They join this record when those files export them.
+// The steps in `computeProgressionDelta` are still private to their file. They join this record
+// when it exports them.
 
 import { BREAK_BAND_MAX_DAYS } from '../analytics/re-entry.js';
 import { DELOAD_LADDER_CONSTANTS } from '../analytics/deload-ladder.js';
 import { FEELER_DEFAULT_TOP_SET_RIR } from '../analytics/feeler-ramp.js';
 import { GOAL_BAND_CONSTANTS } from '../analytics/goal-band.js';
+import {
+  HARD_SETS_PER_MUSCLE_PER_WEEK_CEILING,
+  SETS_PER_EXERCISE_CEILING,
+  SETS_PER_MUSCLE_PER_SESSION_CEILING,
+} from '../plan/lint-plan.js';
 import { BEGINNER_ROTATION_CAP } from '../plan/lint-rotation.js';
 import { GOAL_GUARDRAIL_THRESHOLDS } from '../tools/goal-guardrails.js';
 import { ACCUMULATION_CEILING, UNKNOWN_TOLERANCE_WEEKS } from '../tools/plan-brief-cadence.js';
@@ -37,6 +42,12 @@ function ourChoice<const T>(value: T, why: string) {
   } as const;
 }
 
+/** A ceiling the plan checks state for a tier. A tier with none has no key here. */
+function stated(ceiling: number | null): number {
+  if (ceiling === null) throw new Error('no ceiling is stated for this tier');
+  return ceiling;
+}
+
 const LADDER = 'rp-s2-fatigue-reduction-ladder';
 const INTERMEDIATE_RATIO = 'rp-s5-accumulation-deload-ratio-intermediate';
 const ADVANCED_RATIO = 'rp-s6-accumulation-deload-ratio-advanced';
@@ -47,6 +58,8 @@ const PROGRESS_SLOWLY = 'rp-s5-frequency-progression-conservative';
 const COMPOUND_REPS = 'rp-s5-rep-range-by-compound-type';
 const BEGINNER_REPS = 'rp-s4-beginner-rep-range-5-10';
 const SET_RULE = 'rp-s5-set-addition-decision-rule';
+const START_LOW = 'rp-s5-volume-err-low-first-week';
+const EFFORT = 'rp-s7-rir-self-report-accuracy-by-tier, rp-s4-beginner-rir-floor-progression';
 
 /**
  * The six choices the owner has not answered yet. Each holds the recommended value, and an answer
@@ -97,6 +110,11 @@ const DAY_NUMBERS = {
   beginnerPushLegsPullDays: sourced(6, 'rp-s4-beginner-split-by-frequency'),
   /** From this many days an intermediate trains upper and lower body on different days. */
   intermediateUpperLowerFewestDays: inferred(4, SPLIT_TRADEOFFS),
+  /** Front and rear delts, abs and obliques: no source states a band for them. */
+  daysForAMuscleWithNoBand: ourChoice(
+    2,
+    'The low end that the other muscles share, for the muscles no source gives a weekly band.',
+  ),
   /** What the source's one day off leaves. */
   mostTrainingDays: inferred(6, LADDER),
   fewestDaysOff: sourced(1, LADDER),
@@ -110,6 +128,26 @@ const LIFT_NUMBERS = {
 } as const;
 
 const DOSE_NUMBERS = {
+  /** Week 1 for a beginner or an intermediate, and the fewest a lift gets when time is short. */
+  startingSetsPerLift: sourced(2, 'rp-s5-set-addition-not-progression-tool'),
+  beginnerMostSetsPerLift: sourced(stated(SETS_PER_EXERCISE_CEILING.beginner), START_LOW),
+  intermediateMostSetsPerLift: sourced(stated(SETS_PER_EXERCISE_CEILING.intermediate), START_LOW),
+  beginnerMostSetsPerMusclePerSession: sourced(
+    stated(SETS_PER_MUSCLE_PER_SESSION_CEILING.beginner),
+    START_LOW,
+  ),
+  intermediateMostSetsPerMusclePerSession: sourced(
+    stated(SETS_PER_MUSCLE_PER_SESSION_CEILING.intermediate),
+    START_LOW,
+  ),
+  /** No source states a weekly ceiling for the other tiers. */
+  beginnerMostWeeklySetsPerMuscle: sourced(
+    stated(HARD_SETS_PER_MUSCLE_PER_WEEK_CEILING.beginner),
+    START_LOW,
+  ),
+  /** `high` is week 1 and `low` the last hard week. A beginner does not track it. */
+  intermediateRepsInReserve: sourced({ low: 0, high: 3 }, EFFORT),
+  advancedRepsInReserve: sourced({ low: 2, high: 3 }, EFFORT),
   advancedSetsWhenNotReported: ourChoice(
     2,
     'An advanced lifter who has not said how many sets they run starts low, and the draft asks.',
