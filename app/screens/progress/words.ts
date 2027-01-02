@@ -5,6 +5,7 @@ import { lbsText } from '../../../src/ui/planner/load-words';
 import type {
   BodyweightNow,
   DoneSet,
+  LiftGoal,
   MuscleSets,
   PastWorkoutSummary,
   ProgressView,
@@ -54,9 +55,28 @@ export function bodyweightText({ weekAverageLbs, last }: BodyweightNow): string 
   return last === null ? 'Not weighed yet' : `${last.lbs} lb on ${shortDate(last.on)}`;
 }
 
-/** One line under each part's name. */
-export function partTexts(view: ProgressView): Record<ProgressPart, string> {
-  const { workouts, since, newestRecord, mostTrained, goals, bodyweight } = view;
+type Standing = 'met' | 'on track' | 'behind' | 'missed' | 'not judged';
+const STANDINGS: readonly Standing[] = ['met', 'on track', 'behind', 'missed', 'not judged'];
+
+function standingOf({ verdict, pace }: LiftGoal): Standing {
+  if (verdict === 'met' || verdict === 'missed') return verdict;
+  if (verdict !== 'open' || pace === null) return 'not judged';
+  return pace === 'on_track' ? 'on track' : 'behind';
+}
+
+/** `1 met, 2 on track`: how the goals stand, which early in a block says more than how many are met. */
+export function goalsText(goals: readonly LiftGoal[]): string {
+  if (goals.length === 0) return 'No lift goals this block';
+  const all = goals.map(standingOf);
+  return STANDINGS.map((one) => ({ one, count: all.filter((each) => each === one).length }))
+    .filter(({ count }) => count > 0)
+    .map(({ one, count }) => `${count} ${one}`)
+    .join(', ');
+}
+
+/** One line under each part's name. The goals' line comes from their own page. */
+export function partTexts(view: ProgressView): Record<Exclude<ProgressPart, 'goals'>, string> {
+  const { workouts, since, newestRecord, mostTrained, bodyweight } = view;
   return {
     calendar:
       since === null
@@ -70,10 +90,6 @@ export function partTexts(view: ProgressView): Record<ProgressPart, string> {
       mostTrained === null
         ? 'No sets in the last full week'
         : `Most last full week: ${MUSCLE_WORDS[mostTrained.muscle].toLowerCase()}, ${plural(mostTrained.done, 'set')}`,
-    goals:
-      goals.of === 0
-        ? 'No lift goals this block'
-        : `${goals.met} of ${plural(goals.of, 'lift goal')} met this block`,
     weight: bodyweightText(bodyweight),
   };
 }

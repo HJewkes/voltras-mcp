@@ -3,6 +3,7 @@ import type {
   BodyweightNow,
   GoalsView,
   LiftDay,
+  LiftGoal,
   LiftView,
   MuscleWeek,
   ReadLbs,
@@ -28,7 +29,8 @@ test('with nothing done yet, every line of the first page says so in words', asy
     ...{ goals: { met: 0, of: 0 }, bodyweight: NEVER_WEIGHED },
   };
   const calendar = { today: progress.today, workouts: [] };
-  await open('/progress', { source: sourceWith({ progress, calendar }) });
+  const goals = { ...(await madeUp({ page: 'goals' })), goals: [] };
+  await open('/progress', { source: sourceWith({ progress, calendar, goals }) });
 
   for (const words of [
     ...['No workouts yet', 'No records yet', 'No sets in the last full week'],
@@ -198,6 +200,8 @@ test('another week can be picked', async () => {
 
 // --- goals ---
 
+const ON_TRACK = { verdict: 'open', pace: 'on_track' } as const;
+
 async function goalsWith(changed: Partial<GoalsView>) {
   return sourceWith({ goals: { ...(await madeUp({ page: 'goals' })), ...changed } });
 }
@@ -208,6 +212,33 @@ test('with no block there are no goals, and the rest stays', async () => {
 
   expect(screen.getByText('No block is running, so there are no lift goals.')).toBeOnTheScreen();
   expect(screen.getByText('Not weighed yet')).toBeOnTheScreen();
+});
+
+test.each<[string, Pick<LiftGoal, 'verdict' | 'pace'>[]]>([
+  ['3 on track', [ON_TRACK, ON_TRACK, ON_TRACK]],
+  ['2 on track, 1 behind', [ON_TRACK, { verdict: 'open', pace: 'behind' }, ON_TRACK]],
+  ['1 met, 2 on track', [ON_TRACK, { verdict: 'met', pace: null }, ON_TRACK]],
+  [
+    '1 missed, 2 not judged',
+    [
+      { verdict: 'open', pace: null },
+      { verdict: 'too_little_data', pace: null },
+      { verdict: 'missed', pace: null },
+    ],
+  ],
+])('the Goals row says how they stand: %s', async (words, standings) => {
+  const [goal] = (await madeUp({ page: 'goals' })).goals;
+  const goals = standings.map((one, i) => ({ ...goal!, ...one, goalId: String(i) }));
+  await open('/progress', { source: await goalsWith({ goals }) });
+
+  expect(screen.getByText(words)).toBeOnTheScreen();
+});
+
+test('goals that cannot be read leave the other rows as they are', async () => {
+  await open('/progress', { source: sourceWith({ goals: new Error('gone') }) });
+
+  expect(screen.getByText('Could not be read')).toBeOnTheScreen();
+  expect(screen.getByText(/^Newest: /)).toBeOnTheScreen();
 });
 
 test('a block without goals says so', async () => {
