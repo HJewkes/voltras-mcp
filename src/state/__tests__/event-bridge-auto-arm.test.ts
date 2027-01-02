@@ -562,6 +562,20 @@ describe('inactivity safety net honours the requested timeout (VW-164)', () => {
     expect(h.live.set).toBeUndefined();
     vi.useRealTimers();
   });
+
+  it('keeps a long set in one piece while its reps are all that is heard of it', () => {
+    const h = makeHarness({ autoArm: 'off' });
+    armSet(h.live);
+
+    for (let rep = 0, seq = 0; rep < 12; rep += 1) {
+      seq = feedShapedRep(h.client, seq, WORKING_SHAPE);
+      vi.advanceTimersByTime(10_000);
+    }
+
+    expect(h.live.set).toMatchObject({ setId: 'set-1' });
+    expect(h.live.set!.reps).toHaveLength(12);
+    vi.useRealTimers();
+  });
 });
 
 describe("auto-armed sets take the plan row's watch (VW-718)", () => {

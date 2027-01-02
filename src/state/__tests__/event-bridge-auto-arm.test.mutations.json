@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a rep does not keep its set alive",
+      "file": "src/state/event-bridge.ts",
+      "find": "      if (nextRepCount !== previousRepCount) {\n        live.markActivity(Date.now());\n",
+      "replace": "      if (nextRepCount !== previousRepCount) {\n",
+      "kills": [
+        "inactivity safety net honours the requested timeout (VW-164) keeps a long set in one piece while its reps are all that is heard of it"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a side seen late is a set of its own",
+      "file": "src/state/bilateral-reconciler.ts",
+      "find": "return both > longer / 2;",
+      "replace": "return false;",
+      "kills": [
+        "BilateralReconciler.record — pairing pairs a side that was seen late while both sides were lifting"
+      ]
+    },
+    {
+      "name": "any time in common makes one set",
+      "file": "src/state/bilateral-reconciler.ts",
+      "find": "return both > longer / 2;",
+      "replace": "return both > 0;",
+      "kills": [
+        "BilateralReconciler.record — pairing does not pair a late side: little time in common"
+      ]
+    }
+  ]
+}

@@ -13,6 +13,11 @@
 // beginning the same paired set within a couple of seconds. Sequential sets on
 // one side (minutes apart) and same-slot solo sets never pair.
 //
+// A start is when the server first saw reps, so one side can be seen late while
+// both arms work (VW-1323). Left unpaired, one effort counts as two sets. So two
+// closes of one lifter's lift also pair when both were lifting for most of the
+// longer set.
+//
 // The reconciler is fed from the finalize path (`finalizeSet` in
 // `src/tools/set-tools.ts`): every set close calls `record`, which either
 // stashes the close awaiting its partner or, on a match, returns the
@@ -44,6 +49,11 @@ export interface BilateralSetClose {
   sessionId: string;
   /** Set start time in epoch ms (the pairing key). */
   startedAtMs: number;
+  /** Set end time in epoch ms. Without it a close pairs by its start alone. */
+  endedAtMs?: number;
+  exerciseId?: string;
+  /** Absent: the owner. */
+  lifter?: string;
   repCount: number;
   /**
    * Header weight of the close, when one was recorded. Absent as of schema v6:
@@ -94,6 +104,17 @@ export function isRepCountDivergent(a: number, b: number): boolean {
   return Math.abs(a - b) >= 1;
 }
 
+/** One lifter's lift, with both sides working for most of the longer set. */
+function isSameEffort(a: BilateralSetClose, b: BilateralSetClose): boolean {
+  if (a.endedAtMs === undefined || b.endedAtMs === undefined) return false;
+  if (a.exerciseId === undefined || a.exerciseId !== b.exerciseId || a.lifter !== b.lifter) {
+    return false;
+  }
+  const both = Math.min(a.endedAtMs, b.endedAtMs) - Math.max(a.startedAtMs, b.startedAtMs);
+  const longer = Math.max(a.endedAtMs - a.startedAtMs, b.endedAtMs - b.startedAtMs);
+  return both > longer / 2;
+}
+
 /**
  * Pairs opposite-slot set closes by set-start proximity and reports rep-count
  * divergences. Single-slot (non-bilateral) sessions never emit — every close
@@ -115,10 +136,10 @@ export class BilateralReconciler {
       return undefined;
     }
     this.evictStale(close.startedAtMs);
-    const idx = this.pending.findIndex(
-      (p) =>
-        p.slotId !== close.slotId && Math.abs(p.startedAtMs - close.startedAtMs) <= this.windowMs,
-    );
+    const others = (pairs: (p: BilateralSetClose) => boolean): number =>
+      this.pending.findIndex((p) => p.slotId !== close.slotId && pairs(p));
+    const together = others((p) => Math.abs(p.startedAtMs - close.startedAtMs) <= this.windowMs);
+    const idx = together === -1 ? others((p) => isSameEffort(p, close)) : together;
     if (idx === -1) {
       this.pending.push(close);
       return undefined;
@@ -135,11 +156,13 @@ export class BilateralReconciler {
 
   /**
    * Drop pending closes whose start is more than `windowMs` before the
-   * incoming close — since start times only advance, they can no longer pair.
+   * incoming close, unless they were still lifting when it started.
    * Keeps the buffer bounded to the handful of in-flight unmatched closes.
    */
   private evictStale(nowStartMs: number): void {
-    this.pending = this.pending.filter((p) => nowStartMs - p.startedAtMs <= this.windowMs);
+    this.pending = this.pending.filter(
+      (p) => nowStartMs - p.startedAtMs <= this.windowMs || (p.endedAtMs ?? 0) > nowStartMs,
+    );
   }
 
   /** Test-only: number of unmatched closes currently held. */
