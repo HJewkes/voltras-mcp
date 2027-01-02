@@ -1,0 +1,29 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a rest tap pushes no snapshot to the open streams",
+      "file": "src/dashboard/server.ts",
+      "find": "event.type === 'set' || event.type === 'rest' || event.type === 'stopping'",
+      "replace": "event.type === 'set' || event.type === 'stopping'",
+      "kills": ["a rest tap pushes the new rest to every open stream"]
+    },
+    {
+      "name": "a failed transaction keeps its tap",
+      "file": "src/dashboard/rest-routes.ts",
+      "find": "    if (applied) deps.adjustment.remove(request.actionId);",
+      "replace": "",
+      "kills": ["a rest tap leaves no change when its transaction fails"]
+    },
+    {
+      "name": "the snapshot names a running rest while a set is open",
+      "file": "src/dashboard/server.ts",
+      "find": "  return isSetOpen ? { restId: null, elapsedMs: null, taps: [] } : reading;",
+      "replace": "  return isSetOpen && false ? { restId: null, elapsedMs: null, taps: [] } : reading;",
+      "kills": [
+        "the snapshot rest names no rest while a set is open, and gives the taps back if it closes empty",
+        "the snapshot rest gives a page no clock and nothing to tap while a set is open"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a wrong try does not count towards the limit",
+      "file": "src/dashboard/remote/pairing-codes.ts",
+      "find": "      live.wrongTries += 1;\n",
+      "replace": "",
+      "kills": [
+        "a pairing code refuses the correct code after five wrong tries",
+        "a pairing code counts a try that is not even a string"
+      ]
+    },
+    {
+      "name": "a try that is not a string does not count",
+      "file": "src/dashboard/remote/pairing-codes.ts",
+      "find": "    if (live === null) return null;\n",
+      "replace": "    if (live === null || typeof submitted !== 'string') return null;\n",
+      "kills": ["a pairing code counts a try that is not even a string"]
+    },
+    {
+      "name": "a used code stays live",
+      "file": "src/dashboard/remote/pairing-codes.ts",
+      "find": "    this.#live = null;\n    return live.offer;",
+      "replace": "    return live.offer;",
+      "kills": [
+        "a pairing code gives back what the owner chose, once",
+        "a pairing code lets exactly one of two simultaneous tries succeed"
+      ]
+    }
+  ]
+}

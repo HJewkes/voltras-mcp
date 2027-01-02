@@ -39,10 +39,13 @@ import { UserFacingError } from '../errors.js';
 import { VoltraClient } from '@voltras/node-sdk';
 import type { VoltraManager } from '@voltras/node-sdk';
 import { setCatalog } from '@voltras/workout-analytics';
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { ClientId, ClientConnection } from '../client-connection.js';
 import { WriteLease } from './write-lease.js';
+import { readEarlierMarks } from './guided-load-marks.js';
 import { readSlotLoadState, type LoadUncertainty } from './load-state.js';
+import { readLoadMemory, type LoadMemory, type RememberedLoad } from './load-record.js';
+import type { StartLink } from './start-links.js';
+import type { UnloadHold } from './unload-hold.js';
 
 import type { Config } from '../config.js';
 import type { CapturedTools } from '../actions/capture-handlers.js';
@@ -63,10 +66,15 @@ import { SetWatchdog } from './set-watchdog.js';
 import { ModeRevertGuard } from './mode-revert-guard.js';
 import { CoercionWatch } from './coercion-watch.js';
 import { BilateralReconciler } from './bilateral-reconciler.js';
+import { RestAdjustment } from './rest-adjustment.js';
 import { RestTimerRegistry } from './rest-timer.js';
+import type { DashboardControl } from '../control/release-load.js';
+import type { ReplayRecord } from './replay-record.js';
 import type { CableRestTracker } from './cable-rest.js';
 import type { MotorReleaseRecord } from './motor-release.js';
 import type { StallWatch } from './stall-watch.js';
+import type { ResourceNotifier } from './event-hub.js';
+import { claimBeforeRadioUse, UnitOwner } from './unit-owner.js';
 import { createPassiveScanState, type PassiveScanState } from './passive-scanner.js';
 import { SlotBindingsStore } from './slot-bindings.js';
 import type { PushTimer } from '../tools/timer-tools.js';
@@ -196,6 +204,8 @@ export interface SlotState {
    * plain `unloaded`. See `readSlotLoadState`.
    */
   loadUncertainty?: LoadUncertainty;
+  /** The unloads still running on this slot (VW-1198). See `unload-hold.ts`. */
+  unloadHold?: UnloadHold;
 }
 
 export const PRIMARY_SLOT = 'primary' as const;
@@ -233,9 +243,11 @@ export const MAX_SLOTS = 2;
  *   1. `set.start` engages the motor via `startRecording()` and only installs
  *      the active set AFTER that BLE round-trip (`set-tools.ts`). The
  *      `setStartInFlight` latch marks exactly that window.
- *   2. Guided load and rowing keep the cable continuously hot with no active
- *      set at all — `deriveLoadState` is what reports those. A guided load
- *      that timed out reads `unknown` (VW-998), which pins like `loaded`.
+ *   2. The cable can be loaded with no active set at all: a guided load,
+ *      rowing, or a motor the device reports engaged — `deriveLoadState` is
+ *      what reports those. A guided load that timed out (VW-998) or a unit
+ *      that has not reported its motor state (VW-1026) reads `unknown`, which
+ *      pins like `loaded`.
  *   3. An isometric hold occupies the device for minutes without a set.
  *
  * Biased to over-report, deliberately: a false `true` costs a client an
@@ -243,15 +255,39 @@ export const MAX_SLOTS = 2;
  * to another session while someone is attached to a loaded cable.
  */
 export function isDeviceEngaged(state: ServerState): boolean {
-  for (const slot of state.slots.values()) {
-    if (slot.setStartInFlight === true) return true;
-    if (slot.live.snapshotSet() !== undefined) return true;
-    // A release still waiting on the lifter leaves the cable loaded (VW-1001).
-    if (slot.motorRelease !== undefined) return true;
-    if (!slot.client.isConnected) continue;
-    if (readSlotLoadState(slot) !== 'unloaded') return true;
-  }
-  return false;
+  return [...state.slots.values()].some(isSlotEngaged);
+}
+
+/** {@link isDeviceEngaged} for one slot. */
+export function isSlotEngaged(slot: SlotState): boolean {
+  if (slot.setStartInFlight === true) return true;
+  if (slot.live.snapshotSet() !== undefined) return true;
+  // A release still waiting on the lifter leaves the cable loaded (VW-1001).
+  if (slot.motorRelease !== undefined) return true;
+  return slot.client.isConnected && readSlotLoadState(slot) !== 'unloaded';
+}
+
+/**
+ * Whether any unit is engaged or may hold a load. Unlike {@link isDeviceEngaged}
+ * this counts an offline unit whose link dropped while it may have been loaded.
+ */
+export function mayAnyUnitBeLoaded(state: ServerState): boolean {
+  if (isDeviceEngaged(state)) return true;
+  return [...state.slots.values()].some((slot) => readSlotLoadState(slot) !== 'unloaded');
+}
+
+/** Whether paired devices can reach the dashboard, and why not when they cannot (VW-854). */
+export interface RemoteAccessStatus {
+  listening: boolean;
+  port: number | null;
+  reason:
+    | 'not_configured'
+    | 'dashboard_off'
+    | 'invalid_host'
+    | 'invalid_port'
+    | 'port_in_use'
+    | 'bind_failed'
+    | null;
 }
 
 export interface ServerState {
@@ -264,6 +300,23 @@ export interface ServerState {
    * allocation is a later wave.
    */
   slots: Map<string, SlotState>;
+  /**
+   * Load marks of units that are on no slot now, by device id (VW-1200). See
+   * `device-load-marks.ts`. Absent until the first one is stowed.
+   */
+  stowedLoadMarks?: Map<string, LoadUncertainty>;
+  /** The plan links "Start workout" made, by assignment id. See `start-links.ts` (VW-1174). */
+  startLinks?: Map<string, StartLink>;
+  /** See `guided-load-marks.ts`: units seen since the stored marks could not be read (VW-1201). */
+  unreadLoadMarks?: Set<string>;
+  /** The load each unit was last seen with. See `load-record.ts` (VW-1281). */
+  loadMemory?: LoadMemory;
+  /** The units that are away and may hold a load, for the dashboard. Set once at boot. */
+  rememberedLoads?: () => RememberedLoad[];
+  /** Set once `voltras-mcp serve` has begun to stop, so every screen can say so (VW-1281). */
+  isStopping?: boolean;
+  /** Decided once, as the stop begins: a unit may hold a load that this leaves on (VW-1281). */
+  mayLeaveLoadOn?: boolean;
   /**
    * Connected MCP clients, keyed by `clientId` (VMCP-01.60). Today `runServer`
    * registers exactly one — the stdio client — but every tool registration
@@ -287,9 +340,9 @@ export interface ServerState {
   store: SessionStore;
   exercises: ExerciseService;
   /**
-   * Publisher for `claude/channel` push events. Wired in `runServer` after
-   * the McpServer is constructed (see `server.ts`), then attached to this
-   * state object before tool registration. Tool handlers can call
+   * Publisher for `claude/channel` push events. One per process, wired by
+   * `bootProcess` in `server.ts` before any client; what is published reaches
+   * every client registered at the time (`state/event-hub.ts`). Tool handlers can call
    * `state.channels.publish(...)` to wake the model on lifecycle events
    * without requiring a polling tool. Fire-and-forget: when the host wasn't
    * launched with `--channels`, deliveries are silently dropped.
@@ -355,17 +408,15 @@ export interface ServerState {
    * cap. Tests inject a fake scheduler via the constructor.
    */
   restTimers: RestTimerRegistry;
+  /** The lifter's +30 s and skip taps on the running rest (VW-1128). */
+  restAdjustment: RestAdjustment;
   /**
-   * Live `McpServer` handle, set by `runServer` once the server is
-   * constructed. The event bridge needs this to publish
-   * `notifications/resource_updated` hints to the host. Optional because
-   * `bootstrapState` finishes before the server is available; it gets
-   * filled in (alongside `channels`) immediately after bootstrap returns.
-   * Tests that don't observe resource updates can leave it undefined —
-   * the per-slot bridge wirer detects the absence and skips subscription
-   * rather than NPE'ing.
+   * Where the event bridge sends its `notifications/resource_updated` hints:
+   * the process's event hub, which passes them to every client. Set right after
+   * bootstrap, with `channels`. Tests that don't observe resource updates can
+   * leave it undefined, and the bridge then skips the hints.
    */
-  server?: McpServer;
+  server?: ResourceNotifier;
   /**
    * Singleton holder for the voice listener — created at bootstrap with a
    * null inner listener; `system.listen_start` allocates the real
@@ -408,6 +459,8 @@ export interface ServerState {
    * mutex). See `state/passive-scanner.ts`.
    */
   passiveScan: PassiveScanState;
+  /** This process's claim on the real units (VW-1279). Absent with practice units. */
+  unitOwner?: UnitOwner;
   /**
    * Cross-slot bilateral rep-count reconciler (VMCP-02.67). `finalizeSet`
    * records every set close here; when two opposite-slot closes pair by
@@ -449,6 +502,12 @@ export interface ServerState {
    * transient port conflict doesn't read the same as an intentional opt-out.
    */
   dashboard?: { available: boolean; url: string | null; disabledReason: 'disabled' | null };
+  /** The remote listener's one bind attempt (VW-854). Set beside `dashboard`. */
+  remoteAccess?: RemoteAccessStatus;
+  /** What a dashboard screen may do to the units (VW-848). Set once at boot. */
+  control?: DashboardControl;
+  /** Set only while replaying a stored moment (VW-1060): the moment, and what is unknown. */
+  replay?: ReplayRecord;
   /**
    * Tool schemas and handlers the dashboard action layer runs (VW-502), taken
    * once at boot by `captureActionHandlers`. Set by `runServer`, so a bootstrap
@@ -463,16 +522,22 @@ export interface ServerState {
  * Bring up every long-lived collaborator the server needs. On any failure,
  * roll back resources opened so far in reverse order before rethrowing
  * (EC-02). Returns a fully wired `ServerState`; subscribing the SDK event
- * bridge is `runServer`'s responsibility once it has the `McpServer` handle.
+ * bridge is the responsibility of `bootProcess` in `server.ts`.
  *
  * The primary slot is created with no `unwireBridge` set — `wireEventBridge`
  * (called by `runServer` after bootstrap) populates it. Test fixtures that
  * skip `runServer` must call `wireEventBridge(state)` themselves to get the
  * same wiring.
  */
-export async function bootstrapState(config: Config): Promise<ServerState> {
+export async function bootstrapState(
+  config: Config,
+  unitOwner: UnitOwner = new UnitOwner(config.unitLockPath, 'session'),
+): Promise<ServerState> {
   configureLogger(config);
   const manager = selectAdapter(config);
+  // A practice unit is not on the radio, so using one owns nothing.
+  const usesRadio = config.adapter === 'node';
+  if (usesRadio) claimBeforeRadioUse(manager, unitOwner);
 
   let store: SqliteSessionStore;
   try {
@@ -497,8 +562,8 @@ export async function bootstrapState(config: Config): Promise<ServerState> {
     const client = new VoltraClient();
     const live = new LiveState();
     const exercises = new ExerciseService();
-    // Default to a no-op publisher; `runServer` overwrites this with an
-    // `McpChannelPublisher` once the McpServer instance is available. Tests
+    // Default to a no-op publisher; `bootProcess` overwrites this with
+    // the process's event hub. Tests
     // that don't care about channel pushes can leave the no-op in place.
     const channels: ChannelPublisher = noopChannelPublisher;
     const channelDelivery = new ChannelDeliveryTracker();
@@ -523,6 +588,7 @@ export async function bootstrapState(config: Config): Promise<ServerState> {
     const stateRef: { value?: ServerState } = {};
     const lease = new WriteLease({
       isPinned: () => (stateRef.value === undefined ? false : isDeviceEngaged(stateRef.value)),
+      mayBeLoaded: () => stateRef.value === undefined || mayAnyUnitBeLoaded(stateRef.value),
     });
     const state: ServerState = {
       config,
@@ -540,12 +606,16 @@ export async function bootstrapState(config: Config): Promise<ServerState> {
       lastIdleRepAtMs: new Map<string, number>(),
       setWatchdog,
       restTimers,
+      restAdjustment: new RestAdjustment(),
       voice: makeVoiceHolder(),
       cueSettings: makeCueSettings(config),
       slotBindings,
       passiveScan: createPassiveScanState(),
       bilateralReconciler: new BilateralReconciler(),
       liveSignals: new LiveSignalHub(),
+      ...(usesRadio ? { unitOwner } : {}),
+      ...(await readEarlierMarks(store)),
+      loadMemory: await readLoadMemory(store, config.adapter),
     };
     stateRef.value = state;
     return state;

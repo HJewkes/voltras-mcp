@@ -27,6 +27,8 @@ const WATCHING_KEYS = [...SILENT_KEYS, 'muscles'].sort();
 const ADVISE_KEYS = [...WATCHING_KEYS, 'algorithmVersion', 'respondWith', 'thresholdsUsed'].sort();
 
 const SET_COUNT_ADVICE = /\b(add|hold|cut|drop|remove|fewer|more)\b[^.]{0,30}\bsets?\b/i;
+/** The one allowed mention: how the recovery session rung describes itself (VW-972). */
+const RECOVERY_SESSION_DESCRIPTION = 'fewer sets than usual at the same loads';
 
 type Callback = (args: unknown) => Promise<{ content: { text: string }[]; isError?: boolean }>;
 
@@ -124,7 +126,8 @@ function expectExplainedWithoutSetCount(advisory: Advisory, keys = SILENT_KEYS):
   expect(Object.keys(advisory).sort()).toEqual(keys);
   expect(advisory.reasoning.length).toBeGreaterThan(0);
   expect(advisory.userMessage.length).toBeGreaterThan(0);
-  expect(`${advisory.reasoning} ${advisory.userMessage}`).not.toMatch(SET_COUNT_ADVICE);
+  const text = `${advisory.reasoning} ${advisory.userMessage}`;
+  expect(text.replace(RECOVERY_SESSION_DESCRIPTION, '')).not.toMatch(SET_COUNT_ADVICE);
 }
 
 describe('plan.next_workout deloadAdvisory', () => {

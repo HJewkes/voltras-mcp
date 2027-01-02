@@ -23,9 +23,16 @@ import { DashboardChrome } from './DashboardChrome';
 import { LivePage, type LivePageProps, type LivePageVariant } from '../live-page/LivePage';
 import { ColdBootView } from '../live-page/ColdBootView';
 import { mapStoreToDashboardModel, type LiveViewSources } from './live-view';
-import { mapStoreToDivergingHeroModel, mapStoreToFatigueModel } from './fatigue-view';
+import {
+  mapLastSetToFatigueModel,
+  mapStoreToDivergingHeroModel,
+  mapStoreToFatigueModel,
+} from './fatigue-view';
 import { selectLiveVariant } from '../live-page/stage-variant';
 import { deriveBarView } from '../bar-lane';
+import { allowsWorkout, hasOpenSet } from '../adapter';
+import { needsHold } from '../control/use-hold';
+import { useScreenWakeLock } from '../use-screen-wake-lock';
 
 /**
  * Everything the live page renders from, off the store slices (pure). Null on cold boot,
@@ -58,7 +65,10 @@ export function deriveLivePageProps(
   // Two units sharing one bar (VW-1105): one lane, its agreement chip, and the bar's load.
   const bar = deriveBarView(sources.snapshot, sources.displayUnit ?? 'lbs');
 
-  return { variant, model, hero, asymmetry, fatigue, bar };
+  // Read only between sets: the open set's own model replaces it.
+  const lastSet = fatigue === null ? mapLastSetToFatigueModel(sources) : null;
+
+  return { variant, model, hero, asymmetry, fatigue, lastSet, bar };
 }
 
 /**
@@ -70,6 +80,10 @@ export function LivePagePanel({
   variantOverride?: LivePageVariant | null;
 }): React.JSX.Element | null {
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
+  // A phone with workout buttons may be in a pocket during a set, where a dark screen takes no taps
+  // (VW-1143). Without them it stays on, for the live bars.
+  const isInPocket = needsHold() && allowsWorkout(snapshot) && hasOpenSet(snapshot!);
+  useScreenWakeLock(!isInPocket);
   const accumulator = useStore(dashboardStore, (s) => s.accumulator);
   const prescription = useStore(dashboardStore, (s) => s.prescription);
   const live = useStore(dashboardStore, (s) => s.live);

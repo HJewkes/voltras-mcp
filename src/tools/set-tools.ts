@@ -30,13 +30,14 @@ import { randomUUID } from 'node:crypto';
 import { type TrainingMode, TrainingModeNames } from '@voltras/node-sdk';
 import { getPhaseMeanVelocity, getRepRangeOfMotion } from '@voltras/workout-analytics';
 
-import { type ServerState, PRIMARY_SLOT, getSlot } from '../state/server-state.js';
+import { type ServerState, PRIMARY_SLOT, getSlot, type SlotState } from '../state/server-state.js';
 import {
   SetEndInput,
   SetGetInput,
   SetLiveMetricsInput,
   SetStartInput,
   SetUpdateInput,
+  type ReportedRir,
   type ResolvedWatchConfig,
   type WatchConfig,
 } from '../schemas/set.js';
@@ -46,11 +47,8 @@ import {
 } from '../state/velocity-loss-intent.js';
 import { planTrainingIntentFor } from './plan-tools.js';
 import { resolvePlannedExercise } from './timer-tools.js';
-import {
-  checkLoadDrift,
-  loadMatchesPrescription,
-  type LoadDriftFlag,
-} from '../analytics/load-drift.js';
+import { checkLoadDrift, type LoadDriftFlag } from '../analytics/load-drift.js';
+import { driftSetFor, type SetSpan } from '../plan/drift-set.js';
 import { inferExerciseSetups } from '../store/exercise-setups.js';
 import { purposeStatedFields, setPurposeFields, setPurposeOf } from '../store/set-purpose.js';
 import { baselineSideOf, bodySideField, bodySideOf } from '../store/body-side.js';
@@ -64,6 +62,7 @@ import {
   type StoredSide,
 } from '../store/types.js';
 import { assertLimbCorrectable, assertLimbOnOneUnit } from './set-limb.js';
+import { assertRirReportable, assertSetNotOpen } from './reported-rir.js';
 import { CURRENT_VELOCITY_UNITS } from '../store/velocity-units.js';
 
 import { deviceRepCount } from '../state/device-rep-count.js';
@@ -133,6 +132,9 @@ import { summarizeStoredSet, type StoredSetSummary } from './stored-set-summary.
 import { isModeRevertStillActive } from '../state/mode-revert-guard.js';
 import type { SetStopOutcome } from '../state/device-exit.js';
 import { loadUnknownNote, readSlotLoadState } from '../state/load-state.js';
+import { RELEASE_PENDING_NOTE, isReleaseHeld } from '../state/unload-hold.js';
+import { beginSetStart, type SetStartLatch } from '../state/set-start-latch.js';
+import { startMotor, trackLoadStart, watchForRelease } from './motor-start.js';
 import {
   describeMotorRelease,
   requestReleaseWhenStill,
@@ -287,12 +289,16 @@ const SET_UPDATE_DESCRIPTION =
   "`{ setId, lifter: null }` moves one back in. `{ setId, limb: 'left' }` says the left arm or " +
   "leg did it, so its volume moves to that side; `'both'` says both did it together; " +
   '`limb: null` clears it. `limb` is refused on ' +
-  'one side of a two-unit pair. `note` adds a note to the set. Pass at least one of the three. Only the lifter and limb are ' +
+  'one side of a two-unit pair. `note` adds a note to the set. `rir` records the reps in ' +
+  'reserve the lifter reported for a closed working set, for `rir_velocity.fit`; a second one ' +
+  "replaces the first, `null` clears it, and `'4+'` (four or more) is kept but not fitted. " +
+  'Pass at least one of the four. Reps and load are never ' +
   'editable — nothing else about a closed set is a matter of intent.';
 
 const SET_GET_DESCRIPTION =
   'Fetch one completed set by id: `rep_count`, `device_reps` (null when the device sent none) ' +
-  "and a `rep_table` of plain numbers per rep. `include: 'samples'` adds every rep's raw " +
+  'and a `rep_table` of plain numbers per rep, plus the reported `rir` if any. ' +
+  "`include: 'samples'` adds every rep's raw " +
   'telemetry; it is large, so use it only to analyse the curves. When the counts disagree, ' +
   '`repCountDisagreement` names each count and its source but never which is right: report ' +
   'the split. On a shared bar, `bar_count` is its one count, with a `note` when the units ' +
@@ -356,7 +362,9 @@ async function startSetTool(
   const plan = await planSetStart(state, input);
   assertLimbOnOneUnit(input.limb, plan.armed.length);
   const startOne = (slotId: string): Promise<{ setId: string } | UpgradedSet> =>
-    startSet(state, input.watch, slotId, intent);
+    trackLoadStart([getSlot(state, slotId).client], () =>
+      startSet(state, input.watch, slotId, intent),
+    );
   const [only] = plan.armed;
   if (plan.armed.length === 1 && only !== undefined) {
     const started = await startOne(only).catch((err: unknown) => {
@@ -371,11 +379,14 @@ async function startSetTool(
   }
   const pair = await startOnSlots(state, plan.armed, startOne);
   const armed = pair.sets.map((s) => s.slot);
+  const started = { ...pair, units: { ...plan, armed } };
+  // A half start waits on an unload, and the slot can be gone by then (VW-1217).
+  const present = armed.find((slotId) => state.slots.has(slotId));
+  if (present === undefined) return started;
   return {
-    ...pair,
-    units: { ...plan, armed },
-    stall_release: stallCoverageFor(state, armed[0] ?? PRIMARY_SLOT),
-    ...(await stallReleaseNote(state, armed[0] ?? PRIMARY_SLOT)),
+    ...started,
+    stall_release: stallCoverageFor(state, present),
+    ...(await stallReleaseNote(state, present)),
   };
 }
 
@@ -710,6 +721,7 @@ async function startSet(
   const { setPurpose, lifter } = intent;
   const slotId = slotIdInput ?? PRIMARY_SLOT;
   const slot = getSlot(state, slotId);
+  const assertNotReleased = watchForRelease(slot);
   const session = slot.live.session;
   if (session === undefined) {
     throw new ToolError('NO_ACTIVE_SESSION', 'No session is active. Call session.start first.');
@@ -769,14 +781,17 @@ async function startSet(
   // in `finally` once the set is installed — after which `live.set` (the
   // SET_ALREADY_ACTIVE guard) takes over blocking concurrent starts. A throw
   // from `startRecording` clears the latch too, so a retry can proceed.
-  slot.setStartInFlight = true;
+  const latch = beginSetStart(slot);
   try {
     // VW-1001: the previous set's release must not land on this one.
     await settleMotorRelease(slot);
     // Engage the device motor — firmware-side equivalent of the "tap to load"
     // prompt on the unit. Without this the cable is free-running and no force
     // is applied. SDK: VoltraClient.startRecording → Workout.GO.
-    await slot.client.startRecording();
+    await startMotor(state, slot, () => {
+      assertStartStands(slot, latch);
+      assertNotReleased();
+    });
 
     slot.live.startSet({
       setId,
@@ -800,7 +815,7 @@ async function startSet(
       ...(intent.limb !== undefined ? { limb: intent.limb } : {}),
     });
   } finally {
-    slot.setStartInFlight = false;
+    latch.end();
   }
   const device = slot.live.snapshotDevice();
   state.setStartDeviceSnapshots.set(setId, device);
@@ -867,6 +882,19 @@ async function startSet(
     armIdleWatchdog(state, setId, startedAt, watch, slotId);
   }
   return { setId };
+}
+
+/** Refuse to go on with a start that was cancelled while it waited (VW-1198). */
+function assertStartStands(slot: SlotState, latch: SetStartLatch): void {
+  if (latch.stands()) return;
+  if (!slot.client.isConnected) {
+    throw new ToolError('NOT_CONNECTED', 'The unit disconnected before the set could open.');
+  }
+  throw new ToolError(
+    'LEASE_LOST',
+    'No set was opened: the device was handed over, or the unit changed, while the start was ' +
+      'still waiting. Read load_state before starting again.',
+  );
 }
 
 /**
@@ -1134,13 +1162,16 @@ export function motorStopReport(
     const release = describeMotorRelease(state, slot);
     return { motor_stop: outcome, motor_stop_note: String(release?.note ?? '') };
   }
-  const note = MOTOR_STOP_NOTES[outcome] ?? heldLoadNote(slot, outcome);
+  const note = isReleaseHeld(slot)
+    ? `The set is saved. ${RELEASE_PENDING_NOTE}`
+    : (MOTOR_STOP_NOTES[outcome] ?? heldLoadNote(slot, outcome));
   return note === undefined ? {} : { motor_stop: outcome, motor_stop_note: note };
 }
 
 /**
  * VW-1012: after a mid-set reconnect the SDK reads idle, so its stop sends
- * nothing while the unit may still hold the load. Report that rather than
+ * nothing while the unit may still hold the load. VW-1026: the same goes for a
+ * set auto-armed on a unit that was already loaded. Report that rather than
  * release it here: an unexpected drop under a moving lifter is the hazard
  * VW-1001 guards against.
  */
@@ -1148,7 +1179,7 @@ function heldLoadNote(
   slot: ReturnType<typeof getSlot>,
   outcome: SetStopOutcome,
 ): string | undefined {
-  if (outcome !== 'not_recording' || slot.loadUncertainty === undefined) return undefined;
+  if (outcome !== 'not_recording') return undefined;
   const load = readSlotLoadState(slot);
   if (load === 'unknown')
     return `The set is saved, but set.end sent no release. ${loadUnknownNote(slot)}`;
@@ -1253,7 +1284,7 @@ export async function finalizeSet(
     // open so a subsequent set.start can re-engage without re-arming. The
     // tool path and auto-stop path both run this; the device-signal path
     // skips it because the device already de-engaged on its own.
-    const outcome = await stopSlotMotorForRest(slot);
+    const outcome = await stopSlotMotorForRest(state, slot);
     opts.onMotorStop?.(outcome);
   }
 
@@ -1489,8 +1520,9 @@ function publishTerminalRepFinalized(
 /**
  * VMCP-02.68: publish a `weight_implied_mismatch` event when the set's
  * force-implied weight disagrees with the stored header weight past the
- * configured ratio. No-op when the set has no positive force telemetry or the
- * disagreement is within tolerance (`evaluateWeightImplied` returns null / an
+ * configured ratio. No-op when the set has no positive force telemetry, ran in
+ * an effort-driven mode (Isokinetic, Isometric), or the disagreement is within
+ * tolerance (`evaluateWeightImplied` returns null / an
  * unflagged result).
  */
 function publishWeightImpliedMismatch(
@@ -1503,7 +1535,7 @@ function publishWeightImpliedMismatch(
   if (stored.weightLbs === undefined) {
     return;
   }
-  const result = evaluateWeightImplied(stored.weightLbs, stored.reps);
+  const result = evaluateWeightImplied(stored.weightLbs, stored.reps, stored.trainingMode);
   if (result === null || !result.flagged) {
     return;
   }
@@ -1646,8 +1678,9 @@ async function recalcBaselineForSet(state: ServerState, stored: StoredSet): Prom
  *
  * `null` — nothing to flag, not an error — when the set carries no exercise,
  * isn't a working set, nothing is prescribed for this exercise in the
- * attached plan, the set's own load doesn't match the prescribed one, or the
- * lifter's profile can't anchor an e1RM yet.
+ * attached plan, the set's own load doesn't match the planned setting for one
+ * unit or that setting is not known (VW-1176), or the lifter's profile can't
+ * anchor an e1RM yet.
  */
 async function resolveLoadDriftForClose(
   state: ServerState,
@@ -1655,12 +1688,23 @@ async function resolveLoadDriftForClose(
 ): Promise<LoadDriftFlag | null> {
   if (stored.exerciseId === undefined || setPurposeOf(stored) !== 'working') return null;
   const planned = await resolvePlannedExercise(state, stored.sessionId, stored.exerciseId);
-  if (planned?.targetWeightLbs === undefined) return null;
-  if (!loadMatchesPrescription(stored.weightLbs, planned.targetWeightLbs)) return null;
-  return checkLoadDrift(state.store, {
-    exerciseId: stored.exerciseId,
-    prescribedLoadLbs: planned.targetWeightLbs,
-    measuredSet: stored,
+  if (planned === undefined) return null;
+  const drift = await driftSetFor(
+    { units: state, history: state.store },
+    planned,
+    [stored],
+    runningOnOtherSlots(state, stored),
+  );
+  if (drift === undefined) return null;
+  return checkLoadDrift(state.store, { exerciseId: stored.exerciseId, ...drift });
+}
+
+/** This lift's sets still open on other slots: one unit of a pair closes before the other. */
+function runningOnOtherSlots(state: ServerState, stored: StoredSet): SetSpan[] {
+  return [...state.slots.values()].flatMap((slot) => {
+    const open = slot.live.snapshotSet();
+    if (open?.exerciseId !== stored.exerciseId || open?.status !== 'active') return [];
+    return [{ sessionId: open.sessionId, startedAt: open.startedAt }];
   });
 }
 
@@ -1743,15 +1787,22 @@ async function updateStoredSet(
   limb: StoredLimb | null;
   exerciseId: string | null;
   notes: SetNote[];
+  rir?: ReportedRir | null;
 }> {
-  if (input.lifter === undefined && input.limb === undefined && input.note === undefined) {
-    throw new ToolError('INVALID_INPUT', 'Pass lifter, limb or note: there is nothing to change.');
+  const { lifter, limb, note, rir } = input;
+  if ([lifter, limb, note, rir].every((field) => field === undefined)) {
+    throw new ToolError(
+      'INVALID_INPUT',
+      'Pass lifter, limb, note or rir: there is nothing to change.',
+    );
   }
+  if (rir != null) assertSetNotOpen(state, input.setId);
   const before = await state.store.getSet(input.setId);
   if (before === undefined) {
     throw new ToolError('SET_NOT_FOUND', `No set found with id ${JSON.stringify(input.setId)}.`);
   }
   if (input.limb !== undefined && input.limb !== null) assertLimbCorrectable(before);
+  if (rir != null) assertRirReportable(before);
   let updated: StoredSet | undefined = before;
   if (input.limb !== undefined) updated = await state.store.patchSetLimb(before.id, input.limb);
   if (input.lifter !== undefined)
@@ -1763,12 +1814,14 @@ async function updateStoredSet(
   if (input.lifter !== undefined || input.limb !== undefined) {
     await resyncOwnerBaseline(state, updated, baselineSideOf(before));
   }
+  if (rir !== undefined) await state.store.putReportedRir(updated, rir);
   return {
     setId: updated.id,
     lifter: updated.lifter ?? null,
     limb: updated.limb ?? null,
     exerciseId: updated.exerciseId ?? null,
     notes: await notesForSets(state.store, [updated]),
+    ...(rir !== undefined ? { rir } : {}),
   };
 }
 
@@ -1835,9 +1888,16 @@ async function getStoredSet(
     ...storedRepCounts(stored),
     ...(await barCountFields(state, stored)),
     ...(await barLoadField(state.store, stored)),
+    ...(await reportedRirField(state, stored.id)),
   };
   if (include === 'samples') return { ...stored, ...counts };
   return { ...summarizeStoredSet(stored), ...counts };
+}
+
+/** The reps in reserve the lifter reported on this set (VW-499). Absent with no report. */
+async function reportedRirField(state: ServerState, setId: string): Promise<{ rir?: ReportedRir }> {
+  const rir = await state.store.getReportedRir(setId);
+  return rir === undefined ? {} : { rir };
 }
 
 /** VW-1102: for one unit of a rigid pair, the bar's one count with each unit's own count. */
@@ -1869,6 +1929,7 @@ interface StoredRepCounts {
   bar_count?: BarCountView;
   notes?: SetNote[];
   bar_load?: BarLoadView;
+  rir?: ReportedRir;
 }
 
 /**

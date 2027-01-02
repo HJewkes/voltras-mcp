@@ -30,6 +30,7 @@ import {
   reorderPlannedExercises,
   updatePlannedExercise,
 } from '../../dashboard/plan-api.js';
+import { executeRestTap } from '../../dashboard/rest-routes.js';
 import { log } from '../../logger.js';
 import { bootstrapState, type ServerState } from '../../state/server-state.js';
 import { LOCAL_USER_ID, type StoredRep } from '../../store/types.js';
@@ -100,7 +101,7 @@ async function seedUnmarkedSession(): Promise<void> {
 }
 
 interface ActionCase {
-  seed?: () => Promise<void>;
+  seed?: () => Promise<unknown>;
   /** Read after `seed`, so an input can name a row the seed wrote. */
   input: () => unknown;
 }
@@ -120,6 +121,8 @@ const ACTION_CASES: Record<string, ActionCase> = {
     seed: seedProposedTarget,
     input: () => ({ targetId: proposedTargetId }),
   },
+  'set.report_effort': { seed: seedLiftedSet, input: () => ({ setId: 'set-lift', rir: '4+' }) },
+  'set.clear_effort': { seed: seedLiftedSet, input: () => ({ setId: 'set-lift', rir: null }) },
   'goal.weekly_review': { input: () => ({ weekOf: THIS_MONDAY }) },
   'plan.week.skip': { seed: seedDatedBlock, input: () => ({ blockId: 'block-1', week: 1 }) },
   'profile.respond_recomp_advisory': {
@@ -159,8 +162,8 @@ function syntheticReps(setId: string): StoredRep[] {
   }));
 }
 
-/** One trained session of a catalog lift, then a proposal for it: a cold starting ramp. */
-async function seedProposedTarget(): Promise<void> {
+/** One trained session of a catalog lift; returns the lift's id. */
+async function seedLiftedSet(): Promise<string> {
   const exerciseId = state.exercises.list()[0].id;
   const at = '2026-09-09T12:00:00.000Z';
   await state.store.putSession({ kind: 'training', id: 'sess-lift', startedAt: at, endedAt: at });
@@ -176,6 +179,12 @@ async function seedProposedTarget(): Promise<void> {
     setPurpose: 'working',
     reps: syntheticReps('set-lift'),
   });
+  return exerciseId;
+}
+
+/** One trained session of a catalog lift, then a proposal for it: a cold starting ramp. */
+async function seedProposedTarget(): Promise<void> {
+  const exerciseId = await seedLiftedSet();
   const declared = await callCaptured('goal.declare_priorities', {
     items: [{ kind: 'lift', ref: exerciseId, level: 'specialize' }],
     horizonWeeks: 6,
@@ -269,7 +278,7 @@ async function seedPlanTree(): Promise<PlanFixture> {
   const templateId = scaffold.template.id;
   const plannedExerciseIds: string[] = [];
   for (const exerciseId of ['bench-press', 'lat-pulldown']) {
-    const created = await createPlannedExercise(state.store, templateId, { exerciseId });
+    const created = await createPlannedExercise(state.store, state, templateId, { exerciseId });
     plannedExerciseIds.push(created.plannedExercise.id);
   }
   return { programId: scaffold.program.id, templateId, plannedExerciseIds };
@@ -279,13 +288,13 @@ const PLAN_ROUTE_CASES: Record<string, (plan: PlanFixture) => Promise<unknown>> 
   'plan.program.create': () => createProgramWithScaffold(state.store, { name: 'Another plan' }),
   'plan.workout.create': (plan) => createWorkout(state.store, plan.programId, { name: 'B' }),
   'plan.exercise.create': (plan) =>
-    createPlannedExercise(state.store, plan.templateId, { exerciseId: 'row' }),
+    createPlannedExercise(state.store, state, plan.templateId, { exerciseId: 'row' }),
   'plan.exercise.reorder': (plan) =>
     reorderPlannedExercises(state.store, plan.templateId, {
       plannedExerciseIds: [...plan.plannedExerciseIds].reverse(),
     }),
   'plan.exercise.update': (plan) =>
-    updatePlannedExercise(state.store, plan.plannedExerciseIds[0], { targetSets: 4 }),
+    updatePlannedExercise(state.store, state, plan.plannedExerciseIds[0], { targetSets: 4 }),
   'plan.exercise.delete': (plan) => deletePlannedExercise(state.store, plan.plannedExerciseIds[1]),
 };
 
@@ -312,6 +321,28 @@ describe('every plan-builder route settles inside one event-loop turn', () => {
           run,
         },
         { store: state.store, tools, now: () => new Date() },
+      ),
+    );
+
+    expect(outcome.body, JSON.stringify(outcome.body)).toMatchObject({ ok: true });
+  });
+});
+
+describe('every rest route settles inside one event-loop turn', () => {
+  it.each(['rest.extend', 'rest.skip'] as const)('%s', async (name) => {
+    const input = { restId: 'set-1', skipped: false };
+
+    const outcome = await runInOneTurn(() =>
+      executeRestTap(
+        name,
+        { name, actionId: nextActionId(), actor: 'user', surface: 'wall', input },
+        input,
+        {
+          store: state.store,
+          adjustment: state.restAdjustment,
+          currentRest: () => ({ restId: 'set-1', endedAtMs: Date.parse(TODAY) }),
+          cancelRestTicks: () => undefined,
+        },
       ),
     );
 

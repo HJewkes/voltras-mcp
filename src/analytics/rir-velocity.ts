@@ -67,13 +67,38 @@ export function rirModelVelocity(rep: Rep): RirModelVelocityMps {
 export const TRUSTED_RIR_ERROR_REPS = 1.5;
 
 /**
+ * ENGINEERING DEFAULT, not an owner-chosen value (VW-499): what one rep of a set anchored
+ * by the lifter's reported reps in reserve counts for, against 1 for a harvested failure.
+ */
+export const REPORTED_POINT_WEIGHT = 0.5;
+
+/**
+ * The fit over failure-anchored sets alone, which is all that may act during a set
+ * (VW-499). A model with no reported set IS that fit. One that has reported sets but was
+ * stored without its failure-only fit yields none, because the two cannot be separated.
+ */
+export function failureOnlyModel(
+  model: RirVelocityModel | undefined,
+): RirVelocityModel | undefined {
+  if (model === undefined) return undefined;
+  if (model.anchorSources.selfReport === 0) return model;
+  return model.failureOnly ?? undefined;
+}
+
+/**
  * Whether a stored curve is trusted to state reps in reserve or RPE (VW-485). The one
  * trust gate: the effort resolver (VW-448) replaces this function, not its callers.
- * A curve fitted under an older {@link RIR_VELOCITY_MODEL_VERSION} is not trusted.
+ * A curve fitted under an older {@link RIR_VELOCITY_MODEL_VERSION} is not trusted. The
+ * failure-only fit has to pass by itself, so reported sets cannot earn trust (VW-499).
  */
 export function isTrustedRirModel(model: RirVelocityModel | undefined): model is RirVelocityModel {
+  return passesFitError(model) && passesFitError(failureOnlyModel(model));
+}
+
+function passesFitError(model: RirVelocityModel | undefined): boolean {
   return (
     model !== undefined &&
+    model.anchorSources.failure > 0 &&
     model.version === RIR_VELOCITY_MODEL_VERSION &&
     model.rirErrorReps <= TRUSTED_RIR_ERROR_REPS
   );
@@ -285,6 +310,11 @@ export interface RirVelocityModel {
    * misses that set's anchor. Null when the curve without it does not stand.
    */
   heldOutErrorReps: number | null;
+  /**
+   * The fit without the reported sets, present only when this one used some (VW-499);
+   * null when the failure sets alone do not stand. Read it with {@link failureOnlyModel}.
+   */
+  failureOnly?: RirVelocityModel | null;
 }
 
 /** Counts behind a fit, reported whether or not a model came out of it. */
@@ -302,7 +332,16 @@ export interface RirVelocityFit {
   qualification: RirVelocityQualification;
   /** One phrase naming the minimum that was not met, or what the fit stands on. */
   reason: string;
+  /** Reps the returned model was fitted on, by what anchored their set; zeros without one. */
+  pointsUsed: RirPointsUsed;
 }
+
+export interface RirPointsUsed {
+  failure: number;
+  reported: number;
+}
+
+const NO_POINTS_USED: RirPointsUsed = { failure: 0, reported: 0 };
 
 /**
  * Fit one lifter's RIR-velocity curve for one exercise.
@@ -310,10 +349,29 @@ export interface RirVelocityFit {
  * `model` is null under any unmet minimum in {@link RIR_VELOCITY_MINIMUMS},
  * and `reason` names which one. Never a partial model and never a group
  * fallback — see {@link GENERAL_MODEL_CAVEAT}.
+ *
+ * Reported sets shape the returned curve at {@link REPORTED_POINT_WEIGHT}, and the fit
+ * without them rides along as `failureOnly`. When they spoil a curve the failure sets
+ * support by themselves, that curve is returned instead: a report never removes one.
  */
 export function fitRirVelocityModel(
   observations: readonly RirVelocityObservation[],
 ): RirVelocityFit {
+  const all = fitWithHoldOut(observations);
+  if (all.pointsUsed.reported === 0 && all.model !== null) return all;
+  const failures = fitWithHoldOut(observations.filter((o) => o.anchorSource === 'failure'));
+  if (all.model !== null) {
+    return { ...all, model: { ...all.model, failureOnly: failures.model } };
+  }
+  if (failures.model === null) return all;
+  return {
+    ...failures,
+    qualification: all.qualification,
+    reason: `${failures.reason}; reported sets left out: ${all.reason}`,
+  };
+}
+
+function fitWithHoldOut(observations: readonly RirVelocityObservation[]): RirVelocityFit {
   const fit = fitWithoutHoldOut(observations);
   if (fit.model === null) return fit;
   return { ...fit, model: { ...fit.model, heldOutErrorReps: heldOutError(observations) } };
@@ -347,11 +405,14 @@ function fitWithoutHoldOut(observations: readonly RirVelocityObservation[]): Rir
     rirSpread: rirs.length === 0 ? 0 : Math.max(...rirs) - Math.min(...rirs),
   };
   const shortfall = firstUnmetMinimum(qualification);
-  if (shortfall !== null) return { model: null, qualification, reason: shortfall };
+  if (shortfall !== null) {
+    return { model: null, qualification, reason: shortfall, pointsUsed: NO_POINTS_USED };
+  }
 
   const line = leastSquares(
     rirs,
     points.map((p) => p.velocityMps),
+    qualifying.flatMap((o) => o.points.map(() => pointWeight(o.anchorSource))),
   );
   if (line.slope <= RIR_VELOCITY_MINIMUMS.minSlopeMpsPerRir) {
     return {
@@ -360,13 +421,31 @@ function fitWithoutHoldOut(observations: readonly RirVelocityObservation[]): Rir
       reason:
         'velocity does not rise with reps in reserve across these sets, so the points carry no ' +
         'RIR signal to fit',
+      pointsUsed: NO_POINTS_USED,
     };
   }
   return {
     model: buildModel(line, qualifying, points, sessions.size),
     qualification,
     reason: `fitted over ${String(points.length)} reps from ${String(qualifying.length)} sets`,
+    pointsUsed: {
+      failure: countPoints(qualifying, 'failure'),
+      reported: countPoints(qualifying, 'self_report'),
+    },
   };
+}
+
+function pointWeight(source: RirAnchorSource): number {
+  return source === 'failure' ? 1 : REPORTED_POINT_WEIGHT;
+}
+
+function countPoints(
+  observations: readonly RirVelocityObservation[],
+  source: RirAnchorSource,
+): number {
+  return observations
+    .filter((o) => o.anchorSource === source)
+    .reduce((sum, o) => sum + o.points.length, 0);
 }
 
 /** The velocity this curve puts on a reps-in-reserve prescription. */
@@ -504,25 +583,31 @@ interface Line {
 }
 
 /**
- * Ordinary least squares of `ys` on `xs`. Callers guarantee at least
+ * Weighted least squares of `ys` on `xs`; ordinary least squares when every weight is 1.
+ * The weights' sum stands in for the count, so down-weighted points also buy less
+ * certainty in `see`. Callers guarantee at least
  * `minPoints` pairs and a non-zero spread in `xs` via
  * {@link firstUnmetMinimum}, so no degenerate case reaches here.
  */
-function leastSquares(xs: readonly number[], ys: readonly number[]): Line {
-  const n = xs.length;
-  const meanX = xs.reduce((a, b) => a + b, 0) / n;
-  const meanY = ys.reduce((a, b) => a + b, 0) / n;
+function leastSquares(
+  xs: readonly number[],
+  ys: readonly number[],
+  weights: readonly number[],
+): Line {
+  const n = weights.reduce((a, b) => a + b, 0);
+  const meanX = xs.reduce((sum, x, i) => sum + weights[i] * x, 0) / n;
+  const meanY = ys.reduce((sum, y, i) => sum + weights[i] * y, 0) / n;
   let sxy = 0;
   let sxx = 0;
   for (const [i, x] of xs.entries()) {
-    sxy += (x - meanX) * (ys[i] - meanY);
-    sxx += (x - meanX) ** 2;
+    sxy += weights[i] * (x - meanX) * (ys[i] - meanY);
+    sxx += weights[i] * (x - meanX) ** 2;
   }
   const slope = sxy / sxx;
   const intercept = meanY - slope * meanX;
   const residuals = ys.map((y, i) => y - (intercept + slope * xs[i]));
-  const ssRes = residuals.reduce((sum, r) => sum + r * r, 0);
-  const ssTot = ys.reduce((sum, y) => sum + (y - meanY) ** 2, 0);
+  const ssRes = residuals.reduce((sum, r, i) => sum + weights[i] * r * r, 0);
+  const ssTot = ys.reduce((sum, y, i) => sum + weights[i] * (y - meanY) ** 2, 0);
   return {
     intercept,
     slope,

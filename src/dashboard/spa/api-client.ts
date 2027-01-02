@@ -15,6 +15,12 @@
  * `GET /api/bootstrap` and retries ONCE. That makes a stale wall tab heal on
  * its next write instead of needing a human to reload it. A second failure is
  * a real error and surfaces as one.
+ *
+ * ── On a paired phone or iPad (VW-854) ────────────────────────────────────
+ *
+ * Once the pairing is revoked or expires, every request answers 401
+ * `not_paired`. The page then reloads once, and the server sends the pairing
+ * page in its place.
  */
 
 import type { ActivityPage, ActorLabel } from '../activity.js';
@@ -37,17 +43,17 @@ function tokenFromMeta(): string | null {
   return value === '' || value === TOKEN_PLACEHOLDER ? null : value;
 }
 
-async function tokenFromBootstrap(): Promise<string | null> {
-  const res = await fetch('/api/bootstrap', { cache: 'no-store' });
+async function tokenFromBootstrap(signal?: AbortSignal): Promise<string | null> {
+  const res = await fetch('/api/bootstrap', { cache: 'no-store', ...(signal && { signal }) });
   if (!res.ok) return null;
   const body = (await res.json()) as { token?: string };
   return typeof body.token === 'string' && body.token !== '' ? body.token : null;
 }
 
 /** The token for the next write, preferring the one already in hand. */
-async function currentToken(): Promise<string | null> {
+async function currentToken(signal?: AbortSignal): Promise<string | null> {
   cachedToken ??= tokenFromMeta();
-  cachedToken ??= await tokenFromBootstrap();
+  cachedToken ??= await tokenFromBootstrap(signal);
   return cachedToken;
 }
 
@@ -63,10 +69,21 @@ interface Failure {
   detail: Record<string, unknown> | null;
 }
 
+const DEVICE_NOT_ALLOWED_MESSAGE = 'Use the Mac for this';
+
+let leaving = false;
+
+function reloadToPair(): void {
+  if (leaving) return;
+  leaving = true;
+  window.location.reload();
+}
+
 async function failureOf(res: Response): Promise<Failure> {
   const detail = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   const error = detail?.error;
-  const message = detail?.message;
+  if (res.status === 401 && error === 'not_paired') reloadToPair();
+  const message = error === 'device_not_allowed' ? DEVICE_NOT_ALLOWED_MESSAGE : detail?.message;
   return {
     error: typeof error === 'string' ? error : `http_${res.status}`,
     message: typeof message === 'string' ? message : `HTTP ${res.status}`,
@@ -75,8 +92,8 @@ async function failureOf(res: Response): Promise<Failure> {
 }
 
 /** GET a JSON route. Throws on a non-2xx with the server's own message. */
-export async function readJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { cache: 'no-store' });
+export async function readJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { cache: 'no-store', ...(signal && { signal }) });
   if (!res.ok) throw new Error((await failureOf(res)).message);
   return (await res.json()) as T;
 }
@@ -129,13 +146,38 @@ export class ActionRefusedError extends Error {
   }
 }
 
-/** A tool refusal is `ok:false` with the tool's code in `error`; transport errors carry no `ok`. */
+/**
+ * Thrown when the server turned a write away before anything ran, so nothing changed (VW-1143).
+ * Only for a body that names its `error`: a bare 404 may come from something in between.
+ */
+export class WriteRejectedError extends Error {
+  readonly code: string;
+  constructor({ error, message }: Failure) {
+    super(message);
+    this.name = 'WriteRejectedError';
+    this.code = error;
+  }
+}
+
+/** A bad body, a guard that said no, and a route that is not there. */
+const REJECTED_STATUSES: ReadonlySet<number> = new Set([400, 403, 404]);
+
+function isRejection(res: Response, { detail }: Failure): boolean {
+  return REJECTED_STATUSES.has(res.status) && typeof detail?.error === 'string';
+}
+
+/**
+ * A tool refusal is `ok:false`, and a control command's (VW-1143) is `outcome:'refused'`, with the
+ * code in `error`. Transport errors carry neither.
+ */
 function refusalOf(res: Response, failure: Failure, actionId: string): ActionRefusedError | null {
-  if (failure.detail?.ok !== false || typeof failure.detail.error !== 'string') return null;
+  const { detail } = failure;
+  const isRefusal = detail?.ok === false || detail?.outcome === 'refused';
+  if (!isRefusal || typeof detail.error !== 'string') return null;
   return new ActionRefusedError({
-    code: failure.detail.error,
-    ...(typeof failure.detail.message === 'string' ? { message: failure.detail.message } : {}),
-    result: failure.detail.result,
+    code: detail.error,
+    ...(typeof detail.message === 'string' ? { message: detail.message } : {}),
+    result: detail.result,
     status: res.status,
     actionId,
   });
@@ -152,15 +194,18 @@ function refusalOf(res: Response, failure: Failure, actionId: string): ActionRef
  * id on the first attempt and replays the stored result on the second. Minting
  * per request instead would turn every retry into a second write, which is the
  * exact bug the id exists to prevent.
+ *
+ * `signal` covers the whole submit: once it aborts, nothing further is sent, the retry included.
  */
 export async function writeJson<T>(
   method: string,
   url: string,
   body?: unknown,
   actionId?: string,
+  signal?: AbortSignal,
 ): Promise<T> {
   const payload = withActionId(body, actionId);
-  let res = await sendWrite(method, url, payload);
+  let res = await sendWrite(method, url, payload, signal);
   if (res.status === 403) {
     const failure = await res
       .clone()
@@ -168,7 +213,7 @@ export async function writeJson<T>(
       .catch(() => null);
     if ((failure as { error?: string } | null)?.error === 'stale_token') {
       forgetWriteToken();
-      res = await sendWrite(method, url, payload);
+      res = await sendWrite(method, url, payload, signal);
     }
   }
   if (!res.ok) {
@@ -178,6 +223,7 @@ export async function writeJson<T>(
     }
     const refusal = refusalOf(res, failure, actionIdOf(payload));
     if (refusal !== null) throw refusal;
+    if (isRejection(res, failure)) throw new WriteRejectedError(failure);
     throw new Error(failure.message);
   }
   return (await res.json()) as T;
@@ -196,14 +242,20 @@ function actionIdOf(payload: Record<string, unknown>): string {
   return typeof payload.actionId === 'string' ? payload.actionId : '';
 }
 
-function newActionId(): string {
+export function newActionId(): string {
   return typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
-async function sendWrite(method: string, url: string, body: unknown): Promise<Response> {
-  const token = await currentToken();
+async function sendWrite(
+  method: string,
+  url: string,
+  body: unknown,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const token = await currentToken(signal);
+  signal?.throwIfAborted();
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (token !== null) headers[TOKEN_HEADER] = token;
   return fetch(url, {
@@ -211,6 +263,7 @@ async function sendWrite(method: string, url: string, body: unknown): Promise<Re
     cache: 'no-store',
     headers,
     body: JSON.stringify(body),
+    ...(signal && { signal }),
   });
 }
 

@@ -179,6 +179,7 @@ import { isWarmupSet, selectWorkingSets } from '../store/working-sets.js';
 import {
   RIR_MODEL_CALIBRATION_CONFIDENCE,
   RIR_VELOCITY_MODEL_CALIBRATION_CONFIDENCE,
+  RIR_VELOCITY_MODEL_REPORTED_CALIBRATION_CONFIDENCE,
   RIR_VELOCITY_MODEL_UNTRUSTED_CALIBRATION_CONFIDENCE,
   rirInputDomainConfidence,
   type ConfidenceIndicator,
@@ -186,6 +187,7 @@ import {
 import {
   GENERAL_MODEL_CAVEAT,
   isTrustedRirModel,
+  TRUSTED_RIR_ERROR_REPS,
   rirModelVelocity,
   type RirVelocityModel,
 } from '../analytics/rir-velocity.js';
@@ -2372,6 +2374,8 @@ interface SetRIRResult {
   repsInSet: { value: number; source: 'targetReps' | 'actualRepCount' };
   /** Which curve produced every rep's estimate — set-level, not per-rep. */
   basis: RirEstimateBasis;
+  /** The fitted curve's sets by what anchored them; `null` without a fitted curve (VW-499). */
+  curveSets: { failure: number; selfReport: number } | null;
   /** The general-model caveat, present exactly when `basis` is `'profile-estimate'`. */
   caveat: string | null;
   confidence: {
@@ -2471,6 +2475,7 @@ async function rirForSet(
       source: targetReps === undefined ? 'actualRepCount' : 'targetReps',
     },
     basis,
+    curveSets: model?.anchorSources ?? null,
     caveat: basis === 'profile-estimate' ? GENERAL_MODEL_CAVEAT : null,
     confidence: {
       modelCalibration: modelCalibrationFor(model),
@@ -2486,8 +2491,11 @@ async function rirForSet(
 /** The model-calibration axis: the placeholder profile, or a fitted curve graded by its own error. */
 function modelCalibrationFor(model: RirVelocityModel | undefined): ConfidenceIndicator {
   if (model === undefined) return RIR_MODEL_CALIBRATION_CONFIDENCE;
-  return isTrustedRirModel(model)
-    ? RIR_VELOCITY_MODEL_CALIBRATION_CONFIDENCE
+  const withinBoundOnReports =
+    model.anchorSources.selfReport > 0 && model.rirErrorReps <= TRUSTED_RIR_ERROR_REPS;
+  if (isTrustedRirModel(model)) return RIR_VELOCITY_MODEL_CALIBRATION_CONFIDENCE;
+  return withinBoundOnReports
+    ? RIR_VELOCITY_MODEL_REPORTED_CALIBRATION_CONFIDENCE
     : RIR_VELOCITY_MODEL_UNTRUSTED_CALIBRATION_CONFIDENCE;
 }
 

@@ -1,0 +1,112 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "v56 back-fills old rows as bar totals",
+      "file": "src/store/sqlite-store.ts",
+      "find": "    addColumnIfMissing(db, 'planned_exercises', 'target_weight_scale', TARGET_WEIGHT_SCALE_DDL);\n",
+      "replace": "    addColumnIfMissing(db, 'planned_exercises', 'target_weight_scale', TARGET_WEIGHT_SCALE_DDL);\n    db.exec(`UPDATE planned_exercises SET target_weight_scale = 'bar_total'`);\n",
+      "kills": [
+        "v55 -> v56 migration (VW-1176) keeps every old weight and leaves every old scale empty, however often it opens"
+      ]
+    },
+    {
+      "name": "v56 back-fills old rows as one unit's setting",
+      "file": "src/store/sqlite-store.ts",
+      "find": "    addColumnIfMissing(db, 'planned_exercises', 'target_weight_scale', TARGET_WEIGHT_SCALE_DDL);\n",
+      "replace": "    addColumnIfMissing(db, 'planned_exercises', 'target_weight_scale', TARGET_WEIGHT_SCALE_DDL);\n    db.exec(`UPDATE planned_exercises SET target_weight_scale = 'each_unit'`);\n",
+      "kills": [
+        "v55 -> v56 migration (VW-1176) keeps every old weight and leaves every old scale empty, however often it opens"
+      ]
+    },
+    {
+      "name": "a write drops the scale",
+      "file": "src/store/sqlite-store.ts",
+      "find": "      e.targetWeightScale ?? null,\n",
+      "replace": "      null,\n",
+      "kills": [
+        "v55 -> v56 migration (VW-1176) stores and reads back each scale, and refuses any other word",
+        "v55 -> v56 migration (VW-1176) keeps the scale through a re-order and through a neighbour being deleted",
+        "store export, import and verify restores what each planned weight counts, unknown included (VW-1176)"
+      ]
+    },
+    {
+      "name": "a re-put keeps the scale of the row it replaced",
+      "file": "src/store/sqlite-store.ts",
+      "find": "target_weight_scale = excluded.target_weight_scale",
+      "replace": "target_weight_scale = coalesce(excluded.target_weight_scale, planned_exercises.target_weight_scale)",
+      "kills": [
+        "v55 -> v56 migration (VW-1176) leaves an imported weight unknown, even over a row that had a scale"
+      ]
+    },
+    {
+      "name": "an import marks the trainer's number as a bar total",
+      "file": "src/store/sqlite-store.ts",
+      "find": "      next.targetWeightScale ?? null,\n",
+      "replace": "      next.targetWeightScale ?? 'bar_total',\n",
+      "kills": [
+        "v55 -> v56 migration (VW-1176) leaves an imported weight unknown, even over a row that had a scale"
+      ]
+    },
+    {
+      "name": "the column takes any word",
+      "file": "src/store/sqlite-store.ts",
+      "find": "const TARGET_WEIGHT_SCALE_DDL = `TEXT CHECK (target_weight_scale IN (${sqlList(PLANNED_WEIGHT_SCALES)}))`;",
+      "replace": "const TARGET_WEIGHT_SCALE_DDL = 'TEXT';",
+      "kills": [
+        "v55 -> v56 migration (VW-1176) stores and reads back each scale, and refuses any other word"
+      ]
+    },
+    {
+      "name": "the older-build message suggests deleting the file",
+      "file": "src/store/sqlite-store.ts",
+      "find": "`Keep the file: it holds the training history. Update voltras-mcp, or restore the copy `",
+      "replace": "`Move or delete the file. Update voltras-mcp, or restore the copy `",
+      "kills": ["checkSchemaVersion range check still refuses a version above SCHEMA_VERSION"]
+    },
+    {
+      "name": "the step back leaves bar totals for the older build to double",
+      "file": "src/store/step-back-v56.ts",
+      "find": "SET target_weight_lbs = NULL\n",
+      "replace": "SET target_weight_lbs = target_weight_lbs\n",
+      "kills": [
+        "the step back to v55 (VW-1176) empties a bar total before the column goes, and keeps every other weight",
+        "the step back to v55 (VW-1176) opens again on this build with the emptied weight still empty"
+      ]
+    },
+    {
+      "name": "the step back halves a total instead of emptying it",
+      "file": "src/store/step-back-v56.ts",
+      "find": "SET target_weight_lbs = NULL\n",
+      "replace": "SET target_weight_lbs = target_weight_lbs / 2\n",
+      "kills": [
+        "the step back to v55 (VW-1176) empties a bar total before the column goes, and keeps every other weight"
+      ]
+    },
+    {
+      "name": "the step back empties every planned weight",
+      "file": "src/store/step-back-v56.ts",
+      "find": "            WHERE target_weight_scale = 'bar_total'`);",
+      "replace": "            WHERE 1`);",
+      "kills": [
+        "the step back to v55 (VW-1176) empties a bar total before the column goes, and keeps every other weight"
+      ]
+    },
+    {
+      "name": "a dry run writes",
+      "file": "src/store/step-back-v56.ts",
+      "find": "if (options.apply !== true) return",
+      "replace": "if (options.apply === false) return",
+      "kills": ["the step back to v55 (VW-1176) writes nothing on a dry run"]
+    },
+    {
+      "name": "the step back takes a store at any version",
+      "file": "src/store/step-back-v56.ts",
+      "find": "if (version !== 56)",
+      "replace": "if (version > 56)",
+      "kills": [
+        "the step back to v55 (VW-1176) refuses a store at another version, and makes no copy"
+      ]
+    }
+  ]
+}

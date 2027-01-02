@@ -54,13 +54,17 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ${{ steps.pw-cache.outputs.cache-primary-key }}
       - name: Install Chromium system dependencies
-        run: npx playwright-core install-deps chromium
+        run: bash scripts/install-chromium-deps.sh
       - run: npm run build
       - run: npm run build:dashboard
       - name: Check stills against the Linux baseline
         run: >-
           npm run docs:captures -- --stills --check
           --baseline .github/captures-linux --diff-dir captures-diff
+      - name: Check the bar-load states at wall and phone width
+        run: npm run captures:bar-load -- --out captures-diff/bar-load
+      - name: Check the loaded weight before the first set, at every size
+        run: npm run captures:loaded-weight -- --out captures-diff/loaded-weight
       - name: Upload differing captures
         if: failure()
         uses: actions/upload-artifact@v7

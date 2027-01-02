@@ -21,6 +21,7 @@ import {
   noteStallFrame,
   type StallReleaseDeps,
 } from '../stall-release.js';
+import { UNLOAD_ANSWER_MS } from '../unload-hold.js';
 import { phaseFromVelocities } from './fixtures/bench-2026-07-26.js';
 import {
   BOTTOM_M,
@@ -39,7 +40,7 @@ import {
 const T0 = '2026-01-05T10:00:00.000Z';
 const BENCH = 'vts-bench-press';
 
-type Unload = 'confirms' | 'unconfirmed' | 'rejects';
+type Unload = 'confirms' | 'unconfirmed' | 'rejects' | 'hangs';
 
 interface SideSpec {
   exerciseId?: string;
@@ -47,6 +48,7 @@ interface SideSpec {
   finishedReps?: number;
   unload?: Unload;
   connected?: boolean;
+  motorState?: string;
 }
 
 interface Rig {
@@ -79,7 +81,7 @@ function reps(finished: number): Rep[] {
 }
 
 function makeClient(id: string, spec: SideSpec, events: string[]): Record<string, unknown> {
-  let motorState = 'loaded';
+  let motorState = spec.motorState ?? 'engaged';
   return {
     isConnected: spec.connected ?? true,
     guidedLoadState: { phase: 'idle' },
@@ -89,6 +91,7 @@ function makeClient(id: string, spec: SideSpec, events: string[]): Record<string
     unloadDevice: vi.fn(async () => {
       events.push(`write:${id}`);
       await Promise.resolve();
+      if (spec.unload === 'hangs') await new Promise(() => undefined);
       if (spec.unload === 'rejects') throw new Error('write failed');
       if (spec.unload !== 'unconfirmed') motorState = 'unloaded';
     }),
@@ -220,6 +223,17 @@ describe('stall release', () => {
     expect(rig.events).toEqual([]);
   });
 
+  // VW-1026: the release reads frames, never the load verdict.
+  it.each(['engaged', 'pending', 'unknown', 'unloaded'])(
+    'releases a grinding rep that stalls for 7.1 s once, with the motor reported %s',
+    async (motorState) => {
+      const rig = makeRig({ primary: { motorState } });
+      feed(rig, stalledSet(7100), { slotId: 'primary' });
+      await settle();
+      expect(writes(rig)).toEqual(['write:primary']);
+    },
+  );
+
   it('does nothing resting at lockout under load for 20 s', async () => {
     const rig = makeRig(PAIR);
     feed(rig, new Trace().move(TOP_M, 1000).hold(20_000));
@@ -311,6 +325,52 @@ describe('stall release', () => {
     await settle();
     expect(writes(rig).filter((w) => w === 'write:right')).toHaveLength(1);
     expect(rig.pushes[0].meta.released).toBe('unconfirmed');
+  });
+
+  it('says so in time, without retrying, when a write to one unit hangs', async () => {
+    vi.useFakeTimers();
+    const rig = makeRig({ left: { unload: 'hangs' }, right: PAIR.right });
+    const sleep = vi.spyOn(rig.deps, 'sleep');
+    feed(rig, stalledSet(7100));
+    await vi.advanceTimersByTimeAsync(UNLOAD_ANSWER_MS);
+    vi.useRealTimers();
+
+    expect(writes(rig).sort()).toEqual(['write:left', 'write:right']);
+    expect(rig.pushes[0].meta.released).toBe('unconfirmed');
+    expect(rig.pushes[0].content).toContain('left');
+    expect(sleep).not.toHaveBeenCalled();
+    expect(rig.deps.speak).toHaveBeenCalledWith(expect.stringContaining("unit's own controls"));
+  });
+
+  // `device.disconnect` deletes the slot, and the advice for a hung unit is to disconnect it.
+  it.each(['left', 'right'])(
+    'still speaks and reports when %s is disconnected while the write to right hangs',
+    async (gone) => {
+      vi.useFakeTimers();
+      const rig = makeRig({ left: {}, right: { ...PAIR.right, unload: 'hangs' } });
+      feed(rig, stalledSet(7100));
+      await vi.advanceTimersByTimeAsync(1000);
+      rig.state.slots.delete(gone);
+      await vi.advanceTimersByTimeAsync(UNLOAD_ANSWER_MS);
+      vi.useRealTimers();
+
+      expect(rig.pushes).toHaveLength(1);
+      expect(rig.pushes[0].meta.released).toBe('unconfirmed');
+      expect(rig.pushes[0].content).toContain('right');
+      expect(rig.deps.speak).toHaveBeenCalledWith(expect.stringContaining("unit's own controls"));
+    },
+  );
+
+  it('still speaks and reports when an unconfirmed side is disconnected before its retry', async () => {
+    const rig = makeRig({ left: {}, right: { ...PAIR.right, unload: 'unconfirmed' } });
+    rig.deps.sleep = async () => void rig.state.slots.delete('right');
+    feed(rig, stalledSet(7100));
+    await settle();
+
+    expect(writes(rig).sort()).toEqual(['write:left', 'write:right']);
+    expect(rig.pushes).toHaveLength(1);
+    expect(rig.pushes[0].meta.released).toBe('unconfirmed');
+    expect(rig.deps.speak).toHaveBeenCalledWith(expect.stringContaining("unit's own controls"));
   });
 
   it('releases a single unit on its own', async () => {

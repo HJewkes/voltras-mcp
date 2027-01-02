@@ -17,12 +17,16 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { log } from '../../logger.js';
-import type { McpChannelPublisher } from '../channel-publisher.js';
 import { loadJournalConfig, type JournalConfig } from '../journal-config.js';
 import { journalFileName, openJournalFile, pruneJournals } from '../journal-files.js';
 import { startSessionJournal } from '../journal-install.js';
 import { LiveSignalHub } from '../live-signal.js';
 import type { ServerState } from '../server-state.js';
+
+vi.mock('node:fs', async (importOriginal) => {
+  const { hideGitAboveTmp } = await import('../../__tests__/fixtures/git-above-tmp.js');
+  return hideGitAboveTmp(await importOriginal());
+});
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = new Date(Date.UTC(2026, 5, 1, 12, 0, 0));
@@ -108,7 +112,7 @@ function fakeState(journal: JournalConfig): ServerState {
   } as unknown as ServerState;
 }
 
-const fakeChannels = { setTap: () => undefined } as unknown as McpChannelPublisher;
+const fakeChannels = { setTap: () => undefined };
 
 describe('journal switch', () => {
   it('writes no file when the journal is off', () => {

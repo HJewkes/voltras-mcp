@@ -1,12 +1,12 @@
 /**
- * Session-completion page (VW-120), laid out as a ledger (VW-944).
+ * Session-completion page (VW-120), laid out as one card per exercise (VW-1177).
  *
- * One band per exercise the session TOUCHED — VW-114's `session.set_exercise`
+ * One card per exercise the session TOUCHED — VW-114's `session.set_exercise`
  * means a session routinely spans several, so nothing here assumes one exercise
  * per session; the grouping is done server-side in `session-summary.ts` from each
- * set's own `exerciseId`. Each band reads left to right: how it moved (the
- * verdict and the set it read), the sets behind that, and next time's load.
- * The raw set table sits below the bands, under the fold on the wall.
+ * set's own `exerciseId`. Each card reads top to bottom: the plan, every set, how
+ * it moved, and next time's load. The optional session check-in (VW-1131) follows
+ * the cards, closed until the lifter opens it.
  *
  * Every number and choice comes from `session-summary-model.ts`; the files in
  * `summary/` are markup. Explanations sit behind tips, per titan's design floor.
@@ -22,13 +22,17 @@ import { useStore } from 'zustand';
 import { Caption, EmptyState, Spinner, Surface } from '@titan-design/react-ui';
 
 import { dashboardStore } from '../store';
+import { useIsPhoneViewport } from '../use-viewport';
 import { fetchSessionSummary } from './planner-client';
 import { ErrorNote, PAGE_PADDING } from './PlanBuilderPage';
 import { SPACE } from './design';
-import { ExerciseBand } from './summary/ExerciseBand';
-import { SetRecordTable } from './summary/SetRecordTable';
+import { ExerciseCards } from './summary/ExerciseCards';
+import { SessionCheckinCard } from './summary/SessionCheckinCard';
 import { SummaryHeader } from './summary/SummaryHeader';
-import type { SessionSummaryView } from '../../read-models/session-summary-view';
+import type {
+  SessionCheckinView,
+  SessionSummaryView,
+} from '../../read-models/session-summary-view';
 
 export function SessionSummaryPage(props: { sessionId: string }): React.JSX.Element {
   const summary = useStore(dashboardStore, (s) => s.sessionSummary);
@@ -60,7 +64,7 @@ export function SessionSummaryPage(props: { sessionId: string }): React.JSX.Elem
       </PagePlane>
     );
   }
-  return <Ledger summary={summary} />;
+  return <Cards summary={summary} />;
 }
 
 /** Fetches the summary into the store; true once the route answered that there is none. */
@@ -88,17 +92,25 @@ function useSummaryLoad(sessionId: string): boolean {
   return absent;
 }
 
+/** Puts a saved check-in on the loaded summary, unless another session has replaced it. */
+function storeCheckin(sessionId: string, checkin: SessionCheckinView): void {
+  const { sessionSummary, applyPlanner } = dashboardStore.getState();
+  if (sessionSummary?.session.id !== sessionId) return;
+  applyPlanner({ sessionSummary: { ...sessionSummary, checkin } });
+}
+
 function PagePlane(props: { children: React.ReactNode }): React.JSX.Element {
+  const padding = useIsPhoneViewport() ? SPACE.sm : PAGE_PADDING;
   return (
-    <Surface level="base" style={{ minHeight: '100%', padding: PAGE_PADDING, gap: SPACE.sm }}>
+    <Surface level="base" style={{ minHeight: '100%', padding, gap: SPACE.md }}>
       {props.children}
     </Surface>
   );
 }
 
-function Ledger(props: { summary: SessionSummaryView }): React.JSX.Element {
+function Cards(props: { summary: SessionSummaryView }): React.JSX.Element {
   const displayUnit = useStore(dashboardStore, (s) => s.displayUnit);
-  const { exercises } = props.summary;
+  const { exercises, session, checkin } = props.summary;
   return (
     <PagePlane>
       <SummaryHeader summary={props.summary} displayUnit={displayUnit} />
@@ -108,15 +120,16 @@ function Ledger(props: { summary: SessionSummaryView }): React.JSX.Element {
           description="This session ended without a completed set."
         />
       ) : (
-        exercises.map((exercise) => (
-          <ExerciseBand
-            key={exercise.exerciseId ?? 'unattributed'}
-            exercise={exercise}
-            displayUnit={displayUnit}
-          />
-        ))
+        <ExerciseCards exercises={exercises} displayUnit={displayUnit} />
       )}
-      {exercises.length > 0 && <SetRecordTable exercises={exercises} displayUnit={displayUnit} />}
+      {checkin !== undefined && (
+        <SessionCheckinCard
+          key={session.id}
+          sessionId={session.id}
+          checkin={checkin}
+          onSaved={(saved) => storeCheckin(session.id, saved)}
+        />
+      )}
     </PagePlane>
   );
 }

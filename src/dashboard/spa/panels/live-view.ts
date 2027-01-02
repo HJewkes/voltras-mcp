@@ -33,7 +33,7 @@ import {
   type PrescriptionView,
   type Snapshot,
 } from '../adapter';
-import { barTotalLbs, deriveBarLane } from '../bar-lane';
+import { barTotalLbs, deriveBarLane, sharedBarUnits } from '../bar-lane';
 import { type LiveModel as StoreLiveModel } from '../live-stream';
 import { armSourceLabel } from '../live-page/live-copy';
 import {
@@ -46,6 +46,7 @@ import {
   type PlannedExerciseModel,
   type RepModel,
   type RestBasisModel,
+  type RestTapModel,
   type SessionModel,
 } from '../live-page/model';
 import { type MassUnit } from '../live-page/mass';
@@ -246,7 +247,9 @@ function mapCompletedSet(set: StoreCompletedSet, exerciseStop: FatigueStop): Com
  * The prescription's ordered planned-exercise list (VW-49) → the session model's list.
  * Empty when the session carries no plan — the rail then shows only the active exercise.
  */
-function mapPlannedExercises(prescription: PrescriptionView | null): PlannedExerciseModel[] {
+export function mapPlannedExercises(
+  prescription: Pick<PrescriptionView, 'exercises'> | null,
+): PlannedExerciseModel[] {
   const list = prescription?.exercises;
   if (list === undefined) return [];
   return list.map((e) => ({
@@ -257,6 +260,7 @@ function mapPlannedExercises(prescription: PrescriptionView | null): PlannedExer
     repsHigh: e.repsHigh ?? null,
     repsLabel: formatRepsRange(e.repsLow, e.repsHigh),
     weightLbs: e.weightLbs ?? null,
+    ...(e.weightReading !== undefined && { weightReading: e.weightReading }),
     active: e.active,
   }));
 }
@@ -279,6 +283,17 @@ function mapRestBasis(rest: Snapshot['rest']): RestBasisModel | null {
   return { source: rest.source, intent: rest.intent, extensionSeconds: rest.extensionSeconds };
 }
 
+/** What a tap on the running rest names (VW-1128). Null with no rest to change. */
+function mapRestTap(rest: Snapshot['rest']): RestTapModel | null {
+  if (rest?.restId == null) return null;
+  return {
+    restId: rest.restId,
+    addedSeconds: rest.addedSeconds ?? 0,
+    skipped: rest.skipped ?? false,
+    effort: rest.effort ?? null,
+  };
+}
+
 /** Where the prescription came from (VW-643). A view from before `source` existed is the plan's. */
 function mapPrescriptionSource(
   prescription: PrescriptionView | null,
@@ -297,6 +312,23 @@ function mapPrescriptionSource(
   };
 }
 
+/**
+ * Whether the cables behind the session's weight are loaded, for the worst unit. A bar whose total
+ * is not known may be loaded, whatever its units said last.
+ */
+export function loadStateOf(snapshot: Snapshot): SessionModel['loadState'] {
+  const bar = sharedBarUnits(snapshot);
+  const device = pickRepresentativeDevice(snapshot);
+  const units = bar
+    ? [bar.left, bar.right]
+    : snapshot.devices.filter((entry) => entry.device === device);
+  if (units.some(({ loadState }) => loadState === 'loaded')) return 'loaded';
+  const isKnown = units.length > 0 && barTotalLbs(snapshot) !== null;
+  return isKnown && units.every(({ loadState }) => loadState === 'unloaded')
+    ? 'unloaded'
+    : 'unknown';
+}
+
 /** The session read-model. */
 function mapSession(
   snapshot: Snapshot,
@@ -305,6 +337,7 @@ function mapSession(
   targetReps: number | null,
   prescription: PrescriptionView | null,
   displayUnit: MassUnit,
+  loadState: SessionModel['loadState'],
 ): SessionModel {
   const plannedExercises = mapPlannedExercises(prescription);
   // VW-169: the open set's own label wins over the session default — it is
@@ -324,6 +357,7 @@ function mapSession(
     // The wall's chosen DISPLAY unit (VW-63) — `weightLbs` above stays lbs; this only
     // names what a consumer (e.g. EmptyLiveView's "Loaded" metric) should convert it to.
     unit: displayUnit,
+    loadState,
     // Target tempo tuple [ecc, pauseBottom, con, pauseTop], resolved server-side
     // from the exercise default (VW-41). Hidden when the prescription carries none.
     tempo: prescription?.tempo,
@@ -389,9 +423,8 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
   // reads, so the two views cannot disagree about what landed.
   const repVelocities = bar?.velocitiesMps ?? (currentSet.active ? currentSet.velocitiesMps : []);
 
-  // Elapsed rest = the client-tracked count-up the legacy RestTimerPanel uses (main.tsx):
-  // null until a set has closed, then `nowMs − restStartMs`, clamped so a clock skew never
-  // shows a negative. The accumulator clears restStartMs when the next set starts.
+  // Elapsed rest: the server's figure, advanced by this client's clock between snapshots
+  // (VW-1128). Null until a set has closed and while one is open; never negative.
   const restElapsedMs =
     accumulator.restStartMs == null ? null : Math.max(0, nowMs - accumulator.restStartMs);
 
@@ -408,6 +441,7 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
         )
       : null,
     restElapsedMs,
+    rest: mapRestTap(snapshot.rest),
     connection: mapConnection(snapshot, pollStatus),
     session: mapSession(
       snapshot,
@@ -416,6 +450,8 @@ export function mapStoreToDashboardModel(sources: LiveViewSources): DashboardMod
       currentSet.repTarget,
       prescription,
       displayUnit,
+      // An old answer cannot say that a cable is still free.
+      pollStatus === 'ok' ? loadStateOf(snapshot) : 'unknown',
     ),
   };
 }

@@ -19,6 +19,8 @@ vi.mock('../../state/event-bridge.js', () => ({
 const { registerDeviceTools, unloadSlot } = await import('../device-tools.js');
 const { makeVoiceSafety } = await import('../voice-safety.js');
 const { startBarUnload } = await import('../../state/device-exit.js');
+const { handOverLoadMark } = await import('../../state/device-load-marks.js');
+const { removeSlot } = await import('../../state/slot-manager.js');
 const { noteSlotDisconnect } = await import('../../state/load-state.js');
 
 const T0 = '2026-01-05T10:00:00.000Z';
@@ -276,6 +278,132 @@ describe('bilateral.unload', () => {
 
     expect(result.isError).toBe(true);
     expect(rig.client('left').unloadDevice).not.toHaveBeenCalled();
+  });
+});
+
+// VW-1217, VW-1222: the unload is waiting on one unit when that unit leaves its slot.
+describe('a unit that leaves its slot during the unload', () => {
+  type Leave = (rig: Rig) => FakeClient | undefined;
+  const removed: Leave = (rig) => {
+    removeSlot(rig.state as never, 'right');
+    return undefined;
+  };
+  const replaced: Leave = (rig) => {
+    const slot = rig.state.slots.get('right')!;
+    const other = Object.assign(makeClient('other', {}, rig.events), {
+      connectedDeviceId: 'unit-other',
+    });
+    handOverLoadMark(rig.state as never, slot as never, other as never);
+    slot.client = other;
+    return other;
+  };
+  const LEAVES: Array<[string, Leave]> = [
+    ['removed', removed],
+    ['replaced', replaced],
+  ];
+
+  /** Call the tool, take the right unit away while its unload is on the wire, then let both end. */
+  async function unloadWhileRightLeaves(
+    tool: 'bilateral.unload' | 'device.unload',
+    leave: Leave,
+    { flowMayRun, named = 'left' }: { flowMayRun: boolean; named?: 'left' | 'right' },
+  ) {
+    const rig = makeRig(PAIRED);
+    for (const [slotId, slot] of rig.state.slots) {
+      Object.assign(slot.client as object, { connectedDeviceId: `unit-${slotId}` });
+    }
+    const right = rig.client('right');
+    if (flowMayRun) {
+      rig.state.slots.get('right')!.loadUncertainty = {
+        reason: 'guided_load_exit_failed',
+        since: 0,
+        motorStateAtTimeout: 'unknown',
+        flowMayRun: true,
+      };
+    }
+    let drop = (): void => undefined;
+    right.unloadDevice.mockImplementation(
+      () => new Promise((_, reject) => (drop = () => reject(new Error('the link dropped')))),
+    );
+    right.exitGuidedLoad.mockRejectedValue(new Error('the link dropped'));
+
+    const pending = call(rig, tool, tool === 'device.unload' ? { slot: named } : {});
+    await Promise.resolve();
+    right.isConnected = false;
+    const other = leave(rig);
+    drop();
+    return { rig, other, payload: await pending };
+  }
+
+  describe.each(['bilateral.unload', 'device.unload'] as const)('%s', (tool) => {
+    it.each(LEAVES)('still reports both sides when one is %s', async (_, leave) => {
+      const { payload, other } = await unloadWhileRightLeaves(tool, leave, { flowMayRun: false });
+
+      expect(payload.ok).toBe(false);
+      expect(payload.sides).toMatchObject([
+        { slot: 'right', verdict: 'failed', observed_load_state: 'unknown' },
+        { slot: 'left', verdict: 'confirmed', observed_load_state: 'unloaded' },
+      ]);
+      expect(payload.warning).toContain('Not confirmed released: right (failed)');
+      expect(payload.warning).toContain(
+        'The unit on right is no longer connected here, so bilateral.unload cannot reach it. ' +
+          "Release it with the unit's own controls.",
+      );
+      expect(payload.warning).not.toContain('May still engage');
+      if (other !== undefined) expect(other.unloadDevice).not.toHaveBeenCalled();
+    });
+
+    it.each(LEAVES)('says the unit that was %s may still engage', async (_, leave) => {
+      const { payload } = await unloadWhileRightLeaves(tool, leave, { flowMayRun: true });
+
+      expect(payload.warning).toContain('May still engage: right.');
+      const [side] = payload.sides as Array<{ slot: string; note: string }>;
+      expect(side).toMatchObject({ slot: 'right', observed_load_state: 'unknown' });
+      expect(side.note).toContain('may still engage');
+    });
+  });
+
+  // VW-1227: the slot the call named can be the one that goes.
+  it.each(LEAVES)('device.unload reports both sides when its own slot is %s', async (_, leave) => {
+    const { payload } = await unloadWhileRightLeaves('device.unload', leave, {
+      flowMayRun: false,
+      named: 'right',
+    });
+
+    expect(payload.sides).toMatchObject([
+      { slot: 'right', verdict: 'failed', observed_load_state: 'unknown' },
+      { slot: 'left', verdict: 'confirmed', observed_load_state: 'unloaded' },
+    ]);
+  });
+
+  it('names both units when both have left', async () => {
+    const rig = makeRig({ left: { unload: 'rejects' }, right: { unload: 'rejects' } });
+    const pending = call(rig, 'bilateral.unload', {});
+    rig.state.slots.clear();
+    expect((await pending).warning).toContain(
+      'The units on left and right are no longer connected here, so bilateral.unload cannot ' +
+        "reach them. Release them with the units' own controls.",
+    );
+  });
+
+  it('does not report the new unit on the slot as the one that left', async () => {
+    const { rig, payload } = await unloadWhileRightLeaves(
+      'bilateral.unload',
+      (r) => {
+        const other = replaced(r)!;
+        r.state.slots.get('right')!.loadUncertainty = {
+          reason: 'guided_load_exit_failed',
+          since: 0,
+          motorStateAtTimeout: 'unknown',
+          flowMayRun: true,
+        };
+        return other;
+      },
+      { flowMayRun: false },
+    );
+
+    expect(rig.state.slots.get('right')!.loadUncertainty).toBeDefined();
+    expect(payload.warning).not.toContain('May still engage');
   });
 });
 

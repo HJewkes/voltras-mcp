@@ -8,7 +8,7 @@ import { seedTrainingDay } from '../../__tests__/fixtures/training-day.js';
 import { COACH_FRAGMENTS, validateFragment } from '../../coach-copy/fragments.js';
 import type { ServerState } from '../../state/server-state.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
-import { LOCAL_USER_ID } from '../../store/types.js';
+import { LOCAL_USER_ID, type StoredPlannedExercise } from '../../store/types.js';
 import { describeAccountabilityPreview } from '../../tools/accountability-tools.js';
 import type { ReEntryResult } from '../../tools/re-entry-read.js';
 import { composeMissRecovery, type MissRecoveryInput } from '../composer.js';
@@ -42,7 +42,7 @@ function makeState(): ServerState {
   } as unknown as ServerState;
 }
 
-async function seedPlan(): Promise<void> {
+async function seedPlan(row: Partial<StoredPlannedExercise> = {}): Promise<void> {
   await store.putTrainingProgram({
     id: 'prog',
     name: 'Base',
@@ -64,6 +64,7 @@ async function seedPlan(): Promise<void> {
     orderIndex: 0,
     targetSets: 3,
     targetWeightLbs: PLANNED_LBS,
+    ...row,
   });
 }
 
@@ -81,8 +82,11 @@ async function seedMiss(): Promise<void> {
 }
 
 /** The miss-recovery text on a Thursday, for a lifter who trained on exactly these days. */
-async function previewAfterTraining(days: readonly string[]): Promise<string> {
-  await seedPlan();
+async function previewAfterTraining(
+  days: readonly string[],
+  row: Partial<StoredPlannedExercise> = {},
+): Promise<string> {
+  await seedPlan(row);
   await seedMiss();
   for (const day of days) {
     await seedTrainingDay(store, {
@@ -161,6 +165,36 @@ describe('the load a miss-recovery offer states', () => {
   });
 });
 
+describe('the load a message states for a shared bar (VW-1176)', () => {
+  const bar = { exerciseId: 'vts-squat', targetWeightLbs: 145 };
+
+  it('says the total and each unit', async () => {
+    const text = await previewAfterTraining([], { ...bar, targetWeightScale: 'bar_total' });
+
+    expect(text).toContain('load held at 144 lb total (72 each)');
+    expect(() => assertCopyRules(text)).not.toThrow();
+  });
+
+  it("scales one unit's number after a break, never the total", async () => {
+    const text = await previewAfterTraining(['2026-09-02'], {
+      ...bar,
+      targetWeightScale: 'bar_total',
+    });
+
+    expect(text).toContain('starting at 110 lb total (55 each), lighter on purpose');
+  });
+
+  it.each<[string, Partial<StoredPlannedExercise>]>([
+    ['nobody said what the number counts', {}],
+    ['the number was written for another setup', { targetWeightScale: 'each_unit' }],
+  ])('leaves the load out when %s', async (_case, scale) => {
+    const text = await previewAfterTraining([], { ...bar, ...scale });
+
+    expect(text).toContain('plus one accessory, because');
+    expect(text).not.toContain(' lb');
+  });
+});
+
 describe('the load a session offered during a hold states', () => {
   const reEntry: ReEntryResult = {
     phase: 'in_gap',
@@ -174,7 +208,7 @@ describe('the load a session offered during a hold states', () => {
     missed: { plannedDay: 'Monday', fallbackDay: 'Wednesday', exerciseNames: ['cable row'] },
     nextWorkout: {
       templateName: 'Full A',
-      exercises: [{ name: 'cable row', targetWeightLbs: PLANNED_LBS }],
+      exercises: [{ name: 'cable row', load: { perUnitLbs: PLANNED_LBS } }],
     },
     reEntryDay: 'Friday',
     holding: { active: true },

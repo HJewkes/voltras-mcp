@@ -1,0 +1,49 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the loopback check covers writes only",
+      "file": "src/dashboard/server.ts",
+      "find": "  const refusal = checkLoopbackRequest(req.headers);",
+      "replace": "  const refusal = req.method === 'GET' ? null : checkLoopbackRequest(req.headers);",
+      "kills": [
+        "loopback port, reads refuses a foreign Host on /api/stream",
+        "loopback port, reads refuses a foreign Host on /api/bootstrap",
+        "loopback port, reads refuses a foreign Host on /app",
+        "loopback port, reads refuses a forwarded request with a loopback Host on /api/snapshot"
+      ]
+    },
+    {
+      "name": "a forwarded request with a loopback Host is admitted",
+      "file": "src/dashboard/write-guard.ts",
+      "find": "  return checkNotProxied(headers) ?? checkHost(headers.host);",
+      "replace": "  return checkHost(headers.host);",
+      "kills": [
+        "loopback port, writes refuses a forwarded POST /api/plan/programs that is otherwise valid",
+        "loopback port, reads refuses a forwarded request with a loopback Host on /api/stream"
+      ]
+    },
+    {
+      "name": "the Forwarded header is not refused",
+      "file": "src/dashboard/write-guard.ts",
+      "find": "new Set(['forwarded', 'via'])",
+      "replace": "new Set(['via'])",
+      "kills": [
+        "loopback port, reads refuses a read carrying forwarded: \"for=100.64.0.1;host=127.0.0.1;proto=https\"",
+        "loopback port, reads refuses a read carrying forwarded: \"\"",
+        "loopback port, writes refuses a write carrying forwarded: \"for=100.64.0.1;host=127.0.0.1;proto=https\""
+      ]
+    },
+    {
+      "name": "the Via header is not refused",
+      "file": "src/dashboard/write-guard.ts",
+      "find": "new Set(['forwarded', 'via'])",
+      "replace": "new Set(['forwarded'])",
+      "kills": [
+        "loopback port, reads refuses a read carrying via: \"1.1 proxy.example\"",
+        "loopback port, reads refuses a read carrying via: \"\"",
+        "loopback port, writes refuses a write carrying via: \"1.1 proxy.example\""
+      ]
+    }
+  ]
+}

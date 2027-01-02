@@ -70,6 +70,7 @@ const TOOL_NAMES = [
   'plan.template.get',
   'plan.template.list_for_week',
   'plan.exercise.create',
+  'plan.exercise.confirm_load',
   'plan.exercise.list_for_template',
   'plan.current_block',
   'plan.block.planning_brief',
@@ -148,6 +149,7 @@ function makeStore(): SessionStore & {
     // VMCP-01.72b (S5): resolveBasisSession now finds the basis session via
     // this narrow lookup, not getSetsForExercise (which hydrates reps).
     getMostRecentSessionIdForExercise: vi.fn(async () => null),
+    listExerciseSetups: vi.fn(async () => []),
     // VMCP-06.07: suggest_progression reads getTierSignal, which reads the
     // profile row plus the session aggregates. Defaults model a fresh user
     // (no declared tier, no history) — i.e. tier 'beginner', source 'default'.
@@ -365,7 +367,7 @@ describe('plan.next_workout', () => {
     expect(body.template).toEqual(TMPL_2);
     expect(body.block).toEqual(BLOCK_1);
     expect(body.week).toEqual(WEEK_1);
-    expect(body.plannedExercises).toEqual([PE_BENCH]);
+    expect(body.plannedExercises).toMatchObject([PE_BENCH]);
   });
 
   it('defaults to the most-recent non-archived program when programId is omitted', async () => {
@@ -670,32 +672,39 @@ describe('plan.next_workout blockBoundary', () => {
     h = setup();
   });
 
-  it('reports crossed: true when the returned template is the first of a new block', async () => {
-    h.store.getTrainingProgram.mockResolvedValueOnce(PROGRAM_A);
-    h.store.getTrainingBlocksForProgram.mockResolvedValueOnce([BLOCK_1, BLOCK_2]);
-    h.store.getTrainingWeeksForBlock
-      .mockResolvedValueOnce([WEEK_1]) // block-1
-      .mockResolvedValueOnce([WEEK_2]); // block-2
-    h.store.getWorkoutTemplatesForWeek
-      .mockResolvedValueOnce([TMPL_1, TMPL_2]) // week-1, all assigned
-      .mockResolvedValueOnce([TMPL_3]); // week-2, open
+  /** The blocks in program order, with every template in `done` already trained. */
+  function planOf(blocks: StoredTrainingBlock[], done: string[]): void {
+    h.store.getTrainingProgram.mockResolvedValue(PROGRAM_A);
+    h.store.getTrainingBlocksForProgram.mockResolvedValue(blocks);
+    h.store.getTrainingWeeksForBlock.mockImplementation(async (id: string) =>
+      [WEEK_1, WEEK_2].filter((week) => week.blockId === id),
+    );
+    h.store.getWorkoutTemplatesForWeek.mockImplementation(async (id: string) =>
+      [TMPL_1, TMPL_2, TMPL_3].filter((template) => template.weekId === id),
+    );
     h.store.getAssignmentsForTemplate.mockImplementation(async (id: string) =>
-      id === 'tmpl-3'
-        ? []
-        : [
+      done.includes(id)
+        ? [
             {
               id: `a-${id}`,
               sessionId: 'sess-x',
               workoutTemplateId: id,
               assignedAt: '2025-02-10T00:00:00.000Z',
             } as StoredProgramAssignment,
-          ],
+          ]
+        : [],
     );
-    h.store.getPlannedExercisesForTemplate.mockResolvedValueOnce([]);
+  }
 
+  async function next() {
     const r = await h.invoke('plan.next_workout', { programId: 'prog-a' });
     expect(r.isError).toBeUndefined();
-    const body = parseResult(r) as BlockBoundaryBody & { template: StoredWorkoutTemplate };
+    return parseResult(r) as BlockBoundaryBody & { template: StoredWorkoutTemplate };
+  }
+
+  it('reports crossed: true when the returned template is the first of a new block', async () => {
+    planOf([BLOCK_1, BLOCK_2], ['tmpl-1', 'tmpl-2']);
+    const body = await next();
     expect(body.template.id).toBe('tmpl-3');
     expect(body.blockBoundary?.crossed).toBe(true);
     expect(body.blockBoundary?.finishedBlock).toEqual({ id: 'block-1', name: 'Block 1' });
@@ -707,28 +716,16 @@ describe('plan.next_workout blockBoundary', () => {
   });
 
   it('reports blockBoundary: null when the returned template is not the first of its block', async () => {
-    h.store.getTrainingProgram.mockResolvedValueOnce(PROGRAM_A);
-    h.store.getTrainingBlocksForProgram.mockResolvedValueOnce([BLOCK_1]);
-    h.store.getTrainingWeeksForBlock.mockResolvedValueOnce([WEEK_1]);
-    h.store.getWorkoutTemplatesForWeek.mockResolvedValueOnce([TMPL_1, TMPL_2]);
-    h.store.getAssignmentsForTemplate.mockImplementation(async (id: string) =>
-      id === 'tmpl-1'
-        ? [
-            {
-              id: 'a1',
-              sessionId: 'sess-x',
-              workoutTemplateId: 'tmpl-1',
-              assignedAt: '2025-02-10T00:00:00.000Z',
-            } as StoredProgramAssignment,
-          ]
-        : [],
-    );
-    h.store.getPlannedExercisesForTemplate.mockResolvedValueOnce([]);
-
-    const r = await h.invoke('plan.next_workout', { programId: 'prog-a' });
-    expect(r.isError).toBeUndefined();
-    const body = parseResult(r) as BlockBoundaryBody & { template: StoredWorkoutTemplate };
+    planOf([BLOCK_2, BLOCK_1], ['tmpl-3', 'tmpl-1']);
+    const body = await next();
     expect(body.template.id).toBe('tmpl-2');
+    expect(body.blockBoundary).toBeNull();
+  });
+
+  it('reports blockBoundary: null for the first template of the first block', async () => {
+    planOf([BLOCK_1, BLOCK_2], []);
+    const body = await next();
+    expect(body.template.id).toBe('tmpl-1');
     expect(body.blockBoundary).toBeNull();
   });
 });
@@ -917,7 +914,7 @@ describe('plan.suggest_progression', () => {
       plannedExercise: StoredPlannedExercise;
       suggestion: { delta: number; reasoning: string; basedOnSessionId: string | null };
     };
-    expect(body.plannedExercise).toEqual(PE_BENCH);
+    expect(body.plannedExercise).toMatchObject(PE_BENCH);
     expect(body.suggestion.delta).toBe(0);
     expect(body.suggestion.basedOnSessionId).toBeNull();
     expect(body.suggestion.reasoning.length).toBeGreaterThan(0);

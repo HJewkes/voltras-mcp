@@ -95,6 +95,9 @@ interface Fixture {
   sets: ActiveSet[];
   plan?: StoredPlannedExercise;
   noSession?: boolean;
+  /** What the store holds for the last set (VW-499). */
+  reportedRir?: number | '4+';
+  open?: ActiveSet;
 }
 
 function planStore(fixture: Fixture) {
@@ -105,6 +108,7 @@ function planStore(fixture: Fixture) {
     getAssignmentsForSession: async () => assignments,
     getPlannedExercisesForTemplate: async () => (fixture.plan ? [fixture.plan] : []),
     getPlannedExercise: async () => fixture.plan,
+    getReportedRir: async () => fixture.reportedRir,
   };
 }
 
@@ -125,7 +129,7 @@ function dashboardState(fixture: Fixture): DashboardServerState {
           live: {
             snapshotDevice: (): DeviceSnapshot => ({ connected: true }),
             snapshotSession: () => (fixture.noSession ? undefined : session),
-            snapshotSet: () => undefined,
+            snapshotSet: () => fixture.open,
             snapshotCompletedSets: () =>
               fixture.sets.map((set) => ({ set, device: { connected: true } })),
           },
@@ -145,7 +149,7 @@ afterEach(async () => {
 
 interface GuidanceBody {
   fatigueStop: { pct: number; intent: string | null; source: string };
-  rest: { seconds: number; source: string; extensionSeconds: number } | null;
+  rest: { seconds: number; source: string; extensionSeconds: number; effort: unknown } | null;
 }
 
 async function snapshotGuidance(fixture: Fixture): Promise<GuidanceBody> {
@@ -210,6 +214,30 @@ describe('snapshot rest (VW-441)', () => {
     const body = await snapshotGuidance({ sets: [], noSession: true });
 
     expect(body.rest).toBeNull();
+  });
+});
+
+describe('snapshot effort question (VW-499)', () => {
+  it.each<[string, Fixture, unknown]>([
+    ['asks about an unanswered working set', { sets: DROPPING }, { reported: null }],
+    ['carries the stored answer', { sets: DROPPING, reportedRir: '4+' }, { reported: '4+' }],
+    [
+      'asks nothing after a warm-up',
+      { sets: [closedSet('w', [1], { setPurpose: 'warmup' })] },
+      null,
+    ],
+    [
+      'asks nothing while the next set is open',
+      { sets: DROPPING, open: closedSet('open', [], { endedAt: undefined, status: 'active' }) },
+      null,
+    ],
+    [
+      'asks nothing with no exercise',
+      { sets: [closedSet('n', [1], { exerciseId: undefined })] },
+      null,
+    ],
+  ])('%s', async (_name, fixture, effort) => {
+    expect((await snapshotGuidance(fixture)).rest?.effort).toEqual(effort);
   });
 });
 

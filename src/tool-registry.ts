@@ -124,6 +124,8 @@ export const CORE_TOOL_NAMES = [
   'plan.template.get',
   'plan.template.list_for_week',
   'plan.exercise.create',
+  // One answer for a lift's old planned weights (VW-1176). See src/tools/plan-confirm-load.ts.
+  'plan.exercise.confirm_load',
   'plan.exercise.list_for_template',
   // The one current-block rule (VW-475): which block and program are in force today.
   'plan.current_block',
@@ -439,6 +441,7 @@ export const TOOL_ACCESS = {
   'plan.template.get': 'read',
   'plan.template.list_for_week': 'read',
   'plan.exercise.create': 'write',
+  'plan.exercise.confirm_load': 'write',
   'plan.exercise.list_for_template': 'read',
   'plan.current_block': 'read',
   'plan.block.planning_brief': 'read',

@@ -74,6 +74,9 @@ class FakeVoltraClient {
   connectionState: 'disconnected' | 'connecting' | 'authenticating' | 'connected' = 'disconnected';
   connectedDeviceId: string | null = null;
   settings: Record<string, unknown> | undefined = undefined;
+  isRowingActive = false;
+  motorState = 'unloaded';
+  guidedLoadState = { phase: 'idle', countdownRemainingMs: null, fitnessModeRaw: null };
   readonly listeners: FakeListeners = {
     rep: [],
     set: [],
@@ -129,6 +132,7 @@ class FakeVoltraClient {
   setEccentric(_pct: number): Promise<void> {
     return Promise.resolve();
   }
+  readonly recordingState = 'ready';
   startRecording(): Promise<void> {
     return Promise.resolve();
   }

@@ -191,6 +191,7 @@ function makeFakeClient(): FakeClient {
     setMode: vi.fn(async () => undefined),
     setChains: vi.fn(async () => undefined),
     setEccentric: vi.fn(async () => undefined),
+    recordingState: 'ready',
     startRecording: vi.fn(async () => undefined),
     endSet: vi.fn(async () => undefined),
     onPerRep: vi.fn(),

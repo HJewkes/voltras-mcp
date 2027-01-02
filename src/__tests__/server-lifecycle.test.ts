@@ -16,11 +16,20 @@
 // the test. The mock adapter keeps spawn-time bootstrap fast and avoids
 // touching real BLE.
 
-import { describe, it, expect, beforeAll } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+
+import type { SnapshotResponse } from '../dashboard/read-models/index.js';
+import { PairedDevices } from '../dashboard/remote/paired-devices.js';
+import type { DevicesReply } from '../dashboard/remote/pairing-routes.js';
+import { WRITE_TOKEN_HEADER } from '../dashboard/write-guard.js';
+import { UnitOwner } from '../state/unit-owner.js';
+import { openTestStore } from '../store/__tests__/open-test-store.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '../..');
@@ -66,7 +75,7 @@ function waitForReady(child: ChildProcessWithoutNullStreams): Promise<void> {
     );
     const onData = (chunk: Buffer): void => {
       buf += chunk.toString('utf8');
-      if (buf.includes('voltras-mcp ready')) {
+      if (/voltras-mcp (serve )?ready/.test(buf)) {
         clearTimeout(timer);
         child.stderr.off('data', onData);
         resolveReady();
@@ -76,11 +85,14 @@ function waitForReady(child: ChildProcessWithoutNullStreams): Promise<void> {
   });
 }
 
-function spawnServer(env: Record<string, string> = {}): ChildProcessWithoutNullStreams {
+function spawnServer(
+  env: Record<string, string> = {},
+  args: string[] = [],
+): ChildProcessWithoutNullStreams {
   // Force pipes for stdin/stdout/stderr so we can drive EOF + capture
   // logs. `VOLTRA_ADAPTER=mock` skips real BLE bootstrap. Use a unique
   // dashboard port per spawn so parallel tests don't collide on bind.
-  return spawn(process.execPath, [BIN_PATH], {
+  return spawn(process.execPath, [BIN_PATH, ...args], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: {
       ...process.env,
@@ -122,6 +134,16 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     expect(result.durationMs).toBeLessThan(2000);
   });
 
+  it('exits cleanly on SIGTERM with a bad remote host configured', async () => {
+    const child = spawnServer({
+      VMCP_DASHBOARD_PORT: '45723',
+      VMCP_REMOTE_HOST: 'https://mac.example.ts.net',
+    });
+    await waitForReady(child);
+    child.kill('SIGTERM');
+    expect((await waitForExit(child)).code).toBe(0);
+  });
+
   it('exits cleanly when stdin closes (EOF path)', async () => {
     const child = spawnServer({ VMCP_DASHBOARD_PORT: '0' });
     await waitForReady(child);
@@ -146,4 +168,293 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     expect(result.code).toBe(0);
     expect(result.durationMs).toBeLessThan(2000);
   });
+
+  it('refuses to replay a stored moment against a real adapter (VW-1060)', async () => {
+    const child = spawnServer({
+      VOLTRA_ADAPTER: 'node',
+      VMCP_REPLAY_AT: '2026-01-05T10:00:00Z',
+      VMCP_DASHBOARD_PORT: 'off',
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    const result = await waitForExit(child);
+    expect(result.code).toBe(1);
+    expect(stderr).toContain('Set VOLTRA_ADAPTER=mock');
+  });
+
+  it('replays on a copy, serves it, and opens no port for paired devices (VW-1141)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'vmcp-replay-spawn-'));
+    const dbPath = join(home, 'store.sqlite');
+    const store = openTestStore({ path: dbPath });
+    await store.putSession({ id: 'past', startedAt: '2026-01-05T10:00:00.000Z' });
+    await store.close();
+    const child = spawnServer({
+      HOME: home,
+      TMPDIR: home,
+      VMCP_DB_PATH: dbPath,
+      VMCP_REPLAY_AT: '2026-01-05T10:00:00Z',
+      VMCP_REMOTE_HOST: 'wall.example.ts.net',
+      VMCP_DASHBOARD_PORT: '45724',
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    await waitForReady(child);
+    const url = /http:\/\/[\d.]+:\d+/.exec(stderr)![0];
+    const snapshot = (await (await fetch(`${url}/api/snapshot`)).json()) as SnapshotResponse;
+    child.kill('SIGTERM');
+    const result = await waitForExit(child);
+
+    expect(snapshot.replay?.at).toBe('2026-01-05T10:00:00.000Z');
+    expect(snapshot.session?.sessionId).toBe('past');
+    expect(stderr).not.toContain('remote access listening');
+    expect(result.code).toBe(0);
+    // Its copy is gone, and it left no journal, binding or paired-device file.
+    expect(readdirSync(home)).toEqual(['store.sqlite']);
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  // Fails when `runServer` builds the pairing list from `config` instead of `state.config`.
+  // It runs `dist`, so rebuild before trying that.
+  it('cannot pair or revoke a real phone from the page of a replay (VW-854)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'vmcp-replay-pairing-'));
+    const dbPath = join(home, 'store.sqlite');
+    await openTestStore({ path: dbPath }).close();
+    const realFile = join(home, '.voltras', 'paired-devices.json');
+    const { device } = new PairedDevices(realFile).pair({
+      kind: 'phone',
+      label: 'Phone',
+      login: 'owner@example.com',
+    });
+    const before = readFileSync(realFile, 'utf8');
+    const child = spawnServer({
+      HOME: home,
+      TMPDIR: home,
+      VMCP_DB_PATH: dbPath,
+      VMCP_REPLAY_AT: '2026-01-05T10:00:00Z',
+      VMCP_REMOTE_HOST: 'mac.example.ts.net',
+      VMCP_DASHBOARD_PORT: '45725',
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    try {
+      await waitForReady(child);
+      const url = /http:\/\/[\d.]+:\d+/.exec(stderr)![0];
+      const { token } = (await (await fetch(`${url}/api/bootstrap`)).json()) as { token: string };
+      const write = (method: string, path: string, body: object): Promise<Response> =>
+        fetch(`${url}${path}`, {
+          method,
+          headers: { origin: url, 'content-type': 'application/json', [WRITE_TOKEN_HEADER]: token },
+          body: JSON.stringify(body),
+        });
+
+      const listed = (await (await fetch(`${url}/api/devices`)).json()) as DevicesReply;
+      const made = await write('POST', '/api/devices/code', { kind: 'phone' });
+      const revoked = await write('DELETE', `/api/devices/${device.id}`, {});
+
+      expect(listed.devices).toEqual([]);
+      expect(listed.remoteAccess).toEqual({ listening: false, reason: 'not_configured' });
+      expect([made.status, revoked.status]).toEqual([409, 404]);
+      expect(readFileSync(realFile, 'utf8')).toBe(before);
+    } finally {
+      child.kill('SIGTERM');
+      await waitForExit(child);
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  // Fails when `runServer` stops wiring the control level into the dashboard. It runs `dist`.
+  it.each([
+    [undefined, { error: 'control_off' }],
+    ['release', { ok: false, sides: [] }],
+  ])('answers a release with VMCP_DASHBOARD_CONTROL=%s (VW-848)', async (level, answer) => {
+    const child = spawnServer({
+      VMCP_DASHBOARD_PORT: '45726',
+      ...(level === undefined ? {} : { VMCP_DASHBOARD_CONTROL: level }),
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    try {
+      await waitForReady(child);
+      const url = /http:\/\/[\d.]+:\d+/.exec(stderr)![0];
+      const { token } = (await (await fetch(`${url}/api/bootstrap`)).json()) as { token: string };
+      const reply = await fetch(`${url}/api/control/release-load`, {
+        method: 'POST',
+        headers: { origin: url, 'content-type': 'application/json', [WRITE_TOKEN_HEADER]: token },
+        body: '{}',
+      });
+      expect(await reply.json()).toMatchObject(answer);
+    } finally {
+      child.kill('SIGTERM');
+      await waitForExit(child);
+    }
+  });
+
+  // These run `dist`, so rebuild before trying a change to `serve.ts`.
+  describe('voltras-mcp serve (VW-1279)', () => {
+    let home: string;
+    beforeEach(() => (home = mkdtempSync(join(tmpdir(), 'vmcp-serve-spawn-'))));
+    afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+    const spawnServe = (port: string, env: Record<string, string> = {}) =>
+      spawnServer({ HOME: home, VMCP_DASHBOARD_PORT: port, ...env }, ['serve']);
+    const claimUnits = (): void => {
+      const owner = new UnitOwner(join(home, '.voltras', 'unit-owner.lock'), 'session');
+      try {
+        owner.claim();
+      } finally {
+        owner.release();
+      }
+    };
+
+    it('frees the units when it is killed', async () => {
+      const child = spawnServe('45727');
+      await waitForReady(child);
+      expect(claimUnits).toThrow(`\`voltras-mcp serve\` (process ${String(child.pid)}`);
+      child.kill('SIGKILL');
+      expect((await waitForExit(child)).signal).toBe('SIGKILL');
+      expect(claimUnits).not.toThrow();
+    });
+
+    it('runs on when stdin closes, and stops cleanly on SIGTERM', async () => {
+      const child = spawnServe('45728');
+      await waitForReady(child);
+      child.stdin.end();
+      await new Promise((r) => setTimeout(r, 300));
+      expect((await fetch('http://127.0.0.1:45728/api/health')).status).toBe(200);
+      child.kill('SIGTERM');
+      expect((await waitForExit(child)).code).toBe(0);
+    });
+
+    it('exits with a plain message when its port is off', async () => {
+      const child = spawnServe('off');
+      let stderr = '';
+      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+      expect((await waitForExit(child)).code).toBe(1);
+      expect(stderr).toContain('needs a fixed dashboard port');
+      expect(stderr).not.toContain('    at ');
+    });
+
+    it('exits when its port is taken', async () => {
+      const first = spawnServe('45730');
+      await waitForReady(first);
+      const second = spawnServe('45730', { HOME: join(home, 'other') });
+      let stderr = '';
+      second.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+      expect((await waitForExit(second)).code).toBe(1);
+      expect(stderr).toContain('Port 45730 is already in use');
+      first.kill('SIGTERM');
+      await waitForExit(first);
+    });
+
+    // A closed terminal also takes the pipe the server logs to.
+    it.each([
+      ['serve', '45731'],
+      ['session', '45732'],
+    ])('ends cleanly when the terminal of a %s closes (VW-1281)', async (kind, port) => {
+      const env = { HOME: home, VMCP_DASHBOARD_PORT: port };
+      const child = spawnServer(env, kind === 'serve' ? ['serve'] : []);
+      await waitForReady(child);
+      child.stderr.destroy();
+      child.kill('SIGHUP');
+      expect(await waitForExit(child)).toMatchObject({ code: 0, signal: null });
+    });
+
+    it.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
+      'finishes the first stop when a second %s comes during it (VW-1281)',
+      async (signal) => {
+        const child = spawnServe('45733');
+        await waitForReady(child);
+        child.kill(signal);
+        await new Promise((r) => setTimeout(r, 100));
+        child.kill(signal);
+        expect(await waitForExit(child)).toMatchObject({ code: 0, signal: null });
+      },
+    );
+  });
+
+  // Runs `dist` too.
+  it('after a kill with a load on, serve says so and does not stop unasked (VW-1281)', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'vmcp-load-memory-'));
+    const port = '45734';
+    const env = {
+      HOME: home,
+      VMCP_DB_PATH: join(home, 'store.sqlite'),
+      VMCP_DASHBOARD_PORT: port,
+    };
+    const loaded = spawnServer({ ...env, VMCP_DASHBOARD_PORT: 'off' });
+    await loadPracticeUnit(loaded, 40);
+    loaded.kill('SIGKILL');
+    await waitForExit(loaded);
+
+    const serve = spawnServer(env, ['serve']);
+    try {
+      await waitForReady(serve);
+      const page = await fetch(`http://127.0.0.1:${port}/api/snapshot`);
+      const snapshot = (await page.json()) as SnapshotResponse;
+      expect(snapshot.rememberedLoads).toMatchObject([{ side: 'left', weightLbs: 40 }]);
+      expect(snapshot.mayBeLoaded).toBe(true);
+
+      const refused = await runStopCommand(env, []);
+      expect(refused).toMatchObject({ code: 1 });
+      expect(refused.stderr).toContain('The left unit may be loaded');
+      expect(serve.exitCode).toBeNull();
+
+      const [stopped, ended] = await Promise.all([
+        runStopCommand(env, ['--leave-weight-on']),
+        waitForExit(serve),
+      ]);
+      expect(stopped).toMatchObject({ code: 0 });
+      expect(stopped.stdout).toContain('The weight may still be on.');
+      expect(ended.code).toBe(0);
+    } finally {
+      serve.kill('SIGKILL');
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
+
+async function runStopCommand(env: Record<string, string>, args: string[]) {
+  const child = spawnServer(env, ['stop', ...args]);
+  let [stdout, stderr] = ['', ''];
+  child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
+  child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+  const { code } = await waitForExit(child);
+  return { code, stdout, stderr };
+}
+
+/** As Claude would: connect the practice unit on the left and give it a weight. */
+async function loadPracticeUnit(child: ChildProcessWithoutNullStreams, lbs: number): Promise<void> {
+  const answers = new Map<number, (result: ToolAnswer) => void>();
+  createInterface({ input: child.stdout }).on('line', (line) => {
+    const { id, result } = JSON.parse(line) as { id?: number; result?: ToolAnswer };
+    if (id !== undefined && result !== undefined) answers.get(id)?.(result);
+  });
+  let lastId = 0;
+  const send = (message: object) => child.stdin.write(`${JSON.stringify(message)}\n`);
+  const request = (method: string, params: object) =>
+    new Promise<ToolAnswer>((resolveAnswer) => {
+      lastId += 1;
+      answers.set(lastId, resolveAnswer);
+      send({ jsonrpc: '2.0', id: lastId, method, params });
+    });
+  const call = async (name: string, args: object) => {
+    const { isError, content } = await request('tools/call', { name, arguments: args });
+    expect(isError, `${name}: ${content[0]?.text}`).toBeFalsy();
+  };
+
+  const ready = waitForReady(child);
+  const clientInfo = { name: 'lifecycle-test', version: '0' };
+  await request('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo });
+  send({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  await ready;
+  await call('device.scan', { timeoutMs: 1000 });
+  await call('device.connect', { deviceId: 'mock-voltra-001', slot: 'left' });
+  await call('device.set_weight', { lbs, slot: 'left' });
+  await call('session.start', { exerciseName: 'Cable Row', slot: 'left' });
+  await call('set.start', { slot: 'left' });
+}
+
+interface ToolAnswer {
+  isError?: boolean;
+  content: { text: string }[];
+}

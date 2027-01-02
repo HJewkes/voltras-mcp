@@ -1,0 +1,227 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a set opened after the first check is cut off",
+      "file": "src/control/end-workout.ts",
+      "find": "slots.some(({ live }) => live.set !== undefined)",
+      "replace": "slots.length === 0",
+      "kills": ["end workout is refused when a rep opens a set after the first check"]
+    },
+    {
+      "name": "an open set reads as a loaded cable",
+      "file": "src/control/run-command.ts",
+      "find": "loan.reason === 'engaged' && isSetOpen",
+      "replace": "loan.reason !== loan.reason",
+      "kills": ["end workout is refused with a set open, and the set goes on"]
+    },
+    {
+      "name": "a failed end forgets the session",
+      "file": "src/control/workout-sessions.ts",
+      "find": "    if (!isEnded && !isLoanRevoked()) live.startSession(session);\n",
+      "replace": "",
+      "kills": [
+        "end workout leaves one session open when its end fails, and a new tap finishes",
+        "end workout leaves an idle session open when its end fails, and a new tap ends it at its last rep"
+      ]
+    },
+    {
+      "name": "the sessions end though the workout is not marked done",
+      "file": "src/control/end-workout.ts",
+      "find": "if (succeeded('plan.complete_workout', slotId, done)) continue;",
+      "replace": "if (succeeded('plan.complete_workout', slotId, done) || slotId) continue;",
+      "kills": ["end workout ends no session when the workout cannot be marked done"]
+    },
+    {
+      "name": "a unit that may be loaded is not mentioned",
+      "file": "src/control/end-workout.ts",
+      "find": "if (mayAnyUnitBeLoaded(deps.state)) {",
+      "replace": "if (mayAnyUnitBeLoaded(deps.state) && slots.length === 0) {",
+      "kills": ["end workout says so when a unit may still be loaded afterwards"]
+    },
+    {
+      "name": "a guest is linked to the owner's plan",
+      "file": "src/control/end-workout.ts",
+      "find": "!one.isIdle && one.session.lifter === undefined",
+      "replace": "!one.isIdle",
+      "kills": ["end workout never links a guest"]
+    },
+    {
+      "name": "an idle session is credited to this workout",
+      "file": "src/control/end-workout.ts",
+      "find": "readStaleLiveSession(state, slotId, now) !== undefined",
+      "replace": "slotId === '' && readStaleLiveSession(state, slotId, now) !== undefined",
+      "kills": [
+        "end workout ends an idle session unlinked at its last rep, apart from this workout"
+      ]
+    },
+    {
+      "name": "an idle session is ended as if it were now",
+      "file": "src/control/workout-sessions.ts",
+      "find": "      (await endStaleLiveSession(state, slotId, new Date())) ??\n",
+      "replace": "",
+      "kills": [
+        "end workout ends an idle session unlinked at its last rep, apart from this workout",
+        "end workout leaves an idle session open when its end fails, and a new tap ends it at its last rep"
+      ]
+    },
+    {
+      "name": "an idle end that was not stored reads as done",
+      "file": "src/state/idle-session-close.ts",
+      "find": "    return false;\n",
+      "replace": "    return true;\n",
+      "kills": [
+        "end workout leaves an idle session open when its end fails, and a new tap ends it at its last rep"
+      ]
+    },
+    {
+      "name": "a start that recorded nothing stays marked done",
+      "file": "src/control/end-workout.ts",
+      "find": "const takenBack = await takeBack(deps.state, unused);",
+      "replace": "const takenBack = await takeBack(deps.state, []);",
+      "kills": [
+        "end workout with no set recorded leaves a workout that the dashboard started to be offered again"
+      ]
+    },
+    {
+      "name": "a start that recorded nothing is completed first",
+      "file": "src/control/end-workout.ts",
+      "find": "workoutTemplateId === null || isUnused(unused, workoutTemplateId)",
+      "replace": "workoutTemplateId === null",
+      "kills": ["end workout with no set recorded does so too when the start linked only one unit"]
+    },
+    {
+      "name": "the result still names a workout that was taken back",
+      "file": "src/control/end-workout.ts",
+      "find": "report(isUndone ? null : workoutId, slots)",
+      "replace": "report(workoutId, slots)",
+      "kills": [
+        "end workout with no set recorded leaves a workout that the dashboard started to be offered again"
+      ]
+    },
+    {
+      "name": "a failure to take the start back is not mentioned",
+      "file": "src/control/end-workout.ts",
+      "find": "if (takenBack === 'failed') {",
+      "replace": "if (takenBack === 'failed' && slots.length === 0) {",
+      "kills": ["end workout with no set recorded says so when the plan still counts it as done"]
+    },
+    {
+      "name": "the start's links are not remembered",
+      "file": "src/control/start-workout.ts",
+      "find": "  noteStartLink(state, { assignmentId, sessionId, workoutTemplateId, startedAt });\n",
+      "replace": "",
+      "kills": [
+        "end workout with no set recorded leaves a workout that the dashboard started to be offered again"
+      ]
+    },
+    {
+      "name": "a closed set that is still being saved does not count",
+      "file": "src/control/unused-start.ts",
+      "find": " || session.setIds.length > 0",
+      "replace": "",
+      "kills": [
+        "end workout with no set recorded marks it done when a set that closed is still being saved"
+      ]
+    },
+    {
+      "name": "a set on a session with no link does not count",
+      "file": "src/store/sqlite-store.ts",
+      "find": "(lifter IS NULL AND started_at >= ?)",
+      "replace": "(lifter IS NULL AND started_at >= ? AND 1 = 0)",
+      "kills": [
+        "end workout with no set recorded marks it done when a free-weight set was logged since the start",
+        "end workout with no set recorded keeps it done when a free-weight set is logged while it is ending",
+        "end workout with no set recorded keeps it done when a set is stored on a session with no link while it is ending",
+        "end workout with no set recorded keeps it done when the coach restarted a session, and the sets are on the new one"
+      ]
+    },
+    {
+      "name": "a link the coach made is taken back with the start's",
+      "file": "src/control/unused-start.ts",
+      "find": "return isCoachLink || session",
+      "replace": "return session",
+      "kills": [
+        "end workout with no set recorded marks it done when the coach marked it done",
+        "end workout with no set recorded marks it done when the coach attached it as well"
+      ]
+    },
+    {
+      "name": "the coach marking it done leaves the link to be taken back",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  forgetStartLink(state, { sessionId, workoutTemplateId: template.id });\n",
+      "replace": "",
+      "kills": [
+        "end workout with no set recorded marks it done when the coach marked it done",
+        "end workout with no set recorded keeps it done when the coach marks it done while it is ending"
+      ]
+    },
+    {
+      "name": "the coach attaching it leaves the link to be taken back",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  forgetStartLink(state, input);\n",
+      "replace": "",
+      "kills": [
+        "end workout with no set recorded marks it done when the coach attached it as well",
+        "end workout with no set recorded keeps it done when the coach attaches it while it is ending"
+      ]
+    },
+    {
+      "name": "a stored set does not keep the link",
+      "file": "src/store/sqlite-store.ts",
+      "find": "        if (used !== undefined) return false;\n",
+      "replace": "",
+      "kills": [
+        "end workout with no set recorded marks it done when one unit recorded a set",
+        "end workout with no set recorded marks it done when the unit that recorded a set has already ended",
+        "end workout with no set recorded keeps the link of a session that records a set while it is ending"
+      ]
+    },
+    {
+      "name": "a link the coach asked for while it was ending is taken back",
+      "file": "src/control/end-workout.ts",
+      "find": "  if (!unused.every(({ assignmentId }) => state.startLinks?.has(assignmentId))) return 'kept';\n",
+      "replace": "",
+      "kills": [
+        "end workout with no set recorded keeps it done when the coach marks it done while it is ending",
+        "end workout with no set recorded keeps it done when the coach attaches it while it is ending"
+      ]
+    },
+    {
+      "name": "the coach's mark counts only once the store has answered",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  forgetStartLink(state, { sessionId, workoutTemplateId: template.id });\n",
+      "replace": "  await Promise.resolve().then(() => state.store.putProgramAssignmentIfAbsent({ id: randomUUID(), sessionId, workoutTemplateId: template.id, assignedAt: '' }));\n  forgetStartLink(state, { sessionId, workoutTemplateId: template.id });\n",
+      "kills": [
+        "end workout with no set recorded keeps it done when plan.complete_workout has yet to hear from the store"
+      ]
+    },
+    {
+      "name": "the coach's attach counts only once the store has answered",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  forgetStartLink(state, input);\n  const prior = await existingLink(state, input);\n",
+      "replace": "  const prior = await existingLink(state, input);\n  forgetStartLink(state, input);\n",
+      "kills": [
+        "end workout with no set recorded keeps it done when plan.attach_to_session has yet to hear from the store"
+      ]
+    },
+    {
+      "name": "a guest's set counts",
+      "file": "src/store/sqlite-store.ts",
+      "find": "(lifter IS NULL AND started_at >= ?)",
+      "replace": "(started_at >= ?)",
+      "kills": [
+        "end workout with no set recorded offers it again when the only sets are a guest's or from before the start"
+      ]
+    },
+    {
+      "name": "a set from before the start counts",
+      "file": "src/store/sqlite-store.ts",
+      "find": "(lifter IS NULL AND started_at >= ?)",
+      "replace": "(lifter IS NULL AND ? != '')",
+      "kills": [
+        "end workout with no set recorded offers it again when the only sets are a guest's or from before the start"
+      ]
+    }
+  ]
+}

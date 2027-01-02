@@ -13,6 +13,7 @@
 // Off-by-default: nothing happens at boot. The user (or PT Claude) calls
 // `system.listen_start` to arm the mic. `listen_stop` is idempotent.
 
+import { isPhysicalSide } from '../state/slot-bindings.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import {
@@ -37,6 +38,7 @@ import {
   VoiceListener,
   type VoiceListenerDeps,
 } from '../voice/voice-listener.js';
+import { log } from '../logger.js';
 import { errorResult, textResult, type ToolResult } from './helpers.js';
 import type { VoiceListenerHolder } from '../state/voice-holder.js';
 import { createWeightFastPath, type VoiceWeightContext } from './voice-weight.js';
@@ -74,6 +76,8 @@ export interface VoiceSafetyContext {
   evaluate(slotId: string): { warranted: boolean; reason: string; setId: string | null };
   /** Unload the slot; resolves with whether the device reported the release. */
   unload(slotId: string): Promise<'confirmed' | 'unconfirmed'>;
+  /** Whether the slot's release was answered in time but is still queued (VW-1202). */
+  isReleaseHeld(slotId: string): boolean;
   /** Speak a deterministic ack, interrupting any in-flight speech. */
   speakAck(text: string): void;
 }
@@ -93,6 +97,19 @@ export const SAFETY_ACK_PHRASES: readonly string[] = [
 
 /** Spoken instead of the pool when the device did not confirm every release. */
 export const SAFETY_ACK_UNCONFIRMED = 'Stopping. Check the cable, the weight may still be on.';
+
+/**
+ * How long the spoken reply waits for the units. Someone under a load needs an answer, so past
+ * this it says which side is not confirmed, whatever the radio is doing (VW-1202).
+ */
+export const STOP_REPLY_MS = 1500;
+
+/** What to say when some sides are not confirmed: which, and what to do about it. */
+export function unconfirmedStopAck(openSlots: readonly string[]): string {
+  const sides = openSlots.filter(isPhysicalSide);
+  const named = sides.length === 0 ? '' : ` Not confirmed: ${sides.join(' and ')}.`;
+  return `${SAFETY_ACK_UNCONFIRMED}${named} Use the unit's own controls.`;
+}
 
 /** Picks a pool phrase via an injected index function — fixed in tests, random in production. */
 export function pickSafetyAck(pick: (n: number) => number): string {
@@ -137,7 +154,7 @@ type StopEvent = {
  * `deterministic_stop_unavailable` event rides alongside it. On unload failure
  * the model is told so it can retry `device.unload` as the backstop.
  */
-async function runSafetyFastPath(
+export async function runSafetyFastPath(
   channels: ChannelPublisher,
   safety: VoiceSafetyContext | null,
   ev: StopEvent,
@@ -158,6 +175,29 @@ async function runSafetyFastPath(
   await executeStop(channels, safety, survey.verdicts, ev);
 }
 
+/**
+ * Speak once: as soon as every side has answered, or at {@link STOP_REPLY_MS} with the sides
+ * that have not. Never silent: when no unit took the stop, the lifter must hear that most.
+ */
+async function speakStopReply(
+  safety: VoiceSafetyContext,
+  slots: readonly string[],
+  attempts: readonly Promise<UnloadAttempt>[],
+): Promise<void> {
+  const answers = new Map<string, UnloadAttempt>();
+  const all = Promise.all(
+    attempts.map(async (attempt, i) => void answers.set(slots[i], await attempt)),
+  );
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, STOP_REPLY_MS);
+  });
+  await Promise.race([all, limit]);
+  clearTimeout(timer);
+  const open = slots.filter((slot) => answers.get(slot)?.release !== 'confirmed');
+  safety.speakAck(open.length === 0 ? pickSafetyAck(randomIndex) : unconfirmedStopAck(open));
+}
+
 /** Cut every surveyed slot; ack + report per slot. */
 async function executeStop(
   channels: ChannelPublisher,
@@ -165,9 +205,11 @@ async function executeStop(
   verdicts: SlotVerdict[],
   ev: StopEvent,
 ): Promise<void> {
-  const results = await Promise.all(
-    verdicts.map(async (verdict) => ({ verdict, ...(await tryUnload(safety, verdict.slot)) })),
-  );
+  const attempts = verdicts.map((verdict) => tryUnload(safety, verdict.slot));
+  const slots = verdicts.map((verdict) => verdict.slot);
+  await speakStopReply(safety, slots, attempts);
+  const answers = await Promise.all(attempts);
+  const results = verdicts.map((verdict, i) => ({ verdict, ...answers[i] }));
   const cut = results.flatMap((r) =>
     r.release === null ? [] : [{ verdict: r.verdict, release: r.release }],
   );
@@ -177,8 +219,6 @@ async function executeStop(
     for (const f of failed) channels.publish(safetyUnloadFailedPayload(f.error, f.verdict.slot));
     return;
   }
-  const allConfirmed = cut.every((r) => r.release === 'confirmed');
-  safety.speakAck(allConfirmed ? pickSafetyAck(randomIndex) : SAFETY_ACK_UNCONFIRMED);
   for (const { verdict, release } of cut) {
     channels.publish(
       buildDeterministicStopTriggeredPayload({
@@ -188,6 +228,7 @@ async function executeStop(
         predicateReason: verdict.reason,
         trigger: verdict.warranted ? 'warranted' : 'bilateral_sweep',
         release,
+        releaseHeld: safety.isReleaseHeld(verdict.slot),
       }),
     );
   }
@@ -284,16 +325,15 @@ const START_DESCRIPTION = [
   'cut the weight, …) are always-on and need no wake phrase. Default STT:',
   '`tiny.en` (low latency). Idempotent — re-arming returns the current state.',
   '',
-  'WEIGHT COMMANDS RUN LOCALLY. Spoken weight changes — absolute ("set it to',
-  '70", "70 pounds", "go to 65", "seventy"), relative ("up 10", "drop 5", "take',
-  'off ten", "lighter"/"heavier" = 5 lb) and "cancel"/"never mind"/"undo that"',
-  '(one-deep revert per slot) — are applied to the device inside the listener,',
-  'with no wake phrase and no model turn. They arrive as `voice_command_applied`:',
-  'the write ALREADY HAPPENED, so do not call `device.set_weight` for it. A',
-  'recognized command the fast-path declines (ambiguous slot on a bilateral rig,',
-  'out of the 5-200 lb range, nothing to undo, failed write) arrives as',
-  '`voice_command_rejected` PLUS the usual `voice_input` — that pair is yours to',
-  'handle. Anything conversational still routes to `voice_input` as before.',
+  'WEIGHT COMMANDS RUN LOCALLY, with no wake phrase and no model turn: absolute ("set',
+  'it to 70", "70 pounds", "go to 65", "seventy"), relative ("up 10", "drop 5", "take',
+  'off ten", "lighter"/"heavier" = 5 lb per unit) and "cancel"/"never mind"/"undo',
+  'that" (one-deep). Never during a set or while a cable may be loaded. Lowering works',
+  "anywhere; a raise keeps to the dashboard load buttons' limits. On a shared bar the",
+  'number is the total and both units change together. `voice_command_applied`: ALREADY',
+  'WRITTEN and confirmed, so do not call `device.set_weight`. `voice_command_rejected`',
+  '(plus the usual `voice_input`): refused or unconfirmed. Tell the lifter why; do not',
+  'make a refused change another way. Conversation still routes to `voice_input`.',
   '',
   'The mic goes deaf during TTS: `system.speak` and the automatic cue emitter',
   'mute the listener and discard in-flight frames for the length of each cue',
@@ -425,6 +465,9 @@ async function armListener(
         sttModel: startArgs.sttModel,
         latencyMs,
         audioDurationMs,
+      }).catch((err: unknown) => {
+        // The unloads are out by now. A fault in reporting them must not end the process.
+        log.error('voice: reporting a spoken stop failed', err);
       });
     },
     onWeightCommand: ({ command, transcript, latencyMs, audioDurationMs }) => {

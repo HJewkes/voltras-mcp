@@ -7,7 +7,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  failureOnlyModel,
   fitRirVelocityModel,
+  isTrustedRirModel,
+  REPORTED_POINT_WEIGHT,
   velocityForRir,
   RIR_VELOCITY_MINIMUMS,
   type RirVelocityObservation,
@@ -210,5 +213,127 @@ describe('the held-out figure on a fitted curve (VW-538)', () => {
 
   it('is null when the curve without the newest set does not stand', () => {
     expect(fitRirVelocityModel(corpus(0.2, 0.05, 0.01)).model?.heldOutErrorReps).toBeNull();
+  });
+});
+
+describe('reported sets in the fit (VW-499)', () => {
+  /** A set whose lifter reported `rir` left at its last rep. */
+  function reported(
+    id: string,
+    session: string,
+    line: { intercept: number; slope: number; noise?: number },
+    rir = 2,
+  ): RirVelocityObservation {
+    const set = setOnCurve(id, session, { ...line, reps: 6 });
+    return {
+      ...set,
+      anchorSource: 'self_report',
+      points: set.points.map((p) => ({ rir: p.rir + rir, velocityMps: p.velocityMps })),
+    };
+  }
+  const FASTER = { intercept: 0.45, slope: 0.05 };
+
+  it('moves the curve, by half of what the same set would as a failure', () => {
+    // Two points at each of RIR 0 and 6, so a weighted mean at each end is the answer.
+    const ends = (id: string, session: string, low: number, high: number) => ({
+      ...setOnCurve(id, session, { intercept: 0, slope: 0, reps: 1 }),
+      points: [0, 0, 6, 6].map((rir) => ({ rir, velocityMps: rir === 0 ? low : high })),
+    });
+    const failures = [ends('a', 's1', 0.2, 0.5), ends('b', 's2', 0.2, 0.5)];
+    const extra = { ...ends('c', 's3', 0.4, 0.7), anchorSource: 'self_report' as const };
+
+    const fit = fitRirVelocityModel([...failures, extra]);
+
+    const expected = (2 * 0.2 + REPORTED_POINT_WEIGHT * 0.4) / (2 + REPORTED_POINT_WEIGHT);
+    expect(REPORTED_POINT_WEIGHT).toBe(0.5);
+    expect(fit.model?.interceptMps).toBeCloseTo(expected, 3);
+  });
+
+  it('counts the points used by kind', () => {
+    const fit = fitRirVelocityModel([...corpus(0.2, 0.05, 0.01), reported('r', 's4', FASTER)]);
+
+    expect(fit.pointsUsed).toEqual({ failure: 18, reported: 6 });
+  });
+
+  it('carries the failure-only fit, equal to the fit with no report at all', () => {
+    const failures = corpus(0.2, 0.05, 0.01);
+    const alone = fitRirVelocityModel(failures);
+    const mixed = fitRirVelocityModel([...failures, reported('r', 's4', FASTER)]);
+
+    expect(alone.model).not.toHaveProperty('failureOnly');
+    expect(failureOnlyModel(alone.model!)).toBe(alone.model);
+    expect(mixed.model?.interceptMps).not.toBe(alone.model?.interceptMps);
+    expect(failureOnlyModel(mixed.model!)).toEqual(alone.model);
+  });
+
+  it('reproduces the unweighted fit from before reports existed', () => {
+    const model = fitRirVelocityModel(corpus(0.2, 0.05, 0.01)).model;
+
+    // Pinned from the ordinary least squares this replaced.
+    expect(model).toMatchObject({
+      interceptMps: 0.196,
+      slopeMpsPerRir: 0.052,
+      r2: 0.988,
+      seeMps: 0.01,
+      rirErrorReps: 0.2,
+    });
+  });
+
+  it('never trusts a curve built on reports alone, however tight', () => {
+    const line = { intercept: 0.2, slope: 0.05 };
+    const fit = fitRirVelocityModel(['s1', 's2', 's3'].map((s) => reported(s, s, line)));
+
+    expect(fit.model?.rirErrorReps).toBeLessThan(0.1);
+    expect(fit.model?.failureOnly).toBeNull();
+    expect(isTrustedRirModel(fit.model!)).toBe(false);
+  });
+
+  it('does not let reports lift one failure set, or a loose failure fit, into trust', () => {
+    const line = { intercept: 0.2, slope: 0.05 };
+    const reports = Array.from({ length: 30 }, (_, i) =>
+      reported(`r${String(i)}`, `s${String((i % 3) + 1)}`, line),
+    );
+    const oneFailure = fitRirVelocityModel([corpus(0.2, 0.05)[0], ...reports]).model;
+    const looseFailures = corpus(0.2, 0.05, 0.1);
+    const loose = fitRirVelocityModel([...looseFailures, ...reports]).model;
+
+    expect(isTrustedRirModel(fitRirVelocityModel(looseFailures).model!)).toBe(false);
+    for (const model of [oneFailure, loose]) {
+      expect(model?.rirErrorReps).toBeLessThanOrEqual(1.5);
+      expect(isTrustedRirModel(model!)).toBe(false);
+    }
+  });
+
+  it('trusts a mixed curve whose failure sets pass by themselves', () => {
+    const model = fitRirVelocityModel([
+      ...corpus(0.2, 0.05, 0.01),
+      reported('r', 's4', { intercept: 0.2, slope: 0.05 }),
+    ]).model;
+
+    expect(isTrustedRirModel(model!)).toBe(true);
+  });
+
+  it('keeps the failure curve when reports would leave none', () => {
+    const inverted = Array.from({ length: 9 }, (_, i) =>
+      reported(`r${String(i)}`, 's4', { intercept: 0.9, slope: -0.1 }, 0),
+    );
+    const failures = corpus(0.2, 0.05, 0.01);
+
+    const fit = fitRirVelocityModel([...failures, ...inverted]);
+
+    expect(fit.model).toEqual(fitRirVelocityModel(failures).model);
+    expect(fit.pointsUsed).toEqual({ failure: 18, reported: 0 });
+    expect(fit.reason).toContain('reported sets left out');
+  });
+
+  it('neither trusts nor pins a mixed curve stored without its failure-only fit', () => {
+    const mixed = fitRirVelocityModel([
+      ...corpus(0.2, 0.05, 0.01),
+      reported('r', 's4', { intercept: 0.2, slope: 0.05 }),
+    ]).model!;
+    const { failureOnly: _dropped, ...stored } = mixed;
+
+    expect(failureOnlyModel(stored)).toBeUndefined();
+    expect(isTrustedRirModel(stored)).toBe(false);
   });
 });

@@ -1,0 +1,34 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a phone stays awake in a pocket during a set",
+      "file": "src/dashboard/spa/panels/LivePagePanel.tsx",
+      "find": "useScreenWakeLock(!isInPocket)",
+      "replace": "useScreenWakeLock(true)",
+      "kills": [
+        "the live page screen wake lock during a set, a phone at level workout (390 x 844) gives the lock up",
+        "the live page screen wake lock during a set, a phone at level load (390 x 844) gives the lock up"
+      ]
+    },
+    {
+      "name": "an iPad goes dark during a set",
+      "file": "src/dashboard/spa/panels/LivePagePanel.tsx",
+      "find": "needsHold() && allowsWorkout(snapshot)",
+      "replace": "allowsWorkout(snapshot)",
+      "kills": [
+        "the live page screen wake lock during a set, an iPad at level workout (1180 x 820) keeps the lock"
+      ]
+    },
+    {
+      "name": "a phone with no workout buttons goes dark",
+      "file": "src/dashboard/spa/panels/LivePagePanel.tsx",
+      "find": "needsHold() && allowsWorkout(snapshot)",
+      "replace": "needsHold() && snapshot !== null",
+      "kills": [
+        "the live page screen wake lock during a set, a phone at level off (390 x 844) keeps the lock",
+        "the live page screen wake lock during a set, a phone at level release (390 x 844) keeps the lock"
+      ]
+    }
+  ]
+}

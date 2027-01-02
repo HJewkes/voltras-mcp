@@ -20,6 +20,7 @@
 import type { BaselineKey, Rep } from '@voltras/workout-analytics';
 
 import type { RirVelocityFit } from '../analytics/rir-velocity.js';
+import type { ReportedRir } from '../schemas/set.js';
 import type { BodyFatSource } from '../analytics/body-fat-sources.js';
 import type { LeannessBand } from './leanness-band.js';
 import type {
@@ -639,12 +640,18 @@ export interface StoredIdleRep {
 }
 
 /**
+ * `self_reports.kind` for reps in reserve known only as a lower bound (VW-499):
+ * `question_code` is {@link RIR_AT_LEAST} and `value_num` the bound.
+ */
+export const RIR_REPORT_KIND = 'rir';
+export const RIR_AT_LEAST = 'at_least';
+
+/**
  * One row of `self_reports` (VMCP-06.12 / B41) — a subjective answer the
  * hardware cannot measure. `kind` names the reporting instrument
- * (`'checkin'` is the only writer so far); `questionCode` distinguishes rows
- * within one kind. `muscleGroup` and `setId` are here for a future per-set
- * report kind and are absent on every `'checkin'` row, which is session-
- * scoped, not set-scoped.
+ * (`'checkin'`, `'set_note'`, {@link RIR_REPORT_KIND}); `questionCode` distinguishes rows
+ * within one kind. `muscleGroup` and `setId` are absent on every `'checkin'`
+ * row, which is session-scoped, not set-scoped.
  */
 export interface StoredSelfReport {
   id: string;
@@ -1622,6 +1629,12 @@ export interface SetCountFilter {
   collapseBilateral?: boolean;
 }
 
+/** One working set as its load; see `listOwnerWorkingLoads`. */
+export interface WorkingLoad {
+  endedAt: string;
+  weightLbs?: number;
+}
+
 /**
  * Filter parameters for `getSetsForExercise`. `userId` and `exerciseId` are
  * required because they are the key: a per-exercise history that spans users,
@@ -1777,6 +1790,13 @@ export type LearnedRestStateValue = (typeof LEARNED_REST_STATES)[number];
 export const LEARNED_REST_BASE_SOURCES = ['plan', 'lifter_factor', 'intent_default'] as const;
 export type LearnedRestBaseSourceValue = (typeof LEARNED_REST_BASE_SOURCES)[number];
 
+/**
+ * What a planned weight counts (VW-1176): both cables of a shared bar together, without the
+ * bar's own weight, or one unit's setting.
+ */
+export const PLANNED_WEIGHT_SCALES = ['bar_total', 'each_unit'] as const;
+export type PlannedWeightScale = (typeof PLANNED_WEIGHT_SCALES)[number];
+
 /** A planned exercise within a workout template (sets/reps/weight prescription). */
 export interface StoredPlannedExercise {
   id: string;
@@ -1787,6 +1807,8 @@ export interface StoredPlannedExercise {
   targetRepsLow?: number;
   targetRepsHigh?: number;
   targetWeightLbs?: number;
+  /** What `targetWeightLbs` counts. Absent means not known, never one or the other (VW-1176). */
+  targetWeightScale?: PlannedWeightScale;
   targetRpe?: number;
   /**
    * The reps in reserve each working set should stop at (VW-1042). The progression effort gate
@@ -2179,6 +2201,7 @@ export interface StoredFailureAnchor {
   filterVerdict: 'failure' | 'abort' | 'not_candidate';
   /** Which filter produced `filterVerdict`, thresholds included. */
   filterVersion: string;
+  /** Reps in reserve the lifter reported (VW-499). Present means reported, whatever `source` says. */
   selfReportedRir?: number;
 }
 
@@ -2227,6 +2250,19 @@ export interface FailureHarvestCounts {
  * `src/store/sqlite-store.ts` opens a `node:sqlite` database; consumers depend
  * only on this interface.
  */
+/** A unit that had a load on, and has not reported its release since (VW-1281). */
+export interface StoredLoadRecord {
+  deviceId: string;
+  /** The slot it was on, for a unit with no saved side. */
+  slotId: string;
+  /** Null when the unit had not said, or when a weight does not describe the load. */
+  weightLbs: number | null;
+  /** When the load was last seen on it. */
+  at: string;
+  /** A practice unit, so its record says nothing about a real one. */
+  isPractice: boolean | null;
+}
+
 export interface SessionStore extends ExerciseSetupStore {
   /**
    * Upsert via `ON CONFLICT(id) DO UPDATE` (see the SqliteSessionStore
@@ -2460,6 +2496,18 @@ export interface SessionStore extends ExerciseSetupStore {
     startedBefore?: string;
   }): Promise<string | null>;
 
+  /**
+   * Every working set the OWNER did of one exercise in training, oldest first, as its load and
+   * when it ended: no reps, because a caller reading a whole history of loads needs none
+   * (VW-1207). `startedBefore` is exclusive, on the set's start.
+   */
+  listOwnerWorkingLoads(filter: {
+    userId: string;
+    exerciseId: string;
+    startedBefore?: string;
+    excludeSessionIds?: readonly string[];
+  }): Promise<WorkingLoad[]>;
+
   // --- Self-reports (VMCP-06.12 / B41) ---
 
   /**
@@ -2691,6 +2739,12 @@ export interface SessionStore extends ExerciseSetupStore {
   putProgramAssignmentIfAbsent(
     a: StoredProgramAssignment,
   ): Promise<{ assignment: StoredProgramAssignment; created: boolean }>;
+  /**
+   * Remove these links, unless one of their sessions has a stored set, or the owner has any set
+   * started at or after `since`: then nothing is removed and this resolves `false`. The check and
+   * the removal are one transaction, made before the call returns (VW-1174).
+   */
+  removeUnusedAssignments(ids: readonly string[], since: string): Promise<boolean>;
   /** Return every assignment that links to a given session. */
   getAssignmentsForSession(sessionId: string): Promise<StoredProgramAssignment[]>;
   /**
@@ -2699,6 +2753,21 @@ export interface SessionStore extends ExerciseSetupStore {
    * already been completed in a program walk.
    */
   getAssignmentsForTemplate(templateId: string): Promise<StoredProgramAssignment[]>;
+
+  // --- Guided loads that may still run on a unit (VW-1201) ---
+
+  /** Mark the unit, or renew its mark. Both writes here happen before the call returns. */
+  putGuidedLoadMark(deviceId: string, at: string): Promise<void>;
+  removeGuidedLoadMark(deviceId: string): Promise<void>;
+  listGuidedLoadMarks(): Promise<{ deviceId: string; at: string }[]>;
+
+  // --- The load each unit was last seen with (VW-1281) ---
+
+  /** One row a unit, replaced each time. Both writes here happen before the call returns. */
+  putLoadRecord(record: StoredLoadRecord): Promise<void>;
+  removeLoadRecord(deviceId: string): Promise<void>;
+  /** A row whose detail cannot be read keeps its place, with no weight. */
+  listLoadRecords(): Promise<StoredLoadRecord[]>;
 
   // --- Training profile (I4 / VW-96 Wave 3) ---
 
@@ -3140,8 +3209,22 @@ export interface SessionStore extends ExerciseSetupStore {
    *
    * Retrospective by construction: it reads reps that were recorded anyway and
    * never asks for a set to be taken anywhere.
+   *
+   * `reportedRir` stores the lifter's own reps in reserve with the verdict (VW-499),
+   * replacing an earlier report. Left out, a stored report is kept. A set with a report is
+   * written even when it is `'not_candidate'`.
    */
-  harvestFailureAnchor(set: StoredSet): Promise<FailureVerdict>;
+  harvestFailureAnchor(set: StoredSet, reportedRir?: number): Promise<FailureVerdict>;
+
+  /**
+   * The reps in reserve reported on a device set (VW-499), or undefined with no report.
+   * An exact count is on the set's anchor row, where the RIR-velocity fit reads it.
+   * "4 or more" is a `self_reports` row of kind {@link RIR_REPORT_KIND}, where it does not.
+   */
+  getReportedRir(setId: string): Promise<ReportedRir | undefined>;
+
+  /** Replace the report on a set, or remove it with `null`. A harvested failure verdict stays. */
+  putReportedRir(set: StoredSet, rir: ReportedRir | null): Promise<void>;
 
   /**
    * Re-run the harvest filter over every working set for one key. Idempotent

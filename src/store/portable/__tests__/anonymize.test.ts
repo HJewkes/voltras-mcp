@@ -25,7 +25,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { seedEveryTable } from '../../__tests__/fixtures/every-table-store.js';
 import { anonymizeExport } from '../anonymize.js';
@@ -36,6 +36,11 @@ import { importStore } from '../import.js';
 import { MANIFEST_FILE, type ExportManifest, type TableManifest } from '../manifest.js';
 import { hashText } from '../table-file.js';
 import { verifyStore } from '../verify.js';
+
+vi.mock('node:fs', async (importOriginal) => {
+  const { hideGitAboveTmp } = await import('../../../__tests__/fixtures/git-above-tmp.js');
+  return hideGitAboveTmp(await importOriginal());
+});
 
 let seeded: string;
 

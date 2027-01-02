@@ -74,6 +74,9 @@ export const WALL_VIEWPORT = { width: 1920, height: 1080 } as const;
 /** An iPhone-class portrait frame — the `#/goals` phone layout (VW-356). */
 export const PHONE_VIEWPORT = { width: 390, height: 844 } as const;
 
+/** An iPad held upright, wide enough for the nav rail and too narrow for three columns. */
+export const TABLET_VIEWPORT = { width: 820, height: 1180 } as const;
+
 /**
  * 1x. The docs site renders these into a ~700px content column, so a 1440px-wide
  * capture is already 2x there; a device scale factor of 2 would make it 4x and
@@ -295,12 +298,6 @@ export interface CaptureShot {
   readonly clockDrivenAnimationMs?: number;
   /** A test id whose box must end at the viewport's right edge: proof a side sheet is fully open. */
   readonly flushRight?: string;
-  /**
-   * Open the route as a new document, never as a hash change from the shot before.
-   * A hash change plays an entrance the deep link mounts already finished, and the
-   * pixels it leaves depend on when Chromium redraws the scaled layer (VW-735).
-   */
-  readonly loadsFresh?: true;
 }
 
 /** The viewport a shot is taken at — its own, or the default. */
@@ -342,7 +339,8 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
     caption: 'The wall dashboard before a Voltra is connected.',
     waitFor: { kind: 'idle' },
     expectText: ['No Voltra connected', 'VELOCITY · this set'],
-    expectValues: ['Session 0/0 sets'],
+    // With nothing planned or logged, the bar's state is all the page works out.
+    expectValues: ['IDLE'],
     holdsPageOpen: false,
   },
   {
@@ -414,7 +412,7 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
       '1/8 sets',
       'SET REPS LBS RPE 1 5 140 —',
       'SET VERDICT 5 Reps 140 lbs 12%',
-      'Next · Cable Chest Press · set 2 of 3',
+      'Next: Cable Chest Press, set 2 of 3',
       // Seconds into the owed rest, far inside the two-minute pace tolerance.
       'PACE on pace',
     ],
@@ -427,19 +425,34 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
     route: '/app#/summary',
     caption: 'The session-completion screen for the session that just ended.',
     waitFor: { kind: 'sessions-ended', minSessions: 3 },
-    expectText: ['Session complete', 'RIR · Calibrating', 'NEXT TIME · REPS VS PLAN'],
+    expectText: ['Session complete', 'RIR · Calibrating', 'Next time'],
     expectValues: [
       // The duration follows the volume and is deliberately not asserted: it is
       // wall-clock, unlike everything before it.
-      '1 exercise · 2 sets · 10 reps · 1,400 lb',
-      // A verdict word and the set it read; no RPE and no RIR figure until a
+      '1 lift 2 sets 10 reps 1,400 lb lifted',
+      'Cable Chest Fly Reps Plan 2×12–15',
+      'Set Reps Load Slowed 1 5 140 lb 12% 2 5 140 lb 12%',
+      // A verdict word and what it read; no RPE and no RIR figure until a
       // trusted fitted profile exists (VW-485).
-      'Cable Chest Fly HOW IT MOVED · WORST SET #2 · VL12% Good VEL ROM TEMPO',
-      'VL 12%→12% e1RM 163→163 · 0% #1 5 140 lb VL12% #2 5 140 lb VL12%',
+      'Good Set 2 slowed 12% · range and tempo held Est. max 163→163 · 0%',
       // Next time's load is the top load less the step, in neutral ink, with the
       // disagreement as a short label (its sentence is the tip).
-      'NEXT TIME · REPS VS PLAN 135 lb Back off 5 lb 2×12–15 5 5 Moved well · missed reps',
-      'Cable Chest Fly #1 working 5 140 lb 12% 0.7 163 lb #2 working 5 140 lb 12% 0.7 163 lb',
+      'Next time 135 lb Back off 5 lb Moved well · missed reps',
+    ],
+    holdsPageOpen: false,
+    variesBy: 'the session start and end stamps',
+  },
+  {
+    name: 'session-summary-tablet',
+    scenario: 'planned',
+    route: '/app#/summary',
+    caption: 'The session summary on an iPad held upright, with the cards in two columns.',
+    waitFor: { kind: 'sessions-ended', minSessions: 3 },
+    viewport: TABLET_VIEWPORT,
+    expectText: ['Session complete', 'Next time'],
+    expectValues: [
+      'Set Reps Load Slowed 1 5 140 lb 12% 2 5 140 lb 12%',
+      'Next time 135 lb Back off 5 lb Moved well · missed reps',
     ],
     holdsPageOpen: false,
     variesBy: 'the session start and end stamps',
@@ -628,8 +641,6 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
     // titan's sheet slides in over 400 ms; the margin covers a late first frame.
     clockDrivenAnimationMs: 1_000,
     flushRight: 'body-map-detail-panel',
-    // From body-week's route, the figure's highlight would scale up on screen.
-    loadsFresh: true,
   },
 ];
 

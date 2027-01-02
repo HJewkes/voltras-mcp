@@ -50,6 +50,13 @@
     "docs:build": "vitepress build site",
     "docs:reference": "node scripts/gen-tool-reference.mjs",
     "docs:captures": "node scripts/capture-screens.mjs",
+    "captures:bar-load": "node scripts/bar-load-captures.mjs",
+    "captures:load-card": "node scripts/load-card-captures.mjs",
+    "captures:loaded-weight": "node scripts/loaded-weight-captures.mjs",
+    "captures:load-memory": "node scripts/load-memory-captures.mjs",
+    "captures:pairing": "node scripts/pairing-captures.mjs",
+    "captures:release-load": "node scripts/release-load-captures.mjs",
+    "captures:workout-buttons": "node scripts/workout-button-captures.mjs",
     "sweep": "node scripts/persona-sweep.mjs",
     "changelog:check": "node scripts/check-changelog.mjs",
     "changelog:fold": "node scripts/fold-changelog.mjs",
@@ -91,6 +98,7 @@
     "eslint": "^10.3.0",
     "happy-dom": "^20.14.5",
     "husky": "^9.1.7",
+    "jsqr": "^1.4.0",
     "lint-staged": "^16.4.0",
     "lucide-react": "^1.23.0",
     "nativewind": "^4.2.6",
@@ -104,9 +112,15 @@
     "tailwindcss": "^3.4.19",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.59.1",
-    "vite": "^6.4.3",
+    "uqr": "^0.1.3",
+    "vite": "^6.4.6",
     "vitepress": "^1.6.4",
     "vitest": "^4.1.5"
+  },
+  "overrides": {
+    "vitepress": {
+      "vite": "$vite"
+    }
   },
   "lint-staged": {
     "*.{ts,tsx}": [

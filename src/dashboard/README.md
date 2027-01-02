@@ -53,7 +53,15 @@ be added unguarded.
 None of the six touches the device, so none takes the single-writer lease. A
 route that ever does must take it under the dashboard's own client id.
 
-The four checks, in the order a refusal names them:
+Reads pass a check of their own first, and so do writes: `checkLoopbackRequest`
+runs on every request before the method or path is looked at. It refuses a
+`Host` that is not a loopback name (403 `foreign_host`) and any `X-Forwarded-*`,
+`Tailscale-*`, `Forwarded` or `Via` header (403 `proxied_request`). The live
+stream, the static files and `/api/bootstrap` are covered too. A proxy that adds
+no such header and rewrites `Host` to a loopback name is not detected, so never
+point one at this port.
+
+The four write checks, in the order a refusal names them:
 
 | Check                                                        | Refusal                                  | Why                                                                                                                               |
 | ------------------------------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -85,6 +93,48 @@ next write instead of needing a human to reload it.
 (`scripts/lib/dashboard-launch.mjs`), and `npm run docs:captures` drives the
 real page in a browser, which picks the token up from `index.html` like any
 other client.
+
+## The remote listener (VW-854)
+
+`remote/listener.ts` opens a second loopback port for `tailscale serve` when
+`VMCP_REMOTE_HOST` is set. The port a request arrives on decides its rules. On
+this one, `remote/gate.ts` refuses everything except the pairing page, the
+pairing post and five exact install files until the request carries a paired
+device's cookie and the login it was paired with. An open stream is re-checked
+every 5 seconds, so a revoke ends it. A paired device's writes also need its own
+`Origin`, its own token, and a name on the list in `remote/device-writes.ts`.
+
+Devices are paired on the Mac at `#/devices` (`spa/devices/`), through three routes in
+`remote/pairing-routes.ts`. `startDashboardServer` takes them as `loopbackRoutes`, so
+they answer before the shared routes and the remote listener never has them. The QR
+code holds only the address. The 8-character code is in the reply to the POST that made
+it and nowhere else.
+
+The pairing page (`remote/pair-page.ts`) guesses whether it is in a browser or in the
+installed app. A browser gets the Add to Home Screen steps and a button to the code
+field, so a wrong guess never blocks pairing.
+
+## Release load (VW-848)
+
+`POST /api/control/release-load` releases every unit, and refuses unless
+`VMCP_DASHBOARD_CONTROL` is on. It stays out of the action layer on purpose: an
+audited action holds a store transaction open while its handler runs, and a release
+waits on Bluetooth. It takes no lease and reads no snapshot. The audit row is written
+after the answer has gone out, and a failed one is only logged. It is not a stop; the
+unit's own controls are. See `control-routes.ts` and `control/release-load.ts`.
+
+## Control commands (VW-1143)
+
+A command that may change a unit runs through `control/run-command.ts`, never through the
+action layer, for the same reason as above. The runner claims the id, checks that the screen
+is fresh, takes a loan of the device, runs the command and completes the row. The row holds no
+load, so results live in memory and are gone after a restart. "Release load" does not use it.
+"Connect" (`control/connect-units.ts`, VW-1280) sets `withoutLoan`: it waits on the lifter for longer
+than a loan lasts, so it runs as a counted device command and every loan is refused meanwhile.
+To add a command, pass one built with `controlCommand` to `createDashboardControl`, and list
+its name in `remote/device-writes.ts`. "Start workout", "End workout" and "Next exercise"
+(`control/start-workout.ts`, `control/end-workout.ts`, `control/next-exercise.ts`) are the first
+three.
 
 ## The action layer (VW-502)
 

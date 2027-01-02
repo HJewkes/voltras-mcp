@@ -16,9 +16,11 @@ import { getStatedUnits, type StatedUnits } from '../analytics/setup-cards.js';
 import { barLiftKind } from '../exercises/bar-lift.js';
 import { mapSdkError, UserFacingError } from '../errors.js';
 import { log } from '../logger.js';
-import { PRIMARY_SLOT, type ServerState } from '../state/server-state.js';
+import { settleUnitUnload } from '../state/device-exit.js';
+import { bindUnit, type BoundUnit } from '../state/device-load-marks.js';
+import { PRIMARY_SLOT, getSlot, type ServerState } from '../state/server-state.js';
 import { LOCAL_USER_ID } from '../store/types.js';
-import { unloadBar, type BarUnloadReport } from './bar-unload.js';
+import { reportBar, type BarUnloadReport } from './bar-unload.js';
 
 /** Why these units were armed. */
 export type ArmReason =
@@ -200,6 +202,7 @@ export async function startOnSlots<T>(
       `No session is active on ${missing.join(', ')}. Nothing was armed. Call session.start there first.`,
     );
   }
+  const units = slots.map((slotId) => bindUnit(getSlot(state, slotId)));
   const settled = await Promise.allSettled(slots.map((slotId) => start(slotId)));
   const sets: (T & { slot: string })[] = [];
   const failed: { slot: string; code: string; message: string }[] = [];
@@ -210,20 +213,26 @@ export async function startOnSlots<T>(
   });
   if (failed.length === 0) return { sets };
   if (sets.length === 0) throw (settled[0] as PromiseRejectedResult).reason;
-  return { sets, failed, ...(await unloadAfterHalfStart(state, slots, sets)) };
+  return { sets, failed, ...(await unloadAfterHalfStart(state, units, sets)) };
 }
 
+/** Works from the units bound before either start, so one that is gone cannot hold up the other. */
 async function unloadAfterHalfStart<T>(
   state: ServerState,
-  slots: readonly string[],
+  units: readonly BoundUnit[],
   sets: readonly (T & { slot: string })[],
 ): Promise<{ warning: string; unload: BarUnloadReport }> {
-  const unload = await unloadBar(state, slots);
+  const sides = await Promise.all(units.map((unit) => settleUnitUnload(state, unit)));
+  const unload = reportBar(state, units, sides);
   const open = sets.map((s) => s.slot).join(', ');
+  const released =
+    unload.warning === undefined
+      ? 'unloaded. Tell the lifter the cable is released.'
+      : `told to unload. ${unload.warning}`;
   return {
     warning:
-      'One unit did not start, so every unit was unloaded. Tell the lifter the cable is ' +
-      `released. The set on ${open} is still open: end it with set.end.`,
+      `One unit did not start, so every unit was ${released} ` +
+      `The set on ${open} is still open: end it with set.end.`,
     unload,
   };
 }

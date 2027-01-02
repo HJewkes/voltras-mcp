@@ -139,11 +139,16 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'dashboardAvailable',
   'dashboardDisabledReason',
   'dashboardUrl',
+  // VW-854: whether `server.health` says paired devices can connect.
+  'remoteAccess',
+  'dashboardControl',
   // VW-505: when the lifter declared the commitment `accountability.state` reports.
   'declaredAt',
   // VW-1022: the counts and rep table `set.get` returns.
   'device_reps',
   'rep_table',
+  // VW-1088: whose count a pushed rep target used.
+  'rep_count_source',
   // VW-1084: the server's own count, beside the device's headline count on `set.end`
   // and `set.live_metrics`.
   'server_reps',
@@ -190,6 +195,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // without knowing whether it extrapolates, and the fit's error is quoted in
   // reps because that is the unit the source paper reports.
   'rirErrorReps',
+  // VW-499: how many fitted reps came from failures and how many from the lifter's reports.
+  'pointsUsed',
   'rirVelocityTarget',
   'velocityTargetMps',
   'withinFittedRange',
@@ -299,6 +306,14 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // `'legacyFirstRep'` value isn't harvested from an enum the way a real
   // `z.enum` would be.
   'legacyFirstRep',
+  // VW-1200: `slot.swap`'s refusal while a release or guided-load write is in flight.
+  'RELEASE_PENDING',
+  // VW-1198: a set or guided load that was released while it was starting.
+  'START_CALLED_OFF',
+  // VW-1228: `device.disconnect`'s answer when the link itself did not close.
+  'DISCONNECT_TIMEOUT',
+  // VW-1180: whether the call-off of a paired guided load could end each side's flow.
+  'flow_end',
   // VW-998: `device.get_state`'s guidance while `load_state` reads `unknown`.
   'load_note',
   'load_state',
@@ -581,6 +596,17 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'sourceRef',
   // VW-982: the day-1 session `plan.next_workout` offers after a break.
   'baselineSession',
+  // VW-1176: a planned load read back per unit, and the lifts with no load to set.
+  'plannedLoad',
+  'perUnitLbs',
+  'totalLbs',
+  'leftOffLbs',
+  'no_load',
+  'not_stored',
+  'scale_unknown',
+  'stillUnmarked',
+  'textsDiffer',
+  'answered',
   'startFrom',
   // VW-593: `plan.next_workout`'s fatigue-reduction ladder read and its rungs.
   'deloadAdvisory',
@@ -592,6 +618,9 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'daysAgo',
   'stale',
   'loadLbs',
+  // VW-1176: each unit's half of the step, and the load to go to, on a bar two units share.
+  'perUnitDelta',
+  'nextLoad',
   // VW-988: the climb-back ramp's week after the return window.
   'returnRamp',
   'preBreakLoadLbs',
@@ -653,6 +682,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'percentChange',
   'windowDays',
   'slopeUnit',
+  // VW-1176: `plan.warmup_ramp` when the planned load is not known.
+  'load_unknown',
   // VW-1112: plan.warmup_ramp on a bar two units share.
   'barNote',
   'onBarLbs',

@@ -1,0 +1,74 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a connect call is added",
+      "file": "tools/mac-desk-test/scan.mjs",
+      "find": "  say(countText(units.length));\n}",
+      "replace": "  say(countText(units.length));\n  await makeManager().connect(units[0]);\n}",
+      "kills": [
+        "nothing in the desk test can do more than look, as it has no word for opening a link, sending or adding weight",
+        "the scan counts the units and uses nothing of the SDK but its scan"
+      ]
+    },
+    {
+      "name": "the app scans before Bluetooth is allowed",
+      "file": "tools/mac-desk-test/scan.mjs",
+      "find": "if (!(await bluetoothReady(radio, say, sleep))) return;",
+      "replace": "await bluetoothReady(radio, say, sleep);",
+      "kills": [
+        "the scan never starts while Bluetooth is not allowed, and says what to do",
+        "the scan never starts when macOS gives no answer"
+      ]
+    },
+    {
+      "name": "a missing Bluetooth permission is not said",
+      "file": "tools/mac-desk-test/scan.mjs",
+      "find": "    if (text !== undefined && text !== shown) say(text);\n",
+      "replace": "",
+      "kills": [
+        "the scan never starts while Bluetooth is not allowed, and says what to do",
+        "the scan goes on by itself once Bluetooth is turned on"
+      ]
+    },
+    {
+      "name": "both copies are the same build",
+      "file": "tools/mac-desk-test/build.sh",
+      "find": "s/BUILD_NUMBER/$build/",
+      "replace": "s/BUILD_NUMBER/1/",
+      "kills": ["build.sh makes two copies that differ only in their build number"]
+    },
+    {
+      "name": "the app looks for Node on the PATH",
+      "file": "tools/mac-desk-test/build.sh",
+      "find": "printf '%s' \"$node\"",
+      "replace": "printf '%s' node",
+      "kills": ["build.sh saves the full path of the Node that really runs"]
+    },
+    {
+      "name": "missing tools go unnoticed",
+      "file": "tools/mac-desk-test/build.sh",
+      "find": "xcode-select -p >/dev/null 2>&1 ||",
+      "replace": "true ||",
+      "kills": [
+        "build.sh stops with one block to send says that Apple's tools are missing, and never calls swiftc"
+      ]
+    },
+    {
+      "name": "a failed step is not reported",
+      "file": "tools/mac-desk-test/build.sh",
+      "find": "|| fail \"$(basename \"$1\") stopped with code $?\"",
+      "replace": "|| true",
+      "kills": [
+        "build.sh stops with one block to send names the step that failed and shows the compiler's own words"
+      ]
+    },
+    {
+      "name": "files are left outside the output folder",
+      "file": "tools/mac-desk-test/build.sh",
+      "find": "export TMPDIR=\"$out/tmp\"\n",
+      "replace": "touch \"$here/left-over\"\n",
+      "kills": ["build.sh changes nothing outside its output folder"]
+    }
+  ]
+}

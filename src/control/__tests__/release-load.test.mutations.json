@@ -1,0 +1,104 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the units are released one after the other",
+      "file": "src/control/release-load.ts",
+      "find": "  const releases = slotsToRelease(state).map((slot) => ({\n    slot,\n    result: state.lease.commands.run(() => releaseSlot(state, slot)),\n  }));",
+      "replace": "  const releases: { slot: string; result: Promise<SideVerdictName> }[] = [];\n  for (const slot of slotsToRelease(state)) {\n    const result = state.lease.commands.run(() => releaseSlot(state, slot));\n    releases.push({ slot, result });\n    await result;\n  }",
+      "kills": [
+        "the writes go out to both units before either answers, and before the call first yields"
+      ]
+    },
+    {
+      "name": "a unit that reads unloaded is skipped",
+      "file": "src/control/release-load.ts",
+      "find": "slot.client.isConnected || readSlotLoadState(slot) !== 'unloaded'",
+      "replace": "readSlotLoadState(slot) !== 'unloaded'",
+      "kills": ["which units releases a unit that already reads unloaded"]
+    },
+    {
+      "name": "an offline unit that may be loaded is not reported",
+      "file": "src/control/release-load.ts",
+      "find": "slot.client.isConnected || readSlotLoadState(slot) !== 'unloaded'",
+      "replace": "slot.client.isConnected",
+      "kills": ["which units reports an offline unit that may still be loaded, first"]
+    },
+    {
+      "name": "the unused placeholder slot is reported",
+      "file": "src/control/release-load.ts",
+      "find": "slot.client.isConnected || readSlotLoadState(slot) !== 'unloaded'",
+      "replace": "slot.slotId !== ''",
+      "kills": [
+        "which units leaves out the placeholder slot no unit has used",
+        "which units is not ok when there was nothing to release"
+      ]
+    },
+    {
+      "name": "nothing to release reads as released",
+      "file": "src/control/release-load.ts",
+      "find": "sides.length > 0 && ",
+      "replace": "",
+      "kills": ["which units is not ok when there was nothing to release"]
+    },
+    {
+      "name": "a release waits behind the loan",
+      "file": "src/control/release-load.ts",
+      "find": "  const releases = slotsToRelease",
+      "replace": "  if (state.lease.isLent()) throw new Error('on loan');\n  const releases = slotsToRelease",
+      "kills": ["who holds the device releases while a screen has the device on loan"]
+    },
+    {
+      "name": "a release is not counted as a device command",
+      "file": "src/control/release-load.ts",
+      "find": "state.lease.commands.run(() => releaseSlot(state, slot))",
+      "replace": "releaseSlot(state, slot)",
+      "kills": [
+        "who holds the device releases while a device command is running, and is counted as one itself",
+        "the deadline on the answer logs a unit that confirms after it, and counts the release until then"
+      ]
+    },
+    {
+      "name": "a level does not include the ones before it",
+      "file": "src/control/release-load.ts",
+      "find": "indexOf(level) >=",
+      "replace": "indexOf(level) ===",
+      "kills": ["the control level includes every level before it"]
+    },
+    {
+      "name": "the deadline cancels the outstanding write",
+      "file": "src/control/release-load.ts",
+      "find": "  log.warn(`release load: ${slot} has not reported yet, answered as unconfirmed`);",
+      "replace": "  void state.slots.get(slot)?.client.disconnect();",
+      "kills": ["answers before a slow unit is asked again, and the second ask still goes out"]
+    },
+    {
+      "name": "the answer waits for a silent unit",
+      "file": "src/control/release-load.ts",
+      "find": "Promise.race([result, deadline])",
+      "replace": "result",
+      "kills": [
+        "the deadline on the answer names a silent unit in time, and keeps what the other one confirmed",
+        "answers before a slow unit is asked again, and the second ask still goes out"
+      ]
+    },
+    {
+      "name": "one silent unit makes every unit unconfirmed",
+      "file": "src/control/release-load.ts",
+      "find": "[...open, ...confirmed]",
+      "replace": "open.length > 0 ? sides.map(({ slot }) => ({ slot, verdict: 'unconfirmed' })) : confirmed",
+      "kills": [
+        "the deadline on the answer names a silent unit in time, and keeps what the other one confirmed"
+      ]
+    },
+    {
+      "name": "a late result is not logged",
+      "file": "src/control/release-load.ts",
+      "find": "late !== 'unconfirmed'",
+      "replace": "late === undefined",
+      "kills": [
+        "the deadline on the answer logs a unit that confirms after it, and counts the release until then"
+      ]
+    }
+  ]
+}

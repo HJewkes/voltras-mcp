@@ -5,6 +5,7 @@
 // verbatim, tempo resolution (coach override > exercise default > none), the
 // ordered/named planned-exercise rail, and the pre-resolved title passthrough.
 
+import type { LiftUnits } from '../../plan/lift-units.js';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -26,6 +27,8 @@ function plannedRow(overrides: Partial<StoredPlannedExercise> = {}): StoredPlann
   };
 }
 
+const NO_CARDS = new Map<string, LiftUnits>();
+
 describe('buildSessionPlanView', () => {
   it('carries target sets/reps/load/RPE/rest through verbatim', () => {
     const rows: SessionPlanRows = {
@@ -39,6 +42,7 @@ describe('buildSessionPlanView', () => {
         restSec: 120,
       }),
       planned: [plannedRow({ targetSets: 4 })],
+      liftUnits: NO_CARDS,
       title: null,
     };
     const view = buildSessionPlanView(rows, undefined);
@@ -58,6 +62,7 @@ describe('buildSessionPlanView', () => {
       activeExerciseId: 'bench',
       match: plannedRow(),
       planned: [plannedRow()],
+      liftUnits: NO_CARDS,
       title: null,
       tier,
     };
@@ -69,6 +74,7 @@ describe('buildSessionPlanView', () => {
       activeExerciseId: 'bench',
       match: plannedRow(),
       planned: [plannedRow()],
+      liftUnits: NO_CARDS,
       title: null,
     };
     expect(buildSessionPlanView(rows, undefined)).not.toHaveProperty('tier');
@@ -84,6 +90,7 @@ describe('buildSessionPlanView', () => {
         restSec: 180,
       }),
       planned: [plannedRow()],
+      liftUnits: NO_CARDS,
       title: null,
     };
     expect(buildSessionPlanView(rows, undefined)).toMatchObject({
@@ -99,6 +106,7 @@ describe('buildSessionPlanView', () => {
       activeExerciseId: 'bench',
       match: plannedRow(),
       planned: [plannedRow()],
+      liftUnits: NO_CARDS,
       title: null,
     };
     const view = buildSessionPlanView(rows, undefined);
@@ -115,6 +123,7 @@ describe('buildSessionPlanView', () => {
         targetTempo: { ecc: 4, pauseBottom: 2, con: 1, pauseTop: 0 },
       }),
       planned: [],
+      liftUnits: NO_CARDS,
       title: null,
     };
     // cable-lateral-raise's byExercise default is [3, 0, 1, 1] — every slot
@@ -128,6 +137,7 @@ describe('buildSessionPlanView', () => {
       activeExerciseId: 'barbell-bench-press',
       match: plannedRow({ exerciseId: 'barbell-bench-press' }),
       planned: [],
+      liftUnits: NO_CARDS,
       title: null,
     };
     expect(buildSessionPlanView(rows, catalog).tempo).toEqual([3, 0, 1, 0]);
@@ -138,6 +148,7 @@ describe('buildSessionPlanView', () => {
       activeExerciseId: 'unknown_movement',
       match: plannedRow({ exerciseId: 'unknown_movement' }),
       planned: [],
+      liftUnits: NO_CARDS,
       title: null,
     };
     expect(buildSessionPlanView(rows, undefined).tempo).toBeUndefined();
@@ -148,6 +159,7 @@ describe('buildSessionPlanView', () => {
       activeExerciseId: 'bench',
       match: plannedRow(),
       planned: [],
+      liftUnits: NO_CARDS,
       title: 'Push A · Hypertrophy',
     };
     expect(buildSessionPlanView(rows, undefined).title).toBe('Push A · Hypertrophy');
@@ -167,6 +179,7 @@ describe('buildPlannedExerciseList', () => {
       ],
       'bench',
       catalog,
+      NO_CARDS,
     );
     expect(list).toEqual([
       { exerciseId: 'squat', name: 'Back Squat', order: 0, sets: 4, active: false },
@@ -180,11 +193,36 @@ describe('buildPlannedExerciseList', () => {
       [plannedRow({ exerciseId: 'mystery-lift' })],
       'bench',
       undefined,
+      NO_CARDS,
     );
     expect(list[0]?.name).toBe('mystery-lift');
   });
 
+  it('says what each weight counts, and never passes an unread lift as known (VW-1176)', () => {
+    const list = buildPlannedExerciseList(
+      [
+        plannedRow({ exerciseId: 'bar', targetWeightLbs: 80, targetWeightScale: 'bar_total' }),
+        plannedRow({ exerciseId: 'bar', orderIndex: 1, targetWeightLbs: 80 }),
+        plannedRow({ exerciseId: 'cable', orderIndex: 2, targetWeightLbs: 80 }),
+        plannedRow({ exerciseId: 'unread', orderIndex: 3, targetWeightLbs: 80 }),
+      ],
+      'bar',
+      undefined,
+      new Map<string, LiftUnits>([
+        ['bar', 'shared_bar'],
+        ['cable', 'one_unit'],
+      ]),
+    );
+
+    expect(list.map((row) => row.weightReading)).toEqual([
+      { counts: 'total', eachLbs: 40 },
+      { counts: 'unclear' },
+      undefined,
+      { counts: 'unclear' },
+    ]);
+  });
+
   it('returns an empty list for an empty template', () => {
-    expect(buildPlannedExerciseList([], 'bench', undefined)).toEqual([]);
+    expect(buildPlannedExerciseList([], 'bench', undefined, NO_CARDS)).toEqual([]);
   });
 });

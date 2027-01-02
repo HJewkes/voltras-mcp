@@ -1,0 +1,253 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a lift planned twice takes the first row",
+      "file": "src/control/read-offer.ts",
+      "find": "if (repeats.length > 0) {",
+      "replace": "if (repeats.length > 9) {",
+      "kills": ["the lift in hand has no offer when it is planned twice, or not at all"]
+    },
+    {
+      "name": "units on different lifts are offered the first one's load",
+      "file": "src/control/read-offer.ts",
+      "find": "if (others.length > 0) {",
+      "replace": "if (others.length > 9) {",
+      "kills": ["the lift in hand has no offer when the units are on different lifts"]
+    },
+    {
+      "name": "the lifter limit is not read",
+      "file": "src/control/read-offer.ts",
+      "find": "lifterLimitLbs: state.config.loadLimitLbs",
+      "replace": "lifterLimitLbs: undefined",
+      "kills": ["the offer read from the store uses the lifter limit for each unit"]
+    },
+    {
+      "name": "an open break reads as no return",
+      "file": "src/tools/return-load.ts",
+      "find": "read.rule !== null || isRamp",
+      "replace": "isRamp",
+      "kills": ["a return from a break gives no offer on the first day back, before any set"]
+    },
+    {
+      "name": "a climb back with no load reads as no return",
+      "file": "src/tools/return-load.ts",
+      "find": "read.rule !== null || isRamp",
+      "replace": "read.rule !== null",
+      "kills": [
+        "a return from a break gives no offer in a window or a climb back with no earlier load for the lift"
+      ]
+    },
+    {
+      "name": "the offer is shown below level load",
+      "file": "src/control/release-load.ts",
+      "find": "isLoadOn ? readOffer()",
+      "replace": "bootId ? readOffer()",
+      "kills": ["the snapshot carries the offer at level load only"]
+    },
+    {
+      "name": "the snapshot drops the offer",
+      "file": "src/dashboard/server.ts",
+      "find": "      offeredLoad,\n",
+      "replace": "",
+      "kills": ["the snapshot carries the offer at level load only"]
+    },
+    {
+      "name": "a lift that changed during the read keeps the old number",
+      "file": "src/control/read-offer.ts",
+      "find": "currentExercise(ownerSessions(state)) !== row.exerciseId",
+      "replace": "row.exerciseId === ''",
+      "kills": ["the lift in hand has no offer when it changes while the offer is being read"]
+    },
+    {
+      "name": "a return with no load known reads as no return",
+      "file": "src/tools/plan-tools.ts",
+      "find": "if (read.kind === 'no_load') return { kind: 'unknown', basisSessionId };",
+      "replace": "if (read.kind === 'no_load') return { kind: 'none', basisSessionId };",
+      "kills": [
+        "a return from a break gives no offer in a window or a climb back with no earlier load for the lift",
+        "a return from a break gives no offer on the first day back, before any set"
+      ]
+    },
+    {
+      "name": "a held climb back is offered",
+      "file": "src/tools/plan-tools.ts",
+      "find": "return hold === null ? { kind: 'load', loadLbs } : { kind: 'held' };",
+      "replace": "return { kind: 'load', loadLbs };",
+      "kills": [
+        "a return from a break offers the week of the climb back, unless the lifter rated the last sessions badly",
+        "a return from a break gives no offer in the climb back after a last session near failure",
+        "a return from a break gives no offer in the climb back after a last session with unstable technique"
+      ]
+    },
+    {
+      "name": "the calendar week's load is offered",
+      "file": "src/tools/plan-tools.ts",
+      "find": "const { loadLbs, hold } = decideRampLoad(gates, read, topLoadLbs);\n  return",
+      "replace": "const { hold } = decideRampLoad(gates, read, topLoadLbs);\n  const { loadLbs } = read.ramp;\n  return",
+      "kills": [
+        "a return from a break goes one step over the last session even after one that reached the old load"
+      ]
+    },
+    {
+      "name": "the gates of the last session are ignored",
+      "file": "src/tools/plan-tools.ts",
+      "find": "decideRampLoad(gates, read, topLoadLbs);",
+      "replace": "decideRampLoad({ technique: 'unknown', effort: 'unknown', setsUnlocked: false }, read, topLoadLbs);",
+      "kills": [
+        "a return from a break gives no offer after a last session near failure, though the plan is no step up",
+        "a return from a break gives no offer after a last session with unstable technique, though the plan is no step up"
+      ]
+    },
+    {
+      "name": "an open session from before midnight is judged",
+      "file": "src/tools/plan-tools.ts",
+      "find": "excludeSessionIds: openSessionIds,",
+      "replace": "excludeSessionIds: openSessionIds.slice(9),",
+      "kills": [
+        "a return from a break does not judge a session that is still open, though it began before midnight"
+      ]
+    },
+    {
+      "name": "a lift left out for weeks is not lighter",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  if (lastTime.stale) {\n    const reEntry",
+      "replace": "  if (lastTime.stale && topLoadLbs === 0) {\n    const reEntry",
+      "kills": [
+        "a return from a break is lighter for a lift left out for weeks, while others were trained"
+      ]
+    },
+    {
+      "name": "an idle session still counts",
+      "file": "src/control/read-offer.ts",
+      "find": "members.has(slot) ? live",
+      "replace": "members.size > 0 ? live",
+      "kills": [
+        "the offer read from the store does not count a unit whose session has been idle for hours, on the same lift",
+        "the offer read from the store does not count a unit whose session has been idle for hours, on another lift",
+        "the offer read from the store does not count a unit whose session has been idle for hours, with a guest"
+      ]
+    },
+    {
+      "name": "a session from earlier today is judged",
+      "file": "src/tools/plan-tools.ts",
+      "find": "    startedBefore,\n  });\n  const read = await readReturnState",
+      "replace": "  });\n  const read = await readReturnState",
+      "kills": [
+        "a return from a break does not go up another step for a session from earlier today that has ended",
+        "a return from a break stays light for a left-out lift after a session from earlier today has ended"
+      ]
+    },
+    {
+      "name": "sets from after midnight are judged",
+      "file": "src/tools/plan-tools.ts",
+      "find": "(set) => set.startedAt < startedBefore,",
+      "replace": "(set) => set.startedAt !== startedBefore,",
+      "kills": [
+        "a return from a break judges a session that ran past midnight by its sets from before it"
+      ]
+    },
+    {
+      "name": "a declared break is ignored",
+      "file": "src/tools/return-load.ts",
+      "find": "selectReEntry({ trainingDays, today, declaredBreakDays });",
+      "replace": "selectReEntry({ trainingDays, today, declaredBreakDays: declaredBreakDays && undefined });",
+      "kills": [
+        "a return from a break gives no offer in a break the lifter declared, with none in the store"
+      ]
+    },
+    {
+      "name": "an open gap on one lift is ignored",
+      "file": "src/tools/plan-tools.ts",
+      "find": "if (liftGap === null || cap.kind === 'held' || cap.kind === 'unknown') return cap;",
+      "replace": "if (liftGap !== undefined) return cap;",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) goes up one step after one light day, and suggests the same",
+        "a lift left out for weeks while others were trained (VW-1207) is held to its own step inside a window whose load is heavier"
+      ]
+    },
+    {
+      "name": "the suggestion ignores the gap",
+      "file": "src/tools/plan-tools.ts",
+      "find": "if (liftGap === null || topLoadLbs === undefined) return suggestion;",
+      "replace": "if (liftGap !== undefined) return suggestion;",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) goes up one step after one light day, and suggests the same"
+      ]
+    },
+    {
+      "name": "the suggestion passes the plan",
+      "file": "src/tools/plan-tools.ts",
+      "find": "if (topLoadLbs + suggestion.delta <= perUnitLbs) return suggestion;",
+      "replace": "if (perUnitLbs > 0) return suggestion;",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) never passes the plan, and neither does the suggestion"
+      ]
+    },
+    {
+      "name": "a held step on one lift is offered",
+      "file": "src/tools/plan-tools.ts",
+      "find": "return heldLoad ? { kind: 'held', upToLbs: topLoadLbs } : { kind: 'load', loadLbs };",
+      "replace": "return { kind: 'load', loadLbs: heldLoad ? topLoadLbs : loadLbs };",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) gives no offer after a last session near failure, unless it is no step up",
+        "a lift left out for weeks while others were trained (VW-1207) gives no offer after a last session the lifter rated badly"
+      ]
+    },
+    {
+      "name": "today's work closes the gap early",
+      "file": "src/tools/plan-tools.ts",
+      "find": "const history = { startedBefore, excludeSessionIds: openSessionIds };",
+      "replace": "const history = {};",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) is still held after a session from earlier today reached the old load"
+      ]
+    },
+    {
+      "name": "a rating given today lifts a hold",
+      "file": "src/tools/return-load.ts",
+      "find": "if (beforeToday.kind === 'step') return withToday;",
+      "replace": "if (beforeToday.kind !== undefined) return withToday;",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) is not freed from a hold by a rating given today, and is the next day"
+      ]
+    },
+    {
+      "name": "a rating given today adds no hold",
+      "file": "src/tools/return-load.ts",
+      "find": "if (beforeToday.kind === 'step') return withToday;",
+      "replace": "if (beforeToday.kind === 'step') return beforeToday;",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) is held by a bad rating given today"
+      ]
+    },
+    {
+      "name": "the next day's load ignores today's rating",
+      "file": "src/tools/return-load.ts",
+      "find": "if (loadFor === 'next_day') return withToday;",
+      "replace": "",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) counts a rating from today in the suggestion for the next training day"
+      ]
+    },
+    {
+      "name": "the climb step replaces the plain one for ever",
+      "file": "src/tools/plan-tools.ts",
+      "find": "onRule || climbWeeksPassed(liftGap.gap, todayLocal())",
+      "replace": "onRule",
+      "kills": [
+        "a lift left out for weeks while others were trained (VW-1207) suggests the plain step once the weeks of the climb have passed"
+      ]
+    },
+    {
+      "name": "the units are not sent",
+      "file": "src/control/read-offer.ts",
+      "find": "{ ...offer, slots: target.slots }",
+      "replace": "offer",
+      "kills": [
+        "with no offer, the units a step down goes to are only the one the card names, with two connected",
+        "with no offer, the units a step down goes to are both units of a bar"
+      ]
+    }
+  ]
+}

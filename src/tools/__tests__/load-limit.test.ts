@@ -52,10 +52,9 @@ vi.mock('../../state/event-bridge.js', () => ({
 }));
 
 const { registerDeviceTools } = await import('../device-tools.js');
-const { makeVoiceWeight } = await import('../voice-weight-context.js');
-const { createWeightFastPath } = await import('../voice-weight.js');
 const { makeFakeLease, makeRecordingChannels } =
   await import('../../state/__tests__/fixtures/lease-fence.js');
+const { DeviceCommandGate } = await import('../../state/device-command-gate.js');
 
 const LIMIT = 100;
 
@@ -130,7 +129,7 @@ function makeHarness(slots: Record<string, DeviceSettings>, limit: number | null
   const state = {
     slots: slotMap,
     manager: { devices: [], scan: vi.fn(), connect: vi.fn(), disconnect: vi.fn() },
-    lease: makeFakeLease(),
+    lease: { ...makeFakeLease(), isLent: () => false, commands: new DeviceCommandGate() },
     channels: makeRecordingChannels(),
     config: { mountRatingLbs: undefined, loadLimitLbs: limit ?? undefined },
     store: { listTrainingDayInstants: async () => [], getTrainingProfile: async () => null },
@@ -206,27 +205,6 @@ async function callTool(
   return result.isError === true ? { ...payload, limit, clients } : { limit, clients };
 }
 
-async function speak(lbs: number, device: DeviceSettings): Promise<Outcome> {
-  const h = makeHarness({ primary: device });
-  const events: Array<{ content: string; meta: Record<string, string> }> = [];
-  const handle = createWeightFastPath(
-    { publish: (event: (typeof events)[number]) => events.push(event) } as never,
-    makeVoiceWeight(h.state as never),
-  );
-  await handle({
-    command: { kind: 'absolute', lbs },
-    transcript: `set it to ${lbs}`,
-    sttModel: 'test',
-    latencyMs: 0,
-    audioDurationMs: 0,
-  } as never);
-  const clients = [h.slots.get('primary')!.client];
-  const rejected = events.find((event) => event.meta.reason === 'set_failed');
-  if (rejected === undefined) return { limit: LIMIT, clients };
-  const detail = (JSON.parse(rejected.content) as { detail?: string }).detail ?? '';
-  return { code: 'LOAD_LIMIT_EXCEEDED', message: detail, limit: LIMIT, clients };
-}
-
 /** Holds 60 lb, 20 lb chains and 10 lb eccentric overload: a 90 lb combined peak. */
 const LOADED: DeviceSettings = { weightLbs: 60, chainSettingLbs: 20, eccentricPercentTenths: 100 };
 const BARE: DeviceSettings = { weightLbs: 50, chainSettingLbs: 0, eccentricPercentTenths: 0 };
@@ -250,12 +228,6 @@ const PATHS: Path[] = [
     name: 'device.set_weight (combined with held chains + eccentric)',
     values: [71, 70, 69],
     run: one('device.set_weight', 'lbs', LOADED),
-    writes: 'setWeight',
-  },
-  {
-    name: 'voice weight fast-path',
-    values: [71, 70, 69],
-    run: (lbs) => speak(lbs, LOADED),
     writes: 'setWeight',
   },
   {
@@ -494,13 +466,18 @@ describe('release paths never meet the load limit (VW-1052)', () => {
     expect(outcome.clients[0].unloadDevice).toHaveBeenCalled();
   });
 
-  it('is imported only by the load-writing tools', () => {
+  it('is imported only by what offers or writes a load', () => {
     const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
     const importers = listSourceFiles(root)
       .filter((file) => readFileSync(file, 'utf8').includes("/load-ceiling.js'"))
       .map((file) => relative(root, file))
       .sort();
-    expect(importers).toEqual(['tools/device-tools.ts']);
+    // An offered load sets a number and releases nothing (VW-1143).
+    expect(importers).toEqual([
+      'control/apply-load.ts',
+      'control/read-offer.ts',
+      'tools/device-tools.ts',
+    ]);
   });
 });
 

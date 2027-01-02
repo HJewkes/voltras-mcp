@@ -18,6 +18,7 @@
 // are silently dropped on serialization). Values must all be strings —
 // helpers `toFixed(N)` or `String(...)` numbers before assignment.
 
+import { RELEASE_PENDING_NOTE } from './unload-hold.js';
 import type { EffortMarker, EffortRep, Rep, SetEffort } from '@voltras/workout-analytics';
 import {
   getPhaseMeanVelocity,
@@ -47,6 +48,7 @@ import { selectEligibleReps, type VelocityLossExclusion } from './rep-eligibilit
 import type { WeightImpliedResult } from './weight-implied-watch.js';
 import type { BilateralDivergence } from './bilateral-reconciler.js';
 import { countedReps } from '../store/rep-count.js';
+import type { RepCountSource } from './device-rep-count.js';
 
 /**
  * Round an m/s velocity to three decimal places for serialization.
@@ -1022,6 +1024,7 @@ export function buildSetTargetReachedPayload(
   device: DeviceSnapshot,
   target: number,
   actualReps: number,
+  countSource: RepCountSource,
 ): { meta: Record<string, string>; content: string } {
   const setIdShort = set.setId.slice(0, 8);
   const meta: Record<string, string> = {
@@ -1031,6 +1034,7 @@ export function buildSetTargetReachedPayload(
     session_id: set.sessionId,
     target_rep_count: String(target),
     actual_rep_count: String(actualReps),
+    rep_count_source: countSource,
   };
   const summary = `Target reached: ${actualReps}/${target} reps on set ${setIdShort}.`;
   const content = JSON.stringify({
@@ -2041,110 +2045,88 @@ export type VoiceCommandKind = 'absolute' | 'relative' | 'undo';
 
 /**
  * Build the meta + content for a `voice_command_applied` channel event
- * (VMCP-02.87). Fired when the listener recognized a weight command and wrote
- * it to the cable itself, with no model turn in between.
+ * (VMCP-02.87). Fired when the listener recognized a weight command, wrote it
+ * itself with no model turn, and every unit reported it.
  *
  * The model must read this as "already done": re-issuing `device.set_weight`
- * would fight the athlete's voice. `previousLbs` is what the slot carried
- * before the write — the value a subsequent "cancel" reverts to. `clamped` is
- * true when a relative step ran into the 5-200 lb bound and was pinned to it.
- * `weightChangeWarning` carries the VW-170 under-tension caveat when the
- * change was made with the cable hot, and is null otherwise.
+ * would fight the athlete's voice. `weight_lbs` is what each unit is set to, and
+ * `total_lbs`, on a shared bar only, is both cables together. `previous_lbs` is
+ * what each unit had before. `slot` is there only when one unit changed.
  */
 export function buildVoiceCommandAppliedPayload(args: {
-  slot: string;
+  slots: readonly string[];
   kind: VoiceCommandKind;
-  lbs: number;
-  previousLbs: number | null;
+  perUnitLbs: number;
+  isBar: boolean;
+  previousPerUnitLbs: number | null;
   transcript: string;
-  clamped?: boolean;
-  weightChangeWarning?: string | null;
 }): { meta: Record<string, string>; content: string } {
-  const { slot, kind, lbs, previousLbs, transcript, clamped = false } = args;
-  const weightChangeWarning = args.weightChangeWarning ?? null;
+  const { slots, kind, perUnitLbs, isBar, previousPerUnitLbs, transcript } = args;
+  const [slot, ...others] = slots;
+  const isOne = slot !== undefined && others.length === 0;
+  const totalLbs = isBar ? perUnitLbs * 2 : null;
   const meta: Record<string, string> = {
     source: 'voltras',
     event_type: 'voice_command_applied',
-    slot,
+    ...(isOne ? { slot } : {}),
+    slots: slots.join(','),
     command: kind,
-    weight_lbs: String(lbs),
+    weight_lbs: String(perUnitLbs),
+    ...(totalLbs === null ? {} : { total_lbs: String(totalLbs) }),
     applied: 'true',
   };
-  if (clamped) meta.clamped = 'true';
-  const from = previousLbs === null ? '' : ` (from ${previousLbs} lb)`;
-  const caveat = weightChangeWarning === null ? '' : ` ${weightChangeWarning}`;
+  const from = previousPerUnitLbs === null ? '' : ` (from ${previousPerUnitLbs} lb)`;
+  const total = totalLbs === null ? '' : `, ${totalLbs} lb total on the bar`;
+  const each = isOne ? `slot ${slot}` : `each of ${slots.join(' and ')}`;
   const summary =
-    `Voice fast-path already set slot ${slot} to ${lbs} lb${from} on "${transcript}" — ` +
-    `do NOT call device.set_weight for this.${caveat}`;
+    `Voice fast-path already set ${each} to ${perUnitLbs} lb${from}${total} on ` +
+    `"${transcript}", and it is confirmed — do NOT call device.set_weight for this.`;
   const content = JSON.stringify({
     summary,
-    slot,
+    slots,
     command: kind,
-    weight_lbs: lbs,
-    previous_lbs: previousLbs,
+    weight_lbs: perUnitLbs,
+    total_lbs: totalLbs,
+    previous_lbs: previousPerUnitLbs,
     transcript,
-    clamped,
     applied: true,
-    weightChangeWarning,
   });
   return { meta, content };
 }
 
-/** Why a recognized weight command changed nothing. */
-export type VoiceCommandRejectReason =
-  | 'no_weight_context'
-  | 'no_connected_slot'
-  | 'ambiguous_slot'
-  | 'slot_not_connected'
-  | 'out_of_range'
-  | 'unknown_current_weight'
-  | 'nothing_to_undo'
-  | 'set_failed';
-
-const COMMAND_REJECT_DETAIL: Record<VoiceCommandRejectReason, string> = {
-  no_weight_context: 'the local weight fast-path is not wired in this server',
-  no_connected_slot: 'no device is connected to any slot',
-  ambiguous_slot: 'two slots are connected and the phrase named no side',
-  slot_not_connected: 'the named side has no connected device',
-  out_of_range: 'the requested weight is outside the device range (5-200 lb)',
-  unknown_current_weight: 'the slot has not reported a weight yet, so a relative step has no base',
-  nothing_to_undo: 'no local voice weight change has been made to revert',
-  set_failed: 'the weight write to the device failed',
-};
-
 /**
  * Build the meta + content for a `voice_command_rejected` channel event
- * (VMCP-02.87). Fired when the parser recognized a weight command but the
- * fast-path declined to act. The transcript is ALSO published as an ordinary
- * `voice_input` alongside this, so the model can still handle the request —
- * this event exists so a declined command never looks like plain conversation
- * (the failure mode `deterministic_stop_unavailable` was added to close).
+ * (VMCP-02.87). Fired when the parser recognized a weight command and it was
+ * refused, or was written and not confirmed. The transcript is ALSO published as
+ * an ordinary `voice_input` alongside this. This event exists so a declined
+ * command never looks like plain conversation (the failure mode
+ * `deterministic_stop_unavailable` was added to close).
+ *
+ * `reason` is the code the same refusal has on a dashboard tap. The summary
+ * does not invite the model to make the change: `device.set_weight` skips the
+ * limits that refused it (VW-1263).
  */
 export function buildVoiceCommandRejectedPayload(args: {
   transcript: string;
-  reason: VoiceCommandRejectReason;
-  slot?: string | undefined;
-  detail?: string | undefined;
+  reason: string;
+  detail: string;
+  /** It may have been written. False promises that nothing was sent to a unit. */
+  isUnconfirmed: boolean;
 }): { meta: Record<string, string>; content: string } {
-  const { transcript, reason, slot, detail } = args;
+  const { transcript, reason, detail, isUnconfirmed } = args;
+  const applied = isUnconfirmed ? 'unknown' : 'false';
   const meta: Record<string, string> = {
     source: 'voltras',
     event_type: 'voice_command_rejected',
     reason,
-    applied: 'false',
+    applied,
   };
-  if (slot !== undefined) meta.slot = slot;
-  const summary =
-    `Voice weight command "${transcript}" was NOT applied — ${COMMAND_REJECT_DETAIL[reason]}. ` +
-    'Handle it yourself if the athlete meant it.';
-  const content = JSON.stringify({
-    summary,
-    transcript,
-    reason,
-    slot: slot ?? null,
-    detail: detail ?? null,
-    applied: false,
-  });
+  const summary = isUnconfirmed
+    ? `Voice weight command "${transcript}" is NOT CONFIRMED — ${detail} A unit may hold the old ` +
+      'load, the new one, or one of each. Nobody should lift until you have read every unit.'
+    : `Voice weight command "${transcript}" was NOT applied — ${detail} Do not set it another ` +
+      'way to get round this; talk to the lifter.';
+  const content = JSON.stringify({ summary, transcript, reason, detail, applied });
   return { meta, content };
 }
 
@@ -2399,6 +2381,8 @@ export function buildDeterministicStopTriggeredPayload(args: {
   trigger?: 'warranted' | 'bilateral_sweep';
   /** Whether the device reported the release; an unconfirmed one is never called unloaded. */
   release?: 'confirmed' | 'unconfirmed';
+  /** The release is still queued behind a write the unit has not answered (VW-1202). */
+  releaseHeld?: boolean;
 }): { meta: Record<string, string>; content: string } {
   const { slot, setId, matchedPhrase, predicateReason } = args;
   const trigger = args.trigger ?? 'warranted';
@@ -2420,7 +2404,9 @@ export function buildDeterministicStopTriggeredPayload(args: {
     trigger === 'bilateral_sweep' ? `slot ${slot}, cut with the warranted side` : `slot ${slot}`;
   const outcome = unloaded
     ? 'cable unloaded'
-    : 'unload sent but the device did not confirm the release; check the cable, and call device.unload to retry';
+    : args.releaseHeld === true
+      ? `NOT confirmed released. ${RELEASE_PENDING_NOTE}`
+      : 'unload sent but the device did not confirm the release; check the cable, and call device.unload to retry';
   const summary = `Emergency stop: heard "${matchedPhrase}" — ${outcome} (${scope}).`;
   const content = JSON.stringify({
     summary,

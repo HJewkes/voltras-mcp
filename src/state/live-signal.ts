@@ -215,6 +215,18 @@ export interface LiveCoachLineSignal {
 }
 
 /**
+ * The lifter changed the running rest from a dashboard (VW-1128). A nudge only: the
+ * adjusted rest itself is in the snapshot the stream pushes with it.
+ *
+ * Carries no `slot`: a rest belongs to the session, not to a device.
+ */
+export interface LiveRestSignal {
+  /** The set the rest follows. */
+  restId: string;
+  change: 'extended' | 'skipped';
+}
+
+/**
  * The phase payloads as {@link PhaseClock} derives them — before a slot is
  * known. The clock is pure phase math over one device's frames and has no
  * concept of slots; {@link LiveSignalEmitter} stamps its own `slot` on the way
@@ -253,7 +265,10 @@ export type LiveSignalEvent =
   | { type: 'set'; data: LiveSetSignal }
   | { type: 'isometric'; data: LiveIsometricSignal }
   | { type: 'isometric_result'; data: LiveIsometricResultSignal }
-  | { type: 'coach_line'; data: LiveCoachLineSignal };
+  | { type: 'coach_line'; data: LiveCoachLineSignal }
+  | { type: 'rest'; data: LiveRestSignal }
+  /** The server is about to end (VW-1281). A nudge only: the snapshot says the rest. */
+  | { type: 'stopping'; data: Record<string, never> };
 
 export type LiveSignalListener = (event: LiveSignalEvent) => void;
 

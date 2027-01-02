@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { IdSchema, SlotIdSchema } from './common.js';
 import { LifterLabel } from './session.js';
 import { TrainingIntent } from './set.js';
-import { PLAN_GOAL_KINDS } from '../store/types.js';
+import { PLAN_GOAL_KINDS, PLANNED_WEIGHT_SCALES } from '../store/types.js';
 
 /** A local calendar date, 'YYYY-MM-DD'. The Monday rule is checked by the handler, which can name the Monday meant. */
 const LocalDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected a date as YYYY-MM-DD');
@@ -201,7 +201,12 @@ export const PlanExerciseCreateInput = z
     targetSets: z.number().int().min(1),
     targetRepsLow: z.number().int().min(1).optional(),
     targetRepsHigh: z.number().int().min(1).optional(),
-    targetWeightLbs: z.number().min(0).optional(),
+    /** On a shared bar, both cables together without the bar's own weight (VW-1176). */
+    targetWeightLbs: z
+      .number()
+      .min(0)
+      .describe("Shared bar: both cables together. Any other cable lift: one unit's setting.")
+      .optional(),
     targetRpe: z.number().min(0).max(10).optional(),
     /** Reps in reserve each working set should stop at (VW-1042). */
     targetRir: z.number().min(0).max(10).optional(),
@@ -230,6 +235,24 @@ export const PlanExerciseCreateInput = z
      * a fixed rest, so off without a `restSec` is refused.
      */
     restLearning: z.boolean().optional(),
+  })
+  .strict();
+
+export const PlanExerciseConfirmLoadInput = z
+  .object({
+    exerciseId: IdSchema,
+    answer: z
+      .enum(PLANNED_WEIGHT_SCALES)
+      .describe("What the lifter said the numbers count. Omit to list the lift's unmarked rows.")
+      .optional(),
+    rows: z
+      .array(z.object({ plannedExerciseId: IdSchema, targetWeightLbs: z.number().min(0) }).strict())
+      .describe('Each row the answer covers, with the weight the lifter was told.')
+      .optional(),
+    skip: z
+      .array(IdSchema)
+      .describe('Unmarked rows the answer does not cover. They stay unmarked.')
+      .optional(),
   })
   .strict();
 
@@ -345,12 +368,18 @@ export const PlanSuggestProgressionInput = z
  *
  * `feeler` is the light test set the lifter has just done (VW-1056). In a
  * return window, or for a lift with no logged load, the ramp scales from it.
+ *
+ * The load is `plannedExerciseId` or `workingWeightLbs`, never both (VW-1176).
+ * On a shared bar a bare number must say in `workingWeightIs` what it counts.
  */
 export const PlanWarmupRampInput = z
   .object({
     exerciseId: IdSchema,
+    /** The planned row to warm up for; the server works out one unit's setting. */
+    plannedExerciseId: IdSchema.optional(),
     /** The load the working sets will be performed at. */
-    workingWeightLbs: z.number().positive(),
+    workingWeightLbs: z.number().positive().optional(),
+    workingWeightIs: z.enum(['each_unit', 'bar_total']).optional(),
     slot: SlotIdSchema,
     feeler: z
       .object({
@@ -363,3 +392,4 @@ export const PlanWarmupRampInput = z
       .optional(),
   })
   .strict();
+export type WarmupRampInput = z.infer<typeof PlanWarmupRampInput>;

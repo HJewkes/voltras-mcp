@@ -13,6 +13,8 @@
 // Confidentiality: plan metadata and fitness units only — no protocol data (NF-07).
 
 import { isRestInvalid } from '../../plan/goal-kind.js';
+import type { LiftUnits } from '../../plan/lift-units.js';
+import { readPlannedWeight, type PlannedWeightReading } from '../../plan/planned-weight-view.js';
 import type {
   PlanGoalKind,
   StoredPlannedExercise,
@@ -35,6 +37,10 @@ export interface PlanExerciseView {
   targetRepsLow?: number;
   targetRepsHigh?: number;
   targetWeightLbs?: number;
+  /** What `targetWeightLbs` counts (VW-1176); absent when it needs no word beside it. */
+  weightReading?: PlannedWeightReading;
+  /** The lift's two units pull one bar, so a weight typed here is both cables together. */
+  sharedBar?: true;
   targetRpe?: number;
   restSec?: number;
   notes?: string;
@@ -135,6 +141,8 @@ export interface PlanTreeRows {
   weeksByBlock: ReadonlyMap<string, readonly StoredTrainingWeek[]>;
   templatesByWeek: ReadonlyMap<string, readonly StoredWorkoutTemplate[]>;
   exercisesByTemplate: ReadonlyMap<string, readonly StoredPlannedExercise[]>;
+  /** How each planned lift uses the units, by exercise id. */
+  liftUnits: ReadonlyMap<string, LiftUnits>;
   /** Template ids with at least one `program_assignments` row. */
   completedTemplateIds: ReadonlySet<string>;
   activeTemplateId?: string | null;
@@ -150,7 +158,11 @@ function byOrderIndex<T extends { orderIndex: number }>(rows: readonly T[]): T[]
   return [...rows].sort((a, b) => a.orderIndex - b.orderIndex);
 }
 
-function toExerciseView(row: StoredPlannedExercise, nameOf: ExerciseNameLookup): PlanExerciseView {
+function toExerciseView(
+  row: StoredPlannedExercise,
+  nameOf: ExerciseNameLookup,
+  lift: LiftUnits,
+): PlanExerciseView {
   const view: PlanExerciseView = {
     id: row.id,
     exerciseId: row.exerciseId,
@@ -161,7 +173,12 @@ function toExerciseView(row: StoredPlannedExercise, nameOf: ExerciseNameLookup):
   };
   if (row.targetRepsLow !== undefined) view.targetRepsLow = row.targetRepsLow;
   if (row.targetRepsHigh !== undefined) view.targetRepsHigh = row.targetRepsHigh;
-  if (row.targetWeightLbs !== undefined) view.targetWeightLbs = row.targetWeightLbs;
+  if (row.targetWeightLbs !== undefined) {
+    view.targetWeightLbs = row.targetWeightLbs;
+    const reading = readPlannedWeight(row, lift);
+    if (reading.counts !== 'plain') view.weightReading = reading;
+  }
+  if (lift === 'shared_bar') view.sharedBar = true;
   if (row.targetRpe !== undefined) view.targetRpe = row.targetRpe;
   if (row.restSec !== undefined) view.restSec = row.restSec;
   if (row.notes !== undefined) view.notes = row.notes;
@@ -183,7 +200,8 @@ function toTemplateView(
     name: row.name,
     orderIndex: row.orderIndex,
     exercises: byOrderIndex(rows.exercisesByTemplate.get(row.id) ?? []).map((e) =>
-      toExerciseView(e, nameOf),
+      // A lift nobody looked up is not one whose number is known.
+      toExerciseView(e, nameOf, rows.liftUnits.get(e.exerciseId) ?? 'unreadable'),
     ),
     completed: rows.completedTemplateIds.has(row.id),
   };

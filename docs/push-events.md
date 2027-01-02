@@ -44,8 +44,8 @@ already carries.
 Most events also carry a `slot` meta key naming which slot fired it: `primary` for
 single-device flows, `left` / `right` when two units are connected. Coaching surfaces
 filter on `slot` to keep parallel rep streams apart. Some of those get `slot` injected by
-`channels.forSlot(slotId).publish(...)`; others (`voice_command_applied`,
-`voice_command_rejected` when a slot resolved, `deterministic_stop_triggered`,
+`channels.forSlot(slotId).publish(...)`; others (`voice_command_applied`
+when one unit changed, `deterministic_stop_triggered`,
 `deterministic_stop_unavailable` when exactly one slot was evaluated) have it embedded
 directly in the event's own payload instead — either way a consumer just reads `slot`.
 
@@ -62,6 +62,8 @@ which is worse than an absent one:
   `error_code`, not by event type alone.
 - `voice_input` — the general conversational-utterance event never resolves a slot; it
   isn't about a specific device.
+- `voice_command_rejected` — a refused change is about the lift, which may use two units. Its
+  `reason` says why.
 - `voltras_available` — fires while scanning, before any device is bound to a slot.
 - `debug.push_test_channel`'s probe — a diagnostic round-trip that echoes back exactly
   the caller's own `meta` plus a `nonce`; it gets `at`, but never a synthesized `slot`.
@@ -71,6 +73,7 @@ which is worse than an absent one:
   form publishes the same way, so the event has one shape rather than two.
 - `coach_line` — a spoken line is addressed to the person, not to a device. Even a cue
   triggered by one slot's set is heard by the whole room.
+- `ui_action` — a tap on the dashboard comes from a person, not from a unit.
 
 Four events also carry `slot_id`, and all four carry `slot` too. Filter on `slot`;
 `slot_id` repeats it:
@@ -93,7 +96,7 @@ Four events also carry `slot_id`, and all four carry `slot` too. Filter on `slot
 | `set_ended`                      | `set.end` succeeds. Carries one row per rep and the VBT summary. See [push detail](#push-detail).                                                                                               | —                      |
 | `connection_changed`             | Any connection-state transition. Disconnects include active-set context.                                                                                                                        | —                      |
 | `timer_complete`                 | A `timer.start` duration elapses.                                                                                                                                                               | —                      |
-| `set_target_reached`             | A `rep_count_reached` trigger matches.                                                                                                                                                          | No — advisory cue only |
+| `set_target_reached`             | A `rep_count_reached` trigger matches. `rep_count_source` says whose count: `device` or `server`.                                                                                               | No — advisory cue only |
 | `velocity_loss_exceeded`         | A `velocity_loss_exceeded` trigger matches. See [the baseline](#which-reps-set-the-velocity-baseline).                                                                                          | No — advisory cue only |
 | `velocity_loss_watch_suppressed` | At set start, a registered `velocity_loss_exceeded` trigger will never fire because the set's movement class makes the signal invalid. See [the movement-class gate](#the-movement-class-gate). | —                      |
 | `idle_timeout`                   | The set's `inactivityTimeoutMs` watchdog fires — no rep activity for the configured window.                                                                                                     | Yes — always           |
@@ -107,6 +110,7 @@ Four events also carry `slot_id`, and all four carry `slot` too. Filter on `slot
 | `lease_lost`                     | A multi-step device write stopped partway because another client took the lease. See [below](#lease_lost).                                                                                      | —                      |
 | `coach_line`                     | A coaching line was spoken aloud, by `system.speak` or by a deterministic cue. See [the coach line](#the-coach-line).                                                                           | —                      |
 | `return_window_set`              | A set the server did not start (auto-arm, guided load) opened in Isokinetic or Isometric inside a return window. Recorded as usual; the coach is told once.                                     | —                      |
+| `ui_action`                      | A change was saved, or a control tap ran, on any dashboard screen. See [dashboard changes](#dashboard-changes).                                                                                 | —                      |
 
 This table covers the events a coaching flow is built around; it is not guaranteed
 exhaustive. The authoritative inventory is `src/tools/__tests__/channel-publish-sites.test.ts`,
@@ -373,6 +377,62 @@ Nothing is published for a line that never played: off macOS `system.speak` fail
 `TTS_NOT_SUPPORTED` before this point, and a missing `say` binary fails the same way.
 Empty text is also dropped, since it makes no sound.
 
+## Dashboard changes
+
+A tap on the dashboard writes to the store without a tool call, so the coach would not know
+about it. `ui_action` (VW-1129) says so, once per saved change:
+
+```jsonc
+// meta: event_type: ui_action, action: rest.extend, surface: phone,
+//       session_id: 00000042-…, rest_remaining_s: 110
+{ "summary": "Rest extended by 30 s from the phone; 110 s of rest left" }
+```
+
+- `action` names the write: an allowlisted dashboard action, a plan-builder edit,
+  `rest.extend`, `rest.skip`, or a [control tap](#control-taps).
+- `surface` is the label the screen sent: `phone` or `wall`. `wall` covers every other
+  screen, an iPad or a browser on the Mac included, so the summary says "the dashboard".
+- `session_id` is there only when a session was open.
+- `rest_remaining_s` is on the two rest actions: the seconds left on the ring after the tap.
+- `confirmed` is on control taps only.
+
+The event never carries a submitted value. A bodyweight tap says a bodyweight was logged,
+not the number; read it with the matching tool if you need it. Nothing is published for a
+replayed tap, a refused one, a failed save, a dry run, or the same tool called over MCP, and no
+spoken cue follows from it. It carries no `slot` — see the
+[slot-exception list](#events) above.
+
+### Control taps
+
+With `VMCP_DASHBOARD_CONTROL` on, a screen can also act on the units (VW-1143). Each command
+that ran sends one `ui_action`, after it has finished: `control.release_load`,
+`control.connect`, `control.start_workout`, `control.end_workout`, `control.next_exercise`,
+`control.apply_offered_load` or `control.step_load`. `confirmed` says how
+it ended:
+
+```jsonc
+// meta: event_type: ui_action, action: control.start_workout, surface: phone,
+//       session_id: 00000042-…, confirmed: true
+{ "summary": "Workout started from the phone" }
+
+// meta: event_type: ui_action, action: control.release_load, surface: wall, confirmed: false
+{ "summary": "Not confirmed: \"release load\" was tapped from the dashboard, and it may have changed something. No confirmation from: right. Read the current state before you do anything." }
+```
+
+- `confirmed: "true"`: it did what the summary says. For a release, every unit confirmed.
+- `confirmed: "false"`: it failed partway, or one unit did not confirm. Some of it may have
+  happened. Read the current state first.
+- `control.apply_offered_load` and `control.step_load` set a number and never switch the load on. The
+  event names no load: read each unit. `confirmed: false` means no unit's load is known.
+- `control.next_exercise` never changes the load. Each unit still holds the last lift's weight.
+- With two units, `session_id` names one of the two sessions.
+- No load or other number is ever in the event. Units are named by slot only.
+- A refused tap, a tap from a stale screen and a repeat of the same action id send nothing.
+  One exception: a repeated release does release again, so it sends an event if that second
+  release was not confirmed.
+
+Do not undo the lifter's tap. "Release load" does not replace the unit's own controls.
+
 ## The stall release
 
 On a bar lift over the lifter (bench press, squat, overhead press), once rep 1 is back at the
@@ -409,29 +469,56 @@ Recognized weight cues, wake phrase optional:
   "one-thirty"). A bare number is a command only at 20 lb and above, so counting reps
   aloud cannot write a weight.
 - relative — "up 10", "add five", "bump it 5", "go up ten", "down 10", "drop 5",
-  "take off ten", plus "lighter" / "heavier" for a 5 lb step.
-- cancel — "cancel", "never mind", "undo that". One deep per slot, reverting to the
-  weight held before that slot's last local command.
-- slot targeting — an explicit "left" / "right" wins; otherwise the slot that most
-  recently had a set (active beats finished), or the only connected one.
+  "take off ten", plus "lighter" / "heavier" for the step the dashboard buttons take, 5 lb on
+  each unit.
+- cancel — "cancel", "never mind", "undo that". One deep, back to the load before the last
+  confirmed spoken change, on the same units.
+- one side — "left" / "right" names one unit, only on a lift with a handle on each unit.
 
-`voice_command_applied` means **the write already happened**: do not call
-`device.set_weight` for it. `previous_lbs` is what "cancel" would restore, and
-`clamped` is `true` when a relative step ran into the 5-200 lb bound.
+**How a number is read.** On a shared bar it is the total of both cables, and both units change
+together or not at all: "set it to 70" is 35 on each and is spoken back as "70 total, 35 each".
+"Add ten" is 5 on each. A number that does not split evenly is refused, with the numbers that
+work, and so is a named side. On a lift with separate handles it is the setting of each unit.
 
-`voice_command_rejected` carries a `reason` and is always published together with the
-ordinary `voice_input`, so the model can still act on the request:
+**What is refused.** Every spoken change is refused during a set, while a cable may be loaded,
+while a release is held, and while a unit has not reported its load. Beyond that, lowering works
+anywhere, with no open workout, setup card or plan. A raise takes what a tap on the dashboard's
+load buttons takes: an open workout whose exercise has a setup card and a planned weight. It stops
+10 lb over the plan on each unit, and holds to the return-from-a-break load and the lifter's own
+limit. A change that raises one unit of two is a raise, and so is a "cancel" of a lowering.
 
-| Reason                   | Meaning                                                     |
-| ------------------------ | ----------------------------------------------------------- |
-| `ambiguous_slot`         | Two slots connected, no active set, no side word spoken.    |
-| `slot_not_connected`     | The named side has no connected device.                     |
-| `no_connected_slot`      | Nothing is connected.                                       |
-| `out_of_range`           | An absolute target outside 5-200 lb (refused, not clamped). |
-| `unknown_current_weight` | A relative step with no reported weight to step from.       |
-| `nothing_to_undo`        | No local voice change on that slot to revert.               |
-| `set_failed`             | The device rejected the write; `detail` carries the error.  |
-| `no_weight_context`      | The fast-path is not wired in this server build.            |
+With two units and nothing that says how they are used, a number is the setting of each unit, and
+one side may be named.
+
+**What the lifter hears.** The new load, only after every unit has reported it, or a short
+reason. While a set is open or a unit reads loaded nothing is said, because the mic hears
+nothing while the server speaks. The event still arrives.
+
+`voice_command_applied` means **the write already happened and is confirmed**: do not call
+`device.set_weight` for it. `weight_lbs` is what each unit is set to, `total_lbs` is both cables
+on a shared bar, `slots` names the units, and `previous_lbs` in the body is what each unit had.
+
+`voice_command_rejected` is always published together with the ordinary `voice_input`. Its
+`detail` is the sentence the lifter hears. `applied` is `false` when nothing was sent to a unit.
+It is `unknown` when a write went out and was not confirmed: nobody should lift until every unit
+has been read. Do not make a refused change with `device.set_weight`, which skips these limits.
+
+| Reason                                          | Meaning                                                                       |
+| ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `set_open`                                      | A set is open. Change it after the set.                                       |
+| `engaged`, `may_be_loaded`                      | A cable may be loaded. A unit with a late release reads so too.               |
+| `release_pending`                               | A unit is still releasing its load.                                           |
+| `uneven`                                        | The number does not split evenly on a shared bar.                             |
+| `side_on_a_bar`, `side_not_used`                | One side was named on a shared bar, or a unit the lift does not use.          |
+| `over_tap_ceiling`, `over_load_limit`           | Too far over the planned load, or over the lifter's own limit.                |
+| `out_of_range`                                  | A unit takes 5 to 200 lb. Refused, not clamped.                               |
+| `no_session`, `units_not_stated`                | A raise, and no workout is open or no setup card says how the units are used. |
+| `not_in_plan`, `no_weight` and other plan codes | A raise, and the plan has no weight to measure it from.                       |
+| `loads_differ`, `settings_unknown`              | A step from two different loads, or a unit that has not reported.             |
+| `nothing_to_undo`                               | No earlier spoken change on this lift to go back from.                        |
+| `already_lent`, `command_in_flight`             | Another change is still running; retry in a moment.                           |
+| `connecting`                                    | A tap is connecting the units. Retry when that has finished.                  |
+| `no_connected_slot`, `no_weight_context`        | No unit is connected, or the fast-path is not wired in this build.            |
 
 Conversation about weight ("how much should I use", "that was seventy pounds last
 time", "don't set it to 70") never reaches the fast-path — it routes to `voice_input`

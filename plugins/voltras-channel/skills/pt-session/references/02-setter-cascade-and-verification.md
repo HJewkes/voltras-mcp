@@ -64,6 +64,8 @@ readBack: {mode: "WeightTraining", weightLbs: 30, eccentricOverloadLbs: 8, chain
 - A value is what the unit reported, never the request. `unconfirmed` means the unit did not report that field after the write; `timeout: true` means a written field never came back. Read `get_state` for that slot before going on.
 - `leftover` names load settings for the mode that read non-zero although the request did not set them, such as an eccentric left from isokinetic work. The cascade never clears them: clear each with its own setter before the lifter takes the handle. `unconfirmed` (the list) names the ones the unit did not report.
 
+**`stopped` in the answer means the cascade broke off partway:** a release started on one of the units, or a slot changed units. `ok` is false and the two sides may differ. `stopped.units` lists `written`, `failed` and `notWritten` for each unit. Keep the lifter off the handle, read every unit, and run the whole cascade again only once each reads `unloaded`.
+
 After ANY single setter, before "ready when you are":
 
 ```
@@ -94,18 +96,18 @@ Mode-config setters (isokinetic, damper, band, assist) produce no confirmation e
 
 - **Between sets**: `device.set_weight`, verify, then `set.start`. The set header takes its weight when the set starts (VW-165), so a weight change after arming leaves the header wrong and fires `weight_implied_mismatch` at close.
 - **Under tension**: does not apply to the set in progress. The write still goes through and the result carries `weightChangeWarning`; read it out. If the user asks for more weight mid-set, say "that won't take until you let the cable go slack" and change it at the boundary.
-- **By voice**: with `system.listen_start` armed, "set it to 70" / "up 10" / "drop 5" apply locally and arrive as `voice_command_applied`. The write already happened; verify with `get_state` if it matters, do not re-issue.
+- **By voice**: with `system.listen_start` armed, "set it to 70" / "up 10" / "drop 5" apply locally between sets and arrive as `voice_command_applied`. The write already happened and every unit confirmed it, so do not re-issue. During a set, or while a cable may be loaded, a spoken change is refused. On a shared bar the number is the total, and both units change together.
 
 ## Stops and unloads: read the verdict
 
 `device.unload` returns `read_back`:
 
-| `verdict`                       | Meaning                                                   | Do                                                                     |
-| ------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `confirmed`, `source: "device"` | The device reported the motor release                     | Proceed                                                                |
-| `unconfirmed`                   | The device did not report it. **The cable is unverified** | Call `device.unload` again, and confirm by eye before loading a lifter |
+| `verdict`                       | Meaning                                                                                                                                                        | Do                                                                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `confirmed`, `source: "device"` | The device reported the motor release                                                                                                                          | Proceed                                                                                             |
+| `unconfirmed`                   | The device did not report it, or a guided load could not be ended and the unit may still engage (`unconfirmed_reason` says which). **The cable is unverified** | Hands off once it is racked. Call `device.unload` again, and confirm by eye before loading a lifter |
 
-`observed_load_state: unloaded` proves nothing: it reads that way during ordinary reps too. When an unload tore down a live guided load and the phase is still active afterwards, the call returns the error `UNLOAD_UNCONFIRMED` instead of a success.
+Go by the verdict, not by `observed_load_state`. When an unload tore down a live guided load and the phase is still active afterwards, the call returns the error `UNLOAD_UNCONFIRMED` instead of a success.
 
 ## Guided load: what it is and when to use it
 
@@ -142,10 +144,19 @@ Rules:
 
 ### Two units on one bar
 
-Each unit's guided load engages on its own, and the two can behave differently. No call triggers or releases both units at once today.
+**No guided load on the bar until the bench checks pass.** Only the owner lifts this. The paired start is proven in tests; no bench run on two units is recorded.
 
-- **Start.** Trigger both slots in one batch, never one after the other's read-back. The lifter takes the bar's weight only after `guided_load_state` reports engaged on both. If one side engages and the other does not, say "Rack it, one side is off", wait for "racked", then release both.
-- **Release.** Warn first and wait for "racked"; a lifter stuck under the bar is released at once. Send `device.unload` for both slots in one batch. Read both verdicts and repeat any `unconfirmed` side before the lifter moves. With `system.listen_start` armed and no line playing, a spoken safety stop releases every connected slot at once.
+Once it is lifted, use `bilateral.start_guided_load`, never two `device.start_guided_load` calls: those start apart, and nothing calls off the other side. Each unit still engages on its own, and the two can behave differently.
+
+- **Load.** `targetWeightLbs` here, like `weightLbs` in a cascade, is one unit's setting. The planned field of the same name is both cables together on a shared bar: never send it. Read `plannedLoad.perUnitLbs` and confirm it first (`03`, "A planned load on a shared bar").
+- **Before.** Bar racked, on the safety stops. The call unloads each unit before it triggers (except from Idle). It takes `isWarmup` but not `watch`.
+- **Start.** One call prepares both units, sends both triggers together and waits until each reports `active`. For up to 2 s (`engageSkewMs`) one side can be loaded and the other slack. The lifter takes the bar's weight only after `ok: true`.
+- **`ok: true`** means both units entered guided load, not that the load is on. Nothing watches them as a pair after that. If one side is off, say "Rack it, one side is off", wait for "racked", then release both.
+- **`ok: false`** means the start was called off and an unload was tried on both units. Read `warning` out at once; `reason` is `trigger_rejected`, `skew`, `flow_ended` or `window`. Each side carries `release`, `flow_end` and `load_state`, the most doubtful side first. `load_state: unknown` means that side may still be loaded: the lifter keeps hold of the bar and racks it, then `bilateral.unload` until both sides read `confirmed`. `release: offline` means that side got no unload at all: use the unit's own controls.
+- **`flow_end: failed`** means the guided load could not be ended on that side, so it may still engage and load the bar, even with its release confirmed. Hands off the bar once it is racked, use the unit's own controls, then `bilateral.unload` (reconnect the unit first if its link dropped). `device.get_state` reads `unknown` for that unit until an unload has also ended the guided load.
+- **`flow_end: sent`** means the command to end it went out, not that the unit confirmed it. Before you go on or retry, keep hands off the racked bar, read `device.get_state` on both slots and check each unit's screen.
+- **An error instead of a result** (`LEASE_LOST`, say): read the message out at once. When the watch on both units stopped early, it opens with which side is not confirmed released and which may still engage. If it names no side, treat both as loaded. Either way: rack it, `bilateral.unload`, read both verdicts.
+- **Release.** Warn first and wait for "racked"; a lifter stuck under the bar is released at once. `bilateral.unload` sends both releases together. `device.unload` on one slot also covers the other side, but only while the server sees the two sets as a pair, so do not rely on it here. A side is released only once it reads `confirmed`. Read both verdicts and repeat any side that does not before the lifter moves. The unit's own controls are the stop. With `system.listen_start` armed and no line playing, a spoken safety stop releases every connected slot at once.
 
 ## Recipes
 

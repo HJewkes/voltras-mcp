@@ -187,6 +187,7 @@ function makeStore(): SessionStore & {
     getTrainingProfile: vi.fn(async () => undefined),
     // VW-1102: `set.get` reads the notes kept on a set, and a bar pair's other row.
     getSelfReportsForSession: vi.fn(async () => []),
+    getReportedRir: vi.fn(async () => undefined),
     getSetsInBilateralGroup: vi.fn(async () => []),
     close: vi.fn(async () => {}),
   };
@@ -253,6 +254,7 @@ function setup(
   const live = new LiveState();
   const store = makeStore();
   const client = {
+    recordingState: 'ready',
     startRecording: vi.fn().mockResolvedValue(undefined),
     endSet: vi.fn().mockResolvedValue(undefined),
     // <Bug-22> Default `isRowingActive` to false so existing tests are
@@ -304,7 +306,7 @@ function setup(
     manager: {} as never,
     slots,
     store,
-    exercises: {} as never,
+    exercises: { getById: () => undefined } as never,
     channels,
     setStartDeviceSnapshots: new Map(),
     // v7: finalizeSet records each close here so the next set can measure its
@@ -2397,6 +2399,24 @@ describe('set.end', () => {
     expect(events).toHaveLength(0);
   });
 
+  it('does NOT publish weight_implied_mismatch for an isokinetic set with a large gap', async () => {
+    startSession(h.live);
+    h.live.applySettings({ connected: true, weightLbs: 5, trainingMode: 'Isokinetic' });
+    await h.invoke('set.start', {});
+    for (const f of [150, 151, 152]) {
+      h.live.appendRep(makeRepWithForce(1, f));
+    }
+    h.channels.publish.mockClear();
+
+    await h.invoke('set.end', {});
+
+    const types = h.channels.publish.mock.calls.map(
+      (c: unknown[]) => (c[0] as { meta: Record<string, string> }).meta.event_type,
+    );
+    expect(types).toContain('set_ended');
+    expect(types).not.toContain('weight_implied_mismatch');
+  });
+
   // ── VMCP-02.67 — bilateral rep-count divergence at finalize ─────────────
   it('publishes bilateral_divergence when this set pairs with an opposite-slot close of a different rep count', async () => {
     // Pre-seed the reconciler with the OTHER side's close (12 reps) whose
@@ -3516,6 +3536,7 @@ describe('set.start -> event bridge — velocity_loss_watch_suppressed fires onc
   function makeBridgeFakeClient(): BridgeFakeClient {
     let frameCb: (frame: unknown) => void = () => undefined;
     return {
+      recordingState: 'ready',
       startRecording: vi.fn().mockResolvedValue(undefined),
       endSet: vi.fn().mockResolvedValue(undefined),
       isRowingActive: false,
@@ -3964,6 +3985,7 @@ describe('set.end waits for a still cable before releasing the motor (VW-1001)',
     startSession(h.live);
     await h.invoke('set.start', {});
     clientOf('primary').isRecording = false;
+    clientOf('primary').motorState = 'unloaded';
 
     const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
 
@@ -3972,11 +3994,80 @@ describe('set.end waits for a still cable before releasing the motor (VW-1001)',
     expect(isDeviceEngaged(h.state)).toBe(false);
   });
 
+  // VW-1026: `load_state` now follows the motor report during ordinary sets.
+  // Nothing that releases the cable may start or stop doing so because of it.
+  describe('a load state read from the motor report', () => {
+    const loadState = (): string => readSlotLoadState(slotOf('primary'));
+
+    /** Start a set as the SDK reports it: engaged on the start, released by the stop. */
+    async function startReportedSet(): Promise<void> {
+      startSession(h.live);
+      h.live.applySettings({ connected: true, weightLbs: 20, trainingMode: 'WeightTraining' });
+      clientOf('primary').startRecording.mockImplementationOnce(async () => {
+        clientOf('primary').motorState = 'engaged';
+      });
+      clientOf('primary').endSet.mockImplementationOnce(async () => {
+        clientOf('primary').motorState = 'unloaded';
+        clientOf('primary').isRecording = false;
+      });
+      await h.invoke('set.start', {});
+    }
+
+    it('a normal set reads loaded, then unloaded with no lasting warning', async () => {
+      await startReportedSet();
+      feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000 });
+      expect(loadState()).toBe('loaded');
+
+      await h.invoke('set.end', {});
+      expect(loadState()).toBe('loaded');
+      stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+      await vi.waitFor(() => expect(loadState()).toBe('unloaded'));
+
+      await vi.waitFor(() => expect(isDeviceEngaged(h.state)).toBe(false));
+      expect(isSafetyUnloadWarranted(h.state, 'primary').warranted).toBe(false);
+      expect(weightChangeWarning(h.state, 'primary')).toBeNull();
+    });
+
+    it('a 5 s pause under load reads loaded throughout and writes no release', async () => {
+      await startReportedSet();
+      const pauseStart = Date.now();
+
+      for (let second = 1; second <= 5; second += 1) {
+        feedFrames(h.state, slotOf('primary'), {
+          velocityMps: 0,
+          durationMs: 1000,
+          endMs: pauseStart + second * 1000,
+        });
+        expect(loadState()).toBe('loaded');
+        expect(isDeviceEngaged(h.state)).toBe(true);
+      }
+
+      expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+      expect(clientOf('primary').unloadDevice).not.toHaveBeenCalled();
+      expect(h.live.set).toBeDefined();
+    });
+
+    it.each(['engaged', 'pending', 'unknown', 'unloaded'])(
+      'the cable-still release waits out movement, then fires, with the motor reported %s',
+      async (motorState) => {
+        clientOf('primary').motorState = motorState;
+        const body = await endMidRep();
+        expect(body.motor_stop).toBe('pending_until_still');
+        expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+
+        stillFor('primary', CABLE_STILL_HOLD_MS + 200);
+
+        expect(clientOf('primary').endSet).toHaveBeenCalledTimes(1);
+      },
+    );
+  });
+
   describe('two units on one bar', () => {
     beforeEach(() => {
       const right = {
         slotId: 'right',
         client: {
+          recordingState: 'ready',
           startRecording: vi.fn().mockResolvedValue(undefined),
           endSet: vi.fn().mockResolvedValue(undefined),
           unloadDevice: vi.fn().mockResolvedValue(undefined),

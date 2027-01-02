@@ -1,0 +1,45 @@
+import { useEffect, useState } from 'react';
+import { useStore } from 'zustand';
+
+import type { TodaysWorkout } from '../../read-models/todays-workout.js';
+import { hasOpenSet, type Snapshot } from '../adapter';
+import { readJson } from '../api-client';
+import { dashboardStore } from '../store';
+
+const REFRESH_MS = 15_000;
+
+/** Whether a screen may need the plan: up to the first set. The server lists nothing in a replay. */
+function isBeforeFirstSet(snapshot: Snapshot | null): boolean {
+  if (snapshot === null || hasOpenSet(snapshot)) return false;
+  return snapshot.session === null || (snapshot.sets.completed ?? []).length === 0;
+}
+
+/**
+ * Today's planned lifts, until the first set. Read again when the offered workout changes, so the
+ * list never waits a whole refresh behind the Start button.
+ */
+export function useTodaysWorkout(): TodaysWorkout | null {
+  const isDue = useStore(dashboardStore, (s) => isBeforeFirstSet(s.snapshot));
+  const offeredId = useStore(dashboardStore, (s) => s.snapshot?.workoutOffer?.id ?? null);
+  const [workout, setWorkout] = useState<TodaysWorkout | null>(null);
+  useEffect(() => {
+    if (!isDue) return;
+    const stop = new AbortController();
+    const read = async (): Promise<void> => {
+      try {
+        const url = '/api/todays-workout';
+        const answer = await readJson<{ workout: TodaysWorkout | null }>(url, stop.signal);
+        if (!stop.signal.aborted) setWorkout(answer.workout);
+      } catch {
+        // Keep the last list: the shell already says when the server cannot be reached.
+      }
+    };
+    void read();
+    const timer = setInterval(() => void read(), REFRESH_MS);
+    return () => {
+      stop.abort();
+      clearInterval(timer);
+    };
+  }, [isDue, offeredId]);
+  return isDue ? workout : null;
+}

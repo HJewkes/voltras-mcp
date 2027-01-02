@@ -38,6 +38,7 @@ import { registerPlanScheduleTools } from '../tools/plan-schedule-tools.js';
 import { registerPlanTools } from '../tools/plan-tools.js';
 import { registerProfileTools } from '../tools/profile-tools.js';
 import { registerSessionTools } from '../tools/session-tools.js';
+import { registerSetTools } from '../tools/set-tools.js';
 import type { ServerState } from '../state/server-state.js';
 import type { ToolResult } from '../tools/helpers.js';
 
@@ -63,6 +64,8 @@ const CAPTURED_MODULES = [
   // For `plan.respond_deload_advisory` (VW-594); the allowlist names no other tool here.
   registerPlanTools,
   registerSessionTools,
+  // For `set.update` (VW-499); the allowlist names no other tool here.
+  registerSetTools,
 ];
 
 /**
@@ -88,6 +91,11 @@ const NO_SERVER = new Proxy(
  * connects.
  */
 export function captureActionHandlers(state: ServerState): CapturedTools {
+  return captureTools(state, CAPTURED_MODULES);
+}
+
+/** Record what `modules` install, bound to `state` and to no connection. */
+export function captureTools(state: ServerState, modules: readonly unknown[]): CapturedTools {
   const captured = new Map<string, CapturedTool>();
   const recorder = {
     get(name: string) {
@@ -101,14 +109,10 @@ export function captureActionHandlers(state: ServerState): CapturedTools {
       };
     },
   };
-  for (const register of CAPTURED_MODULES) {
+  for (const register of modules) {
     // The recorder is structurally what every `install()` needs. The cast is
     // to the modules' own local `PlaceholderTools`, which they do not export.
-    (register as unknown as (s: McpServer, st: ServerState, p: unknown) => void)(
-      NO_SERVER,
-      state,
-      recorder,
-    );
+    (register as (s: McpServer, st: ServerState, p: unknown) => void)(NO_SERVER, state, recorder);
   }
   return captured;
 }

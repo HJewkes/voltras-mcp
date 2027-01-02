@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the hub keeps the clients it was made with",
+      "file": "src/state/event-hub.ts",
+      "find": "  constructor(\n    private readonly clients: ReadonlyMap<ClientId, Client>,\n    private readonly nowIso: () => string = () => new Date().toISOString(),\n  ) {}",
+      "replace": "  private readonly clients: ReadonlyMap<ClientId, Client>;\n  constructor(\n    clients: ReadonlyMap<ClientId, Client>,\n    private readonly nowIso: () => string = () => new Date().toISOString(),\n  ) {\n    this.clients = new Map(clients);\n  }",
+      "kills": ["the event publisher reaches a client that joins after the unit connected"]
+    },
+    {
+      "name": "only the first client hears a push",
+      "file": "src/state/event-hub.ts",
+      "find": "for (const { channels } of this.clients.values()) channels.publish(stamped);",
+      "replace": "for (const { channels } of [...this.clients.values()].slice(0, 1)) channels.publish(stamped);",
+      "kills": [
+        "the event publisher reaches a client that joins after the unit connected",
+        "the event publisher gives each client and the journal the same event, with one time and its slot"
+      ]
+    },
+    {
+      "name": "only the first client gets the resource hints",
+      "file": "src/state/event-hub.ts",
+      "find": "[...this.clients.values()].map(",
+      "replace": "[...this.clients.values()].slice(0, 1).map(",
+      "kills": ["the event publisher reaches a client that joins after the unit connected"]
+    },
+    {
+      "name": "a client that left is still sent events",
+      "file": "src/client-connection.ts",
+      "find": "      state.clients.delete(clientId);\n",
+      "replace": "",
+      "kills": [
+        "the event publisher is there with no client at all, and sends nothing to one that left"
+      ]
+    },
+    {
+      "name": "the journal misses the pushes",
+      "file": "src/state/event-hub.ts",
+      "find": "    this.tap?.(stamped);\n",
+      "replace": "",
+      "kills": [
+        "the event publisher gives each client and the journal the same event, with one time and its slot"
+      ]
+    }
+  ]
+}

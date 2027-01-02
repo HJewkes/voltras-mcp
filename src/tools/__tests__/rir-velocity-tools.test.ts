@@ -353,3 +353,41 @@ describe('trusting a fitted curve (VW-485)', () => {
     expect(new Set(confidences)).toEqual(new Set(['low']));
   });
 });
+
+describe('a reading off reported sets (VW-499)', () => {
+  it('stays at medium with no failure set behind the curve', () => {
+    const model: RirVelocityModel = {
+      ...curve(0.3, 0.05),
+      anchorSources: { failure: 0, selfReport: 3 },
+      failureOnly: null,
+    };
+    const reading = estimateRepRir(model, {
+      meanVelocity: 0.45 as ReturnType<typeof rirModelVelocity>,
+      peakVelocity: 0.6,
+      baselineMaxVelocity: 0.8,
+      velLossPct: 25,
+      repIndex: 6,
+      repsInSet: 8,
+    });
+
+    expect(reading.confidence).toBe('medium');
+  });
+
+  it('reports trust and points by kind from rir_velocity.fit, without the live fit', async () => {
+    const model = { ...curve(0.3, 0.05), failureOnly: null };
+    model.anchorSources = { failure: 0, selfReport: 3 };
+    const store = {
+      refitRirVelocityModel: async () => ({
+        model,
+        reason: 'fitted',
+        qualification: {},
+        pointsUsed: { failure: 0, reported: 18 },
+      }),
+    } as unknown as SessionStore;
+
+    const body = parse(await setup(store).invoke('rir_velocity.fit', { exerciseId: 'row' }));
+
+    expect(body).toMatchObject({ trusted: false, pointsUsed: { failure: 0, reported: 18 } });
+    expect(body.model).not.toHaveProperty('failureOnly');
+  });
+});

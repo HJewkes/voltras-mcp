@@ -1,0 +1,56 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "serve refuses real units",
+      "file": "src/serve.ts",
+      "find": "  const fixedPort = requirePort(port);\n",
+      "replace": "  if (config.adapter !== 'mock') throw new UserFacingError('no real units');\n  const fixedPort = requirePort(port);\n",
+      "kills": ["starts with real units, and connects to none by itself"]
+    },
+    {
+      "name": "serve does not take the units",
+      "file": "src/serve.ts",
+      "find": "  owner.claim();\n",
+      "replace": "",
+      "kills": ["a serve that must not run refuses a second serve, and leaves the first running"]
+    },
+    {
+      "name": "serve moves to a random port",
+      "file": "src/serve.ts",
+      "find": "await startDashboardServer(options)",
+      "replace": "await startDashboardServer({ ...options, fallbackToEphemeralPort: true })",
+      "kills": [
+        "a serve that must not run refuses a taken port, does not move, and gives the units back"
+      ]
+    },
+    {
+      "name": "a serve that did not start keeps the units",
+      "file": "src/serve.ts",
+      "find": "  } catch (err) {\n    owner.release();\n",
+      "replace": "  } catch (err) {\n",
+      "kills": [
+        "a serve that must not run refuses a taken port, does not move, and gives the units back"
+      ]
+    },
+    {
+      "name": "serve runs with the page turned off",
+      "file": "src/serve.ts",
+      "find": "if (port !== null && port !== 0) return port;",
+      "replace": "if (port !== null || port === null) return port ?? 0;",
+      "kills": [
+        "a serve that must not run refuses to run without a fixed port (null)",
+        "a serve that must not run refuses to run without a fixed port (0)"
+      ]
+    },
+    {
+      "name": "the screen's commands need a client",
+      "file": "src/server.ts",
+      "find": "  state.control = installDashboardControl(state);\n",
+      "replace": "",
+      "kills": [
+        "with practice units and no client serves the page, and a workout starts and ends from it"
+      ]
+    }
+  ]
+}

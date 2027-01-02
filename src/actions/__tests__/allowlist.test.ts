@@ -11,6 +11,7 @@ import {
   DEFERRED_ACTIONS,
   DEVICE_NAMESPACES,
   STORE_ONLY_NAMESPACES,
+  STORE_ONLY_TOOLS,
   actionEntry,
   toolNamespace,
 } from '../allowlist.js';
@@ -32,11 +33,36 @@ describe('the allowlist', () => {
     // claim rests on reading the handlers, which is a review step.
     for (const [name, entry] of ENTRIES) {
       const namespace = toolNamespace(entry.tool);
+      if (STORE_ONLY_TOOLS.includes(entry.tool)) continue;
       expect(
         (STORE_ONLY_NAMESPACES as readonly string[]).includes(namespace),
         `${name} is in the ${namespace} namespace, which is not store-only`,
       ).toBe(true);
     }
+  });
+
+  it('narrows the input of a tool let in from a namespace that also drives hardware', () => {
+    const narrowed = ENTRIES.filter(([, entry]) => STORE_ONLY_TOOLS.includes(entry.tool));
+    expect(narrowed.map(([name]) => name)).toEqual(['set.report_effort', 'set.clear_effort']);
+    for (const [name, { input }] of narrowed) {
+      const other = {
+        setId: 'set-1',
+        rir: name === 'set.clear_effort' ? null : 2,
+        lifter: 'Jordan',
+      };
+      expect(input?.safeParse(other).success, `${name} lets a lifter through`).toBe(false);
+    }
+  });
+
+  it.each([
+    ['set.report_effort', 2, true],
+    ['set.report_effort', '4+', true],
+    ['set.report_effort', null, false],
+    ['set.clear_effort', null, true],
+    ['set.clear_effort', 2, false],
+  ])('%s with rir %s is accepted: %s', (name, rir, isAccepted) => {
+    const { input } = ACTION_ALLOWLIST[name];
+    expect(input?.safeParse({ setId: 'set-1', rir }).success).toBe(isAccepted);
   });
 
   it('names no device namespace at all', () => {

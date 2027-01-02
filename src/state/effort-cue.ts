@@ -64,7 +64,13 @@ function cuePayload(
     return buildEffortTargetReachedPayload(set, effort, rep, marker);
   const payload =
     marker.condition === 'reps'
-      ? buildSetTargetReachedPayload(set, device, marker.repsHigh ?? rep.repNumber, rep.repNumber)
+      ? buildSetTargetReachedPayload(
+          set,
+          device,
+          marker.repsHigh ?? rep.repNumber,
+          rep.repNumber,
+          'server',
+        )
       : lossPayload(set, device, rep, marker);
   return withCueMeta(payload, effort, marker);
 }

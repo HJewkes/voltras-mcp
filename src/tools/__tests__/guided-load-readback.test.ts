@@ -245,11 +245,11 @@ describe('readBackUnload', () => {
     });
     expect(readBack.verdict).toBe('unconfirmed');
     expect(readBack.observed_load_state).toBe('unloaded');
-    expect(readBack.unconfirmed_reason).toContain('slack one');
+    expect(readBack.unconfirmed_reason).toContain('Treat the cable as loaded');
   });
 
-  // `deriveLoadState` reads `unloaded` through ordinary weight reps, so it can
-  // never be the evidence that the cable dropped. Stated, not assumed.
+  // The verdict comes from the release the unload waited for, never from a load
+  // state read beside it. Stated, not assumed.
   it('does not treat load_state unloaded as evidence the cable dropped', () => {
     const readBack = readBackUnload({
       slotId: 'primary',

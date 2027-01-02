@@ -12,7 +12,7 @@
 //     `tools/metrics-tools.ts` does (`{ reps }`, no rep math here). No RIR or RPE:
 //     WA's set summary reads them off velocity loss through a fixed table, the
 //     conversion VW-302 forbids, so the card states none (VW-485).
-//   * Progression: `computeProgressionDelta`, imported from `tools/plan-tools.ts`
+//   * Progression: `suggestNextLoad`, imported from `tools/plan-tools.ts`
 //     — the SAME function `plan.suggest_progression` runs. The heuristic is not
 //     re-implemented; this module only resolves its three inputs (the planned
 //     row, the exercise's sets, the basis session id).
@@ -29,13 +29,25 @@
 
 import { todayLocal } from '../../analytics/training-days.js';
 import { resolveCurrentBlock } from '../../plan/current-block.js';
+import { driftSetFor } from '../../plan/drift-set.js';
+import { readLiftUnits, type LiftUnitsSource } from '../../plan/lift-units.js';
+import { withPlannedLoad } from '../../plan/planned-load-read.js';
+import { statedPlannedLoad } from '../../plan/planned-weight-view.js';
 import {
+  getRepMeanVelocity,
   getSetFatigueVerdict,
   getSetVelocitySummary,
+  type Rep,
   type Set as AnalyticsSet,
 } from '@voltras/workout-analytics';
 
-import { computeProgressionDelta } from '../../tools/plan-tools.js';
+import {
+  DEFAULT_PROGRESSION_CONTEXT,
+  startsOver,
+  suggestNextLoad,
+  wasTrainedLater,
+  type NextLoadStore,
+} from '../../tools/plan-tools.js';
 import {
   historicalRepsToThreshold,
   repsToThresholdRange,
@@ -44,16 +56,18 @@ import {
 import { describeLoad } from '../../state/set-capture.js';
 import { VELOCITY_LOSS_DEFAULT_PCT } from '../../state/velocity-loss-intent.js';
 import { setPurposeOf } from '../../store/set-purpose.js';
-import { scopeSessionSetsToExerciseId } from '../../store/set-scope.js';
+import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../../store/set-scope.js';
 import { selectWorkingSets } from '../../store/working-sets.js';
 import type { SessionKindFilter } from '../../store/session-kind.js';
 import {
   checkLoadDrift,
-  loadMatchesPrescription,
   type LoadDriftFlag,
   type LoadDriftStore,
 } from '../../analytics/load-drift.js';
 import type { DashboardPlanStore } from '../plan-api.js';
+import { readBarLoads } from './session-bar-loads.js';
+import { resolvePrevious, type PreviousSetsStore } from './session-previous.js';
+import { readExerciseTotals } from './session-totals.js';
 import type { ExerciseNameLookup } from './plan-tree.js';
 import type {
   SessionSummaryExercise,
@@ -70,8 +84,10 @@ import {
 } from '../../store/types.js';
 import { normaliseVelocityToMps } from '../../store/velocity-units.js';
 import { isLoggedSet, rowOrLoggedReps } from '../../store/rep-count.js';
-import { tonnageLoadLbs } from '../../store/tonnage.js';
 import { bodySideOf } from '../../store/body-side.js';
+import { freeWeightsWith, isFreeWeightsSession, workoutOnDayOf } from './session-free-weights.js';
+import { perHandOf } from './per-hand.js';
+import type { PartnerStore } from '../../store/partner-rows.js';
 
 export type {
   SessionSummaryExercise,
@@ -81,7 +97,7 @@ export type {
 };
 
 /** The `SessionStore` slice the summary needs beyond the planning methods. */
-export interface DashboardSessionStore extends LoadDriftStore {
+export interface DashboardSessionStore extends LoadDriftStore, PreviousSetsStore, PartnerStore {
   getSession(id: string): Promise<StoredSession | undefined>;
   getSetsForSession(sessionId: string): Promise<StoredSet[]>;
   listSessions(filter: {
@@ -94,6 +110,8 @@ export interface DashboardSessionStore extends LoadDriftStore {
     to?: string;
     /** Absent means `'training'` (VW-489); the summary's `'latest'` asks for `'any'`. */
     kind?: SessionKindFilter;
+    /** Absent means the owner's sessions only. */
+    lifter?: string;
   }): Promise<StoredSession[]>;
   /** This lifter's cross-session sets for one exercise — feeds `expectedRepRange` (VW-301). */
   getSetsForExercise(filter: ExerciseSetsFilter): Promise<StoredSet[]>;
@@ -135,6 +153,9 @@ const LATEST_SCAN_LIMIT = 20;
  * Every kind counts (VW-931): the summary reviews what just happened, the same
  * entitlement `session.get` has. The training-only default left a mock-mode or
  * unreviewed session with no summary at all.
+ *
+ * A set logged by hand after the workout ends the day's free-weights session last, but the
+ * workout's own page shows that set too, so `'latest'` stays on the workout (VW-1177).
  */
 export async function resolveSummarySessionId(
   store: DashboardSessionStore,
@@ -152,7 +173,16 @@ export async function resolveSummarySessionId(
   const ended = recent
     .filter((s): s is StoredSession & { endedAt: string } => s.endedAt !== undefined)
     .sort((a, b) => b.endedAt.localeCompare(a.endedAt));
-  return ended[0]?.id ?? recent[0]?.id;
+  const latest = ended[0] ?? recent[0];
+  if (latest === undefined || !isFreeWeightsSession(latest)) return latest?.id;
+  return ((await workoutOnDayOf(store, latest)) ?? latest).id;
+}
+
+export interface SessionSummaryDeps {
+  store: DashboardSessionStore & DashboardPlanStore & NextLoadStore;
+  nameOf: ExerciseNameLookup;
+  /** How a lift uses the units, for the planned load. Without it no planned load is known. */
+  units?: LiftUnitsSource;
 }
 
 /**
@@ -160,25 +190,18 @@ export async function resolveSummarySessionId(
  * exercise's VBT rollup, and its progression recommendation.
  */
 export async function buildSessionSummary(
-  deps: { store: DashboardSessionStore & DashboardPlanStore; nameOf: ExerciseNameLookup },
+  deps: SessionSummaryDeps,
   sessionId: string,
 ): Promise<SessionSummaryView | undefined> {
   const { store, nameOf } = deps;
   const session = await store.getSession(sessionId);
   if (session === undefined) return undefined;
 
-  const allSets = await store.getSetsForSession(sessionId);
   const { program } = await resolveCurrentBlock(store, todayLocal());
 
   const exercises: SessionSummaryExercise[] = [];
-  for (const exerciseId of groupExerciseIds(allSets, session.exerciseId)) {
-    const sets = exerciseId === null ? allSets : scopeSessionSetsToExerciseId(allSets, exerciseId);
-    exercises.push(
-      await buildExerciseSummary(
-        { store, nameOf },
-        { exerciseId, sets, sessionId, programId: program?.id },
-      ),
-    );
+  for (const lift of await liftsOf(store, session)) {
+    exercises.push(await buildExerciseSummary(deps, { ...lift, programId: program?.id }));
   }
 
   return {
@@ -194,6 +217,28 @@ export async function buildSessionSummary(
     },
     exercises,
   };
+}
+
+interface Lift {
+  exerciseId: string | null;
+  sets: StoredSet[];
+  /** The session that stores the sets: a free-weight lift keeps its own. */
+  session: StoredSession;
+}
+
+/** The session's own lifts, then the free-weight lifts logged with it. */
+async function liftsOf(store: DashboardSessionStore, session: StoredSession): Promise<Lift[]> {
+  const own = liftsIn(session, await store.getSetsForSession(session.id));
+  const logged = await freeWeightsWith(store, session);
+  return logged === undefined ? own : [...own, ...liftsIn(logged.session, logged.sets)];
+}
+
+function liftsIn(session: StoredSession, all: StoredSet[]): Lift[] {
+  return groupExerciseIds(all, session.exerciseId).map((exerciseId) => ({
+    exerciseId,
+    sets: exerciseId === null ? all : scopeSessionSetsToExerciseId(all, exerciseId),
+    session,
+  }));
 }
 
 /**
@@ -216,45 +261,36 @@ function groupExerciseIds(
 }
 
 async function buildExerciseSummary(
-  deps: { store: DashboardSessionStore & DashboardPlanStore; nameOf: ExerciseNameLookup },
-  args: {
-    exerciseId: string | null;
-    sets: StoredSet[];
-    sessionId: string;
-    programId: string | undefined;
-  },
+  deps: SessionSummaryDeps,
+  args: Lift & { programId: string | undefined },
 ): Promise<SessionSummaryExercise> {
-  const { exerciseId, sets, sessionId, programId } = args;
+  const { exerciseId, sets, session, programId } = args;
   const expectedRangeFor = await resolveExpectedRepRanges(deps.store, { exerciseId, programId });
-  const setViews = sets.map((set, index) => toSetView(set, index, expectedRangeFor));
+  const barLoads = await readBarLoads(deps.store, exerciseId, sets);
+  const setViews = sets.map((set, index) => {
+    const barLoad = barLoads.get(set.id);
+    const view = toSetView(set, index, expectedRangeFor);
+    return barLoad === undefined ? view : { ...view, barLoad };
+  });
   const weights = sets.map((s) => s.weightLbs).filter((w): w is number => w !== undefined);
   const bestVelocities = setViews
     .map((s) => s.bestRepVelocity)
     .filter((v): v is number => v !== null);
   const scored = scoreVerdictSet(sets, setViews);
 
-  const { progression, progressionNote } = await resolveProgression(deps.store, {
+  const { progression, progressionNote, trainedSince } = await resolveProgression(deps, {
     exerciseId,
     sets,
-    sessionId,
+    sessionId: session.id,
     programId,
   });
-  const loadDrift = await resolveLoadDrift(deps.store, { exerciseId, sets, programId });
+  const loadDrift = await resolveLoadDrift(deps, { exerciseId, sets, programId });
 
   return {
     exerciseId,
     name: exerciseId === null ? UNATTRIBUTED_LABEL : (deps.nameOf(exerciseId) ?? exerciseId),
-    setCount: sets.length,
+    ...(await readExerciseTotals(deps.store, exerciseId, sets)),
     workingSetCount: scored.working.length,
-    totalReps: sets.reduce((sum, s) => sum + rowOrLoggedReps(s), 0),
-    // Null, not 0, when NO set recorded a load: tonnage is unknowable then, and
-    // `0 lb` on the card reads like a measured value (the exact sentinel schema
-    // v6 removed from `StoredSet.weightLbs`). Sets that individually lack a
-    // weight still contribute nothing, which is the honest floor.
-    volumeLbs:
-      weights.length === 0
-        ? null
-        : sets.reduce((sum, s) => sum + (tonnageLoadLbs(s) ?? 0) * rowOrLoggedReps(s), 0),
     topWeightLbs: weights.length > 0 ? Math.max(...weights) : null,
     bestRepVelocity: bestVelocities.length > 0 ? Math.max(...bestVelocities) : null,
     maxVelocityLossPct: scored.maxVelocityLossPct,
@@ -263,7 +299,9 @@ async function buildExerciseSummary(
     sets: setViews,
     progression,
     progressionNote,
+    trainedSince: trainedSince ?? false,
     loadDrift,
+    previous: await resolvePrevious(deps.store, { exerciseId, session, sets }),
   };
 }
 
@@ -336,10 +374,12 @@ function toSetView(
     endedAt: set.endedAt,
     weightLbs: set.weightLbs ?? null,
     loadLabel: describeLoad(set),
+    ...perHandOf(set),
     repCount: rowOrLoggedReps(set),
     setPurpose: setPurposeOf(set),
     velocityLossPct: velocity.lossPct ?? null,
     bestRepVelocity: velocity.best ?? null,
+    repVelocities: velocity.reps,
     expectedRepRange: expectedRangeFor(set),
     side: bodySideOf(set) ?? null,
     bilateralGroupId: set.bilateralGroupId ?? null,
@@ -350,8 +390,11 @@ function toSetView(
  * A logged set carries no reps to measure, and the analytics summary reads an empty set as
  * 0 loss at 0 m/s: absent is the honest answer, so both fields render as unknown.
  */
-function setVelocity(set: StoredSet): { lossPct?: number; best?: number } {
-  return isLoggedSet(set) ? {} : getSetVelocitySummary(toAnalyticsSet(set));
+function setVelocity(set: StoredSet): { lossPct?: number; best?: number; reps: number[] } {
+  if (isLoggedSet(set)) return { reps: [] };
+  const analyticsSet = toAnalyticsSet(set);
+  const { lossPct, best } = getSetVelocitySummary(analyticsSet);
+  return { lossPct, best, reps: analyticsSet.reps.map((rep: Rep) => getRepMeanVelocity(rep)) };
 }
 
 /**
@@ -393,6 +436,10 @@ async function resolveExpectedRepRanges(
   };
 }
 
+type ProgressionAnswer = Pick<SessionSummaryExercise, 'progression' | 'progressionNote'> & {
+  trainedSince?: true;
+};
+
 /**
  * Score this exercise's sets against its planned row using the SAME heuristic
  * `plan.suggest_progression` runs. The basis session is the one being summarised
@@ -400,18 +447,27 @@ async function resolveExpectedRepRanges(
  * unlike the MCP tool there is no most-recent-session lookup to do.
  */
 async function resolveProgression(
-  store: DashboardPlanStore,
+  { store, units }: SessionSummaryDeps,
   args: {
     exerciseId: string | null;
     sets: StoredSet[];
     sessionId: string;
     programId: string | undefined;
   },
-): Promise<{ progression: SessionSummaryProgression | null; progressionNote: string | null }> {
+): Promise<ProgressionAnswer> {
   if (args.exerciseId === null) {
     return {
       progression: null,
       progressionNote: 'Sets recorded no exercise; nothing to progress.',
+    };
+  }
+  // Ahead of the plan checks: on an old page those would read as advice the lift lacks.
+  const lifter = args.sets.some((s) => s.lifter === undefined) ? undefined : args.sets[0]?.lifter;
+  if (await wasTrainedLater(store, args.exerciseId, args.sessionId, lifter)) {
+    return {
+      progression: null,
+      trainedSince: true,
+      progressionNote: 'You have trained this lift since, so the later session sets its next load.',
     };
   }
   if (args.programId === undefined) {
@@ -430,42 +486,75 @@ async function resolveProgression(
       progressionNote: 'Not in your current program, so there is no load to progress.',
     };
   }
-  const suggestion = computeProgressionDelta(planned, args.sets, args.sessionId);
+  const plannedLbs = await plannedUnitLoad(units, planned);
+  const { suggestion, loadLbs } = await suggestNextLoad(store, {
+    plannedExercise: units === undefined ? planned : await withPlannedLoad(units, planned),
+    sessionId: args.sessionId,
+    sets: scopeSetsToLifter(args.sets, lifter),
+    tier: DEFAULT_PROGRESSION_CONTEXT.tier,
+    lifter,
+    plannedLbs: plannedLbs ?? undefined,
+    lift: units === undefined ? undefined : await readLiftUnits(units, args.exerciseId),
+  });
+  // A bare "Hold" over the old set rows would read as the old load again.
+  if (startsOver(suggestion)) {
+    return {
+      progression: null,
+      progressionNote:
+        'It has been more than six months since this session, so its load is no guide. ' +
+        'Ask Claude for a starting load.',
+    };
+  }
   return {
     progression: {
       delta: suggestion.delta,
+      nextLoadLbs: loadLbs,
+      nextPerUnitLbs: suggestion.nextLoad?.perUnitLbs ?? null,
       reasoning: suggestion.reasoning,
       basedOnSessionId: suggestion.basedOnSessionId,
       targetSets: planned.targetSets,
       targetRepsLow: planned.targetRepsLow ?? null,
       targetRepsHigh: planned.targetRepsHigh ?? null,
-      targetWeightLbs: planned.targetWeightLbs ?? null,
+      targetWeightLbs: plannedLbs,
     },
     progressionNote: null,
   };
+}
+
+/** One unit's planned load, or null while the row's number is not known (VW-1186). */
+async function plannedUnitLoad(
+  units: LiftUnitsSource | undefined,
+  planned: StoredPlannedExercise,
+): Promise<number | null> {
+  // A lift nobody can look up is not one whose number is known.
+  const lift = units === undefined ? 'unreadable' : await readLiftUnits(units, planned.exerciseId);
+  return statedPlannedLoad(planned, lift)?.perUnitLbs ?? null;
 }
 
 /**
  * VW-300: whether this exercise's WORKING set at its programmed absolute load
  * still sits at the %1RM it was prescribed as. `null` — nothing to flag, not
  * an error — when the exercise isn't prescribed in the current program, no
- * set in THIS session matches the prescribed load, or the lifter's own
- * profile can't anchor an e1RM yet. See `analytics/load-drift.ts`.
+ * set in THIS session matches the planned setting for one unit, that setting is
+ * not known (VW-1176), or the lifter's own profile can't anchor an e1RM yet.
+ * See `analytics/load-drift.ts`.
  */
 async function resolveLoadDrift(
-  store: DashboardPlanStore & LoadDriftStore,
+  { store, units }: SessionSummaryDeps,
   args: { exerciseId: string | null; sets: StoredSet[]; programId: string | undefined },
 ): Promise<LoadDriftFlag | null> {
+  if (units === undefined) return null;
   if (args.exerciseId === null || args.programId === undefined) return null;
   const planned = await findPlannedExercise(store, args.programId, args.exerciseId);
-  const prescribedLoadLbs = planned?.targetWeightLbs;
-  if (prescribedLoadLbs === undefined) return null;
-  const workingIds = new Set(selectWorkingSets(args.sets));
-  const measuredSet = args.sets.find(
-    (s) => workingIds.has(s) && loadMatchesPrescription(s.weightLbs, prescribedLoadLbs),
+  if (planned === undefined) return null;
+  const working = new Set(selectWorkingSets(args.sets));
+  const drift = await driftSetFor(
+    { units, history: store },
+    planned,
+    args.sets.filter((s) => working.has(s)),
   );
-  if (measuredSet === undefined) return null;
-  return checkLoadDrift(store, { exerciseId: args.exerciseId, prescribedLoadLbs, measuredSet });
+  if (drift === undefined) return null;
+  return checkLoadDrift(store, { exerciseId: args.exerciseId, ...drift });
 }
 
 /**

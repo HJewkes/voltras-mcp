@@ -8,7 +8,10 @@
  * nothing could assert on an inline template literal. The wording and its source live in
  * `coach-copy/dashboard.ts`.
  */
-import { LIVE_FRAGMENTS as LINES } from '../../../coach-copy/dashboard.js';
+import type { FatigueVerdict } from '@voltras/workout-analytics';
+
+import { LIVE_FRAGMENTS as LINES, REST_LINES } from '../../../coach-copy/dashboard.js';
+import type { ReportedRir } from '../../../schemas/set.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { localDate } from '../../../analytics/training-days.js';
 
@@ -33,6 +36,57 @@ export function exertionMessage(velocityLossPct: number | null, stopPct: number)
   });
 }
 
+/** What the phone's fatigue line reads: one set's verdict, its loss and its settled reps' range. */
+export interface FatigueLineInput {
+  verdict: FatigueVerdict | null;
+  lossPct: number | null;
+  /** Per-rep range, metres. Mid-set, settled reps only: a rep in progress is always short. */
+  romM: readonly number[];
+  /** Under this a rep is short; null before the set has a standard to judge by. */
+  shortThresholdM: number | null;
+}
+
+/** `rom` comes from the last rep alone and warns earlier than the threshold a short rep misses. */
+function rangePhrase(input: FatigueLineInput, isTempoOff: boolean): string | null {
+  const { shortThresholdM, romM, verdict } = input;
+  if (shortThresholdM === null || romM.length === 0) return null;
+  const short = romM.filter((m) => m < shortThresholdM).length;
+  if (short === 1) return LINES.fatigueShortRepOne.text;
+  if (short > 1) return fillSlots(LINES.fatigueShortRepMany.text, { count: String(short) });
+  if (verdict !== null && verdict.dimensions.rom !== 'ok') return LINES.fatigueLastRepShort.text;
+  return isTempoOff ? LINES.fatigueFullRangeShort.text : LINES.fatigueFullRange.text;
+}
+
+/**
+ * What stands behind the phone's verdict word (VW-1118): how much slower, whether range held,
+ * and the tempo whenever it is off. Tempo leads when it is the only thing off, so the word
+ * never changes without its reason. Empty before a second rep lands.
+ */
+export function fatigueLineDetail(input: FatigueLineInput): string {
+  const { verdict, lossPct } = input;
+  const isTempoOff = verdict !== null && verdict.dimensions.tempo !== 'ok';
+  const isTempoAlone =
+    isTempoOff && verdict.dimensions.velocityLoss === 'ok' && verdict.dimensions.rom === 'ok';
+  const tempo = isTempoOff ? LINES.fatigueTempoOff.text : null;
+  const slower =
+    lossPct === null
+      ? null
+      : fillSlots(LINES.fatigueSlower.text, { lossPct: String(Math.round(lossPct)) });
+  const range = rangePhrase(input, isTempoOff);
+  const parts = isTempoAlone ? [tempo, slower, range] : [slower, range, tempo];
+  return parts.filter((part) => part !== null).join(' · ');
+}
+
+/** `Set 3 done: 8 reps at 100 lbs`; the load is left out when it is not one plain number. */
+export function lastSetDoneLine(set: number, repCount: number, load: string | null): string {
+  const reps = `${repCount} ${repCount === 1 ? 'rep' : 'reps'}`;
+  if (load === null) return fillSlots(LINES.lastSetDone.text, { set: String(set), reps });
+  return fillSlots(LINES.lastSetDoneAtLoad.text, { set: String(set), reps, load });
+}
+
+export const RANGE_CHART_LABEL = LINES.lastSetRangeChart.text;
+export const CURVE_CHART_LABEL = LINES.lastSetCurveChart.text;
+
 /**
  * The caption that marks a derived rest (VW-441), so a goal default never reads as the
  * coach's number. Null for a coach-set rest, which needs no marking.
@@ -52,6 +106,46 @@ export function restBasisCaption(basis: {
     base,
     extensionSeconds: String(basis.extensionSeconds),
   });
+}
+
+const clock = (seconds: number): string =>
+  `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
+/**
+ * The line that says how long this rest is, whose number it is, and what the lifter's taps
+ * added (VW-1128). `totalSeconds` already includes the taps.
+ */
+export function restCaption(
+  totalSeconds: number,
+  basis: Parameters<typeof restBasisCaption>[0] | null,
+  rest: { addedSeconds: number; skipped: boolean } | null,
+): string {
+  if (rest?.skipped === true) return REST_LINES.skipped.text;
+  const base = basis === null ? null : restBasisCaption(basis);
+  const slots = { total: clock(totalSeconds), ...(base === null ? {} : { base }) };
+  if (rest === null || rest.addedSeconds === 0) {
+    return fillSlots((base === null ? REST_LINES.total : REST_LINES.derivedTotal).text, slots);
+  }
+  const line = base === null ? REST_LINES.adjusted : REST_LINES.derivedAdjusted;
+  return fillSlots(line.text, { ...slots, added: String(rest.addedSeconds) });
+}
+
+/** What the number in an effort answer counts. */
+export function effortAnswerLabel(rir: ReportedRir): string {
+  return (rir === 1 ? REST_LINES.effortRep : REST_LINES.effortReps).text;
+}
+
+export function effortSavedLine(set: number): string {
+  return fillSlots(REST_LINES.effortSaved.text, { set: String(set) });
+}
+
+export function effortUndoLine(seconds: number): string {
+  return fillSlots(REST_LINES.effortUndoFor.text, { seconds: String(seconds) });
+}
+
+/** The exercise and set the rest leads into. */
+export function nextSetLine(exercise: string, set: number, sets: number): string {
+  return fillSlots(REST_LINES.nextSet.text, { exercise, set: String(set), sets: String(sets) });
 }
 
 /**
@@ -111,10 +205,4 @@ export function derivedTargetsCaption(session: TargetProvenance): string | null 
   const date = localDate(session.derivedFromAt);
   const line = session.derivedStaleDays == null ? LINES.derivedTargets : LINES.derivedTargetsStale;
   return fillSlots(line.text, { date });
-}
-
-/** A "set n of m" line, marked when the set count is last time's rather than the plan's. */
-export function setCountLine(line: string, session: TargetProvenance): string {
-  if (session.prescriptionSource !== 'derived') return line;
-  return fillSlots(LINES.derivedSetCount.text, { line });
 }

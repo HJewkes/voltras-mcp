@@ -4,7 +4,7 @@
 
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { DashboardChrome, NAV_ROUTES, navKeyForRoute } from '../spa/panels/DashboardChrome.js';
 import { parseRoute, routeHash, type Route } from '../spa/routing.js';
@@ -19,6 +19,7 @@ const EVERY_ROUTE: Record<Route['name'], Route> = {
   days: { name: 'days' },
   checkin: { name: 'checkin' },
   weight: { name: 'weight' },
+  devices: { name: 'devices' },
 };
 
 function renderRail(route: Route): string {
@@ -62,9 +63,22 @@ describe('the dashboard nav rail', () => {
     expect(renderRail({ name: 'checkin' })).toContain('aria-label="Check-in"');
   });
 
-  it('shows Goals between Plan and Check-in, then Body', () => {
+  it('puts Phones on the rail on the Mac and not on a paired phone (VW-854)', () => {
+    expect(parseRoute(routeHash(NAV_ROUTES.phones))).toEqual({ name: 'devices' });
+    expect(navKeyForRoute({ name: 'devices' })).toBe('phones');
+    expect(renderRail({ name: 'devices' })).toContain('aria-label="Phones"');
+
+    vi.stubGlobal('window', { location: { hostname: 'mac.example.ts.net' } });
+    const onPhone = renderRail({ name: 'live' });
+    vi.unstubAllGlobals();
+
+    expect(onPhone).toContain('aria-label="Live"');
+    expect(onPhone).not.toContain('aria-label="Phones"');
+  });
+
+  it('shows Goals between Plan and Check-in, then Body and Phones', () => {
     const markup = renderRail({ name: 'live' });
-    const order = ['Live', 'Review', 'Plan', 'Goals', 'Check-in', 'Body'].map((label) =>
+    const order = ['Live', 'Review', 'Plan', 'Goals', 'Check-in', 'Body', 'Phones'].map((label) =>
       markup.indexOf(`aria-label="${label}"`),
     );
 

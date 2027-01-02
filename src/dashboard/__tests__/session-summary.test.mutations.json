@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the rep speeds are peaks",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "getRepMeanVelocity(rep)",
+      "replace": "rep.concentric.peakVelocity",
+      "kills": [
+        "buildSessionSummary sends each rep's mean speed, the numbers the best rep and the loss are read from"
+      ]
+    },
+    {
+      "name": "the rep speeds skip the unit conversion",
+      "file": "src/dashboard/read-models/session-summary.ts",
+      "find": "reps: analyticsSet.reps.map(",
+      "replace": "reps: set.reps.map(",
+      "kills": ["buildSessionSummary sends rep speeds in m/s for a set stored in the older unit"]
+    }
+  ]
+}

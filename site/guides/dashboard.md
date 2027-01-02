@@ -35,31 +35,35 @@ shows what the server records.
 ## What it is
 
 - **Local.** The dashboard binds `127.0.0.1` only, so you open it on the machine that runs the
-  server and no other machine can reach it (`src/dashboard/server.ts`).
+  server and no other machine can reach that address (`src/dashboard/server.ts`). Phones and
+  tablets use a second port, off by default, that answers only paired devices
+  (`docs/remote-access.md`).
 - **One per session.** Each Claude Code session runs its own server, and each server starts
-  its own dashboard on its own port (`src/server.ts:148-157`<!-- anchor: resolveDashboardPort -->).
-- **Mostly read-only.** The live page and the session summary only read. The plan builder and
-  the check-in page write, and each write needs a same-origin request that carries a per-boot
-  write token (`src/dashboard/server.ts`, `src/dashboard/write-guard.ts`). The check-in page
-  writes only through a short allowlist of store-only tools, so no page drives the device
-  (`src/actions/allowlist.ts`).
+  its own dashboard on its own port (`src/server.ts`<!-- anchor: startPages(state, resolveDashboardPort() -->).
+- **Mostly read-only.** By default four places write: the live page's rest buttons and effort question, the plan
+  builder, the check-in page and the session summary's check-in. Each write needs a same-origin
+  request that carries a per-boot write token (`src/dashboard/server.ts`,
+  `src/dashboard/write-guard.ts`). The rest buttons change only the countdown. The effort
+  question and both check-ins write only through a short allowlist of store-only tools, so none of them drives the device
+  (`src/actions/allowlist.ts`). [`VMCP_DASHBOARD_CONTROL`](/reference/environment-variables) can let the
+  live page do more: release a load, run the workout, and change the weight a unit is set to.
 - **No effort reading yet.** The live page and the session summary show velocity loss and a
   fatigue verdict, but no measured RPE or reps in reserve. The live page does show an effort
   target under the prescription: the plan's RPE, or your tier's default target
-  (`src/dashboard/spa/live-page/model.ts:557-574`<!-- anchor: function deriveEffort -->). The
+  (`src/dashboard/spa/live-page/model.ts`<!-- anchor: function deriveEffort -->). The
   [effort readout](/coming-soon/effort-readout) is coming soon.
 
 No capture on this site comes from a real Voltra. Most captures come from the real MCP
 tools running against the mock adapter (`VOLTRA_ADAPTER=mock`). The goals capture also seeds
 the store before boot: a prior-week set and, for the whole-body cards, five weeks of weigh-ins
-(`scripts/dashboard-mock-drive.mjs:241-296`<!-- anchor: async function seedCut -->). The body capture comes entirely from training
+(`scripts/dashboard-mock-drive.mjs`<!-- anchor: async function seedCut -->). The body capture comes entirely from training
 rows seeded into the store, because the per-muscle reads leave mock sets out
-(`src/docs/capture-shots.ts:182-188`<!-- anchor: exclude mock sets -->).
+(`src/docs/capture-shots.ts`<!-- anchor: exclude mock sets -->).
 
 ## The screens
 
-The dashboard is one page with six hash routes. The nav rail on the left has six entries:
-**live**, **review**, **plan**, **goals**, **check-in** and **body** (`src/dashboard/spa/panels/DashboardChrome.tsx`).
+The dashboard is one page with a hash route for each screen. The nav rail on the left has seven entries:
+**live**, **review**, **plan**, **goals**, **check-in**, **body** and **phones** (`src/dashboard/spa/panels/DashboardChrome.tsx`).
 An unknown route opens the live page (`src/dashboard/spa/routing.ts`).
 
 | Screen          | Status                                 | Route       | How to open it                                  | What you do there                                                                                   |
@@ -70,6 +74,7 @@ An unknown route opens the live page (`src/dashboard/spa/routing.ts`).
 | Goals           | [Coming soon](/coming-soon/goals-page) | `#/goals`   | **goals** in the rail                           | Built but not usable yet. Its page says what is missing.                                            |
 | Check-in        | Available                              | `#/checkin` | **check-in** in the rail                        | Log your bodyweight, rate the week, and answer the weekly bodyweight review, one step at a time.    |
 | Body            | [Coming soon](/coming-soon/body-map)   | `#/body`    | **body** in the rail                            | Built but not usable yet. Its page says what is missing.                                            |
+| Phones          | Available                              | `#/devices` | **phones** in the rail, on the Mac only         | Pair a phone or iPad, see which are paired, and revoke one.                                         |
 
 The [dashboard pages](/reference/dashboard-pages) reference lists the data each screen reads.
 
@@ -87,6 +92,14 @@ verdict, and a rest ring.
 ### Plan builder
 
 ![The plan builder, showing a seeded workout template and the exercise catalog.](/captures/plan-builder.png)
+
+### Session check-in
+
+Under the exercise bands, the session summary has an optional check-in for a finished session.
+It stays closed until you press **Add check-in**, and every question can be left blank. Once
+saved, it shows your answers with a **Change** button. You can change a saved answer but not
+remove it. Soreness, joint discomfort and motivation are asked only from your second training
+day on (`src/dashboard/spa/planner/summary/SessionCheckinCard.tsx`).
 
 ### Weekly check-in
 
@@ -108,21 +121,21 @@ At phone width the stepper becomes a step count and the buttons stack:
 turns the dashboard on, and how to find its address. In short: call
 [`server.health`](/reference/server) and open the `dashboardUrl` it returns. The port is
 `7723` unless that port was busy, so read the address rather than typing it
-(`src/tools/server-tools.ts:262-264`<!-- anchor: falls back to an OS-assigned one -->).
+(`src/tools/server-tools.ts`<!-- anchor: falls back to an OS-assigned one -->).
 
 You can open the page at any point in a session. While a session is open, the server sends
 its finished sets with every update, so a page opened or reloaded mid-session shows them
-(`src/dashboard/spa/adapter.ts:319-324`<!-- anchor: finished sets, oldest-first -->). When the session ends, the live page clears its
+(`src/dashboard/spa/adapter.ts`<!-- anchor: finished sets, oldest-first -->). When the session ends, the live page clears its
 set log; the session summary shows the finished session.
 
 ## How it stays current
 
 The live page polls `/api/snapshot` every 2 seconds as a reconciliation backstop
-(`POLL_INTERVAL_MS`, `src/dashboard/spa/main.tsx:66`<!-- anchor: POLL_INTERVAL_MS = 2000 -->), with `/api/stream` (SSE) layered
+(`POLL_INTERVAL_MS`, `src/dashboard/spa/main.tsx`<!-- anchor: POLL_INTERVAL_MS = 2000 -->), with `/api/stream` (SSE) layered
 alongside it as the primary path for live phase/rep/velocity data and instant structural
 pushes (`src/dashboard/spa/live-stream.ts`). The plan builder is on neither the poll nor the
 stream cadence above. It re-polls `/api/plan-tree` on its own 2-second interval
-(`src/dashboard/spa/planner/planner-client.ts:25`<!-- anchor: PLANNER_POLL_INTERVAL_MS = 2000 -->), so an exercise added over MCP
+(`src/dashboard/spa/planner/planner-client.ts`<!-- anchor: PLANNER_POLL_INTERVAL_MS = 2000 -->), so an exercise added over MCP
 (`plan.exercise.create`) shows up without a reload.
 
 ## Tours

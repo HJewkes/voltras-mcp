@@ -28,7 +28,7 @@ Step through it. The user's patience for "trust me, lift it" ends at Level 2.
 | `device.exit_guided_load {slot}`                                                        | Leave a guided load. Its read-back is always `unconfirmed`                                                                                                                                               |
 | `device.set_mode {slot, mode: "WeightTraining"}`                                        | The recovery for a device stuck in Damper or Idle                                                                                                                                                        |
 | `system.lease_status` / `lease_acquire {force?, acceptLoadedDevice?}` / `lease_release` | Who holds the device, take it, give it back                                                                                                                                                              |
-| `device.disconnect {slot}`                                                              | Drop the link. Does not drop the load, and does not close an open set or session                                                                                                                         |
+| `device.disconnect {slot}`                                                              | Drop the link. Answers even when a write to the unit hangs. Does not drop the load or close a session; a set still open on a removed slot is saved, on `primary` it stays open                           |
 | `debug.recent_events {types?}`                                                          | The server's diagnostic ring buffer: rep and set boundaries, settings updates, connection changes, guided-load states. These are internal names, not channel event names. `setting_coerced` is not in it |
 | `debug.compare_rep_streams {slot}`                                                      | Analytics vs device rep count on the active set                                                                                                                                                          |
 | `debug.recording_status`                                                                | Whether the opt-in flight recorder is capturing                                                                                                                                                          |
@@ -66,7 +66,7 @@ Screen says Y  → get_state is stale; one more cascade-and-verify; if it now re
 1. Stop the user (Mode B phrasing).
 2. `set.end {slot}` if a set is open (zero reps is fine). `session.end {slot}` too if you are about to disconnect.
 3. `debug.recent_events {types: ["settings_update"]}`: no entry with your value means the write never reached the device.
-4. `device.disconnect {slot}`, or ask the user to power-cycle the unit if disconnect hangs.
+4. `device.disconnect {slot}`, or ask the user to power-cycle the unit if it answers `DISCONNECT_TIMEOUT`.
 5. `device.scan` again (connect only knows the last scan), `device.connect {slot: "auto"}`, `system.lease_acquire`.
 6. Wait for `state_confirmed: true`. Re-cascade. Verify.
 
@@ -114,27 +114,30 @@ If someone is under load and you cannot get the lease, unload first, argue later
 
 ### Mode H — a stop or unload came back `unconfirmed`
 
-`device.unload → read_back.verdict: "unconfirmed"`, a `deterministic_stop_triggered` event whose content carries `release: "unconfirmed"`, the spoken reply "Stopping. Check the cable, the weight may still be on", or the error `UNLOAD_UNCONFIRMED`. All mean the same thing: **the device did not report the release. Treat the cable as loaded.**
+`device.unload → read_back.verdict: "unconfirmed"`, a `deterministic_stop_triggered` event whose content carries `release: "unconfirmed"`, the spoken reply "Stopping. Check the cable, the weight may still be on" (it then names the side and says to use the unit's own controls), or the error `UNLOAD_UNCONFIRMED`. All mean the same thing: **the release is not certain. Treat the cable as loaded.** Either the device did not report it, or a guided load could not be ended and the unit may still engage after a release it did report.
 
 1. Tell the lifter to keep clear of the handle.
 2. `device.unload {slot}` again. Read the verdict.
 3. Ask them to confirm by eye that the cable is slack before anyone loads it.
-4. `load_state: "unloaded"` proves nothing; it reads that way during ordinary reps.
+4. Read `device.get_state`. While `load_state` is `unknown` or `loaded`, follow `load_note` or call `device.unload`; it reads `unloaded` once the device reports the release and any guided load has been ended.
+
+`RELEASE_PENDING`, or a note that a release is still waiting: rack it, use the unit's own controls, then `device.disconnect` and `device.connect` that unit. Until then nobody loads it, from its own screen either: the late release could drop that load. On a shared bar the other unit is refused too.
 
 ### Mode I — `set.start` or a setter refuses for other reasons
 
-| Error                                             | Diagnosis                                                                                                            | Recipe                                                                                                        |
-| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `DEVICE_STATE_UNKNOWN`                            | The device has not reported its settings on this connection yet                                                      | Wait a moment, `device.get_state` until `state_confirmed: true`, retry. Stops are never held back             |
-| `CONNECTION_REFUSED`                              | The lifter did not accept the connection on the device, or it timed out (up to 30 s)                                 | Ask them to accept on the device, then `device.connect` again. It is never retried for you                    |
-| `DEVICE_NOT_FOUND` on connect                     | The device is not in the most recent scan                                                                            | `device.scan`, then connect                                                                                   |
-| `SLOT_NOT_BOUND`                                  | Slot not connected, or you defaulted to `primary` on a bilateral rig                                                 | Pass the right `slot`; else scan and connect                                                                  |
-| `NO_ACTIVE_SESSION`                               | No `session.start` on this slot                                                                                      | `session.start {exerciseId, slot}`                                                                            |
-| `SET_ALREADY_ACTIVE`                              | A set is open and it is not an auto-armed set awaiting its one upgrade                                               | `set.end {slot}` then retry                                                                                   |
-| `ROWING_USE_TWO_STAGE`                            | Device is in Rowing                                                                                                  | `device.set_mode {mode: "WeightTraining"}` for strength work, or `device.enter_row_mode` + `device.start_row` |
-| `INVALID_INPUT` on `set.start`                    | A velocity-loss watch with no `pct`, no `intent` and no planned intent; or `setPurpose` and `isWarmup` that disagree | Fix the call                                                                                                  |
-| `INVALID_INPUT` on an eccentric or isometric call | The peak would exceed the configured mount rating                                                                    | Do not work around it. Lower the load or skip it                                                              |
-| `BUSY` / `STARTING`                               | Transient                                                                                                            | Wait 1 to 2 s, retry once, then Mode C                                                                        |
+| Error                                             | Diagnosis                                                                                                                        | Recipe                                                                                                        |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `DEVICE_STATE_UNKNOWN`                            | The device has not reported its settings on this connection yet                                                                  | Wait a moment, `device.get_state` until `state_confirmed: true`, retry. Stops are never held back             |
+| `CONNECTION_REFUSED`                              | The lifter did not accept the connection on the device, or it timed out (up to 30 s)                                             | Ask them to accept on the device, then `device.connect` again. It is never retried for you                    |
+| `DEVICE_NOT_FOUND` on connect                     | The device is not in the most recent scan                                                                                        | `device.scan`, then connect                                                                                   |
+| `SLOT_NOT_BOUND`                                  | Slot not connected, or you defaulted to `primary` on a bilateral rig                                                             | Pass the right `slot`; else scan and connect                                                                  |
+| `NO_ACTIVE_SESSION`                               | No `session.start` on this slot                                                                                                  | `session.start {exerciseId, slot}`                                                                            |
+| `SET_ALREADY_ACTIVE`                              | A set is open and it is not an auto-armed set awaiting its one upgrade                                                           | `set.end {slot}` then retry                                                                                   |
+| `START_CALLED_OFF`                                | The unit was released or disconnected while a set or a guided load was starting, so nothing was started or it was released again | Someone stopped it: ask first. Then read `load_state` before starting again                                   |
+| `ROWING_USE_TWO_STAGE`                            | Device is in Rowing                                                                                                              | `device.set_mode {mode: "WeightTraining"}` for strength work, or `device.enter_row_mode` + `device.start_row` |
+| `INVALID_INPUT` on `set.start`                    | A velocity-loss watch with no `pct`, no `intent` and no planned intent; or `setPurpose` and `isWarmup` that disagree             | Fix the call                                                                                                  |
+| `INVALID_INPUT` on an eccentric or isometric call | The peak would exceed the configured mount rating                                                                                | Do not work around it. Lower the load or skip it                                                              |
+| `BUSY` / `STARTING`                               | Transient                                                                                                                        | Wait 1 to 2 s, retry once, then Mode C                                                                        |
 
 ### Mode J — the MCP is unresponsive, or tools are missing
 
@@ -153,7 +156,7 @@ A different case: the server answers but **newer tools are missing** (`plan.curr
 
 ### Mode L — voice is not working
 
-`server.health.voiceReady.addon` or `.model` false means speech will not transcribe at all. Say so and fall back to typed input. And remember the standing limit: the mic is deaf while any spoken line plays, safety phrases included (VW-173, open). Never rely on a spoken "stop" during a cue.
+`server.health.voiceReady.addon` false means the speech engine is not installed. Say so and fall back to typed input. `.model` false means the default speech model is not on disk yet: `system.listen_start` downloads it, so arm, then read `server.health` again. If it stays false, the download has not finished or has failed; use typed input until it reads true. And remember the standing limit: the mic is deaf while any spoken line plays, safety phrases included (VW-173, open). Never rely on a spoken "stop" during a cue.
 
 ## The 3-cascade-and-verify budget
 

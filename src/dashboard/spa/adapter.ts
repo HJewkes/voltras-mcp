@@ -27,6 +27,8 @@ import type { Device, DeviceRowState, SessionState } from '@titan-design/react-u
 // Type-only, same rationale: mirrors the store's four-value set-purpose enum
 // (VMCP-02.84) without pulling the store's runtime (sqlite, node:sqlite) into
 // this browser bundle.
+import type { DashboardControlLevel } from '../../config.js';
+import type { PlannedWeightReading } from '../../plan/planned-weight-view.js';
 import type { SetPurpose } from '../../store/types.js';
 import type { Tier, TierConfidence, TierSource } from '../../tools/tier-signal.js';
 // Type-only, same rationale: the declared setup card (VW-275) mirrors
@@ -38,6 +40,7 @@ import type { SessionPaceView } from '../read-models/session-pace.js';
 import type { TrainingIntent, VelocityLossThresholdSource } from '../../schemas/set.js';
 import type { FatigueStop } from '../../state/velocity-loss-intent.js';
 import type { ResolvedRest } from '../../analytics/rest-defaults.js';
+import type { SnapshotResponse, SnapshotRest as ServedRest } from '../read-models/snapshot.js';
 // Every user-facing limb/side label goes through here — never off `slotId` inline
 // (VMCP-04.12), so the coming snapshot `side` field is a one-function change.
 import { limbLabel, limbSlotBadge } from './limb';
@@ -137,6 +140,8 @@ export interface PlannedExerciseView {
   repsLow?: number;
   repsHigh?: number;
   weightLbs?: number;
+  /** What `weightLbs` counts (VW-1176); absent when it needs no word beside it. */
+  weightReading?: PlannedWeightReading;
   /** True for the exercise the live session is currently on. */
   active: boolean;
 }
@@ -312,6 +317,10 @@ export interface SnapshotDeviceEntry {
    * it — the dual view then shows an awaiting state for that side, never a fake one.
    */
   sets?: { active: SnapshotActiveSet | null; completed?: SnapshotCompletedSet[] };
+  /** When a load was last set on this unit and read back, by the server's clock (VW-1143). */
+  loadConfirmedAt?: number;
+  /** Whether the cable is loaded. `unknown` or absent may be loaded (VW-1143). */
+  loadState?: 'loaded' | 'unloaded' | 'unknown';
 }
 
 /** Client-side view of the `/api/snapshot` JSON shape (server: buildSnapshot). */
@@ -348,7 +357,7 @@ export interface Snapshot {
    * The rest to count down after the last set, with its provenance (VW-441). Null with no
    * session open; absent on an older server or a hand-built test snapshot.
    */
-  rest?: ResolvedRest | null;
+  rest?: SnapshotRest | null;
   /**
    * How the active exercise's two units are joined (VW-1105). `rigid` with both units bound
    * is a bar they share: the wall draws one lane, one count and one load. Absent on an
@@ -361,6 +370,32 @@ export interface Snapshot {
    * wall says the bar weight is not measured and never shows a bar number.
    */
   barRig?: SnapshotBarRig | null;
+  /**
+   * What a screen may do to the units (VW-848), fixed when the server starts. Absent on an
+   * older server or a hand-built test snapshot, which reads as `off`.
+   */
+  control?: DashboardControlLevel;
+  /**
+   * Whether any unit may hold a load (VW-848), as the server reads it. Absent on an older
+   * server or a hand-built test snapshot, which reads as true.
+   */
+  mayBeLoaded?: boolean;
+  /** Units that are not connected and may hold a load (VW-1281). Absent on an older server. */
+  rememberedLoads?: SnapshotResponse['rememberedLoads'];
+  /** The server is about to end, and leaves any load on (VW-1281). */
+  isStopping?: boolean;
+  /** Whether that stop may leave a load on. Absent reads as true. */
+  mayLeaveLoadOn?: boolean;
+  /** Sent back untouched with a command (VW-1143). */
+  freshness?: SnapshotResponse['freshness'];
+  /** What "Next exercise" would move to; null when a tap would be refused. */
+  nextExercise?: SnapshotResponse['nextExercise'];
+  /** The planned set the rest leads into; null, or absent from an older server, when not certain. */
+  restNext?: SnapshotResponse['restNext'];
+  /** What "Start workout" would open; null when there is nothing to start. */
+  workoutOffer?: SnapshotResponse['workoutOffer'];
+  /** What "Apply" would set each unit to, or why there is nothing to offer. */
+  offeredLoad?: SnapshotResponse['offeredLoad'];
   /**
    * Monotonic server send-order stamp (VMCP-03.04). Present on both the poll
    * response and the `snapshot` SSE push; the store applies a snapshot only when
@@ -446,6 +481,38 @@ export function pickRepresentativeDevice(snapshot: Snapshot): SnapshotDevice | n
   const connected = entries.find((entry) => entry.device.connected === true);
   if (connected !== undefined) return connected.device;
   return entries[0]?.device ?? null;
+}
+
+/**
+ * Whether any unit has a set in progress. The top-level `sets.active` is the first slot's
+ * alone, so a second unit still mid-set shows only on its own entry (VW-71).
+ */
+export function hasOpenSet(snapshot: Snapshot): boolean {
+  return (
+    snapshot.sets.active !== null || snapshot.devices.some((entry) => entry.sets?.active != null)
+  );
+}
+
+type LoadBannerInput = Pick<Snapshot, 'rememberedLoads' | 'isStopping' | 'mayLeaveLoadOn'>;
+
+/** The server is stopping, and a unit may hold a load that this leaves on (VW-1281). */
+export function isLeavingLoadOn(snapshot: LoadBannerInput | null): boolean {
+  return snapshot?.isStopping === true && snapshot.mayLeaveLoadOn !== false;
+}
+
+/** A unit that is away may hold a load, or the server is about to leave one on (VW-1281). */
+export function isLoadBannerShown(snapshot: LoadBannerInput | null): boolean {
+  return isLeavingLoadOn(snapshot) || (snapshot?.rememberedLoads ?? []).length > 0;
+}
+
+/** Whether the server lets a screen release the load (VW-848). Every level above `off` does. */
+export function allowsRelease(snapshot: Snapshot | null): boolean {
+  return (snapshot?.control ?? 'off') !== 'off';
+}
+
+/** Whether the server lets a screen start, move on and end a workout (VW-1143). */
+export function allowsWorkout(snapshot: Snapshot | null): boolean {
+  return snapshot?.control === 'workout' || snapshot?.control === 'load';
 }
 
 /** Read the configured rep target from the set's `watch.notifyOn` triggers. */
@@ -687,10 +754,18 @@ export function buildTopBarDevices(
  * Global session state for the shell TopBar status pill: an in-progress set →
  * `live`, a session between sets → `rest`, no session → `idle`. Mirrors the
  * live page's own live/rest split so the pill and the stage never disagree.
+ * Before the first set there is nothing to rest from, so that is `idle` too (VW-1273).
  */
 export function buildSessionState(snapshot: Snapshot): SessionState {
   if (!snapshot.session) return 'idle';
-  return snapshot.sets.active ? 'live' : 'rest';
+  if (snapshot.sets.active) return 'live';
+  return hasNoSetYet(snapshot) ? 'idle' : 'rest';
+}
+
+/** False when an older server sends no list of finished sets, because then nobody knows. */
+function hasNoSetYet({ sets, devices }: Snapshot): boolean {
+  if (sets.completed === undefined || sets.completed.length > 0) return false;
+  return devices.every((entry) => (entry.sets?.completed ?? []).length === 0);
 }
 
 // ── Completed-set accumulator (mirrors legacy updateSetLog/updateRestState) ───
@@ -750,6 +825,9 @@ export interface CompletedSet {
   coupling?: 'rigid' | null;
 }
 
+/** The rest as the wire carries it; a hand-built test snapshot may leave the adjustment out. */
+export type SnapshotRest = ResolvedRest & Partial<Omit<ServedRest, keyof ResolvedRest>>;
+
 export interface AccumulatorState {
   /** Whether a set was active at the previous tick. */
   prevSetActive: boolean;
@@ -763,8 +841,13 @@ export interface AccumulatorState {
   lastSessionId: string | null;
   /** Completed sets accumulated during the current session. */
   setLog: CompletedSet[];
-  /** Unix-ms when the current rest period began (last set ended); null if none. */
+  /**
+   * When the running rest began, on this client's clock but worked out from the server's
+   * elapsed time (VW-1128), so a page opened mid-rest counts from the set's real end. Null if none.
+   */
   restStartMs: number | null;
+  /** The rest {@link restStartMs} belongs to. */
+  restId: string | null;
   /**
    * Unix-ms when the set currently open began; null while none is. The mirror image of
    * {@link restStartMs}, and read by anything that has to dismiss itself when the lifter
@@ -784,6 +867,7 @@ export function initialAccumulatorState(): AccumulatorState {
     lastSessionId: null,
     setLog: [],
     restStartMs: null,
+    restId: null,
     setStartMs: null,
   };
 }
@@ -869,6 +953,28 @@ export function bilateralPartnerSides(snapshot: Snapshot): CompletedSet[] {
     .map((entry) => summariseCompletedEntry(entry, exerciseName));
 }
 
+/** Two readings of one rest's start this close differ by delivery time, not by a clock change. */
+const REST_START_JITTER_MS = 1000;
+
+/**
+ * When the running rest began. The server's elapsed time decides; this client's own view of
+ * the set closing never does. Delivery delay can only make a rest look younger, so the earliest
+ * reading of the same rest is kept and the countdown never steps back.
+ */
+function nextRestStart(state: AccumulatorState, snapshot: Snapshot, nowMs: number): number | null {
+  // A session that just ended keeps its clock: it is what tells the page that a session
+  // closed, rather than that none was ever open (`stageIsEnded`).
+  if (snapshot.session === null) {
+    return state.restStartMs ?? (state.prevSetActive ? nowMs : null);
+  }
+  const { elapsedMs = null, restId = null } = snapshot.rest ?? {};
+  if (elapsedMs === null) return null;
+  const startMs = nowMs - elapsedMs;
+  const previous = state.restId === restId ? state.restStartMs : null;
+  if (previous === null || Math.abs(startMs - previous) >= REST_START_JITTER_MS) return startMs;
+  return Math.min(startMs, previous);
+}
+
 /**
  * Fold a new snapshot into the accumulator. Pure: returns the next state.
  * Order matches the legacy poll loop — set-log accrual (reads the previous
@@ -921,9 +1027,7 @@ export function reduceSnapshot(
 
   // Rest-timer transitions.
   const setIsActive = !!activeSet;
-  let restStartMs = state.restStartMs;
-  if (state.prevSetActive && !setIsActive) restStartMs = nowMs;
-  if (!state.prevSetActive && setIsActive && restStartMs !== null) restStartMs = null;
+  const restStartMs = nextRestStart(state, snapshot, nowMs);
 
   // Set-start clock, the mirror of the rest clock above.
   let setStartMs = state.setStartMs;
@@ -938,6 +1042,7 @@ export function reduceSnapshot(
     lastSessionId,
     setLog,
     restStartMs,
+    restId: snapshot.rest?.restId ?? null,
     setStartMs,
   };
 }

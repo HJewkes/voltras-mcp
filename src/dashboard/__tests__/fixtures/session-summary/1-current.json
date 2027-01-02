@@ -14,6 +14,8 @@
       "workingSetCount": 2,
       "totalReps": 10,
       "volumeLbs": 1400,
+      "unloadedSetCount": 0,
+      "oneUnitMissingCount": 0,
       "topWeightLbs": 140,
       "bestRepVelocity": 0.5,
       "maxVelocityLossPct": 12,
@@ -39,7 +41,10 @@
           "repCount": 5,
           "setPurpose": "working",
           "velocityLossPct": 12,
-          "bestRepVelocity": 0.5
+          "bestRepVelocity": 0.5,
+          "repVelocities": [0.5, 0.485, 0.47, 0.455, 0.44],
+          "side": null,
+          "bilateralGroupId": null
         },
         {
           "id": "set-2",
@@ -52,11 +57,16 @@
           "repCount": 5,
           "setPurpose": "working",
           "velocityLossPct": 12,
-          "bestRepVelocity": 0.5
+          "bestRepVelocity": 0.5,
+          "repVelocities": [0.5, 0.485, 0.47, 0.455, 0.44],
+          "side": null,
+          "bilateralGroupId": null
         }
       ],
       "progression": {
         "delta": -5,
+        "nextLoadLbs": 135,
+        "nextPerUnitLbs": null,
         "reasoning": "2/2 sets missed 12 reps (target 12-15 reps); back off 5 lb.",
         "basedOnSessionId": "session-current",
         "targetSets": 2,
@@ -65,6 +75,8 @@
         "targetWeightLbs": 140
       },
       "progressionNote": null,
+      "trainedSince": false,
+      "previous": null,
       "loadDrift": null
     }
   ]

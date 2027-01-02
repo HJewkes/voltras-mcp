@@ -7,7 +7,11 @@
 // Types and defaults only for anything that touches the device session: the
 // capture variables name a path, never what a capture holds.
 
-export type OnInvalid = 'stops startup' | 'uses the default' | 'not checked';
+export type OnInvalid =
+  | 'stops startup'
+  | 'uses the default'
+  | 'turns the feature off'
+  | 'not checked';
 
 export interface EnvironmentVariable {
   readonly name: string;
@@ -33,6 +37,16 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     onInvalid: 'stops startup',
     purpose:
       'Which device adapter to use. `mock` runs an in-process simulated device and adds the `mock.*` tools.',
+    source: CONFIG,
+  },
+  {
+    name: 'VMCP_MOCK_REPORTS_LOAD',
+    section: 'Core',
+    defaultValue: '`off`',
+    accepts: ON_OFF,
+    onInvalid: 'stops startup',
+    purpose:
+      'With `VOLTRA_ADAPTER=mock` only: the simulated device reports whether its cable is loaded, as a real unit does. Without it a simulated device never reads unloaded, so a dashboard tap that needs slack cables is refused. A real unit ignores it.',
     source: CONFIG,
   },
   {
@@ -92,6 +106,36 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     purpose:
       'Port of the local dashboard. `off` or `0` turns it off. A busy port falls back to one the OS picks, so read the URL from `server.health`.',
     source: 'src/server.ts',
+  },
+  {
+    name: 'VMCP_REMOTE_HOST',
+    section: 'Dashboard and voice',
+    defaultValue: '_unset_',
+    accepts: 'host name',
+    onInvalid: 'turns the feature off',
+    purpose:
+      'The full Tailscale name of this computer. Setting it opens a second local port for `tailscale serve`, which answers only paired devices. Unset, there is no remote access. `server.health` reports whether it is listening.',
+    source: CONFIG,
+  },
+  {
+    name: 'VMCP_REMOTE_PORT',
+    section: 'Dashboard and voice',
+    defaultValue: '`7724`',
+    accepts: 'port number',
+    onInvalid: 'turns the feature off',
+    purpose:
+      'The local port `tailscale serve` forwards to. Never the dashboard port. If it is busy, remote access stays off; it does not move to another port.',
+    source: CONFIG,
+  },
+  {
+    name: 'VMCP_DASHBOARD_CONTROL',
+    section: 'Dashboard and voice',
+    defaultValue: '`off`',
+    accepts: '`off` \\| `release` \\| `workout` \\| `load`',
+    onInvalid: 'stops startup',
+    purpose:
+      "What a dashboard screen may do to the units, on this computer and on a paired device. Each level includes the ones before it. `release` allows [Release load](/reference/dashboard-api#release-load); `workout` allows [Connect](/reference/dashboard-api#connect), which finds the units that are on and connects each saved one, [Start workout](/reference/dashboard-api#start-workout), which opens a session on each connected unit and links it to the plan, [Next exercise](/reference/dashboard-api#next-exercise), which moves each open session to the next planned lift and leaves the load as it is, and [End workout](/reference/dashboard-api#end-workout), which marks the planned workout done and ends every open session; `load` shows the [load the server offers](/reference/dashboard-api#the-offered-load) and allows a tap to [set it](/reference/dashboard-api#apply-planned-load) on each unit or to [step the load](/reference/dashboard-api#step-the-load) by 5 lb, between sets and without switching the load on. Read once at startup, and `server.health` shows it. The unit's own controls are the stop.",
+    source: CONFIG,
   },
   {
     name: 'VMCP_CUES',
@@ -280,6 +324,16 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     onInvalid: 'not checked',
     purpose: 'Where the session capture is written. Keep it outside any repository.',
     source: 'src/state/session-recorder.ts',
+  },
+  {
+    name: 'VMCP_REPLAY_AT',
+    section: 'Diagnostics',
+    defaultValue: '_unset_',
+    accepts: 'ISO 8601 instant with `Z` or an offset',
+    onInvalid: 'stops startup',
+    purpose:
+      'Starts the server on what the store had recorded by that moment: the session, the finished sets, and the reps so far of an open set. What the store cannot answer is left out, and `/api/snapshot` names it under `replay`. It works on a temporary copy of the store and slot bindings, with the journal, the frame recorder, TrueCoach and remote access off, and it refuses to start unless `VOLTRA_ADAPTER=mock`.',
+    source: 'src/state/replay-boot.ts',
   },
   {
     name: 'VMCP_TRUECOACH_USERNAME',

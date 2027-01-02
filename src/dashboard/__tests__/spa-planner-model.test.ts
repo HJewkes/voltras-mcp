@@ -260,6 +260,8 @@ function progression(
 ): SessionSummaryProgression {
   return {
     delta: 5,
+    nextLoadLbs: 140,
+    nextPerUnitLbs: null,
     reasoning: 'hit the band',
     basedOnSessionId: 'sess-1',
     targetSets: 3,
@@ -278,6 +280,8 @@ function summaryExercise(overrides: Partial<SessionSummaryExercise> = {}): Sessi
     workingSetCount: 3,
     totalReps: 30,
     volumeLbs: 4050,
+    unloadedSetCount: 0,
+    oneUnitMissingCount: 0,
     topWeightLbs: 135,
     bestRepVelocity: 0.82,
     maxVelocityLossPct: 18.4,
@@ -286,30 +290,25 @@ function summaryExercise(overrides: Partial<SessionSummaryExercise> = {}): Sessi
     sets: [],
     progression: progression(),
     progressionNote: null,
+    trainedSince: false,
     loadDrift: null,
+    previous: null,
     ...overrides,
   };
 }
 
 describe('nextTargetWeightLbs', () => {
-  it('adds the delta to the load actually lifted, not the plan target', () => {
-    // Top load (145) has outgrown the plan's 135 — progress from what was lifted.
-    expect(nextTargetWeightLbs(summaryExercise({ topWeightLbs: 145 }))).toBe(150);
-  });
+  it("names the server's load, never one worked out from the page's own numbers", () => {
+    // A break puts the load far from the top load plus a step, and only the server knows it.
+    const held = summaryExercise({ topWeightLbs: 145, progression: progression({ delta: -95 }) });
 
-  it('falls back to the planned load when the session recorded none', () => {
-    expect(nextTargetWeightLbs(summaryExercise({ topWeightLbs: null }))).toBe(140);
+    expect(nextTargetWeightLbs(held)).toBe(140);
   });
 
   it('returns null rather than inventing a target with no load anywhere', () => {
-    expect(
-      nextTargetWeightLbs(
-        summaryExercise({
-          topWeightLbs: null,
-          progression: progression({ targetWeightLbs: null }),
-        }),
-      ),
-    ).toBeNull();
+    const noLoad = progression({ nextLoadLbs: null });
+
+    expect(nextTargetWeightLbs(summaryExercise({ progression: noLoad }))).toBeNull();
     expect(nextTargetWeightLbs(summaryExercise({ progression: null }))).toBeNull();
   });
 });
@@ -352,6 +351,7 @@ function summarySet(overrides: Partial<SessionSummarySet> = {}): SessionSummaryS
     setPurpose: 'working',
     velocityLossPct: 12,
     bestRepVelocity: 0.8,
+    repVelocities: [],
     expectedRepRange: null,
     side: null,
     bilateralGroupId: null,

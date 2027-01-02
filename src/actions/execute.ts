@@ -127,7 +127,10 @@ export async function executeAction(
   // A weaker parse than the handler's, and only an early rejection: it stops an
   // obviously malformed submission from consuming an action id. The handler
   // parses again with the real schema, and that parse is the authority.
-  const parsed = parseInput(tool.paramsShape, request.input);
+  const parsed = parseInput(
+    entry.input ?? z.object(tool.paramsShape as z.ZodRawShape),
+    request.input,
+  );
   if (!parsed.ok) {
     return refusal(400, 'invalid_input', parsed.message);
   }
@@ -316,7 +319,7 @@ export interface HandlerOutcome {
  * — but a throw is still recorded rather than escaping into the HTTP layer,
  * because an escaping throw would roll back the claim and leave no record.
  */
-async function runHandler(
+export async function runHandler(
   handler: CapturedTool['handler'],
   input: unknown,
 ): Promise<HandlerOutcome> {
@@ -354,8 +357,8 @@ type ParseOutcome = { ok: true; value: unknown } | { ok: false; message: string 
  * so this admits inputs the handler will refuse. That is why it is an early
  * rejection only, and why the hash does not use its output.
  */
-function parseInput(shape: Record<string, unknown>, input: unknown): ParseOutcome {
-  const parsed = z.object(shape as z.ZodRawShape).safeParse(input ?? {});
+function parseInput(schema: z.ZodType, input: unknown): ParseOutcome {
+  const parsed = schema.safeParse(input ?? {});
   return parsed.success
     ? { ok: true, value: parsed.data }
     : { ok: false, message: parsed.error.message };

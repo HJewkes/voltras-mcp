@@ -1,6 +1,7 @@
 // Font mapping: font-heading=Space Grotesk, font-body=Nunito Sans (UI), font-sans=Inter (body)
 import { useEffect, useState, type ReactElement } from 'react';
 import { Text, View, type LayoutChangeEvent } from 'react-native';
+import { useStore } from 'zustand';
 import {
   AwardIcon,
   BluetoothIcon,
@@ -11,7 +12,6 @@ import {
   MetricGroup,
   Surface,
   getSemanticColors,
-  panelBodySplit,
   panelLayout,
   useOnSurfaceColor,
 } from '@titan-design/react-ui';
@@ -20,8 +20,15 @@ import { type DashboardModel } from './model';
 import { formatMass } from './mass';
 import { BarLoadCaption } from './BarUnits';
 import { type BarLoad } from '../bar-lane';
+import { isWorkoutBusy, workoutStore } from '../control/workout-taps';
 import { LATEST_SESSION, routeHash } from '../routing';
-import { panelBodyHeight } from './panel-geometry';
+import {
+  IDLE_BAR_LOAD_HEIGHT,
+  IDLE_COPY_GAP,
+  IDLE_LOAD_HEIGHT,
+  idleStageSplit,
+  panelBodyHeight,
+} from './panel-geometry';
 
 /*
  * ⚠ PORTING RULE (see LivePage.tsx): layout via `style`, colour via className / tokens.
@@ -33,17 +40,18 @@ import { panelBodyHeight } from './panel-geometry';
  * nothing is logged, and no rest clock is running (no-session, a session whose first set has
  * not begun, or a disconnected device). That barren view is what the operator hit. This
  * replaces it with a designed empty state — a "waiting for a set" hero plus only the device
- * facts the store can honestly source (loaded weight when the cascade reported one; hidden
+ * facts the store can honestly source (the weight setting when the cascade reported one; hidden
  * under the mock adapter, and never a fabricated 0).
  *
  * STRUCTURALLY DERIVED FROM THE LIVE PANEL. The stage this precedes is titan's
  * `LiveFatiguePanel` (see `SingleFatigueStage`): an aura frame around a padded two-column
  * row — flexible velocity hero on the left, fatigue card on the right (stacked on a narrow
  * stage). The idle stage reproduces that skeleton from the SAME geometry (titan's `panelLayout`
- * and `panelBodySplit`, plus `panel-geometry.ts`), down to
+ * and `panelBodySplit`, through `panel-geometry.ts`), down to
  * measuring the stage height the way `SingleFatigueStage` does, so the first set of a session
  * POPULATES the panel rather than replacing a centred blob with one. What the idle skeleton
- * holds are labels and placeholder rules, never numbers: a gap must read as a gap.
+ * holds are labels and placeholder rules, never numbers: a gap must read as a gap. On a stage too
+ * short for all of it the skeleton gives way, never the loaded weight (`idleStageSplit`).
  *
  * READ-ONLY WALL: sets start on the machine / via MCP, never from this mirror, so there is no
  * button — the affordance is an instruction line. Battery + the connection glyph live in the
@@ -55,6 +63,8 @@ const t = getSemanticColors('dark');
 
 /** titan's `FONT_MONO` for the panel eyebrow — the token itself is not exported. */
 const EYEBROW_FONT = 'monospace';
+
+const NO_LABEL = '\u00a0';
 
 /** The panel's `VELOCITY · this set` eyebrow, reproduced at its exact type spec. */
 function PanelEyebrow({ children }: { children: string }): ReactElement {
@@ -176,57 +186,142 @@ function idleCopy(model: DashboardModel, disconnected: boolean) {
   };
 }
 
-/** The designed idle stage — replaces the blank `RestView` when `stageIsEmpty` (VW-68). */
-/**
- * The "Loaded" echo for a bar two units share (VW-1105): the cables' total large, their sum
- * small. Never hidden on a disconnect, because a silent unit may still hold its load: with
- * either unit unknown the total is a dash and the small text says to treat the bar as loaded.
- */
-function BarLoadedReadout({ load }: { load: BarLoad }): ReactElement {
+/** The idle copy on a stage too short for titan's `EmptyState`: the same words, no icon. */
+function CompactIdleCopy({
+  title,
+  description,
+}: {
+  title: string;
+  description?: string;
+}): ReactElement {
+  const titleColor = useOnSurfaceColor('primary');
+  const descriptionColor = useOnSurfaceColor('secondary');
   return (
     <View style={{ alignItems: 'center', gap: 4 }}>
+      <Text style={{ color: titleColor, fontSize: 18, lineHeight: 24, fontWeight: '600' }}>
+        {title}
+      </Text>
+      {description !== undefined && (
+        <Text
+          style={{ color: descriptionColor, fontSize: 14, lineHeight: 20, textAlign: 'center' }}
+        >
+          {description}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+type LoadState = DashboardModel['session']['loadState'];
+
+/**
+ * A weight the units are set to, and whether the cable holds it (VW-1143). The setting alone never
+ * reads as loaded, and a cable nobody can vouch for never reads as free.
+ */
+function LoadReadout({
+  value,
+  unit,
+  loadState,
+}: {
+  value: string;
+  unit?: string;
+  loadState: LoadState;
+}): ReactElement {
+  const isSetOnly = loadState === 'unloaded';
+  const label = loadState === 'loaded' ? 'Loaded' : 'May be loaded';
+  return (
+    <View testID="idle-load">
       <MetricGroup>
         <Metric
           size="md"
-          value={load.total === null ? '—' : String(load.total.value)}
-          {...(load.total !== null ? { unit: load.total.unit } : {})}
-          label="Loaded"
+          value={isSetOnly ? `Set to ${value}` : value}
+          {...(unit === undefined ? {} : { unit })}
+          // A blank label keeps the line, so nothing moves when the load goes on.
+          label={isSetOnly ? NO_LABEL : label}
         />
       </MetricGroup>
+    </View>
+  );
+}
+
+/**
+ * The load readout for a bar two units share (VW-1105): the cables' total large, their sum
+ * small. Never hidden on a disconnect, because a silent unit may still hold its load: with
+ * either unit unknown the total is a dash and the small text says to treat the bar as loaded.
+ */
+function BarLoadReadout({
+  load,
+  loadState,
+}: {
+  load: BarLoad;
+  loadState: LoadState;
+}): ReactElement {
+  return (
+    <View style={{ alignItems: 'center', gap: 4 }}>
+      <LoadReadout
+        value={load.total === null ? '—' : String(load.total.value)}
+        unit={load.total?.unit}
+        loadState={loadState}
+      />
       <BarLoadCaption caption={load.caption} />
     </View>
   );
 }
 
+/** The designed idle stage — replaces the blank `RestView` when `stageIsEmpty` (VW-68). */
 export function EmptyLiveView({
   model,
-  barLoad = null,
+  barLoad: knownBarLoad = null,
+  isBrief = false,
+  hasLoadOnCard = false,
 }: {
   model: DashboardModel;
   /** The load of a bar two units share (VW-1105); null for one unit or independent units. */
   barLoad?: BarLoad | null;
+  /** The exercise alone, while nobody can say what is on the units (VW-1143). */
+  isBrief?: boolean;
+  /** The load card above says what is on the units, so this stage does not. */
+  hasLoadOnCard?: boolean;
 }): ReactElement {
   const { session, connection } = model;
   // A KNOWN disconnect (the mapper folded a real connection status that says so). Undefined
   // connection = unknown ⇒ do NOT claim disconnected; the shell owns the authoritative banner.
   const disconnected = connection?.connected === false;
-  const { icon, title, description } = idleCopy(model, disconnected);
+  const barLoad = hasLoadOnCard ? null : knownBarLoad;
+  const copy = idleCopy(model, disconnected);
+  const { icon, description } = copy;
+  const title = isBrief && session.hasSession ? session.exerciseName : copy.title;
 
   // Measured exactly as `SingleFatigueStage` measures it, so the panel that replaces this
   // stage gets the same `bodyHeight` and the geometry does not jump on the first rep.
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 });
   const layout = panelLayout(stageSize.width);
-  const { heroHeight, cardHeight } = panelBodySplit(panelBodyHeight(stageSize.height), layout);
 
   const axisColor = useOnSurfaceColor('tertiary');
 
-  // The "Loaded" echo, converted to the wall's chosen display unit (VW-63) —
+  // The weight setting, converted to the wall's chosen display unit (VW-63) —
   // `session.weightLbs` stays lbs; only this readout's value/label change.
-  const load = session.weightLbs !== null ? formatMass(session.weightLbs, session.unit) : null;
+  const load =
+    session.weightLbs !== null && !disconnected && !hasLoadOnCard
+      ? formatMass(session.weightLbs, session.unit)
+      : null;
+  const oneUnitHeight = load === null ? 0 : IDLE_LOAD_HEIGHT;
+  const bodyHeight = panelBodyHeight(stageSize.height);
+  const split = idleStageSplit(
+    bodyHeight,
+    layout,
+    barLoad === null ? oneUnitHeight : IDLE_BAR_LOAD_HEIGHT,
+  );
+  // An open workout has no stand-ins: velocity and fatigue show when a set starts (VW-1273).
+  const hasOutline = !session.hasSession;
+  const { heroHeight, cardHeight } = hasOutline
+    ? split
+    : { heroHeight: bodyHeight, cardHeight: null };
 
   return (
     <View
-      style={{ flex: 1 }}
+      // No taller than its slot, so the height measured is the height there is.
+      style={{ flex: 1, minHeight: 0 }}
       onLayout={(e: LayoutChangeEvent) => setStageSize(e.nativeEvent.layout)}
     >
       {/* `productive` = no flood: the same quiet ground the panel sits on before a verdict
@@ -247,51 +342,67 @@ export function EmptyLiveView({
           >
             {/* PRIMARY — the velocity hero's footprint, holding the idle copy. */}
             <View style={{ flex: 1, gap: 8 }}>
-              <PanelEyebrow>VELOCITY · this set</PanelEyebrow>
+              {hasOutline && <PanelEyebrow>VELOCITY · this set</PanelEyebrow>}
               <View style={{ height: heroHeight, justifyContent: 'space-between' }}>
-                <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                  <EmptyState icon={icon} title={title} description={description} />
-                  {/* Loaded weight — a real device echo (the plates currently on the cable).
-                      Shown only when the settings cascade reported one; hidden under the mock
-                      adapter, never a fabricated 0. Suppressed on a known disconnect (a stale
-                      weight would mislead). */}
+                <View
+                  style={{
+                    flex: 1,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: IDLE_COPY_GAP,
+                  }}
+                >
+                  {/* The copy is what gets cut if a stage is shorter than any we plan for. */}
+                  <View style={{ flexShrink: 1, minHeight: 0, overflow: 'hidden' }}>
+                    {isBrief ? (
+                      <CompactIdleCopy title={title} />
+                    ) : split.hasFullCopy ? (
+                      <EmptyState icon={icon} title={title} description={description} />
+                    ) : (
+                      <CompactIdleCopy title={title} description={description} />
+                    )}
+                  </View>
+                  {/* The weight the unit is set to, and whether the cable holds it. Shown only when
+                      the settings cascade reported one; hidden under the mock adapter, never a
+                      fabricated 0. Suppressed on a known disconnect (a stale weight would
+                      mislead). */}
                   {barLoad !== null ? (
-                    <BarLoadedReadout load={barLoad} />
+                    <BarLoadReadout load={barLoad} loadState={session.loadState} />
                   ) : (
-                    !disconnected &&
                     load !== null && (
-                      <MetricGroup>
-                        <Metric
-                          size="md"
-                          value={String(load.value)}
-                          unit={load.unit}
-                          label="Loaded"
-                        />
-                      </MetricGroup>
+                      <LoadReadout
+                        value={String(load.value)}
+                        unit={load.unit}
+                        loadState={session.loadState}
+                      />
                     )
                   )}
                 </View>
                 {/* The hero's baseline, with the reps still to come sitting on it. Segmented
                     to the PLANNED rep count when the prescription gives one; otherwise a
                     single undifferentiated rule, because we do not know how many reps. */}
-                <View style={{ gap: 10 }}>
-                  <PlaceholderStrip
-                    mode={session.targetReps != null ? 'segmented' : 'single'}
-                    segments={session.targetReps ?? undefined}
-                  />
-                  <View
-                    style={{
-                      height: 2,
-                      borderRadius: 1,
-                      backgroundColor: axisColor,
-                      opacity: 0.35,
-                    }}
-                  />
-                </View>
+                {hasOutline && (
+                  <View style={{ gap: 10 }}>
+                    <PlaceholderStrip
+                      mode={session.targetReps != null ? 'segmented' : 'single'}
+                      segments={session.targetReps ?? undefined}
+                    />
+                    <View
+                      style={{
+                        height: 2,
+                        borderRadius: 1,
+                        backgroundColor: axisColor,
+                        opacity: 0.35,
+                      }}
+                    />
+                  </View>
+                )}
               </View>
             </View>
             {/* SECONDARY — the fatigue card's outline. */}
-            <IdleFatigueCard width={layout.cardWidth} height={cardHeight} />
+            {cardHeight !== null && (
+              <IdleFatigueCard width={layout.cardWidth} height={cardHeight} />
+            )}
           </View>
         </View>
       </LiveAuraFrame>
@@ -314,12 +425,15 @@ const SUMMARY_HREF = routeHash({ name: 'summary', sessionId: LATEST_SESSION });
  * with nobody there to tap).
  */
 export function SessionEndedView(): ReactElement {
+  // Not from under a finger, or an answer about the end that is still to be read (VW-1143).
+  const isBusy = useStore(workoutStore, isWorkoutBusy);
   useEffect(() => {
+    if (isBusy) return;
     const timer = setTimeout(() => {
       window.location.hash = SUMMARY_HREF;
     }, SESSION_ENDED_AUTO_NAV_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [isBusy]);
 
   return (
     <View style={{ flex: 1 }} testID="session-ended-stage">

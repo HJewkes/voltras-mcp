@@ -3,11 +3,10 @@
 //      — an `McpServer` with `STARTING` placeholders for every tool name
 //      (R6/EC-16) and resources pre-registered.
 //   2. Connect `StdioServerTransport` (R5 — only stdio in v1).
-//   3. Run `bootstrapState(config)` — opens BLE adapter + SQLite store. May
-//      take measurable time.
-//   4. On success: wire the process-wide state collaborators (channel
-//      publisher, server handle, event bridge), then `connection.activate`
-//      to swap placeholders for real handlers.
+//   3. Run `bootProcess(config)` — opens BLE adapter + SQLite store and wires
+//      the event publisher and bridge. May take measurable time.
+//   4. On success: register the connection, so the event hub reaches it, then
+//      `connection.activate` to swap placeholders for real handlers.
 //   5. On failure: close the server (releases the transport — FIX #8) before
 //      `process.exit(1)` so a request queued mid-teardown doesn't get a
 //      `STARTING` reply just before the channel disappears.
@@ -20,23 +19,24 @@
 // VMCP-01.60 split this file in two. Everything PER-CONNECTION moved to
 // `client-connection.ts`; what stays here is what is genuinely
 // PER-PROCESS: config, bootstrap, the event bridge, the dashboard sidecar,
-// and the shutdown hook. The daemon (VMCP-01.62) keeps this file's job and
-// creates N connections instead of one.
+// and the shutdown hook. `serve.ts` runs the same process parts with no
+// client at all (VW-1279).
 
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { loadConfig } from './config.js';
+import { loadConfig, type Config } from './config.js';
 import { configureLogger, log } from './logger.js';
 import { bootstrapState, type ServerState } from './state/server-state.js';
 import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
+import { EventHub } from './state/event-hub.js';
+import type { UnitOwner } from './state/unit-owner.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
+import { recordLoads, rememberedLoads, startLoadRecorder } from './state/load-record.js';
 import { startSessionJournal } from './state/journal-install.js';
+import { installDashboardControl } from './control/install.js';
+import { prepareReplay } from './state/replay-boot.js';
 import { installCueLayer } from './voice/cue-delivery/install.js';
-import {
-  createClientConnection,
-  registerClient,
-  type ClientConnection,
-} from './client-connection.js';
+import { createClientConnection, registerClient } from './client-connection.js';
 import { captureActionHandlers } from './actions/capture-handlers.js';
 import { makeSafetySpeaker } from './tools/voice-safety.js';
 import {
@@ -47,7 +47,13 @@ import {
   DEFAULT_DASHBOARD_HOST,
   DASHBOARD_SPA_PATH,
   type DashboardServerHandle,
+  type DashboardServerOptions,
+  type LoopbackRoutes,
 } from './dashboard/server.js';
+import { startRemoteAccess } from './dashboard/remote/listener.js';
+import { PairedDevices } from './dashboard/remote/paired-devices.js';
+import { PairingCodes } from './dashboard/remote/pairing-codes.js';
+import { pairingRoutes } from './dashboard/remote/pairing-routes.js';
 
 /**
  * Resolve the dashboard sidecar port from `VMCP_DASHBOARD_PORT`. Returns
@@ -78,14 +84,12 @@ export function dashboardUrlFor(port: number, host: string = DEFAULT_DASHBOARD_H
 }
 
 /**
- * Attach the process-wide collaborators that need a live `McpServer` handle.
- *
- * These are the fields that are still SINGULAR across connections: one channel
- * publisher, one server handle, one event bridge. With more than one connection
- * the last caller would win, which is why the daemon (VMCP-01.62) must not call
- * this per connection — fanning these out is VMCP-01.63.
+ * Attach the process-wide collaborators that publish events. They belong to the
+ * process, not to a client: the event hub sends to every client registered at
+ * the time, so this runs once and before any of them (VW-1279).
  */
-function wireProcessState(state: ServerState, connection: ClientConnection): void {
+function wireProcessState(state: ServerState): EventHub {
+  const events = new EventHub(state.clients);
   // Always tee the channel stream through ONE deterministic cue layer, chosen by
   // VMCP_CUE_DELIVERY: the legacy emitter or the cue-delivery layer, never both.
   // The layer reads `state.cueSettings` per event to decide whether to speak, so
@@ -93,10 +97,9 @@ function wireProcessState(state: ServerState, connection: ClientConnection): voi
   // conditionally would make that impossible — the tee would not be there to
   // enable. The emitter shares the same voice-listener ref as `system.speak`
   // so spoken cues duck the STT mic. Passthrough is byte-identical either way.
-  // VMCP_PUSH_DETAIL compacts only what reaches the client (VW-832): it wraps the
-  // connection's publisher innermost, so the cue layer and the isometric tee
-  // still read the full payloads.
-  const clientChannels = installPushDetail(connection.channels, state.config.pushDetail);
+  // VMCP_PUSH_DETAIL compacts only what reaches the clients (VW-832): it wraps the
+  // hub innermost, so the cue layer and the isometric tee still read the full payloads.
+  const clientChannels = installPushDetail(events, state.config.pushDetail);
   state.channels = installCueLayer(clientChannels, state, {
     settings: state.cueSettings,
     voiceListenerRef: state.voice,
@@ -109,7 +112,7 @@ function wireProcessState(state: ServerState, connection: ClientConnection): voi
   // above already sees — no change to isometric-tools.ts. A no-op when the dashboard
   // sidecar is disabled (`state.liveSignals` unset).
   state.channels = installIsometricLiveTee(state.channels, state.liveSignals);
-  state.server = connection.server;
+  state.server = events;
   state.safetySpeak = makeSafetySpeaker(state);
   // Wire the SDK event bridge for every slot currently in the slots map.
   // Listener handles persist across `setAdapter`, so subscribing here (before
@@ -118,11 +121,115 @@ function wireProcessState(state: ServerState, connection: ClientConnection): voi
   // self-wire through `slot-manager.ts`, which imports `wireBridgeForSlot`
   // directly.
   wireEventBridge(state);
+  return events;
 }
 
 /**
- * Run the MCP server. Called from `bin.ts`. On bootstrap failure, closes the
- * server (releases stdio transport — critic FIX #8) before exiting non-zero.
+ * Boot everything that lives as long as the process and needs no client: the
+ * store, the slots, the screen's commands, the event publisher and the journal.
+ * `unitOwner` is `serve`'s; without one the units are claimed at the first scan.
+ */
+export async function bootProcess(config: Config, unitOwner?: UnitOwner): Promise<ServerState> {
+  // Undefined unless VMCP_REPLAY_AT is set (VW-1060): then a mock-only server on a copy.
+  const replay = await prepareReplay(config);
+  // Bootstrap may take measurable time (BLE init, SQLite open).
+  const state = await bootstrapState(replay?.config ?? config, unitOwner);
+  replay?.install(state);
+  // Once, at boot, before any connection: the dashboard action layer must
+  // work with zero MCP clients attached, and must not run the lease-wrapped
+  // callbacks a connection installs (VW-502, `actions/capture-handlers.ts`).
+  state.actionTools = captureActionHandlers(state);
+  state.control = installDashboardControl(state);
+  state.rememberedLoads = () => rememberedLoads(state);
+  startSessionJournal(state, wireProcessState(state));
+  // Last, so a unit is read only once everything that reports on it is wired (VW-1281).
+  if (replay === undefined) startLoadRecorder(state);
+  return state;
+}
+
+/** Binds the dashboard. `undefined` when the process runs on without one. */
+export type OpenDashboard = (
+  options: DashboardServerOptions & { port: number },
+) => Promise<DashboardServerHandle | undefined>;
+
+export type ProcessPages = Pick<DashboardServerHandle, 'close'>;
+
+/**
+ * Bring up the dashboard on loopback, then the paired-device port. `port` is
+ * `null` when `VMCP_DASHBOARD_PORT=off` (or `=0`). `ownRoutes` are the caller's own loopback
+ * routes, asked first.
+ */
+export async function startPages(
+  state: ServerState,
+  port: number | null,
+  openDashboard: OpenDashboard,
+  ownRoutes: LoopbackRoutes = () => null,
+): Promise<ProcessPages> {
+  // From `state.config`: a replay has its own, so it cannot revoke a real device.
+  const pairing = {
+    devices: new PairedDevices(state.config.pairedDevicesPath),
+    codes: new PairingCodes(),
+  };
+  const forPairing = pairingRoutes({
+    ...pairing,
+    remoteHost: state.config.remoteHost,
+    status: () => state.remoteAccess,
+  });
+  const loopbackRoutes: LoopbackRoutes = (...request) =>
+    ownRoutes(...request) ?? forPairing(...request);
+  const dashboard =
+    port === null ? undefined : await openDashboard({ port, state, loopbackRoutes });
+  if (dashboard !== undefined) {
+    log.info(`dashboard sidecar listening at ${dashboardUrlFor(dashboard.port)}`);
+  }
+  // VW-127/VW-128: the only way an MCP client learns the dashboard exists.
+  // Set here rather than left implicit in `dashboard`, because
+  // `server.health` (state-only) has no visibility into this function's
+  // locals — and because "off"/"port in use" both need to read as
+  // `available: false`, not throw or go unreported.
+  state.dashboard = {
+    available: dashboard !== undefined,
+    url: dashboard !== undefined ? dashboardUrlFor(dashboard.port) : null,
+    disabledReason: port === null ? 'disabled' : null,
+  };
+  const remote = await startRemoteAccess(state.config, state, dashboard !== undefined, pairing);
+  state.remoteAccess = remote.status;
+  return {
+    close: async () => {
+      await Promise.all([dashboard?.close(), remote.close()]);
+    },
+  };
+}
+
+/**
+ * A session's dashboard. Bind failure is logged but not fatal — the MCP server
+ * itself stays up so a stuck dashboard port (e.g., a leftover process) doesn't
+ * block all tool use.
+ */
+const openSessionDashboard: OpenDashboard = async (options) => {
+  try {
+    // VW-167: an idle session that started first owns 7723, and the session
+    // actually driving the bench used to get no dashboard at all. Fall back
+    // to an OS-assigned port and report the one we really bound.
+    return await startDashboardServer({ ...options, fallbackToEphemeralPort: true });
+  } catch (err) {
+    // Reaching here with EADDRINUSE means even the OS-assigned fallback
+    // failed, so this session really does get no dashboard while the
+    // operator may be staring at the other server's. Escalate to a loud,
+    // unmistakable error (VW-68).
+    if (isAddressInUse(err)) {
+      log.error(dashboardPortInUseMessage(options.port, DEFAULT_DASHBOARD_HOST));
+    } else {
+      log.warn('dashboard sidecar failed to start', err);
+    }
+    return undefined;
+  }
+};
+
+/**
+ * Run the MCP server for the client on stdio. Called from `bin.ts`. On bootstrap
+ * failure, closes the server (releases stdio transport — critic FIX #8) before
+ * exiting non-zero.
  */
 export async function runServer(): Promise<void> {
   const config = loadConfig();
@@ -134,62 +241,14 @@ export async function runServer(): Promise<void> {
   await connection.server.connect(transport);
 
   try {
-    // Bootstrap may take measurable time (BLE init, SQLite open).
-    const state = await bootstrapState(config);
-    // Once, at boot, before any connection: the dashboard action layer must
-    // work with zero MCP clients attached, and must not run the lease-wrapped
-    // callbacks a connection installs (VW-502, `actions/capture-handlers.ts`).
-    state.actionTools = captureActionHandlers(state);
+    // The journal starts in here, so the first real tool call is journaled (VW-1059).
+    const state = await bootProcess(config);
     registerClient(state, connection);
-    wireProcessState(state, connection);
-    // Before activation, so the first real tool call is journaled (VW-1059).
-    startSessionJournal(state, connection.channels);
     // Hot-swap real handlers into this connection's placeholders. (Resources
     // were pre-registered before connect; their callbacks now resolve against
     // the live state.)
     connection.activate(state);
-
-    // Bring up the local dashboard HTTP sidecar (loopback only). Disabled
-    // when `VMCP_DASHBOARD_PORT=off` (or `=0`). Bind failure is logged
-    // but not fatal — the MCP server itself stays up so a stuck dashboard
-    // port (e.g., a leftover process) doesn't block all tool use.
-    const dashboardPort = resolveDashboardPort();
-    let dashboardHandle: DashboardServerHandle | undefined;
-    if (dashboardPort !== null) {
-      try {
-        // VW-167: an idle session that started first owns 7723, and the session
-        // actually driving the bench used to get no dashboard at all. Fall back
-        // to an OS-assigned port and report the one we really bound.
-        dashboardHandle = await startDashboardServer({
-          port: dashboardPort,
-          state,
-          fallbackToEphemeralPort: true,
-        });
-        log.info(`dashboard sidecar listening at ${dashboardUrlFor(dashboardHandle.port)}`);
-      } catch (err) {
-        // Reaching here with EADDRINUSE means even the OS-assigned fallback
-        // failed, so this session really does get no dashboard while the
-        // operator may be staring at the other server's. Escalate to a loud,
-        // unmistakable error (VW-68). The MCP process itself still stays up —
-        // the bind is deliberately non-fatal so a stuck port never blocks all
-        // tool use.
-        if (isAddressInUse(err)) {
-          log.error(dashboardPortInUseMessage(dashboardPort, DEFAULT_DASHBOARD_HOST));
-        } else {
-          log.warn('dashboard sidecar failed to start', err);
-        }
-      }
-    }
-    // VW-127/VW-128: the only way an MCP client learns the dashboard exists.
-    // Set here rather than left implicit in `dashboardHandle`, because
-    // `server.health` (state-only) has no visibility into this function's
-    // locals — and because "off"/"port in use" both need to read as
-    // `available: false`, not throw or go unreported.
-    state.dashboard = {
-      available: dashboardHandle !== undefined,
-      url: dashboardHandle !== undefined ? dashboardUrlFor(dashboardHandle.port) : null,
-      disabledReason: dashboardHandle === undefined && dashboardPort === null ? 'disabled' : null,
-    };
+    const pages = await startPages(state, resolveDashboardPort(), openSessionDashboard);
 
     // Register the shutdown hook regardless of whether the dashboard came
     // up — the process still needs to exit on SIGINT/SIGTERM and on stdin
@@ -197,7 +256,9 @@ export async function runServer(): Promise<void> {
     // or failed to bind. See VMCP-01.25 (F11): Claude Code abandons the
     // stdio pipe on reconnect rather than closing it cleanly, so we can't
     // rely on stdio teardown to propagate exit.
-    installShutdownHook(dashboardHandle, () => connection.close(state));
+    installShutdownHook(pages, () =>
+      connection.close(state).finally(() => recordLoads(state, true)),
+    );
 
     // Single-line ready signal emitted once bootstrap is fully done and
     // the shutdown hook is armed. Used by the spawn-based lifecycle
@@ -252,7 +313,7 @@ export const SHUTDOWN_HARD_TIMEOUT_MS = 6000;
  * Exported for tests; `installShutdownHook` is the production caller.
  */
 export function runShutdown(
-  handle: DashboardServerHandle | undefined,
+  handle: Pick<DashboardServerHandle, 'close'> | undefined,
   closeConnection: () => Promise<void>,
   exit: (code: number) => void,
 ): void {
@@ -270,18 +331,28 @@ export function runShutdown(
   });
 }
 
-function installShutdownHook(
-  handle: DashboardServerHandle | undefined,
+/** A shutdown that runs once, however many signals ask for it. */
+export function shutdownOnce(
+  handle: Pick<DashboardServerHandle, 'close'>,
   closeConnection: () => Promise<void>,
-): void {
+): () => void {
   let shuttingDown = false;
-  const shutdown = (): void => {
+  return () => {
     if (shuttingDown) return;
     shuttingDown = true;
     runShutdown(handle, closeConnection, (code) => process.exit(code));
   };
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
+}
+
+/** Ctrl-C, a stop or a logout, and a closed terminal. */
+export const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+
+function installShutdownHook(
+  handle: Pick<DashboardServerHandle, 'close'>,
+  closeConnection: () => Promise<void>,
+): void {
+  const shutdown = shutdownOnce(handle, closeConnection);
+  for (const signal of STOP_SIGNALS) process.once(signal, shutdown);
   // Claude Code may abandon the stdio pipe rather than closing it
   // cleanly; the 'end' / 'close' events on stdin fire when the parent
   // does close the write side, and let us exit promptly in that path

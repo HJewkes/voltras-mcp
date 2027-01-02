@@ -6,35 +6,38 @@
 // graph closes a cycle through the device schemas. Only `client-connection`
 // builds this, and only it pays that import cost.
 
+import { captureDeviceHandlers, type ControlHandlers } from '../control/capture-device-handlers.js';
+import { changeLoadBySpeech } from '../control/spoken-load.js';
+import { readSlotLoadState } from '../state/load-state.js';
 import type { ServerState } from '../state/server-state.js';
-import { setSlotWeight, weightChangeWarning } from './device-tools.js';
+import { makeSpeaker } from './voice-safety.js';
 import type { VoiceWeightContext } from './voice-weight.js';
 
 /**
- * Build the fast-path hooks over live server state. Weight writes go through
- * the same coercion-tracked setter as `device.set_weight` so a firmware
- * rewrite still surfaces as `setting_coerced`.
+ * Build the fast-path hooks over live server state. A spoken change does not
+ * pass `lease-guard.ts`: it runs on a loan of the units, as a tap does, so it is
+ * refused while a screen has them and no other command runs during it (VW-1163).
  */
-export function makeVoiceWeight(state: ServerState): VoiceWeightContext {
+export function makeVoiceWeight(
+  state: ServerState,
+  say: VoiceWeightContext['say'] = makeReplySpeaker(state),
+): VoiceWeightContext {
+  let handlers: ControlHandlers | undefined;
+  const slots = () => [...state.slots.values()];
   return {
-    slots: () =>
-      [...state.slots.values()]
-        .filter((slot) => slot.client.isConnected)
-        .map((slot) => ({
-          slot: slot.slotId,
-          activeSetStartedAtMs: activeSetStartedAtMs(slot.live.snapshotSet()),
-          lastSetEndedAtMs: state.lastSetEndedAtMs.get(slot.slotId) ?? null,
-          currentWeightLbs: slot.live.snapshotDevice().weightLbs ?? null,
-        })),
-    setWeight: (slotId, lbs) => setSlotWeight(state, slotId, lbs),
-    weightChangeWarning: (slotId) => weightChangeWarning(state, slotId),
+    slots: () => slots().flatMap(({ client, slotId }) => (client.isConnected ? [slotId] : [])),
+    change: async (ask) => {
+      handlers ??= captureDeviceHandlers(state);
+      return changeLoadBySpeech({ state, handlers }, ask);
+    },
+    isLifting: () =>
+      slots().some((slot) => slot.live.set !== undefined || readSlotLoadState(slot) === 'loaded'),
+    say,
   };
 }
 
-function activeSetStartedAtMs(
-  set: { status: string; startedAt: string } | undefined,
-): number | null {
-  if (set === undefined || set.status !== 'active') return null;
-  const ms = Date.parse(set.startedAt);
-  return Number.isNaN(ms) ? null : ms;
+/** Waits its turn, so it never cuts the answer to a spoken stop. */
+function makeReplySpeaker(state: ServerState): VoiceWeightContext['say'] {
+  const speak = makeSpeaker(state, false);
+  return (text) => void speak(text).catch(() => undefined);
 }

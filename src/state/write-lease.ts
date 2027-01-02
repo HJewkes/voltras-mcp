@@ -11,7 +11,8 @@
 // (`server-state.ts`, `passiveScan`), so per-slot leasing would be a
 // granularity the hardware does not actually have.
 //
-// This class is pure: no timers, no I/O, an injected clock. Expiry is
+// This class does no I/O and takes an injected clock. Its one timer is the limit
+// on a loan (`LOAN_LIMIT_MS`). Expiry is
 // evaluated lazily on each call rather than driven by a `setInterval`, which
 // keeps it deterministic under test and means a lease can never expire between
 // the check and the use.
@@ -19,8 +20,12 @@
 // With a single stdio client — today's only shape — the first WRITE call
 // acquires and nothing ever contends, so behaviour is unchanged.
 
+import { AsyncResource } from 'node:async_hooks';
+
 import { UserFacingError } from '../user-facing-error.js';
 import type { ClientId } from '../client-connection.js';
+import { DeviceCommandGate } from './device-command-gate.js';
+import { isLoanRevoked, runOnLoan, type Loan } from './loan-scope.js';
 
 /**
  * How long a holder may sit idle before another client may take the lease
@@ -32,6 +37,17 @@ import type { ClientId } from '../client-connection.js';
  * first pick, not a measured one; VW-68 tracks it as an open question.
  */
 export const DEFAULT_LEASE_IDLE_MS = 15 * 60 * 1000;
+
+/**
+ * How long a loan may be out before it is revoked (VW-1166).
+ *
+ * A Bluetooth write has no timeout of its own, so a body can wait on one forever. The limit is
+ * above the slowest command that still works: "End workout" when a rep opened a set on each of
+ * two units after the check. Each unit may take 4 s to confirm its stop (2 s, then 2 s after a
+ * re-read), one unit after the other, and the store may wait 5 s for a lock: 13 s. A cascade
+ * waits 2 s for the mode and 1 s for the read-back. The rest is room for the writes.
+ */
+export const LOAN_LIMIT_MS = 20_000;
 
 export interface LeaseHolder {
   clientId: ClientId;
@@ -63,6 +79,21 @@ export interface LeaseDenied {
 
 export type LeaseDecision = LeaseGranted | LeaseDenied;
 
+/** Why a loan was refused. Nothing ran. */
+export type LoanRefusal = 'engaged' | 'transferring' | 'command_in_flight' | 'already_lent';
+
+export type LoanResult<T> = { ok: true; value: T } | { ok: false; reason: LoanRefusal };
+
+/** Raised by {@link WriteLease.borrow} at the limit. The body may have changed something. */
+export class LoanExpiredError extends UserFacingError {
+  readonly code = 'LOAN_EXPIRED';
+
+  constructor() {
+    super('This took too long and was given up, so it is not confirmed. Check the units.');
+    this.name = 'LoanExpiredError';
+  }
+}
+
 /** Raised when a transfer is begun while one is already in progress. */
 export class TransferInProgressError extends UserFacingError {
   constructor() {
@@ -83,6 +114,12 @@ export interface WriteLeaseOptions {
    * (rather than by `set.end`) unpins automatically.
    */
   isPinned?: () => boolean;
+  /**
+   * Whether any unit is in use or may hold a load, `unknown` included. Wider
+   * than `isPinned`, which leaves out an offline unit so that it cannot hold a
+   * lease forever. Without it every loan is refused.
+   */
+  mayBeLoaded?: () => boolean;
 }
 
 export class WriteLease {
@@ -126,11 +163,17 @@ export class WriteLease {
   private readonly now: () => number;
   private readonly idleTimeoutMs: number;
   private readonly isPinned: () => boolean;
+  private readonly mayBeLoaded: () => boolean;
+  /** The device commands running now; a loan waits for none of them, it is refused. */
+  readonly commands = new DeviceCommandGate();
+  /** The loan that is out, if any. See {@link borrow}. */
+  private loan: Loan | null = null;
 
   constructor(options: WriteLeaseOptions = {}) {
     this.now = options.now ?? Date.now;
     this.idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_LEASE_IDLE_MS;
     this.isPinned = options.isPinned ?? ((): boolean => false);
+    this.mayBeLoaded = options.mayBeLoaded ?? ((): boolean => true);
   }
 
   /**
@@ -176,9 +219,11 @@ export class WriteLease {
    * throw: one bad subscriber would strand the rest.
    */
   onChange(listener: () => void): () => void {
-    this.watchers.add(listener);
+    // Run as the subscriber, so that a loan's own fence reads its own loan.
+    const watcher = AsyncResource.bind(listener);
+    this.watchers.add(watcher);
     return (): void => {
-      this.watchers.delete(listener);
+      this.watchers.delete(watcher);
     };
   }
 
@@ -195,6 +240,8 @@ export class WriteLease {
   /** Whether the holder is past the idle window and unpinned — no mutation. */
   private wouldExpire(): boolean {
     if (this.holder === null) return false;
+    // Expiry moves the counter, which would cut the loan and the holder's rest short.
+    if (this.isLent()) return false;
     if (this.isPinned()) return false;
     return this.now() - this.holder.lastActivityAt >= this.idleTimeoutMs;
   }
@@ -252,9 +299,12 @@ export class WriteLease {
   steal(clientId: ClientId): LeaseGranted {
     const previous = this.holder;
     this.transferring = false;
+    const holder = this.grant(clientId);
+    // The loan is revoked, so a body still winding down must not lock out the new holder.
+    this.loan = null;
     return {
       ok: true,
-      holder: this.grant(clientId),
+      holder,
       stolen: previous !== null && previous.clientId !== clientId,
     };
   }
@@ -272,6 +322,7 @@ export class WriteLease {
   beginTransfer(): void {
     if (this.transferring) throw new TransferInProgressError();
     this.transferring = true;
+    this.revokeLoan();
     this.notifyWatchers();
   }
 
@@ -281,9 +332,73 @@ export class WriteLease {
     this.notifyWatchers();
   }
 
-  /** Whether a handover is currently in flight. */
+  /**
+   * Whether the caller must not write because the device is changing hands.
+   *
+   * Inside a revoked loan this stays true for good. A loan has no counter value
+   * of its own, so the counter alone would miss a handover that was abandoned
+   * (the counter never moved) and one that finished before the loan's handler
+   * took its fence (the fence would read the new holder's value).
+   */
   isTransferring(): boolean {
-    return this.transferring;
+    return this.transferring || isLoanRevoked();
+  }
+
+  /**
+   * Lend the device to `body` without taking the lease (VW-1143).
+   *
+   * The holder and the counter do not move, so the holder's running
+   * `timer.wait` survives. While the loan is out the holder's device commands
+   * are refused (`lease-guard.ts`); the load-reducing tools are not. A handover
+   * revokes the loan, and every fence the body holds or takes then trips.
+   *
+   * So does {@link LOAN_LIMIT_MS}. The body cannot be stopped, so this rejects with
+   * {@link LoanExpiredError} and leaves it behind: the holder's commands are accepted
+   * again at once, and whatever the body still tries finds its loan revoked. But a unit's writes
+   * go out in turn, so on a unit whose write hangs every later one waits, a release included.
+   */
+  async borrow<T>(body: () => Promise<T>): Promise<LoanResult<T>> {
+    const reason = this.loanRefusal();
+    if (reason !== null) return { ok: false, reason };
+    const loan: Loan = { revoked: false };
+    this.loan = loan;
+    let timer: NodeJS.Timeout | undefined;
+    const limit = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        this.endLoan(loan);
+        this.notifyWatchers();
+        reject(new LoanExpiredError());
+      }, LOAN_LIMIT_MS);
+      timer.unref();
+    });
+    try {
+      return { ok: true, value: await Promise.race([runOnLoan(loan, body), limit]) };
+    } finally {
+      clearTimeout(timer);
+      this.endLoan(loan);
+    }
+  }
+
+  /** A write the body left running is not covered once the loan is back. */
+  private endLoan(loan: Loan): void {
+    loan.revoked = true;
+    if (this.loan === loan) this.loan = null;
+  }
+
+  /** Whether a loan is out. */
+  isLent(): boolean {
+    return this.loan !== null;
+  }
+
+  private loanRefusal(): LoanRefusal | null {
+    if (this.transferring) return 'transferring';
+    if (this.loan !== null) return 'already_lent';
+    if (this.commands.isBusy()) return 'command_in_flight';
+    return this.mayBeLoaded() ? 'engaged' : null;
+  }
+
+  private revokeLoan(): void {
+    if (this.loan !== null) this.loan.revoked = true;
   }
 
   /**
@@ -313,6 +428,7 @@ export class WriteLease {
     const at = this.now();
     this.holder = { clientId, acquiredAt: at, lastActivityAt: at };
     this.generationCounter += 1;
+    this.revokeLoan();
     this.notifyWatchers();
     return { ...this.holder };
   }
@@ -321,6 +437,7 @@ export class WriteLease {
   private clearHolder(): void {
     this.holder = null;
     this.generationCounter += 1;
+    this.revokeLoan();
     this.notifyWatchers();
   }
 

@@ -141,6 +141,7 @@ function stateOver(store: SessionStore): ServerState {
   live.startSession({ sessionId: SESSION_ID, startedAt: AT, setIds: [], status: 'active' });
   live.applySettings({ connected: true, weightLbs: 30, trainingMode: 'WeightTraining' });
   const client = {
+    recordingState: 'ready',
     startRecording: vi.fn().mockResolvedValue(undefined),
     endSet: vi.fn().mockResolvedValue(undefined),
     isRowingActive: false,

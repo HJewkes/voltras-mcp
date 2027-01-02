@@ -12,6 +12,7 @@ import { log } from '../../logger.js';
 import { wrapHandler, type ToolResult } from '../../tools/helpers.js';
 import { applyToolCallJournal } from '../../tools/tool-call-journal.js';
 import { McpChannelPublisher } from '../channel-publisher.js';
+import { EventHub } from '../event-hub.js';
 import { LiveSignalEmitter, LiveSignalHub, type LiveFrameInput } from '../live-signal.js';
 import type { ServerState } from '../server-state.js';
 import { SessionJournal, type JournalSink } from '../session-journal.js';
@@ -81,7 +82,9 @@ function frame(offsetMs: number, phase: LiveFrameInput['phase']): LiveFrameInput
 function wire(journal: SessionJournal) {
   const hub = new LiveSignalHub();
   hub.subscribe((event) => journal.signal(event));
-  const publisher = new McpChannelPublisher(fakeServer(), () => new Date(T0).toISOString());
+  const server = fakeServer();
+  const clients = new Map([['client-1', { server, channels: new McpChannelPublisher(server) }]]);
+  const publisher = new EventHub(clients, () => new Date(T0).toISOString());
   publisher.setTap((event) => journal.push(event));
   const state = { journal } as unknown as ServerState;
   const tools = fakeTools({ 'set.start': setStart, 'set.end': setEnd });

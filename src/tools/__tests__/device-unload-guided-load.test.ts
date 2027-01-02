@@ -383,6 +383,10 @@ describe('device.unload — VMCP-02.41 guided-load teardown', () => {
       fitnessModeRaw: 0x0027,
     };
     armGuidedLoadScaffold(h);
+    Object.assign(h.client, { motorState: 'engaged' });
+    h.client.unloadDevice.mockImplementationOnce(async () => {
+      Object.assign(h.client, { motorState: 'unloaded' });
+    });
 
     // Pre-condition: the ticket's bug — get_state reports stale loaded/active.
     const before = await h.invoke('device.get_state', {});
