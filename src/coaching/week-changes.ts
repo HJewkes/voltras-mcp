@@ -16,6 +16,7 @@ import { minutesAllowed, sessionMinutesOf, setCeilings } from './dose.js';
 import { easedRows, liftsHeldByEasy } from './easy-days.js';
 import { COACH_NUMBERS } from './numbers.js';
 import type {
+  KnownLoad,
   LifterReport,
   PlannedDay,
   PlannedWeek,
@@ -209,13 +210,7 @@ function loadChange(
   const { load, reason, evidence, isRise } = next;
   if (load === null) return null;
   const held = isRise && !mayGrow;
-  const to = held
-    ? {
-        ...load,
-        lbs: load.from.liftedLbs,
-        from: { ...load.from, rule: 'last_working_sets' as const },
-      }
-    : load;
+  const to = held ? asLifted(load) : load;
   const isPlanned = planned?.lbs === to.lbs && planned.scale === to.scale;
   // A lift that did not earn a step is never raised to meet an old load either.
   const isHold = to.from.rule === 'last_working_sets';
@@ -236,6 +231,12 @@ function loadChange(
     basedOn: fingerprintOf(rows),
   };
 }
+
+const asLifted = (load: KnownLoad): KnownLoad => ({
+  ...load,
+  lbs: load.from.liftedLbs,
+  from: { ...load.from, rule: 'last_working_sets' },
+});
 
 const isLighter = (planned: PlannedWeight | null, to: PlannedWeight): boolean =>
   planned !== null && planned.scale === to.scale && planned.lbs < to.lbs;
@@ -281,8 +282,8 @@ function repChange(
 // --- sets ---
 
 interface SetsRead {
-  readonly changes: readonly ChangeOf<'sets'>[];
-  /** Lifts whose one change is now a set, in place of a load or a rep. */
+  readonly changes: readonly ChangeOf<'sets' | 'load'>[];
+  /** Lifts whose one change is now one of these, in place of a raise. */
   readonly changed: ReadonlySet<string>;
   readonly unknowns: readonly Unknown[];
 }
@@ -301,49 +302,84 @@ function recoveryOf(context: WeekContext, muscle: TitanMuscleGroup): Recovery | 
 }
 
 function setChanges(context: WeekContext, work: readonly LiftWork[]): SetsRead {
-  const drops = droppedSets(context, work);
-  const changed = new Set(drops.map(({ exerciseId }) => exerciseId));
+  const eased = easedForSoreness(context, work);
+  const changed = new Set(eased.map(({ exerciseId }) => exerciseId));
   const added = isReturning(context)
     ? { changes: [], unknowns: [] }
     : addedSets(
         context,
         work.filter(({ lift, change }) => change === null && !changed.has(lift.exerciseId)),
       );
-  return { changes: [...drops, ...added.changes], changed, unknowns: added.unknowns };
+  return { changes: [...eased, ...added.changes], changed, unknowns: added.unknowns };
 }
 
 const mostSets = ({ lift }: LiftWork): number => Math.max(...lift.rows.map(({ row }) => row.sets));
 
+const LAST_TO_DROP = 3;
+
 /**
- * A raise is given up before a cut in load is, and a lift with no change before either. A lift that
- * is clearly too light keeps its raise: a set less would leave it too light for good.
+ * Which lift a set comes off first: one with no change, then one that would go up. A lift planned
+ * below what was just lifted comes after those, since losing its change takes it back down. One
+ * that is clearly too light keeps its raise, and a cut in load is never given up.
  */
-function dropOrder({ change, next, mayGrow }: LiftWork): number {
+function dropOrder(work: LiftWork): number {
+  const { change, next, mayGrow } = work;
   if (change === null) return 0;
   const isRaise = change.kind === 'reps' || next.isRise;
-  return isRaise && !(next.isTooLight && mayGrow) ? 1 : 2;
+  if (!isRaise || (next.isTooLight && mayGrow)) return LAST_TO_DROP;
+  return raiseFromBelow(work) === null ? 1 : 2;
 }
 
-/** One set off one lift for each muscle that was still sore at its next session. */
-function droppedSets(context: WeekContext, work: readonly LiftWork[]): ChangeOf<'sets'>[] {
+/** The raise of a lift planned lighter than it was just lifted. After pain, lighter is right. */
+function raiseFromBelow({ change, mayGrow }: LiftWork): ChangeOf<'load'> | null {
+  if (!mayGrow || change?.kind !== 'load') return null;
+  return isLighter(change.from, asLifted(change.to)) ? change : null;
+}
+
+/** One set less, or no more weight, on one lift for each muscle still sore at its next session. */
+function easedForSoreness(
+  context: WeekContext,
+  work: readonly LiftWork[],
+): ChangeOf<'sets' | 'load'>[] {
   const muscles = [...new Set(work.flatMap(({ lift }) => lift.muscles))];
-  const drops = new Map<string, ChangeOf<'sets'>>();
+  const eased = new Map<string, ChangeOf<'sets' | 'load'>>();
   for (const muscle of muscles) {
     const report = recoveryOf(context, muscle);
     if (report?.value !== 'still_sore') continue;
     const trains = work.filter(({ lift }) => lift.muscles.includes(muscle));
-    if (trains.some(({ lift }) => drops.has(lift.exerciseId))) continue;
-    const lift = trains
-      .filter((one) => mostSets(one) > 1 && dropOrder(one) < 2)
-      .sort((a, b) => dropOrder(a) - dropOrder(b) || mostSets(b) - mostSets(a))[0]?.lift;
-    if (lift === undefined) continue;
-    const text = `Your ${plain(muscle)} ${isPlural(muscle) ? 'were' : 'was'} still sore at the next session, so do a set less.`;
-    const reason = reasonOf('set_dropped', text, ['setsDropped']);
-    const at = lift.rows.reduce((best, one) => (one.row.sets > best.row.sets ? one : best));
-    const step = -COACH_NUMBERS.setsDropped.value;
-    drops.set(lift.exerciseId, setChange(at, step, reason, [report.on]));
+    if (trains.some(({ lift }) => eased.has(lift.exerciseId))) continue;
+    const one = trains
+      .filter((each) => mostSets(each) > 1 && dropOrder(each) < LAST_TO_DROP)
+      .sort((a, b) => dropOrder(a) - dropOrder(b) || mostSets(b) - mostSets(a))[0];
+    if (one === undefined) continue;
+    eased.set(one.lift.exerciseId, easierFor(one, muscle, report.on));
   }
-  return [...drops.values()];
+  return [...eased.values()];
+}
+
+function easierFor(
+  work: LiftWork,
+  muscle: TitanMuscleGroup,
+  saidOn: string,
+): ChangeOf<'sets' | 'load'> {
+  const sore = `Your ${plain(muscle)} ${isPlural(muscle) ? 'were' : 'was'} still sore at the next session`;
+  const raise = raiseFromBelow(work);
+  if (raise !== null) return heldLoad(raise, sore);
+  const { rows } = work.lift;
+  const reason = reasonOf('set_dropped', `${sore}, so do a set less.`, ['setsDropped']);
+  const at = rows.reduce((best, one) => (one.row.sets > best.row.sets ? one : best));
+  return setChange(at, -COACH_NUMBERS.setsDropped.value, reason, [saidOn]);
+}
+
+/** The load just lifted, in place of a raise. */
+function heldLoad({ repsBy: _, ...change }: ChangeOf<'load'>, sore: string): ChangeOf<'load'> {
+  const to = asLifted(change.to);
+  return {
+    ...change,
+    key: `load/${change.exerciseId}/${change.evidence.join('+')}/${to.lbs}`,
+    to,
+    reason: reasonOf('load_waits_for_soreness', `${sore}, so no weight is added.`),
+  };
 }
 
 function setChange(
