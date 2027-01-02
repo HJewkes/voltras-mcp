@@ -6,7 +6,7 @@
 
 import { addDays } from '../plan/block-calendar.js';
 import type { StoredTrainingBlock } from '../store/types.js';
-import type { BriefAdvisory } from './plan-brief-advisories.js';
+import type { BriefAdvisory } from './brief-advisory.js';
 import type { TierSignal } from './tier-signal.js';
 
 const LADDER = 'rp:rp-s2-fatigue-reduction-ladder';

@@ -94,6 +94,7 @@ export const bestSingle = ({ load, reps }: SessionSet): number =>
 
 export interface LiftPoint {
   readonly on: string;
+  readonly sessionId: string;
   readonly sets: readonly SessionSet[];
   readonly top: SessionSet;
   readonly isEasy: boolean;
@@ -103,7 +104,7 @@ export interface LiftPoint {
 /** One lift's days, oldest first. An easy day is never a record and never beaten by one. */
 export function liftPoints(log: readonly Session[], liftId: string): LiftPoint[] {
   let best = 0;
-  return log.flatMap(({ on, lifts, isEasy }) => {
+  return log.flatMap(({ on, sessionId, lifts, isEasy }) => {
     const sets = lifts.find((one) => one.liftId === liftId)?.sets ?? [];
     const [first, ...rest] = sets;
     if (first === undefined) return [];
@@ -111,7 +112,7 @@ export function liftPoints(log: readonly Session[], liftId: string): LiftPoint[]
     const single = bestSingle(top);
     const isRecord = !isEasy && best > 0 && single > best + 0.01;
     if (!isEasy) best = Math.max(best, single);
-    return [{ on, sets, top, isEasy, isRecord }];
+    return [{ on, sessionId, sets, top, isEasy, isRecord }];
   });
 }
 
