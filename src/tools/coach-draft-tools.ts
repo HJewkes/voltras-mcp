@@ -279,7 +279,7 @@ async function assertStillTrue(
   if (request.avoid === undefined) {
     throw new ToolError(
       'AVOID_NOT_ASKED',
-      'Ask whether there is any movement to avoid. Then draft again with the answer, even if it is none.',
+      "Ask which movements to avoid, then draft again. 'None' is an answer too.",
     );
   }
   const again = await draftFromStore(state, request);
