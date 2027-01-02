@@ -5,7 +5,7 @@
 import { selectReEntry, type ReEntryRead } from '../../../analytics/re-entry.js';
 import { profileBreakDays } from '../../../analytics/re-entry-window.js';
 import { readTrainingDaysMatching } from '../../../analytics/training-days.js';
-import type { PlannedDay, PlannedWeek, Weekday } from '../../../coaching/types.js';
+import type { PlannedDay, PlannedLift, PlannedWeek, Weekday } from '../../../coaching/types.js';
 import { missedDays } from '../../../coaching/week-days.js';
 import {
   addDays,
@@ -15,6 +15,7 @@ import {
   type BlockCalendar,
   type CalendarWeek,
 } from '../../../plan/block-calendar.js';
+import { coachedWeight } from '../../../plan/planned-weight-view.js';
 import { isRestTemplate, trainingDayKey } from '../../../plan/lint-plan.js';
 import { COMMITMENT_WEEKDAYS } from '../../../schemas/accountability.js';
 import {
@@ -93,9 +94,11 @@ export async function readWeek(
     startsOn: calendar.startsOn,
     easy: calendar.isDeload,
     // The rules are not told of a skipped day, as in a weekly review: it is neither missed nor taken.
-    days: days
-      .filter(({ status }) => status !== 'skipped')
-      .map((day) => plannedDayOf(day, calendar)),
+    days: await Promise.all(
+      days
+        .filter(({ status }) => status !== 'skipped')
+        .map((day) => plannedDayOf(reads, day, calendar)),
+    ),
   };
   const done = days.filter(({ status }) => status === 'done').map(({ template }) => template.id);
   const missed = missedDays(
@@ -194,7 +197,11 @@ function dateOf(template: StoredWorkoutTemplate, startsOn: string, at: number): 
   return weekday === -1 ? null : addDays(startsOn, weekday);
 }
 
-function plannedDayOf(day: StoredDay, { startsOn, endsOn }: CalendarWeek): PlannedDay {
+async function plannedDayOf(
+  reads: Reads,
+  day: StoredDay,
+  { startsOn, endsOn }: CalendarWeek,
+): Promise<PlannedDay> {
   const { template, rows } = day;
   const date = day.movedTo ?? day.plannedOn;
   const isInWeek = date !== null && startsOn <= date && date <= endsOn;
@@ -202,19 +209,20 @@ function plannedDayOf(day: StoredDay, { startsOn, endsOn }: CalendarWeek): Plann
     dayId: template.id,
     weekday: isInWeek ? (weekdayName(date) as Weekday) : null,
     name: template.name,
-    lifts: rows.map((row) => ({
-      rowId: row.id,
-      exerciseId: row.exerciseId,
-      sets: row.targetSets,
-      repsLow: row.targetRepsLow ?? null,
-      repsHigh: row.targetRepsHigh ?? null,
-      rir: row.targetRir ?? null,
-      restSec: row.restSec ?? null,
-      weight:
-        row.targetWeightLbs === undefined
-          ? null
-          : { lbs: row.targetWeightLbs, scale: row.targetWeightScale ?? null },
-    })),
+    lifts: await Promise.all(rows.map((row) => plannedLiftOf(reads, row))),
+  };
+}
+
+async function plannedLiftOf(reads: Reads, row: StoredPlannedExercise): Promise<PlannedLift> {
+  return {
+    rowId: row.id,
+    exerciseId: row.exerciseId,
+    sets: row.targetSets,
+    repsLow: row.targetRepsLow ?? null,
+    repsHigh: row.targetRepsHigh ?? null,
+    rir: row.targetRir ?? null,
+    restSec: row.restSec ?? null,
+    weight: coachedWeight(row, await reads.units(row.exerciseId)),
   };
 }
 

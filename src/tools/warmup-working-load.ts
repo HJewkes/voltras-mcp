@@ -61,7 +61,8 @@ function statedLoad(lbs: number, input: WarmupRampInput, lift: LiftUnits): Worki
 }
 
 function statedTotal(lbs: number): WorkingLoad {
-  const row = { targetWeightLbs: lbs, targetWeightScale: 'bar_total' as const };
+  const scale = 'bar_total' as const;
+  const row = { targetWeightLbs: lbs, targetWeightScale: scale, targetLoadBasis: undefined };
   const setting = plannedUnitSetting(row, 'shared_bar', UNIT_LADDER);
   if (setting.kind === 'no_load') {
     throw refusal(`Two units cannot be set to ${lbs} lb both cables together.`);

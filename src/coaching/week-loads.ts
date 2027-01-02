@@ -16,7 +16,7 @@ import {
   type ReturnStepGate,
 } from '../analytics/re-entry.js';
 import { loggedLoadStepLbs } from '../analytics/rir-effort-gate.js';
-import type { LiftUnits } from '../plan/lift-units.js';
+import { isFreeWeight, type LiftUnits } from '../plan/lift-units.js';
 import { rowOrLoggedReps } from '../store/rep-count.js';
 import type { StoredPlannedExercise } from '../store/types.js';
 import { selectWorkingSets } from '../store/working-sets.js';
@@ -77,7 +77,7 @@ export interface NextLoad {
 export function scaleOf(units: LiftUnits): LoadScale | null {
   if (units === 'unreadable') return null;
   if (units === 'shared_bar') return 'bar_total';
-  return units === 'no_unit' ? 'free_weight' : 'each_unit';
+  return isFreeWeight(units) ? 'free_weight' : 'each_unit';
 }
 
 /** How many units share the number. */

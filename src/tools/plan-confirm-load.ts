@@ -13,7 +13,7 @@ import { UNIT_LADDER } from '../analytics/bar-target.js';
 import { todayLocal } from '../analytics/training-days.js';
 import { UserFacingError } from '../errors.js';
 import { isWorkoutDone, resolveCurrentBlock } from '../plan/current-block.js';
-import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
+import { isFreeWeight, readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
 import { describePlannedLoad, type PlannedLoad } from '../plan/planned-load-read.js';
 import type { PlanExerciseConfirmLoadInput } from '../schemas/plan.js';
 import type { KeptReason } from '../store/kept-reason.js';
@@ -93,6 +93,9 @@ const LISTED: Record<LiftUnits, string> = {
   not_stated: 'Nothing written. No card says how two units are joined: confirm the card first.',
   unreadable: 'Nothing written. The card is unreadable or contradicts itself: confirm it first.',
   no_unit: 'Nothing written. A free-weight lift: no unit holds this load.',
+  two_dumbbells:
+    'Nothing written. Ask if the number is one dumbbell or the pair, and write the row again ' +
+    'with `targetLoadBasis`.',
 };
 
 const TEXTS_DIFFER =
@@ -217,7 +220,7 @@ function scaleFor(
   lift: LiftUnits,
   answered: OpenRow[],
 ): PlannedWeightScale {
-  if (lift === 'not_stated' || lift === 'unreadable' || lift === 'no_unit') {
+  if (lift === 'not_stated' || lift === 'unreadable' || isFreeWeight(lift)) {
     throw new ToolError('LIFT_UNITS_UNKNOWN', LISTED[lift]);
   }
   if (lift !== 'shared_bar') {

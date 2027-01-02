@@ -7,7 +7,7 @@ import type { Exercise } from '../../../exercises/exercise-service.js';
 import type { Load, LoadScale } from '../../../coaching/types.js';
 import { barLiftKind } from '../../../exercises/bar-lift.js';
 import { defaultLoadBasis } from '../../../exercises/load-basis.js';
-import type { LiftUnits } from '../../../plan/lift-units.js';
+import { isFreeWeight, type LiftUnits } from '../../../plan/lift-units.js';
 import { eachDumbbell } from '../../../plan/planned-scale.js';
 import { isLoggedSet } from '../../../store/rep-count.js';
 import type { SetHead, StoredPlannedExercise } from '../../../store/types.js';
@@ -30,7 +30,7 @@ function readingOf(
   units: LiftUnits,
   exercise: Exercise | undefined,
 ): ReadAs | null {
-  if (units === 'no_unit' && exercise !== undefined) {
+  if (isFreeWeight(units) && exercise !== undefined) {
     if (defaultLoadBasis(exercise) !== 'dumbbell_each') return WHOLE_WEIGHT;
     return basis === undefined ? null : EACH_DUMBBELL;
   }
@@ -93,7 +93,7 @@ export function fitsLift(
 const MOST_LBS = 2000;
 
 function scalesOf(units: LiftUnits, exercise: Exercise | undefined): readonly LoadScale[] {
-  if (units === 'no_unit') return ['free_weight'];
+  if (isFreeWeight(units)) return ['free_weight'];
   if (units === 'shared_bar') return ['bar_total'];
   if (units === 'unreadable') return [];
   // Nobody said how its units are joined, so on a bar lift the number may be either.
@@ -104,6 +104,6 @@ function scalesOf(units: LiftUnits, exercise: Exercise | undefined): readonly Lo
 /** The step one tap makes: the units' own, twice that on a bar's total, or the smallest plates. */
 export function stepFor(units: LiftUnits, exercise: Exercise | undefined): number {
   if (units === 'shared_bar') return 2 * DEFAULT_STEP_LBS;
-  if (units !== 'no_unit' || exercise === undefined) return DEFAULT_STEP_LBS;
+  if (!isFreeWeight(units) || exercise === undefined) return DEFAULT_STEP_LBS;
   return defaultLoadBasis(exercise) === 'bar_and_plates' ? BARBELL_STEP_LBS : DUMBBELL_STEP_LBS;
 }

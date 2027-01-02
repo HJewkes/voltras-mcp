@@ -10,6 +10,7 @@ import {
   type PlannedLoadRow,
   type PlannedUnitSetting,
 } from './planned-load.js';
+import { statedPlannedLoad } from './planned-weight-view.js';
 
 export type PlannedLoad = PlannedUnitSetting & {
   /** The numbers to say, or what to ask before any load is set. */
@@ -34,6 +35,8 @@ const ASK: Record<Exclude<NoLoadReason, 'no_weight'>, string> = {
   out_of_range: 'A unit cannot be set to this. Ask for another number; set no load.',
 };
 
+const ASK_DUMBBELLS =
+  'Nobody said if this is one dumbbell or the pair. Ask, and name no load until then.';
 const ASK_UNMARKED = 'The row never said if that is each unit or both; ask before the first set.';
 const CHECK_ONE_UNIT = 'Say the number and ask if it is right.';
 
@@ -59,7 +62,15 @@ export function describePlannedLoad(row: PlannedLoadRow, lift: LiftUnits): Plann
     return { ...setting, note, ...joining, ...(unmarked ? { scale: 'not_stored' as const } : {}) };
   }
   if (setting.reason === 'no_weight') return undefined;
+  if (lift === 'two_dumbbells') return { ...setting, note: dumbbellNote(row, lift) };
   return { ...setting, note: ASK[setting.reason], ...joining };
+}
+
+/** What the number of a lift with a dumbbell in each hand counts, or what to ask. */
+function dumbbellNote(row: PlannedLoadRow, lift: LiftUnits): string {
+  const load = statedPlannedLoad(row, lift);
+  if (load === undefined) return ASK_DUMBBELLS;
+  return `${load.perUnitLbs} lb each dumbbell. ${ASK.not_on_units}`;
 }
 
 function settingNote(setting: Extract<PlannedUnitSetting, { kind: 'set' }>): string {

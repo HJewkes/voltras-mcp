@@ -22,7 +22,7 @@ import type {
 } from '../coaching/types.js';
 import { isLoggedLift } from '../exercises/logged-lift.js';
 import { isWorkoutDone } from '../plan/current-block.js';
-import { readLiftUnits } from '../plan/lift-units.js';
+import { isFreeWeight, readLiftUnits } from '../plan/lift-units.js';
 import type { ServerState } from '../state/server-state.js';
 import { asBarEfforts, statedCardCoupling, withNeededReps } from '../store/bar-efforts.js';
 import { setPurposeOf } from '../store/set-purpose.js';
@@ -105,7 +105,7 @@ async function readLifts(state: ServerState, nowIso: string): Promise<LiftHistor
   for (const { id } of COACH_CATALOG) {
     const sessions = await readLiftSessions(state, id, nowIso, endedOn);
     const units = await readLiftUnits(state, id);
-    if (sessions.length === 0 && (units === 'not_stated' || units === 'no_unit')) continue;
+    if (sessions.length === 0 && (units === 'not_stated' || isFreeWeight(units))) continue;
     const found = sessions.length === 0 ? null : await readTopLoadTrend(state, id);
     const edit = { outgoingExerciseId: id, incomingExerciseId: id };
     const { trend, slopeLbsPerWeek, windowDays } = swapCheckOf(edit, found);

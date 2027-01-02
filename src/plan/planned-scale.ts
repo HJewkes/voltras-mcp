@@ -81,9 +81,12 @@ export function stampLoadReason<T extends ReasonedRow>(
 }
 
 /** A pair's weight as that of one of the two, which is how sets are logged and loads are shown. */
-export function eachDumbbell<T extends Pick<ReasonedRow, 'targetWeightLbs' | 'targetLoadBasis'>>(
-  row: T,
-): T {
+export function eachDumbbell<
+  T extends {
+    targetWeightLbs?: number | undefined;
+    targetLoadBasis?: TargetLoadBasis | undefined;
+  },
+>(row: T): T {
   if (row.targetLoadBasis !== 'dumbbell_pair' || row.targetWeightLbs === undefined) return row;
   return { ...row, targetWeightLbs: row.targetWeightLbs / 2, targetLoadBasis: 'dumbbell_each' };
 }

@@ -1885,8 +1885,9 @@ function liftUnitsSource(
     },
     exercises: {
       getById: (id) => {
-        const cableEquivalent = state.exercises?.getById(id)?.cableEquivalent;
-        return cableEquivalent === undefined ? undefined : { id, cableEquivalent };
+        const { cableEquivalent, equipment } = state.exercises?.getById(id) ?? {};
+        const isKnown = cableEquivalent !== undefined && equipment !== undefined;
+        return isKnown ? { id, cableEquivalent, equipment } : undefined;
       },
     },
   };

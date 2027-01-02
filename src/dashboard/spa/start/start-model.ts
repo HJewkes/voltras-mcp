@@ -8,7 +8,7 @@ import { localDate } from '../../../analytics/training-days.js';
 import { formatMass, type MassUnit } from '../live-page/mass';
 import type { SessionModel } from '../live-page/model';
 import { mapPlannedExercises } from '../panels/live-view';
-import { shownPlannedLbs } from '../planned-weight-text';
+import { loggedScaleLbs, shownPlannedLbs } from '../planned-weight-text';
 import { dayText } from '../weight/weight-model';
 
 /**
@@ -59,8 +59,10 @@ export function loadNote(exercise: TodaysExercise, unit: MassUnit): string | nul
   if (changeLbs === undefined) return null;
   if (changeLbs === 0) return LINES.same.text;
   const line = changeLbs > 0 ? LINES.up : LINES.down;
-  const plannedLbs = shownPlannedLbs(weightLbs, weightReading);
-  return fillSlots(line.text, { load: changeAmount(plannedLbs, changeLbs, unit) });
+  const plannedLbs = shownPlannedLbs(loggedScaleLbs(weightLbs, weightReading), weightReading);
+  const each = weightReading?.counts === 'pair' || weightReading?.counts === 'each_dumbbell';
+  const load = `${changeAmount(plannedLbs, changeLbs, unit)}${each ? ' each' : ''}`;
+  return fillSlots(line.text, { load });
 }
 
 /** In kg, the difference between the two loads as shown, so it adds up with the number beside it. */

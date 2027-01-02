@@ -16,6 +16,8 @@ export function loadChange(
   if (planned === undefined || !isSameSetup(last, lift, planned.totalLbs !== undefined)) {
     return undefined;
   }
+  // One dumbbell's weight is compared only with sets that say they counted one.
+  if (last.some(({ isPerHand }) => isPerHand !== planned.perHand)) return undefined;
   const lastLbs = topLoad(last);
   return lastLbs === undefined ? undefined : (planned.totalLbs ?? planned.perUnitLbs) - lastLbs;
 }

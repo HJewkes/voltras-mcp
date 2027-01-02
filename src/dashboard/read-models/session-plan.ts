@@ -12,6 +12,7 @@
 
 import { resolveTargetTempo } from '../tempo-defaults.js';
 import type { LiftUnits } from '../../plan/lift-units.js';
+import { eachDumbbell } from '../../plan/planned-scale.js';
 import { readPlannedWeight, type PlannedWeightReading } from '../../plan/planned-weight-view.js';
 import type { PlanGoalKind, StoredPlannedExercise } from '../../store/types.js';
 import type { Tier, TierConfidence, TierSource } from '../../tools/tier-signal.js';
@@ -124,7 +125,8 @@ export function buildSessionPlanView(
   const prescription: PrescriptionView = { source: 'prescribed', sets: match.targetSets };
   if (match.targetRepsLow !== undefined) prescription.repsLow = match.targetRepsLow;
   if (match.targetRepsHigh !== undefined) prescription.repsHigh = match.targetRepsHigh;
-  if (match.targetWeightLbs !== undefined) prescription.weightLbs = match.targetWeightLbs;
+  const weightLbs = eachDumbbell(match).targetWeightLbs;
+  if (weightLbs !== undefined) prescription.weightLbs = weightLbs;
   if (match.targetRpe !== undefined) prescription.rpe = match.targetRpe;
   if (match.restSec !== undefined) prescription.restSec = match.restSec;
   if (match.goalKind !== undefined) prescription.goalKind = match.goalKind;

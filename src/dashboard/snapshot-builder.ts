@@ -21,6 +21,7 @@ import {
   type SnapshotRest,
   type SnapshotSet,
 } from './read-models/index.js';
+import type { Exercise } from '../exercises/exercise-service.js';
 import { completedSetsForExercise, resolveRestLength } from '../analytics/rest-defaults.js';
 import {
   getReferenceSetupCard,
@@ -89,6 +90,7 @@ export interface SnapshotCatalogEntry {
   movementPattern?: string;
   /** False for a lift no unit measures (VW-1176). */
   cableEquivalent?: boolean;
+  equipment?: Exercise['equipment'];
   /** Feeds the digest-seeded {@link SetupCard} default (VW-275) when nothing is confirmed. */
   cableSetup?: { cablePath: string };
 }

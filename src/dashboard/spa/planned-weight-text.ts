@@ -11,15 +11,34 @@ export function withWeightReading(
   unit: MassUnit,
 ): string {
   if (reading?.counts === 'unclear') return `${value}, each or total?`;
-  if (reading?.counts === 'each') return `${value} each`;
+  if (reading?.counts === 'each_or_pair') return `${value}, each or pair?`;
+  if (reading?.counts === 'each' || reading?.counts === 'each_dumbbell') return `${value} each`;
+  if (reading?.counts === 'pair') return `${value} pair${eachText(reading, unit)}`;
   if (reading?.counts !== 'total') return value;
-  if (reading.eachLbs === undefined) return `${value} total`;
-  return `${value} total (${formatMass(reading.eachLbs, unit).value} each)`;
+  return `${value} total${eachText(reading, unit)}`;
 }
+
+const eachText = ({ eachLbs }: PlannedWeightReading, unit: MassUnit): string =>
+  eachLbs === undefined ? '' : ` (${formatMass(eachLbs, unit).value} each)`;
+
+/** The number a set of the lift is logged at: one dumbbell's for a pair, else the plan's own. */
+export function loggedScaleLbs(
+  weightLbs: number,
+  reading: PlannedWeightReading | undefined,
+): number {
+  return reading?.counts === 'pair' ? (reading.eachLbs ?? weightLbs) : weightLbs;
+}
+
+/** On a wall of totals, one unit's number needs the mark as much as one nobody explained. */
+const MARKED_ON_WALL: ReadonlySet<PlannedWeightReading['counts']> = new Set([
+  'each',
+  'unclear',
+  'each_or_pair',
+]);
 
 /** Whether a wall that shows a shared bar's total may show this number with no mark on it. */
 export function isWallNumberClear(reading: PlannedWeightReading | undefined): boolean {
-  return reading === undefined || reading.counts === 'total' || reading.counts === 'plain';
+  return reading === undefined || !MARKED_ON_WALL.has(reading.counts);
 }
 
 /** The planned load a screen names: on a shared bar, what the two units add up to once set. */
@@ -27,7 +46,8 @@ export function shownPlannedLbs(
   weightLbs: number,
   reading: PlannedWeightReading | undefined,
 ): number {
-  return reading?.eachLbs === undefined ? weightLbs : reading.eachLbs * 2;
+  const isSettable = reading?.counts === 'total' && reading.eachLbs !== undefined;
+  return isSettable ? reading.eachLbs! * 2 : weightLbs;
 }
 
 /**

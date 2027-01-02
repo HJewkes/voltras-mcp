@@ -6,7 +6,6 @@ import { loadChange } from '../../../dashboard/read-models/load-change.js';
 import { readLastSession } from '../../../dashboard/read-models/session-previous.js';
 import { reasonFromKept } from '../../../coaching/load-reasons.js';
 import type { BlockGoal, Reason } from '../../../coaching/types.js';
-import { eachDumbbell } from '../../../plan/planned-scale.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
 import type { RowWeight } from '../../../plan/todays-plan.js';
 import {
@@ -84,7 +83,7 @@ async function sinceLast(
 ): Promise<SinceLast> {
   if (!('reads' in load)) return { kind: 'not_known' };
   const last = await readLastSession(reads.liftStore, row.exerciseId, before);
-  const byLbs = last?.previous && loadChange(eachDumbbell(row), units, last.previous.sets);
+  const byLbs = last?.previous && loadChange(row, units, last.previous.sets);
   if (last === null || byLbs == null) return { kind: 'not_known' };
   if (byLbs !== 0) return { kind: 'load', byLbs };
   const by = row.targetSets - (await effortsFor(reads, row.exerciseId, last.rows)).length;

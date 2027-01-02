@@ -160,10 +160,8 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'plan/planned-load-read.ts',
       'plan/planned-load.ts',
       'plan/planned-weight-view.ts',
-      'tools/coach-week-input.ts',
       'tools/warmup-working-load.ts',
       'ui/planner/store/loads.ts',
-      'ui/planner/store/plan.ts',
     ],
   ],
   [

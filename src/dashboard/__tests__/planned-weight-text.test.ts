@@ -18,7 +18,7 @@ const BAR = 'vts-squat';
 
 describe('readPlannedWeight (VW-1176)', () => {
   const read = (lift: LiftUnits, row: Partial<StoredPlannedExercise> = {}): unknown =>
-    readPlannedWeight({ targetWeightLbs: 80, ...row }, lift);
+    readPlannedWeight({ targetWeightLbs: 80, targetLoadBasis: undefined, ...row }, lift);
 
   it.each<[LiftUnits, string]>([
     ['shared_bar', 'unclear'],
