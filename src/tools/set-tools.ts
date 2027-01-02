@@ -144,6 +144,7 @@ import { beginSetStart, type SetStartLatch } from '../state/set-start-latch.js';
 import { startMotor, trackLoadStart, watchForRelease } from './motor-start.js';
 import {
   describeMotorRelease,
+  isStreamStalledAfterSave,
   requestReleaseWhenStill,
   settleMotorRelease,
   stopSlotMotorForRest,
@@ -1133,7 +1134,7 @@ async function endSetTool(
     ...(await barCountField(state, stored)),
     ...(await barLoadField(state.store, stored)),
     closed_by: closedByFor('tool', stored.partialReason),
-    ...motorStopReport(state, slotId, motorStop),
+    ...(await motorStopReport(state, slotId, motorStop)),
   };
 }
 
@@ -1155,18 +1156,19 @@ const ENGAGED_WITHOUT_RECORDING_NOTE =
  * `set.end`'s account of the between-sets stop; silent only when the stop was
  * confirmed, or when nothing was sent and the cable reads unloaded.
  */
-export function motorStopReport(
+export async function motorStopReport(
   state: ServerState,
   slotId: string,
   outcome: SetEndRelease | undefined,
-): {
+): Promise<{
   motor_stop?: SetEndRelease;
   motor_stop_note?: string;
-} {
+}> {
   if (outcome === undefined) return {};
   const slot = getSlot(state, slotId);
   if (outcome === 'pending_until_still') {
-    const release = describeMotorRelease(state, slot);
+    const stalled = await isStreamStalledAfterSave(slot);
+    const release = describeMotorRelease(state, slot, Date.now(), stalled);
     return { motor_stop: outcome, motor_stop_note: String(release?.note ?? '') };
   }
   const note = isReleaseHeld(slot)

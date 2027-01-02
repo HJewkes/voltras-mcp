@@ -31,8 +31,8 @@ function setWithId(id: string): StoredSet {
   };
 }
 
-function declareMaintenance(): Promise<unknown> {
-  return store.declareDietPhase({
+function declareMaintenance(tx: SessionStore): Promise<unknown> {
+  return tx.declareDietPhase({
     userId: LOCAL_USER_ID,
     phase: 'maintenance',
     startedAt: '2026-09-01T00:00:00.000Z',
@@ -64,9 +64,9 @@ afterEach(async () => {
 
 describe('store.transaction', () => {
   it('commits a set and a diet phase written inside it together', async () => {
-    const result = await store.transaction(async () => {
-      await store.putSet(setWithId('set-a'));
-      await declareMaintenance();
+    const result = await store.transaction(async (tx) => {
+      await tx.putSet(setWithId('set-a'));
+      await declareMaintenance(tx);
       return 'done';
     });
 
@@ -75,9 +75,9 @@ describe('store.transaction', () => {
   });
 
   it('rolls both writes back when fn throws after they land', async () => {
-    const run = store.transaction(async () => {
-      await store.putSet(setWithId('set-a'));
-      await declareMaintenance();
+    const run = store.transaction(async (tx) => {
+      await tx.putSet(setWithId('set-a'));
+      await declareMaintenance(tx);
       throw new Error('caller failed');
     });
 
@@ -86,14 +86,14 @@ describe('store.transaction', () => {
   });
 
   it('keeps the outer writes when the caller catches a nested throw', async () => {
-    await store.transaction(async () => {
-      await store.putSet(setWithId('set-a'));
-      const inner = store.transaction(async () => {
-        await declareMaintenance();
+    await store.transaction(async (tx) => {
+      await tx.putSet(setWithId('set-a'));
+      const inner = tx.transaction(async (nested) => {
+        await declareMaintenance(nested);
         throw new Error('inner failed');
       });
       await expect(inner).rejects.toThrow('inner failed');
-      await store.putSet(setWithId('set-b'));
+      await tx.putSet(setWithId('set-b'));
     });
 
     expect(await persisted('set-a')).toEqual({ set: true, dietPhases: 0 });
@@ -101,21 +101,21 @@ describe('store.transaction', () => {
   });
 
   it('nests a transaction inside a nested one, in sequence', async () => {
-    await store.transaction(() =>
-      store.transaction(() => store.transaction(() => store.putSet(setWithId('set-a')))),
+    await store.transaction((tx) =>
+      tx.transaction((nested) => nested.transaction((last) => last.putSet(setWithId('set-a')))),
     );
 
     expect(await store.getSet('set-a')).toBeDefined();
   });
 
   it('refuses a nested transaction opened beside one still open, and keeps the first', async () => {
-    const settled = await store.transaction(() =>
+    const settled = await store.transaction((tx) =>
       Promise.allSettled([
-        store.transaction(async () => {
-          await store.putSet(setWithId('set-a'));
+        tx.transaction(async (nested) => {
+          await nested.putSet(setWithId('set-a'));
           await nextTurn();
         }),
-        store.transaction(() => store.putSet(setWithId('set-b'))),
+        tx.transaction((nested) => nested.putSet(setWithId('set-b'))),
       ]),
     );
 
@@ -134,8 +134,8 @@ describe('store.transaction', () => {
     await writer.putSession({ id: 'sess-1', startedAt: AT });
     const reader = openTestStore({ path: join(dir, 'store.sqlite') });
     try {
-      await writer.transaction(async () => {
-        await writer.putSet(setWithId('set-a'));
+      await writer.transaction(async (tx) => {
+        await tx.putSet(setWithId('set-a'));
         await nextTurn();
         expect(await reader.getSet('set-a')).toBeUndefined();
       });
@@ -149,9 +149,9 @@ describe('store.transaction', () => {
 
   it('serialises two concurrent transactions instead of interleaving them', async () => {
     const order: string[] = [];
-    const inTurn = (label: string, setId: string) => async () => {
+    const inTurn = (label: string, setId: string) => async (tx: SessionStore) => {
       order.push(`${label} start`);
-      await store.putSet(setWithId(setId));
+      await tx.putSet(setWithId(setId));
       await nextTurn();
       order.push(`${label} end`);
     };
@@ -167,8 +167,8 @@ describe('store.transaction', () => {
 
   it('keeps the queue moving after a transaction throws', async () => {
     const failed = store.transaction(() => Promise.reject(new Error('first failed')));
-    const next = store.transaction(async () => {
-      await store.putSet(setWithId('set-b'));
+    const next = store.transaction(async (tx) => {
+      await tx.putSet(setWithId('set-b'));
       return 'ran';
     });
 
@@ -183,8 +183,8 @@ describe('store.transaction foreign-access guard', () => {
       setImmediate(() => resolve(store.putSet(setWithId('set-foreign')).catch((err) => err)));
     });
 
-    await store.transaction(async () => {
-      await store.putSet(setWithId('set-a'));
+    await store.transaction(async (tx) => {
+      await tx.putSet(setWithId('set-a'));
       await nextTurn();
     });
 
@@ -198,8 +198,8 @@ describe('store.transaction foreign-access guard', () => {
       setImmediate(() => resolve(store.getSet('set-a').catch((err) => err)));
     });
 
-    await store.transaction(async () => {
-      await store.putSet(setWithId('set-a'));
+    await store.transaction(async (tx) => {
+      await tx.putSet(setWithId('set-a'));
       await nextTurn();
     });
 
@@ -207,9 +207,9 @@ describe('store.transaction foreign-access guard', () => {
   });
 
   it('lets a timer the owner schedules and awaits join the transaction', async () => {
-    const run = store.transaction(async () => {
-      await new Promise((resolve) => setImmediate(() => resolve(declareMaintenance())));
-      await store.putSet(setWithId('set-a'));
+    const run = store.transaction(async (tx) => {
+      await new Promise((resolve) => setImmediate(() => resolve(declareMaintenance(tx))));
+      await tx.putSet(setWithId('set-a'));
       throw new Error('caller failed');
     });
 
@@ -218,7 +218,7 @@ describe('store.transaction foreign-access guard', () => {
   });
 
   it('lets a foreign caller in once the transaction has closed', async () => {
-    await store.transaction(() => store.putSet(setWithId('set-a')));
+    await store.transaction((tx) => tx.putSet(setWithId('set-a')));
 
     await store.putSet(setWithId('set-b'));
 
@@ -243,9 +243,9 @@ describe('store.transaction yield sentinel', () => {
   it('stays quiet when fn awaits only the store', async () => {
     const warn = vi.spyOn(log, 'warn');
 
-    await store.transaction(async () => {
-      await store.putSet(setWithId('set-a'));
-      await declareMaintenance();
+    await store.transaction(async (tx) => {
+      await tx.putSet(setWithId('set-a'));
+      await declareMaintenance(tx);
     });
     await nextTurn();
 
@@ -283,7 +283,7 @@ describe('store.transaction stall sentinel', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const warn = vi.spyOn(log, 'warn');
 
-    await store.transaction(() => store.putSet(setWithId('set-a')));
+    await store.transaction((tx) => tx.putSet(setWithId('set-a')));
     await vi.advanceTimersByTimeAsync(TRANSACTION_STALL_WARN_MS * 2);
 
     expect(stallWarnings(warn)).toBe(0);

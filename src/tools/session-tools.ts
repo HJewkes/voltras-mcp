@@ -643,7 +643,7 @@ async function endSession(
   state: ServerState,
   slotId: string | undefined,
   checkin: z.infer<typeof SessionEndInput>['checkin'],
-): Promise<SessionEndResult & ReturnType<typeof motorStopReport>> {
+): Promise<SessionEndResult & Awaited<ReturnType<typeof motorStopReport>>> {
   const resolvedSlotId = slotId ?? PRIMARY_SLOT;
   const slot = getSlot(state, resolvedSlotId);
   const active = slot.live.session;
@@ -722,7 +722,7 @@ async function endSession(
   // close that already succeeded (it swallows its own errors).
   await writeSessionOutbox(state, active.sessionId);
   void finalizedSession; // referenced via `active` snapshot for upsert payload
-  const release = motorStopReport(state, resolvedSlotId, motorStop);
+  const release = await motorStopReport(state, resolvedSlotId, motorStop);
   return {
     ok: true,
     ...(checkinResult === undefined ? {} : { checkin: checkinResult }),

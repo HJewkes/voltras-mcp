@@ -16,12 +16,12 @@
 // the test. The mock adapter keeps spawn-time bootstrap fast and avoids
 // touching real BLE.
 
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { fileURLToPath } from 'node:url';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 import type { SnapshotResponse } from '../dashboard/read-models/index.js';
@@ -30,10 +30,16 @@ import type { DevicesReply } from '../dashboard/remote/pairing-routes.js';
 import { WRITE_TOKEN_HEADER } from '../dashboard/write-guard.js';
 import { UnitOwner } from '../state/unit-owner.js';
 import { openTestStore } from '../store/__tests__/open-test-store.js';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = resolve(__dirname, '../..');
-const BIN_PATH = resolve(REPO_ROOT, 'dist/bin.js');
+import {
+  BIN_PATH,
+  BOUND_STDIO,
+  boundArgs,
+  freePort,
+  REPO_ROOT,
+  spawnNode,
+  spawnServer,
+  stopServers,
+} from './fixtures/server-process.js';
 
 // Generous-but-bounded wall-clock budget. The fix's hard-timeout fallback
 // inside `installShutdownHook` is 2s, so 4s here lets us distinguish
@@ -73,33 +79,21 @@ function waitForReady(child: ChildProcessWithoutNullStreams): Promise<void> {
       () => rejectReady(new Error('server did not emit ready signal')),
       8000,
     );
+    const onExit = (): void => {
+      clearTimeout(timer);
+      rejectReady(new Error(`server ended before it was ready: ${buf}`));
+    };
     const onData = (chunk: Buffer): void => {
       buf += chunk.toString('utf8');
       if (/voltras-mcp (serve )?ready/.test(buf)) {
         clearTimeout(timer);
         child.stderr.off('data', onData);
+        child.off('close', onExit);
         resolveReady();
       }
     };
     child.stderr.on('data', onData);
-  });
-}
-
-function spawnServer(
-  env: Record<string, string> = {},
-  args: string[] = [],
-): ChildProcessWithoutNullStreams {
-  // Force pipes for stdin/stdout/stderr so we can drive EOF + capture
-  // logs. `VOLTRA_ADAPTER=mock` skips real BLE bootstrap. Use a unique
-  // dashboard port per spawn so parallel tests don't collide on bind.
-  return spawn(process.execPath, [BIN_PATH, ...args], {
-    stdio: ['pipe', 'pipe', 'pipe'],
-    env: {
-      ...process.env,
-      VOLTRA_ADAPTER: 'mock',
-      VMCP_DB_PATH: ':memory:',
-      ...env,
-    },
+    child.once('close', onExit);
   });
 }
 
@@ -123,6 +117,8 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     }
   }, BUILD_HOOK_TIMEOUT_MS);
 
+  afterEach(stopServers);
+
   it('exits cleanly on SIGTERM within 2s (with dashboard sidecar up)', async () => {
     // Port 0 lets the OS pick a free port — avoids collisions across
     // concurrent test workers.
@@ -136,7 +132,7 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
 
   it('exits cleanly on SIGTERM with a bad remote host configured', async () => {
     const child = spawnServer({
-      VMCP_DASHBOARD_PORT: '45723',
+      VMCP_DASHBOARD_PORT: await freePort(),
       VMCP_REMOTE_HOST: 'https://mac.example.ts.net',
     });
     await waitForReady(child);
@@ -194,7 +190,7 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
       VMCP_DB_PATH: dbPath,
       VMCP_REPLAY_AT: '2026-01-05T10:00:00Z',
       VMCP_REMOTE_HOST: 'wall.example.ts.net',
-      VMCP_DASHBOARD_PORT: '45724',
+      VMCP_DASHBOARD_PORT: await freePort(),
     });
     let stderr = '';
     child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
@@ -232,7 +228,7 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
       VMCP_DB_PATH: dbPath,
       VMCP_REPLAY_AT: '2026-01-05T10:00:00Z',
       VMCP_REMOTE_HOST: 'mac.example.ts.net',
-      VMCP_DASHBOARD_PORT: '45725',
+      VMCP_DASHBOARD_PORT: await freePort(),
     });
     let stderr = '';
     child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
@@ -268,7 +264,7 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     ['release', { ok: false, sides: [] }],
   ])('answers a release with VMCP_DASHBOARD_CONTROL=%s (VW-848)', async (level, answer) => {
     const child = spawnServer({
-      VMCP_DASHBOARD_PORT: '45726',
+      VMCP_DASHBOARD_PORT: await freePort(),
       ...(level === undefined ? {} : { VMCP_DASHBOARD_CONTROL: level }),
     });
     let stderr = '';
@@ -293,7 +289,10 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
   describe('voltras-mcp serve (VW-1279)', () => {
     let home: string;
     beforeEach(() => (home = mkdtempSync(join(tmpdir(), 'vmcp-serve-spawn-'))));
-    afterEach(() => rmSync(home, { recursive: true, force: true }));
+    afterEach(async () => {
+      await stopServers();
+      rmSync(home, { recursive: true, force: true });
+    });
 
     const spawnServe = (port: string, env: Record<string, string> = {}) =>
       spawnServer({ HOME: home, VMCP_DASHBOARD_PORT: port, ...env }, ['serve']);
@@ -307,7 +306,7 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     };
 
     it('frees the units when it is killed', async () => {
-      const child = spawnServe('45727');
+      const child = spawnServe(await freePort());
       await waitForReady(child);
       expect(claimUnits).toThrow(`\`voltras-mcp serve\` (process ${String(child.pid)}`);
       child.kill('SIGKILL');
@@ -316,11 +315,12 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     });
 
     it('runs on when stdin closes, and stops cleanly on SIGTERM', async () => {
-      const child = spawnServe('45728');
+      const port = await freePort();
+      const child = spawnServe(port);
       await waitForReady(child);
       child.stdin.end();
       await new Promise((r) => setTimeout(r, 300));
-      expect((await fetch('http://127.0.0.1:45728/api/health')).status).toBe(200);
+      expect((await fetch(`http://127.0.0.1:${port}/api/health`)).status).toBe(200);
       child.kill('SIGTERM');
       expect((await waitForExit(child)).code).toBe(0);
     });
@@ -335,34 +335,35 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     });
 
     it('exits when its port is taken', async () => {
-      const first = spawnServe('45730');
+      const port = await freePort();
+      const first = spawnServe(port);
       await waitForReady(first);
-      const second = spawnServe('45730', { HOME: join(home, 'other') });
+      const second = spawnServe(port, { HOME: join(home, 'other') });
       let stderr = '';
       second.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
       expect((await waitForExit(second)).code).toBe(1);
-      expect(stderr).toContain('Port 45730 is already in use');
+      expect(stderr).toContain(`Port ${port} is already in use`);
       first.kill('SIGTERM');
       await waitForExit(first);
     });
 
     // A closed terminal also takes the pipe the server logs to.
-    it.each([
-      ['serve', '45731'],
-      ['session', '45732'],
-    ])('ends cleanly when the terminal of a %s closes (VW-1281)', async (kind, port) => {
-      const env = { HOME: home, VMCP_DASHBOARD_PORT: port };
-      const child = spawnServer(env, kind === 'serve' ? ['serve'] : []);
-      await waitForReady(child);
-      child.stderr.destroy();
-      child.kill('SIGHUP');
-      expect(await waitForExit(child)).toMatchObject({ code: 0, signal: null });
-    });
+    it.each(['serve', 'session'])(
+      'ends cleanly when the terminal of a %s closes (VW-1281)',
+      async (kind) => {
+        const env = { HOME: home, VMCP_DASHBOARD_PORT: await freePort() };
+        const child = spawnServer(env, kind === 'serve' ? ['serve'] : []);
+        await waitForReady(child);
+        child.stderr.destroy();
+        child.kill('SIGHUP');
+        expect(await waitForExit(child)).toMatchObject({ code: 0, signal: null });
+      },
+    );
 
     it.each(['SIGINT', 'SIGTERM', 'SIGHUP'] as const)(
       'finishes the first stop when a second %s comes during it (VW-1281)',
       async (signal) => {
-        const child = spawnServe('45733');
+        const child = spawnServe(await freePort());
         await waitForReady(child);
         child.kill(signal);
         await new Promise((r) => setTimeout(r, 100));
@@ -370,12 +371,33 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
         expect(await waitForExit(child)).toMatchObject({ code: 0, signal: null });
       },
     );
+
+    it('leaves no server behind a test that did not stop it', async () => {
+      const child = spawnServe(await freePort());
+      await waitForReady(child);
+
+      await stopServers();
+
+      expect(child.signalCode).toBe('SIGKILL');
+    });
+
+    it('leaves no server behind a runner that is killed', async () => {
+      const env = { HOME: home, VMCP_DASHBOARD_PORT: await freePort() };
+      const runner = spawnRunner(env);
+      const [line] = (await once(createInterface({ input: runner.stdout }), 'line')) as [string];
+      const pid = Number(line);
+      expect(isRunning(pid)).toBe(true);
+
+      runner.kill('SIGKILL');
+
+      await vi.waitFor(() => expect(isRunning(pid)).toBe(false), { timeout: 3000 });
+    });
   });
 
   // Runs `dist` too.
   it('after a kill with a load on, serve says so and does not stop unasked (VW-1281)', async () => {
     const home = mkdtempSync(join(tmpdir(), 'vmcp-load-memory-'));
-    const port = '45734';
+    const port = await freePort();
     const env = {
       HOME: home,
       VMCP_DB_PATH: join(home, 'store.sqlite'),
@@ -412,6 +434,24 @@ describe('server lifecycle (VMCP-01.25 / F11)', () => {
     }
   }, 30_000);
 });
+
+/** A test runner in small: it starts `serve`, and prints its process id once it is ready. */
+function spawnRunner(env: Record<string, string>) {
+  const script = `
+    const [args, stdio] = JSON.parse(process.argv[1]);
+    const serve = require('node:child_process').spawn(process.execPath, args, { stdio });
+    serve.stderr.on('data', (text) => /serve ready/.test(text) && console.log(serve.pid));`;
+  const serve = JSON.stringify([boundArgs([BIN_PATH, 'serve']), BOUND_STDIO]);
+  return spawnNode(['-e', script, serve], env);
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    return process.kill(pid, 0);
+  } catch {
+    return false;
+  }
+}
 
 async function runStopCommand(env: Record<string, string>, args: string[]) {
   const child = spawnServer(env, ['stop', ...args]);

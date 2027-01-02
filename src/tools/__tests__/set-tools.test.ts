@@ -23,7 +23,12 @@ import {
 } from '../../state/live-signal.js';
 import type { LiveState as LiveStateType, FirmwareRep } from '../../state/live-state.js';
 import type { ServerState, SlotState } from '../../state/server-state.js';
-import { feedFrames, feedStillCable } from '../../state/__tests__/fixtures/cable-frames.js';
+import {
+  blockForSlowSave,
+  feedFrames,
+  feedStillCable,
+  sendFrames,
+} from '../../state/__tests__/fixtures/cable-frames.js';
 import type { RepSource } from '../../config.js';
 import type { SessionStore, StoredSet } from '../../store/types.js';
 import { sampledStoredSet } from './fixtures/sampled-set.js';
@@ -77,7 +82,7 @@ const { makeVoiceSafety } = await import('../voice-safety.js');
 const { surrenderDevice } = await import('../device-surrender.js');
 const { describeMotorRelease } = await import('../../state/motor-release.js');
 const { isDeviceEngaged } = await import('../../state/server-state.js');
-const { CABLE_STILL_HOLD_MS } = await import('../../state/cable-rest.js');
+const { CABLE_STILL_HOLD_MS, MAX_FRAME_GAP_MS } = await import('../../state/cable-rest.js');
 const { markGuidedLoadTimeout, noteSlotDisconnect, readSlotLoadState } =
   await import('../../state/load-state.js');
 
@@ -3880,6 +3885,69 @@ describe('set.end waits for a still cable before releasing the motor (VW-1001)',
     expect(report).toMatchObject({ status: 'pending_until_still', frame_stream: 'stalled' });
     expect(report?.note).toMatch(/No movement data is arriving/);
     expect(isDeviceEngaged(h.state)).toBe(true);
+  });
+
+  // VW-1312: the save blocks the process, so after a slow one the newest frame is old either way.
+  describe('after a save slow enough to hold up the frames', () => {
+    const SLOW_SAVE_MS = 1200;
+    const NO_DATA = /No movement data is arriving/;
+    let stopSending = (): void => undefined;
+    afterEach(() => stopSending());
+
+    /** End a set whose last frame came `lastFrameAgoMs` before the release was asked for. */
+    async function endWithSlowSave(opts: {
+      lastFrameAgoMs?: number;
+      queuedFrames?: number;
+      keepsSending?: boolean;
+      saveMs?: number;
+    }): Promise<{ note: unknown; afterSaveMs: number }> {
+      startSession(h.live);
+      await h.invoke('set.start', {});
+      const endMs = Date.now() - (opts.lastFrameAgoMs ?? 0);
+      feedFrames(h.state, slotOf('primary'), { velocityMps: 0.6, durationMs: 1000, endMs });
+      let savedAt = 0;
+      h.store.putSet.mockImplementationOnce(async () => {
+        if (opts.keepsSending) stopSending = sendFrames(h.state, slotOf('primary'));
+        blockForSlowSave(h.state, slotOf('primary'), {
+          blockMs: opts.saveMs ?? SLOW_SAVE_MS,
+          queuedFrames: opts.queuedFrames ?? 0,
+        });
+        savedAt = Date.now();
+      });
+      const body = parseResult(await h.invoke('set.end', {})) as Record<string, unknown>;
+      expect(body).toMatchObject({ ok: true, motor_stop: 'pending_until_still' });
+      expect(clientOf('primary').endSet).not.toHaveBeenCalled();
+      expect(isDeviceEngaged(h.state)).toBe(true);
+      return { note: body.motor_stop_note, afterSaveMs: Date.now() - savedAt };
+    }
+
+    it('does not say the data stopped while the unit keeps sending', async () => {
+      const { note } = await endWithSlowSave({ queuedFrames: 12, keepsSending: true });
+      expect(note).not.toMatch(NO_DATA);
+      expect(note).toMatch(/the motor is not released yet/);
+    });
+
+    it('reports a stream that stopped before the release, without waiting for frames', async () => {
+      const { note, afterSaveMs } = await endWithSlowSave({ lastFrameAgoMs: 1500 });
+      expect(note).toMatch(NO_DATA);
+      expect(afterSaveMs).toBeLessThan(MAX_FRAME_GAP_MS);
+    });
+
+    it('reports a stream that stopped too shortly before the release to show by then', async () => {
+      const { note } = await endWithSlowSave({ lastFrameAgoMs: 600 });
+      expect(note).toMatch(NO_DATA);
+    });
+
+    it('reports a stream that stopped during the save, in the same answer', async () => {
+      const { note } = await endWithSlowSave({ queuedFrames: 6 });
+      expect(note).toMatch(NO_DATA);
+    });
+
+    it('answers at once after a quick save', async () => {
+      const { note, afterSaveMs } = await endWithSlowSave({ saveMs: 1 });
+      expect(note).not.toMatch(NO_DATA);
+      expect(afterSaveMs).toBeLessThan(MAX_FRAME_GAP_MS);
+    });
   });
 
   it('releases at once inside set.end when the cable is already still', async () => {
