@@ -11,7 +11,7 @@ const Body = (Highlighter as { default?: typeof Highlighter }).default ?? Highli
 
 const t = getSemanticColors('dark');
 /** One colour for "trained". How much is in the list beside it. */
-const LIT = getHeatmapColor('target', 'dark');
+const LIT = getHeatmapColor('ontrack', 'dark');
 const ON_THE_BACK: ReadonlySet<TitanMuscleGroup> = new Set<TitanMuscleGroup>([
   ...(['triceps', 'lats', 'upper_back', 'rear_delts'] as const),
   ...(['hamstrings', 'glutes', 'calves'] as const),
