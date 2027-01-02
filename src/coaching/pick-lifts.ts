@@ -115,6 +115,10 @@ const avoidAllows = (lift: Exercise, { avoid }: PickInput): boolean =>
 
 // --- the order ---
 
+/** Taken out when the last block ended. */
+const isLeftOut = ({ id }: Exercise, { carry }: PickInput): boolean =>
+  carry?.leftOut?.includes(id) ?? false;
+
 /** A day when the lift was done with a load on record, recent enough to start from. */
 function hasRecentLoad(history: LiftHistory | undefined, { today, gear }: KnownGearInput): boolean {
   if (history === undefined || history.units === 'unreadable') return false;
@@ -162,7 +166,11 @@ export function rankLifts(
   catalog: readonly Exercise[] = COACH_CATALOG,
 ): Exercise[] {
   const allowed = catalog.filter(
-    (lift) => trains(lift, muscle) && gearAllows(lift, input.gear) && avoidAllows(lift, input),
+    (lift) =>
+      trains(lift, muscle) &&
+      gearAllows(lift, input.gear) &&
+      avoidAllows(lift, input) &&
+      !isLeftOut(lift, input),
   );
   return inPickOrder(allowed, input);
 }
@@ -199,6 +207,15 @@ function pickReason(
       code: 'pick_around_avoided',
       text: `${lift.name} trains ${words(muscle)} without a movement you avoid (${avoided}).`,
       numbers: ['avoidedMovement'],
+    };
+  }
+  const from = input.carry?.lifts.find(({ exerciseId }) => exerciseId === lift.id)?.insteadOf;
+  if (from !== undefined) {
+    const old = COACH_CATALOG.find(({ id }) => id === from)?.name ?? from;
+    return {
+      code: 'pick_swapped_in',
+      text: `${lift.name} takes the place of ${old}.`,
+      numbers: [],
     };
   }
   const trait = traitsOf(lift, input).find(([, has]) => has)?.[0];
@@ -258,14 +275,18 @@ function gapText(
 ): string {
   const name = words(muscle);
   const enough = counts.have === 0 ? 1 : counts.want;
-  const byGear = rankLifts({ ...input, avoid: [] }, muscle, catalog).length;
+  const { carry: _, ...fresh } = input;
+  const byGear = rankLifts({ ...fresh, avoid: [] }, muscle, catalog).length;
+  const notAvoided = rankLifts(fresh, muscle, catalog).length;
   const allowed = rankLifts(input, muscle, catalog).length;
   const cause =
     byGear < enough
       ? 'with the gear you have'
-      : allowed < enough
+      : notAvoided < enough
         ? 'without a movement you avoid'
-        : `that fits on ${day.name} without training a muscle from another day`;
+        : allowed < enough
+          ? 'without a lift that hurt you'
+          : `that fits on ${day.name} without training a muscle from another day`;
   if (counts.have === 0) return `No lift trains ${name} ${cause}.`;
   return `A priority gets ${counts.want} lifts a session, and ${name} has only ${counts.have} ${cause}.`;
 }
@@ -342,6 +363,7 @@ function priorityLifts({ priorities }: PickInput, catalog: readonly Exercise[]):
 /** Why a priority lift cannot be drafted, or `null` when it can. */
 function liftBlocker(lift: Exercise, input: KnownGearInput): string | null {
   if (!gearAllows(lift, input.gear)) return 'you do not have the gear for it';
+  if (isLeftOut(lift, input)) return 'it was taken out when your last block ended';
   const avoided = avoidedMovementsOf(lift.id, input.avoid ?? []);
   if (avoided.length > 0) return `it uses a movement you avoid (${avoided.map(words).join(', ')})`;
   return avoidAllows(lift, input) ? null : 'nobody has said which movements it uses';

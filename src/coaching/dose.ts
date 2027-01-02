@@ -329,7 +329,14 @@ function setsWanted(exerciseId: string, input: DoseInput): SetsWanted {
       ? tierSets(input)
       : {
           sets: carried.sets,
-          reason: reason('sets_from_last_block', 'Set by how your last block went.'),
+          reason:
+            input.carry?.light === true
+              ? reason(
+                  'sets_light_block',
+                  'About half the sets, because the whole block is light.',
+                  ['easyWeekShare'],
+                )
+              : reason('sets_from_last_block', 'Set by how your last block went.'),
         };
   const { perLift } = setCeilings(input.tier);
   if (wanted.sets <= perLift) return wanted;

@@ -252,7 +252,13 @@ export interface CarryOver {
     readonly exerciseId: string;
     readonly sets: number;
     readonly load: StartingLoad;
+    /** The top of its rep range when the block ended. Fewer reps now make the same load light. */
+    readonly repsHigh?: number;
+    /** The lift it takes the place of. */
+    readonly insteadOf?: string;
   }[];
+  /** Lifts the next block must not pick, whatever their history. */
+  readonly leftOut?: readonly string[];
 }
 
 export interface BlockDraftInput extends CoachInput {
@@ -464,6 +470,10 @@ export interface RolloverInput extends CoachInput {
   readonly done: readonly DoneDay[];
   readonly reports: readonly LifterReport[];
   readonly goals: readonly GoalResult[];
+  /** Answers to the block's weekly changes. They say which weeks were eased. */
+  readonly answered: WeekInput['answered'];
+  /** Offers the lifter has said yes to. */
+  readonly chosen?: { readonly lightBlock?: boolean; readonly days?: number };
   /** The next block's local Monday, and the blocks already placed around it. */
   readonly nextStartsOn: string;
   readonly placed: readonly PlacedBlock[];

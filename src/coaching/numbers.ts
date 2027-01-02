@@ -297,8 +297,8 @@ const ROLLOVER_NUMBERS = {
   /** When loads still rose in the last hard week, and inside the tier's range. */
   hardWeeksAdded: inferred(1, LADDER),
   lightBlockWeeks: sourced(3, LIGHT_BLOCK),
-  /** The source counts in groups of 2 to 4 of our blocks, so its own figure would be higher. */
-  hardBlocksBeforeLightBlock: inferred(4, LIGHT_BLOCK),
+  /** The source says after 3 or 4 groups of 2 to 4 of our blocks, so 6 blocks at the earliest. */
+  hardBlocksBeforeLightBlock: inferred(6, LIGHT_BLOCK),
 } as const;
 
 export const COACH_NUMBERS = {

@@ -48,7 +48,7 @@ interface Wanted {
   readonly reports: readonly LiftReport[];
 }
 
-const nameOf = (exerciseId: string): string =>
+export const nameOf = (exerciseId: string): string =>
   COACH_CATALOG.find(({ id }) => id === exerciseId)?.name ?? exerciseId;
 
 // --- what the lifter said ---
@@ -85,13 +85,13 @@ function wantedFor(context: WeekContext, lift: WeekLift): Wanted | null {
 
 // --- what takes its place ---
 
-const sameMuscles = (a: string, b: string): boolean => {
+export const sameMuscles = (a: string, b: string): boolean => {
   const [one, other] = [musclesOf(a), musclesOf(b)];
   return one.length === other.length && one.every((muscle) => other.includes(muscle));
 };
 
 /** An untagged lift may share the movement that hurts, so it does not count as another one. */
-function otherAction(from: string, to: string): boolean {
+export function otherAction(from: string, to: string): boolean {
   const [hurts, next] = [movementsOf(from), movementsOf(to)];
   return hurts !== undefined && next !== undefined && !next.some((one) => hurts.includes(one));
 }
