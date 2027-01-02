@@ -8,9 +8,12 @@ import { runYear, type YearRun } from './year.js';
 const yearOf = (name: LifterName, seed = 1, weeks = 52): YearRun =>
   runYear(lifterNamed(name), fixedRules, { seed, weeks });
 
+/** One whole year, run once and read by several tests. */
+const missesDays = yearOf('misses-one-day-in-four');
+
 describe('a seeded year', () => {
   it('repeats exactly for the same seed', () => {
-    expect(yearOf('misses-one-day-in-four', 7)).toEqual(yearOf('misses-one-day-in-four', 7));
+    expect(yearOf('misses-one-day-in-four')).toEqual(missesDays);
   });
 
   it('differs for another seed', () => {
@@ -19,13 +22,13 @@ describe('a seeded year', () => {
   });
 
   it('covers 52 weeks', () => {
-    expect(yearOf('beginner').weeks).toHaveLength(52);
+    expect(missesDays.weeks).toHaveLength(52);
   });
 });
 
 describe('missed days', () => {
   it('happen about one day in four for the lifter who misses that many', () => {
-    const { missed, trained } = yearOf('misses-one-day-in-four');
+    const { missed, trained } = missesDays;
     const share = missed.length / (missed.length + trained.length);
 
     expect(share).toBeGreaterThan(0.15);
@@ -33,7 +36,7 @@ describe('missed days', () => {
   });
 
   it('leave no workout behind, so a missed day cannot read as a failed one', () => {
-    const { missed, trained, proposals } = yearOf('misses-one-day-in-four', 1, 12);
+    const { missed, trained, proposals } = missesDays;
     const trainedIds = new Set(trained.map(({ dayId }) => dayId));
     const last = proposals.at(-1)?.input;
 
