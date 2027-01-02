@@ -4,6 +4,8 @@ import path from 'node:path';
 const APP_DIR = path.resolve(__dirname, '../..');
 const SHARED_DIR = path.resolve(APP_DIR, '../src');
 const NOT_OURS = ['node_modules', 'dist', 'ios', 'android', '.expo', 'photos'];
+/** The rule that keeps the library out of a build has to name it. */
+const KEEPS_IT_OUT = ['bundler/real-units.js', 'bundler/no-bluetooth-library.js'];
 const LIBRARY_HOME = ['bluetooth', 'test/bluetooth'].map(
   (dir) => path.join(APP_DIR, dir) + path.sep,
 );
@@ -26,5 +28,5 @@ test('only the bluetooth folder uses the Bluetooth library', () => {
   const isHome = (file: string) =>
     LIBRARY_HOME.some((home) => path.join(APP_DIR, file).startsWith(home));
   expect(users).toContain('bluetooth/library.ts');
-  expect(users.filter((file) => !isHome(file))).toEqual([]);
+  expect(users.filter((file) => !isHome(file) && !KEEPS_IT_OUT.includes(file))).toEqual([]);
 });

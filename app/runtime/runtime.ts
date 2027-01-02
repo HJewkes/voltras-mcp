@@ -1,5 +1,5 @@
 // Starts and stops the engine inside the app: what `bootProcess` in src/server.ts is to the server.
-// Practice units only. Nothing here can open the radio.
+// On practice units, unless the build turns real ones on (real-units.ts).
 
 import type { VoltraManager } from '@voltras/node-sdk';
 
@@ -17,6 +17,7 @@ import { SlotBindingsStore } from '../../src/state/slot-bindings';
 import { SqliteSessionStore } from '../../src/store/sqlite-store';
 import { openAppDriver } from '../store/expo-driver';
 import type { AppSignal, Leaving } from './leaving';
+import { openUnitManager, UNIT_SETTINGS } from './real-units';
 import { makeLeaving, makeUnits, OpenSets } from './unit-parts';
 import type { Units } from './units';
 
@@ -57,12 +58,6 @@ interface Running {
   stops: (() => void)[];
 }
 
-const SETTINGS = {
-  VOLTRA_ADAPTER: 'mock',
-  VMCP_MOCK_REPORTS_LOAD: 'on',
-  VMCP_DASHBOARD_CONTROL: 'load',
-};
-
 let started: Promise<Running> | undefined;
 /** Ends when nothing is open any more, so that a start never meets the stop before it. */
 let stopped: Promise<void> = Promise.resolve();
@@ -98,10 +93,10 @@ export function stopRuntime(): Promise<void> {
 
 async function open(parts: RuntimeParts): Promise<Running> {
   const { databaseName } = parts;
-  const config = loadConfig(SETTINGS);
+  const config = loadConfig(UNIT_SETTINGS);
   configureLogger(config);
   const store = SqliteSessionStore.openOn(await openAppDriver(databaseName), databaseName);
-  const manager = reportingMockManager();
+  const manager = openUnitManager(reportingMockManager);
   try {
     const state = await assemble(config, manager, store, parts);
     wireEventBridge(state);

@@ -33,7 +33,7 @@ export async function setUpBench() {
     tap: async (command: ControlCommand, input: object = {}) => {
       const freshness = readFreshness(state.slots.values(), BOOT, Date.now());
       const body = { actionId: `tap-${String((taps += 1))}`, freshness, ...input };
-      const runner = new CommandRunner(state, BOOT, [command]);
+      const runner = new CommandRunner(state, BOOT, 'load', [command]);
       const submission = await runner.submit(command, body, { surface: 'wall' });
       return submission.kind === 'report' ? submission.report : submission;
     },

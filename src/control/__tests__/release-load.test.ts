@@ -6,12 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DASHBOARD_CONTROL_LEVELS, loadConfig } from '../../config.js';
 import { log } from '../../logger.js';
-import {
-  controlIncludes,
-  createDashboardControl,
-  RELEASE_ANSWER_MS,
-  releaseLoad,
-} from '../release-load.js';
+import { controlIncludes } from '../control-level.js';
+import { createDashboardControl, RELEASE_ANSWER_MS, releaseLoad } from '../release-load.js';
 import { bootstrapState } from '../../state/bootstrap-state.js';
 import type { ServerState } from '../../state/server-state.js';
 import { RELEASE_BODY_WAIT_MS } from '../../dashboard/control-routes.js';
