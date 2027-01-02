@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react-native';
 import { addDays } from '../../../src/ui/planner/dates';
-import { because, BY_RULE } from '../../../src/ui/planner/made-up/reasons';
+import { because } from '../../../src/ui/planner/made-up/reasons';
 import { MADE_UP_DAYS } from '../../../src/ui/planner/made-up/year';
 import type { BlockSummary, PlanLoad, TodayNews, TodayView } from '../../../src/ui/planner/types';
 import { PlannerProvider } from '../../../src/ui/planner/use-planner';
@@ -29,8 +29,23 @@ describe('the workout', () => {
     expect(screen.getByLabelText('3 sets of 8–10 reps, 140 lb')).toBeOnTheScreen();
     expect(screen.getByLabelText('2 sets of 10–15 reps, 20 lb each')).toBeOnTheScreen();
     expect(screen.getAllByText('up 5 lb')).toHaveLength(2);
-    expect(screen.getByText('Most sets at 135 lb on each unit reached 10 reps.')).toBeOnTheScreen();
+    expect(screen.getByText('Reached your reps at 135 lb.')).toBeOnTheScreen();
     expect(screen.getByText('5 sets, 9 this week')).toBeOnTheScreen();
+  });
+
+  test('an iPad gives the short reason beside the rail, and the sheet the whole one', async () => {
+    const { tap } = await openToday({ size: 'wide' });
+    expect(screen.getByText('Reached your reps at 135 lb.')).toBeOnTheScreen();
+    const whole = 'Most sets at 135 lb on each unit reached 10 reps.';
+    expect(screen.queryByText(whole)).toBeNull();
+    await tap('Cable Chest Press');
+    expect(screen.getByText(whole)).toBeOnTheScreen();
+  });
+
+  test('the rail gives a bar its total and leaves out each side', async () => {
+    await openToday({ day: 'missed', size: 'wide' });
+    expect(screen.getByLabelText('3 sets of 8–10 reps, 190 lb total')).toBeOnTheScreen();
+    expect(screen.queryByText(/95 each/)).toBeNull();
   });
 
   const EACH = { scale: 'each_unit', reads: 'each_unit' } as const;
@@ -124,11 +139,17 @@ describe('the news', () => {
     async (size) => {
       await openToday({ day: 'back', size });
       // `getByText` fails on a second one.
-      expect(screen.getByText(BY_RULE.justBack.text)).toBeOnTheScreen();
+      expect(screen.getByText('80% of your last loads, no dumbbells.')).toBeOnTheScreen();
+      expect(screen.queryByText('Light after your break.')).toBeNull();
       expect(screen.queryByText('No reason on record.')).toBeNull();
       expect(screen.getAllByText(/^down \d+ lb$/).length).toBeGreaterThan(0);
     },
   );
+
+  test('an easy week says what is easy about it', async () => {
+    await openToday({ day: 'end' });
+    expect(screen.getByText('Easy week: half the sets, reps and load.')).toBeOnTheScreen();
+  });
 
   test('a review with no changes says so', async () => {
     await openToday({ change: withNews({ kind: 'review_due', week: 2, changes: 0 }) });

@@ -4,6 +4,7 @@ import { Act } from '../../../src/ui/planner/parts/Act';
 import { LiftBadge, LiftRow } from '../../../src/ui/planner/parts/LiftRow';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
+import { liftedFor, shortReason } from '../../../src/ui/planner/reason-words';
 import type { TodayLift, TodayView, TodayWorkout } from '../../../src/ui/planner/types';
 import { usePlannerSend } from '../../../src/ui/planner/use-planner';
 import { BigButton } from '../../../src/dashboard/spa/live-page/BigButton';
@@ -155,8 +156,9 @@ function WhyCard({ lifts, isReasonOnCard, onOpen }: RowsProps) {
 }
 
 function WhyWords({ row, isReasonOnCard }: { row: TodayLift; isReasonOnCard: boolean }) {
-  const reason = isReasonOnCard ? [] : [row.reason?.text ?? 'No reason on record.'];
-  const words = [...reason, ...(isByHand(row) ? ['You log this one.'] : [])];
+  const { reason, load } = row;
+  const why = reason === null ? 'No reason on record.' : shortReason(reason, liftedFor(load));
+  const words = [...(isReasonOnCard ? [] : [why]), ...(isByHand(row) ? ['You log this one.'] : [])];
   if (words.length === 0) return null;
   return (
     <Words size={15} isDim>

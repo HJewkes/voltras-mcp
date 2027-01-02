@@ -57,7 +57,7 @@ function RailRow({ row, onPress }: { row: TodayLift; onPress: () => void }) {
       <View style={{ marginBottom: 2 }}>
         <SetsRepsLoad
           {...{ sets: row.sets, reps, fontSize: 12 }}
-          {...loadCells(row.load)}
+          {...loadCells(row.load, { hasRoom: false })}
           accessibilityLabel={`${row.sets} sets of ${reps} reps, ${loadText(row.load)}`}
           style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap' }}
         />
