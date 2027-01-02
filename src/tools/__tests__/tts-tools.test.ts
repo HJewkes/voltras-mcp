@@ -121,6 +121,23 @@ describe('speak() — direct call (bypassing the MCP tool)', () => {
     expect(spawnCalls[0]!.args).toEqual(['go']);
     expect(payload(result)).toEqual({ ok: true });
   });
+
+  it('says nothing, and frees the speaker, when its turn comes with no words', async () => {
+    const said: string[] = [];
+    const child = new FakeChild();
+    const fakeSpawn = (_command: string, args: ReadonlyArray<string>): ChildProcess => {
+      said.push(args[0]!);
+      return child as unknown as ChildProcess;
+    };
+    const deps = { platform: 'darwin' as const, spawn: fakeSpawn };
+    const line = (text: string) => ({ text, interrupt: false, blocking: false });
+
+    const unsaid = await speak(line('eight reps'), deps, 'set_complete', () => null);
+    await speak(line('next'), deps);
+
+    expect(payload(unsaid)).toEqual({ ok: true, spoken: false });
+    expect(said).toEqual(['next']);
+  });
 });
 
 describe('system.speak — schema validation', () => {

@@ -37,6 +37,7 @@ function emitterWith(settings: CueSettings) {
     speakDeps,
     speak: speak as never,
     selector: new CueSelector({ rng: () => 0 }),
+    readBack: { isUnloaded: () => true, isSetStarting: () => false },
     settings,
   });
   return { emitter, speak };

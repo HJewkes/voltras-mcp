@@ -377,6 +377,10 @@ Nothing is published for a line that never played: off macOS `system.speak` fail
 `TTS_NOT_SUPPORTED` before this point, and a missing `say` binary fails the same way.
 Empty text is also dropped, since it makes no sound.
 
+The `set_complete` line waits up to 3 seconds for every unit to read unloaded. It is the
+full line if they do, and only the count ("8 reps.") if they do not. Nothing is said, or
+published, once the next set has begun.
+
 ## Dashboard changes
 
 A tap on the dashboard writes to the store without a tool call, so the coach would not know

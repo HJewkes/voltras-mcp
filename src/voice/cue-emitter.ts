@@ -21,6 +21,7 @@ import {
 import { decideCue, type CueDecision } from './cue-policy.js';
 import type { CueSettings } from './cue-settings.js';
 import { CueSelector, slotFill } from './cue-templates.js';
+import { countLine, SetReadBack, type LineAtTurn, type ReadBackLookups } from './set-read-back.js';
 
 /**
  * Cue categories that can fire while the lifter is still under load, mid-set
@@ -48,6 +49,8 @@ export interface CueEmitterDeps {
    * (VMCP-02.85). Held by reference; the tool mutates this same object.
    */
   settings: CueSettings;
+  /** Without it the line after a set takes the cable to be loaded. */
+  readBack?: ReadBackLookups | undefined;
 }
 
 /**
@@ -68,15 +71,18 @@ export class CueEmitter {
   private readonly settings: CueSettings;
   /** `${category}:${setId}` keys already spoken, so a category fires once/set. */
   private readonly fired = new Set<string>();
+  private readonly readBack: SetReadBack;
 
   constructor(deps: CueEmitterDeps) {
     this.speakDeps = deps.speakDeps;
     this.speakFn = deps.speak ?? speak;
     this.selector = deps.selector ?? new CueSelector();
     this.settings = deps.settings;
+    this.readBack = new SetReadBack(deps.readBack);
   }
 
   onEvent(event: ChannelEvent): void {
+    if (event.meta.event_type === 'set_started') this.readBack.setStarted();
     // Static by design: `say` does not exist off macOS, so no runtime toggle
     // can make cues audible there.
     if (this.speakDeps.platform !== 'darwin') return;
@@ -88,16 +94,23 @@ export class CueEmitter {
     if (this.fired.has(key)) return;
     this.fired.add(key);
     const template = this.selector.pick(decision.category, Object.keys(decision.slots));
+    const text = slotFill(template, decision.slots);
+    if (decision.category !== 'set_complete') return this.say(decision, text);
+    this.readBack.setEnded({
+      full: text,
+      count: countLine(decision.slots.reps),
+      say: (atTurn) => this.say(decision, text, () => (this.settings.enabled ? atTurn() : null)),
+    });
+  }
+
+  private say(decision: CueDecision, text: string, atTurn?: LineAtTurn): void {
     void this.speakFn(
-      {
-        text: slotFill(template, decision.slots),
-        interrupt: decision.priority === 'urgent',
-        blocking: false,
-      },
+      { text, interrupt: decision.priority === 'urgent', blocking: false },
       this.speakDeps,
       // The cue category is what the wall caption names as the line's source
       // (VW-289) — `speak` there would claim the model chose to say this.
       decision.category,
+      atTurn,
     ).catch(() => {
       // Best-effort: a failed cue must not surface as an unhandled rejection.
     });
@@ -147,6 +160,7 @@ export function installCueTee(
     voiceListenerRef: VoiceListenerRef | null;
     /** Where a spoken cue goes to be captioned on the wall (VW-289). */
     coachLine?: CoachLineSink | null;
+    readBack?: ReadBackLookups;
   },
 ): ChannelPublisher {
   const speakDeps: SpeakDeps = {
@@ -155,5 +169,8 @@ export function installCueTee(
     voiceListenerRef: opts.voiceListenerRef,
     coachLine: opts.coachLine ?? null,
   };
-  return new CueTeePublisher(inner, new CueEmitter({ speakDeps, settings: opts.settings }));
+  return new CueTeePublisher(
+    inner,
+    new CueEmitter({ speakDeps, settings: opts.settings, readBack: opts.readBack }),
+  );
 }

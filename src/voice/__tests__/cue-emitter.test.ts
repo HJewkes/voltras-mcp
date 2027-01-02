@@ -36,6 +36,7 @@ function makeEmitter(
     speakDeps: { ...speakDeps, ...deps },
     speak: speakSpy as never,
     selector: new CueSelector({ rng: () => 0 }),
+    readBack: { isUnloaded: () => true, isSetStarting: () => false },
     settings: { enabled, midSetEnabled, midSetMode: midSetEnabled ? 'on' : 'off' },
   });
 }
