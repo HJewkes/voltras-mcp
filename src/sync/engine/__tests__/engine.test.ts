@@ -42,16 +42,19 @@ const setNotes = (device: Device, docId: string, notes: string | null): void =>
     editBody((body) => ({ ...body, session: { ...body.session, notes } })),
   );
 
-const setLoad = (device: Device, docId: string, id: string, load: number): void =>
+const setRow = (device: Device, docId: string, id: string, row: object): void =>
   device.store.edit(
     docId,
     editBody((body) => ({
       ...body,
       sets: body.sets.map((set) =>
-        set.row.id === id ? { ...set, row: { ...set.row, weight_lbs: load } } : set,
+        set.row.id === id ? { ...set, row: { ...set.row, ...row } } : set,
       ),
     })),
   );
+
+const setLoad = (device: Device, docId: string, id: string, load: number): void =>
+  setRow(device, docId, id, { weight_lbs: load });
 
 const deleteSet = (device: Device, docId: string, id: string): void =>
   device.store.edit(
@@ -429,6 +432,41 @@ describe('a set moved to another workout', () => {
     }
     expect(await openVersions(server)).toEqual([1, 1]);
   });
+
+  it('takes along an edit made to it in the old workout', async () => {
+    const { ipad, mac } = await pairWithTwo();
+    ipad.store.moveSet('a', 'w-1', 'w-2', AT);
+    setRow(ipad, 'w-2', 'a', { limb: 'left' });
+    setLoad(mac, 'w-1', 'a', 60);
+
+    await settle(ipad, mac);
+
+    for (const device of [ipad, mac]) {
+      expect(setIn(device, 'w-2', 'a')!.row).toMatchObject({ weight_lbs: 60, limb: 'left' });
+      expect(device.store.notes('w-2')).toEqual([]);
+    }
+  });
+
+  it.each(['ipad', 'mac'])(
+    'notes the value that lost when both changed it, %s last',
+    async (last) => {
+      const { ipad, mac } = await pairWithTwo();
+      ipad.store.moveSet('a', 'w-1', 'w-2', AT);
+      setLoad(ipad, 'w-2', 'a', 50);
+      setLoad(mac, 'w-1', 'a', 60);
+      const order = last === 'mac' ? [ipad, mac] : [mac, ipad];
+
+      await settle(...order);
+
+      const [won, lost] = last === 'mac' ? [60, 50] : [50, 60];
+      for (const device of [ipad, mac]) {
+        expect(setIn(device, 'w-2', 'a')!.row.weight_lbs).toBe(won);
+        expect(device.store.notes('w-2')).toMatchObject([
+          { at: ['sets', 'a'], used: { weight_lbs: won }, kept: { weight_lbs: lost } },
+        ]);
+      }
+    },
+  );
 
   it('can change places with a set of the other workout', async () => {
     const { ipad, mac } = await pairWithTwo();

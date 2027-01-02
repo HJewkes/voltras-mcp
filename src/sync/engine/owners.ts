@@ -1,6 +1,7 @@
 // Sets that two workouts claim (VW-1304). A set belongs to one workout only, but it can be moved,
 // and the two workouts then travel as separate documents.
 
+import { hashBody } from '../document/version.js';
 import { compareByRank, type DocumentHeads, type VersionHeader } from '../protocol.js';
 import { createHistory, type History, type OpenedVersion } from './history.js';
 import { type ParkedDocument } from './ports.js';
@@ -32,8 +33,8 @@ interface Claim<Body> {
  * - The other workout's newest version no longer has it, but is parked too, as when two workouts
  *   swapped sets. Move the set over now.
  * - Both newest versions have it: one device moved it while another edited it in the old workout.
- *   The workout that got it last keeps it, and the other lets go. Every device reads the same
- *   history, so all pick the same one.
+ *   The workout that got it last keeps it and takes over the edit, and the other lets go. Every
+ *   device reads the same history, so all do the same.
  */
 async function settleOwners<Body>(run: Run<Body>, document: ParkedDocument): Promise<void> {
   const head = document.heads.at(-1)!;
@@ -41,24 +42,28 @@ async function settleOwners<Body>(run: Run<Body>, document: ParkedDocument): Pro
   if (mine === null) return;
   const ids = [...run.rules.ownedIds(mine.opened.body)];
   const take: string[] = [];
-  const releases = new Map<string, { claim: Claim<Body>; body: Body }>();
+  const disputes: Dispute<Body>[] = [];
   let unsettled = false;
+  const claims = new Map<string, Claim<Body> | null>();
   for (const { id, docId } of await run.store.ownersOf(document.docId, ids)) {
-    const theirs = await newestClaim(run, docId);
-    if (theirs === null) {
-      unsettled = true;
-    } else if (!run.rules.ownedIds(theirs.opened.body).has(id)) {
-      take.push(id);
-    } else {
-      const { loser, at } = await pickOwner(mine, theirs, id);
-      const body = releases.get(loser.document.docId)?.body ?? loser.opened.body;
-      releases.set(loser.document.docId, { claim: loser, body: run.rules.release(body, id, at) });
-    }
+    const theirs = claims.has(docId) ? claims.get(docId)! : await newestClaim(run, docId);
+    claims.set(docId, theirs);
+    if (theirs === null) unsettled = true;
+    else if (!run.rules.ownedIds(theirs.opened.body).has(id)) take.push(id);
+    else disputes.push({ id, ...(await pickOwner(mine, theirs, id)) });
   }
-  for (const { claim, body } of releases.values()) await sendRelease(run, claim, body);
-  if (!unsettled && releases.size === 0) {
-    await applyHead(run, document, head, mine.history, take);
-  }
+  // The edit goes over before the old workout lets go, so no open version ever lacks it.
+  await sendCarried(run, disputes);
+  await sendReleases(run, disputes);
+  if (!unsettled && disputes.length === 0) await applyHead(run, document, head, mine.history, take);
+}
+
+interface Dispute<Body> {
+  readonly id: string;
+  readonly winner: Claim<Body>;
+  readonly loser: Claim<Body>;
+  /** When the winner got it, by the server's clock. */
+  readonly at: string;
 }
 
 async function claimOf<Body>(
@@ -89,17 +94,55 @@ async function pickOwner<Body>(
   mine: Claim<Body>,
   theirs: Claim<Body>,
   id: string,
-): Promise<{ loser: Claim<Body>; at: string }> {
+): Promise<Omit<Dispute<Body>, 'id'>> {
   const gained = (claim: Claim<Body>) => claim.history.gained(claim.opened.versionId, id);
   // Both hold the set, so each has a version that brought it in.
   const [ours, others] = [(await gained(mine))!, (await gained(theirs))!];
   return compareByRank(ours, others) < 0
-    ? { loser: mine, at: others.receivedAt }
-    : { loser: theirs, at: ours.receivedAt };
+    ? { winner: theirs, loser: mine, at: others.receivedAt }
+    : { winner: mine, loser: theirs, at: ours.receivedAt };
 }
 
-async function sendRelease<Body>(run: Run<Body>, claim: Claim<Body>, body: Body): Promise<void> {
-  const parents = [claim.opened.versionId];
-  const version = await seal(run, { docId: claim.document.docId, body, parents });
-  if (version !== 'invalid' && (await push(run, version)) === null) run.tally.released += 1;
+/**
+ * Sends each winner with the edits its sets got in the old workout. The old workout's version is
+ * named as the second parent: that is where the values in the notes came from. The server counts
+ * parents only within one document, so it closes nothing there.
+ */
+async function sendCarried<Body>(
+  run: Run<Body>,
+  disputes: readonly Dispute<Body>[],
+): Promise<void> {
+  for (const { winner, loser, id } of disputes) {
+    const ids = disputes.filter((d) => d.winner === winner && d.loser === loser).map((d) => d.id);
+    // One version carries every set between the same two workouts.
+    if (ids[0] !== id) continue;
+    const [to, from] = [winner.opened, loser.opened];
+    if (to.version.parents.includes(from.versionId)) continue;
+    const kept = await loser.history.keptAgainstDelete(from.versionId, id);
+    // That merge ranks by its later side, which may be the move. The edit counts from when it came.
+    const { rank, seq } = kept?.mergeId === from.versionId ? kept.holder : from;
+    const edited = { ...from, rank, seq };
+    const { body, notes } = run.rules.carry(kept?.base ?? null, to, edited, ids);
+    const parents = [to.versionId, from.versionId];
+    const version = await seal(run, { docId: winner.document.docId, body, parents, notes });
+    if (version === 'invalid') continue;
+    const changed = version.bodyHash !== (await hashBody(to.body, run.sha256));
+    if (changed || notes.length > 0) await push(run, version);
+  }
+}
+
+async function sendReleases<Body>(
+  run: Run<Body>,
+  disputes: readonly Dispute<Body>[],
+): Promise<void> {
+  for (const loser of new Set(disputes.map((dispute) => dispute.loser))) {
+    const lost = disputes.filter((dispute) => dispute.loser === loser);
+    const body = lost.reduce(
+      (left, { id, at }) => run.rules.release(left, id, at),
+      loser.opened.body,
+    );
+    const parents = [loser.opened.versionId];
+    const version = await seal(run, { docId: loser.document.docId, body, parents });
+    if (version !== 'invalid' && (await push(run, version)) === null) run.tally.released += 1;
+  }
 }

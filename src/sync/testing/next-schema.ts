@@ -39,6 +39,12 @@ export const NEXT_RULES: DocumentRules<NextBody> = {
   },
   ownedIds: WORKOUT_RULES.ownedIds,
   deletedIds: WORKOUT_RULES.deletedIds,
+  carry: (base, winner, loser, ids) => {
+    const plain = (side: typeof winner) => ({ ...side, body: withoutMood(side.body) });
+    const plainBase = base && withoutMood(base);
+    const merged = WORKOUT_RULES.carry(plainBase, plain(winner), plain(loser), ids);
+    return { body: { ...merged.body, mood: winner.body.mood }, notes: merged.notes };
+  },
   release: (body, id, at) => ({
     ...WORKOUT_RULES.release(withoutMood(body), id, at),
     mood: body.mood,

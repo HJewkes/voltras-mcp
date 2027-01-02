@@ -1,7 +1,7 @@
 // What the engine must know about one kind of document (VW-1304).
 
 import { type DocumentType } from '../document/version.js';
-import { mergeWorkouts, type Merged, type MergeSide } from '../workout/merge.js';
+import { carrySets, mergeWorkouts, type Merged, type MergeSide } from '../workout/merge.js';
 import { WORKOUT_DOCUMENT, type WorkoutBody } from '../workout/schema.js';
 import { goneSets, keepForgottenSets, liveSets, releaseSet } from '../workout/tombstones.js';
 
@@ -18,6 +18,13 @@ export interface DocumentRules<Body> {
   readonly deletedIds: (body: Body) => ReadonlySet<string>;
   /** The body without one of its rows, which another document now owns. */
   readonly release: (body: Body, id: string, at: string) => Body;
+  /** `winner` with the edits that `loser`, another document, made to rows that are now `winner`'s. */
+  readonly carry: (
+    base: Body | null,
+    winner: MergeSide<Body>,
+    loser: MergeSide<Body>,
+    ids: readonly string[],
+  ) => Merged<Body>;
 }
 
 export const WORKOUT_RULES: DocumentRules<WorkoutBody> = {
@@ -27,4 +34,5 @@ export const WORKOUT_RULES: DocumentRules<WorkoutBody> = {
   ownedIds: (body) => new Set(liveSets(body).keys()),
   deletedIds: (body) => new Set(goneSets(body).keys()),
   release: (body, id, at) => (body.deleted ? body : releaseSet(body, id, at)),
+  carry: carrySets,
 };

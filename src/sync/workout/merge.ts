@@ -91,6 +91,31 @@ export function mergeWorkouts(
   return { body: { ...high.body, deletedSets } as WorkoutBody, notes: [] };
 }
 
+/**
+ * Sets that `winner` took over from `loser`, another workout, while `loser` was still being edited.
+ * Gives `winner` with those edits merged in, by the same rules as any two versions. Where both
+ * changed one value, the note says what `loser` had.
+ *
+ * `base` is the old workout as it was when the two went apart, or `null` when that is not known.
+ */
+export function carrySets(
+  base: WorkoutBody | null,
+  winner: MergeSide<WorkoutBody>,
+  loser: MergeSide<WorkoutBody>,
+  ids: readonly string[],
+): Merged<WorkoutBody> {
+  if (winner.body.deleted) return { body: winner.body, notes: [] };
+  const contents = winner.body;
+  /** The winner's workout with these sets as `from` has them, so that only they can differ. */
+  const withSetsOf = (from: WorkoutBody | null): WorkoutContents => {
+    const theirs = from === null ? new Map<string, WorkoutSet>() : liveSets(from);
+    const taken = ids.flatMap((id) => theirs.get(id) ?? []);
+    const others = contents.sets.filter((set) => !ids.includes(set.row.id));
+    return { ...contents, sets: [...others, ...taken] };
+  };
+  return mergeWorkouts(withSetsOf(base), winner, { ...loser, body: withSetsOf(loser.body) });
+}
+
 type LiveSide = MergeSide<WorkoutContents>;
 const isLive = (side: MergeSide<WorkoutBody>): side is LiveSide => !side.body.deleted;
 
