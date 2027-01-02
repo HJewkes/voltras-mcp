@@ -506,20 +506,24 @@ describe('settling the week', () => {
     expect((await rowIn(3, 'Thursday')).targetWeightLbs).toBe(50);
   });
 
-  it('takes a pain swap and an easy week on the same lift together', async () => {
-    const shown = await tiredAndHurt();
-    expect(shown.changes.map(({ change }) => change.kind).sort()).toEqual(['easy', 'swap']);
-    const swap = offerFor(shown, PRESS).change;
+  it('makes the lift swapped in for a sore one lighter too, in the same answer', async () => {
+    const { change } = offerFor(await tiredAndHurt(), PRESS);
+    if (change.kind !== 'swap') throw new Error('expected a swap');
+    await liftedOn(store, '2026-03-13', [{ exerciseId: change.to, lbs: [60] }]);
+    const shown = await review();
+    // The rules list the easy week first.
+    expect(shown.changes.map((one) => one.change.kind)).toEqual(['easy', 'swap']);
+    expect(offerFor(shown, PRESS).change).toMatchObject({ load: { kind: 'known', lbs: 60 } });
 
-    // In the order the rules list them, the easy week first.
     const result = await settleWeek(state, { week: 2, offers: shownOf(shown) });
 
     expect(result).toMatchObject({ outcome: 'done', review: { isSettled: true } });
     expect(await rowIn(3, 'Monday')).toMatchObject({
-      exerciseId: swap.kind === 'swap' ? swap.to : '',
+      exerciseId: change.to,
       targetSets: 1,
       targetRepsLow: 4,
       targetRepsHigh: 5,
+      targetWeightLbs: 30,
     });
     expect(await rowIn(3, 'Thursday')).toMatchObject({ targetSets: 3, targetWeightLbs: 50 });
     expect(await answers()).toHaveLength(2);
