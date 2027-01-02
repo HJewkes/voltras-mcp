@@ -2,11 +2,13 @@
 // `@ts-expect-error` over a line that compiles is itself an error.
 import { describe, expect, it } from 'vitest';
 
+import type { SwapCheck } from '../../tools/plan-swap-check.js';
 import type {
   CoachNumber,
   DraftReasons,
   Gear,
   KnownLoad,
+  LiftHistory,
   ProjectedLoad,
   Reason,
   StartingLoad,
@@ -24,6 +26,12 @@ describe('coaching types', () => {
       sourceRef: 'rp-s1-fixture',
     };
     expect(cited.value).toBe(1);
+  });
+
+  it('takes the trend as the swap check gives it', () => {
+    const read = (check: SwapCheck): LiftHistory['trend'] => check;
+    const back = (trend: LiftHistory['trend']['trend']): SwapCheck['trend'] => trend;
+    expect([read, back]).toHaveLength(2);
   });
 
   it('refuses a load with no scale, and an estimate where a lift starts', () => {
