@@ -26,6 +26,7 @@
 // enforces "at least one"; this file enforces "if both, id wins" by clearing
 // `exerciseName` whenever `exerciseId` is present before persisting.
 
+import { readTodaysRows } from '../plan/todays-plan.js';
 import { runAfterSessionEnd } from '../state/after-session-end.js';
 import { endStaleLiveSession } from '../state/idle-session-close.js';
 import { LeaseLostError } from '../state/lease-fence.js';
@@ -998,9 +999,7 @@ async function resolveSessionPace(
   const planned: StoredPlannedExercise[] = [];
   for (const assignment of assignments) {
     if (assignment.workoutTemplateId === undefined) continue;
-    planned.push(
-      ...(await state.store.getPlannedExercisesForTemplate(assignment.workoutTemplateId)),
-    );
+    planned.push(...(await readTodaysRows(state.store, assignment.workoutTemplateId)));
   }
   const endedMs = session.endedAt !== undefined ? Date.parse(session.endedAt) : NaN;
   return buildSessionPaceView(

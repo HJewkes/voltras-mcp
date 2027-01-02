@@ -4,22 +4,33 @@
 // Each is an `advisory_decisions` row with a code of its own, as a weekly review's answers are. A
 // row is added for each choice and none is changed, so two devices that both answer keep both.
 
-import { LOCAL_USER_ID, type SessionStore } from '../../../store/types.js';
+import {
+  LOCAL_USER_ID,
+  type ListAdvisoryDecisionsFilter,
+  type SessionStore,
+} from '../store/types.js';
 
 export type KeptCode = 'app_today' | 'app_build_answers' | 'app_draft' | 'app_next_block';
 
-type KeptStore = Pick<SessionStore, 'listAdvisoryDecisions' | 'putAdvisoryDecision'>;
+type ReadStore = Pick<SessionStore, 'listAdvisoryDecisions'>;
+type KeptStore = ReadStore & Pick<SessionStore, 'putAdvisoryDecision'>;
 
 /** Raised when the shape of what is kept changes, so that an older row can be told apart. */
 const FORMAT = 'app-1';
+
+type Issued = Pick<ListAdvisoryDecisionsFilter, 'issuedFrom' | 'issuedBefore'>;
 
 interface Numbered<T> {
   readonly n: number;
   readonly kept: T;
 }
 
-async function readRows<T>(store: KeptStore, code: KeptCode): Promise<Numbered<T>[]> {
-  const rows = await store.listAdvisoryDecisions(LOCAL_USER_ID, { code });
+async function readRows<T>(
+  store: ReadStore,
+  code: KeptCode,
+  issued: Issued = {},
+): Promise<Numbered<T>[]> {
+  const rows = await store.listAdvisoryDecisions(LOCAL_USER_ID, { code, ...issued });
   return rows
     .filter(({ algorithmVersion }) => algorithmVersion === FORMAT)
     .map(({ inputs }) => inputs as unknown as Numbered<T>)
@@ -28,8 +39,11 @@ async function readRows<T>(store: KeptStore, code: KeptCode): Promise<Numbered<T
 }
 
 /** Oldest first. */
-export const readKept = async <T>(store: KeptStore, code: KeptCode): Promise<T[]> =>
-  (await readRows<T>(store, code)).map(({ kept }) => kept);
+export const readKept = async <T>(
+  store: ReadStore,
+  code: KeptCode,
+  issued?: Issued,
+): Promise<T[]> => (await readRows<T>(store, code, issued)).map(({ kept }) => kept);
 
 export async function keep<T>(
   store: KeptStore,

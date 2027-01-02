@@ -25,7 +25,7 @@ import {
   type RowEdit,
 } from './draft-edits.js';
 import { draftName, draftView, type DraftAsked } from './draft-view.js';
-import { keep, readKept } from './kept.js';
+import { keep, readKept } from '../../../plan/kept.js';
 import type { Reads } from './reads.js';
 import { GONE, NO_DRAFT, Refusal, refuse } from './refusals.js';
 import { openSwaps, type Swaps } from './swaps.js';

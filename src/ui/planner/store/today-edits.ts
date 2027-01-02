@@ -1,101 +1,56 @@
 // What the lifter changed for today only (VW-1298). The plan's rows are never touched: the changes
-// are kept beside them, for one workout on one date, and laid over it when Today is read.
+// are kept beside them for one workout on one date (`plan/todays-plan.ts`), where the live workout
+// reads them too.
 
-import { loadReason } from '../../../coaching/load-reasons.js';
-import type { Reason } from '../../../coaching/types.js';
-import { LOCAL_USER_ID, type SessionStore, type StoredSet } from '../../../store/types.js';
-import type { ServerState } from '../../../state/server-state.js';
-import { logSet, todayRange } from '../../../tools/set-log-tools.js';
+import { keptReason, loadReason } from '../../../coaching/load-reasons.js';
+import { keep } from '../../../plan/kept.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
+import {
+  readDayEdits,
+  withDayEdits,
+  type DayChange,
+  type DayEdits,
+  type KeptDayChange,
+  type RowEdit,
+  type Swap,
+} from '../../../plan/todays-plan.js';
+import type { ServerState } from '../../../state/server-state.js';
+import { LOCAL_USER_ID, type StoredPlannedExercise, type StoredSet } from '../../../store/types.js';
+import { openingWeight } from '../../../tools/coach-draft-write.js';
+import { logSet, todayRange } from '../../../tools/set-log-tools.js';
 import type { DoneSet, PlanLoad, PlannerAnswer, ReadLbs } from '../types.js';
-import { keep, readKept } from './kept.js';
-import { withWeight } from './dress.js';
+import { statedWeight } from './dress.js';
 import { dressSets } from './lift-days.js';
 import { fitsLift, ruleLoad } from './loads.js';
+import type { StoredDay } from './plan.js';
 import { liftOf, type Reads } from './reads.js';
 import { GONE, Refusal, refuse } from './refusals.js';
 import { openSwaps, type Swaps } from './swaps.js';
-import type { StoredDay } from './plan.js';
 
 type TodayAnswer = Extract<
   PlannerAnswer,
   { kind: 'swap_today' | 'load_today' | 'sets_today' | 'short_today' | 'log_set' | 'undo_set' }
 >;
-type Choice = Extract<
-  TodayAnswer,
-  { kind: 'swap_today' | 'load_today' | 'sets_today' | 'short_today' }
->;
-type KeptChoice = Choice & { readonly on: string };
-
-export interface RowEdit {
-  /** The lift done in its place. */
-  readonly to?: string;
-  readonly load?: ReadLbs;
-  readonly sets?: number;
-}
-
-export interface DayEdits {
-  readonly isShort: boolean;
-  readonly rows: ReadonlyMap<string, RowEdit>;
-}
-
-export async function readDayEdits(
-  store: SessionStore,
-  dayId: string,
-  on: string,
-): Promise<DayEdits> {
-  const all = await readKept<KeptChoice>(store, 'app_today');
-  const rows = new Map<string, RowEdit>();
-  let isShort = false;
-  for (const choice of all.filter((one) => one.dayId === dayId && one.on === on)) {
-    if (choice.kind === 'short_today') isShort = choice.isShort;
-    else rows.set(choice.rowId, withChoice(rows.get(choice.rowId) ?? {}, choice));
-  }
-  return { isShort, rows };
-}
-
-function withChoice(edit: RowEdit, choice: Exclude<Choice, { kind: 'short_today' }>): RowEdit {
-  if (choice.kind === 'load_today') return { ...edit, load: choice.load };
-  if (choice.kind === 'sets_today') return { ...edit, sets: choice.sets };
-  // A load chosen for one lift says nothing about another.
-  const { load: _load, to: _to, ...rest } = edit;
-  return choice.to === null ? rest : { ...rest, to: choice.to };
-}
 
 /** Today's workout with today's own changes in its rows. */
 export interface EditedDay {
   readonly planned: StoredDay;
   readonly day: StoredDay;
   readonly edits: DayEdits;
-  /** By row: the loads that are not the plan's own, and why. */
+  /** By row: what the rules said of the load of a lift that was swapped in. */
   readonly loads: ReadonlyMap<string, PlanLoad>;
-  readonly reasons: ReadonlyMap<string, Reason>;
   readonly swaps: Swaps;
 }
 
 export async function editedDay(reads: Reads, planned: StoredDay): Promise<EditedDay> {
   const edits = await readDayEdits(reads.store, planned.template.id, reads.today);
-  const swaps = await openSwaps(reads, reads.today);
   const loads = new Map<string, PlanLoad>();
-  const reasons = new Map<string, Reason>();
-  const rows = planned.rows.map(async (row) => {
-    const { to, load, sets } = edits.rows.get(row.id) ?? {};
-    const swapped =
-      to === undefined ? null : ruleLoad(await swaps.openingFor(to), reads.exercises.getById(to));
-    if (load !== undefined) reasons.set(row.id, loadReason('you_changed'));
-    else if (to !== undefined) {
-      reasons.set(row.id, loadReason('swapped_today', { from: row.exerciseId }));
-    }
-    const set = load === undefined ? swapped : ({ kind: 'chosen', ...load } as PlanLoad);
-    if (set !== null) loads.set(row.id, set);
-    return {
-      ...(set === null ? row : withWeight(row, set)),
-      exerciseId: to ?? row.exerciseId,
-      targetSets: sets ?? row.targetSets,
-    };
-  });
-  const day = { ...planned, rows: await Promise.all(rows) };
-  return { planned, day, edits, loads, reasons, swaps };
+  for (const [rowId, { swap, weight }] of edits.rows) {
+    if (swap === undefined || weight !== undefined) continue;
+    loads.set(rowId, ruleLoad(swap.opening, reads.exercises.getById(swap.exerciseId)));
+  }
+  const day = { ...planned, rows: withDayEdits(planned.rows, edits) };
+  return { planned, day, edits, loads, swaps: await openSwaps(reads, reads.today) };
 }
 
 // --- answers ---
@@ -114,33 +69,56 @@ export async function answerToday(
   answer: TodayAnswer,
 ): Promise<void> {
   if (day === null || day.template.id !== answer.dayId) throw new Refusal(GONE);
-  const keepIt = (choice: Choice): Promise<void> =>
-    keep(reads.store, 'app_today', { ...choice, on: reads.today }, reads.nowIso);
-  if (answer.kind === 'short_today') return keepIt(answer);
-  const row = day.rows.find(({ id }) => id === answer.rowId);
+  const keepIt = (change: DayChange): Promise<void> =>
+    keep<KeptDayChange>(
+      reads.store,
+      'app_today',
+      { ...change, dayId: day.template.id },
+      reads.nowIso,
+    );
+  if (answer.kind === 'short_today') {
+    return keepIt({ kind: 'short', short: answer.isShort ? { drops: [], reason: null } : null });
+  }
+  const { rowId } = answer;
+  const row = day.rows.find(({ id }) => id === rowId);
   if (row === undefined) throw new Refusal(GONE);
   const edits = (await readDayEdits(reads.store, answer.dayId, reads.today)).rows;
-  const exerciseId = edits.get(row.id)?.to ?? row.exerciseId;
+  const exerciseId = edits.get(rowId)?.swap?.exerciseId ?? row.exerciseId;
   switch (answer.kind) {
-    case 'swap_today':
-      if (answer.to !== null) {
-        const options = await (
-          await openSwaps(reads, reads.today)
-        ).for(row.exerciseId, liftsToday(day, edits, row.id));
-        if (options.every(({ lift }) => lift.exerciseId !== answer.to)) throw new Refusal(GONE);
-      }
-      return keepIt(answer);
+    case 'swap_today': {
+      const { to } = answer;
+      const taken = liftsToday(day, edits, rowId);
+      const swap = to === null ? null : await swapOf(reads, state, { row, taken, to });
+      return keepIt({ kind: 'swap', rowId, swap });
+    }
     case 'load_today':
       assertFits(answer.load, await reads.units(exerciseId), reads, exerciseId);
-      return keepIt(answer);
+      return keepIt({
+        ...{ kind: 'load', rowId },
+        weight: { ...statedWeight(answer.load), loadReason: keptReason(loadReason('you_changed')) },
+      });
     case 'sets_today':
       assertSets(answer.sets);
-      return keepIt(answer);
+      return keepIt({ kind: 'sets', rowId, sets: answer.sets });
     case 'log_set':
       return logByHand(reads, state, exerciseId, answer.set);
     case 'undo_set':
       return undoLast(reads, exerciseId);
   }
+}
+
+/** The lift to do instead, with the load a block would open it at. */
+async function swapOf(
+  reads: Reads,
+  state: ServerState,
+  { row, taken, to }: { row: StoredPlannedExercise; taken: readonly string[]; to: string },
+): Promise<Swap> {
+  const swaps = await openSwaps(reads, reads.today);
+  const options = await swaps.for(row.exerciseId, taken);
+  if (options.every(({ lift }) => lift.exerciseId !== to)) throw new Refusal(GONE);
+  const opening = await swaps.openingFor(to);
+  const why = loadReason('swapped_today', { from: row.exerciseId });
+  return { exerciseId: to, opening, weight: await openingWeight(state, to, opening, why) };
 }
 
 export function assertSets(sets: number): void {
@@ -157,7 +135,7 @@ export const liftsToday = (
 ): string[] =>
   day.rows
     .filter(({ id }) => id !== rowId)
-    .map(({ id, exerciseId }) => edits.get(id)?.to ?? exerciseId);
+    .map(({ id, exerciseId }) => edits.get(id)?.swap?.exerciseId ?? exerciseId);
 
 export function assertFits(
   load: ReadLbs,

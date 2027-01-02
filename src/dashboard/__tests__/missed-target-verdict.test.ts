@@ -168,6 +168,8 @@ function makeReportState(): ServerState {
         Promise.resolve([
           { id: 'a1', sessionId: SESSION_ID, workoutTemplateId: 'tpl-1', assignedAt: ENDED_AT },
         ]),
+      getAssignmentsForTemplate: async () => [],
+      listAdvisoryDecisions: async () => [],
       getPlannedExercisesForTemplate: () => Promise.resolve([planned]),
       getPlannedExercise: () => Promise.resolve(undefined),
     },

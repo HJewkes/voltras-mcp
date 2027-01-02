@@ -281,6 +281,8 @@ import type { NextLoadStore } from '../tools/plan-tools.js';
 import type { SessionKindFilter } from '../store/session-kind.js';
 import { localDate, todayLocal } from '../analytics/training-days.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
+import { readTodaysRow, readTodaysRows } from '../plan/todays-plan.js';
+import { isPlannedExerciseReader } from '../store/planned-exercise-for-session.js';
 import { fetchMesocycle, type MesocycleStore } from './read-models/mesocycle.js';
 import { readSessionCheckin, type SessionCheckinStore } from './read-models/session-checkin.js';
 import { readTopBanner, type BannerStore } from './read-models/banners.js';
@@ -2142,12 +2144,7 @@ async function fetchHistory(
  */
 async function fetchSessionPlan(state: DashboardServerState): Promise<PrescriptionView | null> {
   const { store } = state;
-  if (
-    store.getAssignmentsForSession === undefined ||
-    store.getPlannedExercisesForTemplate === undefined
-  ) {
-    return null;
-  }
+  if (!isPlannedExerciseReader(store)) return null;
   const live = findLiveSessionForPlan(state);
   if (live === undefined) return null;
   const { session, exerciseId } = live;
@@ -2242,19 +2239,14 @@ async function resolveAttachedPlan(
 ): Promise<
   { match: StoredPlannedExercise; planned: readonly StoredPlannedExercise[] } | undefined
 > {
-  if (
-    store.getAssignmentsForSession === undefined ||
-    store.getPlannedExercisesForTemplate === undefined
-  ) {
-    return undefined;
-  }
+  if (!isPlannedExerciseReader(store)) return undefined;
   for (const assignment of await store.getAssignmentsForSession(sessionId)) {
     if (assignment.workoutTemplateId !== undefined) {
-      const planned = await store.getPlannedExercisesForTemplate(assignment.workoutTemplateId);
+      const planned = await readTodaysRows(store, assignment.workoutTemplateId);
       const match = planned.find((p) => p.exerciseId === exerciseId);
       if (match !== undefined) return { match, planned };
-    } else if (assignment.plannedExerciseId !== undefined && store.getPlannedExercise) {
-      const match = await store.getPlannedExercise(assignment.plannedExerciseId);
+    } else if (assignment.plannedExerciseId !== undefined) {
+      const match = await readTodaysRow(store, assignment.plannedExerciseId);
       if (match?.exerciseId === exerciseId) return { match, planned: [match] };
     }
   }

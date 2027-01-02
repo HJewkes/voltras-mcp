@@ -63,6 +63,8 @@ function stubStore(model: RirVelocityModel | undefined = undefined) {
     getAssignmentsForSession: vi.fn(async () => [
       { id: 'a1', sessionId: 'sess-1', workoutTemplateId: 'tpl-1', assignedAt: '2026-09-21' },
     ]),
+    getAssignmentsForTemplate: vi.fn(async () => []),
+    listAdvisoryDecisions: vi.fn(async () => []),
     getPlannedExercisesForTemplate: vi.fn(async () => [ROW]),
     getPlannedExercise: vi.fn(async () => undefined),
     getRirVelocityModel: vi.fn(async () =>

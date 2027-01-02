@@ -10,6 +10,7 @@ import { UserFacingError } from '../errors.js';
 import { readLiftUnits, type LiftUnits } from '../plan/lift-units.js';
 import { describePlannedLoad, type PlannedLoad } from '../plan/planned-load-read.js';
 import { plannedUnitSetting } from '../plan/planned-load.js';
+import { readTodaysRow } from '../plan/todays-plan.js';
 import type { WarmupRampInput } from '../schemas/plan.js';
 import type { ServerState } from '../state/server-state.js';
 import { connectedSlots } from './set-start-units.js';
@@ -74,7 +75,7 @@ async function plannedLoad(
   plannedExerciseId: string,
   lift: LiftUnits,
 ): Promise<WorkingLoad> {
-  const row = await state.store.getPlannedExercise(plannedExerciseId);
+  const row = await readTodaysRow(state.store, plannedExerciseId);
   if (row === undefined) {
     throw refusal(`No planned exercise with id "${plannedExerciseId}" exists.`, 'NOT_FOUND');
   }

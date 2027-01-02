@@ -246,6 +246,7 @@ function buildFixtureState(): DashboardServerState {
             ? [{ id: 'a1', sessionId, workoutTemplateId: 't1', assignedAt: '' }]
             : [],
         ),
+      listAdvisoryDecisions: async () => [],
       getPlannedExercisesForTemplate: () => Promise.resolve(PLANNED),
       getWorkoutTemplate: () => Promise.resolve(TEMPLATE),
       getTrainingWeek: () => Promise.resolve(WEEK),

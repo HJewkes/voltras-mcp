@@ -8,6 +8,7 @@ import { reasonFromKept } from '../../../coaching/load-reasons.js';
 import type { BlockGoal, Reason } from '../../../coaching/types.js';
 import { eachDumbbell } from '../../../plan/planned-scale.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
+import type { RowWeight } from '../../../plan/todays-plan.js';
 import {
   LOCAL_USER_ID,
   type StoredPlannedExercise,
@@ -19,6 +20,7 @@ import type {
   PlanLift,
   PlanLoad,
   PlanWeek,
+  ReadLbs,
   SinceLast,
   WeekKind,
 } from '../types.js';
@@ -66,13 +68,12 @@ export async function planLift(
   };
 }
 
-/** The load as a plan row holds it, so that it is compared with last time as the plan's own is. */
-export function withWeight(row: StoredPlannedExercise, load: PlanLoad): StoredPlannedExercise {
-  const { targetWeightLbs: _lbs, targetWeightScale: _scale, targetLoadBasis: _b, ...rest } = row;
-  if (!('reads' in load)) return rest;
+/** A load as a plan row holds it, with what its number counts: whoever gave it said so. */
+export function statedWeight(load: PlanLoad | ReadLbs): RowWeight {
+  if (!('reads' in load)) return {};
   const mark = load.scale === 'free_weight' ? {} : { targetWeightScale: load.scale };
   const basis = load.reads === 'each_dumbbell' ? { targetLoadBasis: 'dumbbell_each' as const } : {};
-  return { ...rest, targetWeightLbs: load.lbs, ...mark, ...basis };
+  return { targetWeightLbs: load.lbs, ...mark, ...basis };
 }
 
 /** Against the last time before `before`. Not known unless both loads are, and mean the same. */

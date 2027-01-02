@@ -14,6 +14,7 @@ import type {
   DraftDay,
   DraftLift,
   DraftWeek,
+  Load,
   Reason,
   ScaledLbs,
 } from '../coaching/types.js';
@@ -23,6 +24,7 @@ import { randomUUID } from '../host/ids.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { defaultGoalKind } from '../plan/goal-kind.js';
 import { readLiftUnits } from '../plan/lift-units.js';
+import type { RowWeight } from '../plan/todays-plan.js';
 import type { ServerState } from '../state/server-state.js';
 import type {
   PlannedWeightScale,
@@ -140,7 +142,6 @@ async function rowOf(
   why: Reason | undefined,
 ): Promise<LiftRow> {
   const { exerciseId, sets, repsLow, repsHigh, restSec, load } = lift;
-  const rir = load.kind === 'find_it' ? load.topSetRir : lift.rir;
   const goalKind = defaultGoalKind({ targetRepsLow: repsLow });
   return {
     id: randomUUID(),
@@ -151,11 +152,23 @@ async function rowOf(
     restSec,
     restLearning: true,
     ...(goalKind === null ? {} : { goalKind }),
-    ...(rir === null ? {} : { targetRir: rir }),
+    ...(lift.rir === null ? {} : { targetRir: lift.rir }),
+    ...(await openingWeight(state, exerciseId, load, why)),
+  };
+}
+
+/** What a row says of a load the rules gave. One to be found has no weight, and the reps to leave. */
+export async function openingWeight(
+  state: ServerState,
+  exerciseId: string,
+  load: Load,
+  why: Reason | undefined,
+): Promise<RowWeight> {
+  const from = load.kind === 'known' ? load.from : undefined;
+  return {
+    ...(load.kind === 'find_it' ? { targetRir: load.topSetRir } : {}),
     ...(load.kind === 'known' ? await plannedWeightOf(state, exerciseId, load) : {}),
-    ...(why === undefined
-      ? {}
-      : { loadReason: keptReason(why, load.kind === 'known' ? load.from : undefined) }),
+    ...(why === undefined ? {} : { loadReason: keptReason(why, from) }),
   };
 }
 

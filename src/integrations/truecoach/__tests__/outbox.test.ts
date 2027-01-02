@@ -77,6 +77,8 @@ function makeState(
       getSession: () => Promise.resolve(session),
       getSetsForSession: () => Promise.resolve(sets),
       getAssignmentsForSession: () => Promise.resolve([]),
+      getAssignmentsForTemplate: async () => [],
+      listAdvisoryDecisions: async () => [],
       getPlannedExercisesForTemplate: () => Promise.resolve([]),
       getPlannedExercise: () => Promise.resolve(undefined),
     },

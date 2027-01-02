@@ -3,16 +3,16 @@
   "mutations": [
     {
       "name": "a change for today stays on the next day",
-      "file": "src/ui/planner/store/today-edits.ts",
-      "find": "one.dayId === dayId && one.on === on",
-      "replace": "one.dayId === dayId",
+      "file": "src/plan/todays-plan.ts",
+      "find": "    issuedFrom: localMidnightIso(on),\n",
+      "replace": "",
       "kills": ["a change for today is gone the next day"]
     },
     {
       "name": "a load chosen for one lift is kept for the one swapped in",
-      "file": "src/ui/planner/store/today-edits.ts",
-      "find": "const { load: _load, to: _to, ...rest } = edit;",
-      "replace": "const { to: _to, ...rest } = edit;",
+      "file": "src/plan/todays-plan.ts",
+      "find": "const { weight: _weight, swap: _swap, ...rest } = edit;",
+      "replace": "const { swap: _swap, ...rest } = edit;",
       "kills": ["a change for today drops the load chosen for the lift before a swap"]
     },
     {

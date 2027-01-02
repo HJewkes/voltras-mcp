@@ -1099,6 +1099,10 @@ export interface AdvisoryDerived<T> {
 export interface ListAdvisoryDecisionsFilter {
   code?: string;
   userResponse?: StoredAdvisoryResponse;
+  /** Issued at this instant or after it. */
+  issuedFrom?: string;
+  /** Issued before this instant. */
+  issuedBefore?: string;
 }
 
 // --- UI action audit (VW-502, v36) ---

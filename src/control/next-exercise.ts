@@ -7,6 +7,7 @@
 import { z } from 'zod';
 
 import { log } from '../logger.js';
+import { readRowsInHand } from '../plan/todays-plan.js';
 import { readStaleLiveSession } from '../state/idle-session-close.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
 import type { StoredPlannedExercise } from '../store/types.js';
@@ -108,7 +109,7 @@ export async function readPlace(state: ServerState, slots: SlotState[]): Promise
     throw new Refusal('units_differ', 'The units are on different exercises. Ask the coach.');
   }
   for (const workoutId of await sharedWorkouts(state, slots)) {
-    const rows = await state.store.getPlannedExercisesForTemplate(workoutId);
+    const rows = await readRowsInHand(state.store, workoutId, from);
     if (from === undefined || !rows.some(({ exerciseId }) => exerciseId === from)) continue;
     return { workoutId, from, rows, slots };
   }

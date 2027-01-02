@@ -6595,6 +6595,14 @@ export class SqliteSessionStore implements SessionStore {
       clauses.push('user_response = ?');
       bindings.push(filter.userResponse);
     }
+    if (filter?.issuedFrom !== undefined) {
+      clauses.push('issued_at >= ?');
+      bindings.push(filter.issuedFrom);
+    }
+    if (filter?.issuedBefore !== undefined) {
+      clauses.push('issued_at < ?');
+      bindings.push(filter.issuedBefore);
+    }
     const rows = this.db
       .prepare(
         `SELECT * FROM advisory_decisions WHERE ${clauses.join(' AND ')}

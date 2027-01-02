@@ -8,7 +8,7 @@ import { COMMITMENT_WEEKDAYS } from '../../../schemas/accountability.js';
 import type { StoredPlannedExercise } from '../../../store/types.js';
 import { addDays } from '../dates.js';
 import type { DraftDayView, DraftLiftView, DraftView, DraftWeekView } from '../types.js';
-import { planLift, withWeight } from './dress.js';
+import { planLift, statedWeight } from './dress.js';
 import {
   rowsOfDraft,
   type DraftDayRows,
@@ -82,15 +82,11 @@ async function weekView(
 const minutesOf = ({ exercises }: Reads, { rows }: DraftDayRows): number =>
   estimateSessionMinutes(rows.map(planRow), exercises) ?? 0;
 
-const planRow = (row: DraftRow, at: number): StoredPlannedExercise =>
-  withWeight(
-    {
-      ...{ id: row.rowId, workoutTemplateId: '', orderIndex: at, exerciseId: row.exerciseId },
-      ...{ targetSets: row.sets, targetRepsLow: row.repsLow, targetRepsHigh: row.repsHigh },
-      restSec: row.restSec,
-    },
-    row.load,
-  );
+const planRow = (row: DraftRow, at: number): StoredPlannedExercise => ({
+  ...{ id: row.rowId, workoutTemplateId: '', orderIndex: at, exerciseId: row.exerciseId },
+  ...{ targetSets: row.sets, targetRepsLow: row.repsLow, targetRepsHigh: row.repsHigh },
+  ...{ restSec: row.restSec, ...statedWeight(row.load) },
+});
 
 async function liftView(
   { reads, draft, swaps }: Dressing,

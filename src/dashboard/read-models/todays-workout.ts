@@ -11,6 +11,7 @@ import { localDate } from '../../analytics/training-days.js';
 import { findUnfinished } from '../../control/unfinished-workout.js';
 import { log } from '../../logger.js';
 import { readLiftUnits } from '../../plan/lift-units.js';
+import { readTodaysRows } from '../../plan/todays-plan.js';
 import type { ServerState } from '../../state/server-state.js';
 import type {
   StoredPlannedExercise,
@@ -115,7 +116,7 @@ export async function findOpenWorkout(
   const week = template && (await store.getTrainingWeek(template.weekId));
   const block = week && (await store.getTrainingBlock(week.blockId));
   if (template === undefined || block === undefined) return null;
-  return { template, block, rows: await store.getPlannedExercisesForTemplate(template.id) };
+  return { template, block, rows: await readTodaysRows(store, template.id) };
 }
 
 async function readExercises(

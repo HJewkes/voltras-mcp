@@ -248,6 +248,8 @@ describe('auto-arm on the lifter’s idle reps (VW-164)', () => {
     Object.assign(h.state, {
       store: {
         getAssignmentsForSession: async () => [{ id: 'a1', plannedExerciseId: 'pe-1' }],
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
         getPlannedExercisesForTemplate: async () => [],
         getPlannedExercise: async () => ({
           id: 'pe-1',
@@ -583,6 +585,8 @@ describe("auto-armed sets take the plan row's watch (VW-718)", () => {
     Object.assign(h.state, {
       store: {
         getAssignmentsForSession: assignments,
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
         getPlannedExercisesForTemplate: async () => [],
         getPlannedExercise: async () => row,
         getRirVelocityModel: async () => undefined,
@@ -777,6 +781,8 @@ describe('auto-armed sets with no plan row take the labelled default watch (VW-7
     Object.assign(h.state, {
       store: {
         getAssignmentsForSession: async () => [],
+        getAssignmentsForTemplate: async () => [],
+        listAdvisoryDecisions: async () => [],
         getPlannedExercisesForTemplate: async () => [],
         getPlannedExercise: async () => undefined,
         getRirVelocityModel: async () => undefined,

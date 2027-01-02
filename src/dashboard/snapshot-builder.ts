@@ -46,7 +46,12 @@ import {
   type RestReading,
 } from '../state/rest-adjustment.js';
 import { exerciseFatigueStop, type FatigueStop } from '../state/velocity-loss-intent.js';
-import { findPlannedExerciseForSession } from '../store/planned-exercise-for-session.js';
+import { readTodaysRows } from '../plan/todays-plan.js';
+import {
+  findPlannedExerciseForSession,
+  isPlannedExerciseReader,
+  type PlannedExerciseReader,
+} from '../store/planned-exercise-for-session.js';
 import { setPurposeOf } from '../store/set-purpose.js';
 import {
   LOCAL_USER_ID,
@@ -54,17 +59,12 @@ import {
   type SetupCard,
   type StoredExerciseSetup,
   type StoredPlannedExercise,
-  type StoredProgramAssignment,
   type StoredRig,
   type UnitCoupling,
 } from '../store/types.js';
 import { couplingAtClose } from '../tools/set-coupling.js';
 /** The store reads behind a snapshot. Each is optional: one that is missing leaves its field out. */
-export interface SnapshotStore {
-  /** Plan assignments attached to a session — feeds the active-exercise prescription. */
-  getAssignmentsForSession?(sessionId: string): Promise<StoredProgramAssignment[]>;
-  getPlannedExercisesForTemplate?(templateId: string): Promise<StoredPlannedExercise[]>;
-  getPlannedExercise?: SessionStore['getPlannedExercise'];
+export interface SnapshotStore extends Partial<PlannedExerciseReader> {
   /**
    * The active exercise's confirmed setup cards (VW-275), read for the
    * `expectedSetupCard` snapshot field. Optional for the same reason the plan
@@ -327,17 +327,13 @@ async function resolveSessionPace(
   gathered: GatheredSnapshotState,
 ): Promise<SessionPaceView | undefined> {
   const { session, completedSets, activeSet } = gathered;
-  const { getAssignmentsForSession, getPlannedExercisesForTemplate } = state.store;
-  if (session === undefined || !getAssignmentsForSession || !getPlannedExercisesForTemplate) {
-    return undefined;
-  }
-  const assignments = await getAssignmentsForSession.call(state.store, session.sessionId);
+  const { store } = state;
+  if (session === undefined || !isPlannedExerciseReader(store)) return undefined;
+  const assignments = await store.getAssignmentsForSession(session.sessionId);
   const planned: StoredPlannedExercise[] = [];
   for (const assignment of assignments) {
     if (assignment.workoutTemplateId === undefined) continue;
-    planned.push(
-      ...(await getPlannedExercisesForTemplate.call(state.store, assignment.workoutTemplateId)),
-    );
+    planned.push(...(await readTodaysRows(store, assignment.workoutTemplateId)));
   }
   const pace = buildSessionPaceView(
     {
@@ -397,25 +393,14 @@ async function resolveRestEffort(
   return { reported: (await state.store.getReportedRir(restId)) ?? null };
 }
 
-/** The shared planned-exercise lookup, when the store slice carries all three reads it needs. */
+/** The shared planned-exercise lookup, when the store slice carries every read it needs. */
 function findPlannedForDashboard(
   store: SnapshotStore,
   sessionId: string,
   exerciseId: string,
 ): Promise<StoredPlannedExercise | undefined> {
-  const { getAssignmentsForSession, getPlannedExercisesForTemplate, getPlannedExercise } = store;
-  if (!getAssignmentsForSession || !getPlannedExercisesForTemplate || !getPlannedExercise) {
-    return Promise.resolve(undefined);
-  }
-  return findPlannedExerciseForSession(
-    {
-      getAssignmentsForSession: (id) => getAssignmentsForSession.call(store, id),
-      getPlannedExercisesForTemplate: (id) => getPlannedExercisesForTemplate.call(store, id),
-      getPlannedExercise: (id) => getPlannedExercise.call(store, id),
-    },
-    sessionId,
-    exerciseId,
-  );
+  if (!isPlannedExerciseReader(store)) return Promise.resolve(undefined);
+  return findPlannedExerciseForSession(store, sessionId, exerciseId);
 }
 
 /**

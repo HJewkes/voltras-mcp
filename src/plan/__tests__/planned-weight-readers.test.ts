@@ -184,6 +184,7 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'dashboard/spa/planner/target-fields.ts',
       'integrations/truecoach/instruction.ts',
       'plan/planned-scale.ts',
+      'plan/todays-plan.ts',
       'schemas/plan.ts',
       'tools/coach-draft-write.ts',
       'tools/coach-week-write.ts',

@@ -1,9 +1,11 @@
 // The Today page, read from the store (VW-1298).
 
+import { localMidnightIso } from '../../../analytics/training-days.js';
 import { addDays, mondayOf } from '../../../plan/block-calendar.js';
 import { resolveCurrentBlock, type CurrentBlockRead } from '../../../plan/current-block.js';
 import { skipCost } from '../../../coaching/week-days.js';
 import { nameKey, todaysMuscles } from '../../../dashboard/read-models/todays-look.js';
+import { findOpenWorkout } from '../../../dashboard/read-models/todays-workout.js';
 import { findNextWorkout } from '../../../tools/plan-tools.js';
 import type {
   MuscleToday,
@@ -99,9 +101,24 @@ async function todaysDay(reads: Reads, { week }: Plan): Promise<StoredDay | null
   if (hasDates) return null;
   const { program } = await resolveCurrentBlock(reads.store, reads.today);
   if (program === null) return null;
+  const begun = await begunToday(reads);
+  if (begun !== null) return readDay(reads, begun, null);
   const next = await findNextWorkout(reads, reads.today);
   if (!('template' in next)) return null;
   return { ...(await readDay(reads, next, null)), status: 'today' };
+}
+
+/** Once begun it is no longer the next workout, and it is still the one being done. */
+async function begunToday({ store, today, nowIso }: Reads): ReturnType<typeof findOpenWorkout> {
+  const sessions = await store.listSessions({
+    from: localMidnightIso(today),
+    to: nowIso,
+    kind: 'any',
+  });
+  return findOpenWorkout(
+    store,
+    sessions.map(({ id }) => id),
+  );
 }
 
 /** Today's workout before today's own changes. Null: a rest day. */
@@ -110,7 +127,7 @@ export const readTodaysDay = async (reads: Reads): Promise<StoredDay | null> =>
 
 async function todayWorkout(
   reads: Reads,
-  { day, planned, edits, loads, swaps, reasons }: EditedDay,
+  { day, planned, edits, loads, swaps }: EditedDay,
   isEasy: IsEasy,
 ): Promise<TodayWorkout> {
   const dressed = await planDay(reads, day, false, loads);
@@ -129,7 +146,6 @@ async function todayWorkout(
       );
       return {
         ...lift,
-        reason: reasons.get(lift.rowId) ?? lift.reason,
         insteadOf: plannedId === exerciseId ? null : liftOf(reads, plannedId),
         swaps: await swaps.for(plannedId, liftsToday(planned, edits.rows, lift.rowId)),
         stepLbs: stepFor(await reads.units(exerciseId), reads.exercises.getById(exerciseId)),
@@ -142,7 +158,7 @@ async function todayWorkout(
   return {
     ...dressed,
     lifts,
-    isShort: edits.isShort,
+    isShort: edits.short !== null,
     // No coaching rule says which lifts a short day leaves out.
     shortDrops: [],
     plannedSets: planned.rows.reduce((sum, { targetSets }) => sum + targetSets, 0),

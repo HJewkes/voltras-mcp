@@ -462,6 +462,8 @@ describe('timer.start default rest resolution (VW-297)', () => {
     const store = {
       getSetsForSession: () => Promise.resolve(fixture.sets),
       getAssignmentsForSession: () => Promise.resolve(fixture.assignments ?? []),
+      getAssignmentsForTemplate: async () => [],
+      listAdvisoryDecisions: async () => [],
       getPlannedExercisesForTemplate: () => Promise.resolve(fixture.planned ?? []),
       getPlannedExercise: (id: string) =>
         Promise.resolve(fixture.planned?.find((p) => p.id === id)),
