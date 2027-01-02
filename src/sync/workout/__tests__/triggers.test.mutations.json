@@ -49,7 +49,7 @@
     {
       "name": "an import keeps the triggers on",
       "file": "src/store/portable/import.ts",
-      "find": "      dropWorkoutTriggers(db);\n",
+      "find": "      dropSyncTriggers(db);\n",
       "replace": "",
       "kills": ["an imported store holds the marks the export held, then counts on from them"]
     }

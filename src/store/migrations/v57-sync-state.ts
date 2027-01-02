@@ -1,11 +1,11 @@
 // v56 -> v57: what this device knows about syncing (VW-1304). Sync itself is not switched on by
-// this: the triggers keep count of changed workouts, and nothing reads the count yet.
+// this: the triggers keep count of changed documents, and nothing reads the count yet.
 //
 // No table here points at another with a foreign key. A document may be parked, or a plan link may
 // wait, before the row it names has arrived.
 
 import { WORKOUT_KIND } from '../../sync/workout/schema.js';
-import { installWorkoutTriggers } from '../../sync/workout/triggers.js';
+import { installSyncTriggers } from '../../sync/triggers.js';
 import type { SqlDriver } from '../driver.js';
 import { inMigrationTransaction } from '../migration-transaction.js';
 
@@ -62,12 +62,15 @@ const SYNC_TABLES_SQL = `
   );
 
   -- Documents that arrived and could not be applied. heads_json holds the headers of their open
-  -- versions; the server keeps the bodies, so a later run can fetch them again.
+  -- versions; the server keeps the bodies, so a later run can fetch them again. question_json is
+  -- set only while the lifter has to choose between versions: it holds those versions whole, so
+  -- that choosing needs no network, and the choice until it is sent.
   CREATE TABLE IF NOT EXISTS sync_parked (
     kind TEXT NOT NULL,
     doc_id TEXT NOT NULL,
     heads_json TEXT NOT NULL,
     reason TEXT NOT NULL,
+    question_json TEXT,
     PRIMARY KEY (kind, doc_id)
   );
 
@@ -89,15 +92,19 @@ const SYNC_TABLES_SQL = `
     PRIMARY KEY (version_id, note_index)
   );
 
-  -- One row. Never the device's key, which would travel with every copy of this file.
+  -- How far each kind of document has read the server's feed. A kind without a row has not
+  -- started. Never the device's key here: it would travel with every copy of this file.
   CREATE TABLE IF NOT EXISTS sync_state (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
+    kind TEXT PRIMARY KEY,
     server_epoch TEXT,
     pull_position INTEGER NOT NULL DEFAULT 0
   );
 `;
 
-/** Every finished workout, except one recorded wholly on practice units. */
+/**
+ * Every finished workout, except one recorded wholly on practice units. Other kinds are marked when
+ * their sync starts.
+ */
 const FIRST_MARKS_SQL = `
   INSERT OR IGNORE INTO sync_marks (kind, doc_id, changes)
     SELECT '${WORKOUT_KIND}', id, 1 FROM sessions
@@ -122,7 +129,7 @@ export function migrateV56ToV57(db: Pick<SqlDriver, 'exec'>): void {
     db.exec(SYNC_TABLES_SQL);
     db.exec(FIRST_MARKS_SQL);
     db.exec(FIRST_LINKS_SQL);
-    installWorkoutTriggers(db);
+    installSyncTriggers(db);
     db.exec('PRAGMA user_version = 57');
   });
 }

@@ -16,7 +16,7 @@ import { openSqliteTestStore } from '../../../store/__tests__/open-test-store.js
 import { LOCAL_USER_ID, type SqliteSessionStore } from '../../../store/sqlite-store.js';
 import type { StoredSession, StoredSet } from '../../../store/types.js';
 import { syncedColumns, WORKOUT_COLUMNS, type WorkoutTable } from '../columns.js';
-import { WORKOUT_TRIGGERS } from '../triggers.js';
+import { SYNC_TRIGGERS } from '../../triggers.js';
 
 const START = '2026-03-02T17:00:00.000Z';
 const END = '2026-03-02T18:00:00.000Z';
@@ -422,6 +422,6 @@ describe('the triggers in a real store', () => {
 
     const byName = (a: { name?: unknown }, b: { name?: unknown }): number =>
       String(a.name).localeCompare(String(b.name));
-    expect(stored.sort(byName)).toEqual([...WORKOUT_TRIGGERS].sort(byName));
+    expect(stored.sort(byName)).toEqual([...SYNC_TRIGGERS].sort(byName));
   });
 });

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { dropWorkoutTriggers } from '../../sync/workout/triggers.js';
+import { dropSyncTriggers } from '../../sync/triggers.js';
 import { exportStore } from '../portable/export.js';
 import { importStore } from '../portable/import.js';
 import { stepBackToV55 } from '../step-back-v56.js';
@@ -61,14 +61,15 @@ const syncTables = (db: DatabaseSync): string[] =>
 /** Takes this build's store back to the shape v56 left. */
 function makeV56(): void {
   onDb((db) => {
-    dropWorkoutTriggers(db);
+    dropSyncTriggers(db);
     for (const name of syncTables(db)) db.exec(`DROP TABLE ${name}`);
     db.exec('PRAGMA user_version = 56');
   });
 }
 
 const reopen = (): Promise<void> => openTestStore({ path }).close();
-const marked = (): unknown[] => rows('SELECT doc_id, changes FROM sync_marks ORDER BY doc_id');
+const marked = (): unknown[] =>
+  rows(`SELECT doc_id, changes FROM sync_marks WHERE kind = 'workout' ORDER BY doc_id`);
 const syncSchema = (): unknown[] =>
   rows(`SELECT type, name, sql FROM sqlite_master WHERE name LIKE '%sync_%' ORDER BY type, name`);
 
@@ -147,6 +148,19 @@ describe('v56 -> v57 migration (VW-1304)', () => {
 
     expect(fresh.length).toBeGreaterThan(9);
     expect(syncSchema()).toEqual(fresh);
+  });
+
+  it('holds a place in the feed for each kind, and has started none', async () => {
+    await seedEveryTable(path);
+    makeV56();
+    await reopen();
+    expect(rows('SELECT * FROM sync_state')).toEqual([]);
+
+    onDb((db) => db.exec(`INSERT INTO sync_state (kind) VALUES ('workout'), ('rig')`));
+
+    expect(rows('SELECT * FROM sync_state')).toEqual(
+      ['workout', 'rig'].map((kind) => ({ kind, server_epoch: null, pull_position: 0 })),
+    );
   });
 
   it('can be stepped back to 55 and upgraded again without losing a mark', async () => {
