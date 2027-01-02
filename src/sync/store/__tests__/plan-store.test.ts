@@ -266,11 +266,18 @@ describe('a plan changed on two devices', () => {
         differences: [
           {
             part: 'exercises',
+            id: 'exercise-1',
             place: { ...workout, week: 1 },
             is: 'changed',
             values: { target_sets: { first: 4, second: 5 } },
           },
-          { part: 'exercises', place: { ...workout, week: 2 }, is: 'only_second', values: {} },
+          {
+            part: 'exercises',
+            id: 'exercise-9',
+            place: { ...workout, week: 2 },
+            is: 'only_second',
+            values: {},
+          },
         ],
         weeks: [
           { block: 'Base', week: 1 },

@@ -2,8 +2,11 @@ import { ThemeProvider } from '@titan-design/react-ui/theme';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { createMadeUpSource } from '../../src/ui/planner/made-up/source';
+import { createMadeUpPlanChoices } from '../../src/ui/plan-choice/made-up/source';
+import { PlanChoiceProvider } from '../../src/ui/plan-choice/use-plan-choice';
 import { PlannerProvider } from '../../src/ui/planner/use-planner';
 import { BuildScreen } from '../screens/build/BuildScreen';
+import { PlanChoiceScreen } from '../screens/plan-choice/PlanChoiceScreen';
 import { ProgramScreen } from '../screens/program/ProgramScreen';
 import { ProgressScreen } from '../screens/progress/ProgressScreen';
 import { ReviewScreen } from '../screens/review/ReviewScreen';
@@ -13,11 +16,13 @@ import { useTitanFonts } from './fonts';
 import { Frame } from './frame/Frame';
 import { NavigationProvider, useNavigation } from './frame/navigation';
 import { keptAnswers } from './kept-answers';
+import { madeUpQuestion } from './made-up-question';
 import { shareThemeWithSheets } from './theme-variables';
 
 shareThemeWithSheets();
 
 const source = createMadeUpSource('workout', keptAnswers);
+const planChoices = createMadeUpPlanChoices(madeUpQuestion());
 
 function OpenScreen() {
   const { route } = useNavigation();
@@ -28,6 +33,8 @@ function OpenScreen() {
       return <WorkoutScreen />;
     case 'program':
       return <ProgramScreen route={route} />;
+    case 'plan-choice':
+      return <PlanChoiceScreen />;
     case 'build':
       return <BuildScreen route={route} />;
     case 'review':
@@ -45,11 +52,13 @@ export function App() {
       <ThemeProvider mode="dark">
         <StatusBar barStyle="light-content" />
         <PlannerProvider source={source}>
-          <NavigationProvider>
-            <Frame>
-              <OpenScreen />
-            </Frame>
-          </NavigationProvider>
+          <PlanChoiceProvider source={planChoices}>
+            <NavigationProvider>
+              <Frame>
+                <OpenScreen />
+              </Frame>
+            </NavigationProvider>
+          </PlanChoiceProvider>
         </PlannerProvider>
       </ThemeProvider>
     </SafeAreaProvider>

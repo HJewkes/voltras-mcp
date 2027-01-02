@@ -15,6 +15,9 @@
 
 import { localDate } from '../analytics/training-days.js';
 import type { StoredBlockSchedule, StoredTrainingWeek } from '../store/types.js';
+import { addDays, calendarWeekCount, scheduleRange, utcDate } from './schedule-range.js';
+
+export { addDays, calendarWeekCount, scheduleRange } from './schedule-range.js';
 
 export type BlockState = 'undated' | 'upcoming' | 'current' | 'ended';
 
@@ -43,7 +46,6 @@ export interface BlockCalendar {
   weeks: CalendarWeek[];
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A real calendar date in 'YYYY-MM-DD' form (rejects 2026-02-30 and any non-string). */
@@ -85,15 +87,6 @@ export function assertMonday(date: string, reject: (problem: MondayProblem) => E
   throw reject({ kind: 'not-a-monday', date, before, after: addDays(before, 7) });
 }
 
-export function addDays(date: string, days: number): string {
-  return new Date(utcDate(date).getTime() + days * DAY_MS).toISOString().slice(0, 10);
-}
-
-function utcDate(date: string): Date {
-  const [year, month, day] = date.split('-').map(Number);
-  return new Date(Date.UTC(year, month - 1, day));
-}
-
 /** Plan weeks from `training_weeks` rows: a row's plan week is its position, `orderIndex + 1`. */
 export function planWeeksOf(rows: readonly StoredTrainingWeek[]): PlanWeek[] {
   return rows.map((row) => ({
@@ -101,19 +94,6 @@ export function planWeeksOf(rows: readonly StoredTrainingWeek[]): PlanWeek[] {
     isDeload: row.isDeload,
     ...(row.name !== undefined ? { name: row.name } : {}),
   }));
-}
-
-/** Calendar weeks the row spans: its plan length plus one off week per extend. */
-export function calendarWeekCount(row: Pick<StoredBlockSchedule, 'weeksCount' | 'skips'>): number {
-  return row.weeksCount + row.skips.filter((skip) => skip.mode === 'extend').length;
-}
-
-/** The row's first and last local dates, or `null` for a cleared row. */
-export function scheduleRange(
-  row: Pick<StoredBlockSchedule, 'startsOn' | 'weeksCount' | 'skips'>,
-): { startsOn: string; endsOn: string } | null {
-  if (row.startsOn === undefined) return null;
-  return { startsOn: row.startsOn, endsOn: addDays(row.startsOn, 7 * calendarWeekCount(row) - 1) };
 }
 
 const UNDATED: BlockCalendar = { startsOn: null, endsOn: null, state: 'undated', weeks: [] };

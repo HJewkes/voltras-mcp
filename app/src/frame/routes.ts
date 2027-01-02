@@ -12,6 +12,8 @@ export type ProgramRoute =
   | { screen: 'program'; at: 'block'; blockId: string }
   | { screen: 'program'; at: 'week'; blockId: string; weekId: string }
   | { screen: 'program'; at: 'workout'; dayId: string };
+/** The question which plan counts, when sync could not settle it. */
+export type PlanChoiceRoute = { screen: 'plan-choice' };
 export type BuildRoute = { screen: 'build'; at: 'questions' | 'draft' };
 /** `week` is the weekly review. `block` and `next` are the end of a block and the one after it. */
 export type ReviewRoute = { screen: 'review'; at: 'week' | 'block' | 'next' };
@@ -21,7 +23,7 @@ export type ProgressRoute =
   | { screen: 'progress'; at: 'lift'; exerciseId: string }
   | { screen: 'progress'; at: 'workout'; sessionId: string };
 
-type PlanRoute = ProgramRoute | BuildRoute | ReviewRoute;
+type PlanRoute = ProgramRoute | PlanChoiceRoute | BuildRoute | ReviewRoute;
 export type Route = TodayRoute | WorkoutRoute | PlanRoute | ProgressRoute;
 export type Place = 'today' | 'program' | 'progress';
 
@@ -34,6 +36,7 @@ export function parseRoute(path: string): Route {
     case 'today':
       return kind === 'lift' && id !== undefined ? { screen, at: 'lift', rowId: id } : TODAY;
     case 'workout':
+    case 'plan-choice':
       return { screen };
     case 'program':
       return programRoute(kind, id, weekId);
@@ -78,7 +81,8 @@ function partsOf(route: Route): string[] {
     case 'today':
       return route.at === 'lift' ? ['today', 'lift', route.rowId] : ['today'];
     case 'workout':
-      return ['workout'];
+    case 'plan-choice':
+      return [route.screen];
     case 'program':
       if (route.at === 'year') return ['program'];
       if (route.at === 'workout') return ['program', 'workout', route.dayId];
@@ -110,6 +114,8 @@ export function parentOf(route: Route): Route | null {
       if (route.at === 'year') return null;
       if (route.at === 'week') return { screen: 'program', at: 'block', blockId: route.blockId };
       return { screen: 'program', at: 'year' };
+    case 'plan-choice':
+      return { screen: 'program', at: 'year' };
     case 'build':
       if (route.at === 'draft') return { screen: 'build', at: 'questions' };
       return { screen: 'program', at: 'year' };
@@ -130,6 +136,7 @@ export function parentOf(route: Route): Route | null {
 export function placeOf(route: Route): Place {
   switch (route.screen) {
     case 'build':
+    case 'plan-choice':
       return 'program';
     case 'review':
       return route.at === 'week' ? 'today' : 'program';

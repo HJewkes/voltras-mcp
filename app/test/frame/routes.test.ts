@@ -8,6 +8,7 @@ const PATHS = [
   '/program/block/b9',
   '/program/block/b9/week/b9-w3',
   '/program/workout/d-2027-01-11',
+  '/plan-choice',
   '/build',
   '/build/draft',
   '/review',
@@ -45,6 +46,7 @@ test.each([
   ['/review/block', 'program'],
   ['/review/next', 'program'],
   ['/workout', 'today'],
+  ['/plan-choice', 'program'],
   ['/build/draft', 'program'],
 ])('%s lights %s', (path, place) => {
   expect(placeOf(parseRoute(path))).toBe(place);

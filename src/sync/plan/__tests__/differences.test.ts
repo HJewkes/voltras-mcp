@@ -27,12 +27,14 @@ describe('the differences between two plans', () => {
     expect(planDifferences(plan, second)).toEqual([
       {
         part: 'exercises',
+        id: 'exercise-1',
         place,
         is: 'changed',
         values: { target_sets: { first: 3, second: 4 }, notes: { first: null, second: 'Slow' } },
       },
       {
         part: 'exercises',
+        id: 'exercise-3',
         place: { ...place, week: 2 },
         is: 'changed',
         values: { target_sets: { first: 3, second: 5 } },

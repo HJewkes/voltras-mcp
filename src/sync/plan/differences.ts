@@ -23,6 +23,8 @@ export interface PlanPlace {
 
 export interface PlanDifference {
   readonly part: PlanPart | 'program';
+  /** The row's id, to look it up in either plan. For a schedule, its block's. `null` for the program. */
+  readonly id: string | null;
   readonly place: PlanPlace;
   /**
    * - `changed`: in both plans; `values` holds the columns that differ.
@@ -52,7 +54,7 @@ export function planDifferences(first: PlanBody, second: PlanBody): PlanDifferen
   const nowhere = { block: null, week: null, workout: null, exerciseId: null };
   return [
     ...(Object.keys(program).length > 0
-      ? [{ part: 'program', place: nowhere, is: 'changed', values: program } as const]
+      ? [{ part: 'program', id: null, place: nowhere, is: 'changed', values: program } as const]
       : []),
     ...found.sort((a, b) => comparePlaces(a.order, b.order)).map(({ difference }) => difference),
   ];
@@ -85,7 +87,7 @@ function partDifferences(part: PlanPart, first: Index, second: Index): Found[] {
     const row = (a ?? b)!;
     const { place, order } = locate(part, row, index);
     const found = (is: PlanDifference['is'], values: PlanDifference['values']): Found[] => [
-      { difference: { part, place, is, values }, order },
+      { difference: { part, id: key, place, is, values }, order },
     ];
     if (a !== undefined && b !== undefined) {
       const values = changedValues(a, b);
