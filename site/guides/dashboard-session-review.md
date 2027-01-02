@@ -4,7 +4,7 @@ audience: [lifter, coach]
 status: available
 sources:
   - src/ui/summary/SessionSummaryPage.tsx
-  - src/dashboard/spa/planner/summary/
+  - src/ui/summary/
   - src/ui/summary/session-summary-model.ts
   - src/ui/summary/session-card-model.ts
   - src/dashboard/spa/panels/DashboardChrome.tsx
