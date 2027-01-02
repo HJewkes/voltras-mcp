@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 import { App } from '../src/App';
 
-const heading = (name: string) => screen.findByRole('header', { name });
+const heading = (name: string) => screen.findByRole('header', { name: new RegExp(`^${name}\\b`) });
 
 test('opens on Today, with no unit connected', async () => {
   await render(<App />);
