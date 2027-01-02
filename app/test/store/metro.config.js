@@ -8,7 +8,6 @@ const APP_ENTRY = path.join(APP_DIR, 'index.ts');
 const SUITE = path.join(__dirname, 'browser-suite.ts');
 
 const { resolveRequest } = config.resolver;
-config.resolver.assetExts.push('wasm');
 // Expo hides every __tests__ folder, and the contract suite is in one.
 config.resolver.blockList = [config.resolver.blockList]
   .flat()
