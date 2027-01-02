@@ -6,14 +6,29 @@
       "file": "src/voice/cue-delivery/delivery-emitter.ts",
       "find": "this.deps.isUnloaded?.() === true",
       "replace": "this.deps.isUnloaded !== undefined",
-      "kills": ["names the next focus in the short line while a cable may be loaded"]
+      "kills": [
+        "names the next focus in the short line while a cable may be loaded",
+        "reinforces a resolved focus after a clean set in two words while a cable may be loaded"
+      ]
     },
     {
       "name": "an unreadable load counts as unloaded",
       "file": "src/voice/cue-delivery/delivery-emitter.ts",
       "find": "this.deps.isUnloaded?.() === true",
       "replace": "this.deps.isUnloaded?.() !== false",
-      "kills": ["names the next focus in the short line when the load cannot be read"]
+      "kills": [
+        "names the next focus in the short line when the load cannot be read",
+        "reinforces a resolved focus after a clean set in two words when the load cannot be read"
+      ]
+    },
+    {
+      "name": "the praise ignores the load",
+      "file": "src/voice/cue-delivery/delivery-emitter.ts",
+      "find": "this.isSlack() ? reinforcementPhrase(focusId) : shortPraise(focusId)",
+      "replace": "reinforcementPhrase(focusId)",
+      "kills": [
+        "reinforces a resolved focus after a clean set in two words while a cable may be loaded"
+      ]
     }
   ]
 }

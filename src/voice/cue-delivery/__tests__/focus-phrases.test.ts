@@ -11,15 +11,18 @@ import {
 } from '../focus-phrases.js';
 
 const REGISTERS: readonly CueRegister[] = ['affirming', 'directive'];
-const PHRASE_KINDS: readonly (keyof FocusPhraseSet)[] = [...REGISTERS, 'nextSet', 'reinforcement'];
+const PHRASE_KINDS: readonly (keyof FocusPhraseSet)[] = [
+  ...REGISTERS,
+  'shortPraise',
+  'nextSet',
+  'reinforcement',
+];
 
 const everyPhrase = CUE_FOCUS_IDS.flatMap((focusId) =>
   PHRASE_KINDS.map((kind) => ({ focusId, kind, phrase: FOCUS_PHRASES[focusId][kind] })),
 );
 
-const duringASet = everyPhrase.filter(({ kind }) =>
-  REGISTERS.some((register) => register === kind),
-);
+const underLoad = everyPhrase.filter(({ kind }) => kind !== 'nextSet' && kind !== 'reinforcement');
 
 function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -50,8 +53,8 @@ describe('cue focus phrases', () => {
   });
 
   // A "stop" said over a line is mostly missed, so a line under load is kept short (VW-173).
-  it.each(duringASet)(
-    'keeps the $focusId $kind phrase, which can play during a set, to two words',
+  it.each(underLoad)(
+    'keeps the $focusId $kind phrase, which can play under load, to two words',
     ({ phrase }) => {
       expect(phrase.text.split(/\s+/).length).toBeLessThanOrEqual(2);
     },

@@ -7,7 +7,7 @@
       "find": "'Steady lowering.'",
       "replace": "'Control the weight as it lowers.'",
       "kills": [
-        "keeps the 'control_lowering' 'affirming' phrase, which can play during a set, to two words"
+        "keeps the 'control_lowering' 'affirming' phrase, which can play under load, to two words"
       ]
     },
     {
