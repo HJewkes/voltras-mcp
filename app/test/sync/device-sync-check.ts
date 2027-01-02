@@ -60,8 +60,11 @@ interface Device {
   close: () => Promise<void>;
 }
 
+/** As in the app, practice units and real ones have a database each. */
+const fileOf = (name: string, adapter: string): string => `${name}-${adapter}.sqlite`;
+
 async function openDevice(name: string, keys: KeyStore, adapter: 'mock' | 'node'): Promise<Device> {
-  const database = `${name}.sqlite`;
+  const database = fileOf(name, adapter);
   const config = loadConfig({ VOLTRA_ADAPTER: adapter });
   const manager = reportingMockManager();
   const store = SqliteSessionStore.openOn(await openAppDriver(database), database);
@@ -102,9 +105,16 @@ const complete = ({ sync }: Device): Promise<void> =>
 const sentIds = async (): Promise<string[]> =>
   (await server.documents()).documents.map(({ docId }) => docId).sort();
 
+const IDS = ['later', 'made-up', 'real'];
+
+async function trainedOn({ state }: Device): Promise<string[]> {
+  const found = await Promise.all(IDS.map((id) => state.store.getSession(id)));
+  return IDS.filter((_, index) => found[index] !== undefined);
+}
+
 export function deviceSyncCheck({ describe, it, expect }: Kit): void {
   describe("sync on the app's database", () => {
-    it('fetches on practice units, and never sends what was made on them', async () => {
+    it('never runs on practice units, whose workouts stay apart from the real ones', async () => {
       const other = await openDevice('other', memoryKeys(), 'node');
       await train(other.state, 'real');
       await other.sync.pair(ADDRESS, 'other');
@@ -114,24 +124,25 @@ export function deviceSyncCheck({ describe, it, expect }: Kit): void {
       const practice = await openDevice('phone', keys, 'mock');
       await train(practice.state, 'made-up');
       await practice.sync.pair(ADDRESS, 'phone');
-      await complete(practice);
-
-      expect(await practice.state.store.getSet('real-set')).toEqual(
-        await other.state.store.getSet('real-set'),
-      );
-      expect(await sentIds()).toEqual(['real']);
       await practice.close();
 
       const real = await openDevice('phone', keys, 'node');
+      await complete(real);
+      expect(await trainedOn(real)).toEqual(['real']);
       await train(real.state, 'later');
       void real.sync.afterSessionEnd(undefined as never, undefined as never);
       await until('the real workout was sent', async () => (await sentIds()).length > 1);
       await complete(real);
-
-      expect(await sentIds()).toEqual(['later', 'real']);
       await real.close();
+
+      const again = await openDevice('phone', keys, 'mock');
+      expect(await trainedOn(again)).toEqual(['made-up']);
+      expect(await sentIds()).toEqual(['later', 'real']);
+      await again.close();
       await other.close();
-      for (const name of ['phone', 'other']) await deleteDatabaseAsync(`${name}.sqlite`);
+      for (const file of [fileOf('other', 'node'), fileOf('phone', 'node')])
+        await deleteDatabaseAsync(file);
+      await deleteDatabaseAsync(fileOf('phone', 'mock'));
     });
   });
 }

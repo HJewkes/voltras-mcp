@@ -167,7 +167,7 @@ const each = { scale: 'each_unit', reads: 'each_unit' } as const;
 const LOADS: [PlanLoad, string][] = [
   [{ kind: 'chosen', lbs: 77, ...each }, '77'],
   [{ kind: 'projected', lbs: 77, ...each }, '~77'],
-  [{ kind: 'unclear', lbs: 77 }, '77 lb, each or total?'],
+  [{ kind: 'unclear', lbs: 77, asks: 'each_or_total' }, '77 lb, each or total?'],
   [{ kind: 'not_set' }, 'no weight set'],
   [{ kind: 'held', why: 'not_cleared' }, 'weight on hold'],
   [{ kind: 'held', why: 'setup_unreadable' }, 'weight on hold'],

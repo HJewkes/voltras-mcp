@@ -29,6 +29,22 @@ export const UNIT_TEXTS = Object.freeze(
     : { sides: 'app/.voltras/slot-bindings.json', setAside: 'app/set-aside-units.json' },
 );
 
+const PRACTICE_DATABASE = 'workouts.sqlite';
+const REAL_DATABASE = 'real-workouts.sqlite';
+
+/**
+ * The database of this build. What was lifted on practice units is never in the one for real units,
+ * so none of it can reach a plan that is trained on them. The practice one has the older name.
+ */
+export const DATABASE_NAME = isReal ? REAL_DATABASE : PRACTICE_DATABASE;
+
+/** Throws for the database of the other kind of units. */
+export function refuseOtherDatabase(name: string): void {
+  if (name === (isReal ? PRACTICE_DATABASE : REAL_DATABASE)) {
+    throw new Error(`${UNIT_CONTROLS.label} are in use, and that database is not theirs.`);
+  }
+}
+
 /** What the engine is built with, for its `loadConfig`. It refuses every command above the level. */
 export const UNIT_SETTINGS = Object.freeze<Record<string, string>>({
   VMCP_SLOT_BINDINGS_PATH: UNIT_TEXTS.sides,

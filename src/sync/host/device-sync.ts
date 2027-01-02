@@ -1,5 +1,5 @@
 // Sync in the app (VW-1304). Pairing turns it on and unpairing turns it off. It runs while the app is
-// open and no workout is, and on practice units it only fetches.
+// open and no workout is, and never on practice units.
 //
 // Errors of the key store are never logged or passed on: one may quote the key.
 
@@ -117,7 +117,7 @@ export class DeviceSync implements SyncSource {
     const facts = {
       server: this.key?.server ?? null,
       canKeepKey: this.canKeepKey,
-      fetchOnly: this.state?.config.adapter === 'mock',
+      isPractice: this.state?.config.adapter === 'mock',
       lastRun: readLastRun(this.lastRunFile),
       stored: await this.readStored(),
       isSyncing: this.isSyncing,
@@ -243,6 +243,8 @@ export class DeviceSync implements SyncSource {
     const { state, key } = this;
     // Any of these may have changed while the key was read.
     if (state === undefined || key == null || this.isAway || this.runner !== undefined) return;
+    // Made-up workouts would stay on the server for good, and real ones have no place among them.
+    if (state.config.adapter === 'mock') return;
     if (!(state.store instanceof SqliteSessionStore)) return;
     const { server: origin, ...credential } = key;
     this.runner = startSync(
@@ -252,8 +254,6 @@ export class DeviceSync implements SyncSource {
       {
         timing: this.options.timing,
         fetch: this.options.fetch,
-        // Made-up workouts would stay on the server for good.
-        fetchOnly: state.config.adapter === 'mock',
         noteRun: (outcome) => this.noteRun(outcome),
       },
     );

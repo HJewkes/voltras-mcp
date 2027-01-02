@@ -156,9 +156,6 @@ const sentIds = (): string[] =>
 const sent = (...ids: string[]): Promise<void> =>
   vi.waitFor(() => expect(sentIds()).toEqual(ids), WAIT);
 
-const pushes = (): string[] =>
-  server.requests.filter((name) => name.startsWith('POST /v1/versions'));
-
 const pause = (ms = 100): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Another device has sent these. */
@@ -173,41 +170,25 @@ async function othersSent(...ids: string[]): Promise<void> {
 }
 
 describe('on practice units', () => {
-  it('fetches what others sent and sends nothing', async () => {
+  it('a device that is paired fetches nothing and sends nothing, and says so', async () => {
     await othersSent('real');
     const phone = await new Phone().open('mock');
     await phone.train('made-up');
-
     await phone.pair();
-    await phone.complete();
-
-    expect(await phone.has('real')).toBe(true);
-    expect(pushes()).toEqual([]);
-    expect(sentIds()).toEqual(['real']);
-    expect(await phone.sync.view()).toMatchObject({
-      pairing: 'paired',
-      practiceNote: 'Practice units: this device only fetches.',
-      waiting: 'Nothing',
-    });
-  });
-
-  it('sends no edit of a real workout either, and says that one waits', async () => {
-    await othersSent('real');
-    const phone = await new Phone().open('mock');
-    await phone.pair();
-    await phone.complete();
-    await phone.state.store.putSession({
-      ...(await phone.state.store.getSession('real'))!,
-      notes: 'made-up note',
-    });
+    server.requests.length = 0;
 
     await phone.sync.left();
     phone.sync.returned();
-    await phone.complete();
+    phone.sync.afterSessionEnd(undefined as never, undefined as never);
+    phone.sync.syncNow();
+    await pause();
 
-    expect(pushes()).toEqual([]);
-    expect(server.versions()).toBe(1);
-    expect((await phone.sync.view()).waiting).toBe('1 workout');
+    expect(server.requests).toEqual([]);
+    expect(await phone.has('real')).toBe(false);
+    expect(await phone.sync.view()).toMatchObject({
+      ...{ pairing: 'paired', practiceNote: 'Practice units do not sync.' },
+      ...{ isSyncing: false, trouble: null, listNote: null },
+    });
   });
 
   it('a practice workout stays here after a switch to real units', async () => {
@@ -219,7 +200,6 @@ describe('on practice units', () => {
       endedAt: '2026-01-01T10:05:00.000Z',
     });
     await phone.pair();
-    await phone.complete();
     await phone.close();
 
     await phone.open('node');

@@ -7,6 +7,7 @@ import { PlannerProvider } from '../../../src/ui/planner/use-planner';
 import { openEngineDoors } from '../../../src/ui/source/engine-doors';
 import { createEngineSource } from '../../../src/ui/source/engine-source';
 import { appSignal } from '../../runtime/app-signal';
+import { DATABASE_NAME } from '../../runtime/real-units';
 import { startRuntime, stopRuntime, type Runtime } from '../../runtime/runtime';
 import { SyncProvider } from '../../screens/sync/use-sync';
 import { appSync } from '../../sync/app-sync';
@@ -15,7 +16,7 @@ import { storeSources, type Sources } from './sources';
 import { speak } from './speak';
 import { whenFree } from './when-free';
 
-const PARTS = { databaseName: 'workouts.sqlite', speak, app: appSignal, sync: appSync };
+const PARTS = { databaseName: DATABASE_NAME, speak, app: appSignal, sync: appSync };
 
 const RuntimeContext = createContext<Runtime | null>(null);
 

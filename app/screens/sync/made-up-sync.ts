@@ -12,7 +12,7 @@ const minutesAgo = (minutes: number): string =>
 const ranAt = (at: string) => ({ at, doneAt: at, outcome: 'done' }) as const;
 
 const UNPAIRED: SyncFacts = {
-  ...{ server: null, canKeepKey: true, fetchOnly: false, lastRun: null, isSyncing: false },
+  ...{ server: null, canKeepKey: true, isPractice: false, lastRun: null, isSyncing: false },
   stored: { waiting: { workouts: 3, rigs: 1 }, parked: 0, hasSynced: false },
   isUpToDate: false,
 };
@@ -35,7 +35,7 @@ export const MADE_UP_STATES: Readonly<Record<string, SyncFacts>> = {
   paired: PAIRED,
   waiting: WAITING,
   syncing: { ...WAITING, isSyncing: true },
-  practice: { ...PAIRED, fetchOnly: true },
+  practice: { ...PAIRED, isPractice: true },
   unreachable: troubled('unreachable'),
   unauthorized: troubled('unauthorized'),
   'workout-open': troubled('workout_open'),

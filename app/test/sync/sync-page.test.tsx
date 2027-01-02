@@ -80,7 +80,6 @@ test.each([
   ['unreachable', 'The server cannot be reached.'],
   ['unauthorized', 'The server does not accept the key. Unpair, then pair again.'],
   ['workout-open', 'A workout is open, so sync waits.'],
-  ['practice', 'Practice units: this device only fetches.'],
   ['no-key', 'This device could not read its sync key.'],
 ])('%s is one line', async (state, line) => {
   await draw(createMadeUpSync(state));
@@ -89,6 +88,15 @@ test.each([
   const canSync = state !== 'no-key';
   expect(screen.queryByText('Sync now') !== null).toBe(canSync);
   expect(screen.queryByText('Pair')).toBeNull();
+});
+
+test('practice units do not sync, and the page offers only to unpair', async () => {
+  await draw(createMadeUpSync('practice'));
+
+  expect(await screen.findByText('Practice units do not sync.')).toBeOnTheScreen();
+  expect(screen.queryByText('Sync now')).toBeNull();
+  expect(screen.queryByLabelText('Server address')).toBeNull();
+  expect(button('Unpair')).toBeEnabled();
 });
 
 test('a key that cannot be read can be tried again', async () => {

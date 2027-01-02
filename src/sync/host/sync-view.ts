@@ -9,8 +9,8 @@ export interface SyncFacts {
   readonly server: string | null;
   /** False when the device would not give or keep the key. */
   readonly canKeepKey: boolean;
-  /** On practice units: takes in what others sent, and sends nothing. */
-  readonly fetchOnly: boolean;
+  /** On practice units, which do not sync. */
+  readonly isPractice: boolean;
   readonly lastRun: LastRun | null;
   /** `null` while the store is closed. */
   readonly stored: StoredFacts | null;
@@ -39,7 +39,7 @@ export interface SyncView {
   readonly isSyncing: boolean;
   /** What is wrong, in one line. */
   readonly trouble: string | null;
-  /** That this device only fetches, and why. */
+  /** Why nothing syncs. While it is there, the page offers no pairing and no run. */
   readonly practiceNote: string | null;
   /** Show it with every list of workouts. */
   readonly listNote: string | null;
@@ -82,7 +82,7 @@ export interface UnpairResult {
 }
 
 export const INCOMPLETE = 'This list may be incomplete.';
-export const PRACTICE_NOTE = 'Practice units: this device only fetches.';
+export const PRACTICE_NOTE = 'Practice units do not sync.';
 const NO_KEY = 'This device could not read its sync key.';
 
 const PROBLEMS: Readonly<Record<Exclude<LastRun['outcome'], 'done'>, string>> = {
@@ -95,7 +95,7 @@ const PROBLEMS: Readonly<Record<Exclude<LastRun['outcome'], 'done'>, string>> = 
 };
 
 export function syncView(facts: SyncFacts, now: Date): SyncView {
-  const { server, canKeepKey, lastRun, stored } = facts;
+  const { server, canKeepKey, isPractice, lastRun, stored } = facts;
   const isPaired = server !== null;
   return {
     pairing: !canKeepKey ? 'unknown' : isPaired ? 'paired' : 'none',
@@ -103,8 +103,8 @@ export function syncView(facts: SyncFacts, now: Date): SyncView {
     lastSync: lastRun?.doneAt == null ? 'Not yet' : asTime(new Date(lastRun.doneAt), now),
     waiting: stored === null ? null : waitingText(stored.waiting),
     isSyncing: facts.isSyncing,
-    trouble: !canKeepKey ? NO_KEY : isPaired ? problemOf(lastRun) : null,
-    practiceNote: isPaired && facts.fetchOnly ? PRACTICE_NOTE : null,
+    trouble: isPractice ? null : !canKeepKey ? NO_KEY : isPaired ? problemOf(lastRun) : null,
+    practiceNote: isPractice ? PRACTICE_NOTE : null,
     listNote: mayBeIncomplete(facts) ? INCOMPLETE : null,
   };
 }
@@ -116,7 +116,9 @@ const problemOf = (lastRun: LastRun | null): string | null =>
  * True unless everything is known to be here. A list that lacks workouts must not look whole, so
  * every doubt counts: no run yet since the start, a run that did not finish, a parked document.
  */
-function mayBeIncomplete({ server, canKeepKey, stored, isUpToDate }: SyncFacts): boolean {
+function mayBeIncomplete(facts: SyncFacts): boolean {
+  const { server, canKeepKey, isPractice, stored, isUpToDate } = facts;
+  if (isPractice) return false;
   if (stored === null) return true;
   // Never synced and not about to: the list is this device's own.
   if (server === null && canKeepKey && !stored.hasSynced) return false;

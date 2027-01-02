@@ -105,7 +105,8 @@ The made-up units are in `runtime/practice-units.ts`. They lift when `runtime.pr
 so, and a build with real units on does not hold them. Sides and left-out units are saved apart for each
 kind. A screen that says which units are in use shows `UNIT_CONTROLS.label`.
 
-Any other value counts as `off`. Release is there at every level, and a guided load at none. The level
+Practice units and real ones have a database each, and a build cannot open the other's. What is lifted on
+practice units never reaches the plan for the real ones. Any other value counts as `off`. Release is there at every level, and a guided load at none. The level
 is in the log when the app starts.
 
 For a bench visit, change the value on that Mac, build, and do not commit it. `npm run check:real-units`
@@ -115,8 +116,8 @@ then fails, as it should.
 
 `sync/` joins `../src/sync` to the phone: the key is in the phone's own key store, and requests go through
 `expo/fetch`, which can refuse a redirect. Sync is off until the app is paired with a server, and nothing
-starts it yet. On practice units it only fetches. It stops when you leave the app, and it never runs
-during a workout.
+starts it yet. Practice units do not sync. It stops when you leave the app, and it never runs during a
+workout.
 
 Its page is `screens/sync/`, opened from the last row of Progress. Until the app runs its engine, the page
 shows a made-up sync that asks no server: every code works but `WRONG`. In a browser, the local storage

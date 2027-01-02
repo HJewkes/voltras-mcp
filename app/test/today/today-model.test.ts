@@ -140,7 +140,10 @@ describe('what a typed load counts', () => {
   test('the plan says first, then the last time', async () => {
     const row = await firstLift();
     expect(readAsOf(row)).toEqual(EACH);
-    const unclear: TodayLift = { ...row, load: { kind: 'unclear', lbs: 50 } };
+    const unclear: TodayLift = {
+      ...row,
+      load: { kind: 'unclear', lbs: 50, asks: 'each_or_total' },
+    };
     expect(readAsOf(unclear)).toEqual(EACH);
     expect(startLbs(unclear)).toBeNull();
   });

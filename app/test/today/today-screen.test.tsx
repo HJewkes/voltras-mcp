@@ -81,7 +81,7 @@ describe('the workout', () => {
     ['weight to find', { kind: 'find_it', start: null, topSetRir: 3 }],
     ['weight set after week 1', { kind: 'after_week_one' }],
     ['weight on hold', { kind: 'held', why: 'not_cleared' }],
-    ['140 lb, each or total?', { kind: 'unclear', lbs: 140 }],
+    ['140 lb, each or total?', { kind: 'unclear', lbs: 140, asks: 'each_or_total' }],
     ['no weight set', { kind: 'not_set' }],
   ];
   test.each(LOADS)('a load reads as %s', async (words, load) => {

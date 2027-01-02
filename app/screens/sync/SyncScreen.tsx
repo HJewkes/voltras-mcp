@@ -18,14 +18,30 @@ export function SyncScreen(): ReactElement {
     <Screen title="Sync">
       <View style={{ width: '100%', maxWidth: WIDEST, gap: 14 }}>
         {view?.trouble != null && <Notice isTrouble>{view.trouble}</Notice>}
-        {view?.practiceNote != null && <Words isDim>{view.practiceNote}</Words>}
         {said !== null && <Notice isTrouble={said.isTrouble}>{said.text}</Notice>}
-        {view?.pairing === 'paired' && <Paired view={view} onSaid={setSaid} />}
-        {view?.pairing === 'unknown' && <NoKey onSaid={setSaid} />}
-        {view?.pairing === 'none' && <PairForm onSaid={setSaid} />}
+        {view !== null && <Pairing view={view} onSaid={setSaid} />}
       </View>
     </Screen>
   );
+}
+
+interface PairingProps {
+  view: SyncView;
+  onSaid: (said: Said | null) => void;
+}
+
+/** On practice units nothing syncs, and a device that is paired can still give up its key. */
+function Pairing({ view, onSaid }: PairingProps): ReactElement {
+  if (view.practiceNote !== null) {
+    return (
+      <>
+        <Words>{view.practiceNote}</Words>
+        {view.pairing === 'paired' && <Unpair onSaid={onSaid} />}
+      </>
+    );
+  }
+  if (view.pairing === 'paired') return <Paired view={view} onSaid={onSaid} />;
+  return view.pairing === 'unknown' ? <NoKey onSaid={onSaid} /> : <PairForm onSaid={onSaid} />;
 }
 
 function Notice(props: { isTrouble: boolean; children: string }): ReactElement {
