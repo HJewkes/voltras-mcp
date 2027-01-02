@@ -43,7 +43,7 @@ beforeEach(() => {
     ...{ plans: stores.ipad.planSync, sha256, onSaved, now: () => AT },
     afterSync: () => stopSync,
     facts: {
-      liftOf: (name) => ({ name, isSharedBar: false }),
+      liftOf: (name) => ({ name, units: 'one_unit' }),
       fromOf: (id) => (id === 'ipad' ? { kind: 'this_device' } : { kind: 'named', name: 'Mac' }),
       localTime: (instant) => ({ day: instant.slice(0, 10), time: instant.slice(11, 16) }),
     },

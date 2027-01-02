@@ -1,8 +1,8 @@
 // The words beside a planned weight (VW-1176), shared by the plan page and the wall so the two
 // cannot say different things about one number. Pure.
 
-import type { PlannedWeightReading } from '../../plan/planned-weight-view';
-import { formatMass, type MassUnit } from './live-page/mass';
+import type { PlannedWeightReading } from '../../plan/planned-weight-view.js';
+import { formatMass, type MassUnit } from './live-page/mass.js';
 
 /** `value` with what it counts: `80 lb total (40 each)`, or `80 lb, each or total?`. */
 export function withWeightReading(

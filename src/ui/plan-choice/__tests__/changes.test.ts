@@ -64,6 +64,32 @@ describe('two versions side by side', () => {
     ]);
   });
 
+  it('say whether a dumbbell weight counts one or the pair, and when nobody said', () => {
+    const loads = (from: object, to: object) => {
+      const first = withLift(PLAN, 'split-squat', from, [2]);
+      return only(withLift(first, 'split-squat', to, [2]), first).lines.map(({ sides }) => sides);
+    };
+    const each = { target_weight_lbs: 50, target_load_basis: 'dumbbell_each' };
+    const pair = { target_weight_lbs: 100, target_load_basis: 'dumbbell_pair' };
+
+    expect(loads(each, pair)).toEqual([
+      ['3 × 8–10 · 50 lb each', '3 × 8–10 · 100 lb pair (50 each)'],
+    ]);
+    expect(loads(pair, { target_load_basis: null })).toEqual([
+      ['3 × 8–10 · 100 lb pair (50 each)', '3 × 8–10 · 100 lb, each or pair?'],
+    ]);
+  });
+
+  it('leave out why a load was set', () => {
+    const why = { load_reason_json: '{"code":"you_changed"}' };
+    expect(groups(withLift(PLAN, 'press', why))).toEqual([]);
+  });
+
+  it('still show a changed column when both sides would read the same', () => {
+    const unmarked = withLift(PLAN, 'press', { target_weight_scale: null }, [2]);
+    expect(only(unmarked).lines).toEqual([{ what: 'Upper body: Chest press', sides: null }]);
+  });
+
   it('never hide a difference that has no words', () => {
     expect(only(withLift(PLAN, 'press', { rest_learning: 0 }, [2])).lines).toEqual([
       { what: 'Upper body: Chest press', sides: null },

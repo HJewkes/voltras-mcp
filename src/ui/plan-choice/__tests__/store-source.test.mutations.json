@@ -39,6 +39,24 @@
       "find": "return Object.keys(values).some((column) => !covered.has(column));",
       "replace": "return Object.keys(values).some((column) => column === '' && !covered.has(column));",
       "kills": ["two versions side by side never hide a difference that has no words"]
+    },
+    {
+      "name": "a pair's weight reads like one dumbbell's",
+      "file": "src/ui/plan-choice/changes.ts",
+      "find": "    targetLoadBasis: isTargetLoadBasis(basis) ? basis : undefined,",
+      "replace": "    targetLoadBasis: isTargetLoadBasis(basis) ? 'dumbbell_each' : undefined,",
+      "kills": [
+        "two versions side by side say whether a dumbbell weight counts one or the pair, and when nobody said"
+      ]
+    },
+    {
+      "name": "a changed column that reads the same on both sides is left out",
+      "file": "src/ui/plan-choice/changes.ts",
+      "find": "const differing = said.filter((entry) => entry.text(one) !== entry.text(other));",
+      "replace": "const differing = said.filter((entry) => entry.text(one) !== null);",
+      "kills": [
+        "two versions side by side still show a changed column when both sides would read the same"
+      ]
     }
   ]
 }

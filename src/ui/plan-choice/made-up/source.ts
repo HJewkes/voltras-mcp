@@ -12,7 +12,15 @@ import type {
 import { datesQuestion, versionsQuestion, type ViewFacts } from '../view.js';
 import { madeUpLift, madeUpProgram, startingOn, withCurls, withLift } from './plans.js';
 
-export const MADE_UP_QUESTIONS = ['none', 'two', 'three', 'same', 'dates', 'both'] as const;
+export const MADE_UP_QUESTIONS = [
+  'none',
+  'two',
+  'three',
+  'same',
+  'dates',
+  'both',
+  'dumbbells',
+] as const;
 export type MadeUpQuestion = (typeof MADE_UP_QUESTIONS)[number];
 
 const FACTS: ViewFacts = {
@@ -34,6 +42,15 @@ const MAC = startingOn(
   '2027-01-18',
 );
 const PHONE = withLift(PLAN, 'row', { rest_sec: 90 });
+const EACH = withLift(PLAN, 'split-squat', {
+  target_weight_lbs: 50,
+  target_load_basis: 'dumbbell_each',
+});
+const PAIR = withLift(EACH, 'split-squat', {
+  target_weight_lbs: 100,
+  target_load_basis: 'dumbbell_pair',
+});
+const PAIR_ONCE_UNSAID = withLift(PAIR, 'split-squat', { target_load_basis: null }, [3]);
 
 function versions(id: string, ...offers: PlanOffer[]): PlanQuestion {
   const comparisons = compareOffers(offers);
@@ -66,6 +83,14 @@ function questionsFor(which: MadeUpQuestion): PlanQuestion[] {
       return [dates()];
     case 'both':
       return [versions('winter', ipad, mac), dates()];
+    case 'dumbbells':
+      return [
+        versions(
+          'winter',
+          offer('v-5', 'this', '08T07:40', EACH),
+          offer('v-6', 'Mac', '09T18:05', PAIR_ONCE_UNSAID),
+        ),
+      ];
   }
 }
 
