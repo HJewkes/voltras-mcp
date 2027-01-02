@@ -40,7 +40,7 @@
     },
     {
       "name": "an answer nobody gave is a success",
-      "file": "src/dashboard/spa/control/send-command.ts",
+      "file": "src/ui/source/send-once.ts",
       "find": "  return { outcome: 'unknown' };\n}\n\n/** Null",
       "replace": "  return { outcome: 'ok', result: null };\n}\n\n/** Null",
       "kills": [
@@ -50,7 +50,7 @@
     },
     {
       "name": "an unreadable answer is a success",
-      "file": "src/dashboard/spa/control/send-command.ts",
+      "file": "src/ui/source/send-once.ts",
       "find": "    default:\n      return { outcome: 'unknown' };",
       "replace": "    default:\n      return { outcome: 'ok', result: null };",
       "kills": [
@@ -60,8 +60,8 @@
     },
     {
       "name": "a cut-off command is not asked about",
-      "file": "src/dashboard/spa/control/send-command.ts",
-      "find": "    return askForResult(actionId);\n  }",
+      "file": "src/ui/source/send-once.ts",
+      "find": "    return askForResult(wire, actionId, askForMs);\n  }",
       "replace": "    return { outcome: 'unknown' };\n  }",
       "kills": [
         "a request that was cut off asks for the result by its id, and never sends the command again"
@@ -69,23 +69,23 @@
     },
     {
       "name": "a cut-off command is sent again",
-      "file": "src/dashboard/spa/control/send-command.ts",
-      "find": "    return askForResult(actionId);\n  }",
-      "replace": "    void writeJson('POST', url, body, actionId).catch(() => undefined);\n    return askForResult(actionId);\n  }",
+      "file": "src/ui/source/send-once.ts",
+      "find": "    return askForResult(wire, actionId, askForMs);\n  }",
+      "replace": "    void wire.post(command, new AbortController().signal).catch(() => undefined);\n    return askForResult(wire, actionId, askForMs);\n  }",
       "kills": [
         "a request that was cut off asks for the result by its id, and never sends the command again"
       ]
     },
     {
       "name": "a command is waited for without end",
-      "file": "src/dashboard/spa/control/send-command.ts",
+      "file": "src/ui/source/send-once.ts",
       "find": "within(ANSWER_TIMEOUT_MS,",
       "replace": "within(ANSWER_TIMEOUT_MS * 10,",
       "kills": ["a request that was cut off is given up after 10 seconds, and then asked about"]
     },
     {
       "name": "a dead question is waited for without end",
-      "file": "src/dashboard/spa/control/send-command.ts",
+      "file": "src/ui/source/send-once.ts",
       "find": "within(READ_TIMEOUT_MS,",
       "replace": "within(READ_TIMEOUT_MS * 100,",
       "kills": ["a request that was cut off is never taken as done when every connection is dead"]
@@ -207,7 +207,7 @@
     },
     {
       "name": "a tap turned away is asked about",
-      "file": "src/dashboard/spa/control/send-command.ts",
+      "file": "src/dashboard/spa/web-source.ts",
       "find": "err instanceof ActionRefusedError || err instanceof WriteRejectedError",
       "replace": "err instanceof ActionRefusedError",
       "kills": [

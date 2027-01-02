@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the snapshot is numbered after the waits",
+      "file": "src/dashboard/snapshot-builder.ts",
+      "find": "    rev,\n  };\n",
+      "replace": "    rev: ++snapshotRev,\n  };\n",
+      "kills": [
+        "buildSnapshotWithRev numbers a slow snapshot below one whose live state was read later"
+      ]
+    }
+  ]
+}

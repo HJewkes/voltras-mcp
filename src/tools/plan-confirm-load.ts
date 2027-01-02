@@ -62,8 +62,12 @@ export interface ConfirmLoadResult {
   note: string;
 }
 
-export async function confirmPlannedLoad(state: Source, input: Input): Promise<ConfirmLoadResult> {
-  return state.store.transaction(async () => {
+export async function confirmPlannedLoad(
+  { store, exercises }: Source,
+  input: Input,
+): Promise<ConfirmLoadResult> {
+  return store.transaction(async (tx) => {
+    const state: Source = { store: tx, exercises };
     const open = await unmarkedRows(state, input.exerciseId);
     const lift = await readLiftUnits(state, input.exerciseId);
     if (input.answer === undefined) return listing(input, open, lift);
