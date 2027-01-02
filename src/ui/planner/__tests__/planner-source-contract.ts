@@ -121,6 +121,19 @@ function describeToday(given: PlannerUnderTest): void {
       expect(await currentBlock(source)).toEqual(before);
     });
 
+    it('says how a load set by hand compares with the last time', async () => {
+      const source = given.workoutDay();
+      const { dayId, lifts } = await workoutOf(source);
+      const { rowId, last, stepLbs, load } = lifts[0]!;
+      const lbs = last!.top!.load!.lbs - stepLbs;
+      const lighter = { ...heavier(lifts[0]!), lbs } as ReadLbs;
+      await source.answer({ kind: 'load_today', dayId, rowId, load: lighter }, tap());
+
+      expect(load).not.toMatchObject({ lbs });
+      const { since } = (await workoutOf(source)).lifts[0]!;
+      expect(since).toEqual({ kind: 'load', byLbs: -stepLbs });
+    });
+
     it('goes back to the planned lift', async () => {
       const source = given.workoutDay();
       const { dayId, lifts } = await workoutOf(source);
@@ -231,12 +244,23 @@ function describeReview(given: PlannerUnderTest): void {
       expect((await review(source)).changes[0]!.answer).toBeNull();
     });
 
+    it('does not settle a week with a change in it that was not seen', async () => {
+      const source = given.reviewDay();
+      const { week, changes } = await review(source);
+      const seen = changes.slice(1).map(({ change }) => change);
+      const result = await source.answer({ kind: 'settle_week', week, seen }, tap());
+
+      expect(result.outcome).toBe('refused');
+      expect((await review(source)).isSettled).toBe(false);
+    });
+
     it('keeps a no when the week is settled, and says yes to the rest', async () => {
       const source = given.reviewDay();
       const { week, changes } = await review(source);
       const { key, basedOn } = changes[0]!.change;
       await source.answer({ kind: 'answer_change', key, basedOn, answer: 'declined' }, tap());
-      await source.answer({ kind: 'settle_week', week }, tap());
+      const seen = changes.slice(1).map(({ change }) => change);
+      await source.answer({ kind: 'settle_week', week, seen }, tap());
 
       const after = await review(source);
       expect(after.isSettled).toBe(true);

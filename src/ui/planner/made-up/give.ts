@@ -5,18 +5,19 @@ import type { Reason } from '../../../coaching/types.js';
 import { weekdayIndex } from '../dates.js';
 import type { AnswerResult, BlockAnswers, PlannerAnswer } from '../types.js';
 import { NO_EDITS, type DayEdits, type Given } from './answers.js';
-import { because, CHANGES } from './blocks.js';
+import { CHANGES } from './blocks.js';
+import { BY_RULE, because, type OwnCode } from './reasons.js';
 import { draftRow, makeDraft, type Draft, type DraftRow } from './draft.js';
 import { freeDaysFor, rowIdOf } from './dress.js';
 import { isLift, readAsFor, specFor } from './lifts.js';
 import { placeOf, todayIn } from './plan-views.js';
-import { AVOID_FIRST, buildView, changeFor } from './review-views.js';
+import { AVOID_FIRST, buildView, changeFor, hasSeenAll } from './review-views.js';
 import type { Year } from './year.js';
 
 type Outcome = Partial<Given> | { readonly why: Reason };
 type Answer<K extends PlannerAnswer['kind']> = Extract<PlannerAnswer, { kind: K }>;
 
-const refuse = (code: string, text: string): { why: Reason } => ({ why: because(code, text) });
+const refuse = (code: OwnCode, text: string): { why: Reason } => ({ why: because(code, text) });
 const GONE = refuse('not_in_plan', 'That is no longer in your plan.');
 const WRONG_LOAD = refuse('wrong_load', 'That load does not fit this lift.');
 const WRONG_SETS = refuse('wrong_sets', 'A lift needs at least one set.');
@@ -99,7 +100,7 @@ function giveDay(answer: Answer<'move_day' | 'skip_day' | 'restore_day'>, year: 
 const MOST_FIRST = 2;
 function giveBlock(answers: BlockAnswers): Outcome {
   const { startsOn, weeks, days, first } = answers;
-  if (weekdayIndex(startsOn) !== 0) return refuse('not_a_monday', 'A block starts on a Monday.');
+  if (weekdayIndex(startsOn) !== 0) return { why: BY_RULE.notAMonday };
   if (weeks < 3 || days < 1 || days > 5 || first.length > MOST_FIRST) {
     return refuse('wrong_block', 'The rules make no block from that.');
   }
@@ -107,9 +108,7 @@ function giveBlock(answers: BlockAnswers): Outcome {
 }
 function giveDraft(year: Year): Outcome {
   const made = makeDraft(buildView(year).answers, year.log);
-  return 'needs' in made
-    ? refuse('gear_not_asked', 'Say first what you can use.')
-    : { draft: made };
+  return 'needs' in made ? { why: BY_RULE.gearNotAsked } : { draft: made };
 }
 
 function editedRow(
@@ -163,18 +162,19 @@ function approve(draft: Draft | null): Outcome {
 // --- reviews ---
 
 const NO_REVIEW = refuse('no_review', 'There is no review to answer.');
+const MOVED_ON = refuse('plan_moved_on', 'Your plan has changed since. Look at it again.');
 
 function giveChange({ key, basedOn, answer }: Answer<'answer_change'>, year: Year): Outcome {
   if (year.day !== 'rest') return NO_REVIEW;
   const change = changeFor(key, basedOn);
   if (change === undefined) return GONE;
-  if (change === 'moved_on') {
-    return refuse('plan_moved_on', 'Your plan has changed since. Look at it again.');
-  }
+  if (change === 'moved_on') return MOVED_ON;
   return { changes: { ...year.given.changes, [key]: answer } };
 }
-function settleWeek(week: number, { day, given }: Year): Outcome {
+function settleWeek({ week, seen }: Answer<'settle_week'>, year: Year): Outcome {
+  const { day, given } = year;
   if (day !== 'rest' || week !== 2) return NO_REVIEW;
+  if (!hasSeenAll(seen, year)) return MOVED_ON;
   const rest = CHANGES.map(({ key }) => [key, given.changes[key] ?? 'accepted'] as const);
   return { changes: Object.fromEntries(rest), isWeekSettled: true };
 }
@@ -197,7 +197,7 @@ function outcomeOf(answer: PlannerAnswer, year: Year): Outcome {
     case 'answer_change':
       return giveChange(answer, year);
     case 'settle_week':
-      return settleWeek(answer.week, year);
+      return settleWeek(answer, year);
     case 'approve_next_block':
       return day === 'end' ? approve(given.approved ?? year.proposal) : NO_REVIEW;
     case 'edit_next_block':

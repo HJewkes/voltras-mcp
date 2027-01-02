@@ -1,7 +1,7 @@
 // What Build a block and the reviews read.
 
 import type { WeekChange } from '../../../coaching/types.js';
-import { addDays, mondayOf, weekdayName } from '../dates.js';
+import { addDays, daysBetween, mondayOf, weekdayName } from '../dates.js';
 import type {
   BlockEndView,
   BuildView,
@@ -11,14 +11,32 @@ import type {
   LiftGoal,
   NextBlockView,
   OfferedChange,
+  PlannerAnswer,
   PlannerRead,
   WeekReviewView,
 } from '../types.js';
-import { because, CHANGES, CURRENT, type Change } from './blocks.js';
+import { because } from './reasons.js';
+import { CHANGES, CURRENT, type Change } from './blocks.js';
 import { avoidUnknown, DEFAULT_ANSWERS, draftEnd, makeDraft, type Draft } from './draft.js';
-import { attendanceOf, dressPoint, dressRow, dressSet, summaryOf, swapsFor } from './dress.js';
+import {
+  attendanceOf,
+  dressPoint,
+  mostFirst,
+  dressRow,
+  dressSet,
+  summaryOf,
+  swapsFor,
+} from './dress.js';
 import { lbsOf, liftFor, readAsFor, specFor } from './lifts.js';
-import { bestSingle, inWeek, liftPoints, minutesOf, type SessionSet } from './log.js';
+import {
+  bestSingle,
+  inWeek,
+  liftPoints,
+  minutesOf,
+  muscleSets,
+  type LiftPoint,
+  type SessionSet,
+} from './log.js';
 import { found, NONE, resultOf } from './plan-views.js';
 import { draftPlanRow, nextStart, weekWith, type Year } from './year.js';
 
@@ -45,6 +63,16 @@ export const AVOID_FIRST = because(
   'Say first if there is a movement to leave out.',
 );
 
+function busiestWeek({ answers, days }: Draft): DraftView['busiestWeek'] {
+  const rows = days.flatMap((day) => day.rows);
+  const inWeekAt = (week: number) =>
+    rows.map(({ liftId, weeks }) => ({ liftId, sets: weeks[week]?.sets ?? 0 }));
+  const totalAt = (week: number): number => inWeekAt(week).reduce((sum, { sets }) => sum + sets, 0);
+  const weeks = Array.from({ length: answers.weeks }, (_, week) => week);
+  const most = weeks.reduce((best, week) => (totalAt(week) > totalAt(best) ? week : best), 0);
+  return { index: most + 1, muscles: mostFirst(muscleSets(inWeekAt(most))) };
+}
+
 export function draftView(draft: Draft, year: Year): DraftView {
   const { answers, name, gaps } = draft;
   const isAsked = answers.avoid !== null;
@@ -52,6 +80,7 @@ export function draftView(draft: Draft, year: Year): DraftView {
     ...{ name, gaps, goal: answers.goal, startsOn: answers.startsOn },
     endsOn: draftEnd(draft),
     weeks: Array.from({ length: answers.weeks }, (_, week) => draftWeek(draft, week, year)),
+    busiestWeek: busiestWeek(draft),
     unknowns: isAsked ? [] : [avoidUnknown],
     blockedBy: isAsked ? null : AVOID_FIRST,
   };
@@ -74,16 +103,19 @@ export function buildView(year: Year): BuildView {
 const REVIEWED_WEEK = 2;
 const basedOn = ({ key, from }: Change): string => `${key}@${from}`;
 
+const nextDayWith = (liftId: string, { current, today }: Year) =>
+  weekWith(current, addDays(today, 1))?.days.find(({ rows }) =>
+    rows.some((row) => row.liftId === liftId),
+  );
+
 function weekChange(change: Change, year: Year): WeekChange {
   const { key, kind, liftId, from, to, reason } = change;
   const last = liftPoints(year.log, liftId).at(-1);
   const on = last?.on ?? year.today;
   const base = { key, reason, evidence: [`s-${on}`], basedOn: basedOn(change) };
   if (kind === 'sets') {
-    const day = weekWith(year.current, addDays(year.today, 1))?.days.find(({ rows }) =>
-      rows.some((row) => row.liftId === liftId),
-    );
-    return { ...base, kind, exerciseId: liftId, dayId: day?.dayId ?? '', from, to };
+    const dayId = nextDayWith(liftId, year)?.dayId ?? '';
+    return { ...base, kind, exerciseId: liftId, dayId, from, to };
   }
   const source = { rule: 'weekly_step', on, liftedLbs: last?.top.load ?? from } as const;
   return {
@@ -91,9 +123,15 @@ function weekChange(change: Change, year: Year): WeekChange {
     to: { kind: 'known', ...lbsOf(liftId, to), from: source },
   };
 }
+function dayOf({ kind, liftId }: Change, year: Year): OfferedChange['day'] {
+  const day = kind === 'sets' ? nextDayWith(liftId, year) : undefined;
+  return day === undefined ? null : { name: day.name, on: day.on };
+}
 const offeredChange = (change: Change, year: Year): OfferedChange => ({
   change: weekChange(change, year),
   lift: liftFor(change.liftId),
+  swapTo: null,
+  day: dayOf(change, year),
   reads: change.kind === 'load' ? readAsFor(change.liftId).reads : null,
   ifDeclined: change.ifDeclined,
   answer: year.given.changes[change.key] ?? null,
@@ -142,6 +180,13 @@ export function changeFor(key: string, seenOn: string): Change | 'moved_on' | un
   return change !== undefined && basedOn(change) !== seenOn ? 'moved_on' : change;
 }
 
+type Seen = Extract<PlannerAnswer, { kind: 'settle_week' }>['seen'];
+/** Whether each change that has no answer yet stood on the screen as it is now. */
+export const hasSeenAll = (seen: Seen, { given }: Year): boolean =>
+  CHANGES.filter(({ key }) => given.changes[key] === undefined).every((change) =>
+    seen.some((one) => one.key === change.key && one.basedOn === basedOn(change)),
+  );
+
 // --- the end of a block ---
 
 const GOALS = [
@@ -149,20 +194,36 @@ const GOALS = [
   { liftId: 'row', load: 170, reps: 8 },
   { liftId: 'squat', load: 196, reps: 8 },
 ];
-export function goalsOf({ current, log, day }: Year): LiftGoal[] {
-  return GOALS.map(({ liftId, load, reps }) => {
+type GoalSpec = (typeof GOALS)[number];
+/** Against a straight line from the block's first top set to the target, one step allowed. */
+function paceOf({ load, liftId }: GoalSpec, points: readonly LiftPoint[], year: Year) {
+  const [first] = points;
+  if (first === undefined || points.length < 2) return null;
+  const { startsOn, endsOn } = year.current;
+  const share = daysBetween(startsOn, year.today) / daysBetween(startsOn, endsOn);
+  const due = first.top.load + (load - first.top.load) * share;
+  const best = Math.max(...points.map(({ top }) => top.load));
+  return best >= due - specFor(liftId).step ? 'on_track' : 'behind';
+}
+
+export function goalsOf(year: Year): LiftGoal[] {
+  const { current, log, day } = year;
+  return GOALS.map((goal) => {
+    const { liftId, load, reps } = goal;
     const points = liftPoints(log, liftId).filter(
       ({ on, isEasy }) => !isEasy && on >= current.startsOn,
     );
     const sets = points.flatMap((point) => point.sets);
     const [best] = [...sets].sort((a, b) => b.load - a.load || b.reps - a.reps);
     const isMet = sets.some((set) => set.load >= load && set.reps >= reps);
+    const verdict = isMet ? 'met' : day === 'end' ? 'missed' : 'open';
     return {
       goalId: `${CURRENT.id}-${liftId}`,
       lift: liftFor(liftId),
       target: { load: lbsOf(liftId, load), reps },
       best: best === undefined ? null : dressSet(liftId, best),
-      verdict: isMet ? 'met' : day === 'end' ? 'missed' : 'open',
+      verdict,
+      pace: verdict === 'open' ? paceOf(goal, points, year) : null,
       days: points.map((point) => dressPoint(liftId, point)),
     };
   });

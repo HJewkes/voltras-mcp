@@ -167,7 +167,7 @@ export default tseslint.config(
     // TypeScript sources, where the compiler (not ESLint) resolves symbols; the
     // SPA's own tsconfig provides the DOM/browser lib so undefined-symbol errors
     // still surface at typecheck.
-    files: ['src/dashboard/spa/**/*.{ts,tsx}'],
+    files: ['src/dashboard/spa/**/*.{ts,tsx}', 'src/ui/**/*.tsx'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

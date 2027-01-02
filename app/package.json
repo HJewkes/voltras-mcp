@@ -29,6 +29,7 @@
     "@voltras/node-sdk": "^0.16.0",
     "@voltras/workout-analytics": "^3.3.0",
     "expo": "58.1.5",
+    "expo-file-system": "~58.0.18",
     "expo-font": "~58.0.12",
     "nativewind": "^4.2.6",
     "react": "19.3.0",
