@@ -3261,23 +3261,23 @@ export interface SessionStore extends ExerciseSetupStore {
   refitStaleRirVelocityModels(): Promise<RirVelocityRefitCounts>;
 
   /**
-   * Run `fn` as one caller-owned transaction (VW-512): every store call it awaits joins as a
-   * savepoint, and all of its writes commit when `fn` resolves or roll back when it throws.
-   * Callers queue first-in first-out, one open transaction at a time. While one is open, a store
-   * call from outside its async context throws `STORE_TRANSACTION_BUSY` rather than joining it,
-   * and a nested `transaction` from inside becomes a savepoint. Nest in sequence: a second nested
-   * `transaction` opened beside one still open throws `STORE_TRANSACTION_OVERLAP`. `fn` should
-   * await only the store: a transaction that spans an event-loop turn logs a warning, and one
-   * still open after `TRANSACTION_STALL_WARN_MS` logs another.
+   * Run `fn` as one caller-owned transaction (VW-512, VW-1301). `fn` gets `tx`, this same store
+   * allowed inside, and must use nothing else: its writes commit when `fn` resolves and roll back
+   * when it throws. Callers queue first-in first-out, one open transaction at a time.
    *
-   * Two hazards follow from ownership, and neither is detected:
-   * - Deadlock: if `fn` awaits a promise started outside its context that itself calls
-   *   `transaction`, that call queues behind `fn`, and `fn` never resolves.
-   * - Same-turn foreign work: a foreign microtask that runs while `fn` is pending throws
-   *   `STORE_TRANSACTION_BUSY`, even within one macrotask. So never run an audited action beside
-   *   other store work in `Promise.all`; await it alone.
+   * While one is open, every call on another store object throws `STORE_TRANSACTION_BUSY`, reads
+   * too. `tx.transaction` is a savepoint with a `tx` of its own, and the outer `tx` is refused
+   * until it ends. A second one opened beside it throws `STORE_TRANSACTION_OVERLAP`, and a `tx`
+   * used after its transaction throws `STORE_TRANSACTION_OVER`.
+   *
+   * `fn` should await only the store: a transaction that spans an event-loop turn logs a warning,
+   * and one still open after `TRANSACTION_STALL_WARN_MS` logs another.
+   *
+   * At that limit every caller still queued is refused with `STORE_TRANSACTION_BUSY`, and so is
+   * each new one until the transaction ends. Without that, an `fn` that awaits `transaction` on the
+   * outer store would wait for ever behind itself.
    */
-  transaction<T>(fn: () => Promise<T>): Promise<T>;
+  transaction<T>(fn: (tx: SessionStore) => Promise<T>): Promise<T>;
 
   /** Release the underlying database handle. Idempotent. */
   close(): Promise<void>;
