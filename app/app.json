@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Practice Workout",
+    "slug": "practice-workout",
+    "version": "0.0.0",
+    "platforms": ["ios", "web"],
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#1C1916",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.example.practiceworkout",
+      "infoPlist": {
+        "NSBluetoothAlwaysUsageDescription": "The app uses Bluetooth to find your training units and connect to them. It connects only when you tap Connect."
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}
