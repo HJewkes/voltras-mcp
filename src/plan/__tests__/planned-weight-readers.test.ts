@@ -17,6 +17,7 @@ import { nextLoad } from '../../dashboard/spa/planner/session-summary-model.js';
 import type { ServerState } from '../../state/server-state.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID, type StoredPlannedExercise } from '../../store/types.js';
+import { plannedLoad } from '../../ui/planner/store/loads.js';
 import { driftSetFor } from '../drift-set.js';
 import type { LiftUnitsSource } from '../lift-units.js';
 import { withPlannedLoad } from '../planned-load-read.js';
@@ -96,6 +97,12 @@ describe('an unexplained weight on a shared bar (VW-1186)', () => {
     expect(workOutOffer(facts)).toMatchObject({ kind: 'none', reason: 'scale_unknown' });
   });
 
+  it('is shown by the app as unclear', () => {
+    const at = { exercise: undefined, isLater: false };
+
+    expect(plannedLoad(UNMARKED, 'shared_bar', at)).toEqual({ kind: 'unclear', lbs: 80 });
+  });
+
   it('gives a warm-up nothing to climb to', async () => {
     await store.putPlannedExercise(UNMARKED);
     const input = { exerciseId: BAR, plannedExerciseId: UNMARKED.id } as never;
@@ -155,6 +162,8 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'plan/planned-weight-view.ts',
       'tools/coach-week-input.ts',
       'tools/warmup-working-load.ts',
+      'ui/planner/store/loads.ts',
+      'ui/planner/store/plan.ts',
     ],
   ],
   [
@@ -180,6 +189,8 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'tools/coach-week-write.ts',
       'tools/plan-tools.ts',
       'tools/truecoach-tools.ts',
+      'ui/planner/store/dress.ts',
+      'ui/planner/store/open-draft.ts',
     ],
   ],
   ['Asks what an unmarked number counts, and stores the answer.', ['tools/plan-confirm-load.ts']],

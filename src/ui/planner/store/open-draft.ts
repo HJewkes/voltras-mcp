@@ -26,7 +26,7 @@ import {
 import { draftName, draftView, type DraftAsked } from './draft-view.js';
 import { keep, readKept } from './kept.js';
 import type { Reads } from './reads.js';
-import { AVOID_FIRST, GONE, NO_DRAFT, Refusal, refuse } from './refusals.js';
+import { GONE, NO_DRAFT, Refusal, refuse } from './refusals.js';
 import { openSwaps, type Swaps } from './swaps.js';
 import { assertFits, assertSets } from './today-edits.js';
 
@@ -121,7 +121,6 @@ export async function approveDraft(reads: Reads, state: ServerState): Promise<vo
   const open = await readOpenDraft(reads);
   if (open === null) throw new Refusal(NO_DRAFT);
   const { row, asked, draft, first, weeks } = open;
-  if (draft.unknowns.some(({ field }) => field === 'avoid')) throw new Refusal(AVOID_FIRST);
   const live = await reads.store.listPriorities(LOCAL_USER_ID);
   const items = first === undefined ? [] : itemsFor(live, first);
   if (items.length > 0) await storeDeclaration(state, { items }, reads.nowIso);

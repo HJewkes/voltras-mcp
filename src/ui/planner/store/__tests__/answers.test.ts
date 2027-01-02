@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
+import { WEEK_CHANGE_CODE } from '../../../../plan/dropped-days.js';
 import { LOCAL_USER_ID, type SessionStore } from '../../../../store/types.js';
 import { rollOver } from '../../../../tools/coach-rollover-tools.js';
 import type { PlannerSource } from '../../source.js';
@@ -18,7 +19,7 @@ import type {
   ViewOf,
 } from '../../types.js';
 import { coachState } from '../coach.js';
-import { DUMBBELLS, exercises, TODAY } from './made-up-store.js';
+import { at, DUMBBELLS, exercises, TODAY } from './made-up-store.js';
 import {
   blockEnd,
   closeAll,
@@ -154,7 +155,12 @@ describe('a day that was moved or skipped', () => {
     const dayId = 'week-3-fri';
     await done(source, { kind: 'move_day', dayId, to: '2026-10-15' });
     await done(source, { kind: 'move_day', dayId, to: '2026-10-17' });
+    const moves = await storeOf(source).listAdvisoryDecisions(LOCAL_USER_ID, {
+      code: WEEK_CHANGE_CODE,
+    });
     await done(source, { kind: 'restore_day', dayId });
+    // Both taps share a time here, and rows with one time come back in no set order.
+    expect(new Set(moves.map(({ issuedAt }) => issuedAt)).size).toBe(2);
     const { day } = await view(source, { page: 'workout', dayId });
     expect(day).toMatchObject({ on: '2026-10-16', plannedOn: '2026-10-16', status: 'planned' });
   });
@@ -169,10 +175,13 @@ describe('a day that was moved or skipped', () => {
 describe('a bodyweight', () => {
   it('sent twice in a day is corrected, not added', async () => {
     const source = openOn(days.workout);
-    await done(source, { kind: 'weigh_in', lbs: 181 });
+    await storeOf(source).putBodyMetric({
+      ...{ userId: LOCAL_USER_ID, measuredAt: at(TODAY, '06:00'), bodyweightLbs: 181 },
+    });
     await done(source, { kind: 'weigh_in', lbs: 180.5 });
     const { days: weighed } = await view(source, { page: 'bodyweight' });
     expect(weighed).toEqual([{ on: TODAY, lbs: 180.5 }]);
+    expect(await storeOf(source).listBodyMetrics(LOCAL_USER_ID)).toHaveLength(1);
   });
 
   it('that no person has is refused', async () => {
