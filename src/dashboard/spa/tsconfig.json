@@ -16,5 +16,5 @@
     "allowImportingTsExtensions": true,
     "types": ["react", "react-dom", "node"]
   },
-  "include": ["**/*.ts", "**/*.tsx"]
+  "include": ["**/*.ts", "**/*.tsx", "../../ui/**/*.tsx"]
 }
