@@ -109,6 +109,36 @@ describe('a workout started after changes on the phone', () => {
   });
 });
 
+describe('a short day', () => {
+  const FLY = 'cable-chest-fly';
+  beforeEach(() => planLift(bench.state, 'day-a', FLY, 3));
+
+  it('leaves out of the workout what it leaves out on the phone', async () => {
+    const { shortDrops } = await shown();
+    expect(shortDrops.map(({ exerciseId }) => exerciseId)).toEqual([FLY, ROW]);
+    await change({ kind: 'short_today', isShort: true });
+    bench.connect('left');
+    expect(await readWorkoutOffer(bench.state)).toMatchObject({ exercises: 2, sets: 6 });
+  });
+
+  it('keeps what the lifter put first', async () => {
+    const chest = { kind: 'muscle', ref: 'chest', level: 'specialize' } as const;
+    const dates = { declaredAt: '2026-01-01T00:00:00Z', mesosHeld: 0, horizonWeeks: 6 };
+    await bench.state.store.putPriority({ id: 'first', userId: LOCAL_USER_ID, ...chest, ...dates });
+    const { shortDrops } = await shown();
+    expect(shortDrops.map(({ exerciseId }) => exerciseId)).toEqual([ROW]);
+  });
+
+  it('moves on past a lift it left out, also from that lift', async () => {
+    await start();
+    await change({ kind: 'short_today', isShort: true });
+    const next = createNextExercise();
+    expect(await next.read(bench.state)).toBeNull();
+    await change({ kind: 'short_today', isShort: false });
+    expect(await next.read(bench.state)).toMatchObject({ id: ROW });
+  });
+});
+
 describe('a change while the workout runs', () => {
   it('is offered from then on', async () => {
     await start();

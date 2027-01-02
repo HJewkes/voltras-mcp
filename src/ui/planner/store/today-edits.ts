@@ -3,6 +3,8 @@
 // reads them too.
 
 import { keptReason, loadReason } from '../../../coaching/load-reasons.js';
+import { shortDay } from '../../../coaching/short-day.js';
+import { musclesOf } from '../../../coaching/week-days.js';
 import { keep } from '../../../plan/kept.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
 import {
@@ -12,13 +14,16 @@ import {
   type DayEdits,
   type KeptDayChange,
   type RowEdit,
+  type ShortDay,
   type Swap,
 } from '../../../plan/todays-plan.js';
 import type { ServerState } from '../../../state/server-state.js';
 import { LOCAL_USER_ID, type StoredPlannedExercise, type StoredSet } from '../../../store/types.js';
+import { readPriorities } from '../../../tools/coach-input.js';
 import { openingWeight } from '../../../tools/coach-draft-write.js';
 import { logSet, todayRange } from '../../../tools/set-log-tools.js';
 import type { DoneSet, PlanLoad, PlannerAnswer, ReadLbs } from '../types.js';
+import { coachState } from './coach.js';
 import { statedWeight } from './dress.js';
 import { dressSets } from './lift-days.js';
 import { fitsLift, ruleLoad } from './loads.js';
@@ -29,7 +34,9 @@ import { openSwaps, type Swaps } from './swaps.js';
 
 type TodayAnswer = Extract<
   PlannerAnswer,
-  { kind: 'swap_today' | 'load_today' | 'sets_today' | 'short_today' | 'log_set' | 'undo_set' }
+  {
+    kind: 'swap_today' | 'load_today' | 'sets_today' | 'short_today' | 'log_set' | 'undo_set';
+  }
 >;
 
 /** Today's workout with today's own changes in its rows. */
@@ -40,6 +47,8 @@ export interface EditedDay {
   /** By row: what the rules said of the load of a lift that was swapped in. */
   readonly loads: ReadonlyMap<string, PlanLoad>;
   readonly swaps: Swaps;
+  /** What a short day leaves out, or would. */
+  readonly short: ShortDay;
 }
 
 export async function editedDay(reads: Reads, planned: StoredDay): Promise<EditedDay> {
@@ -50,7 +59,25 @@ export async function editedDay(reads: Reads, planned: StoredDay): Promise<Edite
     loads.set(rowId, ruleLoad(swap.opening, reads.exercises.getById(swap.exerciseId)));
   }
   const day = { ...planned, rows: withDayEdits(planned.rows, edits) };
-  return { planned, day, edits, loads, swaps: await openSwaps(reads, reads.today) };
+  const swaps = await openSwaps(reads, reads.today);
+  return { planned, day, edits, loads, swaps, short: await shortOf(reads, planned.rows, edits) };
+}
+
+/** A day already made short keeps what it left out, whatever was done since. */
+async function shortOf(
+  reads: Reads,
+  planned: readonly StoredPlannedExercise[],
+  edits: DayEdits,
+): Promise<ShortDay> {
+  if (edits.short !== null) return edits.short;
+  const done = await reads.setsBetween(reads.today, reads.today);
+  const begun = new Set(done.map(({ exerciseId }) => exerciseId));
+  const lifts = withDayEdits(planned, edits).map(({ id, exerciseId }) => ({
+    ...{ id, exerciseId, muscles: musclesOf(exerciseId), isBegun: begun.has(exerciseId) },
+  }));
+  const priorities = await readPriorities(coachState(reads, reads.store));
+  const { drops, reason } = shortDay(lifts, priorities);
+  return { drops: drops.map(({ id }) => id), reason };
 }
 
 // --- answers ---
@@ -69,6 +96,7 @@ export async function answerToday(
   answer: TodayAnswer,
 ): Promise<void> {
   if (day === null || day.template.id !== answer.dayId) throw new Refusal(GONE);
+  const dayEdits = await readDayEdits(reads.store, answer.dayId, reads.today);
   const keepIt = (change: DayChange): Promise<void> =>
     keep<KeptDayChange>(
       reads.store,
@@ -77,13 +105,14 @@ export async function answerToday(
       reads.nowIso,
     );
   if (answer.kind === 'short_today') {
-    return keepIt({ kind: 'short', short: answer.isShort ? { drops: [], reason: null } : null });
+    const short = answer.isShort ? await shortOf(reads, day.rows, dayEdits) : null;
+    return keepIt({ kind: 'short', short });
   }
   const { rowId } = answer;
   const row = day.rows.find(({ id }) => id === rowId);
   if (row === undefined) throw new Refusal(GONE);
-  const edits = (await readDayEdits(reads.store, answer.dayId, reads.today)).rows;
-  const exerciseId = edits.get(rowId)?.swap?.exerciseId ?? row.exerciseId;
+  const edits = dayEdits.rows;
+  const exerciseId = liftToday(day, edits, rowId);
   switch (answer.kind) {
     case 'swap_today': {
       const { to } = answer;
@@ -127,15 +156,15 @@ export function assertSets(sets: number): void {
   }
 }
 
+export const liftToday = (day: StoredDay, edits: DayEdits['rows'], rowId: string): string =>
+  edits.get(rowId)?.swap?.exerciseId ?? day.rows.find(({ id }) => id === rowId)!.exerciseId;
+
 /** The lifts of the other rows, as they stand today. */
 export const liftsToday = (
   day: StoredDay,
   edits: ReadonlyMap<string, RowEdit>,
   rowId: string,
-): string[] =>
-  day.rows
-    .filter(({ id }) => id !== rowId)
-    .map(({ id, exerciseId }) => edits.get(id)?.swap?.exerciseId ?? exerciseId);
+): string[] => day.rows.filter(({ id }) => id !== rowId).map(({ id }) => liftToday(day, edits, id));
 
 export function assertFits(
   load: ReadLbs,

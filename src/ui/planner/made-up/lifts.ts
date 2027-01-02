@@ -328,6 +328,6 @@ export const loadWords = (id: string, lbs: number): string =>
 export const isBig = ({ reps }: LiftSpec): boolean => reps[1] <= 10;
 
 const COMPOUND_AT_TWELVE = new Set(['one-arm-row', 'pull-through']);
-/** Trains more than one joint, so it goes first and stays on a short day. */
+/** Trains more than one joint, so it goes first. */
 export const isCompound = (spec: LiftSpec): boolean =>
   isBig(spec) || COMPOUND_AT_TWELVE.has(spec.id);

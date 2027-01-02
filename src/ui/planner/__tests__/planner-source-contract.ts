@@ -152,13 +152,16 @@ function describeToday(given: PlannerUnderTest): void {
 
     it('leaves out the lifts a short day named, and brings them back', async () => {
       const source = given.workoutDay();
-      const { dayId, lifts, shortDrops } = await workoutOf(source);
+      const { dayId, lifts, shortDrops, shortReason } = await workoutOf(source);
+      expect(shortDrops.length).toBeGreaterThan(0);
+      expect(shortReason).toMatchObject({ code: 'short_day' });
       await source.answer({ kind: 'short_today', dayId, isShort: true }, tap());
       const short = await workoutOf(source);
       await source.answer({ kind: 'short_today', dayId, isShort: false }, tap());
 
       const dropped = new Set(shortDrops.map(({ exerciseId }) => exerciseId));
       expect(short.lifts).toEqual(lifts.filter(({ lift }) => !dropped.has(lift.exerciseId)));
+      expect(short).toMatchObject({ isShort: true, shortDrops, shortReason });
       expect((await workoutOf(source)).lifts).toEqual(lifts);
     });
   });

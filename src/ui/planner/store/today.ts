@@ -37,7 +37,7 @@ import { endedBlock } from './next-block.js';
 import { freeDaysFor, readWeeks } from './program.js';
 import { liftOf, type Reads } from './reads.js';
 import { readReview } from './review.js';
-import { editedDay, liftsToday, loggedToday, type EditedDay } from './today-edits.js';
+import { editedDay, liftToday, liftsToday, loggedToday, type EditedDay } from './today-edits.js';
 import { pastWorkout, withUnplanned, type DoneWorkout } from './workouts.js';
 
 const RECENT_DAYS = 84;
@@ -127,7 +127,7 @@ export const readTodaysDay = async (reads: Reads): Promise<StoredDay | null> =>
 
 async function todayWorkout(
   reads: Reads,
-  { day, planned, edits, loads, swaps }: EditedDay,
+  { day, planned, edits, loads, swaps, short }: EditedDay,
   isEasy: IsEasy,
 ): Promise<TodayWorkout> {
   const dressed = await planDay(reads, day, false, loads);
@@ -159,8 +159,8 @@ async function todayWorkout(
     ...dressed,
     lifts,
     isShort: edits.short !== null,
-    // No coaching rule says which lifts a short day leaves out.
-    shortDrops: [],
+    shortDrops: short.drops.map((rowId) => liftOf(reads, liftToday(planned, edits.rows, rowId))),
+    shortReason: short.reason,
     plannedSets: planned.rows.reduce((sum, { targetSets }) => sum + targetSets, 0),
     lastTime: await lastTimeOf(reads, planned, isEasy),
   };

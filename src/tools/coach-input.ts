@@ -86,7 +86,7 @@ export async function readCoachInput(state: ServerState, asked: CoachAsked): Pro
   };
 }
 
-async function readPriorities({ store }: ServerState): Promise<CoachPriority[]> {
+export async function readPriorities({ store }: ServerState): Promise<CoachPriority[]> {
   const live = await store.listPriorities(LOCAL_USER_ID);
   return live.map(({ kind, ref, level, mesosHeld }) => ({
     kind,

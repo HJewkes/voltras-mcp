@@ -223,6 +223,8 @@ export interface TodayWorkout extends Omit<PlanDay, 'lifts'> {
   readonly isShort: boolean;
   /** Lifts the short day leaves out, or would. The first to go comes first. */
   readonly shortDrops: readonly Lift[];
+  /** Why those and not others. `null`: the day has nothing to spare. */
+  readonly shortReason: Reason | null;
   /** The day's sets before any change made for today. */
   readonly plannedSets: number;
   /** The same workout the time before. `null`: never done. */

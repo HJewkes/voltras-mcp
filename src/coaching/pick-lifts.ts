@@ -142,7 +142,7 @@ function hasRecentLoad(history: LiftHistory | undefined, { today, gear }: KnownG
 
 type Trait = 'priority' | 'kept' | 'recent' | 'compound' | 'cable';
 
-const isLiftPriority = ({ kind, level }: CoachPriority): boolean =>
+export const isLiftPriority = ({ kind, level }: CoachPriority): boolean =>
   kind === 'lift' && level !== 'deprioritize';
 
 /** In the order they count. */
