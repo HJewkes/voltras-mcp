@@ -380,8 +380,14 @@ function workOn(
   };
 }
 
-const repsKey = ({ exerciseType }: PickedLift, tier: Tier) =>
+const repsKey = ({ exerciseType }: Pick<PickedLift, 'exerciseType'>, tier: Tier) =>
   TIER_KEYS[tier][exerciseType === 'compound' ? 'compound' : 'isolation'];
+
+/** The reps a lift works through at a tier. */
+export const repRangeOf = (
+  lift: Pick<PickedLift, 'exerciseType'>,
+  tier: Tier,
+): { readonly low: number; readonly high: number } => COACH_NUMBERS[repsKey(lift, tier)].value;
 
 function dosed({ picked, exerciseId, targets, sets, restSec }: Work, tier: Tier): DosedLift {
   const { low, high } = COACH_NUMBERS[repsKey(picked, tier)].value;
