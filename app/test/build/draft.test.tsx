@@ -29,8 +29,8 @@ test.each<Size>(['phone', 'wide'])(
     const source = await notAskedToAvoid();
     await open(source, '/build/draft', size);
 
-    expect(screen.getByText('Movements to avoid are not known.')).toBeOnTheScreen();
-    expect(screen.getByText(/Say first if there is a movement/)).toBeOnTheScreen();
+    expect(screen.getByText('Say first if there is a movement to leave out.')).toBeOnTheScreen();
+    expect(screen.queryByText('Movements to avoid are not known.')).toBeNull();
     await tap('Use this block');
 
     expect(screen.getByLabelText('Use this block')).toBeDisabled();
@@ -67,6 +67,48 @@ test('a yes that may be lost is not shown as done, and a second try opens the pr
 
   expect(source.sent[1]).toEqual(source.sent[0]);
   expect(path).toBe('/program');
+});
+
+test('something else the rules were not told is still said beside the avoid question', async () => {
+  const source = await notAskedToAvoid();
+  const draft = await draftView(source);
+  const other = { field: 'tier', text: 'Your experience is not known.' };
+  source.draftView = { ...draft, unknowns: [...draft.unknowns, other] };
+  await open(source, '/build/draft');
+
+  expect(screen.getByText('Your experience is not known.')).toBeOnTheScreen();
+});
+
+const FROM_LAST_BLOCK = 'Weights are what you lifted in week 2 of this block.';
+
+test('a phone says once where the weights come from, and only in the week it is true of', async () => {
+  await open(await made(), '/build/draft');
+
+  expect(screen.getAllByText(FROM_LAST_BLOCK)).toHaveLength(1);
+  expect(screen.queryByText(/is what you lifted in week 2/)).toBeNull();
+  expect(screen.getByText(/^In for the cable incline press/)).toBeOnTheScreen();
+  await tap('Week 2');
+  expect(screen.queryByText(FROM_LAST_BLOCK)).toBeNull();
+});
+
+test('a reason of another kind stays on its row, even in the same words', async () => {
+  const source = await made();
+  const draft = await draftView(source);
+  const reason = { ...draft.weeks[0]!.days[0]!.lifts[0]!.reason!, code: 'another' };
+  source.draftView = withFirstLift(draft, { reason });
+  await open(source, '/build/draft');
+
+  expect(screen.getByText(reason.text)).toBeOnTheScreen();
+});
+
+test('the sets for each muscle in the busiest week are shown', async () => {
+  const source = await made();
+  const busiestWeek = { index: 4, muscles: [{ muscle: 'chest', sets: 12 }] } as const;
+  source.draftView = { ...(await draftView(source)), busiestWeek };
+  await open(source, '/build/draft');
+
+  expect(screen.getByText('Sets in week 4')).toBeOnTheScreen();
+  expect(screen.getByText('Chest 12')).toBeOnTheScreen();
 });
 
 test('a phone shows one week at a time, and later weeks as estimates', async () => {

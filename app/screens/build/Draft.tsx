@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 import { getSemanticColors } from '@titan-design/react-ui';
 import { dayDate } from '../../../src/ui/planner/dates';
 import { loadText, unitText } from '../../../src/ui/planner/load-words';
+import { MUSCLE_WORDS } from '../../../src/ui/planner/muscle-words';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Choice } from '../../../src/ui/planner/parts/Choice';
 import { LiftRow } from '../../../src/ui/planner/parts/LiftRow';
@@ -69,6 +70,7 @@ export function Draft({ draft }: { draft: DraftView }) {
         <BlockTable draft={draft} onOpen={setSpot} />
       )}
       <Gaps gaps={draft.gaps} />
+      <BusiestWeek busiest={draft.busiestWeek} />
       {spot !== null && (
         <LiftSheet
           through={throughWeeks(draft, spot)}
@@ -83,16 +85,31 @@ export function Draft({ draft }: { draft: DraftView }) {
 /** What the rules were not told, and why the block cannot be used yet. */
 function Blocked({ draft, onAnswer }: { draft: DraftView; onAnswer: () => void }) {
   const { blockedBy, unknowns } = draft;
-  if (blockedBy === null && unknowns.length === 0) return null;
+  const isAvoidSaid = blockedBy?.code === 'avoid_not_asked';
+  const unsaid = unknowns.filter(({ field }) => !(isAvoidSaid && field === 'avoid'));
+  if (blockedBy === null && unsaid.length === 0) return null;
   return (
     <Panel tone="warning">
-      {unknowns.map(({ field, text }) => (
+      {unsaid.map(({ field, text }) => (
         <Words key={field}>{text}</Words>
       ))}
       {blockedBy !== null && <Words isBold>{blockedBy.text}</Words>}
       <View style={{ flexDirection: 'row' }}>
         <Act onPress={onAnswer}>Go to the questions</Act>
       </View>
+    </Panel>
+  );
+}
+
+/** Shows whether a priority worked. */
+function BusiestWeek({ busiest }: { busiest: DraftView['busiestWeek'] }) {
+  const { index, muscles } = busiest;
+  if (muscles.length === 0) return null;
+  return (
+    <Panel title={`Sets in week ${index}`}>
+      <Words>
+        {muscles.map(({ muscle, sets }) => `${MUSCLE_WORDS[muscle]} ${sets}`).join(', ')}
+      </Words>
     </Panel>
   );
 }
@@ -123,6 +140,9 @@ function ByWeek({ draft, onOpen }: WeeksProps) {
   return (
     <>
       <Choice label="Week" options={options} value={[at]} onPick={setAt} />
+      {week?.days.some(({ lifts }) => lifts.some(isFromLastBlock)) && (
+        <Words isDim>Weights are what you lifted in week 2 of this block.</Words>
+      )}
       {week?.days.map((day, i) => (
         <Panel
           key={day.on}
@@ -137,7 +157,7 @@ function ByWeek({ draft, onOpen }: WeeksProps) {
           {day.lifts.map((lift, index) => (
             <View key={lift.rowId}>
               <LiftRow
-                row={withoutEditReason(lift)}
+                row={withoutSaidReason(lift)}
                 isFirst={index === 0}
                 onPress={() => onOpen({ day: i, index })}
               />
@@ -150,9 +170,13 @@ function ByWeek({ draft, onOpen }: WeeksProps) {
   );
 }
 
-/** An edited lift already carries its mark, so its reason would say the same again. */
-const withoutEditReason = (lift: DraftLiftView): DraftLiftView =>
-  lift.isChanged && lift.reason?.code === 'you_changed' ? { ...lift, reason: null } : lift;
+const isFromLastBlock = ({ reason }: DraftLiftView): boolean => reason?.code === 'last_block';
+
+/** Leaves out a reason that the line above the days, or the mark on an edited lift, already says. */
+function withoutSaidReason(lift: DraftLiftView): DraftLiftView {
+  const isMarked = lift.isChanged && lift.reason?.code === 'you_changed';
+  return isMarked || isFromLastBlock(lift) ? { ...lift, reason: null } : lift;
+}
 
 // --- the whole block at once ---
 
