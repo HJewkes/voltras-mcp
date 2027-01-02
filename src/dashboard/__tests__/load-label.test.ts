@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { loadConfig } from '../../config.js';
 import { addUnit, dropWhileLoaded } from '../../control/__tests__/fixtures/release-units.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { startDashboardServer } from '../server.js';
 import type { Snapshot, SnapshotDeviceEntry } from '../spa/adapter.js';
 import { initialAccumulatorState } from '../spa/adapter.js';

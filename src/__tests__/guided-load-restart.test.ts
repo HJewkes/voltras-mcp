@@ -16,7 +16,8 @@ import { loadConfig } from '../config.js';
 import { log } from '../logger.js';
 import { readSlotLoadState } from '../state/load-state.js';
 import { stopSlotMotorForRest } from '../state/motor-release.js';
-import { bootstrapState, type ServerState } from '../state/server-state.js';
+import { bootstrapState } from '../state/bootstrap-state.js';
+import type { ServerState } from '../state/server-state.js';
 import { SqliteSessionStore } from '../store/sqlite-store.js';
 
 type Payload = Record<string, unknown> & { code?: string };

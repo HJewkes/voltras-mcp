@@ -24,7 +24,8 @@ import {
   makeRecordingChannels,
   type RecordingChannels,
 } from '../state/__tests__/fixtures/lease-fence.js';
-import { bootstrapState, type ServerState } from '../state/server-state.js';
+import { bootstrapState } from '../state/bootstrap-state.js';
+import type { ServerState } from '../state/server-state.js';
 
 type Handler = (args: unknown, extra?: unknown) => Promise<unknown>;
 

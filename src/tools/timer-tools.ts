@@ -41,7 +41,7 @@
 //   `timer.start` is untouched — it returns immediately and holds nothing.
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 import {
   completedSetsForExercise,
   defaultRestSeconds,

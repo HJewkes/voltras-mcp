@@ -118,7 +118,8 @@ import {
   getPhaseMeanVelocity,
   getRepRangeOfMotion,
 } from '@voltras/workout-analytics';
-import { randomUUID } from 'node:crypto';
+import { bytesToHex } from '../host/bytes.js';
+import { randomUUID } from '../host/ids.js';
 
 import { selectSetReps } from './live-state.js';
 import { deviceRepCount } from './device-rep-count.js';
@@ -186,11 +187,10 @@ import {
 import { recordLoad } from './load-record.js';
 import { autoArmSet } from './auto-arm.js';
 import { endStaleLiveSession, noteLiveRep } from './idle-session-close.js';
-import { LOCAL_USER_ID } from '../store/sqlite-store.js';
 import { clearMotorRelease, noteCableFrame } from './motor-release.js';
 import { noteStallFrame } from './stall-release.js';
 import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
-import type { StoredIdleRep } from '../store/types.js';
+import { LOCAL_USER_ID, type StoredIdleRep } from '../store/types.js';
 import { log } from '../logger.js';
 import { evaluateEffortCue } from './effort-cue.js';
 import { logEffortGateDisagreement } from './effort-gate-disagreement.js';
@@ -647,7 +647,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           capturedAt: Date.now(),
           type: 'raw_frame',
           payload: {
-            bytesHex: Buffer.from(data).toString('hex'),
+            bytesHex: bytesToHex(data),
             bytesLength: data.length,
           },
         });
@@ -1015,7 +1015,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           schemaVersion: payload.schemaVersion,
           setCounter: payload.setCounter,
           repCount: payload.repCount,
-          rawHex: Buffer.from(payload.raw).toString('hex'),
+          rawHex: bytesToHex(payload.raw),
           rawLength: payload.raw.length,
         },
       });
@@ -1043,7 +1043,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
             targetWeightTenths: payload.targetWeightTenths,
             repCount: payload.repCount,
             totalPullMovingTimeMs: payload.totalPullMovingTimeMs,
-            rawHex: Buffer.from(payload.raw).toString('hex'),
+            rawHex: bytesToHex(payload.raw),
             rawLength: payload.raw.length,
           },
         }),
@@ -1145,7 +1145,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           meanReturnForceTenths: payload.meanReturnForceTenths,
           meanReturnSpeedMmPerSec: payload.meanReturnSpeedMmPerSec,
           pullVolumeRawTenths: payload.pullVolumeRawTenths,
-          rawHex: Buffer.from(payload.raw).toString('hex'),
+          rawHex: bytesToHex(payload.raw),
           rawLength: payload.raw.length,
         },
       });

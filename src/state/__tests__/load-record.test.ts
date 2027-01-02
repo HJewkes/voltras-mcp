@@ -28,7 +28,8 @@ import {
   startLoadRecorder,
   unitsThatMayBeLoaded,
 } from '../load-record.js';
-import { bootstrapState, type ServerState } from '../server-state.js';
+import { bootstrapState } from '../bootstrap-state.js';
+import type { ServerState } from '../server-state.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

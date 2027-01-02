@@ -17,7 +17,7 @@
 // to NULL would wipe out an earlier answer on every subsequent call.
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 import type { z } from 'zod';
 
 import {

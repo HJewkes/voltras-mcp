@@ -63,7 +63,7 @@ const afterModes = (change: () => void) => {
 
 async function tap() {
   const { id, perUnitLbs } = (await readOfferedLoad(bench.state)) as LoadOffer;
-  return bench.tap(applyLoadCommand(bench.deps), { offerId: id, shownLbs: perUnitLbs });
+  return bench.tap(applyLoadCommand(), { offerId: id, shownLbs: perUnitLbs });
 }
 
 async function coach(slots?: Side[]): Promise<Answer> {

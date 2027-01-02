@@ -42,7 +42,7 @@
 // brief flags this for hardware validation.
 
 import { UserFacingError } from '../errors.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { TelemetryFrame } from '@voltras/node-sdk';

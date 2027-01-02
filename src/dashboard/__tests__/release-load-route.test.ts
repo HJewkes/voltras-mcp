@@ -19,7 +19,8 @@ import {
 } from '../../control/__tests__/fixtures/release-units.js';
 import { createDashboardControl } from '../../control/release-load.js';
 import type { ChannelEvent } from '../../state/channel-publisher.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { SqliteSessionStore } from '../../store/sqlite-store.js';
 import { startRemoteListener } from '../remote/listener.js';
 import { PairedDevices, type DeviceKind } from '../remote/paired-devices.js';

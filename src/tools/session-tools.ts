@@ -4,8 +4,7 @@
 //   * `session.start` — begins a session, validating exercise context (R21).
 //   * `session.end` — closes the session, force-ending any active set with
 //     `partialReason: 'session_end'` (EC-06) before writing the final row, then
-//     dropping the rendered coach results in the local outbox when
-//     `VMCP_TRUECOACH_OUTBOX=on` (a by-product; it cannot fail the close).
+//     running `state.afterSessionEnd` (by-products; none can fail the close).
 //   * `session.list` — read-side query, default sort `startedAt:desc` (R19).
 //   * `session.get` — composes a stored session with its sets.
 //
@@ -27,12 +26,12 @@
 // enforces "at least one"; this file enforces "if both, id wins" by clearing
 // `exerciseName` whenever `exerciseId` is present before persisting.
 
+import { runAfterSessionEnd } from '../state/after-session-end.js';
 import { endStaleLiveSession } from '../state/idle-session-close.js';
 import { LeaseLostError } from '../state/lease-fence.js';
-import { isLoanRevoked } from '../state/loan-scope.js';
 import { UserFacingError } from '../errors.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 import type { z } from 'zod';
 import { type TrainingMode, TrainingModeNames } from '@voltras/node-sdk';
 
@@ -77,7 +76,6 @@ import type { SetEndRelease } from '../state/motor-release.js';
 import { refuseUnclearedReturn, startingKind } from './return-hold.js';
 import { wrapHandler } from './helpers.js';
 import { buildSessionExerciseChangedPayload } from '../state/channel-payloads.js';
-import { writeSessionOutbox } from '../integrations/truecoach/outbox.js';
 import { MUSCLE_MAP_VERSION } from '../exercises/muscle-map.js';
 
 /**
@@ -646,7 +644,7 @@ async function endSession(
   }
 
   // VW-1166: the close above can outlast a loan. The slot may hold the coach's next session now.
-  if (isLoanRevoked()) throw new LeaseLostError('session.end', resolvedSlotId);
+  if (state.lease.isLoanOver()) throw new LeaseLostError('session.end', resolvedSlotId);
 
   // VMCP-02.72: clear the mode-revert guard on the session boundary. A latched
   // safety abort must not outlive the session that produced it — the
@@ -689,9 +687,8 @@ async function endSession(
   }
   await state.store.putSession(stored);
   // Strictly after the session row lands: the outbox renders from the store,
-  // so it has to read the ended session, and it must never be able to fail a
-  // close that already succeeded (it swallows its own errors).
-  await writeSessionOutbox(state, active.sessionId);
+  // so it has to read the ended session.
+  await runAfterSessionEnd(state, active.sessionId);
   void finalizedSession; // referenced via `active` snapshot for upsert payload
   const release = motorStopReport(state, resolvedSlotId, motorStop);
   return checkinResult !== undefined

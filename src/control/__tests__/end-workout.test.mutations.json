@@ -18,7 +18,7 @@
     {
       "name": "a failed end forgets the session",
       "file": "src/control/workout-sessions.ts",
-      "find": "    if (!isEnded && !isLoanRevoked()) live.startSession(session);\n",
+      "find": "    if (!isEnded && !state.lease.isLoanOver()) live.startSession(session);\n",
       "replace": "",
       "kills": [
         "end workout leaves one session open when its end fails, and a new tap finishes",

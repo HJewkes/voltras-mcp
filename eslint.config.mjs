@@ -20,10 +20,16 @@
 //   (`no-restricted-imports`). Root-only exports (types, rep/phase/set primitives,
 //   non-view-model analytics functions) are unaffected.
 
+// - VW-1301: a command learns that its loan is over from the units it is handed.
+//   `loan/units-from-the-loan` keeps any other state out of its reach, and
+//   `no-restricted-imports` keeps out a value that follows a call through its waits,
+//   because a phone has no such thing.
+
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 import voltras from './eslint-rules/no-protocol-detail.mjs';
+import loan from './eslint-rules/units-from-the-loan.mjs';
 import { STORE_CONSTRUCTOR_ALLOW_LIST } from './eslint-rules/store-constructor-allow-list.mjs';
 
 // NF-07: ban Buffer.* references inside any function whose identifier ends with `Handler`.
@@ -54,6 +60,20 @@ const STORE_CONSTRUCTOR_IN_TESTS = {
   selector: 'MemberExpression[object.name="SqliteSessionStore"][property.name="open"]',
   message:
     'Open the store with openTestStore() from src/store/__tests__/open-test-store.ts, not SqliteSessionStore.open (VW-532).',
+};
+
+const NO_DEEP_ANALYTICS_IMPORT = {
+  group: ['@voltras/workout-analytics/dist/*', '@voltras/workout-analytics/dist/**'],
+  message:
+    'Do not deep-import into @voltras/workout-analytics/dist; use "@voltras/workout-analytics/view" instead (VW-64).',
+};
+
+// VW-1301: the tool-call journal may keep its scope, because it only takes notes.
+const CALL_SCOPE_ALLOW_LIST = ['src/tools/tool-call-journal.ts', 'src/tools/tool-call-scope.ts'];
+const NO_CALL_SCOPE = {
+  group: ['node:async_hooks', 'async_hooks', '**/host/call-scope.js'],
+  message:
+    'A phone cannot follow a call through its waits (VW-1301). Hand the value on, as `control/run-command.ts` hands a command its units.',
 };
 
 export default tseslint.config(
@@ -114,16 +134,24 @@ export default tseslint.config(
       'no-restricted-imports': [
         'error',
         {
-          patterns: [
-            {
-              group: ['@voltras/workout-analytics/dist/*', '@voltras/workout-analytics/dist/**'],
-              message:
-                'Do not deep-import into @voltras/workout-analytics/dist; use "@voltras/workout-analytics/view" instead (VW-64).',
-            },
-          ],
+          patterns: [NO_DEEP_ANALYTICS_IMPORT],
         },
       ],
     },
+  },
+  {
+    files: ['src/{state,control,tools}/**/*.ts'],
+    ignores: ['src/**/__tests__/**', ...CALL_SCOPE_ALLOW_LIST],
+    // This replaces the options above, so the first pattern is repeated on purpose.
+    rules: {
+      'no-restricted-imports': ['error', { patterns: [NO_DEEP_ANALYTICS_IMPORT, NO_CALL_SCOPE] }],
+    },
+  },
+  {
+    files: ['src/control/**/*.ts', 'src/tools/voice-weight-context.ts'],
+    ignores: ['src/**/__tests__/**'],
+    plugins: { loan },
+    rules: { 'loan/units-from-the-loan': 'error' },
   },
   {
     files: ['src/**/*.test.ts', 'src/**/*.spec.ts'],

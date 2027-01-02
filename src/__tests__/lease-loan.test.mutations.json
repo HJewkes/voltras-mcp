@@ -33,9 +33,9 @@
     },
     {
       "name": "fence a loan on the counter alone",
-      "file": "src/state/write-lease.ts",
-      "find": "this.transferring || isLoanRevoked()",
-      "replace": "this.transferring",
+      "file": "src/state/loan-scope.ts",
+      "find": "loan.revoked || lease.isTransferring()",
+      "replace": "lease.isTransferring()",
       "kills": [
         "stops the remaining writes even when the handover is abandoned",
         "stops a loan whose handler had not started when the handover finished",
@@ -51,7 +51,7 @@
     },
     {
       "name": "ignore an offline unit that may be loaded",
-      "file": "src/state/server-state.ts",
+      "file": "src/state/build-state.ts",
       "find": "mayAnyUnitBeLoaded(stateRef.value)",
       "replace": "isDeviceEngaged(stateRef.value)",
       "kills": ["while an offline unit may still hold a load"]

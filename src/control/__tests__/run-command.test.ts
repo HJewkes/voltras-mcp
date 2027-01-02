@@ -8,9 +8,10 @@ import { z } from 'zod';
 import { captureActionHandlers } from '../../actions/capture-handlers.js';
 import { loadConfig } from '../../config.js';
 import { log } from '../../logger.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { fence } from '../../state/lease-fence.js';
-import { captureDeviceHandlers, CONTROL_TOOLS } from '../capture-device-handlers.js';
+import { bindUnits, CONTROL_TOOLS } from '../capture-device-handlers.js';
 import { readFreshness, type Freshness } from '../freshness.js';
 import {
   CommandRunner,
@@ -18,6 +19,7 @@ import {
   type CommandResult,
   type CommandSource,
 } from '../run-command.js';
+import type { WorkoutDeps } from '../workout-sessions.js';
 import { addUnit } from './fixtures/release-units.js';
 
 const BOOT = 'boot-1';
@@ -26,7 +28,8 @@ const PHONE: CommandSource = { surface: 'phone', deviceId: 'phone-1' };
 
 let state: ServerState;
 let runner: CommandRunner;
-const run = vi.fn<(input: { shownLbs?: number | undefined }) => Promise<CommandResult>>();
+type Input = { shownLbs?: number | undefined };
+const run = vi.fn<(input: Input, units: WorkoutDeps) => Promise<CommandResult>>();
 
 const command = controlCommand({
   name: 'control.test',
@@ -190,7 +193,7 @@ describe('the body', () => {
 
   it('gives the command its own fields and nothing else', async () => {
     await submit(body('tap-1', { shownLbs: 20 }));
-    expect(run).toHaveBeenCalledWith({ shownLbs: 20 });
+    expect(run.mock.calls.map(([input]) => input)).toEqual([{ shownLbs: 20 }]);
   });
 });
 
@@ -260,8 +263,8 @@ describe('the loan', () => {
       },
     ],
   ])('passes LEASE_LOST through when another client %s', async (_name, interrupt) => {
-    run.mockImplementation(async () => {
-      const held = fence(state, 'control.test');
+    run.mockImplementation(async (_input, units) => {
+      const held = fence(units.state, 'control.test');
       await Promise.resolve();
       interrupt();
       held.check('left');
@@ -274,18 +277,23 @@ describe('the loan', () => {
 
 describe('the captured handlers', () => {
   it('are the ones a command needs, and the action layer has no way to the device one', () => {
-    expect(Object.keys(captureDeviceHandlers(state))).toEqual([...CONTROL_TOOLS]);
+    expect(Object.keys(bindUnits(state).handlers)).toEqual([...CONTROL_TOOLS]);
     expect(CONTROL_TOOLS).not.toContain('set.start');
     expect(captureActionHandlers(state).has('bilateral.cascade')).toBe(false);
   });
 
   it('run while a coach holds the lease, and keep the tool error', async () => {
     state.lease.tryAcquire('coach');
-    const handlers = captureDeviceHandlers(state);
-    const ended = await handlers['session.end']({});
+    const answers: CommandResult[] = [];
+    run.mockImplementation(async (_input, { handlers }) => {
+      answers.push(await handlers['session.end']({}));
+      answers.push(await handlers['bilateral.cascade']({ weightLbs: 20 }));
+      return { outcome: 'ok', result: null };
+    });
+    await submit(body('tap-1'));
+    const [ended, cascade] = answers;
     expect(ended).toMatchObject({ outcome: 'failed', error: expect.any(String) as string });
     expect(ended).not.toMatchObject({ error: expect.stringMatching(/^LEASE_/) as string });
-    const cascade = await handlers['bilateral.cascade']({ weightLbs: 20 });
     expect(cascade).toMatchObject({ outcome: 'failed', error: 'INVALID_INPUT' });
   });
 });

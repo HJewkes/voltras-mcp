@@ -5,7 +5,7 @@
 // coach text on a set, kept as `self_reports` rows of kind `set_note` (the table's
 // `set_id` column was reserved for a per-set report).
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 
 import {
   barCountOfStoredPair,

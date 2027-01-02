@@ -18,7 +18,8 @@ import { captureActionHandlers } from '../../../actions/capture-handlers.js';
 import { ACTION_ALLOWLIST, DEVICE_NAMESPACES, toolNamespace } from '../../../actions/allowlist.js';
 import { loadConfig } from '../../../config.js';
 import { log } from '../../../logger.js';
-import { bootstrapState, type ServerState } from '../../../state/server-state.js';
+import { bootstrapState } from '../../../state/bootstrap-state.js';
+import type { ServerState } from '../../../state/server-state.js';
 import { TOOL_ACCESS } from '../../../tool-registry.js';
 import {
   startDashboardServer,
