@@ -19,6 +19,8 @@ export interface Size {
   button: number;
   buttonText: number;
   question: number;
+  /** One of three in a phone's row, so with short words. */
+  isCrowded?: boolean;
 }
 export const START_WIDE: Size = { button: 84, buttonText: 28, question: 26 };
 export const START_PHONE: Size = { button: 72, buttonText: 22, question: 21 };
@@ -27,10 +29,9 @@ export const LIST: Size = { button: 68, buttonText: 20, question: 20 };
 const CROWDED_TEXT = 18;
 
 /** The buttons' size on a screen, with `others` beside the first one. */
-export function startSize(isPhone: boolean, others: number): Size & { isCrowded: boolean } {
-  const isCrowded = isPhone && others > 1;
-  const size = isPhone ? START_PHONE : START_WIDE;
-  return { ...size, ...(isCrowded && { buttonText: CROWDED_TEXT }), isCrowded };
+export function startSize(isPhone: boolean, others: number): Size {
+  if (!isPhone) return START_WIDE;
+  return others > 1 ? { ...START_PHONE, buttonText: CROWDED_TEXT, isCrowded: true } : START_PHONE;
 }
 
 /** What a tap could start, or null while a workout or a set is open. */
@@ -99,10 +100,9 @@ export function StartControl({
 }): ReactElement | null {
   const offer = useStore(dashboardStore, (s) => offeredWorkout(s.snapshot));
   const isAsked = useStore(workoutStore, (s) => s.question?.kind === 'start');
-  const { isCrowded, ...size } = startSize(isPhone, beside.length);
-  if (isAsked) return <Question size={isPhone ? START_PHONE : START_WIDE} />;
-  if (offer?.id === workoutId)
-    return <StartButton {...{ offer, size, isCrowded, beside, below }} />;
+  const size = startSize(isPhone, beside.length);
+  if (isAsked) return <Question size={size} />;
+  if (offer?.id === workoutId) return <StartButton {...{ offer, size, beside, below }} />;
   if (beside.length === 0 && below === null) return null;
   return (
     <Guarded size={size} hint={LINES.unlockHint.text} below={below}>
@@ -114,13 +114,11 @@ export function StartControl({
 function StartButton({
   offer,
   size,
-  isCrowded = false,
   beside = [],
   below = null,
 }: {
   offer: NonNullable<Snapshot['workoutOffer']>;
   size: Size;
-  isCrowded?: boolean;
   beside?: ReactElement[];
   below?: ReactElement | null;
 }): ReactElement {
@@ -128,7 +126,7 @@ function StartButton({
     <>
       <Guarded size={size} hint={LINES.unlockHint.text} below={below}>
         <BigButton
-          label={(isCrowded ? LINES.yesStart : LINES.start).text}
+          label={(size.isCrowded ? LINES.yesStart : LINES.start).text}
           accessibilityLabel={LINES.start.text}
           tone="brand"
           height={size.button}

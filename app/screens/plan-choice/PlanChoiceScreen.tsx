@@ -1,6 +1,7 @@
-import { Children, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Act } from '../../../src/ui/planner/parts/Act';
+import { Buttons } from '../../../src/ui/planner/parts/Buttons';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { PlanQuestion } from '../../../src/ui/plan-choice/types';
@@ -12,6 +13,7 @@ import {
 import { headlineFor } from '../../../src/ui/plan-choice/words';
 import { useNavigation } from '../../src/frame/navigation';
 import { Screen } from '../../src/frame/Screen';
+import { useFrameSize } from '../../src/frame/sizes';
 import { DatesSides } from './DatesSides';
 import { VersionsSides } from './VersionsSides';
 
@@ -85,14 +87,14 @@ function Question({ question, answer, after }: QuestionProps) {
       {...(sub !== '' && { sub })}
       footer={
         <Footer state={answer.state}>
+          <Act tone="main" isWide isDisabled={!canSend} onPress={() => use(false)}>
+            Use this one
+          </Act>
           {question.kind === 'versions' && (
             <Act isWide isDisabled={!canSend} onPress={() => use(true)}>
               {question.versions.length === 2 ? 'Keep both' : 'Keep all'}
             </Act>
           )}
-          <Act tone="main" isWide isDisabled={!canSend} onPress={() => use(false)}>
-            Use this one
-          </Act>
         </Footer>
       }
     >
@@ -124,13 +126,7 @@ function Footer({ state, children }: { state: PlanSendState; children: ReactNode
           <Words isBold>{problem}</Words>
         </View>
       )}
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {Children.toArray(children).map((button, i) => (
-          <View key={i} style={{ flex: 1, minWidth: 0 }}>
-            {button}
-          </View>
-        ))}
-      </View>
+      <Buttons isOneRow={useFrameSize() === 'phone'}>{children}</Buttons>
     </View>
   );
 }

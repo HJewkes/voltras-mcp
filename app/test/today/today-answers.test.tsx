@@ -126,6 +126,13 @@ describe('a missed day', () => {
     expect(await screen.findByText('Upper A is now on Sunday.')).toBeOnTheScreen();
   });
 
+  test('has both answers in one row of short words on a phone', async () => {
+    const { tap, answers } = await openToday({ day: 'missed', size: 'phone' });
+    expect(await screen.findByText('Move to Sun')).toBeOnTheScreen();
+    await tap('Move it to Sunday');
+    expect(answers()).toEqual([{ kind: 'move_day', dayId: MISSED, to: '2027-01-17' }]);
+  });
+
   test('is skipped, and brought back', async () => {
     const { tap, answers } = await openToday({ day: 'missed' });
     await tap('Skip it');

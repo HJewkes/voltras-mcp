@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Dimensions } from 'react-native';
 import { createMadeUpSource } from '../../../src/ui/planner/made-up/source';
 import {
   NEXT_BLOCK_REFUSALS,
@@ -208,6 +209,40 @@ describe('the next block', () => {
 
     await fireEvent.press(screen.getByLabelText('Undo: Legs first, not back'));
     expect(await screen.findByLabelText(OTHER_FIRST)).toBeOnTheScreen();
+  });
+
+  describe('on a phone', () => {
+    const SUMMARY = 'Light block, another priority, 3 days';
+    beforeEach(() => {
+      const size = { width: 393, height: 852, scale: 2, fontScale: 1 };
+      jest.spyOn(Dimensions, 'get').mockReturnValue(size);
+    });
+    afterEach(() => jest.restoreAllMocks());
+    const openOffers = async () => {
+      const source = await open({ ...ready(), offers });
+      expect(screen.queryByLabelText(LIGHT)).toBeNull();
+      expect(screen.getByText(SUMMARY)).toBeOnTheScreen();
+      await fireEvent.press(screen.getByRole('button', { name: 'You could also' }));
+      return source;
+    };
+
+    test('one row opens every offer, and a tap takes it', async () => {
+      const source = await openOffers();
+      await fireEvent.press(screen.getByLabelText('Train 3 days a week, not 4'));
+
+      const offer = { kind: 'days', to: 3 };
+      expect(source.sent.map(({ answer }) => answer)).toEqual([{ kind: 'take_offer', offer }]);
+    });
+
+    test('what comes first is picked in the same sheet', async () => {
+      const source = await openOffers();
+      await fireEvent.press(screen.getByLabelText(OTHER_FIRST));
+      expect(source.sent).toEqual([]);
+      await fireEvent.press(screen.getByLabelText('Legs'));
+
+      const offer = { kind: 'change_priority', ref: 'chest', to: 'legs' };
+      expect(source.sent.map(({ answer }) => answer)).toEqual([{ kind: 'take_offer', offer }]);
+    });
   });
 
   const LINES: Record<NextBlockRefusal, string> = {

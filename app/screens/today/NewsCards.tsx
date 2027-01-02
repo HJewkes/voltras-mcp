@@ -2,6 +2,7 @@
 
 import { dayDate, shortDate, weekdayName } from '../../../src/ui/planner/dates';
 import { Act } from '../../../src/ui/planner/parts/Act';
+import { Buttons } from '../../../src/ui/planner/parts/Buttons';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { ReviewNews, TodayNews } from '../../../src/ui/planner/types';
@@ -9,7 +10,7 @@ import { usePlanner, usePlannerSend } from '../../../src/ui/planner/use-planner'
 import { useNavigation } from '../../src/frame/navigation';
 import { useFrameSize } from '../../src/frame/sizes';
 import { AnswerNote } from './AnswerNote';
-import { Buttons, Wrap } from './layout';
+import { Wrap } from './layout';
 import { changedText, plural, skipText } from './today-model';
 
 type News<K extends TodayNews['kind']> = Extract<TodayNews, { kind: K }>;

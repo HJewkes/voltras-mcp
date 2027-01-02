@@ -335,4 +335,13 @@ describe('on a phone', () => {
     await act(async () => lock.unlock());
     expect(buttons()).toEqual(['Continue', 'Connect right', 'End workout']);
   });
+
+  it('asks before it ends, from the row under a full row of buttons too', async () => {
+    useDevice(390, 844);
+    await show(cutOff(['left']));
+    await act(async () => lock.unlock());
+    await press('End workout');
+    expect(buttons()).toEqual(['Cancel', 'End']);
+    expect(sent).toEqual([]);
+  });
 });

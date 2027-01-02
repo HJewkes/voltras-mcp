@@ -392,6 +392,17 @@ describe('on a phone', () => {
     await act(async () => lock.unlock());
     expect(buttons()).toEqual(['Start workout', 'Connect right']);
   });
+
+  it('has short words on three buttons, and says them in full', async () => {
+    await show(withUnits(['left']));
+    await act(async () => lock.unlock());
+    const unknown = [side('right', 'side_unknown', 'Which one?')];
+    await tapAndEnd('Connect right', ended(unknown), withUnits(['left']));
+    const other = [side('right', 'other_side', 'Saved as left.')];
+    await tapAndEnd('Right', ended(other), withUnits(['left']));
+    expect(buttons()).toEqual(['Start workout', 'Connect right', 'Right']);
+    expect(text('start-bar')).toContain('StartConnectRight');
+  });
 });
 
 describe('on a day with nothing planned', () => {

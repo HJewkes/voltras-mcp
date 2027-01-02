@@ -57,13 +57,18 @@ function BlockCard({ block }: { block: BlockSummary }) {
   const days = view.weeks[0]?.days.length;
   const split = days === undefined ? 'No days yet' : `${plural(days, 'day')} a week`;
   const isNow = block.status === 'now';
+  const dates = blockDates(block);
+  // A block the lifter has not named is called after its goal.
+  const isSaid = goalText(block) === block.name;
   return (
     <Panel {...(isNow ? { tone: 'brand' } : {})} gap={4}>
       <Row label={block.name} isLast onPress={open}>
         <Words isTitle size={17}>
           {block.name}
         </Words>
-        <Words isDim size={15}>{`${goalText(block)}. ${blockDates(block)}`}</Words>
+        <Words isDim size={15}>
+          {isSaid ? dates : `${goalText(block)}. ${dates}`}
+        </Words>
         <Words isDim size={15}>
           {split}
         </Words>

@@ -145,6 +145,46 @@ test('a move is sent once, and then both dates show', async () => {
   expect(screen.queryByTestId('move')).toBeNull();
 });
 
+test('the year gives each workout of a week a short name, and opens it', async () => {
+  const wholeBody = changing('block', (view) => ({
+    ...view,
+    weeks: view.weeks.map((week) => ({
+      ...week,
+      days: week.days.map((day, i) => ({ ...day, name: `Whole body ${i + 1}` })),
+    })),
+  }));
+  await open('/program', wholeBody);
+  const week = within(await screen.findByLabelText('Week 3'));
+
+  expect(week.getAllByRole('button')).toHaveLength(4);
+  expect(week.getByText('Full 2')).toBeOnTheScreen();
+  await tap('Whole body 1 workout, today');
+
+  expect(path).toBe('/program/workout/d-2027-01-11');
+});
+
+test('a phone says the picked day in short, and a screen reader says all of it', async () => {
+  const { source } = watched();
+  await open(WORKOUT, source);
+
+  await tap('Move or skip');
+  await tap(/^Fri, Jan 15, Free/);
+
+  expect(within(await button('Move to Fri, Jan 15')).getByText('Move to Fri')).toBeOnTheScreen();
+});
+
+test('a workout moved to today has three short buttons on a phone', async () => {
+  const moved = changing('workout', (view) => ({
+    ...view,
+    day: { ...view.day, status: 'today', on: '2027-01-11', plannedOn: '2027-01-12' },
+  }));
+  await open(WORKOUT, moved);
+
+  expect(within(await button('Go to today')).getByText('Today')).toBeOnTheScreen();
+  expect(within(await button('Move or skip')).getByText('Move')).toBeOnTheScreen();
+  expect(await button('Back to Tue, Jan 12')).toBeOnTheScreen();
+});
+
 test('Move does nothing until a free day is picked', async () => {
   const { source, sent } = watched();
   await open(WORKOUT, source);

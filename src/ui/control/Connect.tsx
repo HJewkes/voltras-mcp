@@ -94,7 +94,7 @@ function Choices({
         notes={<Notes {...{ notes, isPhone }} />}
         connect={choiceButtons(view, {
           ...{ isPhone, isMain: blocked !== null },
-          isCrowded: startSize(isPhone, view.choices.length).isCrowded,
+          isCrowded: startSize(isPhone, view.choices.length).isCrowded === true,
         })}
       />
     );
@@ -102,7 +102,7 @@ function Choices({
   const end = workout && <EndUnfinishedButton key="end" {...{ workout, isPhone, isBelow }} />;
   const choices = choiceButtons(view, {
     ...{ isPhone, isMain: !hasUnit, isAlone: !hasUnit },
-    isCrowded: hasUnit && startSize(isPhone, view.choices.length).isCrowded,
+    isCrowded: hasUnit && startSize(isPhone, view.choices.length).isCrowded === true,
   });
   const beside = end === null || isBelow ? choices : [...choices, end];
   const below = isBelow ? end : null;

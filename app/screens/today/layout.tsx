@@ -1,4 +1,4 @@
-import { Children, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 /** A line with something at each end. It wraps when both do not fit. */
@@ -20,20 +20,6 @@ export function Wrap(props: { children: ReactNode; gap?: number; align?: 'center
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: align, gap }}>
       {children}
-    </View>
-  );
-}
-
-/** Wide buttons: equal shares of one row on a phone, one under the other elsewhere. */
-export function Buttons({ isOneRow, children }: { isOneRow: boolean; children: ReactNode }) {
-  if (!isOneRow) return <View style={{ gap: 8 }}>{children}</View>;
-  return (
-    <View style={{ flexDirection: 'row', gap: 8 }}>
-      {Children.toArray(children).map((button, i) => (
-        <View key={i} style={{ flex: 1, minWidth: 0 }}>
-          {button}
-        </View>
-      ))}
     </View>
   );
 }
