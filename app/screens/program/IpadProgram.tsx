@@ -5,7 +5,7 @@ import { Act } from '../../../src/ui/planner/parts/Act';
 import { Row } from '../../../src/ui/planner/parts/Row';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import { YearBar } from '../../../src/ui/planner/parts/YearBar';
-import type { BlockSummary, BlockView, PlanWeek } from '../../../src/ui/planner/types';
+import type { BlockSummary, BlockView, PlanWeek, ProgramView } from '../../../src/ui/planner/types';
 import { usePlanner, type PlannerLook } from '../../../src/ui/planner/use-planner';
 import { useNavigation } from '../../src/frame/navigation';
 import type { ProgramRoute } from '../../src/frame/routes';
@@ -26,54 +26,60 @@ const NOTHING = '';
 export function IpadProgram({ route }: { route: ProgramRoute }) {
   const isWide = useFrameSize() === 'wide';
   const program = usePlanner({ page: 'program' });
-  const { go } = useNavigation();
   const blockId = useBlockId(route, program.kind === 'found' ? program.view.blocks : []);
   const look = usePlanner({ page: 'block', blockId: blockId ?? NOTHING });
   const shown = look.kind === 'found' ? openIn(look.view, route) : null;
   const dayId = route.at === 'workout' ? route.dayId : isWide ? shown?.day?.dayId : undefined;
 
   const head = { title: 'Program', action: <BuildLink />, onBack: null };
-  const bar =
-    program.kind === 'found' ? (
-      <YearBar
-        {...{ blocks: program.view.blocks, today: program.view.today, picked: blockId }}
-        onPick={(id) => go(toBlock(id))}
-      />
-    ) : (
-      <Waiting look={program} what="Your plan" />
-    );
-  const hasNoBlocks = program.kind === 'found' && blockId === null && route.at !== 'workout';
-  const block = hasNoBlocks ? (
+  const bar = <Year look={program} picked={blockId} />;
+  const name = look.kind === 'found' ? <BlockName block={look.view.block} /> : null;
+  const isEmpty = program.kind === 'found' && program.view.blocks.length === 0;
+  const weeks = isEmpty ? (
     <Words isDim>No blocks yet.</Words>
   ) : (
-    <Block look={look} week={shown?.week} dayId={dayId} />
+    <Weeks look={look} week={shown?.week} dayId={dayId} />
   );
   if (!isWide && route.at !== 'workout') {
-    return (
-      <Screen {...head}>
+    const top = (
+      <View style={{ gap: 8 }}>
         {bar}
-        {block}
+        {name}
+      </View>
+    );
+    return (
+      <Screen {...head} top={top}>
+        {weeks}
       </Screen>
     );
   }
-  const week = look.kind === 'found' ? shown?.week : undefined;
+  const picker =
+    !isWide && look.kind === 'found' && shown?.week !== undefined ? (
+      <WeekPicker view={look.view} week={shown.week} dayId={dayId} />
+    ) : null;
   return (
     <ListAndDetail
       {...head}
       top={bar}
-      list={
-        !isWide && look.kind === 'found' && week !== undefined ? (
-          <WeekPicker view={look.view} week={week} dayId={dayId} />
-        ) : (
-          block
-        )
-      }
+      listTop={picker === null ? name : null}
+      list={picker ?? weeks}
       detail={dayId === undefined ? null : <Workout dayId={dayId} />}
       isOpen={dayId !== undefined}
       listWidth={LIST_WIDTH}
     />
   );
 }
+
+function Year({ look, picked }: { look: PlannerLook<ProgramView>; picked: string | null }) {
+  const { go } = useNavigation();
+  if (look.kind !== 'found') return <Waiting look={look} what="Your plan" />;
+  const { blocks, today } = look.view;
+  return <YearBar {...{ blocks, today, picked }} onPick={(id) => go(toBlock(id))} />;
+}
+
+const BlockName = ({ block }: { block: BlockSummary }) => (
+  <Heading title={block.name} sub={blockLine(block)} />
+);
 
 /** The block a route is in. The last one stays while the next workout is read. */
 function useBlockId(route: ProgramRoute, blocks: readonly BlockSummary[]): string | null {
@@ -100,22 +106,16 @@ function Heading({ title, sub }: { title: string; sub: string }) {
   );
 }
 
-interface BlockProps {
+interface WeeksProps {
   look: PlannerLook<BlockView>;
   week: PlanWeek | undefined;
   dayId: string | undefined;
 }
-function Block({ look, week, dayId }: BlockProps) {
+function Weeks({ look, week, dayId }: WeeksProps) {
   if (look.kind !== 'found') return <Waiting look={look} what="That block" />;
-  const { block } = look.view;
+  const { view } = look;
   return (
-    <>
-      <Heading title={block.name} sub={blockLine(block)} />
-      <BlockWeeks
-        key={block.blockId}
-        {...{ view: look.view, openWeekId: week?.weekId, openDayId: dayId }}
-      />
-    </>
+    <BlockWeeks key={view.block.blockId} view={view} openWeekId={week?.weekId} openDayId={dayId} />
   );
 }
 

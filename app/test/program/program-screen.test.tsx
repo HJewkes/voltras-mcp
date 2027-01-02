@@ -285,6 +285,14 @@ test('a plan with no blocks says so and still offers to build one', async () => 
   expect(await button('Build a block')).toBeOnTheScreen();
 });
 
+test('an iPad with no blocks says so, and not that a block is gone', async () => {
+  const noBlocks = changing('program', (view) => ({ ...view, blocks: [] }));
+  await open('/program', noBlocks, WIDE);
+
+  expect(await screen.findByText('No blocks yet.')).toBeOnTheScreen();
+  expect(screen.queryByText(/not in your plan/)).toBeNull();
+});
+
 test('a workout with no day, length, reasons or loads says so in words', async () => {
   const source = changing('workout', (view) => ({
     ...view,
