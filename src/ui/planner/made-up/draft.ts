@@ -4,9 +4,10 @@
 import type { Gear, Reason, Unknown } from '../../../coaching/types.js';
 import { addDays } from '../dates.js';
 import type { BlockAnswers, MuscleArea } from '../types.js';
-import { because, easyOf, easyReps, NEXT_START, projected, STRENGTH_REPS } from './blocks.js';
-import { isBig, isCompound, loadWords, specFor, type Reps } from './lifts.js';
+import { easyOf, easyReps, NEXT_START, projected, STRENGTH_REPS } from './blocks.js';
+import { isBig, isCompound, specFor, type Reps } from './lifts.js';
 import type { Session } from './log.js';
+import { BY_RULE } from './reasons.js';
 
 export interface DraftRow {
   /** Stays with the place in the day, so it survives a swap. */
@@ -130,11 +131,6 @@ export function carriedLoad(log: readonly Session[], liftId: string): number | n
 }
 
 const START_SETS = 2;
-const NO_HISTORY = because(
-  'no_history',
-  "No history for this lift. You'll find the weight in your first session.",
-);
-
 export function draftRow(
   rowId: string,
   liftId: string,
@@ -147,36 +143,23 @@ export function draftRow(
     sets: START_SETS,
     load: projected(spec, start, i),
   }));
-  const carried =
-    start === null
-      ? NO_HISTORY
-      : because(
-          'last_block',
-          `${loadWords(liftId, start)} is what you lifted in week 2 of this block.`,
-        );
   return {
     ...{ rowId, liftId, isChanged: false, isLoadChosen: false },
     reps: answers.goal === 'strength' && isBig(spec) ? STRENGTH_REPS : spec.reps,
     weeks: [...hard, easyOf(spec, hard.at(-1) ?? { sets: START_SETS, load: start })],
-    reason:
-      liftId === 'db-incline'
-        ? because(
-            'swap_stalled',
-            `In for the cable incline press, which stopped going up. ${carried.text}`,
-          )
-        : carried,
+    reason: start === null ? BY_RULE.noHistory : BY_RULE.lastBlock,
   };
 }
 
 const gearUnknown: Unknown = {
   field: 'gear',
-  text: 'What you can train with is not known.',
-  ask: 'What can you use?',
+  text: 'Nobody has said what gear there is.',
+  ask: 'How many units do you have, do you have the shared bar, and which free weights?',
 };
 export const avoidUnknown: Unknown = {
   field: 'avoid',
-  text: 'Movements to avoid are not known.',
-  ask: 'Is there a movement to leave out?',
+  text: 'Nobody has said whether there is a movement to avoid, so no lift was left out for it.',
+  ask: 'Is there any movement you want to avoid?',
 };
 
 const BLOCK_NAME = { hypertrophy: 'Build muscle', strength: 'Heavier lifts' } as const;

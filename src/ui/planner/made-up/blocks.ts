@@ -5,7 +5,8 @@ import { programmedRampStepLbs } from '../../../analytics/goal-band.js';
 import type { BlockGoal, LoadSource, Reason } from '../../../coaching/types.js';
 import { addDays, daysBetween } from '../dates.js';
 import type { SinceLast, YesNo } from '../types.js';
-import { isBig, specFor, type LiftSpec, type Reps } from './lifts.js';
+import { isBig, loadWords, specFor, type LiftSpec, type Reps } from './lifts.js';
+import { BY_RULE } from './reasons.js';
 
 export interface BlockSpec {
   readonly id: string;
@@ -78,14 +79,9 @@ export interface PlanRow {
   readonly state: 'settled' | 'estimate' | 'chosen';
   readonly rule: LoadSource['rule'];
   readonly since: SinceLast;
-  readonly reason: Reason;
+  /** `null`: an old block, where nobody wrote one down. */
+  readonly reason: Reason | null;
 }
-
-export const because = (code: string, text: string, numbers: Reason['numbers'] = []): Reason => ({
-  code,
-  text,
-  numbers,
-});
 
 /** A fixed number from 0 to 1 for a name, so the year is the same on every visit. */
 export function chance(name: string): number {
@@ -116,10 +112,6 @@ export function easyOf(spec: LiftSpec, row: { sets: number; load: number | null 
     load: row.load === null ? null : Math.floor(row.load / 2 / grain) * grain,
   };
 }
-export const EASY = because('easy_week', 'Easy week: half the sets, reps and load.', [
-  'easyWeekShare',
-]);
-
 const LOWER = new Set(['squat', 'rdl', 'pull-through']);
 /** The rules' yearly pace, shown in the steps a review can offer. Dumbbells have no rule: flat. */
 export function projected(spec: LiftSpec, load: number | null, weeksOn: number): number | null {
@@ -129,8 +121,6 @@ export function projected(spec: LiftSpec, load: number | null, weeksOn: number):
   const rise = programmedRampStepLbs(load, kind, 'intermediate') * weeksOn;
   return load + Math.floor(rise / spec.step) * spec.step;
 }
-export const ESTIMATE = because('estimate', 'Each weekly review sets it from what you lifted.');
-
 const NOT_KNOWN: SinceLast = { kind: 'not_known' };
 
 /** A finished block's plan for one week. */
@@ -147,11 +137,16 @@ export function pastPlan(spec: BlockSpec, week: number, day: DayKey): PlanRow[] 
     const common = { liftId, state: 'settled', since: NOT_KNOWN } as const;
     if (week === spec.weeks) {
       const easy = easyOf(lift, { sets, load });
-      return { ...common, ...easy, reps: easyReps(reps), rule: 'weekly_step', reason: EASY };
+      return {
+        ...common,
+        ...easy,
+        reps: easyReps(reps),
+        rule: 'weekly_step',
+        reason: BY_RULE.easyWeek,
+      };
     }
-    const reason = because('week_before', 'Set from the week before.');
     const rule = week === 1 ? 'last_block' : 'weekly_step';
-    return { ...common, sets, reps, load, rule, reason };
+    return { ...common, sets, reps, load, rule, reason: null };
   });
 }
 
@@ -197,7 +192,7 @@ const NOW_REPS: Record<string, readonly (readonly number[])[]> = {
   ],
   'chest-fly': [
     [12, 9],
-    [11, 8],
+    [9, 8],
     [14, 12],
     [15, 15],
     [13, 11],
@@ -318,50 +313,20 @@ const change = (
   kind: Change['kind'],
   liftId: string,
   [from, to]: readonly [number, number],
-  why: string,
+  reason: Reason,
   ifDeclined: string,
-): Change => ({
-  key: `week-3/${liftId}/${kind}`,
-  ...{ liftId, kind, from, to, ifDeclined },
-  reason: because(to > from ? 'made_every_rep' : 'fell_short_twice', why),
-});
-export const CHANGES: readonly Change[] = [
-  change(
-    'load',
-    'chest-press',
-    [135, 140],
-    'You made all 3 sets of 10 at 135 lb.',
-    'Stay at 135 lb',
-  ),
-  change('load', 'row', [150, 155], 'You made all 3 sets of 10 at 150 lb.', 'Stay at 150 lb'),
-  change(
-    'load',
-    'squat',
-    [186, 190],
-    'You made all 3 sets of 10 at 186 lb total.',
-    'Stay at 186 lb total',
-  ),
-  change(
-    'sets',
-    'pulldown',
-    [2, 3],
-    'You made every rep, and you said your back had recovered.',
-    'Stay at 2 sets',
-  ),
-  change(
-    'load',
-    'chest-fly',
-    [50, 45],
-    'Your last set fell short two weeks in a row: 9, then 8, of 10.',
-    'Stay at 50 lb',
-  ),
-];
-
-const STEADY: Record<string, string> = {
-  'lateral-raise': 'Same again: your last set was 13 of 15.',
-  'incline-press': 'Same again: 10, then 8 last time.',
-  'face-pull': 'Same again: 14, then 12 last time.',
+): Change => ({ key: `week-3/${liftId}/${kind}`, liftId, kind, from, to, reason, ifDeclined });
+const loadChange = (liftId: string, from: number, to: number): Change => {
+  const reason = to > from ? BY_RULE.loadUp(liftId, from) : BY_RULE.loadDown(liftId, from);
+  return change('load', liftId, [from, to], reason, `Stay at ${loadWords(liftId, from)}`);
 };
+export const CHANGES: readonly Change[] = [
+  loadChange('chest-press', 135, 140),
+  loadChange('row', 150, 155),
+  loadChange('squat', 186, 190),
+  change('sets', 'pulldown', [2, 3], BY_RULE.setAdded, 'Stay at 2 sets'),
+  loadChange('chest-fly', 50, 45),
+];
 
 /** What the reviews so far have settled. */
 export interface Known {
@@ -378,12 +343,12 @@ function nowRow(spec: LiftSpec, week: number, known: Known): PlanRow {
   if (week === CURRENT.weeks) {
     const last = nowRow(spec, week - 1, known);
     const easy = { ...easyOf(spec, last), reps: easyReps(spec.reps) };
-    return { ...last, ...easy, state, since: NOT_KNOWN, reason: EASY };
+    return { ...last, ...easy, state, since: NOT_KNOWN, reason: BY_RULE.easyWeek };
   }
   if (state === 'settled') return settledRow(spec, week, known);
   const base = nowRow(spec, known.week, known);
   const load = projected(spec, base.load, week - known.week);
-  return { ...base, load, state, since: NOT_KNOWN, reason: ESTIMATE };
+  return { ...base, load, state, since: NOT_KNOWN, reason: BY_RULE.laterWeek };
 }
 
 function settledRow({ id, reps }: LiftSpec, week: number, { answers }: Known): PlanRow {
@@ -407,12 +372,8 @@ function sinceLast(byLbs: number, moreSets: number): SinceLast {
   return byLbs === 0 ? { kind: 'same' } : { kind: 'load', byLbs };
 }
 function steadyReason(id: string, week: number, step: number, isOffered: boolean): Reason {
-  if (week === 1) return because('last_block', 'What you lifted in week 2 of the block before.');
-  if (isOffered) return because('as_planned', 'Same as last week.');
-  if (step > 0) return because('made_every_rep', 'You made every rep the week before.');
-  const steady = week === 3 ? STEADY[id] : undefined;
-  return because(
-    'same_again',
-    steady ?? `Same again until every set reaches ${specFor(id).reps[1]}.`,
-  );
+  const before = plannedLoad(id, week - 1);
+  if (week === 1) return BY_RULE.lastBlock;
+  if (isOffered) return BY_RULE.loadStays(id, before);
+  return step > 0 ? BY_RULE.loadUp(id, before) : BY_RULE.loadHolds(id, before);
 }
