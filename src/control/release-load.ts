@@ -6,7 +6,7 @@
 // No lease, no loan and no snapshot: a release must work while another client holds the
 // device, during a handover and while a screen has it on loan.
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 
 import { DASHBOARD_CONTROL_LEVELS, type Config, type DashboardControlLevel } from '../config.js';
 import { log } from '../logger.js';

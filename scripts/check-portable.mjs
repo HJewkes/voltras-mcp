@@ -2,7 +2,8 @@
 // The "no Node" check (VW-1301): every file listed in scripts/portable-entries.json
 // must be able to run on a phone. It follows run-time imports from each one and
 // fails on anything only Node has. Imports of installed packages are checked by
-// name but not followed.
+// name but not followed. The files in HOST_FILES are the one exception: the app
+// build swaps each for its own version, so the walk stops there.
 //
 // Usage: node scripts/check-portable.mjs
 
@@ -13,6 +14,16 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { Linter } from 'eslint';
 import ts from 'typescript';
+
+/** Exact paths, never the folder: a new file there is checked until it is listed here. */
+export const HOST_FILES = [
+  'src/host/bytes.ts',
+  'src/host/call-scope.ts',
+  'src/host/hash.ts',
+  'src/host/ids.ts',
+  'src/host/text-file.ts',
+  'src/host/timers.ts',
+];
 
 const NODE_ONLY_GLOBALS = ['Buffer', 'process', 'setImmediate', '__dirname'];
 const NODE_BUILTINS = new Set(builtinModules);
@@ -117,7 +128,9 @@ function walk(root, entry) {
     const { reasons, next } = inspect(root, file);
     faults.push(...reasons.map((reason) => `${chain.join(' -> ')}: ${reason}`));
     for (const target of next) {
-      if (!chains.has(target)) chains.set(target, [...chain, relative(root, target)]);
+      const path = relative(root, target);
+      if (HOST_FILES.includes(path)) continue;
+      if (!chains.has(target)) chains.set(target, [...chain, path]);
     }
   }
   return faults;

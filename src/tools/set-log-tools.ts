@@ -12,7 +12,7 @@
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Exercise } from '../exercises/exercise-service.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 import type { z } from 'zod';
 
 import { openReEntryWindowEnd } from '../analytics/re-entry-window.js';

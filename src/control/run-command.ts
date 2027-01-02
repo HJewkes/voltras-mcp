@@ -9,10 +9,10 @@
 //
 // One command runs with no loan: connecting the units (VW-1280), see `runCounted`.
 
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
 import { hashInput, type ActionStore, type AuditedWrite } from '../actions/execute.js';
+import { sha256Hex } from '../host/hash.js';
 import type { DashboardControlLevel } from '../config.js';
 import { mapSdkError } from '../errors.js';
 import { log } from '../logger.js';
@@ -90,7 +90,7 @@ interface Run {
 const MAX_KEPT_RUNS = 200;
 
 /** Stored on every row in place of a hash of the body, which could be guessed back to a load. */
-const COMMAND_INPUT_HASH = createHash('sha256').update('control-command').digest('hex');
+const COMMAND_INPUT_HASH = sha256Hex('control-command');
 
 export type RunnerStore = Pick<ActionStore, 'claimUiAction' | 'completeUiAction'>;
 export type RunnerState = Pick<ServerState, 'slots' | 'lease' | 'channels'> & {

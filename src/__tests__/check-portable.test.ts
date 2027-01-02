@@ -1,11 +1,11 @@
 // The "no Node" check (scripts/check-portable.mjs, VW-1301). Every fixture here is made up.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { findPortabilityFaults } from '../../scripts/check-portable.mjs';
+import { findPortabilityFaults, HOST_FILES } from '../../scripts/check-portable.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '../..');
 const SCRIPT = join(REPO_ROOT, 'scripts/check-portable.mjs');
@@ -142,6 +142,34 @@ describe('what it ignores', () => {
     });
 
     expect(faults).toEqual([]);
+  });
+});
+
+describe('the host files the app swaps', () => {
+  const ids = "export { randomUUID } from 'node:crypto';";
+
+  it('stops at a listed host file', () => {
+    const faults = faultsFor({
+      'src/entry.ts': "export * from './host/ids.js';",
+      'src/host/ids.ts': ids,
+    });
+
+    expect(faults).toEqual([]);
+  });
+
+  it.each(['src/host/extra.ts', 'src/other/host/ids.ts'])('still checks %s', (path) => {
+    const faults = faultsFor({
+      'src/entry.ts': `export * from '${path.replace('src', '.').replace('.ts', '.js')}';`,
+      [path]: ids,
+    });
+
+    expect(faults).toEqual([`src/entry.ts -> ${path}: imports node:crypto`]);
+  });
+
+  it('lists every file in src/host', () => {
+    const files = readdirSync(join(REPO_ROOT, 'src/host')).filter((name) => name.endsWith('.ts'));
+
+    expect(files.map((name) => `src/host/${name}`).sort()).toEqual(HOST_FILES);
   });
 });
 

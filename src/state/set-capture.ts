@@ -12,9 +12,9 @@
 // the rest are computed on read, because a stored value derived from a formula
 // that later changes becomes a silent lie.
 
-import { createHash } from 'node:crypto';
 import type { Rep } from '@voltras/workout-analytics';
 import { median } from '../analytics/stats.js';
+import { sha256Hex } from '../host/hash.js';
 import type { DeviceSnapshot } from './live-state.js';
 import type { StoredSet } from '../store/types.js';
 
@@ -107,7 +107,7 @@ export function hashSettingsContext(ctx: SettingsContext): string | undefined {
     .sort(([a], [b]) => a.localeCompare(b));
   if (entries.length === 0) return undefined;
   const canonical = JSON.stringify(entries);
-  const digest = createHash('sha256').update(canonical).digest('hex').slice(0, 16);
+  const digest = sha256Hex(canonical).slice(0, 16);
   return `${SETTINGS_HASH_VERSION}:${digest}`;
 }
 

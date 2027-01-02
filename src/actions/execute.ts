@@ -40,7 +40,7 @@
 // below, for rows written before this change: nothing sweeps them to `error`,
 // because that would assert an outcome nobody knows.
 
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '../host/hash.js';
 import { mapSdkError } from '../errors.js';
 import { z } from 'zod';
 
@@ -370,7 +370,7 @@ function parseInput(schema: z.ZodType, input: unknown): ParseOutcome {
  * submissions that differ at all must not share a hash, or one would replay the
  * other's result. */
 export function hashInput(value: unknown): string {
-  return createHash('sha256').update(canonicalJson(value)).digest('hex');
+  return sha256Hex(canonicalJson(value));
 }
 
 function canonicalJson(value: unknown): string {

@@ -18,10 +18,11 @@
 // `result_json` stays null, and the input hash is one constant for every call,
 // so no digest of what the caller sent is ever stored.
 
-import { createHash, randomUUID } from 'node:crypto';
 import type { RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 
 import type { ClientId } from '../client-connection.js';
+import { sha256Hex } from '../host/hash.js';
+import { randomUUID } from '../host/ids.js';
 import { log } from '../logger.js';
 import type { ServerState } from '../state/server-state.js';
 import { isUiActionDeviceId } from '../store/ui-action-device-id.js';
@@ -32,7 +33,7 @@ import { summariseCommand, type WriteToolName } from './command-summary.js';
 type ToolHandler = (args: unknown, extra?: unknown) => Promise<ToolResult> | ToolResult;
 
 /** Stored on every MCP row in place of a hash of the arguments. */
-export const MCP_INPUT_HASH = createHash('sha256').update('mcp-call').digest('hex');
+export const MCP_INPUT_HASH = sha256Hex('mcp-call');
 
 function liveSessionId(state: ServerState): string | undefined {
   for (const slot of state.slots.values()) {

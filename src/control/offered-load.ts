@@ -7,10 +7,9 @@
 // An offer is never stored. Its id is a digest of every fact it was worked out from, so a tap
 // that names an older one no longer matches once any of them changes.
 
-import { createHash } from 'node:crypto';
-
 import { UNIT_LADDER } from '../analytics/bar-target.js';
 import type { StatedUnits } from '../analytics/setup-cards.js';
+import { sha256Hex } from '../host/hash.js';
 import type { LiftUnits } from '../plan/lift-units.js';
 import {
   plannedUnitSetting,
@@ -202,5 +201,5 @@ function offerId({ bootId, row, lift, stated, cards, units, ...rest }: OfferFact
     ],
     rest.limitLbs,
   ];
-  return createHash('sha256').update(JSON.stringify(facts)).digest('hex').slice(0, 32);
+  return sha256Hex(JSON.stringify(facts)).slice(0, 32);
 }

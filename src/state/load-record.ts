@@ -8,6 +8,7 @@
 
 import { TrainingMode, TrainingModeNames } from '@voltras/node-sdk';
 
+import { quietTimer } from '../host/timers.js';
 import { log } from '../logger.js';
 import type { SessionStore, StoredLoadRecord } from '../store/types.js';
 import {
@@ -63,8 +64,7 @@ export async function readLoadMemory(
 
 /** Read every connected unit now and once a second. Returns what stops it. */
 export function startLoadRecorder(state: ServerState): () => void {
-  const timer = setInterval(() => recordLoads(state), SWEEP_MS);
-  timer.unref();
+  const timer = quietTimer(setInterval(() => recordLoads(state), SWEEP_MS));
   return () => clearInterval(timer);
 }
 

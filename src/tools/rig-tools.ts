@@ -7,7 +7,7 @@
 // This tool stores. Nothing it writes reaches a unit: no load, cap, warm-up or command reads a
 // rig, and the estimate in `analytics/bar-load.ts` only describes the bar.
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 
 import type { z } from 'zod';
 
