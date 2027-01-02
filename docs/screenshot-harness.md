@@ -64,18 +64,19 @@ still fails on schedule. If a run fails anyway, check the load average before th
 Every shot runs the real MCP pipeline against `VOLTRA_ADAPTER=mock` — real tools, real
 event bridge, real `LiveState`, real `set.end`. Nothing is stubbed at the HTTP layer.
 
-| Shot                | Scenario                                      | Shows                            |
-| ------------------- | --------------------------------------------- | -------------------------------- |
-| `dashboard-cold`    | bare `dist/bin.js`, nothing connected         | the empty wall view              |
-| `checkin`           | bare `dist/bin.js`, nothing connected         | the check-in page's first step   |
-| `checkin-phone`     | bare `dist/bin.js`, nothing connected         | the same step at phone width     |
-| `live-mid-set`      | `dashboard-plan-drive.mjs`                    | live page mid-set with a plan    |
-| `live-rest`         | `dashboard-plan-drive.mjs`                    | the rest stage between two sets  |
-| `session-summary`   | `dashboard-plan-drive.mjs`                    | the completion screen            |
-| `plan-builder`      | `dashboard-plan-drive.mjs`                    | the plan builder with a template |
-| `live-slowing`      | `dashboard-plan-drive.mjs`, 10 pinned reps    | live page past the 20% loss line |
-| `live-dual-mid-set` | `dashboard-mock-drive.mjs --dual`, asymmetric | the diverging two-slot stage     |
-| `goals`             | `dashboard-mock-drive.mjs --goal`, PR loop    | the goal-coach page with a PR    |
+| Shot                     | Scenario                                      | Shows                            |
+| ------------------------ | --------------------------------------------- | -------------------------------- |
+| `dashboard-cold`         | bare `dist/bin.js`, nothing connected         | the empty wall view              |
+| `checkin`                | bare `dist/bin.js`, nothing connected         | the check-in page's first step   |
+| `checkin-phone`          | bare `dist/bin.js`, nothing connected         | the same step at phone width     |
+| `live-mid-set`           | `dashboard-plan-drive.mjs`                    | live page mid-set with a plan    |
+| `live-rest`              | `dashboard-plan-drive.mjs`                    | the rest stage between two sets  |
+| `session-summary`        | `dashboard-plan-drive.mjs`                    | the completion screen            |
+| `session-summary-tablet` | `dashboard-plan-drive.mjs`                    | the same page on an upright iPad |
+| `plan-builder`           | `dashboard-plan-drive.mjs`                    | the plan builder with a template |
+| `live-slowing`           | `dashboard-plan-drive.mjs`, 10 pinned reps    | live page past the 20% loss line |
+| `live-dual-mid-set`      | `dashboard-mock-drive.mjs --dual`, asymmetric | the diverging two-slot stage     |
+| `goals`                  | `dashboard-mock-drive.mjs --goal`, PR loop    | the goal-coach page with a PR    |
 
 `live-slowing` has a scenario of its own, `fatigued`: the same plan driver with one set of
 ten pinned reps instead of five. The per-rep peaks fall from 0.70 to 0.51, a 27% loss, so
@@ -146,24 +147,25 @@ remove:
 That reaches every shot whose non-determinism was ours (the harness's) to fix. It does
 **not** reach a shot whose page renders a value the SERVER computed from ITS OWN real clock:
 
-| Shot                | Server-real-time field                                                          | Byte-reproducible? |
-| ------------------- | ------------------------------------------------------------------------------- | ------------------ |
-| `dashboard-cold`    | none                                                                            | yes                |
-| `checkin`           | none                                                                            | yes                |
-| `checkin-phone`     | none                                                                            | yes                |
-| `plan-builder`      | none                                                                            | yes                |
-| `goals`             | none (the trajectory chart's x-axis is meso WEEKS, not time)                    | yes                |
-| `body-week`         | none (its "Week of" date comes from a server clock pinned by `--clock`, VW-710) | yes                |
-| `live-mid-set`      | rep-shape curve `tMs` — real per-sample frame-decode time                       | not guaranteed     |
-| `live-slowing`      | same, one set of ten reps                                                       | not guaranteed     |
-| `live-dual-mid-set` | same, both slots' curves                                                        | not guaranteed     |
-| `live-rest`         | pace footer `ETA` — `resolveSessionPace`'s `nowMs: Date.now()`                  | not guaranteed     |
-| `session-summary`   | session start/end stamps in the header                                          | not guaranteed     |
+| Shot                     | Server-real-time field                                                          | Byte-reproducible? |
+| ------------------------ | ------------------------------------------------------------------------------- | ------------------ |
+| `dashboard-cold`         | none                                                                            | yes                |
+| `checkin`                | none                                                                            | yes                |
+| `checkin-phone`          | none                                                                            | yes                |
+| `plan-builder`           | none                                                                            | yes                |
+| `goals`                  | none (the trajectory chart's x-axis is meso WEEKS, not time)                    | yes                |
+| `body-week`              | none (its "Week of" date comes from a server clock pinned by `--clock`, VW-710) | yes                |
+| `live-mid-set`           | rep-shape curve `tMs` — real per-sample frame-decode time                       | not guaranteed     |
+| `live-slowing`           | same, one set of ten reps                                                       | not guaranteed     |
+| `live-dual-mid-set`      | same, both slots' curves                                                        | not guaranteed     |
+| `live-rest`              | pace footer `ETA` — `resolveSessionPace`'s `nowMs: Date.now()`                  | not guaranteed     |
+| `session-summary`        | session start/end stamps in the header                                          | not guaranteed     |
+| `session-summary-tablet` | session start/end stamps in the header                                          | not guaranteed     |
 
 `goals-whole-body` and `goals-whole-body-phone` carry no clock field, but their weigh-in
 dates are seeded relative to today, so they repeat within a day and differ across days.
 
-"Not guaranteed" means exactly that and no more: the five rows above render a value the
+"Not guaranteed" means exactly that and no more: the six rows above render a value the
 SERVER computed from its own real clock, so nothing on the harness side pins it, and whether
 two runs land on the same value is down to timing, not design. A fast back-to-back run can
 have the frame-decode clock, the pace ETA or the session start/end stamp land on the same
@@ -275,6 +277,20 @@ on one machine. No pixel threshold separates the two. Two Linux runs on differen
 contrast, rendered all five shots without `variesBy` byte for byte the same. So the check stays
 byte-exact and compares Linux against Linux.
 
+**Every shot opens as a new document.** The dashboard routes on the hash, so a plain `goto`
+from one shot's route to the next stays in the same document, and what the last shot drew can
+show in the pixels. VW-1187 was this: once a tablet-sized shot (`session-summary-tablet`) came
+before `plan-builder`, five of ten CI runs drew the header logo with 8 edge pixels up to 4
+levels off the baseline, while every other shot of the same run matched. It is not a difference
+between machines. On one machine, the resize followed by a hash change gave the same 8 pixels
+in 55 of 162 tries; a hash change with no resize gave 0 of 38, and going through a blank page
+first gave 0 of 104. VW-735 was the same kind of fault on `body-drill`. `openAsNewDocument`
+(`scripts/lib/open-route.mjs`) now goes through a blank page before each route.
+
+If one shot differs in something that the other shots of that run also show and match, look for
+state carried over from the shot before it. Do not refresh the baseline to the other rendering,
+which only moves the failure, and do not add a tolerance: the check stays byte-exact.
+
 **Wall-clock text on a baselined shot.** A shot without `variesBy` must render no date the
 server derives from its own clock, or its baseline goes stale the week after it is taken. The
 body page prints "Week of" the seeded week's Monday, so the `body` scenario passes
@@ -291,6 +307,50 @@ beside the regenerated published PNGs. A new shot without `variesBy` fails the s
 "no baseline", and `npm test` fails until its Linux PNG is committed. The published PNGs and
 the Linux baseline are refreshed separately, so nothing proves they show the same page; both
 are checked against the same definition and assertions.
+
+## The bar-load check (VW-1114)
+
+`npm run captures:bar-load -- --out <dir>` (`scripts/bar-load-captures.mjs`) renders the rest
+stage and the session rail for each state in `scripts/lib/bar-load-states.mjs`, at 1920 and 390
+px wide. Each state names the text that must and must not show, and no rail text may run past
+the rail. It exits 1 on a miss, after writing every PNG. The page has no phone layout, so at
+390 px only the rail's text is required. The snapshots are canned: this proves what the page
+draws from a snapshot, not how the server builds one. The captures check runs it, and its PNGs
+are not published.
+
+## The loaded-weight check (VW-1176)
+
+`npm run captures:loaded-weight -- --out <dir>` (`scripts/loaded-weight-captures.mjs`) opens the
+page before the first set with one unit and with two, on an iPad both ways up, a phone held
+upright and the wall, each also with one text line less height. It fails when the weight,
+the word under it ("Loaded", "May be loaded", or none beside "Set to") or its caption is wrong, when
+a disconnected unit still shows a load, or when any text on the stage is cut off, off the screen or
+under something else. The snapshots are canned. The captures check runs it, and its PNGs are not published.
+
+## The workout-buttons run (VW-1143)
+
+`npm run captures:workout-buttons -- --out <dir>` (`scripts/workout-button-captures.mjs`) taps
+Start workout, Next exercise and End workout on the built server with a synthetic plan and mock
+units, on a phone, an iPad both ways up and the wall. It takes a picture of each step and fails when
+a step does not come. The refused, failed and finished pictures use canned answers. It needs
+`npm run build` and `npm run build:dashboard` first. CI does not run it, and its PNGs are not
+published.
+
+## The load-card run (VW-1143)
+
+`npm run captures:load-card -- --out <dir>` (`scripts/load-card-captures.mjs`) opens the load card
+before the first set and in a rest, for one unit and for a bar on two, on a phone, an iPad both ways
+up and the wall. It taps Apply and takes a picture of each answer. It fails when the card does not
+say what it should, or when a text on it is cut off, off the screen or tiny. The snapshots and the
+answers are canned. CI does not run it, and its PNGs are not published.
+
+## The pairing run (VW-854)
+
+`npm run captures:pairing -- --out <dir>` (`scripts/pairing-captures.mjs`) pairs a phone and an
+iPad with the built server, takes a picture of each step, then revokes the phone and pairs it
+again. It adds the headers `tailscale serve` would, on a synthetic host name, and uses a scratch
+`HOME`, so it reads no real pairing. It also reads the QR code back off the page. CI does not run
+it, and its PNGs are not published.
 
 ## Callouts on a capture
 

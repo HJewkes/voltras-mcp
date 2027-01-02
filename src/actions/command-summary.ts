@@ -217,6 +217,7 @@ export const COMMAND_SUMMARIES: Readonly<Record<WriteToolName, Summariser | type
   'plan.week.skip': (args) => pick({ weekLabel: calendarWeek(args.week) }),
   'plan.template.create': NAME_ONLY,
   'plan.exercise.create': plannedExercise,
+  'plan.exercise.confirm_load': (args) => pick({ exercise: plainText(args.exerciseId) }),
   'plan.complete_workout': NAME_ONLY,
   'plan.attach_to_session': NAME_ONLY,
   'plan.respond_deload_advisory': NAME_ONLY,

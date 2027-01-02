@@ -36,6 +36,7 @@ import type {
   MissedSessionFacts,
   NextWorkoutExercise,
   NextWorkoutRead,
+  PlannedMessageLoad,
   PlannedSlot,
   PlanningDueRead,
 } from './types.js';
@@ -207,14 +208,23 @@ function returnLoadLbs(band: BreakBand, plannedLbs: number): number | undefined 
  * after a break too long to scale one.
  */
 function loadClause(exercise: NextWorkoutExercise, reEntry: ReEntryResult | undefined): string {
-  const planned = exercise.targetWeightLbs;
-  if (planned === undefined) return '';
+  const { load } = exercise;
+  if (load === undefined) return '';
   if (reEntry === undefined || !('band' in reEntry)) {
-    return fill(LINES.loadClause.text, { weightLbs: String(planned) });
+    return fill(LINES.loadClause.text, { load: loadText(load) });
   }
-  const lighter = returnLoadLbs(reEntry.band, planned);
-  if (lighter === undefined) return '';
-  return fill(LINES.loadClauseReturn.text, { weightLbs: String(lighter) });
+  // Scaled on one unit's number, which is what the unit is set to; the total follows from it.
+  const perUnitLbs = returnLoadLbs(reEntry.band, load.perUnitLbs);
+  if (perUnitLbs === undefined) return '';
+  const total = load.totalLbs === undefined ? {} : { totalLbs: perUnitLbs * 2 };
+  return fill(LINES.loadClauseReturn.text, { load: loadText({ perUnitLbs, ...total }) });
+}
+
+/** Both numbers on a shared bar, so neither can be taken for the other. */
+function loadText({ perUnitLbs, totalLbs }: PlannedMessageLoad): string {
+  const each = String(perUnitLbs);
+  if (totalLbs === undefined) return fill(LINES.loadOneUnit.text, { each });
+  return fill(LINES.loadSharedBar.text, { total: String(totalLbs), each });
 }
 
 /**

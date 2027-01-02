@@ -1,9 +1,8 @@
 // Font mapping: font-heading=Space Grotesk, font-body=Nunito Sans (UI), font-sans=Inter (body)
 import { type ReactElement } from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, useWindowDimensions } from 'react-native';
 import { useStore } from 'zustand';
 import {
-  TimerReadout,
   Metric,
   MetricGroup,
   Surface,
@@ -11,20 +10,18 @@ import {
   type MetricProps,
 } from '@titan-design/react-ui';
 import {
-  RestTimer,
   ExerciseCardHeading,
   SetRow,
   SetTableHeader,
   type SetRowProps,
 } from '@titan-design/react-ui/workout';
 import {
-  activeCompletedSets,
   AUTO_ARM_BADGE_TEXT,
   autoArmedBadge,
-  barSetPartsLbs,
-  barSetTotalLbs,
+  barSetLoad,
   completedSetVerdict,
   deriveRecapPrescription,
+  NO_VALUE,
   recapCompletedSets,
   recapExerciseName,
   velocityLossPct,
@@ -36,12 +33,19 @@ import {
   type SetPurpose,
 } from './model';
 import { setFatigueState } from './fatigue-state';
-import { restBasisCaption, setCountLine } from './live-copy';
+import { EffortBox } from './EffortBox';
+import { lastSetDoneLine } from './live-copy';
+import type { LiveFatigueModel } from './fatigue-model';
+import { PhoneLastSet } from './PhoneFatigue';
+import { useHasLoadCard } from '../control/use-load-card';
+import { RestCountdown } from './RestCountdown';
+import { isOneColumnRest } from './rest-layout';
 import { EffortCaption } from './ExerciseHeader';
 import { type MassUnit, formatMass } from './mass';
 import { deriveCoachLineCaption, type CoachLineCaption } from './coach-line-model';
 import { dashboardStore } from '../store';
-import { barLoadFrom, type BarLoad } from '../bar-lane';
+import { type BarLoad } from '../bar-lane';
+import { BarSetRow } from './BarSetRow';
 
 /*
  * ⚠ PORTING RULE (see LivePage.tsx): layout via `style`, colour via the on-surface context.
@@ -62,11 +66,9 @@ import { barLoadFrom, type BarLoad } from '../bar-lane';
  *   - RPE: the specimen fabricated `8 + i*0.5`; the store has no RPE → omitted from rows.
  *   - The countdown ring counts down the resolved rest (`session.restSec`, VW-441): the
  *     coach's, else the training-goal default `timer.start` uses, captioned as a default so
- *     it never reads as coach-set. With no session it falls back to the honest count-UP.
+ *     it never reads as coach-set, plus the lifter's own +30 s and skip (see
+ *     `RestCountdown.tsx`). With no session it falls back to the honest count-UP.
  */
-
-/** Rest countdown ring diameter (px) — the across-the-room wall treatment. */
-const RING_SIZE = 220;
 
 /**
  * Height the coach caption always occupies (px), spoken line or not. RESERVED, not
@@ -75,11 +77,29 @@ const RING_SIZE = 220;
  */
 const CAPTION_HEIGHT = 72;
 
+const TWO_COLUMNS = { flex: 1, flexDirection: 'row', padding: 20, gap: 20 } as const;
+/** Scrolls, and ends clear of the unit switch in the corner. */
+const ONE_COLUMN = {
+  flex: 1,
+  minHeight: 0,
+  padding: 20,
+  paddingBottom: 64,
+  gap: 20,
+  overflow: 'scroll',
+} as const;
+
 /** A verdict metric to render, or null to hide it (no honest source). */
 type MetricSpec = Pick<MetricProps, 'value' | 'unit' | 'label' | 'trend'> | null;
 
 /** One logged set's row — the `done` arm of titan's `SetRowProps` union. */
 type DoneSetRow = Extract<SetRowProps, { state: 'done' }>;
+
+/** A recap row: its set's own load, or the load on the bar when two units shared one. */
+interface RecapRow {
+  row: Omit<DoneSetRow, 'weight'>;
+  weight: number;
+  bar: BarLoad | null;
+}
 
 /**
  * The set just finished, in whichever exercise it was done (VW-1030), or null when nothing
@@ -119,32 +139,24 @@ function setRowType(set: CompletedSet): string | undefined {
   return setTypeLabel(set.setPurpose) ?? (autoArmedBadge(set) ? AUTO_ARM_BADGE_TEXT : undefined);
 }
 
-/**
- * The load a finished set's row and verdict show, in lbs: a bar two units share shows the
- * cables' total (VW-1105); any other set, or a bar whose partner setting is unknown, its own.
- */
-function shownLoadLbs(set: CompletedSet, session: SessionModel): number | null {
-  return barSetTotalLbs(set, session) ?? set.weightLbs;
-}
-
 /** The recap card's rows — one `done` row per logged set of the just-finished set's exercise. */
-function recapRows(model: DashboardModel, displayUnit: MassUnit): DoneSetRow[] {
+function recapRows(model: DashboardModel, displayUnit: MassUnit): RecapRow[] {
   const { session } = model;
   return recapCompletedSets(session).map((set, i) => {
     // SetRow needs a number; under the mock adapter no weight cascade arrives → 0, the same
     // fallback the rail uses (never a fabricated load). Converted to the display unit (VW-63).
-    const load = formatMass(shownLoadLbs(set, session) ?? 0, displayUnit);
-    return {
+    const load = formatMass(set.weightLbs ?? 0, displayUnit);
+    const row: RecapRow['row'] = {
       state: 'done',
       setNumber: i + 1,
       unit: load.unit,
       reps: set.repCount,
-      weight: load.value,
       // Ratio-of-best, not raw m/s — SetRow's strip bands the same domain SetStrip does.
       velocities: velocityRatios(set.reps),
       // rpe intentionally omitted — the store has none and the specimen's value was invented.
       setType: setRowType(set),
     };
+    return { row, weight: load.value, bar: barSetLoad(set, session, displayUnit) };
   });
 }
 
@@ -166,16 +178,14 @@ function verdictMetrics(
     loss === null
       ? null
       : setFatigueState({ lossPct: loss, stop: set.fatigueStop, verdict: set.fatigueVerdict });
-  // The load's UNIT is its label (e.g. value "20", label "lbs"/"kg") — no separate "Load"
-  // caption. Converted to the client display unit (VW-63); the store stays lbs.
-  const loadLbs = shownLoadLbs(set, session);
-  const load = loadLbs !== null ? formatMass(loadLbs, displayUnit) : null;
   // Same rule `report.session_results`' "missed: X of Y" line uses (VW-262);
   // `no-target` (no plan attached, or an untargeted exercise) hides the tile.
   const target = completedSetVerdict(set, session);
   return [
     { value: String(set.repCount), label: 'Reps' },
-    load !== null ? verdictLoad(set, session, load) : null,
+    // The load's UNIT is its label (e.g. value "20", label "lbs"/"kg") — no separate "Load"
+    // caption. Converted to the client display unit (VW-63); the store stays lbs.
+    verdictLoad(set, session, displayUnit),
     loss !== null ? { value: `${Math.round(loss)}%`, label: 'Vel loss', trend: 'down' } : null,
     verdict !== null
       ? {
@@ -191,34 +201,29 @@ function verdictMetrics(
 }
 
 /**
- * A finished bar set's load on the bar (VW-1112): the estimate on a weighed bar, else the
- * cables with the bar weight not measured. Null off a bar, or when either setting is unknown.
+ * The verdict's load tile, or null when an ordinary set has no weight. On a bar two units
+ * share: `≈ 94` over `lbs · on the bar · 40 + 40 lbs cables + 14 bar` on a weighed bar, the
+ * cables' total over `lbs · 40 + 40 lbs · cables only, bar weight not measured` on any other
+ * (VW-1105, VW-1112), and a dash over the treat-as-loaded text while either unit's setting is
+ * unknown (VW-1111).
  */
-function barSetLoad(set: CompletedSet, session: SessionModel, unit: MassUnit): BarLoad | null {
-  const parts = barSetPartsLbs(set, session);
-  if (parts === null || parts[0] === null || parts[1] === null) return null;
-  return barLoadFrom(parts, [], unit, session.barRig ?? null);
-}
-
-/**
- * The verdict's load tile. On a bar two units share whose settings are known: the total on a
- * weighed bar, `≈ 94` over `lbs on the bar · 40 + 40 lbs cables + 14 bar`, else the cables'
- * total over `lbs · 40 + 40 lbs · cables only, bar weight not measured` (VW-1105, VW-1112).
- */
-function verdictLoad(
-  set: CompletedSet,
-  session: SessionModel,
-  load: { value: number; unit: MassUnit },
-): NonNullable<MetricSpec> {
-  const bar = barSetLoad(set, session, load.unit);
-  if (bar === null || bar.total === null) return { value: String(load.value), label: load.unit };
-  return { value: String(bar.total.value), label: `${load.unit} · ${bar.caption}` };
+function verdictLoad(set: CompletedSet, session: SessionModel, displayUnit: MassUnit): MetricSpec {
+  const bar = barSetLoad(set, session, displayUnit);
+  if (bar !== null) {
+    return {
+      value: String(bar.total?.value ?? NO_VALUE),
+      label: `${displayUnit} · ${bar.caption}`,
+    };
+  }
+  if (set.weightLbs === null) return null;
+  const load = formatMass(set.weightLbs, displayUnit);
+  return { value: String(load.value), label: load.unit };
 }
 
 /**
  * The recap heading on a bar two units share (VW-1105, VW-1112): the just-finished set's load
- * on the bar, or its cables' total while the bar weight is not measured, in place of one
- * unit's load. Unchanged for any other set.
+ * on the bar, its cables' total while the bar weight is not measured, or a dash while either
+ * unit's setting is unknown (VW-1111), in place of one unit's load. Unchanged for any other set.
  */
 function withBarTotal(
   heading: PrescriptionCells,
@@ -226,9 +231,16 @@ function withBarTotal(
   session: SessionModel,
   displayUnit: MassUnit,
 ): PrescriptionCells {
-  const total = set === null ? null : barSetLoad(set, session, displayUnit)?.total;
-  if (total === null || total === undefined) return heading;
-  return { ...heading, load: total.value, unit: total.unit };
+  const bar = set === null ? null : barSetLoad(set, session, displayUnit);
+  if (bar === null) return heading;
+  return { ...heading, load: bar.total?.value ?? NO_VALUE, unit: displayUnit };
+}
+
+/** The set's own load as text. Null for a bar two units share, whose load needs its caption. */
+function plainLoad(set: CompletedSet, displayUnit: MassUnit): string | null {
+  if (set.weightLbs === null || set.coupling === 'rigid') return null;
+  const load = formatMass(set.weightLbs, displayUnit);
+  return `${load.value} ${load.unit}`;
 }
 
 /** Chunk a flat list into fixed-size groups (the specimen's MetricGroup pairs). */
@@ -238,74 +250,11 @@ function chunk<T>(items: T[], size: number): T[][] {
   return out;
 }
 
-/**
- * The honest "next up" line, or undefined when the store can't name one. Same exercise while
- * sets remain; otherwise the next planned exercise (VW-49). Never invented.
- */
-function nextSetInfo(model: DashboardModel): string | undefined {
-  const { session } = model;
-  const doneCount = activeCompletedSets(session).length;
-  if (session.plannedSets !== null && doneCount < session.plannedSets) {
-    const line = `Next · ${session.exerciseName} · set ${doneCount + 1} of ${session.plannedSets}`;
-    return setCountLine(line, session);
-  }
-  const activeIndex = session.plannedExercises.findIndex((e) => e.active);
-  const next = activeIndex >= 0 ? session.plannedExercises[activeIndex + 1] : undefined;
-  if (next) return `Next · ${next.name} · set 1 of ${next.plannedSets}`;
-  return undefined;
-}
-
 /** A section eyebrow label — the specimen's tertiary all-caps caption. */
 function Eyebrow({ children }: { children: string }): ReactElement {
   const color = useOnSurfaceColor('tertiary');
   return (
     <Text style={{ color, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>{children}</Text>
-  );
-}
-
-/**
- * The rest countdown. A draining ring whenever a rest length resolved
- * ({@link DashboardModel.session.restSec}: the plan's, else the goal default, VW-441), with a
- * caption under it when that length is derived rather than coach-set. Without one (no
- * session) an honest count-UP readout. Hidden entirely before any rest clock is running.
- */
-function RestCountdown({ model }: { model: DashboardModel }): ReactElement | null {
-  const { session, restElapsedMs } = model;
-  const info = nextSetInfo(model);
-  // Hoisted above the early returns so the hook count stays stable (rules of hooks).
-  const nextInfoColor = useOnSurfaceColor('secondary');
-  const basisColor = useOnSurfaceColor('tertiary');
-  if (session.restSec !== null) {
-    const caption = session.restBasis === null ? null : restBasisCaption(session.restBasis);
-    return (
-      <View style={{ gap: 8, alignItems: 'center' }}>
-        <RestTimer
-          variant="ring"
-          size={RING_SIZE}
-          totalSeconds={session.restSec}
-          elapsedMs={restElapsedMs ?? 0}
-          visible
-          displayOnly
-          nextSetInfo={info}
-          onSkip={() => {}}
-          onAddTime={() => {}}
-        />
-        {caption && (
-          <Text testID="rest-basis-caption" style={{ color: basisColor, fontSize: 13 }}>
-            {caption}
-          </Text>
-        )}
-      </View>
-    );
-  }
-  if (restElapsedMs === null) return null;
-  // No prescribed target → count up from the set close, the legacy RestTimerPanel behaviour.
-  return (
-    <View style={{ gap: 8 }}>
-      <Eyebrow>REST</Eyebrow>
-      <TimerReadout mode="up" elapsedMs={restElapsedMs} running />
-      {info && <Text style={{ color: nextInfoColor, fontSize: 13 }}>{info}</Text>}
-    </View>
   );
 }
 
@@ -362,11 +311,14 @@ function RecapCard({
   heading,
   rows,
   tempo,
+  hasTable = true,
 }: {
   name: string;
   heading: PrescriptionCells;
-  rows: DoneSetRow[];
+  rows: RecapRow[];
   tempo?: [number, number, number, number];
+  /** Off on the phone: titan's table always draws an RPE column, and there is no RPE to show. */
+  hasTable?: boolean;
 }): ReactElement {
   return (
     <View className="bg-surface-elevated border-hairline" style={{ borderWidth: 1 }}>
@@ -378,7 +330,7 @@ function RecapCard({
         unit={heading.unit}
         {...(tempo ? { tempo } : {})}
         indicator="velocity-loss"
-        setStates={rows.map((row) => ({ status: 'done' as const, velocities: row.velocities }))}
+        setStates={rows.map(({ row }) => ({ status: 'done' as const, velocities: row.velocities }))}
         testID="recap-card-heading"
       />
       {heading.effort !== null && (
@@ -386,26 +338,32 @@ function RecapCard({
           <EffortCaption effort={heading.effort} />
         </View>
       )}
-      <View style={{ borderTopWidth: 1 }}>
-        <SetTableHeader unit={heading.unit} showPrevious={false} />
-        {rows.map((row, i) => (
-          // `SetRow` has no muted variant of its own `done` state (VW-260) — `setType` (set
-          // above) already labels a non-working row, and this opacity wrapper is the extra
-          // "look muted, not just labelled" cue, applied from OUTSIDE the titan component
-          // rather than reimplementing it. An AUTO-only marker (VW-265) is excluded: an
-          // auto-armed set is a real working set (VMCP-02.84) and must not read as muted.
-          <View
-            key={i}
-            style={
-              row.setType !== undefined && row.setType !== AUTO_ARM_BADGE_TEXT
-                ? { opacity: 0.55 }
-                : undefined
-            }
-          >
-            <SetRow {...row} />
-          </View>
-        ))}
-      </View>
+      {hasTable && (
+        <View style={{ borderTopWidth: 1 }}>
+          <SetTableHeader unit={heading.unit} showPrevious={false} />
+          {rows.map(({ row, weight, bar }, i) => (
+            // `SetRow` has no muted variant of its own `done` state (VW-260) — `setType` (set
+            // above) already labels a non-working row, and this opacity wrapper is the extra
+            // "look muted, not just labelled" cue, applied from OUTSIDE the titan component
+            // rather than reimplementing it. An AUTO-only marker (VW-265) is excluded: an
+            // auto-armed set is a real working set (VMCP-02.84) and must not read as muted.
+            <View
+              key={i}
+              style={
+                row.setType !== undefined && row.setType !== AUTO_ARM_BADGE_TEXT
+                  ? { opacity: 0.55 }
+                  : undefined
+              }
+            >
+              {bar !== null ? (
+                <BarSetRow row={row} load={bar} />
+              ) : (
+                <SetRow {...row} weight={weight} />
+              )}
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -439,12 +397,21 @@ export function BarUnitsNotes({ sets }: { sets: CompletedSet[] }): ReactElement 
 export function RestView({
   model,
   displayUnit = 'lbs',
+  isPhone = false,
+  lastSet = null,
 }: {
   model: DashboardModel;
   /** Client DISPLAY unit for weight / load / peak-force readouts (VW-63). Store stays lbs. */
   displayUnit?: MassUnit;
+  /** One column, with the finished set's line under the countdown (VW-1118). */
+  isPhone?: boolean;
+  /** The finished set's fatigue read, behind that line and its charts. */
+  lastSet?: LiveFatigueModel | null;
 }): ReactElement {
   const { session } = model;
+  const isOneColumn = isOneColumnRest(useWindowDimensions());
+  // The load card needs the height an empty caption would hold open above the countdown.
+  const isCaptionBelow = useHasLoadCard() && isOneColumn;
   // SSE-fed independently of `model` (VW-289), like the isometric walkthrough a level up:
   // the store's 1 s tick is what expires the caption, so no timer lives in the component.
   const coachLine = useStore(dashboardStore, (s) => s.coachLine);
@@ -466,41 +433,76 @@ export function RestView({
   // The session's tempo is the current exercise's; a recap of the one just left omits it.
   const tempo = recapName === session.exerciseName ? session.tempo : null;
 
+  const caption = deriveCoachLineCaption({ line: coachLine, nowMs });
+  const recap = rows.length > 0 && (
+    <View style={{ gap: 8 }}>
+      <Eyebrow>SET JUST COMPLETED</Eyebrow>
+      <RecapCard
+        name={recapName}
+        heading={heading}
+        rows={rows}
+        hasTable={!isPhone}
+        {...(tempo ? { tempo } : {})}
+      />
+      <BarUnitsNotes sets={recapCompletedSets(session)} />
+    </View>
+  );
+  const verdict = metrics.length > 0 && (
+    <View style={{ gap: 6 }}>
+      <Eyebrow>SET VERDICT</Eyebrow>
+      {chunk(metrics, 2).map((pair, i) => (
+        <MetricGroup key={i}>
+          {pair.map((m, j) => (
+            <Metric key={j} size="md" {...m} />
+          ))}
+        </MetricGroup>
+      ))}
+    </View>
+  );
+
+  if (isPhone) {
+    return (
+      <Surface level="base" style={{ flex: 1, minHeight: 0 }}>
+        <div style={{ height: '100%', overflowY: 'auto', overflowX: 'hidden' }}>
+          <View style={{ padding: 16, gap: 20 }}>
+            <RestCountdown model={model} />
+            {set && lastSet && (
+              <PhoneLastSet
+                set={set}
+                fatigue={lastSet}
+                doneLine={lastSetDoneLine(rows.length, set.repCount, plainLoad(set, displayUnit))}
+                targetReps={lastSet.plannedReps}
+              />
+            )}
+            <EffortBox model={model} />
+            {/* Under the countdown, so a line that comes and goes never moves the clock. */}
+            {caption && <CoachCaption caption={caption} />}
+            {recap}
+            {verdict}
+          </View>
+        </div>
+      </Surface>
+    );
+  }
+
   return (
     // The rest stage's charcoal plane (surface-base) + on-surface colour context for the
     // eyebrows/next-set text below — same charcoal it sat on before, now context-seeded.
-    <Surface level="base" style={{ flex: 1, flexDirection: 'row', padding: 20, gap: 20 }}>
+    <Surface level="base" style={isOneColumn ? ONE_COLUMN : TWO_COLUMNS}>
       {/* left: the countdown + the just-completed exercise recap. */}
-      <View style={{ flex: 2, gap: 20 }}>
-        <CoachCaption caption={deriveCoachLineCaption({ line: coachLine, nowMs })} />
+      <View style={{ ...(isOneColumn ? {} : { flex: 2 }), gap: 20 }}>
+        {!isCaptionBelow && <CoachCaption caption={caption} />}
         <RestCountdown model={model} />
-        {rows.length > 0 && (
-          <View style={{ gap: 8 }}>
-            <Eyebrow>SET JUST COMPLETED</Eyebrow>
-            <RecapCard
-              name={recapName}
-              heading={heading}
-              rows={rows}
-              {...(tempo ? { tempo } : {})}
-            />
-            <BarUnitsNotes sets={recapCompletedSets(session)} />
-          </View>
-        )}
+        {isCaptionBelow && caption && <CoachCaption caption={caption} />}
+        {isOneColumn && <EffortBox model={model} />}
+        {recap}
       </View>
 
       {/* right: the finished set's verdict (only the metrics the store can honestly source). */}
-      {metrics.length > 0 && (
-        <View style={{ flex: 1, gap: 24 }}>
-          <View style={{ gap: 6 }}>
-            <Eyebrow>SET VERDICT</Eyebrow>
-            {chunk(metrics, 2).map((pair, i) => (
-              <MetricGroup key={i}>
-                {pair.map((m, j) => (
-                  <Metric key={j} size="md" {...m} />
-                ))}
-              </MetricGroup>
-            ))}
-          </View>
+      {verdict && (
+        <View style={{ ...(isOneColumn ? {} : { flex: 1 }), gap: 24 }}>
+          {verdict}
+          {!isOneColumn && <EffortBox model={model} />}
         </View>
       )}
     </Surface>

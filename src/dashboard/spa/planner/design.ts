@@ -54,6 +54,9 @@ export const CONTROL_HEIGHT = 32;
 /** Width of one numeric target box. One width for all four — they are peers. */
 export const TARGET_FIELD_WIDTH = 56;
 
+/** The weight box on a shared bar, wide enough to say that the number is the total. */
+export const TOTAL_FIELD_WIDTH = 84;
+
 /**
  * A quiet, repeated row action (the catalog's 30 "Add"s).
  *
@@ -70,3 +73,6 @@ export const QUIET_ACTION_BORDER = {
 
 /** Tabular numerals, so digits in a column or a changing total line up (design floor F12). */
 export const TABULAR: TextStyle = { fontVariant: ['tabular-nums'] };
+
+/** A headline number between titan's h6 and h5: five have to share a phone's width. */
+export const FIGURE = { ...TABULAR, fontSize: 20, lineHeight: 27, fontWeight: '700' } as const;

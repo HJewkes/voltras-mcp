@@ -20,8 +20,10 @@ import {
   noteCableSample,
   type CableSample,
 } from './cable-rest.js';
-import { stopMotorForRest, type SetStopOutcome } from './device-exit.js';
+import { answerInTime, stopMotorForRest, type SetStopOutcome } from './device-exit.js';
+import { noteSetReleased } from './guided-load-marks.js';
 import { noteSetStopResult } from './load-state.js';
+import { trackUnitWork } from './unit-work.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { findPartnerSet } from './slot-pair.js';
 import { log } from '../logger.js';
@@ -100,7 +102,7 @@ export function requestReleaseWhenStill(
   nowMs: number = Date.now(),
 ): Promise<SetEndRelease> {
   if (!slot.client.isConnected || !slot.client.isRecording) {
-    return stopSlotMotorForRest(slot);
+    return stopSlotMotorForRest(state, slot);
   }
   const partner = findPartnerSet(state, slot.slotId, endedSet.startedAt);
   slot.motorRelease = {
@@ -129,7 +131,7 @@ function releaseStillGroup(
   const fired = new Map<string, Promise<SetStopOutcome>>();
   if (pending.length === 0) return fired;
   if (!pending.every((slot) => isReadyToRelease(state, slot, nowMs))) return fired;
-  for (const slot of pending) fired.set(slot.slotId, fireRelease(slot));
+  for (const slot of pending) fired.set(slot.slotId, fireRelease(state, slot));
   return fired;
 }
 
@@ -144,11 +146,11 @@ function isReadyToRelease(state: ServerState, slot: SlotState, nowMs: number): b
   return isCableAtRest(partnerSlot.cableRest, nowMs);
 }
 
-function fireRelease(slot: SlotState): Promise<SetStopOutcome> {
+function fireRelease(state: ServerState, slot: SlotState): Promise<SetStopOutcome> {
   const record = slot.motorRelease;
   if (record === undefined) return Promise.resolve('not_recording');
   record.status = 'sending';
-  const outcome = stopSlotMotorForRest(slot).then((result) => {
+  const outcome = stopSlotMotorForRest(state, slot).then((result) => {
     settleFiredRecord(slot, record, result);
     return result;
   });
@@ -162,12 +164,33 @@ function fireRelease(slot: SlotState): Promise<SetStopOutcome> {
 
 /**
  * The between-sets stop for a slot. A release the device confirms after it
- * also settles an uncertain load (VW-998, VW-1012).
+ * also settles an uncertain load (VW-998, VW-1012). The answer has a limit (VW-1202): the set
+ * is not stored until it comes.
  */
-export async function stopSlotMotorForRest(slot: SlotState): Promise<SetStopOutcome> {
-  const outcome = await stopMotorForRest(slot.client);
-  noteSetStopResult(slot, outcome === 'confirmed');
-  return outcome;
+export async function stopSlotMotorForRest(
+  state: ServerState,
+  slot: SlotState,
+): Promise<SetStopOutcome> {
+  const { client } = slot;
+  return answerInTime<SetStopOutcome>(
+    slot,
+    {
+      exitOwed: false,
+      late: 'unconfirmed',
+      failed: (outcome) => outcome === 'failed' || outcome === 'unconfirmed',
+    },
+    async () => {
+      const outcome = await trackUnitWork(client, () => stopMotorForRest(client));
+      if (slot.client !== client) return outcome;
+      noteSetStopResult(slot, outcome === 'confirmed');
+      if (outcome === 'confirmed') noteSetReleased(state, slot);
+      // The record was settled as unconfirmed when the limit passed.
+      if (outcome === 'confirmed' && slot.motorRelease?.status === 'unconfirmed') {
+        clearMotorRelease(slot, 'the stop was confirmed late');
+      }
+      return outcome;
+    },
+  );
 }
 
 /** Keep a record only while the cable may still be loaded; a cleared record stays cleared. */

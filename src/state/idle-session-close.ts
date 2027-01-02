@@ -118,34 +118,46 @@ function liveLastRepAt(state: ServerState, slotId: string, startedAt: string): s
 /**
  * If the slot's live session has had no rep for the idle window and no set is
  * open, drop it from memory NOW (so the caller sees no session) and return the
- * promise that persists its end at the last rep. `undefined` means the session
- * is live, or there is none, and nothing was touched.
+ * promise that persists its end at the last rep. It never rejects: `false` means
+ * the end was not stored, and the next boot closes the session (VW-1173).
+ * `undefined` means the session is live, or there is none, and nothing was touched.
  */
 export function endStaleLiveSession(
   state: ServerState,
   slotId: string,
   now: Date,
-): Promise<void> | undefined {
-  const slot = getSlot(state, slotId);
-  const session = slot.live.session;
-  if (session === undefined || slot.live.set !== undefined) return undefined;
+): Promise<boolean> | undefined {
+  const stale = readStaleLiveSession(state, slotId, now);
+  if (stale === undefined) return undefined;
+  getSlot(state, slotId).live.endSession();
+  return persistEnd(state.store, stale.sessionId, stale.lastRepAt);
+}
+
+/** The session {@link endStaleLiveSession} would end now, or `undefined`. Changes nothing. */
+export function readStaleLiveSession(
+  state: ServerState,
+  slotId: string,
+  now: Date,
+): { sessionId: string; lastRepAt: string } | undefined {
+  const { session, set } = getSlot(state, slotId).live;
+  if (session === undefined || set !== undefined) return undefined;
   const lastRepAt = liveLastRepAt(state, slotId, session.startedAt);
-  if (!isIdle(lastRepAt, now)) return undefined;
-  slot.live.endSession();
-  return persistEnd(state.store, session.sessionId, lastRepAt);
+  return isIdle(lastRepAt, now) ? { sessionId: session.sessionId, lastRepAt } : undefined;
 }
 
 async function persistEnd(
   store: SessionStore,
   sessionId: string,
   lastRepAt: string,
-): Promise<void> {
+): Promise<boolean> {
   try {
     const stored = await store.getSession(sessionId);
     if (stored !== undefined && stored.endedAt === undefined) {
       await endAtLastRep(store, stored, lastRepAt);
     }
+    return true;
   } catch (err) {
     log.warn('idle-session close: persisting the end failed', err);
+    return false;
   }
 }

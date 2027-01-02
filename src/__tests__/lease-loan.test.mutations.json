@@ -1,0 +1,125 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "advance the lease counter when the loan goes out",
+      "file": "src/state/write-lease.ts",
+      "find": "    this.loan = loan;\n    let timer",
+      "replace": "    this.loan = loan;\n    this.generationCounter += 1;\n    this.notifyWatchers();\n    let timer",
+      "kills": [
+        "keeps the holder and the counter, during it and after it",
+        "does not cut the coach's running timer.wait short"
+      ]
+    },
+    {
+      "name": "keep the gate busy after a throw",
+      "file": "src/state/device-command-gate.ts",
+      "find": "    try {\n      return await command();\n    } finally {\n      this.running -= 1;\n      if (name !== undefined) this.named.delete(name);\n    }",
+      "replace": "    const result = await command();\n    this.running -= 1;\n    return result;",
+      "kills": [
+        "stops counting a device command that throws",
+        "stops counting a device command that rejects"
+      ]
+    },
+    {
+      "name": "keep the loan out after a throw",
+      "file": "src/state/write-lease.ts",
+      "find": "      clearTimeout(timer);\n      this.endLoan(loan);\n",
+      "replace": "      clearTimeout(timer);\n      loan.revoked = true;\n",
+      "kills": [
+        "returns it after the body throws",
+        "keeps the holder and the counter, during it and after it"
+      ]
+    },
+    {
+      "name": "fence a loan on the counter alone",
+      "file": "src/state/write-lease.ts",
+      "find": "this.transferring || isLoanRevoked()",
+      "replace": "this.transferring",
+      "kills": [
+        "stops the remaining writes even when the handover is abandoned",
+        "stops a loan whose handler had not started when the handover finished",
+        "trips a fence the body left running"
+      ]
+    },
+    {
+      "name": "leave the new holder locked out until the old loan ends",
+      "file": "src/state/write-lease.ts",
+      "find": "    this.loan = null;\n    return {\n      ok: true,\n      holder,",
+      "replace": "    return {\n      ok: true,\n      holder,",
+      "kills": ["stops the remaining writes, and the new holder can drive at once"]
+    },
+    {
+      "name": "ignore an offline unit that may be loaded",
+      "file": "src/state/server-state.ts",
+      "find": "mayAnyUnitBeLoaded(stateRef.value)",
+      "replace": "isDeviceEngaged(stateRef.value)",
+      "kills": ["while an offline unit may still hold a load"]
+    },
+    {
+      "name": "lend without being told how to read the load",
+      "file": "src/state/write-lease.ts",
+      "find": "options.mayBeLoaded ?? ((): boolean => true)",
+      "replace": "options.mayBeLoaded ?? ((): boolean => false)",
+      "kills": ["when the lease was never told how to read the load"]
+    },
+    {
+      "name": "lend during a handover",
+      "file": "src/state/write-lease.ts",
+      "find": "    if (this.transferring) return 'transferring';\n",
+      "replace": "",
+      "kills": ["during a handover"]
+    },
+    {
+      "name": "lend while a device command runs",
+      "file": "src/state/write-lease.ts",
+      "find": "    if (this.commands.isBusy()) return 'command_in_flight';\n",
+      "replace": "",
+      "kills": [
+        "while the coach's device command is running, and not after it",
+        "while an unload is still being read back"
+      ]
+    },
+    {
+      "name": "let the coach write during a loan",
+      "file": "src/lease-guard.ts",
+      "find": "    if (isDeviceCommand(name) && state.lease.isLent()) return lentResult(name);\n",
+      "replace": "",
+      "kills": [
+        "refuses the coach's device command as busy, without writing",
+        "does not let a refused command take a free lease"
+      ]
+    },
+    {
+      "name": "refuse a release during a loan",
+      "file": "src/lease-guard.ts",
+      "find": "LEASE_EXEMPT_TOOLS.has(write)\n",
+      "replace": "false\n",
+      "kills": ["still runs device.unload for any client"]
+    },
+    {
+      "name": "expire an idle holder during a loan",
+      "file": "src/state/write-lease.ts",
+      "find": "    if (this.isLent()) return false;\n",
+      "replace": "",
+      "kills": ["does not expire an idle holder while it is out"]
+    },
+    {
+      "name": "count timer.wait as a device command",
+      "file": "src/state/device-command-gate.ts",
+      "find": "'timer.wait': false",
+      "replace": "'timer.wait': true",
+      "kills": [
+        "does not cut the coach's running timer.wait short",
+        "counts the device namespaces plus set.start and set.end, never a rest or speech"
+      ]
+    },
+    {
+      "name": "leave a write tool unclassified",
+      "file": "src/state/device-command-gate.ts",
+      "find": "  'slot.unbind': true,\n",
+      "replace": "",
+      "kills": ["classifies every write tool and nothing else"]
+    }
+  ]
+}

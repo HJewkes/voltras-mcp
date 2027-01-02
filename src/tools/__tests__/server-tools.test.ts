@@ -6,7 +6,16 @@
 // `adapter`/`dbPath`/`logLevel` from config.
 import { describe, expect, it, vi } from 'vitest';
 
+import type * as WhisperPaths from '../../voice/whisper-paths.js';
+
 vi.mock('@voltras/node-sdk', () => ({}));
+
+const { readVoiceReady } = vi.hoisted(() => ({ readVoiceReady: vi.fn() }));
+vi.mock('../../voice/whisper-paths.js', async (importOriginal) => {
+  const original = await importOriginal<typeof WhisperPaths>();
+  readVoiceReady.mockImplementation(() => original.readVoiceReady());
+  return { ...original, readVoiceReady };
+});
 
 const { registerServerTools } = await import('../server-tools.js');
 const { noopChannelPublisher, McpChannelPublisher } =
@@ -94,6 +103,20 @@ describe('server.health', () => {
     const body = JSON.parse((await invoke('server.health', {})).content[0].text);
 
     expect(body.effortCue).toBe('on');
+  });
+
+  it('reports what a dashboard screen may do to the units (VW-848)', async () => {
+    const { placeholders, invoke } = makePlaceholders(['server.health']);
+    const state = {
+      lease: new WriteLease(),
+      cueSettings: { enabled: false, midSetEnabled: false, midSetMode: 'off' },
+      config: { adapter: 'node', dbPath: '/x', logLevel: 'info', dashboardControl: 'release' },
+    } as never;
+    registerServerTools({} as never, state, placeholders as never);
+
+    const body = JSON.parse((await invoke('server.health', {})).content[0].text);
+
+    expect(body.dashboardControl).toBe('release');
   });
 
   it('reports whether the raw-device diagnostics are registered (VW-935)', async () => {
@@ -301,6 +324,25 @@ describe('server.health', () => {
     expect(body.dashboardDisabledReason).toBeNull();
   });
 
+  it.each([
+    [{ listening: true, port: 7724, reason: null }],
+    [{ listening: false, port: null, reason: 'port_in_use' }],
+    [undefined],
+  ])('reports remote access as %j', async (remoteAccess) => {
+    const { placeholders, invoke } = makePlaceholders(['server.health']);
+    const state = {
+      lease: new WriteLease(),
+      cueSettings: { enabled: false, midSetEnabled: false, midSetMode: 'off' },
+      config: { adapter: 'node', dbPath: '/x', logLevel: 'info' },
+      remoteAccess,
+    } as never;
+    registerServerTools({} as never, state, placeholders as never);
+
+    const body = JSON.parse((await invoke('server.health', {})).content[0].text);
+
+    expect(body.remoteAccess).toEqual(remoteAccess ?? null);
+  });
+
   it('reports the LIVE cue settings, not the env vars they were seeded from', async () => {
     // Arrange: config still says both cues env vars were `off` at startup,
     // while `system.set_cues` has since turned both on. Health must report the
@@ -358,7 +400,7 @@ describe('server.health', () => {
   });
 
   it('reports voiceReady for both whisper artifacts', async () => {
-    // Arrange: the probe reads the real node_modules at module load, so assert
+    // Arrange: the probe reads the real node_modules, so assert
     // the shape rather than the values — CI installs nodejs-whisper without
     // building it, a bench machine has both (VW-155).
     const { placeholders, invoke } = makePlaceholders(['server.health']);
@@ -377,6 +419,29 @@ describe('server.health', () => {
     expect(typeof body.voiceReady.addon).toBe('boolean');
     expect(typeof body.voiceReady.whisperCli).toBe('boolean');
     expect(typeof body.voiceReady.model).toBe('boolean');
+  });
+
+  it('reports the voice model ready once it downloads, without a restart', async () => {
+    // Arrange
+    const { placeholders, invoke } = makePlaceholders(['server.health']);
+    const state = {
+      lease: new WriteLease(),
+      cueSettings: { enabled: false, midSetEnabled: false, midSetMode: 'off' },
+      config: { adapter: 'node', dbPath: '/x', logLevel: 'info' },
+    } as never;
+    registerServerTools({} as never, state, placeholders as never);
+    const readModel = async (): Promise<boolean> =>
+      JSON.parse((await invoke('server.health', {})).content[0].text).voiceReady.model;
+
+    // Act: the model lands on disk between the two calls.
+    readVoiceReady.mockReturnValueOnce({ addon: true, whisperCli: true, model: false });
+    const before = await readModel();
+    readVoiceReady.mockReturnValueOnce({ addon: true, whisperCli: true, model: true });
+    const after = await readModel();
+
+    // Assert
+    expect(before).toBe(false);
+    expect(after).toBe(true);
   });
 
   it('throws if the placeholder is missing', () => {

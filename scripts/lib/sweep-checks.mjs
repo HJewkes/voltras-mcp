@@ -308,7 +308,12 @@ export const READ_TOOLS = [
   },
   {
     name: 'plan.warmup_ramp',
-    args: (ctx) => ctx.exerciseId && { exerciseId: ctx.exerciseId, workingWeightLbs: 100 },
+    args: (ctx) =>
+      ctx.exerciseId && {
+        exerciseId: ctx.exerciseId,
+        workingWeightLbs: 100,
+        workingWeightIs: 'each_unit',
+      },
   },
   { name: 'profile.get_training_background', args: () => ({}) },
   { name: 'profile.get_tier_signal', args: () => ({}) },

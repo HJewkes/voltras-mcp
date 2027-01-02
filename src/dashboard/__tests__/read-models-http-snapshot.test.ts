@@ -4,7 +4,7 @@
 // left unmodified through the extraction — a stored snapshot changing under
 // the refactor is a behaviour change, which this task is not allowed to make.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { request as httpRequest } from 'node:http';
 import {
   addSampleToSet,
@@ -19,6 +19,7 @@ import {
   startDashboardServer,
   type DashboardServerState,
 } from '../server.js';
+import { NO_RETURN_RULES } from './fixtures/next-load-store.js';
 import type { ActiveSession } from '../../state/live-state.js';
 import type {
   StoredPlannedExercise,
@@ -238,6 +239,7 @@ function buildFixtureState(): DashboardServerState {
     exercises: { getById: (id) => CATALOG_NAMES[id] },
     store: {
       listSessions: () => Promise.resolve(HISTORY_SESSIONS),
+      listExerciseSetups: () => Promise.resolve([]),
       getAssignmentsForSession: (sessionId) =>
         Promise.resolve(
           sessionId === SESSION.sessionId
@@ -248,6 +250,7 @@ function buildFixtureState(): DashboardServerState {
       getWorkoutTemplate: () => Promise.resolve(TEMPLATE),
       getTrainingWeek: () => Promise.resolve(WEEK),
       getTrainingBlock: () => Promise.resolve(BLOCK),
+      ...NO_RETURN_RULES,
       getSession: (id) => Promise.resolve(id === SUMMARY_SESSION.id ? SUMMARY_SESSION : undefined),
       getSetsForSession: (id) => Promise.resolve(id === SUMMARY_SESSION.id ? SUMMARY_SETS : []),
       getSetsForExercise: () => Promise.resolve([]),
@@ -294,6 +297,8 @@ describe('dashboard route JSON — byte-identical before/after the read-model ex
   });
 
   it('GET /api/session-summary/:id', async () => {
+    // The day after the session, so its load is stepped from rather than eased back into.
+    vi.useFakeTimers({ now: new Date('2026-07-31T10:00:00.000Z'), toFake: ['Date'] });
     const handle = await startDashboardServer({ port: 0, state: buildFixtureState() });
     try {
       const res = await fetchPath(
@@ -304,6 +309,7 @@ describe('dashboard route JSON — byte-identical before/after the read-model ex
       expect(res.status).toBe(200);
       expect(res.body).toMatchSnapshot();
     } finally {
+      vi.useRealTimers();
       await handle.close();
     }
   });

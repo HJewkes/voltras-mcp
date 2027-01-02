@@ -1,0 +1,133 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the tool stamps without looking at the row it replaces",
+      "file": "src/tools/plan-tools.ts",
+      "find": "stampWeightScale(written, replaced, units)",
+      "replace": "stampWeightScale(written, undefined, units)",
+      "kills": [
+        "plan.exercise.create (VW-1176) leaves an old weight unknown when the row is sent again to change its reps"
+      ]
+    },
+    {
+      "name": "the tool does not stamp",
+      "file": "src/tools/plan-tools.ts",
+      "find": "stampWeightScale(written, replaced, units)",
+      "replace": "written",
+      "kills": [
+        "plan.exercise.create (VW-1176) stores a new weight on a shared bar as a total and reads it back per unit"
+      ]
+    },
+    {
+      "name": "a rewrite drops the link to the import",
+      "file": "src/tools/plan-tools.ts",
+      "find": "    ...(replaced?.externalId !== undefined ? { externalId: replaced.externalId } : {}),\n",
+      "replace": "",
+      "kills": [
+        "plan.exercise.create (VW-1176) keeps an imported row imported, so its unclear weight still gives no load"
+      ]
+    },
+    {
+      "name": "the API stamps an edit without looking at the row",
+      "file": "src/dashboard/plan-api.ts",
+      "find": "stampWeightScale(row, existing, (readThisLift",
+      "replace": "stampWeightScale(row, undefined, (readThisLift",
+      "kills": [
+        "the dashboard plan API (VW-1176) leaves an old weight unknown when an edit sends it unchanged, or not at all"
+      ]
+    },
+    {
+      "name": "the API uses another lift's card",
+      "file": "src/dashboard/plan-api.ts",
+      "find": "(readThisLift && lift) || 'unreadable'",
+      "replace": "lift ?? 'unreadable'",
+      "kills": [
+        "the dashboard plan API (VW-1176) leaves a new weight unmarked when the lift changed while the card was read"
+      ]
+    },
+    {
+      "name": "the API does not stamp a new row",
+      "file": "src/dashboard/plan-api.ts",
+      "find": "stampWeightScale(written, undefined, lift)",
+      "replace": "written",
+      "kills": ["the dashboard plan API (VW-1176) stamps a new row by the lift"]
+    },
+    {
+      "name": "the next workout carries no reading",
+      "file": "src/tools/plan-tools.ts",
+      "find": "await withRowLoads(state, await withBlockBoundary(state, found))",
+      "replace": "await withBlockBoundary(state, found)",
+      "kills": [
+        "what the coach reads (VW-1176) plan.next_workout carries the reading on each row with a weight",
+        "what the coach reads (VW-1176) gives no load once the card no longer matches what the plan was written for"
+      ]
+    },
+    {
+      "name": "the reply hides that no card states the joining",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "lift === 'not_stated' ? { joining",
+      "replace": "lift === 'unreadable' ? { joining",
+      "kills": [
+        "plan.exercise.create (VW-1176) leaves a weight unmarked while no card says how two units are joined"
+      ]
+    },
+    {
+      "name": "the reply hides that the row never said what its number counts",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "row.targetWeightScale === undefined && (lift === 'separate' || lift === 'one_unit');",
+      "replace": "false",
+      "kills": [
+        "what the coach reads (VW-1176) says so when a row on two handles never said what its number counts",
+        "plan.exercise.create (VW-1176) asks about a weight written before a card said separate handles"
+      ]
+    },
+    {
+      "name": "an unmarked number on one unit is not asked about",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "(lift === 'separate' || lift === 'one_unit')",
+      "replace": "lift === 'separate'",
+      "kills": [
+        "what the coach reads (VW-1176) asks about an unmarked number on a bar lift once its card says one unit",
+        "what the coach reads (VW-1176) asks about an unmarked number moved from a shared bar to a one-unit lift"
+      ]
+    },
+    {
+      "name": "a weight is marked as each unit's before any card says so",
+      "file": "src/plan/planned-scale.ts",
+      "find": "lift === 'separate' || lift === 'one_unit'",
+      "replace": "lift === 'separate' || lift === 'one_unit' || lift === 'not_stated'",
+      "kills": [
+        "plan.exercise.create (VW-1176) leaves a weight unmarked while no card says how two units are joined",
+        "plan.exercise.create (VW-1176) asks about a weight written before a card said separate handles",
+        "plan.exercise.create (VW-1176) gives no load for a weight written before a card said one bar",
+        "stampWeightScale (VW-1176) stamps a new weight on not_stated as undefined"
+      ]
+    },
+    {
+      "name": "a lift with no card is asked about twice",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "(lift === 'separate' || lift === 'one_unit')",
+      "replace": "lift !== 'shared_bar'",
+      "kills": [
+        "plan.exercise.create (VW-1176) leaves a weight unmarked while no card says how two units are joined"
+      ]
+    },
+    {
+      "name": "a marked number is asked about",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "row.targetWeightScale === undefined && (lift",
+      "replace": "(lift",
+      "kills": ["what the coach reads (VW-1176) does not ask about a number written for one unit"]
+    },
+    {
+      "name": "one unit gets the two-handle question",
+      "file": "src/plan/planned-load-read.ts",
+      "find": "lift === 'one_unit' ? CHECK_ONE_UNIT : ASK_UNMARKED",
+      "replace": "ASK_UNMARKED",
+      "kills": [
+        "what the coach reads (VW-1176) asks about an unmarked number on a bar lift once its card says one unit"
+      ]
+    }
+  ]
+}

@@ -10,9 +10,9 @@
 // would surface that data to other devices on the same network without
 // any auth check.
 //
-// If a future caller wants to reach the dashboard from a phone or another
-// machine on their LAN, they should add an opt-in `host` override AND a
-// bearer-token check. CORS headers are intentionally absent today for the
+// A paired phone or tablet comes in through a second loopback port, behind
+// `tailscale serve`, with its own rules (`remote/listener.ts`, VW-854). Never
+// widen this bind for it. CORS headers are intentionally absent today for the
 // same reason — once cross-origin reads are allowed, the loopback bind is
 // the only thing keeping the dashboard private.
 //
@@ -103,6 +103,24 @@
 //                          no device I/O. The route table is in
 //                          site/reference/dashboard-api.md.
 //
+//   ── Rest taps (VW-1128) ─────────────────────────────────────────────────
+//   POST /api/rest/extend — add 30 s to the running rest.
+//   POST /api/rest/skip   — end it now. Both take `{ actionId, restId, skipped }`,
+//                          pass the write guard above and are audited. See
+//                          `rest-routes.ts`.
+//
+//   ── Release load (VW-848) ───────────────────────────────────────────────
+//   POST /api/control/release-load — release every unit, with no lease. Refused
+//                          unless `VMCP_DASHBOARD_CONTROL` is on. Answers
+//                          `{ ok, sides }`. See `control/release-load.ts`.
+//   GET /api/control/:id  — what became of a command this caller sent (VW-1143).
+//                          Every other control route is a command handed to
+//                          `control/run-command.ts`, as `control/end-workout.ts` is.
+//
+//   ── Phones and iPads (VW-854) ───────────────────────────────────────────
+//   `/api/devices*` pairs, lists and revokes devices. Only this listener has
+//   it, through `loopbackRoutes`; see `remote/pairing-routes.ts`.
+//
 //   GET /api/bootstrap    — `{ token, version }`. The SPA's recovery path for
 //                          the write token when its page predates a restart.
 //                          Same-origin only, and unreadable cross-origin
@@ -162,7 +180,10 @@ import {
   type SnapshotBarRig,
   composeSessionTitle,
   deriveExerciseTargets,
+  lastTimeEfforts,
   recordWithEffort,
+  replayedOpenSet,
+  replayedRecord,
   resolveCompletedSetName,
   withEffort,
   resolveSummarySessionId,
@@ -177,7 +198,9 @@ import {
   type PrescriptionView,
   type SessionPaceView,
   type SessionPlanRows,
+  type RestEffort,
   type SnapshotCompletedSet,
+  type SnapshotRest,
   type SnapshotSet,
   type SnapshotResponse,
   type TierView,
@@ -190,6 +213,7 @@ import {
   deletePlannedExercise,
   fetchPlanTree,
   PlanApiError,
+  readLifts,
   reorderPlannedExercises,
   updatePlannedExercise,
   type DashboardPlanStore,
@@ -197,11 +221,17 @@ import {
 import { fetchMuscleStrength, type MuscleStrengthStore } from './muscle-strength-api.js';
 import {
   bootstrapFetchSiteAllowed,
-  checkWriteRequest,
+  checkLoopbackRequest,
+  checkWriteAccess,
   injectWriteToken,
   mintWriteToken,
   WRITE_TOKEN_HEADER,
+  type RequestAccess,
+  type WriteGuardHeaders,
+  type WriteGuardRejection,
 } from './write-guard.js';
+import { isDeviceWriteAllowed } from './remote/device-writes.js';
+import type { DeviceKind } from './remote/paired-devices.js';
 import type { CapturedTools } from '../actions/capture-handlers.js';
 import type { UiActionSurface } from '../store/types.js';
 import {
@@ -228,7 +258,39 @@ import { readUnreviewed } from '../analytics/session-review.js';
 import { readOnlyTestSessions } from './read-models/test-only-sessions.js';
 import { log } from '../logger.js';
 import { getTierSignal, type TierSignalState } from '../tools/tier-signal.js';
+import { setPurposeOf } from '../store/set-purpose.js';
+import { readConfirmedLoadAt } from '../state/confirmed-load.js';
 import type { LiveSignalHub } from '../state/live-signal.js';
+import { shownLoadState, type LoadMemory, type RememberedLoad } from '../state/load-record.js';
+import type { LoadStateSlot } from '../state/load-state.js';
+import {
+  adjustRest,
+  RestAdjustment,
+  type CurrentRest,
+  type RestReading,
+} from '../state/rest-adjustment.js';
+import type { ReplayRecord } from '../state/replay-record.js';
+import type { RestTimerRegistry } from '../state/rest-timer.js';
+import type { ChannelPublisher } from '../state/channel-publisher.js';
+import { readFreshness, type Freshness } from '../control/freshness.js';
+import { controlIncludes, type DashboardControl } from '../control/release-load.js';
+import type { CommandReport, CommandSource, ControlCommand } from '../control/run-command.js';
+import { publishCommandEvent, publishUiAction } from '../state/ui-action-event.js';
+import {
+  matchCommandLookup,
+  matchControlRoute,
+  readReleaseRequest,
+  recordRelease,
+  submissionReply,
+  RELEASE_LOAD_ACTION,
+} from './control-routes.js';
+import {
+  executeRestTap,
+  isRestAction,
+  matchRestRoute,
+  readRestTapInput,
+  type RestActionName,
+} from './rest-routes.js';
 import type {
   DeviceSnapshot,
   ActiveSession,
@@ -251,17 +313,16 @@ import {
   type SessionStore,
   type UnitCoupling,
 } from '../store/types.js';
+import { statedCardCoupling } from '../store/bar-efforts.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
-import {
-  completedSetsForExercise,
-  resolveRestLength,
-  type ResolvedRest,
-} from '../analytics/rest-defaults.js';
+import { completedSetsForExercise, resolveRestLength } from '../analytics/rest-defaults.js';
 import {
   getReferenceSetupCard,
   getStatedCoupling,
   getStatedRigId,
 } from '../analytics/setup-cards.js';
+import type { LiftUnitsSource } from '../plan/lift-units.js';
+import type { NextLoadStore } from '../tools/plan-tools.js';
 import { couplingAtClose } from '../tools/set-coupling.js';
 import { exerciseFatigueStop, type FatigueStop } from '../state/velocity-loss-intent.js';
 import { findPlannedExerciseForSession } from '../store/planned-exercise-for-session.js';
@@ -269,6 +330,7 @@ import type { SessionKindFilter } from '../store/session-kind.js';
 import { localDate, todayLocal } from '../analytics/training-days.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { fetchMesocycle, type MesocycleStore } from './read-models/mesocycle.js';
+import { readSessionCheckin, type SessionCheckinStore } from './read-models/session-checkin.js';
 import { readTopBanner, type BannerStore } from './read-models/banners.js';
 import { readWeightOverview, type WeightOverviewStore } from './read-models/weight-overview.js';
 import { parseActivityQuery, readActivity } from './activity.js';
@@ -302,7 +364,21 @@ export interface DashboardServerOptions {
   fallbackToEphemeralPort?: boolean;
   /** Live server state. Snapshot/history endpoints read from this. */
   state: DashboardServerState;
+  /** Routes only this Mac may use, such as pairing a phone. The remote listener takes none. */
+  loopbackRoutes?: LoopbackRoutes;
 }
+
+/**
+ * Null when the path is not one of its own. It checks its own writes. The null comes at once
+ * rather than from a promise: a refusal that waits a tick and leaves the body unread breaks the
+ * next request on the same connection.
+ */
+export type LoopbackRoutes = (
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  access: RequestAccess,
+) => Promise<void> | null;
 
 /**
  * Narrow slice of `ServerState` the dashboard actually needs. Defining this
@@ -322,7 +398,7 @@ export interface DashboardServerState {
         /** The open set's headline rep count (VW-1084). Optional so test fakes stay minimal. */
         liveRepCount?(): number | undefined;
       };
-    }
+    } & MaybeLoadState
   >;
   /**
    * The store slice the dashboard reads. `listSessions` is the only hard
@@ -365,6 +441,8 @@ export interface DashboardServerState {
     ): Promise<StoredDietPhase | undefined>;
     /** Self-reported training background, read for the early-phase flag (VW-330). */
     getTrainingProfile?(userId: string): Promise<StoredTrainingProfile | undefined>;
+    /** The reps in reserve reported on a set (VW-499). Without it the question is not asked. */
+    getReportedRir?: SessionStore['getReportedRir'];
     /** Last time's session of an exercise, for the derived prescription (VW-642). */
     getMostRecentSessionIdForExercise?: SessionStore['getMostRecentSessionIdForExercise'];
     /** The action audit trail (VW-502). Optional for the same reason the rest are. */
@@ -374,6 +452,8 @@ export interface DashboardServerState {
     listActivity?: SessionStore['listActivity'];
   } & Partial<DashboardPlanStore> &
     Partial<DashboardSessionStore> &
+    Partial<NextLoadStore> &
+    Partial<SessionCheckinStore> &
     Partial<GoalProgressStore> &
     Partial<WeightOverviewStore>;
   /**
@@ -391,6 +471,8 @@ export interface DashboardServerState {
           muscleGroups: string[];
           secondaryMuscleGroups?: string[];
           movementPattern?: string;
+          /** False for a lift no unit measures (VW-1176). */
+          cableEquivalent?: boolean;
           /** Feeds the digest-seeded {@link SetupCard} default (VW-275) when nothing is confirmed. */
           cableSetup?: { cablePath: string };
         }
@@ -413,12 +495,30 @@ export interface DashboardServerState {
    * serves a valid, heartbeat-only `text/event-stream` in that case.
    */
   liveSignals?: LiveSignalHub;
+  /** The taps on the running rest (VW-1128). Optional: the rest routes answer 501 without it. */
+  restAdjustment?: RestAdjustment;
+  /** The opt-in `rest_status` ticks, which a skip cancels. */
+  restTimers?: Pick<RestTimerRegistry, 'cancel'>;
+  /** Where the coach hears a dashboard write (VW-1129). Optional: without it none is published. */
+  channels?: ChannelPublisher;
   /**
    * Tool schemas and handlers for `POST /api/actions/:name` (VW-502), captured
    * once at boot. Optional so every existing test fake and the preview harness
    * keep working — the action route answers 501 without it, rather than 500.
    */
   actionTools?: CapturedTools;
+  /** What a screen may do to the units (VW-848). Without it every control route refuses. */
+  control?: DashboardControl;
+  /** Set only while replaying a stored moment (VW-1060). */
+  replay?: ReplayRecord;
+  /** What was last seen on each unit (VW-1281). Without it a slot reads as it did before. */
+  loadMemory?: LoadMemory;
+  /** The units that are away and may hold a load. */
+  rememberedLoads?: () => RememberedLoad[];
+  /** The server has begun to stop. */
+  isStopping?: boolean;
+  /** That stop may leave a load on. */
+  mayLeaveLoadOn?: boolean;
 }
 
 /** Default `?limit=` for `/api/exercises`; the seed catalog is ~30 entries. */
@@ -452,14 +552,23 @@ export async function startDashboardServer(
   const host = opts.host ?? DEFAULT_DASHBOARD_HOST;
   // Minted before the bind so the ephemeral-port retry below reuses it: a
   // browser tab that survives the fallback must not need a new token.
-  const runtime: DashboardRuntime = { startedAt: Date.now(), writeToken: mintWriteToken() };
+  const runtime: DashboardRuntime = {
+    startedAt: Date.now(),
+    access: { via: 'loopback', writeToken: mintWriteToken() },
+  };
+  const listen = async (onPort: number): Promise<DashboardServerHandle> => {
+    const listener = await listenOnPort(onPort, host, (req, res) =>
+      handleLoopbackRequest(req, res, opts, runtime),
+    );
+    return { ...listener, writeToken: runtime.access.writeToken };
+  };
   try {
-    return await listenOnPort(port, host, opts.state, runtime);
+    return await listen(port);
   } catch (err) {
     const retryable =
       opts.fallbackToEphemeralPort === true && isAddressInUse(err) && port !== EPHEMERAL_PORT;
     if (!retryable) throw err;
-    const handle = await listenOnPort(EPHEMERAL_PORT, host, opts.state, runtime);
+    const handle = await listen(EPHEMERAL_PORT);
     log.warn(dashboardPortFallbackMessage(port, handle.port, host));
     return handle;
   }
@@ -467,22 +576,25 @@ export async function startDashboardServer(
 
 /**
  * Per-boot facts the request handler needs beyond the live state: the uptime
- * clock and the write token. One object so the handler's arity stops growing.
+ * clock and what a request on this listener may do. One object so the handler's
+ * arity stops growing.
  */
-interface DashboardRuntime {
+export interface DashboardRuntime {
   readonly startedAt: number;
-  readonly writeToken: string;
+  readonly access: RequestAccess;
 }
 
+/** A bound port. `close` is idempotent. */
+export type ListenerHandle = Pick<DashboardServerHandle, 'port' | 'close'>;
+
 /** One bind attempt: a fresh `http.Server` listening on exactly `port`. */
-function listenOnPort(
+export function listenOnPort(
   port: number,
   host: string,
-  state: DashboardServerState,
-  runtime: DashboardRuntime,
-): Promise<DashboardServerHandle> {
+  handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>,
+): Promise<ListenerHandle> {
   const server = createServer((req, res) => {
-    handleRequest(req, res, state, runtime).catch((err) => {
+    handle(req, res).catch((err) => {
       log.warn('dashboard: handler threw', err);
       if (!res.headersSent) {
         sendJson(res, 500, { error: 'internal_error' });
@@ -492,7 +604,7 @@ function listenOnPort(
     });
   });
 
-  return new Promise<DashboardServerHandle>((resolve, reject) => {
+  return new Promise<ListenerHandle>((resolve, reject) => {
     const onListenError = (err: Error): void => {
       server.removeListener('listening', onListening);
       reject(err);
@@ -501,7 +613,7 @@ function listenOnPort(
       server.removeListener('error', onListenError);
       const address = server.address();
       const boundPort = typeof address === 'object' && address !== null ? address.port : port;
-      resolve(makeHandle(server, boundPort, runtime.writeToken));
+      resolve(makeHandle(server, boundPort));
     };
     server.once('error', onListenError);
     server.once('listening', onListening);
@@ -563,11 +675,10 @@ export function dashboardPortInUseMessage(port: number, host: string): string {
   );
 }
 
-function makeHandle(server: Server, port: number, writeToken: string): DashboardServerHandle {
+function makeHandle(server: Server, port: number): ListenerHandle {
   let closed = false;
   return {
     port,
-    writeToken,
     close(): Promise<void> {
       if (closed) {
         return Promise.resolve();
@@ -587,48 +698,51 @@ function makeHandle(server: Server, port: number, writeToken: string): Dashboard
   };
 }
 
-async function handleRequest(
+async function handleLoopbackRequest(
   req: IncomingMessage,
   res: ServerResponse,
+  { state, loopbackRoutes }: DashboardServerOptions,
+  runtime: DashboardRuntime,
+): Promise<void> {
+  // Before anything else, so no read, static file or stream can skip it.
+  const refusal = checkLoopbackRequest(req.headers);
+  if (refusal !== null) {
+    sendRejection(res, refusal);
+    return;
+  }
+  const url = requestUrl(req);
+  await (loopbackRoutes?.(req, res, url, runtime.access) ??
+    serveDashboardRequest(req, res, url, state, runtime));
+}
+
+/** Parsed once per request, so a check on the path and its handler read the same one. */
+export function requestUrl(req: IncomingMessage): URL {
+  // The first arg to URL must be a full URL — synth a base because
+  // IncomingMessage.url is a path-only string.
+  return new URL(req.url ?? '/', 'http://localhost');
+}
+
+/** Serve a request its listener has already admitted, as `runtime.access` allows. */
+export async function serveDashboardRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
   state: DashboardServerState,
   runtime: DashboardRuntime,
 ): Promise<void> {
+  const { access } = runtime;
   const method = req.method ?? 'GET';
   if (method !== 'GET' && method !== 'POST' && method !== 'PATCH' && method !== 'DELETE') {
     sendJson(res, 405, { error: 'method_not_allowed' });
     return;
   }
 
-  const rawUrl = req.url ?? '/';
-  // The first arg to URL must be a full URL — synth a base because
-  // IncomingMessage.url is a path-only string.
-  const url = new URL(rawUrl, 'http://localhost');
   const pathname = url.pathname;
 
   // Mutating plan routes are handled first: they are the only non-GET surface,
   // so everything below can assume a read.
   if (method === 'POST' || method === 'PATCH' || method === 'DELETE') {
-    // Every write passes the same guard before any route matching, so a new
-    // write route cannot be added unguarded (VW-500).
-    const rejection = checkWriteRequest(
-      {
-        host: req.headers.host,
-        origin: headerValue(req.headers.origin),
-        contentType: req.headers['content-type'],
-        token: headerValue(req.headers[WRITE_TOKEN_HEADER]),
-      },
-      runtime.writeToken,
-    );
-    if (rejection !== null) {
-      sendJson(res, rejection.status, { error: rejection.error, message: rejection.message });
-      return;
-    }
-    const actionMatch = /^\/api\/actions\/([^/]+)$/.exec(pathname);
-    if (actionMatch !== null) {
-      await handleAction(req, res, state, method, decodeURIComponent(actionMatch[1]));
-      return;
-    }
-    await handlePlanMutation(req, res, state, method, pathname);
+    await handleWrite(req, res, state, access, method, pathname);
     return;
   }
 
@@ -644,7 +758,7 @@ async function handleRequest(
   // React SPA (VMCP-01.44), served read-only under `/app` from the vite-built
   // bundle in `dist/spa` — the sole dashboard surface.
   if (pathname === DASHBOARD_SPA_PATH || pathname === `${DASHBOARD_SPA_PATH}/`) {
-    serveSpaIndex(res, runtime.writeToken);
+    serveSpaIndex(res, access.writeToken);
     return;
   }
   if (pathname.startsWith(`${DASHBOARD_SPA_PATH}/`)) {
@@ -669,7 +783,7 @@ async function handleRequest(
       sendJson(res, 403, { error: 'foreign_origin', message: 'bootstrap is same-origin only' });
       return;
     }
-    sendJson(res, 200, { token: runtime.writeToken, version: VMCP_VERSION });
+    sendJson(res, 200, { token: access.writeToken, version: VMCP_VERSION });
     return;
   }
   if (pathname === '/api/snapshot') {
@@ -688,6 +802,13 @@ async function handleRequest(
   if (pathname === '/api/session-plan') {
     const plan = await fetchSessionPlan(state);
     sendJson(res, 200, { plan });
+    return;
+  }
+  if (pathname === '/api/todays-workout') {
+    // A replay shows a stored moment, and today's plan is not part of it (VW-1060).
+    const isLive = state.replay === undefined;
+    const workout = isLive ? ((await state.control?.todaysWorkout()) ?? null) : null;
+    sendJson(res, 200, { workout });
     return;
   }
   if (pathname === '/api/exercises') {
@@ -743,7 +864,95 @@ async function handleRequest(
     await serveSessionSummary(res, state, decodeURIComponent(summaryMatch[1]));
     return;
   }
+  const actionId = matchCommandLookup(pathname);
+  if (actionId !== null) {
+    serveCommandResult(res, state, access, actionId);
+    return;
+  }
   sendJson(res, 404, { error: 'not_found' });
+}
+
+/**
+ * Every write passes the same guard before any route matching, so a new write
+ * route cannot be added unguarded (VW-500). The path is then matched once, and
+ * the matched route is what gets dispatched, so a check on the route and the
+ * handler that runs it cannot disagree about an encoded path.
+ */
+async function handleWrite(
+  req: IncomingMessage,
+  res: ServerResponse,
+  state: DashboardServerState,
+  access: RequestAccess,
+  method: PlanMutationMethod,
+  pathname: string,
+): Promise<void> {
+  const rejection = checkWriteAccess(writeGuardHeaders(req), access);
+  if (rejection !== null) {
+    sendRejection(res, rejection);
+    return;
+  }
+  const route = matchWriteRoute(method, pathname, state.control);
+  if (route === null) {
+    sendJson(res, 404, { error: 'not_found' });
+    return;
+  }
+  const neededLevel = controlLevelOf(route);
+  if (neededLevel !== null && !controlIncludes(state.control?.level ?? 'off', neededLevel)) {
+    sendJson(res, 403, {
+      error: 'control_off',
+      message: 'dashboard control is switched off on this server',
+    });
+    return;
+  }
+  if (access.via === 'remote' && !isDeviceWriteAllowed(access.device.kind, actionNameOf(route))) {
+    sendJson(res, 403, {
+      error: 'device_not_allowed',
+      message: 'a paired device may not make this change',
+    });
+    return;
+  }
+  if (route.kind === 'control') {
+    await handleReleaseLoad(req, res, state, access);
+    return;
+  }
+  if (route.kind === 'command') {
+    await handleCommand(req, res, state, access, route);
+    return;
+  }
+  if (route.kind === 'action') {
+    await handleAction(req, res, state, access, route);
+    return;
+  }
+  if (route.kind === 'rest') {
+    await handleRestTap(req, res, state, access, route);
+    return;
+  }
+  await handlePlanMutation(req, res, state, access, route);
+}
+
+/** The control level a write needs, or null for one that is not a control route. */
+function controlLevelOf(route: WriteRoute): 'release' | ControlCommand['level'] | null {
+  if (route.kind === 'control') return 'release';
+  return route.kind === 'command' ? route.command.level : null;
+}
+
+/** The name a write is audited under, and the one the device policy checks. */
+function actionNameOf(route: WriteRoute): string {
+  return 'name' in route ? route.name : PLAN_ROUTE_ACTION_NAMES[route.kind];
+}
+
+/** The headers every write is judged by. */
+export function writeGuardHeaders(req: IncomingMessage): WriteGuardHeaders {
+  return {
+    host: req.headers.host,
+    origin: headerValue(req.headers.origin),
+    contentType: req.headers['content-type'],
+    token: headerValue(req.headers[WRITE_TOKEN_HEADER]),
+  };
+}
+
+export function sendRejection(res: ServerResponse, rejection: WriteGuardRejection): void {
+  sendJson(res, rejection.status, { error: rejection.error, message: rejection.message });
 }
 
 // ── Plan builder + session completion (VW-120) ────────────────────────────
@@ -786,6 +995,34 @@ function hasSessionStore(
     typeof store.getSession === 'function' &&
     typeof store.getSetsForSession === 'function' &&
     typeof store.getSetsForExercise === 'function'
+  );
+}
+
+/** @see hasPlanStore — same narrowing, for the reads behind the summary's next load (VW-1212). */
+function hasNextLoadStore(
+  store: DashboardServerState['store'],
+): store is DashboardServerState['store'] & NextLoadStore {
+  return (
+    typeof store.getSession === 'function' &&
+    typeof store.getSetsForSession === 'function' &&
+    typeof store.getSetsInBilateralGroup === 'function' &&
+    typeof store.getMostRecentSessionIdForExercise === 'function' &&
+    typeof store.getDietPhaseCovering === 'function' &&
+    typeof store.getSelfReportsForUser === 'function' &&
+    typeof store.getTrainingProfile === 'function' &&
+    typeof store.listOwnerWorkingLoads === 'function' &&
+    typeof store.listTrainingDayInstants === 'function'
+  );
+}
+
+/** @see hasPlanStore — same narrowing, for the summary's check-in read (VW-1131). */
+function hasCheckinStore(
+  store: DashboardServerState['store'],
+): store is DashboardServerState['store'] & SessionCheckinStore {
+  return (
+    typeof store.getSession === 'function' &&
+    typeof store.getSelfReportsForSession === 'function' &&
+    typeof store.listTrainingDayInstants === 'function'
   );
 }
 
@@ -852,7 +1089,7 @@ async function servePlanTree(
     return;
   }
   const programId = url.searchParams.get('programId') ?? undefined;
-  const tree = await fetchPlanTree(state.store, catalogNameLookup(state), {
+  const tree = await fetchPlanTree(state.store, liftUnitsSource(state), catalogNameLookup(state), {
     programId,
     active: activeSessionContext(state),
   });
@@ -1267,11 +1504,12 @@ async function serveSessionSummary(
   state: DashboardServerState,
   requestedId: string,
 ): Promise<void> {
-  if (!hasPlanStore(state.store) || !hasSessionStore(state.store)) {
+  const { store } = state;
+  if (!hasPlanStore(store) || !hasSessionStore(store) || !hasNextLoadStore(store)) {
     sendJson(res, 501, { error: 'plan_store_unavailable' });
     return;
   }
-  const sessionId = await resolveSummarySessionId(state.store, requestedId);
+  const sessionId = await resolveSummarySessionId(store, requestedId);
   if (sessionId === undefined) {
     // No session at all is an answer for `latest` (VW-948); a named id that is gone is not.
     if (requestedId === 'latest') sendJson(res, 200, null);
@@ -1279,14 +1517,17 @@ async function serveSessionSummary(
     return;
   }
   const summary = await buildSessionSummary(
-    { store: state.store, nameOf: catalogNameLookup(state) },
+    { store, nameOf: catalogNameLookup(state), units: liftUnitsSource(state) },
     sessionId,
   );
   if (summary === undefined) {
     sendJson(res, 404, { error: 'not_found' });
     return;
   }
-  sendJson(res, 200, summary);
+  const checkin = hasCheckinStore(store)
+    ? await readSessionCheckin(store, sessionId, new Date())
+    : undefined;
+  sendJson(res, 200, checkin === undefined ? summary : { ...summary, checkin });
 }
 
 /** @see hasPlanStore — same narrowing, for the per-muscle strength reads (VW-330). */
@@ -1340,8 +1581,8 @@ async function handleAction(
   req: IncomingMessage,
   res: ServerResponse,
   state: DashboardServerState,
-  method: PlanMutationMethod,
-  name: string,
+  access: RequestAccess,
+  { method, name }: ActionRoute,
 ): Promise<void> {
   if (method !== 'POST') {
     sendJson(res, 405, { error: 'method_not_allowed', message: 'actions are POSTed' });
@@ -1353,7 +1594,7 @@ async function handleAction(
   }
   let body: Record<string, unknown>;
   try {
-    body = await readJsonBody(req);
+    body = await readWriteBody(req, access);
   } catch (err) {
     sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });
     return;
@@ -1372,7 +1613,158 @@ async function handleAction(
       now: () => new Date(),
     },
   );
+  await tellCoach(state, { ...request, sessionId }, outcome);
   sendActionOutcome(res, outcome);
+}
+
+/** `POST /api/rest/extend` and `/api/rest/skip`: the action envelope around a rest tap (VW-1128). */
+async function handleRestTap(
+  req: IncomingMessage,
+  res: ServerResponse,
+  state: DashboardServerState,
+  access: RequestAccess,
+  { name }: RestRoute,
+): Promise<void> {
+  const { store, restAdjustment } = state;
+  if (restAdjustment === undefined || !hasActionStore(store)) {
+    sendJson(res, 501, { error: 'rest_unavailable' });
+    return;
+  }
+  let body: Record<string, unknown>;
+  try {
+    body = await readWriteBody(req, access);
+  } catch (err) {
+    sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });
+    return;
+  }
+  const input = readRestTapInput(body);
+  if ('error' in input) {
+    sendJson(res, 400, { error: 'invalid_input', message: input.error });
+    return;
+  }
+  const request = readActionRequest(name, { ...body, input });
+  if ('error' in request) {
+    sendJson(res, 400, { error: 'invalid_input', message: request.error });
+    return;
+  }
+  const { sessionId } = activeSessionContext(state);
+  const outcome = await executeRestTap(name, { ...request, sessionId }, input, {
+    store,
+    adjustment: restAdjustment,
+    currentRest: () => runningRest(state),
+    cancelRestTicks: () => {
+      for (const slotId of state.slots.keys()) state.restTimers?.cancel(slotId, 'skipped');
+    },
+    liveSignals: state.liveSignals,
+  });
+  await tellCoach(state, { ...request, sessionId }, outcome);
+  sendActionOutcome(res, outcome);
+}
+
+/**
+ * `POST /api/control/release-load` (VW-848). The answer goes out before the audit row, so a
+ * slow or failed audit cannot hold it up or change it. The coach hears last.
+ */
+async function handleReleaseLoad(
+  req: IncomingMessage,
+  res: ServerResponse,
+  state: DashboardServerState,
+  access: RequestAccess,
+): Promise<void> {
+  const { control, store } = state;
+  if (control === undefined) throw new Error('the control route ran with no control wired');
+  const { hasUnknownField, actionId } = await readReleaseRequest(req);
+  if (hasUnknownField) {
+    sendJson(res, 400, { error: 'invalid_input', message: 'the body takes only actionId' });
+    return;
+  }
+  const report = await control.releaseLoad();
+  sendJson(res, 200, report);
+  const { sessionId } = activeSessionContext(state);
+  const source = { ...tapSource(access), sessionId };
+  const isRepeat = hasActionStore(store) && (await recordRelease(store, actionId, source, report));
+  // A repeated id released again, so a repeat that was not confirmed is still news.
+  if (isRepeat && report.ok) return;
+  publishCommandEvent(state.channels, () => ({
+    action: RELEASE_LOAD_ACTION,
+    surface: source.surface,
+    sessionId,
+    confirmed: report.ok,
+    unconfirmedSlots: report.sides
+      .filter(({ verdict }) => verdict !== 'confirmed')
+      .map(({ slot }) => slot),
+  }));
+}
+
+/** One control command (VW-1143). The run does not depend on the connection staying open. */
+async function handleCommand(
+  req: IncomingMessage,
+  res: ServerResponse,
+  { control }: DashboardServerState,
+  access: RequestAccess,
+  { command }: CommandRoute,
+): Promise<void> {
+  if (control === undefined) throw new Error('a command route ran with no control wired');
+  let body: Record<string, unknown>;
+  try {
+    body = await readJsonBody(req);
+  } catch (err) {
+    sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });
+    return;
+  }
+  const submission = await control.commands.submit(command, body, tapSource(access));
+  const reply = submissionReply(submission);
+  sendJson(res, reply.status, reply.body);
+}
+
+/** `GET /api/control/:id`: what became of a command this caller sent. */
+function serveCommandResult(
+  res: ServerResponse,
+  { control }: DashboardServerState,
+  access: RequestAccess,
+  actionId: string,
+): void {
+  const nothing: CommandReport = { actionId, outcome: 'unknown' };
+  sendJson(res, 200, control?.commands.lookup(actionId, tapSource(access)) ?? nothing);
+}
+
+/** Who a tap came from, as far as this server can tell. The body has no say. */
+function tapSource(access: RequestAccess): CommandSource {
+  if (access.via === 'loopback') return { surface: 'wall' };
+  const { id, kind } = access.device;
+  return { surface: DEVICE_SURFACES[kind], deviceId: id };
+}
+
+/**
+ * Push one `ui_action` event for a write that changed something (VW-1129): not a replay, a
+ * refusal or a dry run. A failure here is logged, because the write itself already holds.
+ */
+async function tellCoach(
+  state: DashboardServerState,
+  { name, surface, sessionId }: Pick<ActionRequest, 'name' | 'surface' | 'sessionId'>,
+  { body }: ActionOutcome,
+): Promise<void> {
+  if (state.channels === undefined || !body.ok || body.replayed !== false) return;
+  if ((body.result as { dryRun?: unknown } | null)?.dryRun === true) return;
+  try {
+    const restRemainingS = isRestAction(name) ? await restSecondsLeft(state) : undefined;
+    publishUiAction(state.channels, { action: name, surface, sessionId, restRemainingS });
+  } catch (err) {
+    log.warn(`dashboard: ${name} saved, but its ui_action event failed`, err);
+  }
+}
+
+/** What the ring shows now, or undefined with no rest running. */
+async function restSecondsLeft(state: DashboardServerState): Promise<number | undefined> {
+  const { rest } = await resolveSetGuidance(state, gatherSnapshotState(state));
+  if (rest === undefined || rest.elapsedMs === null) return undefined;
+  return Math.max(0, Math.ceil(rest.seconds - rest.elapsedMs / 1000));
+}
+
+/** The rest a tap may change: none while a set is open on any unit. */
+function runningRest(state: DashboardServerState): CurrentRest | undefined {
+  const { activeSet, completedSets } = gatherSnapshotState(state);
+  return activeSet === undefined ? findCurrentRest(completedSets) : undefined;
 }
 
 function sendActionOutcome(res: ServerResponse, outcome: ActionOutcome): void {
@@ -1496,21 +1888,16 @@ async function handlePlanMutation(
   req: IncomingMessage,
   res: ServerResponse,
   state: DashboardServerState,
-  method: PlanMutationMethod,
-  pathname: string,
+  access: RequestAccess,
+  route: PlanRoute,
 ): Promise<void> {
-  const route = matchPlanRoute(method, pathname);
-  if (route === null) {
-    sendJson(res, 404, { error: 'not_found' });
-    return;
-  }
   if (!hasPlanStore(state.store)) {
     sendJson(res, 501, { error: 'plan_store_unavailable' });
     return;
   }
   let body: Record<string, unknown>;
   try {
-    body = await readJsonBody(req);
+    body = await readWriteBody(req, access);
   } catch (err) {
     sendJson(res, 400, { error: 'invalid_input', message: (err as Error).message });
     return;
@@ -1537,7 +1924,8 @@ async function handlePlanMutation(
     sendJson(res, 400, { error: 'invalid_input', message: device.error });
     return;
   }
-  const run = (): Promise<HandlerOutcome> => runPlanRoute(store, route, payload);
+  const units = liftUnitsSource(state);
+  const run = (): Promise<HandlerOutcome> => runPlanRoute(store, units, route, payload);
   const actionName = PLAN_ROUTE_ACTION_NAMES[route.kind];
   const summaryJson = commandSummaryJson(actionName, payload);
   const { sessionId } = activeSessionContext(state);
@@ -1566,6 +1954,7 @@ async function handlePlanMutation(
     },
     { store, tools: state.actionTools ?? new Map(), now: () => new Date() },
   );
+  await tellCoach(state, { name: actionName, surface, sessionId }, outcome);
   // The plan routes keep their ORIGINAL response shape — the plan-api payload,
   // not the action envelope — because the SPA reads it directly and this PR
   // does not change what any route returns.
@@ -1573,7 +1962,7 @@ async function handlePlanMutation(
 }
 
 /** Audit names for the six plan routes. Not tools, so not in the allowlist. */
-const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
+export const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
   createProgram: 'plan.program.create',
   createWorkout: 'plan.workout.create',
   createExercise: 'plan.exercise.create',
@@ -1582,9 +1971,27 @@ const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
   deleteExercise: 'plan.exercise.delete',
 };
 
+/** What a planned weight's reading needs. No card store reads as unreadable, never as no card. */
+function liftUnitsSource(state: DashboardServerState): LiftUnitsSource {
+  const list = state.store.listExerciseSetups?.bind(state.store);
+  return {
+    store: {
+      listExerciseSetups:
+        list ?? (() => Promise.reject(new Error('this store holds no setup cards'))),
+    },
+    exercises: {
+      getById: (id) => {
+        const cableEquivalent = state.exercises?.getById(id)?.cableEquivalent;
+        return cableEquivalent === undefined ? undefined : { id, cableEquivalent };
+      },
+    },
+  };
+}
+
 /** Run one plan route, mapping `PlanApiError` onto the status it always had. */
 async function runPlanRoute(
   store: DashboardServerState['store'] & DashboardPlanStore,
+  units: LiftUnitsSource,
   route: PlanRoute,
   body: Record<string, unknown>,
 ): Promise<HandlerOutcome> {
@@ -1595,11 +2002,11 @@ async function runPlanRoute(
       case 'createWorkout':
         return created(await createWorkout(store, route.id, body));
       case 'createExercise':
-        return created(await createPlannedExercise(store, route.id, body));
+        return created(await createPlannedExercise(store, units, route.id, body));
       case 'reorderExercises':
         return { ok: true, result: await reorderPlannedExercises(store, route.id, body) };
       case 'updateExercise':
-        return { ok: true, result: await updatePlannedExercise(store, route.id, body) };
+        return { ok: true, result: await updatePlannedExercise(store, units, route.id, body) };
       case 'deleteExercise':
         return { ok: true, result: await deletePlannedExercise(store, route.id) };
     }
@@ -1644,6 +2051,48 @@ type PlanRoute =
       id: string;
     };
 
+/** `/api/actions/:name`. Carries the method so `handleAction` can answer 405. */
+interface ActionRoute {
+  kind: 'action';
+  method: PlanMutationMethod;
+  name: string;
+}
+
+interface RestRoute {
+  kind: 'rest';
+  name: RestActionName;
+}
+
+interface ControlRoute {
+  kind: 'control';
+  name: typeof RELEASE_LOAD_ACTION;
+}
+
+interface CommandRoute {
+  kind: 'command';
+  name: ControlCommand['name'];
+  command: ControlCommand;
+}
+
+type WriteRoute = ActionRoute | RestRoute | ControlRoute | CommandRoute | PlanRoute;
+
+/** The one path → route match every write goes through. Null means no match. */
+function matchWriteRoute(
+  method: PlanMutationMethod,
+  pathname: string,
+  screenControl: DashboardControl | undefined,
+): WriteRoute | null {
+  const action = /^\/api\/actions\/([^/]+)$/.exec(pathname);
+  if (action !== null) return { kind: 'action', method, name: decodeURIComponent(action[1]) };
+  const rest = method === 'POST' ? matchRestRoute(pathname) : null;
+  if (rest !== null) return { kind: 'rest', name: rest };
+  const control = method === 'POST' ? matchControlRoute(pathname) : null;
+  if (control !== null) return { kind: 'control', name: control };
+  const command = method === 'POST' ? screenControl?.commands.commandAt(pathname) : null;
+  if (command) return { kind: 'command', name: command.name, command };
+  return matchPlanRoute(method, pathname);
+}
+
 /** Path → route match for the six plan-write endpoints. Null means no match. */
 function matchPlanRoute(method: PlanMutationMethod, pathname: string): PlanRoute | null {
   const exerciseId = /^\/api\/plan\/exercises\/([^/]+)$/.exec(pathname);
@@ -1667,12 +2116,32 @@ function matchPlanRoute(method: PlanMutationMethod, pathname: string): PlanRoute
   return null;
 }
 
+/** `ui_actions.surface` has no tablet value; `deviceId` tells an iPad from the wall. */
+const DEVICE_SURFACES: Readonly<Record<DeviceKind, UiActionSurface>> = {
+  phone: 'phone',
+  ipad: 'wall',
+};
+
+/**
+ * The body of a write route. On the remote listener the surface and device come
+ * from the pairing, replacing whatever the body claimed, so the audit row can be
+ * trusted (VW-854).
+ */
+async function readWriteBody(
+  req: IncomingMessage,
+  access: RequestAccess,
+): Promise<Record<string, unknown>> {
+  const body = await readJsonBody(req);
+  if (access.via === 'loopback') return body;
+  return { ...body, ...tapSource(access) };
+}
+
 /**
  * Read and parse a JSON request body. An empty body is `{}` — every write route
  * validates its own required fields, so "missing name" reads the same whether
  * the client sent nothing or sent `{}`.
  */
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+export async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req) {
@@ -1711,6 +2180,9 @@ const STREAM_HEARTBEAT_MS = 1000;
  * slow, ~2 s) reconciliation poll. The poll stays the correctness backstop;
  * losing the stream only costs latency on those transitions, never data.
  *
+ * A `rest` event (VW-1128) pushes one too, so every open screen shows a +30 s or a skip. So does
+ * `stopping` (VW-1281): it is the last thing a screen hears before the server ends.
+ *
  * Multi-client-safe (the hub's subscriber set costs nothing) and self-cleaning:
  * the heartbeat timer and hub subscription are torn down when the socket
  * closes. Fitness-units-only payloads — no protocol data crosses the wire
@@ -1742,7 +2214,7 @@ function serveStream(res: ServerResponse, state: DashboardServerState): void {
     writeSseEvent(res, event.type, event.data);
     // A set lifecycle boundary is a structural transition: push the fresh
     // snapshot so the client updates structure without waiting for the poll.
-    if (event.type === 'set') {
+    if (event.type === 'set' || event.type === 'rest' || event.type === 'stopping') {
       pushSnapshot(res, state);
     }
   });
@@ -1781,13 +2253,23 @@ interface GatheredSnapshotState {
   completedSets: SnapshotCompletedSet[];
   activeExercise: ReturnType<NonNullable<DashboardServerState['exercises']>['getById']>;
   exerciseId: string | undefined;
+  /** Read with the sets, so `rev` orders a rest tap like any other live state (VW-1128). */
+  restReading: RestReading;
+}
+
+/** What a slot's load state is read from (VW-1143). Test fakes leave the client out. */
+type MaybeLoadState = Omit<LoadStateSlot, 'client'> & Partial<Pick<LoadStateSlot, 'client'>>;
+
+function hasClient(slot: MaybeLoadState): slot is LoadStateSlot {
+  return slot.client !== undefined;
 }
 
 /**
  * Gather the live device/session/set state (and the active exercise's catalog
- * entry) from every slot. Synchronous and side-effect-free over `state.slots`,
- * which is what lets `buildSnapshotWithRev` stamp `rev` immediately after this
- * runs — see its own docstring for why that ordering matters.
+ * entry) from every slot. Synchronous, which is what lets `buildSnapshotWithRev`
+ * stamp `rev` immediately after this runs — see its own docstring for why that
+ * ordering matters. It sends nothing to a unit; reading a load state may drop a
+ * load doubt that the unit has already settled (`readSlotLoadState`).
  */
 function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState {
   const devices: DeviceEntry[] = [];
@@ -1800,15 +2282,24 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
     // top-level `sets` below still reports the primary slot's for the single view.
     const device = slot.live.snapshotDevice();
     const liveSet = slot.live.snapshotSet();
+    const replayed = state.replay?.slots[slotId] !== undefined;
     const slotActive =
-      liveSet === undefined ? undefined : withEffort(liveSet, device, slot.live.liveRepCount?.());
+      liveSet === undefined
+        ? undefined
+        : replayed
+          ? replayedOpenSet(liveSet)
+          : withEffort(liveSet, device, slot.live.liveRepCount?.());
+    const shape = replayed ? replayedRecord : recordWithEffort;
     const slotCompleted = (slot.live.snapshotCompletedSets?.() ?? []).map((record) =>
-      resolveCompletedSetName(recordWithEffort(record), catalogEntry(state, record.exerciseId)),
+      resolveCompletedSetName(shape(record), catalogEntry(state, record.exerciseId)),
     );
+    const loadConfirmedAt = state.control?.level === 'load' ? readConfirmedLoadAt(slot) : undefined;
     devices.push({
       slotId,
       device,
       sets: { active: slotActive ?? null, completed: slotCompleted },
+      ...(loadConfirmedAt === undefined ? {} : { loadConfirmedAt }),
+      ...(replayed || !hasClient(slot) ? {} : { loadState: shownLoadState(state, slot) }),
     });
     // First slot wins for session/set — single-session contract today; if
     // a future slot has its own active session/set, the snapshot still
@@ -1829,7 +2320,39 @@ function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState
   }
   const exerciseId = session?.exerciseId;
   const activeExercise = catalogEntry(state, exerciseId);
-  return { devices, session, activeSet, completedSets, activeExercise, exerciseId };
+  const restReading = readRest(state, completedSets, activeSet !== undefined);
+  return { devices, session, activeSet, completedSets, activeExercise, exerciseId, restReading };
+}
+
+/** The last completed set with reps, which is the set a rest follows. */
+function lastSetWithReps(completedSets: readonly SnapshotCompletedSet[]): ActiveSet | undefined {
+  return completedSets
+    .map((record) => record.set)
+    .filter((set) => set.endedAt !== undefined && set.reps.length > 0)
+    .at(-1);
+}
+
+/** The rest after {@link lastSetWithReps}, or undefined before the session's first one. */
+function findCurrentRest(completedSets: readonly SnapshotCompletedSet[]): CurrentRest | undefined {
+  const last = lastSetWithReps(completedSets);
+  if (last?.endedAt === undefined) return undefined;
+  return { restId: last.setId, endedAtMs: Date.parse(last.endedAt) };
+}
+
+/**
+ * The rest as the page may show it: none while a set is open on any unit, the same rule a tap
+ * is held to. The adjustment is read either way, so an armed set that closes with no reps
+ * gives the lifter's taps back.
+ */
+function readRest(
+  state: DashboardServerState,
+  completedSets: readonly SnapshotCompletedSet[],
+  isSetOpen: boolean,
+): RestReading {
+  const reading = (state.restAdjustment ?? new RestAdjustment()).read(
+    findCurrentRest(completedSets),
+  );
+  return isSetOpen ? { restId: null, elapsedMs: null, taps: [] } : reading;
 }
 
 /** The catalog entry for an exercise id, or undefined with no id, no catalog, or no match. */
@@ -1950,13 +2473,14 @@ async function resolveSessionPace(
 /**
  * The active exercise's stop threshold (VW-440) and the rest to count down (VW-441).
  * Rest follows `timer.start`'s rule exactly: the exercise of the last completed set,
- * else the session's, through the same {@link resolveRestLength}.
+ * else the session's, through the same {@link resolveRestLength}. The lifter's taps go on
+ * top (VW-1128).
  */
 async function resolveSetGuidance(
   state: DashboardServerState,
   gathered: GatheredSnapshotState,
-): Promise<{ fatigueStop: FatigueStop; rest?: ResolvedRest }> {
-  const { session, completedSets } = gathered;
+): Promise<{ fatigueStop: FatigueStop; rest?: SnapshotRest }> {
+  const { session, completedSets, restReading } = gathered;
   if (session === undefined) return { fatigueStop: exerciseFatigueStop(undefined) };
   const planned = (exerciseId: string | undefined) =>
     exerciseId === undefined
@@ -1964,16 +2488,31 @@ async function resolveSetGuidance(
       : findPlannedForDashboard(state.store, session.sessionId, exerciseId);
   const fatigueStop = exerciseFatigueStop((await planned(session.exerciseId))?.trainingIntent);
   const sets = completedSets.map((record) => record.set);
-  const withReps = sets.filter((set) => set.endedAt !== undefined && set.reps.length > 0);
-  const restExerciseId = withReps[withReps.length - 1]?.exerciseId ?? session.exerciseId;
+  const restExerciseId = lastSetWithReps(completedSets)?.exerciseId ?? session.exerciseId;
   if (restExerciseId === undefined) {
-    return { fatigueStop, rest: resolveRestLength({ planned: undefined, exerciseSets: [] }) };
+    const unplanned = resolveRestLength({ planned: undefined, exerciseSets: [] });
+    return { fatigueStop, rest: { ...adjustRest(unplanned, restReading), effort: null } };
   }
   const rest = resolveRestLength({
     planned: await planned(restExerciseId),
     exerciseSets: completedSetsForExercise(sets, session.exerciseId, restExerciseId),
   });
-  return { fatigueStop, rest };
+  const effort = await resolveRestEffort(state, completedSets, restReading);
+  return { fatigueStop, rest: { ...adjustRest(rest, restReading), effort } };
+}
+
+/** The effort question about the set this rest follows, when that set can take an answer. */
+async function resolveRestEffort(
+  state: DashboardServerState,
+  completedSets: readonly SnapshotCompletedSet[],
+  { restId }: RestReading,
+): Promise<RestEffort | null> {
+  const set = lastSetWithReps(completedSets);
+  if (restId === null || set?.exerciseId === undefined || setPurposeOf(set) !== 'working') {
+    return null;
+  }
+  if (state.store.getReportedRir === undefined) return null;
+  return { reported: (await state.store.getReportedRir(restId)) ?? null };
 }
 
 /** The shared planned-exercise lookup, when the store slice carries all three reads it needs. */
@@ -2038,15 +2577,39 @@ type RevSnapshot = SnapshotResponse & { rev: number };
 async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSnapshot> {
   const gathered = gatherSnapshotState(state);
   const rev = ++snapshotRev;
+  const control = state.control?.level ?? 'off';
+  // Both before any wait, so they are as old as the live state above.
+  const freshness = snapshotFreshness(state);
+  const remembered = state.rememberedLoads?.() ?? [];
+  const { isStopping, mayLeaveLoadOn } = state;
+  const mayBeLoaded = remembered.length > 0 || state.control?.mayBeLoaded();
+  // Every field resolved below is one a replay names as unknown (VW-1060).
+  if (state.replay !== undefined) {
+    return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
+  }
   const expectedSetupCard = await resolveExpectedSetupCard(state, gathered.exerciseId);
   const sessionPace = await resolveSessionPace(state, gathered);
   const guidance = await resolveSetGuidance(state, gathered);
   const unitCoupling = await resolveUnitCoupling(state, gathered.exerciseId);
   const barRig = await resolveBarRig(state, gathered.exerciseId, unitCoupling);
+  const nextExercise = await state.control?.nextExercise();
+  const restNext = await state.control?.restNext(nextExercise ?? null);
+  const workoutOffer = await state.control?.workoutOffer();
+  const offeredLoad = await state.control?.offeredLoad();
   return {
     ...buildSnapshotView({
       ...gathered,
       ...guidance,
+      control,
+      mayBeLoaded,
+      rememberedLoads: remembered,
+      isStopping,
+      mayLeaveLoadOn,
+      freshness,
+      nextExercise,
+      restNext,
+      workoutOffer,
+      offeredLoad,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),
       ...(barRig !== undefined ? { barRig } : {}),
       ...(expectedSetupCard !== undefined ? { expectedSetupCard } : {}),
@@ -2054,6 +2617,10 @@ async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSna
     }),
     rev,
   };
+}
+
+function snapshotFreshness({ control, slots }: DashboardServerState): Freshness | undefined {
+  return control && readFreshness(slots.values(), control.bootId, Date.now());
 }
 
 async function fetchHistory(
@@ -2098,6 +2665,7 @@ async function fetchSessionPlan(state: DashboardServerState): Promise<Prescripti
     activeExerciseId: exerciseId,
     match: attached.match,
     planned: attached.planned,
+    liftUnits: await readLifts(liftUnitsSource(state), attached.planned),
     title: await resolveSessionTitle(store, attached.match.workoutTemplateId),
     ...(tier !== undefined && { tier }),
   };
@@ -2158,7 +2726,8 @@ async function fetchDerivedPrescription(
   if (last === undefined) return null;
   const sessionSets = await getSetsForSession.call(store, lastId);
   const sets = scopeSetsToLifter(scopeSessionSetsToExerciseId(sessionSets, exerciseId), lifter);
-  const targets = deriveExerciseTargets(sets);
+  const card = await statedCardCoupling(store, { userId: LOCAL_USER_ID, exerciseId });
+  const targets = deriveExerciseTargets(lastTimeEfforts(sets, card));
   if (targets === null) return null;
   return buildDerivedPrescriptionView(
     {
@@ -2265,7 +2834,7 @@ function parsePositiveInt(raw: string | null, fallback: number): number {
   return parsed;
 }
 
-function sendJson(res: ServerResponse, status: number, body: unknown): void {
+export function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -2275,7 +2844,7 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
   res.end(text);
 }
 
-function sendHtml(res: ServerResponse, status: number, body: string): void {
+export function sendHtml(res: ServerResponse, status: number, body: string): void {
   res.writeHead(status, {
     'content-type': 'text/html; charset=utf-8',
     'content-length': Buffer.byteLength(body),
@@ -2314,7 +2883,7 @@ function headerValue(raw: string | string[] | undefined): string | undefined {
   return Array.isArray(raw) ? undefined : raw;
 }
 
-function serveSpaAsset(res: ServerResponse, pathname: string): void {
+export function serveSpaAsset(res: ServerResponse, pathname: string): void {
   const relative = pathname.slice('/app/'.length);
   const target = normalize(join(SPA_DIR, relative));
   // Path-traversal guard: the resolved file must stay inside SPA_DIR.
@@ -2351,6 +2920,10 @@ function contentTypeFor(filePath: string): string {
       return 'application/json; charset=utf-8';
     case '.svg':
       return 'image/svg+xml';
+    case '.png':
+      return 'image/png';
+    case '.webmanifest':
+      return 'application/manifest+json; charset=utf-8';
     case '.woff2':
       return 'font/woff2';
     default:

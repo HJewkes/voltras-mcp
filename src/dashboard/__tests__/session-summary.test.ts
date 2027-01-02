@@ -10,7 +10,7 @@
 //      `computeProgressionDelta` says (the same function `plan.suggest_progression`
 //      runs), scored against THIS exercise's sets only.
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   addSampleToSet,
   createSet,
@@ -20,8 +20,8 @@ import {
 } from '@voltras/workout-analytics';
 
 import { buildSessionSummary, resolveSummarySessionId } from '../read-models/session-summary.js';
-import type { DashboardPlanStore } from '../plan-api.js';
-import type { DashboardSessionStore } from '../read-models/session-summary.js';
+import type { DashboardSessionStore, SessionSummaryDeps } from '../read-models/session-summary.js';
+import { NO_RETURN_RULES } from './fixtures/next-load-store.js';
 import type {
   StoredPlannedExercise,
   StoredSession,
@@ -172,13 +172,15 @@ function makeStore(
   sets: StoredSet[],
   plannedRows: StoredPlannedExercise[],
   opts: { programs?: StoredTrainingProgram[]; historicalSets?: StoredSet[] } = {},
-): DashboardSessionStore & DashboardPlanStore {
+): SessionSummaryDeps['store'] {
   const noop = async (): Promise<void> => undefined;
   return {
+    ...NO_RETURN_RULES,
     getSession: async (id) => (id === SESSION.id ? SESSION : undefined),
     getSetsForSession: async () => sets,
     getSetsForExercise: async ({ exerciseId }) =>
       (opts.historicalSets ?? sets).filter((s) => s.exerciseId === exerciseId),
+    getSetsInBilateralGroup: async (id) => sets.filter((s) => s.bilateralGroupId === id),
     getBaseline: async () => undefined,
     listSessions: async () => [SESSION],
     listTrainingPrograms: async () => opts.programs ?? [PROGRAM],
@@ -209,6 +211,14 @@ function makeStore(
 
 const nameOf = (id: string): string | undefined =>
   ({ 'cable-row': 'Cable Row', 'cable-chest-press': 'Cable Chest Press' })[id];
+
+// The day after the session, so its load is stepped from rather than eased back into.
+beforeAll(() => {
+  vi.useFakeTimers({ now: new Date('2026-07-31T10:00:00.000Z'), toFake: ['Date'] });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 describe('buildSessionSummary', () => {
   it('returns undefined for a session that does not exist', async () => {
@@ -325,6 +335,43 @@ describe('buildSessionSummary', () => {
     const summary = await buildSessionSummary({ store, nameOf }, 'sess-1');
     expect(summary?.exercises[0]?.topWeightLbs).toBeNull();
     expect(summary?.exercises[0]?.volumeLbs).toBeNull();
+  });
+
+  it("sends each rep's mean speed, the numbers the best rep and the loss are read from", async () => {
+    const reps = buildDecayingReps(5, 0.6, 0.45) as StoredSet['reps'];
+    // A fast start or finish lifts a rep's peak and leaves its mean alone.
+    const spiked = reps.map((rep) => ({
+      ...rep,
+      concentric: { ...rep.concentric, peakVelocity: 1.2 },
+    }));
+    const store = makeStore([makeSet('s1', 'cable-row', 5, { reps: spiked })], []);
+
+    const set = (await buildSessionSummary({ store, nameOf }, 'sess-1'))?.exercises[0]?.sets[0];
+
+    const speeds = set?.repVelocities ?? [];
+    expect(speeds.map((v) => Number(v.toFixed(4)))).toEqual([0.6, 0.5625, 0.525, 0.4875, 0.45]);
+    expect(Math.max(...speeds)).toBe(set?.bestRepVelocity);
+    expect((1 - speeds[4]! / speeds[0]!) * 100).toBeCloseTo(set?.velocityLossPct ?? NaN, 6);
+  });
+
+  it('sends rep speeds in m/s for a set stored in the older unit', async () => {
+    const reps = buildDecayingReps(3, 800, 800) as StoredSet['reps'];
+    const older = makeSet('s1', 'cable-row', 3, { reps, velocityUnits: 'device_native' });
+    const store = makeStore([older], []);
+
+    const set = (await buildSessionSummary({ store, nameOf }, 'sess-1'))?.exercises[0]?.sets[0];
+
+    expect(set?.repVelocities.map((v) => Number(v.toFixed(3)))).toEqual([0.8, 0.8, 0.8]);
+  });
+
+  it('sends no rep speeds for a set logged without a device', async () => {
+    const logged = { capture: 'logged', loggedReps: 10, loadBasis: 'dumbbell_each' } as const;
+    const store = makeStore([makeSet('s1', 'dumbbell-bench-press', 0, logged)], []);
+
+    const set = (await buildSessionSummary({ store, nameOf }, 'sess-1'))?.exercises[0]?.sets[0];
+
+    expect(set?.repVelocities).toEqual([]);
+    expect(set?.bestRepVelocity).toBeNull();
   });
 
   it('labels a Damper set by its own setting, not a missing weight (VMCP-02.74)', async () => {
@@ -517,6 +564,12 @@ describe('buildSessionSummary', () => {
     return store;
   }
 
+  /** No setup card, and a lift the catalog does not know: the planned number is one unit's. */
+  const units = {
+    store: { listExerciseSetups: async () => [] },
+    exercises: { getById: () => undefined },
+  };
+
   it('flags load drift on the Jimenez-Reyes pattern: programmed 80%, measured velocity implies ~64%', async () => {
     const measured = makeSet('measured', 'cable-row', 3, {
       weightLbs: 186,
@@ -524,7 +577,7 @@ describe('buildSessionSummary', () => {
       reps: buildDecayingReps(3, 0.5048, 0.5048) as StoredSet['reps'],
     });
     const summary = await buildSessionSummary(
-      { store: loadDriftStore(measured, 186), nameOf },
+      { store: loadDriftStore(measured, 186), nameOf, units },
       'sess-1',
     );
     const loadDrift = summary?.exercises[0]?.loadDrift;
@@ -541,7 +594,7 @@ describe('buildSessionSummary', () => {
       reps: buildDecayingReps(3, 0.356, 0.356) as StoredSet['reps'],
     });
     const summary = await buildSessionSummary(
-      { store: loadDriftStore(measured, 186), nameOf },
+      { store: loadDriftStore(measured, 186), nameOf, units },
       'sess-1',
     );
     expect(summary?.exercises[0]?.loadDrift).toBeNull();
@@ -550,7 +603,7 @@ describe('buildSessionSummary', () => {
   it('is null when no set in the session matches the prescribed load', async () => {
     const measured = makeSet('s1', 'cable-row', 3, { weightLbs: 90 });
     const summary = await buildSessionSummary(
-      { store: loadDriftStore(measured, 186), nameOf },
+      { store: loadDriftStore(measured, 186), nameOf, units },
       'sess-1',
     );
     expect(summary?.exercises[0]?.loadDrift).toBeNull();
@@ -564,6 +617,7 @@ describe('resolveSummarySessionId', () => {
       getSession: async (id) => sessions.find((s) => s.id === id),
       getSetsForSession: async () => [],
       getSetsForExercise: async () => [],
+      getSetsInBilateralGroup: async () => [],
       getBaseline: async () => undefined,
       listSessions: async ({ limit }) =>
         [...sessions].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, limit),

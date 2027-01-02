@@ -73,6 +73,7 @@ function fakeClient(): Record<string, Spy | boolean | object> {
     isConnected: true,
     isRowingActive: false,
     guidedLoadState: { phase: 'idle' },
+    recordingState: 'ready',
     startRecording: write(),
     endSet: write(),
     unloadDevice: write(),

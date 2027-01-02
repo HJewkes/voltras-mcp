@@ -80,7 +80,13 @@ import {
 } from './planner-model';
 import { useIsNarrowViewport } from '../use-viewport';
 import { ButtonLabel, PANEL_GAP, PanelCard } from './PanelCard';
-import { CONTROL_HEIGHT, QUIET_ACTION_BORDER, SPACE, TARGET_FIELD_WIDTH } from './design';
+import {
+  CONTROL_HEIGHT,
+  QUIET_ACTION_BORDER,
+  SPACE,
+  TARGET_FIELD_WIDTH,
+  TOTAL_FIELD_WIDTH,
+} from './design';
 import { createMutationLatch, MIN_LATCH_HOLD_MS } from './mutation-latch';
 import { parseTargetFields, type TargetPatch } from './target-fields';
 import type { DashboardCatalogEntry } from '../../read-models/catalog-entry';
@@ -664,13 +670,14 @@ function TargetInput(props: {
   placeholder: string;
   value: string;
   invalid: boolean;
+  width?: number | undefined;
   onChange: (next: string) => void;
 }): React.JSX.Element {
   return (
     // One width for all four: `sets` / `lo` / `hi` / `lb` are peers holding
     // 1-3 digits each, and the old 58/50/50/64 was four different answers to
     // the same question.
-    <div style={{ width: TARGET_FIELD_WIDTH }}>
+    <div style={{ width: props.width ?? TARGET_FIELD_WIDTH }}>
       <Input
         variant="filled"
         size="sm"
@@ -721,6 +728,7 @@ function PlannedExerciseRow(props: {
         targetRepsLow: exercise.targetRepsLow,
         targetRepsHigh: exercise.targetRepsHigh,
       },
+      exercise.sharedBar,
     );
     if (!parsed.ok) {
       setFieldError(parsed.message);
@@ -858,8 +866,13 @@ function PlannedExerciseRow(props: {
             onChange={setRepsHigh}
           />
           <TargetInput
-            label={`Weight in pounds for ${exercise.name}`}
-            placeholder="lb"
+            label={
+              exercise.sharedBar
+                ? `Total, both cables, in pounds for ${exercise.name}`
+                : `Weight in pounds for ${exercise.name}`
+            }
+            placeholder={exercise.sharedBar ? 'total lb' : 'lb'}
+            width={exercise.sharedBar ? TOTAL_FIELD_WIDTH : undefined}
             value={weight}
             invalid={fieldError !== null}
             onChange={setWeight}

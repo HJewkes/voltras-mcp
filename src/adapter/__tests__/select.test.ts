@@ -39,8 +39,8 @@ describe('selectAdapter', () => {
     expect(result).toBe(sentinelMock);
   });
 
-  it('returns VoltraManager.forNodeNoble() when adapter is "node"', () => {
-    const result = selectAdapter(baseConfig('node'));
+  it.each(['off', 'on'] as const)('drives a real unit with the practice switch %s', (flag) => {
+    const result = selectAdapter({ ...baseConfig('node'), mockReportsLoad: flag });
     expect(forNodeNobleSpy).toHaveBeenCalledTimes(1);
     expect(forMockSpy).not.toHaveBeenCalled();
     expect(result).toBe(sentinelNoble);

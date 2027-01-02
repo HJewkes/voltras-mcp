@@ -20,10 +20,10 @@
 
 import { UserFacingError } from '../errors.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { z } from 'zod';
 import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 
-import { PlanWarmupRampInput } from '../schemas/plan.js';
+import type { PlannedLoad } from '../plan/planned-load-read.js';
+import { PlanWarmupRampInput, type WarmupRampInput } from '../schemas/plan.js';
 import type { ServerState } from '../state/server-state.js';
 import { PRIMARY_SLOT } from '../state/server-state.js';
 import { setPurposeOf } from '../store/set-purpose.js';
@@ -39,7 +39,7 @@ import {
 import { getTierSignal, type Tier } from './tier-signal.js';
 import { wrapHandler } from './helpers.js';
 import { readLoadUnknown, type LoadUnknown } from './warmup-load-unknown.js';
-import type { UnitLadder } from '../analytics/bar-target.js';
+import { UNIT_LADDER } from '../analytics/bar-target.js';
 import {
   barRungSettings,
   onBarLbs,
@@ -48,28 +48,9 @@ import {
   weighedMassLbs,
   type WarmupBar,
 } from './warmup-bar.js';
+import { resolveWorkingLoad } from './warmup-working-load.js';
 
-/**
- * The device takes integer pounds — `device.set_weight` is
- * `z.number().int().min(5).max(200)` (src/schemas/device.ts). The SDK's
- * `getAvailableWeights()` enumerates the same integer ladder, so 1 lb is the
- * real step rather than a fallback.
- */
-export const DEVICE_LOAD_STEP_LBS = 1;
-
-/** `device.set_weight`'s own floor. A rung below it is not settable. */
-const DEVICE_MIN_LOAD_LBS = 5;
-
-/** `device.set_weight`'s own ceiling. A rung converted from a bar load never passes it. */
-const DEVICE_MAX_LOAD_LBS = 200;
-
-const UNIT_LADDER: UnitLadder = {
-  stepLbs: DEVICE_LOAD_STEP_LBS,
-  minLbs: DEVICE_MIN_LOAD_LBS,
-  maxLbs: DEVICE_MAX_LOAD_LBS,
-};
-
-const CABLE_LADDER: LoadLadder = { stepLbs: DEVICE_LOAD_STEP_LBS, minLbs: DEVICE_MIN_LOAD_LBS };
+const CABLE_LADDER: LoadLadder = { stepLbs: UNIT_LADDER.stepLbs, minLbs: UNIT_LADDER.minLbs };
 
 /**
  * What rep-max the working load is treated as, to anchor the ramp's e1RM.
@@ -104,10 +85,11 @@ export interface WarmupTopSet {
 }
 
 /**
- * `template`: built from `workingWeightLbs`. `needs_feeler`: the one row is the feeler to run
+ * `load_unknown`: no rows, because nobody has said what one unit is set to; `reason` is what to
+ * ask. `template`: built from the working load. `needs_feeler`: the one row is the feeler to run
  * first. `feeler`: rungs scaled from the feeler, climbing to `topSet`.
  */
-export type WarmupBasis = 'template' | 'feeler' | 'needs_feeler';
+export type WarmupBasis = 'template' | 'feeler' | 'needs_feeler' | 'load_unknown';
 
 export interface WarmupRamp {
   rows: WarmupRampRow[];
@@ -117,7 +99,14 @@ export interface WarmupRamp {
   topSet?: WarmupTopSet;
   /** On a shared bar (VW-1112): how the rungs relate to the load on the bar. */
   barNote?: string;
+  /** With `plannedExerciseId`: the row's reading, to say both numbers before a set. */
+  plannedLoad?: PlannedLoad;
 }
+
+/** The input once the load is one unit's setting. */
+type RampInput = Pick<WarmupRampInput, 'exerciseId' | 'slot' | 'feeler'> & {
+  workingWeightLbs: number;
+};
 
 class ToolError extends UserFacingError {
   readonly code: string;
@@ -169,7 +158,10 @@ export const PLAN_WARMUP_RAMP_DESCRIPTION =
   "`topSet` at what the feeler supports at the window's reps-in-reserve floor, 180 s rest " +
   'before it. Stop climbing at 3-4 in reserve or when rep 1 slows. Otherwise the loads are ' +
   'unchanged and `feeler` is ignored. ' +
-  'SHARED BAR (VW-1112): `workingWeightLbs` is the unit setting. On a weighed bar each rung of ' +
+  'LOAD (VW-1176): pass `plannedExerciseId` for a plan row; `plannedLoad` reads it back. A bare ' +
+  '`workingWeightLbs` on a shared bar is refused unless `workingWeightIs` says what it counts. ' +
+  '`basis: "load_unknown"` has no rows: ask what `reason` says and set nothing. ' +
+  'SHARED BAR (VW-1112): row loads are unit settings. On a weighed bar each rung of ' +
   'the full ramp is a share of the load on the bar and each unit is set to (rung - bar) / 2, ' +
   'rounded down, never under 5 or over 200 lb and never above the cable-only rung; rows carry ' +
   '`onBarLbs`. With the bar weight not measured the rungs are the cable ones. `barNote` says ' +
@@ -186,7 +178,7 @@ export function registerWarmupRampTools(
   }
   tool.update({
     paramsSchema: PlanWarmupRampInput.shape,
-    callback: wrapHandler(PlanWarmupRampInput, (input: z.infer<typeof PlanWarmupRampInput>) =>
+    callback: wrapHandler(PlanWarmupRampInput, (input: WarmupRampInput) =>
       buildWarmupRamp(state, input),
     ) as never,
     description: PLAN_WARMUP_RAMP_DESCRIPTION,
@@ -259,9 +251,9 @@ function rungsForTier(
  * reason, and up to the device's minimum settable weight.
  */
 function toDeviceLoad(raw: number, workingWeightLbs: number): number {
-  const ceiling = workingWeightLbs - DEVICE_LOAD_STEP_LBS;
-  const stepped = Math.floor(raw / DEVICE_LOAD_STEP_LBS) * DEVICE_LOAD_STEP_LBS;
-  return Math.max(DEVICE_MIN_LOAD_LBS, Math.min(stepped, ceiling));
+  const ceiling = workingWeightLbs - UNIT_LADDER.stepLbs;
+  const stepped = Math.floor(raw / UNIT_LADDER.stepLbs) * UNIT_LADDER.stepLbs;
+  return Math.max(UNIT_LADDER.minLbs, Math.min(stepped, ceiling));
 }
 
 /**
@@ -331,20 +323,26 @@ function feelSetRows(workingWeightLbs: number): WarmupRampRow[] {
 /** The whole tool, minus the MCP envelope. */
 export async function buildWarmupRamp(
   state: ServerState,
-  input: z.infer<typeof PlanWarmupRampInput>,
+  input: WarmupRampInput,
 ): Promise<WarmupRamp> {
   const exercise = state.exercises.getById(input.exerciseId);
   if (exercise === undefined) {
     throw new ToolError('NOT_FOUND', `No exercise with id "${input.exerciseId}" exists.`);
   }
+  const load = await resolveWorkingLoad(state, input);
+  const read = load.plannedLoad === undefined ? {} : { plannedLoad: load.plannedLoad };
+  if (load.kind === 'ask') {
+    return { rows: [], feelSetOnly: false, basis: 'load_unknown', reason: load.ask, ...read };
+  }
   const bar = await warmupBarFor(state, input.exerciseId);
-  return withBar(await buildRamp(state, input, exercise, bar), bar);
+  const perUnit = { ...input, workingWeightLbs: load.perUnitLbs };
+  return { ...withBar(await buildRamp(state, perUnit, exercise, bar), bar), ...read };
 }
 
 /** The ramp for a known exercise; on a shared bar the full ramp's rungs follow the bar load. */
 async function buildRamp(
   state: ServerState,
-  input: z.infer<typeof PlanWarmupRampInput>,
+  input: RampInput,
   exercise: { muscleGroups: string[] },
   bar: WarmupBar | undefined,
 ): Promise<WarmupRamp> {

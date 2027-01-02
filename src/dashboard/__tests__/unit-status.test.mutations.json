@@ -1,0 +1,94 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an unreported unit reads as free",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "(isAllFree || loadState === undefined) ? 'free'",
+      "replace": "(isAllFree || true) || loadState === undefined ? 'free'",
+      "kills": ["the units in the top bar a unit that has not said"]
+    },
+    {
+      "name": "a silent server keeps the last word",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "const isServerSure = status === 'ok' && ",
+      "replace": "const isServerSure = ",
+      "kills": [
+        "a load nobody can vouch for is a question mark on every unit when the server does not answer"
+      ]
+    },
+    {
+      "name": "an unconfirmed tap is ignored",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "doubtedSlots.includes(entry.slotId) || ",
+      "replace": "",
+      "kills": ["a load nobody can vouch for is on the unit whose tap was never confirmed"]
+    },
+    {
+      "name": "the server's own doubt is ignored",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "return snapshot?.mayBeLoaded === true && units",
+      "replace": "return false && units",
+      "kills": [
+        "a load nobody can vouch for shows with no unit connected until the server says every cable is free"
+      ]
+    },
+    {
+      "name": "an empty slot reads as a doubt though every cable is free",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "(isAllFree || loadState",
+      "replace": "(false || loadState",
+      "kills": [
+        "a load nobody can vouch for shows with no unit connected until the server says every cable is free"
+      ]
+    },
+    {
+      "name": "a silent unit on a bar is trusted",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "(isBarUnknown && !unitReporting(entry.device))",
+      "replace": "false",
+      "kills": [
+        "a load nobody can vouch for is on the silent unit of a shared bar, whatever it said last"
+      ]
+    },
+    {
+      "name": "an old weight is shown",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "unitReporting(entry.device) ? (",
+      "replace": "true ? (",
+      "kills": ["the units in the top bar a loaded unit with an old weight"]
+    },
+    {
+      "name": "a lost unit gets a dash",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "(link === 'connected' ? '–' : null)",
+      "replace": "'–'",
+      "kills": ["the units in the top bar gives no dash for a unit that is not there to report"]
+    },
+    {
+      "name": "the sides are swapped",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "side === 'right' ? 1 : 0",
+      "replace": "side === 'right' ? 0 : 1",
+      "kills": ["the units in the top bar two loaded units, left first"]
+    },
+    {
+      "name": "a remembered load is dropped",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "[...units.filter((unit) => !isAway(unit)), ...away]",
+      "replace": "[...units]",
+      "kills": [
+        "a load remembered on a unit that is away keeps its own logo beside a left unit that is loaded"
+      ]
+    },
+    {
+      "name": "an away unit shows twice",
+      "file": "src/dashboard/spa/panels/unit-status.ts",
+      "find": "units.filter((unit) => !isAway(unit))",
+      "replace": "units.filter((unit) => !isAway(unit) || true)",
+      "kills": [
+        "a load remembered on a unit that is away shows once when the slot it left is still there"
+      ]
+    }
+  ]
+}

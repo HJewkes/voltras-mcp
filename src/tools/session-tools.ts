@@ -28,6 +28,8 @@
 // `exerciseName` whenever `exerciseId` is present before persisting.
 
 import { endStaleLiveSession } from '../state/idle-session-close.js';
+import { LeaseLostError } from '../state/lease-fence.js';
+import { isLoanRevoked } from '../state/loan-scope.js';
 import { UserFacingError } from '../errors.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
@@ -68,7 +70,7 @@ import {
   type SessionListEntrySummary,
   type SessionListEntryFull,
 } from '../state/session-list-aggregator.js';
-import { localDate, readTrainingDaysMatching } from '../analytics/training-days.js';
+import { hasTrainedBefore } from '../analytics/training-days.js';
 import { feelOnTime } from './checkin-feel.js';
 import { finalizeSet, motorStopReport } from './set-tools.js';
 import type { SetEndRelease } from '../state/motor-release.js';
@@ -135,9 +137,9 @@ const SESSION_END_DESCRIPTION =
 const SESSION_CHECKIN_DESCRIPTION =
   'Record a check-in against a session (RP corpus, "Client Check Ins"): "How did it go?" ' +
   '(`went`), "How did you feel?" (`felt`), "Did anything feel off?" (`off`), "Any questions?" ' +
-  '(`questions`) — all free text — and "How are you feeling about the next session/week?" ' +
-  "(`next`), plus `soreness`/`joint`/`motivation`, on RP's coarse 3-point scale (`low`/`medium`/" +
-  '`high`, never 5- or 10-point). Completion (loads, reps, sets) is already telemetry-derivable ' +
+  '(`questions`) take free text. `next` ("How are you feeling about the next session/week?"), ' +
+  '`soreness`, `joint` and `motivation` accept only `low`, `medium` or `high`; any other text ' +
+  'is rejected, so put the detail in `notes`. Completion (loads, reps, sets) is already telemetry-derivable ' +
   '— show the lifter their own numbers back rather than asking `went` as a prompt; it exists ' +
   'only to store whatever they volunteer, and like every other code it is optional, never ' +
   'required. `soreness`, `joint` and `motivation` are withheld until the lifter has a training ' +
@@ -643,6 +645,9 @@ async function endSession(
     });
   }
 
+  // VW-1166: the close above can outlast a loan. The slot may hold the coach's next session now.
+  if (isLoanRevoked()) throw new LeaseLostError('session.end', resolvedSlotId);
+
   // VMCP-02.72: clear the mode-revert guard on the session boundary. A latched
   // safety abort must not outlive the session that produced it — the
   // set_aborted_by_mode_revert error text tells the user to end + restart the
@@ -776,7 +781,7 @@ async function partitionAnswers(
   answers: z.infer<typeof CheckinAnswerInput>[],
   now: Date,
 ): Promise<{ toWrite: z.infer<typeof CheckinAnswerInput>[]; withheld: string[] }> {
-  const weekOne = !(await hasTrainedBefore(state, now));
+  const weekOne = !(await hasTrainedBefore(state.store, now.toISOString()));
   const feelLate =
     answers.some((answer) => answer.code === 'feel') &&
     !(await feelOnTime(state.store, sessionId, now));
@@ -819,13 +824,6 @@ async function resolveCheckinTarget(
     sessionId: active.sessionId,
     ...(active.lifter !== undefined ? { lifter: active.lifter } : {}),
   };
-}
-
-/** Whether the owner has a training day on a local date before `now`'s. */
-async function hasTrainedBefore(state: ServerState, now: Date): Promise<boolean> {
-  const nowIso = now.toISOString();
-  const days = await readTrainingDaysMatching(state.store, { to: nowIso });
-  return days.some((day) => day < localDate(nowIso));
 }
 
 async function checkinSession(

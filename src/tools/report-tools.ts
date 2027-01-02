@@ -35,9 +35,13 @@ import type { ServerState } from '../state/server-state.js';
 import { evaluateWeightImplied } from '../state/weight-implied-watch.js';
 import { DEFAULT_STOP_INTENT, VELOCITY_LOSS_DEFAULT_PCT } from '../state/velocity-loss-intent.js';
 import { checkFeatureGate } from '../store/baseline-gate.js';
+import { readLiftUnits } from '../plan/lift-units.js';
+import { withPlannedLoad } from '../plan/planned-load-read.js';
+import { statedPlannedLoad } from '../plan/planned-weight-view.js';
 import { scopeSetsToLifter } from '../store/set-scope.js';
 import {
   LOCAL_USER_ID,
+  RIR_REPORT_KIND,
   type StoredPlannedExercise,
   type StoredPreSessionCarbs,
   type StoredSelfReport,
@@ -62,7 +66,8 @@ import {
 import { wrapHandler } from './helpers.js';
 import { estimateRepRir } from './rir-velocity-tools.js';
 import {
-  computeProgressionDelta,
+  suggestNextLoad,
+  wasTrainedLater,
   resolveDefaultProgram,
   type ProgressionGates,
   type ProgressionSuggestion,
@@ -535,7 +540,10 @@ export interface WeeklySessionEntry {
 export interface WeeklyProgressionLine {
   exerciseId: string;
   exerciseName: string;
+  /** Lb to add. On a bar two units share, both units together (VW-1176). */
   delta: number;
+  /** On such a bar only: one unit's half of `delta`. */
+  perUnitDelta?: number;
   repDelta: number;
   gates: ProgressionGates;
   tier: Tier;
@@ -772,14 +780,22 @@ async function buildProgressionLines(
   for (const [exerciseId, basis] of basisByExercise) {
     const planned = await findPlannedExerciseInProgram(state, program.id, exerciseId);
     if (planned === undefined) continue;
-    const suggestion = computeProgressionDelta(planned, basis.sets, basis.sessionId, {
+    // An older report names no next load for a lift trained since: the later session decides it.
+    if (await wasTrainedLater(state.store, exerciseId, basis.sessionId)) continue;
+    const lift = await readLiftUnits(state, exerciseId);
+    const { suggestion } = await suggestNextLoad(state.store, {
+      plannedExercise: await withPlannedLoad(state, planned),
+      ...basis,
       tier: tierSignal.tier,
+      plannedLbs: statedPlannedLoad(planned, lift)?.perUnitLbs,
+      lift,
     });
     const exerciseName = state.exercises.getById(exerciseId)?.name ?? exerciseId;
     lines.push({
       exerciseId,
       exerciseName,
       delta: suggestion.delta,
+      ...(suggestion.perUnitDelta === undefined ? {} : { perUnitDelta: suggestion.perUnitDelta }),
       repDelta: suggestion.repDelta,
       gates: suggestion.gates,
       tier: tierSignal.tier,
@@ -795,10 +811,15 @@ function formatProgressionLine(
   tier: Tier,
 ): string {
   const deltaSign = suggestion.delta > 0 ? '+' : '';
-  const parts = [`${exerciseName}: ${deltaSign}${suggestion.delta} lb`];
+  const { delta, perUnitDelta: each } = suggestion;
+  const onBar = each === undefined ? '' : ` total (${deltaSign}${each} each)`;
+  const parts = [`${exerciseName}: ${deltaSign}${delta} lb${onBar}`];
   if (suggestion.repDelta !== 0) {
     const repSign = suggestion.repDelta > 0 ? '+' : '';
     parts.push(`${repSign}${suggestion.repDelta} reps`);
+  }
+  if (suggestion.reEntry !== undefined || suggestion.returnRamp !== undefined) {
+    parts.push('held by the return from a break');
   }
   parts.push('(suggestion for the coach, not applied)');
   parts.push(
@@ -855,7 +876,11 @@ async function buildFlags(
       }
 
       if (set.weightLbs !== undefined) {
-        const implied = evaluateWeightImplied(set.weightLbs, normaliseVelocityToMps(set).reps);
+        const implied = evaluateWeightImplied(
+          set.weightLbs,
+          normaliseVelocityToMps(set).reps,
+          set.trainingMode,
+        );
         if (implied?.flagged === true) {
           flags.weightImpliedMismatch.push({ ...ref, ratio: implied.ratio });
         }
@@ -880,10 +905,11 @@ async function buildCheckIn(
   from: string,
   to: string,
 ): Promise<WeeklyCheckIn | null> {
-  // A set note (VW-1102) is about one set, not the lifter's week, so it is not a check-in.
+  // A set note (VW-1102) or a set's reps in reserve (VW-499) is about one set, not the
+  // lifter's week, so it is not a check-in.
   const rows = (
     await state.store.getSelfReportsForUser({ userId: LOCAL_USER_ID, from, to })
-  ).filter((row) => row.kind !== SET_NOTE_KIND);
+  ).filter((row) => row.kind !== SET_NOTE_KIND && row.kind !== RIR_REPORT_KIND);
   if (rows.length === 0) {
     return input.notes === undefined
       ? null

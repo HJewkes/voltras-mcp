@@ -7,7 +7,6 @@
  * from `SUMMARY_FRAGMENTS`; this module returns kinds and numbers, plus the
  * two filled labels that carry numbers of their own.
  */
-import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 
 import { classifyRepsAgainstBand, type RepBandClass } from '../../../analytics/rep-band.js';
 import type { RepsToThresholdRange } from '../../../analytics/reps-to-threshold-range.js';
@@ -16,15 +15,19 @@ import { fillSlots } from '../../../coach-copy/fill.js';
 import { selectWorkingSets } from '../../../store/working-sets.js';
 import { formatMass, type MassUnit } from '../live-page/mass';
 import {
+  formatWeightLbs,
   e1rmChangePct,
   e1rmSeries,
-  isRealSummarySet,
   nextTargetWeightLbs,
+  plannedWeightText,
+  setE1rm,
   sessionRollup,
+  setLoad,
   type SessionRollup,
 } from './planner-model';
 import type {
   SessionSummaryExercise,
+  SessionSummaryPreviousSet,
   SessionSummarySet,
   SessionSummaryView,
 } from '../../read-models/session-summary-view';
@@ -36,6 +39,40 @@ import type {
  */
 export function nextLoad(exercise: SessionSummaryExercise): number | null {
   return nextTargetWeightLbs(exercise);
+}
+
+/** The next load as the page prints it. On a bar two units share, `each` goes under the total. */
+export function nextLoadText(
+  exercise: SessionSummaryExercise,
+  unit: MassUnit,
+): { load: string; each: string | null } | null {
+  const lbs = nextLoad(exercise);
+  if (lbs === null) return null;
+  const eachLbs = exercise.progression?.nextPerUnitLbs ?? null;
+  if (eachLbs === null) {
+    const each = isLoggedPerHand(exercise) ? ' each' : '';
+    return { load: `${formatWeightLbs(lbs, unit)}${each}`, each: null };
+  }
+  return {
+    load: plannedWeightText(lbs, { counts: 'total' }, unit),
+    each: `${formatWeightLbs(eachLbs, unit)} each`,
+  };
+}
+
+/** The next load steps from the working loads, so it counts what they count. */
+function isLoggedPerHand(exercise: SessionSummaryExercise): boolean {
+  const working = selectWorkingSets(exercise.sets);
+  return working.length > 0 && working.every((set) => set.isPerHand);
+}
+
+/** A set's load. On a bar two units share, what both held: `80 lb total`, or `40 + 45 lb`. */
+export function setLoadText(set: SessionSummarySet, unit: MassUnit): string {
+  const own = setLoad(set, unit);
+  if (set.barLoad === undefined || set.weightLbs === null) return own;
+  const { otherUnitLbs } = set.barLoad;
+  if (otherUnitLbs === null) return `${own}, one unit`;
+  if (otherUnitLbs === set.weightLbs) return `${formatWeightLbs(set.weightLbs * 2, unit)} total`;
+  return `${formatMass(set.weightLbs, unit).value} + ${formatWeightLbs(otherUnitLbs, unit)}`;
 }
 
 /**
@@ -129,11 +166,6 @@ export function e1rmBySet(exercise: SessionSummaryExercise): SetE1rm[] {
   }));
 }
 
-function setE1rm(set: SessionSummarySet): number | null {
-  if (set.weightLbs === null || set.weightLbs <= 0 || set.repCount <= 0) return null;
-  return Math.round(estimateE1RMFromReps(set.weightLbs, set.repCount).e1RM * 10) / 10;
-}
-
 /**
  * The set with this session's best e1RM, first on a tie. Null with fewer than
  * two estimates: one set has nothing to be best against. It never claims an
@@ -148,27 +180,74 @@ export function bestE1rmIndex(exercise: SessionSummaryExercise): number | null {
 }
 
 export interface HeaderTotals extends SessionRollup {
-  /** Sets with reps but no load, which the volume total leaves out. */
-  unloadedSetCount: number;
-  /** The "excl. N unloaded sets" label, or null when every set had a load. */
-  unloadedLabel: string | null;
+  /** What the volume leaves out, such as "excl. 2 unloaded sets", or null when nothing. */
+  leftOutLabel: string | null;
 }
 
 export function headerTotals(summary: SessionSummaryView): HeaderTotals {
-  const unloadedSetCount = summary.exercises
-    .flatMap((exercise) => exercise.sets)
-    .filter((set) => isRealSummarySet(set) && set.weightLbs === null).length;
+  const count = (of: (exercise: SessionSummaryExercise) => number): number =>
+    summary.exercises.reduce((sum, exercise) => sum + of(exercise), 0);
+  const labels = [
+    countLabel(
+      count((e) => e.unloadedSetCount),
+      LINES.unloadedSetsOneLabel.text,
+      LINES.unloadedSetsManyLabel.text,
+    ),
+    countLabel(
+      count((e) => e.oneUnitMissingCount),
+      LINES.oneUnitMissingOneLabel.text,
+      LINES.oneUnitMissingManyLabel.text,
+    ),
+  ].filter((label) => label !== null);
   return {
     ...sessionRollup(summary),
-    unloadedSetCount,
-    unloadedLabel: unloadedLabel(unloadedSetCount),
+    leftOutLabel: labels.length === 0 ? null : labels.join(', '),
   };
 }
 
-function unloadedLabel(count: number): string | null {
-  if (count === 0) return null;
-  const line = count === 1 ? LINES.unloadedSetsOneLabel : LINES.unloadedSetsManyLabel;
-  return fillSlots(line.text, { count: `${count}` });
+/** One header figure over its word: "213" over "reps". */
+export interface HeaderCell {
+  value: string;
+  label: string;
+}
+
+/** The header's figures in reading order. An open session has no time: it is still running. */
+export function headerCells(totals: HeaderTotals, unit: MassUnit): HeaderCell[] {
+  const counted = (count: number, one: string): HeaderCell => ({
+    value: `${count}`,
+    label: count === 1 ? one : `${one}s`,
+  });
+  return [
+    counted(totals.exerciseCount, 'lift'),
+    counted(totals.setCount, 'set'),
+    counted(totals.totalReps, 'rep'),
+    { value: formatWeightLbs(totals.volumeLbs, unit), label: 'lifted' },
+    ...(totals.durationMin === null ? [] : [{ value: `${totals.durationMin} min`, label: 'time' }]),
+  ];
+}
+
+/**
+ * "Tue, Dec 29 · 9:47 AM – 10:39 AM", in the viewer's own clock. Any year but this one is named:
+ * "Tue, Dec 29, 2026 · …". The times hold together, so a line too long for a phone breaks after
+ * the date; the word joiner is there because a dash allows a break after it.
+ */
+export function sessionTimeLine(session: SessionSummaryView['session'], now = new Date()): string {
+  const clock = (at: string): string =>
+    new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const startedAt = new Date(session.startedAt);
+  const day = startedAt.toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(startedAt.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+  });
+  const start = clock(session.startedAt);
+  const times = session.endedAt === null ? start : `${start} –\u2060 ${clock(session.endedAt)}`;
+  return `${day} · ${times.replaceAll(' ', '\u00a0')}`;
+}
+
+function countLabel(count: number, one: string, many: string): string | null {
+  return count === 0 ? null : fillSlots(count === 1 ? one : many, { count: `${count}` });
 }
 
 /**
@@ -184,19 +263,9 @@ export function usualRange(exercise: SessionSummaryExercise): RepsToThresholdRan
   return heaviest?.expectedRepRange ?? null;
 }
 
-/** "WORST SET #5 · VL23%": the set the verdict read. Null without a verdict. */
-export function verdictKicker(exercise: SessionSummaryExercise): string | null {
-  const { verdict, verdictSetIndex, maxVelocityLossPct } = exercise;
-  if (verdict === null || verdictSetIndex === null || maxVelocityLossPct === null) return null;
-  return fillSlots(LINES.verdictSetKickerLabel.text, {
-    set: `${verdictSetIndex}`,
-    lossPct: `${Math.round(maxVelocityLossPct)}`,
-  });
-}
-
 export type AbsentReason = 'not-scored' | 'no-bar-speed' | 'no-verdict';
 
-/** Why the verdict column is empty, or null when there is a verdict to show. */
+/** Why there is no verdict, or null when there is a verdict to show. */
 export function absentReason(exercise: SessionSummaryExercise): AbsentReason | null {
   if (exercise.verdict !== null) return null;
   const working = selectWorkingSets(exercise.sets);
@@ -214,6 +283,59 @@ export function repScheme(exercise: SessionSummaryExercise): string | null {
   const { targetSets, targetRepsLow: low, targetRepsHigh: high } = progression;
   const reps = high === null || high === low ? `${low}` : `${low}–${high}`;
   return `${targetSets}×${reps}`;
+}
+
+/** Most differing rep counts listed one by one; past this the line gives their range. */
+const LISTED_REPS_MAX = 5;
+
+/**
+ * "Last: 3×15 @ 100 lb": the session before, on one line. Differing reps are listed
+ * ("15, 15, 12 @ 100 lb"), or given as a range past five sets. Each change of load
+ * starts a new part ("15 @ 100 lb · 12 @ 90 lb"). Two sides that match read "per
+ * side"; two that differ are named. Null when there is no session before.
+ */
+export function lastSessionLine(exercise: SessionSummaryExercise, unit: MassUnit): string | null {
+  const previous = exercise.previous;
+  if (previous === null) return null;
+  return fillSlots(LINES.lastSessionLabel.text, { sets: setsText(previous.sets, unit) });
+}
+
+function setsText(sets: readonly SessionSummaryPreviousSet[], unit: MassUnit): string {
+  const left = loadRuns(
+    sets.filter((set) => set.side === 'left'),
+    unit,
+  );
+  const right = loadRuns(
+    sets.filter((set) => set.side === 'right'),
+    unit,
+  );
+  if (left === '' || right === '') return loadRuns(sets, unit);
+  return left === right ? `${left} per side` : `L ${left} · R ${right}`;
+}
+
+function loadRuns(sets: readonly SessionSummaryPreviousSet[], unit: MassUnit): string {
+  const runs: { load: string; reps: number[] }[] = [];
+  for (const set of sets) {
+    const load = previousLoad(set, unit);
+    const run = runs.at(-1);
+    if (run?.load === load) run.reps.push(set.repCount);
+    else runs.push({ load, reps: [set.repCount] });
+  }
+  return runs.map(({ load, reps }) => `${repsText(reps)}${load}`).join(' · ');
+}
+
+/** " @ 100 lb"; a shared bar says "total", since the rest of the band is per unit. */
+function previousLoad(set: SessionSummaryPreviousSet, unit: MassUnit): string {
+  const load = setLoad(set, unit);
+  if (load === '—') return ' reps';
+  return ` @ ${load}${set.isBarTotal ? ' total' : ''}`;
+}
+
+function repsText(reps: readonly number[]): string {
+  const low = Math.min(...reps);
+  const high = Math.max(...reps);
+  if (low === high) return `${reps.length}×${low}`;
+  return reps.length > LISTED_REPS_MAX ? `${reps.length}×${low}–${high}` : reps.join(', ');
 }
 
 /** "Add 5 lb", "Hold" or "Back off 3 kg", worded from the displayed loads. */
@@ -239,17 +361,6 @@ export function serverProse(text: string, unit: MassUnit): string {
   return unit === 'kg' ? `${text} (in lb)` : text;
 }
 
-/** "VL 14%→23%", first working set to last; null without two readings. */
-export function fatigueFact(exercise: SessionSummaryExercise): string | null {
-  const losses = trendSets(exercise)
-    .map((set) => set.velocityLossPct)
-    .filter((loss): loss is number => loss !== null);
-  const first = losses[0];
-  const last = losses[losses.length - 1];
-  if (first === undefined || last === undefined || losses.length < 2) return null;
-  return `VL ${Math.round(first)}%→${Math.round(last)}%`;
-}
-
 /**
  * The working sets a first-to-last fact reads: one side only when the sets are
  * sided, the side that finished, so a left/right asymmetry never reads as a
@@ -261,7 +372,7 @@ function trendSets(exercise: SessionSummaryExercise): SessionSummarySet[] {
   return side === null ? working : working.filter((set) => set.side === side);
 }
 
-/** "e1RM 168→156 · −7%" in the display unit; null without two estimates. */
+/** "Est. max 168→156 · −7%" in the display unit; null without two estimates. */
 export function strengthFact(exercise: SessionSummaryExercise, unit: MassUnit): string | null {
   const series = e1rmSeries({ ...exercise, sets: trendSets(exercise) });
   const changePct = e1rmChangePct(series);
@@ -272,14 +383,7 @@ export function strengthFact(exercise: SessionSummaryExercise, unit: MassUnit): 
   const to = formatMass(last.e1rm, unit).value;
   const rounded = Math.round(changePct);
   const sign = rounded > 0 ? '+' : rounded < 0 ? MINUS : '';
-  return ['e1RM', `${from}→${to}`, '·', `${sign}${Math.abs(rounded)}%`].join(' ');
-}
-
-/** `#3`, or `#3 L` / `#4 R` for one side of a bilateral pair. */
-export function setLabel(set: SessionSummarySet): string {
-  if (set.side === 'left') return `#${set.index} L`;
-  if (set.side === 'right') return `#${set.index} R`;
-  return `#${set.index}`;
+  return ['Est. max', `${from}→${to}`, '·', `${sign}${Math.abs(rounded)}%`].join(' ');
 }
 
 /**

@@ -20,7 +20,8 @@ export type CheckinFlowStep =
   | 'bodyweight'
   | 'weekly_checkin'
   | 'weekly_review'
-  | 'weekly_review_answer';
+  | 'weekly_review_answer'
+  | 'session_checkin';
 
 /** The step after `step`; `done` is last. */
 export function nextStep(step: CheckinStep): CheckinStep {

@@ -43,7 +43,7 @@ import {
   toRirVelocityObservations,
   type RirAnchorRow,
 } from './rir-velocity-candidates.js';
-import type { TrainingIntent } from '../schemas/set.js';
+import { RIR_FOUR_OR_MORE, type ReportedRir, type TrainingIntent } from '../schemas/set.js';
 import type { AccountabilityState, ProactiveSend } from '../accountability/types.js';
 import { fitOptimalMvt } from '../analytics/optimal-mvt.js';
 import { BODY_FAT_SOURCES, isBodyFatSource } from '../analytics/body-fat-sources.js';
@@ -92,6 +92,8 @@ import {
   LEARNED_REST_INTENTS,
   LEARNED_REST_STATES,
   LOCAL_USER_ID,
+  RIR_AT_LEAST,
+  RIR_REPORT_KIND,
   PLAN_GOAL_KINDS,
   UI_ACTION_ACTORS,
   UI_ACTION_STATUSES,
@@ -159,6 +161,8 @@ import {
   type PlanImportTemplate,
   type PlanGoalKind,
   type StoredPlannedExercise,
+  PLANNED_WEIGHT_SCALES,
+  type PlannedWeightScale,
   type StoredTargetTempo,
   type StoredAdvisoryDecision,
   type StoredAdvisoryResponse,
@@ -204,9 +208,11 @@ import {
   LOGGED_DAY_SESSION_NAME,
   type LoggedDayRange,
   type LoggedSetRemoval,
+  type WorkingLoad,
+  type StoredLoadRecord,
 } from './types.js';
 
-export const SCHEMA_VERSION = 55;
+export const SCHEMA_VERSION = 56;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -686,6 +692,12 @@ const COUPLING_DDL = `TEXT CHECK (coupling IN ('rigid','independent'))`;
  * never deleted, and `exercise.confirm_setup` refuses an id `rigs` does not hold.
  */
 const RIG_ID_DDL = 'TEXT';
+/**
+ * v56 (VW-1176): what `target_weight_lbs` counts. `bar_total` is both cables of a shared bar
+ * together, without the bar's own weight; `each_unit` is one unit's setting. NULL is not known,
+ * and an unknown weight on a shared bar never yields a load.
+ */
+const TARGET_WEIGHT_SCALE_DDL = `TEXT CHECK (target_weight_scale IN (${sqlList(PLANNED_WEIGHT_SCALES)}))`;
 
 /**
  * v55 (VW-1107): `rigs`, a bar and its fittings and what they add to the load. An unweighed
@@ -1154,7 +1166,9 @@ const SCHEMA_SQL = `
     -- there is deliberately no CHECK pairing the two columns.
     rest_learning INTEGER NOT NULL DEFAULT 1,
     -- v14. tc:item:<id> for a TrueCoach import; see workout_templates above.
-    external_id TEXT
+    external_id TEXT,
+    -- v56 (VW-1176). What target_weight_lbs counts; NULL means not known.
+    target_weight_scale ${TARGET_WEIGHT_SCALE_DDL}
   );
   CREATE INDEX IF NOT EXISTS idx_planned_exercises_template
     ON planned_exercises(workout_template_id, order_index);
@@ -2666,6 +2680,18 @@ function migrateV54ToV55(db: DatabaseSync): void {
   });
 }
 
+/**
+ * v55 -> v56: what a planned weight counts (VW-1176). Nothing is back-filled: no old row says
+ * whether its weight is one unit's or the bar's, and a wrong guess could double the load.
+ * `stepBackToV55` is the way back.
+ */
+function migrateV55ToV56(db: DatabaseSync): void {
+  inMigrationTransaction(db, () => {
+    addColumnIfMissing(db, 'planned_exercises', 'target_weight_scale', TARGET_WEIGHT_SCALE_DDL);
+    db.exec('PRAGMA user_version = 56');
+  });
+}
+
 /** The v53 columns of each table the v54 rebuild copies, named so their order does not matter. */
 const IMPORT_BATCHES_V53_COLUMNS =
   'id, user_id, source, file_sha256, created_at, counts_json, undone_at';
@@ -3618,6 +3644,7 @@ const EMPTY_RIR_VELOCITY_FIT: RirVelocityFit = {
     rirSpread: 0,
   },
   reason: 'no recorded set carries both a load and a rep, so there is no reference 1RM',
+  pointsUsed: { failure: 0, reported: 0 },
 };
 
 /** A stored set's resistance settings, as the family classifier reads them. */
@@ -3688,8 +3715,9 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
    (id, workout_template_id, exercise_id, order_index, target_sets,
     target_reps_low, target_reps_high, target_weight_lbs, target_rpe,
     rest_sec, notes, target_tempo_json, training_intent, goal_kind,
-    target_velocity_loss_pct, rest_learning, external_id, target_rir)
- VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    target_velocity_loss_pct, rest_learning, external_id, target_rir,
+    target_weight_scale)
+ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
  ON CONFLICT(id) DO UPDATE SET
    workout_template_id = excluded.workout_template_id,
    exercise_id = excluded.exercise_id,
@@ -3707,7 +3735,8 @@ const PLANNED_EXERCISE_UPSERT_SQL = `INSERT INTO planned_exercises
    target_velocity_loss_pct = excluded.target_velocity_loss_pct,
    rest_learning = excluded.rest_learning,
    external_id = excluded.external_id,
-   target_rir = excluded.target_rir`;
+   target_rir = excluded.target_rir,
+   target_weight_scale = excluded.target_weight_scale`;
 
 interface WorkoutTemplateRow {
   id: string;
@@ -3738,6 +3767,7 @@ interface PlannedExerciseRow {
   rest_learning: number;
   external_id: string | null;
   target_rir: number | null;
+  target_weight_scale: string | null;
 }
 
 interface ProgramAssignmentRow {
@@ -3778,6 +3808,37 @@ function recencyExclusionClause(filter: {
     params.push(filter.startedBefore);
   }
   return { sql, params };
+}
+
+/** The `device_events` kind of a unit that may still run a guided load: one row a unit (VW-1201). */
+const GUIDED_LOAD_MARK = 'guided_load_may_run';
+/** The kind of a unit last seen with a load on: one row a unit (VW-1281). */
+const LOAD_RECORD = 'load_on';
+
+interface LoadRecordRow {
+  device_id: string;
+  slot: string | null;
+  at: string;
+  detail_json: string | null;
+}
+
+function rowToLoadRecord({ device_id, slot, at, detail_json }: LoadRecordRow): StoredLoadRecord {
+  const { weightLbs, isPractice } = readLoadDetail(detail_json);
+  return {
+    deviceId: device_id,
+    slotId: slot ?? '',
+    weightLbs: typeof weightLbs === 'number' ? weightLbs : null,
+    at,
+    isPractice: typeof isPractice === 'boolean' ? isPractice : null,
+  };
+}
+
+function readLoadDetail(json: string | null): { weightLbs?: unknown; isPractice?: unknown } {
+  try {
+    return (JSON.parse(json ?? '{}') ?? {}) as { weightLbs?: unknown; isPractice?: unknown };
+  } catch {
+    return {};
+  }
 }
 
 /** SQLite-backed implementation of `SessionStore`. */
@@ -4680,6 +4741,31 @@ export class SqliteSessionStore implements SessionStore {
     return Promise.resolve(row?.session_id ?? null);
   }
 
+  async listOwnerWorkingLoads(filter: {
+    userId: string;
+    exerciseId: string;
+    startedBefore?: string;
+    excludeSessionIds?: readonly string[];
+  }): Promise<WorkingLoad[]> {
+    const recency = recencyExclusionClause(filter);
+    const rows = this.db
+      .prepare(
+        `SELECT COALESCE(ended_at, started_at) AS ended, weight_lbs FROM sets
+          WHERE user_id = ? AND exercise_id = ? AND lifter IS NULL AND kind = 'training'
+            AND set_purpose = 'working'${recency.sql} ORDER BY started_at ASC`,
+      )
+      .all(filter.userId, filter.exerciseId, ...recency.params) as unknown as {
+      ended: string;
+      weight_lbs: number | null;
+    }[];
+    return Promise.resolve(
+      rows.map(({ ended, weight_lbs: weight }) => ({
+        endedAt: ended,
+        ...(weight === null ? {} : { weightLbs: weight }),
+      })),
+    );
+  }
+
   // --- Idle reps (v7 schema) ---
 
   async putIdleRep(rep: StoredIdleRep): Promise<void> {
@@ -5254,6 +5340,7 @@ export class SqliteSessionStore implements SessionStore {
       e.restLearning === false ? 0 : 1,
       e.externalId ?? null,
       e.targetRir ?? null,
+      e.targetWeightScale ?? null,
     );
   }
 
@@ -5362,7 +5449,11 @@ export class SqliteSessionStore implements SessionStore {
       .prepare(`SELECT * FROM planned_exercises WHERE external_id = ?`)
       .get(exercise.externalId) as PlannedExerciseRow | undefined;
     const id = existing?.id ?? randomUUID();
-    const next: StoredPlannedExercise = { ...exercise, id, workoutTemplateId: templateId };
+    const next = keepAnsweredWeight(existing, {
+      ...exercise,
+      id,
+      workoutTemplateId: templateId,
+    });
     bump(result, existing === undefined, sameExercise(existing, next), 'exercises');
     upsert.run(
       id,
@@ -5389,6 +5480,8 @@ export class SqliteSessionStore implements SessionStore {
       next.externalId ?? null,
       // TrueCoach carries no reps-in-reserve target either; keep a local one.
       existing?.target_rir ?? null,
+      // Set only when the lifter's earlier answer still stands (`keepAnsweredWeight`).
+      next.targetWeightScale ?? null,
     );
   }
 
@@ -5446,6 +5539,23 @@ export class SqliteSessionStore implements SessionStore {
     );
   }
 
+  async removeUnusedAssignments(ids: readonly string[], since: string): Promise<boolean> {
+    const marks = ids.map(() => '?').join(', ');
+    return Promise.resolve(
+      this.atomically(() => {
+        const used = this.db
+          .prepare(
+            `SELECT 1 FROM sets WHERE (lifter IS NULL AND started_at >= ?) OR session_id IN
+              (SELECT session_id FROM program_assignments WHERE id IN (${marks})) LIMIT 1`,
+          )
+          .get(since, ...ids);
+        if (used !== undefined) return false;
+        this.db.prepare(`DELETE FROM program_assignments WHERE id IN (${marks})`).run(...ids);
+        return true;
+      }),
+    );
+  }
+
   /** The session's earliest link to the same planned lift, or else the same template. */
   private assignmentFor(a: StoredProgramAssignment): StoredProgramAssignment | undefined {
     const [column, target] =
@@ -5475,6 +5585,61 @@ export class SqliteSessionStore implements SessionStore {
       )
       .all(templateId) as unknown as ProgramAssignmentRow[];
     return Promise.resolve(rows.map(rowToProgramAssignment));
+  }
+
+  async putGuidedLoadMark(deviceId: string, at: string): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO device_events (id, device_id, kind, at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET at = excluded.at`,
+      )
+      .run(`${GUIDED_LOAD_MARK}:${deviceId}`, deviceId, GUIDED_LOAD_MARK, at);
+    return Promise.resolve();
+  }
+
+  async removeGuidedLoadMark(deviceId: string): Promise<void> {
+    this.db
+      .prepare(`DELETE FROM device_events WHERE id = ?`)
+      .run(`${GUIDED_LOAD_MARK}:${deviceId}`);
+    return Promise.resolve();
+  }
+
+  async listGuidedLoadMarks(): Promise<{ deviceId: string; at: string }[]> {
+    const rows = this.db
+      .prepare(`SELECT device_id AS deviceId, at FROM device_events WHERE kind = ?`)
+      .all(GUIDED_LOAD_MARK) as { deviceId: string; at: string }[];
+    return Promise.resolve(rows);
+  }
+
+  async putLoadRecord({ deviceId, slotId, at, ...detail }: StoredLoadRecord): Promise<void> {
+    this.db
+      .prepare(
+        `INSERT INTO device_events (id, device_id, slot, kind, at, detail_json)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           slot = excluded.slot, at = excluded.at, detail_json = excluded.detail_json`,
+      )
+      .run(
+        `${LOAD_RECORD}:${deviceId}`,
+        deviceId,
+        slotId,
+        LOAD_RECORD,
+        at,
+        JSON.stringify({ weightLbs: detail.weightLbs, isPractice: detail.isPractice }),
+      );
+    return Promise.resolve();
+  }
+
+  async removeLoadRecord(deviceId: string): Promise<void> {
+    this.db.prepare(`DELETE FROM device_events WHERE id = ?`).run(`${LOAD_RECORD}:${deviceId}`);
+    return Promise.resolve();
+  }
+
+  async listLoadRecords(): Promise<StoredLoadRecord[]> {
+    const rows = this.db
+      .prepare(`SELECT device_id, slot, at, detail_json FROM device_events WHERE kind = ?`)
+      .all(LOAD_RECORD) as unknown as LoadRecordRow[];
+    return Promise.resolve(rows.map(rowToLoadRecord));
   }
 
   async putTrainingProfile(p: StoredTrainingProfile): Promise<void> {
@@ -7036,25 +7201,86 @@ export class SqliteSessionStore implements SessionStore {
    * (VW-204), because the clustering stamps the row and the caller may be
    * holding a copy made before that ran. Absent stays absent: an unstamped set
    * is not evidence about any bench.
+   *
+   * A set carrying reported reps in reserve is written whatever the verdict, and keeps
+   * the report: the row is the only place it is stored (VW-499).
    */
-  async harvestFailureAnchor(set: StoredSet): Promise<FailureVerdict> {
+  async harvestFailureAnchor(set: StoredSet, reportedRir?: number): Promise<FailureVerdict> {
     if (set.exerciseId === undefined || set.userId === undefined) {
       return Promise.resolve('not_candidate');
     }
     const evaluation = evaluateFailureCandidate(set, this.harvestContext(set));
-    if (evaluation.verdict === 'not_candidate') return evaluation.verdict;
+    const reported = reportedRir ?? this.reportedRirOf(set.id);
+    if (evaluation.verdict === 'not_candidate' && reported === undefined) return evaluation.verdict;
     const setupId = this.storedSetupIdOf(set);
+    const anchor = toFailureAnchor(
+      set,
+      set.userId,
+      set.exerciseId,
+      randomUUID(),
+      evaluation,
+      setupId === undefined ? {} : { setupId },
+    );
     await this.putFailureAnchor(
-      toFailureAnchor(
-        set,
-        set.userId,
-        set.exerciseId,
-        randomUUID(),
-        evaluation,
-        setupId === undefined ? {} : { setupId },
-      ),
+      reported === undefined ? anchor : { ...anchor, selfReportedRir: reported },
     );
     return evaluation.verdict;
+  }
+
+  /** The report on a set: the current filter version's row first, else the newest older one. */
+  private reportedRirOf(setId: string): number | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT self_reported_rir FROM failure_anchors
+          WHERE set_id = ? AND self_reported_rir IS NOT NULL
+          ORDER BY filter_version = ? DESC, rowid DESC LIMIT 1`,
+      )
+      .get(setId, FAILURE_FILTER_VERSION) as { self_reported_rir: number } | undefined;
+    return row?.self_reported_rir;
+  }
+
+  async getReportedRir(setId: string): Promise<ReportedRir | undefined> {
+    const exact = this.reportedRirOf(setId);
+    if (exact !== undefined) return exact;
+    const bound = this.db
+      .prepare(`SELECT 1 FROM self_reports WHERE set_id = ? AND kind = ? AND question_code = ?`)
+      .get(setId, RIR_REPORT_KIND, RIR_AT_LEAST);
+    return bound === undefined ? undefined : RIR_FOUR_OR_MORE;
+  }
+
+  async putReportedRir(set: StoredSet, rir: ReportedRir | null): Promise<void> {
+    await this.transaction(async () => {
+      this.clearReportedRir(set.id);
+      if (rir === null) return;
+      if (rir !== RIR_FOUR_OR_MORE) {
+        await this.harvestFailureAnchor(set, rir);
+        return;
+      }
+      await this.putSelfReport({
+        id: randomUUID(),
+        userId: set.userId ?? LOCAL_USER_ID,
+        sessionId: set.sessionId,
+        setId: set.id,
+        kind: RIR_REPORT_KIND,
+        questionCode: RIR_AT_LEAST,
+        valueNum: 4,
+        recordedAt: new Date().toISOString(),
+      });
+    });
+  }
+
+  /** Every filter version's row, since a re-harvest carries a report forward from an older one. */
+  private clearReportedRir(setId: string): void {
+    this.db
+      .prepare(`DELETE FROM self_reports WHERE set_id = ? AND kind = ?`)
+      .run(setId, RIR_REPORT_KIND);
+    this.db
+      .prepare(`UPDATE failure_anchors SET self_reported_rir = NULL WHERE set_id = ?`)
+      .run(setId);
+    // Written only to hold the report, so it goes with it.
+    this.db
+      .prepare(`DELETE FROM failure_anchors WHERE set_id = ? AND filter_verdict = 'not_candidate'`)
+      .run(setId);
   }
 
   /** The setup currently stamped on a set row, or the caller's if there is no row. */
@@ -7253,6 +7479,26 @@ export class SqliteSessionStore implements SessionStore {
       .prepare(`SELECT * FROM reps WHERE set_id = ? ORDER BY rep_index ASC`)
       .all(setId) as unknown as RepRow[];
     return rows.map((row) => JSON.parse(row.payload) as StoredRep);
+  }
+
+  /**
+   * Every device session whose recorded span covers `at` (VW-1060), oldest first, whoever the
+   * lifter and whatever the kind. A row with no end, as a crash leaves it, spans only to its
+   * last set's end, or to its own start when it has no sets. Not on the port: only a replay
+   * asks. The free-weight day session is left out because no slot ever held it.
+   */
+  listSessionsSpanning(at: string): Promise<StoredSession[]> {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sessions
+          WHERE started_at <= ?
+            AND (ended_at > ? OR (ended_at IS NULL AND ? <= coalesce(
+                  (SELECT MAX(ended_at) FROM sets WHERE session_id = sessions.id), started_at)))
+            AND NOT (exercise_id IS NULL AND coalesce(exercise_name, '') = ?)
+          ORDER BY started_at ASC`,
+      )
+      .all(at, at, at, LOGGED_DAY_SESSION_NAME) as unknown as SessionRow[];
+    return Promise.resolve(rows.map(rowToSession));
   }
 }
 
@@ -7511,6 +7757,9 @@ function applyMigrations(db: DatabaseSync): void {
   if (current <= 54) {
     migrateV54ToV55(db);
   }
+  if (current <= 55) {
+    migrateV55ToV56(db);
+  }
 }
 
 function probeWriteLock(db: DatabaseSync, path: string): void {
@@ -7557,8 +7806,9 @@ function isSqliteBusy(err: unknown): boolean {
 function createSchemaIncompatibleError(path: string, found: number): Error {
   const message =
     `SQLite schema at ${path} has user_version=${found}; ` +
-    `expected ${SCHEMA_VERSION}. Automatic migration is not supported in v1. ` +
-    `Move or delete the file and let voltras-mcp recreate it.`;
+    `expected ${SCHEMA_VERSION}. This build cannot open it. ` +
+    `Keep the file: it holds the training history. Update voltras-mcp, or restore the copy ` +
+    `made before the last update.`;
   const err = new UserFacingError(message);
   (err as UserFacingError & { code: string }).code = 'SCHEMA_INCOMPATIBLE';
   return err;
@@ -8537,6 +8787,31 @@ function importedRestLearning(
   return existing.rest_learning === 0 && next.restSec === undefined ? 1 : existing.rest_learning;
 }
 
+/**
+ * The imported row, holding the stored weight and scale when someone already said what the
+ * trainer's number counts and the trainer has not changed it since (VW-1176). An answer may have
+ * doubled or halved the number, which only the trainer's unchanged text can vouch for. In every
+ * other case the trainer's number comes in unmarked: nothing in it says what it counts.
+ */
+function keepAnsweredWeight(
+  row: PlannedExerciseRow | undefined,
+  imported: StoredPlannedExercise,
+): StoredPlannedExercise {
+  const { targetWeightScale: _never, ...next } = imported;
+  const stored = row?.target_weight_lbs;
+  if (row === undefined || stored == null || !isPlannedWeightScale(row.target_weight_scale)) {
+    return next;
+  }
+  const sameText = (row.notes ?? undefined) === next.notes;
+  if (row.exercise_id !== next.exerciseId || !sameText || next.targetWeightLbs === undefined) {
+    return next;
+  }
+  const said = next.targetWeightLbs;
+  const answered = next.notes !== undefined && (stored === said * 2 || stored === said / 2);
+  if (stored !== said && !answered) return next;
+  return { ...next, targetWeightLbs: stored, targetWeightScale: row.target_weight_scale };
+}
+
 function sameExercise(row: PlannedExerciseRow | undefined, next: StoredPlannedExercise): boolean {
   if (row === undefined) return false;
   return (
@@ -8608,6 +8883,9 @@ function rowToPlannedExercise(row: PlannedExerciseRow): StoredPlannedExercise {
   if (row.target_reps_low !== null) out.targetRepsLow = row.target_reps_low;
   if (row.target_reps_high !== null) out.targetRepsHigh = row.target_reps_high;
   if (row.target_weight_lbs !== null) out.targetWeightLbs = row.target_weight_lbs;
+  if (isPlannedWeightScale(row.target_weight_scale)) {
+    out.targetWeightScale = row.target_weight_scale;
+  }
   if (row.target_rpe !== null) out.targetRpe = row.target_rpe;
   if (row.target_rir !== null) out.targetRir = row.target_rir;
   if (row.rest_sec !== null) out.restSec = row.rest_sec;
@@ -8621,6 +8899,10 @@ function rowToPlannedExercise(row: PlannedExerciseRow): StoredPlannedExercise {
   out.restLearning = row.rest_learning !== 0;
   if (row.external_id !== null) out.externalId = row.external_id;
   return out;
+}
+
+function isPlannedWeightScale(value: string | null): value is PlannedWeightScale {
+  return PLANNED_WEIGHT_SCALES.includes(value as PlannedWeightScale);
 }
 
 /** Same stance as `isTrainingIntent`: a stored word the schema does not name is no goal. */

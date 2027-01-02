@@ -28,6 +28,7 @@
 import { UserFacingError } from '../errors.js';
 import { buildLeaseLostPayload } from './channel-payloads.js';
 import type { ChannelPublisher } from './channel-publisher.js';
+import { isLoanRevoked } from './loan-scope.js';
 
 /**
  * Thrown by {@link LeaseFence.check}. `code` is what `mapSdkError` reads, so a
@@ -101,13 +102,15 @@ export interface LeaseFence {
  *
  * `lease_lost` is published at most once per fence: the lease is gone, and one
  * event per abandoned write would be noise on a channel the model reads inline.
+ * A loan publishes none: the coach may still hold the lease, and the command
+ * runner tells it that the tap was not confirmed.
  */
 export function fence(deps: FenceDeps, tool: string): LeaseFence {
   const taken = deps.lease.generation();
   let reported = false;
   const intact = (): boolean => deps.lease.generation() === taken && !deps.lease.isTransferring();
   const report = (slot: string): void => {
-    if (reported) return;
+    if (reported || isLoanRevoked()) return;
     reported = true;
     deps.channels.forSlot(slot).publish(buildLeaseLostPayload({ tool, slot }));
   };

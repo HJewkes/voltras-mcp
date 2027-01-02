@@ -1,5 +1,5 @@
 {
-  "definitionHash": "af0b04dd7171e05a4e9df17878869a6e256303c9a451a19a0f5eb5fd2666d596",
+  "definitionHash": "390fe3dd81305ded8e089c2fb31bdaed56946755e4a4ada40e6261bf8fa52b68",
   "viewport": {
     "width": 1440,
     "height": 900
@@ -16,11 +16,11 @@
         "kind": "idle"
       },
       "assertedText": ["No Voltra connected", "VELOCITY · this set"],
-      "assertedValues": ["Session 0/0 sets"],
+      "assertedValues": ["IDLE"],
       "width": 1440,
       "height": 900,
-      "bytes": 45937,
-      "sha256": "d24211c1385a2315a0673f6f839e6403a29a7833de32d3f9f728feed49243dc7"
+      "bytes": 41969,
+      "sha256": "5d6fd1eb67107731c82c104d48a9844f1bbfcb37b5e6dca759cc5cd7c5d10135"
     },
     {
       "name": "checkin",
@@ -105,13 +105,13 @@
         "1/8 sets",
         "SET REPS LBS RPE 1 5 140 —",
         "SET VERDICT 5 Reps 140 lbs 12%",
-        "Next · Cable Chest Press · set 2 of 3",
+        "Next: Cable Chest Press, set 2 of 3",
         "PACE on pace"
       ],
       "width": 1440,
       "height": 900,
-      "bytes": 118116,
-      "sha256": "d2e8dc792450a94fce1fe91f0f4f63dc2872d5d88c816a860e42e5c45c7f0d61"
+      "bytes": 123533,
+      "sha256": "69fd379da15556e0eb8f09ba65e2ed4bb07825b9470a23753928ed0d2db65618"
     },
     {
       "name": "session-summary",
@@ -123,18 +123,38 @@
         "kind": "sessions-ended",
         "minSessions": 3
       },
-      "assertedText": ["Session complete", "RIR · Calibrating", "NEXT TIME · REPS VS PLAN"],
+      "assertedText": ["Session complete", "RIR · Calibrating", "Next time"],
       "assertedValues": [
-        "1 exercise · 2 sets · 10 reps · 1,400 lb",
-        "Cable Chest Fly HOW IT MOVED · WORST SET #2 · VL12% Good VEL ROM TEMPO",
-        "VL 12%→12% e1RM 163→163 · 0% #1 5 140 lb VL12% #2 5 140 lb VL12%",
-        "NEXT TIME · REPS VS PLAN 135 lb Back off 5 lb 2×12–15 5 5 Moved well · missed reps",
-        "Cable Chest Fly #1 working 5 140 lb 12% 0.7 163 lb #2 working 5 140 lb 12% 0.7 163 lb"
+        "1 lift 2 sets 10 reps 1,400 lb lifted",
+        "Cable Chest Fly Reps Plan 2×12–15",
+        "Set Reps Load Slowed 1 5 140 lb 12% 2 5 140 lb 12%",
+        "Good Set 2 slowed 12% · range and tempo held Est. max 163→163 · 0%",
+        "Next time 135 lb Back off 5 lb Moved well · missed reps"
       ],
       "width": 1440,
       "height": 900,
-      "bytes": 76028,
-      "sha256": "2565bdaf40ea806a9e3e96787803fc3ad77b908b27243c9c4c9cdf33326f2fce"
+      "bytes": 78138,
+      "sha256": "f64fc72537ba56e07736f49c1382d6fc3b09250115efe2654118c7e08d4378e4"
+    },
+    {
+      "name": "session-summary-tablet",
+      "scenario": "planned",
+      "route": "/app#/summary",
+      "caption": "The session summary on an iPad held upright, with the cards in two columns.",
+      "file": "session-summary-tablet.png",
+      "waitFor": {
+        "kind": "sessions-ended",
+        "minSessions": 3
+      },
+      "assertedText": ["Session complete", "Next time"],
+      "assertedValues": [
+        "Set Reps Load Slowed 1 5 140 lb 12% 2 5 140 lb 12%",
+        "Next time 135 lb Back off 5 lb Moved well · missed reps"
+      ],
+      "width": 820,
+      "height": 1180,
+      "bytes": 73522,
+      "sha256": "bc34ef17495e687e9399854d980273afa012c71939555cbcdd701d2f47d0e923"
     },
     {
       "name": "plan-builder",

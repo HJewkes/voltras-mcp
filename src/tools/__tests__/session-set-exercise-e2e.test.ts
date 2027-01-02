@@ -216,6 +216,7 @@ function setup(): Harness {
   const store = makeStore();
   const exercises = makeExercises({ 'bench-press': BENCH, 'back-squat': SQUAT });
   const client = {
+    recordingState: 'ready',
     startRecording: vi.fn().mockResolvedValue(undefined),
     endSet: vi.fn().mockResolvedValue(undefined),
     isRowingActive: false,

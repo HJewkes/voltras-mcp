@@ -1556,7 +1556,7 @@ describe('metrics.compute — vbt.rir', () => {
         sessionCount: 2,
         rirRange: [0, 5],
         intensityRange: [0.7, 0.9],
-        anchorSources: { failure: 2, selfReport: 1 },
+        anchorSources: { failure: 3, selfReport: 0 },
         observedFrom: '2026-08-01T00:00:00.000Z',
         observedTo: '2026-09-01T00:00:00.000Z',
       },

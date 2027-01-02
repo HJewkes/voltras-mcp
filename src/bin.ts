@@ -8,9 +8,13 @@ if (problem) {
 }
 
 // Dynamic so the check above runs before the import graph reaches node:sqlite.
-import('./server.js')
-  .then((m) => m.runServer())
-  .catch((err) => {
-    console.error(err);
-    process.exit(1);
-  });
+const [, , command, ...args] = process.argv;
+const run = async (): Promise<void> => {
+  if (command === 'serve') return (await import('./serve.js')).runServe();
+  if (command === 'stop') return (await import('./stop-command.js')).runStop(args);
+  return (await import('./server.js')).runServer();
+};
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

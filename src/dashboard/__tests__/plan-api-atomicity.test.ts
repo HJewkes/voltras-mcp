@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { LiftUnitsSource } from '../../plan/lift-units.js';
 import type { ServerState } from '../../state/server-state.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 import { updatePlannedExercise } from '../plan-api.js';
@@ -34,6 +35,10 @@ function openStore(): SessionStore {
 function storePair(connections: 1 | 2): [SessionStore, SessionStore] {
   const a = openStore();
   return [a, connections === 1 ? a : openStore()];
+}
+
+function unitsOf(store: SessionStore): LiftUnitsSource {
+  return { store, exercises: { getById: () => undefined } };
 }
 
 beforeEach(() => {
@@ -89,8 +94,8 @@ describe.each([1, 2] as const)('planned-exercise PATCH with %i connection(s)', (
     await seedBand(a);
 
     const results = await Promise.allSettled([
-      updatePlannedExercise(a, ROW_ID, { targetRepsLow: 9 }),
-      updatePlannedExercise(b, ROW_ID, { targetRepsHigh: 7 }),
+      updatePlannedExercise(a, unitsOf(a), ROW_ID, { targetRepsLow: 9 }),
+      updatePlannedExercise(b, unitsOf(b), ROW_ID, { targetRepsHigh: 7 }),
     ]);
 
     const rejected = results.filter((r) => r.status === 'rejected');
@@ -110,7 +115,9 @@ describe.each([1, 2] as const)('planned-exercise PATCH with %i connection(s)', (
     const [a] = storePair(connections);
     await seedBand(a);
 
-    await expect(updatePlannedExercise(a, ROW_ID, { targetRepsLow: 12 })).rejects.toMatchObject({
+    await expect(
+      updatePlannedExercise(a, unitsOf(a), ROW_ID, { targetRepsLow: 12 }),
+    ).rejects.toMatchObject({
       code: 'invalid_input',
     });
 
@@ -123,7 +130,9 @@ describe.each([1, 2] as const)('planned-exercise PATCH with %i connection(s)', (
   it('reports not_found for a missing row', async () => {
     const [a] = storePair(connections);
 
-    await expect(updatePlannedExercise(a, 'missing', { targetSets: 4 })).rejects.toMatchObject({
+    await expect(
+      updatePlannedExercise(a, unitsOf(a), 'missing', { targetSets: 4 }),
+    ).rejects.toMatchObject({
       code: 'not_found',
     });
   });

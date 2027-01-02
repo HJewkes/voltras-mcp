@@ -1,0 +1,71 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "two owners are both let in",
+      "file": "src/state/unit-owner.ts",
+      "find": "    if (!lock.acquire(0)) {\n",
+      "replace": "    lock.acquire(0);\n    if (this.lockPath === '') {\n",
+      "kills": [
+        "two owners never hold the units together, and the first keeps them",
+        "a server that a client started is refused a scan, a connect and a passive scan while serve has the units"
+      ]
+    },
+    {
+      "name": "a refused owner deletes the holder's lock file",
+      "file": "src/state/unit-owner.ts",
+      "find": "      lock.release();\n",
+      "replace": "      lock.release();\n      process.getBuiltinModule('node:fs').rmSync(this.lockPath);\n",
+      "kills": ["two owners never hold the units together, and the first keeps them"]
+    },
+    {
+      "name": "a second claim by the holder is refused",
+      "file": "src/state/unit-owner.ts",
+      "find": "    if (this.lock !== undefined) return;\n",
+      "replace": "",
+      "kills": ["two owners claim once: a second claim by the holder is no refusal"]
+    },
+    {
+      "name": "a session takes the lock at boot",
+      "file": "src/state/server-state.ts",
+      "find": "  if (usesRadio) claimBeforeRadioUse(manager, unitOwner);",
+      "replace": "  if (usesRadio) unitOwner.claim();",
+      "kills": ["a server that a client started takes no lock until its first scan, then holds it"]
+    },
+    {
+      "name": "a scan claims nothing",
+      "file": "src/state/unit-owner.ts",
+      "find": "    owner.claim();\n    return scan.call",
+      "replace": "    return scan.call",
+      "kills": [
+        "a server that a client started takes no lock until its first scan, then holds it",
+        "a server that a client started is refused a scan, a connect and a passive scan while serve has the units"
+      ]
+    },
+    {
+      "name": "a connect claims nothing",
+      "file": "src/state/unit-owner.ts",
+      "find": "    owner.claim();\n    return connect.call",
+      "replace": "    return connect.call",
+      "kills": [
+        "a server that a client started is refused a scan, a connect and a passive scan while serve has the units"
+      ]
+    },
+    {
+      "name": "a refused passive scan says it is on",
+      "file": "src/tools/device-tools.ts",
+      "find": "        state.unitOwner?.claim();\n",
+      "replace": "",
+      "kills": [
+        "a server that a client started is refused a scan, a connect and a passive scan while serve has the units"
+      ]
+    },
+    {
+      "name": "a practice unit takes the lock",
+      "file": "src/state/server-state.ts",
+      "find": "const usesRadio = config.adapter === 'node';",
+      "replace": "const usesRadio = true;",
+      "kills": ["a server that a client started takes no lock for a practice unit"]
+    }
+  ]
+}

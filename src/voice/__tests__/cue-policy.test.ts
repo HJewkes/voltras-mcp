@@ -142,7 +142,13 @@ describe('decideCue — set_started → set_intro', () => {
 
 describe('decideCue — set_target_reached → target_hit', () => {
   it('extracts target + actual rep counts', () => {
-    const event = buildSetTargetReachedPayload(activeSet([makeRep(1, 800, 500)]), device, 8, 5);
+    const event = buildSetTargetReachedPayload(
+      activeSet([makeRep(1, 800, 500)]),
+      device,
+      8,
+      5,
+      'server',
+    );
     expect(decideCue(event)).toEqual({
       category: 'target_hit',
       slots: { target: 8, actual: 5 },

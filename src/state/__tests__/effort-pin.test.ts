@@ -24,7 +24,7 @@ const NOW_MODEL: RirVelocityModel = {
   sessionCount: 3,
   rirRange: [0, 5],
   intensityRange: [0.6, 0.85],
-  anchorSources: { failure: 2, selfReport: 4 },
+  anchorSources: { failure: 6, selfReport: 0 },
   observedFrom: new Date(Date.now() - 10 * 86_400_000).toISOString(),
   observedTo: new Date(Date.now() - 86_400_000).toISOString(),
   heldOutErrorReps: 1,

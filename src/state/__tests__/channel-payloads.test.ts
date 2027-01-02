@@ -901,7 +901,7 @@ describe('buildSetTargetReachedPayload', () => {
 
   it('emits advisory cue meta + content with set_so_far block', () => {
     const set = activeSet([makeRep(1, 850, 500), makeRep(2, 700, 450)]);
-    const { meta, content } = buildSetTargetReachedPayload(set, device, 8, 2);
+    const { meta, content } = buildSetTargetReachedPayload(set, device, 8, 2, 'device');
     expect(meta).toMatchObject({
       source: 'voltras',
       event_type: 'set_target_reached',
@@ -909,6 +909,7 @@ describe('buildSetTargetReachedPayload', () => {
       session_id: 'sess-1',
       target_rep_count: '8',
       actual_rep_count: '2',
+      rep_count_source: 'device',
     });
     expect(meta.auto_stopped).toBeUndefined();
     const parsed = JSON.parse(content);

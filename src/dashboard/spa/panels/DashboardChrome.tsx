@@ -23,15 +23,26 @@
  * truthful TopBar.
  */
 import React, { useEffect, useRef } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { useStore } from 'zustand';
-import { ScaleIcon, TargetIcon, type SideNavItem } from '@titan-design/react-ui';
-import { DashboardShell, workoutNavItems, type SessionState } from '@titan-design/react-ui/workout';
+import {
+  AppShell,
+  ScaleIcon,
+  TargetIcon,
+  primitiveBreakpoints,
+  type SideNavItem,
+} from '@titan-design/react-ui';
+import { workoutNavItems, type SessionState } from '@titan-design/react-ui/workout';
 
 import { dashboardStore } from '../store';
-import { buildSessionState, buildTopBarDevices } from '../adapter';
+import { buildSessionState } from '../adapter';
 import { routeHash, type Route } from '../routing';
+import { isOnTheMac } from '../devices/devices-model';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage';
+import { ChromeTopBar } from './ChromeTopBar';
+import { LoadBanner } from './LoadBanner';
 import { PinnedLiveStripSlot } from './PinnedLiveStripSlot';
+import { StopLine } from './StopLine';
 
 /**
  * Nav key ⇄ route. The nav rail renders exactly these, in this order: what is
@@ -44,6 +55,7 @@ export const NAV_ROUTES: Record<string, Route> = {
   goals: { name: 'goals' },
   checkin: { name: 'checkin' },
   body: { name: 'body' },
+  phones: { name: 'devices' },
 };
 
 const GOALS_NAV_ITEM: SideNavItem = {
@@ -58,10 +70,36 @@ const CHECKIN_NAV_ITEM: SideNavItem = {
   icon: <ScaleIcon size={20} color="currentColor" />,
 };
 
-/** titan's categories plus Goals and Check-in, keyed and ordered by {@link NAV_ROUTES}. */
+/** titan has no phone icon, so this one is drawn to match its 24-unit stroke set. */
+const PHONES_NAV_ITEM: SideNavItem = {
+  key: 'phones',
+  label: 'Phones',
+  icon: (
+    <svg
+      width={20}
+      height={20}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+    >
+      <rect x={6} y={2} width={12} height={20} rx={2.5} />
+      <path d="M11 18h2" strokeLinecap="round" />
+    </svg>
+  ),
+};
+
+/** titan's categories plus this app's own items, keyed and ordered by {@link NAV_ROUTES}. */
 const NAV_ITEMS = Object.keys(NAV_ROUTES).flatMap((key) =>
-  [...workoutNavItems, GOALS_NAV_ITEM, CHECKIN_NAV_ITEM].filter((item) => item.key === key),
+  [...workoutNavItems, GOALS_NAV_ITEM, CHECKIN_NAV_ITEM, PHONES_NAV_ITEM].filter(
+    (item) => item.key === key,
+  ),
 );
+
+/** A paired phone cannot pair or revoke, so its rail has no Phones entry. */
+function navItemsHere(): SideNavItem[] {
+  return isOnTheMac() ? NAV_ITEMS : NAV_ITEMS.filter((item) => item !== PHONES_NAV_ITEM);
+}
 
 /** The nav key a route highlights. Inverse of {@link NAV_ROUTES}. */
 export function navKeyForRoute(route: Route): string {
@@ -81,6 +119,8 @@ export function navKeyForRoute(route: Route): string {
       return 'goals';
     case 'checkin':
       return 'checkin';
+    case 'devices':
+      return 'phones';
   }
 }
 
@@ -99,6 +139,7 @@ export function liveNavKey(state: SessionState, activeKey: string): string | nul
 
 /** Live and body are both read-at-a-distance wall surfaces; the rest are operator documents. */
 function subtitleForRoute(route: Route): string {
+  if (route.name === 'devices') return 'phones and iPads';
   return route.name === 'live' || route.name === 'body' ? 'wall dashboard' : 'planning';
 }
 
@@ -130,6 +171,29 @@ function useNavSelectedShim(activeKey: string): React.RefObject<HTMLDivElement> 
   return ref;
 }
 
+const isPhoneWidth = (width: number): boolean => width > 0 && width < primitiveBreakpoints.sm;
+
+/**
+ * The one-screen frame, padded clear of the notch and the home indicator (VW-1127). Every inset
+ * is 0 on a desktop. On a phone titan's bottom nav bar pads itself by the bottom inset, so the
+ * frame adds it only where the nav is a side rail; the test is titan's `navPlacementForWidth`.
+ */
+export function frameStyle(windowWidth: number): React.CSSProperties {
+  const isBottomBar = isPhoneWidth(windowWidth);
+  return {
+    height: '100vh',
+    width: '100vw',
+    display: 'flex',
+    overflow: 'hidden',
+    boxSizing: 'border-box',
+    backgroundColor: 'var(--color-background-base)',
+    paddingTop: 'env(safe-area-inset-top)',
+    paddingRight: 'env(safe-area-inset-right)',
+    paddingBottom: isBottomBar ? 0 : 'env(safe-area-inset-bottom)',
+    paddingLeft: 'env(safe-area-inset-left)',
+  };
+}
+
 /** Inset on the page gutter, the same as the live strip, so both pinned rows line up. */
 function PinnedHeader({ children }: { children: React.ReactNode }): React.JSX.Element {
   return <div style={{ padding: `${PAGE_PADDING}px ${PAGE_PADDING}px 0` }}>{children}</div>;
@@ -153,45 +217,54 @@ export function DashboardChrome(props: {
   children: React.ReactNode;
 }): React.JSX.Element {
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);
-  const status = useStore(dashboardStore, (s) => s.status);
-
-  const devices = snapshot ? buildTopBarDevices(snapshot, status) : [];
   const sessionState: SessionState = snapshot ? buildSessionState(snapshot) : 'idle';
   const activeKey = navKeyForRoute(props.route);
   const liveKey = liveNavKey(sessionState, activeKey);
   const shellRef = useNavSelectedShim(activeKey);
+  const { width } = useWindowDimensions();
+  // The live page's corner would cover the load buttons. A phone has the switch in its strip.
+  const isPhone = isPhoneWidth(width);
+  const hasUnitToggle = props.route.name === 'live' && !isPhone && snapshot?.control === 'load';
 
   return (
-    <div
-      ref={shellRef}
-      style={{ height: '100vh', width: '100vw', display: 'flex', overflow: 'hidden' }}
-    >
+    <div ref={shellRef} style={frameStyle(width)}>
       {/* Every route sets its own page gutter, so titan's default content padding would double it. */}
-      <DashboardShell
+      <AppShell
+        brand="voltras"
         contentPadding="none"
         activeKey={activeKey}
-        navItems={NAV_ITEMS}
+        navItems={navItemsHere()}
         liveKey={liveKey}
-        state={sessionState}
-        devices={devices}
-        subtitle={subtitleForRoute(props.route)}
+        topBar={
+          <ChromeTopBar
+            state={sessionState}
+            subtitle={subtitleForRoute(props.route)}
+            hasUnitToggle={hasUnitToggle}
+          />
+        }
         onNavigate={(key) => {
           const target = NAV_ROUTES[key];
           if (target !== undefined) window.location.hash = routeHash(target);
         }}
       >
-        {props.scroll === true ? (
-          <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
-            {props.header != null && <PinnedHeader>{props.header}</PinnedHeader>}
-            <PinnedLiveStripSlot route={props.route} />
-            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+        <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+          <LoadBanner />
+          <StopLine />
+          {props.scroll === true ? (
+            <>
+              {props.header != null && <PinnedHeader>{props.header}</PinnedHeader>}
+              <PinnedLiveStripSlot route={props.route} />
+              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+                {props.children}
+              </div>
+            </>
+          ) : (
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
               {props.children}
             </div>
-          </div>
-        ) : (
-          props.children
-        )}
-      </DashboardShell>
+          )}
+        </div>
+      </AppShell>
     </div>
   );
 }

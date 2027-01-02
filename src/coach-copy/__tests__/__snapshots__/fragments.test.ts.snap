@@ -125,6 +125,151 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says what a calibrating goal still waits on, so a starting ramp never reads as a target based on the lifter’s own lifts.",
     "text": "{{sessions}} to calibrate.",
   },
+  "chrome.load-banner.a-unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "A unit",
+  },
+  "chrome.load-banner.check": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "Check the unit, then reconnect.",
+  },
+  "chrome.load-banner.day": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "1 day ago",
+  },
+  "chrome.load-banner.days": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{count}} days ago",
+  },
+  "chrome.load-banner.each": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{weight}} each",
+  },
+  "chrome.load-banner.hour": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "1 hour ago",
+  },
+  "chrome.load-banner.hours": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{count}} hours ago",
+  },
+  "chrome.load-banner.just-now": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "just now",
+  },
+  "chrome.load-banner.left": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "Left",
+  },
+  "chrome.load-banner.minute": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "1 minute ago",
+  },
+  "chrome.load-banner.minutes": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{count}} minutes ago",
+  },
+  "chrome.load-banner.one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{unit}} may still be loaded",
+  },
+  "chrome.load-banner.one-with": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{unit}} may still be loaded: {{weight}}",
+  },
+  "chrome.load-banner.right": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "Right",
+  },
+  "chrome.load-banner.seen": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "Last seen {{ago}}.",
+  },
+  "chrome.load-banner.sides": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "{{left}} left, {{right}} right",
+  },
+  "chrome.load-banner.stopping": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "Voltras is stopping. The weight may still be on.",
+  },
+  "chrome.load-banner.units": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "The units may still be loaded",
+  },
+  "chrome.load-banner.units-with": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A unit holds its load with no link and no server, so the banner says what was last seen on it and never that it is free. The owner gave these words for VW-1281.",
+    "text": "May still be loaded: {{weight}}",
+  },
+  "chrome.units.connected": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "{{unit}} connected",
+  },
+  "chrome.units.free": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "not loaded",
+  },
+  "chrome.units.left": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "Left unit",
+  },
+  "chrome.units.loaded": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "{{load}} loaded",
+  },
+  "chrome.units.loaded-unknown": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "loaded, weight not known",
+  },
+  "chrome.units.lost": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "{{unit}} not connected",
+  },
+  "chrome.units.may-be-loaded": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "may be loaded",
+  },
+  "chrome.units.none": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "No unit connected",
+  },
+  "chrome.units.right": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "Right unit",
+  },
+  "chrome.units.unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a question mark. Free is said only when the unit itself reports it.",
+    "text": "Unit",
+  },
   "composer.adherence-none": {
     "sourceKind": "engineering-default",
     "sourceRef": "An empty calendar is not a shortfall, so the line says there is nothing to compare.",
@@ -168,12 +313,22 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
   "composer.load-clause": {
     "sourceKind": "engineering-default",
     "sourceRef": "States the planned load so a session inside normal training does not read as a cue to lighten it.",
-    "text": ", load held at {{weightLbs}} lb",
+    "text": ", load held at {{load}}",
   },
   "composer.load-clause-return": {
     "sourceKind": "engineering-default",
     "sourceRef": "States the re-entry load and that it is meant to be lighter, so the offer never asks for the load from before the break; the wording is ours.",
-    "text": ", starting at {{weightLbs}} lb, lighter on purpose after a break",
+    "text": ", starting at {{load}}, lighter on purpose after a break",
+  },
+  "composer.load-one-unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "One unit's planned load, inside a load clause; the wording is ours.",
+    "text": "{{each}} lb",
+  },
+  "composer.load-shared-bar": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Both numbers of a planned load on a shared bar, so neither can be taken for the other; the wording is ours.",
+    "text": "{{total}} lb total ({{each}} each)",
   },
   "composer.month-marker": {
     "sourceKind": "engineering-default",
@@ -425,25 +580,55 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Hwang 2017, https://pubmed.ncbi.nlm.nih.gov/28328712/; Ogasawara 2011, https://pubmed.ncbi.nlm.nih.gov/21771261/",
     "text": "Last time · {{date}}, before a break",
   },
-  "live.derived-targets.set-count": {
-    "sourceKind": "engineering-default",
-    "sourceRef": "Marks targets copied from the lifter’s last session of the exercise so they never read as the coach’s prescription; the date shows how old they are.",
-    "text": "{{line}} (last time)",
-  },
   "live.effort.accessible-label": {
     "sourceKind": "engineering-default",
     "sourceRef": "Puts the basis in the accessible label, because the tooltip that shows it needs a hover.",
     "text": "{{caption}}. Basis: {{basis}}",
+  },
+  "live.effort.answer.many": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a measured figure.",
+    "text": "reps in reserve",
+  },
+  "live.effort.answer.one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a measured figure.",
+    "text": "rep in reserve",
   },
   "live.effort.assumed-tier": {
     "sourceKind": "engineering-default",
     "sourceRef": "Labels the effort figure as a target or an assumption so it never reads as a measured reading.",
     "text": "{{text}} (assumed tier)",
   },
+  "live.effort.failed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "Your last answer was not saved.",
+  },
   "live.effort.plan-target": {
     "sourceKind": "engineering-default",
     "sourceRef": "Labels the effort figure as a target or an assumption so it never reads as a measured reading.",
     "text": "Target {{text}}",
+  },
+  "live.effort.question": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Asks for the lifter’s own count and labels the answer as theirs, so it never reads as a measured figure.",
+    "text": "How many more reps could you do?",
+  },
+  "live.effort.saved": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names the set the answer went to.",
+    "text": "Saved to set {{set}}",
+  },
+  "live.effort.undo.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names what the tap does.",
+    "text": "Undo",
+  },
+  "live.effort.undo.for": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how long the undo stays, so its going away is no surprise.",
+    "text": "Undo for {{seconds}} s",
   },
   "live.exertion.reading": {
     "sourceKind": "engineering-default",
@@ -454,6 +639,286 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceKind": "engineering-default",
     "sourceRef": "Velocity loss is a ratio against the first rep, so one rep has nothing to compare yet.",
     "text": "warming up — velocity loss needs a second rep",
+  },
+  "live.fatigue-line.full-range": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States what the verdict word rests on (speed lost, range held) in one line on a phone, where the wall’s separate lights do not fit.",
+    "text": "Full range on every rep",
+  },
+  "live.fatigue-line.full-range-short": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "The same reading, shortened where the line also names the tempo so it stays one line.",
+    "text": "full range",
+  },
+  "live.fatigue-line.last-rep-short": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "The verdict reacts to a last rep under 90% of the set’s range while a short rep is under 75%, so without this the line would claim full range beside a word range had changed.",
+    "text": "last rep a bit short",
+  },
+  "live.fatigue-line.short-rep.many": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States what the verdict word rests on (speed lost, range held) in one line on a phone, where the wall’s separate lights do not fit.",
+    "text": "{{count}} short reps",
+  },
+  "live.fatigue-line.short-rep.one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States what the verdict word rests on (speed lost, range held) in one line on a phone, where the wall’s separate lights do not fit.",
+    "text": "1 short rep",
+  },
+  "live.fatigue-line.slower": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States what the verdict word rests on (speed lost, range held) in one line on a phone, where the wall’s separate lights do not fit.",
+    "text": "{{lossPct}}% slower",
+  },
+  "live.fatigue-line.tempo-off": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Tempo alone can change the verdict word, so the line names it whenever it is off.",
+    "text": "Tempo off",
+  },
+  "live.last-set.curve-chart": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says which rep the bright curve is and what the faint ones are.",
+    "text": "Speed through the last rep, earlier reps behind",
+  },
+  "live.last-set.done": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says which set the line under it reads.",
+    "text": "Set {{set}} done: {{reps}}",
+  },
+  "live.last-set.done-at-load": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says which set the line under it reads, with the load it was done at.",
+    "text": "Set {{set}} done: {{reps}} at {{load}}",
+  },
+  "live.last-set.range-chart": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "The range bars look like the speed bars above them, so they carry a label.",
+    "text": "Range of each rep",
+  },
+  "live.load.again": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Set {{load}} again",
+  },
+  "live.load.applied": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Applied",
+  },
+  "live.load.apply": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Apply",
+  },
+  "live.load.ask": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Set {{load}}?",
+  },
+  "live.load.ask-now": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Now {{load}}.",
+  },
+  "live.load.bar-note": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "5 lb on each unit is 10 lb in total.",
+  },
+  "live.load.changed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "The load changed since you looked. Check the number and tap again.",
+  },
+  "live.load.check-both": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Check both units' screens.",
+  },
+  "live.load.check-unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Check the unit's screen.",
+  },
+  "live.load.confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Set and confirmed",
+  },
+  "live.load.each": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "{{lbs}} lb each",
+  },
+  "live.load.each-unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "each unit",
+  },
+  "live.load.extra-load": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit has chains or eccentric set. Ask the coach.",
+  },
+  "live.load.heavier": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "+5",
+  },
+  "live.load.lighter": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "−5",
+  },
+  "live.load.lighter-start": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Lighter start",
+  },
+  "live.load.loads-differ": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "The two units are set to different loads. Ask the coach.",
+  },
+  "live.load.may-be-loaded": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A cable may be loaded.",
+  },
+  "live.load.no-offer": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "No planned load",
+  },
+  "live.load.not-confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Not confirmed. Do not lift.",
+  },
+  "live.load.now-both": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "On the units now",
+  },
+  "live.load.now-one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "On the unit now",
+  },
+  "live.load.one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "{{lbs}} lb",
+  },
+  "live.load.or-release": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Or release the load.",
+  },
+  "live.load.other-mode": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit is not in Weight Training. Ask the coach.",
+  },
+  "live.load.out-of-range": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit cannot be set to that.",
+  },
+  "live.load.over-limit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "That is over your load limit.",
+  },
+  "live.load.planned": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Planned",
+  },
+  "live.load.releasing": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit is still releasing its load.",
+  },
+  "live.load.sending": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Setting {{load}}. Wait.",
+  },
+  "live.load.settings-unknown": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit has not reported its settings. Ask the coach.",
+  },
+  "live.load.too-heavy": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "That is too far over the planned load. Ask the coach.",
+  },
+  "live.load.total": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "{{total}} lb total ({{lbs}} each)",
+  },
+  "live.load.total-alone": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "{{total}} lb total",
+  },
+  "live.load.total-short": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "{{total}} lb",
+  },
+  "live.load.tried": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Tried to set {{load}}.",
+  },
+  "live.load.unit-missing": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "A unit this exercise uses is not connected.",
+  },
+  "live.load.yes": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; the lines for refusals follow the server.",
+    "text": "Set {{load}}",
+  },
+  "live.release.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",
+    "text": "Release load",
+  },
+  "live.release.hold": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "A phone sits in a pocket during a set, so one touch must do nothing.",
+    "text": "Hold 1 second",
+  },
+  "live.release.not-confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",
+    "text": "Not confirmed. Use the unit's controls.",
+  },
+  "live.release.released": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",
+    "text": "Released",
+  },
+  "live.release.sending": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",
+    "text": "Releasing…",
+  },
+  "live.release.side-not-confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "With two units, names the one that may still be loaded.",
+    "text": "{{side}} unit not confirmed",
+  },
+  "live.release.sides-not-confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "With two units, names both when either may still be loaded.",
+    "text": "{{sides}} units not confirmed",
   },
   "live.rest-basis.default": {
     "sourceKind": "engineering-default",
@@ -469,6 +934,441 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceKind": "engineering-default",
     "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",
     "text": "Default rest for {{intent}}",
+  },
+  "live.rest.adjusted": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
+    "text": "Rest is now {{total}} (+{{added}} s)",
+  },
+  "live.rest.derived-adjusted": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",
+    "text": "{{base}} · now {{total}} (+{{added}} s)",
+  },
+  "live.rest.derived-total": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Marks a rest derived from the training goal so it never reads as the coach’s number; the rest lengths carry their own citations.",
+    "text": "{{base}} · {{total}}",
+  },
+  "live.rest.extend.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names what one tap adds.",
+    "text": "+30 s",
+  },
+  "live.rest.next-set": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names the set the rest leads into, from the plan.",
+    "text": "Next: {{exercise}}, set {{set}} of {{sets}}",
+  },
+  "live.rest.next-weight": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "The load card is away before a new lift, so this names the button that brings it back.",
+    "text": "Tap Next exercise to set its weight.",
+  },
+  "live.rest.skip.button": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names what the tap does.",
+    "text": "Skip",
+  },
+  "live.rest.skipped": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
+    "text": "Rest skipped",
+  },
+  "live.rest.tap.changed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "The rest was skipped just before that tap. Tap again to add time.",
+  },
+  "live.rest.tap.failed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "That tap may not have counted. Check the clock.",
+  },
+  "live.rest.tap.limit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "This rest is at its limit of added time.",
+  },
+  "live.rest.tap.over": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says why a tap changed nothing, so the lifter never waits on time that was not added.",
+    "text": "That rest is already over.",
+  },
+  "live.rest.total": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "States the rest length on the ring and what the lifter’s own taps added to it.",
+    "text": "Rest {{total}}",
+  },
+  "live.today.changed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "What changed",
+  },
+  "live.today.down": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "down {{load}} from last time",
+  },
+  "live.today.last-time": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "This workout last time",
+  },
+  "live.today.left-out": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "The total leaves out {{sets}} with no load on record.",
+  },
+  "live.today.lift-last-time": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "{{name}}, last time",
+  },
+  "live.today.muscles": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Muscles today",
+  },
+  "live.today.no-last-time": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Not done before in this plan.",
+  },
+  "live.today.no-lift-last-time": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "No sets on record.",
+  },
+  "live.today.no-trend": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "No sets on record in the last 12 weeks.",
+  },
+  "live.today.not-logged": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Nothing to compare with yet: {{names}}",
+  },
+  "live.today.old-plan": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Plan made {{date}}",
+  },
+  "live.today.same": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "same as last time",
+  },
+  "live.today.trend": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "{{name}}, last 12 weeks",
+  },
+  "live.today.trend-bar": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Heaviest working set of each week, bar total",
+  },
+  "live.today.trend-line": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Load",
+  },
+  "live.today.trend-one": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Heaviest working set of each week, one unit",
+  },
+  "live.today.trend-short": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "{{weeks}} on record so far. A trend needs three.",
+  },
+  "live.today.trends": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "Load over the last 12 weeks",
+  },
+  "live.today.up": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "up {{load}} from last time",
+  },
+  "live.today.week": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "These muscles this week",
+  },
+  "live.today.week-row": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says how the planned load compares with the last session of the lift, or how old the plan is. It gives no reason, because the plan stores none.",
+    "text": "{{done}} done, {{today}} today, {{planned}} planned",
+  },
+  "live.workout.ask-coach": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Ask the coach to change the exercise.",
+  },
+  "live.workout.ask-end": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "End the workout?",
+  },
+  "live.workout.ask-end-detail": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "{{sets}} done.",
+  },
+  "live.workout.ask-next": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Move to the next exercise?",
+  },
+  "live.workout.ask-next-detail": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "{{name}}. The load does not change.",
+  },
+  "live.workout.ask-start": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Start {{name}}?",
+  },
+  "live.workout.ask-start-detail": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "This starts recording. It puts no load on the units.",
+  },
+  "live.workout.busy": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The coach or another screen is changing something. Try again soon.",
+  },
+  "live.workout.cancel": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Cancel",
+  },
+  "live.workout.check-first": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Look at this screen before you try again.",
+  },
+  "live.workout.control-off": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "These buttons are switched off on the Mac.",
+  },
+  "live.workout.counts": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "{{exercises}}, {{sets}}",
+  },
+  "live.workout.end": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "End workout",
+  },
+  "live.workout.end-again": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Tap End workout again.",
+  },
+  "live.workout.ended": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The workout ended.",
+  },
+  "live.workout.ended-empty": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The workout ended with no set recorded.",
+  },
+  "live.workout.engaged": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A unit may still be loaded.",
+  },
+  "live.workout.following": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Next workout",
+  },
+  "live.workout.guest": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A guest is lifting. Ask the coach.",
+  },
+  "live.workout.half-ended": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A session is still open.",
+  },
+  "live.workout.half-moved": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Only one unit moved.",
+  },
+  "live.workout.last-exercise": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "This is the last cable exercise.",
+  },
+  "live.workout.link-failed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Only one unit is linked to the plan. The other links when you end the workout.",
+  },
+  "live.workout.may-be-loaded": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A unit may still be loaded. Use the unit's controls.",
+  },
+  "live.workout.move-again": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Tap Next exercise again to finish.",
+  },
+  "live.workout.next": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Next exercise",
+  },
+  "live.workout.no-cable-lift": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The units cannot record any lift in this workout.",
+  },
+  "live.workout.no-session": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "No workout is open.",
+  },
+  "live.workout.no-unit": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "No unit is connected.",
+  },
+  "live.workout.not-changed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Not changed.",
+  },
+  "live.workout.not-confirmed": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Not confirmed.",
+  },
+  "live.workout.not-ended": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The workout is still open.",
+  },
+  "live.workout.not-moved": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The exercise did not change.",
+  },
+  "live.workout.not-started": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The workout did not start.",
+  },
+  "live.workout.not-undone": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A session is still open. Tap End workout.",
+  },
+  "live.workout.old-screen": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "This screen was out of date. Look again before you tap.",
+  },
+  "live.workout.return-not-cleared": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "You are coming back after a break. Ask the coach first.",
+  },
+  "live.workout.sending": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Sending. Wait.",
+  },
+  "live.workout.session-open": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "A workout is already open.",
+  },
+  "live.workout.set-open": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Finish the set first.",
+  },
+  "live.workout.start": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Start workout",
+  },
+  "live.workout.start-no-load": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Starting puts no load on the units.",
+  },
+  "live.workout.started": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The workout started.",
+  },
+  "live.workout.still-done": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "The plan still counts it as done. Ask the coach.",
+  },
+  "live.workout.today": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Today's workout",
+  },
+  "live.workout.try-again": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Try again, or ask the coach.",
+  },
+  "live.workout.unlock": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Unlock",
+  },
+  "live.workout.unlock-for-next": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Hold 1 second for Next exercise",
+  },
+  "live.workout.unlock-hint": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Hold 1 second",
+  },
+  "live.workout.unlock-to-change": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Hold 1 second to change the workout",
+  },
+  "live.workout.yes-end": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "End",
+  },
+  "live.workout.yes-next": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Move",
+  },
+  "live.workout.yes-start": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what a tap will do, or what it did, in plain words. The owner approved the drawn screens in VW-1143; the lines for refusals and failures follow them.",
+    "text": "Start",
   },
   "summary.absent.no-bar-speed.label": {
     "sourceKind": "engineering-default",
@@ -500,6 +1400,11 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says why a column is empty, so a missing verdict never reads as a good or a bad one.",
     "text": "No working sets here. The verdict reads working sets only.",
   },
+  "summary.bar.loads.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says what the total on a shared bar adds up, and that the bar itself is not in it.",
+    "text": "Cables: {{own}} + {{other}}. Bar weight not measured.",
+  },
   "summary.disagreement.missed-reps.label": {
     "sourceKind": "engineering-default",
     "sourceRef": "The verdict reads bar speed, range and tempo while the recommendation reads reps against the plan, so the page names it when the two point opposite ways.",
@@ -530,20 +1435,55 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Most working sets were not short of the band, so the back-off came from another rule and the page does not blame the reps.",
     "text": "Moved well, but the plan backs off for a reason other than missed reps.",
   },
-  "summary.kicker.how-it-moved.label": {
-    "sourceKind": "engineering-default",
-    "sourceRef": "Heads the verdict column, which reads bar speed, range and tempo rather than reps.",
-    "text": "HOW IT MOVED",
-  },
   "summary.kicker.next-time.label": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Heads the recommendation column and says what it scores, which is reps against the plan.",
-    "text": "NEXT TIME · REPS VS PLAN",
+    "sourceRef": "Heads the recommendation on a card, whose rows already set the reps against the plan.",
+    "text": "Next time",
   },
-  "summary.kicker.verdict-set.label": {
+  "summary.last-session.label": {
     "sourceKind": "engineering-default",
-    "sourceRef": "Names the one set the verdict read, the working set with the most velocity loss.",
-    "text": "WORST SET #{{set}} · VL{{lossPct}}%",
+    "sourceRef": "States the working sets of the session before as recorded, beside next time’s load.",
+    "text": "Last: {{sets}}",
+  },
+  "summary.reason.form-held.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says in words what the range and tempo lights showed, so no meaning rests on colour.",
+    "text": "range and tempo held",
+  },
+  "summary.reason.range-cut.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the range of motion shrank enough to count as a form breakdown.",
+    "text": "range cut short",
+  },
+  "summary.reason.range-held.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the range of motion stayed full when the tempo did not.",
+    "text": "range held",
+  },
+  "summary.reason.range-short.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the range of motion shrank enough to warn about.",
+    "text": "range a bit short",
+  },
+  "summary.reason.set-slowed.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Names the one set the verdict read, the working set that slowed most, and by how much.",
+    "text": "{{set}} slowed {{lossPct}}%",
+  },
+  "summary.reason.tempo-held.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the tempo stayed steady when the range did not.",
+    "text": "tempo held",
+  },
+  "summary.reason.tempo-lost.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the tempo changed enough to count as a form breakdown.",
+    "text": "tempo lost",
+  },
+  "summary.reason.tempo-slipping.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the tempo changed enough to warn about.",
+    "text": "tempo slipping",
   },
   "summary.rir.calibrating.label": {
     "sourceKind": "engineering-default",
@@ -554,6 +1494,16 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceKind": "engineering-default",
     "sourceRef": "Says why no reps-in-reserve figure shows yet, so its absence never reads as a missing measurement.",
     "text": "Held back until fitted to your own sets.",
+  },
+  "summary.totals.one-unit-missing.many.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the volume total leaves out two-unit sets with only one unit on record.",
+    "text": "excl. {{count}} sets missing one unit",
+  },
+  "summary.totals.one-unit-missing.one.label": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Says the volume total leaves out a two-unit set with only one unit on record.",
+    "text": "excl. {{count}} set missing one unit",
   },
   "summary.totals.unloaded.many.label": {
     "sourceKind": "engineering-default",

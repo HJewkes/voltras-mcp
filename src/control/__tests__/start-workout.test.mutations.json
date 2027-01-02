@@ -1,0 +1,106 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "set.start is used in place of session.start",
+      "file": "src/control/start-workout.ts",
+      "find": "deps.handlers['session.start']",
+      "replace": "deps.handlers['set.start' as 'session.start']",
+      "kills": [
+        "start workout opens one session on each connected unit, on the first cable lift, linked to the plan",
+        "start workout sends nothing to a unit, startRecording included, and opens no set"
+      ]
+    },
+    {
+      "name": "a motor is switched on once the sessions are open",
+      "file": "src/control/start-workout.ts",
+      "find": "  const unlinked: string[] = [];\n",
+      "replace": "  const unlinked: string[] = [];\n  for (const { client } of slots) await client.startRecording();\n",
+      "kills": ["start workout sends nothing to a unit, startRecording included, and opens no set"]
+    },
+    {
+      "name": "the first session is left open when the second fails",
+      "file": "src/control/start-workout.ts",
+      "find": "if (!succeeded('session.start', slotId, started)) return undoStart(deps, plan, earlier);",
+      "replace": "if (!succeeded('session.start', slotId, started)) break;",
+      "kills": [
+        "start workout ends the first session when the second unit fails, and can be tapped again"
+      ]
+    },
+    {
+      "name": "the workout id is taken from the screen",
+      "file": "src/control/start-workout.ts",
+      "find": "(shownId ?? offered.template.id)",
+      "replace": "offered.template.id",
+      "kills": ["start workout is refused for any workout but the one offered today"]
+    },
+    {
+      "name": "the return is not checked beforehand",
+      "file": "src/control/start-workout.ts",
+      "find": "  await refuseUnclearedReturn(state, startingKind(state, undefined), undefined);\n",
+      "replace": "",
+      "kills": ["start workout is refused before anything starts while a return is not cleared"]
+    },
+    {
+      "name": "an unlinked session is not mentioned",
+      "file": "src/control/start-workout.ts",
+      "find": "if (unlinked.length === 0) return",
+      "replace": "if (unlinked.length >= 0) return",
+      "kills": [
+        "start workout keeps both sessions when one is not linked, and End workout links it"
+      ]
+    },
+    {
+      "name": "an undone start ends an idle session it did not open",
+      "file": "src/control/start-workout.ts",
+      "find": "slots.filter(({ live }) => !earlier.has(live.session?.sessionId))",
+      "replace": "slots.filter(() => earlier.size > 0)",
+      "kills": [
+        "start workout leaves an idle session alone when the other unit fails, and says it is open"
+      ]
+    },
+    {
+      "name": "a workout is offered while one is open or no unit is there",
+      "file": "src/control/start-workout.ts",
+      "find": "    freeUnits(state);\n    const",
+      "replace": "    const",
+      "kills": [
+        "the workout a screen may offer to start is null with no unit connected, a session open, or no cable lift in the workout"
+      ]
+    },
+    {
+      "name": "an uncleared return hides the workout",
+      "file": "src/control/start-workout.ts",
+      "find": "    freeUnits(state);\n    const",
+      "replace": "    freeUnits(state);\n    await refuseUnclearedReturn(state, startingKind(state, undefined), undefined);\n    const",
+      "kills": [
+        "the workout a screen may offer to start stays while a return is not cleared, because the refusal says what to do"
+      ]
+    },
+    {
+      "name": "a plan that cannot be read is not logged",
+      "file": "src/control/start-workout.ts",
+      "find": "!(err instanceof UserFacingError)",
+      "replace": "err === undefined",
+      "kills": [
+        "the workout a screen may offer to start is null, and logged, when the plan cannot be read"
+      ]
+    },
+    {
+      "name": "the workout is offered below its level",
+      "file": "src/control/release-load.ts",
+      "find": "isWorkoutOn ? readWorkout()",
+      "replace": "isWorkoutOn || true ? readWorkout()",
+      "kills": ["the workout a screen may offer to start is on the snapshot from level workout up"]
+    },
+    {
+      "name": "the polled lookup builds the block boundary",
+      "file": "src/tools/plan-tools.ts",
+      "find": "  return nextWorkoutFor(state, await resolveCurrentBlock(state.store, todayLocal()), undefined);",
+      "replace": "  const read = await resolveCurrentBlock(state.store, todayLocal());\n  return withBlockBoundary(state, await nextWorkoutFor(state, read, undefined));",
+      "kills": [
+        "the workout a screen may offer to start reads the plan alone, even for the first workout of a later block"
+      ]
+    }
+  ]
+}

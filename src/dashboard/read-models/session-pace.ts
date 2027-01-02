@@ -151,6 +151,15 @@ export function buildSessionPaceView(
   };
 }
 
+/** What {@link buildSessionPaceView} will plan for, before the workout starts. */
+export function estimateSessionMinutes(
+  planned: readonly StoredPlannedExercise[],
+  catalog: ExerciseCatalogLookup | undefined,
+): number | null {
+  const costs = plannedSetCosts(planned, catalog);
+  return costs.length === 0 ? null : toMinutes(remainingSeconds(costs, 0));
+}
+
 /**
  * Seconds the session runs behind its plan (negative when ahead): how late the
  * last working set ended against the plan's cadence, plus any rest taken beyond

@@ -116,6 +116,12 @@ export async function readTrainingDaysMatching(
   return trainingDaysOf(await store.listTrainingDayInstants(filter));
 }
 
+/** Whether the owner has a training day on a local date before the one `nowIso` falls on. */
+export async function hasTrainedBefore(store: TrainingDayStore, nowIso: string): Promise<boolean> {
+  const days = await readTrainingDaysMatching(store, { to: nowIso });
+  return days.some((day) => day < localDate(nowIso));
+}
+
 /**
  * The training days in the rolling window that ends at `nowIso`, oldest first.
  * `from` raises the lower edge, which is how the aging-out count asks what stays;

@@ -56,10 +56,12 @@ const SLOT_FREE_EVENTS = [
   'timer_complete',
   'voice_input_failed',
   'voice_input',
+  'voice_command_rejected',
   'voltras_available',
   'debug.push_test_channel',
   'isometric_result',
   'coach_line',
+  'ui_action',
 ];
 
 const BARE_CHANNELS = '(?<![\\w.])channels';
@@ -154,6 +156,14 @@ const SITES: Record<string, Site[]> = {
       count: 1,
     },
   ],
+  'state/event-hub.ts': [
+    {
+      event: 'any (sent on to every client)',
+      category: 'wrapper',
+      pattern: /channels\.publish\(stamped\)/g,
+      count: 1,
+    },
+  ],
   'state/push-detail.ts': [
     {
       event: 'any (push-detail compaction)',
@@ -209,6 +219,14 @@ const SITES: Record<string, Site[]> = {
       event: 'doc comment',
       category: 'not-a-channel',
       pattern: /\* `state\.channels\.publish\(\.\.\.\)`/g,
+      count: 1,
+    },
+  ],
+  'state/ui-action-event.ts': [
+    {
+      event: 'ui_action',
+      category: 'slot-free',
+      pattern: bare('\\.publish\\(buildUiActionPayload\\('),
       count: 1,
     },
   ],
@@ -310,7 +328,7 @@ const SITES: Record<string, Site[]> = {
     },
     {
       event: 'voice_command_rejected',
-      category: 'embeds-slot',
+      category: 'slot-free',
       pattern: bare('\\.publish\\(\\s*buildVoiceCommandRejectedPayload\\('),
       count: 1,
     },
@@ -385,7 +403,7 @@ function eventBridgeSites(): Site[] {
       event: 'set_target_reached (unit rep count)',
       category: 'scoped-param',
       pattern: bare(
-        '\\.publish\\(buildSetTargetReachedPayload\\(set, device, spec\\.value, count\\)\\)',
+        "\\.publish\\(buildSetTargetReachedPayload\\(set, device, spec\\.value, count, 'device'\\)\\)",
       ),
       count: 1,
       helpers: [

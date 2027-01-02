@@ -2,13 +2,20 @@
 //
 // The site's hard constraint is that every claim cites a file, a tool name or a
 // PR that exists on `main`. A constraint nobody checks is a wish, so these are
-// the mechanisable parts of it: a cited path resolves, a cited line is in
-// range and still holds the anchor recorded beside it, a cited tool is
-// registered, and no encoded device value appears on a page.
+// the mechanisable parts of it: a cited path resolves, the anchor recorded
+// beside it names exactly one line of that file, a cited tool is registered,
+// and no encoded device value appears on a page.
 //
 // FALSE POSITIVES are what get a guard deleted, so every extractor here is
 // deliberately narrow and each exclusion says why. Nothing in this module
 // touches the filesystem or git; the caller supplies what exists.
+
+import {
+  ANCHOR_AFTER_CITATION,
+  ANCHOR_COMMENT,
+  anchorLines,
+  isHiddenAnchor,
+} from './citation-anchors.mjs';
 
 /** Extensions a citation may end in. An unknown one is prose, not a path. */
 const CITED_EXTENSIONS = new Set([
@@ -43,7 +50,7 @@ const GENERATED_ROOTS = new Set(['dist', 'node_modules', 'coverage']);
 const NOT_A_LITERAL_PATH = /[*?<>{}…]/;
 
 const URL_SHAPE = /\b[a-z][a-z0-9+.-]*:\/\/\S+/gi;
-const PATH_SHAPE = /(?<![\w~./-])((?:[A-Za-z0-9_.-]+\/)+[A-Za-z0-9_.-]*)(?::(\d+(?:[-,]\d+)*))?/g;
+const PATH_SHAPE = /(?<![\w~./-])((?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]*)(?::(\d+(?:[-,]\d+)*))?/g;
 const TOOL_SHAPE = /(?<![\w./-])[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]+)+(?![\w/*-])/g;
 
 /** Lines of a document, with URLs blanked so their paths are not cited paths. */
@@ -66,6 +73,10 @@ function trimTrailingPunctuation(token) {
  * entry, and either a directory (trailing `/`) or a file with a known
  * extension. Everything else — `example.com/docs`, `v1.2/notes`, an exercise
  * name with a slash — is prose that happens to contain a slash.
+ *
+ * An anchor or a line number is proof enough that a token is a citation, so
+ * with one of those a root file (`package.json`) and a file with no extension
+ * (`scripts/voltra-pt`) count too.
  */
 export function extractPathCitations(text, repoRoots) {
   const citations = [];
@@ -80,19 +91,26 @@ export function extractPathCitations(text, repoRoots) {
       if (NOT_A_LITERAL_PATH.test(line[match.index + match[0].length] ?? '')) continue;
       const [root] = token.split('/');
       if (!repoRoots.has(root) || GENERATED_ROOTS.has(root)) continue;
-      const extension = token.split('/').at(-1).split('.').at(-1);
-      if (!isDirectory && !CITED_EXTENSIONS.has(extension.toLowerCase())) continue;
       const after = line.slice(match.index + match[0].length);
+      const anchor = ANCHOR_AFTER_CITATION.exec(after)?.[1];
+      const pinned = match[2] !== undefined || anchor !== undefined;
+      if (!pinned && !isDirectory && !looksLikeFile(token)) continue;
       citations.push({
         line: index + 1,
         path: token,
         lines: parseLineSpec(match[2]),
         ranges: parseLineRanges(match[2]),
-        anchor: match[2] === undefined ? undefined : ANCHOR_AFTER_CITATION.exec(after)?.[1],
+        anchor,
       });
     }
   }
   return citations;
+}
+
+/** A path below the root with a known extension; a bare `README.md` in prose is not a citation. */
+function looksLikeFile(token) {
+  const extension = token.split('/').at(-1).split('.').at(-1);
+  return token.includes('/') && CITED_EXTENSIONS.has(extension.toLowerCase());
 }
 
 /** `36` is one line, `5-6` is a range, and `28-45` plus `94` is a list — each reduces to the numbers it names. */
@@ -111,22 +129,10 @@ function parseLineRanges(spec) {
 }
 
 /**
- * The anchor a line citation carries (VW-925): a token the cited lines must
- * still contain, in an HTML comment directly after the citation, so a reader
- * never sees it and it travels with the citation when the numbers are edited.
- *
- *     (`src/schemas/isometric.ts:14`<!-- anchor: DEFAULT_DURATION_MS -->)
- *
- * A line number alone survives any edit that keeps the file long enough; the
- * anchor is what notices the cited code moved away.
- */
-const ANCHOR_AFTER_CITATION = /^`?<!-- anchor: (.+?) -->/;
-const ANCHOR_COMMENT = /<!-- anchor: .+? -->/g;
-
-/**
  * Findings for path and line citations. `resolve` reports what the repo has:
  * `{ kind: 'file' | 'directory' | 'missing', lineCount, source }`, where
  * `source` is a file's lines and is only read for a citation with an anchor.
+ * A line number is only judged where one is still allowed, outside `site/`.
  */
 export function checkPathCitations(citations, resolve) {
   const findings = [];
@@ -136,7 +142,7 @@ export function checkPathCitations(citations, resolve) {
       findings.push({ ...citation, check: 'path', message: `no such file: ${citation.path}` });
       continue;
     }
-    if (target.kind !== 'file') continue;
+    if (target.kind !== 'file' && citation.anchor === undefined) continue;
     const problem = lineRangeProblem(citation, target.lineCount) ?? anchorProblem(citation, target);
     if (problem !== null) findings.push({ ...citation, ...problem });
   }
@@ -156,14 +162,19 @@ function lineRangeProblem(citation, lineCount) {
   return { check: 'line', message: `${citation.path}: ${backwards.join('-')} is not a line range` };
 }
 
-function anchorProblem(citation, target) {
-  if (citation.anchor === undefined) return null;
-  const cited = citation.ranges.flatMap(([first, last]) => target.source.slice(first - 1, last));
-  if (cited.join('\n').includes(citation.anchor)) return null;
-  return {
-    check: 'anchor',
-    message: `${citedSpec(citation)} no longer contains "${citation.anchor}"`,
-  };
+/** An anchor must name one line: none means the code is gone, several means nobody can say which. */
+function anchorProblem({ path, anchor }, { source = [] }) {
+  if (anchor === undefined) return null;
+  if (!isHiddenAnchor(anchor)) {
+    return { check: 'anchor', message: `"${anchor}" holds "--", so the page would print it` };
+  }
+  const lines = anchorLines(source, anchor);
+  if (lines.length === 1) return null;
+  const message =
+    lines.length === 0
+      ? `${path} does not contain "${anchor}"`
+      : `"${anchor}" is on lines ${lines.join(', ')} of ${path}; use text found on one line`;
+  return { check: 'anchor', message };
 }
 
 function citedSpec({ path, ranges }) {
@@ -172,22 +183,22 @@ function citedSpec({ path, ranges }) {
 }
 
 /**
- * Findings for the anchor rule's other two halves: a line citation with no
- * anchor, and an anchor comment no citation owns (one that drifted away from
- * its citation when the sentence was edited). The caller decides which pages
- * must anchor; a stray anchor is wrong on any page.
+ * Findings for the anchor rule's other two halves: a citation that commits a
+ * line number, and an anchor comment no citation owns (one that drifted away
+ * from its citation when the sentence was edited). `allowLineNumbers` is for
+ * pages outside the site, which may carry a bare number; a number beside an
+ * anchor is wrong on any page, because the anchor already says where.
  */
-export function checkAnchorPlacement(text, citations, { required }) {
+export function checkAnchorPlacement(text, citations, { allowLineNumbers }) {
   const findings = [];
-  if (required) {
-    for (const citation of citations) {
-      if (citation.lines.length === 0 || citation.anchor !== undefined) continue;
-      findings.push({
-        line: citation.line,
-        check: 'anchor',
-        message: `${citedSpec(citation)} has no anchor`,
-      });
-    }
+  for (const citation of citations) {
+    if (citation.lines.length === 0) continue;
+    if (allowLineNumbers && citation.anchor === undefined) continue;
+    findings.push({
+      line: citation.line,
+      check: 'anchor',
+      message: `${citedSpec(citation)} commits a line number; cite the path and an anchor`,
+    });
   }
   for (const [index, line] of text.split('\n').entries()) {
     const comments = line.match(ANCHOR_COMMENT)?.length ?? 0;
@@ -196,7 +207,7 @@ export function checkAnchorPlacement(text, citations, { required }) {
     findings.push({
       line: index + 1,
       check: 'anchor',
-      message: 'an anchor comment does not directly follow a line citation',
+      message: 'an anchor comment does not directly follow a citation',
     });
   }
   return findings;

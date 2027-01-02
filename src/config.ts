@@ -14,6 +14,7 @@
 //   - VMCP_CUES_MIDSET                 — 'on' | 'off' | 'risk', default 'off'.
 //   - VMCP_CUE_DELIVERY                — 'on' | 'off', default 'off'.
 //   - VMCP_AUTO_ARM                    — 'on' | 'off', default 'on'.
+//   - VMCP_MOCK_REPORTS_LOAD           — 'on' | 'off', default 'off'. Mock adapter only.
 //   - VOLTRAS_EFFORT_CUE               — 'on' | 'off', default 'off'.
 //   - VMCP_PUSH_DETAIL                 — 'compact' | 'full', default 'compact'.
 //   - VMCP_DEBUG_TOOLS                 — 'on' or anything else (off), default off.
@@ -25,13 +26,18 @@
 //     pounds; unset (default) means the rating is UNKNOWN, not unlimited (VW-274).
 //   - VMCP_LOAD_LIMIT_LBS              — the lifter's load limit in pounds; unset
 //     (default) means no limit (VW-1052). Read here only, so no tool can raise it.
+//   - VMCP_REMOTE_HOST                 — the name paired devices reach the dashboard by;
+//     unset (default) means no remote access (VW-854).
+//   - VMCP_REMOTE_PORT                 — its loopback port, default 7724.
+//   - VMCP_DASHBOARD_CONTROL           — 'off' | 'release' | 'workout' | 'load', default
+//     'off' (VW-848). Read here only, so nothing can change it while the server runs.
 //   - VMCP_JOURNAL, VMCP_JOURNAL_DIR, VMCP_JOURNAL_RETENTION_DAYS — the session
 //     journal, see `state/journal-config.ts` (VW-1059).
 //
 // `loadConfig()` is a pure function: it neither logs nor touches disk. It
 // throws synchronously when VOLTRA_ADAPTER, VMCP_REP_SOURCE, VMCP_REST_TIMER,
 // VMCP_REP_CORRECTIONS, VMCP_REP_UNRACK_DROP, VMCP_REP_ECC_TRUNCATE,
-// VMCP_AUTO_ARM, VMCP_CUE_DELIVERY, VOLTRAS_EFFORT_CUE, VMCP_PUSH_DETAIL, VMCP_MOUNT_RATING_LBS or VMCP_LOAD_LIMIT_LBS is set to an unrecognized value so the
+// VMCP_AUTO_ARM, VMCP_DASHBOARD_CONTROL, VMCP_CUE_DELIVERY, VOLTRAS_EFFORT_CUE, VMCP_PUSH_DETAIL, VMCP_MOUNT_RATING_LBS or VMCP_LOAD_LIMIT_LBS is set to an unrecognized value so the
 // failure surfaces before bootstrapState begins. VMCP_TRUECOACH_OUTBOX throws
 // on the same terms.
 
@@ -226,6 +232,14 @@ export type TrueCoachOutboxMode = 'off' | 'on';
 export type TrueCoachSubmitOnEndMode = 'off' | 'on';
 
 /**
+ * What a dashboard screen may do to the units (VW-848). Each level includes the ones before
+ * it, and with `off` (DEFAULT) every control route refuses. Only `release` does anything
+ * yet: `workout` and `load` name levels whose routes are not built.
+ */
+export const DASHBOARD_CONTROL_LEVELS = ['off', 'release', 'workout', 'load'] as const;
+export type DashboardControlLevel = (typeof DASHBOARD_CONTROL_LEVELS)[number];
+
+/**
  * Credentials and paths for the read-only TrueCoach pull (`truecoach.import_week`).
  *
  * Every field is optional and every field is absent by default: with no
@@ -253,6 +267,8 @@ export interface TrueCoachConfig {
 
 export interface Config {
   readonly adapter: AdapterKind;
+  /** Practice units only (VW-1280). See `adapter/reporting-mock.ts`. */
+  readonly mockReportsLoad: 'off' | 'on';
   readonly dbPath: string;
   readonly slotBindingsPath: string;
   readonly logLevel: LogLevel;
@@ -284,6 +300,14 @@ export interface Config {
    * limit off.
    */
   readonly loadLimitLbs: number | undefined;
+  /** As set. The remote listener checks it, so a bad name turns only that off (VW-854). */
+  readonly remoteHost: string | undefined;
+  /** `null` when set to something that is not a port. No default then: Serve points at one port. */
+  readonly remotePort: number | null;
+  readonly pairedDevicesPath: string;
+  /** Held by the one server that may use the real units (VW-1279). See `state/unit-owner.ts`. */
+  readonly unitLockPath: string;
+  readonly dashboardControl: DashboardControlLevel;
   readonly journal: JournalConfig;
 }
 
@@ -363,6 +387,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const home = env.HOME ?? homedir();
   return Object.freeze({
     adapter: raw,
+    mockReportsLoad: onOffFlag(env.VMCP_MOCK_REPORTS_LOAD, 'VMCP_MOCK_REPORTS_LOAD', 'off'),
     dbPath: env.VMCP_DB_PATH ?? `${home}/.voltras/vmcp.sqlite`,
     slotBindingsPath: env.VMCP_SLOT_BINDINGS_PATH ?? `${home}/.voltras/slot-bindings.json`,
     logLevel: (env.VMCP_LOG_LEVEL as LogLevel | undefined) ?? 'info',
@@ -383,8 +408,29 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     trueCoach: loadTrueCoachConfig(env, home),
     mountRatingLbs,
     loadLimitLbs,
+    remoteHost: env.VMCP_REMOTE_HOST?.trim() || undefined,
+    remotePort: parseRemotePort(env.VMCP_REMOTE_PORT),
+    pairedDevicesPath: `${home}/.voltras/paired-devices.json`,
+    unitLockPath: `${home}/.voltras/unit-owner.lock`,
+    dashboardControl: parseDashboardControl(env.VMCP_DASHBOARD_CONTROL),
     journal: loadJournalConfig(env, raw, home),
   }) satisfies Config;
+}
+
+const DEFAULT_REMOTE_PORT = 7724;
+
+function parseRemotePort(raw: string | undefined): number | null {
+  if (raw === undefined || raw === '') return DEFAULT_REMOTE_PORT;
+  const port = /^\d{1,5}$/.test(raw) ? Number(raw) : 0;
+  return port >= 1 && port <= 65535 ? port : null;
+}
+
+function parseDashboardControl(raw: string | undefined): DashboardControlLevel {
+  const level = DASHBOARD_CONTROL_LEVELS.find((known) => known === (raw ?? 'off'));
+  if (level !== undefined) return level;
+  throw new Error(
+    `Invalid VMCP_DASHBOARD_CONTROL="${raw}". Must be "off", "release", "workout" or "load".`,
+  );
 }
 
 /** `undefined` when unset; throws on anything that is not a positive finite number. */

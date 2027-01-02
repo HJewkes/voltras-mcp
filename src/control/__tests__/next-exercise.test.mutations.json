@@ -1,0 +1,116 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a set is started on each unit after the move",
+      "file": "src/control/next-exercise.ts",
+      "find": "  for (const slot of slots) {\n    if (exerciseIdOf(slot) === to.id) continue;\n",
+      "replace": "  for (const { client } of slots) await client.startRecording();\n  for (const slot of slots) {\n    if (exerciseIdOf(slot) === to.id) continue;\n",
+      "kills": ["next exercise calls nothing on a unit, and opens no set"]
+    },
+    {
+      "name": "the load is written with the move",
+      "file": "src/control/next-exercise.ts",
+      "find": "  for (const slot of slots) {\n    if (exerciseIdOf(slot) === to.id) continue;\n",
+      "replace": "  for (const { client } of slots) await client.setWeight(5);\n  for (const slot of slots) {\n    if (exerciseIdOf(slot) === to.id) continue;\n",
+      "kills": ["next exercise calls nothing on a unit, and opens no set"]
+    },
+    {
+      "name": "set.start is used in place of session.set_exercise",
+      "file": "src/control/next-exercise.ts",
+      "find": "deps.handlers['session.set_exercise']",
+      "replace": "deps.handlers['set.start' as 'session.set_exercise']",
+      "kills": [
+        "next exercise moves both units to the lift the snapshot shows, and says the load was not changed",
+        "next exercise calls nothing on a unit, and opens no set"
+      ]
+    },
+    {
+      "name": "the compared id is ignored",
+      "file": "src/control/next-exercise.ts",
+      "find": "if (move.to.id !== shownId)",
+      "replace": "if (shownId === '')",
+      "kills": [
+        "next exercise is refused when the screen showed another lift, or sends any other field",
+        "next exercise moves one lift when tapped twice, one after the other",
+        "two units that differ names each unit when only one moved, and a new tap finishes without going further"
+      ]
+    },
+    {
+      "name": "one of two units moves and it is reported as ok",
+      "file": "src/control/next-exercise.ts",
+      "find": "if (left.length === 0) return",
+      "replace": "if (left.length < slots.length) return",
+      "kills": [
+        "two units that differ names each unit when only one moved, and a new tap finishes without going further"
+      ]
+    },
+    {
+      "name": "only the first unit is moved, and only it is reported",
+      "file": "src/control/next-exercise.ts",
+      "find": "return { workoutId, from, to: nextLift(state, rows, from), slots };",
+      "replace": "return { workoutId, from, to: nextLift(state, rows, from), slots: slots.slice(0, 1) };",
+      "kills": [
+        "next exercise moves both units to the lift the snapshot shows, and says the load was not changed",
+        "next exercise moves one lift when tapped twice, one after the other"
+      ]
+    },
+    {
+      "name": "a half move is forgotten, so no tap can finish it",
+      "file": "src/control/next-exercise.ts",
+      "find": "half = isHalfMoved(move) ?",
+      "replace": "half = isHalfMoved(move) && deps === undefined ?",
+      "kills": [
+        "two units that differ names each unit when only one moved, and a new tap finishes without going further"
+      ]
+    },
+    {
+      "name": "units the coach set apart are moved together",
+      "file": "src/control/next-exercise.ts",
+      "find": "if (others.length > 0) {\n    throw new Refusal('units_differ'",
+      "replace": "if (others.length > 1) {\n    throw new Refusal('units_differ'",
+      "kills": [
+        "two units that differ are left alone when the coach set them apart, and the snapshot offers nothing"
+      ]
+    },
+    {
+      "name": "a free-weight lift is offered",
+      "file": "src/control/next-exercise.ts",
+      "find": "deviceRowsOnly(state, rows.slice(index + 1))",
+      "replace": "rows.slice(index + 1)",
+      "kills": [
+        "what comes next passes over free-weight lifts and the same lift planned twice in a row"
+      ]
+    },
+    {
+      "name": "a repeated lift takes its first place",
+      "file": "src/control/next-exercise.ts",
+      "find": "if (others.length > 0) {\n    throw new Refusal('repeated",
+      "replace": "if (others.length > 9) {\n    throw new Refusal('repeated",
+      "kills": ["what comes next is refused when a repeated lift leads to two places"]
+    },
+    {
+      "name": "a guest's session is moved",
+      "file": "src/control/next-exercise.ts",
+      "find": "live.session?.lifter !== undefined",
+      "replace": "live.session === undefined",
+      "kills": ["what comes next is refused with no session, no linked plan, or a guest lifting"]
+    },
+    {
+      "name": "an idle session is moved too",
+      "file": "src/control/next-exercise.ts",
+      "find": "!readStaleLiveSession(state, slotId, now)",
+      "replace": "!readStaleLiveSession(state, slotId, new Date(0))",
+      "kills": ["what comes next leaves out a session idle for hours"]
+    },
+    {
+      "name": "the snapshot does not carry the next lift",
+      "file": "src/dashboard/server.ts",
+      "find": "      nextExercise,\n",
+      "replace": "",
+      "kills": [
+        "the snapshot carries the lift a tap would move to, and null when a tap would be refused"
+      ]
+    }
+  ]
+}

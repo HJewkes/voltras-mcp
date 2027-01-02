@@ -34,7 +34,11 @@ import type { TierView } from '../../read-models/session-plan.js';
 import { effortTargetFor } from '../../../profile/effort-target.js';
 import type { FatigueStop } from './fatigue-state';
 import type { ResolvedRest } from '../../../analytics/rest-defaults.js';
+import type { ReportedRir } from '../../../schemas/set.js';
 import type { SnapshotBarRig } from '../adapter';
+import { barLoadFrom, type BarLoad } from '../bar-lane';
+import { isWallNumberClear, withWeightReading } from '../planned-weight-text';
+import type { PlannedWeightReading } from '../../../plan/planned-weight-view.js';
 
 export type { SetPurpose, SetupCard, SessionPaceView };
 
@@ -183,6 +187,8 @@ export interface PlannedExerciseModel {
   repsLabel: number | string;
   /** Null when the plan prescribes no working weight. */
   weightLbs: number | null;
+  /** What `weightLbs` counts (VW-1176); absent when it needs no word beside it. */
+  weightReading?: PlannedWeightReading;
   /** True for the exercise the live session is currently on. */
   active: boolean;
 }
@@ -212,6 +218,10 @@ export interface SessionModel {
   /** Null when the settings cascade has not reported a weight (e.g. mock adapter). */
   weightLbs: number | null;
   unit: 'lbs' | 'kg';
+  /** Whether the cable holds that weight, for the worst unit. Absent means not known (VW-1143). */
+  loadState?: 'loaded' | 'unloaded' | 'unknown';
+  /** Set by {@link withLoadInDoubt} alone. */
+  isLoadInDoubt?: boolean;
   /**
    * Prescribed tempo tuple [ecc, pauseBottom, con, pauseTop]. OPTIONAL — a set may carry no
    * prescribed tempo (coach left it unset and no exercise default); the live view then hides
@@ -283,6 +293,15 @@ export interface SessionModel {
   tier?: TierView | null;
 }
 
+/** The running rest as the server holds it: what a tap names, and what the taps have done. */
+export interface RestTapModel {
+  restId: string;
+  addedSeconds: number;
+  skipped: boolean;
+  /** The effort question about the set before this rest (VW-499). Null or absent: not asked. */
+  effort?: { reported: ReportedRir | null } | null;
+}
+
 /** The provenance of a resolved rest (VW-441), from the snapshot's `rest`. */
 export type RestBasisModel = Pick<ResolvedRest, 'source' | 'intent' | 'extensionSeconds'>;
 
@@ -311,13 +330,15 @@ export interface DashboardModel {
   /** Coarse connection hint for the idle stage (VW-68); absent ⇒ unknown, never disconnected. */
   connection?: ConnectionInfo;
   /**
-   * Elapsed rest time (ms) since the last set closed — the client-tracked count-up the
-   * legacy `RestTimerPanel` reads (`nowMs − restStartMs`). Null before any set has ended
+   * Elapsed rest time (ms) since the last set closed, on the server's clock and advanced
+   * between snapshots (VW-1128). Null before any set with reps has ended
    * (pre-session idle) or once the next set begins. Drives the rest stage's countdown /
    * count-up; it is a CLOCK value, not a plan field, so it ticks between sets and is
    * null otherwise. Never fabricated — sourced from the accumulator's `restStartMs`.
    */
   restElapsedMs: number | null;
+  /** The running rest and the lifter's changes to it (VW-1128). Null or absent: nothing to tap. */
+  rest?: RestTapModel | null;
 }
 
 /**
@@ -457,6 +478,25 @@ export function barSetTotalLbs(set: CompletedSet, session: SessionModel): number
   return parts[0] + parts[1];
 }
 
+/**
+ * A finished bar set's load on the bar (VW-1112): the estimate on a weighed bar, else the
+ * cables with the bar weight not measured. With either unit's setting unknown it has no total
+ * and says to treat the bar as loaded (VW-1111). Null off a bar.
+ *
+ * The session's rig is the current exercise's, so a set of an exercise the session has left
+ * never borrows it: its load is the cables only, with nothing said about the bar's weight.
+ */
+export function barSetLoad(
+  set: CompletedSet,
+  session: SessionModel,
+  unit: MassUnit,
+): BarLoad | null {
+  const parts = barSetPartsLbs(set, session);
+  if (parts === null) return null;
+  const current = (set.exerciseName ?? session.exerciseName) === session.exerciseName;
+  return barLoadFrom(parts, [], unit, current ? (session.barRig ?? null) : 'not_carried');
+}
+
 /** The recapped exercise's completed sets, oldest-first. See {@link recapExerciseName}. */
 export function recapCompletedSets(session: SessionModel): CompletedSet[] {
   const name = recapExerciseName(session);
@@ -542,6 +582,102 @@ function summaryLoad(
   if (lbs === null) return { weight: NO_VALUE, unit: formatMass(0, displayUnit).unit };
   const load = formatMass(lbs, displayUnit);
   return { weight: load.value, unit: load.unit };
+}
+
+/**
+ * A planned weight for a load cell (VW-1176). The wall's bar loads are totals, so a number that
+ * is not known to be on that scale is marked: `80?`, never a bare `80`.
+ */
+function plannedLoad(
+  planned: PlannedExerciseModel,
+  displayUnit: MassUnit,
+): { weight: number | string; unit: MassUnit } {
+  const load = summaryLoad(planned.weightLbs, displayUnit);
+  if (planned.weightLbs === null || isWallNumberClear(planned.weightReading)) return load;
+  return { ...load, weight: `${load.weight}?` };
+}
+
+/**
+ * What a planned weight counts, in full (VW-1176): `80 lbs total (40 each)`. Null when the load
+ * cell needs no word beside it.
+ */
+export function plannedLoadCaption(
+  planned: PlannedExerciseModel | undefined,
+  displayUnit: MassUnit,
+): string | null {
+  if (planned?.weightReading === undefined || planned.weightLbs === null) return null;
+  const { value, unit } = formatMass(planned.weightLbs, displayUnit);
+  return withWeightReading(`${value} ${unit}`, planned.weightReading, displayUnit);
+}
+
+/** The planned rows' captions for the rail, by exercise name; a row with a bar load has its own. */
+export function railPlannedCaptions(
+  session: SessionModel,
+  displayUnit: MassUnit,
+  barLoads: ReadonlyMap<string, BarLoad>,
+): Map<string, string> {
+  const captions = new Map<string, string>();
+  for (const planned of session.plannedExercises) {
+    // The active row shows the load used, not the plan's, once a set is logged.
+    if (planned.active && planUntilLogged(session) === undefined) continue;
+    if (barLoads.has(planned.name)) continue;
+    const caption = plannedLoadCaption(planned, displayUnit);
+    if (caption !== null) captions.set(planned.name, caption);
+  }
+  return captions;
+}
+
+/**
+ * The session while nobody can say what is on its units (VW-1143). The current exercise gives its
+ * planned load, or a dash. A rail row that counts finished sets keeps the load of the last one.
+ */
+export function withLoadInDoubt(session: SessionModel): SessionModel {
+  return { ...session, weightLbs: null, isLoadInDoubt: true };
+}
+
+/** The last of the finished sets that the current exercise's rail row counts. */
+function lastCountedSet(session: SessionModel): CompletedSet | undefined {
+  return workingCompletedSets(session)
+    .filter((set) => set.exerciseName === session.exerciseName)
+    .at(-1);
+}
+
+/** The current exercise's plan, while no set of it is logged: its rail row still gives the plan. */
+function planUntilLogged(session: SessionModel): PlannedExerciseModel | undefined {
+  if (lastCountedSet(session) !== undefined) return undefined;
+  return session.plannedExercises.find((planned) => planned.active);
+}
+
+/**
+ * The current exercise's rail load (VW-1260). The row counts sets, so it gives what the last one
+ * was lifted at, not what the units are set to since. The open set counts, unless its load is in
+ * doubt. With no planned row, it gives the units' load before the first set,
+ * which is a dash while that is in doubt.
+ */
+function activeRowLoad(
+  { session, live }: DashboardModel,
+  displayUnit: MassUnit,
+): { weight: number | string; unit: MassUnit } {
+  if (keepsLiftedLoad(session, live !== null)) {
+    return summaryLoad(finishedLoadLbs(lastCountedSet(session), session), displayUnit);
+  }
+  return summaryLoad(session.weightLbs, displayUnit);
+}
+
+function keepsLiftedLoad(session: SessionModel, isSetOpen: boolean): boolean {
+  return lastCountedSet(session) !== undefined && (!isSetOpen || session.isLoadInDoubt === true);
+}
+
+/** A finished set's load: both units on a shared bar, null while either is unknown (VW-1176). */
+function finishedLoadLbs(set: CompletedSet | undefined, session: SessionModel): number | null {
+  if (set === undefined) return null;
+  return set.coupling === 'rigid' ? barSetTotalLbs(set, session) : set.weightLbs;
+}
+
+/** A rail row at the heading's own total when its exercise is on a bar two units share. */
+function withRailBarLoad(row: SessionRailExercise, bar: BarLoad | undefined): SessionRailExercise {
+  if (bar === undefined) return row;
+  return { ...row, summary: { ...row.summary, weight: bar.total?.value ?? NO_VALUE } };
 }
 
 /** One prescription lockup's cells, in the shape titan's `SetsRepsLoad` takes. */
@@ -696,7 +832,7 @@ export function derivePrescription(
   const { plannedSets } = session;
   const reps = plannedRepTarget(session) ?? session.targetReps;
   if (plannedSets === null || reps === null) return null;
-  const { weight, unit } = summaryLoad(prescribedLoadLbs(session), displayUnit);
+  const { weight, unit } = prescribedLoad(session, displayUnit);
   return { sets: plannedSets, reps, load: weight, unit, effort: deriveEffort(session) };
 }
 
@@ -705,8 +841,15 @@ export function derivePrescription(
  * the live cascade weight, else `null` for "genuinely unknown". Shared so the page header and
  * the rest recap cannot disagree about the same set's load.
  */
-function prescribedLoadLbs(session: SessionModel): number | null {
-  return session.plannedExercises.find((e) => e.active)?.weightLbs ?? session.weightLbs;
+function prescribedLoad(
+  session: SessionModel,
+  displayUnit: MassUnit,
+): { weight: number | string; unit: MassUnit } {
+  const planned = session.plannedExercises.find((e) => e.active);
+  if (planned === undefined || planned.weightLbs === null) {
+    return summaryLoad(session.weightLbs, displayUnit);
+  }
+  return plannedLoad(planned, displayUnit);
 }
 
 /**
@@ -731,9 +874,9 @@ export function deriveRecapPrescription(
   if (recapped !== session.exerciseName) {
     return leftExercisePrescription(session, recapped, loggedSets, displayUnit);
   }
+  const { weight, unit } = recapLoad(session, displayUnit);
   const prescribed = derivePrescription(session, displayUnit);
-  if (prescribed !== null) return prescribed;
-  const { weight, unit } = summaryLoad(prescribedLoadLbs(session), displayUnit);
+  if (prescribed !== null) return { ...prescribed, load: weight, unit };
   return {
     sets: session.plannedSets ?? loggedSets,
     reps: plannedRepTarget(session) ?? session.targetReps ?? NO_VALUE,
@@ -741,6 +884,20 @@ export function deriveRecapPrescription(
     unit,
     effort: deriveEffort(session),
   };
+}
+
+/**
+ * The planned load, or what the last set was lifted at (VW-1260). The units may be set to
+ * another one by now, so that is only for a recap with no set of its own.
+ */
+function recapLoad(
+  session: SessionModel,
+  displayUnit: MassUnit,
+): { weight: number | string; unit: MassUnit } {
+  const last = recapCompletedSets(session).at(-1);
+  const isPlanned = session.plannedExercises.some((e) => e.active && e.weightLbs !== null);
+  if (isPlanned || last === undefined) return prescribedLoad(session, displayUnit);
+  return summaryLoad(finishedLoadLbs(last, session), displayUnit);
 }
 
 /**
@@ -757,8 +914,10 @@ function leftExercisePrescription(
 ): PrescriptionCells {
   const planned = session.plannedExercises.find((e) => e.name === exerciseName);
   const logged = recapCompletedSets(session);
-  const lastLoadLbs = logged[logged.length - 1]?.weightLbs ?? null;
-  const { weight, unit } = summaryLoad(planned?.weightLbs ?? lastLoadLbs, displayUnit);
+  const { weight, unit } =
+    planned !== undefined && planned.weightLbs !== null
+      ? plannedLoad(planned, displayUnit)
+      : summaryLoad(finishedLoadLbs(logged[logged.length - 1], session), displayUnit);
   return {
     sets: planned?.plannedSets ?? loggedSets,
     reps: planned !== undefined && planned.targetReps !== null ? planned.repsLabel : NO_VALUE,
@@ -810,12 +969,11 @@ export function deriveActiveSetStates(model: DashboardModel): SessionRailExercis
  * The rail row for the ACTIVE exercise: {@link deriveActiveSetStates}' strip plus the
  * row's own name / prescribed-set / progress-summary cells.
  *
- * `weight` shows the live value, or `—` when no weight is set yet (never a faked 0).
- * On real hardware it is the live cascade value.
+ * It gives the plan until a set is logged, so Start changes nothing in the row (VW-1273).
  */
 function buildActiveRow(model: DashboardModel, displayUnit: MassUnit): SessionRailExercise {
-  const { session, live } = model;
-  const done = activeCompletedSets(session);
+  const { session } = model;
+  const plan = planUntilLogged(session);
 
   return {
     name: session.exerciseName,
@@ -823,22 +981,44 @@ function buildActiveRow(model: DashboardModel, displayUnit: MassUnit): SessionRa
     // is the live DONE count. Keeping them distinct stops the header under-counting by the
     // active exercise's remaining sets (its done-count is 0 before the first set closes).
     ...(session.plannedSets !== null ? { plannedSets: session.plannedSets } : {}),
-    // PROGRESS aggregates for the active exercise (VW-68), not a prescription stub: what has
-    // actually happened this session — sets banked, the best (most reps) set so far, the real
-    // load — rather than the `— × — @ 0` target echo. Honest empties (0 sets, `—` reps, `—`
-    // load) when nothing has landed / no weight is set — never a faked 0.
-    summary: {
-      // Working sets only (VW-260) — the live overlay carries no purpose of its own yet, so
-      // an in-progress set still counts unconditionally, same as before.
-      sets:
-        workingCompletedSets(session).filter((set) => set.exerciseName === session.exerciseName)
-          .length + (live ? 1 : 0),
-      reps: bestRepsSoFar(done, live) ?? NO_VALUE,
-      ...summaryLoad(session.weightLbs, displayUnit),
-    },
+    summary:
+      plan === undefined ? progressSummary(model, displayUnit) : planSummary(plan, displayUnit),
     ...(session.tempo ? { tempo: session.tempo } : {}),
     indicator: 'velocity-loss',
     setStates: withoutRangeLabels(deriveActiveSetStates(model)),
+  };
+}
+
+/**
+ * PROGRESS aggregates for the active exercise (VW-68), not a prescription stub: sets banked, the
+ * best (most reps) set so far, the real load. Honest empties (0 sets, `—` reps, `—` load) when
+ * nothing has landed / no weight is set — never a faked 0.
+ */
+function progressSummary(
+  model: DashboardModel,
+  displayUnit: MassUnit,
+): SessionRailExercise['summary'] {
+  const { session, live } = model;
+  return {
+    // Working sets only (VW-260) — the live overlay carries no purpose of its own yet, so
+    // an in-progress set still counts unconditionally, same as before.
+    sets:
+      workingCompletedSets(session).filter((set) => set.exerciseName === session.exerciseName)
+        .length + (live ? 1 : 0),
+    reps: bestRepsSoFar(activeCompletedSets(session), live) ?? NO_VALUE,
+    ...activeRowLoad(model, displayUnit),
+  };
+}
+
+/** `3 × 8–10 @ 140`: what the plan states, for a row with nothing logged to count. */
+function planSummary(
+  planned: PlannedExerciseModel,
+  displayUnit: MassUnit,
+): SessionRailExercise['summary'] {
+  return {
+    sets: planned.plannedSets,
+    reps: planned.repsLabel,
+    ...plannedLoad(planned, displayUnit),
   };
 }
 
@@ -872,14 +1052,20 @@ function buildDoneRow(
   return {
     name: planned.name,
     plannedSets: planned.plannedSets,
-    summary: {
-      sets: planned.plannedSets,
-      reps: planned.repsLabel,
-      ...summaryLoad(planned.weightLbs, displayUnit),
-    },
+    summary: planSummary(planned, displayUnit),
     indicator: 'velocity-loss',
     setStates: logged.map((set) => ({ status: 'done', velocities: velocityRatios(set.reps) })),
   };
+}
+
+/** The strip of a lift nobody has started. Empty when the plan states no rep target. */
+export function plannedSetStates(
+  sets: number,
+  repsLow: number | null | undefined,
+  repsHigh: number | null | undefined,
+): SessionRailExercise['setStates'] {
+  if (repsLow == null) return [];
+  return Array.from({ length: sets }, () => todoSet(repsLow, repsLow, repsHigh));
 }
 
 /**
@@ -891,24 +1077,44 @@ function buildUpcomingRow(
   planned: PlannedExerciseModel,
   displayUnit: MassUnit,
 ): SessionRailExercise {
-  const setStates: SessionRailExercise['setStates'] = [];
-  if (planned.targetReps !== null) {
-    for (let i = 0; i < planned.plannedSets; i++) {
-      setStates.push(todoSet(planned.targetReps, planned.targetReps, planned.repsHigh ?? null));
-    }
-  }
   return {
     name: planned.name,
     plannedSets: planned.plannedSets,
-    summary: {
-      sets: planned.plannedSets,
-      reps: planned.repsLabel,
-      ...summaryLoad(planned.weightLbs, displayUnit),
-    },
+    summary: planSummary(planned, displayUnit),
     indicator: 'velocity-loss',
     upcoming: true,
-    setStates,
+    setStates: plannedSetStates(planned.plannedSets, planned.targetReps, planned.repsHigh),
   };
+}
+
+/**
+ * The bar load behind each rail row, by exercise name (VW-1114): the last finished set's. The
+ * current exercise has its last counted set's, or `liveBar`, as {@link activeRowLoad} does. An exercise that is not
+ * on a bar two units share has no entry, and its row keeps its own load.
+ */
+export function railBarLoads(
+  session: SessionModel,
+  displayUnit: MassUnit,
+  liveBar: BarLoad | null,
+  isSetOpen: boolean,
+): Map<string, BarLoad> {
+  const loads = new Map<string, BarLoad>();
+  for (const set of session.completedSets) {
+    const name = set.exerciseName ?? session.exerciseName;
+    const load = barSetLoad(set, session, displayUnit);
+    if (load === null) loads.delete(name);
+    else loads.set(name, load);
+  }
+  // The row's own source, so its weight and its caption are the same set's.
+  const counted = keepsLiftedLoad(session, isSetOpen) ? lastCountedSet(session) : undefined;
+  if (counted !== undefined) {
+    const lifted = barSetLoad(counted, session, displayUnit);
+    if (lifted === null) loads.delete(session.exerciseName);
+    else loads.set(session.exerciseName, lifted);
+  } else if (session.isLoadInDoubt || planUntilLogged(session) !== undefined) {
+    loads.delete(session.exerciseName);
+  } else if (liveBar !== null) loads.set(session.exerciseName, liveBar);
+  return loads;
 }
 
 /**
@@ -920,7 +1126,13 @@ function buildUpcomingRow(
 export function deriveRailExercises(
   model: DashboardModel,
   displayUnit: MassUnit = 'lbs',
+  barLoads: ReadonlyMap<string, BarLoad> = new Map(),
 ): SessionRailExercise[] {
+  return railRows(model, displayUnit).map((row) => withRailBarLoad(row, barLoads.get(row.name)));
+}
+
+/** The rail's rows, each at its own load; {@link deriveRailExercises} puts the bar loads on. */
+function railRows(model: DashboardModel, displayUnit: MassUnit): SessionRailExercise[] {
   const { session, live } = model;
   // NO SESSION at all — no `snapshot.session`, no plan, nothing logged, nothing streaming
   // (VW-68). Emit an EMPTY list so the rail shows an honest empty treatment rather than a stub
@@ -960,6 +1172,7 @@ function leftExerciseRows(session: SessionModel, displayUnit: MassUnit): Session
   }
   return [...names].map((name) =>
     buildLoggedRow(
+      session,
       name,
       session.completedSets.filter((s) => s.exerciseName === name),
       displayUnit,
@@ -969,6 +1182,7 @@ function leftExerciseRows(session: SessionModel, displayUnit: MassUnit): Session
 
 /** A done row from what was logged alone: its set count, best reps and last load. */
 function buildLoggedRow(
+  session: SessionModel,
   name: string,
   logged: CompletedSet[],
   displayUnit: MassUnit,
@@ -979,7 +1193,7 @@ function buildLoggedRow(
     summary: {
       sets: logged.length,
       reps: Math.max(...logged.map((set) => set.repCount)),
-      ...summaryLoad(logged[logged.length - 1].weightLbs, displayUnit),
+      ...summaryLoad(finishedLoadLbs(logged[logged.length - 1], session), displayUnit),
     },
     indicator: 'velocity-loss',
     setStates: logged.map((set) => ({ status: 'done', velocities: velocityRatios(set.reps) })),

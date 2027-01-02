@@ -11,6 +11,7 @@ import {
   autoArmedTitle,
   deriveActiveSetStates,
   derivePrescription,
+  plannedLoadCaption,
   NO_VALUE,
   stageIsEnded,
   type EffortCell,
@@ -209,6 +210,9 @@ export function ExerciseHeader({
   // overlay once the set closes, same as the rest of this mid-set chrome.
   const autoArmSource = live ? autoArmedBadge(live) : null;
   const targets = withBarLoad(derivePrescription(session, displayUnit), barLoad);
+  // The live bar's own caption, else what the planned number counts (VW-1176).
+  const active = session.plannedExercises.find((planned) => planned.active);
+  const loadCaption = barLoad?.caption ?? plannedLoadCaption(active, displayUnit);
   const setStates = deriveActiveSetStates(model);
   const wrap = w > 0 && w < HEADER_WRAP;
   const targetSize = wrap
@@ -318,7 +322,7 @@ export function ExerciseHeader({
               unit={targets.unit}
               fontSize={targetSize}
             />
-            {barLoad !== null && <BarLoadCaption caption={barLoad.caption} />}
+            {loadCaption !== null && <BarLoadCaption caption={loadCaption} />}
             <DerivedTargetsCaption session={session} />
             <EffortCaption effort={targets.effort} />
           </View>

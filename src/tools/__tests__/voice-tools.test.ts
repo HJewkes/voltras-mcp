@@ -10,7 +10,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@voltras/node-sdk', () => ({}));
 
-const { registerVoiceTools, SAFETY_ACK_UNCONFIRMED } = await import('../voice-tools.js');
+const { log } = await import('../../logger.js');
+const { registerVoiceTools, SAFETY_ACK_UNCONFIRMED, unconfirmedStopAck } =
+  await import('../voice-tools.js');
 const { makeVoiceHolder } = await import('../../state/voice-holder.js');
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -18,6 +20,7 @@ import type { ChannelEvent, ChannelPublisher } from '../../state/channel-publish
 import type { AudioSource, Vad, VoiceListenerDeps } from '../../voice/voice-listener.js';
 import type { ToolResult } from '../helpers.js';
 import type { VoiceSafetyContext } from '../voice-tools.js';
+import type { CommandResult } from '../../control/run-command.js';
 import type { VoiceWeightContext } from '../voice-weight.js';
 
 type Callback = (args: unknown, extra?: unknown) => Promise<ToolResult>;
@@ -240,6 +243,7 @@ function fakeSafety(over?: Partial<VoiceSafetyContext>): FakeSafety {
         unloadCalls.push(slotId);
         return 'confirmed' as const;
       }),
+    isReleaseHeld: over?.isReleaseHeld ?? (() => false),
     speakAck: over?.speakAck ?? ((text: string) => acks.push(text)),
   };
   return { ctx, unloadCalls, acks };
@@ -295,7 +299,7 @@ describe('Tier-A safety fast-path (VMCP-02.78)', () => {
     const h = buildHarness(safety.ctx);
     await driveSafetyPhrase(h);
 
-    expect(safety.acks).toEqual([SAFETY_ACK_UNCONFIRMED]);
+    expect(safety.acks).toEqual([`${SAFETY_ACK_UNCONFIRMED} Use the unit's own controls.`]);
     const stop = h.events.find((e) => e.meta.event_type === 'deterministic_stop_triggered');
     expect(stop?.meta.unloaded).toBe('unconfirmed');
     expect(JSON.parse(stop?.content ?? '{}')).toMatchObject({
@@ -326,9 +330,38 @@ describe('Tier-A safety fast-path (VMCP-02.78)', () => {
     expect(h.events.filter((e) => e.meta.event_type === 'voice_input')).toHaveLength(1);
     const failed = h.events.filter((e) => e.meta.error_code === 'SAFETY_UNLOAD_FAILED');
     expect(failed).toHaveLength(1);
-    expect(safety.acks).toEqual([]);
+    expect(safety.acks).toEqual([unconfirmedStopAck([])]);
     expect(h.events.some((e) => e.meta.event_type === 'deterministic_stop_triggered')).toBe(false);
   });
+
+  it('logs a fault in reporting the stop, and does not let it escape', async () => {
+    const error = vi.spyOn(log, 'error').mockImplementation(() => undefined);
+    const safety = fakeSafety({
+      isReleaseHeld: () => {
+        throw new Error('synthetic fault');
+      },
+    });
+    await driveSafetyPhrase(buildHarness(safety.ctx));
+
+    expect(safety.unloadCalls).toEqual(['primary']);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('spoken stop'), expect.any(Error));
+    error.mockRestore();
+  });
+
+  it.each([[['left']], [['left', 'right']]])(
+    'says so out loud when no unit took the stop: %j',
+    async (slots) => {
+      const safety = fakeSafety({
+        connectedSlots: () => slots,
+        unload: () => Promise.reject(new Error('BLE write failed')),
+      });
+      const h = buildHarness(safety.ctx);
+      await driveSafetyPhrase(h);
+
+      expect(safety.acks).toEqual([unconfirmedStopAck(slots)]);
+      expect(safety.acks[0]).toContain(`Not confirmed: ${slots.join(' and ')}.`);
+    },
+  );
 
   it('evaluate throwing (unknown slot) → conversational voice_input fallback', async () => {
     const safety = fakeSafety({
@@ -679,43 +712,44 @@ describe('voice_input timing instrumentation', () => {
 // The weight fast-path, end to end through the tool: a spoken command reaches
 // the device setter without the model, and the model learns it already landed.
 describe('system.listen_start — weight fast-path wiring', () => {
-  function weightContext(currentWeightLbs: number | null = 50) {
-    const setWeight = vi.fn(async () => undefined);
+  function weightContext(answer: CommandResult) {
+    const change = vi.fn(async () => answer);
     const context: VoiceWeightContext = {
-      slots: () => [
-        { slot: 'right', activeSetStartedAtMs: 1, lastSetEndedAtMs: null, currentWeightLbs },
-      ],
-      setWeight,
+      slots: () => ['right'],
+      change,
+      isLifting: () => false,
+      say: () => undefined,
     };
-    return { context, setWeight };
+    return { context, change };
   }
 
   it('applies a heard weight command locally and publishes voice_command_applied', async () => {
-    const { context, setWeight } = weightContext();
+    const result = { perUnitLbs: 70, slots: ['right'], isBar: false, before: null };
+    const { context, change } = weightContext({ outcome: 'ok', result });
     const h = buildHarness(null, {}, context);
     await h.start({});
     h.whisperTranscripts.push('set it to 70');
     feedSegment(h);
     await settle();
-    expect(setWeight).toHaveBeenCalledWith('right', 70);
+    expect(change).toHaveBeenCalledWith({ kind: 'to', lbs: 70 });
     const types = h.events.map((e) => e.meta.event_type);
     expect(types).toEqual(['voice_command_applied']);
     expect(h.events[0].meta.slot).toBe('right');
   });
 
-  it('publishes voice_command_rejected plus voice_input when it cannot act', async () => {
-    const { context, setWeight } = weightContext(null);
+  it('publishes voice_command_rejected plus voice_input when it is refused', async () => {
+    const message = 'Finish the set first.';
+    const { context } = weightContext({ outcome: 'refused', error: 'set_open', message });
     const h = buildHarness(null, {}, context);
     await h.start({});
     h.whisperTranscripts.push('up 10');
     feedSegment(h);
     await settle();
-    expect(setWeight).not.toHaveBeenCalled();
     expect(h.events.map((e) => e.meta.event_type)).toEqual([
       'voice_command_rejected',
       'voice_input',
     ]);
-    expect(h.events[0].meta.reason).toBe('unknown_current_weight');
+    expect(h.events[0].meta.reason).toBe('set_open');
   });
 
   it('leaves the command with the model when no weight context is wired', async () => {

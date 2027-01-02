@@ -1,0 +1,35 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the file mode is not checked",
+      "file": "src/dashboard/remote/paired-devices.ts",
+      "find": "(stats.mode & OTHER_ACCOUNTS) !== 0",
+      "replace": "stats.mode < 0",
+      "kills": ["a file that cannot be trusted pairs no device when the file mode is 644"]
+    },
+    {
+      "name": "the login is not checked",
+      "file": "src/dashboard/remote/paired-devices.ts",
+      "find": "if (!secretOk || !loginOk) return null;",
+      "replace": "if (!secretOk) return null;",
+      "kills": ["authenticating refuses a stolen credential used from another login"]
+    },
+    {
+      "name": "the expiry is not checked",
+      "file": "src/dashboard/remote/paired-devices.ts",
+      "find": "now < Date.parse(device.expiresAt)",
+      "replace": "now > 0 || now < Date.parse(device.expiresAt)",
+      "kills": ["authenticating stops working after 90 days"]
+    },
+    {
+      "name": "an old lock file is removed before locking",
+      "file": "src/dashboard/remote/paired-devices.ts",
+      "find": "    const lock = new FileLock(`${this.path}.lock`);",
+      "replace": "    const age = (at: string) => Date.now() - process.getBuiltinModule('node:fs').statSync(at).mtimeMs;\n    try {\n      if (age(`${this.path}.lock`) > 10_000) rmSync(`${this.path}.lock`);\n    } catch {}\n    const lock = new FileLock(`${this.path}.lock`);",
+      "kills": [
+        "the lock on the file is not taken from a holder that is still working, however old the file is"
+      ]
+    }
+  ]
+}

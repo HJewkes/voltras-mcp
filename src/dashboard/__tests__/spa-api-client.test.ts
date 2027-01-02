@@ -289,3 +289,53 @@ describe('postAction', () => {
     expect(ids[0]).not.toBe(ids[1]);
   });
 });
+
+describe('on a paired phone (VW-854)', () => {
+  const NOT_PAIRED = { status: 401, body: { error: 'not_paired', message: 'not paired' } };
+
+  /** A fresh module, because the page reloads at most once in its life. */
+  async function freshClient(responses: { status: number; body: unknown }[]) {
+    const reload = vi.fn();
+    vi.stubGlobal('window', { location: { reload }, localStorage: { getItem: () => null } });
+    vi.stubGlobal('fetch', fakeFetch(responses).fetch);
+    vi.resetModules();
+    return { reload, client: await import('../spa/api-client.js') };
+  }
+
+  it('reloads once when the pairing has ended, however many requests are refused', async () => {
+    const { reload, client } = await freshClient([NOT_PAIRED, NOT_PAIRED, NOT_PAIRED]);
+    await expect(client.readJson('/api/snapshot')).rejects.toThrow('not paired');
+    await expect(client.readJsonOrAbsent('/api/devices')).rejects.toThrow('not paired');
+    await expect(client.readJson('/api/snapshot')).rejects.toThrow('not paired');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads when the regular snapshot poll is what finds the pairing ended', async () => {
+    const { reload } = await freshClient([NOT_PAIRED]);
+    const { refreshSnapshot } = await import('../spa/refresh-snapshot.js');
+
+    await refreshSnapshot();
+
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [401, 'other'],
+    [403, 'not_paired'],
+    [500, 'internal_error'],
+  ])('does not reload on %i %s', async (status, error) => {
+    const { reload, client } = await freshClient([{ status, body: { error } }]);
+    await expect(client.readJson('/api/snapshot')).rejects.toThrow();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('says to use the Mac when a phone may not make a change', async () => {
+    const { client } = await freshClient([
+      { status: 200, body: { token: 'tok-1' } },
+      { status: 403, body: { error: 'device_not_allowed', message: 'a paired device may not' } },
+    ]);
+    await expect(client.writeJson('POST', '/api/plan/programs', {})).rejects.toThrow(
+      'Use the Mac for this',
+    );
+  });
+});

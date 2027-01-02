@@ -7,7 +7,8 @@
 import { spawn } from 'node:child_process';
 
 import type { ServerState } from '../state/server-state.js';
-import { unloadSingleSlot } from '../state/device-exit.js';
+import { unloadSlotInTime } from '../state/device-exit.js';
+import { isReleaseHeld } from '../state/unload-hold.js';
 import { isSafetyUnloadWarranted } from './device-tools.js';
 import { speak, type SpeakDeps } from './tts-tools.js';
 import type { VoiceSafetyContext } from './voice-tools.js';
@@ -34,7 +35,9 @@ export function makeVoiceSafety(state: ServerState): VoiceSafetyContext {
       return { warranted: verdict.warranted, reason: verdict.reason, setId };
     },
     // Single-sided: the stop already cuts every connected slot in one tick.
-    unload: (slotId) => unloadSingleSlot(state, slotId),
+    unload: (slotId) => unloadSlotInTime(state, slotId),
+    // Read after the wait for the unloads: a disconnect can have removed the slot by then.
+    isReleaseHeld: (slotId) => isReleaseHeld(state.slots.get(slotId) ?? {}),
     speakAck: (text) => {
       void makeSafetySpeaker(state)(text).catch(() => {
         // Best-effort ack — never let a failed cue affect the unload.
@@ -49,10 +52,18 @@ export function makeVoiceSafety(state: ServerState): VoiceSafetyContext {
  * and, through `state.safetySpeak`, by the stall release (VW-1004).
  */
 export function makeSafetySpeaker(state: ServerState): (text: string) => Promise<unknown> {
+  return makeSpeaker(state, true);
+}
+
+/** Speak one line. Without `interrupt` it waits for the line playing. */
+export function makeSpeaker(
+  state: ServerState,
+  interrupt: boolean,
+): (text: string) => Promise<unknown> {
   const deps: SpeakDeps = {
     platform: process.platform,
     spawn: spawn as SpeakDeps['spawn'],
     voiceListenerRef: state.voice,
   };
-  return (text) => speak({ text, interrupt: true, blocking: false }, deps);
+  return (text) => speak({ text, interrupt, blocking: false }, deps);
 }

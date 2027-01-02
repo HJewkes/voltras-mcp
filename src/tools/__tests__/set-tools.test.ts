@@ -187,6 +187,7 @@ function makeStore(): SessionStore & {
     getTrainingProfile: vi.fn(async () => undefined),
     // VW-1102: `set.get` reads the notes kept on a set, and a bar pair's other row.
     getSelfReportsForSession: vi.fn(async () => []),
+    getReportedRir: vi.fn(async () => undefined),
     getSetsInBilateralGroup: vi.fn(async () => []),
     close: vi.fn(async () => {}),
   };
@@ -253,6 +254,7 @@ function setup(
   const live = new LiveState();
   const store = makeStore();
   const client = {
+    recordingState: 'ready',
     startRecording: vi.fn().mockResolvedValue(undefined),
     endSet: vi.fn().mockResolvedValue(undefined),
     // <Bug-22> Default `isRowingActive` to false so existing tests are
@@ -304,7 +306,7 @@ function setup(
     manager: {} as never,
     slots,
     store,
-    exercises: {} as never,
+    exercises: { getById: () => undefined } as never,
     channels,
     setStartDeviceSnapshots: new Map(),
     // v7: finalizeSet records each close here so the next set can measure its
@@ -2397,6 +2399,24 @@ describe('set.end', () => {
     expect(events).toHaveLength(0);
   });
 
+  it('does NOT publish weight_implied_mismatch for an isokinetic set with a large gap', async () => {
+    startSession(h.live);
+    h.live.applySettings({ connected: true, weightLbs: 5, trainingMode: 'Isokinetic' });
+    await h.invoke('set.start', {});
+    for (const f of [150, 151, 152]) {
+      h.live.appendRep(makeRepWithForce(1, f));
+    }
+    h.channels.publish.mockClear();
+
+    await h.invoke('set.end', {});
+
+    const types = h.channels.publish.mock.calls.map(
+      (c: unknown[]) => (c[0] as { meta: Record<string, string> }).meta.event_type,
+    );
+    expect(types).toContain('set_ended');
+    expect(types).not.toContain('weight_implied_mismatch');
+  });
+
   // ── VMCP-02.67 — bilateral rep-count divergence at finalize ─────────────
   it('publishes bilateral_divergence when this set pairs with an opposite-slot close of a different rep count', async () => {
     // Pre-seed the reconciler with the OTHER side's close (12 reps) whose
@@ -3516,6 +3536,7 @@ describe('set.start -> event bridge — velocity_loss_watch_suppressed fires onc
   function makeBridgeFakeClient(): BridgeFakeClient {
     let frameCb: (frame: unknown) => void = () => undefined;
     return {
+      recordingState: 'ready',
       startRecording: vi.fn().mockResolvedValue(undefined),
       endSet: vi.fn().mockResolvedValue(undefined),
       isRowingActive: false,
@@ -4046,6 +4067,7 @@ describe('set.end waits for a still cable before releasing the motor (VW-1001)',
       const right = {
         slotId: 'right',
         client: {
+          recordingState: 'ready',
           startRecording: vi.fn().mockResolvedValue(undefined),
           endSet: vi.fn().mockResolvedValue(undefined),
           unloadDevice: vi.fn().mockResolvedValue(undefined),

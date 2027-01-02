@@ -11,6 +11,8 @@ import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 
 import { formatMass, type MassUnit } from '../live-page/mass';
 import { selectWorkingSets } from '../../../store/working-sets.js';
+import { withWeightReading } from '../planned-weight-text';
+import type { PlannedWeightReading } from '../../../plan/planned-weight-view';
 import type { PlanExerciseView, PlanTemplateView, PlanTreeView } from '../../read-models/plan-tree';
 import type {
   SessionSummaryExercise,
@@ -112,6 +114,18 @@ export function formatWeightLbs(
 }
 
 /**
+ * A planned weight with what it counts (VW-1176): `80 lb total (40 each)` on a shared bar, and
+ * `80 lb, each or total?` while nobody has said. A bare number needs no word beside it.
+ */
+export function plannedWeightText(
+  valueLbs: number,
+  reading: PlannedWeightReading | undefined,
+  unit: MassUnit = 'lbs',
+): string {
+  return withWeightReading(formatWeightLbs(valueLbs, unit), reading, unit);
+}
+
+/**
  * One-line prescription for a planned exercise, e.g. `3 × 8-12 @ 135 lb`. Only
  * the parts the plan actually specifies appear — a bare "do 3 sets" prescription
  * renders `3 sets`, never an invented rep range or load.
@@ -121,7 +135,7 @@ export function prescriptionLine(exercise: PlanExerciseView, unit: MassUnit = 'l
   const head = reps === null ? `${exercise.targetSets} sets` : `${exercise.targetSets} × ${reps}`;
   const parts = [head];
   if (exercise.targetWeightLbs !== undefined) {
-    parts.push(`@ ${formatWeightLbs(exercise.targetWeightLbs, unit)}`);
+    parts.push(`@ ${plannedWeightText(exercise.targetWeightLbs, exercise.weightReading, unit)}`);
   }
   if (exercise.targetRpe !== undefined) parts.push(`RPE ${exercise.targetRpe}`);
   if (exercise.restSec !== undefined) parts.push(`${exercise.restSec}s rest`);
@@ -135,15 +149,9 @@ export function repRange(low: number | undefined, high: number | undefined): str
   return `${low}-${high}`;
 }
 
-/**
- * Next session's target load: the exercise's top working load plus the
- * recommended delta. Null when neither the session nor the plan recorded a load
- * to move from — a recommendation without a starting weight is not a number.
- */
+/** Next session's target load, as the server worked it out. Null when there is none to name. */
 export function nextTargetWeightLbs(exercise: SessionSummaryExercise): number | null {
-  const base = exercise.topWeightLbs ?? exercise.progression?.targetWeightLbs ?? null;
-  if (base === null || exercise.progression === null) return null;
-  return base + exercise.progression.delta;
+  return exercise.progression?.nextLoadLbs ?? null;
 }
 
 /** One decimal place, or `'—'` for an absent measurement. Never invents a zero. */
@@ -195,16 +203,26 @@ export interface E1RMPoint {
 export function e1rmSeries(exercise: SessionSummaryExercise): E1RMPoint[] {
   const points: E1RMPoint[] = [];
   for (const set of selectWorkingSets(exercise.sets)) {
-    if (set.weightLbs === null || set.weightLbs <= 0 || set.repCount <= 0) continue;
+    const e1rm = setE1rm(set);
+    if (e1rm === null) continue;
     points.push({
       date: set.startedAt,
-      e1rm: Math.round(estimateE1RMFromReps(set.weightLbs, set.repCount).e1RM * 10) / 10,
+      e1rm,
       sessionLabel: `Set ${set.index}`,
     });
   }
   const best = points.reduce<number>((max, p) => Math.max(max, p.e1rm), 0);
   return points.map((p) => (p.e1rm === best && points.length > 1 ? { ...p, isPR: true } : p));
 }
+
+/** A set's estimated 1RM. On a shared bar it is the bar's, as history and goals read it. */
+export function setE1rm(set: SessionSummarySet): number | null {
+  const { weightLbs, repCount } = set.barLoad === undefined ? set : (set.barLoad.effort ?? NO_LOAD);
+  if (weightLbs === null || weightLbs <= 0 || repCount <= 0) return null;
+  return Math.round(estimateE1RMFromReps(weightLbs, repCount).e1RM * 10) / 10;
+}
+
+const NO_LOAD = { weightLbs: null, repCount: 0 };
 
 /**
  * Percentage change in estimated 1RM from the exercise's first working set to its
@@ -274,8 +292,12 @@ function sessionDurationMin(summary: SessionSummaryView): number | null {
  * `loadLabel` (VMCP-02.74, `describeLoad`) passes through unconverted — a
  * label with no number in it is never a mass to convert.
  */
-export function setLoad(set: SessionSummarySet, unit: MassUnit = 'lbs'): string {
-  return set.weightLbs === null ? set.loadLabel : formatWeightLbs(set.weightLbs, unit);
+export function setLoad(
+  set: Pick<SessionSummarySet, 'weightLbs' | 'loadLabel' | 'isPerHand'>,
+  unit: MassUnit = 'lbs',
+): string {
+  if (set.weightLbs === null) return set.loadLabel;
+  return `${formatWeightLbs(set.weightLbs, unit)}${set.isPerHand ? ' each' : ''}`;
 }
 
 /**

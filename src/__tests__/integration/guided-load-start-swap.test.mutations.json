@@ -1,0 +1,111 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a start is not held as one piece of work",
+      "file": "src/tools/device-tools.ts",
+      "find": "      await trackUnitWork(client, () =>\n        trackLoadStart(",
+      "replace": "      await (async (_unit: unknown, work: () => Promise<void>) => work())(client, () =>\n        trackLoadStart(",
+      "kills": ["refuses a swap at every step between the preparation and the trigger"]
+    },
+    {
+      "name": "the trigger goes to whichever unit the slot has now",
+      "file": "src/tools/device-tools.ts",
+      "find": "client.startGuidedLoad(opts)",
+      "replace": "slot.client.startGuidedLoad(opts)",
+      "kills": [
+        "sends nothing to a unit that connects on the slot during its mode write",
+        "sends nothing to a unit that connects on the slot during its unload write"
+      ]
+    },
+    {
+      "name": "the auto-switch goes to whichever unit the slot has now",
+      "file": "src/tools/device-tools.ts",
+      "find": "  await client.setMode(TrainingMode.WeightTraining);\n  ctx.fence",
+      "replace": "  await slot.client.setMode(TrainingMode.WeightTraining);\n  ctx.fence",
+      "kills": ["sends no auto-switch to a unit that connects before the first write"]
+    },
+    {
+      "name": "a lease steal stops whichever unit the slot has now",
+      "file": "src/tools/device-tools.ts",
+      "find": "void stopGuidedLoadPoll(state, client)",
+      "replace": "void stopGuidedLoadPoll(state, getSlot(state, slotId).client)",
+      "kills": ["allows a swap once started, and a lease steal then stops the unit it started"]
+    },
+    {
+      "name": "a paired start is held only per write",
+      "file": "src/tools/bilateral-guided-load.ts",
+      "find": "  return trackSharedWork(clients, () =>\n    trackLoadStart(",
+      "replace": "  return ((_units: unknown, work: () => ReturnType<typeof startOnPair>) => work())(clients, () =>\n    trackLoadStart(",
+      "kills": ["refuses a swap while it watches the two sides engage"]
+    },
+    {
+      "name": "a missing side throws instead of reading offline",
+      "file": "src/state/device-exit.ts",
+      "find": "  if (located === undefined) return { slotId, outcome: 'offline' };",
+      "replace": "  if (located === undefined) throw new Error('gone');",
+      "kills": ["a pair unloads and ends the other side, and names the missing one"]
+    },
+    {
+      "name": "a side is found by its slot, whoever is on it now",
+      "file": "src/state/device-load-marks.ts",
+      "find": "    slots.find((slot) => slot.client === unit.client) ??",
+      "replace": "    slots.find((slot) => slot.slotId === unit.slot.slotId) ??",
+      "kills": ["a pair writes nothing to another unit that took the slot"]
+    },
+    {
+      "name": "a unit back on a new connection is not found",
+      "file": "src/state/device-load-marks.ts",
+      "find": "        client.isConnected &&",
+      "replace": "        client.isConnected && slots.length < 0 &&",
+      "kills": ["a pair releases the same unit when it is back on a new connection"]
+    },
+    {
+      "name": "the watch keeps waiting on a side that is gone",
+      "file": "src/tools/bilateral-guided-load.ts",
+      "find": "  const isThere = state.slots.get(slot.slotId)?.client === client && client.isConnected;",
+      "replace": "  const isThere = getSlot(state, slot.slotId).client === client && client.isConnected;",
+      "kills": ["a pair unloads and ends the other side, and names the missing one"]
+    },
+    {
+      "name": "one side's fault fails the whole call-off",
+      "file": "src/tools/pair-call-off.ts",
+      "find": "        faultedSide(unit, err),",
+      "replace": "        Promise.reject(err),",
+      "kills": ["a pair releases the other side when the teardown of one throws"]
+    },
+    {
+      "name": "an aborted isometric test unloads nothing",
+      "file": "src/tools/isometric-tools.ts",
+      "find": "      await unloadAfterAbort(state, units);\n",
+      "replace": "",
+      "kills": ["an isometric test cut off by a lost lease unloads the side that is left"]
+    },
+    {
+      "name": "a half-started set looks its slots up again",
+      "file": "src/tools/set-start-units.ts",
+      "find": "settleUnitUnload(state, unit)",
+      "replace": "settleUnitUnload(state, bindUnit(getSlot(state, unit.slot.slotId)))",
+      "kills": ["a two-unit set start unloads the side that started"]
+    },
+    {
+      "name": "a refused side ends the hold while the other still writes",
+      "file": "src/tools/device-tools.ts",
+      "find": "  return trackUnitWork(slot.client, () => prepareOnSlot(state, slot, input, guidedFence));",
+      "replace": "  return prepareOnSlot(state, slot, input, guidedFence);",
+      "kills": [
+        "refuses a swap until the other side has stopped writing, when one side is refused",
+        "refuses a swap while one side waits on its auto-switch after the other failed"
+      ]
+    },
+    {
+      "name": "an aborted isometric test releases one side after the other",
+      "file": "src/tools/isometric-tools.ts",
+      "find": "  await Promise.all(\n    units.map(async (unit) => {",
+      "replace": "  let previous: Promise<void> = Promise.resolve();\n  await Promise.all(\n    units.toReversed().map(async (unit) => {\n      const before = previous;\n      let done = (): void => undefined;\n      previous = new Promise((resolve) => (done = resolve));\n      await before;\n      setTimeout(done, 4000);",
+      "kills": [
+        "an isometric test cut off by a lost lease releases one side at once while the other hangs"
+      ]
+    }
+  ]
+}

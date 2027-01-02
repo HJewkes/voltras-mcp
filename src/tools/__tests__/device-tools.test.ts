@@ -92,7 +92,7 @@ vi.mock('../../state/event-bridge.js', () => ({
 }));
 
 const { registerDeviceTools } = await import('../device-tools.js');
-const { markGuidedLoadTimeout } = await import('../../state/load-state.js');
+const { markGuidedLoadTimeout, readSlotLoadState } = await import('../../state/load-state.js');
 const { MODE_ECHO_POLL_MS } = await import('../../state/mode-echo.js');
 const { CoercionWatch } = await import('../../state/coercion-watch.js');
 type CoercionWatchT = InstanceType<typeof CoercionWatch>;
@@ -178,6 +178,7 @@ interface FakeClient {
 }
 
 interface FakeManager {
+  getClient: Mock<(deviceId: string) => undefined>;
   devices: Array<{ id: string; name: string | null; rssi: number | null }>;
   scan: Mock<(opts?: { timeout?: number; filterVoltra?: boolean }) => Promise<unknown[]>>;
   connect: Mock<(device: unknown) => Promise<FakeClient>>;
@@ -263,6 +264,7 @@ function makeFakeManager(): FakeManager {
     connect: vi.fn(async () => makeFakeClient()),
     disconnect: vi.fn(async () => undefined),
     isConnected: vi.fn(() => false),
+    getClient: vi.fn(() => undefined),
   };
 }
 
@@ -2866,6 +2868,36 @@ describe('registerDeviceTools', () => {
         expect(payload.code).toBe('LEASE_LOST');
         expect(writes[atFailure - 1]).toBe('exitGuidedLoad');
         expect(writes.slice(atFailure)).toEqual([]);
+      });
+
+      // VW-1188: the exit is what stops a late engage, so a failed one must outlive the log line.
+      it('a steal whose exit fails leaves the slot reading unknown', async () => {
+        const client = primaryClient(state);
+        client.motorState = 'unloaded';
+        await invoke(placeholders.get('device.start_guided_load')!, { targetWeightLbs: 50 });
+        client.exitGuidedLoad.mockRejectedValue(new Error('exit failed'));
+
+        state.lease.steal();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(readSlotLoadState(state.slots.get('primary') as never)).toBe('unknown');
+      });
+
+      it('a steal during the trigger stays LEASE_LOST when the exit fails, and says it may engage', async () => {
+        const client = primaryClient(state);
+        client.startGuidedLoad.mockImplementation(async () => {
+          client.guidedLoadState.phase = 'armed';
+          state.lease.steal();
+        });
+        client.exitGuidedLoad.mockRejectedValue(new Error('exit failed'));
+
+        const { payload } = await invoke(placeholders.get('device.start_guided_load')!, {
+          targetWeightLbs: 50,
+        });
+
+        expect(payload.code).toBe('LEASE_LOST');
+        expect(payload.message).toContain('may still engage');
+        expect(readSlotLoadState(state.slots.get('primary') as never)).toBe('unknown');
       });
 
       it('leaves the poll running while the holder keeps the lease', async () => {

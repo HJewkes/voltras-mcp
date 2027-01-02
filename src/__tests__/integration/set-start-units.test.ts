@@ -71,6 +71,7 @@ class FakeVoltraClient {
   isRecording = false;
   isRowingActive = false;
   guidedLoadState = { phase: 'idle', countdownRemainingMs: null };
+  readonly recordingState = 'ready';
   startRecording(): Promise<void> {
     if (this.failStart) return Promise.reject(new Error('start write failed'));
     this.starts += 1;
@@ -586,6 +587,32 @@ describe('set.start arms the units the setup card names (VW-1054)', () => {
     expect(unit(h, 'right').starts).toBe(1);
     expect(unit(h, 'left').unloads).toBe(1);
     expect(unit(h, 'right').unloads).toBe(1);
+  });
+
+  it('does not say the cable is released when an unload after a half start fails', async () => {
+    await rigWithCard(h, { units: 2 });
+    unit(h, 'left').failStart = true;
+    getSlot(h.state, 'right').client.unloadDevice = () => Promise.reject(new Error('write failed'));
+
+    const { payload } = await call(h.client, 'set.start', {});
+
+    expect(payload.warning).not.toContain('cable is released');
+    expect(payload.warning).toContain('Not confirmed released: right (failed)');
+    expect(payload.warning).toContain('The set on right is still open');
+  });
+
+  it('still answers when the side that started leaves its slot during the unload', async () => {
+    await rigWithCard(h, { units: 2 });
+    unit(h, 'left').failStart = true;
+    getSlot(h.state, 'right').client.unloadDevice = () => {
+      h.state.slots.delete('right');
+      return Promise.reject(new Error('the link dropped'));
+    };
+
+    const { isError, payload } = await call(h.client, 'set.start', {});
+
+    expect(isError).toBeUndefined();
+    expect(payload.warning).toContain('Not confirmed released: right (failed)');
   });
 
   it('lets bilateral.unload and the voice stop reach both units under a one-unit card', async () => {

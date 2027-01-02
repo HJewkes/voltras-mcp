@@ -9,20 +9,24 @@ import {
   disagreement,
   displayDelta,
   e1rmBySet,
-  fatigueFact,
+  headerCells,
   headerTotals,
+  sessionTimeLine,
+  lastSessionLine,
   nextLoad,
+  nextLoadText,
   nextTimeChip,
   repMarks,
   repScheme,
   serverProse,
   setKind,
-  setLabel,
   strengthFact,
   usualRange,
-  verdictKicker,
 } from '../spa/planner/session-summary-model.js';
-import type { SessionSummaryExercise } from '../read-models/session-summary-view.js';
+import type {
+  SessionSummaryExercise,
+  SessionSummaryPreviousSet,
+} from '../read-models/session-summary-view.js';
 import { loadSummary, summaryExercise } from './fixtures/session-summary/load.js';
 
 const chestFly = (): SessionSummaryExercise => summaryExercise('1-current', 'Cable Chest Fly');
@@ -39,6 +43,78 @@ function withRepCounts(exercise: SessionSummaryExercise, counts: number[]): Sess
 function withDelta(exercise: SessionSummaryExercise, delta: number): SessionSummaryExercise {
   return { ...exercise, progression: { ...exercise.progression!, delta } };
 }
+
+const pastSet = (
+  weightLbs: number | null,
+  repCount: number,
+  extra: Partial<SessionSummaryPreviousSet> = {},
+): SessionSummaryPreviousSet => ({
+  weightLbs,
+  loadLabel: weightLbs === null ? '—' : `${weightLbs} lb`,
+  repCount,
+  side: null,
+  isBarTotal: false,
+  ...extra,
+});
+
+function lineFor(sets: SessionSummaryPreviousSet[], unit: 'lbs' | 'kg' = 'lbs'): string | null {
+  const previous = { startedAt: '2026-07-01T10:00:00.000Z', sets };
+  return lastSessionLine({ ...chestFly(), previous }, unit);
+}
+
+describe('last session line (VW-930)', () => {
+  it('reads matching sets as sets by reps at the load', () => {
+    expect(lineFor([pastSet(100, 15), pastSet(100, 15), pastSet(100, 15)])).toBe(
+      'Last: 3×15 @ 100 lb',
+    );
+  });
+
+  it('converts the load to kg', () => {
+    expect(lineFor([pastSet(100, 15)], 'kg')).toBe('Last: 1×15 @ 45 kg');
+  });
+
+  it('says a dumbbell load is for each hand', () => {
+    const pair = { isPerHand: true } as const;
+    expect(lineFor([pastSet(35, 10, pair), pastSet(35, 10, pair)])).toBe('Last: 2×10 @ 35 lb each');
+  });
+
+  it('lists differing reps, and gives their range past five sets', () => {
+    expect(lineFor([15, 15, 12].map((reps) => pastSet(100, reps)))).toBe(
+      'Last: 15, 15, 12 @ 100 lb',
+    );
+    expect(lineFor([10, 10, 9, 8, 8, 7].map((reps) => pastSet(100, reps)))).toBe(
+      'Last: 6×7–10 @ 100 lb',
+    );
+  });
+
+  it('starts a new part where the load changes', () => {
+    expect(lineFor([pastSet(100, 12), pastSet(100, 12), pastSet(90, 15)])).toBe(
+      'Last: 2×12 @ 100 lb · 1×15 @ 90 lb',
+    );
+  });
+
+  it('says a shared bar’s load is the total', () => {
+    const bar = { isBarTotal: true };
+    expect(lineFor([pastSet(80, 8, bar), pastSet(80, 8, bar)])).toBe('Last: 2×8 @ 80 lb total');
+  });
+
+  it('reads matching sides per side, and names sides that differ', () => {
+    const left = pastSet(40, 10, { side: 'left' });
+    expect(lineFor([left, pastSet(40, 10, { side: 'right' })])).toBe('Last: 1×10 @ 40 lb per side');
+    expect(lineFor([left, pastSet(45, 9, { side: 'right' })])).toBe(
+      'Last: L 1×10 @ 40 lb · R 1×9 @ 45 lb',
+    );
+  });
+
+  it('shows a mode with no weight by its setting, and no load as reps alone', () => {
+    expect(lineFor([pastSet(null, 15, { loadLabel: 'damper 5' })])).toBe('Last: 1×15 @ damper 5');
+    expect(lineFor([pastSet(null, 15), pastSet(null, 15)])).toBe('Last: 2×15 reps');
+  });
+
+  it('is null with no session before', () => {
+    expect(lastSessionLine(chestFly(), 'lbs')).toBeNull();
+  });
+});
 
 describe('next load', () => {
   it('moves from the top working load, not from the planned load', () => {
@@ -155,7 +231,7 @@ describe('disagreement', () => {
   });
 });
 
-describe('e1RM per set', () => {
+describe('Est. max per set', () => {
   it('estimates working sets only, leaving warm-ups null', () => {
     const bySet = e1rmBySet(fullSession('Cable Romanian Deadlift'));
 
@@ -179,20 +255,73 @@ describe('e1RM per set', () => {
 });
 
 describe('header totals', () => {
+  /** With plain spaces, to compare the words alone. */
+  const timeLine = (...args: Parameters<typeof sessionTimeLine>): string =>
+    sessionTimeLine(...args)
+      .replaceAll('\u00a0', ' ')
+      .replaceAll('\u2060', '');
+
   it('counts the unloaded sets the volume leaves out', () => {
     const totals = headerTotals(loadSummary('2-full-session'));
 
-    expect(totals.unloadedSetCount).toBe(2);
-    expect(totals.unloadedLabel).toBe('excl. 2 unloaded sets');
+    expect(totals.leftOutLabel).toBe('excl. 2 unloaded sets');
     expect(totals.exerciseCount).toBe(4);
   });
 
   it('says one unloaded set in the singular', () => {
-    expect(headerTotals(loadSummary('3-edges')).unloadedLabel).toBe('excl. 1 unloaded set');
+    expect(headerTotals(loadSummary('3-edges')).leftOutLabel).toBe('excl. 1 unloaded set');
   });
 
   it('has no note when every set had a load', () => {
-    expect(headerTotals(loadSummary('1-current')).unloadedLabel).toBeNull();
+    expect(headerTotals(loadSummary('1-current')).leftOutLabel).toBeNull();
+  });
+
+  it('gives each figure its word, singular for one', () => {
+    const cells = headerCells(headerTotals(loadSummary('1-current')), 'lbs');
+
+    expect(cells[0]).toEqual({ value: '1', label: 'lift' });
+    expect(cells[1]?.label).toBe('sets');
+  });
+
+  it('leaves the time out of a session still open', () => {
+    const labels = headerCells(headerTotals(loadSummary('3-edges')), 'lbs').map((c) => c.label);
+
+    expect(labels).not.toContain('time');
+  });
+
+  it('shows a dash for a session with no weight on record, never a zero', () => {
+    const totals = { ...headerTotals(loadSummary('1-current')), volumeLbs: null };
+
+    expect(headerCells(totals, 'lbs')).toContainEqual({ value: '—', label: 'lifted' });
+  });
+
+  it('says when it ran on one short line, open or ended', () => {
+    const session = { ...loadSummary('1-current').session };
+    const ran = { startedAt: '2026-03-17T09:47:00.000Z', endedAt: '2026-03-17T10:39:00.000Z' };
+
+    const now = new Date('2026-12-31T12:00:00.000Z');
+
+    expect(timeLine({ ...session, ...ran }, now)).toBe('Tue, Mar 17 · 9:47 AM – 10:39 AM');
+    expect(timeLine({ ...session, ...ran, endedAt: null }, now)).toBe('Tue, Mar 17 · 9:47 AM');
+  });
+
+  it('names the year of a session from another year, from January 1 on', () => {
+    const ran = { startedAt: '2026-12-29T09:47:00.000Z', endedAt: '2026-12-29T10:39:00.000Z' };
+    const session = { ...loadSummary('1-current').session, ...ran };
+
+    expect(timeLine(session, new Date('2026-12-31T23:59:00.000Z'))).toBe(
+      'Tue, Dec 29 · 9:47 AM – 10:39 AM',
+    );
+    expect(timeLine(session, new Date('2027-01-01T00:01:00.000Z'))).toBe(
+      'Tue, Dec 29, 2026 · 9:47 AM – 10:39 AM',
+    );
+  });
+
+  it('keeps the times together, so a long line breaks after the date', () => {
+    const ran = { startedAt: '2026-12-29T09:47:00.000Z', endedAt: '2026-12-29T10:39:00.000Z' };
+    const line = sessionTimeLine({ ...loadSummary('1-current').session, ...ran });
+
+    expect(line).toMatch(/ · 9:47\u00a0AM\u00a0–\u2060\u00a010:39\u00a0AM$/);
   });
 });
 
@@ -207,16 +336,6 @@ describe('usual range', () => {
 
   it('is null without the history a range needs', () => {
     expect(usualRange(fullSession('Seated Cable Row'))).toBeNull();
-  });
-});
-
-describe('verdict kicker', () => {
-  it('names the set the verdict read and its loss, with no space before %', () => {
-    expect(verdictKicker(fullSession('Cable Romanian Deadlift'))).toBe('WORST SET #5 · VL23%');
-  });
-
-  it('is null without a verdict', () => {
-    expect(verdictKicker(edges('Cable Biceps Curl'))).toBeNull();
   });
 });
 
@@ -278,17 +397,9 @@ describe('server prose', () => {
 });
 
 describe('session facts', () => {
-  it('reads velocity loss from the first working set to the last', () => {
-    expect(fatigueFact(fullSession('Cable Romanian Deadlift'))).toBe('VL 14%→23%');
-  });
-
-  it('has no fatigue fact without two readings', () => {
-    expect(fatigueFact(edges('Cable Biceps Curl'))).toBeNull();
-  });
-
   it('reads e1RM first to last with a true minus sign', () => {
     expect(strengthFact(fullSession('Cable Romanian Deadlift'), 'lbs')).toBe(
-      'e1RM 168→160 · \u22125%',
+      'Est. max 168→160 · \u22125%',
     );
   });
 
@@ -309,13 +420,12 @@ describe('session facts', () => {
     const sets = [side(1, true), side(2, false), side(3, true), side(4, false)];
     const bilateral = { ...exercise, sets };
 
-    expect(fatigueFact(bilateral)).toBe('VL 20%→20%');
-    expect(strengthFact(bilateral, 'lbs')).toMatch(/^e1RM (\d+)→\1 · 0%$/);
+    expect(strengthFact(bilateral, 'lbs')).toMatch(/^Est\. max (\d+)→\1 · 0%$/);
   });
 
   it('converts e1RM to the display unit', () => {
     expect(strengthFact(fullSession('Cable Romanian Deadlift'), 'kg')).toBe(
-      'e1RM 76→73 · \u22125%',
+      'Est. max 76→73 · \u22125%',
     );
   });
 });
@@ -334,15 +444,17 @@ describe('set kind', () => {
     expect(setKind(band, false)).toBe('not scored');
   });
 
-  it('labels each side of a bilateral pair, and leaves an unsided set bare', () => {
-    const set = edges('Cable Biceps Curl').sets[0]!;
-
-    expect(setLabel({ ...set, index: 3, side: 'left' })).toBe('#3 L');
-    expect(setLabel({ ...set, index: 4, side: 'right' })).toBe('#4 R');
-    expect(setLabel({ ...set, index: 5, side: null })).toBe('#5');
-  });
-
   it('names a technique set by its purpose', () => {
     expect(setKind(edges('Cable Lateral Raise').sets[0]!, false)).toBe('technique');
+  });
+});
+
+describe('next load for a dumbbell lift logged by hand (VW-1177)', () => {
+  it('counts one hand, as the sets it steps from do', () => {
+    const exercise = chestFly();
+    const perHand = exercise.sets.map((set) => ({ ...set, isPerHand: true as const }));
+
+    expect(nextLoadText(exercise, 'lbs')?.load).toBe('135 lb');
+    expect(nextLoadText({ ...exercise, sets: perHand }, 'lbs')?.load).toBe('135 lb each');
   });
 });

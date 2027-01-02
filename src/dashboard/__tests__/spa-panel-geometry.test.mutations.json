@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the card's outline takes the load's room",
+      "file": "src/dashboard/spa/live-page/panel-geometry.ts",
+      "find": "besideCard >= compactHeight",
+      "replace": "besideCard >= 0",
+      "kills": [
+        "idleStageSplit: the loaded weight always has its room (VW-1176) gives up the card rather than cover the load"
+      ]
+    },
+    {
+      "name": "the icon stays whatever the height",
+      "file": "src/dashboard/spa/live-page/panel-geometry.ts",
+      "find": "hasFullCopy: besideCard >= fullHeight",
+      "replace": "hasFullCopy: true",
+      "kills": [
+        "idleStageSplit: the loaded weight always has its room (VW-1176) gives up the icon before the card",
+        "idleStageSplit: the loaded weight always has its room (VW-1176) drops the icon beside a card on a short, wide stage"
+      ]
+    },
+    {
+      "name": "the load is left out of the sum",
+      "file": "src/dashboard/spa/live-page/panel-geometry.ts",
+      "find": "loadHeight + IDLE_COPY_GAP",
+      "replace": "0",
+      "kills": [
+        "idleStageSplit: the loaded weight always has its room (VW-1176) needs no room for a load nobody has reported"
+      ]
+    }
+  ]
+}

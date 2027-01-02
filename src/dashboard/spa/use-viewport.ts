@@ -16,6 +16,7 @@
  * `matchMedia` call and no listeners that ever fire.
  */
 import { useSyncExternalStore } from 'react';
+import { primitiveBreakpoints } from '@titan-design/react-ui';
 
 /**
  * Below this width the two-column planner stacks. 768px is the tablet-portrait
@@ -25,21 +26,45 @@ import { useSyncExternalStore } from 'react';
  */
 export const NARROW_BREAKPOINT_PX = 768;
 
-const QUERY = `(max-width: ${NARROW_BREAKPOINT_PX - 1}px)`;
+const NARROW_QUERY = `(max-width: ${NARROW_BREAKPOINT_PX - 1}px)`;
+/** Where titan's nav rail becomes a bottom bar, so the live page turns to its phone layout with it. */
+const PHONE_QUERY = `(max-width: ${primitiveBreakpoints.sm - 1}px)`;
 
-function subscribe(onChange: () => void): () => void {
+/** From here the session summary fits three cards side by side. An iPad held sideways is 1180 px. */
+export const WIDE_BREAKPOINT_PX = 1100;
+
+const WIDE_QUERY = `(min-width: ${WIDE_BREAKPOINT_PX}px)`;
+
+function subscribeTo(query: string, onChange: () => void): () => void {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
-  const list = window.matchMedia(QUERY);
+  const list = window.matchMedia(query);
   list.addEventListener('change', onChange);
   return () => list.removeEventListener('change', onChange);
 }
 
-function snapshot(): boolean {
+function matches(query: string): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  return window.matchMedia(QUERY).matches;
+  return window.matchMedia(query).matches;
 }
+
+const subscribeNarrow = (onChange: () => void): (() => void) => subscribeTo(NARROW_QUERY, onChange);
+const matchesNarrow = (): boolean => matches(NARROW_QUERY);
+const subscribePhone = (onChange: () => void): (() => void) => subscribeTo(PHONE_QUERY, onChange);
+const matchesPhone = (): boolean => matches(PHONE_QUERY);
+const subscribeWide = (onChange: () => void): (() => void) => subscribeTo(WIDE_QUERY, onChange);
+const matchesWide = (): boolean => matches(WIDE_QUERY);
 
 /** True when the viewport is narrower than {@link NARROW_BREAKPOINT_PX}. */
 export function useIsNarrowViewport(): boolean {
-  return useSyncExternalStore(subscribe, snapshot, () => false);
+  return useSyncExternalStore(subscribeNarrow, matchesNarrow, () => false);
+}
+
+/** True on a phone held upright: narrower than titan's `sm`, where the nav is a bottom bar. */
+export function useIsPhoneViewport(): boolean {
+  return useSyncExternalStore(subscribePhone, matchesPhone, () => false);
+}
+
+/** True from {@link WIDE_BREAKPOINT_PX} up. */
+export function useIsWideViewport(): boolean {
+  return useSyncExternalStore(subscribeWide, matchesWide, () => false);
 }

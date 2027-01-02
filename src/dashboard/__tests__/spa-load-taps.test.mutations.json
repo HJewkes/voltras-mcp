@@ -1,0 +1,250 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a failure reads as set",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "  if (answer.outcome !== 'ok' && answer.outcome !== 'refused') {",
+      "replace": "  if (answer.outcome !== 'refused') {\n    return showBriefly({ outcome: 'ok', target }, null);\n  }\n  if (false) {",
+      "kills": [
+        "what is left to read afterwards is not confirmed after a failure, through time and a set",
+        "what is left to read afterwards is not confirmed after no answer and no result, through time and a set"
+      ]
+    },
+    {
+      "name": "not confirmed ends when a set opens",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "  const { question, answer } = loadStore.getState();\n  if (snapshot === null",
+      "replace": "  if (snapshot !== null && hasOpenSet(snapshot)) loadStore.setState({ unconfirmed: null });\n  const { question, answer } = loadStore.getState();\n  if (snapshot === null",
+      "kills": [
+        "what is left to read afterwards is not confirmed after a failure, through time and a set"
+      ]
+    },
+    {
+      "name": "any refusal ends the doubt",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "answer.outcome === 'ok' || answer.error === 'load_changed'",
+      "replace": "true",
+      "kills": [
+        "what is left to read afterwards stays not confirmed until an answer about the units: a refusal that says nothing about the units",
+        "a page that was loaded again keeps a doubt from before the refused tap"
+      ]
+    },
+    {
+      "name": "one load on every unit does not end the doubt",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "answer.outcome === 'ok' || answer.error === 'load_changed'",
+      "replace": "answer.outcome === 'ok'",
+      "kills": [
+        "what is left to read afterwards stays not confirmed until an answer about the units: one load on every unit"
+      ]
+    },
+    {
+      "name": "a refused tap leaves a doubt after a reload",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "await settle(pending, await askForResult(pending.actionId));",
+      "replace": "await settle({ ...pending, doubt: unconfirmed }, await askForResult(pending.actionId));",
+      "kills": ["a page that was loaded again has no doubt left when that tap was refused"]
+    },
+    {
+      "name": "a reloaded page claims nothing is wrong",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "loadStore.setState({ unconfirmed, latestId: pending.actionId });",
+      "replace": "loadStore.setState({ latestId: pending.actionId });",
+      "kills": [
+        "a page that was loaded again is not confirmed until it hears, asks by the id, and never sends again"
+      ]
+    },
+    {
+      "name": "a confirmed load is asked about again",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "remember(left === null ? null : { actionId: null, target: left, units: [], doubt: left });",
+      "replace": "if (left !== null) remember({ actionId: null, target: left, units: [], doubt: left });",
+      "kills": ["a page that was loaded again asks nothing after a load that was confirmed"]
+    },
+    {
+      "name": "a phone sends on the first tap",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "if (needsHold()) {",
+      "replace": "if (false) {",
+      "kills": ["a tap needs the lock off and a second tap on a phone"]
+    },
+    {
+      "name": "a locked phone takes a tap",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "sending !== null || isLocked(lockStore.getState())) return;\n  if (target.lift",
+      "replace": "sending !== null) return;\n  if (target.lift",
+      "kills": ["a tap needs the lock off and a second tap on a phone"]
+    },
+    {
+      "name": "a double tap answers the question",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "  if (Date.now() - askedAtMs < QUESTION_GUARD_MS) return;\n",
+      "replace": "",
+      "kills": ["a tap needs the lock off and a second tap on a phone"]
+    },
+    {
+      "name": "two taps send twice",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "if (loadStore.getState().sending !== null || isLocked",
+      "replace": "if (isLocked",
+      "kills": ["a tap is sent once while the answer is out"]
+    },
+    {
+      "name": "a button drawn for the last lift still sends",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "  if (target.lift !== liftOnScreen()) return;\n",
+      "replace": "",
+      "kills": [
+        "another lift while a load is not confirmed sends nothing drawn before the lift changed"
+      ]
+    },
+    {
+      "name": "a question outlives its lift",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "if (question !== null && question.lift !== lift) cancelLoad();",
+      "replace": "",
+      "kills": [
+        "another lift while a load is not confirmed sends nothing for the question a phone asked before the lift changed"
+      ]
+    },
+    {
+      "name": "one unit answers for both",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "hasHeard ? withoutSlots(doubt, target.slots) : doubt",
+      "replace": "hasHeard ? null : doubt",
+      "kills": [
+        "another lift while a load is not confirmed stays about the unit that has not answered, when the next lift uses one unit"
+      ]
+    },
+    {
+      "name": "an answer outlives its lift",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "if (answer !== null && answer.target.lift !== lift)",
+      "replace": "if (false)",
+      "kills": [
+        "another lift while a load is not confirmed shows no answer from before the lift changed",
+        "another lift while a load is not confirmed shows no answer from before the session ended and a new one started"
+      ]
+    },
+    {
+      "name": "a late answer shows on the next lift",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "isOnItsLift ? answer : null",
+      "replace": "answer",
+      "kills": [
+        "another lift while a load is not confirmed shows no answer that comes in after the lift changed",
+        "another lift while a load is not confirmed shows no answer that comes in after the session ended and a new one started"
+      ]
+    },
+    {
+      "name": "a reload answers for a newer tap",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "  if (loadStore.getState().latestId !== actionId) return;\n",
+      "replace": "",
+      "kills": [
+        "a page that was loaded again leaves a tap made while it asks to its own answer",
+        "a page that was loaded again and is tapped while the old answer waits for the snapshot keeps the new tap as it is, when the old one was set",
+        "a page that was loaded again and is tapped while the old answer waits for the snapshot keeps the new tap as it is, when the old one was not confirmed",
+        "a page that was loaded again and is tapped while the old answer waits for the snapshot keeps the doubt of a new tap that has failed by then"
+      ]
+    },
+    {
+      "name": "a new failure forgets the other unit",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "[...added, ...others]",
+      "replace": "added",
+      "kills": [
+        "another lift while a load is not confirmed stays about both units when the next lift uses one, and that one fails too"
+      ]
+    },
+    {
+      "name": "the check for a newer tap comes before the wait",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "  await within(READ_TIMEOUT_MS, refreshSnapshot);\n  // After the last wait: a page that was loaded again takes a new tap during any of them.\n  if (loadStore.getState().latestId !== actionId) return;\n",
+      "replace": "  if (loadStore.getState().latestId !== actionId) return;\n  await within(READ_TIMEOUT_MS, refreshSnapshot);\n",
+      "kills": [
+        "a page that was loaded again and is tapped while the old answer waits for the snapshot keeps the new tap as it is, when the old one was set",
+        "a page that was loaded again and is tapped while the old answer waits for the snapshot keeps the doubt of a new tap that has failed by then"
+      ]
+    },
+    {
+      "name": "a refused load is named as the one in doubt",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "{ actionId: null, target: left, units: [], doubt: left }",
+      "replace": "{ actionId, target, units, doubt }",
+      "kills": [
+        "a page that was loaded again still names the load in doubt, not one refused later, when nobody can tell"
+      ]
+    },
+    {
+      "name": "a load from before counts",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "loadConfirmedAt > unit.endedAt",
+      "replace": "loadConfirmedAt > 0",
+      "kills": [
+        "a load confirmed since, whoever set it leaves the doubt when it was confirmed before the tap was over"
+      ]
+    },
+    {
+      "name": "a tap that may still write is over",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "unit.endedAt !== undefined && loadConfirmedAt !== undefined && loadConfirmedAt > unit.endedAt",
+      "replace": "loadConfirmedAt !== undefined && loadConfirmedAt > (unit.endedAt ?? 0)",
+      "kills": [
+        "a load confirmed since, whoever set it leaves the doubt while nobody can say that the tap is over"
+      ]
+    },
+    {
+      "name": "a newer tap ends an older one",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "endedAt !== undefined && isOver",
+      "replace": "endedAt !== undefined",
+      "kills": [
+        "a load confirmed since, whoever set it leaves an older doubt that is not over, when a newer tap is"
+      ]
+    },
+    {
+      "name": "the doubt stays on the slot",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "{ ...unit, slot: entry.slotId }",
+      "replace": "unit",
+      "kills": [
+        "a load confirmed since, whoever set it is about the unit, not the slot, once the two have swapped",
+        "a load confirmed since, whoever set it is about the unit that answers a tap after a swap"
+      ]
+    },
+    {
+      "name": "any unit on the slot counts",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "device.deviceId === deviceId)",
+      "replace": "device.deviceId !== undefined)",
+      "kills": [
+        "a load confirmed since, whoever set it says nothing about a unit that is gone, when another has its slot"
+      ]
+    },
+    {
+      "name": "an offline entry is read",
+      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "find": "entries.find(({ device }) => device.connected === true) ?? entries[0]",
+      "replace": "entries[0]",
+      "kills": [
+        "a load confirmed since, whoever set it is read where the unit is connected, not where it was"
+      ]
+    },
+    {
+      "name": "a doubt that ended comes back after a reload",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "if (left === null && sending === null) remember(null);",
+      "replace": "",
+      "kills": ["a load confirmed since, whoever set it is asked about no more after a reload"]
+    },
+    {
+      "name": "the end of an old doubt forgets the tap that is out",
+      "file": "src/dashboard/spa/control/load-taps.ts",
+      "find": "left === null && sending === null",
+      "replace": "left === null",
+      "kills": ["a load confirmed since, whoever set it does not lose the tap that is out"]
+    }
+  ]
+}

@@ -36,6 +36,9 @@
 // directly. The boundary here is the browser, not the OS account.
 
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import type { IncomingHttpHeaders } from 'node:http';
+
+import type { PairedDevice } from './remote/paired-devices.js';
 
 /** Request header carrying the per-boot write token. */
 export const WRITE_TOKEN_HEADER = 'x-vmcp-dashboard-token';
@@ -99,7 +102,7 @@ function checkHost(host: string | undefined): WriteGuardRejection | null {
   return {
     status: 403,
     error: 'foreign_host',
-    message: 'the dashboard answers writes only on a loopback host',
+    message: 'the dashboard answers only on a loopback host',
   };
 }
 
@@ -200,4 +203,79 @@ export function bootstrapFetchSiteAllowed(secFetchSite: string | undefined): boo
 /** Substitute the real token into the served `index.html`. */
 export function injectWriteToken(html: string, token: string): string {
   return html.split(WRITE_TOKEN_PLACEHOLDER).join(token);
+}
+
+/**
+ * What a request may do, decided by the listener it arrived on and never by a
+ * header.
+ */
+export type RequestAccess = LoopbackAccess | RemoteAccess;
+
+export interface LoopbackAccess {
+  readonly via: 'loopback';
+  /** The token this listener's page is served, and its writes must carry. */
+  readonly writeToken: string;
+}
+
+/** A paired device on the remote listener (VW-854). Only `remote/listener.ts` makes one. */
+export interface RemoteAccess {
+  readonly via: 'remote';
+  /** This device's own token, never the loopback one. */
+  readonly writeToken: string;
+  /** The one `Origin` its writes may come from. */
+  readonly origin: string;
+  readonly device: PairedDevice;
+}
+
+/** Check a write against the rules of the listener it arrived on. */
+export function checkWriteAccess(
+  headers: WriteGuardHeaders,
+  access: RequestAccess,
+): WriteGuardRejection | null {
+  if (access.via === 'loopback') return checkWriteRequest(headers, access.writeToken);
+  return checkRemoteOrigin(headers, access.origin) ?? checkToken(headers.token, access.writeToken);
+}
+
+/** The browser half of a remote write check. Pairing uses it alone: it has no token yet. */
+export function checkRemoteOrigin(
+  headers: Pick<WriteGuardHeaders, 'origin' | 'contentType'>,
+  expectedOrigin: string,
+): WriteGuardRejection | null {
+  if (headers.origin === expectedOrigin) return checkContentType(headers.contentType);
+  return {
+    status: 403,
+    error: 'foreign_origin',
+    message: 'a write must come from the dashboard itself, not another origin',
+  };
+}
+
+/** Headers only a proxy adds, by family or exact name. `node:http` lower-cases names. */
+const PROXY_HEADER_PREFIXES = ['x-forwarded-', 'tailscale-'];
+const PROXY_HEADER_NAMES: ReadonlySet<string> = new Set(['forwarded', 'via']);
+
+/**
+ * Check any request, read or write, on the loopback listener (VW-854). The host
+ * must be a loopback name, and no header may show the request came through a
+ * proxy: a proxied client chooses its own `Host`, so the host alone proves
+ * nothing there. Presence is what refuses; the header's value is never read.
+ *
+ * NOT detected: a proxy that adds none of these headers and rewrites `Host` to a
+ * loopback name. Its requests look exactly like the browser on this machine.
+ */
+export function checkLoopbackRequest(headers: IncomingHttpHeaders): WriteGuardRejection | null {
+  return checkNotProxied(headers) ?? checkHost(headers.host);
+}
+
+function checkNotProxied(headers: IncomingHttpHeaders): WriteGuardRejection | null {
+  const proxied = Object.keys(headers).some(
+    (name) =>
+      PROXY_HEADER_NAMES.has(name) ||
+      PROXY_HEADER_PREFIXES.some((prefix) => name.startsWith(prefix)),
+  );
+  if (!proxied) return null;
+  return {
+    status: 403,
+    error: 'proxied_request',
+    message: 'the dashboard does not answer requests forwarded by a proxy',
+  };
 }

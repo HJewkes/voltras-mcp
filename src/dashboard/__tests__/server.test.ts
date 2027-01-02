@@ -743,6 +743,7 @@ describe('GET /api/history', () => {
       slots: base.slots,
       store: {
         ...base.store,
+        listExerciseSetups: () => Promise.resolve([]),
         getAssignmentsForSession: () =>
           Promise.resolve([
             { id: 'a1', sessionId: 'sess-P', workoutTemplateId: 't1', assignedAt: '' },

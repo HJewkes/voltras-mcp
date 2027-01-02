@@ -30,9 +30,10 @@
 //                     transcribe.
 //
 // Resolution and version reads happen at module load time; the per-call
-// handler just composes the output. This keeps `server.health` cheap and
-// removes any disk I/O from the request path. `channelsWired` is the one
-// per-call computation — it reads the currently-wired publisher off state.
+// handler composes the output from them. Two things are read per call:
+// `channelsWired`, off the currently-wired publisher, and `voiceReady`, from
+// disk, because the model downloads when the mic is first armed and a cached
+// probe would report it missing until restart.
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { execSync } from 'node:child_process';
@@ -130,10 +131,6 @@ const VMCP_VERSION = readVoltrasMcpVersion();
 const SDK_VERSION = readResolvedDependencyVersion('@voltras/node-sdk');
 const ANALYTICS_VERSION = readResolvedDependencyVersion('@voltras/workout-analytics');
 const BUILD_SHA = readGitShortSha();
-// Probed once at load, like the version reads. The addon is built at install or
-// launch time, but the model auto-downloads on first transcription, so
-// `model` stays false until restart even after it lands.
-const VOICE_READY = readVoiceReady();
 
 /**
  * Reported state of the `claude/channel` push surface.
@@ -248,8 +245,9 @@ export function registerServerTools(
       'VOLTRAS_EFFORT_CUE), whether the raw-device diagnostics `device.send_raw` and ' +
       '`debug.recent_frames` are registered (`debugTools`, from VMCP_DEBUG_TOOLS), ' +
       'push-channel status, device-lease ' +
-      'status, voice-input readiness (`voiceReady.addon`/`voiceReady.model` — false means ' +
-      'speech will not transcribe, usually because the `nodejs-whisper` native addon or model is missing), ' +
+      'status, voice-input readiness, read from disk on each call (`voiceReady.addon` — false ' +
+      'means the `nodejs-whisper` native addon is missing; `voiceReady.model` — false means the ' +
+      'default speech model is not on disk yet, and `system.listen_start` downloads it), ' +
       'and dashboard-sidecar availability. Useful for diagnosing "is this the server I ' +
       'think it is", "who holds the device lease", "are spoken cues actually armed", "can voice ' +
       'input work at all", and "is ' +
@@ -262,7 +260,10 @@ export function registerServerTools(
       'session actually bound — not always the default, since a port already held by another ' +
       'session falls back to an OS-assigned one. Give it to the user verbatim. ' +
       '`dashboardDisabledReason` is `"disabled"` when `VMCP_DASHBOARD_PORT=off` turned the ' +
-      'sidecar off on purpose, and `null` for every other unavailable case (e.g. a port conflict).',
+      'sidecar off on purpose, and `null` for every other unavailable case (e.g. a port conflict). ' +
+      '`remoteAccess` says whether paired phones and tablets can reach the dashboard ' +
+      '(`listening`), and the `reason` when they cannot. `dashboardControl` is what a dashboard ' +
+      'screen may do to the units, from VMCP_DASHBOARD_CONTROL; no tool can change it.',
     callback: wrapHandler(ServerHealthInput, () =>
       Promise.resolve({
         version: VMCP_VERSION,
@@ -277,10 +278,12 @@ export function registerServerTools(
         effortCue: state.config.effortCue,
         debugTools: state.config.debugTools,
         ...resolveCueStatus(state),
-        voiceReady: VOICE_READY,
+        voiceReady: readVoiceReady(),
         dashboardAvailable: state.dashboard?.available ?? false,
         dashboardUrl: state.dashboard?.url ?? null,
         dashboardDisabledReason: state.dashboard?.disabledReason ?? null,
+        remoteAccess: state.remoteAccess ?? null,
+        dashboardControl: state.config.dashboardControl,
         ...resolveChannelStatus(state),
         ...resolveLeaseStatus(state),
       }),

@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Fails if any tracked text file under src/, scripts/, docs/, tools/ or
 // packages/ contains a literal NUL byte (VW-223). See scripts/lib/nul-byte-check.mjs
-// for why this matters: a NUL byte hides a file from plain `grep -r`.
+// for why this matters: a NUL byte hides a file from plain `grep -r`. A PNG is
+// binary by format, so images are not listed.
 //
 // Usage: node scripts/check-nul-bytes.mjs
 
@@ -15,7 +16,7 @@ import { findNulByteFiles } from './lib/nul-byte-check.mjs';
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCANNED_ROOTS = ['src', 'scripts', 'docs', 'tools', 'packages'];
 
-const { stdout, status } = spawnSync('git', ['ls-files', ...SCANNED_ROOTS], {
+const { stdout, status } = spawnSync('git', ['ls-files', ...SCANNED_ROOTS, ':(exclude)*.png'], {
   cwd: REPO_ROOT,
   encoding: 'utf8',
 });

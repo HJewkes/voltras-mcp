@@ -99,7 +99,6 @@
 // LiveState mutation. The promise is `void`-discarded to satisfy
 // `no-floating-promises` linting.
 
-import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type {
   GuidedLoadState,
   InProgressEvent,
@@ -170,15 +169,21 @@ import {
   velocityLossWindow,
 } from './velocity-loss-gate.js';
 import { movementClassForExerciseId } from '../exercises/movement-class.js';
+import type { ResourceNotifier } from './event-hub.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { armIdleWatchdog, finalizeSet, resetIdleWatchdog } from '../tools/set-tools.js';
+import { cancelSetStart } from './set-start-latch.js';
 import { reapGuidedLoadScaffold } from './guided-load-reap.js';
 import {
   clientMayHoldLoad,
+  isGuidedLoadPreEngaged,
+  isGuidedLoadTriggerInFlight,
+  markGuidedLoadCutOff,
   markGuidedLoadTimeout,
   noteSlotDisconnect,
   observeMotorState,
 } from './load-state.js';
+import { recordLoad } from './load-record.js';
 import { autoArmSet } from './auto-arm.js';
 import { endStaleLiveSession, noteLiveRep } from './idle-session-close.js';
 import { LOCAL_USER_ID } from '../store/sqlite-store.js';
@@ -947,6 +952,8 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       if (payload.phase !== 'return') return;
       const activeSet = live.snapshotSet();
       if (activeSet === undefined) return;
+      // VW-1087: a late event from the unit's previous set must not count here.
+      if (live.belongsToEarlierSet(payload.setCounter)) return;
       const key = `${payload.setCounter}:${payload.repCount}`;
       if (key === lastFirmwareKey) return;
       lastFirmwareKey = key;
@@ -1300,6 +1307,10 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
     unsubs,
     listeners.onSettingsUpdate((settings: SdkSettingsUpdate) => {
       sampleLoad();
+      // Once this returns: the SDK takes in the unit's motor report after its listeners.
+      queueMicrotask(() => {
+        if (slot.client === client) recordLoad(state, slot);
+      });
       debug.events.push({
         capturedAt: Date.now(),
         type: 'settings_update',
@@ -1480,7 +1491,13 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       if (connState === 'disconnected') {
         // VW-1012: read before the release record is cleared below.
         noteSlotDisconnect(slot, mayHoldLoadWhileLinked || mayBeLoadedBySlot(slot));
+        // A bridge wired mid-flow (slot.swap) may have seen no phase yet; the client still has it.
+        const phaseAtDrop = lastGuidedLoadPhase ?? client.guidedLoadState?.phase;
+        if (isGuidedLoadPreEngaged(phaseAtDrop) || isGuidedLoadTriggerInFlight(client)) {
+          markGuidedLoadCutOff(slot);
+        }
         mayHoldLoadWhileLinked = false;
+        cancelSetStart(slot);
         live.markDisconnected(new Date().toISOString());
         notifySlot(server, slotId, SESSION_URI, sessionUriForSlot);
         notifySlot(server, slotId, SET_URI, setUriForSlot);
@@ -1546,10 +1563,10 @@ function pushUnsub(unsubs: Array<() => void>, handle: unknown): void {
   }
 }
 
-function notify(server: McpServer | undefined, uri: string): void {
+function notify(server: ResourceNotifier | undefined, uri: string): void {
   // Fire-and-forget: the notification is a best-effort poll hint per R14.
   // `server` is optional to keep test wirings (which build a partial
-  // ServerState) from having to construct an McpServer just to observe
+  // ServerState) from having to construct an event hub just to observe
   // channel publishes — a missing server skips the resource hint.
   if (server === undefined) return;
   void server.server.sendResourceUpdated({ uri });
@@ -1563,7 +1580,7 @@ function notify(server: McpServer | undefined, uri: string): void {
  * `voltra://device/{slot}/current` get a per-slot push.
  */
 function notifySlot(
-  server: McpServer | undefined,
+  server: ResourceNotifier | undefined,
   slotId: string,
   legacyUri: string,
   buildSlotUri: (slotId: string) => string,
@@ -1629,9 +1646,13 @@ function evaluateRepTriggers(
     if (spec.type === 'rep_count_reached') {
       // VW-1084: a set that counts on the unit fires its target from the unit's rep events.
       if (live.countsDeviceReps()) continue;
-      if (actualReps !== spec.value) continue;
+      // VW-1088: a fallback starts several reps in, so a target already passed fires late.
+      const reached = live.deviceRepsOverdue()
+        ? actualReps >= spec.value
+        : actualReps === spec.value;
+      if (!reached) continue;
       if (!live.tryFireTrigger(key)) continue;
-      const payload = buildSetTargetReachedPayload(set, device, spec.value, actualReps);
+      const payload = buildSetTargetReachedPayload(set, device, spec.value, actualReps, 'server');
       channels.publish(payload);
       continue;
     }
@@ -1673,7 +1694,8 @@ function evaluateRepTriggers(
  * Fire `rep_count_reached` on the unit's own rep count (VW-1084). Called on each rep the
  * unit reports, so a target of N fires on the unit's rep N, including the last rep of a
  * set of exactly N. A skipped rep number that jumps past N still fires, once: the dedupe
- * ledger is shared with the server-count path, which stands down for such a set.
+ * ledger is shared with the server-count path, which stands down for such a set. A target
+ * that path fired during a fallback (VW-1088) is in the ledger too, so it stays fired.
  */
 function evaluateDeviceRepTarget(
   live: LiveState,
@@ -1686,7 +1708,7 @@ function evaluateDeviceRepTarget(
   for (const spec of set.watch.notifyOn) {
     if (spec.type !== 'rep_count_reached' || count < spec.value) continue;
     if (!live.tryFireTrigger(triggerDedupeKey(spec))) continue;
-    channels.publish(buildSetTargetReachedPayload(set, device, spec.value, count));
+    channels.publish(buildSetTargetReachedPayload(set, device, spec.value, count, 'device'));
   }
 }
 
@@ -2065,19 +2087,6 @@ function publishSettingsEchoUpdate(
  * observed in the `onStateDump` handler — they have no settings-update echo
  * today (eccentric may move here in a follow-up once an echo source is wired).
  */
-/**
- * Guided-load phases that precede the settled `active` (engaged) state. Base
- * weight and chains are still ramping through the firmware safety sequence
- * during these phases, so a settings-update cascade can transiently echo the PRIOR
- * value before the target lands. `active` is excluded — by then the setting
- * has settled and a coerced echo is genuine. See `observeSettingsUpdateCoercions`.
- */
-const GUIDED_LOAD_PRE_ENGAGED_PHASES: ReadonlySet<string> = new Set([
-  'armed',
-  'countdown',
-  'engaging',
-]);
-
 function observeSettingsUpdateCoercions(
   settings: SdkSettingsUpdate,
   watch: CoercionWatch,
@@ -2096,8 +2105,7 @@ function observeSettingsUpdateCoercions(
   // (observed 150→115 on a 150 lb guided-load). At `active` the settled
   // echo either clears the check (echo === target) or surfaces a genuine
   // coercion. Damper is never touched by guided-load, so it stays observed.
-  const rampingGuidedLoad =
-    guidedLoadPhase !== undefined && GUIDED_LOAD_PRE_ENGAGED_PHASES.has(guidedLoadPhase);
+  const rampingGuidedLoad = isGuidedLoadPreEngaged(guidedLoadPhase);
   if (typeof settings.chains === 'number' && !rampingGuidedLoad) {
     observeCoercion('chains', settings.chains, watch, live, channels, slotId);
   }

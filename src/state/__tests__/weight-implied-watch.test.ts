@@ -3,6 +3,8 @@ import type { Rep } from '@voltras/workout-analytics';
 
 import {
   PEAK_OVERSHOOT_FACTOR,
+  WEIGHT_IMPLIED_MIN_DIFF_LBS,
+  WEIGHT_IMPLIED_MISMATCH_RATIO,
   medianConcentricPeakForce,
   evaluateWeightImplied,
 } from '../weight-implied-watch.js';
@@ -108,7 +110,7 @@ describe('evaluateWeightImplied — recorded-session ground truth', () => {
     ({ forces, headerLbs, expectedMedian, expectFlag }) => {
       const forcesLbs = forces.map((f) => f / FRAME_FORCE_TENTHS_PER_LB);
       const expectedMedianLbs = expectedMedian / FRAME_FORCE_TENTHS_PER_LB;
-      const result = evaluateWeightImplied(headerLbs, reps(forcesLbs));
+      const result = evaluateWeightImplied(headerLbs, reps(forcesLbs), 'WeightTraining');
       expect(result).not.toBeNull();
       expect(result!.medianConcentricPeakForce).toBeCloseTo(expectedMedianLbs, 5);
       // Implied weight ≈ median / 1.017 — always lands near 50/80/115.
@@ -123,6 +125,7 @@ describe('evaluateWeightImplied — recorded-session ground truth', () => {
         evaluateWeightImplied(
           g.headerLbs,
           reps(g.forces.map((f) => f / FRAME_FORCE_TENTHS_PER_LB)),
+          'WeightTraining',
         )!.flagged,
     ).map((g) => g.label);
     expect(flagged).toEqual(['30 L (cc1812aa) — really 50', '30 R (fd15c14f) — really 50']);
@@ -131,17 +134,36 @@ describe('evaluateWeightImplied — recorded-session ground truth', () => {
 
 describe('evaluateWeightImplied — guards', () => {
   it('returns null when the set has no force telemetry (zero-force median)', () => {
-    expect(evaluateWeightImplied(50, reps([0, 0, 0]))).toBeNull();
+    expect(evaluateWeightImplied(50, reps([0, 0, 0]), 'WeightTraining')).toBeNull();
   });
 
   it('returns null for a non-positive header weight', () => {
-    expect(evaluateWeightImplied(0, reps([500, 500]))).toBeNull();
+    expect(evaluateWeightImplied(0, reps([500, 500]), 'WeightTraining')).toBeNull();
   });
 
   it('does not flag a correctly-labeled set within the 10% tolerance', () => {
     // 50.8 lb / 1.017 ≈ 49.95 lb vs a 50 lb header → ~0.1% disagreement.
-    const result = evaluateWeightImplied(50, reps([50.8, 50.8, 50.8]));
+    const result = evaluateWeightImplied(50, reps([50.8, 50.8, 50.8]), 'WeightTraining');
     expect(result!.flagged).toBe(false);
     expect(result!.ratio).toBeLessThan(0.1);
   });
+
+  it.each(['Isokinetic', 'Isometric'])('returns null for an %s set with a large gap', (mode) => {
+    expect(evaluateWeightImplied(5, reps([150, 150, 150]), mode)).toBeNull();
+  });
+
+  it('does not flag a light set past the ratio but under the absolute floor', () => {
+    const forceLbs = (10 + WEIGHT_IMPLIED_MIN_DIFF_LBS - 0.1) * PEAK_OVERSHOOT_FACTOR;
+    const result = evaluateWeightImplied(10, reps([forceLbs]), 'WeightTraining');
+    expect(result!.ratio).toBeGreaterThan(WEIGHT_IMPLIED_MISMATCH_RATIO);
+    expect(result!.flagged).toBe(false);
+  });
+
+  it.each(['WeightTraining', undefined])(
+    'flags a light set just past the absolute floor (mode %s)',
+    (mode) => {
+      const forceLbs = (10 + WEIGHT_IMPLIED_MIN_DIFF_LBS + 0.1) * PEAK_OVERSHOOT_FACTOR;
+      expect(evaluateWeightImplied(10, reps([forceLbs]), mode)!.flagged).toBe(true);
+    },
+  );
 });

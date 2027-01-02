@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the new total ignores elapsed time",
+      "file": "src/state/rest-adjustment.ts",
+      "find": "    return Math.max(total, Math.ceil(elapsed)) + REST_EXTEND_SECONDS;",
+      "replace": "    return total + REST_EXTEND_SECONDS;",
+      "kills": [
+        "+30 s gives 30 s from now once the rest has run out",
+        "+30 s never gives less than 30 s when the tap lands between whole seconds"
+      ]
+    },
+    {
+      "name": "an extension from a screen that had not seen the skip is taken",
+      "file": "src/state/rest-adjustment.ts",
+      "find": "      if (isSkipped(this.taps) && !tap.sawSkip) return 'rest_changed';",
+      "replace": "",
+      "kills": ["skip refuses a +30 s from a screen that had not seen it, and stands"]
+    }
+  ]
+}

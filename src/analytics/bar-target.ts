@@ -14,6 +14,7 @@
 // Pure: nothing here writes to a unit.
 
 import type { StoredRig } from '../store/types.js';
+import { DEVICE_LOAD_STEP_LBS } from './percent-increment.js';
 
 /** The settings a unit can take. */
 export interface UnitLadder {
@@ -21,6 +22,12 @@ export interface UnitLadder {
   readonly minLbs: number;
   readonly maxLbs: number;
 }
+
+/**
+ * What `device.set_weight` accepts: whole pounds from 5 to 200 (`src/schemas/device.ts`). The
+ * SDK lists the same settings, so 1 lb is the real step rather than a fallback.
+ */
+export const UNIT_LADDER: UnitLadder = { stepLbs: DEVICE_LOAD_STEP_LBS, minLbs: 5, maxLbs: 200 };
 
 /** The rig fields a conversion reads. */
 export type BarTargetRig = Pick<StoredRig, 'movingMassLbs' | 'method'>;

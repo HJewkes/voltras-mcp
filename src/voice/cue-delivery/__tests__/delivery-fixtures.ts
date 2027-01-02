@@ -48,7 +48,7 @@ export function slowdown(setId: string, atRep: number): ChannelEvent {
 }
 
 export function targetReached(setId: string, atRep: number): ChannelEvent {
-  return buildSetTargetReachedPayload(activeSet([], setId), device, atRep, atRep);
+  return buildSetTargetReachedPayload(activeSet([], setId), device, atRep, atRep, 'server');
 }
 
 export function ended(setId: string, setReps: readonly Rep[]): ChannelEvent {

@@ -8,8 +8,11 @@ import {
   clientMayHoldLoad,
   deriveLoadState,
   loadUnknownNote,
+  markGuidedLoadExitFailed,
   markGuidedLoadTimeout,
+  noteGuidedLoadExitSent,
   noteMotorCommandResult,
+  noteSetStopResult,
   noteSlotDisconnect,
   readSlotLoadState,
   type LoadStateSlot,
@@ -109,13 +112,20 @@ describe('load state after a guided-load timeout', () => {
     expect(readSlotLoadState(slot)).toBe('unknown');
   });
 
-  it('after a disconnect, stays unknown until the next connection reports a release', () => {
+  it('after a disconnect, stays unknown through a reported release until an exit is sent', () => {
     const slot = timedOutSlot('unloaded');
     noteSlotDisconnect(slot, false);
-    setMotor(slot, 'unknown');
-    expect(readSlotLoadState(slot)).toBe('unknown');
     setMotor(slot, 'unloaded');
+    expect(readSlotLoadState(slot)).toBe('unknown');
+    noteGuidedLoadExitSent(slot, true);
     expect(readSlotLoadState(slot)).toBe('unloaded');
+  });
+
+  it('a timeout already settled raises no doubt on a later disconnect', () => {
+    const slot = timedOutSlot('unloaded');
+    noteMotorCommandResult(slot);
+    noteSlotDisconnect(slot, false);
+    expect(slot.loadUncertainty).toBeUndefined();
   });
 
   it('is settled by a confirmed unload even when the old report also read unloaded', () => {
@@ -201,5 +211,48 @@ describe('clientMayHoldLoad', () => {
     ['an active guided load', { guidedLoadState: guided('active') }],
   ])('is true for %s', (_label, overrides) => {
     expect(clientMayHoldLoad({ ...idle, ...overrides })).toBe(true);
+  });
+});
+
+describe('a guided load whose exit failed (VW-1180)', () => {
+  function exitFailedSlot(): LoadStateSlot {
+    const slot = linkedSlot();
+    setMotor(slot, 'unloaded');
+    markGuidedLoadExitFailed(slot, 1_000);
+    return slot;
+  }
+
+  it.each<[string, (slot: LoadStateSlot) => void]>([
+    ['a confirmed unload', (slot) => noteMotorCommandResult(slot)],
+    ['a confirmed set stop', (slot) => noteSetStopResult(slot, true)],
+    [
+      'an engagement and a newer release',
+      (slot) => {
+        setMotor(slot, 'engaged');
+        readSlotLoadState(slot);
+        setMotor(slot, 'unloaded');
+      },
+    ],
+    ['a link drop and a later release', (slot) => noteSlotDisconnect(slot, false)],
+    ['a guided-load timeout', (slot) => markGuidedLoadTimeout(slot)],
+  ])('stays unknown through %s', (_name, settle) => {
+    const slot = exitFailedSlot();
+    settle(slot);
+    noteMotorCommandResult(slot);
+    expect(readSlotLoadState(slot)).toBe('unknown');
+  });
+
+  it('settles on an exit sent after a confirmed release', () => {
+    const slot = exitFailedSlot();
+    noteGuidedLoadExitSent(slot, true);
+    expect(readSlotLoadState(slot)).toBe('unloaded');
+  });
+
+  it('still needs a newer release when the exit went out without one', () => {
+    const slot = exitFailedSlot();
+    noteGuidedLoadExitSent(slot, false);
+    expect(readSlotLoadState(slot)).toBe('unknown');
+    noteMotorCommandResult(slot);
+    expect(readSlotLoadState(slot)).toBe('unloaded');
   });
 });
