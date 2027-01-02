@@ -10,7 +10,6 @@
 
 import type { Exercise } from '@voltras/workout-analytics';
 
-import { resolveMuscleRef, wholeBodyRefOf } from '../analytics/goal-metrics.js';
 import { daysBetween } from '../analytics/re-entry.js';
 import { barLiftKind } from '../exercises/bar-lift.js';
 import { HISTORY_SEED_EXERCISES } from '../exercises/history-seed-catalog.js';
@@ -19,6 +18,11 @@ import { slugsOf, targetMuscles } from '../exercises/muscle-attribution.js';
 import { isProxyMapping, type TitanMuscleGroup } from '../exercises/muscle-map.js';
 import { attributionOfExercise } from '../exercises/seed-attribution.js';
 import { SEED_CABLE_EXERCISES } from '../exercises/seed-catalog.js';
+import {
+  isSpecializedMuscle,
+  priorityMuscleSlugs,
+  specializedMuscles,
+} from '../plan/specialization.js';
 import { avoidedMovementsOf, movementsOf } from './movements.js';
 import { COACH_NUMBERS } from './numbers.js';
 import type {
@@ -319,20 +323,9 @@ function pickDay(day: SplitDay, context: PickContext): PickedDay & DayPicks {
 
 // --- priorities ---
 
-const isMusclePriority = (priority: CoachPriority): boolean =>
-  priority.kind === 'muscle' &&
-  priority.level === 'specialize' &&
-  wholeBodyRefOf(priority) === null;
-
-const musclesNamed = (ref: string): TitanMuscleGroup[] => resolveMuscleRef(ref).flatMap(slugsOf);
-
-/**
- * The muscles the lifter put first. Wider than `specializedMuscles`, which knows the catalog's
- * words only and drops a body-map name such as `side_delts`.
- */
-export function priorityMuscles(priorities: readonly CoachPriority[]): TitanMuscleGroup[] {
-  return [...new Set(priorities.filter(isMusclePriority).flatMap(({ ref }) => musclesNamed(ref)))];
-}
+/** The muscles the lifter put first, by the rule the plan's own checks use. */
+export const priorityMuscles = (priorities: readonly CoachPriority[]): TitanMuscleGroup[] =>
+  specializedMuscles(priorities);
 
 function priorityLifts({ priorities }: PickInput, catalog: readonly Exercise[]): Exercise[] {
   const wanted = priorities.filter(isLiftPriority).map(({ ref }) => ref);
@@ -387,7 +380,7 @@ function unknownsOf({ avoid, priorities }: PickInput, catalog: readonly Exercise
   const unread = priorities.filter((priority) =>
     isLiftPriority(priority)
       ? catalog.every(({ id }) => id !== priority.ref)
-      : isMusclePriority(priority) && musclesNamed(priority.ref).length === 0,
+      : isSpecializedMuscle(priority) && priorityMuscleSlugs(priority.ref).length === 0,
   );
   return [
     ...(avoid === null ? [AVOID_UNKNOWN] : []),
