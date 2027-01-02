@@ -42,8 +42,8 @@ describe('three blocks, each rolled over from the last', () => {
 /** The heaviest squat of each block, its easy weeks left out. */
 function heaviestSquats(seed: number): number[] {
   const run = runYear(lifterNamed('intermediate-four-days'), rules, { seed, weeks: SIX_BLOCKS });
-  const starts = [...run.drafts, ...run.rollovers].map(({ input }) => input.startsOn);
-  return [...new Set(starts)].sort().map((from, at, all) => {
+  const starts = run.drafts.map(({ input }) => input.startsOn);
+  return starts.map((from, at, all) => {
     const until = all[at + 1] ?? '9999';
     const days = run.trained.filter(({ easy, on }) => !easy && on >= from && on < until);
     const squats = days.flatMap(({ lifts }) => lifts.filter((l) => l.exerciseId === 'cable-squat'));
