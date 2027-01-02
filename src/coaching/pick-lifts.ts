@@ -361,13 +361,13 @@ function priorityLiftGaps(days: readonly SplitDay[], { input, catalog }: PickCon
 
 // --- what nobody said ---
 
-const GEAR_UNKNOWN: Unknown = {
+export const GEAR_UNKNOWN: Unknown = {
   field: 'gear',
   text: 'Nobody has said what gear there is.',
   ask: 'How many units do you have, do you have the shared bar, and which free weights?',
 };
 
-const AVOID_UNKNOWN: Unknown = {
+export const AVOID_UNKNOWN: Unknown = {
   field: 'avoid',
   text: 'Nobody has said whether there is a movement to avoid, so no lift was left out for it.',
   ask: 'Is there any movement you want to avoid?',
