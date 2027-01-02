@@ -269,10 +269,8 @@ describe('answering', () => {
     expect((await rowIn(3, 'Thursday')).targetWeightLbs).toBe(50);
     expect((await rowIn(2, 'Monday')).targetWeightLbs).toBe(50);
     expect(no.review).toMatchObject({ isSettled: true });
-    expect(no.review!.changes.map((one) => [one.lift?.exerciseId, one.answer])).toEqual([
-      [PRESS, 'accepted'],
-      [CURL, 'declined'],
-    ]);
+    expect(offerFor(no.review!, PRESS).answer).toBe('accepted');
+    expect(offerFor(no.review!, CURL).answer).toBe('declined');
   });
 
   it('offers nothing more on either lift from the same evidence, a day later too', async () => {
@@ -351,6 +349,19 @@ describe('the loads', () => {
     expect(await rowIn(3, 'Monday')).toMatchObject({
       targetWeightLbs: 144,
       targetWeightScale: 'bar_total',
+    });
+  });
+
+  it('never reads an old bar weight that does not say what it counts', async () => {
+    await planBlock({ split: { Monday: BAR }, row: { targetWeightLbs: 80 } });
+    await confirmCard(store, BAR, { units: 2, coupling: 'rigid' });
+    await trained('2026-03-02', 1, 'Monday', BAR, [70, 70]);
+    await trained('2026-03-09', 2, 'Monday', BAR, [70, 70]);
+    setToday(SUNDAY_OF_WEEK_TWO);
+
+    expect(offerFor(await review(), BAR)).toMatchObject({
+      change: { from: { lbs: 80, scale: null }, to: { lbs: 144, scale: 'bar_total' } },
+      ifDeclined: 'Stay at the planned weight.',
     });
   });
 

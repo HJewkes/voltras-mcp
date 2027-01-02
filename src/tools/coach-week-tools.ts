@@ -13,7 +13,7 @@ import type { z } from 'zod';
 
 import { todayLocal } from '../analytics/training-days.js';
 import { COACH_RULES_VERSION } from '../coaching/numbers.js';
-import type { LifterReport, Reason, WeekChange } from '../coaching/types.js';
+import type { Gear, LifterReport, Reason, WeekChange } from '../coaching/types.js';
 import { reasonOf } from '../coaching/week-context.js';
 import { UserFacingError } from '../errors.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
@@ -118,7 +118,9 @@ async function keepSaid(state: ServerState, request: ReviewRequest): Promise<voi
   if (block === null || blockState !== 'current') return;
   const reports = (request.reports ?? []).map((report) => ({ ...report, on: report.on ?? today }));
   reports.forEach((report) => assertReport(state, report, today));
-  const said: WeekSaid = { ...factsIn(request), reports };
+  // The schema lets a bar through only with two units.
+  const gear = request.gear as Gear | undefined;
+  const said: WeekSaid = { ...factsIn({ ...request, gear }), reports };
   await state.store.putAdvisoryDecision({
     userId: LOCAL_USER_ID,
     code: WEEK_REVIEW_CODE,

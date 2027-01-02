@@ -2,7 +2,7 @@
 
 # `plan.*`
 
-30 tools in the `plan` namespace.
+32 tools in the `plan` namespace.
 
 ## `plan.program.create`
 
@@ -295,6 +295,32 @@ Call it ONLY with an answer they gave after seeing it. `accepted` writes the who
 - `answer` — `accepted` | `declined`, **required**.
 - `programId` — `string`, optional.
 - `name` — `string`, optional.
+
+## `plan.week.review`
+
+Review the finished training week and offer changes for the next, each with its reason.
+
+Call it when a week is done or a planned day was missed. Changes nothing in the plan. ASK first how muscles recovered and whether a lift hurt, and send only what the lifter said as `reports`; `gear` and `avoid` are kept from the draft unless they say otherwise. Read each change out with `ifDeclined`. No answer means the plan stands. `review: null` says `why`.
+
+**Parameters**
+
+- `gear` — `object`, optional.
+- `avoid` — `string[]`, optional.
+- `sessionMinutes` — `integer` (10–240), optional.
+- `weekdays` — `string[]`, optional.
+- `reports` — `any[]`, optional.
+
+## `plan.week.answer_change`
+
+Record the lifter's answer to ONE change from plan.week.review.
+
+Call it ONLY with an answer they gave after hearing it. Send back its `key` and `basedOn`. `accepted` edits the plan, and sets no weight on a unit; `declined` is not offered again on the same evidence. `outcome: refused` wrote nothing: `why` says so, and `review` holds the offers as they are now. Ask again.
+
+**Parameters**
+
+- `key` — `string`, **required**.
+- `basedOn` — `string`, **required**.
+- `answer` — `accepted` | `declined`, **required**.
 
 ## `plan.next_workout`
 

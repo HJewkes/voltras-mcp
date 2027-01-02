@@ -4,7 +4,7 @@
 // were trained, and what the lifter was asked. Gear, movements to avoid and reports have no table of
 // their own yet, so they are read back from the block's accepted draft and its earlier reviews.
 
-import { localDate, todayLocal } from '../analytics/training-days.js';
+import { localDate, readTrainingDaysMatching, todayLocal } from '../analytics/training-days.js';
 import { proposeDayChanges } from '../coaching/week-days.js';
 import type {
   CoachInput,
@@ -28,11 +28,13 @@ import {
   LOCAL_USER_ID,
   type StoredAdvisoryDecision,
   type StoredPlannedExercise,
+  type StoredSession,
   type StoredTrainingBlock,
 } from '../store/types.js';
 import { BLOCK_DRAFT_CODE } from './coach-draft-tools.js';
 import { readCoachInput, type CoachAsked } from './coach-input.js';
 import { assessDeloadAdvisory, collectDeloadBreaches } from './deload-advisory.js';
+import { calendarOf } from './plan-schedule-tools.js';
 
 /** The `advisory_decisions.code` of what the lifter said for a review. */
 export const WEEK_REVIEW_CODE = 'week_review';
@@ -65,6 +67,24 @@ export interface WeekRead {
   readonly attendance: { readonly planned: number; readonly done: number };
 }
 
+/** One dated block as it was planned, dropped days included, under way or over. */
+export interface BlockRead {
+  readonly plan: readonly PlannedWeek[];
+  readonly done: readonly DoneDay[];
+  readonly said: WeekSaid;
+}
+
+export async function readBlock(
+  state: ServerState,
+  blockId: string,
+  today: string,
+): Promise<BlockRead> {
+  const calendar = await calendarOf(state, blockId, today);
+  const plan = await readPlan(state, blockId, calendar);
+  const done = await readDoneDays(state, plan, calendar);
+  return { plan, done, said: await readSaid(state, blockId) };
+}
+
 /** `null` when no dated block is being trained. */
 export async function readWeek(state: ServerState): Promise<WeekRead | null> {
   const { store } = state;
@@ -72,22 +92,21 @@ export async function readWeek(state: ServerState): Promise<WeekRead | null> {
   const today = todayLocal();
   const { block, calendar, state: blockState } = await resolveCurrentBlock(store, today);
   if (blockState !== 'current' || block === null || calendar === null) return null;
-  const whole = await readPlan(state, block.id, calendar);
+  const { plan: whole, done, said } = await readBlock(state, block.id, today);
+  const { reports, ...facts } = said;
   const dropped = await droppedDayIds(store);
   const plan = whole.map((week) => ({
     ...week,
     days: week.days.filter(({ dayId }) => !dropped.has(dayId)),
   }));
-  const { reports, ...said } = await readSaid(state, block.id);
   const coach = await readCoachInput(state, {
     gear: null,
     avoid: null,
-    ...said,
+    ...facts,
     today,
     nowIso: now.toISOString(),
     before: calendar.startsOn!,
   });
-  const done = await readDoneDays(state, whole, coach);
   const answers = await store.listAdvisoryDecisions(LOCAL_USER_ID, { code: WEEK_CHANGE_CODE });
   const answered = answers.flatMap(answeredKey);
   const base = { ...coach, plan, done, reports, answered };
@@ -238,32 +257,30 @@ const MOST_SESSIONS = 500;
 async function readDoneDays(
   { store }: ServerState,
   plan: readonly PlannedWeek[],
-  { trainingDays }: CoachInput,
+  { startsOn, endsOn }: BlockCalendar,
 ): Promise<DoneDay[]> {
+  if (startsOn === null || endsOn === null) return [];
   const done: DoneDay[] = [];
   for (const { dayId } of plan.flatMap(({ days }) => days)) {
     for (const { sessionId } of await store.getAssignmentsForTemplate(dayId)) {
       const session = await store.getSession(sessionId);
-      if (session === undefined) continue;
-      done.push({ dayId, sessionId, on: localDate(session.endedAt ?? session.startedAt) });
+      if (session !== undefined) done.push({ dayId, sessionId, on: dayOf(session) });
     }
   }
-  const [first] = plan;
   const linked = new Set(done.map(({ sessionId }) => sessionId));
-  // A day early, since a local Monday can begin on a UTC Sunday.
-  if (first === undefined) return done;
-  const from = `${addDays(first.startsOn, -1)}T00:00:00.000Z`;
-  const sessions = await store.listSessions({ from, limit: MOST_SESSIONS });
+  // A day wider on each side, since a local day can begin on the UTC day before or after.
+  const from = `${addDays(startsOn, -1)}T00:00:00.000Z`;
+  const to = `${addDays(endsOn, 2)}T00:00:00.000Z`;
+  const trainingDays = new Set(await readTrainingDaysMatching(store, { from, to }));
+  const sessions = await store.listSessions({ from, to, limit: MOST_SESSIONS });
   const outside = sessions
     .filter(({ id }) => !linked.has(id))
-    .map(({ id, endedAt, startedAt }) => ({
-      dayId: null,
-      sessionId: id,
-      on: localDate(endedAt ?? startedAt),
-    }))
-    .filter(({ on }) => on >= first.startsOn && trainingDays.includes(on));
+    .map((session) => ({ dayId: null, sessionId: session.id, on: dayOf(session) }))
+    .filter(({ on }) => on >= startsOn && on <= endsOn && trainingDays.has(on));
   return [...done, ...outside];
 }
+
+const dayOf = ({ endedAt, startedAt }: StoredSession): string => localDate(endedAt ?? startedAt);
 
 // --- signs of fatigue ---
 
