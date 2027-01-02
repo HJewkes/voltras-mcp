@@ -24,7 +24,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer, type RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { wireEventBridge } from '../../state/event-bridge.js';
 import { errorResult, type ToolResult } from '../../tools/helpers.js';
 import { registerDeviceTools } from '../../tools/device-tools.js';

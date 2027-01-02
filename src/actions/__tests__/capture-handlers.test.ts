@@ -17,7 +17,8 @@ import { captureActionHandlers } from '../capture-handlers.js';
 import { ACTION_ALLOWLIST } from '../allowlist.js';
 import { createClientConnection, __resetClientIdSequence } from '../../client-connection.js';
 import { loadConfig } from '../../config.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { LOCAL_USER_ID } from '../../store/types.js';
 import { TOOL_ACCESS, type ToolName } from '../../tool-registry.js';
 

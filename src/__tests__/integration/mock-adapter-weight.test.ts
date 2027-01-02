@@ -15,7 +15,8 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 
 import { createClientConnection } from '../../client-connection.js';
 import { loadConfig } from '../../config.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 
 const NON_DEFAULT_WEIGHT_LBS = 60;
 

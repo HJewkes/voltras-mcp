@@ -97,7 +97,8 @@ vi.mock('@voltras/node-sdk', () => ({
   TrainingModeNames: { 0: 'Idle', 1: 'WeightTraining', 4: 'Damper' },
 }));
 
-const { bootstrapState, getSlot } = await import('../../state/server-state.js');
+const { bootstrapState } = await import('../../state/bootstrap-state.js');
+const { getSlot } = await import('../../state/server-state.js');
 const { createSlot, swapSlots } = await import('../../state/slot-manager.js');
 const { registerDeviceTools } = await import('../../tools/device-tools.js');
 const { registerIsometricTools } = await import('../../tools/isometric-tools.js');

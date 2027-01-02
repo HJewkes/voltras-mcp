@@ -30,7 +30,8 @@ import type { ToolResult } from '../../tools/helpers.js';
 import { wireBridgeForSlot } from '../event-bridge.js';
 import { prepareReplay } from '../replay-boot.js';
 import { ALWAYS_UNKNOWN } from '../replay-unknown.js';
-import { bootstrapState, getSlot, type ServerState } from '../server-state.js';
+import { bootstrapState } from '../bootstrap-state.js';
+import { getSlot, type ServerState } from '../server-state.js';
 import { __resetSessionRecorder, getSessionRecorder } from '../session-recorder.js';
 
 // A regression here must fail the test, never start the real TrueCoach submitter.

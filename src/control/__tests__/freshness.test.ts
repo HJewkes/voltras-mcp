@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { loadConfig } from '../../config.js';
 import { startDashboardServer, type DashboardServerHandle } from '../../dashboard/server.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import {
   FreshnessSchema,
   MAX_SCREEN_AGE_MS,

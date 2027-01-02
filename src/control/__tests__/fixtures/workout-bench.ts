@@ -3,7 +3,8 @@
 import { vi } from 'vitest';
 
 import { loadConfig } from '../../../config.js';
-import { bootstrapState, type ServerState } from '../../../state/server-state.js';
+import { bootstrapState } from '../../../state/bootstrap-state.js';
+import type { ServerState } from '../../../state/server-state.js';
 import { readFreshness } from '../../freshness.js';
 import { CommandRunner, type ControlCommand } from '../../run-command.js';
 import { coachTools } from './coach-tools.js';

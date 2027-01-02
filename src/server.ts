@@ -25,7 +25,8 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { loadConfig, type Config } from './config.js';
 import { configureLogger, log } from './logger.js';
-import { bootstrapState, type ServerState } from './state/server-state.js';
+import { bootstrapState } from './state/bootstrap-state.js';
+import type { ServerState } from './state/server-state.js';
 import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
 import { EventHub } from './state/event-hub.js';
 import type { UnitOwner } from './state/unit-owner.js';

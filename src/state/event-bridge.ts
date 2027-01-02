@@ -187,11 +187,10 @@ import {
 import { recordLoad } from './load-record.js';
 import { autoArmSet } from './auto-arm.js';
 import { endStaleLiveSession, noteLiveRep } from './idle-session-close.js';
-import { LOCAL_USER_ID } from '../store/sqlite-store.js';
 import { clearMotorRelease, noteCableFrame } from './motor-release.js';
 import { noteStallFrame } from './stall-release.js';
 import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
-import type { StoredIdleRep } from '../store/types.js';
+import { LOCAL_USER_ID, type StoredIdleRep } from '../store/types.js';
 import { log } from '../logger.js';
 import { evaluateEffortCue } from './effort-cue.js';
 import { logEffortGateDisagreement } from './effort-gate-disagreement.js';
