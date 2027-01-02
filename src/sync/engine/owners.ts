@@ -62,6 +62,7 @@ async function settleOwners<Body>(
     else if (!run.rules.ownedIds(theirs.opened.body).has(id)) take.push(id);
     else disputes.push({ id, ...(await pickOwner(mine, theirs, id)) });
   }
+  if (run.fetchOnly && disputes.length > 0) return;
   // The edit goes over before the old workout lets go, so no open version ever lacks it.
   await sendCarried(run, moves, disputes);
   await sendReleases(run, moves, disputes);

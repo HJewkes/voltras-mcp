@@ -14,6 +14,7 @@ import { type DocumentRules } from './rules.js';
  * - `unauthorized`: the device has to be paired again.
  * - `server_error`: the server failed.
  * - `server_changed`: the server was replaced more than once during the run.
+ * - `stopped`: the host cut it off, as when the lifter leaves the app.
  */
 export type RunOutcome =
   | 'done'
@@ -21,7 +22,8 @@ export type RunOutcome =
   | 'unreachable'
   | 'unauthorized'
   | 'server_error'
-  | 'server_changed';
+  | 'server_changed'
+  | 'stopped';
 
 /** Ends the run early, on purpose. */
 export class StopRun extends Error {
@@ -68,6 +70,8 @@ export interface Run<Body> {
   readonly rules: DocumentRules<Body>;
   readonly sha256: Sha256;
   readonly tally: Tally;
+  /** True on a device that takes in and never sends. See `SyncParts`. */
+  readonly fetchOnly: boolean;
 }
 
 /** The parked documents of the run's own kind. */

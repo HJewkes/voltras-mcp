@@ -129,6 +129,77 @@ export function engineContract(options: EngineContractOptions): void {
     return { server, ipad, mac };
   }
 
+  describe('a device that only fetches', () => {
+    it('takes in what others sent, sends nothing, and catches up when it may send', async () => {
+      const server = makeServer();
+      const [mac, ipad] = [newDevice('mac', server), newDevice('ipad', server)];
+      ipad.fetchOnly = true;
+      train(mac, 'w-1', workout('a', 'b'));
+      train(ipad, 'own', workout('c'));
+      await mac.sync();
+      const before = await server.changes(0);
+
+      expect(await ipad.sync()).toMatchObject({ outcome: 'done', sent: 0, merged: 0, applied: 1 });
+      setNotes(ipad, 'w-1', 'typed on the ipad');
+      setLoad(mac, 'w-1', 'a', 60);
+      await ipad.sync(undefined, { checkNothingMissing: true });
+
+      expect(setsIn(ipad, 'w-1')).toEqual(['a', 'b']);
+      expect(await server.changes(0)).toEqual(before);
+      await mac.sync();
+      await ipad.sync();
+      expect(notesOf(ipad)).toBe('typed on the ipad');
+      expect(ipad.store.parked.parkedDocuments()).toMatchObject([{ reason: 'unsent_edit' }]);
+
+      ipad.fetchOnly = false;
+      await settle(mac, ipad);
+      expect(notesOf(mac)).toBe('typed on the ipad');
+      expect(setIn(ipad, 'w-1', 'a')!.row.weight_lbs).toBe(60);
+      expect(setsIn(mac, 'own')).toEqual(['c']);
+    });
+
+    it('takes in a new version when its own mark meant no change', async () => {
+      const { ipad, mac } = await pair();
+      ipad.fetchOnly = true;
+      ipad.store.edit('w-1', (body) => body);
+      setNotes(mac, 'w-1', 'from the mac');
+      await mac.sync();
+
+      await ipad.sync();
+
+      expect(notesOf(ipad)).toBe('from the mac');
+      expect(ipad.store.parked.parkedDocuments()).toEqual([]);
+    });
+
+    it('leaves it to others to merge, and then shows what they made', async () => {
+      const { server, ipad, mac } = await pair();
+      const phone = newDevice('phone', server);
+      phone.fetchOnly = true;
+      setNotes(ipad, 'w-1', 'one');
+      setLoad(mac, 'w-1', 'a', 60);
+      await ipad.sync();
+      let phoneRan = false;
+      await mac
+        .sync((step) => {
+          // Both versions are on the server now, and nobody has merged them.
+          if (step === 'push: answered') throw new DeviceDied(step);
+        })
+        .catch(() => (phoneRan = true));
+      expect(phoneRan).toBe(true);
+      expect(await openVersions(server)).toEqual([2]);
+
+      expect((await phone.sync()).outcome).toBe('done');
+
+      expect(await openVersions(server)).toEqual([2]);
+      expect(phone.store.documents().size).toBe(0);
+      expect(phone.store.parked.parkedDocuments()).toHaveLength(1);
+      await settle(ipad, mac);
+      await phone.sync();
+      expect(notesOf(phone)).toBe('one');
+      expect(phone.store.parked.parkedDocuments()).toEqual([]);
+    });
+  });
+
   describe('one sync run', () => {
     it('brings a finished workout and a later edit to the other device', async () => {
       const { ipad, mac } = await pair();

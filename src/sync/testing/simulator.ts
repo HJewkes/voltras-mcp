@@ -29,6 +29,8 @@ export interface SimulationOptions {
   readonly rightClocks?: boolean;
   /** With `true`, the first device runs the next version of the app from the start. */
   readonly mixedApps?: boolean;
+  /** With `true`, the last device sends nothing until the steps are over. */
+  readonly oneOnlyFetches?: boolean;
   /** Makes each device's store; in memory when left out. */
   readonly makeStore?: () => DeviceStore;
   /** An empty server; in memory when left out. It must know the devices by their names. */
@@ -59,6 +61,7 @@ export class Simulation {
       (name) => new Device(name, this.server, options.sha256, options.makeStore?.()),
     );
     if (options.mixedApps === true) this.devices[0]!.update();
+    this.devices.at(-1)!.fetchOnly = options.oneOnlyFetches === true;
   }
 
   /** Takes all the random steps, then lets every device sync until nothing moves. */
@@ -67,6 +70,7 @@ export class Simulation {
     for (const device of this.devices) {
       if (device.store.isWorkoutOpen()) this.finish(device);
       device.online = true;
+      device.fetchOnly = false;
       if (this.options.mixedApps === true && device.schema === 1) device.update();
     }
     await this.settle();

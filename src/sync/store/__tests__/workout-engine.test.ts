@@ -31,8 +31,14 @@ describe('the engine contract on the real store', { timeout: TIMEOUT_MS }, () =>
 });
 
 describe('devices with real stores, in random order', { timeout: TIMEOUT_MS }, () => {
-  const simulate = async (seed: number, devices: number, rightClocks = false) => {
-    const simulation = new Simulation({ seed, devices, steps: 60, sha256, makeStore, rightClocks });
+  const simulate = async (
+    seed: number,
+    devices: number,
+    rightClocks = false,
+    oneOnlyFetches = false,
+  ) => {
+    const options = { seed, devices, steps: 60, sha256, makeStore, rightClocks, oneOnlyFetches };
+    const simulation = new Simulation(options);
     await simulation.run().catch((error: unknown) => {
       throw new Error(`seed ${seed}\n${simulation.log.join('\n')}`, { cause: error });
     });
@@ -44,6 +50,10 @@ describe('devices with real stores, in random order', { timeout: TIMEOUT_MS }, (
 
   it.each([2, 3])('lose no set and end up the same, with %i devices', async (devices) => {
     for (const seed of seeds) await simulate(seed, devices);
+  });
+
+  it('lose no set when one of them only fetches for a while', async () => {
+    for (const seed of seeds) await simulate(seed, 3, false, true);
   });
 
   it('end with the same contents whether or not their clocks are right', async () => {

@@ -52,7 +52,7 @@ export interface LocalDocument<Body> {
  * - An `OpenFailure`: the version could not be read.
  * - `missing`: the server named a version that it does not hold.
  * - `owned_elsewhere`: one of its sets belongs to another workout here.
- * - `unsent_edit`: this device has a change of its own that cannot be sent.
+ * - `unsent_edit`: this device has to send a change or a merge of its own first, and cannot.
  * - `merge_failed`: merging gave a body that breaks a rule, or the server refused it.
  * - `needs_choice`: two versions that only the lifter can choose between. What this device showed
  *   stays as it is. See `choice.ts`.

@@ -23,7 +23,10 @@ export interface SyncRunnerOptions {
   readonly timing?: SyncTiming | undefined;
   /** Asked before each run. False ends syncing until the next start. */
   readonly isPaired?: () => boolean;
-  readonly noteRun?: (outcome: RunOutcome | 'failed') => void;
+  /** Not called for a run that was stopped. */
+  readonly noteRun?: (outcome: Exclude<RunOutcome, 'stopped'> | 'failed') => void;
+  /** Makes a run in progress end with `stopped` at its next step. */
+  readonly cutOff?: () => void;
 }
 
 export class SyncRunner {
@@ -52,10 +55,14 @@ export class SyncRunner {
     if (this.running === undefined) this.runIn(this.timing.nudgedMs);
   }
 
-  /** Starts no more runs, and resolves when the one in progress is over. */
-  async stop(): Promise<void> {
+  /**
+   * Starts no more runs, and resolves when the one in progress is over. `atOnce` does not let that
+   * one finish its work; the next start goes on from there.
+   */
+  async stop({ atOnce = false } = {}): Promise<void> {
     this.stopped = true;
     clearTimeout(this.timer);
+    if (atOnce) this.options.cutOff?.();
     await this.running;
   }
 
@@ -80,6 +87,7 @@ export class SyncRunner {
       return;
     }
     const outcome = await this.tryOnce();
+    if (outcome === 'stopped') return;
     try {
       this.options.noteRun?.(outcome);
     } catch (error) {
@@ -120,6 +128,7 @@ export class SyncRunner {
 
   /** Says a problem once, not every few minutes. */
   private note(outcome: RunOutcome): void {
+    if (outcome === 'stopped') return;
     if (outcome === 'workout_open') return log.debug('sync waits until the workout is over');
     if (outcome === this.lastOutcome) return;
     this.lastOutcome = outcome;
@@ -129,10 +138,11 @@ export class SyncRunner {
 }
 
 /** What a person reads about a run that did not get everything done. */
-export const RUN_PROBLEMS: Readonly<Record<Exclude<RunOutcome, 'done' | 'workout_open'>, string>> =
-  {
-    unreachable: 'the server cannot be reached; changes stay here until it can',
-    unauthorized: 'the server does not accept the key; pair this computer again',
-    server_error: 'the server failed; changes stay here until it works',
-    server_changed: 'the server was replaced during the run; the next run goes on',
-  };
+export const RUN_PROBLEMS: Readonly<
+  Record<Exclude<RunOutcome, 'done' | 'workout_open' | 'stopped'>, string>
+> = {
+  unreachable: 'the server cannot be reached; changes stay here until it can',
+  unauthorized: 'the server does not accept the key; pair this computer again',
+  server_error: 'the server failed; changes stay here until it works',
+  server_changed: 'the server was replaced during the run; the next run goes on',
+};

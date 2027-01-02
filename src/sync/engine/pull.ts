@@ -136,6 +136,7 @@ export async function sendMerge<Body>(
   from: readonly { readonly versionId: string }[],
   { body, notes }: Merged<Body>,
 ): Promise<void> {
+  if (run.fetchOnly) return park(run, document, 'unsent_edit');
   const parents = from.map(({ versionId }) => versionId);
   const version = await seal(run, { docId: document.docId, body, parents, notes });
   if (version === 'invalid') return park(run, document, 'merge_failed');

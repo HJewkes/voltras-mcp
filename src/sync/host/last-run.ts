@@ -7,7 +7,7 @@ import { type RunOutcome } from '../engine/run.js';
 export interface LastRun {
   /** ISO 8601. */
   readonly at: string;
-  readonly outcome: RunOutcome | 'failed';
+  readonly outcome: Exclude<RunOutcome, 'stopped'> | 'failed';
   /** The last run that got everything done, or `null`. */
   readonly doneAt: string | null;
 }

@@ -42,6 +42,8 @@ export class SyncingDevice<Body, Store extends KindStore<Body>> {
   clockOffset = 0;
   private readonly learned: SyncedKind[] = [];
   private readonly hooked: { onStep: StepHook }[] = [];
+  /** Takes in and sends nothing, as the app does on practice units. */
+  fetchOnly = false;
   /** Which kind the engine is given first. Must not matter. */
   newestKindFirst = false;
 
@@ -86,6 +88,7 @@ export class SyncingDevice<Body, Store extends KindStore<Body>> {
       parked: this.store.parked,
       server: this.network(hook),
       sha256: this.sha256,
+      fetchOnly: this.fetchOnly,
     });
   }
 

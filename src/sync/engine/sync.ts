@@ -39,6 +39,12 @@ export interface SyncParts {
   readonly parked: ParkedList;
   readonly server: SyncServer;
   readonly sha256: Sha256;
+  /**
+   * Takes in what others sent, and sends nothing. What is changed here stays marked, to be sent by
+   * a later run without this. Until then a document changed on both sides, or one that somebody
+   * still has to merge, stays parked.
+   */
+  readonly fetchOnly?: boolean;
 }
 
 export interface SyncReport {
@@ -112,9 +118,9 @@ async function exchange(parts: SyncParts, options: SyncOptions, tally: Tally): P
   let answered: string | null = null;
   for (let restarts = 0; restarts <= MAX_RESTARTS; restarts += 1) {
     const epoch: string = await startEpochs(parts, answered);
-    const { parked, sha256 } = parts;
+    const { parked, sha256, fetchOnly = false } = parts;
     const server = forEpoch(parts.server, epoch);
-    const runs = parts.kinds.map((kind) => ({ ...kind, parked, server, sha256, tally }));
+    const runs = parts.kinds.map((kind) => ({ ...kind, parked, server, sha256, tally, fetchOnly }));
     try {
       return await exchangeWith(runs, options);
     } catch (error) {
@@ -155,6 +161,7 @@ async function exchangeWith(runs: readonly Run<unknown>[], options: SyncOptions)
   for (let before = -1; before !== progress(tally); ) {
     before = progress(tally);
     for (const run of runs) {
+      if (run.fetchOnly) break;
       await pushMarked(run);
       await sendAnswers(run);
     }

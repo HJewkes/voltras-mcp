@@ -30,18 +30,42 @@ const LOOPBACK_HOSTS = ['127.0.0.1', 'localhost'];
  * be reached without encryption.
  */
 export function readServerAddress(text: string): string | null {
-  const url = URL.parse(text);
+  const url = parseUrl(text);
   if (url === null || url.username !== '' || url.password !== '') return null;
   if (url.pathname !== '/' || url.search !== '' || url.hash !== '') return null;
   const isPrivate = url.protocol === 'http:' && LOOPBACK_HOSTS.includes(url.hostname);
   return url.protocol === 'https:' || isPrivate ? url.origin : null;
 }
 
+/** `URL.parse`, which the app's engine lacks. */
+function parseUrl(text: string): URL | null {
+  try {
+    return new URL(text);
+  } catch {
+    return null;
+  }
+}
+
+/** The host's own, which must refuse a redirect when asked to. */
+export type Fetch = (
+  url: string,
+  init: {
+    readonly method?: string;
+    readonly headers: Record<string, string>;
+    readonly body?: string;
+    readonly redirect: 'error';
+    readonly signal: AbortSignal;
+  },
+) => Promise<Pick<Response, 'status' | 'json'>>;
+
 export interface HttpSyncServerOptions {
   /** From `readServerAddress`. */
   readonly origin: string;
   readonly credential: DeviceCredential;
   readonly timeoutMs?: number;
+  /** Ends every request in progress when it aborts. */
+  readonly signal?: AbortSignal;
+  readonly fetch?: Fetch;
 }
 
 export function createHttpSyncServer(options: HttpSyncServerOptions): SyncServer {
@@ -89,10 +113,11 @@ export function createHttpSyncServer(options: HttpSyncServerOptions): SyncServer
 export async function redeemCode(
   origin: string,
   code: string,
-  timeoutMs = PAIR_TIMEOUT_MS,
+  fetch?: Fetch,
 ): Promise<DeviceCredential> {
   const body: PairRequest = { code };
-  const { status, json } = await request({ origin, timeoutMs }, SYNC_PATHS.pair, body);
+  const target = { origin, timeoutMs: PAIR_TIMEOUT_MS, ...(fetch && { fetch }) };
+  const { status, json } = await request(target, SYNC_PATHS.pair, body);
   if (status !== 200) throw refusalIn(json);
   if (typeof json !== 'object' || !isCredential(json)) throw new SyncUnreachableError();
   return { deviceId: json.deviceId, deviceKey: json.deviceKey };
@@ -101,7 +126,7 @@ export async function redeemCode(
 type Target = Omit<HttpSyncServerOptions, 'credential'> & { credential?: DeviceCredential };
 
 async function request(
-  { origin, credential, timeoutMs = TIMEOUT_MS }: Target,
+  { origin, credential, timeoutMs = TIMEOUT_MS, signal, fetch = globalThis.fetch }: Target,
   path: string,
   body: unknown,
 ): Promise<{ status: number; json: unknown }> {
@@ -114,7 +139,7 @@ async function request(
       ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }),
       // A redirect could carry the key to another computer.
       redirect: 'error',
-      signal: AbortSignal.timeout(timeoutMs),
+      signal: AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(signal ? [signal] : [])]),
     });
     return { status: response.status, json: await response.json() };
   } catch {

@@ -62,6 +62,7 @@ export async function sendDocument<Body>(run: Run<Body>, docId: string): Promise
   const { store } = run;
   const { kind } = run.rules.type;
   if (await store.isWorkoutOpen()) throw new StopRun('workout_open');
+  if (run.fetchOnly) return compareOnly(run, docId);
   const local = await finishSending(run, docId, await store.read(docId));
   const { body, changes, agreed } = local;
   if (changes === null) return 'clean';
@@ -80,6 +81,19 @@ export async function sendDocument<Body>(run: Run<Body>, docId: string): Promise
   run.tally.sent += 1;
   run.tally.unsent.delete(documentKey({ kind, docId }));
   return 'sent';
+}
+
+/** The same answer as `sendDocument`, for a device that does not send. */
+async function compareOnly<Body>(run: Run<Body>, docId: string): Promise<SendResult> {
+  const { body, changes, agreed, sending } = await run.store.read(docId);
+  // Whether the server got that version is unknown, and only sending it again would tell.
+  if (sending !== null) return 'unsent';
+  if (changes === null) return 'clean';
+  if (body === null) return clean(run, docId, changes);
+  const parents = agreed === null ? [] : [agreed.versionId];
+  const version = await seal(run, { docId, body, parents });
+  const isSame = version !== 'invalid' && version.bodyHash === agreed?.bodyHash;
+  return isSame ? clean(run, docId, changes) : 'unsent';
 }
 
 async function clean<Body>(run: Run<Body>, docId: string, changes: number): Promise<SendResult> {
@@ -138,6 +152,7 @@ export async function push<Body>(
   run: Run<Body>,
   version: DocumentVersion,
 ): Promise<UnsentDocument['reason'] | null> {
+  if (run.fetchOnly) throw new Error('a device that only takes in tried to send');
   try {
     await run.server.push({ version });
     return null;
