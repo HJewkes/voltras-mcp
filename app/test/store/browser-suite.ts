@@ -8,6 +8,7 @@ import { sqlDriverContract } from '../../../src/store/__tests__/sql-driver-contr
 import type { SqlDriver } from '../../../src/store/driver';
 import { SCHEMA_VERSION, SqliteSessionStore } from '../../../src/store/sqlite-store';
 import { hostContract } from '../host/host-contract';
+import { wholeWorkout } from '../runtime/whole-workout';
 import { expoDriver, openAppDriver } from '../../store/expo-driver';
 
 chai.use(JestChaiExpect);
@@ -61,65 +62,83 @@ const COLUMNS = `
 const columns = (db: SqlDriver): unknown[] => db.prepare(COLUMNS).all();
 const version = (db: SqlDriver): unknown => db.prepare('PRAGMA user_version').get();
 
-sqlDriverContract({ describe, it, expect: expect as never }, 'expo-sqlite', inMemory);
+/** Each part has a page of its own, because one page runs out of shared memory. */
+const PARTS: Record<string, () => void> = { store: storeSuite, workout: workoutSuite };
+PARTS[location.hash.slice(1)]!();
 
-hostContract({ describe, it, expect });
+function workoutSuite(): void {
+  wholeWorkout({ describe, it, expect });
+}
 
-describe("the app's driver", () => {
-  it('runs a write once when get finds no row to return', () => {
-    const db = inMemory();
-    db.exec('CREATE TABLE counted (n INTEGER); INSERT INTO counted VALUES (0)');
-    db.exec(`CREATE TABLE log (n); CREATE TRIGGER one_more BEFORE INSERT ON log
+function storeSuite(): void {
+  sqlDriverContract({ describe, it, expect: expect as never }, 'expo-sqlite', inMemory);
+
+  hostContract({ describe, it, expect });
+
+  describe("the app's driver", () => {
+    it('runs a write once when get finds no row to return', () => {
+      const db = inMemory();
+      db.exec('CREATE TABLE counted (n INTEGER); INSERT INTO counted VALUES (0)');
+      db.exec(`CREATE TABLE log (n); CREATE TRIGGER one_more BEFORE INSERT ON log
       BEGIN UPDATE counted SET n = n + 1; SELECT RAISE(IGNORE); END`);
 
-    expect(db.prepare('INSERT INTO log VALUES (1) RETURNING n').get()).toBe(undefined);
+      expect(db.prepare('INSERT INTO log VALUES (1) RETURNING n').get()).toBe(undefined);
 
-    expect(db.prepare('SELECT n FROM counted').get()).toEqual({ n: 1 });
-    db.close();
+      expect(db.prepare('SELECT n FROM counted').get()).toEqual({ n: 1 });
+      db.close();
+    });
+
+    it('keeps working past the number of statements it holds', () => {
+      const db = inMemory();
+      const first = db.prepare('SELECT 0 AS n');
+      for (let n = 1; n <= 500; n += 1) db.prepare(`SELECT ${n} AS n`).get();
+
+      expect(first.get()).toEqual({ n: 0 });
+      db.close();
+    });
+
+    it('takes a bigint that fits a number, and refuses a larger one', () => {
+      const db = inMemory();
+      const echo = db.prepare('SELECT ? AS value');
+
+      expect(echo.get(7n)).toEqual({ value: 7 });
+      expect(() => echo.get(2n ** 60n)).toThrow(RangeError);
+      db.close();
+    });
   });
 
-  it('keeps working past the number of statements it holds', () => {
-    const db = inMemory();
-    const first = db.prepare('SELECT 0 AS n');
-    for (let n = 1; n <= 500; n += 1) db.prepare(`SELECT ${n} AS n`).get();
+  describe('the store on the app driver', () => {
+    it('upgrades a file from schema 1 and still has the workout after reopening', async () => {
+      const name = 'made-up-v1.sqlite';
+      const old = await openAppDriver(name);
+      old.exec(SCHEMA_1);
+      old.close();
 
-    expect(first.get()).toEqual({ n: 0 });
-    db.close();
+      await SqliteSessionStore.openOn(await openAppDriver(name), name).close();
+
+      const fresh = inMemory();
+      SqliteSessionStore.openOn(fresh, 'fresh');
+      const upgraded = await openAppDriver(name);
+      expect(version(upgraded)).toEqual({ user_version: SCHEMA_VERSION });
+      expect(columns(upgraded)).toEqual(columns(fresh));
+      const store = SqliteSessionStore.openOn(upgraded, name);
+      expect(await store.getSession('s-1')).toMatchObject({ id: 's-1', notes: 'kept' });
+      expect(upgraded.prepare('SELECT id, weight_lbs FROM sets').all()).toEqual([
+        { id: 'set-1', weight_lbs: 42.5 },
+      ]);
+      await store.close();
+      await deleteDatabaseAsync(name);
+    });
   });
+}
 
-  it('takes a bigint that fits a number, and refuses a larger one', () => {
-    const db = inMemory();
-    const echo = db.prepare('SELECT ? AS value');
-
-    expect(echo.get(7n)).toEqual({ value: 7 });
-    expect(() => echo.get(2n ** 60n)).toThrow(RangeError);
-    db.close();
-  });
-});
-
-describe('the store on the app driver', () => {
-  it('upgrades a file from schema 1 and still has the workout after reopening', async () => {
-    const name = 'made-up-v1.sqlite';
-    const old = await openAppDriver(name);
-    old.exec(SCHEMA_1);
-    old.close();
-
-    await SqliteSessionStore.openOn(await openAppDriver(name), name).close();
-
-    const fresh = inMemory();
-    SqliteSessionStore.openOn(fresh, 'fresh');
-    const upgraded = await openAppDriver(name);
-    expect(version(upgraded)).toEqual({ user_version: SCHEMA_VERSION });
-    expect(columns(upgraded)).toEqual(columns(fresh));
-    const store = SqliteSessionStore.openOn(upgraded, name);
-    expect(await store.getSession('s-1')).toMatchObject({ id: 's-1', notes: 'kept' });
-    expect(upgraded.prepare('SELECT id, weight_lbs FROM sets').all()).toEqual([
-      { id: 'set-1', weight_lbs: 42.5 },
-    ]);
-    await store.close();
-    await deleteDatabaseAsync(name);
-  });
-});
+/** With both values in full, which the message of a failed check cuts short. */
+function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const { actual, expected } = error as { actual?: unknown; expected?: unknown };
+  const values = actual === undefined ? '' : `\n${JSON.stringify({ actual, expected })}`;
+  return `${error.stack}${values}`;
+}
 
 async function runAll(): Promise<Report> {
   const report: Report = { passed: [], failed: [] };
@@ -130,7 +149,7 @@ async function runAll(): Promise<Report> {
       await body();
       report.passed.push(name);
     } catch (error) {
-      report.failed.push(`${name}\n${error instanceof Error ? error.stack : String(error)}`);
+      report.failed.push(`${name}\n${describeError(error)}`);
     }
   }
   return report;

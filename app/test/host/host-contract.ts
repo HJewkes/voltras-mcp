@@ -6,12 +6,7 @@ import { sha256Hex } from '../../host/hash';
 import { randomUUID } from '../../host/ids';
 import { openTextLog, readTextFile, replaceTextFile } from '../../host/text-file';
 import { delay, onNextTurn, quietTimer } from '../../host/timers';
-
-interface Kit {
-  describe: (name: string, body: () => void) => void;
-  it: (name: string, body: () => void | Promise<void>) => void;
-  expect: jest.Expect;
-}
+import type { Kit } from '../kit';
 
 export const TEXTS_TO_HASH = ['abc', '', '{"load":40}', 'Ünïcode 🏋️', 'x'.repeat(200)];
 
