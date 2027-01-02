@@ -6,7 +6,7 @@ import * as chai from 'chai';
 
 import { sqlDriverContract } from '../../../src/store/__tests__/sql-driver-contract';
 import type { SqlDriver } from '../../../src/store/driver';
-import { SqliteSessionStore } from '../../../src/store/sqlite-store';
+import { SCHEMA_VERSION, SqliteSessionStore } from '../../../src/store/sqlite-store';
 import { hostContract } from '../host/host-contract';
 import { expoDriver, openAppDriver } from '../../store/expo-driver';
 
@@ -20,7 +20,6 @@ interface Report {
 }
 const page = globalThis as { storeReport?: Report };
 
-const CURRENT_SCHEMA = 56;
 const tests: [name: string, body: () => void | Promise<void>][] = [];
 const names: string[] = [];
 
@@ -110,7 +109,7 @@ describe('the store on the app driver', () => {
     const fresh = inMemory();
     SqliteSessionStore.openOn(fresh, 'fresh');
     const upgraded = await openAppDriver(name);
-    expect(version(upgraded)).toEqual({ user_version: CURRENT_SCHEMA });
+    expect(version(upgraded)).toEqual({ user_version: SCHEMA_VERSION });
     expect(columns(upgraded)).toEqual(columns(fresh));
     const store = SqliteSessionStore.openOn(upgraded, name);
     expect(await store.getSession('s-1')).toMatchObject({ id: 's-1', notes: 'kept' });
