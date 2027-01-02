@@ -35,6 +35,22 @@ crash as the library starts ([#1278](https://github.com/dotintent/react-native-b
 still open). People there fix it with a small patch to the library. 3.5.1 does not include it, and we
 have not tested whether React Native 0.88 still needs it.
 
+## Options for the crash (#1278)
+
+Nobody has chosen one. Read on 2027-01-02, and nothing here has been built or run on iOS. Try 3.5.1 as
+it is first: if it does not crash, none of this is needed. The SDK imports `react-native-ble-plx` by
+name, so a fork must be installed under that name, and another library leaves this one in the app too.
+
+| Option                                                                                    | What it costs                                                                                                                                                           | What speaks for it                                                                                                |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| **Patch 3.5.1** with the change people posted in #1278                                    | A tool that applies the patch on every install, and a check at each update. The library stays on old native code: its compatibility table stops at React Native 0.74    | Smallest change: a few lines in one iOS file. No change in this folder                                            |
+| **Pinned fork**, `@sfourdrinier/react-native-ble-plx` 3.9.3                               | Trust in one maintainer, who is asking for help. Much of the native code changed, so every row above needs checking again. Its restoration feature must stay off        | Made for React Native 0.86 and later, and includes the #1278 fix. Same calls, so this folder should change little |
+| **Another library**, `react-native-ble-manager` 14.1.0 or `react-native-ble-nitro` 1.17.1 | A new `library.ts` and fake, and every row above read again. Nitro also adds a second native package. The SDK still pulls in this library until its phone entry changes | Both are made for the new architecture and had releases in December 2026                                          |
+
+The library's own rewrite for the new architecture
+([#1331](https://github.com/dotintent/react-native-ble-plx/pull/1331)) is an open draft with no release
+date, so it is not an option today.
+
 ## Before the bench visit, on a Mac
 
 - [ ] The app builds for iOS with the library in it.
