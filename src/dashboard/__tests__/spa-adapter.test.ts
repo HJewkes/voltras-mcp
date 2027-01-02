@@ -722,7 +722,23 @@ describe('buildSessionState (shell TopBar status pill)', () => {
     expect(buildSessionState(snapshot({ sessionId: 's1', activeSet: { reps: [] } }))).toBe('live');
   });
 
-  it('is rest with a session but no active set', () => {
+  it('is rest between sets', () => {
+    const between = snapshot({ sessionId: 's1', activeSet: null });
+    const done = [{ set: { reps: [] }, device: null }] as unknown as SnapshotCompletedSet[];
+    const none = { active: null, completed: [] };
+    expect(buildSessionState({ ...between, sets: { active: null, completed: done } })).toBe('rest');
+    // A set on the other unit only.
+    const devices = [{ slotId: 'right', device: {}, sets: { active: null, completed: done } }];
+    expect(buildSessionState({ ...between, sets: none, devices })).toBe('rest');
+  });
+
+  it('is idle in a session with no set yet', () => {
+    const opened = snapshot({ sessionId: 's1', activeSet: null });
+    const sets = { active: null, completed: [] };
+    expect(buildSessionState({ ...opened, sets })).toBe('idle');
+  });
+
+  it('is rest when the server does not say which sets are done', () => {
     expect(buildSessionState(snapshot({ sessionId: 's1', activeSet: null }))).toBe('rest');
   });
 });

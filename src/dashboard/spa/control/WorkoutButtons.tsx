@@ -67,6 +67,35 @@ export function StartWorkoutCard({
           {fillSlots(LINES.counts.text, counts)}
         </Line>
       </View>
+      <StartButton {...{ offer, size }} />
+    </Card>
+  );
+}
+
+/** The Start button on its own, or its question. Only for the workout the page is showing. */
+export function StartControl({
+  workoutId,
+  isPhone,
+}: {
+  workoutId: string;
+  isPhone: boolean;
+}): ReactElement | null {
+  const offer = useStore(dashboardStore, (s) => offeredWorkout(s.snapshot));
+  const isAsked = useStore(workoutStore, (s) => s.question?.kind === 'start');
+  const size = isPhone ? START_PHONE : START_WIDE;
+  if (isAsked) return <Question size={size} />;
+  return offer?.id === workoutId ? <StartButton {...{ offer, size }} /> : null;
+}
+
+function StartButton({
+  offer,
+  size,
+}: {
+  offer: NonNullable<Snapshot['workoutOffer']>;
+  size: Size;
+}): ReactElement {
+  return (
+    <>
       <Guarded size={size} hint={LINES.unlockHint.text}>
         <BigButton
           label={LINES.start.text}
@@ -79,7 +108,7 @@ export function StartWorkoutCard({
       <Line size={15} isDim>
         {LINES.startNoLoad.text}
       </Line>
-    </Card>
+    </>
   );
 }
 

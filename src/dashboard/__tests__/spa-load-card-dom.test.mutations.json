@@ -164,13 +164,9 @@
     {
       "name": "the list gives the last load in doubt",
       "file": "src/dashboard/spa/live-page/LivePage.tsx",
-      "find": "hasLoadDoubt ? withLoadInDoubt(model.session) : model.session",
-      "replace": "model.session",
+      "find": "hasLoadDoubt ? withLoadInDoubt(session) : session",
+      "replace": "session",
       "kills": [
-        "a load nobody could confirm on a bar gives the plan above the card and in the list, in a rest",
-        "a load nobody could confirm on a bar gives the plan above the card and in the list, in the page before the first set",
-        "a load nobody could confirm on one unit gives the plan above the card and in the list, in a rest",
-        "a load nobody could confirm on one unit gives the plan above the card and in the list, in the page before the first set",
         "a load nobody could confirm on a bar gives a dash with no planned weight",
         "a load nobody could confirm on one unit gives a dash with no planned weight"
       ]
@@ -198,7 +194,7 @@
     {
       "name": "the list leaves out what the plan counts",
       "file": "src/dashboard/spa/live-page/model.ts",
-      "find": "planned.active && !isPlanAllThereIs(session)",
+      "find": "planned.active && planUntilLogged(session) === undefined",
       "replace": "planned.active",
       "kills": [
         "a load nobody could confirm on a bar gives the plan above the card and in the list, in a rest",
@@ -208,7 +204,7 @@
     {
       "name": "the plan caption is given beside a finished set",
       "file": "src/dashboard/spa/live-page/model.ts",
-      "find": "planned.active && !isPlanAllThereIs(session)",
+      "find": "planned.active && planUntilLogged(session) === undefined",
       "replace": "planned.active && !session.isLoadInDoubt",
       "kills": [
         "a load nobody could confirm on one unit keeps the weight of a finished set in the list, with a planned weight"
@@ -227,8 +223,8 @@
     {
       "name": "a warm-up lends the list its load",
       "file": "src/dashboard/spa/live-page/model.ts",
-      "find": "else if (session.isLoadInDoubt) loads.delete(session.exerciseName);\n  else if (",
-      "replace": "else if (",
+      "find": "} else if (session.isLoadInDoubt || planUntilLogged(session) !== undefined) {",
+      "replace": "} else if (false) {",
       "kills": [
         "a load nobody could confirm on a bar gives the plan after a warm-up, which the list does not count"
       ]

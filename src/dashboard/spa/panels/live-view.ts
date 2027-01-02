@@ -247,7 +247,9 @@ function mapCompletedSet(set: StoreCompletedSet, exerciseStop: FatigueStop): Com
  * The prescription's ordered planned-exercise list (VW-49) → the session model's list.
  * Empty when the session carries no plan — the rail then shows only the active exercise.
  */
-function mapPlannedExercises(prescription: PrescriptionView | null): PlannedExerciseModel[] {
+export function mapPlannedExercises(
+  prescription: Pick<PrescriptionView, 'exercises'> | null,
+): PlannedExerciseModel[] {
   const list = prescription?.exercises;
   if (list === undefined) return [];
   return list.map((e) => ({

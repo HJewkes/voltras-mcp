@@ -618,8 +618,8 @@ export function railPlannedCaptions(
 ): Map<string, string> {
   const captions = new Map<string, string>();
   for (const planned of session.plannedExercises) {
-    // The active row shows the load used, not the plan's, unless that one is in doubt.
-    if (planned.active && !isPlanAllThereIs(session)) continue;
+    // The active row shows the load used, not the plan's, once a set is logged.
+    if (planned.active && planUntilLogged(session) === undefined) continue;
     if (barLoads.has(planned.name)) continue;
     const caption = plannedLoadCaption(planned, displayUnit);
     if (caption !== null) captions.set(planned.name, caption);
@@ -642,15 +642,17 @@ function lastCountedSet(session: SessionModel): CompletedSet | undefined {
     .at(-1);
 }
 
-/** The load on the units is in doubt, and no finished set has one of its own to show. */
-function isPlanAllThereIs(session: SessionModel): boolean {
-  return session.isLoadInDoubt === true && lastCountedSet(session) === undefined;
+/** The current exercise's plan, while no set of it is logged: its rail row still gives the plan. */
+function planUntilLogged(session: SessionModel): PlannedExerciseModel | undefined {
+  if (lastCountedSet(session) !== undefined) return undefined;
+  return session.plannedExercises.find((planned) => planned.active);
 }
 
 /**
  * The current exercise's rail load (VW-1260). The row counts sets, so it gives what the last one
  * was lifted at, not what the units are set to since. The open set counts, unless its load is in
- * doubt. Before the first set it gives the units' load, or the plan's while that is in doubt.
+ * doubt. With no planned row, it gives the units' load before the first set,
+ * which is a dash while that is in doubt.
  */
 function activeRowLoad(
   { session, live }: DashboardModel,
@@ -659,7 +661,6 @@ function activeRowLoad(
   if (keepsLiftedLoad(session, live !== null)) {
     return summaryLoad(finishedLoadLbs(lastCountedSet(session), session), displayUnit);
   }
-  if (session.isLoadInDoubt) return prescribedLoad(session, displayUnit);
   return summaryLoad(session.weightLbs, displayUnit);
 }
 
@@ -968,11 +969,11 @@ export function deriveActiveSetStates(model: DashboardModel): SessionRailExercis
  * The rail row for the ACTIVE exercise: {@link deriveActiveSetStates}' strip plus the
  * row's own name / prescribed-set / progress-summary cells.
  *
- * `weight` is {@link activeRowLoad}'s, or `—` when no weight is set yet (never a faked 0).
+ * It gives the plan until a set is logged, so Start changes nothing in the row (VW-1273).
  */
 function buildActiveRow(model: DashboardModel, displayUnit: MassUnit): SessionRailExercise {
-  const { session, live } = model;
-  const done = activeCompletedSets(session);
+  const { session } = model;
+  const plan = planUntilLogged(session);
 
   return {
     name: session.exerciseName,
@@ -980,22 +981,44 @@ function buildActiveRow(model: DashboardModel, displayUnit: MassUnit): SessionRa
     // is the live DONE count. Keeping them distinct stops the header under-counting by the
     // active exercise's remaining sets (its done-count is 0 before the first set closes).
     ...(session.plannedSets !== null ? { plannedSets: session.plannedSets } : {}),
-    // PROGRESS aggregates for the active exercise (VW-68), not a prescription stub: what has
-    // actually happened this session — sets banked, the best (most reps) set so far, the real
-    // load — rather than the `— × — @ 0` target echo. Honest empties (0 sets, `—` reps, `—`
-    // load) when nothing has landed / no weight is set — never a faked 0.
-    summary: {
-      // Working sets only (VW-260) — the live overlay carries no purpose of its own yet, so
-      // an in-progress set still counts unconditionally, same as before.
-      sets:
-        workingCompletedSets(session).filter((set) => set.exerciseName === session.exerciseName)
-          .length + (live ? 1 : 0),
-      reps: bestRepsSoFar(done, live) ?? NO_VALUE,
-      ...activeRowLoad(model, displayUnit),
-    },
+    summary:
+      plan === undefined ? progressSummary(model, displayUnit) : planSummary(plan, displayUnit),
     ...(session.tempo ? { tempo: session.tempo } : {}),
     indicator: 'velocity-loss',
     setStates: withoutRangeLabels(deriveActiveSetStates(model)),
+  };
+}
+
+/**
+ * PROGRESS aggregates for the active exercise (VW-68), not a prescription stub: sets banked, the
+ * best (most reps) set so far, the real load. Honest empties (0 sets, `—` reps, `—` load) when
+ * nothing has landed / no weight is set — never a faked 0.
+ */
+function progressSummary(
+  model: DashboardModel,
+  displayUnit: MassUnit,
+): SessionRailExercise['summary'] {
+  const { session, live } = model;
+  return {
+    // Working sets only (VW-260) — the live overlay carries no purpose of its own yet, so
+    // an in-progress set still counts unconditionally, same as before.
+    sets:
+      workingCompletedSets(session).filter((set) => set.exerciseName === session.exerciseName)
+        .length + (live ? 1 : 0),
+    reps: bestRepsSoFar(activeCompletedSets(session), live) ?? NO_VALUE,
+    ...activeRowLoad(model, displayUnit),
+  };
+}
+
+/** `3 × 8–10 @ 140`: what the plan states, for a row with nothing logged to count. */
+function planSummary(
+  planned: PlannedExerciseModel,
+  displayUnit: MassUnit,
+): SessionRailExercise['summary'] {
+  return {
+    sets: planned.plannedSets,
+    reps: planned.repsLabel,
+    ...plannedLoad(planned, displayUnit),
   };
 }
 
@@ -1029,14 +1052,20 @@ function buildDoneRow(
   return {
     name: planned.name,
     plannedSets: planned.plannedSets,
-    summary: {
-      sets: planned.plannedSets,
-      reps: planned.repsLabel,
-      ...plannedLoad(planned, displayUnit),
-    },
+    summary: planSummary(planned, displayUnit),
     indicator: 'velocity-loss',
     setStates: logged.map((set) => ({ status: 'done', velocities: velocityRatios(set.reps) })),
   };
+}
+
+/** The strip of a lift nobody has started. Empty when the plan states no rep target. */
+export function plannedSetStates(
+  sets: number,
+  repsLow: number | null | undefined,
+  repsHigh: number | null | undefined,
+): SessionRailExercise['setStates'] {
+  if (repsLow == null) return [];
+  return Array.from({ length: sets }, () => todoSet(repsLow, repsLow, repsHigh));
 }
 
 /**
@@ -1048,23 +1077,13 @@ function buildUpcomingRow(
   planned: PlannedExerciseModel,
   displayUnit: MassUnit,
 ): SessionRailExercise {
-  const setStates: SessionRailExercise['setStates'] = [];
-  if (planned.targetReps !== null) {
-    for (let i = 0; i < planned.plannedSets; i++) {
-      setStates.push(todoSet(planned.targetReps, planned.targetReps, planned.repsHigh ?? null));
-    }
-  }
   return {
     name: planned.name,
     plannedSets: planned.plannedSets,
-    summary: {
-      sets: planned.plannedSets,
-      reps: planned.repsLabel,
-      ...plannedLoad(planned, displayUnit),
-    },
+    summary: planSummary(planned, displayUnit),
     indicator: 'velocity-loss',
     upcoming: true,
-    setStates,
+    setStates: plannedSetStates(planned.plannedSets, planned.targetReps, planned.repsHigh),
   };
 }
 
@@ -1092,8 +1111,9 @@ export function railBarLoads(
     const lifted = barSetLoad(counted, session, displayUnit);
     if (lifted === null) loads.delete(session.exerciseName);
     else loads.set(session.exerciseName, lifted);
-  } else if (session.isLoadInDoubt) loads.delete(session.exerciseName);
-  else if (liveBar !== null) loads.set(session.exerciseName, liveBar);
+  } else if (session.isLoadInDoubt || planUntilLogged(session) !== undefined) {
+    loads.delete(session.exerciseName);
+  } else if (liveBar !== null) loads.set(session.exerciseName, liveBar);
   return loads;
 }
 

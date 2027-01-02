@@ -50,7 +50,7 @@ network exposure beyond the machine it runs on (`src/dashboard/server.ts`). Its 
 `/api/snapshot`, `/api/stream`, `/api/history`, `/api/session-plan`, `/api/exercises`,
 `/api/plan-tree`, `/api/muscle-plan`, `/api/muscle-week`, `/api/muscle-strength`,
 `/api/muscle-recovery`, `/api/goals`, `/api/goal-progress`, `/api/session-review`,
-`/api/session-summary/:sessionId` — are all reads. That's the live-view surface (`src/dashboard/server.ts`). `/api/muscle-plan` (VW-331) rolls up the active training week into
+`/api/session-summary/:sessionId`, `/api/todays-workout` — are all reads. That's the live-view surface (`src/dashboard/server.ts`). `/api/muscle-plan` (VW-331) rolls up the active training week into
 planned-vs-done working sets per titan muscle group (VW-328), plus the still-untrained
 planned exercises per muscle. `/api/muscle-week` (VW-329) answers the adjacent question —
 how much you actually trained each muscle this week, and whether that is a lot or a little.
@@ -296,6 +296,12 @@ route above (`src/dashboard/session-review-api.ts`).
 
 ## Other read routes
 
+- **`GET /api/todays-workout`** answers `{ workout }`: the open workout, or else the next planned
+  one, for the screens before a first set (`src/dashboard/read-models/todays-workout.ts`). It has
+  each exercise with its sets, reps and planned load, `changeLbs` against the last time, and the
+  exercise's own 12 weeks. `changeLbs` is left out when the two loads cannot be compared. `workout`
+  is `null` when nothing is planned, when the open session has no plan or belongs to a guest, and in
+  a replay.
 - **`GET /api/health`** answers `{ ok, version, uptimeMs }`.
 - **`GET /api/bootstrap`** answers `{ token, version }`: the write token, for a page that was
   open across a server restart. It is same-origin only, and a cross-origin page cannot read

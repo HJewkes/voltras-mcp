@@ -491,6 +491,71 @@ const LOAD_WORDS =
   'Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; ' +
   'the lines for refusals follow the server.';
 
+const TODAY_WORDS =
+  'Says how the planned load compares with the last session of the lift, or how old the plan is. It ' +
+  'gives no reason, because the plan stores none.';
+
+// The list of today's exercises on the start screen.
+export const TODAY_LINES = {
+  up: engineeringDefault('live.today.up', 'up {{load}} from last time', TODAY_WORDS),
+  down: engineeringDefault('live.today.down', 'down {{load}} from last time', TODAY_WORDS),
+  same: engineeringDefault('live.today.same', 'same as last time', TODAY_WORDS),
+  oldPlan: engineeringDefault('live.today.old-plan', 'Plan made {{date}}', TODAY_WORDS),
+  muscles: engineeringDefault('live.today.muscles', 'Muscles today', TODAY_WORDS),
+  changed: engineeringDefault('live.today.changed', 'What changed', TODAY_WORDS),
+  notLogged: engineeringDefault(
+    'live.today.not-logged',
+    'Nothing to compare with yet: {{names}}',
+    TODAY_WORDS,
+  ),
+  lastTime: engineeringDefault('live.today.last-time', 'This workout last time', TODAY_WORDS),
+  noLastTime: engineeringDefault(
+    'live.today.no-last-time',
+    'Not done before in this plan.',
+    TODAY_WORDS,
+  ),
+  noLiftLastTime: engineeringDefault(
+    'live.today.no-lift-last-time',
+    'No sets on record.',
+    TODAY_WORDS,
+  ),
+  liftLastTime: engineeringDefault('live.today.lift-last-time', '{{name}}, last time', TODAY_WORDS),
+  trends: engineeringDefault('live.today.trends', 'Load over the last 12 weeks', TODAY_WORDS),
+  trend: engineeringDefault('live.today.trend', '{{name}}, last 12 weeks', TODAY_WORDS),
+  noTrend: engineeringDefault(
+    'live.today.no-trend',
+    'No sets on record in the last 12 weeks.',
+    TODAY_WORDS,
+  ),
+  trendOne: engineeringDefault(
+    'live.today.trend-one',
+    'Heaviest working set of each week, one unit',
+    TODAY_WORDS,
+  ),
+  trendBar: engineeringDefault(
+    'live.today.trend-bar',
+    'Heaviest working set of each week, bar total',
+    TODAY_WORDS,
+  ),
+  trendLine: engineeringDefault('live.today.trend-line', 'Load', TODAY_WORDS),
+  trendShort: engineeringDefault(
+    'live.today.trend-short',
+    '{{weeks}} on record so far. A trend needs three.',
+    TODAY_WORDS,
+  ),
+  week: engineeringDefault('live.today.week', 'These muscles this week', TODAY_WORDS),
+  weekRow: engineeringDefault(
+    'live.today.week-row',
+    '{{done}} done, {{today}} today, {{planned}} planned',
+    TODAY_WORDS,
+  ),
+  leftOut: engineeringDefault(
+    'live.today.left-out',
+    'The total leaves out {{sets}} with no load on record.',
+    TODAY_WORDS,
+  ),
+} as const satisfies Record<string, Fragment>;
+
 const UNIT_WORDS =
   'Read aloud for a Bluetooth logo in the top bar, where the screen shows only a load, a dash or a ' +
   'question mark. Free is said only when the unit itself reports it.';
@@ -830,6 +895,7 @@ export const DASHBOARD_FRAGMENT_LIST: readonly Fragment[] = [
   ...Object.values(RELEASE_LINES),
   ...Object.values(LOAD_BANNER_LINES),
   ...Object.values(WORKOUT_LINES),
+  ...Object.values(TODAY_LINES),
   ...Object.values(UNIT_LINES),
   ...Object.values(LOAD_LINES),
   ...Object.values(CALIBRATION_FRAGMENTS),

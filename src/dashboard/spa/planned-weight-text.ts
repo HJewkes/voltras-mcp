@@ -22,6 +22,14 @@ export function isWallNumberClear(reading: PlannedWeightReading | undefined): bo
   return reading === undefined || reading.counts === 'total' || reading.counts === 'plain';
 }
 
+/** The planned load a screen names: on a shared bar, what the two units add up to once set. */
+export function shownPlannedLbs(
+  weightLbs: number,
+  reading: PlannedWeightReading | undefined,
+): number {
+  return reading?.eachLbs === undefined ? weightLbs : reading.eachLbs * 2;
+}
+
 /**
  * A planned load as the cells of titan's `SetsRepsLoad`: `140` and `lb`, or `80` and
  * `lb total (40 each)`. A dash for no load. Always pounds, as on the load card. A total is what the
@@ -32,6 +40,8 @@ export function plannedLoadCells(
   reading: PlannedWeightReading | undefined,
 ): { load: number | string; unit: string } {
   if (weightLbs == null) return { load: '—', unit: 'lb' };
-  const load = reading?.eachLbs === undefined ? weightLbs : reading.eachLbs * 2;
-  return { load, unit: withWeightReading('lb', reading, 'lbs') };
+  return {
+    load: shownPlannedLbs(weightLbs, reading),
+    unit: withWeightReading('lb', reading, 'lbs'),
+  };
 }
