@@ -269,6 +269,7 @@ function setup(): Harness {
       has: vi.fn(() => false),
     },
     restTimers: { start: vi.fn(), cancel: vi.fn(), dispose: vi.fn(), has: vi.fn(() => false) },
+    lease: { isLoanOver: () => false },
     setStartDeviceSnapshots,
     lastSetEndedAtMs: new Map(),
     channels: { forSlot: () => slotPublisher },
