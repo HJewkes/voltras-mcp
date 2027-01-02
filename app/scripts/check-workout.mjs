@@ -1,0 +1,307 @@
+#!/usr/bin/env node
+// Does a whole workout in the browser build on practice units, at iPhone and iPad size: from an empty
+// store over a new block and every set to the summary, and again after a restart. Each step is
+// photographed into photos/workout/. Run `npm run bundle` first.
+//
+// PLAYWRIGHT_CHANNEL=chrome uses an installed Chrome in place of Playwright's own browser.
+
+import { createReadStream, existsSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { chromium } from 'playwright-core';
+
+const APP_DIR = path.resolve(import.meta.dirname, '..');
+const WEB_DIR = path.join(APP_DIR, 'dist');
+const PHOTOS_DIR = path.join(APP_DIR, 'photos/workout');
+const SIZES = {
+  iphone: { viewport: { width: 393, height: 852 }, hasTouch: true, isMobile: true },
+  'ipad-sideways': { viewport: { width: 1194, height: 834 } },
+  'ipad-upright': { viewport: { width: 834, height: 1194 } },
+};
+/** The page's clock runs this much faster, so that the sets take seconds. */
+const SPEED = 8;
+/** A Monday, so that the new block's first workout is today's. */
+const STARTS_AT = new Date(2027, 0, 4, 9).getTime();
+/** The restart is this much later than the first start. */
+const AFTER_MS = 2 * 60 * 60_000;
+/** So that the workout is short. */
+const LEFT_OUT = [
+  'Press overhead',
+  'Pull down',
+  'Hinge',
+  'Bend the elbow',
+  'Straighten the elbow',
+  'Raise to the side',
+  'Twist',
+  'Bend the trunk',
+  'Arms across the chest',
+  'Raise to the front',
+  'Pull apart',
+  'Sweep down with straight arms',
+  'Kick back',
+  'Leg out or in',
+  'Bend the knee',
+  'Straighten the knee',
+  'Calf raise',
+  'Bend the wrist',
+];
+const ANSWERS = [
+  '3',
+  'Two units',
+  'No free weights',
+  'Handle',
+  'Straight bar',
+  'Rope',
+  ...LEFT_OUT,
+];
+const GUARD_MS = 200;
+const STEP_MS = 12_000;
+const CONTENT_TYPES = {
+  '.css': 'text/css',
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
+};
+
+function serve(request, response) {
+  const { pathname } = new URL(request.url, 'http://localhost');
+  const file = path.join(WEB_DIR, pathname === '/' ? 'index.html' : decodeURIComponent(pathname));
+  if (!file.startsWith(WEB_DIR + path.sep) || !existsSync(file)) {
+    response.writeHead(404).end();
+    return;
+  }
+  response.writeHead(200, {
+    'content-type': CONTENT_TYPES[path.extname(file)] ?? 'application/octet-stream',
+    // expo-sqlite's synchronous calls need shared memory, which browsers allow only with these.
+    'cross-origin-opener-policy': 'same-origin',
+    'cross-origin-embedder-policy': 'require-corp',
+  });
+  createReadStream(file).pipe(response);
+}
+
+/** Runs in the page before the app does: a clock that starts at `startsAt` and runs faster. */
+function hurry({ speed, startsAt }) {
+  const RealDate = Date;
+  const openedAt = RealDate.now();
+  const now = () => startsAt + (RealDate.now() - openedAt) * speed;
+  globalThis.Date = class extends RealDate {
+    constructor(...parts) {
+      super(...(parts.length === 0 ? [now()] : parts));
+    }
+    static now() {
+      return now();
+    }
+  };
+  const sinceStart = performance.now.bind(performance);
+  performance.now = () => sinceStart() * speed;
+  for (const name of ['setTimeout', 'setInterval']) {
+    const real = globalThis[name].bind(globalThis);
+    globalThis[name] = (run, ms = 0, ...rest) => real(run, ms / speed, ...rest);
+  }
+}
+
+/** One lifter at one screen size, with storage of their own. */
+class Lifter {
+  errors = [];
+  photos = 0;
+
+  constructor(context, url, size) {
+    Object.assign(this, { context, url, size });
+  }
+
+  async open(startsAt) {
+    this.page = await this.context.newPage();
+    this.page.setDefaultTimeout(STEP_MS);
+    await this.page.addInitScript(hurry, { speed: SPEED, startsAt });
+    this.page.on('pageerror', (error) => this.errors.push(error.message));
+    this.page.on('console', (message) => {
+      if (message.type() === 'error') this.errors.push(message.text());
+    });
+    await this.page.goto(this.url);
+    await this.heading('Today');
+  }
+
+  button = (name) => this.page.getByRole('button', { name, exact: true }).filter({ visible: true });
+  says = (text) => this.page.getByText(text).filter({ visible: true }).first().waitFor();
+  heading = (name) => this.page.getByRole('heading', { name }).first().waitFor();
+  place = (name) => this.page.getByRole('button', { name, exact: true }).first().click();
+
+  words = async () => (await this.page.innerText('body')).replaceAll('\n', ' | ');
+
+  /** A phone asks for a hold of one second before a button may change the workout. */
+  async tap(name) {
+    const isPhone = this.size === 'iphone';
+    const wanted = this.button(name).first();
+    // The last one is on top: the workout's list covers the card behind it.
+    const lock = this.page
+      .getByRole('button', { name: /^Unlock/ })
+      .filter({ visible: true })
+      .last();
+    if (isPhone) await wanted.or(lock).last().waitFor();
+    if (isPhone && !(await wanted.isVisible())) await this.hold(lock);
+    await wanted.click();
+  }
+
+  /** The app takes no answer within a moment of its question, as that is a double tap. */
+  async answer(yes) {
+    await this.button(yes).first().waitFor();
+    await this.page.waitForTimeout(GUARD_MS);
+    await this.tap(yes);
+    await this.button(yes).waitFor({ state: 'hidden' });
+  }
+
+  async hold(button) {
+    const { x, y, width, height } = await button.boundingBox();
+    await this.page.mouse.move(x + width / 2, y + height / 2);
+    await this.page.mouse.down();
+    await button.waitFor({ state: 'hidden' });
+    await this.page.mouse.up();
+  }
+
+  async photograph(name) {
+    this.photos += 1;
+    const number = String(this.photos).padStart(2, '0');
+    await this.page.screenshot({
+      path: path.join(PHOTOS_DIR, `${this.size}-${number}-${name}.png`),
+    });
+  }
+}
+
+async function buildBlock(lifter) {
+  await lifter.says('No block covers today');
+  await lifter.photograph('empty');
+  await lifter.tap('Build a block');
+  await lifter.heading('Build a block');
+  for (const answer of ANSWERS) {
+    await lifter.page.getByText(answer, { exact: true }).first().click();
+  }
+  await lifter.photograph('questions');
+  await lifter.tap('Make the weeks');
+  await lifter.says('Whole body 1');
+  await lifter.photograph('draft');
+  await lifter.tap('Use this block');
+  await lifter.says('Today, Jan 4');
+  await lifter.photograph('program');
+}
+
+async function connect(lifter) {
+  await lifter.tap('Connect');
+  await lifter.tap('Left');
+  await lifter.tap('Connect right');
+  await lifter.tap('Right');
+  await lifter.button('Start workout').waitFor();
+}
+
+/** A button under the workout's list, which an iPhone has behind the line at the top. */
+async function tapInList(lifter, name) {
+  if (lifter.size === 'iphone') await lifter.page.getByTestId('session-strip').click();
+  await lifter.tap(name);
+}
+
+async function start(lifter) {
+  await lifter.place('Today');
+  await lifter.says('Whole body 1');
+  await lifter.photograph('today');
+  await lifter.tap('Start workout');
+  await lifter.says('Practice units');
+  await lifter.photograph('not-connected');
+  const [, lifts, sets] = /(\d+) exercises, (\d+) sets/.exec(await lifter.words());
+  await connect(lifter);
+  await lifter.photograph('connected');
+  await lifter.tap('Start workout');
+  await lifter.answer('Start');
+  return { lifts: Number(lifts), sets: Number(sets) };
+}
+
+async function doSet(lifter, done, sets, photo) {
+  await lifter.page.getByRole('button', { name: /^Do a set of/ }).click();
+  await lifter.says("Stop: use the unit's controls");
+  await lifter.says('Practice units');
+  if (photo) await lifter.page.waitForTimeout(1_500);
+  if (photo) await lifter.photograph('set');
+  await lifter.says(new RegExp(`^${done}( of |/)${sets} sets$`));
+  await lifter.page.getByRole('button', { name: /^Do a set of/ }).waitFor();
+  if (photo) await lifter.photograph('rest');
+}
+
+async function doWorkout(lifter, { lifts, sets }) {
+  const setsOfLift = sets / lifts;
+  for (let done = 1; done <= sets; done += 1) {
+    await doSet(lifter, done, sets, done === 1 || done === sets);
+    if (done === sets) break;
+    if (done % setsOfLift !== 0) {
+      await lifter.tap('Skip');
+      continue;
+    }
+    await tapInList(lifter, 'Next exercise');
+    await lifter.answer('Move');
+    if (lifter.size === 'iphone') await lifter.button('Close').first().click();
+    if (done === setsOfLift) await lifter.photograph('next-lift');
+  }
+}
+
+async function finish(lifter) {
+  await tapInList(lifter, 'End workout');
+  await lifter.answer('End');
+  await lifter.says('Session complete');
+  await lifter.photograph('ended');
+  await lifter.page.getByRole('link', { name: 'View session summary' }).click();
+  await summary(lifter);
+  await lifter.photograph('summary');
+}
+
+/** Every lift of the workout has a card on the summary. */
+async function summary(lifter) {
+  await lifter.says(/Cable Squat|Cable Row/);
+  const words = await lifter.words();
+  if (/not found|No sessions yet|No sets recorded/.test(words)) throw new Error(words);
+}
+
+async function findInProgress(lifter, name) {
+  await lifter.place('Progress');
+  await lifter.heading('Progress');
+  await lifter.photograph(`${name}-progress`);
+  await lifter.page
+    .getByRole('button', { name: /Whole body 1|January 4|Jan 4/ })
+    .first()
+    .click();
+  await summary(lifter);
+  await lifter.photograph(`${name}-past-workout`);
+}
+
+async function wholeWorkout(browser, url, [size, screen]) {
+  const context = await browser.newContext({ ...screen, deviceScaleFactor: 2 });
+  const lifter = new Lifter(context, url, size);
+  try {
+    await lifter.open(STARTS_AT);
+    await buildBlock(lifter);
+    await doWorkout(lifter, await start(lifter));
+    await finish(lifter);
+    await findInProgress(lifter, 'same-run');
+    await lifter.page.close();
+    await lifter.open(STARTS_AT + AFTER_MS);
+    await lifter.says('Whole body 1 is done');
+    await lifter.photograph('restart-today');
+    await findInProgress(lifter, 'restart');
+  } catch (error) {
+    await lifter.photograph('failed');
+    lifter.errors.push(`${error.message}\n${await lifter.words()}`);
+  }
+  await context.close();
+  return lifter.errors.map((error) => `${size}: ${error}`);
+}
+
+mkdirSync(PHOTOS_DIR, { recursive: true });
+const server = createServer(serve);
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const url = `http://127.0.0.1:${server.address().port}/`;
+const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
+const runs = Object.entries(SIZES).map((size) => wholeWorkout(browser, url, size));
+const errors = (await Promise.all(runs)).flat();
+await browser.close();
+server.close();
+
+for (const error of errors) console.error(error);
+if (errors.length > 0) process.exit(1);
+console.log(`A whole workout, its summary and a restart at ${runs.length} sizes.`);

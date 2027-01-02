@@ -1,4 +1,4 @@
-import { type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { Pressable, View } from 'react-native';
 import { getSemanticColors } from '@titan-design/react-ui';
 
@@ -14,6 +14,8 @@ const GOALS = {
 const NO_GOAL = { word: 'Block', edge: t['text-tertiary'] };
 const STATUS_WORD = { done: 'finished', now: 'now', next: 'planned' } as const;
 const TODAY_WIDTH = 120;
+/** The date at the start needs this much beside today's. */
+const FIRST_DATE_WIDTH = 60;
 
 type Percent = `${number}%`;
 
@@ -33,14 +35,26 @@ export function YearBar({
   picked?: string | null;
   onPick: (blockId: string) => void;
 }): ReactElement | null {
+  const [barWidth, setBarWidth] = useState<number | null>(null);
   const first = blocks[0]?.startsOn;
   const last = blocks.at(-1)?.endsOn;
   if (first === undefined || last === undefined) return null;
   const whole = daysBetween(first, last) + 1;
   const share = (from: string, to: string): Percent => `${(daysBetween(from, to) / whole) * 100}%`;
   const hasToday = today >= first && today <= last;
+  // Centred under its tick, but never past either end.
+  const middle = barWidth === null ? null : (daysBetween(first, today) / whole) * barWidth;
+  const labelLeft =
+    middle === null
+      ? null
+      : Math.max(0, Math.min(middle - TODAY_WIDTH / 2, barWidth! - TODAY_WIDTH));
+  const hidesFirst = hasToday && labelLeft !== null && labelLeft < FIRST_DATE_WIDTH;
   return (
-    <View style={{ height: 78 }} testID="year-bar">
+    <View
+      style={{ height: 78 }}
+      testID="year-bar"
+      onLayout={({ nativeEvent }) => setBarWidth(nativeEvent.layout.width)}
+    >
       {blocks.map((block) => (
         <BlockSpan
           key={block.blockId}
@@ -51,23 +65,32 @@ export function YearBar({
           onPress={() => onPick(block.blockId)}
         />
       ))}
-      <View style={{ position: 'absolute', left: 0, top: 54 }}>
-        <Words size={14} isDim>
-          {shortDate(first)}
-        </Words>
-      </View>
-      {hasToday && <TodayMark today={today} left={share(first, today)} />}
+      {!hidesFirst && (
+        <View style={{ position: 'absolute', left: 0, top: 54 }}>
+          <Words size={14} isDim>
+            {shortDate(first)}
+          </Words>
+        </View>
+      )}
+      {hasToday && <TodayMark {...{ today, labelLeft }} left={share(first, today)} />}
     </View>
   );
 }
 
-function TodayMark({ today, left }: { today: string; left: Percent }): ReactElement {
+function TodayMark(props: {
+  today: string;
+  left: Percent;
+  /** Null until the bar was measured. */
+  labelLeft: number | null;
+}): ReactElement {
+  const { today, left, labelLeft } = props;
   const tick = { position: 'absolute', left, top: 47, width: 2, height: 8 } as const;
-  const label = { position: 'absolute', left, top: 54, width: TODAY_WIDTH } as const;
+  const place = labelLeft === null ? { left, marginLeft: -TODAY_WIDTH / 2 } : { left: labelLeft };
+  const label = { position: 'absolute', top: 54, width: TODAY_WIDTH, ...place } as const;
   return (
     <>
       <View style={{ ...tick, backgroundColor: t['text-primary'] }} />
-      <View style={{ ...label, marginLeft: -TODAY_WIDTH / 2, alignItems: 'center' }}>
+      <View style={{ ...label, alignItems: labelLeft === 0 ? 'flex-start' : 'center' }}>
         <Words size={14} isBold>{`Today, ${shortDate(today)}`}</Words>
       </View>
     </>

@@ -49,6 +49,22 @@ const row = (lbs: number, reps: number) => ({ exerciseId: HANDLES, lbs, reps: [r
 const weigh = (on: string, bodyweightLbs: number) =>
   store.putBodyMetric({ userId: LOCAL_USER_ID, measuredAt: at(on, '08:00'), bodyweightLbs });
 
+describe('a workout on practice units', () => {
+  const calendarOf = (isPractice?: boolean) =>
+    createStoreSource({ store, exercises, now: nowOn(TODAY), isPractice }).read({
+      page: 'calendar',
+    });
+
+  it('shows on the pages that look back of a practice app, and nowhere else', async () => {
+    store = await madeUpStore();
+    const all = await view({ page: 'calendar' });
+    await store.setSessionKind([all.workouts[0]!.sessionId], 'test');
+
+    expect(await calendarOf(true)).toEqual({ kind: 'found', view: all });
+    expect(await calendarOf()).toMatchObject({ view: { workouts: all.workouts.slice(1) } });
+  });
+});
+
 describe('past workouts', () => {
   it('lists each visit once, newest first, two units and all', async () => {
     store = await madeUpStore();

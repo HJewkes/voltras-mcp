@@ -1656,7 +1656,7 @@ export type SetHead = Pick<
   | 'bilateralGroupId'
 > & { readonly reps: { readonly length: number } };
 
-/** Which of the owner's training sets {@link SessionStore.listSetHeads} gives. They compose. */
+/** Which of the owner's sets {@link SessionStore.listSetHeads} gives. They compose. */
 export interface SetHeadsFilter {
   exerciseId?: string;
   sessionId?: string;
@@ -1664,6 +1664,8 @@ export interface SetHeadsFilter {
   from?: string;
   /** Inclusive upper bound on `startedAt`. */
   to?: string;
+  /** Training alone when left out, as in `listSessions`. */
+  kind?: SessionKindFilter;
 }
 
 /** Filter parameters for `countSets`. */

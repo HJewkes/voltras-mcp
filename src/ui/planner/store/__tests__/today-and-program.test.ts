@@ -68,6 +68,20 @@ describe('what a planned number counts', () => {
   });
 });
 
+describe("today's workout once it is done", () => {
+  it('is no longer there to start, and its day says done', async () => {
+    store = await madeUpStore();
+    await madeUp.putBarSession(
+      store,
+      { id: 'today', on: TODAY, dayId: 'week-3-wed' },
+      { total: 140, reps: [10] },
+    );
+    const { workout: toStart, week } = await view({ page: 'today' });
+    expect(toStart).toBeNull();
+    expect(week!.days.find(({ on }) => on === TODAY)).toMatchObject({ status: 'done' });
+  });
+});
+
 describe('the change since last time', () => {
   it('compares a bar total with the total lifted last time, not with one unit', async () => {
     store = await madeUpStore();

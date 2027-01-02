@@ -4899,14 +4899,19 @@ export class SqliteSessionStore implements SessionStore {
       ['started_at >= ?', filter.from],
       ['started_at <= ?', filter.to],
     ].filter((part): part is [string, string] => part[1] !== undefined);
-    const where = [...wanted.map(([clause]) => clause), 'lifter IS NULL', `kind = 'training'`];
+    const kind = sessionKindPredicate(filter.kind);
+    const where = [
+      ...wanted.map(([clause]) => clause),
+      'lifter IS NULL',
+      ...(kind ? [kind.where] : []),
+    ];
     const rows = this.db
       .prepare(
         `SELECT ${SET_HEAD_COLUMNS.join(', ')},
                 (SELECT COUNT(*) FROM reps WHERE reps.set_id = sets.id) AS rep_rows
            FROM sets WHERE ${where.join(' AND ')} ORDER BY started_at ASC`,
       )
-      .all(...wanted.map(([, value]) => value));
+      .all(...wanted.map(([, value]) => value), ...(kind?.params ?? []));
     return Promise.resolve((rows as (SetHeadRow & { rep_rows: number })[]).map(rowToSetHead));
   }
 

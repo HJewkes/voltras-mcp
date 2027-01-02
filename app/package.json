@@ -19,7 +19,8 @@
     "bundle": "expo export --platform ios --platform web --output-dir dist",
     "check:shared": "node scripts/check-shared-code.mjs",
     "check:real-units": "node scripts/check-real-units.mjs",
-    "check:store": "node scripts/check-store.mjs"
+    "check:store": "node scripts/check-store.mjs",
+    "check:workout": "node scripts/check-workout.mjs"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "0.4.3",

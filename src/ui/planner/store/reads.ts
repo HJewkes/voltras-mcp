@@ -7,6 +7,7 @@ import { freeWeightOf } from '../../../coaching/pick-lifts.js';
 import { isLoggedLift } from '../../../exercises/logged-lift.js';
 import { titanMusclesFor } from '../../../dashboard/read-models/muscle-set-scope.js';
 import { readLiftUnits, type LiftUnits } from '../../../plan/lift-units.js';
+import type { SessionKindFilter } from '../../../store/session-kind.js';
 import { statedCardCoupling, withNeededReps } from '../../../store/bar-efforts.js';
 import {
   LOCAL_USER_ID,
@@ -28,6 +29,11 @@ export interface PlannerDeps {
    */
   readonly exercises: { getById(id: string): Exercise | undefined };
   readonly now: () => Date;
+  /**
+   * An app on practice units: what was done on them shows on the pages that look back. The coach
+   * never learns from it, and with real units in use nothing of it shows.
+   */
+  readonly isPractice?: boolean;
 }
 
 /** Ask once for each key, and hand the same answer to everyone who asks again. */
@@ -46,9 +52,13 @@ const EVERY_SESSION = 1_000_000;
 export type Reads = ReturnType<typeof openReads>;
 
 /** `isWholeLog`: the page looks at every workout, so every set is fetched at once. */
-export function openReads({ store, exercises, now }: PlannerDeps, isWholeLog = false) {
+export function openReads(
+  { store, exercises, now }: PlannerDeps,
+  isWholeLog = false,
+  kind: SessionKindFilter = 'training',
+) {
   const nowIso = now().toISOString();
-  const everySet = once(() => store.listSetHeads({ to: nowIso }));
+  const everySet = once(() => store.listSetHeads({ kind, to: nowIso }));
   const grouped = once(async (key) => {
     const groups = new Map<string, SetHead[]>();
     for (const set of await everySet('')) {
@@ -63,7 +73,7 @@ export function openReads({ store, exercises, now }: PlannerDeps, isWholeLog = f
   const headsOf = async (key: 'sessionId' | 'exerciseId', id: string): Promise<SetHead[]> =>
     isWholeLog
       ? ((await grouped(key)).get(id) ?? [])
-      : store.listSetHeads({ [key]: id, to: nowIso });
+      : store.listSetHeads({ kind, [key]: id, to: nowIso });
   const setups = once((exerciseId) =>
     store.listExerciseSetups({ userId: LOCAL_USER_ID, exerciseId }),
   );
@@ -90,7 +100,7 @@ export function openReads({ store, exercises, now }: PlannerDeps, isWholeLog = f
   const dayChanges = once(() => readDayChanges(store));
   const training = once(async () => {
     const sort = 'startedAt:asc' as const;
-    const found = await store.listSessions({ sort, limit: EVERY_SESSION, to: nowIso });
+    const found = await store.listSessions({ kind, sort, limit: EVERY_SESSION, to: nowIso });
     return new Map(found.map((session) => [session.id, session]));
   });
   return {
@@ -107,7 +117,11 @@ export function openReads({ store, exercises, now }: PlannerDeps, isWholeLog = f
     setsOfSession: once((sessionId) => headsOf('sessionId', sessionId)),
     /** Both local days are in it. */
     setsBetween: (from: string, to: string): Promise<SetHead[]> =>
-      store.listSetHeads({ from: localMidnightIso(from), to: localMidnightIso(addDays(to, 1)) }),
+      store.listSetHeads({
+        kind,
+        from: localMidnightIso(from),
+        to: localMidnightIso(addDays(to, 1)),
+      }),
     /** Every lift ever done. */
     liftsDone: async (): Promise<string[]> => [...(await grouped('exerciseId')).keys()],
     /** The owner's training sessions, oldest first. */

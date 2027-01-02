@@ -4,6 +4,7 @@ import { dayDate } from '../../../src/ui/planner/dates';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import { usePlanner } from '../../../src/ui/planner/use-planner';
+import { useRuntime } from '../../src/engine/AppEngine';
 import { ListAndDetail, Screen } from '../../src/frame/Screen';
 import type { ProgressPart, ProgressRoute } from '../../src/frame/routes';
 import { useFrameSize } from '../../src/frame/sizes';
@@ -18,13 +19,16 @@ import { PastWorkoutPage, useSessionId } from './PastWorkoutPage';
 import { RecordsPage } from './RecordsPage';
 import { WeightPage } from './WeightPage';
 
+const PRACTICE_NOTE = 'With practice workouts.';
 const LIST_WIDTH = { wide: 290, tall: 230 };
 
 /** Looking back. An iPhone opens one thing at a time; an iPad keeps the list beside it. */
 export function ProgressScreen({ route }: { route: ProgressRoute }): ReactElement {
   const isPhone = useFrameSize() === 'phone';
   const note = useListNote();
-  const top = note === null ? undefined : <Words isDim>{note}</Words>;
+  const hasPractice = useRuntime()?.practice != null;
+  const notes = [hasPractice ? PRACTICE_NOTE : null, note].filter((one) => one !== null);
+  const top = notes.length === 0 ? undefined : <Words isDim>{notes.join(' ')}</Words>;
   if (isPhone) return <PhoneProgress route={route} top={top} />;
   return (
     <ListAndDetail

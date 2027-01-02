@@ -1,7 +1,10 @@
 # The phone and iPad app
 
-A practice build: the frame, with empty pages and a made-up year of training behind them. It cannot
-connect to a unit: the Bluetooth code is in `bluetooth/`, and no screen uses it yet.
+A practice build: the whole app on its own store, with two practice units to do a workout on. It
+cannot connect to a real unit while `real-units.json` says `off`, and every build does.
+
+In development a made-up year of training can take the store's place: start the browser build with
+`?store=made-up`, or the phone's with `EXPO_PUBLIC_STORE=made-up`. It has no workout to do.
 
 **It does not draw on a phone or in the simulator yet.** titan's icons are web drawings until its
 next release, and the frame has three of them. The browser build works.
@@ -70,9 +73,10 @@ These run on any computer:
 | `npm run check:shared`     | Bundles a shared screen and checks it has one React                  |
 | `npm run check:real-units` | Checks that real units are off in every build, after bundle          |
 | `npm run check:store`      | The store, whole workouts and sync on the app's SQLite, in a browser |
+| `npm run check:workout`    | A whole workout on practice units and a restart, after bundle        |
 | `npm run photograph`       | Pictures of the browser build in `photos/`, after bundle             |
 
-`photograph` and `check:store` need a browser once: `npx playwright-core install chromium`. None of
+`photograph`, `check:workout` and `check:store` need a browser once: `npx playwright-core install chromium`. None of
 these shows that the app runs on a phone.
 
 Run `bundle`, `check:shared`, `check:real-units` and `check:store` one after the other. NativeWind keeps one

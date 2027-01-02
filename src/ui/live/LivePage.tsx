@@ -367,6 +367,8 @@ export function LivePage({
     return (
       <Surface level="base" style={{ flex: 1 }}>
         <PhoneSessionStrip
+          // A workout that ends closes its list, which would cover what comes after it.
+          key={snapshot?.session?.sessionId ?? 'none'}
           rail={rail}
           isPlanned={isPlanned}
           below={

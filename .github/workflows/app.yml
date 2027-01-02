@@ -64,6 +64,10 @@ jobs:
         run: npm run photograph
         env:
           PLAYWRIGHT_CHANNEL: chrome
+      - name: Do a whole workout on practice units in the browser build
+        run: npm run check:workout
+        env:
+          PLAYWRIGHT_CHANNEL: chrome
       - name: Run the store on the app's SQLite, in the browser
         run: npm run check:store
         env:

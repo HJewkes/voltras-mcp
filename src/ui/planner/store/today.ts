@@ -74,7 +74,11 @@ export async function readToday(reads: Reads): Promise<PlannerRead<TodayView>> {
   const view: TodayView = {
     today: reads.today,
     news: await readNews(reads, plan, breakOn(reads.today)),
-    workout: edited === null ? null : await todayWorkout(reads, edited, plan.isEasy),
+    // A page with a workout on it offers to start it, so one that is done is not there.
+    workout:
+      edited === null || edited.day.status === 'done'
+        ? null
+        : await todayWorkout(reads, edited, plan.isEasy),
     muscles: await musclesToday(reads, edited?.day ?? null, week),
     week:
       current === null || week === null

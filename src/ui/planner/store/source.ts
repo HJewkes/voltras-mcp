@@ -34,6 +34,8 @@ const WHOLE_LOG: readonly PlannerQuery['page'][] = [
   'lift',
   'goals',
 ];
+/** Pages that only look back. The coach decides nothing from them. */
+const LOOKS_BACK: readonly PlannerQuery['page'][] = [...WHOLE_LOG, 'muscles'];
 
 function readPage(reads: Reads, query: PlannerQuery): Promise<PlannerRead<unknown>> {
   switch (query.page) {
@@ -85,7 +87,8 @@ class StoreSource implements PlannerSource {
   read<Q extends PlannerQuery>(query: Q): Promise<PlannerRead<ViewOf<Q>>> {
     return this.inTurn(async () => {
       const deps = { ...this.deps, store: readOnce(this.deps.store) };
-      const reads = openReads(deps, WHOLE_LOG.includes(query.page));
+      const kind = deps.isPractice && LOOKS_BACK.includes(query.page) ? 'any' : 'training';
+      const reads = openReads(deps, WHOLE_LOG.includes(query.page), kind);
       if (query.page !== 'next_block') {
         // `readPage` answers each page with its own view; the switch cannot carry that back to `Q`.
         return (await readPage(reads, query)) as PlannerRead<ViewOf<Q>>;

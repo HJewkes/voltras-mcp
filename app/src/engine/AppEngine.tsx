@@ -13,6 +13,7 @@ import { appSync } from '../../sync/app-sync';
 import { NotOpen, Opening } from './Opening';
 import { storeSources, type Sources } from './sources';
 import { speak } from './speak';
+import { whenFree } from './when-free';
 
 const PARTS = { databaseName: 'workouts.sqlite', speak, app: appSignal, sync: appSync };
 
@@ -83,6 +84,8 @@ function useEngine(): { look: Look; tryAgain: () => void } {
 
 function open(runtime: Runtime): Look {
   const { state, units } = runtime;
-  setScreenSource(createEngineSource(openEngineDoors(state, { connect: units.connect })));
+  const doors = openEngineDoors(state, { connect: units.connect });
+  const read = (path: string): Promise<unknown> => whenFree(() => doors.read(path));
+  setScreenSource(createEngineSource({ ...doors, read }));
   return { kind: 'open', runtime, sources: storeSources(runtime) };
 }
