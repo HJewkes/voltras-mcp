@@ -306,6 +306,11 @@ describe('it does not start', () => {
     expect(await connect()).toMatchObject({ outcome: 'refused', error: 'transferring' });
   });
 
+  it('while the app is left', async () => {
+    bench.state.lease.appLeft();
+    expect(await connect()).toMatchObject({ outcome: 'refused', error: 'app_left' });
+  });
+
   it('while a command of the coach runs', async () => {
     const coach = gate();
     const running = bench.state.lease.commands.run(() => coach.wait);

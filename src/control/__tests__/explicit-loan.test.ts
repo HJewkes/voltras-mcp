@@ -13,7 +13,7 @@ import { bindUnits, CONTROL_TOOLS } from '../capture-device-handlers.js';
 import { releaseLoad } from '../release-load.js';
 import { controlCommand, type CommandResult } from '../run-command.js';
 import type { WorkoutDeps } from '../workout-sessions.js';
-import { END, ENDINGS, sleep } from './fixtures/loan-world.js';
+import { END, ENDINGS, PHONE_ENDINGS, sleep } from './fixtures/loan-world.js';
 import { setUpBench, type Bench } from './fixtures/workout-bench.js';
 
 const CASCADE = { mode: 'WeightTraining', weightLbs: 40, eccentricOverloadLbs: 0, chainsLbs: 0 };
@@ -150,26 +150,29 @@ describe('"Release load"', () => {
     return (await answer).sides;
   };
 
-  it.each(ENDINGS)('works on a loan, and when it was lost: %s', async (ending) => {
-    const { lease } = bench.state;
-    let isOver = (): boolean => false;
-    const tap = bench.tap(
-      command(async ({ state }) => {
-        isOver = () => state.lease.isLoanOver();
-        await sleep(RUN_MS);
-        return { outcome: 'ok', result: null };
-      }),
-    );
-    await vi.advanceTimersByTimeAsync(10);
-    expect([lease.isLent(), isOver()]).toEqual([true, false]);
-    expect(await release()).toMatchObject(both);
-    if (ending === 'time limit') await vi.advanceTimersByTimeAsync(LOAN_LIMIT_MS);
-    else END[ending](lease);
-    expect(isOver()).toBe(true);
-    expect(await release()).toMatchObject(both);
-    await vi.advanceTimersByTimeAsync(RUN_MS);
-    expect(await tap).toMatchObject({ outcome: 'failed' });
-    expect(await release()).toMatchObject(both);
-    expect(bench.writes.filter((write) => write === 'write:left')).toHaveLength(3);
-  });
+  it.each([...ENDINGS, ...PHONE_ENDINGS])(
+    'works on a loan, and when it was lost: %s',
+    async (ending) => {
+      const { lease } = bench.state;
+      let isOver = (): boolean => false;
+      const tap = bench.tap(
+        command(async ({ state }) => {
+          isOver = () => state.lease.isLoanOver();
+          await sleep(RUN_MS);
+          return { outcome: 'ok', result: null };
+        }),
+      );
+      await vi.advanceTimersByTimeAsync(10);
+      expect([lease.isLent(), isOver()]).toEqual([true, false]);
+      expect(await release()).toMatchObject(both);
+      if (ending === 'time limit') await vi.advanceTimersByTimeAsync(LOAN_LIMIT_MS);
+      else END[ending](lease);
+      expect(isOver()).toBe(true);
+      expect(await release()).toMatchObject(both);
+      await vi.advanceTimersByTimeAsync(RUN_MS);
+      expect(await tap).toMatchObject({ outcome: 'failed' });
+      expect(await release()).toMatchObject(both);
+      expect(bench.writes.filter((write) => write === 'write:left')).toHaveLength(3);
+    },
+  );
 });

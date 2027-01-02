@@ -230,6 +230,13 @@
       "kills": [
         "what each side is told says that Bluetooth is not ready, and not that the units were not found"
       ]
+    },
+    {
+      "name": "it starts while the app is left",
+      "file": "src/control/run-command.ts",
+      "find": "  if (lease.isAppLeft()) return refused('app_left');\n",
+      "replace": "",
+      "kills": ["it does not start while the app is left"]
     }
   ]
 }
