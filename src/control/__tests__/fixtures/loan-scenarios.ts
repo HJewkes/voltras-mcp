@@ -2,7 +2,7 @@
 // up: 90 lb on a shared bar, 45 on each unit.
 
 import { fence, LeaseLostError, waitFenced } from '../../../state/lease-fence.js';
-import { setAsideUnit } from '../../../state/set-aside.js';
+import { setAsideUnit, takeBackUnit } from '../../../state/set-aside.js';
 import { makeVoiceWeight } from '../../../tools/voice-weight-context.js';
 import { installDashboardControl } from '../../install.js';
 import { readOfferedLoad } from '../../read-offer.js';
@@ -28,6 +28,8 @@ export interface Scenario {
   prepare(bench: Bench, world: () => LoanWorld): Promise<object | void>;
   /** Runs once the world is watched, before the command. */
   arrange?(bench: Bench, world: LoanWorld): void;
+  /** Before the next set, when that set needs both units again. */
+  afterwards?(bench: Bench): void;
   /** In place of a tap on `path`. */
   run?(bench: Bench, world: LoanWorld): Promise<unknown>;
 }
@@ -39,12 +41,15 @@ async function openBoth(bench: Bench): Promise<void> {
   for (const side of SIDES) await openPress(bench, side);
 }
 
-/** The lifter went on without the left unit, and a lift needs both on one bar. */
-async function needBothFor(bench: Bench, exerciseId: string): Promise<void> {
-  await confirmCard(bench, BAR, undefined, exerciseId);
+function goOnWithoutLeft(bench: Bench): void {
   bench.live('left').applySettings({ deviceId: 'unit-left' });
   Object.assign(bench.state.slots.get('left')!.client, { isConnected: false });
   setAsideUnit(bench.state, 'unit-left');
+}
+
+function connectLeftAgain(bench: Bench): void {
+  Object.assign(bench.state.slots.get('left')!.client, { isConnected: true });
+  takeBackUnit(bench.state, 'unit-left');
 }
 
 async function openIdle(bench: Bench): Promise<void> {
@@ -137,9 +142,11 @@ export const SCENARIOS: readonly Scenario[] = [
     prepare: async (bench) => {
       await planLift(bench.state, 'day-a', FLY, 2);
       bench.connect(...SIDES);
-      await needBothFor(bench, PRESS);
+      await confirmCard(bench, BAR);
       return { workoutId: 'day-a', skipExerciseIds: [PRESS] };
     },
+    arrange: goOnWithoutLeft,
+    afterwards: connectLeftAgain,
   },
   {
     name: 'skip exercise',
@@ -147,9 +154,11 @@ export const SCENARIOS: readonly Scenario[] = [
     prepare: async (bench) => {
       await planLift(bench.state, 'day-a', FLY, 2);
       await openBoth(bench);
-      await needBothFor(bench, FLY);
+      await confirmCard(bench, BAR, undefined, FLY);
       return { exerciseId: FLY };
     },
+    arrange: goOnWithoutLeft,
+    afterwards: connectLeftAgain,
   },
   { name: 'end workout', path: END, prepare: openBoth },
   {
