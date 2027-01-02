@@ -1,0 +1,276 @@
+// The drafted block: one week at a time on a phone, every week in one table on an iPad.
+
+import { useState, type ReactNode } from 'react';
+import { Pressable, View } from 'react-native';
+import { getSemanticColors } from '@titan-design/react-ui';
+import { dayDate } from '../../../src/ui/planner/dates';
+import { loadText, unitText } from '../../../src/ui/planner/load-words';
+import { Act } from '../../../src/ui/planner/parts/Act';
+import { Choice } from '../../../src/ui/planner/parts/Choice';
+import { LiftRow } from '../../../src/ui/planner/parts/LiftRow';
+import { Panel } from '../../../src/ui/planner/parts/Panel';
+import { Tag } from '../../../src/ui/planner/parts/Tag';
+import { Words } from '../../../src/ui/planner/parts/Words';
+import type { DraftDayView, DraftLiftView, DraftView } from '../../../src/ui/planner/types';
+import { useNavigation } from '../../src/frame/navigation';
+import { Screen } from '../../src/frame/Screen';
+import { useFrameSize } from '../../src/frame/sizes';
+import { LiftSheet } from './LiftSheet';
+import { Gaps, NotSaved } from './Notices';
+import { useAnswer } from './use-answer';
+import {
+  dateRange,
+  doseWords,
+  FIND_IT,
+  numberIn,
+  throughWeeks,
+  type LiftInWeek,
+  type Spot,
+} from './words';
+
+const t = getSemanticColors('dark');
+
+export function Draft({ draft }: { draft: DraftView }) {
+  const isPhone = useFrameSize() === 'phone';
+  const { go } = useNavigation();
+  const answering = useAnswer();
+  const [spot, setSpot] = useState<Spot | null>(null);
+  const approve = (
+    <Act
+      tone="main"
+      isWide={isPhone}
+      isDisabled={draft.blockedBy !== null}
+      onPress={() =>
+        answering.give({ kind: 'approve_draft' }, () => go({ screen: 'program', at: 'year' }))
+      }
+    >
+      Use this block
+    </Act>
+  );
+  const sub = `${dateRange(draft)}. Tap a lift to change it.`;
+  return (
+    <Screen title={draft.name} sub={sub} {...(isPhone ? { footer: approve } : { action: approve })}>
+      {spot === null && <NotSaved answering={answering} />}
+      <Blocked draft={draft} onAnswer={() => go({ screen: 'build', at: 'questions' })} />
+      {isPhone ? (
+        <ByWeek draft={draft} onOpen={setSpot} />
+      ) : (
+        <BlockTable draft={draft} onOpen={setSpot} />
+      )}
+      <Gaps gaps={draft.gaps} />
+      {spot !== null && (
+        <LiftSheet
+          through={throughWeeks(draft, spot)}
+          answering={answering}
+          onClose={() => setSpot(null)}
+        />
+      )}
+    </Screen>
+  );
+}
+
+/** What the rules were not told, and why the block cannot be used yet. */
+function Blocked({ draft, onAnswer }: { draft: DraftView; onAnswer: () => void }) {
+  const { blockedBy, unknowns } = draft;
+  if (blockedBy === null && unknowns.length === 0) return null;
+  return (
+    <Panel tone="warning">
+      {unknowns.map(({ field, text }) => (
+        <Words key={field}>{text}</Words>
+      ))}
+      {blockedBy !== null && <Words isBold>{blockedBy.text}</Words>}
+      <View style={{ flexDirection: 'row' }}>
+        <Act onPress={onAnswer}>Go to the questions</Act>
+      </View>
+    </Panel>
+  );
+}
+
+function ChangedMark({ lift }: { lift: DraftLiftView }) {
+  if (!lift.isChanged) return null;
+  return (
+    <View style={{ flexDirection: 'row', paddingBottom: 8 }}>
+      <Tag tone="brand">You changed this</Tag>
+    </View>
+  );
+}
+
+interface WeeksProps {
+  draft: DraftView;
+  onOpen: (spot: Spot) => void;
+}
+
+// --- one week at a time ---
+
+function ByWeek({ draft, onOpen }: WeeksProps) {
+  const [at, setAt] = useState(0);
+  const week = draft.weeks[at];
+  const options = draft.weeks.map(({ index, isEasy }, i) => ({
+    value: i,
+    label: `Week ${index}${isEasy ? ', easy' : ''}`,
+  }));
+  return (
+    <>
+      <Choice label="Week" options={options} value={[at]} onPick={setAt} />
+      {week?.days.map((day, i) => (
+        <Panel
+          key={day.on}
+          title={day.name}
+          gap={0}
+          side={
+            <Words size={15} isDim>
+              {dayDate(day.on)}
+            </Words>
+          }
+        >
+          {day.lifts.map((lift, index) => (
+            <View key={lift.rowId}>
+              <LiftRow
+                row={withoutEditReason(lift)}
+                isFirst={index === 0}
+                onPress={() => onOpen({ day: i, index })}
+              />
+              <ChangedMark lift={lift} />
+            </View>
+          ))}
+        </Panel>
+      ))}
+    </>
+  );
+}
+
+/** An edited lift already carries its mark, so its reason would say the same again. */
+const withoutEditReason = (lift: DraftLiftView): DraftLiftView =>
+  lift.isChanged && lift.reason?.code === 'you_changed' ? { ...lift, reason: null } : lift;
+
+// --- the whole block at once ---
+
+function BlockTable({ draft, onOpen }: WeeksProps) {
+  const name = useFrameSize() === 'wide' ? 300 : 230;
+  return (
+    <>
+      {draft.weeks[0]?.days.map((day, i) => (
+        <DayTable key={day.on} {...{ draft, onOpen, day, i, name }} />
+      ))}
+      <Words size={15} isDim>
+        Numbers marked ~ are estimates.
+      </Words>
+    </>
+  );
+}
+
+interface DayTableProps extends WeeksProps {
+  day: DraftDayView;
+  i: number;
+  name: number;
+}
+function DayTable({ draft, onOpen, day, i, name }: DayTableProps) {
+  return (
+    <Panel gap={0}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', paddingBottom: 6 }}>
+        <View style={{ width: name }}>
+          <Words isTitle size={17}>
+            {day.name}
+          </Words>
+        </View>
+        {draft.weeks.map(({ index, isEasy }) => (
+          <Cell key={index}>
+            <Words size={13} isDim>
+              {isEasy ? 'Easy' : `Wk ${index}`}
+            </Words>
+          </Cell>
+        ))}
+      </View>
+      {day.lifts.map((lift, index) => (
+        <TableRow
+          key={lift.rowId}
+          through={throughWeeks(draft, { day: i, index })}
+          first={lift}
+          name={name}
+          onPress={() => onOpen({ day: i, index })}
+        />
+      ))}
+    </Panel>
+  );
+}
+
+function Cell({ children }: { children: ReactNode }) {
+  return <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>{children}</View>;
+}
+
+interface TableRowProps {
+  through: readonly LiftInWeek[];
+  first: DraftLiftView;
+  name: number;
+  onPress: () => void;
+}
+function TableRow({ through, first, name, onPress }: TableRowProps) {
+  const hasNumbers = through.some(({ lift }) => numberIn(lift.load) !== null);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Change ${first.lift.name}`}
+      style={{
+        ...{ flexDirection: 'row', alignItems: 'center', minHeight: 58, paddingVertical: 6 },
+        ...{ borderTopWidth: 1, borderColor: t['hairline-default'] },
+      }}
+    >
+      <View style={{ width: name, paddingRight: 8, gap: 2 }}>
+        <Words size={15} isBold>
+          {first.lift.name}
+        </Words>
+        <Words size={14} isDim>
+          {doseWords(first)}
+        </Words>
+        <ChangedMark lift={first} />
+      </View>
+      {hasNumbers ? (
+        through.map((one, i) => <LoadCell key={one.week} lift={one.lift} before={through[i - 1]} />)
+      ) : (
+        <View style={{ flex: 1 }}>
+          <Words size={15} isDim>
+            {first.load.kind === 'find_it' ? FIND_IT : sentence(loadText(first.load))}
+          </Words>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+const sentence = (words: string): string => `${words[0]?.toUpperCase()}${words.slice(1)}.`;
+
+interface LoadCellProps {
+  lift: DraftLiftView;
+  /** The week before. What a number counts, and the sets, are said again only when they change. */
+  before: LiftInWeek | undefined;
+}
+/** An estimate is dim and has a `~`, so it never looks like a settled load. */
+function LoadCell({ lift, before }: LoadCellProps) {
+  const load = numberIn(lift.load);
+  const isEstimate = lift.load.kind === 'projected';
+  const last = before && numberIn(before.lift.load);
+  const isNewUnit = load !== null && (!last || unitText(last) !== unitText(load));
+  const isNewDose = before !== undefined && doseWords(before.lift) !== doseWords(lift);
+  return (
+    <Cell>
+      <Words
+        size={load === null ? 13 : 16}
+        isBold={load !== null && !isEstimate}
+        isDim={load === null || isEstimate}
+      >
+        {load === null ? loadText(lift.load) : `${isEstimate ? '~' : ''}${load.lbs}`}
+      </Words>
+      {isNewUnit && (
+        <Words size={13} isDim>
+          {unitText(load)}
+        </Words>
+      )}
+      {isNewDose && (
+        <Words size={13} isDim>
+          {doseWords(lift)}
+        </Words>
+      )}
+    </Cell>
+  );
+}
