@@ -22,6 +22,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && npm run typecheck:spa",
     "build:sync-server": "tsc -p tools/sync-server/tsconfig.build.json",
+    "sync-server": "npm run --silent build:sync-server && node .sync-server-build/tools/sync-server/src/cli/main.js",
     "build:dashboard": "vite build --config src/dashboard/spa/vite.config.ts",
     "build:dashboard:fidelity": "vite build --config src/dashboard/spa/vite.config.ts --mode fidelity",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",

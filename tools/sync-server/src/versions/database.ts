@@ -43,6 +43,23 @@ const SCHEMA_SQL = `
   CREATE INDEX versions_by_parent_a ON versions (parent_a) WHERE parent_a IS NOT NULL;
   CREATE INDEX versions_by_parent_b ON versions (parent_b) WHERE parent_b IS NOT NULL;
 
+  CREATE TABLE devices (
+    id           TEXT PRIMARY KEY,
+    label        TEXT NOT NULL,
+    key_hash     BLOB NOT NULL,
+    created_at   TEXT NOT NULL,
+    revoked_at   TEXT,
+    last_seen_at TEXT
+  ) STRICT;
+
+  CREATE TABLE pair_codes (
+    code_hash   BLOB    NOT NULL,
+    label       TEXT    NOT NULL,
+    issued_ms   INTEGER NOT NULL,
+    expires_ms  INTEGER NOT NULL,
+    wrong_tries INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+
   CREATE TRIGGER versions_never_updated BEFORE UPDATE ON versions
   BEGIN SELECT RAISE(ABORT, 'a stored version never changes'); END;
 
