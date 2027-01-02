@@ -1924,8 +1924,13 @@ async function handlePlanMutation(
     sendJson(res, 400, { error: 'invalid_input', message: device.error });
     return;
   }
-  const units = liftUnitsSource(state);
-  const run = (): Promise<HandlerOutcome> => runPlanRoute(store, units, route, payload);
+  const runOn = (planStore: typeof store): Promise<HandlerOutcome> =>
+    runPlanRoute(
+      planStore,
+      liftUnitsSource({ store: planStore, exercises: state.exercises }),
+      route,
+      payload,
+    );
   const actionName = PLAN_ROUTE_ACTION_NAMES[route.kind];
   const summaryJson = commandSummaryJson(actionName, payload);
   const { sessionId } = activeSessionContext(state);
@@ -1933,7 +1938,7 @@ async function handlePlanMutation(
     // No audit table (a test fake, an older store): the write still happens.
     // Degrading to an unaudited write is better than refusing the plan builder,
     // and every real store has the methods.
-    sendPlanOutcome(res, await run());
+    sendPlanOutcome(res, await runOn(store));
     return;
   }
   const outcome = await executeAudited(
@@ -1950,7 +1955,7 @@ async function handlePlanMutation(
       ...(summaryJson === undefined ? {} : { summaryJson }),
       ...(sessionId === undefined ? {} : { sessionId }),
       inputHash: hashInput({ route: route.kind, id: 'id' in route ? route.id : null, payload }),
-      run,
+      run: (tx) => runOn(tx),
     },
     { store, tools: state.actionTools ?? new Map(), now: () => new Date() },
   );
@@ -1972,7 +1977,11 @@ export const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
 };
 
 /** What a planned weight's reading needs. No card store reads as unreadable, never as no card. */
-function liftUnitsSource(state: DashboardServerState): LiftUnitsSource {
+function liftUnitsSource(
+  state: Pick<DashboardServerState, 'store'> & {
+    exercises?: DashboardServerState['exercises'] | undefined;
+  },
+): LiftUnitsSource {
   const list = state.store.listExerciseSetups?.bind(state.store);
   return {
     store: {

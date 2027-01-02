@@ -5,7 +5,8 @@
 // while it is open. That work throws `STORE_TRANSACTION_BUSY` rather than joining. So each
 // allowlisted action and each plan-builder route runs here under two probes: a `setImmediate`
 // queued before the action starts must not fire before it settles, and a store read from that
-// callback must not be refused. A new allowlist entry without a case below fails the test.
+// callback must not be refused. A third probe records every call an action's handler makes on the
+// store outside its transaction (VW-1301); there must be none. A new allowlist entry without a case below fails the test.
 //
 // Mock adapter, in-memory store, synthetic rows.
 
@@ -33,7 +34,8 @@ import {
 import { executeRestTap } from '../../dashboard/rest-routes.js';
 import { log } from '../../logger.js';
 import { bootstrapState, type ServerState } from '../../state/server-state.js';
-import { LOCAL_USER_ID, type StoredRep } from '../../store/types.js';
+import { withStore } from '../../state/with-store.js';
+import { LOCAL_USER_ID, type SessionStore, type StoredRep } from '../../store/types.js';
 import { registerPlanTools } from '../../tools/plan-tools.js';
 
 const TODAY = '2026-09-16T12:00:00.000Z';
@@ -43,6 +45,9 @@ const savedEnv = { ...process.env };
 let state: ServerState;
 let tools: CapturedTools;
 let actionSeq = 0;
+/** Calls a handler made on the store outside its transaction, even one whose refusal it hid. */
+let outerCalls: string[] = [];
+let rawStore: SessionStore;
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -51,6 +56,8 @@ beforeEach(async () => {
   process.env.VMCP_DB_PATH = ':memory:';
   process.env.VMCP_DASHBOARD_PORT = 'off';
   state = await bootstrapState(loadConfig());
+  rawStore = state.store;
+  state.store = recordingCalls(rawStore);
   tools = captureActionHandlers(state);
 });
 
@@ -60,6 +67,19 @@ afterEach(async () => {
   await state.store.close();
   process.env = { ...savedEnv };
 });
+
+function recordingCalls(store: SessionStore): SessionStore {
+  return new Proxy(store, {
+    get(target, key) {
+      const member: unknown = Reflect.get(target, key, target);
+      if (typeof member !== 'function') return member;
+      return (...args: unknown[]): unknown => {
+        outerCalls.push(String(key));
+        return Reflect.apply(member, target, args);
+      };
+    },
+  });
+}
 
 /** Run a `plan-tools` handler to seed rows, the way the coach would have written them. */
 async function seedWithPlanTool(name: string, input: unknown): Promise<void> {
@@ -215,7 +235,7 @@ function armTurnProbe(): { probe: TurnProbe; disarm: () => void } {
   const probe: TurnProbe = { turned: false, refused: undefined };
   const immediate = setImmediate(() => {
     probe.turned = true;
-    state.store.getSession('sess-probe').catch((err: unknown) => (probe.refused = err));
+    rawStore.getSession('sess-probe').catch((err: unknown) => (probe.refused = err));
   });
   return { probe, disarm: () => clearImmediate(immediate) };
 }
@@ -255,15 +275,17 @@ describe('every allowlisted action settles inside one event-loop turn', () => {
     expect(actionCase, `${name} has no no-yield case`).toBeDefined();
     await actionCase.seed?.();
     const input = actionCase.input();
+    outerCalls = [];
 
     const outcome = await runInOneTurn(() =>
       executeAction(
         { name, actionId: nextActionId(), actor: 'user', surface: 'wall', input },
-        { store: state.store, tools, now: () => new Date() },
+        { store: rawStore, tools, now: () => new Date() },
       ),
     );
 
     expect(outcome.body, JSON.stringify(outcome.body)).toMatchObject({ ok: true });
+    expect(outerCalls, 'the handler used the store outside its transaction').toEqual([]);
   });
 });
 
@@ -284,19 +306,22 @@ async function seedPlanTree(): Promise<PlanFixture> {
   return { programId: scaffold.program.id, templateId, plannedExerciseIds };
 }
 
-const PLAN_ROUTE_CASES: Record<string, (plan: PlanFixture) => Promise<unknown>> = {
-  'plan.program.create': () => createProgramWithScaffold(state.store, { name: 'Another plan' }),
-  'plan.workout.create': (plan) => createWorkout(state.store, plan.programId, { name: 'B' }),
-  'plan.exercise.create': (plan) =>
-    createPlannedExercise(state.store, state, plan.templateId, { exerciseId: 'row' }),
-  'plan.exercise.reorder': (plan) =>
-    reorderPlannedExercises(state.store, plan.templateId, {
-      plannedExerciseIds: [...plan.plannedExerciseIds].reverse(),
-    }),
-  'plan.exercise.update': (plan) =>
-    updatePlannedExercise(state.store, state, plan.plannedExerciseIds[0], { targetSets: 4 }),
-  'plan.exercise.delete': (plan) => deletePlannedExercise(state.store, plan.plannedExerciseIds[1]),
-};
+const PLAN_ROUTE_CASES: Record<string, (plan: PlanFixture, tx: SessionStore) => Promise<unknown>> =
+  {
+    'plan.program.create': (_plan, tx) => createProgramWithScaffold(tx, { name: 'Another plan' }),
+    'plan.workout.create': (plan, tx) => createWorkout(tx, plan.programId, { name: 'B' }),
+    'plan.exercise.create': (plan, tx) =>
+      createPlannedExercise(tx, withStore(state, tx), plan.templateId, { exerciseId: 'row' }),
+    'plan.exercise.reorder': (plan, tx) =>
+      reorderPlannedExercises(tx, plan.templateId, {
+        plannedExerciseIds: [...plan.plannedExerciseIds].reverse(),
+      }),
+    'plan.exercise.update': (plan, tx) =>
+      updatePlannedExercise(tx, withStore(state, tx), plan.plannedExerciseIds[0], {
+        targetSets: 4,
+      }),
+    'plan.exercise.delete': (plan, tx) => deletePlannedExercise(tx, plan.plannedExerciseIds[1]),
+  };
 
 describe('every plan-builder route settles inside one event-loop turn', () => {
   it('covers all six routes', () => {
@@ -305,9 +330,9 @@ describe('every plan-builder route settles inside one event-loop turn', () => {
 
   it.each(Object.keys(PLAN_ROUTE_CASES))('%s', async (actionName) => {
     const plan = await seedPlanTree();
-    const run = async (): Promise<HandlerOutcome> => ({
+    const run = async (tx: SessionStore): Promise<HandlerOutcome> => ({
       ok: true,
-      result: await PLAN_ROUTE_CASES[actionName](plan),
+      result: await PLAN_ROUTE_CASES[actionName](plan, tx),
     });
 
     const outcome = await runInOneTurn(() =>
@@ -320,7 +345,7 @@ describe('every plan-builder route settles inside one event-loop turn', () => {
           inputHash: hashInput({ route: actionName }),
           run,
         },
-        { store: state.store, tools, now: () => new Date() },
+        { store: rawStore, tools, now: () => new Date() },
       ),
     );
 
@@ -338,7 +363,7 @@ describe('every rest route settles inside one event-loop turn', () => {
         { name, actionId: nextActionId(), actor: 'user', surface: 'wall', input },
         input,
         {
-          store: state.store,
+          store: rawStore,
           adjustment: state.restAdjustment,
           currentRest: () => ({ restId: 'set-1', endedAtMs: Date.parse(TODAY) }),
           cancelRestTicks: () => undefined,
