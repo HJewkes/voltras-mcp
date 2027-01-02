@@ -10,6 +10,7 @@ import { SessionStatePill } from '@titan-design/react-ui/workout';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PlanQuestionNotice } from '../../../src/ui/plan-choice/PlanQuestionNotice';
 import { useNavigation } from './navigation';
 import { placeOf, TODAY, type Place, type Route } from './routes';
 import { useFrameSize } from './sizes';
@@ -25,6 +26,11 @@ const HOME: Record<Place, Route> = {
   program: { screen: 'program', at: 'year' },
   progress: { screen: 'progress', at: 'list' },
 };
+
+/** The first page of Today and of Program. */
+const asksAboutPlan = (route: Route): boolean =>
+  (route.screen === 'today' && route.at === 'day') ||
+  (route.screen === 'program' && route.at === 'year');
 
 /** titan's AppShell, clear of the notch and the home bar, with the three places and the units. */
 export function Frame({ units = NO_UNITS, children }: FrameProps) {
@@ -55,6 +61,9 @@ export function Frame({ units = NO_UNITS, children }: FrameProps) {
           />
         }
       >
+        {asksAboutPlan(route) && (
+          <PlanQuestionNotice onOpen={() => go({ screen: 'plan-choice' })} />
+        )}
         {children}
       </AppShell>
     </View>

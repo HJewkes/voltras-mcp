@@ -162,6 +162,7 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'plan/planned-weight-view.ts',
       'tools/coach-week-input.ts',
       'tools/warmup-working-load.ts',
+      'ui/plan-choice/changes.ts',
       'ui/planner/store/loads.ts',
       'ui/planner/store/plan.ts',
     ],
@@ -206,7 +207,13 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
   ],
   [
     'Synthetic data or generated text.',
-    ['docs/personas/plan.ts', 'docs/skill-inventory-notes.ts', 'docs/summary-preview-seed.ts'],
+    [
+      'docs/personas/plan.ts',
+      'docs/skill-inventory-notes.ts',
+      'docs/summary-preview-seed.ts',
+      'ui/plan-choice/made-up/plans.ts',
+      'ui/plan-choice/made-up/source.ts',
+    ],
   ],
   [
     "Another number: one unit's guided load.",

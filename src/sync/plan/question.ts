@@ -21,19 +21,22 @@ export interface PlanOffer {
 /** `week` is `null` for a difference in the block as a whole, such as its dates. */
 export type PlanWeekPlace = Pick<PlanPlace, 'block' | 'week'>;
 
+/** Two offers, by their version ids. */
+export interface PlanComparison {
+  readonly first: string;
+  readonly second: string;
+  readonly differences: readonly PlanDifference[];
+  /** The weeks that hold a difference, each once, in plan order. */
+  readonly weeks: readonly PlanWeekPlace[];
+}
+
 /** One plan, changed apart on several devices. Answer it with `answerQuestion` or `keepBoth`. */
 export interface PlanChoice {
   readonly docId: string;
   /** Two or more. The one that reached the server last comes last. */
   readonly offers: readonly PlanOffer[];
   /** What sets each further offer apart from the first. */
-  readonly comparisons: readonly {
-    readonly first: string;
-    readonly second: string;
-    readonly differences: readonly PlanDifference[];
-    /** The weeks that hold a difference, each once, in plan order. */
-    readonly weeks: readonly PlanWeekPlace[];
-  }[];
+  readonly comparisons: readonly PlanComparison[];
   /** The version already chosen here and not sent yet, or `null`. */
   readonly chosen: string | null;
 }
@@ -61,14 +64,18 @@ export async function planChoice(
 ): Promise<PlanChoice | null> {
   if (parked.reason !== 'needs_choice') return null;
   const offers = await openOffers(parked, sha256);
-  const [first, ...others] = offers ?? [];
-  if (offers === null || first === undefined) return null;
-  const comparisons = others.map((offer) => {
-    const differences = planDifferences(first.body, offer.body);
-    const ids = { first: first.versionId, second: offer.versionId };
+  if (offers === null) return null;
+  const { docId, question } = parked;
+  return { docId, offers, comparisons: compareOffers(offers), chosen: question!.chosen };
+}
+
+/** Each further offer beside the first. */
+export function compareOffers([first, ...others]: readonly PlanOffer[]): PlanComparison[] {
+  return others.map((offer) => {
+    const differences = planDifferences(first!.body, offer.body);
+    const ids = { first: first!.versionId, second: offer.versionId };
     return { ...ids, differences, weeks: weeksOf(differences) };
   });
-  return { docId: parked.docId, offers, comparisons, chosen: parked.question!.chosen };
 }
 
 /** `null` when no program here is in the way any more: the next run brings the plan in. */

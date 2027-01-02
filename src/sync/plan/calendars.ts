@@ -2,9 +2,8 @@
 // overlap between the calendars of programs that are not archived. Each device keeps to that on its
 // own, so two devices can still give two programs the same dates.
 
-import { scheduleRange } from '../../plan/block-calendar.js';
 import { overlaps, type PlacedBlock } from '../../plan/block-placement.js';
-import { type BlockScheduleSkip } from '../../store/types.js';
+import { scheduleRange, type ScheduleSpan } from '../../plan/schedule-range.js';
 import { type JsonObject } from '../document/canonical-json.js';
 import { upgradeBody } from '../document/upgrade.js';
 import { type DocumentVersion } from '../document/version.js';
@@ -31,7 +30,7 @@ export function placedBlocks(docId: string, plan: PlanDates): PlacedBlock[] {
     const range = scheduleRange({
       startsOn: inForce.starts_on,
       weeksCount: inForce.weeks_count,
-      skips: JSON.parse(inForce.skips_json) as BlockScheduleSkip[],
+      skips: JSON.parse(inForce.skips_json) as ScheduleSpan['skips'],
     })!;
     const { id: blockId, order_index: orderIndex, name } = block;
     return [{ blockId, programId: docId, orderIndex, name, ...range }];
