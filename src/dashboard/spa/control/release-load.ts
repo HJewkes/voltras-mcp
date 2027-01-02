@@ -3,6 +3,7 @@ import { createStore } from 'zustand/vanilla';
 import { hasOpenSet, isLoadBannerShown, type Snapshot } from '../adapter';
 import { dashboardStore, type DashboardState } from '../store';
 import { webSource } from '../web-source';
+import { isConnecting } from './connect-taps';
 
 /** With no answer by then, the screen gives up and cancels the request (VW-848). */
 export const RELEASE_TIMEOUT_MS = 3000;
@@ -10,7 +11,8 @@ export const RELEASE_TIMEOUT_MS = 3000;
 export const RELEASED_SHOWN_MS = 6000;
 
 export type ReleaseResult =
-  | { kind: 'released'; units: number }
+  /** `only` names the units it reached, when more may still connect (VW-1303). */
+  | { kind: 'released'; units: number; only?: string[] }
   /** `slots` names the units not confirmed, only when the server answered for two or more. */
   | { kind: 'not-confirmed'; slots: string[] };
 
@@ -42,7 +44,11 @@ export function readReleaseAnswer(body: unknown): ReleaseResult {
   const units = sides as ({ slot?: unknown; verdict?: unknown } | null)[];
   const open = units.filter((unit) => unit?.verdict !== 'confirmed');
   if (ok === true && units.length > 0 && open.length === 0) {
-    return { kind: 'released', units: units.length };
+    return {
+      kind: 'released',
+      units: units.length,
+      only: units.map((unit) => String(unit?.slot)),
+    };
   }
   const slots = units.length > 1 ? open.map((unit) => String(unit?.slot)) : [];
   return { kind: 'not-confirmed', slots };
@@ -69,8 +75,16 @@ async function requestRelease(): Promise<ReleaseResult> {
 /** Send one release and keep its result for the screen. A tap while one is out does nothing. */
 export async function sendRelease(): Promise<void> {
   if (releaseStore.getState().isSending) return;
+  const wasConnecting = isConnecting(dashboardStore.getState());
   releaseStore.setState({ isSending: true, result: null });
-  showResult(await requestRelease(), dashboardStore.getState().snapshot);
+  const answer = await requestRelease();
+  const isPartial = wasConnecting || isConnecting(dashboardStore.getState());
+  showResult(isPartial ? answer : withoutNames(answer), dashboardStore.getState().snapshot);
+}
+
+/** With every unit there, which ones a release reached is not worth naming. */
+function withoutNames(answer: ReleaseResult): ReleaseResult {
+  return answer.kind === 'released' ? { kind: 'released', units: answer.units } : answer;
 }
 
 function showResult(result: ReleaseResult, snapshot: Snapshot | null): void {
@@ -107,7 +121,7 @@ dashboardStore.subscribe(({ snapshot }) => {
   lastBarReleaseId = release.id;
   if (releaseStore.getState().isSending) return;
   const ok = release.sides.every(({ verdict }) => verdict === 'confirmed');
-  showResult(readReleaseAnswer({ ok, sides: release.sides }), snapshot);
+  showResult(withoutNames(readReleaseAnswer({ ok, sides: release.sides })), snapshot);
 });
 
 /**

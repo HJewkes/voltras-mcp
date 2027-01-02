@@ -251,6 +251,11 @@ export const RELEASE_LINES = {
     'Released both units',
     'Two units on one bar release together, so the lifter hears that neither side is left loaded.',
   ),
+  sideReleased: engineeringDefault(
+    'live.release.side-released',
+    '{{side}} released',
+    'While the units are still connecting, a release reaches only those that are there by then.',
+  ),
   notConfirmed: engineeringDefault(
     'live.release.not-confirmed',
     "Not confirmed. Use the unit's controls.",
@@ -495,6 +500,85 @@ export const WORKOUT_LINES = {
 const LOAD_WORDS =
   'Says what a tap on the load card will do, or what it did. The owner approved the drawn card in VW-1143; ' +
   'the lines for refusals follow the server.';
+
+const CONNECT_WORDS =
+  'Says what Connect is doing, or what to do next, in plain words. It says nothing of a load: the ' +
+  'top bar and the load banner do, and only from what a unit reports.';
+
+// Connect on the start screen (VW-1303).
+export const CONNECT_LINES = {
+  connect: engineeringDefault('live.connect.connect', 'Connect', CONNECT_WORDS),
+  connectSide: engineeringDefault('live.connect.connect-side', 'Connect {{side}}', CONNECT_WORDS),
+  left: engineeringDefault('live.connect.left', 'Left', CONNECT_WORDS),
+  right: engineeringDefault('live.connect.right', 'Right', CONNECT_WORDS),
+  turnOn: engineeringDefault(
+    'live.connect.turn-on',
+    'Turn on your units, then tap Connect.',
+    CONNECT_WORDS,
+  ),
+  unlockHint: engineeringDefault(
+    'live.connect.unlock-hint',
+    'Hold 1 second to connect',
+    CONNECT_WORDS,
+  ),
+  looking: engineeringDefault('live.connect.looking', 'Looking for your units…', CONNECT_WORDS),
+  asking: engineeringDefault('live.connect.asking', 'Connecting the {{side}} unit…', CONNECT_WORDS),
+  accept: engineeringDefault(
+    'live.connect.accept',
+    'If it asks, accept on the unit.',
+    CONNECT_WORDS,
+  ),
+  noneFound: engineeringDefault(
+    'live.connect.none-found',
+    'No unit was found. Turn on your units, then tap Connect.',
+    CONNECT_WORDS,
+  ),
+  noOther: engineeringDefault(
+    'live.connect.no-other',
+    'No other unit was found. Turn it on, then try again.',
+    CONNECT_WORDS,
+  ),
+  notAccepted: engineeringDefault(
+    'live.connect.not-accepted',
+    'Accept on the {{side}} unit, then try again.',
+    CONNECT_WORDS,
+  ),
+  nameEither: engineeringDefault(
+    'live.connect.name-either',
+    'Which unit is left, and which is right? Turn on only one, then tap its side.',
+    CONNECT_WORDS,
+  ),
+  nameOther: engineeringDefault(
+    'live.connect.name-other',
+    'If the other unit that is on is your {{side}} one, tap {{name}}.',
+    CONNECT_WORDS,
+  ),
+  nameOtherOfMany: engineeringDefault(
+    'live.connect.name-other-of-many',
+    'More than one other unit is on. Leave only your {{side}} one on, then tap {{name}}.',
+    CONNECT_WORDS,
+  ),
+  elsewhere: engineeringDefault(
+    'live.connect.elsewhere',
+    'The units were already being connected. Try again if one is missing.',
+    CONNECT_WORDS,
+  ),
+  coachTook: engineeringDefault(
+    'live.connect.coach-took',
+    'Another coach session took the units.',
+    CONNECT_WORDS,
+  ),
+  noAnswer: engineeringDefault(
+    'live.connect.no-answer',
+    'No answer came back. If a unit is still missing, try again.',
+    CONNECT_WORDS,
+  ),
+  failed: engineeringDefault(
+    'live.connect.failed',
+    'The units did not connect. Try again, or ask the coach.',
+    CONNECT_WORDS,
+  ),
+} as const satisfies Record<string, Fragment>;
 
 const TODAY_WORDS =
   'Says how the planned load compares with the last session of the lift, or how old the plan is. It ' +
@@ -900,6 +984,7 @@ export const DASHBOARD_FRAGMENT_LIST: readonly Fragment[] = [
   ...Object.values(RELEASE_LINES),
   ...Object.values(LOAD_BANNER_LINES),
   ...Object.values(WORKOUT_LINES),
+  ...Object.values(CONNECT_LINES),
   ...Object.values(TODAY_LINES),
   ...Object.values(UNIT_LINES),
   ...Object.values(LOAD_LINES),

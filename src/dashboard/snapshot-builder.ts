@@ -469,6 +469,7 @@ export async function buildSnapshotWithRev(state: SnapshotState): Promise<RevSna
   const { isStopping, mayLeaveLoadOn } = state;
   const mayBeLoaded = remembered.length > 0 || state.control?.mayBeLoaded();
   const barRelease = recentBarRelease(state);
+  const connecting = state.control?.connecting();
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
     return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
@@ -489,6 +490,7 @@ export async function buildSnapshotWithRev(state: SnapshotState): Promise<RevSna
       control,
       mayBeLoaded,
       barRelease,
+      connecting,
       rememberedLoads: remembered,
       isStopping,
       mayLeaveLoadOn,

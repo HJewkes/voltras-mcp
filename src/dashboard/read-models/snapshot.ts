@@ -30,6 +30,7 @@ import type { OfferedLoad } from '../../control/offered-load.js';
 import { effortForSet } from '../../analytics/effort-for-set.js';
 import { log } from '../../logger.js';
 import { describeBarCount } from '../../state/bar-count.js';
+import type { ConnectProgress } from '../../state/connect-progress.js';
 import { headlineRepCount } from '../../state/device-rep-count.js';
 import type { ReportedRir } from '../../schemas/set.js';
 import type { RememberedLoad } from '../../state/load-record.js';
@@ -273,6 +274,11 @@ export interface SnapshotResponse {
   /** A release that has just reached a second unit (VW-1326), so every screen can say so. */
   barRelease: BarRelease | null;
   /**
+   * How far a tapped Connect is (VW-1303), on whichever screen it was tapped: `side` is null while it
+   * looks for units, then the side of the unit it waits on. Null while none runs.
+   */
+  connecting: ConnectProgress | null;
+  /**
    * Units that are not connected and may hold a load, with what was last seen on each (VW-1281).
    * Empty when there is none, and in a replay.
    */
@@ -363,6 +369,7 @@ export interface SnapshotInput {
   /** Whether any unit may hold a load (VW-848); true when the caller cannot say. */
   mayBeLoaded?: boolean | undefined;
   barRelease?: BarRelease | undefined;
+  connecting?: ConnectProgress | null | undefined;
   rememberedLoads?: RememberedLoad[] | undefined;
   isStopping?: boolean | undefined;
   mayLeaveLoadOn?: boolean | undefined;
@@ -446,6 +453,7 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     control: input.control ?? 'off',
     mayBeLoaded: input.mayBeLoaded ?? true,
     barRelease: input.barRelease ?? null,
+    connecting: input.connecting ?? null,
     rememberedLoads: input.rememberedLoads ?? [],
     isStopping: input.isStopping ?? false,
     mayLeaveLoadOn: input.mayLeaveLoadOn ?? true,

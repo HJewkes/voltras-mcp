@@ -109,11 +109,13 @@ with any side not confirmed first and a `warning` to read to the lifter
 (`src/tools/bar-unload.ts`<!-- anchor: export async function unloadBar( -->). A side
 that fails or is offline never holds up the other.
 
-[`device.unload`](/reference/device) on one slot of a live pair does the same for both
-sides. Two slots count as a pair when their sets started together, inside the same window
-the set reconciler uses, or while a between-sets release is still pending for both
-(`src/state/slot-pair.ts`<!-- anchor: export function barPartners -->). Any other slot
-unloads on its own, as before. This is confirmed in tests, not yet on a bench.
+[`device.unload`](/reference/device) on one slot does the same for both units, and so do the
+stall release and the end of a set. The lift's setup decides, not when each side was first
+seen (`src/state/release-reach.ts`<!-- anchor: export function releasePartners -->). A bar lift
+always releases both. So does a lift whose setup does not say how the units are joined. One
+unit is released alone only when the setup card says each unit has its own handle or the lift
+uses one unit, or when each unit was given a different lifter name in this workout. Even then,
+sets that started within 5 seconds of each other release together. This is confirmed in tests, not yet on a bench.
 
 ## Starting a guided load on a shared bar: `bilateral.start_guided_load`
 

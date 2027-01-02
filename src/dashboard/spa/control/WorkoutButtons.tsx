@@ -19,8 +19,8 @@ interface Size {
   buttonText: number;
   question: number;
 }
-const START_WIDE: Size = { button: 84, buttonText: 28, question: 26 };
-const START_PHONE: Size = { button: 72, buttonText: 22, question: 21 };
+export const START_WIDE: Size = { button: 84, buttonText: 28, question: 26 };
+export const START_PHONE: Size = { button: 72, buttonText: 22, question: 21 };
 const LIST: Size = { button: 68, buttonText: 20, question: 20 };
 
 /** What a tap could start, or null while a workout or a set is open. */
@@ -72,27 +72,40 @@ export function StartWorkoutCard({
   );
 }
 
-/** The Start button on its own, or its question. Only for the workout the page is showing. */
+/**
+ * The Start button, or its question. Only for the workout the page is showing. `beside` shares its
+ * row and its lock, and is there without it.
+ */
 export function StartControl({
   workoutId,
   isPhone,
+  beside = [],
 }: {
   workoutId: string;
   isPhone: boolean;
+  beside?: ReactElement[];
 }): ReactElement | null {
   const offer = useStore(dashboardStore, (s) => offeredWorkout(s.snapshot));
   const isAsked = useStore(workoutStore, (s) => s.question?.kind === 'start');
   const size = isPhone ? START_PHONE : START_WIDE;
   if (isAsked) return <Question size={size} />;
-  return offer?.id === workoutId ? <StartButton {...{ offer, size }} /> : null;
+  if (offer?.id === workoutId) return <StartButton {...{ offer, size, beside }} />;
+  if (beside.length === 0) return null;
+  return (
+    <Guarded size={size} hint={LINES.unlockHint.text}>
+      {beside}
+    </Guarded>
+  );
 }
 
 function StartButton({
   offer,
   size,
+  beside = [],
 }: {
   offer: NonNullable<Snapshot['workoutOffer']>;
   size: Size;
+  beside?: ReactElement[];
 }): ReactElement {
   return (
     <>
@@ -104,6 +117,7 @@ function StartButton({
           fontSize={size.buttonText}
           onPress={() => ask({ kind: 'start', workoutId: offer.id, name: offer.name })}
         />
+        {beside}
       </Guarded>
       <Line size={15} isDim>
         {LINES.startNoLoad.text}
@@ -198,7 +212,7 @@ export function WorkoutNoticeCard({ isPhone }: { isPhone: boolean }): ReactEleme
 const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 /** The buttons, or "Unlock" in their place on a locked phone. */
-function Guarded({
+export function Guarded({
   size,
   hint,
   children,
