@@ -10,17 +10,14 @@ import { attributionOfExercise } from '../exercises/seed-attribution.js';
 import { targetMuscles } from '../exercises/muscle-attribution.js';
 import type { TitanMuscleGroup } from '../exercises/muscle-map.js';
 import { addDays } from '../plan/block-calendar.js';
-import {
-  lintSameMuscleHighVolumeConsecutiveDays,
-  lintWeekWithoutOffDay,
-  type PlanWarning,
-} from '../plan/lint-plan.js';
+import { lintSameMuscleHighVolumeConsecutiveDays } from '../plan/lint-plan.js';
 import { lintMuscleFrequency } from '../plan/muscle-frequency.js';
 import { COMMITMENT_WEEKDAYS } from '../schemas/accountability.js';
 import { COACH_NUMBERS } from './numbers.js';
 import type {
   DoneDay,
   PlannedDay,
+  PlannedLift,
   PlannedWeek,
   Reason,
   Unknown,
@@ -165,7 +162,7 @@ function placeFor(input: WeekInput, week: PlannedWeek, day: PlannedDay): Place |
   const free = datesOf(week).filter((date) => date >= input.today && !taken.has(date));
   if (free.length <= undated) return 'no_free_day';
   if (taken.size + undated >= COACH_NUMBERS.mostTrainingDays.value) return 'keeps_day_off';
-  const allowed = free.filter((on) => !addsWarning(input, week, withDayOn(week, day, on)));
+  const allowed = free.filter((on) => !crowds(input, week, day, on));
   const places = allowed.map((on) => ({ on, beside: sameMusclesBeside(input, week, day, on) }));
   return places.find(({ beside }) => beside.length === 0) ?? places[0] ?? 'breaks_plan_checks';
 }
@@ -204,33 +201,93 @@ const withDayOn = (week: PlannedWeek, moved: PlannedDay, on: string): PlannedWee
   ),
 });
 
-function addsWarning(input: WeekInput, before: PlannedWeek, after: PlannedWeek): boolean {
-  const keyOf = ({ code, muscleGroup }: PlanWarning): string => `${code} ${muscleGroup ?? ''}`;
-  const already = new Set(dayWarnings(input, before).map(keyOf));
-  return dayWarnings(input, after).some((warning) => !already.has(keyOf(warning)));
+/**
+ * Whether the day, moved to `on`, packs one of its own muscles too densely: two heavy days on
+ * dates next to each other, or more days a week than the muscle's band. Density the plan already
+ * had is not held against the move, and neither is any other plan check.
+ */
+function crowds(input: WeekInput, week: PlannedWeek, day: PlannedDay, on: string): boolean {
+  const moved = withDayOn(week, day, on);
+  const own = new Set<string>(musclesOfDay(day));
+  const written = input.plan.find(({ index }) => index === week.index) ?? week;
+  const planned = densityOf(
+    input,
+    written.days.map((one) => datedAs(one, dateOf(written, one))),
+  );
+  const actual = densityOf(input, daysThatCount(input, moved), on);
+  return [...actual].some(([key, muscle]) => own.has(muscle) && !planned.has(key));
 }
 
-/** The plan checks that a change of day can set off. */
-function dayWarnings(
+interface DatedDay {
+  readonly date: string | null;
+  readonly lifts: readonly PlannedLift[];
+}
+
+const datedAs = ({ lifts }: PlannedDay, date: string | null): DatedDay => ({ date, lifts });
+
+/** The week on its real dates: what was lifted where it was lifted, and what is still to come. */
+function daysThatCount({ done, lifts, today }: WeekInput, week: PlannedWeek): DatedDay[] {
+  const liftedOn = (exerciseId: string, date: string): boolean =>
+    lifts.some(
+      (lift) =>
+        lift.exerciseId === exerciseId &&
+        lift.sessions.some(({ on, sets }) => on === date && sets.length > 0),
+    );
+  const trained = week.days.flatMap((day) =>
+    done
+      .filter(({ dayId }) => dayId === day.dayId)
+      .map(({ on }) => ({
+        date: on,
+        lifts: day.lifts.filter(({ exerciseId }) => liftedOn(exerciseId, on)),
+      })),
+  );
+  const ahead = pendingDays(week, done)
+    .map((day) => datedAs(day, dateOf(week, day)))
+    .filter(({ date }) => date === null || date >= today);
+  return [...trained, ...ahead];
+}
+
+/** The too-dense warnings of these days, keyed by kind and muscle. `beside` keeps to one date. */
+function densityOf(
   { tier, tierConfidence: confidence }: WeekInput,
-  week: PlannedWeek,
-): PlanWarning[] {
-  const orderOf = (day: PlannedDay): string => dateOf(week, day) ?? addDays(week.startsOn, 7);
-  const days = [...week.days].sort((a, b) => orderOf(a).localeCompare(orderOf(b)));
-  const templates = days.map(({ name, weekday, lifts }) => ({
-    name,
-    ...(weekday === null ? {} : { dayLabel: weekday }),
-    exercises: lifts.map(({ exerciseId, sets }) => ({
-      exerciseId,
-      targetSets: sets,
-      muscleGroups: musclesOf(exerciseId),
-    })),
-  }));
-  return [
-    ...lintWeekWithoutOffDay(templates),
-    ...lintSameMuscleHighVolumeConsecutiveDays({ templates, tier, confidence }),
-    ...lintMuscleFrequency({ templates, tier, confidence }),
+  days: readonly DatedDay[],
+  beside?: string,
+): Map<string, string> {
+  const warnings = [
+    ...datePairs(days, beside).flatMap((templates) =>
+      lintSameMuscleHighVolumeConsecutiveDays({ templates, tier, confidence }),
+    ),
+    ...lintMuscleFrequency({ templates: days.map(templateOf), tier, confidence }).filter(
+      ({ code }) => code === 'muscle_frequency_above_band',
+    ),
   ];
+  return new Map(
+    warnings.flatMap(({ code, muscleGroup }) =>
+      muscleGroup === undefined ? [] : [[`${code} ${muscleGroup}`, muscleGroup] as const],
+    ),
+  );
+}
+
+const templateOf = ({ date, lifts }: DatedDay) => ({
+  ...(date === null ? {} : { dayLabel: date }),
+  exercises: lifts.map(({ exerciseId, sets }) => ({
+    exerciseId,
+    targetSets: sets,
+    muscleGroups: musclesOf(exerciseId),
+  })),
+});
+
+/** Each two dates in a row that both have a workout: the plan check compares list neighbours. */
+function datePairs(days: readonly DatedDay[], beside?: string) {
+  const on = (date: string): DatedDay => ({
+    date,
+    lifts: days.filter((day) => day.date === date).flatMap(({ lifts }) => lifts),
+  });
+  const dates = new Set(days.flatMap(({ date }) => (date === null ? [] : [date])));
+  return [...dates]
+    .map((date) => [date, addDays(date, 1)])
+    .filter(([date, next]) => dates.has(next) && (!beside || [date, next].includes(beside)))
+    .map((pair) => pair.map((date) => templateOf(on(date))));
 }
 
 // --- the offers ---
