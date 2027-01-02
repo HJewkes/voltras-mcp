@@ -1,4 +1,4 @@
-// What the compiler must refuse. `npm run typecheck:tests` reads this file: an
+// What the compiler must refuse. `npm run typecheck:tests` reads this file by name: an
 // `@ts-expect-error` over a line that compiles is itself an error.
 import { describe, expect, it } from 'vitest';
 
