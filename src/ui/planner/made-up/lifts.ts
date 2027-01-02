@@ -1,6 +1,6 @@
 // The made-up lifter's lifts: made-up loads, not anyone's.
 
-import type { Movement } from '../../../coaching/types.js';
+import type { AttachmentNeed, Movement } from '../../../coaching/types.js';
 import type { TitanMuscleGroup } from '../../../exercises/muscle-map.js';
 import type { Lift, ReadAs, ReadLbs } from '../types.js';
 
@@ -15,6 +15,7 @@ export interface LiftSpec {
   readonly kind: LoadKind;
   readonly muscles: readonly TitanMuscleGroup[];
   readonly movements: readonly Movement[];
+  readonly needs: readonly AttachmentNeed[];
   /** Working load now, at the top of its rep range. 0: never done. */
   readonly load: number;
   readonly reps: Reps;
@@ -255,9 +256,35 @@ const NEVER_DONE: Record<string, Omit<Row, 'load'>> = {
   'rear-fly': { name: 'Cable Rear Delt Fly', muscles: ['rear_delts'], reps: LIGHT },
 };
 
+/** Beside a unit, the bar or the dumbbells. A lift that is not here needs nothing more. */
+const NEEDS: Readonly<Record<string, readonly AttachmentNeed[]>> = {
+  'chest-press': [['handle']],
+  'chest-fly': [['handle']],
+  'incline-press': [['handle']],
+  'one-arm-row': [['handle']],
+  'high-fly': [['handle']],
+  'cable-lateral': [['handle']],
+  'rear-fly': [['handle']],
+  'pull-through': [['rope']],
+  'face-pull': [['rope']],
+  'hammer-curl': [['rope']],
+  'overhead-ext': [['rope']],
+  pulldown: [['straight_bar']],
+  'cable-curl': [['straight_bar']],
+  kickback: [['ankle_strap']],
+  abduction: [['ankle_strap']],
+  'db-bench': [['bench']],
+  'db-incline': [['bench']],
+  'db-fly': [['bench']],
+  'db-row': [['bench']],
+  row: [['handle', 'v_bar']],
+  'straight-arm': [['rope', 'straight_bar']],
+  pushdown: [['rope', 'straight_bar', 'v_bar']],
+};
+
 function specOf(id: string, row: Row): LiftSpec {
   const kind = row.kind ?? 'one';
-  const plain = { kind, movements: [], from: 1, stallsAt: 1, swaps: [] };
+  const plain = { kind, movements: [], needs: NEEDS[id] ?? [], from: 1, stallsAt: 1, swaps: [] };
   return { id, step: STEP_LBS[kind], ...plain, ...row };
 }
 
@@ -267,6 +294,8 @@ const BY_ID = new Map(
     ...Object.entries(NEVER_DONE).map(([id, row]) => [id, { ...row, load: 0 }] as const),
   ].map(([id, row]) => [id, specOf(id, row)]),
 );
+
+export const ALL_LIFTS: readonly string[] = [...BY_ID.keys()];
 
 export const isLift = (id: string): boolean => BY_ID.has(id);
 

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { ThemeProvider } from '@titan-design/react-ui/theme';
 import type { ReactElement } from 'react';
+import { Dimensions } from 'react-native';
 import { createMadeUpSource } from '../../../src/ui/planner/made-up/source';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Choice } from '../../../src/ui/planner/parts/Choice';
@@ -30,7 +31,26 @@ test('a lift row draws its load and its reason', async () => {
 
   expect(screen.getByText(row.lift.name)).toBeOnTheScreen();
   expect(screen.getByLabelText(/^\d+ sets of .* reps, \d+ lb/)).toBeOnTheScreen();
-  expect(screen.getByText(row.reason!.text)).toBeOnTheScreen();
+  expect(screen.getByText('Reached your reps at 135 lb.')).toBeOnTheScreen();
+  expect(screen.queryByText(row.reason!.text)).toBeNull();
+});
+
+test.each([
+  [393, 320, false],
+  [1194, 600, true],
+  [1194, 250, false],
+])('a %i wide window with a %i wide row says what each side is: %s', async (...at) => {
+  const [width, rowWidth, hasEach] = at;
+  jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 900, scale: 2, fontScale: 1 });
+  const { workout } = await view({ page: 'today' });
+  const load = { kind: 'projected', lbs: 190, scale: 'bar_total', reads: 'bar_total' } as const;
+  await draw(<LiftRow row={{ ...workout!.lifts[0], load }} />);
+
+  const line = screen.getByTestId('sets-reps-load').parent!;
+  await fireEvent(line, 'layout', { nativeEvent: { layout: { width: rowWidth } } });
+
+  expect(screen.queryByText(/\(95 each\)/) !== null).toBe(hasEach);
+  expect(screen.getByText(/lb total/)).toBeOnTheScreen();
 });
 
 test('a day of the week strip opens its workout', async () => {

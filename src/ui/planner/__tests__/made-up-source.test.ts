@@ -28,6 +28,7 @@ const openOn = (day: MadeUpDay): PlannerSource => open({ day, keeper: inMemory()
 describePlannerSource('the made-up year', {
   workoutDay: () => openOn('workout'),
   reviewDay: () => openOn('rest'),
+  blockEnd: () => openOn('end'),
   missedDay: () => openOn('missed'),
   reopen: (source) => open(opened.get(source)!),
 });
@@ -120,6 +121,28 @@ describe('a made-up draft', () => {
     expect(names).not.toEqual(expect.arrayContaining(['squat']));
   });
 
+  it('leaves out what needs a thing the lifter does not have, and says what is then missing', async () => {
+    const attachments = { handle: false, bench: false, rope: true, straight_bar: true };
+    const draft = await draftOf(await drafted({ attachments }));
+    const names = namesIn(draft);
+
+    expect(names).toContain('pulldown');
+    expect(names.filter((id) => ['chest-press', 'one-arm-row', 'db-incline'].includes(id))).toEqual(
+      [],
+    );
+    expect(draft.gaps).toEqual([expect.stringContaining('chest')]);
+  });
+
+  it('asks about a bench on the one lift that needs it', async () => {
+    const { weeks } = await draftOf(await drafted());
+    const open = weeks[0]!.days.flatMap(({ lifts }) =>
+      lifts.filter(({ unconfirmed }) => unconfirmed.length > 0),
+    );
+    expect(open.map(({ lift, unconfirmed }) => [lift.exerciseId, unconfirmed])).toEqual([
+      ['db-incline', [['bench']]],
+    ]);
+  });
+
   it('has no number in any week for a lift with no history', async () => {
     const { weeks } = await draftOf(await drafted());
     const kinds = weeks.map(
@@ -168,5 +191,35 @@ describe('the end of a made-up block', () => {
     expect(attendance).toMatchObject({ done: 24, planned: 24 });
     expect((await view(source, { page: 'next_block' })).isApproved).toBe(true);
     expect((await view(source, { page: 'today' })).news[0]!.kind).toBe('next_block_set');
+  });
+
+  it('puts every offer that was taken into one proposal, then into the plan', async () => {
+    const source = openOn('end');
+    await send(source, { kind: 'take_offer', offer: { kind: 'light_block' } });
+    await send(source, { kind: 'take_offer', offer: { kind: 'days', to: 5 } });
+    const { draft, offers, headlines } = await view(source, { page: 'next_block' });
+    await send(source, { kind: 'approve_next_block' });
+    const { weeks } = await view(source, { page: 'block', blockId: 'b10' });
+
+    expect(draft.weeks.map(({ days, isEasy }) => [days.length, isEasy])).toEqual([
+      [5, false],
+      [5, false],
+      [5, false],
+    ]);
+    expect(offers.map(({ kind }) => kind)).toEqual(['change_priority']);
+    expect(headlines.map(({ reason }) => reason.code).slice(0, 2)).toEqual([
+      'offer_light_block',
+      'offer_more_days',
+    ]);
+    expect(weeks.map(({ kind }) => kind)).toEqual(['normal', 'normal', 'normal']);
+  });
+
+  it('takes no offer after the next block is approved', async () => {
+    const source = openOn('end');
+    await send(source, { kind: 'approve_next_block' });
+    const late = await send(source, { kind: 'take_offer', offer: { kind: 'light_block' } });
+
+    expect(late.outcome).toBe('refused');
+    expect((await view(source, { page: 'next_block' })).offers).toEqual([]);
   });
 });

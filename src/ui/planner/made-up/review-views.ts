@@ -1,6 +1,7 @@
 // What Build a block and the reviews read.
 
-import type { WeekChange } from '../../../coaching/types.js';
+import { COACH_NUMBERS } from '../../../coaching/numbers.js';
+import type { RolloverOffer, WeekChange } from '../../../coaching/types.js';
 import { addDays, daysBetween, mondayOf, weekdayName } from '../dates.js';
 import type {
   BlockEndView,
@@ -15,9 +16,18 @@ import type {
   PlannerRead,
   WeekReviewView,
 } from '../types.js';
-import { because } from './reasons.js';
-import { CHANGES, CURRENT, type Change } from './blocks.js';
-import { avoidUnknown, DEFAULT_ANSWERS, draftEnd, makeDraft, type Draft } from './draft.js';
+import { BY_RULE, because } from './reasons.js';
+import { CHANGES, CURRENT, PAST_BLOCKS, type Change } from './blocks.js';
+import {
+  attachmentsToAsk,
+  avoidUnknown,
+  DEFAULT_ANSWERS,
+  draftEnd,
+  isEasyWeek,
+  makeDraft,
+  unconfirmedFor,
+  type Draft,
+} from './draft.js';
 import {
   attendanceOf,
   dressPoint,
@@ -46,16 +56,17 @@ function draftWeek(draft: Draft, week: number, year: Year): DraftWeekView {
   const startsOn = addDays(draft.answers.startsOn, week * 7);
   const days = draft.days.map(({ name, weekday, rows }) => {
     const on = addDays(startsOn, weekday);
-    const planned = rows.map((row) => draftPlanRow(row, week));
+    const planned = rows.map((row) => draftPlanRow(row, week, draft));
     const lifts = rows.map((row, i) => ({
       ...dressRow(planned[i]!, row.rowId, on, year.log),
       stepLbs: specFor(row.liftId).step,
       swaps: swapsFor(row.liftId, year),
       isChanged: row.isChanged,
+      unconfirmed: unconfirmedFor(row.liftId, draft.answers),
     }));
     return { name, weekday: weekdayName(on), on, minutes: minutesOf(planned), lifts };
   });
-  return { index: week + 1, isEasy: week === draft.answers.weeks - 1, startsOn, days };
+  return { index: week + 1, isEasy: isEasyWeek(draft, week), startsOn, days };
 }
 
 export const AVOID_FIRST = because(
@@ -92,6 +103,7 @@ export function buildView(year: Year): BuildView {
   const made = makeDraft(answers, year.log);
   return {
     answers,
+    attachments: attachmentsToAsk(answers),
     starts: [0, 7, 14].map((days) => addDays(first, days)),
     usualDays: 4,
     preview: 'needs' in made ? made : draftView(made, year),
@@ -235,14 +247,34 @@ export function blockEndView(year: Year): PlannerRead<BlockEndView> {
   return found({ block, ...resultOf(year.current, year), goals: goalsOf(year) });
 }
 
-const HEADLINES: NextBlockView['headlines'] = [
-  {
-    title: 'Lift heavier for five weeks',
-    reason: because(
-      'goal_turn',
-      'You have built muscle for six. Next, the big lifts go to 5 to 8 reps.',
-    ),
-  },
+const LIGHT_WEEKS = COACH_NUMBERS.lightBlockWeeks.value;
+const [USUAL_DAYS, MORE_DAYS] = [DEFAULT_ANSWERS.days, DEFAULT_ANSWERS.days + 1];
+const lightBlock = BY_RULE.offerLightBlock(PAST_BLOCKS.length + 1, LIGHT_WEEKS);
+const moreDays = BY_RULE.offerMoreDays(USUAL_DAYS, MORE_DAYS);
+
+/** What the rules put to the lifter. One that was taken is gone, and so are all once approved. */
+export function offersOf({ given: { taken, approved } }: Year): RolloverOffer[] {
+  if (approved !== null) return [];
+  return [
+    ...(taken.isLight
+      ? []
+      : [{ kind: 'light_block', weeks: LIGHT_WEEKS, reason: lightBlock } as const]),
+    { kind: 'change_priority', ref: 'back', reason: BY_RULE.offerPriority('back', 2) },
+    ...(taken.days === null
+      ? [{ kind: 'days', from: USUAL_DAYS, to: MORE_DAYS, reason: moreDays } as const]
+      : []),
+  ];
+}
+
+type Headline = NextBlockView['headlines'][number];
+const HEAVIER: Headline = {
+  title: 'Lift heavier for five weeks',
+  reason: because(
+    'goal_turn',
+    'You have built muscle for six. Next, the big lifts go to 5 to 8 reps.',
+  ),
+};
+const KEPT: readonly Headline[] = [
   {
     title: 'Chest and back still come first',
     reason: because('goal_missed', 'The row stopped one step short of its goal.'),
@@ -252,9 +284,15 @@ const HEADLINES: NextBlockView['headlines'] = [
     reason: because('swap_stalled', 'The cable one stayed at 95 lb for five weeks.'),
   },
 ];
+function headlinesOf({ given: { taken } }: Year): Headline[] {
+  const light = { title: `Train light for ${LIGHT_WEEKS} weeks`, reason: lightBlock };
+  const days = { title: `Train ${taken.days} days a week, not ${USUAL_DAYS}`, reason: moreDays };
+  return [taken.isLight ? light : HEAVIER, ...(taken.days === null ? [] : [days]), ...KEPT];
+}
 export function nextBlockView(year: Year): PlannerRead<NextBlockView> {
   if (year.day !== 'end') return NONE;
   const { approved } = year.given;
   const draft = draftView(approved ?? year.proposal, year);
-  return found({ headlines: HEADLINES, offers: [], draft, isApproved: approved !== null });
+  const headlines = headlinesOf(year);
+  return found({ headlines, offers: offersOf(year), draft, isApproved: approved !== null });
 }
