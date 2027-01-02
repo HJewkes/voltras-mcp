@@ -1,5 +1,5 @@
 import { Pressable, View } from 'react-native';
-import { muscleName, weekMuscles } from './muscle-words';
+import { MUSCLE_WORDS } from '../../../src/ui/planner/muscle-words';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Between, Wrap } from './Layout';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
@@ -103,9 +103,11 @@ export function WeekDetail({
   openDayId?: string | undefined;
 }) {
   const { go } = useNavigation();
-  const muscles = weekMuscles(week)
+  const muscles = week.muscles
     .slice(0, MUSCLES_NAMED)
-    .flatMap(({ muscle, planned }) => (planned === null ? [] : `${muscleName(muscle)} ${planned}`));
+    .flatMap(({ muscle, planned }) =>
+      planned === null ? [] : `${MUSCLE_WORDS[muscle]} ${planned}`,
+    );
   return (
     <View style={{ gap: 12 }}>
       {week.note !== null && <Words>{week.note.text}</Words>}

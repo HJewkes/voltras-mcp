@@ -2,7 +2,7 @@ import { getSemanticColors } from '@titan-design/react-ui';
 import { WorkoutCard, type WorkoutStatus } from '@titan-design/react-ui/workout';
 import { View } from 'react-native';
 import { dayDate } from '../../../src/ui/planner/dates';
-import { muscleName } from './muscle-words';
+import { MUSCLE_WORDS } from '../../../src/ui/planner/muscle-words';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { DayStatus, PlanDay } from '../../../src/ui/planner/types';
 import { dayNote, daySets, minutesText } from './words';
@@ -43,7 +43,7 @@ export function DayCard({ day, isPicked, onOpen }: DayCardProps) {
           duration={minutesText(day)}
           status={CARDS[day.status]}
           unit="lbs"
-          muscleGroups={muscles.map((group) => ({ group, label: muscleName(group) }))}
+          muscleGroups={muscles.map((group) => ({ group, label: MUSCLE_WORDS[group] }))}
           totalSets={daySets(day)}
           onToggle={onOpen}
           // titan fades a coming day until it is hard to read.

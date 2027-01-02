@@ -230,6 +230,18 @@ test('the year after a break shows this week without a made-up number', async ()
   expect(path).toBe('/program/block/b9');
 });
 
+test('a week names what it trains, and a skip takes its sets away', async () => {
+  const { source } = watched();
+  await open('/program/block/b9/week/b9-w3', source);
+  expect(await screen.findByText(/^Lats 10, Chest 9, Glutes 9, .* sets$/)).toBeOnTheScreen();
+
+  await act(async () => {
+    await source.answer({ kind: 'skip_day', dayId: LOWER_A }, 'skip');
+  });
+
+  expect(await screen.findByText(/^Lats 10, Chest 9, Upper back 5, .* sets$/)).toBeOnTheScreen();
+});
+
 test('a finished block shows three lifts first, then all of them', async () => {
   await open('/program/block/b8', watched().source);
 
