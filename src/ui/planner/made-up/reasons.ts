@@ -61,29 +61,30 @@ export const BY_RULE = {
 } as const;
 
 /** What no rule decides. A code that a rule gives too belongs in {@link BY_RULE}. */
-export type OwnCode =
-  | 'already_done'
-  | 'already_there'
-  | 'avoid_not_asked'
-  | 'climb_next_week'
-  | 'day_taken'
-  | 'goal_missed'
-  | 'goal_turn'
-  | 'no_draft'
-  | 'no_review'
-  | 'not_in_plan'
-  | 'plan_moved_on'
-  | 'return_effort'
-  | 'swap_fits'
-  | 'swap_stalled'
-  | 'swapped_today'
-  | 'week_away'
-  | 'week_back'
-  | 'week_climb'
-  | 'wrong_block'
-  | 'wrong_load'
-  | 'wrong_sets'
-  | 'wrong_weight'
-  | 'you_changed';
+export const OWN_CODES = [
+  'already_done',
+  'already_there',
+  'avoid_not_asked',
+  'climb_next_week',
+  'day_taken',
+  'goal_missed',
+  'goal_turn',
+  'no_draft',
+  'no_review',
+  'not_in_plan',
+  'plan_moved_on',
+  'return_effort',
+  'swap_fits',
+  'swap_stalled',
+  'swapped_today',
+  'week_away',
+  'week_climb',
+  'wrong_block',
+  'wrong_load',
+  'wrong_sets',
+  'wrong_weight',
+  'you_changed',
+] as const;
+export type OwnCode = (typeof OWN_CODES)[number];
 
 export const because = (code: OwnCode, text: string): Reason => rule(code, text);

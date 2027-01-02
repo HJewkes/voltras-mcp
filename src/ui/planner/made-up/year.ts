@@ -3,6 +3,7 @@
 
 import { RE_ENTRY_RULES, rampSteps, scaleReEntryLoad } from '../../../analytics/re-entry.js';
 import { addDays, mondayOf } from '../dates.js';
+import { EASY_WEEK, firstWeekBack } from '../reason-words.js';
 import type { BlockSummary, DayStatus, WeekKind } from '../types.js';
 import type { Reason } from '../../../coaching/types.js';
 import { NOTHING_GIVEN, type Given } from './answers.js';
@@ -98,7 +99,7 @@ function weekAt(head: WeekHead, rowsFor: (day: DayKey) => PlanRow[], facts: Fact
 }
 const numbered = ({ id, weeks }: BlockSpec, index: number, startsOn: string): WeekHead => ({
   ...{ weekId: `${id}-w${index}`, index, startsOn },
-  ...(index === weeks ? { kind: 'easy', note: BY_RULE.easyWeek } : { kind: 'normal', note: null }),
+  ...(index === weeks ? { kind: 'easy', note: EASY_WEEK } : { kind: 'normal', note: null }),
 });
 const weekNumbers = ({ weeks }: BlockSpec): number[] =>
   Array.from({ length: weeks }, (_, i) => i + 1);
@@ -118,7 +119,8 @@ function blockOf(spec: BlockSpec, status: BlockSummary['status'], weeks: YearWee
 
 const AWAY_DAYS = 28;
 const RETURN_FACTOR = RE_ENTRY_RULES.short.value.loadFactor ?? 1;
-const WAY_BACK = because('week_back', '80% of your last loads, and no dumbbells.');
+/** What the card and the first week back both say. */
+export const WAY_BACK = firstWeekBack(RETURN_FACTOR, true);
 const CLIMBING = because('week_climb', 'Halfway back to your last loads.');
 const settledBy = (week: number): Known => ({ answers: {}, week });
 
