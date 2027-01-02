@@ -125,4 +125,14 @@ describe('a drafted week against the plan checks', () => {
   ])('gives no warning with %s', (_name, priorities, facts) => {
     expect(failuresIn(gridOf(priorities, facts))).toEqual([]);
   });
+
+  it('labels every figure a reason states', () => {
+    const unlabelled = gridOf(SINGLES, {}).flatMap(({ input }) => {
+      const { reasons } = doseWeek(input, pickWeek(input).days);
+      return Object.values({ ...chooseSplit(input).reasons, ...reasons }).filter(
+        ({ text, numbers }) => /\d/.test(text) && numbers.length === 0,
+      );
+    });
+    expect(unlabelled).toEqual([]);
+  });
 });

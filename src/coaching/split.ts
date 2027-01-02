@@ -85,11 +85,11 @@ const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' :
 function daysAskedFor(input: SplitInput): Chosen<number> {
   const { daysWanted, daysReliable } = input;
   if (daysReliable !== undefined && (daysWanted === undefined || daysReliable <= daysWanted)) {
-    const text = `${count(daysReliable, 'day')} a week, the number you can definitely make.`;
+    const text = 'The number of days you can definitely make.';
     return { value: daysReliable, reason: reason('days_reliable', text) };
   }
   if (daysWanted !== undefined) {
-    const text = `${count(daysWanted, 'day')} a week, as you asked.`;
+    const text = 'The number of days you asked for.';
     return { value: daysWanted, reason: reason('days_wanted', text) };
   }
   const seed = startingPrescription({
@@ -97,7 +97,8 @@ function daysAskedFor(input: SplitInput): Chosen<number> {
     confidence: input.tierConfidence,
     source: input.tierSource,
   }).seeds.sessionsPerWeek[0];
-  const text = `${seed} days a week, the low end for your training age, because nobody has said.`;
+  const text =
+    'The low end for your training age, because nobody has said how many days you can make.';
   return { value: seed, reason: reason('days_from_tier', text) };
 }
 
@@ -128,7 +129,7 @@ function chooseDayCount(input: SplitInput): Chosen<number> {
   const asked = afterLastBlock(daysAskedFor(input), input.pastBlocks);
   const named = new Set(input.weekdays).size;
   if (named > 0 && named < asked.value) {
-    const text = `${count(named, 'day')} a week, because those are the weekdays you gave.`;
+    const text = 'Only the weekdays you gave.';
     return { value: named, reason: reason('days_from_weekdays', text) };
   }
   const most = COACH_NUMBERS.mostTrainingDays.value;

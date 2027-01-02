@@ -411,7 +411,10 @@ function reasonsFor(lift: Work, input: DoseInput): Partial<Record<LiftChoice, Re
         : reason('effort_by_tier', 'Starts easy and gets harder through the block.', [
             EFFORT_KEYS[tier],
           ]),
-    rest: reason('rest_by_goal', `${lift.restSec} seconds, the usual rest for ${goal}.`),
+    rest: reason(
+      'rest_by_goal',
+      `The usual rest when the goal is ${goal === 'strength' ? 'strength' : 'muscle size'}.`,
+    ),
   };
 }
 
