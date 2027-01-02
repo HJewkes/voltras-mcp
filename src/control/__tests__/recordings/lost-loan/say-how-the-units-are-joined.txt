@@ -1,0 +1,27 @@
+say how the units are joined
+
+Loan kept
+    store putExerciseSetup
+    answer: ok
+
+Lost before the first write
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, answer_not_saved
+    or, at a later wait
+    store putExerciseSetup
+    answer: failed, LEASE_LOST
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+    or, at a later wait
+    store putExerciseSetup
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putExerciseSetup" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED

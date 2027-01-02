@@ -132,6 +132,20 @@ describe('getReferenceSetupCard', () => {
     await expect(getReferenceSetupCard(store, catalog, key)).resolves.toEqual({ anchor: 'high' });
   });
 
+  it('is not hidden by a newer card that only says how the units are joined (VW-1298)', async () => {
+    const store: ReferenceSetupCardStore = {
+      listExerciseSetups: async () => [
+        setupRow({ confirmedAt: '2026-01-01T00:00:00.000Z', card: card({ anchor: 'low' }) }),
+        setupRow({
+          confirmedAt: '2026-02-01T00:00:00.000Z',
+          card: { units: 2, coupling: 'rigid' },
+        }),
+      ],
+    };
+    const catalog: ReferenceSetupCardCatalog = { getById: () => undefined };
+    await expect(getReferenceSetupCard(store, catalog, key)).resolves.toEqual({ anchor: 'low' });
+  });
+
   it('ignores a confirmed setup with no card', async () => {
     const store: ReferenceSetupCardStore = {
       listExerciseSetups: async () => [setupRow({ confirmedAt: '2026-01-01T00:00:00.000Z' })],

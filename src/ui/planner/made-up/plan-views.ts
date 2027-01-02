@@ -3,6 +3,7 @@
 import { shortDay } from '../../../coaching/short-day.js';
 import type { CoachPriority } from '../../../coaching/types.js';
 import type { TitanMuscleGroup } from '../../../exercises/muscle-map.js';
+import type { UnitsJoined } from '../../../plan/units-joined.js';
 import { addDays, daysBetween, mondayOf } from '../dates.js';
 import type {
   BlockView,
@@ -36,7 +37,7 @@ import {
   summaryOf,
   swapsFor,
 } from './dress.js';
-import { liftFor, specFor } from './lifts.js';
+import { liftFor, readAsFor, specFor } from './lifts.js';
 import { inWeek, liftPoints, minutesOf, muscleSets, setsDone, weighInsUntil } from './log.js';
 import {
   WAY_BACK,
@@ -99,6 +100,10 @@ function todayRow(row: PlanRow, rowId: string, edits: DayEdits, year: Year): Pla
   return { ...edited, since: sinceLastTime(edited, year) };
 }
 
+/** Only its bar lifts are on two units. */
+export const joinedFor = (liftId: string, { given }: Year): UnitsJoined | null =>
+  readAsFor(liftId).scale === 'bar_total' ? (given.joined[liftId] ?? 'one_bar') : null;
+
 const RECENT_DAYS = 84;
 function todayLift(planned: PlanRow, day: YearDay, edits: DayEdits, year: Year): TodayLift {
   const rowId = rowIdOf(day, planned.liftId);
@@ -108,6 +113,7 @@ function todayLift(planned: PlanRow, day: YearDay, edits: DayEdits, year: Year):
     ...dressRow(row, rowId, day.on, year.log),
     insteadOf: row.liftId === planned.liftId ? null : liftFor(planned.liftId),
     swaps: swapsFor(planned.liftId, year),
+    joined: joinedFor(row.liftId, year),
     stepLbs: specFor(row.liftId).step,
     last: days.at(-1) ?? null,
     recent: days.filter(({ on }) => on >= addDays(year.today, -RECENT_DAYS)),

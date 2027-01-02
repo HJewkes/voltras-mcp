@@ -279,6 +279,13 @@
         "the list after a set, with the load changed since, on one unit keeps it after a lighter set the list does not count, with the load in doubt false",
         "the list after a set, with the load changed since, on one unit keeps it after a lighter set the list does not count, with the load in doubt true"
       ]
+    },
+    {
+      "name": "a step of the first weight goes straight to the units",
+      "file": "src/ui/control/LoadCard.tsx",
+      "find": "onPress={() => loadStore.setState({ draft: { lift, lbs: toLbs }, answer: null })}",
+      "replace": "onPress={() => tapLoad(firstTarget(view, toLbs)!)}",
+      "kills": ["the load card lets the lifter pick a first weight, and sends nothing before Apply"]
     }
   ]
 }

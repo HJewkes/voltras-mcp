@@ -193,6 +193,7 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'ui/planner/store/open-draft.ts',
     ],
   ],
+  ['Writes what was lifted, with the scale it was lifted at.', ['plan/lifted-to-plan.ts']],
   ['Asks what an unmarked number counts, and stores the answer.', ['tools/plan-confirm-load.ts']],
   [
     'Keeps the number and its scale together, in the store or on the way to another device.',

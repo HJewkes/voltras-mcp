@@ -37,6 +37,8 @@ const REFUSED: Readonly<Record<string, string>> = {
   out_of_range: LINES.outOfRange.text,
   over_tap_ceiling: LINES.tooHeavy.text,
   over_load_limit: LINES.overLimit.text,
+  over_return_load: LINES.afterBreak.text,
+  question_changed: LINES.answeredAlready.text,
 };
 
 /** Why nothing was changed. A refusal the workout buttons share says the same thing here. */

@@ -2066,12 +2066,13 @@ export type SetupCardAnchor = 'low' | 'mid' | 'chest' | 'high';
 /**
  * The physical/device configuration for one confirmed setup (VW-275):
  * anchor landmark, rack mount hole, the device's persisted cable-length
- * setting, and resistance mode. Written only by `exercise.confirm_setup`,
- * alongside `label` and `confirmedAt` — a human states what the rig was set
+ * setting, and resistance mode. Written only by `exercise.confirm_setup`, and for how the
+ * units are joined by the lifter's own answer on a screen (`plan/units-joined.ts`), alongside `label` and `confirmedAt` — a human states what the rig was set
  * to, the same way they state what to call it; nothing here is inferred.
  */
 export interface SetupCard {
-  anchor: SetupCardAnchor;
+  /** Absent on a card that only says how the units are joined (VW-1298). Never filled with a guess. */
+  anchor?: SetupCardAnchor;
   /** Rack hole index, when the mount indexes to one. */
   mountHole?: number;
   /** The device's Settings > Cable length value, as shown on its screen. */
@@ -2113,7 +2114,7 @@ export interface SetupCard {
  * `setupRowId` encodes, so the id IS the key and a row cannot disagree with it.
  */
 export interface StoredExerciseSetup {
-  /** `setupRowId(key, index)` from `store/exercise-setups.ts` — never hand-rolled. */
+  /** `setupRowId` or `statedSetupId` from `store/exercise-setups.ts` — never hand-rolled. */
   id: string;
   userId: string;
   exerciseId: string;

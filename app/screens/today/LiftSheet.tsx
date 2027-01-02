@@ -2,6 +2,7 @@
 
 import { SetsRepsLoad } from '@titan-design/react-ui/workout';
 import { View } from 'react-native';
+import type { UnitsJoined } from '../../../src/plan/units-joined';
 import { shortDate } from '../../../src/ui/planner/dates';
 import { loadCells, loadText, repsText, unitText } from '../../../src/ui/planner/load-words';
 import { MUSCLE_WORDS } from '../../../src/ui/planner/muscle-words';
@@ -33,6 +34,7 @@ export function LiftSheet({ row, dayId, onClose }: PartProps & { onClose: () => 
       {lift.freeWeight !== null && <LogSet key={exerciseId} {...{ row, dayId }} />}
       <PlanPart row={row} />
       {lift.freeWeight === null && <ChangePart {...{ row, dayId }} />}
+      {row.joined !== null && <JoinedPart {...{ row, dayId }} joined={row.joined} />}
       <SwapPart {...{ row, dayId }} />
       <Act onPress={() => go({ screen: 'progress', at: 'lift', exerciseId })}>
         See all its history
@@ -96,6 +98,36 @@ function ChangePart({ row, dayId }: PartProps) {
         )}
         <Stepper label="Sets" value={sets} step={1} min={1} onChange={setSets} />
       </View>
+      <AnswerNote answer={answer} />
+    </View>
+  );
+}
+
+const JOINED = {
+  one_bar: 'Both units are on one bar. Its weight is in lb total.',
+  each_side: 'One unit on each side. Its weight is in lb each.',
+} as const;
+const CHANGE_TO = {
+  one_bar: { to: 'each_side', label: 'Change to one each side' },
+  each_side: { to: 'one_bar', label: 'Change to one bar' },
+} as const;
+
+/** The same number means another weight then, so none is carried over. */
+function JoinedPart({ row, dayId, joined }: PartProps & { joined: UnitsJoined }) {
+  const answer = usePlannerSend();
+  const { to, label } = CHANGE_TO[joined];
+  const change = (): void => {
+    if (answer.state.kind === 'sending') return;
+    void answer.send({ kind: 'join_units', dayId, rowId: row.rowId, joined: to });
+  };
+  return (
+    <View style={{ gap: 8 }} testID="units-joined">
+      <Words isTitle size={17}>
+        How the units are joined
+      </Words>
+      <Words>{JOINED[joined]}</Words>
+      <Act onPress={change}>{label}</Act>
+      <Words isDim>You then pick its weight again.</Words>
       <AnswerNote answer={answer} />
     </View>
   );

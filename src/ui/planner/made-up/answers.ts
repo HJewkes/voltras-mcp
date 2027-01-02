@@ -1,6 +1,7 @@
 // Everything the lifter has told the made-up year, as plain data. It is the only part that is
 // kept: the year is worked out from it again each time.
 
+import type { UnitsJoined } from '../../../plan/units-joined.js';
 import type { BlockAnswers, DoneSet, MuscleArea, ReadLbs, YesNo } from '../types.js';
 import type { Draft } from './draft.js';
 import type { Weighed } from './log.js';
@@ -37,6 +38,8 @@ export interface Given {
   readonly days: Readonly<Record<string, DayEdits>>;
   /** By day: the date it moved to, or `null` when it is skipped. */
   readonly moves: Readonly<Record<string, string | null>>;
+  /** By lift, as the lifter changed it. */
+  readonly joined: Readonly<Record<string, UnitsJoined>>;
   readonly changes: Readonly<Record<string, YesNo>>;
   readonly isWeekSettled: boolean;
   /** `null`: the lifter has changed none of them. */
@@ -52,6 +55,7 @@ export interface Given {
 export const NOTHING_GIVEN: Given = {
   days: {},
   moves: {},
+  joined: {},
   changes: {},
   isWeekSettled: false,
   block: null,

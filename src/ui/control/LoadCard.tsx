@@ -12,14 +12,22 @@ import { HEADING, Line, Marked, Row } from './card-parts';
 import { isLocked, lockStore, unlock } from './control-lock';
 import { HoldButton } from './HoldButton';
 import { cancelLoad, confirmLoad, loadStore, tapLoad } from './load-taps';
-import { readLoadView, retryLoad, type LoadTarget, type LoadView } from './load-view';
+import {
+  firstTarget,
+  readLoadView,
+  retryLoad,
+  STEP_LBS,
+  type LoadTarget,
+  type LoadView,
+} from './load-view';
 import { loadWords, refusalWords, shortLoad, totalWords } from './load-words';
 import { isReleaseShown, releaseStore } from './release-load';
+import { UnitsJoinedQuestion } from './UnitsJoinedQuestion';
 import { useLoadDoubt } from './use-load-card';
 
 const HAIRLINE = getSemanticColors('dark')['hairline-default'];
 
-interface Size {
+export interface Size {
   height: number;
   fontSize: number;
   number: number;
@@ -59,6 +67,13 @@ export function LoadCard({ isPhone }: { isPhone: boolean }): ReactElement | null
   const size = isPhone ? PHONE : BIG;
   if (unconfirmed !== null) return <Unconfirmed {...{ unconfirmed, view, size }} />;
   if (view === null) return null;
+  if (view.ask !== null) {
+    return (
+      <Card>
+        <UnitsJoinedQuestion {...{ ask: view.ask, size }} unlock={<Unlock size={size} />} />
+      </Card>
+    );
+  }
   return (
     <Card>
       {question !== null ? (
@@ -104,21 +119,19 @@ function Loads({
   return (
     <>
       <View style={{ flexDirection: 'row', gap: 14 }}>
-        <Half title={isReturn ? LINES.lighterStart.text : LINES.planned.text}>
-          <Amount lbs={plannedLbs} units={units} size={size} />
-          {!isShut && (
-            <LoadButton
-              {...button}
-              label={isApplied ? LINES.applied.text : LINES.apply.text}
-              target={isApplied ? null : view.apply}
-              isBrand
-            />
-          )}
-        </Half>
+        {view.first !== null ? (
+          <FirstWeight {...{ ...button, view, isShut }} first={view.first} />
+        ) : (
+          <Half title={isReturn ? LINES.lighterStart.text : LINES.planned.text}>
+            <Amount lbs={plannedLbs} units={units} size={size} />
+            {!isShut && <ApplyButton {...{ ...button, isApplied }} target={view.apply} />}
+          </Half>
+        )}
         <View style={{ width: 1, backgroundColor: HAIRLINE }} />
         <Half title={units === 'one' ? LINES.nowOne.text : LINES.nowBoth.text}>
           <Amount lbs={nowLbs} units={units} size={size} />
-          {!isShut && (
+          {/* Beside a first weight, a second pair of steps would be mistaken for its own. */}
+          {!isShut && view.first === null && (
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <LoadButton {...button} {...hint} label={LINES.lighter.text} target={view.lighter} />
               <LoadButton {...button} {...hint} label={LINES.heavier.text} target={view.heavier} />
@@ -132,10 +145,73 @@ function Loads({
           {LINES.barNote.text}
         </Line>
       )}
-      <Message size={size} noOffer={view.noOffer} />
+      <Message size={size} noOffer={whyNoOffer(view)} />
     </>
   );
 }
+
+type ButtonProps = { size: Size; isSending: boolean };
+
+function ApplyButton({
+  isApplied,
+  target,
+  ...button
+}: ButtonProps & { isApplied: boolean; target: LoadTarget | null }): ReactElement {
+  return (
+    <LoadButton
+      {...button}
+      label={isApplied ? LINES.applied.text : LINES.apply.text}
+      target={isApplied ? null : target}
+      isBrand
+    />
+  );
+}
+
+/** The steps move the number on the card only. The units get it from Apply, as a planned one. */
+function FirstWeight({
+  view,
+  first,
+  isShut,
+  ...button
+}: ButtonProps & {
+  view: LoadView;
+  first: NonNullable<LoadView['first']>;
+  isShut: boolean;
+}): ReactElement {
+  const draft = useStore(loadStore, (s) => s.draft);
+  const { size, isSending } = button;
+  const { lift, units, nowLbs } = view;
+  const picked = draft?.lift === lift ? draft.lbs : first.minLbs;
+  const lbs = Math.min(picked, first.maxLbs);
+  const step = (label: string, toLbs: number): ReactElement => (
+    <BigButton
+      label={label}
+      {...(units === 'one' ? {} : { hint: LINES.eachUnit.text })}
+      accessibilityLabel={`${LINES.first.text} ${label}`}
+      height={size.height}
+      fontSize={size.fontSize}
+      isDisabled={isSending || firstTarget(view, toLbs) === null}
+      onPress={() => loadStore.setState({ draft: { lift, lbs: toLbs }, answer: null })}
+    />
+  );
+  return (
+    <Half title={LINES.first.text}>
+      <Amount lbs={lbs} units={units} size={size} />
+      {!isShut && (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {step(LINES.lighter.text, lbs - STEP_LBS)}
+          {step(LINES.heavier.text, lbs + STEP_LBS)}
+        </View>
+      )}
+      {!isShut && (
+        <ApplyButton {...button} isApplied={lbs === nowLbs} target={firstTarget(view, lbs)} />
+      )}
+    </Half>
+  );
+}
+
+const whyNoOffer = ({ noOffer, first }: LoadView): string | null =>
+  noOffer === null || first === null ? noOffer : `${noOffer} ${LINES.startLight.text}`;
 
 function Half({ title, children }: { title: string; children: ReactNode }): ReactElement {
   return (

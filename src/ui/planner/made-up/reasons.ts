@@ -99,6 +99,7 @@ export const OWN_CODES = [
   'goal_turn',
   'no_draft',
   'no_review',
+  'not_on_two_units',
   'nothing_logged',
   'not_in_plan',
   'plan_moved_on',

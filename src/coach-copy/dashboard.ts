@@ -803,6 +803,42 @@ export const LOAD_LINES = {
     'That is over your load limit.',
     LOAD_WORDS,
   ),
+  afterBreak: engineeringDefault(
+    'live.load.after-break',
+    'That is too heavy after your break.',
+    LOAD_WORDS,
+  ),
+  // No planned weight: how the units are joined, then a first weight (VW-1298).
+  first: engineeringDefault('live.load.first', 'First weight', LOAD_WORDS),
+  startLight: engineeringDefault(
+    'live.load.start-light',
+    'Start light, and go up if it feels easy.',
+    LOAD_WORDS,
+  ),
+  joinedAsk: engineeringDefault(
+    'live.load.joined-ask',
+    'How are the two units joined for this lift?',
+    LOAD_WORDS,
+  ),
+  oneBar: engineeringDefault('live.load.one-bar', 'One bar', LOAD_WORDS),
+  oneBarHint: engineeringDefault('live.load.one-bar-hint', 'lb total', LOAD_WORDS),
+  eachSide: engineeringDefault('live.load.each-side', 'One each side', LOAD_WORDS),
+  eachSideHint: engineeringDefault('live.load.each-side-hint', 'lb each', LOAD_WORDS),
+  joinedLater: engineeringDefault(
+    'live.load.joined-later',
+    'You are asked once. You can change it later on the lift.',
+    LOAD_WORDS,
+  ),
+  joinedNotSaved: engineeringDefault(
+    'live.load.joined-not-saved',
+    'Your answer was not saved. Tap it again.',
+    LOAD_WORDS,
+  ),
+  answeredAlready: engineeringDefault(
+    'live.load.answered-already',
+    'That was answered already.',
+    LOAD_WORDS,
+  ),
 } as const satisfies Record<string, Fragment>;
 
 export const CALIBRATION_FRAGMENTS = {

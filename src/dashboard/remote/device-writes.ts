@@ -22,6 +22,8 @@ const CONTROL = [
   'control.connect',
   'control.apply_offered_load',
   'control.step_load',
+  'control.set_units_joined',
+  'control.set_first_load',
   'control.start_workout',
   'control.continue_workout',
   'control.end_workout',

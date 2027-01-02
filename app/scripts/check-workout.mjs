@@ -57,6 +57,11 @@ const ANSWERS = [
 /** In this set the right side begins late: still one set, and the app must count it once. */
 const LATE_SET = 3;
 const LATE_BY_MS = 7_000;
+/** What the lifter says and picks for each lift in turn. */
+const WEIGHTS = [
+  { joined: 'One bar, lb total', steps: 3, load: '(20 each)', short: '40 lb' },
+  { joined: 'One each side, lb each', steps: 4, load: 'lb each', short: '25 lb each' },
+];
 const GUARD_MS = 200;
 const STEP_MS = 12_000;
 const CONTENT_TYPES = {
@@ -133,8 +138,13 @@ class Lifter {
 
   words = async () => (await this.page.innerText('body')).replaceAll('\n', ' | ');
 
-  /** A phone asks for a hold of one second before a button may change the workout. */
   async tap(name) {
+    await this.unlock(name);
+    await this.button(name).first().click();
+  }
+
+  /** A phone asks for a hold of one second before a button may change the workout. */
+  async unlock(name) {
     const isPhone = this.size === 'iphone';
     const wanted = this.button(name).first();
     // The last one is on top: the workout's list covers the card behind it.
@@ -144,7 +154,7 @@ class Lifter {
       .last();
     if (isPhone) await wanted.or(lock).last().waitFor();
     if (isPhone && !(await wanted.isVisible())) await this.hold(lock);
-    await wanted.click();
+    await wanted.waitFor();
   }
 
   /** The app takes no answer within a moment of its question, as that is a double tap. */
@@ -235,8 +245,39 @@ async function doSet(lifter, done, sets, photo) {
   if (photo) await lifter.photograph('rest');
 }
 
+/** A plan with no history has no weight: say how the units are joined, then pick one and apply it. */
+async function pickWeight(lifter, lift) {
+  const { joined, steps, load, short } = WEIGHTS[lift % WEIGHTS.length];
+  const isPhone = lifter.size === 'iphone';
+  await lifter.says('How are the two units joined for this lift?');
+  if (isPhone) await lifter.photograph(`joined-locked-${lift + 1}`);
+  await lifter.unlock(joined);
+  await lifter.photograph(`joined-${lift + 1}`);
+  await lifter.tap(joined);
+  await lifter.says('First weight');
+  const before = await heldLbs(lifter);
+  for (let step = 0; step < steps; step += 1) await lifter.tap('First weight +5');
+  await lifter.says(load);
+  await lifter.photograph(`first-weight-${lift + 1}`);
+  const after = await heldLbs(lifter);
+  if (after !== before) throw new Error(`The units went from ${before} to ${after} with no Apply`);
+  await lifter.tap('Apply');
+  if (isPhone) await lifter.answer(`Set ${short}`);
+  await lifter.says('Set and confirmed');
+  const held = await heldLbs(lifter);
+  const wanted = String(5 + steps * 5);
+  if (held !== `${wanted},${wanted}`) throw new Error(`The units hold ${held}, not ${wanted} each`);
+}
+
+/** What each practice unit is set to, as the unit itself has it. */
+const heldLbs = (lifter) =>
+  lifter.page.evaluate(() =>
+    globalThis.practicePair.units.map(({ link }) => link.holds.weightLbs).join(','),
+  );
+
 async function doWorkout(lifter, { lifts, sets }) {
   const setsOfLift = sets / lifts;
+  await pickWeight(lifter, 0);
   for (let done = 1; done <= sets; done += 1) {
     await doSet(lifter, done, sets, done === 1 || done === sets);
     if (done === sets) break;
@@ -248,6 +289,7 @@ async function doWorkout(lifter, { lifts, sets }) {
     await lifter.answer('Move');
     if (lifter.size === 'iphone') await lifter.button('Close').first().click();
     if (done === setsOfLift) await lifter.photograph('next-lift');
+    await pickWeight(lifter, done / setsOfLift);
   }
 }
 
@@ -278,6 +320,15 @@ async function summary(lifter) {
   const words = await lifter.words();
   for (const total of [`${sets} | sets`, `${reps} | reps`, `${lbs} lb | lifted`]) {
     if (!words.includes(`| ${total} |`)) throw new Error(`Not "${total}" on the summary: ${words}`);
+  }
+}
+
+/** What was lifted is the weight of the next workout, in the plan that had none. */
+async function nextPlan(lifter) {
+  await lifter.says('Next: Whole body 2');
+  const words = await lifter.words();
+  for (const line of ['Cable Squat | 2 × 5–10, 40 lb total', 'Cable Row | 2 × 5–10, 25 lb']) {
+    if (!words.includes(line)) throw new Error(`Not "${line}" in the next workout: ${words}`);
   }
 }
 
@@ -314,6 +365,7 @@ async function wholeWorkout(browser, url, [size, screen]) {
     await lifter.page.close();
     await lifter.open(STARTS_AT + AFTER_MS);
     await lifter.says('Whole body 1 is done');
+    await nextPlan(lifter);
     await lifter.photograph('restart-today');
     await findInProgress(lifter, 'restart');
   } catch (error) {

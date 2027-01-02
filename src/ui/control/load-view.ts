@@ -1,3 +1,4 @@
+import type { FirstLoad, UnitsQuestion } from '../../control/offered-load.js';
 import { hasOpenSet, type Snapshot } from '../../dashboard/spa/adapter';
 
 export const STEP_LBS = 5;
@@ -16,7 +17,11 @@ export type LoadTarget = {
   /** The session and lift it was drawn for. It is never sent for another ({@link liftOf}). */
   lift: string;
   toLbs: number;
-} & ({ kind: 'apply'; offerId: string } | { kind: 'step'; deltaLbs: 5 | -5; shownLbs: number });
+} & (
+  | { kind: 'apply'; offerId: string }
+  | { kind: 'step'; deltaLbs: 5 | -5; shownLbs: number }
+  | { kind: 'first'; firstId: string }
+);
 
 export interface LoadView {
   units: LoadUnits;
@@ -33,6 +38,10 @@ export interface LoadView {
   apply: LoadTarget | null;
   lighter: LoadTarget | null;
   heavier: LoadTarget | null;
+  /** Nobody said how this lift's two units are joined, so the card asks that and nothing else. */
+  ask: UnitsQuestion | null;
+  /** The plan has no weight that fits, so the lifter picks the first one between these. */
+  first: FirstLoad | null;
 }
 
 /** The session and lift on screen, as the server tells them apart. */
@@ -77,18 +86,30 @@ export function readLoadView(snapshot: Snapshot | null): LoadView | null {
         : null,
     lighter: step(-STEP_LBS as -5),
     heavier: step(STEP_LBS),
+    ask: (offer?.kind === 'none' && offer.ask) || null,
+    first: (offer?.kind === 'none' && !isUnclear && offer.first) || null,
   };
+}
+
+/** A first weight the lifter picked. Null where the card has none to pick, or not that one. */
+export function firstTarget({ first, ...view }: LoadView, toLbs: number): LoadTarget | null {
+  if (first === null || toLbs < first.minLbs || toLbs > first.maxLbs) return null;
+  const { units, slots, lift } = view;
+  return { kind: 'first', units, slots, lift, toLbs, firstId: first.id };
 }
 
 /**
  * The button on "Not confirmed": only ever one of the card's own buttons as they are now, so every
  * limit the card keeps holds here too. The same step, if the card still offers it on the same lift.
- * Otherwise the load planned for this lift, or no button.
+ * Otherwise the load planned for this lift, or no button. A first weight goes the same way.
  */
 export function retryLoad(unconfirmed: LoadTarget, view: LoadView): LoadTarget | null {
   if (unconfirmed.kind === 'step' && unconfirmed.lift === view.lift) {
     const step = unconfirmed.deltaLbs > 0 ? view.heavier : view.lighter;
     if (step?.toLbs === unconfirmed.toLbs) return step;
+  }
+  if (unconfirmed.kind === 'first' && unconfirmed.lift === view.lift) {
+    return firstTarget(view, unconfirmed.toLbs) ?? view.apply;
   }
   return view.apply;
 }

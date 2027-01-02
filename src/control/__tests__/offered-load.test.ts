@@ -98,11 +98,10 @@ describe('the number offered', () => {
   });
 });
 
+const NO_WEIGHT = { row: { id: 'row', exerciseId: 'lift' } };
+
 describe('a plan whose number cannot be read', () => {
   it.each<[string, Partial<OfferFacts>]>([
-    ['no_weight', { row: { id: 'row', exerciseId: 'lift' } }],
-    ['scale_unknown', { row: UNMARKED }],
-    ['scale_mismatch', { row: EACH }],
     ['lift_unreadable', { lift: 'unreadable' }],
     ['not_on_units', { lift: 'no_unit' }],
   ])('gives no offer: %s', (reason, changes) => {
@@ -110,16 +109,77 @@ describe('a plan whose number cannot be read', () => {
   });
 
   it('gives no offer when the row has no scale, whatever the card says and on one unit too', () => {
-    expect(offer(HANDLES, { row: UNMARKED })).toEqual(none('scale_not_stored'));
-    expect(offer(ONE, { row: UNMARKED })).toEqual(none('scale_not_stored'));
+    const noScale = { kind: 'none', reason: 'scale_not_stored' };
+    expect(offer(HANDLES, { row: UNMARKED })).toMatchObject(noScale);
+    expect(offer(ONE, { row: UNMARKED })).toMatchObject(noScale);
+  });
+});
+
+describe('a lift of which nobody said how two units are joined', () => {
+  const NOT_STATED = { ...HANDLES, lift: 'not_stated' } as const;
+
+  it.each([
+    ['one on each side', undefined, ['each_side', 'one_bar']],
+    ['one bar, when the lifter has one', true, ['one_bar', 'each_side']],
+  ])('is asked about, and nothing is offered. First: %s', (_first, hasBar, options) => {
+    for (const row of [EACH, UNMARKED, { ...UNMARKED, externalId: 'synthetic' }]) {
+      const ask = { exerciseId: 'lift', options };
+      const facts = { row, ...(hasBar === undefined ? {} : { hasBar }) };
+      expect(offer(NOT_STATED, facts)).toEqual({ ...none('units_not_stated'), ask });
+    }
   });
 
-  it('gives no offer, and asks for a card first, when no card says how the units are used', () => {
-    for (const row of [EACH, UNMARKED, { ...UNMARKED, externalId: 'synthetic' }]) {
-      const alone = { units: [unit('left')], lift: 'not_stated', row } as const;
-      expect(offer(HANDLES, alone)).toEqual(none('units_not_stated'));
-      expect(offer(HANDLES, { ...alone, units: PAIR })).toEqual(none('units_not_stated'));
-    }
+  it.each([
+    ['there is no other', [unit('left')]],
+    [
+      'the other is not in the workout',
+      [unit('left'), unit('right', { connected: false, sessionId: undefined })],
+    ],
+    [
+      'the lifter went on without the other',
+      [unit('left'), unit('right', { connected: false, isSetAside: true })],
+    ],
+  ])('is done on the one unit, with nothing asked, when %s', (_why, units) => {
+    expect(offer(NOT_STATED, { units })).toMatchObject({ perUnitLbs: 40, slots: ['left'] });
+    expect(targetUnits({ ...NOT_STATED, units })).toEqual({ slots: ['left'] });
+  });
+
+  it('is not taken for a lift on one unit when the other only lost its link', () => {
+    const units = [unit('left'), unit('right', { connected: false })];
+    expect(offer(NOT_STATED, { units })).toEqual(none('unit_missing'));
+    expect(targetUnits({ ...NOT_STATED, units })).toEqual({ reason: 'units_not_stated' });
+  });
+});
+
+describe('a first weight', () => {
+  const first = (base: OfferFacts, changes: Partial<OfferFacts> = {}) => {
+    const answer = offer(base, { ...NO_WEIGHT, ...changes });
+    return answer.kind === 'none' ? answer.first : undefined;
+  };
+  const limit = (returnLimit: object) =>
+    ({ returnLimit: { basisSessionId: 'basis', ...returnLimit } }) as Partial<OfferFacts>;
+
+  it.each<[string, Partial<OfferFacts>]>([
+    ['no_weight', NO_WEIGHT],
+    ['scale_unknown', { row: UNMARKED }],
+    ['scale_mismatch', { row: EACH }],
+  ])('may be picked when the plan has none that fits: %s', (reason, changes) => {
+    const range = { slots: ['left', 'right'], minLbs: 5, maxLbs: 200 };
+    expect(offer(BAR, changes)).toMatchObject({ kind: 'none', reason, first: range });
+  });
+
+  it('has the limits of an offer', () => {
+    expect(first(BAR, { limitLbs: 44 })).toMatchObject({ maxLbs: 44 });
+    expect(first(BAR, limit({ kind: 'load', loadLbs: 30.5 }))).toMatchObject({ maxLbs: 30 });
+    expect(first(BAR, limit({ kind: 'held', upToLbs: 25 }))).toMatchObject({ maxLbs: 25 });
+  });
+
+  it('may not be picked where no load may be set', () => {
+    expect(first(BAR, limit({ kind: 'held' }))).toBeUndefined();
+    expect(first(BAR, limit({ kind: 'unknown' }))).toBeUndefined();
+    expect(first(BAR, limit({ kind: 'load', loadLbs: NaN }))).toBeUndefined();
+    expect(first(BAR, { limitLbs: 4 })).toBeUndefined();
+    expect(first(BAR, { units: [unit('left')] })).toBeUndefined();
   });
 });
 
@@ -183,8 +243,8 @@ describe('the units a load goes to', () => {
     expect(offer(ONE, { units: [primary, unit('left')] })).toEqual(none('unit_missing'));
   });
 
-  it('are none when no card says how the units are used', () => {
-    const facts = { ...BAR, lift: 'not_stated', units: [unit('left')] } as const;
+  it('are none when no card says how two units are used', () => {
+    const facts = { ...BAR, lift: 'not_stated' } as const;
     expect(targetUnits(facts)).toEqual({ reason: 'units_not_stated' });
   });
 

@@ -201,10 +201,27 @@ describe('one unit alone', () => {
     expect(await read()).toMatchObject({ kind: 'none', reason: 'scale_not_stored' });
   });
 
-  it('is not offered anything when no card says how the lift uses the units', async () => {
+  it('is not asked how units are joined, and is still not offered a number with no scale', async () => {
     await card({ anchor: 'low' });
     await plan({ targetWeightLbs: 140 });
-    expect(await read()).toMatchObject({ kind: 'none', reason: 'units_not_stated' });
+    const offer = await read();
+    expect(offer).toMatchObject({ reason: 'scale_not_stored', first: { slots: ['left'] } });
+    expect(offer).not.toHaveProperty('ask');
+  });
+});
+
+describe('the question how two units are joined', () => {
+  beforeEach(() => card({ anchor: 'low' }));
+
+  it.each([
+    [false, ['each_side', 'one_bar']],
+    [true, ['one_bar', 'each_side']],
+  ] as const)('has the likely answer first, by the gear: a bar %s', async (bar, options) => {
+    const gear = { units: 2, bar, freeWeights: [] } as const;
+    await bench.state.store.putTrainingProfile({
+      ...{ userId: LOCAL_USER_ID, gear, updatedAt: NOW },
+    } as never);
+    expect(await read()).toMatchObject({ ask: { exerciseId: PRESS, options } });
   });
 });
 

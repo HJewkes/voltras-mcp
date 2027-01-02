@@ -2,6 +2,7 @@
 // what is given now out. A refused answer changes nothing.
 
 import type { Reason } from '../../../coaching/types.js';
+import type { UnitsJoined } from '../../../plan/units-joined.js';
 import { weekdayIndex } from '../dates.js';
 import type {
   AnswerResult,
@@ -17,7 +18,7 @@ import { BY_RULE, because, type OwnCode } from './reasons.js';
 import { draftRow, makeDraft, type Draft, type DraftRow } from './draft.js';
 import { freeDaysFor, rowIdOf } from './dress.js';
 import { isLift, readAsFor, specFor } from './lifts.js';
-import { placeOf, todayIn } from './plan-views.js';
+import { joinedFor, placeOf, todayIn } from './plan-views.js';
 import { AVOID_FIRST, buildView, changeFor, hasSeenAll, offersOf } from './review-views.js';
 import type { Year } from './year.js';
 
@@ -78,8 +79,15 @@ function fits(load: Answer<'load_today'>['load'], liftId: string): boolean {
 const isBegun = ({ logged }: DayEdits): boolean =>
   Object.values(logged).some((sets) => sets.length > 0);
 
+function joinUnits(liftId: string, joined: UnitsJoined, year: Year): Outcome {
+  if (joinedFor(liftId, year) === null) {
+    return refuse('not_on_two_units', 'This lift is not done on two units.');
+  }
+  return { joined: { ...year.given.joined, [liftId]: joined } };
+}
+
 function giveToday(
-  answer: RowAnswer | Answer<'short_today' | 'finish_today'>,
+  answer: RowAnswer | Answer<'short_today' | 'finish_today' | 'join_units'>,
   year: Year,
 ): Outcome {
   const { days } = year.given;
@@ -96,6 +104,9 @@ function giveToday(
   }
   const row = day.rows.find(({ liftId }) => rowIdOf(day, liftId) === answer.rowId);
   if (row === undefined) return GONE;
+  if (answer.kind === 'join_units') {
+    return joinUnits(edits.swaps[answer.rowId] ?? row.liftId, answer.joined, year);
+  }
   const edited = editRow(edits, answer, row.liftId);
   if ('why' in edited) return edited;
   const isFinished = edited.isFinished && isBegun(edited);

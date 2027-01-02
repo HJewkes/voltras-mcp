@@ -410,8 +410,8 @@ With `VMCP_DASHBOARD_CONTROL` on, a screen can also act on the units (VW-1143). 
 that ran sends one `ui_action`, after it has finished: `control.release_load`,
 `control.connect`, `control.start_workout`, `control.continue_workout`, `control.end_workout`,
 `control.next_exercise`, `control.skip_exercise`,
-`control.apply_offered_load` or `control.step_load`. `confirmed` says how
-it ended:
+`control.apply_offered_load`, `control.step_load`, `control.set_units_joined` or
+`control.set_first_load`. `confirmed` says how it ended:
 
 ```jsonc
 // meta: event_type: ui_action, action: control.start_workout, surface: phone,
@@ -425,8 +425,10 @@ it ended:
 - `confirmed: "true"`: it did what the summary says. For a release, every unit confirmed.
 - `confirmed: "false"`: it failed partway, or one unit did not confirm. Some of it may have
   happened. Read the current state first.
-- `control.apply_offered_load` and `control.step_load` set a number and never switch the load on. The
-  event names no load: read each unit. `confirmed: false` means no unit's load is known.
+- `control.apply_offered_load`, `control.step_load` and `control.set_first_load` set a number and
+  never switch the load on. The event names no load: read each unit. `confirmed: false` means no unit's load is known.
+- `control.set_units_joined` changes no unit. The lifter said whether the lift's two units are on one
+  bar or one on each side, and the lift's setup card now says so.
 - `control.next_exercise` never changes the load. Each unit still holds the last lift's weight.
 - `control.skip_exercise` marks the next planned lift as skipped, not done. The units stay on the
   lift in hand. A start that skipped the first lift sends only `control.start_workout`.

@@ -226,6 +226,47 @@ describe('the load card', () => {
     ]);
   });
 
+  it('asks how the two units are joined, in place of the load, and sends the answer', async () => {
+    const ask = { exerciseId: 'cable-squat', options: ['each_side', 'one_bar'] as const };
+    const offeredLoad = { kind: 'none', reason: 'units_not_stated', message: 'raw', ask } as const;
+    await show(resting({ offeredLoad: offeredLoad as never }));
+    expect(text('load-card')).toBe(
+      'How are the two units joined for this lift?One each sidelb eachOne barlb total' +
+        'You are asked once. You can change it later on the lift.',
+    );
+    answer = reply({ outcome: 'failed', error: 'answer_not_saved' });
+    await tap('One bar, lb total');
+    await pass(0);
+    expect(sent).toMatchObject([
+      { path: 'set-units-joined', body: { exerciseId: 'cable-squat', joined: 'one_bar' } },
+    ]);
+    expect(text('units-joined-message')).toBe('Your answer was not saved. Tap it again.');
+  });
+
+  it('lets the lifter pick a first weight, and sends nothing before Apply', async () => {
+    const first = { id: 'first-1', slots: ['left', 'right'], minLbs: 5, maxLbs: 17 };
+    const none = { ...NO_OFFER.offeredLoad!, first };
+    served = resting({ offeredLoad: none as never });
+    await show(served);
+    expect(text('load-card')).toContain(
+      'First weight10lb total(5 each)−5each unit+5each unitApply',
+    );
+    expect(text('load-card')).toContain('On the units now70lb total(35 each)');
+    expect([isOff('First weight −5'), isOff('First weight +5')]).toEqual([true, false]);
+    await tap('First weight +5');
+    await tap('First weight +5');
+    expect(isOff('First weight +5')).toBe(true);
+    await pass(0);
+    expect(sent).toEqual([]);
+
+    await tap('Apply');
+    await pass(0);
+    expect(sent).toMatchObject([
+      { path: 'set-first-load', body: { firstId: 'first-1', perUnitLbs: 15 } },
+    ]);
+    expect(text('load-message')).toBe('Set and confirmed30 lb total (15 each)');
+  });
+
   it('has nothing to apply once the units hold the plan', async () => {
     await show(resting({ devices: [unit('left', 40), unit('right', 40)] }));
     expect(isOff('Applied')).toBe(true);

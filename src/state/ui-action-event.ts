@@ -42,6 +42,8 @@ export const UI_ACTION_SUMMARIES: Readonly<Record<string, string>> = {
   'control.skip_exercise': 'Exercise skipped',
   'control.apply_offered_load': 'Planned load set on the units',
   'control.step_load': 'Load changed by one step',
+  'control.set_units_joined': 'Lifter said how the two units are joined for the lift',
+  'control.set_first_load': 'First load of the lift set on the units',
 };
 
 /**

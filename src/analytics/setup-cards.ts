@@ -1,7 +1,8 @@
 // The declared setup card (VW-275) — anchor landmark, mount hole, cable-length
 // setting, and mode — as distinct from the ROM-INFERRED setup clustering in
 // `store/exercise-setups.ts`. A card is only ever written by a human through
-// `exercise.confirm_setup`; nothing here infers one.
+// `exercise.confirm_setup`, or by their answer on a screen of how the units are joined
+// (`plan/units-joined.ts`); nothing here infers one.
 //
 // WHY A SECOND CONCEPT, NOT A REPLACEMENT
 // ----------------------------------------
@@ -35,6 +36,9 @@ import type {
   StoredSide,
   UnitCoupling,
 } from '../store/types.js';
+
+/** A card that says where the cable is anchored, which is what a reference card is for. */
+export type AnchoredCard = SetupCard & { anchor: SetupCardAnchor };
 
 /** What {@link compareSetupCards} may answer. Mirrors `SetupComparability`'s shape (VW-272). */
 export type SetupCardComparability = 'comparable' | 'setup_card_mismatch' | 'setup_card_unverified';
@@ -91,7 +95,13 @@ export function compareSetupCards(
  */
 function differingFields(session: SetupCard, reference: SetupCard): string[] {
   const out: string[] = [];
-  if (session.anchor !== reference.anchor) out.push('anchor');
+  if (
+    session.anchor !== undefined &&
+    reference.anchor !== undefined &&
+    session.anchor !== reference.anchor
+  ) {
+    out.push('anchor');
+  }
   if (
     session.mountHole !== undefined &&
     reference.mountHole !== undefined &&
@@ -145,7 +155,7 @@ const CABLE_PATH_ANCHOR: Partial<Record<string, SetupCardAnchor>> = {
  * family (Twin Mode for barbell patterns is the one exception, and those
  * exercises fall under `cablePath: 'multiple'`, which is unmapped above).
  */
-export function seededReferenceCard(exercise: CableSetupSource): SetupCard | undefined {
+export function seededReferenceCard(exercise: CableSetupSource): AnchoredCard | undefined {
   const cablePath = exercise.cableSetup?.cablePath;
   if (cablePath === undefined) return undefined;
   const anchor = CABLE_PATH_ANCHOR[cablePath];
@@ -174,17 +184,18 @@ export interface ReferenceSetupCardCatalog {
 /**
  * The exercise's reference card: the most recently confirmed card for
  * (userId, exerciseId) across every side, or the digest-seeded default when
- * none has been confirmed yet. `undefined` when neither exists.
+ * none has been confirmed yet. `undefined` when neither exists. A card that only says how the
+ * units are joined does not hide an older one (VW-1298).
  */
 export async function getReferenceSetupCard(
   store: ReferenceSetupCardStore,
   catalog: ReferenceSetupCardCatalog,
   key: ExerciseSetupFilter,
-): Promise<SetupCard | undefined> {
+): Promise<AnchoredCard | undefined> {
   const confirmed = (await store.listExerciseSetups(key))
     .filter(
-      (setup): setup is StoredExerciseSetup & { confirmedAt: string; card: SetupCard } =>
-        setup.confirmedAt !== undefined && setup.card !== undefined,
+      (setup): setup is StoredExerciseSetup & { confirmedAt: string; card: AnchoredCard } =>
+        setup.confirmedAt !== undefined && setup.card?.anchor !== undefined,
     )
     .sort((a, b) => b.confirmedAt.localeCompare(a.confirmedAt));
   if (confirmed.length > 0) return confirmed[0].card;

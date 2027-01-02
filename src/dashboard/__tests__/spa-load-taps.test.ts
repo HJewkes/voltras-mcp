@@ -25,7 +25,7 @@ import {
   resumeLoad,
   tapLoad,
 } from '../../ui/control/load-taps.js';
-import { readLoadView, retryLoad } from '../../ui/control/load-view.js';
+import { firstTarget, readLoadView, retryLoad } from '../../ui/control/load-view.js';
 import { dashboardStore } from '../spa/store.js';
 import {
   FRESHNESS,
@@ -572,5 +572,20 @@ describe('a load confirmed since, whoever set it', () => {
     result = failed;
     await resumeLoad();
     expect(taps().unconfirmed).toMatchObject({ toLbs: heavier.toLbs });
+  });
+});
+
+describe('trying a first weight again', () => {
+  const withFirst = (maxLbs: number, over: Partial<Snapshot> = {}) => {
+    const first = { id: 'first-1', slots: ['left', 'right'], minLbs: 5, maxLbs };
+    return view({ offeredLoad: { ...NO_OFFER.offeredLoad!, first } as never, ...over });
+  };
+
+  it('is the same weight, while the card still allows it on the same lift', () => {
+    const tried = firstTarget(withFirst(200), 15)!;
+    expect(retryLoad(tried, withFirst(200))).toMatchObject({ kind: 'first', toLbs: 15 });
+    expect(retryLoad(tried, withFirst(10))).toBeNull();
+    const nextLift = { freshness: { ...FRESHNESS, exercise: 'cable-fly' } };
+    expect(retryLoad(tried, withFirst(200, nextLift))).toBeNull();
   });
 });

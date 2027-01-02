@@ -31,6 +31,7 @@ import type {
   Weekday,
 } from '../../coaching/types.js';
 import type { TitanMuscleGroup } from '../../exercises/muscle-map.js';
+import type { UnitsJoined } from '../../plan/units-joined.js';
 
 // --- loads ---
 
@@ -208,6 +209,8 @@ export interface TodayLift extends PlanLift {
   /** The planned lift this one stands in for, today only. `null`: it is the planned one. */
   readonly insteadOf: Lift | null;
   readonly swaps: readonly SwapOption[];
+  /** How its two units are joined. `null`: it uses one unit or none, or nobody has said. */
+  readonly joined: UnitsJoined | null;
   /** The step one tap on load makes. */
   readonly stepLbs: number;
   /** The last time it was done, before today. `null`: never. */
@@ -663,7 +666,14 @@ export type TodayAnswer =
       readonly rowId: string;
       readonly sets: number;
     }
-  | { readonly kind: 'short_today'; readonly dayId: string; readonly isShort: boolean };
+  | { readonly kind: 'short_today'; readonly dayId: string; readonly isShort: boolean }
+  /** Holds for every day, not only today: it says how the lifter does this lift. */
+  | {
+      readonly kind: 'join_units';
+      readonly dayId: string;
+      readonly rowId: string;
+      readonly joined: UnitsJoined;
+    };
 
 /** A set done by hand. */
 export type LoggedSetAnswer =

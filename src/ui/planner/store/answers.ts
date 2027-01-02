@@ -71,6 +71,7 @@ async function write(
     case 'swap_today':
     case 'load_today':
     case 'sets_today':
+    case 'join_units':
     case 'short_today':
     case 'log_set':
     case 'undo_set':

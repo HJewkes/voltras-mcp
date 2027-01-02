@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an answer is taken for a lift the screen did not show",
+      "file": "src/control/first-load.ts",
+      "find": "if (offer.kind !== 'none' || offer.ask?.exerciseId !== exerciseId) {",
+      "replace": "if (offer.kind !== 'none' || offer.ask === undefined) {",
+      "kills": ["how the two units are joined is not saved for a lift that the screen did not show"]
+    },
+    {
+      "name": "one bar is saved as a handle on each unit",
+      "file": "src/plan/units-joined.ts",
+      "find": "one_bar: 'rigid',",
+      "replace": "one_bar: 'independent',",
+      "kills": [
+        "how the two units are joined is saved as the setup of the lift, and asked once: one_bar"
+      ]
+    },
+    {
+      "name": "an answer is saved while a set is open",
+      "file": "src/control/first-load.ts",
+      "find": "if ([...state.slots.values()].some(({ live }) => live.set !== undefined)) {",
+      "replace": "if (state.slots.size === 0) {",
+      "kills": ["how the two units are joined is not saved while a set is open"]
+    },
+    {
+      "name": "a weight is set for a screen that is out of date",
+      "file": "src/control/first-load.ts",
+      "find": "if (offer.kind === 'offer' || offer.first?.id !== firstId) {",
+      "replace": "if (offer.kind === 'offer' || offer.first === undefined) {",
+      "kills": [
+        "a first weight is refused once the plan has a weight, or for a screen that is out of date"
+      ]
+    },
+    {
+      "name": "a first weight is not held against the limits",
+      "file": "src/control/first-load.ts",
+      "find": "  checkMove(state, { perUnitLbs, isRaise: true, ceilingLbs: UNIT_LADDER.maxLbs });\n",
+      "replace": "",
+      "kills": ["a first weight over the load limit is refused"]
+    }
+  ]
+}

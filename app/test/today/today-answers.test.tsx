@@ -49,6 +49,29 @@ describe('a change for today only', () => {
     ]);
   });
 
+  test('how the two units are joined can be changed, and is not asked where there is one', async () => {
+    const { tap, answers } = await openToday({
+      at: at(PRESS),
+      change: (view) => ({
+        ...view,
+        workout: {
+          ...view.workout!,
+          lifts: view.workout!.lifts.map((row) => ({ ...row, joined: 'one_bar' as const })),
+        },
+      }),
+      replies: [{ outcome: 'done' }],
+    });
+    expect(screen.getByText(/Both units are on one bar/)).toBeOnTheScreen();
+    await tap('Change to one each side');
+    expect(answers()).toEqual([
+      { kind: 'join_units', dayId: DAY, rowId: PRESS, joined: 'each_side' },
+    ]);
+    await screen.unmount();
+
+    await openToday({ at: at(PRESS) });
+    expect(screen.queryByText('How the units are joined')).toBeNull();
+  });
+
   test('a short day, and the full one again', async () => {
     const { tap, answers } = await openToday();
     await tap('Short on time');

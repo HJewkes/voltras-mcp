@@ -95,7 +95,7 @@ const HEADER_NAME_SIZE = 30;
 const HEADER_STRIP_HEIGHT = 10;
 /** Tempo digit size in the header — the rail's compact chip, raised for the wall read. */
 const HEADER_TEMPO_FONT = 13;
-const SETUP_CARD_ANCHOR_LABEL: Record<SetupCard['anchor'], string> = {
+const SETUP_CARD_ANCHOR_LABEL: Record<NonNullable<SetupCard['anchor']>, string> = {
   low: 'Low',
   mid: 'Mid',
   chest: 'Chest',
@@ -104,11 +104,12 @@ const SETUP_CARD_ANCHOR_LABEL: Record<SetupCard['anchor'], string> = {
 
 /**
  * The expected setup card as one line: `Anchor: Mid · Hole 3 · Cable 36 · Normal`.
- * Only `anchor` is guaranteed — the rest are joined in only when present, so a
+ * Each part is joined in only when present, so a
  * digest-seeded default (anchor only) reads as a short hint, not a padded row.
  */
 function formatSetupCard(card: SetupCard): string {
-  const parts = [`Anchor: ${SETUP_CARD_ANCHOR_LABEL[card.anchor]}`];
+  const parts =
+    card.anchor === undefined ? [] : [`Anchor: ${SETUP_CARD_ANCHOR_LABEL[card.anchor]}`];
   if (card.mountHole !== undefined) parts.push(`Hole ${card.mountHole}`);
   if (card.cableLengthSetting !== undefined) parts.push(`Cable ${card.cableLengthSetting}`);
   if (card.mode !== undefined) parts.push(card.mode);

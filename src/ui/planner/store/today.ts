@@ -3,6 +3,7 @@
 import { localMidnightIso } from '../../../analytics/training-days.js';
 import { addDays, mondayOf } from '../../../plan/block-calendar.js';
 import { resolveCurrentBlock, type CurrentBlockRead } from '../../../plan/current-block.js';
+import { joinedOf } from '../../../plan/units-joined.js';
 import { skipCost } from '../../../coaching/week-days.js';
 import { nameKey, todaysMuscles } from '../../../dashboard/read-models/todays-look.js';
 import { findOpenWorkout } from '../../../dashboard/read-models/todays-workout.js';
@@ -134,6 +135,7 @@ async function todayWorkout(
   const lifts = await Promise.all(
     dressed.lifts.map(async (lift): Promise<TodayLift> => {
       const { exerciseId, freeWeight } = lift.lift;
+      const units = await reads.units(exerciseId);
       const plannedId = planned.rows.find(({ id }) => id === lift.rowId)!.exerciseId;
       const from = addDays(reads.today, -RECENT_DAYS);
       const days = await readLiftDays(
@@ -148,7 +150,8 @@ async function todayWorkout(
         ...lift,
         insteadOf: plannedId === exerciseId ? null : liftOf(reads, plannedId),
         swaps: await swaps.for(plannedId, liftsToday(planned, edits.rows, lift.rowId)),
-        stepLbs: stepFor(await reads.units(exerciseId), reads.exercises.getById(exerciseId)),
+        joined: joinedOf(units),
+        stepLbs: stepFor(units, reads.exercises.getById(exerciseId)),
         last: days.at(-1) ?? null,
         recent: days.filter(({ on }) => on >= from),
         logged: freeWeight === null ? [] : await loggedToday(reads, exerciseId),

@@ -6,11 +6,15 @@
 //
 // An offer is never stored. Its id is a digest of every fact it was worked out from, so a tap
 // that names an older one no longer matches once any of them changes.
+//
+// Where the plan has no weight that fits, the lifter may pick the first one (VW-1298), within every
+// limit an offer has. Where nobody said how two units are joined, the lifter is asked that first.
 
 import { UNIT_LADDER } from '../analytics/bar-target.js';
 import type { StatedUnits } from '../analytics/setup-cards.js';
 import { sha256Hex } from '../host/hash.js';
 import { isFreeWeight, type LiftUnits } from '../plan/lift-units.js';
+import type { UnitsJoined } from '../plan/units-joined.js';
 import {
   plannedUnitSetting,
   type NoLoadReason,
@@ -50,6 +54,8 @@ export interface OfferFacts extends LiftFacts {
   returnLimit: ReturnCap;
   /** The lifter's own limit, for one unit. */
   limitLbs: number | undefined;
+  /** The lifter has a bar for two units. It orders the question, and answers nothing. */
+  hasBar?: boolean;
 }
 
 type UnitsReason = 'units_not_stated' | 'unit_missing' | 'session_missing' | 'which_unit_unclear';
@@ -82,6 +88,24 @@ export interface NoOffer {
   message: string;
   /** The units a step down would go to. Left out where the server cannot tell which they are. */
   slots?: string[];
+  /** How two units are joined is not known, so the lifter is asked. */
+  ask?: UnitsQuestion;
+  /** The lifter may set a first weight on `slots`. */
+  first?: FirstLoad;
+}
+
+export interface UnitsQuestion {
+  exerciseId: string;
+  /** Both answers, the likely one first. */
+  options: UnitsJoined[];
+}
+
+/** Every number is one unit's setting. */
+export interface FirstLoad {
+  id: string;
+  slots: string[];
+  minLbs: number;
+  maxLbs: number;
 }
 
 export type OfferedLoad = LoadOffer | NoOffer;
@@ -108,13 +132,14 @@ export function noOffer(reason: NoOfferReason): NoOffer {
 }
 
 export function workOutOffer(facts: OfferFacts): OfferedLoad {
-  const { row, lift, returnLimit, limitLbs } = facts;
-  // First, because a setup card is what the lifter has to add before anything else can help.
-  if (lift === 'not_stated') return noOffer('units_not_stated');
+  const { row, returnLimit, limitLbs } = facts;
+  const lift = liftOnUnits(facts);
+  // First, because how the units are joined has to be known before anything else can help.
+  if (lift === 'not_stated') return unitsNotStated(facts);
   const planned = plannedUnitSetting(row, lift, UNIT_LADDER);
-  if (planned.kind === 'no_load') return noOffer(planned.reason);
+  if (planned.kind === 'no_load') return orFirstLoad(facts, planned.reason);
   // Even on one unit: the card may have changed since, and 140 may have been meant for a bar.
-  if (row.targetWeightScale === undefined) return noOffer('scale_not_stored');
+  if (row.targetWeightScale === undefined) return orFirstLoad(facts, 'scale_not_stored');
   const target = targetUnits(facts);
   if ('reason' in target) return noOffer(target.reason);
   if (returnLimit.kind === 'unknown') return noOffer('return_load_unknown');
@@ -134,6 +159,57 @@ export function workOutOffer(facts: OfferFacts): OfferedLoad {
   };
 }
 
+/** The only connected unit, when the others are not part of this workout any more. */
+function loneUnit(units: readonly OfferUnit[]): OfferUnit | undefined {
+  const [only, ...others] = units.filter((unit) => unit.connected);
+  // One whose link just dropped is still on the lift, and may be on the same bar.
+  const isAlone = units.every(
+    (unit) => unit === only || unit.sessionId === undefined || unit.isSetAside,
+  );
+  return others.length === 0 && isAlone ? only : undefined;
+}
+
+/** With one unit there is nothing to join, so nothing has to be said. */
+const liftOnUnits = ({ lift, units }: Pick<LiftFacts, 'lift' | 'units'>): LiftUnits =>
+  lift === 'not_stated' && loneUnit(units) !== undefined ? 'one_unit' : lift;
+
+function unitsNotStated({ row, units, hasBar }: OfferFacts): NoOffer {
+  const connected = units.filter((unit) => unit.connected);
+  if (connected.length !== 2) return noOffer('unit_missing');
+  const options: UnitsJoined[] = hasBar ? ['one_bar', 'each_side'] : ['each_side', 'one_bar'];
+  return { ...noOffer('units_not_stated'), ask: { exerciseId: row.exerciseId, options } };
+}
+
+/** What the plan says cannot be used, and a weight the lifter picks needs nothing from it. */
+const FIRST_LOAD_REASONS: readonly NoOfferReason[] = [
+  'no_weight',
+  'scale_unknown',
+  'scale_not_stored',
+  'scale_mismatch',
+];
+
+function orFirstLoad(facts: OfferFacts, reason: NoOfferReason): NoOffer {
+  const none = noOffer(reason);
+  const { returnLimit, limitLbs } = facts;
+  const target = targetUnits(facts);
+  if (!FIRST_LOAD_REASONS.includes(reason) || 'reason' in target) return none;
+  if (returnLimit.kind === 'unknown') return none;
+  const { minLbs, stepLbs } = UNIT_LADDER;
+  const limits = [UNIT_LADDER.maxLbs, limitLbs, returnLbs(returnLimit)];
+  const lowest = Math.min(...limits.filter((lbs) => lbs !== undefined));
+  const maxLbs = Math.floor(lowest / stepLbs) * stepLbs;
+  // Written so that a limit that is not a number gives none.
+  if (!(maxLbs >= minLbs)) return none;
+  const first = { id: offerId(facts), slots: target.slots, minLbs, maxLbs };
+  return { kind: 'none', reason, message: WHY[reason], first };
+}
+
+/** The most a lift may open with after a break. Undefined: no break holds it. */
+function returnLbs(limit: Exclude<ReturnCap, { kind: 'unknown' }>): number | undefined {
+  if (limit.kind === 'load') return limit.loadLbs;
+  return limit.kind === 'held' ? (limit.upToLbs ?? 0) : undefined;
+}
+
 /**
  * The units a load for this lift goes to. Two units are named together or not at all: one side
  * set without the other loads a bar unevenly.
@@ -144,7 +220,10 @@ export function targetUnits({
   units,
 }: Pick<LiftFacts, 'lift' | 'stated' | 'units'>): TargetUnits {
   const connected = units.filter((unit) => unit.connected);
-  if (lift === 'not_stated') return { reason: 'units_not_stated' };
+  if (lift === 'not_stated') {
+    const only = loneUnit(units);
+    return only === undefined ? { reason: 'units_not_stated' } : inWorkout([only]);
+  }
   if (lift === 'unreadable' || isFreeWeight(lift)) return { reason: 'which_unit_unclear' };
   if (lift === 'one_unit') return namedUnit(stated, connected);
   // With a handle on each unit, the one that is left can go on alone. A bar never can.

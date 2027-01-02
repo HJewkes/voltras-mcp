@@ -760,7 +760,7 @@ missing. A step down is refused then too.
 | `scale_unknown`, `scale_not_stored`                                                                                     | The row does not say if its weight is for each unit or for both together. This covers every older row, on one unit too                                   |
 | `scale_mismatch`                                                                                                        | The row was written for another setup                                                                                                                    |
 | `lift_unreadable`, `not_on_units`                                                                                       | The setup card cannot be read, or the lift is a free-weight one                                                                                          |
-| `units_not_stated`                                                                                                      | No setup card says how the lift uses the units. Adding one is the way to get an offer                                                                    |
+| `units_not_stated`                                                                                                      | No setup card says how the lift uses the units. With two units connected, `ask` has the question for the lifter                                          |
 | `unit_missing`, `session_missing`                                                                                       | A unit the lift uses is not connected, or has no open session. One idle for 6 hours counts as none. A lift on two units is offered on both or on neither |
 | `which_unit_unclear`                                                                                                    | The lift uses one unit, and no card names it                                                                                                             |
 | `return_load_unknown`                                                                                                   | A return from a break is on, or this lift has been left out for a long time, and no earlier load says how heavy to go. This covers the first day back    |
@@ -812,6 +812,21 @@ each unit holds. It makes the same checks and ends the same way.
   With no offer there is no step up.
 - A step down needs no offer, only a lift whose units are known, and passes that ceiling and
   `VMCP_LOAD_LIMIT_LBS`. It still makes every other check.
+
+### Say how the units are joined
+
+`POST /api/control/set-units-joined` takes the `exerciseId` from `offeredLoad.ask` and `joined`,
+`one_bar` or `each_side`. It saves the answer as a setup card of the exercise and changes no unit.
+`offeredLoad.ask` is there only while two units are connected and no card says how they are joined. Its
+`options` has both answers, the likely one first.
+
+### Set a first load
+
+`POST /api/control/set-first-load` takes the `id` from `offeredLoad.first` as `firstId`, and
+`perUnitLbs`, the load for each unit. It makes the same checks as an offered load and ends the same way.
+
+- `offeredLoad.first` is there only when the plan has no weight that can be used. `minLbs` and `maxLbs`
+  are for each unit, and `maxLbs` keeps `VMCP_LOAD_LIMIT_LBS` and the load after a break.
 - Two units that report different loads are not stepped. Apply planned load may still set both.
 - Two quick taps on `+5` move the load once, because the second still names the old number.
 

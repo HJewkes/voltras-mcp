@@ -47,6 +47,8 @@ interface LoadTaps {
    * (VW-1143). A load that the server set and read back since is such an answer.
    */
   unconfirmed: LoadDoubt | null;
+  /** The first weight the lifter is picking for a lift. No unit has it until Apply. */
+  draft: { lift: string; lbs: number } | null;
 }
 
 export const loadStore = createStore<LoadTaps>()(() => ({
@@ -57,6 +59,7 @@ export const loadStore = createStore<LoadTaps>()(() => ({
   latestId: null,
   answer: null,
   unconfirmed: null,
+  draft: null,
 }));
 
 /** A button on the card, with the load it showed. */
@@ -92,19 +95,25 @@ async function setLoad(target: LoadTarget): Promise<void> {
   });
   const units = unitsOfTap(target, dashboardStore.getState().snapshot?.devices ?? []);
   remember({ actionId, target, units, doubt });
-  const answer =
-    target.kind === 'apply'
-      ? sendCommand(
-          'apply-offered-load',
-          { offerId: target.offerId, shownLbs: target.toLbs },
-          actionId,
-        )
-      : sendCommand(
-          'step-load',
-          { deltaLbs: target.deltaLbs, shownLbs: target.shownLbs },
-          actionId,
-        );
-  await settle({ actionId, target, units, doubt }, await answer);
+  const answer = await sendLoad(target, actionId);
+  await settle({ actionId, target, units, doubt }, answer);
+}
+
+function sendLoad(target: LoadTarget, actionId: string): Promise<CommandAnswer> {
+  switch (target.kind) {
+    case 'apply': {
+      const { offerId, toLbs: shownLbs } = target;
+      return sendCommand('apply-offered-load', { offerId, shownLbs }, actionId);
+    }
+    case 'step': {
+      const { deltaLbs, shownLbs } = target;
+      return sendCommand('step-load', { deltaLbs, shownLbs }, actionId);
+    }
+    case 'first': {
+      const { firstId, toLbs: perUnitLbs } = target;
+      return sendCommand('set-first-load', { firstId, perUnitLbs }, actionId);
+    }
+  }
 }
 
 async function settle(

@@ -6,7 +6,7 @@ import { setAsideUnit, takeBackUnit } from '../../../state/set-aside.js';
 import { makeVoiceWeight } from '../../../tools/voice-weight-context.js';
 import { installDashboardControl } from '../../install.js';
 import { readOfferedLoad } from '../../read-offer.js';
-import type { LoadOffer } from '../../offered-load.js';
+import type { LoadOffer, NoOffer } from '../../offered-load.js';
 import { controlCommand, type CommandResult } from '../../run-command.js';
 import type { WorkoutDeps } from '../../workout-sessions.js';
 import { takeLoads, type LoadUnit } from './load-units.js';
@@ -204,6 +204,25 @@ export const SCENARIOS: readonly Scenario[] = [
     prepare: async (bench, world) => {
       await openLoaded(bench, world);
       return { deltaLbs: -5, shownLbs: 40 };
+    },
+  },
+  {
+    name: 'set a first load',
+    path: '/api/control/set-first-load',
+    prepare: async (bench, world) => {
+      await openLoaded(bench, world);
+      await planPress(bench, {});
+      const { first } = (await readOfferedLoad(bench.state)) as NoOffer;
+      return { firstId: first!.id, perUnitLbs: 45 };
+    },
+  },
+  {
+    name: 'say how the units are joined',
+    path: '/api/control/set-units-joined',
+    prepare: async (bench) => {
+      await planPress(bench, {});
+      await openBoth(bench);
+      return { exerciseId: PRESS, joined: 'one_bar' };
     },
   },
   {

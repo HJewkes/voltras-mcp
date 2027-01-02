@@ -164,6 +164,29 @@ describe('a change for today', () => {
     expect(await code()).toBe('you_changed');
   });
 
+  it('changes how the two units are joined, for every day, and keeps the plan’s rows', async () => {
+    const source = openOn(days.workout);
+    const pressOf = async () => (await workoutOf(source)).lifts[0]!;
+    const join = { kind: 'join_units', dayId: DAY, rowId: PRESS_ROW } as const;
+    const planned = await storeOf(source).getPlannedExercise(PRESS_ROW);
+    expect((await pressOf()).joined).toBe('one_bar');
+
+    await done(source, { ...join, joined: 'each_side' });
+    expect((await pressOf()).joined).toBe('each_side');
+    await done(source, { ...join, joined: 'one_bar' });
+    expect((await pressOf()).joined).toBe('one_bar');
+    expect(await storeOf(source).getPlannedExercise(PRESS_ROW)).toEqual(planned);
+  });
+
+  it('has nothing to say of units for a lift done with dumbbells', async () => {
+    const source = openOn(days.workout);
+    const row = { dayId: DAY, rowId: `${DAY}-3` };
+    expect((await workoutOf(source)).lifts[2]!.joined).toBeNull();
+    expect(await send(source, { kind: 'join_units', ...row, joined: 'one_bar' })).toMatchObject({
+      ...{ outcome: 'refused', why: { code: 'not_on_two_units' } },
+    });
+  });
+
   it('offers no swap while nobody has said what gear there is', async () => {
     const source = openOn(days.workout);
     const { gear: _gear, ...rest } = (await storeOf(source).getTrainingProfile(LOCAL_USER_ID))!;

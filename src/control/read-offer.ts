@@ -62,13 +62,14 @@ export async function readOfferFacts(state: ServerState): Promise<OfferFacts> {
   const openIds = ownerSessions(state).map(({ live }) => live.session!.sessionId);
   const returnLimit = await readReturnCap(state, row, openIds);
   const limitLbs = loadCeilingLbs({ lifterLimitLbs: state.config.loadLimitLbs });
+  const gear = (await state.store.getTrainingProfile(LOCAL_USER_ID))?.gear;
   // Last, with no wait after it, so the units are as they are now.
   const lift = await readLiftFacts(state);
   // One lift's number must never be offered with another lift's card.
   if (currentExercise(ownerSessions(state)) !== row.exerciseId) {
     throw new Refusal('exercise_changed', 'The exercise just changed. Read the snapshot again.');
   }
-  return { bootId: SERVER_RUN, row, returnLimit, limitLbs, ...lift };
+  return { bootId: SERVER_RUN, row, returnLimit, limitLbs, hasBar: gear?.bar === true, ...lift };
 }
 
 /** The lift in hand and its units, without the plan. */

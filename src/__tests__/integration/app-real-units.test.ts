@@ -15,6 +15,8 @@ const INPUT: Record<string, object> = {
   'control.skip_exercise': { exerciseId: 'none' },
   'control.apply_offered_load': { offerId: 'none', shownLbs: 20 },
   'control.step_load': { deltaLbs: -5, shownLbs: 20 },
+  'control.set_units_joined': { exerciseId: 'none', joined: 'one_bar' },
+  'control.set_first_load': { firstId: 'none', perUnitLbs: 20 },
 };
 let bench: Bench;
 

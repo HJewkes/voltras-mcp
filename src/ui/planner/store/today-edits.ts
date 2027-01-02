@@ -7,6 +7,7 @@ import { shortDay } from '../../../coaching/short-day.js';
 import { musclesOf } from '../../../coaching/week-days.js';
 import { keep } from '../../../plan/kept.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
+import { joinedOf, saveUnitsJoined } from '../../../plan/units-joined.js';
 import {
   readDayEdits,
   withDayEdits,
@@ -40,6 +41,7 @@ type TodayAnswer = Extract<
       | 'swap_today'
       | 'load_today'
       | 'sets_today'
+      | 'join_units'
       | 'short_today'
       | 'log_set'
       | 'undo_set'
@@ -153,6 +155,11 @@ async function saveToday(
     case 'sets_today':
       assertSets(answer.sets);
       return keepIt({ kind: 'sets', rowId, sets: answer.sets });
+    case 'join_units':
+      if (joinedOf(await reads.units(exerciseId)) === null) {
+        throw refuse('not_on_two_units', 'This lift is not done on two units.');
+      }
+      return saveUnitsJoined(reads.store, exerciseId, answer.joined);
     case 'log_set':
       return logByHand(reads, state, exerciseId, answer.set);
     case 'undo_set':

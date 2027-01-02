@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a finished set takes back what the lifter said of the units",
+      "file": "src/store/exercise-setups.ts",
+      "find": " || setup.id.startsWith(STATED_PREFIX)",
+      "replace": "",
+      "kills": [
+        "inferExerciseSetups over the store leaves what the lifter said of the units, which no set stands behind (VW-1298)"
+      ]
+    }
+  ]
+}

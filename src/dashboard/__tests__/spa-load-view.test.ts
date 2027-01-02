@@ -27,6 +27,8 @@ describe('what the card shows and may send', () => {
       apply: { ...SHARED, kind: 'apply', toLbs: 40, offerId: 'offer-1' },
       lighter: { ...SHARED, kind: 'step', toLbs: 30, deltaLbs: -5, shownLbs: 35 },
       heavier: { ...SHARED, kind: 'step', toLbs: 40, deltaLbs: 5, shownLbs: 35 },
+      ask: null,
+      first: null,
     });
   });
 

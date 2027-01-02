@@ -6,6 +6,7 @@ import type { VoltraManager } from '@voltras/node-sdk';
 import { loadConfig, type Config } from '../../src/config';
 import { installDashboardControl } from '../../src/control/install';
 import { configureLogger, log } from '../../src/logger';
+import { carryLiftedWeights } from '../../src/plan/lifted-to-plan';
 import type { AfterSessionEnd } from '../../src/state/after-session-end';
 import { buildState } from '../../src/state/build-state';
 import { wireEventBridge } from '../../src/state/event-bridge';
@@ -145,7 +146,11 @@ async function assemble(
   { speak, sync }: RuntimeParts,
 ): Promise<ServerState> {
   const slotBindings = SlotBindingsStore.open(config.slotBindingsPath);
-  const afterSessionEnd = sync === undefined ? [] : [sync.afterSessionEnd];
+  // First, so that a sync sends the plan with its new weights.
+  const afterSessionEnd = [
+    carryLiftedWeights,
+    ...(sync === undefined ? [] : [sync.afterSessionEnd]),
+  ];
   const state = await buildState({ config, manager, store, slotBindings, afterSessionEnd });
   const events = new EventHub(state.clients);
   state.channels = events;

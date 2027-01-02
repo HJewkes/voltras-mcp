@@ -220,11 +220,7 @@ describe('the limits of a tap', () => {
 
   it('refuse a raise with no planned weight, and let the load go down', async () => {
     await planPress(bench, {});
-    await refuses(
-      'add ten',
-      'no_weight',
-      'The plan has no weight for this exercise. Ask the coach.',
-    );
+    await refuses('add ten', 'no_weight', 'The plan has no weight for this exercise.');
     await hear('drop ten');
     expect(weights()).toEqual(both(35));
   });

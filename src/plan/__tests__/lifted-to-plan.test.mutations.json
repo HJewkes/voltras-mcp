@@ -1,0 +1,44 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a bar's total is taken for one unit's weight",
+      "file": "src/plan/lifted-to-plan.ts",
+      "find": "lbs: weightLbs! * (isBar ? 2 : 1)",
+      "replace": "lbs: weightLbs!",
+      "kills": ["the weight of the workouts ahead is both units together on one bar"]
+    },
+    {
+      "name": "a guest's weight goes into the plan",
+      "file": "src/plan/lifted-to-plan.ts",
+      "find": "    set.lifter === undefined &&\n",
+      "replace": "",
+      "kills": ["the weight of the workouts ahead does not come from a set of a guest"]
+    },
+    {
+      "name": "the heaviest set counts, however few its reps",
+      "file": "src/plan/lifted-to-plan.ts",
+      "find": "countedReps(set) >= least",
+      "replace": "countedReps(set) >= 1",
+      "kills": [
+        "the weight of the workouts ahead is the heaviest set that reached the planned reps, with why"
+      ]
+    },
+    {
+      "name": "an easy week gets the whole weight",
+      "file": "src/plan/lifted-to-plan.ts",
+      "find": "if (!week.isDeload && links.length === 0)",
+      "replace": "if (links.length === 0)",
+      "kills": [
+        "the weight of the workouts ahead is left open in an easy week, in the workout done, and for another lift"
+      ]
+    },
+    {
+      "name": "the load a block opens at is replaced",
+      "file": "src/plan/lifted-to-plan.ts",
+      "find": "from !== undefined && from.on >= began",
+      "replace": "from !== undefined",
+      "kills": ["the weight of the workouts ahead leaves a weight the plan has"]
+    }
+  ]
+}

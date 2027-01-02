@@ -9056,10 +9056,11 @@ function rowToExerciseSetup(row: ExerciseSetupRow): StoredExerciseSetup {
   return out;
 }
 
-/** `undefined` unless a card was ever confirmed — `setup_anchor` is its required field. */
+/** `undefined` unless a card was ever confirmed: each one has an anchor, or says the units. */
 function rowToSetupCard(row: ExerciseSetupRow): SetupCard | undefined {
-  if (row.setup_anchor === null) return undefined;
-  const card: SetupCard = { anchor: row.setup_anchor };
+  if (row.setup_anchor === null && row.units === null) return undefined;
+  const card: SetupCard = {};
+  if (row.setup_anchor !== null) card.anchor = row.setup_anchor;
   if (row.mount_hole !== null) card.mountHole = row.mount_hole;
   if (row.cable_length_setting_json !== null) {
     card.cableLengthSetting = JSON.parse(row.cable_length_setting_json) as string | number;

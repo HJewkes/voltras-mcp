@@ -12,6 +12,8 @@
 //   * A `cluster_version` bump re-clusters, and retires rather than deletes.
 //   * `confirmed_at` and the label that came with it survive re-inference.
 //     Inference derives membership; it never overrules a human.
+//
+// MUTATION CONTROL: `exercise-setups.test.mutations.json`.
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Phase } from '@voltras/workout-analytics';
@@ -27,6 +29,7 @@ import {
   setupRowId,
   type SetRomObservation,
 } from '../exercise-setups.js';
+import { saveUnitsJoined } from '../../plan/units-joined.js';
 import { LOCAL_USER_ID } from '../sqlite-store.js';
 import type { StoredRep, StoredSet, StoredSide } from '../types.js';
 import { openTestStore, type SessionStore } from './open-test-store.js';
@@ -253,6 +256,16 @@ describe('inferExerciseSetups over the store', () => {
     expect(summary.setups).toHaveLength(1);
     expect(summary.setups[0].centreRomM).toBeCloseTo(0.3, 5);
     expect(summary.setsStamped).toBe(2);
+  });
+
+  it('leaves what the lifter said of the units, which no set stands behind (VW-1298)', async () => {
+    await saveUnitsJoined(store, key.exerciseId, 'one_bar');
+    await seed([makeSet('set-1', 0.3, { sessionId: 'sess-1' })]);
+    await inferExerciseSetups(store, key);
+    await inferExerciseSetups(store, key);
+
+    const stated = (await store.listExerciseSetups(key)).find(({ card }) => card !== undefined);
+    expect(stated?.card).toEqual({ units: 2, coupling: 'rigid' });
   });
 
   it('leaves a set with no measurable ROM unstamped rather than guessing', async () => {

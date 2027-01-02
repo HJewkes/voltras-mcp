@@ -18,7 +18,7 @@ const WORKOUT = [
   'next-exercise',
   'skip-exercise',
 ];
-const LOAD = ['apply-offered-load', 'step-load'];
+const LOAD = ['apply-offered-load', 'step-load', 'set-units-joined', 'set-first-load'];
 /** What each command takes. Any answer but `control_off` means it was let through. */
 const INPUT: Record<string, object> = {
   'start-workout': { workoutId: 'day-b' },
@@ -27,6 +27,8 @@ const INPUT: Record<string, object> = {
   'skip-exercise': { exerciseId: 'none' },
   'apply-offered-load': { offerId: 'none', shownLbs: 20 },
   'step-load': { deltaLbs: -5, shownLbs: 20 },
+  'set-units-joined': { exerciseId: 'none', joined: 'one_bar' },
+  'set-first-load': { firstId: 'none', perUnitLbs: 20 },
 };
 let bench: Bench;
 

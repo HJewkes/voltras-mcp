@@ -294,6 +294,16 @@ export function setupRowId(key: SetupClusterKey, index: number): string {
   return `${SETUP_CLUSTER_VERSION}:${encode(key.userId)}/${encode(key.exerciseId)}/${side}#${String(index)}`;
 }
 
+const STATED_PREFIX = 'stated:';
+
+/**
+ * The one row per lift that holds what the lifter said of its units (VW-1298). No cluster backs it,
+ * so no inference pass derives it, and none may retire it.
+ */
+export function statedSetupId({ userId, exerciseId }: Omit<SetupClusterKey, 'side'>): string {
+  return `${STATED_PREFIX}${encode(userId)}/${encode(exerciseId)}`;
+}
+
 /**
  * The generated label. Neutral by construction — an ordinal, never a guess at
  * what the physical difference IS. `exercise.confirm_setup` is the only writer
@@ -401,7 +411,7 @@ async function retireSupersededSetups(
   now: string,
 ): Promise<void> {
   for (const setup of live) {
-    if (liveIds.has(setup.id)) continue;
+    if (liveIds.has(setup.id) || setup.id.startsWith(STATED_PREFIX)) continue;
     await store.putExerciseSetup({ ...setup, retiredAt: now });
   }
 }
