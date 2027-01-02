@@ -123,6 +123,7 @@ describe('verifying a version from outside', () => {
     ['the body hash', { bodyHash: P1 }],
     ['the document id', { docId: 'memo-2' }],
     ['the kind', { kind: 'note' }],
+    ['the schema label', { schema: 2 }],
     ['the parents', { parents: [P1] }],
   ])('refuses a version when %s was changed', async (_name, change) => {
     const result = await verifyVersion({ ...(await seal({})), ...change }, sha256);

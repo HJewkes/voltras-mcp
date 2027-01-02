@@ -33,7 +33,6 @@ function shuffled(body: WorkoutContents): WorkoutContents {
     links: backwards(body.links),
     deletedLinks: backwards(body.deletedLinks),
     idleReps: backwards(body.idleReps),
-    rigs: backwards(body.rigs),
   };
   return JSON.parse(JSON.stringify(turned), (_key, value: unknown) =>
     typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -88,7 +87,7 @@ describe('a workout document', () => {
       ],
     };
 
-    const body = arrangeWorkout(madeUpWorkout({ sets: [set], rigs: [] })) as WorkoutContents;
+    const body = arrangeWorkout(madeUpWorkout({ sets: [set] })) as WorkoutContents;
 
     expect(body.sets[0]!.reps.map((rep) => rep.rep_index)).toEqual([2, 10]);
   });
@@ -141,7 +140,7 @@ describe('what a workout body may not hold', () => {
       { sets: [{ ...first!, statedEffort: { kind: 'at_least', rir: 3 } }] },
       'bound other than 4',
     ],
-    ['a rig no set names', { sets: others }, 'a rig no set names'],
+    ['a copy of a rig', { rigs: [] }, 'body.rigs is not a known field'],
     ['an unknown part', { baselines: [] }, 'body.baselines is not a known field'],
   ])('refuses %s', (_name, change, problem) => {
     expect(workoutProblems({ ...madeUpWorkout(), ...change }).join()).toContain(problem);

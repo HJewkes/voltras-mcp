@@ -33,7 +33,10 @@ export type StatedEffort =
   | { readonly kind: 'exact'; readonly rir: number }
   | { readonly kind: 'at_least'; readonly rir: 4 };
 
-/** One set with everything that belongs to it. */
+/**
+ * One set with everything that belongs to it, except its rig: `row.rig_id` only names one. A rig
+ * this device does not hold is unknown. Show it so; never guess its weight or clear the id.
+ */
 export interface WorkoutSet {
   readonly row: SyncedRow<'sets'>;
   readonly statedEffort: StatedEffort | null;
@@ -43,7 +46,8 @@ export interface WorkoutSet {
 
 /**
  * A set somebody deleted from THIS workout. Nothing else deletes a set: one that is merely missing
- * from a body must be kept. A writer removes the set only if it still belongs to this workout.
+ * from a body must be kept. A set moved to another workout gets one here too, so a writer removes
+ * the set only if it still belongs to this workout.
  */
 export interface DeletedSet {
   readonly id: string;
@@ -88,11 +92,6 @@ export interface WorkoutContents {
   readonly deletedLinks: readonly DeletedPlanLink[];
   /** Reps made outside any set, by id. */
   readonly idleReps: readonly SyncedRow<'idle_reps'>[];
-  /**
-   * A copy of each rig a set names, by id, and no others. Add one the store lacks; never overwrite
-   * one it has. A named rig the device did not hold is left out.
-   */
-  readonly rigs: readonly SyncedRow<'rigs'>[];
 }
 
 /**
@@ -129,7 +128,6 @@ export function arrangeWorkout(body: WorkoutBody): WorkoutBody {
     links: sortBy(body.links, planLinkKey),
     deletedLinks: sortBy(body.deletedLinks, planLinkKey),
     idleReps: sortBy(body.idleReps, (row) => row.id),
-    rigs: sortBy(body.rigs, (row) => row.id),
   };
 }
 
@@ -250,7 +248,6 @@ const CONTENTS = fields({
   links: list(fields({ target: TARGET, targetId: KEY, assignedAt: TEXT })),
   deletedLinks: list(fields({ target: TARGET, targetId: KEY, deletedAt: TEXT })),
   idleReps: list(row('idle_reps', { id: KEY })),
-  rigs: list(row('rigs', { id: KEY })),
 });
 
 function ruleProblems(body: WorkoutBody): string[] {
@@ -267,11 +264,9 @@ function ruleProblems(body: WorkoutBody): string[] {
     ...orderProblems('links', links),
     ...orderProblems('deletedLinks', deletedLinks),
     ...orderProblems('idleReps', idsOf(body.idleReps)),
-    ...orderProblems('rigs', idsOf(body.rigs)),
     ...bothProblems('sets', sets, deletedSets),
     ...bothProblems('links', links, deletedLinks),
     ...repProblems(body.sets),
-    ...rigProblems(body),
   ];
 }
 
@@ -302,9 +297,4 @@ function repProblems(sets: readonly WorkoutSet[]): string[] {
     }
   });
   return problems;
-}
-
-function rigProblems(body: WorkoutContents): string[] {
-  const named = new Set(body.sets.map((set) => set.row.rig_id));
-  return body.rigs.every((rig) => named.has(rig.id)) ? [] : ['body.rigs holds a rig no set names'];
 }

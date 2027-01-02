@@ -4,6 +4,9 @@
 // build until someone decides here whether it travels. Adding a `synced` column changes the
 // document: raise `WORKOUT_SCHEMA`, add an upgrade step and save a new example.
 //
+// `rigs` is not here on purpose. A rig is to travel as its own document (kind `rig`), so measuring
+// one again changes that document and not every workout done on it.
+//
 // The change triggers are to be built from this same list (`syncedColumns`), so that whatever
 // travels also marks its workout when it is edited.
 
@@ -126,7 +129,7 @@ export const WORKOUT_COLUMNS = {
     purpose_stated: integerOrNull,
     limb: textOrNull,
     coupling: textOrNull,
-    rig_id: textOrNull,
+    rig_id: textOrNull, // the id only; the rig travels as its own document
   },
   reps: {
     id: text,
@@ -186,17 +189,6 @@ export const WORKOUT_COLUMNS = {
     weight_lbs: realOrNull,
     payload: jsonTextOrNull,
   },
-  rigs: {
-    id: text,
-    user_id: text,
-    name: text,
-    moving_mass_lbs: realOrNull,
-    friction_lbs: realOrNull,
-    uncertainty_lbs: realOrNull,
-    method: textOrNull,
-    measured_at: textOrNull,
-    created_at: text,
-  },
 } as const satisfies Record<string, Record<string, ColumnRule>>;
 
 type Columns = typeof WORKOUT_COLUMNS;
@@ -228,8 +220,7 @@ const rulesOf = (table: WorkoutTable): [string, ColumnRule][] =>
 
 /**
  * Every column whose edit changes the document, wherever the document carries it. This is the list
- * for change triggers, except that `rigs` gets none: its rows are only copied along with a set. To
- * build or read a row object use `rowColumns`.
+ * for change triggers. To build or read a row object use `rowColumns`.
  */
 export function syncedColumns(table: WorkoutTable): string[] {
   return rulesOf(table)

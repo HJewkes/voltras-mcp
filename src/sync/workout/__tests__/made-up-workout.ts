@@ -80,7 +80,6 @@ export function madeUpWorkout(changes: Partial<WorkoutContents> = {}): WorkoutCo
       rowOf('idle_reps', { id: 'idle-1', observed_at: AT, weight_lbs: 20 }),
       rowOf('idle_reps', { id: 'idle-2', observed_at: AT, payload: '{}' }),
     ],
-    rigs: [rowOf('rigs', { id: 'rig-1', user_id: 'local', name: 'Made-up bar', created_at: AT })],
     ...changes,
   };
 }

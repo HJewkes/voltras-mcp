@@ -59,8 +59,8 @@ export interface DocumentVersion {
   readonly docId: string;
   /**
    * The schema number the body was written in, from 1. Counts changes to the document's contents
-   * and is unrelated to the store's schema version. Neither hash covers it, so never edit it:
-   * a body labelled too old would be upgraded twice.
+   * and is unrelated to the store's schema version. `versionId` covers it, so a body given another
+   * number fails `verifyVersion` instead of being upgraded twice.
    */
   readonly schema: number;
   readonly body: unknown;
@@ -71,7 +71,7 @@ export interface DocumentVersion {
    * edit, two for a merge. The order says nothing about which side won.
    */
   readonly parents: readonly string[];
-  /** SHA-256 over `kind`, `docId`, `parents` and `bodyHash`. */
+  /** SHA-256 over `kind`, `docId`, `schema`, `parents` and `bodyHash`. */
   readonly versionId: string;
   /** What a merge had to choose between. Empty unless there are two parents. */
   readonly notes: readonly MergeNote[];
@@ -151,12 +151,12 @@ export async function hashBody(body: unknown, sha256: Sha256): Promise<string> {
 
 /** The hash `versionId` holds. `parents` may be in any order. */
 export async function hashVersionId(
-  version: Pick<DocumentVersion, 'kind' | 'docId' | 'parents' | 'bodyHash'>,
+  version: Pick<DocumentVersion, 'kind' | 'docId' | 'schema' | 'parents' | 'bodyHash'>,
   sha256: Sha256,
 ): Promise<string> {
-  const { kind, docId, bodyHash } = version;
+  const { kind, docId, schema, bodyHash } = version;
   const parents = [...version.parents].sort(compareText);
-  return sha256(canonicalJson({ kind, docId, parents, bodyHash }));
+  return sha256(canonicalJson({ kind, docId, schema, parents, bodyHash }));
 }
 
 export type VerifyResult =

@@ -303,23 +303,10 @@
         "weight_lbs": null,
         "payload": "{}"
       }
-    ],
-    "rigs": [
-      {
-        "id": "rig-1",
-        "user_id": "local",
-        "name": "Made-up bar",
-        "moving_mass_lbs": null,
-        "friction_lbs": null,
-        "uncertainty_lbs": null,
-        "method": null,
-        "measured_at": null,
-        "created_at": "2026-03-02T12:00:00.000Z"
-      }
     ]
   },
-  "bodyHash": "64f160ed6c6158b090b92919d1237db8f14246483b9012d8c584a85f3ffc5eaf",
+  "bodyHash": "70df1ac5c434068b098576d582e43566ee35ccbfeb8cab312c872a4851c76383",
   "parents": [],
   "notes": [],
-  "versionId": "4026f7c9ee594a42f07e454d13e2bdc92deb992375cd5bf831c5ba63faf0b881"
+  "versionId": "6a8d9e2a5ce8e73048aaf0e7700d903bed868cc002e1b2c7ffdbd4b23459f0fe"
 }
