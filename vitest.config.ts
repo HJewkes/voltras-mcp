@@ -46,7 +46,8 @@ const LOCAL_TIME_TEST_FILES = [
   'src/tools/__tests__/set-log-tools.test.ts',
   'src/tools/__tests__/weekly-checkin-anchor.test.ts',
 ];
-// tools/truecoach-retro imports src modules by relative path, so it rides this package's gates.
+// tools/truecoach-retro and tools/sync-server import src modules by relative path, so they ride
+// this package's gates.
 // Every store and migration file opens a store per test and walks the whole migration ladder,
 // and a loaded 2-core runner stretched single tests past 5 s (VW-461). One budget for all of
 // them, scoped by glob so no other file's timeout moves.
@@ -58,7 +59,10 @@ const STORE_SUITE_TEST_FILES = [
   'src/docs/__tests__/personas-catalog.test.ts',
 ];
 const STORE_SUITE_TIMEOUT_MS = 15_000;
-const ALL_TESTS_GLOB = ['src/**/*.{test,spec}.ts', 'tools/truecoach-retro/**/*.test.ts'];
+const ALL_TESTS_GLOB = [
+  'src/**/*.{test,spec}.ts',
+  'tools/{truecoach-retro,sync-server}/**/*.test.ts',
+];
 
 const alias = [
   { find: '@', replacement: resolve(__dirname, 'src') },
