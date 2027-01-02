@@ -149,8 +149,11 @@ export function kindsContract(makeStore: () => DeviceStore): void {
       expect(parkedOn(mac)).toEqual(['plan p-1: unknown_kind']);
 
       learnPlans(mac);
+      const steps: string[] = [];
+      await mac.device.sync((step) => void steps.push(step));
       await settle(mac, ipad);
 
+      expect(steps).not.toContain('park: saved');
       expect(parkedOn(mac)).toEqual([]);
       expect([...ipad.rigs.documents().keys()]).toEqual(['r-1', 'r-2']);
       expect(mac.plans.documents().has('p-1')).toBe(true);
@@ -287,6 +290,27 @@ export function kindsContract(makeStore: () => DeviceStore): void {
 
       expect(rigOf(mac, 'w-1')).toEqual({ id: 'r-1', rig: BAR });
       expect(parkedOn(mac)).toEqual(['plan p-1: needs_choice']);
+    });
+
+    it('tries a parked document again with the rules of its own kind only', async () => {
+      const { server, ipad, mac } = pair();
+      ipad.rigs.add('r-1', BAR);
+      await ipad.device.sync();
+      const asked: string[] = [];
+      mac.device.connectTo({
+        ...server,
+        version: async (id) => {
+          asked.push(id);
+          const reply = await server.version(id);
+          return { ...reply, version: { ...reply.version, body: { damaged: true } } };
+        },
+      });
+
+      await mac.device.sync();
+
+      expect(parkedOn(mac)).toEqual(['rig r-1: hash_mismatch']);
+      // Once from the feed, and once more at the end of the run.
+      expect(asked).toHaveLength(2);
     });
 
     it('asks for each page of the feed once, however many kinds there are', async () => {
