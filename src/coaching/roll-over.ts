@@ -80,7 +80,8 @@ function priorityOffers({ priorities }: BlockDraftInput): RolloverOffer[] {
     .map(({ ref, blocksHeld }) => {
       const text = `You have put ${priorityName(ref)} first for ${blocksHeld} blocks. Keep it, or pick something else to put first.`;
       const numbers = ['blocksBeforePriorityChange'] as const;
-      return { kind: 'change_priority', ref, reason: reasonOf('offer_priority', text, numbers) };
+      const reason = reasonOf('offer_priority', text, numbers);
+      return { kind: 'change_priority', ref, held: blocksHeld, reason };
     });
 }
 

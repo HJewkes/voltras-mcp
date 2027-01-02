@@ -488,7 +488,8 @@ export interface RolloverInput extends CoachInput {
 /** Something to put to the lifter. None of it is in `next` until they say yes. */
 export type RolloverOffer = { readonly reason: Reason } & (
   | { readonly kind: 'light_block'; readonly weeks: number }
-  | { readonly kind: 'change_priority'; readonly ref: string }
+  /** `held`: the blocks in a row it has been first. */
+  | { readonly kind: 'change_priority'; readonly ref: string; readonly held: number }
   | { readonly kind: 'days'; readonly from: number; readonly to: number }
 );
 
