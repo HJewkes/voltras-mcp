@@ -122,6 +122,7 @@ import {
   type CurrentBlockRead,
   type PlanningRead,
 } from '../plan/current-block.js';
+import { droppedDayIds } from '../plan/dropped-days.js';
 import { lintMuscleFrequencyChange, type FrequencyTemplate } from '../plan/muscle-frequency.js';
 import { buildPlanningBrief } from './plan-planning-brief.js';
 import { getTierSignal, type Tier, type TierConfidence, type TierSource } from './tier-signal.js';
@@ -1596,16 +1597,18 @@ function unplannedResult(read: CurrentBlockRead, state: 'gap' | 'upcoming'): NoN
   };
 }
 
-/** The first template with no assignment, in program order; only `onlyBlock` when given. */
+/** The first template neither done nor dropped, in program order; only `onlyBlock` when given. */
 async function walkForNextWorkout(
   state: ServerState,
   blocks: StoredTrainingBlock[],
   onlyBlock: StoredTrainingBlock | null = null,
 ): Promise<FoundWorkout | NoNextWorkout> {
+  const dropped = await droppedDayIds(state.store);
   for (const block of blocks) {
     if (onlyBlock !== null && block.id !== onlyBlock.id) continue;
     for (const week of await state.store.getTrainingWeeksForBlock(block.id)) {
       for (const template of await state.store.getWorkoutTemplatesForWeek(week.id)) {
+        if (dropped.has(template.id)) continue;
         if (await isWorkoutDone(state.store, template.id)) continue;
         const plannedExercises = await state.store.getPlannedExercisesForTemplate(template.id);
         return { template, plannedExercises, block, week };

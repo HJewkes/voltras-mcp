@@ -94,7 +94,7 @@ const trains = (lift: Exercise, muscle: TitanMuscleGroup): boolean =>
   targetsOf(lift).includes(muscle) &&
   lift.muscleGroups.some((group) => !isProxyMapping(group) && slugsOf(group).includes(muscle));
 
-function freeWeightOf(lift: Exercise): FreeWeight | null {
+export function freeWeightOf(lift: Exercise): FreeWeight | null {
   const item = lift.equipment[0];
   if (item?.name === 'Safety Squat Bar') return 'safety_squat_bar';
   const kinds: readonly FreeWeight[] = ['barbell', 'dumbbell', 'machine'];
