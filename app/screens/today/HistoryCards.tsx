@@ -105,14 +105,14 @@ export function LastTimeCard({ name, last }: { name: string; last: PastWorkout |
       <MetricGroup>
         <Metric align="start" size={size} label="Sets" value={String(last.sets)} />
         <Metric align="start" size={size} label="Reps" value={String(last.reps)} />
-        {last.totalLbs !== null && (
+        {last.liftedLbs !== null && (
           <Metric
             {...{ align: 'start', size, label: 'Total', unit: 'lb' }}
-            value={Math.round(last.totalLbs).toLocaleString('en-US')}
+            value={Math.round(last.liftedLbs).toLocaleString('en-US')}
           />
         )}
       </MetricGroup>
-      {last.totalLbs === null && (
+      {last.liftedLbs === null && (
         <Words size={15} isDim>
           Total not known: a set has no load on record.
         </Words>

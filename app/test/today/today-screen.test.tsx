@@ -71,7 +71,7 @@ describe('the workout', () => {
   test('a total that is not known says why', async () => {
     await openToday({
       change: (view) => {
-        const lastTime = { ...view.workout!.lastTime!, totalLbs: null };
+        const lastTime = { ...view.workout!.lastTime!, liftedLbs: null };
         return { ...view, workout: { ...view.workout!, lastTime } };
       },
     });

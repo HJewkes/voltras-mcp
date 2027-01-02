@@ -28,7 +28,8 @@ const set = (lbs: number | null, reps = 10): DoneSet => ({
   repsLeft: null,
 });
 const liftDay = (on: string, sets: DoneSet[], more: Partial<LiftDay> = {}): LiftDay => ({
-  ...{ on, sets, top: sets[0] ?? null, isEasy: false, isRecord: false },
+  ...{ on, sessionId: on, sets, top: sets[0] ?? null, bestSingle: null },
+  ...{ isEasy: false, isRecord: false },
   ...more,
 });
 
