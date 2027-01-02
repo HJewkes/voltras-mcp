@@ -1,7 +1,7 @@
 // What Build a block and the reviews read.
 
 import { COACH_NUMBERS } from '../../../coaching/numbers.js';
-import type { RolloverOffer, WeekChange } from '../../../coaching/types.js';
+import type { WeekChange } from '../../../coaching/types.js';
 import { addDays, daysBetween, mondayOf, weekdayName } from '../dates.js';
 import type {
   BlockEndView,
@@ -10,6 +10,8 @@ import type {
   DraftWeekView,
   LiftCompared,
   LiftGoal,
+  MuscleArea,
+  NextBlockOffer,
   NextBlockView,
   OfferedChange,
   PlannerAnswer,
@@ -18,7 +20,9 @@ import type {
 } from '../types.js';
 import { BY_RULE, because } from './reasons.js';
 import { CHANGES, CURRENT, PAST_BLOCKS, type Change } from './blocks.js';
+import { HELD } from './answers.js';
 import {
+  AREAS,
   attachmentsToAsk,
   avoidUnknown,
   DEFAULT_ANSWERS,
@@ -99,7 +103,9 @@ export function draftView(draft: Draft, year: Year): DraftView {
 
 export function buildView(year: Year): BuildView {
   const first = nextStart(year.day);
-  const answers = year.given.block ?? { ...DEFAULT_ANSWERS, startsOn: first };
+  const priorities = year.given.approved?.answers.first ?? DEFAULT_ANSWERS.first;
+  const usual = { ...DEFAULT_ANSWERS, first: priorities, startsOn: first };
+  const answers = year.given.block ?? usual;
   const made = makeDraft(answers, year.log);
   return {
     answers,
@@ -252,14 +258,20 @@ const [USUAL_DAYS, MORE_DAYS] = [DEFAULT_ANSWERS.days, DEFAULT_ANSWERS.days + 1]
 const lightBlock = BY_RULE.offerLightBlock(PAST_BLOCKS.length + 1, LIGHT_WEEKS);
 const moreDays = BY_RULE.offerMoreDays(USUAL_DAYS, MORE_DAYS);
 
+const otherPriority: NextBlockOffer = {
+  ...{ kind: 'change_priority', ref: HELD.ref, name: HELD.ref, held: HELD.blocks },
+  choices: AREAS.filter((area) => !DEFAULT_ANSWERS.first.includes(area)),
+  reason: BY_RULE.offerPriority(HELD.ref, HELD.blocks),
+};
+
 /** What the rules put to the lifter. One that was taken is gone, and so are all once approved. */
-export function offersOf({ given: { taken, approved } }: Year): RolloverOffer[] {
+export function offersOf({ given: { taken, approved } }: Year): NextBlockOffer[] {
   if (approved !== null) return [];
   return [
     ...(taken.isLight
       ? []
       : [{ kind: 'light_block', weeks: LIGHT_WEEKS, reason: lightBlock } as const]),
-    { kind: 'change_priority', ref: 'back', reason: BY_RULE.offerPriority('back', 2) },
+    ...(taken.first === null ? [otherPriority] : []),
     ...(taken.days === null
       ? [{ kind: 'days', from: USUAL_DAYS, to: MORE_DAYS, reason: moreDays } as const]
       : []),
@@ -275,18 +287,21 @@ const HEAVIER: Headline = {
   ),
   taken: null,
 };
-const KEPT: readonly Headline[] = [
-  {
-    title: 'Chest and back still come first',
-    reason: because('goal_missed', 'The row stopped one step short of its goal.'),
-    taken: null,
-  },
-  {
-    title: 'Dumbbell Incline Press in, Cable Incline Press out',
-    reason: because('swap_stalled', 'The cable one stayed at 95 lb for five weeks.'),
-    taken: null,
-  },
-];
+const SAME_FIRST: Headline = {
+  title: 'Chest and back still come first',
+  reason: because('goal_missed', 'The row stopped one step short of its goal.'),
+  taken: null,
+};
+const SWAPPED: Headline = {
+  title: 'Dumbbell Incline Press in, Cable Incline Press out',
+  reason: because('swap_stalled', 'The cable one stayed at 95 lb for five weeks.'),
+  taken: null,
+};
+const nowFirst = (to: MuscleArea): Headline => ({
+  title: `${to[0]!.toUpperCase()}${to.slice(1)} first, not ${HELD.ref}`,
+  reason: BY_RULE.priorityChanges(to, HELD.ref),
+  taken: { kind: 'change_priority', ref: HELD.ref, to },
+});
 function headlinesOf({ given: { taken } }: Year): Headline[] {
   const light: Headline = {
     title: `Train light for ${LIGHT_WEEKS} weeks`,
@@ -299,7 +314,8 @@ function headlinesOf({ given: { taken } }: Year): Headline[] {
     taken: { kind: 'days', to },
   });
   const more = taken.days === null ? [] : [days(taken.days)];
-  return [taken.isLight ? light : HEAVIER, ...more, ...KEPT];
+  const first = taken.first === null ? SAME_FIRST : nowFirst(taken.first);
+  return [taken.isLight ? light : HEAVIER, ...more, first, SWAPPED];
 }
 export function nextBlockView(year: Year): PlannerRead<NextBlockView> {
   if (year.day !== 'end') return NONE;

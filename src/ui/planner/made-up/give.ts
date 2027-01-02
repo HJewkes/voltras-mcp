@@ -3,8 +3,15 @@
 
 import type { Reason } from '../../../coaching/types.js';
 import { weekdayIndex } from '../dates.js';
-import type { AnswerResult, BlockAnswers, PlannerAnswer, TakenOffer } from '../types.js';
-import { NO_EDITS, type DayEdits, type Given } from './answers.js';
+import type {
+  AnswerResult,
+  BlockAnswers,
+  NextBlockOffer,
+  NextBlockRefusal,
+  PlannerAnswer,
+  TakenOffer,
+} from '../types.js';
+import { HELD, NO_EDITS, type DayEdits, type Given, type TakenOffers } from './answers.js';
 import { CHANGES } from './blocks.js';
 import { BY_RULE, because, type OwnCode } from './reasons.js';
 import { draftRow, makeDraft, type Draft, type DraftRow } from './draft.js';
@@ -17,7 +24,9 @@ import type { Year } from './year.js';
 type Outcome = Partial<Given> | { readonly why: Reason };
 type Answer<K extends PlannerAnswer['kind']> = Extract<PlannerAnswer, { kind: K }>;
 
-const refuse = (code: OwnCode, text: string): { why: Reason } => ({ why: because(code, text) });
+const refuse = (code: OwnCode | NextBlockRefusal, text: string): { why: Reason } => ({
+  why: because(code, text),
+});
 const GONE = refuse('not_in_plan', 'That is no longer in your plan.');
 const WRONG_LOAD = refuse('wrong_load', 'That load does not fit this lift.');
 const WRONG_SETS = refuse('wrong_sets', 'A lift needs at least one set.');
@@ -179,25 +188,54 @@ function settleWeek({ week, seen }: Answer<'settle_week'>, year: Year): Outcome 
   return { changes: Object.fromEntries(rest), isWeekSettled: true };
 }
 
+// --- the next block ---
+
+const ANSWERED = refuse('ADVISORY_ALREADY_ANSWERED', 'This block is already in your program.');
+const NOT_OFFERED = refuse('OFFER_NOT_MADE', 'That is not one of the offers now.');
+const ALREADY_FIRST = refuse('ALREADY_FIRST', 'That is already first.');
+
+function isOffered(made: NextBlockOffer, offer: TakenOffer): boolean {
+  if (made.kind === 'days') return offer.kind === 'days' && made.to === offer.to;
+  if (made.kind === 'light_block') return offer.kind === 'light_block';
+  return offer.kind === 'change_priority' && made.ref === offer.ref;
+}
 function takeOffer(offer: TakenOffer, year: Year): Outcome {
   const { given, day } = year;
   if (day !== 'end') return NO_REVIEW;
-  const isThere = offersOf(year).some(
-    (one) =>
-      one.kind === offer.kind &&
-      (one.kind !== 'days' || offer.kind !== 'days' || one.to === offer.to),
-  );
-  if (!isThere) return MOVED_ON;
-  const more = offer.kind === 'light_block' ? { isLight: true } : { days: offer.to };
-  return { taken: { ...given.taken, ...more } };
+  if (given.approved !== null) return ANSWERED;
+  const made = offersOf(year).find((one) => isOffered(one, offer));
+  if (made === undefined) return NOT_OFFERED;
+  const isChoice =
+    made.kind !== 'change_priority' ||
+    (offer.kind === 'change_priority' && made.choices.includes(offer.to));
+  return isChoice ? { taken: { ...given.taken, ...takenWith(offer) } } : ALREADY_FIRST;
+}
+function takenWith(offer: TakenOffer): Partial<TakenOffers> {
+  switch (offer.kind) {
+    case 'light_block':
+      return { isLight: true };
+    case 'days':
+      return { days: offer.to };
+    case 'change_priority':
+      return { first: offer.to };
+  }
 }
 function undoOffer(offer: TakenOffer, { given, day }: Year): Outcome {
   if (day !== 'end') return NO_REVIEW;
-  const { taken, approved } = given;
-  const isTaken = offer.kind === 'light_block' ? taken.isLight : taken.days === offer.to;
-  if (!isTaken || approved !== null) return MOVED_ON;
-  const less = offer.kind === 'light_block' ? { isLight: false } : { days: null };
-  return { taken: { ...taken, ...less } };
+  if (given.approved !== null) return ANSWERED;
+  const less = takenWithout(offer, given.taken);
+  return less === null ? NOT_OFFERED : { taken: { ...given.taken, ...less } };
+}
+/** `null`: that offer is not taken. */
+function takenWithout(offer: TakenOffer, taken: TakenOffers): Partial<TakenOffers> | null {
+  switch (offer.kind) {
+    case 'light_block':
+      return taken.isLight ? { isLight: false } : null;
+    case 'days':
+      return taken.days === offer.to ? { days: null } : null;
+    case 'change_priority':
+      return taken.first === offer.to && offer.ref === HELD.ref ? { first: null } : null;
+  }
 }
 
 function outcomeOf(answer: PlannerAnswer, year: Year): Outcome {

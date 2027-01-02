@@ -1,7 +1,7 @@
 // The block the rules propose next: what changes and why, and its first week.
 
 import { View } from 'react-native';
-import type { RolloverOffer } from '../../../src/coaching/types';
+import type { Reason } from '../../../src/coaching/types';
 import { needsLine } from '../../../src/ui/planner/attachment-words';
 import { weekdayName } from '../../../src/ui/planner/dates';
 import { loadText } from '../../../src/ui/planner/load-words';
@@ -18,13 +18,20 @@ import type {
 import { Screen } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
 import { Between, NotSaved, Tiles } from './parts';
-import { offerTitle, takenOf } from './offers';
+import { plainTaken, plainTitle, type PlainOffer } from './offers';
+import { PriorityPicker } from './PriorityPicker';
 import { useDecision, type Decision } from './use-decision';
 import { range, setsWords } from './words';
 
-export function NextBlockPage({ view }: { view: NextBlockView }) {
+interface NextBlockPageProps {
+  view: NextBlockView;
+  /** Why the last answer was refused. The block was read again since. */
+  refused: Reason | null;
+  onRefused: (why: Reason) => void;
+}
+export function NextBlockPage({ view, refused, onRefused }: NextBlockPageProps) {
   const isWide = useFrameSize() === 'wide';
-  const decision = useDecision(view);
+  const decision = useDecision(view, refused, onRefused);
   const { draft, headlines, offers } = view;
   const { startsOn, endsOn, gaps, unknowns } = draft;
   return (
@@ -43,9 +50,13 @@ export function NextBlockPage({ view }: { view: NextBlockView }) {
           </Panel>
           {offers.length > 0 && (
             <Panel title="You could also">
-              {offers.map((offer) => (
-                <Offer key={offer.reason.code} offer={offer} decision={decision} />
-              ))}
+              {offers.map((offer) =>
+                offer.kind === 'change_priority' ? (
+                  <PriorityPicker key={offer.ref} offer={offer} decision={decision} />
+                ) : (
+                  <Offer key={offer.kind} offer={offer} decision={decision} />
+                ),
+              )}
             </Panel>
           )}
           {[...gaps, ...unknowns.map(({ text }) => text)].map((text) => (
@@ -86,20 +97,16 @@ function Change({ headline, view, decision }: ChangeProps) {
 }
 
 /** A tap proposes the block again with the offer in it. Nothing is approved. */
-function Offer({ offer, decision }: { offer: RolloverOffer; decision: Decision }) {
-  const taken = takenOf(offer);
-  const title = offerTitle(offer);
-  const why = shortReason(offer.reason);
-  if (taken === null) return <Why title={title} text={why} />;
+function Offer({ offer, decision }: { offer: PlainOffer; decision: Decision }) {
   return (
     <View style={{ gap: 4 }}>
       <Act
         isDisabled={decision.isOpen}
-        onPress={() => decision.give({ kind: 'take_offer', offer: taken })}
+        onPress={() => decision.give({ kind: 'take_offer', offer: plainTaken(offer) })}
       >
-        {title}
+        {plainTitle(offer)}
       </Act>
-      <Words isDim>{why}</Words>
+      <Words isDim>{shortReason(offer.reason)}</Words>
     </View>
   );
 }

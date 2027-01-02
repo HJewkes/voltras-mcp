@@ -9,6 +9,7 @@ const ROLLOVER: Record<string, string> = {
   offer_light_block: 'You have trained ',
   offer_priority: 'You have put ',
   offer_more_days: 'You have held ',
+  priority_changes: 'Accepting this draft also puts ',
 };
 /** Codes the coaching rules give (VW-1300), with the sentence up to its first filled-in word. */
 const RULES: Record<string, string> = {

@@ -16,6 +16,7 @@ import type { PlanLoad } from '../types.js';
 /** Every code the rules put on a lift's load, sets or reps, or on a change (VW-1300). */
 const LIFT_CODES = [
   ...['load_light_for_fewer_reps', 'offer_light_block', 'offer_priority', 'offer_more_days'],
+  'priority_changes',
   ...[
     'offer_fewer_days',
     'load_up',

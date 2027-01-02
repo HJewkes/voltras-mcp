@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AttachmentAnswers } from '../../../coaching/types.js';
 import type { PlannerSource } from '../source.js';
 import type {
+  NextBlockOffer,
   PlanLift,
   PlanLoad,
   PlannerQuery,
@@ -22,7 +23,7 @@ export interface PlannerUnderTest {
   workoutDay(): PlannerSource;
   /** A weekly review is due, with at least two changes offered. */
   reviewDay(): PlannerSource;
-  /** A block is over, and the next one is proposed with an offer that can be taken. */
+  /** A block is over, and the next one is proposed with offers, one of them to change a priority. */
   blockEnd(): PlannerSource;
   /** One day of this week was missed, and a free day is left. */
   missedDay(): PlannerSource;
@@ -300,14 +301,32 @@ function describeAttachments(given: PlannerUnderTest): void {
   });
 }
 
+/** Each answer that takes this offer. */
+function waysToTake(offer: NextBlockOffer): TakenOffer[] {
+  switch (offer.kind) {
+    case 'light_block':
+      return [{ kind: 'light_block' }];
+    case 'days':
+      return [{ kind: 'days', to: offer.to }];
+    case 'change_priority':
+      return offer.choices.map((to) => ({ kind: 'change_priority', ref: offer.ref, to }));
+  }
+}
+
 function describeNextBlock(given: PlannerUnderTest): void {
   describe('an offer on the next block', () => {
     const proposed = (source: PlannerSource) => view(source, { page: 'next_block' });
+    const inProposal = async (source: PlannerSource): Promise<TakenOffer[]> =>
+      (await proposed(source)).headlines.flatMap(({ taken }) => taken ?? []);
     async function takeOne(source: PlannerSource) {
-      const { offers } = await proposed(source);
-      const offer = offers.find((one) => one.kind !== 'change_priority');
+      const offer = (await proposed(source)).offers.flatMap(waysToTake)[0];
       if (offer === undefined) throw new Error('no offer');
       return { offer, result: await source.answer({ kind: 'take_offer', offer }, tap()) };
+    }
+    async function priority(source: PlannerSource) {
+      const offer = (await proposed(source)).offers.find(({ kind }) => kind === 'change_priority');
+      if (offer?.kind !== 'change_priority') throw new Error('no priority to change');
+      return offer;
     }
 
     it('proposes another block when it is taken, and approves nothing', async () => {
@@ -323,20 +342,46 @@ function describeNextBlock(given: PlannerUnderTest): void {
     });
 
     it('shows as taken on exactly one headline, as it was taken', async () => {
-      const { headlines, offers } = await proposed(given.blockEnd());
-      const offered = offers.flatMap((one): TakenOffer[] => {
-        if (one.kind === 'change_priority') return [];
-        return [one.kind === 'days' ? { kind: 'days', to: one.to } : { kind: one.kind }];
-      });
-      expect(headlines.flatMap(({ taken }) => taken ?? [])).toEqual([]);
-      expect(offered.length).toBeGreaterThan(0);
+      expect(await inProposal(given.blockEnd())).toEqual([]);
 
-      for (const offer of offered) {
+      for (const offer of (await proposed(given.blockEnd())).offers.flatMap(waysToTake)) {
         const source = given.blockEnd();
         await source.answer({ kind: 'take_offer', offer }, tap());
-        const after = await proposed(given.reopen(source));
-        expect(after.headlines.flatMap(({ taken }) => taken ?? [])).toEqual([offer]);
+        expect(await inProposal(given.reopen(source))).toEqual([offer]);
       }
+    });
+
+    it('to change a priority says how long it was first, and what can take its place', async () => {
+      const { ref, held, name, choices } = await priority(given.blockEnd());
+
+      expect(held).toBeGreaterThan(0);
+      expect(name).not.toBe('');
+      expect(choices.length).toBeGreaterThan(0);
+      expect(choices).not.toContain(ref);
+    });
+
+    it('to change a priority is made for one at a time', async () => {
+      const source = given.blockEnd();
+      const { ref, choices } = await priority(source);
+      const offer = { kind: 'change_priority', ref, to: choices[0]! } as const;
+      await source.answer({ kind: 'take_offer', offer }, tap());
+
+      const { offers } = await proposed(source);
+      expect(offers.map(({ kind }) => kind)).not.toContain('change_priority');
+    });
+
+    it('is refused with a code a screen has words for', async () => {
+      const source = given.blockEnd();
+      const { offer } = await takeOne(source);
+      const gone = await source.answer({ kind: 'take_offer', offer }, tap());
+      await source.answer({ kind: 'approve_next_block' }, tap());
+      const late = await source.answer({ kind: 'undo_offer', offer }, tap());
+
+      expect(gone).toMatchObject({ outcome: 'refused', why: { code: 'OFFER_NOT_MADE' } });
+      expect(late).toMatchObject({
+        outcome: 'refused',
+        why: { code: 'ADVISORY_ALREADY_ANSWERED' },
+      });
     });
 
     it('is refused once it is gone', async () => {
@@ -362,7 +407,7 @@ function describeNextBlock(given: PlannerUnderTest): void {
     it('cannot be undone when it was not taken', async () => {
       const source = given.blockEnd();
       const before = await proposed(source);
-      const offer = before.offers.find((one) => one.kind !== 'change_priority')!;
+      const offer = before.offers.flatMap(waysToTake)[0]!;
       const result = await source.answer({ kind: 'undo_offer', offer }, tap());
 
       expect(result.outcome).toBe('refused');

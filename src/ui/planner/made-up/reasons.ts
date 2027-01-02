@@ -4,6 +4,7 @@
 
 import { COACH_NUMBERS } from '../../../coaching/numbers.js';
 import type { Reason } from '../../../coaching/types.js';
+import type { NextBlockRefusal } from '../types.js';
 import { specFor } from './lifts.js';
 
 const BLOCKS_HELD = COACH_NUMBERS.steadyBlocksBeforeAddedDay.value;
@@ -75,6 +76,8 @@ export const BY_RULE = {
       `You have put ${ref} first for ${held} blocks. Keep it, or pick something else to put first.`,
       ['blocksBeforePriorityChange'],
     ),
+  priorityChanges: (to: string, from: string | number): Reason =>
+    rule('priority_changes', `Accepting this draft also puts ${to} first in place of ${from}.`),
   offerMoreDays: (from: number, to: number): Reason =>
     rule(
       'offer_more_days',
@@ -112,4 +115,4 @@ export const OWN_CODES = [
 ] as const;
 export type OwnCode = (typeof OWN_CODES)[number];
 
-export const because = (code: OwnCode, text: string): Reason => rule(code, text);
+export const because = (code: OwnCode | NextBlockRefusal, text: string): Reason => rule(code, text);

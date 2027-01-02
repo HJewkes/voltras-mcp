@@ -44,6 +44,7 @@ const SHORT: Readonly<Record<string, (lifted: Lifted) => string>> = {
   swap_stall: () => 'The old lift stopped going up.',
   offer_light_block: () => 'Many hard blocks in a row.',
   offer_priority: () => 'First for a while now.',
+  priority_changes: () => 'It changes when you use this block.',
   offer_more_days: () => 'You keep to your days.',
   offer_fewer_days: () => 'You missed some days.',
   swapped_today: () => 'Swapped for today.',
