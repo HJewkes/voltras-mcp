@@ -120,7 +120,7 @@ function DayWords(props: {
         {day === undefined ? empty : shortName(day.name)}
       </Words>
       {said !== null && (
-        <Words size={12} isDim lines={1}>
+        <Words size={11} isDim lines={1}>
           {said}
         </Words>
       )}
