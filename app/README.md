@@ -78,8 +78,7 @@ platform, and builds at the same time overwrite it.
 `runtime/` starts and stops what `../src` does on the server, with no screen and on practice units only.
 `startRuntime` opens the database and connects nothing. `stopRuntime` saves an open set, ends the links
 and closes the database; the workout stays open in it. `check:store` runs a whole workout this way, with
-a restart halfway. It takes about 15 seconds longer than the store's own checks, because the sets take
-their real time.
+a restart halfway.
 
 ## How shared code works
 
