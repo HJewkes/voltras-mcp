@@ -441,6 +441,13 @@ bar: the cable still for 7 s on fresh frames, holding at least half the set load
 lockout by more than a quarter of the range the set's finished reps covered. Any phase counts, so a
 bar on the lifter after a failed rep is a stall too. The owner chose the 7 s delay on 2026-12-06.
 
+Before rep 1, a bar that started nearer the top than the bottom and came down at least 20 cm
+under load is watched as well, against the range it came down. The delay there is 10 s, because no
+rep has shown the range. The 10 s and the 20 cm are our choices, not measured. So a lifter who
+rests still at the bottom for 10 s before rep 1, with the cables still pulling, is released: both
+units drop the load, the voice says "Released.", and the load has to be put on again. Moving the
+bar, or a slack cable, starts the count again. A rep 1 that starts at the bottom is not covered.
+
 When it holds, every unit on the bar is unloaded in the same tick, with no agent turn.
 Only then does the server speak one line and publish `stall_released`. A unit that does
 not confirm gets a bounded number of further writes; if any still does not confirm,

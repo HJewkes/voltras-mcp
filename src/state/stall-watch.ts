@@ -42,6 +42,17 @@ export const STALL_MIN_RANGE_M = 0.1;
  */
 export const STALL_FINISHED_REP_FRACTION = 0.75;
 
+/**
+ * How long a lifter must stay stalled when only a descent gives the range: the bar came off
+ * the rack, went down, and no rep has followed. Our choice, not the owner's and not measured.
+ * Nothing in the code knows how long lifters rest there, so it is longer than
+ * {@link STALL_RELEASE_HOLD_MS}, which has a rep behind it.
+ */
+export const STALL_DESCENT_HOLD_MS = 10_000;
+
+/** A descent shorter than this is settling under the bar. Our choice. */
+export const STALL_MIN_DESCENT_M = 0.2;
+
 /** The set's range of motion, in metres of cable extension. Lockout is the top. */
 export interface StallRange {
   bottomM: number;
@@ -52,6 +63,13 @@ export interface StallRange {
 export interface StallArming {
   range: StallRange;
   loadLbs: number;
+  /** How long the stall must hold before the release. */
+  holdMs: number;
+}
+
+/** Where the bar has been under load since the set opened. */
+export interface StallTravel extends StallRange {
+  startM: number;
 }
 
 export interface StallWatch {
@@ -63,7 +81,8 @@ export interface StallWatch {
    * while the arming rests on the newest rep, which each frame can still change.
    */
   armedAtReps?: number;
-  /** Absent until a finished rep gives the range: rep 1 is never covered. */
+  travel?: StallTravel;
+  /** Absent until a finished rep, or a descent from the rack, gives the range. */
   arming?: StallArming;
   /** The run of frames that were still, under load and short of lockout. */
   run: CableRestTracker;
@@ -113,6 +132,33 @@ export function isBackAtBottom(rep: Rep): boolean {
   return upM >= needM && downM >= needM;
 }
 
+/** Widen the travel to take in one frame. A frame not under load says nothing about the lift. */
+export function noteTravel(
+  travel: StallTravel | undefined,
+  { phaseKnown, positionM, forceLbs }: StallSample,
+  loadLbs: number | undefined,
+): StallTravel | undefined {
+  if (!phaseKnown || loadLbs === undefined || loadLbs <= 0) return travel;
+  if (forceLbs < loadLbs * STALL_MIN_FORCE_FRACTION) return travel;
+  const { startM, bottomM, topM } = travel ?? {
+    startM: positionM,
+    bottomM: positionM,
+    topM: positionM,
+  };
+  return { startM, bottomM: Math.min(bottomM, positionM), topM: Math.max(topM, positionM) };
+}
+
+/**
+ * The range a descent from the rack covered. The bar must have started nearer the top than the
+ * bottom: a set that starts at the bottom has its range from rep 1, which stays exempt.
+ */
+export function rangeOfDescent(travel: StallTravel | undefined): StallRange | undefined {
+  if (travel === undefined) return undefined;
+  const { startM, bottomM, topM } = travel;
+  if (topM - bottomM < STALL_MIN_DESCENT_M || topM - startM >= startM - bottomM) return undefined;
+  return { bottomM, topM };
+}
+
 /** One frame that is still, carries at least half the load, and sits short of lockout. */
 export function isStallSample(arming: StallArming, sample: StallSample): boolean {
   if (!isStillSample(sample)) return false;
@@ -141,7 +187,9 @@ export function stalledForMs(watch: StallWatch, nowMs: number): number {
   return lastFrameAt - stillSince;
 }
 
-/** True once a stall has held for the full release hold and has not yet fired. */
+/** True once a stall has held for as long as its arming asks and has not yet fired. */
 export function isStallDue(watch: StallWatch, nowMs: number): boolean {
-  return watch.firedAt === undefined && stalledForMs(watch, nowMs) >= STALL_RELEASE_HOLD_MS;
+  const { arming, firedAt } = watch;
+  if (arming === undefined || firedAt !== undefined) return false;
+  return stalledForMs(watch, nowMs) >= arming.holdMs;
 }
