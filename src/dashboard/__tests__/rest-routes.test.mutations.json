@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "a rest tap pushes no snapshot to the open streams",
-      "file": "src/dashboard/server.ts",
+      "file": "src/dashboard/live-feed.ts",
       "find": "event.type === 'set' || event.type === 'rest' || event.type === 'stopping'",
       "replace": "event.type === 'set' || event.type === 'stopping'",
       "kills": ["a rest tap pushes the new rest to every open stream"]
@@ -17,7 +17,7 @@
     },
     {
       "name": "the snapshot names a running rest while a set is open",
-      "file": "src/dashboard/server.ts",
+      "file": "src/dashboard/snapshot-builder.ts",
       "find": "  return isSetOpen ? { restId: null, elapsedMs: null, taps: [] } : reading;",
       "replace": "  return isSetOpen && false ? { restId: null, elapsedMs: null, taps: [] } : reading;",
       "kills": [

@@ -1,6 +1,6 @@
 // SqliteSessionStore — the only built-in implementation of `SessionStore`.
 //
-// Backed by Node 22's built-in `node:sqlite`. Schema is embedded as a
+// Runs on any `SqlDriver` (`driver.ts`); `open` uses the Node one. Schema is embedded as a
 // constant and versioned via `PRAGMA user_version`; mismatched DBs are
 // rejected with `SCHEMA_INCOMPATIBLE` (R17, no automatic migration in v1).
 // On open, a small write probe (`BEGIN IMMEDIATE` / `COMMIT`) acquires and
@@ -21,7 +21,6 @@
 import { UserFacingError } from '../user-facing-error.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
-import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import type { BaselineKey, Rep } from '@voltras/workout-analytics';
 import { log } from '../logger.js';
 import {
@@ -48,6 +47,8 @@ import type { AccountabilityState, ProactiveSend } from '../accountability/types
 import { fitOptimalMvt } from '../analytics/optimal-mvt.js';
 import { BODY_FAT_SOURCES, isBodyFatSource } from '../analytics/body-fat-sources.js';
 import { BUSY_TIMEOUT_MS } from './busy-timeout.js';
+import { isThenable, type SqlDriver, type SqlStatement } from './driver.js';
+import { openNodeDriver } from './node-driver.js';
 import { inMigrationTransaction } from './migration-transaction.js';
 import { isLeannessBand, LEANNESS_BANDS } from './leanness-band.js';
 import {
@@ -1630,7 +1631,7 @@ const MIGRATE_V2_TO_V3_SQL = `-- v2→v3 schema additions are folded into SCHEMA
  * when `sets` already carries `is_warmup`. `DEFAULT 0` backfills every existing
  * row as a working set.
  */
-function migrateV3ToV4(db: DatabaseSync): void {
+function migrateV3ToV4(db: SqlDriver): void {
   // `columnNames` reads `table_xinfo`, not `table_info`. That distinction is
   // load-bearing as of v6: `is_warmup` became a GENERATED column, and
   // `table_info` omits generated columns entirely — so a `table_info` probe
@@ -1674,7 +1675,7 @@ function migrateV3ToV4(db: DatabaseSync): void {
  * downstream; a plausible wrong value is not. Existing rows are otherwise
  * untouched — `ADD COLUMN` rewrites no row data.
  */
-function migrateV4ToV5(db: DatabaseSync): void {
+function migrateV4ToV5(db: SqlDriver): void {
   const names = columnNames(db, 'sets');
   if (!names.has('slot')) db.exec(`ALTER TABLE sets ADD COLUMN slot TEXT`);
   if (!names.has('device_id')) db.exec(`ALTER TABLE sets ADD COLUMN device_id TEXT`);
@@ -1709,7 +1710,7 @@ const MIGRATE_V5_TO_V6_SQL = `-- v5→v6 schema additions are folded into SCHEMA
  * `sets.is_warmup` as missing and every `ADD COLUMN` guard keyed on it would
  * fire against a column that is already there.
  */
-function columnNames(db: DatabaseSync, table: string): Set<string> {
+function columnNames(db: SqlDriver, table: string): Set<string> {
   const columns = db.prepare(`PRAGMA table_xinfo(${table})`).all() as { name: string }[];
   return new Set(columns.map((c) => c.name));
 }
@@ -1720,7 +1721,7 @@ function columnNames(db: DatabaseSync, table: string): Set<string> {
  * DBs whose `SCHEMA_SQL` already declares the column, so the probe is
  * load-bearing rather than defensive.
  */
-function addColumnIfMissing(db: DatabaseSync, table: string, column: string, ddl: string): void {
+function addColumnIfMissing(db: SqlDriver, table: string, column: string, ddl: string): void {
   if (columnNames(db, table).has(column)) return;
   db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
 }
@@ -1730,7 +1731,7 @@ function addColumnIfMissing(db: DatabaseSync, table: string, column: string, ddl
  * v6 attributes every pre-existing row to this id, so it must exist before any
  * backfill references it.
  */
-function seedLocalUser(db: DatabaseSync): void {
+function seedLocalUser(db: SqlDriver): void {
   db.prepare(
     `INSERT INTO users (id, display_name, created_at, is_default)
      VALUES (?, ?, ?, 1)
@@ -1763,7 +1764,7 @@ function seedLocalUser(db: DatabaseSync): void {
  * an FK parent (`program_assignments` cascades off it), which makes a rebuild
  * a data-loss hazard rather than merely slower.
  */
-function migrateV6ToV7(db: DatabaseSync): void {
+function migrateV6ToV7(db: SqlDriver): void {
   seedLocalUser(db);
 
   addColumnIfMissing(db, 'sessions', 'user_id', 'TEXT REFERENCES users(id)');
@@ -1817,7 +1818,7 @@ function migrateV6ToV7(db: DatabaseSync): void {
  * old one. `ALTER TABLE ... RENAME COLUMN` needs SQLite 3.25+, which the
  * generated columns already in use comfortably exceed.
  */
-function migrateV7ToV8(db: DatabaseSync): void {
+function migrateV7ToV8(db: SqlDriver): void {
   const names = columnNames(db, 'sets');
   if (!names.has('firmware_rep_duration_ms')) return;
   if (names.has('firmware_summary_duration_ms')) return;
@@ -1848,7 +1849,7 @@ function migrateV7ToV8(db: DatabaseSync): void {
  * v6→v7 rebuild created the old one. `columnNames` reads `table_xinfo`, which
  * matters here: `sets` carries a generated column that `table_info` omits.
  */
-function migrateV8ToV9(db: DatabaseSync): void {
+function migrateV8ToV9(db: SqlDriver): void {
   const names = columnNames(db, 'sets');
   if (!names.has('inverse_chains')) return;
   if (names.has('inverse_chains_lbs')) return;
@@ -1872,7 +1873,7 @@ function migrateV8ToV9(db: DatabaseSync): void {
  * but versioned rather than folded into `createV7SetsIndexes` because that
  * function's contract is specifically "indexes naming v6-only columns".
  */
-function migrateV9ToV10(db: DatabaseSync): void {
+function migrateV9ToV10(db: SqlDriver): void {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_sets_exercise_session ON sets(exercise_id, session_id)`);
 }
 
@@ -1902,7 +1903,7 @@ function migrateV9ToV10(db: DatabaseSync): void {
  * generated `is_warmup` column) because `applyMigrations` also runs on fresh
  * DBs whose `SCHEMA_SQL` already declares the column.
  */
-function migrateV10ToV11(db: DatabaseSync): void {
+function migrateV10ToV11(db: SqlDriver): void {
   if (columnNames(db, 'sets').has('velocity_units')) return;
   db.exec(`
     ALTER TABLE sets ADD COLUMN velocity_units TEXT
@@ -1924,7 +1925,7 @@ function migrateV10ToV11(db: DatabaseSync): void {
  * Probed with `columnNames` because `applyMigrations` also runs on fresh DBs
  * whose `SCHEMA_SQL` already declares both.
  */
-function migrateV11ToV12(db: DatabaseSync): void {
+function migrateV11ToV12(db: SqlDriver): void {
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_failure_anchors_set_filter
       ON failure_anchors(set_id, filter_version)
@@ -1946,7 +1947,7 @@ function migrateV11ToV12(db: DatabaseSync): void {
  * Probed with `columnNames` because `applyMigrations` also runs on fresh DBs
  * whose `SCHEMA_SQL` already declares both columns.
  */
-function migrateV12ToV13(db: DatabaseSync): void {
+function migrateV12ToV13(db: SqlDriver): void {
   const columns = columnNames(db, 'sets');
   if (!columns.has('auto_created_by')) {
     db.exec(`
@@ -1974,7 +1975,7 @@ function migrateV12ToV13(db: DatabaseSync): void {
  * Probed with `columnNames` because `applyMigrations` also runs on fresh DBs
  * whose `SCHEMA_SQL` already declares both columns.
  */
-function migrateV13ToV14(db: DatabaseSync): void {
+function migrateV13ToV14(db: SqlDriver): void {
   if (!columnNames(db, 'workout_templates').has('external_id')) {
     db.exec(`ALTER TABLE workout_templates ADD COLUMN external_id TEXT`);
   }
@@ -2001,7 +2002,7 @@ function migrateV13ToV14(db: DatabaseSync): void {
  * Probed with `columnNames` because `applyMigrations` also runs on fresh DBs
  * whose `SCHEMA_SQL` already declares all three columns.
  */
-function migrateV14ToV15(db: DatabaseSync): void {
+function migrateV14ToV15(db: SqlDriver): void {
   for (const table of ['sets', 'sessions', 'failure_anchors']) {
     if (columnNames(db, table).has('lifter')) continue;
     db.exec(`ALTER TABLE ${table} ADD COLUMN lifter TEXT`);
@@ -2016,7 +2017,7 @@ function migrateV14ToV15(db: DatabaseSync): void {
  * an existing free-text goal may be any of the three, and guessing which would
  * manufacture a self-report the lifter never gave.
  */
-function migrateV15ToV16(db: DatabaseSync): void {
+function migrateV15ToV16(db: SqlDriver): void {
   const existing = columnNames(db, 'training_profile');
   for (const column of ['current_baseline', 'effort_tolerance', 'target']) {
     if (existing.has(column)) continue;
@@ -2032,7 +2033,7 @@ function migrateV15ToV16(db: DatabaseSync): void {
  * "never asked", not "no injuries" — the two are different answers and
  * `profile.get_onboarding_gaps` reports the first as a gap.
  */
-function migrateV16ToV17(db: DatabaseSync): void {
+function migrateV16ToV17(db: SqlDriver): void {
   const existing = columnNames(db, 'training_profile');
   for (const column of ['injuries_json', 'named_program_history']) {
     if (existing.has(column)) continue;
@@ -2044,7 +2045,7 @@ function migrateV16ToV17(db: DatabaseSync): void {
  * v17 -> v18: `planned_exercises.training_intent` (VW-266). Pre-v18 rows read
  * as no intent stated, which is what they are — nothing asked the coach.
  */
-function migrateV17ToV18(db: DatabaseSync): void {
+function migrateV17ToV18(db: SqlDriver): void {
   addColumnIfMissing(db, 'planned_exercises', 'training_intent', 'TEXT');
 }
 
@@ -2054,7 +2055,7 @@ function migrateV17ToV18(db: DatabaseSync): void {
  * as no card recorded, which is what they are: nothing asked for one before
  * `exercise.confirm_setup` grew the `card` argument.
  */
-function migrateV18ToV19(db: DatabaseSync): void {
+function migrateV18ToV19(db: SqlDriver): void {
   const existing = columnNames(db, 'exercise_setups');
   if (!existing.has('setup_anchor')) {
     db.exec(
@@ -2077,7 +2078,7 @@ function migrateV18ToV19(db: DatabaseSync): void {
  * is not the same as having been through it and come out `planned`. The
  * reducer seeds the first row itself.
  */
-function migrateV19ToV20(db: DatabaseSync): void {
+function migrateV19ToV20(db: SqlDriver): void {
   db.exec(ACCOUNTABILITY_STATE_DDL);
 }
 
@@ -2093,7 +2094,7 @@ function migrateV19ToV20(db: DatabaseSync): void {
  * not exist yet at that point. Same reason `idx_sets_exercise_session` sits in
  * `migrateV9ToV10`.
  */
-function migrateV20ToV21(db: DatabaseSync): void {
+function migrateV20ToV21(db: SqlDriver): void {
   for (const column of ['user_id', 'exercise_id', 'session_id'] as const) {
     addColumnIfMissing(db, 'isometric_measurements', column, 'TEXT');
   }
@@ -2112,7 +2113,7 @@ function migrateV20ToV21(db: DatabaseSync): void {
  * exclusion a caller applies is on a MISMATCHED equation, not an absent one.
  * No index: nothing filters or sorts by this column.
  */
-function migrateV21ToV22(db: DatabaseSync): void {
+function migrateV21ToV22(db: SqlDriver): void {
   addColumnIfMissing(db, 'isometric_measurements', 'asymmetry_equation', 'TEXT');
 }
 
@@ -2123,7 +2124,7 @@ function migrateV21ToV22(db: DatabaseSync): void {
  * NULL `optimal_mvt` reads as "no fit", which is what every consumer already
  * falls back from. No index: nothing filters or sorts by a threshold.
  */
-function migrateV22ToV23(db: DatabaseSync): void {
+function migrateV22ToV23(db: SqlDriver): void {
   addColumnIfMissing(db, 'exercise_baselines', 'optimal_mvt', 'REAL');
   addColumnIfMissing(db, 'exercise_baselines', 'optimal_mvt_error_pct', 'REAL');
   addColumnIfMissing(db, 'exercise_baselines', 'optimal_mvt_sample_size', 'INTEGER');
@@ -2136,7 +2137,7 @@ function migrateV22ToV23(db: DatabaseSync): void {
  * optimisation over a selected corpus, so the only honest way to populate a row
  * is to run the fit, which `rir_velocity.fit` does on demand.
  */
-function migrateV23ToV24(db: DatabaseSync): void {
+function migrateV23ToV24(db: SqlDriver): void {
   db.exec(RIR_VELOCITY_MODELS_DDL);
 }
 
@@ -2146,7 +2147,7 @@ function migrateV23ToV24(db: DatabaseSync): void {
  * a manufactured 'normal' would read as a real answer, so absent stays
  * absent. No index: nothing filters or sorts by it.
  */
-function migrateV24ToV25(db: DatabaseSync): void {
+function migrateV24ToV25(db: SqlDriver): void {
   addColumnIfMissing(db, 'sessions', 'pre_session_carbs_level', 'TEXT');
   addColumnIfMissing(db, 'sessions', 'pre_session_carbs_hours_since_meal', 'REAL');
 }
@@ -2158,7 +2159,7 @@ function migrateV24ToV25(db: DatabaseSync): void {
  * `migrateV11ToV12`'s `idx_failure_anchors_set_filter`, every DB on disk has
  * zero rows here, so there is nothing for it to conflict with.
  */
-function migrateV25ToV26(db: DatabaseSync): void {
+function migrateV25ToV26(db: SqlDriver): void {
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_body_metrics_user_recorded
       ON body_metrics(user_id, recorded_at)
@@ -2176,7 +2177,7 @@ function migrateV25ToV26(db: DatabaseSync): void {
  * references `priorities`, and while SQLite resolves foreign keys at DML time,
  * creating the parent first keeps the file readable by anyone dumping it.
  */
-function migrateV26ToV27(db: DatabaseSync): void {
+function migrateV26ToV27(db: SqlDriver): void {
   db.exec(PRIORITIES_DDL);
   db.exec(GOAL_TARGETS_DDL);
 }
@@ -2199,7 +2200,7 @@ function migrateV26ToV27(db: DatabaseSync): void {
  * and `BODY_FAT_SOURCES`; `sqlite-store-body-composition.test.ts` pins all
  * three against each other.
  */
-function migrateV27ToV28(db: DatabaseSync): void {
+function migrateV27ToV28(db: SqlDriver): void {
   addColumnIfMissing(
     db,
     'body_metrics',
@@ -2229,7 +2230,7 @@ function migrateV27ToV28(db: DatabaseSync): void {
  * unclamped window when there is no row, so a database that never migrated
  * and one that migrated but holds no declaration behave identically.
  */
-function migrateV28ToV29(db: DatabaseSync): void {
+function migrateV28ToV29(db: SqlDriver): void {
   db.exec(EXERCISE_CHAPTERS_DDL);
 }
 
@@ -2243,7 +2244,7 @@ function migrateV28ToV29(db: DatabaseSync): void {
  * The CHECK list here and in `SCHEMA_SQL` must stay identical to
  * `RECOMP_MODES`; `sqlite-store-diet-phase.test.ts` pins all three.
  */
-function migrateV29ToV30(db: DatabaseSync): void {
+function migrateV29ToV30(db: SqlDriver): void {
   addColumnIfMissing(
     db,
     'diet_phases',
@@ -2258,7 +2259,7 @@ function migrateV29ToV30(db: DatabaseSync): void {
  * before v31 never recorded the load its reps were counted at, and guessing
  * one would print a set the lifter never agreed to.
  */
-function migrateV30ToV31(db: DatabaseSync): void {
+function migrateV30ToV31(db: SqlDriver): void {
   addColumnIfMissing(db, 'goal_targets', 'anchor_load', 'REAL');
 }
 
@@ -2276,7 +2277,7 @@ function migrateV30ToV31(db: DatabaseSync): void {
  * Retired rows are history and are left alone. Idempotent: a second run finds
  * no live `sessions_28d` row from before the change.
  */
-function migrateV31ToV32(db: DatabaseSync): void {
+function migrateV31ToV32(db: SqlDriver): void {
   const live = `metric = 'sessions_28d' AND retired_at IS NULL`;
   const { retired, deleted } = inMigrationTransaction(db, () => ({
     retired: db
@@ -2302,7 +2303,7 @@ function migrateV31ToV32(db: DatabaseSync): void {
  * (NULL `block_id`): a date given to a block after the fact would be a guess. One transaction,
  * so a failure leaves the v32 shape; idempotent, so a re-open changes nothing.
  */
-function migrateV32ToV33(db: DatabaseSync): void {
+function migrateV32ToV33(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     db.exec(BLOCK_SCHEDULES_DDL);
     addColumnIfMissing(
@@ -2319,7 +2320,7 @@ function migrateV32ToV33(db: DatabaseSync): void {
  * from consistent training. PURELY ADDITIVE and back-fills nothing: an absent answer means the
  * question was never asked, and the tier signal's returner path then does not apply.
  */
-function migrateV33ToV34(db: DatabaseSync): void {
+function migrateV33ToV34(db: SqlDriver): void {
   addColumnIfMissing(db, 'training_profile', 'last_break_months', 'REAL');
 }
 
@@ -2331,7 +2332,7 @@ function migrateV33ToV34(db: DatabaseSync): void {
  * `'test'` would decide for him. One transaction, so a failure leaves the v34 shape;
  * idempotent, so a re-open changes nothing.
  */
-function migrateV34ToV35(db: DatabaseSync): void {
+function migrateV34ToV35(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'sessions', 'kind', `TEXT CHECK (kind IN ('training','test'))`);
     addColumnIfMissing(db, 'sets', 'kind', `TEXT CHECK (kind IN ('training','test'))`);
@@ -2352,7 +2353,7 @@ function migrateV34ToV35(db: DatabaseSync): void {
  * at 34 and a store at 35 both fall into it and both reach v36. That is what
  * let the v34 -> v35 step above be inserted without touching this one.
  */
-function migrateV35ToV36(_db: DatabaseSync): void {
+function migrateV35ToV36(_db: SqlDriver): void {
   // Intentionally empty. See the note above.
 }
 
@@ -2362,7 +2363,7 @@ function migrateV35ToV36(_db: DatabaseSync): void {
  * the first revision of its week, the per-revision unique index and the append-only trigger.
  * One transaction, so a failure leaves the v36 shape; idempotent, so a re-open changes nothing.
  */
-function migrateV36ToV37(db: DatabaseSync): void {
+function migrateV36ToV37(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'commitments', 'lifter_if_then', 'TEXT');
     addColumnIfMissing(db, 'commitments', 'lifter_wording', 'TEXT');
@@ -2393,7 +2394,7 @@ function migrateV36ToV37(db: DatabaseSync): void {
  *
  * One transaction, so a failure leaves the v37 shape.
  */
-function migrateV37ToV38(db: DatabaseSync): void {
+function migrateV37ToV38(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'planned_exercises', 'goal_kind', PLANNED_GOAL_KIND_DDL);
     addColumnIfMissing(db, 'planned_exercises', 'target_velocity_loss_pct', 'REAL');
@@ -2424,7 +2425,7 @@ function migrateV37ToV38(db: DatabaseSync): void {
  * One transaction, so a failure leaves the v38 shape; `addColumnIfMissing`, `IF NOT
  * EXISTS` and the unconditional drop make a second run a no-op.
  */
-function migrateV38ToV39(db: DatabaseSync): void {
+function migrateV38ToV39(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'ui_actions', 'device_id', 'TEXT');
     db.exec(UI_ACTION_DEVICE_INDEX_SQL);
@@ -2442,7 +2443,7 @@ function migrateV38ToV39(db: DatabaseSync): void {
  * One transaction, so a failure leaves the v39 shape; `addColumnIfMissing` makes a second
  * run, and a fresh store whose `SCHEMA_SQL` already declared both, a no-op.
  */
-function migrateV39ToV40(db: DatabaseSync): void {
+function migrateV39ToV40(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'sets', 'effort_context_json', SET_EFFORT_CONTEXT_DDL);
     addColumnIfMissing(db, 'sets', 'cue_record_json', SET_CUE_RECORD_DDL);
@@ -2459,7 +2460,7 @@ function migrateV39ToV40(db: DatabaseSync): void {
  * One transaction, so a failure leaves the v40 shape; `IF NOT EXISTS` makes a second run a
  * no-op.
  */
-function migrateV40ToV41(db: DatabaseSync): void {
+function migrateV40ToV41(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     assertNoDuplicateAssignments(db);
     db.exec(ASSIGNMENT_UNIQUE_INDEX_SQL);
@@ -2484,7 +2485,7 @@ function migrateV40ToV41(db: DatabaseSync): void {
  * index and triggers are recreated either way, which is idempotent. A failure rolls back and
  * leaves the v41 shape.
  */
-function migrateV41ToV42(db: DatabaseSync): void {
+function migrateV41ToV42(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     if (uiActionsNeedsRebuild(db)) rebuildUiActions(db);
     db.exec(UI_ACTION_SESSION_INDEX_SQL);
@@ -2501,7 +2502,7 @@ function migrateV41ToV42(db: DatabaseSync): void {
  * The step stamps 43 inside its own transaction: a v42 binary's replay would throw on these
  * triggers, so a file that has them must never read as 42, even after a kill mid-open.
  */
-function migrateV42ToV43(db: DatabaseSync): void {
+function migrateV42ToV43(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     db.exec(UI_ACTIONS_NO_REPLACE_TRIGGER_SQL);
     db.exec('DROP TRIGGER IF EXISTS ui_actions_complete_once');
@@ -2515,7 +2516,7 @@ function migrateV42ToV43(db: DatabaseSync): void {
  * `ui_actions_no_replace` and the rowid pin carry over. The stamp sits inside the transaction: a
  * kill mid-step leaves the file at 43 with no index, and the next open builds it again.
  */
-function migrateV43ToV44(db: DatabaseSync): void {
+function migrateV43ToV44(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     db.exec(UI_ACTIONS_ACTIVITY_INDEX_SQL);
     db.exec('PRAGMA user_version = 44');
@@ -2533,7 +2534,7 @@ export const LEGACY_IDLE_CLOSE_NOTE = 'Closed by rule:idle: no rep for 6 h.';
  * says who closed it: an ended session whose notes are the idle rule's note, alone or as the last
  * line. A note quoted mid-text, or a session still open, stays NULL. Notes are left as they are.
  */
-function migrateV44ToV45(db: DatabaseSync): void {
+function migrateV44ToV45(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'sessions', 'closed_by', 'TEXT');
     db.prepare(
@@ -2549,7 +2550,7 @@ function migrateV44ToV45(db: DatabaseSync): void {
  * v45 -> v46: `training_profile.return_clearance` and `return_clearance_on` (VW-976). Additive and
  * back-fills nothing: no answer means the question was never asked.
  */
-function migrateV45ToV46(db: DatabaseSync): void {
+function migrateV45ToV46(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'training_profile', 'return_clearance', 'TEXT');
     addColumnIfMissing(db, 'training_profile', 'return_clearance_on', 'TEXT');
@@ -2561,7 +2562,7 @@ function migrateV45ToV46(db: DatabaseSync): void {
  * v46 -> v47: `training_profile.return_break_months` (VW-1003). Additive and back-fills nothing:
  * `last_break_months` records a past break, which is not a return happening now.
  */
-function migrateV46ToV47(db: DatabaseSync): void {
+function migrateV46ToV47(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'training_profile', 'return_break_months', 'REAL');
     db.exec('PRAGMA user_version = 47');
@@ -2573,7 +2574,7 @@ function migrateV46ToV47(db: DatabaseSync): void {
  * Additive and back-fills nothing: every existing set was recorded by a device, which is
  * what a NULL `capture` means.
  */
-function migrateV47ToV48(db: DatabaseSync): void {
+function migrateV47ToV48(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'sets', 'capture', SET_CAPTURE_DDL);
     addColumnIfMissing(db, 'sets', 'logged_reps', SET_LOGGED_REPS_DDL);
@@ -2593,7 +2594,7 @@ function migrateV47ToV48(db: DatabaseSync): void {
  * reading at the same instant. The partial index on `source_ref` is what makes a re-import of
  * the same file write nothing.
  */
-function migrateV48ToV49(db: DatabaseSync): void {
+function migrateV48ToV49(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     db.exec(IMPORT_BATCHES_DDL);
     db.exec(WEIGHT_MILESTONES_DDL);
@@ -2623,7 +2624,7 @@ const SETUP_UNIT_SLOT_DDL = "TEXT CHECK (unit_slot IN ('left', 'right'))";
  * count not stated, which is what it is: nothing asked before. Nothing is back-filled, and
  * the count is never derived from the exercise name.
  */
-function migrateV49ToV50(db: DatabaseSync): void {
+function migrateV49ToV50(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'exercise_setups', 'units', SETUP_UNITS_DDL);
     addColumnIfMissing(db, 'exercise_setups', 'unit_slot', SETUP_UNIT_SLOT_DDL);
@@ -2636,7 +2637,7 @@ function migrateV49ToV50(db: DatabaseSync): void {
  * stated, so its report keeps the top-load rule it was rendered under. Nothing is back-filled:
  * a stored 'working' cannot say whether anyone named it.
  */
-function migrateV50ToV51(db: DatabaseSync): void {
+function migrateV50ToV51(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'sets', 'purpose_stated', SET_PURPOSE_STATED_DDL);
     db.exec('PRAGMA user_version = 51');
@@ -2647,7 +2648,7 @@ function migrateV50ToV51(db: DatabaseSync): void {
  * v51 -> v52: the limb that did a set (VW-1055), apart from the unit it ran on. Nothing is
  * back-filled: every existing set reads as not stated, so its per-side reads stay on `side`.
  */
-function migrateV51ToV52(db: DatabaseSync): void {
+function migrateV51ToV52(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'sets', 'limb', SET_LIMB_DDL);
     db.exec('PRAGMA user_version = 52');
@@ -2658,7 +2659,7 @@ function migrateV51ToV52(db: DatabaseSync): void {
  * v52 -> v53: how two units are joined (VW-1097), on the setup card and on each set. Nothing
  * is back-filled: every existing card and set reads as not recorded, never as a guess.
  */
-function migrateV52ToV53(db: DatabaseSync): void {
+function migrateV52ToV53(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'exercise_setups', 'coupling', COUPLING_DDL);
     addColumnIfMissing(db, 'sets', 'coupling', COUPLING_DDL);
@@ -2671,7 +2672,7 @@ function migrateV52ToV53(db: DatabaseSync): void {
  * re-stated here), and setup cards and sets gain `rig_id`. Nothing is back-filled: every card
  * and set stored before v55 names no rig, so its bar weight reads as unknown, never as 0.
  */
-function migrateV54ToV55(db: DatabaseSync): void {
+function migrateV54ToV55(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     db.exec(RIGS_DDL);
     addColumnIfMissing(db, 'exercise_setups', 'rig_id', RIG_ID_DDL);
@@ -2685,7 +2686,7 @@ function migrateV54ToV55(db: DatabaseSync): void {
  * whether its weight is one unit's or the bar's, and a wrong guess could double the load.
  * `stepBackToV55` is the way back.
  */
-function migrateV55ToV56(db: DatabaseSync): void {
+function migrateV55ToV56(db: SqlDriver): void {
   inMigrationTransaction(db, () => {
     addColumnIfMissing(db, 'planned_exercises', 'target_weight_scale', TARGET_WEIGHT_SCALE_DDL);
     db.exec('PRAGMA user_version = 56');
@@ -2700,7 +2701,7 @@ const BODY_METRICS_V53_COLUMNS =
   'body_fat_pct, body_fat_source, measurement_protocol, source, source_ref, batch_id, day_only';
 
 /** True while a table's CHECK still lacks the v54 sources. */
-function lacksV54Sources(db: DatabaseSync, table: string): boolean {
+function lacksV54Sources(db: SqlDriver, table: string): boolean {
   const row = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?`)
     .get(table) as { sql: string } | undefined;
@@ -2709,7 +2710,7 @@ function lacksV54Sources(db: DatabaseSync, table: string): boolean {
 
 /** Copies `table` into a new one built by `ddl`, then swaps it in; refuses a short copy. */
 function rebuildTable(
-  db: DatabaseSync,
+  db: SqlDriver,
   table: string,
   ddl: (name: string) => string,
   columns: string,
@@ -2734,7 +2735,7 @@ function rebuildTable(
  * exact day. A fresh store has the v54 shape from `SCHEMA_SQL`, and a store that reached v49
  * through this build got the wider CHECK from `addColumnIfMissing`, so neither is rebuilt.
  */
-function migrateV53ToV54(db: DatabaseSync): void {
+function migrateV53ToV54(db: SqlDriver): void {
   const stale = ['import_batches', 'body_metrics'].filter((table) => lacksV54Sources(db, table));
   if (stale.length > 0) rebuildForV54(db, new Set(stale));
   inMigrationTransaction(db, () => {
@@ -2748,7 +2749,7 @@ function migrateV53ToV54(db: DatabaseSync): void {
  * batch id through ON DELETE SET NULL. `PRAGMA foreign_keys` is a no-op inside a transaction,
  * so the toggle sits outside it, and `foreign_key_check` runs before the commit.
  */
-function rebuildForV54(db: DatabaseSync, stale: ReadonlySet<string>): void {
+function rebuildForV54(db: SqlDriver, stale: ReadonlySet<string>): void {
   db.exec('PRAGMA foreign_keys = OFF');
   try {
     inMigrationTransaction(db, () => {
@@ -2771,7 +2772,7 @@ function rebuildForV54(db: DatabaseSync, stale: ReadonlySet<string>): void {
   }
 }
 
-function uiActionsNeedsRebuild(db: DatabaseSync): boolean {
+function uiActionsNeedsRebuild(db: SqlDriver): boolean {
   const row = db
     .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ui_actions'`)
     .get() as { sql: string } | undefined;
@@ -2783,7 +2784,7 @@ const UI_ACTIONS_V41_COLUMNS =
   'action_id, action_name, actor, surface, device_id, flow_id, flow_step, input_hash, ' +
   'result_status, result_code, result_json, created_at, completed_at';
 
-function rebuildUiActions(db: DatabaseSync): void {
+function rebuildUiActions(db: SqlDriver): void {
   db.exec(uiActionsTableSql('ui_actions_v42'));
   db.exec(
     `INSERT INTO ui_actions_v42 (${UI_ACTIONS_V41_COLUMNS})
@@ -2800,7 +2801,7 @@ function rebuildUiActions(db: DatabaseSync): void {
   db.exec(UI_ACTION_DEVICE_INDEX_SQL);
 }
 
-function assertNoDuplicateAssignments(db: DatabaseSync): void {
+function assertNoDuplicateAssignments(db: SqlDriver): void {
   const { pairs } = db
     .prepare(
       `SELECT COUNT(*) AS pairs FROM (
@@ -2824,7 +2825,7 @@ function assertNoDuplicateAssignments(db: DatabaseSync): void {
  * same rule from `defaultGoalKind` and cannot drift. `planned_exercises` holds one row per
  * programmed lift, so the loop is over a table measured in hundreds.
  */
-function backfillGoalKind(db: DatabaseSync): void {
+function backfillGoalKind(db: SqlDriver): void {
   const rows = db
     .prepare(
       `SELECT id, target_reps_low, target_rpe, target_velocity_loss_pct
@@ -2952,7 +2953,7 @@ function rowToUiAction(row: UiActionRow): StoredUiAction {
  * both the rebuild (which drops the old table and with it every index) and the
  * fresh-DB path.
  */
-function createV7SetsIndexes(db: DatabaseSync): void {
+function createV7SetsIndexes(db: SqlDriver): void {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_sets_session_id ON sets(session_id, started_at);
     CREATE INDEX IF NOT EXISTS idx_sets_user_exercise ON sets(user_id, exercise_id, started_at);
@@ -2979,7 +2980,7 @@ function createV7SetsIndexes(db: DatabaseSync): void {
  * `DROP TABLE sets` does not cascade into it and rep payloads survive the
  * rebuild untouched.
  */
-function rebuildSetsForV7(db: DatabaseSync): void {
+function rebuildSetsForV7(db: SqlDriver): void {
   const existing = columnNames(db, 'sets');
   if (existing.has('set_purpose')) return;
 
@@ -3322,14 +3323,6 @@ function blockScheduleInvalid(blockId: string, problem: string): Error {
   return err;
 }
 
-function isThenable(value: unknown): boolean {
-  return (
-    (typeof value === 'object' || typeof value === 'function') &&
-    value !== null &&
-    typeof (value as { then?: unknown }).then === 'function'
-  );
-}
-
 function asyncTransactionRefused(): Error {
   const err = new UserFacingError(
     'A store transaction callback returned a promise; store transactions must stay synchronous.',
@@ -3364,12 +3357,12 @@ function transactionBusy(): Error {
 }
 
 /** Opens one transaction level: the transaction itself at depth 0, a numbered savepoint above it. */
-function enterTransactionLevel(db: DatabaseSync, depth: number): void {
+function enterTransactionLevel(db: SqlDriver, depth: number): void {
   db.exec(depth === 0 ? 'BEGIN IMMEDIATE' : `SAVEPOINT vmcp_sp_${depth}`);
 }
 
 /** Closes the level `enterTransactionLevel` opened at `depth`, keeping or discarding its writes. */
-function leaveTransactionLevel(db: DatabaseSync, depth: number, keep: boolean): void {
+function leaveTransactionLevel(db: SqlDriver, depth: number, keep: boolean): void {
   const savepoint = `vmcp_sp_${depth}`;
   if (keep) db.exec(depth === 0 ? 'COMMIT' : `RELEASE ${savepoint}`);
   else db.exec(depth === 0 ? 'ROLLBACK' : `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}`);
@@ -3843,19 +3836,19 @@ function readLoadDetail(json: string | null): { weightLbs?: unknown; isPractice?
 
 /** SQLite-backed implementation of `SessionStore`. */
 export class SqliteSessionStore implements SessionStore {
-  private readonly connection: DatabaseSync;
+  private readonly connection: SqlDriver;
   private closed = false;
   private transactionDepth = 0;
   private readonly transactionFrame = new AsyncLocalStorage<TransactionFrame>();
   private openOwner: object | undefined;
   private transactionQueue: Promise<void> = Promise.resolve();
 
-  private constructor(db: DatabaseSync) {
+  private constructor(db: SqlDriver) {
     this.connection = db;
   }
 
   /** Every statement goes through here, so a foreign context cannot join an open caller transaction. */
-  private get db(): DatabaseSync {
+  private get db(): SqlDriver {
     if (this.openOwner !== undefined && !this.insideOpenTransaction()) throw transactionBusy();
     return this.connection;
   }
@@ -3957,15 +3950,24 @@ export class SqliteSessionStore implements SessionStore {
    * does not have to track a half-open DB.
    */
   static open(path: string): SqliteSessionStore {
-    let db: DatabaseSync;
+    let db: SqlDriver;
     try {
-      db = new DatabaseSync(path);
+      db = openNodeDriver(path);
     } catch (err) {
       if (isSqliteBusy(err)) {
         throw createLockedError(path, err);
       }
       throw err;
     }
+    return SqliteSessionStore.openOn(db, path);
+  }
+
+  /**
+   * The second half of `open`: checks and upgrades the database behind `db`, whichever driver
+   * that is. The store owns `db` from here, and closes it if this fails. `path` is only the
+   * name used in error messages.
+   */
+  static openOn(db: SqlDriver, path: string): SqliteSessionStore {
     try {
       // Foreign-key enforcement is off by default in SQLite. The v3 planning
       // tree relies on ON DELETE CASCADE / SET NULL, so it MUST be on for
@@ -5418,7 +5420,7 @@ export class SqliteSessionStore implements SessionStore {
 
   #applyImportTemplate(
     template: PlanImportTemplate,
-    upsert: StatementSync,
+    upsert: SqlStatement,
     result: PlanImportResult,
   ): string {
     const existing = this.db
@@ -5442,7 +5444,7 @@ export class SqliteSessionStore implements SessionStore {
   #applyImportExercise(
     exercise: PlanImportExercise,
     templateId: string,
-    upsert: StatementSync,
+    upsert: SqlStatement,
     result: PlanImportResult,
   ): void {
     const existing = this.db
@@ -7532,7 +7534,7 @@ function serializeRepPayload(rep: Rep, context: string): string {
   return json;
 }
 
-function checkSchemaVersion(db: DatabaseSync, path: string): void {
+function checkSchemaVersion(db: SqlDriver, path: string): void {
   const row = db.prepare('PRAGMA user_version').get() as { user_version: number } | undefined;
   const found = row?.user_version ?? 0;
   // 0 = brand-new DB (CREATE TABLE IF NOT EXISTS will populate it).
@@ -7587,7 +7589,7 @@ function checkSchemaVersion(db: DatabaseSync, path: string): void {
  * no-op. Runs after `SCHEMA_SQL` so brand-new DBs already have the v3 table
  * shape and skip every migration body.
  */
-function applyMigrations(db: DatabaseSync): void {
+function applyMigrations(db: SqlDriver): void {
   // THE RULE FOR EVERY RUNG BELOW: its condition is `current <= its
   // from-version`, never `current === it`. Read the ladder as buckets, not as
   // steps that must chain — a store several versions back has to fall into
@@ -7762,7 +7764,7 @@ function applyMigrations(db: DatabaseSync): void {
   }
 }
 
-function probeWriteLock(db: DatabaseSync, path: string): void {
+function probeWriteLock(db: SqlDriver, path: string): void {
   // BEGIN IMMEDIATE acquires (and we immediately release) a RESERVED lock,
   // which fails with SQLITE_BUSY if another connection holds an exclusive
   // or pending write lock on the same database file. This converts the
