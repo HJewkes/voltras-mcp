@@ -11,7 +11,9 @@ import { type ParkedList, type SyncServer } from '../../engine/ports.js';
 import { WORKOUT_RULES } from '../../engine/rules.js';
 import { StopRun } from '../../engine/run.js';
 import { createSyncEngine, syncedKind, type SyncedKind } from '../../engine/sync.js';
+import { PLAN_RULES } from '../../plan/rules.js';
 import { RIG_RULES } from '../../rig/rules.js';
+import { PlanSyncStore } from '../../store/plan-store.js';
 import { rederive } from '../../store/rederive.js';
 import { RigSyncStore } from '../../store/rig-store.js';
 import { WorkoutSyncStore } from '../../store/workout-store.js';
@@ -93,7 +95,11 @@ function openKinds(state: ServerState, store: SqliteSessionStore): OpenKinds {
   const isOpen = (): Promise<boolean> => workouts.isWorkoutOpen();
   return {
     // One line for each kind this server syncs.
-    kinds: [syncedKind(WORKOUT_RULES, workouts), syncedKind(RIG_RULES, new RigSyncStore(base))],
+    kinds: [
+      syncedKind(WORKOUT_RULES, workouts),
+      syncedKind(RIG_RULES, new RigSyncStore(base)),
+      syncedKind(PLAN_RULES, new PlanSyncStore(base)),
+    ],
     parked: workouts,
     isOpen,
   };
