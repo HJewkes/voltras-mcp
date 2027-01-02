@@ -3935,6 +3935,19 @@ export class SqliteSessionStore implements SessionStore {
   }
 
   /**
+   * For sync, which reads and writes rows by column: runs `work` in one transaction once no other is
+   * open. `work` must be synchronous, and must not keep `db` or `tx`.
+   */
+  inSyncTransaction<T>(work: (db: SqlDriver, tx: SqliteSessionStore) => T): Promise<T> {
+    return this.transaction(async (tx) => {
+      const own = tx as SqliteSessionStore;
+      const result = work(own.db, own);
+      if (isThenable(result)) throw asyncTransactionRefused();
+      return result;
+    });
+  }
+
+  /**
    * Resolves when `previous` ends. Refused if the open transaction stalls first: it may be waiting
    * for this very call, and then neither would ever end (VW-1301).
    */
@@ -7319,6 +7332,11 @@ export class SqliteSessionStore implements SessionStore {
   }
 
   async getReportedRir(setId: string): Promise<ReportedRir | undefined> {
+    return Promise.resolve(this.readReportedRir(setId));
+  }
+
+  /** `getReportedRir` with nothing to await, for sync. */
+  readReportedRir(setId: string): ReportedRir | undefined {
     const exact = this.reportedRirOf(setId);
     if (exact !== undefined) return exact;
     const bound = this.db
@@ -7353,6 +7371,12 @@ export class SqliteSessionStore implements SessionStore {
         recordedAt: new Date().toISOString(),
       });
     });
+  }
+
+  /** `writeReportedRir` for a set known only by its id. */
+  writeReportedRirOf(setId: string, rir: ReportedRir | null): void {
+    const row = this.db.prepare(`SELECT * FROM sets WHERE id = ?`).get(setId) as SetRow | undefined;
+    if (row !== undefined) this.writeReportedRir(rowToSet(row, this.loadRepsForSet(setId)), rir);
   }
 
   /** Every filter version's row, since a re-harvest carries a report forward from an older one. */

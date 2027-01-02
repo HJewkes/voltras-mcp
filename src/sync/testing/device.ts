@@ -11,6 +11,7 @@ import {
 } from '../engine/sync.js';
 import { type VersionServer } from '../version-server.js';
 import { type WorkoutBody } from '../workout/schema.js';
+import { type DeviceStore } from './device-store.js';
 import { MemoryStore } from './memory-store.js';
 import { NEXT_RULES, toNext, type NextBody } from './next-schema.js';
 
@@ -33,7 +34,6 @@ export type RunHook = (step: string) => void;
 const ENDLESS = 5000;
 
 export class Device {
-  readonly store = new MemoryStore();
   online = true;
   /** How far this device's clock is off, in milliseconds. */
   clockOffset = 0;
@@ -43,6 +43,7 @@ export class Device {
     readonly name: string,
     private server: VersionServer,
     private readonly sha256: Sha256,
+    readonly store: DeviceStore = new MemoryStore(),
   ) {}
 
   get schema(): number {
@@ -86,7 +87,7 @@ export class Device {
 
   engine(hook: RunHook = () => undefined): SyncEngine {
     return createSyncEngine({
-      store: this.store,
+      store: this.store.forEngine,
       server: this.network(hook),
       rules: this.rules,
       sha256: this.sha256,

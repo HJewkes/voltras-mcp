@@ -14,6 +14,7 @@ import {
 } from '../engine/ports.js';
 import { type WorkoutBody, type WorkoutContents } from '../workout/schema.js';
 import { liveSets, releaseSet } from '../workout/tombstones.js';
+import { type DeviceStore, type StepHook } from './device-store.js';
 
 interface Tracking {
   readonly changes: number | null;
@@ -37,13 +38,7 @@ interface Data {
 const UNTRACKED: Tracking = { changes: null, agreed: null, sending: null };
 const parkedKey = (kind: string, docId: string): string => `${kind}:${docId}`;
 
-/**
- * Called at every step of a store method: before it, half-way through its writes, and after it is
- * saved. Throw from it to kill the device there.
- */
-export type StepHook = (step: string) => void;
-
-export class MemoryStore implements SyncStore<WorkoutBody> {
+export class MemoryStore implements SyncStore<WorkoutBody>, DeviceStore {
   private data: Data = {
     workouts: new Map(),
     tracking: new Map(),
@@ -56,6 +51,7 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
   };
 
   onStep: StepHook = () => undefined;
+  readonly forEngine = this;
 
   // What the lifter does ---------------------------------------------------------------------
 

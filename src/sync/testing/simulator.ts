@@ -15,6 +15,7 @@ import {
 } from '../workout/schema.js';
 import { liveSets, releaseSet } from '../workout/tombstones.js';
 import { Device, DeviceDied, type RunHook } from './device.js';
+import { type DeviceStore } from './device-store.js';
 import { createMemoryServer } from './memory-server.js';
 import { toNext } from './next-schema.js';
 import { seededRandom, type Random } from './random.js';
@@ -28,6 +29,8 @@ export interface SimulationOptions {
   readonly rightClocks?: boolean;
   /** With `true`, the first device runs the next version of the app from the start. */
   readonly mixedApps?: boolean;
+  /** Makes each device's store; in memory when left out. */
+  readonly makeStore?: () => DeviceStore;
 }
 
 const HOUR = 3_600_000;
@@ -50,7 +53,9 @@ export class Simulation {
     this.random = seededRandom(options.seed);
     this.server = createMemoryServer({ sha256: options.sha256 });
     const names = ['ipad', 'mac', 'phone'].slice(0, options.devices);
-    this.devices = names.map((name) => new Device(name, this.server, options.sha256));
+    this.devices = names.map(
+      (name) => new Device(name, this.server, options.sha256, options.makeStore?.()),
+    );
     if (options.mixedApps === true) this.devices[0]!.update();
   }
 
