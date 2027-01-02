@@ -11,16 +11,26 @@ import { useNavigation } from '../../src/frame/navigation';
 import { TODAY } from '../../src/frame/routes';
 import { MovePanel } from './MovePanel';
 import { SendNote } from './SendNote';
-import { doneText, undoText } from './words';
+import { doneText, isWeeksReason, sharedReason, undoText } from './words';
 
-/** One planned workout: what can be done about its day, then its lifts. */
-export function WorkoutDetail({ view }: { view: WorkoutView }) {
-  const { dayId, on, status } = view.day;
+interface WorkoutDetailProps {
+  view: WorkoutView;
+  /** The week's own sentence is in sight, so the workout does not say it again. */
+  isBesideWeek?: boolean;
+}
+
+/** One planned workout: a reason all its lifts share, what can be done about its day, its lifts. */
+export function WorkoutDetail({ view, isBesideWeek = false }: WorkoutDetailProps) {
+  const { dayId, on, status, lifts } = view.day;
+  const shared = view.done === null ? sharedReason(lifts) : null;
+  const isSaid = shared !== null && isBesideWeek && isWeeksReason(shared, view.week);
+  const rows = shared === null ? lifts : lifts.map((row) => ({ ...row, reason: null }));
   return (
     <>
+      {shared !== null && !isSaid && <Words>{shared}</Words>}
       {/* A new key once the plan has changed, so an answer closes only when it has been taken. */}
       <DayActions key={`${dayId} ${on} ${status}`} view={view} />
-      <Lifts lifts={view.day.lifts} done={view.done} />
+      <Lifts lifts={rows} done={view.done} />
     </>
   );
 }

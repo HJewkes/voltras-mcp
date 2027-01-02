@@ -63,7 +63,7 @@ export function IpadProgram({ route }: { route: ProgramRoute }) {
       top={bar}
       listTop={picker === null ? name : null}
       list={picker ?? weeks}
-      detail={dayId === undefined ? null : <Workout dayId={dayId} />}
+      detail={dayId === undefined ? null : <Workout dayId={dayId} isBesideWeek={isWide} />}
       isOpen={dayId !== undefined}
       listWidth={LIST_WIDTH}
     />
@@ -119,14 +119,15 @@ function Weeks({ look, week, dayId }: WeeksProps) {
   );
 }
 
-function Workout({ dayId }: { dayId: string }) {
+/** Only sideways does the open week beside the workout have room for its sentence. */
+function Workout({ dayId, isBesideWeek }: { dayId: string; isBesideWeek: boolean }) {
   const look = usePlanner({ page: 'workout', dayId });
   if (look.kind !== 'found') return <Waiting look={look} what="That workout" />;
   const { day, done } = look.view;
   return (
     <>
       <Heading title={day.name} sub={dayLine(day, done)} />
-      <WorkoutDetail view={look.view} />
+      <WorkoutDetail view={look.view} isBesideWeek={isBesideWeek} />
     </>
   );
 }

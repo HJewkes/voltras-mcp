@@ -344,3 +344,44 @@ test('an iPad upright shows the week beside the workout, and a way back to the b
   expect(path).toBe('/program/block/b9');
   expect(await screen.findByText('Week 1')).toBeOnTheScreen();
 });
+
+const EASY_DAY = '/program/workout/d-2027-02-01';
+
+test.each([PHONE, TALL])(
+  'at %i wide, a reason that every lift shares is said once, above the lifts',
+  async (width) => {
+    await open(EASY_DAY, watched().source, width);
+
+    expect(await screen.findByText('Cable Chest Press')).toBeOnTheScreen();
+    expect(screen.getAllByText('Easy week.')).toHaveLength(1);
+  },
+);
+
+test.each([
+  ['an easy week', 'workout', EASY_DAY, /^Easy week: half/, 'Easy week.'],
+  ['the way back', 'back', '/program/workout/d-2027-01-25', /^80% of/, 'Light after your break.'],
+  ['a climbing week', 'back', '/program/workout/d-2027-02-01', /^Halfway back/, 'Climbing back.'],
+] as const)(
+  'an iPad sideways leaves %s to the sentence beside the workout',
+  async (_, day, link, sentence, reason) => {
+    await open(link, watched(day).source, WIDE);
+
+    expect(await screen.findByText('Cable Chest Press')).toBeOnTheScreen();
+    expect(screen.getAllByText(sentence)).toHaveLength(1);
+    expect(screen.queryByText(reason)).toBeNull();
+  },
+);
+
+test('an iPad sideways still says a shared reason that the week does not give', async () => {
+  await open('/program/workout/d-2027-01-19', watched().source, WIDE);
+
+  expect(await screen.findByText('Cable Squat')).toBeOnTheScreen();
+  expect(screen.getAllByText('Set again each week.')).toHaveLength(1);
+});
+
+test('lifts with different reasons each keep their own', async () => {
+  await open(WORKOUT, watched().source);
+
+  expect(await screen.findByText('Reached your reps at 186 lb total.')).toBeOnTheScreen();
+  expect(screen.getAllByText('Same again.')).toHaveLength(2);
+});
