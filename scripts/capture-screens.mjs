@@ -478,6 +478,21 @@ function pngDimensions(buffer, label) {
 }
 
 /**
+ * Search the plan builder's catalog and wait for its count, which the server answers from the
+ * same catalog. Matched whole: "5 exercises" is also the end of "35 exercises".
+ */
+async function searchCatalog(page, port, shot) {
+  const query = encodeURIComponent(shot.catalogSearch);
+  const { exercises } = await getJson(port, `/api/exercises?q=${query}`);
+  if (exercises.length === 0) throw new Error(`${shot.name}: no lift matches the search`);
+  const box = page.getByLabel('Search exercises');
+  await box.fill(shot.catalogSearch);
+  await box.blur();
+  const count = `${exercises.length} exercise${exercises.length === 1 ? '' : 's'}`;
+  await page.getByText(count, { exact: true }).waitFor({ timeout: TEXT_TIMEOUT_MS });
+}
+
+/**
  * Take one shot: open the route, wait for the state, wait for the page to show
  * it, screenshot, then re-assert. The re-assert is what turns "the browser wrote
  * a file" into "the file shows the thing" — a blank or half-mounted render
@@ -498,6 +513,7 @@ async function captureShot(page, origin, port, shot, defs, mode) {
   const observed = await waitForState(port, shot.waitFor, shot.name);
   if (!shot.holdsPageOpen) await openAsNewDocument(page, target);
   await waitForText(page, expected, shot.name);
+  if (shot.catalogSearch !== undefined) await searchCatalog(page, port, shot);
   await settlePaint(page);
   if (shot.clockDrivenAnimationMs !== undefined) {
     await finishClockDrivenAnimation(

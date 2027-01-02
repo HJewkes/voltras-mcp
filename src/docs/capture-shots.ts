@@ -296,6 +296,12 @@ export interface CaptureShot {
    * at its first frame. The harness steps the clock past it, then pins it again.
    */
   readonly clockDrivenAnimationMs?: number;
+  /**
+   * Typed into the plan builder's search box before the capture. The harness then requires the
+   * page to count as many exercises as the server's catalog finds for it. Without a search the
+   * picture lists the whole catalog, so every new lift would change it.
+   */
+  readonly catalogSearch?: string;
   /** A test id whose box must end at the viewport's right edge: proof a side sheet is fully open. */
   readonly flushRight?: string;
 }
@@ -461,11 +467,17 @@ export const CAPTURE_SHOTS: readonly CaptureShot[] = [
     name: 'plan-builder',
     scenario: 'planned',
     route: '/app#/plan',
-    caption: 'The plan builder, showing a seeded workout template and the exercise catalog.',
+    caption:
+      'The plan builder, showing a seeded workout template and the exercise catalog searched for chest.',
     waitFor: { kind: 'plan-seeded', minExercises: 3 },
-    expectText: ['Push A — planned exercises', 'Cable Incline Chest Press', 'Save targets'],
+    catalogSearch: 'chest',
+    expectText: [
+      'Exercise catalog',
+      'Push A — planned exercises',
+      'Cable Incline Chest Press',
+      'Save targets',
+    ],
     expectValues: [
-      '35 exercises',
       'Push A Block 1 · Week 1 · 3 exercises completed',
       '1. Cable Chest Press 3 × 8-10 · @ 140 lb · 90s rest',
       '2. Cable Incline Chest Press 3 × 10 · @ 95 lb · 75s rest',
