@@ -18,6 +18,7 @@ import type { Config } from '../config.js';
 import { writeSessionOutbox } from '../integrations/truecoach/outbox.js';
 import { configureLogger, log } from '../logger.js';
 import { SqliteSessionStore } from '../store/sqlite-store.js';
+import { nudgeSync } from '../sync/host/node/mac-sync.js';
 import { buildState } from './build-state.js';
 import type { ServerState } from './server-state.js';
 import { SlotBindingsStore } from './slot-bindings.js';
@@ -60,7 +61,7 @@ export async function bootstrapState(
       store,
       slotBindings: SlotBindingsStore.open(config.slotBindingsPath),
       ...(usesRadio ? { unitOwner } : {}),
-      afterSessionEnd: [writeSessionOutbox],
+      afterSessionEnd: [writeSessionOutbox, nudgeSync],
     });
   } catch (err) {
     log.debug('bootstrapState: post-store init failed — closing store + disposing manager');

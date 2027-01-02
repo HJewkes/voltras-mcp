@@ -25,14 +25,16 @@ Adapter is read once at startup; runtime switching is out of scope for v1.
 
 ## Environment Variables
 
-| Var                  | Default                  | Notes                                                                                                                                     |
-| -------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `VOLTRA_ADAPTER`     | `node`                   | `node` or `mock`                                                                                                                          |
-| `VMCP_DB_PATH`       | `~/.voltras/vmcp.sqlite` | SQLite store path; don't share one path across processes — startup runs a best-effort lock probe (see Concurrency), not a persistent lock |
-| `VMCP_LOG_LEVEL`     | `info`                   | `debug` / `info` / `warn` / `error`; logs go to stderr only (stdio is reserved for MCP transport)                                         |
-| `VMCP_REST_TIMER`    | `off`                    | `off` / `on`; opt-in auto `rest_status` cycle on natural set close (VMCP-02.54). Never armed on a `session.end` cascade                   |
-| `VMCP_AUTO_ARM`      | `on`                     | `off` / `on`; open a set on the lifter's own reps during an open session and count them into it (VW-164, VW-181)                          |
-| `VOLTRAS_EFFORT_CUE` | `off`                    | `off` / `on`; the effort rule decides the one mid-set ending cue and stores a cue record with the set (VW-544). Off until the bench       |
+| Var                  | Default                    | Notes                                                                                                                                     |
+| -------------------- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `VOLTRA_ADAPTER`     | `node`                     | `node` or `mock`                                                                                                                          |
+| `VMCP_DB_PATH`       | `~/.voltras/vmcp.sqlite`   | SQLite store path; don't share one path across processes — startup runs a best-effort lock probe (see Concurrency), not a persistent lock |
+| `VMCP_LOG_LEVEL`     | `info`                     | `debug` / `info` / `warn` / `error`; logs go to stderr only (stdio is reserved for MCP transport)                                         |
+| `VMCP_REST_TIMER`    | `off`                      | `off` / `on`; opt-in auto `rest_status` cycle on natural set close (VMCP-02.54). Never armed on a `session.end` cascade                   |
+| `VMCP_AUTO_ARM`      | `on`                       | `off` / `on`; open a set on the lifter's own reps during an open session and count them into it (VW-164, VW-181)                          |
+| `VOLTRAS_EFFORT_CUE` | `off`                      | `off` / `on`; the effort rule decides the one mid-set ending cue and stores a cue record with the set (VW-544). Off until the bench       |
+| `VMCP_SYNC_SERVER`   | unset                      | https address of the sync server; sync is off unless this and a key file are set (VW-1304)                                                |
+| `VMCP_SYNC_KEY_PATH` | `~/.voltras/sync-key.json` | this computer's sync key, the server's pairing answer as it came; refused when others can read it                                         |
 
 ## Concurrency
 

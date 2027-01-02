@@ -21,6 +21,8 @@
 //   - VMCP_TRUECOACH_OUTBOX            — 'on' | 'off', default 'off'.
 //   - VMCP_TRUECOACH_OUTBOX_DIR        — outbox root, default ~/.voltras/truecoach-outbox.
 //   - VMCP_TRUECOACH_SUBMIT_ON_END     — 'on' | 'off', default 'off'.
+//   - VMCP_SYNC_SERVER                 — https address of the sync server; unset means no sync.
+//   - VMCP_SYNC_KEY_PATH               — this computer's sync key, default ~/.voltras/sync-key.json.
 //   - VMCP_TRUECOACH_*                 — read-only TrueCoach pull, see TrueCoachConfig.
 //   - VMCP_MOUNT_RATING_LBS            — the anchor's pull-out load rating, in
 //     pounds; unset (default) means the rating is UNKNOWN, not unlimited (VW-274).
@@ -307,6 +309,10 @@ export interface Config {
   readonly pairedDevicesPath: string;
   /** Held by the one server that may use the real units (VW-1279). See `state/unit-owner.ts`. */
   readonly unitLockPath: string;
+  /** As set (VW-1304). Sync checks it, so a bad address turns only that off. */
+  readonly syncServer: string | undefined;
+  /** The file with the key. Sync is off without one. */
+  readonly syncKeyPath: string;
   readonly dashboardControl: DashboardControlLevel;
   readonly journal: JournalConfig;
 }
@@ -412,6 +418,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = environment()): Config {
     remotePort: parseRemotePort(env.VMCP_REMOTE_PORT),
     pairedDevicesPath: `${home}/.voltras/paired-devices.json`,
     unitLockPath: `${home}/.voltras/unit-owner.lock`,
+    syncServer: env.VMCP_SYNC_SERVER?.trim() || undefined,
+    syncKeyPath: env.VMCP_SYNC_KEY_PATH ?? `${home}/.voltras/sync-key.json`,
     dashboardControl: parseDashboardControl(env.VMCP_DASHBOARD_CONTROL),
     journal: loadJournalConfig(env, raw, home),
   }) satisfies Config;
