@@ -10,7 +10,7 @@ import {
 } from '../document/version.js';
 import { SyncRefusedError } from '../version-server.js';
 import { type AgreedVersion, type LocalDocument } from './ports.js';
-import { StopRun, stopFor, type Run, type UnsentDocument } from './run.js';
+import { documentKey, StopRun, stopFor, type Run, type UnsentDocument } from './run.js';
 
 /**
  * - `clean`: nothing to send; the document is not marked any more.
@@ -60,6 +60,7 @@ function holdersFirst(removals: readonly Removal[]): string[] {
 /** Sends one document if it really changed since it was last agreed. */
 export async function sendDocument<Body>(run: Run<Body>, docId: string): Promise<SendResult> {
   const { store } = run;
+  const { kind } = run.rules.type;
   if (await store.isWorkoutOpen()) throw new StopRun('workout_open');
   const local = await finishSending(run, docId, await store.read(docId));
   const { body, changes, agreed } = local;
@@ -67,17 +68,17 @@ export async function sendDocument<Body>(run: Run<Body>, docId: string): Promise
   if (body === null) return clean(run, docId, changes);
   const parents = agreed === null ? [] : [agreed.versionId];
   const version = await seal(run, { docId, body, parents });
-  if (typeof version === 'string') return unsent(run, { docId, reason: version });
+  if (typeof version === 'string') return unsent(run, { kind, docId, reason: version });
   if (version.bodyHash === agreed?.bodyHash) return clean(run, docId, changes);
   await store.recordSending(docId, version);
   const refusal = await push(run, version);
   if (refusal !== null) {
     await store.recordSending(docId, null);
-    return unsent(run, { docId, reason: refusal });
+    return unsent(run, { kind, docId, reason: refusal });
   }
   await store.recordSent(docId, agreedOn(version), changes);
   run.tally.sent += 1;
-  run.tally.unsent.delete(docId);
+  run.tally.unsent.delete(documentKey({ kind, docId }));
   return 'sent';
 }
 
@@ -87,7 +88,7 @@ async function clean<Body>(run: Run<Body>, docId: string, changes: number): Prom
 }
 
 function unsent<Body>(run: Run<Body>, document: UnsentDocument): SendResult {
-  run.tally.unsent.set(document.docId, document);
+  run.tally.unsent.set(documentKey(document), document);
   return 'unsent';
 }
 

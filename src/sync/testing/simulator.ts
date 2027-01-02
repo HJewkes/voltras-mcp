@@ -258,9 +258,9 @@ export class Simulation {
 
   private editDuringSync(device: Device, hook: RunHook): void {
     // The lifter's own write is no step of the run.
-    device.store.onStep = () => undefined;
+    device.watch(() => undefined);
     this.editSomething(device);
-    device.store.onStep = hook;
+    device.watch(hook);
   }
 
   private note(device: Device, text: string): void {
@@ -277,7 +277,9 @@ export class Simulation {
       const { store, name } = device;
       const lost = [...this.finished].filter((id) => !sets.includes(id));
       const marked = store.markedDocuments();
-      const parked = store.parkedDocuments().map(({ docId, reason }) => `${docId} (${reason})`);
+      const parked = store.parked
+        .parkedDocuments()
+        .map(({ docId, reason }) => `${docId} (${reason})`);
       return [
         ...lost.map((id) => `${name} lost ${id}`),
         ...(new Set(sets).size < sets.length ? [`${name} holds a set twice`] : []),

@@ -8,20 +8,20 @@ import { type ParkedDocument } from './ports.js';
 import { applyHead, takeIn } from './pull.js';
 import { push, seal } from './push.js';
 import { type RowMoves } from './rules.js';
-import { type Run } from './run.js';
+import { parkedHere, type Run } from './run.js';
 
 /**
- * Tries every parked document again, now that all others are up to date. Most workouts parked
- * because of a moved set go in here, since the other workout has let go of it by now.
+ * Tries every parked document of this kind again, now that all others are up to date. Most workouts
+ * parked because of a moved set go in here, since the other workout has let go of it by now.
  */
 export async function retryParked<Body>(run: Run<Body>): Promise<void> {
-  for (const document of await run.store.parkedDocuments()) {
+  for (const document of await parkedHere(run)) {
     // A question waits for the lifter, and an answer has gone out already.
     if (document.question !== null) continue;
     await takeIn(run, document);
   }
   if (run.rules.moves === null) return;
-  for (const document of await run.store.parkedDocuments()) {
+  for (const document of await parkedHere(run)) {
     if (document.reason === 'owned_elsewhere') await settleOwners(run, run.rules.moves, document);
   }
 }
@@ -91,9 +91,7 @@ async function newestClaim<Body>(run: Run<Body>, docId: string): Promise<Claim<B
   const { agreed, changes } = await run.store.read(docId);
   if (changes !== null) return null;
   const { kind } = run.rules.type;
-  const parked = (await run.store.parkedDocuments()).find(
-    (other) => other.kind === kind && other.docId === docId,
-  );
+  const parked = (await parkedHere(run)).find((other) => other.docId === docId);
   if (parked !== undefined && parked.reason !== 'owned_elsewhere') return null;
   const heads: readonly VersionHeader[] = parked?.heads ?? [];
   const versionId = heads.at(-1)?.versionId ?? agreed?.versionId;

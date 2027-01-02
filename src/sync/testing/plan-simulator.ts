@@ -197,7 +197,7 @@ export class PlanSimulation {
   }
 
   private standOf(device: PlanDevice): string {
-    const parked = device.store.parkedDocuments().map(({ reason }) => reason);
+    const parked = device.store.parked.parkedDocuments().map(({ reason }) => reason);
     const unsent = planProblems(arrangePlan(device.plan(DOC)!));
     return ` (parked: ${parked.join()}; its own plan: ${unsent.join() || 'valid'})`;
   }

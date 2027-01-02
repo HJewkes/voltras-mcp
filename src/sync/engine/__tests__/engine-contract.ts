@@ -227,7 +227,7 @@ export function engineContract(options: EngineContractOptions): void {
       expect(notesOf(ipad)).toBe('from the ipad');
       expect(setIn(ipad, 'w-1', 'a')!.row.weight_lbs).toBe(60);
       expect(ipad.store.untidy()).toEqual([]);
-      expect(ipad.store.parkedDocuments()).toEqual([]);
+      expect(ipad.store.parked.parkedDocuments()).toEqual([]);
     };
 
     /** Runs the same sync again and again, failing one step later each time, until none is left. */
@@ -441,7 +441,7 @@ export function engineContract(options: EngineContractOptions): void {
       for (const device of [ipad, mac]) {
         expect(setsIn(device, 'w-1')).toEqual(['b']);
         expect(setsIn(device, 'w-2')).toEqual(['a', 'c']);
-        expect(device.store.parkedDocuments()).toEqual([]);
+        expect(device.store.parked.parkedDocuments()).toEqual([]);
       }
       expect(await openVersions(server)).toEqual([1, 1]);
     });
@@ -509,7 +509,7 @@ export function engineContract(options: EngineContractOptions): void {
       await older.sync((step) => void steps.push(step));
 
       expect(steps).not.toContain('version: sending');
-      expect(older.store.parkedDocuments()).toMatchObject([
+      expect(older.store.parked.parkedDocuments()).toMatchObject([
         { docId: 'w-1', reason: 'newer_schema' },
       ]);
       expect(setsIn(older, 'w-1')).toEqual(['a', 'b']);
@@ -538,7 +538,7 @@ export function engineContract(options: EngineContractOptions): void {
 
       expect(older.mood('w-1')).toBe('good');
       expect(notesOf(newer)).toBe('from the old app');
-      expect(older.store.parkedDocuments()).toEqual([]);
+      expect(older.store.parked.parkedDocuments()).toEqual([]);
     });
   });
 
@@ -564,7 +564,7 @@ export function engineContract(options: EngineContractOptions): void {
       const report = await ipad.sync();
       await mac.sync();
 
-      expect(report.unsent).toEqual([{ docId: 'too-big', reason: 'too_large' }]);
+      expect(report.unsent).toEqual([{ kind: 'workout', docId: 'too-big', reason: 'too_large' }]);
       expect(setsIn(mac, 'w-3')).toEqual(['d']);
       expect(ipad.store.markedDocuments()).toEqual(['too-big']);
     });
@@ -627,7 +627,7 @@ export function engineContract(options: EngineContractOptions): void {
       });
 
       expect((await mac.sync()).outcome).toBe('done');
-      expect(mac.store.parkedDocuments()).toMatchObject([
+      expect(mac.store.parked.parkedDocuments()).toMatchObject([
         { docId: 'w-1', reason: 'hash_mismatch' },
       ]);
       expect(setsIn(mac, 'w-2')).toEqual(['c']);
@@ -635,7 +635,7 @@ export function engineContract(options: EngineContractOptions): void {
       mac.connectTo(server);
       await settle(mac, ipad);
       expect(notesOf(mac)).toBe('changed');
-      expect(mac.store.parkedDocuments()).toEqual([]);
+      expect(mac.store.parked.parkedDocuments()).toEqual([]);
     });
 
     it('is set aside when this app does not know the kind', async () => {
@@ -649,25 +649,10 @@ export function engineContract(options: EngineContractOptions): void {
 
       await mac.sync();
 
-      expect(mac.store.parkedDocuments()).toMatchObject([{ kind: 'plan', reason: 'unknown_kind' }]);
+      expect(mac.store.parked.parkedDocuments()).toMatchObject([
+        { kind: 'plan', reason: 'unknown_kind' },
+      ]);
       expect(setsIn(mac, 'w-1')).toEqual(['a', 'b']);
-    });
-
-    it('is left to the other engine in this app, also when it was set aside before', async () => {
-      const { server, mac } = await pair();
-      const version = await sealVersion(
-        { ...WORKOUT_DOCUMENT, kind: 'plan' },
-        { docId: 'p-1', body: workout('x'), parents: [] },
-        sha256,
-      );
-      await server.push('ipad', { version });
-      await mac.sync();
-      expect(mac.store.parkedDocuments()).toHaveLength(1);
-
-      mac.otherKinds = ['plan'];
-      await mac.sync();
-
-      expect(mac.store.parkedDocuments()).toEqual([]);
     });
   });
 }

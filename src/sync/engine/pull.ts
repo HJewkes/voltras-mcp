@@ -14,25 +14,50 @@ import { type ParkReason } from './ports.js';
 import { push, seal, sendDocument } from './push.js';
 import { StopRun, type Run } from './run.js';
 
-/** Takes in every change after the saved position, this run's own pushes included. */
-export async function pullChanges<Body>(run: Run<Body>): Promise<void> {
+/** How far one kind has read the feed. */
+interface Place {
+  readonly run: Run<unknown>;
+  position: number;
+}
+
+/**
+ * Takes in every change after the saved positions, this run's own pushes included. The feed is read
+ * once for all kinds, from the place of the one furthest behind.
+ */
+export async function pullChanges(runs: readonly Run<unknown>[]): Promise<void> {
+  const places: Place[] = [];
+  for (const run of runs) places.push({ run, ...(await run.store.readPosition()) });
   for (;;) {
-    const { position } = await run.store.readPosition();
-    const page = await run.server.changes(position);
-    for (const document of page.documents) await takeIn(run, document);
+    const from = Math.min(...places.map(({ position }) => position));
+    const page = await runs[0]!.server.changes(from);
+    const behind = places.filter(({ position }) => position < page.next);
+    for (const document of page.documents) await takeInPulled(runs, behind, document);
     // Everything up to here is applied, parked, or sent again further on. A run that dies earlier
     // reads the page once more, and finds most of it done.
-    if (page.next > position) await run.store.savePosition(page.next);
-    else if (!page.more) return;
-    else throw new StopRun('server_error');
+    for (const place of behind) {
+      await place.run.store.savePosition(page.next);
+      place.position = page.next;
+    }
+    if (page.next > from) continue;
+    if (!page.more) return;
+    throw new StopRun('server_error');
   }
+}
+
+async function takeInPulled(
+  runs: readonly Run<unknown>[],
+  behind: readonly Place[],
+  document: DocumentHeads,
+): Promise<void> {
+  const ofItsKind = ({ rules }: Run<unknown>): boolean => rules.type.kind === document.kind;
+  const place = behind.find(({ run }) => ofItsKind(run));
+  if (place !== undefined) return takeIn(place.run, document);
+  if (!runs.some(ofItsKind)) await park(runs[0]!, document, 'unknown_kind');
 }
 
 /** Brings one document up to date, or parks it with the reason. */
 export async function takeIn<Body>(run: Run<Body>, document: DocumentHeads): Promise<void> {
-  const { kind, docId } = document;
-  if (run.otherKinds.includes(kind)) return run.store.unpark(kind, docId);
-  if (kind !== run.rules.type.kind) return park(run, document, 'unknown_kind');
+  const { docId } = document;
   const sent = await sendDocument(run, docId);
   if (sent === 'sent') return;
   if (sent === 'unsent') return park(run, document, 'unsent_edit');
@@ -79,7 +104,7 @@ export const park = async <Body>(
   run: Run<Body>,
   { kind, docId, heads }: DocumentHeads,
   reason: ParkReason,
-): Promise<void> => run.store.park({ kind, docId, heads, reason, question: null });
+): Promise<void> => run.parked.park({ kind, docId, heads, reason, question: null });
 
 /**
  * Merges the first two open versions that can be merged, lowest rank first. With more, the feed
@@ -129,7 +154,7 @@ export async function applyHead<Body>(
   const { store, rules, sha256 } = run;
   const { kind, docId } = document;
   const local = await store.read(docId);
-  if (local.agreed?.versionId === head.versionId) return store.unpark(kind, docId);
+  if (local.agreed?.versionId === head.versionId) return run.parked.unpark(kind, docId);
   const opened = await history.open(head.versionId);
   if (typeof opened === 'string') return park(run, document, opened);
   const body = rules.keepForgotten(local.body, opened.body);

@@ -271,7 +271,7 @@ describe('a plan that claims a row of another program', () => {
 
     await syncAll(mac);
 
-    expect(mac.store.parkedDocuments()).toMatchObject([
+    expect(mac.store.parked.parkedDocuments()).toMatchObject([
       { docId: 'program-2', reason: 'owned_elsewhere' },
     ]);
     expect(shown(mac)).toEqual(madeUpPlan());

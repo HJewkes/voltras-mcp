@@ -25,7 +25,7 @@ export interface OfferedPlan {
   readonly body: PlanBody;
 }
 
-const PLAN_SHAPE: StoreShape<PlanBody> = {
+export const PLAN_SHAPE: StoreShape<PlanBody> = {
   kind: PLAN_KIND,
   isSent: () => true,
   ownedIds: livePlanKeys,
@@ -52,7 +52,7 @@ export class PlanDevice extends SyncingDevice<PlanBody, MemoryStore<PlanBody>> {
   }
 
   question(docId: string): ParkedDocument | undefined {
-    return this.store
+    return this.store.parked
       .parkedDocuments()
       .find((parked) => parked.docId === docId && parked.question !== null);
   }
@@ -70,7 +70,7 @@ export class PlanDevice extends SyncingDevice<PlanBody, MemoryStore<PlanBody>> {
   }
 
   choose(question: ParkedDocument, versionId: string): Promise<boolean> {
-    return answerQuestion(this.store, question, versionId);
+    return answerQuestion(this.store.parked, question, versionId);
   }
 
   /** "Keep both": stores the other plan as a program of its own. */

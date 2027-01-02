@@ -8,9 +8,9 @@ import { compareText } from '../document/canonical-json.js';
 import { hashBody, openVersion } from '../document/version.js';
 import { type DocumentHeads } from '../protocol.js';
 import { type History, type OpenedVersion } from './history.js';
-import { type ParkedDocument, type SyncStore } from './ports.js';
+import { type ParkedDocument, type ParkedList } from './ports.js';
 import { applyHead, sendMerge } from './pull.js';
-import { type Run } from './run.js';
+import { parkedHere, type Run } from './run.js';
 
 /**
  * Records which version the lifter chose. `shown` is the question as it was on the screen. Answers
@@ -19,23 +19,23 @@ import { type Run } from './run.js';
  * Works without a network. The next run sends the answer, and only then does this device show the
  * chosen version, so run sync right after.
  */
-export async function answerQuestion<Body>(
-  store: Pick<SyncStore<Body>, 'park' | 'parkedDocuments'>,
+export async function answerQuestion(
+  parked: ParkedList,
   shown: ParkedDocument,
   chosen: string,
 ): Promise<boolean> {
-  const now = await findParked(store, shown);
+  const now = await findParked(parked, shown);
   if (now === undefined || now.question === null || !sameHeads(now, shown)) return false;
   if (!now.heads.some((head) => head.versionId === chosen)) return false;
-  await store.park({ ...now, question: { ...now.question, chosen } });
+  await parked.park({ ...now, question: { ...now.question, chosen } });
   return true;
 }
 
-async function findParked<Body>(
-  store: Pick<SyncStore<Body>, 'parkedDocuments'>,
+async function findParked(
+  list: ParkedList,
   { kind, docId }: DocumentHeads,
 ): Promise<ParkedDocument | undefined> {
-  const parked = await store.parkedDocuments();
+  const parked = await list.parkedDocuments();
   return parked.find((other) => other.kind === kind && other.docId === docId);
 }
 
@@ -53,7 +53,7 @@ function sameHeads(a: DocumentHeads, b: DocumentHeads): boolean {
  * then stands beside this one as another open version, and if they differ the lifter is asked again.
  */
 export async function sendAnswers<Body>(run: Run<Body>): Promise<void> {
-  for (const document of await run.store.parkedDocuments()) {
+  for (const document of await parkedHere(run)) {
     const answer = await readAnswer(run, document);
     if (answer === null) continue;
     await sendMerge(run, document, answer.shown.slice(0, 2), { body: answer.body, notes: [] });
@@ -67,7 +67,7 @@ export async function settleByChoice<Body>(
   opened: readonly OpenedVersion<Body>[],
   history: History<Body>,
 ): Promise<void> {
-  const asked = await findParked(run.store, document);
+  const asked = await findParked(run.parked, document);
   const answer = asked === undefined ? null : await readAnswer(run, asked);
   // An answer about three versions closes two at a time, and so meets its own first half here. Any
   // other version was never on the screen, even if it reads like one that was: it may be the answer
@@ -86,7 +86,7 @@ export async function settleByChoice<Body>(
   const versions = opened.map(({ version }) => version);
   const question = { versions, chosen: null };
   const { kind, docId, heads } = document;
-  await run.store.park({ kind, docId, heads, reason: 'needs_choice', question });
+  await run.parked.park({ kind, docId, heads, reason: 'needs_choice', question });
 }
 
 interface Answer<Body> {

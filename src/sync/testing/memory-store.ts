@@ -14,7 +14,12 @@ import {
 } from '../engine/ports.js';
 import { WORKOUT_KIND, type WorkoutBody } from '../workout/schema.js';
 import { liveSets, releaseSet } from '../workout/tombstones.js';
-import { type DeviceStore, type KindStore, type StepHook } from './device-store.js';
+import {
+  type DeviceParkedList,
+  type DeviceStore,
+  type KindStore,
+  type StepHook,
+} from './device-store.js';
 
 interface Tracking {
   readonly changes: number | null;
@@ -25,7 +30,6 @@ interface Tracking {
 interface Data<Body> {
   readonly documents: Map<string, Body>;
   readonly tracking: Map<string, Tracking>;
-  readonly parked: Map<string, ParkedDocument>;
   readonly notes: Map<string, readonly MergeNote[]>;
   /** Documents applied since `tidyUp` last finished. */
   readonly untidy: Set<string>;
@@ -48,13 +52,47 @@ export interface StoreShape<Body> {
   readonly without: (body: Body, id: string) => Body;
 }
 
+/** The one list of parked documents of a device. */
+export class MemoryParkedList implements DeviceParkedList {
+  onStep: StepHook = () => undefined;
+  private documents: ReadonlyMap<string, ParkedDocument> = new Map();
+
+  park(parked: ParkedDocument): void {
+    this.write('park', (all) => all.set(parkedKey(parked.kind, parked.docId), parked));
+  }
+
+  unpark(kind: string, docId: string): void {
+    this.write('unpark', (all) => all.delete(parkedKey(kind, docId)));
+  }
+
+  parkedDocuments(): ParkedDocument[] {
+    return [...this.documents.values()];
+  }
+
+  remove(kind: string, docId?: string): void {
+    const stays = (parked: ParkedDocument): boolean =>
+      parked.kind !== kind || (docId !== undefined && parked.docId !== docId);
+    this.documents = new Map([...this.documents].filter(([, parked]) => stays(parked)));
+  }
+
+  private write(name: string, change: (all: Map<string, ParkedDocument>) => unknown): void {
+    this.onStep(`${name}: before`);
+    const copy = new Map(this.documents);
+    change(copy);
+    this.documents = copy;
+    this.onStep(`${name}: saved`);
+  }
+}
+
 export class MemoryStore<Body> implements SyncStore<Body>, KindStore<Body> {
-  constructor(private readonly shape: StoreShape<Body>) {}
+  constructor(
+    private readonly shape: StoreShape<Body>,
+    readonly parked: DeviceParkedList = new MemoryParkedList(),
+  ) {}
 
   private data: Data<Body> = {
     documents: new Map(),
     tracking: new Map(),
-    parked: new Map(),
     notes: new Map(),
     untidy: new Set(),
     epoch: null,
@@ -154,7 +192,7 @@ export class MemoryStore<Body> implements SyncStore<Body>, KindStore<Body> {
     this.write('startEpoch', (data) => {
       data.epoch = epoch;
       data.position = 0;
-      data.parked.clear();
+      this.parked.remove(this.shape.kind);
       for (const docId of data.documents.keys()) {
         track(data, docId, { agreed: null, sending: null });
         mark(data, docId);
@@ -215,7 +253,7 @@ export class MemoryStore<Body> implements SyncStore<Body>, KindStore<Body> {
       this.onStep('apply: half-way');
       data.documents.set(docId, body);
       data.untidy.add(docId);
-      data.parked.delete(parkedKey(this.shape.kind, docId));
+      this.parked.remove(this.shape.kind, docId);
       if (pulled.notes.length > 0) data.notes.set(docId, pulled.notes);
       track(data, docId, { agreed: pulled.agreed });
       if (pulled.resend) mark(data, docId);
@@ -232,18 +270,6 @@ export class MemoryStore<Body> implements SyncStore<Body>, KindStore<Body> {
       });
   }
 
-  park(parked: ParkedDocument): void {
-    this.write('park', (data) => data.parked.set(parkedKey(parked.kind, parked.docId), parked));
-  }
-
-  unpark(kind: string, docId: string): void {
-    this.write('unpark', (data) => data.parked.delete(parkedKey(kind, docId)));
-  }
-
-  parkedDocuments(): ParkedDocument[] {
-    return [...this.data.parked.values()];
-  }
-
   tidyUp(): void {
     this.write('tidyUp', (data) => data.untidy.clear());
   }
@@ -255,7 +281,6 @@ export class MemoryStore<Body> implements SyncStore<Body>, KindStore<Body> {
       ...this.data,
       documents: new Map(this.data.documents),
       tracking: new Map(this.data.tracking),
-      parked: new Map(this.data.parked),
       notes: new Map(this.data.notes),
       untidy: new Set(this.data.untidy),
     };

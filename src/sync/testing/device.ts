@@ -5,13 +5,15 @@ import { SyncUnreachableError, type SyncServer } from '../engine/ports.js';
 import { WORKOUT_RULES, type DocumentRules } from '../engine/rules.js';
 import {
   createSyncEngine,
+  syncedKind,
+  type SyncedKind,
   type SyncEngine,
   type SyncOptions,
   type SyncReport,
 } from '../engine/sync.js';
 import { type VersionServer } from '../version-server.js';
 import { type WorkoutBody } from '../workout/schema.js';
-import { type DeviceStore, type KindStore } from './device-store.js';
+import { type DeviceStore, type KindStore, type StepHook } from './device-store.js';
 import { WorkoutMemoryStore } from './memory-store.js';
 import { NEXT_RULES, toNext, type NextBody } from './next-schema.js';
 
@@ -33,13 +35,15 @@ export type RunHook = (step: string) => void;
 /** Far more steps than any run in the simulator needs. */
 const ENDLESS = 5000;
 
-/** A device that syncs one kind of document. */
+/** A device that syncs one kind of document, and others once it learns them. */
 export class SyncingDevice<Body, Store extends KindStore<Body>> {
   online = true;
   /** How far this device's clock is off, in milliseconds. */
   clockOffset = 0;
-  /** Kinds another engine on this device would sync. */
-  otherKinds: readonly string[] = [];
+  private readonly learned: SyncedKind[] = [];
+  private readonly hooked: { onStep: StepHook }[] = [];
+  /** Which kind the engine is given first. Must not matter. */
+  newestKindFirst = false;
 
   constructor(
     readonly name: string,
@@ -48,6 +52,12 @@ export class SyncingDevice<Body, Store extends KindStore<Body>> {
     protected rules: DocumentRules<Body>,
     readonly store: Store,
   ) {}
+
+  /** An app update that brings a new kind. Its store must share this device's parked list. */
+  learn<Other>(rules: DocumentRules<Other>, store: KindStore<Other>): void {
+    this.learned.push(syncedKind(rules, store.forEngine));
+    this.hooked.push(store);
+  }
 
   connectTo(server: VersionServer): void {
     this.server = server;
@@ -61,22 +71,29 @@ export class SyncingDevice<Body, Store extends KindStore<Body>> {
       if (steps > ENDLESS) throw new Error(`the run never ends; now at ${step}`);
       onStep(step);
     };
-    this.store.onStep = hook;
+    this.watch(hook);
     try {
       return await this.engine(hook).sync(options);
     } finally {
-      this.store.onStep = () => undefined;
+      this.watch(() => undefined);
     }
   }
 
   engine(hook: RunHook = () => undefined): SyncEngine {
+    const kinds = [syncedKind(this.rules, this.store.forEngine), ...this.learned];
     return createSyncEngine({
-      store: this.store.forEngine,
+      kinds: this.newestKindFirst ? kinds.reverse() : kinds,
+      parked: this.store.parked,
       server: this.network(hook),
-      rules: this.rules,
       sha256: this.sha256,
-      otherKinds: this.otherKinds,
     });
+  }
+
+  /** Calls `hook` at every step of every store. */
+  watch(hook: RunHook): void {
+    this.store.onStep = hook;
+    this.store.parked.onStep = hook;
+    for (const store of this.hooked) store.onStep = hook;
   }
 
   private network(hook: RunHook): SyncServer {
