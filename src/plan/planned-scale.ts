@@ -70,8 +70,10 @@ export function stampLoadReason<T extends ReasonedRow>(
   const { loadReason: _reason, targetLoadBasis: _basis, ...unstamped } = next;
   const isSame =
     previous?.exerciseId === next.exerciseId && previous.targetWeightLbs === next.targetWeightLbs;
+  // The same number for the pair in place of one dumbbell is another load, so it has a new reason.
+  const isRestated = basis !== undefined && basis !== (previous?.targetLoadBasis ?? basis);
   // With no weight there is nothing for anybody to have set.
-  const loadReason = isSame ? previous.loadReason : next.targetWeightLbs && reason;
+  const loadReason = isSame && !isRestated ? previous.loadReason : next.targetWeightLbs && reason;
   const targetLoadBasis = basis ?? (isSame ? previous.targetLoadBasis : undefined);
   return {
     ...unstamped,

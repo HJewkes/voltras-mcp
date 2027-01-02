@@ -199,6 +199,7 @@ describe('an unpaired device', () => {
         '/api/plan/templates/x/exercises',
         '/api/plan/templates/x/reorder',
         '/api/plan/exercises/x',
+        '/api/plan/load-basis',
         '/api/rest/extend',
         '/api/rest/skip',
         '/api/session-summary/x',
@@ -415,6 +416,7 @@ describe('a paired device', () => {
     ['POST', '/api/plan/templates/t/reorder'],
     ['PATCH', '/api/plan/exercises/e'],
     ['DELETE', '/api/plan/exercises/e'],
+    ['POST', '/api/plan/load-basis'],
   ] as const;
   const EFFORT = ['set.report_effort', 'set.clear_effort'];
   const SELF_REPORTS = ['profile.log_bodyweight', 'profile.log_weekly_checkin', 'session.checkin'];

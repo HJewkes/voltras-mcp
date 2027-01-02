@@ -858,6 +858,12 @@ const WRITE_ROUTES: { name: string; method: string; path: string; payload?: unkn
     path: '/api/plan/exercises/pe-1',
     payload: { targetSets: 4 },
   },
+  {
+    name: 'say what a dumbbell weight counts',
+    method: 'POST',
+    path: '/api/plan/load-basis',
+    payload: { plannedExerciseIds: [], targetLoadBasis: 'dumbbell_each' },
+  },
   { name: 'delete planned exercise', method: 'DELETE', path: '/api/plan/exercises/pe-1' },
 ];
 
@@ -1026,7 +1032,7 @@ describe('GET /api/bootstrap', () => {
 // ── The action layer (VW-502) ─────────────────────────────────────────────
 //
 // `POST /api/actions/:name` behind the same write guard as everything else,
-// plus the audit rows the six plan routes now leave behind. The layer's own
+// plus the audit rows the seven plan routes now leave behind. The layer's own
 // logic is unit-tested in `actions/__tests__/execute.test.ts`; these are the
 // wiring facts that only a real socket can prove.
 

@@ -193,6 +193,7 @@ import {
   createPlannedExercise,
   createProgramWithScaffold,
   createWorkout,
+  answerLoadBasis,
   deletePlannedExercise,
   fetchPlanTree,
   PlanApiError,
@@ -1861,7 +1862,7 @@ async function handlePlanMutation(
   sendJson(res, outcome.status, outcome.body.result);
 }
 
-/** Audit names for the six plan routes. Not tools, so not in the allowlist. */
+/** Audit names for the seven plan routes. Not tools, so not in the allowlist. */
 export const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
   createProgram: 'plan.program.create',
   createWorkout: 'plan.workout.create',
@@ -1869,6 +1870,7 @@ export const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
   reorderExercises: 'plan.exercise.reorder',
   updateExercise: 'plan.exercise.update',
   deleteExercise: 'plan.exercise.delete',
+  answerLoadBasis: 'plan.exercise.answer_load_basis',
 };
 
 /** What a planned weight's reading needs. No card store reads as unreadable, never as no card. */
@@ -1912,6 +1914,8 @@ async function runPlanRoute(
         return { ok: true, result: await reorderPlannedExercises(store, route.id, body) };
       case 'updateExercise':
         return { ok: true, result: await updatePlannedExercise(store, units, route.id, body) };
+      case 'answerLoadBasis':
+        return { ok: true, result: await answerLoadBasis(store, units, body) };
       case 'deleteExercise':
         return { ok: true, result: await deletePlannedExercise(store, route.id) };
     }
@@ -1945,7 +1949,7 @@ function sendPlanOutcome(res: ServerResponse, outcome: HandlerOutcome): void {
 export type PlanMutationMethod = 'POST' | 'PATCH' | 'DELETE';
 
 type PlanRoute =
-  | { kind: 'createProgram' }
+  | { kind: 'createProgram' | 'answerLoadBasis' }
   | {
       kind:
         | 'createWorkout'
@@ -1998,7 +2002,7 @@ function matchWriteRoute(
   return matchPlanRoute(method, pathname);
 }
 
-/** Path → route match for the six plan-write endpoints. Null means no match. */
+/** Path → route match for the seven plan-write endpoints. Null means no match. */
 function matchPlanRoute(method: PlanMutationMethod, pathname: string): PlanRoute | null {
   const exerciseId = /^\/api\/plan\/exercises\/([^/]+)$/.exec(pathname);
   if (method === 'PATCH') {
@@ -2012,6 +2016,7 @@ function matchPlanRoute(method: PlanMutationMethod, pathname: string): PlanRoute
       : { kind: 'deleteExercise', id: decodeURIComponent(exerciseId[1]) };
   }
   if (pathname === '/api/plan/programs') return { kind: 'createProgram' };
+  if (pathname === '/api/plan/load-basis') return { kind: 'answerLoadBasis' };
   const workout = /^\/api\/plan\/programs\/([^/]+)\/workouts$/.exec(pathname);
   if (workout !== null) return { kind: 'createWorkout', id: decodeURIComponent(workout[1]) };
   const exercise = /^\/api\/plan\/templates\/([^/]+)\/exercises$/.exec(pathname);

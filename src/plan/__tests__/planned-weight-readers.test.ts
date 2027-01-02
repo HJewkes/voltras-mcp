@@ -100,7 +100,10 @@ describe('an unexplained weight on a shared bar (VW-1186)', () => {
   it('is shown by the app as unclear', () => {
     const at = { exercise: undefined, isLater: false };
 
-    expect(plannedLoad(UNMARKED, 'shared_bar', at)).toEqual({ kind: 'unclear', lbs: 80 });
+    expect(plannedLoad(UNMARKED, 'shared_bar', at)).toEqual({
+      ...{ kind: 'unclear', lbs: 80 },
+      asks: 'each_or_total',
+    });
   });
 
   it('gives a warm-up nothing to climb to', async () => {
@@ -178,6 +181,7 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'actions/command-summary.ts',
       'dashboard/plan-api.ts',
       'dashboard/plan-targets.ts',
+      'dashboard/spa/planner/PlanBuilderPage.tsx',
       'dashboard/spa/planner/planner-client.ts',
       'dashboard/spa/planner/target-fields.ts',
       'integrations/truecoach/instruction.ts',
@@ -192,7 +196,10 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'ui/planner/store/open-draft.ts',
     ],
   ],
-  ['Asks what an unmarked number counts, and stores the answer.', ['tools/plan-confirm-load.ts']],
+  [
+    'Asks what an unmarked number counts, and stores the answer.',
+    ['plan/load-basis-answer.ts', 'tools/plan-confirm-load.ts'],
+  ],
   [
     'Keeps the number and its scale together, in the store or on the way to another device.',
     [

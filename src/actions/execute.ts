@@ -191,7 +191,7 @@ export interface AuditedWrite {
 
 /**
  * Claim the id, run the work, record the result, as one transaction. Shared by the tool actions
- * and by the six plan-builder routes, so both gain the same audit row, the
+ * and by the seven plan-builder routes, so both gain the same audit row, the
  * same actor stamp and the same replay behaviour without the plan routes
  * having to pretend a `plan-api.ts` call is an MCP tool.
  */
