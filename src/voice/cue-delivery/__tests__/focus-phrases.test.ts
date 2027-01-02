@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { SAFETY_PHRASES } from '../../transcript-router.js';
+import { routeTranscript, SAFETY_PHRASES } from '../../transcript-router.js';
 import { CUE_FOCUS_IDS, type CueFocusId } from '../focus.js';
 import {
   FOCUS_PHRASES,
@@ -11,10 +11,14 @@ import {
 } from '../focus-phrases.js';
 
 const REGISTERS: readonly CueRegister[] = ['affirming', 'directive'];
-const PHRASE_KINDS: readonly (keyof FocusPhraseSet)[] = ['affirming', 'directive', 'reinforcement'];
+const PHRASE_KINDS: readonly (keyof FocusPhraseSet)[] = [...REGISTERS, 'nextSet', 'reinforcement'];
 
 const everyPhrase = CUE_FOCUS_IDS.flatMap((focusId) =>
   PHRASE_KINDS.map((kind) => ({ focusId, kind, phrase: FOCUS_PHRASES[focusId][kind] })),
+);
+
+const duringASet = everyPhrase.filter(({ kind }) =>
+  REGISTERS.some((register) => register === kind),
 );
 
 function escapeRegExp(text: string): string {
@@ -45,13 +49,36 @@ describe('cue focus phrases', () => {
     }
   });
 
-  it('keeps every directive phrase to two or three words', () => {
-    for (const focusId of CUE_FOCUS_IDS) {
-      const words = focusPhrase(focusId, 'directive').split(/\s+/);
+  // A "stop" said over a line is mostly missed, so a line under load is kept short (VW-173).
+  it.each(duringASet)(
+    'keeps the $focusId $kind phrase, which can play during a set, to two words',
+    ({ phrase }) => {
+      expect(phrase.text.split(/\s+/).length).toBeLessThanOrEqual(2);
+    },
+  );
 
-      expect(words.length).toBeGreaterThanOrEqual(2);
-      expect(words.length).toBeLessThanOrEqual(3);
-    }
+  it.each(everyPhrase)(
+    'is not a command when the microphone hears the $focusId $kind phrase',
+    ({ phrase }) => {
+      expect(routeTranscript(phrase.text)).toEqual({ tier: 'ignore' });
+    },
+  );
+
+  // The microphone may catch only the end of a line, and the lifter may be counting (VW-173).
+  it.each(everyPhrase)(
+    'makes no load command of the $focusId $kind phrase and a number after it',
+    ({ phrase }) => {
+      const words = phrase.text.split(/\s+/);
+      const endings = words.map((_, index) => words.slice(index).join(' '));
+      const heard = endings.flatMap((ending) =>
+        ['five', 'ten', 'twenty', '5', '30', '20 pounds'].map((number) => `${ending} ${number}`),
+      );
+      expect(heard.filter((text) => routeTranscript(text).tier !== 'ignore')).toEqual([]);
+    },
+  );
+
+  it('finds a load command in a line that ends in "down"', () => {
+    expect(routeTranscript('down. five').tier).toBe('command');
   });
 
   it.each(everyPhrase)('keeps the $focusId $kind phrase free of safety words', ({ phrase }) => {
