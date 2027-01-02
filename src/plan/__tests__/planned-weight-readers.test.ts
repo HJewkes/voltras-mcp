@@ -175,6 +175,7 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
       'integrations/truecoach/instruction.ts',
       'plan/planned-scale.ts',
       'schemas/plan.ts',
+      'tools/coach-draft-write.ts',
       'tools/plan-tools.ts',
       'tools/truecoach-tools.ts',
     ],
