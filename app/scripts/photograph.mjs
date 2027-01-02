@@ -35,6 +35,7 @@ const SCREENS = [
     { name: 'unauthorized' },
     { name: 'workout-open' },
     { name: 'no-key' },
+    { name: 'no-key-pair-again', sync: 'no-key', steps: (page) => tap(page, 'Pair again') },
     { name: 'unpair-asks', sync: 'paired', steps: (page) => tap(page, 'Unpair') },
     { name: 'after-unpair', sync: 'paired', steps: unpair },
   ].map((shot) => ({

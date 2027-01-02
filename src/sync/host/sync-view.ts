@@ -29,7 +29,7 @@ export interface StoredFacts {
 }
 
 export interface SyncView {
-  /** `unknown` when the device would not give its key. Then nothing can be paired either. */
+  /** `unknown` when the device would not give its key. */
   readonly pairing: 'none' | 'paired' | 'unknown';
   readonly server: string | null;
   readonly lastSync: string;
@@ -50,7 +50,10 @@ export interface SyncSource {
   view(): Promise<SyncView>;
   /** Calls `listener` whenever `view` may give something else. Returns what ends that. */
   subscribe(listener: () => void): () => void;
-  pair(address: string, code: string): Promise<PairResult>;
+  /** With `replace` it also pairs a device that has a key. That one goes once the new one is here. */
+  pair(address: string, code: string, options?: { replace?: boolean }): Promise<PairResult>;
+  /** Reads the key once more, and starts syncing when that works. */
+  tryAgain(): Promise<void>;
   unpair(): Promise<UnpairResult>;
   /** Returns at once. */
   syncNow(): void;

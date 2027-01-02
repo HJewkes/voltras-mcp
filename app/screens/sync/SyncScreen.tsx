@@ -21,6 +21,7 @@ export function SyncScreen(): ReactElement {
         {view?.practiceNote != null && <Words isDim>{view.practiceNote}</Words>}
         {said !== null && <Notice isTrouble={said.isTrouble}>{said.text}</Notice>}
         {view?.pairing === 'paired' && <Paired view={view} onSaid={setSaid} />}
+        {view?.pairing === 'unknown' && <NoKey onSaid={setSaid} />}
         {view?.pairing === 'none' && <PairForm onSaid={setSaid} />}
       </View>
     </Screen>
@@ -57,6 +58,29 @@ function Paired({ view, onSaid }: PairedProps): ReactElement {
       </Panel>
       <Unpair onSaid={onSaid} />
     </>
+  );
+}
+
+/** The key may be readable a moment later. If not, a new one takes its place. */
+function NoKey({ onSaid }: { onSaid: (said: Said | null) => void }): ReactElement {
+  const { source } = useSync();
+  const [step, setStep] = useState<'idle' | 'trying' | 'pairing'>('idle');
+  if (step === 'pairing') return <PairForm isReplacing onSaid={onSaid} />;
+  const isTrying = step === 'trying';
+  const tryAgain = async (): Promise<void> => {
+    setStep('trying');
+    await source.tryAgain();
+    setStep('idle');
+  };
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      <Act isDisabled={isTrying} onPress={() => void tryAgain()}>
+        {isTrying ? 'Trying…' : 'Try again'}
+      </Act>
+      <Act tone="quiet" isDisabled={isTrying} onPress={() => setStep('pairing')}>
+        Pair again
+      </Act>
+    </View>
   );
 }
 

@@ -5,6 +5,7 @@ import { syncView, type SyncFacts, type SyncSource } from '../../../src/sync/hos
 
 const SERVER = 'https://sync.example.ts.net';
 const MS = 800;
+const REVOKE = 'To end the old key too, run this on the server:\nsync-server revoke made-up-phone';
 
 const minutesAgo = (minutes: number): string =>
   new Date(Date.now() - minutes * 60_000).toISOString();
@@ -55,7 +56,7 @@ export function createMadeUpSync(start: string | null): SyncSource {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    pair: async (_address, code) => {
+    pair: async (_address, code, { replace = false } = {}) => {
       await pause();
       if (code.toUpperCase() === 'WRONG') {
         return {
@@ -64,13 +65,15 @@ export function createMadeUpSync(start: string | null): SyncSource {
         };
       }
       become({ ...PAIRED, lastRun: ranAt(new Date().toISOString()) });
-      return { outcome: 'paired', text: '' };
+      return { outcome: 'paired', text: `Paired with ${SERVER}.${replace ? `\n${REVOKE}` : ''}` };
     },
     unpair: async () => {
       become(UNPAIRED);
-      const text =
-        'Unpaired. To end the old key too, run this on the server:\nsync-server revoke made-up-phone';
-      return { isOk: true, text };
+      return { isOk: true, text: `Unpaired. ${REVOKE}` };
+    },
+    tryAgain: async () => {
+      await pause();
+      become(PAIRED);
     },
     syncNow: () => {
       become({ ...facts, isSyncing: true });
