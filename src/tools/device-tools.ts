@@ -1932,7 +1932,8 @@ async function disconnectUnit(state: ServerState, unit: BoundUnit): Promise<obje
 }
 
 const SET_NOT_SAVED =
-  'The set that was open on this slot could not be saved, and it went with the slot.';
+  'The set that was open on this slot could not be saved yet. Its reps are kept in memory and ' +
+  'saved with the next set or when the session ends. Keep Voltras running until then.';
 
 /**
  * Save the slot's open set before the slot is removed with it (VW-1228); the unit gets no write.
