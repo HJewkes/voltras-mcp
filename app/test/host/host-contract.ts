@@ -1,9 +1,11 @@
 import { bytesToHex } from '../../host/bytes';
 import { createCallScope } from '../../host/call-scope';
+import { openDriver } from '../../host/database';
+import { environment, homeFolder } from '../../host/environment';
 import { sha256Hex } from '../../host/hash';
 import { randomUUID } from '../../host/ids';
-import { readTextFile, replaceTextFile } from '../../host/text-file';
-import { delay, quietTimer } from '../../host/timers';
+import { openTextLog, readTextFile, replaceTextFile } from '../../host/text-file';
+import { delay, onNextTurn, quietTimer } from '../../host/timers';
 
 interface Kit {
   describe: (name: string, body: () => void) => void;
@@ -49,6 +51,32 @@ export function hostContract({ describe, it, expect }: Kit): void {
 
       expect(readTextFile('made-up/sides.json')).toBe('Zoë 💪');
       expect(readTextFile('made-up/none.json')).toBe(undefined);
+    });
+
+    it('keep a log of everything added to it, in order', () => {
+      const log = openTextLog('made-up', 'log.jsonl');
+      replaceTextFile(log.path, '');
+      log.append('one\n');
+      openTextLog('made-up', 'log.jsonl').append('two\n');
+
+      expect(readTextFile(log.path)).toBe('one\ntwo\n');
+    });
+
+    it('have no settings, and no database that opens by path', () => {
+      expect(environment()).toEqual({});
+      expect(homeFolder()).toBe('app');
+      expect(() => openDriver('made-up.sqlite')).toThrow('openAppDriver');
+    });
+
+    it('run what waits for the next turn after the work in hand, unless it is called off', async () => {
+      const ran: string[] = [];
+      onNextTurn(() => ran.push('next'));
+      onNextTurn(() => ran.push('called off'))();
+      await Promise.resolve();
+      ran.push('now');
+      await delay(20);
+
+      expect(ran).toEqual(['now', 'next']);
     });
 
     it('wait out a delay, and give back a timer that can be cleared', async () => {
