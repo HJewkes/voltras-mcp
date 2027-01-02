@@ -75,7 +75,13 @@ function fits(load: Answer<'load_today'>['load'], liftId: string): boolean {
   return load.lbs > 0 && isEven && load.scale === scale && load.reads === reads;
 }
 
-function giveToday(answer: RowAnswer | Answer<'short_today'>, year: Year): Outcome {
+const isBegun = ({ logged }: DayEdits): boolean =>
+  Object.values(logged).some((sets) => sets.length > 0);
+
+function giveToday(
+  answer: RowAnswer | Answer<'short_today' | 'finish_today'>,
+  year: Year,
+): Outcome {
   const { days } = year.given;
   const day = todayIn(year);
   if (day === undefined || day.dayId !== answer.dayId) return GONE;
@@ -83,10 +89,17 @@ function giveToday(answer: RowAnswer | Answer<'short_today'>, year: Year): Outco
   if (answer.kind === 'short_today') {
     return { days: { ...days, [day.dayId]: { ...edits, isShort: answer.isShort } } };
   }
+  if (answer.kind === 'finish_today') {
+    if (!isBegun(edits))
+      return refuse('nothing_logged', 'No set of this workout was logged today.');
+    return { days: { ...days, [day.dayId]: { ...edits, isFinished: true } } };
+  }
   const row = day.rows.find(({ liftId }) => rowIdOf(day, liftId) === answer.rowId);
   if (row === undefined) return GONE;
   const edited = editRow(edits, answer, row.liftId);
-  return 'why' in edited ? edited : { days: { ...days, [day.dayId]: edited } };
+  if ('why' in edited) return edited;
+  const isFinished = edited.isFinished && isBegun(edited);
+  return { days: { ...days, [day.dayId]: { ...edited, isFinished } } };
 }
 
 // --- days ---

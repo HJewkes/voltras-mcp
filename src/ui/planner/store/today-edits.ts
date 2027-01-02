@@ -25,6 +25,7 @@ import { logSet, todayRange } from '../../../tools/set-log-tools.js';
 import type { DoneSet, PlanLoad, PlannerAnswer, ReadLbs } from '../types.js';
 import { coachState } from './coach.js';
 import { statedWeight } from './dress.js';
+import { isBegunByHand, isEverySetDone, settleDay } from './finish-today.js';
 import { dressSets } from './lift-days.js';
 import { fitsLift, ruleLoad } from './loads.js';
 import type { StoredDay } from './plan.js';
@@ -35,7 +36,14 @@ import { openSwaps, type Swaps } from './swaps.js';
 type TodayAnswer = Extract<
   PlannerAnswer,
   {
-    kind: 'swap_today' | 'load_today' | 'sets_today' | 'short_today' | 'log_set' | 'undo_set';
+    kind:
+      | 'swap_today'
+      | 'load_today'
+      | 'sets_today'
+      | 'short_today'
+      | 'log_set'
+      | 'undo_set'
+      | 'finish_today';
   }
 >;
 
@@ -91,12 +99,22 @@ interface TodayAt {
 
 const MOST_SETS = 20;
 
-export async function answerToday(
-  { reads, state, day }: TodayAt,
-  answer: TodayAnswer,
-): Promise<void> {
+export async function answerToday(at: TodayAt, answer: TodayAnswer): Promise<void> {
+  const { reads, day } = at;
   if (day === null || day.template.id !== answer.dayId) throw new Refusal(GONE);
-  const dayEdits = await readDayEdits(reads.store, answer.dayId, reads.today);
+  const readEdits = (): Promise<DayEdits> => readDayEdits(reads.store, answer.dayId, reads.today);
+  const before = await readEdits();
+  const wasDone = await isEverySetDone(reads, day, before);
+  await saveToday({ ...at, day }, answer, before);
+  // A set less to do can end a workout as well as a set done.
+  await settleDay(reads, day, { edits: await readEdits(), wasDone });
+}
+
+async function saveToday(
+  { reads, state, day }: TodayAt & { readonly day: StoredDay },
+  answer: TodayAnswer,
+  dayEdits: DayEdits,
+): Promise<void> {
   const keepIt = (change: DayChange): Promise<void> =>
     keep<KeptDayChange>(
       reads.store,
@@ -107,6 +125,12 @@ export async function answerToday(
   if (answer.kind === 'short_today') {
     const short = answer.isShort ? await shortOf(reads, day.rows, dayEdits) : null;
     return keepIt({ kind: 'short', short });
+  }
+  if (answer.kind === 'finish_today') {
+    if (!(await isBegunByHand(reads, day, dayEdits))) {
+      throw refuse('nothing_logged', 'No set of this workout was logged today.');
+    }
+    return keepIt({ kind: 'finished', isFinished: true });
   }
   const { rowId } = answer;
   const row = day.rows.find(({ id }) => id === rowId);
@@ -132,7 +156,11 @@ export async function answerToday(
     case 'log_set':
       return logByHand(reads, state, exerciseId, answer.set);
     case 'undo_set':
-      return undoLast(reads, exerciseId);
+      await undoLast(reads, exerciseId);
+      if (dayEdits.isFinished && !(await isBegunByHand(reads, day, dayEdits))) {
+        await keepIt({ kind: 'finished', isFinished: false });
+      }
+      return;
   }
 }
 

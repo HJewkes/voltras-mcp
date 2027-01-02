@@ -5709,6 +5709,11 @@ export class SqliteSessionStore implements SessionStore {
     );
   }
 
+  async deleteProgramAssignment(id: string): Promise<void> {
+    this.db.prepare(`DELETE FROM program_assignments WHERE id = ?`).run(id);
+    return Promise.resolve();
+  }
+
   /** The session's earliest link to the same planned lift, or else the same template. */
   private assignmentFor(a: StoredProgramAssignment): StoredProgramAssignment | undefined {
     const [column, target] =

@@ -2820,6 +2820,8 @@ export interface SessionStore extends ExerciseSetupStore {
    * the removal are one transaction, made before the call returns (VW-1174).
    */
   removeUnusedAssignments(ids: readonly string[], since: string): Promise<boolean>;
+  /** Take one link back. The session and the workout stay. */
+  deleteProgramAssignment(id: string): Promise<void>;
   /** Return every assignment that links to a given session. */
   getAssignmentsForSession(sessionId: string): Promise<StoredProgramAssignment[]>;
   /**

@@ -12,10 +12,15 @@ export interface DayEdits {
   readonly loads: Readonly<Record<string, ReadLbs>>;
   readonly sets: Readonly<Record<string, number>>;
   readonly isShort: boolean;
+  /** The lifter said it is done, with sets left. */
+  readonly isFinished: boolean;
   /** By planned row: sets done by hand. */
   readonly logged: Readonly<Record<string, readonly DoneSet[]>>;
 }
-export const NO_EDITS: DayEdits = { swaps: {}, loads: {}, sets: {}, isShort: false, logged: {} };
+export const NO_EDITS: DayEdits = {
+  ...{ swaps: {}, loads: {}, sets: {}, logged: {} },
+  ...{ isShort: false, isFinished: false },
+};
 
 /** The offers on the next block that the lifter said yes to. */
 export interface TakenOffers {

@@ -673,7 +673,12 @@ export type LoggedSetAnswer =
       readonly rowId: string;
       readonly set: DoneSet;
     }
-  | { readonly kind: 'undo_set'; readonly dayId: string; readonly rowId: string };
+  | { readonly kind: 'undo_set'; readonly dayId: string; readonly rowId: string }
+  /**
+   * The workout is done as it stands. It is done by itself once every planned set is; with some
+   * left, only this ends it. Refused when no set of it was logged by hand.
+   */
+  | { readonly kind: 'finish_today'; readonly dayId: string };
 
 export type DayAnswer =
   | { readonly kind: 'move_day'; readonly dayId: string; readonly to: string }

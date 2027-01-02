@@ -122,10 +122,12 @@ function todayWorkout(day: YearDay, year: Year): TodayWorkout {
   const rows = edits.isShort ? day.rows.filter(isLeft) : day.rows;
   const lifts = rows.map((row) => todayLift(row, day, edits, year));
   const counted = lifts.map(({ lift, sets }) => ({ liftId: lift.exerciseId, sets }));
+  const isDone = edits.isFinished || lifts.every(({ logged, sets }) => logged.length >= sets);
   const last = year.log.filter((one) => one.name === day.name && one.on < year.today).at(-1);
   return {
     ...dressDay(day, year),
     lifts,
+    ...(isDone ? { status: 'done' } : {}),
     minutes: minutesOf(counted),
     isShort: edits.isShort,
     shortDrops: drops.map(({ row }) => liftFor(row.liftId)),

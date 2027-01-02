@@ -172,6 +172,84 @@ describe('a change for today', () => {
   });
 });
 
+describe('a workout logged by hand', () => {
+  const LEGS = 'week-4-mon';
+  const row = { dayId: LEGS, rowId: `${LEGS}-1` };
+  const set = { reps: 8, load: null, repsLeft: null };
+  const squatDay = (): PlannerSource => onDay(openOn(days.workout), '2026-10-19');
+  const logSets = async (source: PlannerSource, count: number): Promise<void> => {
+    for (let n = 0; n < count; n += 1) await done(source, { kind: 'log_set', ...row, set });
+  };
+  const isDone = async (source: PlannerSource): Promise<boolean> => {
+    const links = await storeOf(source).getAssignmentsForTemplate(LEGS);
+    const { status } = await workoutOf(source);
+    expect(status).toBe(links.length > 0 ? 'done' : 'today');
+    return status === 'done';
+  };
+
+  it('is done with its last planned set, and not before', async () => {
+    const source = squatDay();
+    await logSets(source, 2);
+    expect(await isDone(source)).toBe(false);
+    await logSets(source, 1);
+    expect(await isDone(source)).toBe(true);
+  });
+
+  it('is open again when that set is taken back', async () => {
+    const source = squatDay();
+    await logSets(source, 3);
+    await done(source, { kind: 'undo_set', ...row });
+    expect(await isDone(source)).toBe(false);
+  });
+
+  it('with sets left is done only when the lifter says so', async () => {
+    const source = squatDay();
+    await logSets(source, 2);
+    await done(source, { kind: 'finish_today', dayId: LEGS });
+    expect(await isDone(source)).toBe(true);
+    await done(source, { kind: 'undo_set', ...row });
+    expect(await isDone(source)).toBe(true);
+    await done(source, { kind: 'undo_set', ...row });
+    expect(await isDone(source)).toBe(false);
+    await logSets(source, 1);
+    expect(await isDone(source)).toBe(false);
+  });
+
+  it('cannot be finished before a set of it is logged', async () => {
+    const source = squatDay();
+    const result = await send(source, { kind: 'finish_today', dayId: LEGS });
+    expect(result).toMatchObject({ outcome: 'refused', why: { code: 'nothing_logged' } });
+    expect(await isDone(source)).toBe(false);
+  });
+
+  it('counts the sets the lifter wants today, not the planned ones', async () => {
+    const source = squatDay();
+    await logSets(source, 2);
+    await done(source, { kind: 'sets_today', ...row, sets: 2 });
+    expect(await isDone(source)).toBe(true);
+    await done(source, { kind: 'sets_today', ...row, sets: 4 });
+    expect(await isDone(source)).toBe(false);
+  });
+
+  it('keeps a link the coach made half way', async () => {
+    const source = squatDay();
+    await logSets(source, 2);
+    const store = storeOf(source);
+    const [session] = await store.listSessions({ from: at('2026-10-19', '00:00'), kind: 'any' });
+    const link = { id: 'coach', sessionId: session!.id, workoutTemplateId: LEGS };
+    await store.putProgramAssignment({ ...link, assignedAt: at('2026-10-19') });
+    await done(source, { kind: 'undo_set', ...row });
+    expect(await isDone(source)).toBe(true);
+  });
+
+  it('waits for the lifts that are done on the units', async () => {
+    const source = openOn(days.workout);
+    const dumbbells = { dayId: 'week-3-wed', rowId: 'week-3-wed-3' };
+    for (let n = 0; n < 3; n += 1) await done(source, { kind: 'log_set', ...dumbbells, set });
+    expect((await workoutOf(source)).status).toBe('today');
+  });
+});
+
 describe('a day that was moved or skipped', () => {
   it('is said on Today, and a skip is not a missed day', async () => {
     const source = openOn(days.workout);

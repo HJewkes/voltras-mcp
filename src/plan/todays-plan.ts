@@ -31,7 +31,9 @@ export type DayChange =
   | { readonly kind: 'swap'; readonly rowId: string; readonly swap: Swap | null }
   | { readonly kind: 'load'; readonly rowId: string; readonly weight: RowWeight }
   | { readonly kind: 'sets'; readonly rowId: string; readonly sets: number }
-  | { readonly kind: 'short'; readonly short: ShortDay | null };
+  | { readonly kind: 'short'; readonly short: ShortDay | null }
+  /** The lifter says it is done, with planned sets left. */
+  | { readonly kind: 'finished'; readonly isFinished: boolean };
 export type KeptDayChange = DayChange & { readonly dayId: string };
 
 export interface ShortDay {
@@ -47,6 +49,7 @@ export interface RowEdit {
 
 export interface DayEdits {
   readonly short: ShortDay | null;
+  readonly isFinished: boolean;
   readonly rows: ReadonlyMap<string, RowEdit>;
 }
 
@@ -61,14 +64,16 @@ export async function readDayEdits(
   });
   const rows = new Map<string, RowEdit>();
   let short: ShortDay | null = null;
+  let isFinished = false;
   for (const change of all.filter((one) => one.dayId === dayId)) {
     if (change.kind === 'short') short = change.short;
+    else if (change.kind === 'finished') isFinished = change.isFinished;
     else rows.set(change.rowId, withChange(rows.get(change.rowId) ?? {}, change));
   }
-  return { short, rows };
+  return { short, isFinished, rows };
 }
 
-function withChange(edit: RowEdit, change: Exclude<DayChange, { kind: 'short' }>): RowEdit {
+function withChange(edit: RowEdit, change: Extract<DayChange, { rowId: string }>): RowEdit {
   if (change.kind === 'load') return { ...edit, weight: change.weight };
   if (change.kind === 'sets') return { ...edit, sets: change.sets };
   // A load chosen for one lift says nothing about another.

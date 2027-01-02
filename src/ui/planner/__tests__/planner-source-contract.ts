@@ -182,6 +182,20 @@ function describeAnswers(given: PlannerUnderTest): void {
       expect(row?.logged).toEqual([set]);
     });
 
+    it('that the workout is done is kept, and refused when nothing of it was logged', async () => {
+      const source = given.workoutDay();
+      const { dayId, lifts, status } = await workoutOf(source);
+      const finish = { kind: 'finish_today', dayId } as const;
+      const refused = { outcome: 'refused', why: { code: 'nothing_logged' } };
+      expect(await source.answer(finish, tap())).toMatchObject(refused);
+      const { rowId } = lifts.find(({ lift }) => lift.freeWeight !== null)!;
+      const set = { reps: 10, load: null, repsLeft: null };
+      await source.answer({ kind: 'log_set', dayId, rowId, set }, tap());
+      expect([status, (await workoutOf(source)).status]).toEqual(['today', 'today']);
+      expect(await source.answer(finish, tap())).toEqual({ outcome: 'done' });
+      expect(await workoutOf(given.reopen(source))).toMatchObject({ dayId, status: 'done' });
+    });
+
     it('tells every screen, until it stops listening', async () => {
       const source = given.workoutDay();
       const [listening, stopped] = [vi.fn(), vi.fn()];

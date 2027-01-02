@@ -136,6 +136,37 @@
       "kills": [
         "Build a block keeps with the plan why each lift has its load, as the draft said it"
       ]
+    },
+    {
+      "name": "a workout is done half way",
+      "file": "src/ui/planner/store/finish-today.ts",
+      "find": ".length < sets) return false;",
+      "replace": ".length < 1) return false;",
+      "kills": ["a workout logged by hand is done with its last planned set, and not before"]
+    },
+    {
+      "name": "a workout stays done when a set is taken back",
+      "file": "src/ui/planner/store/finish-today.ts",
+      "find": "  if (!wasDone) return;",
+      "replace": "  if (wasDone) return;",
+      "kills": [
+        "a workout logged by hand is open again when that set is taken back",
+        "a workout logged by hand keeps a link the coach made half way"
+      ]
+    },
+    {
+      "name": "a tap to finish does not count",
+      "file": "src/ui/planner/store/finish-today.ts",
+      "find": "edits.isFinished || (await",
+      "replace": "(await",
+      "kills": ["a workout logged by hand with sets left is done only when the lifter says so"]
+    },
+    {
+      "name": "a workout nobody began can be finished",
+      "file": "src/ui/planner/store/today-edits.ts",
+      "find": "if (!(await isBegunByHand(reads, day, dayEdits))) {",
+      "replace": "if (day === null) {",
+      "kills": ["a workout logged by hand cannot be finished before a set of it is logged"]
     }
   ]
 }

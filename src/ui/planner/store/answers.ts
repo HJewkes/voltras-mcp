@@ -74,6 +74,7 @@ async function write(
     case 'short_today':
     case 'log_set':
     case 'undo_set':
+    case 'finish_today':
       return answerToday({ reads, state, day: await readTodaysDay(reads) }, answer);
     case 'move_day':
     case 'skip_day':
