@@ -21,6 +21,7 @@ import type {
   DraftDay,
   DraftLift,
   DraftResult,
+  Gear,
   LiftChoice,
 } from '../coaching/types.js';
 import { UserFacingError } from '../errors.js';
@@ -114,7 +115,8 @@ async function draftFromStore(state: ServerState, request: DraftRequest): Promis
     today,
     nowIso: new Date().toISOString(),
     before: startsOn,
-    gear: gear ?? null,
+    // The schema lets a bar through only with two units.
+    gear: (gear as Gear | undefined) ?? null,
     avoid: avoid ?? null,
     ...(sessionMinutes === undefined ? {} : { sessionMinutes }),
     ...(weekdays === undefined ? {} : { weekdays }),
