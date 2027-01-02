@@ -4,8 +4,8 @@
     {
       "name": "the reps are written in a transaction of their own",
       "file": "src/sync/store/workout-store.ts",
-      "find": "    try {\n      return await this.run((db, effort) => {\n        const obstacle",
-      "replace": "    try {\n      await this.run((db) => {\n        for (const set of liveSets(pulled.body).values()) {\n          db.prepare('DELETE FROM reps WHERE set_id = ?').run(set.row.id);\n          for (const rep of set.reps) {\n            db.prepare('INSERT INTO reps (id, set_id, rep_index, payload) VALUES (?, ?, ?, ?)').run(\n              rep.id, set.row.id, rep.rep_index, rep.payload);\n          }\n        }\n      });\n      return await this.run((db, effort) => {\n        const obstacle",
+      "find": "  protected idsIn(db: SqlDriver): string[] {",
+      "replace": "  override async apply(pulled: PulledDocument<WorkoutBody>): Promise<ApplyOutcome> {\n    await this.run((db) => {\n      for (const set of liveSets(pulled.body).values()) {\n        db.prepare('DELETE FROM reps WHERE set_id = ?').run(set.row.id);\n        for (const rep of set.reps) {\n          db.prepare('INSERT INTO reps (id, set_id, rep_index, payload) VALUES (?, ?, ?, ?)').run(\n            rep.id, set.row.id, rep.rep_index, rep.payload);\n        }\n      }\n    });\n    return super.apply(pulled);\n  }\n\n  protected idsIn(db: SqlDriver): string[] {",
       "kills": [
         "applying a pulled workout leaves the store exactly as it was, whichever write fails"
       ]
@@ -30,7 +30,7 @@
     },
     {
       "name": "a forgotten set is not sent again",
-      "file": "src/sync/store/workout-store.ts",
+      "file": "src/sync/store/kind-store.ts",
       "find": "if (resend || holdsMore)",
       "replace": "if (resend)",
       "kills": [

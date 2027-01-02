@@ -6,6 +6,7 @@ import { type DocumentVersion, type MergeNote } from '../document/version.js';
 import {
   type AgreedVersion,
   type LocalDocument,
+  type OpenQuestion,
   type ParkedDocument,
   type ParkReason,
 } from '../engine/ports.js';
@@ -13,27 +14,34 @@ import { type DocumentHeads } from '../protocol.js';
 
 type Tracking = Pick<LocalDocument<unknown>, 'changes' | 'agreed' | 'sending'>;
 
-export function readPosition(db: SqlDriver): { epoch: string | null; position: number } {
+export function readPosition(
+  db: SqlDriver,
+  kind: string,
+): { epoch: string | null; position: number } {
   const row = db
-    .prepare('SELECT server_epoch AS epoch, pull_position AS position FROM sync_state')
-    .get() as { epoch: string | null; position: number } | undefined;
+    .prepare(
+      'SELECT server_epoch AS epoch, pull_position AS position FROM sync_state WHERE kind = ?',
+    )
+    .get(kind) as { epoch: string | null; position: number } | undefined;
   return row === undefined ? { epoch: null, position: 0 } : { ...row };
 }
 
-export function savePosition(db: SqlDriver, position: number): void {
+export function savePosition(db: SqlDriver, kind: string, position: number): void {
   db.prepare(
-    `INSERT INTO sync_state (id, pull_position) VALUES (1, ?)
-     ON CONFLICT (id) DO UPDATE SET pull_position = excluded.pull_position`,
-  ).run(position);
+    `INSERT INTO sync_state (kind, pull_position) VALUES (?, ?)
+     ON CONFLICT (kind) DO UPDATE SET pull_position = excluded.pull_position`,
+  ).run(kind, position);
 }
 
-/** Saves the epoch and forgets everything that was true of the server before. */
-export function startEpoch(db: SqlDriver, epoch: string): void {
+/** Saves the epoch and forgets everything that was true of the server before, for this kind. */
+export function startEpoch(db: SqlDriver, kind: string, epoch: string): void {
   db.prepare(
-    `INSERT INTO sync_state (id, server_epoch, pull_position) VALUES (1, ?, 0)
-     ON CONFLICT (id) DO UPDATE SET server_epoch = excluded.server_epoch, pull_position = 0`,
-  ).run(epoch);
-  for (const table of ['sync_docs', 'sync_sending', 'sync_parked']) db.exec(`DELETE FROM ${table}`);
+    `INSERT INTO sync_state (kind, server_epoch, pull_position) VALUES (?, ?, 0)
+     ON CONFLICT (kind) DO UPDATE SET server_epoch = excluded.server_epoch, pull_position = 0`,
+  ).run(kind, epoch);
+  for (const table of ['sync_docs', 'sync_sending', 'sync_parked']) {
+    db.prepare(`DELETE FROM ${table} WHERE kind = ?`).run(kind);
+  }
 }
 
 export function readTracking(db: SqlDriver, kind: string, docId: string): Tracking {
@@ -135,27 +143,48 @@ export function saveNotes(
   notes.forEach((note, index) => insert.run(versionId, index, kind, docId, JSON.stringify(note)));
 }
 
-export function park(db: SqlDriver, { kind, docId, heads, reason }: ParkedDocument): void {
+/** Replaces the whole entry, its question included. */
+export function park(
+  db: SqlDriver,
+  { kind, docId, heads, reason, question }: ParkedDocument,
+): void {
   db.prepare(
-    `INSERT INTO sync_parked (kind, doc_id, heads_json, reason) VALUES (?, ?, ?, ?)
+    `INSERT INTO sync_parked (kind, doc_id, heads_json, reason, question_json)
+     VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (kind, doc_id) DO UPDATE SET
-       heads_json = excluded.heads_json, reason = excluded.reason`,
-  ).run(kind, docId, JSON.stringify(heads), reason);
+       heads_json = excluded.heads_json, reason = excluded.reason,
+       question_json = excluded.question_json`,
+  ).run(
+    kind,
+    docId,
+    JSON.stringify(heads),
+    reason,
+    question === null ? null : JSON.stringify(question),
+  );
 }
 
 export function unpark(db: SqlDriver, kind: string, docId: string): void {
   db.prepare('DELETE FROM sync_parked WHERE kind = ? AND doc_id = ?').run(kind, docId);
 }
 
+interface ParkedRow {
+  readonly kind: string;
+  readonly docId: string;
+  readonly heads: string;
+  readonly reason: ParkReason;
+  readonly question: string | null;
+}
+
 export const parkedDocuments = (db: SqlDriver): ParkedDocument[] =>
   (
     db
       .prepare(
-        `SELECT kind, doc_id AS docId, heads_json AS heads, reason FROM sync_parked ORDER BY rowid`,
+        `SELECT kind, doc_id AS docId, heads_json AS heads, reason, question_json AS question
+           FROM sync_parked ORDER BY rowid`,
       )
-      .all() as { kind: string; docId: string; heads: string; reason: ParkReason }[]
-  ).map((row) => ({
+      .all() as unknown as ParkedRow[]
+  ).map(({ question, heads, ...row }) => ({
     ...row,
-    heads: JSON.parse(row.heads) as DocumentHeads['heads'],
-    question: null,
+    heads: JSON.parse(heads) as DocumentHeads['heads'],
+    question: question === null ? null : (JSON.parse(question) as OpenQuestion),
   }));

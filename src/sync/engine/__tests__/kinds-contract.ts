@@ -1,5 +1,5 @@
 // What the engine promises when one run takes several kinds of document (VW-1304). The kinds here
-// are workouts, plans and a made-up rig, which a workout names by its id.
+// are workouts, plans and rigs, which a workout names by their id.
 
 import { describe, expect, it } from 'vitest';
 
@@ -8,12 +8,18 @@ import { canonicalJson } from '../../document/canonical-json.js';
 import { editExercise, madeUpPlan } from '../../plan/__tests__/made-up-plan.js';
 import { PLAN_RULES } from '../../plan/rules.js';
 import { type PlanBody } from '../../plan/schema.js';
+import { madeUpRig } from '../../rig/__tests__/made-up-rig.js';
+import { RIG_RULES } from '../../rig/rules.js';
 import { Device, DeviceDied, type RunHook } from '../../testing/device.js';
-import { type DeviceStore } from '../../testing/device-store.js';
+import {
+  type DeviceParkedList,
+  type DeviceStore,
+  type KindStore,
+} from '../../testing/device-store.js';
 import { createMemoryServer } from '../../testing/memory-server.js';
 import { MemoryStore } from '../../testing/memory-store.js';
 import { PLAN_SHAPE } from '../../testing/plan-device.js';
-import { RIG_RULES, rigStore, type RigBody } from '../../testing/rig.js';
+import { rigStore, type RigStore } from '../../testing/rig.js';
 import { contentsOf } from '../../testing/simulator.js';
 import { SyncRefusedError, type VersionServer } from '../../version-server.js';
 import { madeUpSet, madeUpWorkout } from '../../workout/__tests__/made-up-workout.js';
@@ -24,11 +30,11 @@ import { SyncUnreachableError } from '../ports.js';
 /** A device and the stores it has, whether or not its app knows their kinds yet. */
 interface Lifter {
   readonly device: Device;
-  readonly rigs: MemoryStore<RigBody>;
+  readonly rigs: RigStore;
   readonly plans: MemoryStore<PlanBody>;
 }
 
-const BAR: RigBody = { name: 'long bar' };
+const BAR = madeUpRig('long bar');
 
 const workoutOn = (rigId: string, setId = 'a'): WorkoutBody =>
   madeUpWorkout({
@@ -63,7 +69,7 @@ const parkedOn = ({ device }: Lifter): string[] =>
 
 const everything = ({ device, rigs, plans }: Lifter): string =>
   [contentsOf(device), ...[rigs, plans].map(textOf)].join('\n');
-const textOf = (store: MemoryStore<RigBody> | MemoryStore<PlanBody>): string =>
+const textOf = (store: Pick<KindStore<unknown>, 'documents'>): string =>
   canonicalJson(Object.fromEntries(store.documents()));
 
 async function settle(...lifters: Lifter[]): Promise<void> {
@@ -77,12 +83,21 @@ async function settle(...lifters: Lifter[]): Promise<void> {
   }
 }
 
-export function kindsContract(makeStore: () => DeviceStore): void {
+/** The stores of one device. Rigs share its parked list, and on a real device its file too. */
+export interface KindsToTest {
+  readonly makeStore: () => DeviceStore;
+  /** In memory unless given. */
+  readonly makeRigs?: (store: DeviceStore) => RigStore;
+}
+
+const inMemory = ({ parked }: { readonly parked: DeviceParkedList }): RigStore => rigStore(parked);
+
+export function kindsContract({ makeStore, makeRigs = inMemory }: KindsToTest): void {
   const newLifter = (name: string, server: VersionServer, newestKindFirst = false): Lifter => {
     const device = new Device(name, server, sha256, makeStore());
     device.newestKindFirst = newestKindFirst;
     const { parked } = device.store;
-    return { device, rigs: rigStore(parked), plans: new MemoryStore(PLAN_SHAPE, parked) };
+    return { device, rigs: makeRigs(device.store), plans: new MemoryStore(PLAN_SHAPE, parked) };
   };
 
   /** Two devices that know every kind. */
@@ -135,7 +150,7 @@ export function kindsContract(makeStore: () => DeviceStore): void {
       ipad.rigs.add('r-1', BAR);
       ipad.plans.add('p-1', madeUpPlan());
       train(ipad, 'w-1', workoutOn('r-1'));
-      mac.rigs.add('r-2', { name: 'made before this app could send it' });
+      mac.rigs.add('r-2', madeUpRig('made before this app could send it'));
       await ipad.device.sync();
       await mac.device.sync();
       expect(rigOf(mac, 'w-1')).toEqual({ id: 'r-1', rig: undefined });
@@ -185,7 +200,7 @@ export function kindsContract(makeStore: () => DeviceStore): void {
 
         expect(parkedOn(ipad), failed).toEqual([]);
         expect([...ipad.rigs.documents().keys()].sort(), failed).toEqual(['r-1', 'r-2']);
-        expect(rigOf(ipad, 'w-2', 'b'), failed).toEqual({ id: 'r-2', rig: { name: 'short bar' } });
+        expect(rigOf(ipad, 'w-2', 'b'), failed).toEqual({ id: 'r-2', rig: madeUpRig('short bar') });
         expect(ipad.plans.documents().get('p-1')!.exercises[0]!.target_sets, failed).toBe(5);
         const { documents } = await server.documents();
         expect(documents.map(({ heads }) => heads.length, failed)).toEqual([1, 1, 1, 1, 1]);
@@ -209,7 +224,7 @@ export function kindsContract(makeStore: () => DeviceStore): void {
       ipad.plans.add('p-1', madeUpPlan());
       await settle(ipad, mac);
       setSets(mac, 5);
-      mac.rigs.add('r-2', { name: 'short bar' });
+      mac.rigs.add('r-2', madeUpRig('short bar'));
       train(mac, 'w-2', workoutOn('r-2', 'b'));
       await mac.device.sync();
       return both;
@@ -217,7 +232,7 @@ export function kindsContract(makeStore: () => DeviceStore): void {
 
     function changeMore(ipad: Lifter): void {
       train(ipad, 'w-1', workoutOn('r-1'));
-      ipad.rigs.edit('r-1', () => ({ name: 'renamed' }));
+      ipad.rigs.edit('r-1', (rig) => ({ ...rig, name: 'renamed' }));
     }
 
     it.each(Object.entries(FAILURES))('loses nothing at whatever step %s', async (_, fail) => {

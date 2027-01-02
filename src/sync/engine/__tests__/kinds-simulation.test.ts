@@ -5,10 +5,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { sha256 } from '../../__tests__/sha256.js';
+import { madeUpRig } from '../../rig/__tests__/made-up-rig.js';
+import { RIG_RULES } from '../../rig/rules.js';
 import { Device, DeviceDied } from '../../testing/device.js';
 import { createMemoryServer } from '../../testing/memory-server.js';
 import { seededRandom, type Random } from '../../testing/random.js';
-import { RIG_RULES, rigStore } from '../../testing/rig.js';
+import { rigStore } from '../../testing/rig.js';
 import { contentsOf } from '../../testing/simulator.js';
 import { madeUpSet, madeUpWorkout } from '../../workout/__tests__/made-up-workout.js';
 import { type WorkoutContents } from '../../workout/schema.js';
@@ -67,7 +69,7 @@ class KindsSimulation {
     if (kind < 8 && rigs.documents().size > 0) {
       const id = this.random.pick([...rigs.documents().keys()]);
       this.log.push(`${name} renames ${id}`);
-      return rigs.edit(id, () => ({ name: `name ${this.log.length}` }));
+      return rigs.edit(id, (rig) => ({ ...rig, name: `name ${this.log.length}` }));
     }
     if (kind === 8) return this.learn(lifter);
     if (kind === 9) {
@@ -81,7 +83,7 @@ class KindsSimulation {
   private makeRig({ name, rigs }: (typeof this.lifters)[number]): void {
     const id = `rig-${this.rigs.length + 1}`;
     this.rigs.push(id);
-    rigs.add(id, { name: id });
+    rigs.add(id, madeUpRig(id));
     this.log.push(`${name} makes ${id}`);
   }
 

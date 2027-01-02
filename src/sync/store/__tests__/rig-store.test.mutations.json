@@ -1,0 +1,28 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "applying a rig marks it",
+      "file": "src/sync/store/rig-store.ts",
+      "find": "    withoutMarking(db, () => writeRig(db, pulled.docId, pulled.body));",
+      "replace": "    writeRig(db, pulled.docId, pulled.body);",
+      "kills": ["a pulled rig is stored as it was recorded, and is not sent back"]
+    },
+    {
+      "name": "a change made here is overwritten",
+      "file": "src/sync/store/kind-store.ts",
+      "find": ".changes !== null) return 'changed';",
+      "replace": ".changes === -1) return 'changed';",
+      "kills": [
+        "a pulled rig waits while a workout is open, and while this device has a change of its own"
+      ]
+    },
+    {
+      "name": "rigs recorded before sync are left behind",
+      "file": "src/sync/store/kind-store.ts",
+      "find": "      for (const docId of this.idsIn(db)) state.mark(db, this.kind, docId);\n",
+      "replace": "",
+      "kills": ["a new server gets every rig, also those recorded before rigs could be sent"]
+    }
+  ]
+}

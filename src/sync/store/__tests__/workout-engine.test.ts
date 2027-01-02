@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { sha256 } from '../../__tests__/sha256.js';
 import { engineContract } from '../../engine/__tests__/engine-contract.js';
-import { kindsContract } from '../../engine/__tests__/kinds-contract.js';
 import { contentsWithoutTimes, Simulation } from '../../testing/simulator.js';
 import { SqliteDeviceStore } from './sqlite-device-store.js';
 
@@ -29,10 +28,6 @@ afterEach(async () => {
 
 describe('the engine contract on the real store', { timeout: TIMEOUT_MS }, () => {
   engineContract({ makeStore, canUpdate: false });
-});
-
-describe('several kinds, with the workouts in the real store', { timeout: TIMEOUT_MS }, () => {
-  kindsContract(makeStore);
 });
 
 describe('devices with real stores, in random order', { timeout: TIMEOUT_MS }, () => {
