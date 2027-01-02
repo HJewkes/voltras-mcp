@@ -20,10 +20,20 @@ import { isWorkoutOpen } from './open-workout.js';
 import { readSyncKey, type KeyProblem } from './sync-key.js';
 import { SyncRunner, type SyncTiming } from './sync-runner.js';
 
+/** For tests only. No setting leads here. */
+export interface MacSyncTestOptions {
+  readonly timing?: SyncTiming;
+  /** Syncs a store filled on practice units, which the server would keep for good. */
+  readonly practiceToo?: boolean;
+}
+
 /** The hook at the start. Returns at once; a failure leaves sync off and the server running. */
-export function startMacSync(state: ServerState, timing?: SyncTiming): SyncRunner | undefined {
+export function startMacSync(
+  state: ServerState,
+  { timing, practiceToo = false }: MacSyncTestOptions = {},
+): SyncRunner | undefined {
   try {
-    const server = readServer(state);
+    const server = readServer(state, practiceToo);
     if (server === undefined || !(state.store instanceof SqliteSessionStore)) return undefined;
     const { kinds, parked, isOpen } = openKinds(state, state.store);
     const engine = createSyncEngine({
@@ -48,8 +58,12 @@ export const nudgeSync: AfterSessionEnd = (state) => {
   return Promise.resolve();
 };
 
-function readServer({ config }: ServerState): SyncServer | undefined {
+function readServer({ config }: ServerState, practiceToo: boolean): SyncServer | undefined {
   if (config.syncServer === undefined) return undefined;
+  if (config.adapter === 'mock' && !practiceToo) {
+    log.info('sync is off: practice units are in use');
+    return undefined;
+  }
   const origin = readServerAddress(config.syncServer);
   if (origin === null) {
     log.warn('sync is off: VMCP_SYNC_SERVER is not an https address');

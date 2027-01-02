@@ -90,10 +90,13 @@ async function boot(name: string, env: Record<string, string> = {}): Promise<Ser
 /** The same with sync on, at a pace the test sets. */
 async function mac(name: string, timing = ONLY_NUDGES): Promise<ServerState> {
   const state = await boot(name, paired(name));
-  await (state.sync as SyncRunner).stop();
-  startMacSync(state, timing);
+  start(state, timing);
   return state;
 }
+
+/** These servers have practice units, with which only a test may sync. */
+const start = (state: ServerState, timing: SyncTiming): SyncRunner | undefined =>
+  startMacSync(state, { timing, practiceToo: true });
 
 const paired = (name: string): Record<string, string> => ({
   VMCP_SYNC_SERVER: server.address,
@@ -107,7 +110,7 @@ async function syncAll(...macs: ServerState[]): Promise<void> {
     state.sync!.nudge();
     await vi.waitFor(() => expect(server.requests.length).toBeGreaterThan(before), WAIT);
     await (state.sync as SyncRunner).stop();
-    startMacSync(state, ONLY_NUDGES);
+    start(state, ONLY_NUDGES);
   }
 }
 
@@ -192,7 +195,7 @@ describe('sync that is off', () => {
     expect((await tools.get('session.end')!.handler({})).isError).toBeFalsy();
 
     expect(state.sync).toBeUndefined();
-    expect(startMacSync(state, ONLY_THE_TIMER)).toBeUndefined();
+    expect(start(state, ONLY_THE_TIMER)).toBeUndefined();
     await new Promise((resolve) => setTimeout(resolve, 100));
 
     for (const table of ['sync_docs', 'sync_sending', 'sync_parked', 'sync_state']) {
@@ -200,6 +203,34 @@ describe('sync that is off', () => {
     }
     expect(fetched).not.toHaveBeenCalled();
     expect(server.requests).toEqual([]);
+  });
+});
+
+describe('with practice units', () => {
+  const offLines = () => logged.filter((line) => line.includes('sync is off'));
+
+  it('sync stays off with an address and a key, and says so once', async () => {
+    const fetched = vi.spyOn(globalThis, 'fetch');
+    const state = await boot('mac', paired('mac'));
+    await train(state, 'made-up', hoursAgo(1));
+
+    expect(state.sync).toBeUndefined();
+    expect(offLines()).toEqual(['[INFO] sync is off: practice units are in use']);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('says nothing about sync when it is not set up', async () => {
+    await boot('mac');
+
+    expect(logged.filter((line) => line.includes('sync'))).toEqual([]);
+  });
+
+  it('is the only thing that kept it off', async () => {
+    const state = await boot('mac', paired('mac'));
+    const runner = startMacSync({ ...state, config: { ...state.config, adapter: 'node' } });
+
+    expect(runner).toBeDefined();
+    await runner!.stop();
   });
 });
 
@@ -456,7 +487,7 @@ describe('an open workout', () => {
 
     expect(work).toHaveBeenCalledTimes(1);
     live.endSession();
-    startMacSync(state, ONLY_NUDGES);
+    start(state, ONLY_NUDGES);
     await syncAll(state);
     expect(work.mock.calls.slice(1).map(([, lift]) => lift)).toEqual(
       expect.arrayContaining(['cable-chest-press', 'cable-row']),
@@ -541,7 +572,8 @@ describe('the key', () => {
     for (const [i, text] of [`{"deviceKey":"${key()}"`, `{"deviceKey":"${key()}\\n"}`].entries()) {
       const path = join(dir, `bad-key-${i}`);
       writeFileSync(path, text, { mode: 0o600 });
-      await boot(`bad-${i}`, { VMCP_SYNC_SERVER: server.address, VMCP_SYNC_KEY_PATH: path });
+      const env = { VMCP_SYNC_SERVER: server.address, VMCP_SYNC_KEY_PATH: path };
+      start(await boot(`bad-${i}`, env), ONLY_NUDGES);
     }
     expect(logged.filter((line) => line.includes('does not hold a key'))).toHaveLength(2);
 

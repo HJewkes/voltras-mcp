@@ -342,7 +342,7 @@ export const ENVIRONMENT_VARIABLES: readonly EnvironmentVariable[] = [
     accepts: 'https address',
     onInvalid: 'turns the feature off',
     purpose:
-      'The sync server that finished workouts and rigs are sent to and fetched from. Sync is off unless this is set and there is a key file.',
+      'The sync server that finished workouts and rigs are sent to and fetched from. Sync is off unless this is set and there is a key file, and it is always off with practice units.',
     source: CONFIG,
   },
   {
