@@ -131,9 +131,18 @@ interface ReportsIn {
   syncSettingsFromDevice(settings: Settings): void;
 }
 
+export interface DoneOnUnit {
+  readonly reps: number;
+  readonly weightLbs: number;
+}
+
 /** One made-up unit, and what a lifter does on it by hand. */
 export class PracticeUnit {
   isOn = true;
+  /** How much later than the other unit this one begins a set. */
+  lateMs = 0;
+  /** Every set it did, whatever the engine made of it. */
+  readonly did: DoneOnUnit[] = [];
   /** How the reps of this unit go. */
   pace = PACE;
   link: PracticeAdapter | undefined;
@@ -191,7 +200,9 @@ export class PracticeUnit {
   /** Loads the cable, lifts, unloads and ends the set. A set cut short ends with the reps it had. */
   async doSet(reps: number): Promise<number> {
     this.load();
+    const { weightLbs } = this.connected().holds;
     const done = await this.lift(reps);
+    this.did.push({ reps: done, weightLbs });
     if (!this.isConnected) return done;
     this.unload();
     this.endSet(done);
@@ -259,6 +270,8 @@ export class PracticePair {
       platform: 'mock',
       adapterFactory: () => new PracticeAdapter(this),
     });
+    // For `check:workout`, which compares what was done with what the app says was done.
+    Object.assign(globalThis, { practicePair: this });
     const connect = this.manager.connect.bind(this.manager);
     this.manager.connect = async (device) => {
       const client = await connect(device);
@@ -288,6 +301,11 @@ export class PracticePair {
   /** One set on every connected unit at once. Ends when all of them are done. */
   async doSet(reps: number): Promise<void> {
     const connected = this.units.filter((unit) => unit.isConnected);
-    await Promise.all(connected.map((unit) => unit.doSet(reps)));
+    await Promise.all(
+      connected.map(async (unit) => {
+        if (unit.lateMs > 0) await delay(unit.lateMs);
+        await unit.doSet(reps);
+      }),
+    );
   }
 }

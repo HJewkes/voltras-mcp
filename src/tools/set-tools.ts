@@ -1635,6 +1635,9 @@ function toBilateralClose(slotId: string, stored: StoredSet): BilateralSetClose 
     setId: stored.id,
     sessionId: stored.sessionId,
     startedAtMs: Date.parse(stored.startedAt),
+    endedAtMs: Date.parse(stored.endedAt),
+    ...(stored.exerciseId !== undefined ? { exerciseId: stored.exerciseId } : {}),
+    ...(stored.lifter !== undefined ? { lifter: stored.lifter } : {}),
     repCount: stored.reps.length,
     ...(stored.weightLbs !== undefined ? { weightLbs: stored.weightLbs } : {}),
   };

@@ -54,6 +54,9 @@ const ANSWERS = [
   'Rope',
   ...LEFT_OUT,
 ];
+/** In this set the right side begins late: still one set, and the app must count it once. */
+const LATE_SET = 3;
+const LATE_BY_MS = 7_000;
 const GUARD_MS = 200;
 const STEP_MS = 12_000;
 const CONTENT_TYPES = {
@@ -216,6 +219,12 @@ async function start(lifter) {
 }
 
 async function doSet(lifter, done, sets, photo) {
+  await lifter.page.evaluate(
+    (lateMs) => {
+      globalThis.practicePair.right.lateMs = lateMs;
+    },
+    done === LATE_SET ? LATE_BY_MS : 0,
+  );
   await lifter.page.getByRole('button', { name: /^Do a set of/ }).click();
   await lifter.says("Stop: use the unit's controls");
   await lifter.says('Practice units');
@@ -252,16 +261,37 @@ async function finish(lifter) {
   await lifter.photograph('summary');
 }
 
-/** Every lift of the workout has a card on the summary. */
+/** What the practice pair did: a set on both units is one set, and both units' weight is lifted. */
+const whatWasDone = (lifter) =>
+  lifter.page.evaluate(() => {
+    const [left, right] = globalThis.practicePair.units.map(({ did }) => did);
+    const lbs = [...left, ...right].reduce((sum, one) => sum + one.reps * one.weightLbs, 0);
+    const reps = left.reduce((sum, one, i) => sum + Math.max(one.reps, right[i].reps), 0);
+    return { sets: left.length, reps, lbs: lbs.toLocaleString('en-US') };
+  });
+
+/** The summary's totals are what was done, no set split, doubled or left out. */
 async function summary(lifter) {
   await lifter.says(/Cable Squat|Cable Row/);
+  await lifter.says('lifted');
+  const { sets, reps, lbs } = lifter.did;
   const words = await lifter.words();
-  if (/not found|No sessions yet|No sets recorded/.test(words)) throw new Error(words);
+  for (const total of [`${sets} | sets`, `${reps} | reps`, `${lbs} lb | lifted`]) {
+    if (!words.includes(`| ${total} |`)) throw new Error(`Not "${total}" on the summary: ${words}`);
+  }
+}
+
+/** Only an iPad has the last workouts beside the calendar. */
+async function lastWorkouts(lifter) {
+  if (lifter.size === 'iphone') return;
+  await lifter.says('Last workouts');
+  await lifter.says(new RegExp(`${lifter.did.sets} sets, \\d+ min`));
 }
 
 async function findInProgress(lifter, name) {
   await lifter.place('Progress');
   await lifter.heading('Progress');
+  await lastWorkouts(lifter);
   await lifter.photograph(`${name}-progress`);
   await lifter.page
     .getByRole('button', { name: /Whole body 1|January 4|Jan 4/ })
@@ -278,6 +308,7 @@ async function wholeWorkout(browser, url, [size, screen]) {
     await lifter.open(STARTS_AT);
     await buildBlock(lifter);
     await doWorkout(lifter, await start(lifter));
+    lifter.did = await whatWasDone(lifter);
     await finish(lifter);
     await findInProgress(lifter, 'same-run');
     await lifter.page.close();

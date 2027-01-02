@@ -824,6 +824,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       live.processSample(sample);
       const nextRepCount = live.snapshotSet()?.reps.length ?? 0;
       if (nextRepCount !== previousRepCount) {
+        live.markActivity(Date.now());
         frameStep('notify', () => notifySlot(server, slotId, SET_URI, setUriForSlot));
         // Publish a `rep_finalized` channel event only when a rep has
         // actually closed. Per workout-analytics's `addSampleToSet`:

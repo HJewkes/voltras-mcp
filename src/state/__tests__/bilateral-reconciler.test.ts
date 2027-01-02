@@ -83,6 +83,27 @@ describe('BilateralReconciler.record — pairing', () => {
     expect(r.size()).toBe(1);
   });
 
+  const overlapping = (slotId: string, from: number, to: number, more = {}): BilateralSetClose => ({
+    ...close(slotId, new Date(from * 1000).toISOString(), 10),
+    ...{ endedAtMs: to * 1000, exerciseId: 'cable-row', ...more },
+  });
+  it('pairs a side that was seen late while both sides were lifting', () => {
+    const r = new BilateralReconciler();
+    r.record(overlapping('left', 0, 30));
+    expect(r.record(overlapping('right', 9, 38))).toBeDefined();
+  });
+
+  it.each([
+    ['one side after the other', 30, 60, {}],
+    ['little time in common', 20, 50, {}],
+    ['another lift', 9, 38, { exerciseId: 'cable-fly' }],
+    ['another lifter', 9, 38, { lifter: 'guest' }],
+  ])('does not pair a late side: %s', (_, from, to, more) => {
+    const r = new BilateralReconciler();
+    r.record(overlapping('left', 0, 30));
+    expect(r.record(overlapping('right', from, to, more))).toBeUndefined();
+  });
+
   it('ignores a close with a non-finite start time', () => {
     const r = new BilateralReconciler();
     expect(r.record(close('left', 'not-a-date', 12))).toBeUndefined();
