@@ -15,9 +15,13 @@ import type {
   ViewOf,
 } from '../types.js';
 
-export interface PlannerUnderTest {
+/** What a source that only reads is held to. */
+export interface PlannerReads {
   /** A workout is planned today, with at least three lifts and one logged by hand. */
   workoutDay(): PlannerSource;
+}
+
+export interface PlannerUnderTest extends PlannerReads {
   /** A weekly review is due, with at least two changes offered. */
   reviewDay(): PlannerSource;
   /** One day of this week was missed, and a free day is left. */
@@ -59,7 +63,7 @@ async function currentBlock(source: PlannerSource) {
   return view(source, { page: 'block', blockId: block.blockId });
 }
 
-function describeLoads(given: PlannerUnderTest): void {
+function describeLoads(given: PlannerReads): void {
   describe('loads', () => {
     it('shows a later week as an estimate or with no number, never as a settled load', async () => {
       const { weeks, today: now } = await currentBlock(given.workoutDay());
@@ -182,11 +186,13 @@ function describeAnswers(given: PlannerUnderTest): void {
       expect(onChange).not.toHaveBeenCalled();
       expect(await today(source)).toEqual(before);
     });
+  });
+}
 
-    it('reads a page that is not there as none', async () => {
-      const read = await given.workoutDay().read({ page: 'block', blockId: 'no-block' });
-      expect(read).toEqual({ kind: 'none' });
-    });
+function describeMissingPage(given: PlannerReads): void {
+  it('reads a page that is not there as none', async () => {
+    const read = await given.workoutDay().read({ page: 'block', blockId: 'no-block' });
+    expect(read).toEqual({ kind: 'none' });
   });
 }
 
@@ -282,9 +288,17 @@ function describeMissedDay(given: PlannerUnderTest): void {
   });
 }
 
+export function describePlannerReads(name: string, given: PlannerReads): void {
+  describe(`${name}, as a planner source to read`, () => {
+    describeLoads(given);
+    describeMissingPage(given);
+  });
+}
+
 export function describePlannerSource(name: string, given: PlannerUnderTest): void {
   describe(`${name}, as a planner source`, () => {
     describeLoads(given);
+    describeMissingPage(given);
     describeToday(given);
     describeAnswers(given);
     describeReview(given);
