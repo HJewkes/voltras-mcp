@@ -156,7 +156,7 @@ A different case: the server answers but **newer tools are missing** (`plan.curr
 
 ### Mode L — voice is not working
 
-`server.health.voiceReady.addon` false means the speech engine is not installed. Say so and fall back to typed input. `.model` false means the default speech model is not on disk yet: `system.listen_start` downloads it, so arm, then read `server.health` again. If it stays false, the download has not finished or has failed; use typed input until it reads true. And remember the standing limit: the mic is deaf while any spoken line plays, safety phrases included (VW-173, open). Never rely on a spoken "stop" during a cue.
+`server.health.voiceReady.addon` false means the speech engine is not installed. Say so and fall back to typed input. `.model` false means the default speech model is not on disk yet: `system.listen_start` downloads it, so arm, then read `server.health` again. If it stays false, the download has not finished or has failed; use typed input until it reads true. And remember the standing limit: while any spoken line plays the mic hears safety phrases only, and a "stop" made of the words being spoken is dropped as echo. Never rely on a spoken "stop" during a cue.
 
 ## The 3-cascade-and-verify budget
 

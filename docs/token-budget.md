@@ -14,16 +14,16 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 81362 |
-| live-workout responses | 4418 |
-| live-workout push events | 8498 |
-| live-workout total | 12916 |
-| sunday-sitting responses | 9594 |
+| tools/list | 81572 |
+| live-workout responses | 4415 |
+| live-workout push events | 8497 |
+| live-workout total | 12912 |
+| sunday-sitting responses | 9593 |
 | sunday-sitting push events | 0 |
-| sunday-sitting total | 9594 |
-| weekly-review responses | 2644 |
+| sunday-sitting total | 9593 |
+| weekly-review responses | 2643 |
 | weekly-review push events | 0 |
-| weekly-review total | 2644 |
+| weekly-review total | 2643 |
 
 ## tools/list
 
@@ -158,10 +158,10 @@ grows more than 5% over this table, or when a row is new.
 | `system.lease_acquire` | 1424 | 449 |
 | `system.lease_release` | 372 | 147 |
 | `system.lease_status` | 602 | 207 |
-| `system.listen_start` | 2136 | 674 |
-| `system.listen_stop` | 717 | 237 |
-| `system.set_cues` | 1290 | 413 |
-| `system.speak` | 1887 | 616 |
+| `system.listen_start` | 2308 | 720 |
+| `system.listen_stop` | 975 | 305 |
+| `system.set_cues` | 1378 | 436 |
+| `system.speak` | 2163 | 689 |
 | `timer.cancel` | 570 | 208 |
 | `timer.start` | 1898 | 582 |
 | `timer.wait` | 1435 | 458 |
@@ -180,18 +180,18 @@ grows more than 5% over this table, or when a row is new.
 | `plan.next_workout` | 1 | 501 | 196 | 196 |
 | `progression.get_for_exercise` | 1 | 2615 | 1080 | 1080 |
 | `report.session_results` | 1 | 215 | 105 | 105 |
-| `server.health` | 1 | 596 | 314 | 314 |
+| `server.health` | 1 | 595 | 313 | 313 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
 | `set.end` | 2 | 638 | 235 | 118 |
-| `set.get` | 1 | 1675 | 877 | 877 |
+| `set.get` | 1 | 1671 | 875 | 875 |
 | `set.start` | 2 | 356 | 165 | 83 |
 
 ## live-workout: push events
 
 | Event | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
-| `rep_finalized` | 16 | 5136 | 2547 | 159 |
+| `rep_finalized` | 16 | 5133 | 2546 | 159 |
 | `set_ended` | 2 | 2132 | 1080 | 540 |
 | `set_started` | 2 | 1807 | 867 | 462 |
 | `set_target_reached` | 2 | 2306 | 1173 | 587 |
@@ -216,7 +216,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.get_training_background` | 1 | 16 | 8 | 8 |
 | `profile.log_bodyweight` | 1 | 132 | 69 | 69 |
 | `profile.log_weekly_checkin` | 1 | 92 | 48 | 48 |
-| `server.health` | 1 | 596 | 314 | 314 |
+| `server.health` | 1 | 595 | 313 | 313 |
 | `session.mark_kind` | 1 | 413 | 217 | 217 |
 | `session.review_list` | 1 | 812 | 412 | 412 |
 
@@ -234,7 +234,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.log_bodyweight` | 1 | 132 | 69 | 69 |
 | `profile.log_weekly_checkin` | 1 | 92 | 48 | 48 |
 | `report.weekly` | 1 | 1704 | 457 | 457 |
-| `server.health` | 1 | 596 | 314 | 314 |
+| `server.health` | 1 | 595 | 313 | 313 |
 | `session.review_list` | 1 | 812 | 412 | 412 |
 
 ## weekly-review: push events
