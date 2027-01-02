@@ -331,7 +331,7 @@ function droppedSets(context: WeekContext, work: readonly LiftWork[]): ChangeOf<
       .filter((one) => mostSets(one) > 1 && dropOrder(one) < 2)
       .sort((a, b) => dropOrder(a) - dropOrder(b) || mostSets(b) - mostSets(a))[0]?.lift;
     if (lift === undefined) continue;
-    const text = `Your ${plain(muscle)} was still sore at the next session, so do a set less.`;
+    const text = `Your ${plain(muscle)} ${isPlural(muscle) ? 'were' : 'was'} still sore at the next session, so do a set less.`;
     const reason = reasonOf('set_dropped', text, ['setsDropped']);
     const at = lift.rows.reduce((best, one) => (one.row.sets > best.row.sets ? one : best));
     const step = -COACH_NUMBERS.setsDropped.value;
@@ -388,10 +388,13 @@ function addedSets(context: WeekContext, work: readonly LiftWork[]) {
   return { changes, unknowns };
 }
 
+/** Quads were; the chest was. */
+const isPlural = (muscle: TitanMuscleGroup): boolean => muscle.endsWith('s');
+
 const notSaid = (muscle: TitanMuscleGroup): Unknown => ({
   field: `recovery/${muscle}`,
   text: `Nobody has said how your ${plain(muscle)} recovered, so no set is added for it.`,
-  ask: `Had your ${plain(muscle)} recovered by its last session?`,
+  ask: `Had your ${plain(muscle)} recovered by ${isPlural(muscle) ? 'their' : 'its'} last session?`,
 });
 
 const withSets = (week: PlannedWeek, rowId: string, step: number): PlannedWeek => ({

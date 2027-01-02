@@ -498,6 +498,16 @@ describe('reps and sets', () => {
       `${PRESS} sets 3 to 2`,
     ]);
   });
+
+  it('says "were" of a muscle with a plural name', () => {
+    const squat = { ...pressed(), exerciseId: 'cable-squat' };
+    const reports: LifterReport[] = [
+      { kind: 'recovery', muscle: 'quads', value: 'still_sore', on: WEEK_TWO },
+    ];
+    const { changes } = ask({ lifts: [squat], split: { Monday: ['cable-squat'] }, reports });
+
+    expect(changes[0]?.reason.text).toContain('Your quads were still sore');
+  });
 });
 
 describe('an easy week', () => {
