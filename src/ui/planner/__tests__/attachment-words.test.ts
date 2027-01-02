@@ -5,8 +5,12 @@ import { attachmentLabel, needsLine } from '../attachment-words.js';
 describe('what a lift needs, in words', () => {
   it('names each need, and any that will do for it', () => {
     expect(needsLine([['rope', 'straight_bar'], ['low_block']])).toBe(
-      'Needs rope or straight bar, and low block.',
+      'Needs a rope or a straight bar, and a low block.',
     );
+  });
+
+  it('says "an" where the name asks for it', () => {
+    expect(needsLine([['ankle_strap']])).toBe('Needs an ankle strap.');
   });
 
   it('says nothing when nothing is left to ask', () => {
