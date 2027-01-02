@@ -187,7 +187,7 @@ function workFor(context: WeekContext, lift: WeekLift, swaps: SwapRead): LiftWor
     return { ...base, change: null, kept: [...said, reasonOf('load_differs_by_day', text)] };
   }
   const load = loadChange(lift, next, planned, mayGrow);
-  return { ...base, change: load ?? (mayGrow && next.addRep ? repChange(lift, next) : null) };
+  return { ...base, change: load ?? (mayGrow ? repChange(context, lift, next) : null) };
 }
 
 /** The week's one weight for the lift, or `differs` when its days do not share one. */
@@ -199,10 +199,11 @@ function plannedWeight({ rows }: WeekLift): PlannedWeight | null | 'differs' {
 
 function loadChange(
   { exerciseId, rows }: WeekLift,
-  { load, reason, evidence, isRise }: NextLoad,
+  next: NextLoad,
   planned: PlannedWeight | null,
   mayGrow: boolean,
 ): ChangeOf<'load'> | null {
+  const { load, reason, evidence, isRise } = next;
   if (load === null) return null;
   const held = isRise && !mayGrow;
   const to = held
@@ -219,12 +220,14 @@ function loadChange(
   const why = held
     ? reasonOf('load_waits_for_pain', 'It hurt last time, so no weight is added.')
     : reason;
+  const repsBy = mayGrow ? repShift(rows, next) : 0;
   return {
     kind: 'load',
     key: `load/${exerciseId}/${evidence.join('+')}/${to.lbs}`,
     exerciseId,
     from: planned,
     to,
+    ...(repsBy === 0 ? {} : { repsBy }),
     reason: why,
     evidence,
     basedOn: fingerprintOf(rows),
@@ -234,23 +237,39 @@ function loadChange(
 const isLighter = (planned: PlannedWeight | null, to: PlannedWeight): boolean =>
   planned !== null && planned.scale === to.scale && planned.lbs < to.lbs;
 
+/** What a load change does to the reps: one more, or back to the bottom after a coarse step. */
+function repShift(rows: WeekLift['rows'], { repGoal, repFloor }: NextLoad): number {
+  const [first] = rows;
+  const { repsLow: low, repsHigh: high } = first?.row ?? { repsLow: null, repsHigh: null };
+  const isShared = rows.every(({ row }) => row.repsLow === low && row.repsHigh === high);
+  if (!isShared || low === null) return 0;
+  if (repGoal !== null) return Math.max(0, repGoal - (high ?? low));
+  return repFloor === null ? 0 : Math.min(0, repFloor - low);
+}
+
 function repChange(
+  { week }: WeekContext,
   { exerciseId, rows }: WeekLift,
-  { evidence }: NextLoad,
+  { evidence, repGoal, judgedDay, reason }: NextLoad,
 ): ChangeOf<'reps'> | null {
-  const at = rows.find(({ row }) => (row.repsHigh ?? row.repsLow) !== null);
+  const isJudgedDay = ({ dayId }: WeekLift['rows'][number]): boolean =>
+    week.days.some((day) => day.dayId === dayId && day.weekday === judgedDay);
+  const at = rows.find(isJudgedDay) ?? rows[0];
   const from = at?.row.repsHigh ?? at?.row.repsLow;
-  if (at === undefined || from === undefined || from === null) return null;
-  const to = from + COACH_NUMBERS.repsAddedPerWeek.value;
-  const text = `You reached ${from} reps, and here one more rep is a better step than more weight.`;
+  if (repGoal === null || at === undefined || from === undefined || from === null) return null;
+  if (repGoal <= from) return null;
+  const text = `You reached your reps, and here one more is a better step than more weight.`;
   return {
     kind: 'reps',
     key: `reps/${exerciseId}/${evidence.join('+')}`,
     exerciseId,
     dayId: at.dayId,
     from,
-    to,
-    reason: reasonOf('rep_added', text, ['repsAddedPerWeek']),
+    to: repGoal,
+    reason:
+      reason.code === 'rep_before_coarse_step'
+        ? reason
+        : reasonOf('rep_added', text, ['repsAddedPerWeek']),
     evidence,
     basedOn: fingerprintOf([at]),
   };

@@ -253,6 +253,119 @@ describe('the load', () => {
   });
 });
 
+describe('a load step over a tenth of the load', () => {
+  const DUMBBELL = 'dumbbell-curl';
+  const BAR = 'vts-row';
+  // Intermediate ranges: 5 to 10 for a press or a row, 10 to 15 for a curl.
+  const at = (
+    exerciseId: string,
+    scale: LoadScale,
+    lbs: number,
+    range: { low: number; high: number },
+    planned = lbs,
+  ): WeekInput => {
+    const split = { Monday: [exerciseId] };
+    const history = historyOf(exerciseId, [{ on: WEEK_TWO, lbs, reps: range.high }], scale);
+    const sessions = history.sessions.map((session) => ({
+      ...session,
+      sets: session.sets.map((set) =>
+        scale === 'free_weight' ? { ...set, loadBasis: 'dumbbell_each' as const } : set,
+      ),
+    }));
+    const base = inputOf({ lifts: [{ ...history, sessions }], split });
+    const reps = { repsLow: range.low, repsHigh: range.high };
+    const edit = (week: PlannedWeek): PlannedWeek => ({
+      ...week,
+      days: week.days.map((one) => ({
+        ...one,
+        lifts: one.lifts.map((row) => ({ ...row, ...reps, weight: { lbs: planned, scale } })),
+      })),
+    });
+    return { ...base, plan: base.plan.map(edit) };
+  };
+  const MID = { low: 6, high: 8 };
+  const CURL_MID = { low: 10, high: 12 };
+
+  it.each([
+    ['one unit', PRESS, 'each_unit', 51, 49, 56, MID],
+    ['a shared bar', BAR, 'bar_total', 42, 38, 46, MID],
+    ['dumbbells', DUMBBELL, 'free_weight', 51, 49, 56, CURL_MID],
+  ] as const)(
+    'waits for one more rep, on %s',
+    (_what, id, scale, fineLbs, coarseLbs, steppedLbs, range) => {
+      expect(brief(proposeWeekChanges(at(id, scale, fineLbs, range)))).toEqual([
+        `${id} ${steppedLbs} ${scale}`,
+      ]);
+      const coarse = proposeWeekChanges(at(id, scale, coarseLbs, range));
+      expect(brief(coarse)).toEqual([`${id} reps ${range.high} to ${range.high + 1}`]);
+      expect(coarse.changes[0].reason.numbers).toContain('coarseLoadStepShare');
+    },
+  );
+
+  it('is not over at exactly a tenth', () => {
+    expect(brief(proposeWeekChanges(at(PRESS, 'each_unit', 50, MID)))).toEqual([
+      `${PRESS} 55 each_unit`,
+    ]);
+  });
+
+  it.each([
+    ['one unit', PRESS, 'each_unit', 30, 35, { low: 8, high: 10 }, -3],
+    ['a shared bar', BAR, 'bar_total', 30, 34, { low: 8, high: 10 }, -3],
+    ['dumbbells', DUMBBELL, 'free_weight', 30, 35, { low: 13, high: 15 }, -3],
+  ] as const)(
+    'comes at the top of the range, with the reps back at the bottom, on %s',
+    (_what, id, scale, lbs, to, range, repsBy) => {
+      expect(proposeWeekChanges(at(id, scale, lbs, range)).changes).toMatchObject([
+        { kind: 'load', to: { lbs: to }, repsBy },
+      ]);
+    },
+  );
+
+  it('still rises by 10 lb on a unit at most in one week', () => {
+    const base = at(PRESS, 'each_unit', 40, { low: 5, high: 10 });
+    const before = historyOf(PRESS, [{ on: WEEK_ONE, lbs: 32 }]).sessions;
+    const [history] = base.lifts;
+    const lifts = [{ ...history, sessions: [...before, ...history.sessions] }];
+
+    expect(brief(proposeWeekChanges({ ...base, lifts }))).toEqual([`${PRESS} 42 each_unit`]);
+  });
+
+  it('adds the rep along with a load that corrects the estimate', () => {
+    expect(proposeWeekChanges(at(PRESS, 'each_unit', 30, MID, 35)).changes).toMatchObject([
+      { kind: 'load', to: { lbs: 30 }, repsBy: 1 },
+    ]);
+  });
+
+  it('adds neither in a return, in an easy week, or after pain', () => {
+    const base = at(PRESS, 'each_unit', 30, MID);
+    const [one, two, three] = base.plan;
+    const back = { ...base, fatigue: { ...base.fatigue, reEntryActive: true } };
+    const easy = { ...base, plan: [one, two, { ...three, easy: true }] };
+    const pain: LifterReport = { kind: 'joint', exerciseId: PRESS, sharp: false, on: WEEK_TWO };
+
+    for (const input of [back, easy, { ...base, reports: [pain] }]) {
+      expect(proposeWeekChanges(input).changes).toEqual([]);
+    }
+  });
+
+  it('goes on from the reps really trained, on the day they were trained', () => {
+    const split = { Monday: [PRESS], Thursday: [PRESS] };
+    const thursday = addDays(WEEK_TWO, 3);
+    const lifts = [historyOf(PRESS, [{ on: thursday, lbs: 30, reps: 9 }])];
+    const next = { [PRESS]: { weight: { lbs: 30, scale: 'each_unit' }, repsHigh: 8 } } as const;
+    const base = inputOf({ lifts, split, next });
+    const trained = base.plan[1].days.map((one) => ({
+      ...one,
+      lifts: one.lifts.map((row) => ({ ...row, repsHigh: 9 })),
+    }));
+    const plan = [base.plan[0], { ...base.plan[1], days: trained }, base.plan[2]];
+
+    expect(proposeWeekChanges({ ...base, plan }).changes).toMatchObject([
+      { kind: 'reps', dayId: 'w3-Thursday', from: 8, to: 10 },
+    ]);
+  });
+});
+
 describe('coming back from a break', () => {
   const before = addDays(WEEK_TWO, -21);
   const lifts = [
