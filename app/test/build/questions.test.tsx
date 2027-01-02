@@ -1,4 +1,6 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { screen, within } from '@testing-library/react-native';
+import { MOVEMENTS as ALL_MOVEMENTS } from '../../../src/coaching/types';
+import { attachmentsInShort, listed, MOVEMENT_GROUPS } from '../../screens/build/words';
 import { buildView, open, path, SpySource, tap } from './harness';
 
 /** The made-up answers, with a part of them changed. */
@@ -8,17 +10,17 @@ async function answered(part: object) {
   return source.given({ kind: 'answer_block', answers: { ...answers, ...part } });
 }
 
+const FIRST = /^What comes first/;
+const WEIGHTS = /^Free weights, /;
+const WHAT_ELSE = /^What else do you have/;
+const LEAVE_OUT = /^Any movement to leave out/;
+
 test.each([
   ['Build muscle', { goal: 'hypertrophy' }],
   ['3', { days: 3 }],
-  ['Legs first', { first: ['back', 'legs'] }],
-  ['Chest first', { first: ['back'] }],
   ['One unit', { gear: { units: 1, bar: false, freeWeights: ['dumbbell'] } }],
   ['Two units', { gear: { units: 2, bar: false, freeWeights: ['dumbbell'] } }],
   ['No units', { gear: { units: 0, bar: false, freeWeights: ['dumbbell'] } }],
-  ['Barbell', { gear: { units: 2, bar: true, freeWeights: ['dumbbell', 'barbell'] } }],
-  ['No free weights', { gear: { units: 2, bar: true, freeWeights: [] } }],
-  ['Squat', { avoid: ['squat'] }],
   ['6 weeks', { weeks: 6 }],
 ])('tapping %s sends the answers once with only that changed', async (label, part) => {
   const source = new SpySource();
@@ -30,6 +32,69 @@ test.each([
   expect(source.sent.map(({ answer }) => answer)).toEqual([
     { kind: 'answer_block', answers: { ...answers, ...part } },
   ]);
+});
+
+test.each([
+  [FIRST, 'Legs first', { first: ['back', 'legs'] }, 'Back, legs'],
+  [FIRST, 'Chest first', { first: ['back'] }, 'Back'],
+  [
+    ...([WEIGHTS, 'Barbell'] as const),
+    { gear: { units: 2, bar: true, freeWeights: ['dumbbell', 'barbell'] } },
+    'Dumbbells, barbell',
+  ],
+  [WEIGHTS, 'No free weights', { gear: { units: 2, bar: true, freeWeights: [] } }, 'None'],
+  [LEAVE_OUT, 'Squat', { avoid: ['squat'] }, 'Squat'],
+])('in the sheet of %s, a tick on %s is sent once and then said in the row', async (...at) => {
+  const [row, label, part, summary] = at;
+  const source = new SpySource();
+  const { answers } = await buildView(source);
+  await open(source, '/build');
+
+  await tap(row);
+  await tap(label);
+
+  expect(source.sent.map(({ answer }) => answer)).toEqual([
+    { kind: 'answer_block', answers: { ...answers, ...part } },
+  ]);
+  await tap('Done');
+  expect(screen.queryByText('Done')).toBeNull();
+  expect(within(screen.getByLabelText(row)).getByText(summary)).toBeOnTheScreen();
+});
+
+test('what comes first is one row of buttons only where all five fit', async () => {
+  await open(new SpySource(), '/build', 'wide');
+  expect(screen.getByLabelText('Shoulders first')).toBeOnTheScreen();
+  expect(screen.queryByLabelText(FIRST)).toBeNull();
+
+  await open(new SpySource(), '/build', 'tall');
+  expect(screen.getByLabelText(FIRST)).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Shoulders first')).toBeNull();
+});
+
+test('the movements are grouped, and none is missing', async () => {
+  await open(new SpySource(), '/build');
+  await tap(LEAVE_OUT);
+
+  const shown = MOVEMENT_GROUPS.flatMap(({ options }) => options.map(({ value }) => value));
+  expect(shown.sort()).toEqual([...ALL_MOVEMENTS].sort());
+  expect(within(screen.getByLabelText('Lower body')).getByLabelText('Squat')).toBeOnTheScreen();
+  expect(within(screen.getByLabelText('Upper body')).getByLabelText('Row')).toBeOnTheScreen();
+});
+
+test('an answer in a sheet that was not saved is said in the sheet, and can be tried again', async () => {
+  const source = new SpySource();
+  const why = { code: 'busy', text: 'Try later.', numbers: [] };
+  source.results.push({ outcome: 'refused', why });
+  await open(source, '/build');
+  await tap(LEAVE_OUT);
+
+  await tap('Squat');
+  expect(screen.getAllByText('Not saved. Try later.')).toHaveLength(1);
+  expect(screen.getByLabelText('Squat')).not.toBeChecked();
+  await tap('Try again');
+
+  expect(source.sent[1]).toEqual(source.sent[0]);
+  expect(screen.getByLabelText('Squat')).toBeChecked();
 });
 
 test('a later start is sent as its Monday', async () => {
@@ -57,9 +122,12 @@ test('gear is sent once both parts are answered, and never with a guessed half',
   const source = await answered({ gear: null });
   await open(source, '/build');
 
+  expect(screen.getByLabelText('Free weights, Not answered')).toBeOnTheScreen();
   await tap('One unit');
   expect(source.sent).toEqual([]);
-  expect(screen.getByText('Now your free weights.')).toBeOnTheScreen();
+  expect(screen.getByLabelText('One unit')).toBeSelected();
+  await tap('Free weights, Not answered');
+  expect(screen.getByLabelText('No free weights')).not.toBeChecked();
   await tap('No free weights');
 
   expect(source.sent).toHaveLength(1);
@@ -72,12 +140,14 @@ test('an unanswered avoid question has nothing picked and is not taken as nothin
   const source = await answered({ avoid: null });
   await open(source, '/build');
 
-  expect(screen.getByLabelText('Nothing')).not.toBeSelected();
   expect(screen.getByText('Answer this before you use the block.')).toBeOnTheScreen();
+  await tap('Any movement to leave out?, Not answered');
+  expect(screen.getByLabelText('Nothing')).not.toBeChecked();
   await tap('Nothing');
 
   expect(source.sent[0]?.answer).toMatchObject({ answers: { avoid: [] } });
-  expect(screen.getByLabelText('Nothing')).toBeSelected();
+  expect(screen.getByLabelText('Nothing')).toBeChecked();
+  expect(screen.getByLabelText('Any movement to leave out?, Nothing')).toBeOnTheScreen();
 });
 
 describe('what else the lifter has', () => {
@@ -90,63 +160,82 @@ describe('what else the lifter has', () => {
     const source = await answered({ attachments: {} });
     await open(source, '/build');
 
-    await tap('Rope, not answered');
+    await tap('What else do you have?, Not answered');
+    await tap('Rope');
 
     expect(sentAnswers(source)).toEqual([{ rope: true }]);
-    expect(screen.getByLabelText('Bench, not answered')).not.toBeSelected();
-    expect(screen.queryByText('No bench')).toBeNull();
+    expect(screen.getByLabelText('Rope')).toBeSelected();
+    expect(screen.getByLabelText('Bench, not answered')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Bench')).not.toBeSelected();
+    expect(screen.getByLabelText('No bench')).not.toBeSelected();
   });
 
-  test('taking a yes back leaves it not answered, not a no', async () => {
-    const source = await answered({ attachments: { rope: true } });
+  test('a no is said for one alone, and looks neither like a yes nor like no answer', async () => {
+    const source = await answered({ attachments: {} });
     await open(source, '/build');
 
-    await fireEvent.press(screen.getByText('Rope'));
+    await tap(WHAT_ELSE);
+    await tap('No bench');
 
-    expect(sentAnswers(source)).toEqual([{}]);
-    expect(await screen.findByLabelText('Rope, not answered')).toBeOnTheScreen();
+    expect(sentAnswers(source)).toEqual([{ bench: false }]);
+    expect(screen.getByLabelText('No bench')).toBeSelected();
+    expect(screen.queryByLabelText('Bench, not answered')).toBeNull();
+    expect(screen.getByLabelText('Rope, not answered')).toBeOnTheScreen();
   });
 
-  test('only "No others" says no, and then each no is in words', async () => {
+  test.each([
+    ['Rope', true],
+    ['No rope', false],
+  ])('a second tap on %s leaves it not answered', async (label, rope) => {
+    const source = await answered({ attachments: { rope } });
+    await open(source, '/build');
+
+    await tap(WHAT_ELSE);
+    await tap(label);
+
+    expect(sentAnswers(source)).toEqual([{}]);
+    expect(screen.getByLabelText('Rope, not answered')).toBeOnTheScreen();
+  });
+
+  test('one tap says no to the rest and keeps each yes', async () => {
     const source = await answered({ attachments: { handle: true, rope: true } });
     const { attachments } = await buildView(source);
     await open(source, '/build');
 
-    await fireEvent.press(screen.getByText('No others'));
+    await tap(WHAT_ELSE);
+    await tap('No to the rest');
 
     const all = Object.fromEntries(
       attachments.map((one) => [one, one === 'handle' || one === 'rope']),
     );
     expect(sentAnswers(source)).toEqual([all]);
-    expect(await screen.findByText('No bench')).toBeOnTheScreen();
-    expect(screen.queryByLabelText(/not answered/)).toBeNull();
+    expect(screen.queryByLabelText(/, not answered$/)).toBeNull();
+    expect(screen.queryByText('No to the rest')).toBeNull();
   });
 
-  test('a no beside an open question looks different, and a tap turns it into a yes', async () => {
-    const source = await answered({ attachments: { bench: false } });
-    await open(source, '/build');
-    expect(screen.getByText('No bench')).toBeOnTheScreen();
-    expect(screen.getByLabelText('Rope, not answered')).toBeOnTheScreen();
-
-    await fireEvent.press(screen.getByText('No bench'));
-
-    expect(sentAnswers(source)).toEqual([{ bench: true }]);
-  });
-
-  test('"No others" can be taken back, and a no about something not asked stays', async () => {
+  test('an answer about something not asked stays', async () => {
     const source = new SpySource();
     const view = await buildView(source);
-    const attachments = { rope: true, bench: false, belt: false };
-    source.buildView = {
-      ...view,
-      attachments: ['bench', 'rope'],
-      answers: { ...view.answers, attachments },
-    };
+    const answers = { ...view.answers, attachments: { rope: true, belt: false } };
+    source.buildView = { ...view, attachments: ['bench', 'rope'], answers };
     await open(source, '/build');
 
-    await fireEvent.press(screen.getByText('No others'));
+    await tap(WHAT_ELSE);
+    await tap('Bench');
 
-    expect(sentAnswers(source)).toEqual([{ rope: true, belt: false }]);
+    expect(sentAnswers(source)).toEqual([{ rope: true, belt: false, bench: true }]);
+  });
+
+  test.each([
+    [{}, null, 'Not answered'],
+    [{ handle: true, rope: true }, 'Handle, rope', '2 not answered'],
+    [{ bench: false }, 'No bench', '3 not answered'],
+    [{ handle: true, rope: true, bench: false, v_bar: false }, 'Handle, rope', null],
+    [{ handle: false, rope: false, bench: false, v_bar: false }, 'None of these', null],
+    [{ handle: true, rope: true, bench: true, v_bar: true }, 'Bench, handle, 2 more', null],
+  ])('%j is said in short as %s, with %s', (answers, summary, open) => {
+    const asked = ['bench', 'handle', 'rope', 'v_bar'] as const;
+    expect(attachmentsInShort(asked, answers)).toEqual({ summary, open });
   });
 
   test('the question is left out when no lift needs anything', async () => {
@@ -230,7 +319,8 @@ test('beside the questions, one line asks for attachments until one is answered'
   expect(screen.getAllByText('Say what you can clip on.')).toHaveLength(1);
   expect(screen.queryByText(/^Needs /)).toBeNull();
 
-  await fireEvent.press(screen.getByText('Rope'));
+  await tap(WHAT_ELSE);
+  await tap('Rope');
 
   expect((await screen.findAllByText(/^Needs /)).length).toBeGreaterThan(0);
   expect(screen.queryByText('Say what you can clip on.')).toBeNull();
@@ -240,5 +330,12 @@ test('the Back button and the muscles of the back are spoken differently', async
   await open(new SpySource(), '/build');
 
   expect(screen.getAllByLabelText('Back')).toHaveLength(1);
-  expect(screen.getByLabelText('Back first')).toBeSelected();
+  await tap(FIRST);
+  expect(screen.getByLabelText('Back first')).toBeChecked();
+});
+
+test('picks in short name up to three, and count the rest', () => {
+  expect(listed(['Squat', 'Press overhead'])).toBe('Squat, press overhead');
+  expect(listed(['Handle', 'Rope', 'V-bar'])).toBe('Handle, rope, V-bar');
+  expect(listed(['Handle', 'Rope', 'V-bar', 'Bench'])).toBe('Handle, rope, 2 more');
 });

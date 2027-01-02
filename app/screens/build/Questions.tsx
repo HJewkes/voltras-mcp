@@ -5,15 +5,18 @@ import { View } from 'react-native';
 import type { FreeWeight, Gear, Movement } from '../../../src/coaching/types';
 import { shortDate } from '../../../src/ui/planner/dates';
 import { Act } from '../../../src/ui/planner/parts/Act';
-import { Choice } from '../../../src/ui/planner/parts/Choice';
+import { Cells } from '../../../src/ui/planner/parts/Cells';
+import { Checklist } from '../../../src/ui/planner/parts/Checklist';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
+import { Tag } from '../../../src/ui/planner/parts/Tag';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { BlockAnswers, BuildView, DraftView, MuscleArea } from '../../../src/ui/planner/types';
 import { useNavigation } from '../../src/frame/navigation';
 import { ListAndDetail } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
-import { AttachmentsQuestion } from './Attachments';
+import { AttachmentsRow } from './Attachments';
 import { Gaps, hasFailed, Needs, NotSaved, NoWeeks } from './Notices';
+import { PickRow, type SheetName, type Sheets } from './PickRow';
 import { useAnswer } from './use-answer';
 import {
   AREAS,
@@ -24,7 +27,11 @@ import {
   hasNeeds,
   isNothingSaid,
   liftWords,
+  listed,
+  MOVEMENT_GROUPS,
   MOVEMENTS,
+  namesOf,
+  NOT_ANSWERED,
   numbersWith,
   SAY_ATTACHMENTS,
   UNITS,
@@ -51,6 +58,8 @@ export function Questions({ view, hasDraft }: QuestionsProps) {
   const isPhone = useFrameSize() === 'phone';
   const { go } = useNavigation();
   const answering = useAnswer();
+  const [open, setOpen] = useState<SheetName | null>(null);
+  const sheets: Sheets = { open, setOpen, answering };
   const toDraft = (): void => go({ screen: 'build', at: 'draft' });
   const { answers, preview } = view;
   const draft = 'needs' in preview ? null : preview;
@@ -70,9 +79,11 @@ export function Questions({ view, hasDraft }: QuestionsProps) {
       Make the weeks
     </Act>
   );
-  const footer = (isPhone || hasFailed(answering)) && (
+  // An open sheet covers the footer, and says itself what was not saved.
+  const isFailureHere = open === null && hasFailed(answering);
+  const footer = (isPhone || isFailureHere) && (
     <>
-      <NotSaved answering={answering} />
+      {isFailureHere && <NotSaved answering={answering} />}
       {isPhone && action}
     </>
   );
@@ -80,13 +91,25 @@ export function Questions({ view, hasDraft }: QuestionsProps) {
     <>
       {hasDraft && <Words isDim>A new answer clears your weeks and their changes.</Words>}
       <PlanQuestions view={view} change={change} />
-      <GearQuestion gear={answers.gear} onAnswer={(gear) => change({ gear })} />
-      <AttachmentsQuestion
-        asked={view.attachments}
-        answers={answers.attachments}
-        onAnswer={(attachments) => change({ attachments })}
+      <FirstQuestion
+        first={answers.first}
+        onAnswer={(first) => change({ first })}
+        sheets={sheets}
       />
-      <AvoidQuestion avoid={answers.avoid} onAnswer={(avoid) => change({ avoid })} />
+      <Panel title="What can you use?">
+        <GearQuestion gear={answers.gear} onAnswer={(gear) => change({ gear })} sheets={sheets} />
+        <AttachmentsRow
+          asked={view.attachments}
+          answers={answers.attachments}
+          onAnswer={(attachments) => change({ attachments })}
+          sheets={sheets}
+        />
+      </Panel>
+      <AvoidQuestion
+        avoid={answers.avoid}
+        onAnswer={(avoid) => change({ avoid })}
+        sheets={sheets}
+      />
       <WhenQuestion view={view} draft={draft} change={change} />
       {isPhone && 'needs' in preview && <NoWeeks needs={preview.needs} />}
     </>
@@ -108,13 +131,11 @@ type Change = (part: Partial<BlockAnswers>) => void;
 
 function PlanQuestions({ view, change }: { view: BuildView; change: Change }) {
   const { answers, usualDays } = view;
-  const { goal, days, first } = answers;
-  const pickFirst = (area: MuscleArea): void =>
-    change({ first: toggled(first, area).slice(-MOST_FIRST) });
+  const { goal, days } = answers;
   return (
     <>
       <Panel title="What is it for?">
-        <Choice
+        <Cells
           label="Goal"
           options={GOALS}
           value={[goal]}
@@ -122,7 +143,7 @@ function PlanQuestions({ view, change }: { view: BuildView; change: Change }) {
         />
       </Panel>
       <Panel title="Days a week">
-        <Choice
+        <Cells
           label="Days a week"
           options={numbersWith(USUAL_DAYS, days).map((n) => ({ value: n, label: String(n) }))}
           value={[days]}
@@ -134,22 +155,57 @@ function PlanQuestions({ view, change }: { view: BuildView; change: Change }) {
             : `You usually train ${usualDays} ${usualDays === 1 ? 'day' : 'days'} a week.`}
         </Words>
       </Panel>
-      <Panel title="What comes first?">
-        <Choice label="Priorities" options={AREAS} value={first} onPick={pickFirst} />
-        <Words size={15} isDim>
-          Up to two.
-        </Words>
-      </Panel>
     </>
+  );
+}
+
+interface FirstQuestionProps {
+  first: readonly MuscleArea[];
+  onAnswer: (first: readonly MuscleArea[]) => void;
+  sheets: Sheets;
+}
+/** "Shoulders" is too wide for a fifth of a phone or of an upright iPad's list. */
+function FirstQuestion({ first, onAnswer, sheets }: FirstQuestionProps) {
+  const isWide = useFrameSize() === 'wide';
+  const title = 'What comes first?';
+  const pick = (area: MuscleArea): void => onAnswer(toggled(first, area).slice(-MOST_FIRST));
+  const limit = (
+    <Words size={15} isDim>
+      Up to two.
+    </Words>
+  );
+  if (isWide) {
+    return (
+      <Panel title={title}>
+        <Cells label="Priorities" options={AREAS} value={first} onPick={pick} isByLength />
+        {limit}
+      </Panel>
+    );
+  }
+  const picked = namesOf(AREAS, first);
+  return (
+    <Panel>
+      <PickRow
+        name="first"
+        title={title}
+        isTitle
+        summary={picked.length === 0 ? 'Nothing' : listed(picked)}
+        sheets={sheets}
+      >
+        {limit}
+        <Checklist label="Priorities" options={AREAS} value={first} onPick={pick} />
+      </PickRow>
+    </Panel>
   );
 }
 
 interface GearQuestionProps {
   gear: Gear | null;
   onAnswer: (gear: Gear) => void;
+  sheets: Sheets;
 }
 /** Two parts, one answer: it is sent once both are given, so neither is ever guessed. */
-function GearQuestion({ gear, onAnswer }: GearQuestionProps) {
+function GearQuestion({ gear, onAnswer, sheets }: GearQuestionProps) {
   const [units, setUnits] = useState<Units | null>(null);
   const [weights, setWeights] = useState<readonly FreeWeight[] | null>(null);
   const shownUnits = gear === null ? units : unitsOf(gear);
@@ -159,41 +215,75 @@ function GearQuestion({ gear, onAnswer }: GearQuestionProps) {
     setWeights(nextWeights);
     if (nextUnits !== null && nextWeights !== null) onAnswer(gearOf(nextUnits, nextWeights));
   };
-  const isHalf = gear === null && (units === null) !== (weights === null);
+  const named = shownWeights && namesOf(FREE_WEIGHTS, shownWeights);
   return (
-    <Panel title="What can you use?">
-      <Choice
+    <>
+      <Cells
         label="Units"
+        hasLabel
         options={UNITS}
         value={shownUnits === null ? [] : [shownUnits]}
         onPick={(one) => give(one, shownWeights)}
       />
-      <Choice<OrNone<FreeWeight>>
-        label="Free weights"
-        options={[...FREE_WEIGHTS, { value: NONE, label: 'No free weights' }]}
-        value={shownWeights?.length === 0 ? [NONE] : (shownWeights ?? [])}
-        onPick={(one) => give(shownUnits, one === NONE ? [] : toggled(shownWeights ?? [], one))}
-      />
-      {isHalf && (
-        <Words size={15}>{units === null ? 'Now your units.' : 'Now your free weights.'}</Words>
-      )}
-    </Panel>
+      {shownUnits === null && <NotAnswered />}
+      <PickRow
+        name="weights"
+        title="Free weights"
+        summary={named && (named.length === 0 ? 'None' : listed(named))}
+        open={named === null ? NOT_ANSWERED : null}
+        sheets={sheets}
+      >
+        <Checklist<OrNone<FreeWeight>>
+          label="Free weights"
+          options={[...FREE_WEIGHTS, { value: NONE, label: 'No free weights' }]}
+          value={shownWeights?.length === 0 ? [NONE] : (shownWeights ?? [])}
+          onPick={(one) => give(shownUnits, one === NONE ? [] : toggled(shownWeights ?? [], one))}
+        />
+      </PickRow>
+    </>
   );
 }
+
+const NotAnswered = () => (
+  <View style={{ flexDirection: 'row' }}>
+    <Tag tone="warning">{NOT_ANSWERED}</Tag>
+  </View>
+);
 
 interface AvoidQuestionProps {
   avoid: readonly Movement[] | null;
   onAnswer: (avoid: readonly Movement[]) => void;
+  sheets: Sheets;
 }
-function AvoidQuestion({ avoid, onAnswer }: AvoidQuestionProps) {
+function AvoidQuestion({ avoid, onAnswer, sheets }: AvoidQuestionProps) {
+  const named = avoid && namesOf(MOVEMENTS, avoid);
   return (
-    <Panel title="Any movement to leave out?">
-      <Choice<OrNone<Movement>>
-        label="Movements to leave out"
-        options={[{ value: NONE, label: 'Nothing' }, ...MOVEMENTS]}
-        value={avoid?.length === 0 ? [NONE] : (avoid ?? [])}
-        onPick={(one) => onAnswer(one === NONE ? [] : toggled(avoid ?? [], one))}
-      />
+    <Panel>
+      <PickRow
+        name="avoid"
+        title="Any movement to leave out?"
+        isTitle
+        summary={named && (named.length === 0 ? 'Nothing' : listed(named))}
+        open={named === null ? NOT_ANSWERED : null}
+        sheets={sheets}
+      >
+        <Checklist
+          label="Nothing to leave out"
+          options={[{ value: NONE, label: 'Nothing' }]}
+          value={avoid?.length === 0 ? [NONE] : []}
+          onPick={() => onAnswer([])}
+        />
+        {MOVEMENT_GROUPS.map(({ label, options }) => (
+          <Checklist
+            key={label}
+            label={label}
+            hasLabel
+            options={options}
+            value={avoid ?? []}
+            onPick={(one) => onAnswer(toggled(avoid ?? [], one))}
+          />
+        ))}
+      </PickRow>
       {avoid === null && <Words size={15}>Answer this before you use the block.</Words>}
     </Panel>
   );
@@ -210,15 +300,19 @@ function WhenQuestion({ view, draft, change }: WhenQuestionProps) {
   const ending = draft?.weeks.at(-1)?.isEasy ? ' The last week is easy.' : '';
   return (
     <Panel title="When?">
-      <Choice
+      <Cells
         label="Start"
+        hasLabel
         options={starts.map((day) => ({ value: day, label: shortDate(day) }))}
         value={[startsOn]}
         onPick={(one) => change({ startsOn: one })}
       />
-      <Choice
+      <Cells
         label="Weeks"
-        options={numbersWith(USUAL_WEEKS, weeks).map((n) => ({ value: n, label: `${n} weeks` }))}
+        hasLabel
+        options={numbersWith(USUAL_WEEKS, weeks).map((n) => ({
+          ...{ value: n, label: String(n), spoken: `${n} weeks` },
+        }))}
         value={[weeks]}
         onPick={(one) => change({ weeks: one })}
       />

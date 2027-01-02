@@ -45,14 +45,11 @@ const LEFT_OUT = [
   'Calf raise',
   'Bend the wrist',
 ];
-const ANSWERS = [
-  '3',
-  'Two units',
-  'No free weights',
-  'Handle',
-  'Straight bar',
-  'Rope',
-  ...LEFT_OUT,
+/** What is ticked in the sheet of each row, or answered with a yes. */
+const IN_SHEETS = [
+  { row: /^Free weights/, role: 'checkbox', names: ['No free weights'] },
+  { row: /^What else do you have/, role: 'button', names: ['Handle', 'Straight bar', 'Rope'] },
+  { row: /^Any movement to leave out/, role: 'checkbox', names: LEFT_OUT },
 ];
 const GUARD_MS = 200;
 const STEP_MS = 12_000;
@@ -169,14 +166,22 @@ class Lifter {
   }
 }
 
+async function answerInSheet(lifter, { row, role, names }) {
+  await lifter.page.getByRole('button', { name: row }).click();
+  for (const name of names) {
+    await lifter.page.getByRole(role, { name, exact: true }).click();
+  }
+  await lifter.tap('Done');
+}
+
 async function buildBlock(lifter) {
   await lifter.says('No block covers today');
   await lifter.photograph('empty');
   await lifter.tap('Build a block');
   await lifter.heading('Build a block');
-  for (const answer of ANSWERS) {
-    await lifter.page.getByText(answer, { exact: true }).first().click();
-  }
+  await lifter.tap('3');
+  await lifter.tap('Two units');
+  for (const sheet of IN_SHEETS) await answerInSheet(lifter, sheet);
   await lifter.photograph('questions');
   await lifter.tap('Make the weeks');
   await lifter.says('Whole body 1');

@@ -99,7 +99,7 @@ export async function open(source: PlannerSource, link: string, size: Size = 'ph
   await act(async () => undefined);
 }
 
-export async function tap(name: string, index = 0) {
+export async function tap(name: string | RegExp, index = 0) {
   await fireEvent.press((await screen.findAllByLabelText(name))[index]!);
   await act(async () => undefined);
 }

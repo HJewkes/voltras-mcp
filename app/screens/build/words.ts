@@ -1,6 +1,14 @@
 // What Build a block says. Plain data in, words out.
 
-import type { BlockGoal, FreeWeight, Gear, Movement } from '../../../src/coaching/types';
+import type {
+  Attachment,
+  AttachmentAnswers,
+  BlockGoal,
+  FreeWeight,
+  Gear,
+  Movement,
+} from '../../../src/coaching/types';
+import { attachmentLabel } from '../../../src/ui/planner/attachment-words';
 import { shortDate } from '../../../src/ui/planner/dates';
 import { loadText, unitText } from '../../../src/ui/planner/load-words';
 import type {
@@ -63,13 +71,26 @@ export const MOVEMENTS = optionsOf<Movement>({
   wrist_bend: 'Bend the wrist',
 });
 
+const LOWER_BODY: readonly Movement[] = [
+  ...(['squat', 'hinge', 'kick_back', 'hip_side'] as const),
+  ...(['knee_bend', 'knee_straighten', 'calf_raise'] as const),
+];
+/** The trunk goes with the upper body. */
+export const MOVEMENT_GROUPS = [
+  {
+    label: 'Upper body',
+    options: MOVEMENTS.filter(({ value }) => !LOWER_BODY.includes(value)),
+  },
+  { label: 'Lower body', options: MOVEMENTS.filter(({ value }) => LOWER_BODY.includes(value)) },
+];
+
 export type Units = '0' | '1' | '2' | '2-bar';
-export const UNITS = optionsOf<Units>({
-  '1': 'One unit',
-  '2': 'Two units',
-  '2-bar': 'Two units and a bar',
-  '0': 'No units',
-});
+export const UNITS: readonly Option<Units>[] = [
+  { value: '0', label: 'None', spoken: 'No units' },
+  { value: '1', label: '1', spoken: 'One unit' },
+  { value: '2', label: '2', spoken: 'Two units' },
+  { value: '2-bar', label: '2 + bar', spoken: 'Two units and a bar' },
+];
 
 export const unitsOf = ({ units, bar }: Gear): Units =>
   units === 2 ? (bar ? '2-bar' : '2') : units === 1 ? '1' : '0';
@@ -82,6 +103,42 @@ export function gearOf(units: Units, freeWeights: readonly FreeWeight[]): Gear {
 /** The usual picks, and the one in the answers when it is not among them. */
 export const numbersWith = (usual: readonly number[], current: number): number[] =>
   [...new Set([...usual, current])].sort((a, b) => a - b);
+
+// --- picks in short ---
+
+const inText = (name: string): string =>
+  name === 'V-bar' ? name : name.charAt(0).toLowerCase() + name.slice(1);
+
+const MOST_NAMED = 3;
+/** `Squat, press overhead`, or `Handle, rope, 2 more` when there are more than three. */
+export function listed(names: readonly string[]): string {
+  const named = names.length > MOST_NAMED ? names.slice(0, MOST_NAMED - 1) : names;
+  const more = names.length - named.length;
+  const words = named.map((name, i) => (i === 0 ? name : inText(name)));
+  return [...words, ...(more > 0 ? [`${more} more`] : [])].join(', ');
+}
+
+/** The labels of what is picked, in the order of the choices. */
+export const namesOf = <T>(options: readonly Option<T>[], picked: readonly T[]): string[] =>
+  options.filter(({ value }) => picked.includes(value)).map(({ label }) => label);
+
+export const openAttachments = (asked: readonly Attachment[], answers: AttachmentAnswers) =>
+  asked.filter((one) => answers[one] === undefined);
+
+/** What the lifter has; without any, what they do not. Apart from it, how many are open. */
+export function attachmentsInShort(asked: readonly Attachment[], answers: AttachmentAnswers) {
+  const named = (answer: boolean) =>
+    asked.filter((one) => answers[one] === answer).map(attachmentLabel);
+  const open = openAttachments(asked, answers).length;
+  if (open === asked.length) return { summary: null, open: NOT_ANSWERED };
+  const [has, lacks] = [named(true), named(false)];
+  const none = open === 0 ? 'None of these' : `No ${inText(listed(lacks))}`;
+  return {
+    summary: has.length > 0 ? listed(has) : none,
+    open: open === 0 ? null : `${open} not answered`,
+  };
+}
+export const NOT_ANSWERED = 'Not answered';
 
 export const dateRange = ({ startsOn, endsOn }: Pick<DraftView, 'startsOn' | 'endsOn'>): string =>
   `${shortDate(startsOn)} to ${shortDate(endsOn)}`;

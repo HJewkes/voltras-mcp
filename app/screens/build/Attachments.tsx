@@ -1,82 +1,93 @@
 // What the lifter has besides units and free weights. Each one is a yes, a no or not answered yet,
-// and a no takes lifts out of the block, so a chip that is only left alone never becomes one.
+// and a no takes lifts out of the block, so one that is only left alone never becomes a no.
 
 import { Chip } from '@titan-design/react-ui';
 import { View } from 'react-native';
 import type { Attachment, AttachmentAnswers } from '../../../src/coaching/types';
 import { attachmentLabel } from '../../../src/ui/planner/attachment-words';
-import { Panel } from '../../../src/ui/planner/parts/Panel';
+import { Act } from '../../../src/ui/planner/parts/Act';
+import { Words } from '../../../src/ui/planner/parts/Words';
+import { PickRow, type Sheets } from './PickRow';
+import { attachmentsInShort, openAttachments } from './words';
 
-interface AttachmentsQuestionProps {
+interface AttachmentsRowProps {
   /** What to ask about. Answers about anything else stay as they are. */
   asked: readonly Attachment[];
   answers: AttachmentAnswers;
   onAnswer: (answers: AttachmentAnswers) => void;
+  sheets: Sheets;
 }
-
-/** A chip says yes, or takes its yes back. Only "No others" says no, for all that is left. */
-export function AttachmentsQuestion({ asked, answers, onAnswer }: AttachmentsQuestionProps) {
+export function AttachmentsRow({ asked, answers, onAnswer, sheets }: AttachmentsRowProps) {
   if (asked.length === 0) return null;
-  const open = asked.filter((one) => answers[one] === undefined);
-  const refused = asked.filter((one) => answers[one] === false);
-  const isAllSaid = open.length === 0;
+  const open = openAttachments(asked, answers);
   const give = (which: readonly Attachment[], answer: boolean | undefined): void =>
     onAnswer(withAnswer(answers, which, answer));
   return (
-    <Panel title="What else do you have?">
-      <View
-        role="group"
-        accessibilityLabel="Attachments"
-        style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
-      >
+    <PickRow
+      name="attachments"
+      title="What else do you have?"
+      {...attachmentsInShort(asked, answers)}
+      sheets={sheets}
+    >
+      <View>
         {asked.map((one) => (
-          <AttachmentChip
+          <YesNo
             key={one}
             name={attachmentLabel(one)}
             answer={answers[one]}
-            onPress={() => give([one], answers[one] === true ? undefined : true)}
+            onAnswer={(answer) => give([one], answer)}
           />
         ))}
-        {(open.length > 0 || refused.length > 0) && (
-          <Chip
-            size="lg"
-            variant={isAllSaid ? 'solid' : 'outline'}
-            tone={isAllSaid ? 'brand' : 'neutral'}
-            isSelected={isAllSaid}
-            onPress={() => (isAllSaid ? give(refused, undefined) : give(open, false))}
-            style={{ minHeight: 44 }}
-          >
-            {asked.some((one) => answers[one] === true) ? 'No others' : 'None of these'}
-          </Chip>
-        )}
       </View>
-    </Panel>
+      {open.length > 0 && (
+        <Act onPress={() => give(open, false)}>
+          {open.length === asked.length ? 'None of these' : 'No to the rest'}
+        </Act>
+      )}
+    </PickRow>
   );
 }
 
-interface AttachmentChipProps {
+interface YesNoProps {
   name: string;
-  /** `undefined`: not answered. */
+  /** `undefined`: not answered, and then neither is lit. */
   answer: boolean | undefined;
-  onPress: () => void;
+  onAnswer: (answer: boolean | undefined) => void;
 }
-/** Lit for a yes, "No bench" on a filled grey chip for a no, and a bare outline until answered. */
-function AttachmentChip({ name, answer, onPress }: AttachmentChipProps) {
-  const no = `No ${name === 'V-bar' ? name : name.toLowerCase()}`;
+/** A tap on what is lit takes the answer back. */
+function YesNo({ name, answer, onAnswer }: YesNoProps) {
+  const said = answer === undefined ? 'not answered' : answer ? 'yes' : 'no';
   return (
-    <Chip
-      size="lg"
-      variant={answer === true ? 'solid' : answer === false ? 'subtle' : 'outline'}
-      tone={answer === true ? 'brand' : 'neutral'}
-      isSelected={answer === true}
-      onPress={onPress}
-      accessibilityLabel={answer === undefined ? `${name}, not answered` : undefined}
-      style={{ minHeight: 44 }}
+    <View
+      role="group"
+      accessibilityLabel={`${name}, ${said}`}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}
     >
-      {answer === false ? no : name}
-    </Chip>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Words size={17}>{name}</Words>
+      </View>
+      {[true, false].map((one) => {
+        const isOn = answer === one;
+        return (
+          <Chip
+            key={String(one)}
+            size="lg"
+            variant={isOn ? 'solid' : 'outline'}
+            tone={isOn && one ? 'brand' : 'neutral'}
+            isSelected={isOn}
+            onPress={() => onAnswer(isOn ? undefined : one)}
+            accessibilityLabel={one ? name : `No ${inText(name)}`}
+            style={{ width: 64, minHeight: 44, justifyContent: 'center' }}
+          >
+            {one ? 'Yes' : 'No'}
+          </Chip>
+        );
+      })}
+    </View>
   );
 }
+
+const inText = (name: string): string => (name === 'V-bar' ? name : name.toLowerCase());
 
 /** `undefined` drops the answer, so it is not answered again rather than a no. */
 function withAnswer(

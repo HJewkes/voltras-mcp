@@ -8,7 +8,7 @@ import { loadText, unitText } from '../../../src/ui/planner/load-words';
 import { MUSCLE_WORDS } from '../../../src/ui/planner/muscle-words';
 import { sharedReason, shortReason } from '../../../src/ui/planner/reason-words';
 import { Act } from '../../../src/ui/planner/parts/Act';
-import { Choice } from '../../../src/ui/planner/parts/Choice';
+import { Cells } from '../../../src/ui/planner/parts/Cells';
 import { LiftRow } from '../../../src/ui/planner/parts/LiftRow';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Tag } from '../../../src/ui/planner/parts/Tag';
@@ -155,14 +155,16 @@ function ByWeek({ draft, onOpen }: WeeksProps) {
   const week = draft.weeks[at];
   const options = draft.weeks.map(({ index, isEasy }, i) => ({
     value: i,
-    label: `Week ${index}${isEasy ? ', easy' : ''}`,
+    label: String(index),
+    spoken: `Week ${index}${isEasy ? ', easy' : ''}`,
+    ...(isEasy && { note: 'easy' }),
   }));
   const lifts = week?.days.flatMap((day) => day.lifts) ?? [];
   const shared = sharedReason(lifts);
   const line = lifts.some(isFromLastBlock) ? 'Weights are from your last block.' : shared;
   return (
     <>
-      <Choice label="Week" options={options} value={[at]} onPick={setAt} />
+      <Cells label="Week" hasLabel options={options} value={[at]} onPick={setAt} />
       {line !== null && <Words isDim>{line}</Words>}
       {week?.days.map((day, i) => (
         <Panel
