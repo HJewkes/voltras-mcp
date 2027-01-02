@@ -1,0 +1,103 @@
+import { MesoCard } from '@titan-design/react-ui/workout';
+import { Act } from '../../../src/ui/planner/parts/Act';
+import { Between, Wrap } from './Layout';
+import { Panel } from '../../../src/ui/planner/parts/Panel';
+import { Row } from '../../../src/ui/planner/parts/Row';
+import { Tag } from '../../../src/ui/planner/parts/Tag';
+import { WeekStrip } from '../../../src/ui/planner/parts/WeekStrip';
+import { Words } from '../../../src/ui/planner/parts/Words';
+import type { BlockSummary, BlockView, ProgramView } from '../../../src/ui/planner/types';
+import { usePlanner } from '../../../src/ui/planner/use-planner';
+import { useNavigation } from '../../src/frame/navigation';
+import { toBlock, toWorkout, weekNow } from './places';
+import { Waiting } from './Waiting';
+import { isNumbered, weekRows } from './week-pills';
+import { blockDates, goalText, plural, weekName, weekTag } from './words';
+
+/** This block and the next as cards, then the finished ones, newest first. */
+export function YearBlocks({ blocks }: Pick<ProgramView, 'blocks'>) {
+  const open = blocks.filter(({ status }) => status !== 'done');
+  const done = blocks.filter(({ status }) => status === 'done').reverse();
+  return (
+    <>
+      {blocks.length === 0 && <Words isDim>No blocks yet.</Words>}
+      {open.map((block) => (
+        <BlockCard key={block.blockId} block={block} />
+      ))}
+      {done.length > 0 && (
+        <Panel title="Finished" gap={0}>
+          {done.map((block, i) => (
+            <DoneRow key={block.blockId} block={block} isLast={i === done.length - 1} />
+          ))}
+        </Panel>
+      )}
+    </>
+  );
+}
+
+function DoneRow({ block, isLast }: { block: BlockSummary; isLast: boolean }) {
+  const { go } = useNavigation();
+  return (
+    <Row label={block.name} isLast={isLast} onPress={() => go(toBlock(block.blockId))}>
+      <Words isBold size={17}>
+        {block.name}
+      </Words>
+      <Words isDim size={15}>{`${goalText(block)}. ${blockDates(block)}`}</Words>
+    </Row>
+  );
+}
+
+function BlockCard({ block }: { block: BlockSummary }) {
+  const look = usePlanner({ page: 'block', blockId: block.blockId });
+  const { go } = useNavigation();
+  if (look.kind !== 'found') return <Waiting look={look} what={block.name} />;
+  const { view } = look;
+  const open = () => go(toBlock(block.blockId));
+  if (!isNumbered(view)) return <BreakCard view={view} onOpen={open} />;
+  const week = weekNow(view);
+  const days = view.weeks[0]?.days.length;
+  return (
+    <MesoCard
+      name={block.name}
+      goal={goalText(block)}
+      split={days === undefined ? 'No days yet' : `${plural(days, 'day')} a week`}
+      weekRange={blockDates(block)}
+      totalWeeks={view.weeks.length}
+      {...(week?.index == null ? {} : { currentWeek: week.index })}
+      weeks={weekRows(view, (dayId) => go(toWorkout(dayId)))}
+      expanded={block.status === 'now'}
+      onToggle={open}
+      highlighted={block.status === 'now'}
+    />
+  );
+}
+
+/** titan's MesoCard numbers every week, and the weeks around a break have no number. */
+function BreakCard({ view, onOpen }: { view: BlockView; onOpen: () => void }) {
+  const { go } = useNavigation();
+  const week = weekNow(view);
+  const tag = week === undefined ? null : weekTag(week);
+  const dates = (
+    <Words isDim size={15}>
+      {blockDates(view.block)}
+    </Words>
+  );
+  return (
+    <Panel tone="brand" title={view.block.name} side={dates}>
+      {week !== undefined && (
+        <Between>
+          <Words isTitle size={17}>
+            {weekName(week)}
+          </Words>
+          {tag !== null && <Tag>{tag}</Tag>}
+        </Between>
+      )}
+      {week !== undefined && week.kind !== 'away' && (
+        <WeekStrip week={week} today={view.today} onOpen={({ dayId }) => go(toWorkout(dayId))} />
+      )}
+      <Wrap>
+        <Act onPress={onOpen}>See the block</Act>
+      </Wrap>
+    </Panel>
+  );
+}

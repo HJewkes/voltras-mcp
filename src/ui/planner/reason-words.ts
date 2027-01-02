@@ -3,7 +3,7 @@
 
 import type { Reason } from '../../coaching/types.js';
 import { lbsText } from './load-words.js';
-import type { OfferedChange, PlanLoad, ReadLbs } from './types.js';
+import type { OfferedChange, PlanLift, PlanLoad, ReadLbs } from './types.js';
 
 /** ` at 135 lb`, or nothing when the data does not say what was lifted. */
 type Lifted = string;
@@ -31,7 +31,7 @@ const SHORT: Readonly<Record<string, (lifted: Lifted) => string>> = {
   lift_gap: () => 'Lighter after time off this lift.',
   lift_gap_climb: () => 'Climbing back on this lift.',
   load_waits_for_pain: () => 'It hurt last time. No weight added.',
-  ramp_by_tier: () => 'Set again each week.',
+  ramp_by_tier: () => 'Loads are set again each week.',
   easy_week_planned: () => 'Easy week.',
   easy_week_next: () => 'Easy week next.',
   rep_added: () => 'One more rep first.',
@@ -61,6 +61,22 @@ export function shortReason({ code, text }: Reason, lifted: ReadLbs | null = nul
 /** What was lifted to set this load. `null`: an estimate, a number the lifter chose, or none. */
 export function liftedFor(load: PlanLoad): ReadLbs | null {
   return load.kind === 'known' ? { ...load, lbs: load.from.liftedLbs } : null;
+}
+
+/** These say only that the weight is still to be found, which a `find_it` load says itself. */
+const SAID_BY_LOAD: readonly string[] = ['load_find_it', 'return_finds_weight'];
+
+/** The short line under a lift. `null`: it has no reason, or its load already says it. */
+export function rowReason({ reason, load }: Pick<PlanLift, 'reason' | 'load'>): string | null {
+  if (reason === null) return null;
+  if (load.kind === 'find_it' && SAID_BY_LOAD.includes(reason.code)) return null;
+  return shortReason(reason, liftedFor(load));
+}
+
+/** The one short line that every lift has. `null`: they differ, or a lift has none. */
+export function sharedReason(lifts: readonly Pick<PlanLift, 'reason' | 'load'>[]): string | null {
+  const [first = null, ...others] = lifts.map(rowReason);
+  return others.every((line) => line === first) ? first : null;
 }
 
 /** The short line for a change that a review offers. */

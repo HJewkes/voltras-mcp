@@ -1,16 +1,13 @@
-import { ListAndDetail } from '../../src/frame/Screen';
 import type { ProgramRoute } from '../../src/frame/routes';
+import { useFrameSize } from '../../src/frame/sizes';
+import { IpadProgram } from './IpadProgram';
+import { PhoneProgram } from './PhoneProgram';
 
-const LIST_WIDTH = { wide: 500, tall: 290 };
-
+/** The plan, from the year down to one workout. */
 export function ProgramScreen({ route }: { route: ProgramRoute }) {
-  return (
-    <ListAndDetail
-      title="Program"
-      isOpen={route.at === 'workout'}
-      listWidth={LIST_WIDTH}
-      list={null}
-      detail={null}
-    />
+  return useFrameSize() === 'phone' ? (
+    <PhoneProgram route={route} />
+  ) : (
+    <IpadProgram route={route} />
   );
 }
