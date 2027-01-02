@@ -380,6 +380,8 @@ export interface Snapshot {
    * server or a hand-built test snapshot, which reads as true.
    */
   mayBeLoaded?: boolean;
+  /** A release that has just reached a second unit (VW-1326). Absent on an older server. */
+  barRelease?: SnapshotResponse['barRelease'];
   /** Units that are not connected and may hold a load (VW-1281). Absent on an older server. */
   rememberedLoads?: SnapshotResponse['rememberedLoads'];
   /** The server is about to end, and leaves any load on (VW-1281). */

@@ -8,6 +8,8 @@
 import { log } from '../logger.js';
 import { applyAutoArmDefaults } from './arm-defaults.js';
 import { pinEffortContext } from './effort-pin.js';
+import { releaseLateSideOnStart } from './bar-release.js';
+import { refreshLiftJoinOnStart } from './release-reach.js';
 import { noteReturnWindowSet } from './return-window-note.js';
 import { getSlot, type ServerState } from './server-state.js';
 import { pinSetRiskReading } from './set-risk-pin.js';
@@ -31,6 +33,9 @@ export const SET_START_SUBSCRIBERS: readonly SetStartSubscriber[] = [
   pinEffortOnStart,
   pinSetRiskOnStart,
   noteReturnWindowSet,
+  // Before the refresh, which makes the lift's setup unknown while it is read again.
+  releaseLateSideOnStart,
+  refreshLiftJoinOnStart,
 ];
 
 /** Run every subscriber for one started set. Never rejects. */

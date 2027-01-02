@@ -246,6 +246,11 @@ export const RELEASE_LINES = {
   ),
   sending: engineeringDefault('live.release.sending', 'Releasing…', NAMES_THE_RELEASE),
   released: engineeringDefault('live.release.released', 'Released', NAMES_THE_RELEASE),
+  releasedBoth: engineeringDefault(
+    'live.release.released-both',
+    'Released both units',
+    'Two units on one bar release together, so the lifter hears that neither side is left loaded.',
+  ),
   notConfirmed: engineeringDefault(
     'live.release.not-confirmed',
     "Not confirmed. Use the unit's controls.",
@@ -253,12 +258,12 @@ export const RELEASE_LINES = {
   ),
   sideNotConfirmed: engineeringDefault(
     'live.release.side-not-confirmed',
-    '{{side}} unit not confirmed',
+    '{{side}} unit may be loaded',
     'With two units, names the one that may still be loaded.',
   ),
   sidesNotConfirmed: engineeringDefault(
     'live.release.sides-not-confirmed',
-    '{{sides}} units not confirmed',
+    '{{sides}} units may be loaded',
     'With two units, names both when either may still be loaded.',
   ),
 } as const satisfies Record<string, Fragment>;

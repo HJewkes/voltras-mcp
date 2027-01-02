@@ -905,6 +905,11 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
     "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",
     "text": "Released",
   },
+  "live.release.released-both": {
+    "sourceKind": "engineering-default",
+    "sourceRef": "Two units on one bar release together, so the lifter hears that neither side is left loaded.",
+    "text": "Released both units",
+  },
   "live.release.sending": {
     "sourceKind": "engineering-default",
     "sourceRef": "Says what the button did, or that nobody can tell, and points at the unit’s own controls. The owner settled the wording in VW-1143.",
@@ -913,12 +918,12 @@ Nothing recalculates against a hold, and nothing is owed at the end of one.
   "live.release.side-not-confirmed": {
     "sourceKind": "engineering-default",
     "sourceRef": "With two units, names the one that may still be loaded.",
-    "text": "{{side}} unit not confirmed",
+    "text": "{{side}} unit may be loaded",
   },
   "live.release.sides-not-confirmed": {
     "sourceKind": "engineering-default",
     "sourceRef": "With two units, names both when either may still be loaded.",
-    "text": "{{sides}} units not confirmed",
+    "text": "{{sides}} units may be loaded",
   },
   "live.rest-basis.default": {
     "sourceKind": "engineering-default",

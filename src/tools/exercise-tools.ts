@@ -48,6 +48,7 @@ import {
   ExerciseRetireChapterInput,
   ExerciseSearchInput,
 } from '../schemas/exercise.js';
+import { refreshLiftJoin } from '../state/release-reach.js';
 import type { ServerState } from '../state/server-state.js';
 import { LOCAL_USER_ID, type SetupCard, type StoredExerciseSetup } from '../store/types.js';
 import { errorResult, textResult, wrapHandler, type ToolResult } from './helpers.js';
@@ -269,6 +270,7 @@ async function confirmSetup(
     ...(input.card !== undefined ? { card: cleanSetupCard(input.card) } : {}),
   };
   await state.store.putExerciseSetup(confirmed);
+  await refreshLiftJoin(state, confirmed.exerciseId);
   return confirmed;
 }
 

@@ -43,6 +43,8 @@ export const BILATERAL_UNLOAD_DESCRIPTION =
   'gives one `verdict` per slot, any not `confirmed` first; then read `warning` to the lifter at once. ' +
   'Not lease-gated.';
 
+export const BOTH_RELEASED = 'Released both units.';
+
 export type SideVerdictName = 'confirmed' | 'unconfirmed' | 'failed' | 'offline';
 
 export interface SideVerdict {
@@ -87,6 +89,8 @@ export function resolveBarSlots(state: ServerState, slots: string[] | undefined)
 
 export interface BarUnloadReport {
   ok: boolean;
+  /** Said to the lifter when both units of a release reported it. */
+  message?: string;
   warning?: string;
   sides: SideVerdict[];
 }
@@ -112,7 +116,9 @@ export function reportBar(
   const open = read.filter(({ verdict }) => verdict.verdict !== 'confirmed');
   const confirmed = read.filter(({ verdict }) => verdict.verdict === 'confirmed');
   const verdicts = [...open, ...confirmed].map(({ verdict }) => verdict);
-  if (open.length === 0) return { ok: true, sides: verdicts };
+  if (open.length === 0) {
+    return { ok: true, ...(read.length > 1 ? { message: BOTH_RELEASED } : {}), sides: verdicts };
+  }
   return { ok: false, warning: lifterWarning(open), sides: verdicts };
 }
 
@@ -140,7 +146,7 @@ function lifterWarning(open: readonly ReadSide[]): string {
   const held = open.some(({ source }) => isReleaseHeld(source));
   const names = open.map(({ verdict }) => `${verdict.slot} (${verdict.verdict})`).join(', ');
   return (
-    `Not confirmed released: ${names}. Tell the lifter now that this side may still be loaded: ` +
+    `Not confirmed released: ${names}. Tell the lifter now that this side may be loaded: ` +
     `keep hold of the bar and rack it. ${mayEngage}${gone}Then call bilateral.unload again and check ` +
     `each cable by eye.${held ? ` ${RELEASE_PENDING_NOTE}` : ''}`
   );

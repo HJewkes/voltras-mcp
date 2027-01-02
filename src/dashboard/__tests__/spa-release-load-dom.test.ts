@@ -226,7 +226,7 @@ describe('a tap on an iPad or a laptop', () => {
     await show(LIVE, snapshot('set-2', 'release'));
     await tap();
     expect(sent.map(({ body }) => body)).toEqual([{ actionId: expect.any(String) as string }]);
-    expect(result()).toBe('Released');
+    expect(result()).toBe('Released both units');
   });
 
   it('sends one release while one is out', async () => {
@@ -252,7 +252,7 @@ describe('a hold on a phone', () => {
     expect(sent).toHaveLength(0);
     await pass(1);
     expect(sent).toHaveLength(1);
-    expect(result()).toBe('Released');
+    expect(result()).toBe('Released both units');
   });
 
   it('needs the hold with the phone on its side', async () => {
@@ -329,9 +329,9 @@ describe('what it says afterwards', () => {
   });
 
   it.each([
-    [[side('right', 'offline'), side('left', 'confirmed')], 'Right unit not confirmed'],
-    [[side('left', 'failed'), side('right', 'confirmed')], 'Left unit not confirmed'],
-    [[side('left', 'failed'), side('right', 'offline')], 'Left and right units not confirmed'],
+    [[side('right', 'offline'), side('left', 'confirmed')], 'Right unit may be loaded'],
+    [[side('left', 'failed'), side('right', 'confirmed')], 'Left unit may be loaded'],
+    [[side('left', 'failed'), side('right', 'offline')], 'Left and right units may be loaded'],
   ])('names the side that is not confirmed', async (sides, line) => {
     answers = [reply({ ok: false, sides })];
     await tap();
@@ -352,7 +352,7 @@ describe('what it says afterwards', () => {
     await tap();
     await show(LIVE, UNLOADED);
     await pass(5999);
-    expect(result()).toBe('Released');
+    expect(result()).toBe('Released both units');
     await pass(1);
     expect(button()).toBeNull();
   });
@@ -367,6 +367,42 @@ describe('what it says afterwards', () => {
     expect(result()).toBe(NOT_CONFIRMED);
     await show(LIVE, snapshot('set-9', 'release'));
     expect(result()).toBeNull();
+  });
+});
+
+describe('a release that somebody else asked for (VW-1326)', () => {
+  const told = (id: string, ...sides: ReturnType<typeof side>[]): Snapshot => ({
+    ...snapshot('set-1', 'release'),
+    barRelease: { id, atMs: 0, sides },
+  });
+  const BOTH = [side('left', 'confirmed'), side('right', 'confirmed')];
+
+  it('says that both units were released, once', async () => {
+    await show(LIVE, told('r-1', ...BOTH));
+    expect(result()).toBe('Released both units');
+    await pass(6000);
+    await show(LIVE, told('r-1', ...BOTH));
+    expect(result()).toBeNull();
+  });
+
+  it('names the unit that may be loaded', async () => {
+    await show(LIVE, told('r-2', side('left', 'confirmed'), side('right', 'offline')));
+    expect(result()).toBe(NOT_CONFIRMED + 'Right unit may be loaded');
+  });
+
+  it('does not answer for a release this screen is still waiting on', async () => {
+    answers = [never];
+    await tap();
+    await show(LIVE, told('r-3', ...BOTH));
+    expect(result()).toBe('Releasing…');
+  });
+});
+
+describe('a tap that reached one unit', () => {
+  it('says only that it was released', async () => {
+    answers = [reply({ ok: true, sides: [side('left', 'confirmed')] })];
+    await tap();
+    expect(result()).toBe('Released');
   });
 });
 
@@ -414,7 +450,7 @@ describe('three seconds without an answer', () => {
   it('retries a stale token once, with the same id', async () => {
     answers = [reply({ error: 'stale_token' }, 403), reply(CONFIRMED)];
     await tap();
-    expect(result()).toBe('Released');
+    expect(result()).toBe('Released both units');
     expect(sent).toHaveLength(2);
     expect(sent[1].body).toEqual(sent[0].body);
   });

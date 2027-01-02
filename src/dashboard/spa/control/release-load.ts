@@ -10,7 +10,7 @@ export const RELEASE_TIMEOUT_MS = 3000;
 export const RELEASED_SHOWN_MS = 6000;
 
 export type ReleaseResult =
-  | { kind: 'released' }
+  | { kind: 'released'; units: number }
   /** `slots` names the units not confirmed, only when the server answered for two or more. */
   | { kind: 'not-confirmed'; slots: string[] };
 
@@ -41,7 +41,9 @@ export function readReleaseAnswer(body: unknown): ReleaseResult {
   if (!Array.isArray(sides)) return UNKNOWN;
   const units = sides as ({ slot?: unknown; verdict?: unknown } | null)[];
   const open = units.filter((unit) => unit?.verdict !== 'confirmed');
-  if (ok === true && units.length > 0 && open.length === 0) return { kind: 'released' };
+  if (ok === true && units.length > 0 && open.length === 0) {
+    return { kind: 'released', units: units.length };
+  }
   const slots = units.length > 1 ? open.map((unit) => String(unit?.slot)) : [];
   return { kind: 'not-confirmed', slots };
 }
@@ -68,9 +70,11 @@ async function requestRelease(): Promise<ReleaseResult> {
 export async function sendRelease(): Promise<void> {
   if (releaseStore.getState().isSending) return;
   releaseStore.setState({ isSending: true, result: null });
-  const result = await requestRelease();
-  const resultSetIds = openSetIds(dashboardStore.getState().snapshot);
-  releaseStore.setState({ isSending: false, result, resultSetIds });
+  showResult(await requestRelease(), dashboardStore.getState().snapshot);
+}
+
+function showResult(result: ReleaseResult, snapshot: Snapshot | null): void {
+  releaseStore.setState({ isSending: false, result, resultSetIds: openSetIds(snapshot) });
   if (result.kind !== 'released') return;
   setTimeout(() => {
     if (releaseStore.getState().result === result) releaseStore.setState({ result: null });
@@ -92,6 +96,18 @@ dashboardStore.subscribe(({ snapshot }) => {
   if (result === null) return;
   if (openSetIds(snapshot).every((id) => resultSetIds.includes(id))) return;
   releaseStore.setState({ result: null });
+});
+
+let lastBarReleaseId: string | null = null;
+
+/** A release nobody tapped for here, such as the coach's, that reached both units (VW-1326). */
+dashboardStore.subscribe(({ snapshot }) => {
+  const release = snapshot?.barRelease ?? null;
+  if (release === null || release.id === lastBarReleaseId) return;
+  lastBarReleaseId = release.id;
+  if (releaseStore.getState().isSending) return;
+  const ok = release.sides.every(({ verdict }) => verdict === 'confirmed');
+  showResult(readReleaseAnswer({ ok, sides: release.sides }), snapshot);
 });
 
 /**

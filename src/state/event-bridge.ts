@@ -188,6 +188,7 @@ import { autoArmSet } from './auto-arm.js';
 import { endStaleLiveSession, noteLiveRep } from './idle-session-close.js';
 import { LOCAL_USER_ID } from '../store/sqlite-store.js';
 import { clearMotorRelease, noteCableFrame } from './motor-release.js';
+import { deliverOwedRelease } from './bar-release.js';
 import { noteStallFrame } from './stall-release.js';
 import { purposeStatedFields, setPurposeFields } from '../store/set-purpose.js';
 import type { StoredIdleRep } from '../store/types.js';
@@ -686,6 +687,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           velocityMps: mmsToMps(frame.velocity),
         }),
       );
+      frameStep('owed_release', () => deliverOwedRelease(state, slot));
       // VW-1004: the same frame feeds the stall watch, which releases a lifter
       // stuck under a loaded bar without waiting for an agent turn.
       frameStep('stall_release', () =>
@@ -1488,6 +1490,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       }
       live.applySettings(settingsDelta);
       live.setAwaitingAcceptance(connState === 'awaitingAcceptance');
+      if (connState === 'connected') deliverOwedRelease(state, slot);
       notifySlot(server, slotId, DEVICE_URI, deviceUriForSlot);
       if (connState === 'disconnected') {
         // VW-1012: read before the release record is cleared below.

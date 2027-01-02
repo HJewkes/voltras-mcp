@@ -63,7 +63,7 @@ export interface VoiceToolState {
 /**
  * Server-provided hooks the Tier-A safety fast-path needs — kept minimal so
  * voice-tools stays decoupled from ServerState/device-tools. Built in server.ts
- * from `isSafetyUnloadWarranted` + `unloadSlot` + `speak`.
+ * from `isSafetyUnloadWarranted` + `unloadSlotInTime` + `speak`.
  */
 export interface VoiceSafetyContext {
   /**

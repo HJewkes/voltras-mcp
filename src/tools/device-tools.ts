@@ -165,11 +165,12 @@ import {
   settleRelease,
   startBarUnload,
   stopGuidedLoadPoll,
-  unloadSlot,
   type BarUnload,
 } from '../state/device-exit.js';
+import { releasePartners } from '../state/release-reach.js';
 import {
   BILATERAL_UNLOAD_DESCRIPTION,
+  BOTH_RELEASED,
   BilateralUnloadInput,
   reportBar,
   resolveBarSlots,
@@ -189,10 +190,6 @@ import {
   type UnloadReadBack,
 } from './guided-load-readback.js';
 
-// The exit path moved to `device-exit.ts` (VW-200) so the stop-the-machine
-// callers need not import the whole tool surface. Re-exported here because
-// every existing call site imports it from this module.
-export { unloadSlot } from '../state/device-exit.js';
 import { isMaxTestMode } from '../analytics/re-entry-window.js';
 import { log } from '../logger.js';
 import { isDebugGatedTool } from '../tool-registry.js';
@@ -615,7 +612,7 @@ const UNLOAD_DESCRIPTION =
   'Drive the device into a fully-unloaded mechanical state by issuing a mode-bounce (Damper → WeightTraining). ' +
   "This is the prerequisite for `device.start_guided_load`'s visible countdown ceremony — a cable still under tension at trigger time makes `start_guided_load` short-circuit to `phase: active` with no countdown and no assisted-eccentric ramp. " +
   'Mechanism: a Damper write slackens the cable, then a WeightTraining write returns the unit to the strength screen. ' +
-  'SHARED BAR (VW-1005): when the slot shares a bar with a live partner (sets started together, or releases pending for both), both units are unloaded in the same call, written together, and the result adds `sides`, one verdict per side with any side not confirmed first, and a `warning` to read to the lifter at once. ' +
+  'SHARED BAR (VW-1005): when the other unit is on the same bar, or nothing says how the two units are joined, both are unloaded in the same call, written together, however far apart their sets began. The result then adds `sides`, one verdict per side with any side not confirmed first, and a `message` (Released both units) or a `warning` to read to the lifter at once. Only this unit is released when the setup card says each unit has its own handle or the lift uses one unit, or when each unit was given a different `lifter` name in this workout. ' +
   'Idempotent — safe to call on an already-unloaded device. Note: `device.start_guided_load` auto-invokes unload before triggering the direct-load flow, so explicit `device.unload` is only needed for callers driving custom flows that bypass `start_guided_load`. ' +
   'After a guided-load timeout, a reconnect from a drop while the cable may have been loaded, or a connect with no motor report, `load_state` reads `unknown` until the device reports a release; a confirmed unload here is that report (VW-998, VW-1012, VW-1026). ' +
   'It also ends a guided load that timed out or was cut off by a drop; after such a drop a reported release alone does not settle `load_state`, so call this (VW-1193). ' +
@@ -1440,9 +1437,9 @@ export function registerDeviceTools(
       // After a failed exit (VW-1188) the phase can read anything; it needs the same teardown.
       if (phase === 'timeout' || flowMayRun(slot)) {
         const timeoutFence = fenceHolderOnly(state, 'device.exit_guided_load', self);
-        const readBack = await exitTimedOutGuidedLoad(state, slotId);
+        const exit = await exitTimedOutGuidedLoad(state, slotId);
         timeoutFence?.check(slotId);
-        return { ok: true, read_back: readBack };
+        return { ok: true, ...exit };
       }
       if (!GUIDED_LOAD_ACTIVE_PHASES.has(phase)) {
         throwSdkLike(
@@ -2482,18 +2479,34 @@ async function reportPairedUnload(
  * the release, then write the exit so the firmware leaves direct load too. The
  * unload does both on such a slot; an exit that failed fails this call.
  */
-async function exitTimedOutGuidedLoad(state: ServerState, slotId: string): Promise<UnloadReadBack> {
+async function exitTimedOutGuidedLoad(
+  state: ServerState,
+  slotId: string,
+): Promise<{ read_back: UnloadReadBack; message?: string; warning?: string }> {
   const slot = getSlot(state, slotId);
-  const release = await unloadSlot(state, slotId);
-  if (isReleaseHeld(slot)) return heldReadBack(slot);
+  const others = releasePartners(state, slotId).map((id) => bindUnit(getSlot(state, id)));
+  const { named, partners } = startBarUnload(state, slotId);
+  const release = await named;
+  const otherUnit =
+    others.length === 0 ? {} : otherUnitWords(reportBar(state, others, await partners));
+  if (isReleaseHeld(slot)) return { read_back: heldReadBack(slot), ...otherUnit };
   if (flowMayRun(slot)) throwSdkLike('GUIDED_LOAD_EXIT_UNCONFIRMED', loadUnknownNote(slot));
-  return readBackUnload({
+  const readBack = readBackUnload({
     slotId,
     phase: slot.client.guidedLoadState.phase,
     loadState: readSlotLoadState(slot),
     guidedLoadWasActive: false,
     release,
   });
+  const bothConfirmed = release === 'confirmed' && otherUnit.warning === undefined;
+  return {
+    read_back: readBack,
+    ...(others.length > 0 && bothConfirmed ? { message: BOTH_RELEASED } : otherUnit),
+  };
+}
+
+function otherUnitWords({ warning }: BarUnloadReport): { warning?: string } {
+  return warning === undefined ? {} : { warning };
 }
 
 /** The read-back while the teardown is still queued behind a hung write (VW-1202). */
@@ -2535,7 +2548,7 @@ function weightWarningTrigger(load: LoadState): string {
  *
  * The active-set check does not wait on any motor report; the `loaded` branch
  * covers a cable under load with no set open, such as a unit that was already
- * loaded when this process connected (VW-1026). `unloadSlot` is idempotent, so
+ * loaded when this process connected (VW-1026). An unload is idempotent, so
  * a false-positive is safe — better an unnecessary unload than a missed one.
  * That is why `unknown` (a timed-out guided load, VW-998, or no motor report)
  * is warranted too.

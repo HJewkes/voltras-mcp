@@ -76,7 +76,7 @@ const { BilateralReconciler } = await import('../../state/bilateral-reconciler.j
 const { SlotBindingsStore } = await import('../../state/slot-bindings.js');
 const { CoercionWatch } = await import('../../state/coercion-watch.js');
 const { wireBridgeForSlot } = await import('../../state/event-bridge.js');
-const { unloadSlot } = await import('../../state/device-exit.js');
+const { startBarUnload } = await import('../../state/device-exit.js');
 const { isSafetyUnloadWarranted, weightChangeWarning } = await import('../device-tools.js');
 const { makeVoiceSafety } = await import('../voice-safety.js');
 const { surrenderDevice } = await import('../device-surrender.js');
@@ -3967,7 +3967,7 @@ describe('set.end waits for a still cable before releasing the motor (VW-1001)',
   it('unloads at once during a pending release, with no wait, and cancels it', async () => {
     await endMidRep();
 
-    const unloading = unloadSlot(h.state, 'primary');
+    const unloading = startBarUnload(h.state, 'primary').named;
     expect(clientOf('primary').unloadDevice).toHaveBeenCalledTimes(1);
     await unloading;
     stillFor('primary', CABLE_STILL_HOLD_MS + 200);
