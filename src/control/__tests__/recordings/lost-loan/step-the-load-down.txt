@@ -1,0 +1,60 @@
+step the load down
+
+Loan kept
+    left setMode 1
+    right setMode 1
+    left setWeight 35
+    right setWeight 35
+    left setEccentric 0
+    right setEccentric 0
+    left setChains 0
+    right setChains 0
+    answer: ok
+
+Lost before the first write
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST, "do not lift"
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "right setMode 1" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST, "do not lift"
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "right setWeight 35" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST, "do not lift"
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "left setEccentric 0" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST, "do not lift"
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "left setChains 0" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST, "do not lift"
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "right setChains 0" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST, "do not lift"
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
