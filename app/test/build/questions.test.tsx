@@ -46,7 +46,7 @@ test('without gear there are no weeks, and the page says why', async () => {
   const source = await answered({ gear: null });
   await open(source, '/build');
 
-  expect(screen.getByText('Nobody has said what gear there is.')).toBeOnTheScreen();
+  expect(screen.getByText('Say what gear you have.')).toBeOnTheScreen();
   await tap('Make the weeks');
 
   expect(screen.getByLabelText('Make the weeks')).toBeDisabled();

@@ -11,6 +11,7 @@ import { BigButton } from '../../../src/ui/live/BigButton';
 import { useNavigation } from '../../src/frame/navigation';
 import { Screen } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
+import { useWorkoutOpen } from '../workout/use-workout-open';
 import { AnswerNote } from './AnswerNote';
 import { LastTimeCard, TrendCards } from './HistoryCards';
 import { Between, TwoColumns, Wrap } from './layout';
@@ -79,11 +80,12 @@ export function WorkoutDay({ view, workout, onOpen }: WorkoutProps) {
 function StartBar() {
   const { go } = useNavigation();
   const isPhone = useFrameSize() === 'phone';
+  const isOpen = useWorkoutOpen();
   return (
     <>
       <View style={{ flexDirection: 'row' }}>
         <BigButton
-          label="Start workout"
+          label={isOpen ? 'Go to the workout' : 'Start workout'}
           tone="brand"
           height={isPhone ? 72 : 84}
           fontSize={isPhone ? 22 : 28}

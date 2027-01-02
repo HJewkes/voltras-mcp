@@ -30,6 +30,9 @@ type PlanRoute = ProgramRoute | PlanChoiceRoute | BuildRoute | ReviewRoute;
 export type Route = TodayRoute | WorkoutRoute | PlanRoute | ProgressRoute | SyncRoute;
 export type Place = 'today' | 'program' | 'progress';
 
+/** In place of a session's id: the one that ended last. The shared summary knows it by this. */
+export const LATEST_WORKOUT = 'latest';
+
 export const TODAY: Route = { screen: 'today', at: 'day' };
 
 /** An old or broken link opens Today. */
@@ -48,6 +51,9 @@ export function parseRoute(path: string): Route {
       return { screen, at: kind === 'draft' ? 'draft' : 'questions' };
     case 'review':
       return { screen, at: kind === 'block' || kind === 'next' ? kind : 'week' };
+    // The shared screens open the summary of a workout with this.
+    case 'summary':
+      return { screen: 'progress', at: 'workout', sessionId: kind ?? LATEST_WORKOUT };
     case 'progress':
       return progressRoute(kind, id);
     default:

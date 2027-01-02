@@ -61,6 +61,11 @@ export class DeviceSync implements SyncSource {
     this.pairedFile = `${options.folder}/sync-paired.txt`;
   }
 
+  /** This device's id with the server it is paired with, once the key was read. */
+  get deviceId(): string | null {
+    return this.key?.deviceId ?? null;
+  }
+
   /** For `buildState`. It only makes the next run come sooner. */
   readonly afterSessionEnd: AfterSessionEnd = () => {
     this.runner?.nudge();

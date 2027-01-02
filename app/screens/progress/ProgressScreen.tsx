@@ -14,7 +14,7 @@ import { GoalsPage } from './GoalsPage';
 import { LiftBesideList, LiftPage } from './LiftPage';
 import { MusclesPage } from './MusclesPage';
 import { PART_NAMES, PartCard, PartList } from './PartList';
-import { PastWorkoutPage } from './PastWorkoutPage';
+import { PastWorkoutPage, useSessionId } from './PastWorkoutPage';
 import { RecordsPage } from './RecordsPage';
 import { WeightPage } from './WeightPage';
 
@@ -111,7 +111,8 @@ function PhoneLift({ exerciseId }: { exerciseId: string }): ReactElement {
   );
 }
 
-function PhoneWorkout({ sessionId }: { sessionId: string }): ReactElement {
+function PhoneWorkout({ sessionId: asked }: { sessionId: string }): ReactElement {
+  const sessionId = useSessionId(asked);
   const look = usePlanner({ page: 'past_workout', sessionId });
   const workout = look.kind === 'found' ? look.view.workout : null;
   return (

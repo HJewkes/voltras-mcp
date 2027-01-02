@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Photographs the browser build at iPhone and iPad size, into photos/, and fails if a screen is
-// blank, unstyled, in the wrong font or logs an error. Run `npm run bundle` first.
+// Photographs the browser build's made-up year at iPhone and iPad size, into photos/, and fails if a
+// screen is blank, unstyled, in the wrong font or logs an error. Run `npm run bundle` first.
 //
 // PLAYWRIGHT_CHANNEL=chrome uses an installed Chrome in place of Playwright's own browser.
 
@@ -119,7 +119,7 @@ async function photograph(browser, url, shot, [size, viewport]) {
       sync,
     );
   }
-  await page.goto(`${url}#/${screen}`);
+  await page.goto(`${url}?store=made-up#/${screen}`);
   const heading = page.getByRole('heading', { name: title });
   await heading.waitFor();
   const look = await heading.getByText(title).evaluate(readHeading);

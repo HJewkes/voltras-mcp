@@ -12,3 +12,6 @@ export function onTouch(touch: () => void): void {
   // Capture phase: a react-native-web button stops its own events from bubbling up here.
   document.addEventListener('pointerdown', touch, true);
 }
+
+/** For the native version. A page hears its own touches. */
+export function reportTouch(): void {}

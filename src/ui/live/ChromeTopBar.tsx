@@ -38,7 +38,8 @@ export function ChromeTopBar({
   hasUnitToggle,
 }: {
   state: SessionState;
-  subtitle: string;
+  /** Null: none, beside the other things in an app's bar. */
+  subtitle: string | null;
   hasUnitToggle: boolean;
 }): ReactElement {
   const displayUnit = useStore(dashboardStore, (s) => s.displayUnit);
@@ -46,7 +47,8 @@ export function ChromeTopBar({
   return (
     <TopBar
       brand="voltras"
-      subtitle={subtitle}
+      subtitle={subtitle ?? undefined}
+      showSubtitle={subtitle !== null}
       trailing={[
         hasUnitToggle && (
           <UnitToggle key="mass" unit={displayUnit} onChange={setDisplayUnit} placement="inline" />

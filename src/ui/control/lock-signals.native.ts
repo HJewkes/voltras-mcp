@@ -7,5 +7,14 @@ export function onLeave(leave: () => void): void {
   });
 }
 
-/** A phone has no such signal for the whole app, so the lock comes back sooner, never later. */
-export function onTouch(): void {}
+const touchListeners = new Set<() => void>();
+
+/** Calls `touch` for each touch the app reports. */
+export function onTouch(touch: () => void): void {
+  touchListeners.add(touch);
+}
+
+/** A phone has no such signal for the whole app, so the view around every page calls this. */
+export function reportTouch(): void {
+  for (const touch of touchListeners) touch();
+}

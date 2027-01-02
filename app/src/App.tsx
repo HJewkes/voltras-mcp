@@ -1,33 +1,25 @@
 import { ThemeProvider } from '@titan-design/react-ui/theme';
 import { StatusBar } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { createMadeUpSource } from '../../src/ui/planner/made-up/source';
-import { createMadeUpPlanChoices } from '../../src/ui/plan-choice/made-up/source';
-import { PlanChoiceProvider } from '../../src/ui/plan-choice/use-plan-choice';
-import { PlannerProvider } from '../../src/ui/planner/use-planner';
 import { BuildScreen } from '../screens/build/BuildScreen';
 import { PlanChoiceScreen } from '../screens/plan-choice/PlanChoiceScreen';
 import { ProgramScreen } from '../screens/program/ProgramScreen';
 import { ProgressScreen } from '../screens/progress/ProgressScreen';
 import { ReviewScreen } from '../screens/review/ReviewScreen';
-import { createMadeUpSync } from '../screens/sync/made-up-sync';
 import { SyncScreen } from '../screens/sync/SyncScreen';
-import { SyncProvider } from '../screens/sync/use-sync';
 import { TodayScreen } from '../screens/today/TodayScreen';
 import { WorkoutScreen } from '../screens/workout/WorkoutScreen';
+import { AppEngine, PageSources } from './engine/AppEngine';
+import { madeUpSources } from './engine/sources';
+import { isMadeUp } from './engine/store-choice';
 import { useTitanFonts } from './fonts';
 import { Frame } from './frame/Frame';
 import { NavigationProvider, useNavigation } from './frame/navigation';
-import { keptAnswers } from './kept-answers';
-import { madeUpSyncState } from './made-up-sync-state';
-import { madeUpQuestion } from './made-up-question';
 import { shareThemeWithSheets } from './theme-variables';
 
 shareThemeWithSheets();
 
-const source = createMadeUpSource('workout', keptAnswers);
-const sync = createMadeUpSync(madeUpSyncState());
-const planChoices = createMadeUpPlanChoices(madeUpQuestion());
+const madeUp = isMadeUp() ? madeUpSources() : null;
 
 function OpenScreen() {
   const { route } = useNavigation();
@@ -51,6 +43,14 @@ function OpenScreen() {
   }
 }
 
+const Pages = () => (
+  <NavigationProvider>
+    <Frame>
+      <OpenScreen />
+    </Frame>
+  </NavigationProvider>
+);
+
 export function App() {
   const areFontsSettled = useTitanFonts();
   if (!areFontsSettled) return null;
@@ -58,17 +58,15 @@ export function App() {
     <SafeAreaProvider>
       <ThemeProvider mode="dark">
         <StatusBar barStyle="light-content" />
-        <PlannerProvider source={source}>
-          <SyncProvider source={sync}>
-            <PlanChoiceProvider source={planChoices}>
-              <NavigationProvider>
-                <Frame>
-                  <OpenScreen />
-                </Frame>
-              </NavigationProvider>
-            </PlanChoiceProvider>
-          </SyncProvider>
-        </PlannerProvider>
+        {madeUp === null ? (
+          <AppEngine>
+            <Pages />
+          </AppEngine>
+        ) : (
+          <PageSources sources={madeUp}>
+            <Pages />
+          </PageSources>
+        )}
       </ThemeProvider>
     </SafeAreaProvider>
   );

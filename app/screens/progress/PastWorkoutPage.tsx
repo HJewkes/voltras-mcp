@@ -1,5 +1,7 @@
 import type { ReactElement } from 'react';
 import { View } from 'react-native';
+import { useStore } from 'zustand';
+import { dashboardStore } from '../../../src/dashboard/spa/store';
 import { dayDate, shortDate } from '../../../src/ui/planner/dates';
 import { lbsText } from '../../../src/ui/planner/load-words';
 import { Act } from '../../../src/ui/planner/parts/Act';
@@ -7,19 +9,47 @@ import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Tag } from '../../../src/ui/planner/parts/Tag';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { DoneSet, PastWorkout, PastWorkoutView } from '../../../src/ui/planner/types';
+import { usePlanner } from '../../../src/ui/planner/use-planner';
+import { SessionSummaryPage } from '../../../src/ui/summary/SessionSummaryPage';
+import { useRuntime } from '../../src/engine/AppEngine';
 import { useNavigation } from '../../src/frame/navigation';
+import { LATEST_WORKOUT } from '../../src/frame/routes';
 import { Between, Grid } from './layout';
 import { Look } from './Look';
 import { plural } from './words';
 
-/** One workout as it was done. On an iPhone its name is the page's title. */
-export function PastWorkoutPage({
-  sessionId,
-  hasHead = false,
-}: {
+interface PageProps {
   sessionId: string;
+  /** On an iPhone its name is the page's title. */
   hasHead?: boolean;
-}): ReactElement {
+}
+
+/** One workout as it was done: the summary that also opens when a workout ends. */
+export function PastWorkoutPage(props: PageProps): ReactElement {
+  return useRuntime() === null ? <MadeUpWorkout {...props} /> : <StoredWorkout {...props} />;
+}
+
+/** The id behind `LATEST_WORKOUT` once the summary was read, and any other id as it is. */
+export function useSessionId(asked: string): string {
+  const loaded = useStore(dashboardStore, (s) => s.sessionSummary?.session.id);
+  return asked === LATEST_WORKOUT ? (loaded ?? asked) : asked;
+}
+
+/** The summary needs no plan, so it shows while the workouts beside it are still read. */
+function StoredWorkout({ sessionId, hasHead = false }: PageProps): ReactElement {
+  const look = usePlanner({ page: 'past_workout', sessionId: useSessionId(sessionId) });
+  const view = look.kind === 'found' ? look.view : null;
+  return (
+    <>
+      {hasHead && view !== null && <WorkoutHead {...view} />}
+      <SessionSummaryPage sessionId={sessionId} />
+      {!hasHead && view !== null && <Turner {...view} />}
+    </>
+  );
+}
+
+/** The made-up year has no engine to ask for a summary. */
+function MadeUpWorkout({ sessionId, hasHead = false }: PageProps): ReactElement {
   return (
     <Look query={{ page: 'past_workout', sessionId }} none="This workout is not on record.">
       {(view) => (

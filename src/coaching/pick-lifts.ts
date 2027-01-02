@@ -392,7 +392,7 @@ function priorityLiftGaps(days: readonly SplitDay[], { input, catalog }: PickCon
 
 export const GEAR_UNKNOWN: Unknown = {
   field: 'gear',
-  text: 'Nobody has said what gear there is.',
+  text: 'Say what gear you have.',
   ask: 'How many units do you have, do you have the shared bar, and which free weights?',
 };
 

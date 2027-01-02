@@ -191,7 +191,7 @@ const lightRow = (spec: LiftSpec, load: number | null, weeks: number) => ({
 
 const gearUnknown: Unknown = {
   field: 'gear',
-  text: 'Nobody has said what gear there is.',
+  text: 'Say what gear you have.',
   ask: 'How many units do you have, do you have the shared bar, and which free weights?',
 };
 export const avoidUnknown: Unknown = {

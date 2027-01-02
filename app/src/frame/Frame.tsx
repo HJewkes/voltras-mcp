@@ -3,18 +3,26 @@ import {
   ChartIcon,
   DumbbellIcon,
   LayersIcon,
-  TopBar,
   type SideNavItem,
 } from '@titan-design/react-ui';
-import { SessionStatePill } from '@titan-design/react-ui/workout';
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useStore } from 'zustand';
+import { buildSessionState } from '../../../src/dashboard/spa/adapter';
+import { dashboardStore } from '../../../src/dashboard/spa/store';
+import { reportTouch } from '../../../src/ui/control/lock-signals';
+import { ChromeTopBar } from '../../../src/ui/live/ChromeTopBar';
+import { LoadBanner } from '../../../src/ui/live/LoadBanner';
+import { StopLine } from '../../../src/ui/live/StopLine';
 import { PlanQuestionNotice } from '../../../src/ui/plan-choice/PlanQuestionNotice';
+import { UnitsStrip } from '../../screens/workout/UnitsStrip';
+import { useWorkoutOpen } from '../../screens/workout/use-workout-open';
+import { useStayAwake } from '../stay-awake';
 import { useNavigation } from './navigation';
 import { placeOf, TODAY, type Place, type Route } from './routes';
+import { useSharedRoutes } from './shared-routes';
 import { useFrameSize } from './sizes';
-import { NO_UNITS, UnitsInBar } from './UnitsInBar';
 
 const PLACES: (SideNavItem & { key: Place })[] = [
   { key: 'today', label: 'Today', icon: <DumbbellIcon size={20} /> },
@@ -33,15 +41,18 @@ const asksAboutPlan = (route: Route): boolean =>
   (route.screen === 'program' && route.at === 'year');
 
 /** titan's AppShell, clear of the notch and the home bar, with the three places and the units. */
-export function Frame({ units = NO_UNITS, children }: FrameProps) {
+export function Frame({ children }: { children: ReactNode }) {
   const { route, go } = useNavigation();
   const insets = useSafeAreaInsets();
   // titan pads its own bottom bar.
   const paddingBottom = useFrameSize() === 'phone' ? 0 : insets.bottom;
+  useStayAwake(useWorkoutOpen());
+  useSharedRoutes(go);
   const { top: paddingTop, left: paddingLeft, right: paddingRight } = insets;
   return (
     <View
       className="flex-1 bg-background-base"
+      onTouchStart={reportTouch}
       style={{ paddingTop, paddingRight, paddingBottom, paddingLeft }}
     >
       <AppShell
@@ -50,17 +61,11 @@ export function Frame({ units = NO_UNITS, children }: FrameProps) {
         navItems={PLACES}
         activeKey={placeOf(route)}
         onNavigate={(key) => go(HOME[key as Place])}
-        topBar={
-          <TopBar
-            brand="voltras"
-            showSubtitle={false}
-            trailing={[
-              <SessionStatePill key="state" state="idle" />,
-              <UnitsInBar key="units" units={units} />,
-            ]}
-          />
-        }
+        topBar={<FrameBar />}
       >
+        <LoadBanner />
+        <StopLine />
+        <UnitsStrip />
         {asksAboutPlan(route) && (
           <PlanQuestionNotice onOpen={() => go({ screen: 'plan-choice' })} />
         )}
@@ -69,7 +74,17 @@ export function Frame({ units = NO_UNITS, children }: FrameProps) {
     </View>
   );
 }
-interface FrameProps {
-  units?: Parameters<typeof UnitsInBar>[0]['units'];
-  children: ReactNode;
+
+/** The corner switch of the live page would cover its load buttons. A phone has it in its strip. */
+function FrameBar() {
+  const { route } = useNavigation();
+  const snapshot = useStore(dashboardStore, (s) => s.snapshot);
+  const isPhone = useFrameSize() === 'phone';
+  return (
+    <ChromeTopBar
+      state={snapshot === null ? 'idle' : buildSessionState(snapshot)}
+      subtitle={null}
+      hasUnitToggle={route.screen === 'workout' && !isPhone && snapshot?.control === 'load'}
+    />
+  );
 }

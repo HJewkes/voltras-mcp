@@ -23,6 +23,8 @@ module.exports = {
     path.join(__dirname, 'src/**/*.{ts,tsx}'),
     path.join(__dirname, 'screens/**/*.{ts,tsx}'),
     path.join(__dirname, '../src/ui/**/*.{ts,tsx}'),
+    // A few shared screens are still made of the dashboard's own parts.
+    path.join(__dirname, '../src/dashboard/spa/**/*.{ts,tsx}'),
     path.join(titanDir, 'src/**/*.{ts,tsx}'),
     `!${path.join(titanDir, 'src/**/*.{stories,test}.{ts,tsx}')}`,
   ],

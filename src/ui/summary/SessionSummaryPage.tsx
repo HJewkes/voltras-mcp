@@ -72,6 +72,8 @@ function useSummaryLoad(sessionId: string): boolean {
   const [absent, setAbsent] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    setAbsent(false);
+    forgetOtherSummary(sessionId);
     void fetchSessionSummary(sessionId).then(
       (loaded) => {
         if (cancelled) return;
@@ -90,6 +92,13 @@ function useSummaryLoad(sessionId: string): boolean {
     };
   }, [sessionId]);
   return absent;
+}
+
+/** Another workout's numbers never stand in while this one's are read. */
+function forgetOtherSummary(sessionId: string): void {
+  const { sessionSummary, applyPlanner } = dashboardStore.getState();
+  if (sessionSummary === null || sessionSummary.session.id === sessionId) return;
+  applyPlanner({ sessionSummary: null, plannerError: null });
 }
 
 /** Puts a saved check-in on the loaded summary, unless another session has replaced it. */
