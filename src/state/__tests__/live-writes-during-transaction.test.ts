@@ -1,9 +1,8 @@
 // What a live write gets when it lands while another caller's store transaction is open (VW-1301).
 //
-// It is refused at once and nothing tries it again, so the data is lost with a log line. That is
-// how it was before transactions became explicit too: no test here uses anything newer, so this file
-// gives the same answers on both. What keeps a lifter's set safe is that no audited action stays
-// open across an event-loop turn, the only time a unit's event can land
+// It is refused at once. A set that closed is kept in memory and saved later (`unsaved-sets.ts`);
+// for anything else nothing tries again, so it is lost with a log line. No audited action stays open
+// across an event-loop turn, the only time a unit's event can land
 // (`audited-actions-no-yield.test.ts`). Practice unit, in-memory store, synthetic rows.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,6 +13,7 @@ import { finalizeSet } from '../../tools/set-tools.js';
 import { storeGuidedLoadMark } from '../guided-load-marks.js';
 import { bootstrapState } from '../bootstrap-state.js';
 import { getSlot, type ServerState } from '../server-state.js';
+import { saveHeldSets } from '../unsaved-sets.js';
 
 const AT = '2026-09-20T18:00:00.000Z';
 const BUSY = { code: 'STORE_TRANSACTION_BUSY' };
@@ -65,15 +65,16 @@ const closeSet = () =>
   finalizeSet(state, 'primary', { cause: 'device_signal', disengageMotor: false });
 
 describe('a live write while another caller holds the store', () => {
-  it('refuses a set that closes, and the set is gone: its live copy was cleared first', async () => {
+  it('refuses a set that closes, and keeps the set until the store is free', async () => {
     openSet('set-live');
     const hold = await holdStore();
 
-    await expect(closeSet()).rejects.toMatchObject(BUSY);
+    await expect(closeSet()).rejects.toMatchObject({ code: 'SET_NOT_SAVED', cause: BUSY });
     await hold.release();
 
-    expect(await closeSet()).toBeUndefined();
     expect(await state.store.getSet('set-live')).toBeUndefined();
+    expect(await saveHeldSets(state)).toBe(0);
+    expect(await state.store.getSet('set-live')).toBeDefined();
   });
 
   it('refuses an idle rep', async () => {
