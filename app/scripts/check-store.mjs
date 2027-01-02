@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Runs the store's driver contract, a full schema upgrade and whole workouts on expo-sqlite, in a
-// browser.
+// Runs the store's driver contract, a full schema upgrade, whole workouts and sync on expo-sqlite,
+// in a browser.
 //
 // PLAYWRIGHT_CHANNEL=chrome uses an installed Chrome in place of Playwright's own browser.
 
@@ -14,7 +14,7 @@ const APP_DIR = path.resolve(import.meta.dirname, '..');
 const WEB_DIR = path.join(APP_DIR, 'dist/store-check');
 /** The workout's sets take their real time. */
 const LIMIT_MS = 120_000;
-const PARTS = ['store', 'workout'];
+const PARTS = ['store', 'workout', 'sync'];
 const CONTENT_TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',

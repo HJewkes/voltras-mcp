@@ -56,16 +56,16 @@ Check the same list. The `ios/` folder these commands make is not committed, and
 
 These run on any computer:
 
-| Command                | What it does                                                   |
-| ---------------------- | -------------------------------------------------------------- |
-| `npm test`             | Tests, drawn with native parts                                 |
-| `npm run typecheck`    | Types                                                          |
-| `npm run lint`         | Lint, with the repository's confidentiality rule               |
-| `npm run format`       | Formats the files                                              |
-| `npm run bundle`       | Builds for iOS, compiled for the phone, and the browser        |
-| `npm run check:shared` | Bundles a shared screen and checks it has one React            |
-| `npm run check:store`  | The store and whole workouts on the app's SQLite, in a browser |
-| `npm run photograph`   | Pictures of the browser build in `photos/`, after bundle       |
+| Command                | What it does                                                         |
+| ---------------------- | -------------------------------------------------------------------- |
+| `npm test`             | Tests, drawn with native parts                                       |
+| `npm run typecheck`    | Types                                                                |
+| `npm run lint`         | Lint, with the repository's confidentiality rule                     |
+| `npm run format`       | Formats the files                                                    |
+| `npm run bundle`       | Builds for iOS, compiled for the phone, and the browser              |
+| `npm run check:shared` | Bundles a shared screen and checks it has one React                  |
+| `npm run check:store`  | The store, whole workouts and sync on the app's SQLite, in a browser |
+| `npm run photograph`   | Pictures of the browser build in `photos/`, after bundle             |
 
 `photograph` and `check:store` need a browser once: `npx playwright-core install chromium`. None of
 these shows that the app runs on a phone.
@@ -79,6 +79,22 @@ platform, and builds at the same time overwrite it.
 `startRuntime` opens the database and connects nothing. `stopRuntime` saves an open set, ends the links
 and closes the database; the workout stays open in it. `check:store` runs a whole workout this way, with
 a restart halfway.
+
+## Sync
+
+`sync/` joins `../src/sync` to the phone: the key is in the phone's own key store, and requests go through
+`expo/fetch`, which can refuse a redirect. Sync is off until the app is paired with a server, and nothing
+starts it yet. On practice units it only fetches. It stops when you leave the app, and it never runs
+during a workout.
+
+Only a Mac can show these, once the app has a page for sync and you have a server to pair with. They need
+a new build (`npm run ios`), because the key store is native code:
+
+- [ ] A server that answers with a redirect gets "No sync server answered", and the computer it points to
+      gets no request. So far this was only read in Expo's source.
+- [ ] After pairing, closing and opening the app keeps it paired.
+- [ ] Deleting the app and installing it again leaves it unpaired.
+- [ ] Leaving the app in the middle of a sync and coming back finishes it, with no error.
 
 ## How shared code works
 
