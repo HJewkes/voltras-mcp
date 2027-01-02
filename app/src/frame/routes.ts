@@ -123,8 +123,19 @@ export function parentOf(route: Route): Route | null {
   }
 }
 
-/** The place that is lit: building belongs to Program, and a workout and reviews open from Today. */
-export function placeOf({ screen }: Route): Place {
-  if (screen === 'build') return 'program';
-  return screen === 'review' || screen === 'workout' ? 'today' : screen;
+/**
+ * The place that is lit. The end of a block and the next one are about the program, though they
+ * open from Today and Back returns there.
+ */
+export function placeOf(route: Route): Place {
+  switch (route.screen) {
+    case 'build':
+      return 'program';
+    case 'review':
+      return route.at === 'week' ? 'today' : 'program';
+    case 'workout':
+      return 'today';
+    default:
+      return route.screen;
+  }
 }

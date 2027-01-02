@@ -14,6 +14,9 @@
 // Dates are local 'YYYY-MM-DD'. Week numbers count from 1.
 
 import type {
+  Attachment,
+  AttachmentAnswers,
+  AttachmentNeed,
   BlockGoal,
   FreeWeight,
   Gear,
@@ -319,6 +322,8 @@ export interface BlockAnswers {
   readonly gear: Gear | null;
   /** `null`: not asked. The block is drafted, and cannot be used until this is answered. */
   readonly avoid: readonly Movement[] | null;
+  /** A missing one is not answered: lifts that need it stay, and say so. `false` rules them out. */
+  readonly attachments: AttachmentAnswers;
   /** A local Monday. */
   readonly startsOn: string;
   readonly weeks: number;
@@ -328,6 +333,8 @@ export interface DraftLiftView extends PlanLift {
   readonly stepLbs: number;
   readonly swaps: readonly SwapOption[];
   readonly isChanged: boolean;
+  /** What it needs that the lifter has not answered for. Empty: nothing to ask. */
+  readonly unconfirmed: readonly AttachmentNeed[];
 }
 
 export interface DraftDayView {
@@ -359,7 +366,7 @@ export interface DraftView {
   };
   /** Muscles the rules could not fill, in words. */
   readonly gaps: readonly string[];
-  /** What the rules were not told. */
+  /** What the rules were not told. Attachments are not here: the lift that needs one says so. */
   readonly unknowns: readonly Unknown[];
   /** Why it cannot be used yet. `null`: it can. */
   readonly blockedBy: Reason | null;
@@ -367,6 +374,11 @@ export interface DraftView {
 
 export interface BuildView {
   readonly answers: BlockAnswers;
+  /**
+   * What to ask about: all that a lift may need, of the lifts that fit the gear and the movements
+   * to avoid. Empty: leave the question out.
+   */
+  readonly attachments: readonly Attachment[];
   /** Mondays the block could start on. */
   readonly starts: readonly string[];
   /** Days a week actually trained. `null`: too little history to say. */
@@ -658,6 +670,11 @@ export type BuildAnswer =
     }
   | { readonly kind: 'approve_draft' };
 
+/** `change_priority` is shown only: the rollover cannot take it as a choice yet (VW-1300). */
+export type TakenOffer =
+  | { readonly kind: 'light_block' }
+  | { readonly kind: 'days'; readonly to: number };
+
 export type ReviewAnswer =
   /** `basedOn` is the change's own. If the plan moved on since, the answer is refused. */
   | {
@@ -675,6 +692,11 @@ export type ReviewAnswer =
       readonly week: number;
       readonly seen: readonly { readonly key: string; readonly basedOn: string }[];
     }
+  /**
+   * Says yes to an offer on the next block. The block is proposed again with this and every offer
+   * taken before it, to look at: nothing is approved. Refused when the offer is no longer there.
+   */
+  | { readonly kind: 'take_offer'; readonly offer: TakenOffer }
   | { readonly kind: 'approve_next_block' }
   /** Opens the proposed block in Build a block. */
   | { readonly kind: 'edit_next_block' };
