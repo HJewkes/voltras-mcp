@@ -1,5 +1,5 @@
 import { Input } from '@titan-design/react-ui';
-import { useState, type ReactElement } from 'react';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Act } from './Act';
 import { Panel } from './Panel';
@@ -13,7 +13,14 @@ const STEP_LBS = 0.5;
 const tenth = (lbs: number): number => Math.round(lbs * 10) / 10;
 
 /** Today's bodyweight. It reads as saved only once the source has it. */
-export function WeighIn({ now }: { now: BodyweightNow }): ReactElement {
+export function WeighIn({
+  now,
+  onSeeTrend,
+}: {
+  now: BodyweightNow;
+  /** Left out where the trend is already on the page. */
+  onSeeTrend?: () => void;
+}): ReactElement {
   const { today, weekAverageLbs } = now;
   const [isChanging, setIsChanging] = useState(false);
   const isSaved = today !== null && !isChanging;
@@ -30,7 +37,11 @@ export function WeighIn({ now }: { now: BodyweightNow }): ReactElement {
           </Act>
         </Buttons>
       ) : (
-        <WeighForm start={(today ?? now.last)?.lbs ?? null} onSaved={() => setIsChanging(false)} />
+        <WeighForm
+          start={(today ?? now.last)?.lbs ?? null}
+          onSaved={() => setIsChanging(false)}
+          onSeeTrend={onSeeTrend}
+        />
       )}
     </Panel>
   );
@@ -39,10 +50,12 @@ export function WeighIn({ now }: { now: BodyweightNow }): ReactElement {
 function WeighForm({
   start,
   onSaved,
+  onSeeTrend,
 }: {
   /** `null`: never weighed, so there is no number to step from. */
   start: number | null;
   onSaved: () => void;
+  onSeeTrend: (() => void) | undefined;
 }): ReactElement {
   const [lbs, setLbs] = useState(start);
   const { state, send, retry } = usePlannerSend();
@@ -77,6 +90,11 @@ function WeighForm({
           >
             Save
           </Act>
+          {onSeeTrend !== undefined && (
+            <Act tone="quiet" onPress={onSeeTrend}>
+              See the trend
+            </Act>
+          )}
         </Buttons>
       )}
     </>
@@ -99,7 +117,7 @@ function FirstWeight({ onChange }: { onChange: (lbs: number | null) => void }): 
   );
 }
 
-function Buttons({ children }: { children: ReactElement | ReactElement[] }): ReactElement {
+function Buttons({ children }: { children: ReactNode }): ReactElement {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
       {children}
