@@ -254,6 +254,20 @@ describe('3: load caps', () => {
     expect(textsOf(3, checkDraft(broken))).toContain('week 3');
   });
 
+  it('measures both days of a week from the week before, not from before the block', () => {
+    const { lbs } = openingLoad(steady, PRESS);
+    const climbing = [2, 3].reduce(
+      (base, at) =>
+        withLift(base, { week: at, lift: PRESS }, { load: projected(lbs + (at - 1) * 10) }),
+      steady,
+    );
+    expect(textsOf(3, checkDraft(climbing))).toBe('');
+
+    const jump = { week: 3, weekday: 'Thursday', lift: PRESS };
+    const broken = withLift(climbing, jump, { load: projected(lbs + 21) });
+    expect(textsOf(3, checkDraft(broken))).toContain('week 3 Thursday');
+  });
+
   it('catches a proposed load that jumps', () => {
     const to = { ...loadChange.to, lbs: loadChange.to.from.liftedLbs + 11 };
     expect(textsOf(3, checkWeek(withChanges(week, [{ ...loadChange, to }])))).toContain(

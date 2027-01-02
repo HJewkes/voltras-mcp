@@ -50,17 +50,27 @@ function riseProblems(
     : [];
 }
 
+/** The lift's load in the last hard week before this one, whichever of its days this offer is for. */
+function lastHardWeekLbs(
+  { exerciseId, week }: OfferedLoad,
+  offers: readonly OfferedLoad[],
+): number | undefined {
+  const before = offers.filter(
+    (other) => other.exerciseId === exerciseId && !other.easy && other.week < week,
+  );
+  const load = before.at(-1)?.load;
+  return load !== undefined && hasNumber(load) ? load.lbs : undefined;
+}
+
 function capFindings(input: CoachInput, offers: readonly OfferedLoad[]): Finding[] {
-  const lastHardWeek = new Map<string, { week: number; lbs: number }>();
   return offers.flatMap((offer) => {
-    const { exerciseId, load, week } = offer;
+    const { load, where } = offer;
     if (!hasNumber(load)) return [];
-    const earlier = lastHardWeek.get(exerciseId);
-    const before = earlier !== undefined && earlier.week < week ? earlier.lbs : undefined;
-    const problems = [...settingProblems(offer, load), ...riseProblems(input, offer, load, before)];
-    if (!offer.easy && earlier?.week !== week)
-      lastHardWeek.set(exerciseId, { week, lbs: load.lbs });
-    return problems.map((text) => ({ check: 3 as const, where: offer.where, text }));
+    const problems = [
+      ...settingProblems(offer, load),
+      ...riseProblems(input, offer, load, lastHardWeekLbs(offer, offers)),
+    ];
+    return problems.map((text) => ({ check: 3 as const, where, text }));
   });
 }
 

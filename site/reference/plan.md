@@ -2,7 +2,7 @@
 
 # `plan.*`
 
-28 tools in the `plan` namespace.
+32 tools in the `plan` namespace.
 
 ## `plan.program.create`
 
@@ -265,6 +265,62 @@ READS ONLY and never plans anything by itself: run the sitting only after asking
 **Parameters**
 
 - `forBlockId` — `string`, optional.
+
+## `plan.block.draft`
+
+Draft a whole block by rule: days, lifts, sets, reps and loads, each with its reason.
+
+Writes nothing to the plan. ASK the lifter for `gear` and which movements to `avoid` (`[]` for none); leave out what they have not answered. `startsOn` is a Monday. `drafted: false` says why, with questions in `asks`. A load is in `lbs` with its scale: `bar_total` is both units together. `find_it` has no number: the lifter works up to it. `estimateLbs` in later weeks is a guess to show, never a load to set.
+
+**Parameters**
+
+- `goal` — `hypertrophy` | `strength`, **required**.
+- `startsOn` — `string`, **required**.
+- `endsBy` — `string`, optional.
+- `daysWanted` — `integer` (1–7), optional.
+- `weekdays` — `string[]`, optional.
+- `sessionMinutes` — `integer` (10–240), optional.
+- `gear` — `object`, optional.
+- `avoid` — `string[]`, optional.
+
+## `plan.block.answer_draft`
+
+Record the lifter's answer to a draft.
+
+Call it ONLY with an answer they gave after seeing it. `accepted` writes the whole block to the plan, or nothing; it sets no weight on a unit. Refused while `avoid` is unanswered, and when the facts behind the draft have changed: draft again. It joins the program in force unless `programId` names another.
+
+**Parameters**
+
+- `draftId` — `string`, **required**.
+- `answer` — `accepted` | `declined`, **required**.
+- `programId` — `string`, optional.
+- `name` — `string`, optional.
+
+## `plan.week.review`
+
+Review the finished training week and offer changes for the next, each with its reason.
+
+Call it when a week is done or a planned day was missed. Changes nothing in the plan. ASK first how muscles recovered and whether a lift hurt, and send only what the lifter said as `reports`; `gear` and `avoid` are kept from the draft unless they say otherwise. Read each change out with `ifDeclined`. No answer means the plan stands. `review: null` says `why`.
+
+**Parameters**
+
+- `gear` — `object`, optional.
+- `avoid` — `string[]`, optional.
+- `sessionMinutes` — `integer` (10–240), optional.
+- `weekdays` — `string[]`, optional.
+- `reports` — `any[]`, optional.
+
+## `plan.week.answer_change`
+
+Record the lifter's answer to ONE change from plan.week.review.
+
+Call it ONLY with an answer they gave after hearing it. Send back its `key` and `basedOn`. `accepted` edits the plan, and sets no weight on a unit; `declined` is not offered again on the same evidence. `outcome: refused` wrote nothing: `why` says so, and `review` holds the offers as they are now. Ask again.
+
+**Parameters**
+
+- `key` — `string`, **required**.
+- `basedOn` — `string`, **required**.
+- `answer` — `accepted` | `declined`, **required**.
 
 ## `plan.next_workout`
 

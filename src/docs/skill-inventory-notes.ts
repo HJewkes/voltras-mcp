@@ -510,6 +510,26 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
     when: 'Add a prescribed exercise',
     rule: '`warnings[]` are suggestions. The write always succeeds. Read a warning out, offer its fix, drop it after a decline. On a shared bar `targetWeightLbs` is both cables together; passing an `id` replaces the whole row (`03`)',
   },
+  'plan.block.draft': {
+    job: 'planWrite',
+    when: 'The lifter wants a whole block drafted',
+    rule: 'Ask for gear and movements to avoid first, and send only what they answered. It writes nothing to the plan. Show week 1, `gaps` and `unknowns`; say `estimateLbs` is a guess',
+  },
+  'plan.block.answer_draft': {
+    job: 'planWrite',
+    when: 'The lifter answers a draft they have seen',
+    rule: 'Never accept for them. When it is refused over movements to avoid, or as out of date, draft again and show the new one',
+  },
+  'plan.week.review': {
+    job: 'planWrite',
+    when: 'A training week is done, or a planned day was missed',
+    rule: 'Ask about pain and recovery first, and send only what they said. Offer each change with its reason and `ifDeclined`. No answer means the plan stands',
+  },
+  'plan.week.answer_change': {
+    job: 'planWrite',
+    when: 'The lifter says yes or no to one offered change',
+    rule: 'One change a call, never answered for them. `refused` carries the new review: show that offer and ask again',
+  },
   'plan.exercise.confirm_load': {
     job: 'planWrite',
     when: 'An old planned weight never said what it counts',

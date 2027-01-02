@@ -416,6 +416,8 @@ export type WeekChange = WeekChangeBase &
         readonly exerciseId: string;
         readonly from: PlannedWeight | null;
         readonly to: KnownLoad;
+        /** Reps to add to both ends of the range on every row of the lift, or to take off. */
+        readonly repsBy?: number;
       }
     | {
         readonly kind: 'reps' | 'sets';
