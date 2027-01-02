@@ -16,7 +16,7 @@ import {
   type StoredWorkoutTemplate,
 } from '../../store/types.js';
 import { registerCoachDraftTools } from '../coach-draft-tools.js';
-import { BLOCK_DRAFT_CODE } from '../coach-draft-write.js';
+import { BLOCK_DRAFT_CODE } from '../coach-input.js';
 import { confirmCard, liftedOn, storeOnlyState } from './coach-store.js';
 
 const BAR = 'vts-squat';

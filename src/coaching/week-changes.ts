@@ -13,6 +13,7 @@ import { slugsOf } from '../exercises/muscle-attribution.js';
 import type { TitanMuscleGroup } from '../exercises/muscle-map.js';
 import { clearanceBlock } from '../profile/return-clearance.js';
 import { minutesAllowed, sessionMinutesOf, setCeilings } from './dose.js';
+import { easedRows, liftsHeldByEasy } from './easy-days.js';
 import { COACH_NUMBERS } from './numbers.js';
 import type {
   LifterReport,
@@ -88,12 +89,9 @@ function liftChanges(context: WeekContext): WeekProposal {
   const kept = [...(missed.length > 0 ? [LOADS_STAY] : []), ...swaps.kept];
   if (week.easy) return { ...swaps, kept: [EASY_NEXT, ...kept] };
   const easy = easyChange(context, lifts);
-  const tired = new Set<TitanMuscleGroup>(easy?.muscles);
+  const held = heldLifts(context, easy);
   const taken = new Set(swaps.changes.map(({ from }) => from));
-  const open = lifts.filter(
-    ({ exerciseId, muscles }) =>
-      !taken.has(exerciseId) && !muscles.some((muscle) => tired.has(muscle)),
-  );
+  const open = lifts.filter(({ exerciseId }) => !taken.has(exerciseId) && !held.has(exerciseId));
   const work = open.map((lift) => workFor(context, lift, swaps));
   const sets = setChanges(context, work);
   return {
@@ -122,8 +120,8 @@ const SCOPES = {
 
 const EASY_TEXT = {
   session: 'an easy session',
-  half_week: 'an easy half week',
-  week: 'an easy week',
+  half_week: 'an easy half week for every lift',
+  week: 'an easy week for every lift',
 };
 
 function easyChange(context: WeekContext, lifts: readonly WeekLift[]): ChangeOf<'easy'> | null {
@@ -136,8 +134,7 @@ function easyChange(context: WeekContext, lifts: readonly WeekLift[]): ChangeOf<
     (signal) => selectDeloadRung({ ...fatigue, muscles: [signal] }).rung !== null,
   );
   const muscles = [...new Set(counted.flatMap(({ muscle }) => slugsOf(muscle)))].sort();
-  const touched = lifts.filter((lift) => lift.muscles.some((muscle) => muscles.includes(muscle)));
-  if (touched.length === 0) return null;
+  if (!lifts.some((lift) => lift.muscles.some((muscle) => muscles.includes(muscle)))) return null;
   const evidence = sessionsBehind(counted);
   const scope = SCOPES[rung];
   return {
@@ -152,8 +149,14 @@ function easyChange(context: WeekContext, lifts: readonly WeekLift[]): ChangeOf<
       ['musclesForEasyHalfWeek', 'easyWeekShare'],
     ),
     evidence,
-    basedOn: fingerprintOf(touched.flatMap(({ rows }) => rows)),
+    basedOn: fingerprintOf(easedRows(week, { scope, muscles })),
   };
+}
+
+/** Once the lifter says no, only the tired muscles' lifts are still left alone. */
+function heldLifts({ input, week }: WeekContext, easy: ChangeOf<'easy'> | null): Set<string> {
+  if (easy === null) return new Set();
+  return liftsHeldByEasy(week, wasDeclined(input, easy) ? { ...easy, scope: 'session' } : easy);
 }
 
 const sessionsBehind = (signals: readonly DeloadMuscleSignal[]): string[] => [

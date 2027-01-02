@@ -17,7 +17,7 @@ import type { ServerState } from '../state/server-state.js';
 import { LOCAL_USER_ID } from '../store/types.js';
 import { alreadyAnsweredError } from './advisory-answer.js';
 import { asksOf, draftView } from './coach-draft-tools.js';
-import { BLOCK_ROLLOVER_CODE } from './coach-draft-write.js';
+import { BLOCK_ROLLOVER_CODE } from './coach-input.js';
 import {
   resolveRollover,
   rollOverFromStore,

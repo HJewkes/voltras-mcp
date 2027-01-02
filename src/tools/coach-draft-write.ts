@@ -33,10 +33,6 @@ class ToolError extends UserFacingError {
   }
 }
 
-/** The `advisory_decisions.code` of a block drafted on its own, and of one rolled over. */
-export const BLOCK_DRAFT_CODE = 'block_draft';
-export const BLOCK_ROLLOVER_CODE = 'block_rollover';
-
 export interface AcceptedDraft {
   readonly goal: BlockGoal;
   readonly startsOn: string;

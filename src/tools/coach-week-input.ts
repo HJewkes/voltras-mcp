@@ -31,8 +31,12 @@ import {
   type StoredSession,
   type StoredTrainingBlock,
 } from '../store/types.js';
-import { BLOCK_DRAFT_CODE, BLOCK_ROLLOVER_CODE } from './coach-draft-write.js';
-import { readCoachInput, type CoachAsked } from './coach-input.js';
+import {
+  BLOCK_DRAFT_CODE,
+  BLOCK_ROLLOVER_CODE,
+  readCoachInput,
+  type CoachAsked,
+} from './coach-input.js';
 import { assessDeloadAdvisory, collectDeloadBreaches } from './deload-advisory.js';
 import { calendarOf } from './plan-schedule-tools.js';
 
@@ -107,7 +111,10 @@ export async function readWeek(state: ServerState): Promise<WeekRead | null> {
     nowIso: now.toISOString(),
     before: calendar.startsOn!,
   });
-  const answers = await store.listAdvisoryDecisions(LOCAL_USER_ID, { code: WEEK_CHANGE_CODE });
+  // A day put back is as if it was never answered, so it can be offered again.
+  const answers = (
+    await store.listAdvisoryDecisions(LOCAL_USER_ID, { code: WEEK_CHANGE_CODE })
+  ).filter(({ inputs }) => inputs.restoredAt === undefined);
   const answered = answers.flatMap(answeredKey);
   const base = { ...coach, plan, done, reports, answered };
   const before = plan.filter(({ startsOn }) => addDays(startsOn, 6) < today).at(-1)?.index ?? 0;

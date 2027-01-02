@@ -31,14 +31,9 @@ import type { ServerState } from '../state/server-state.js';
 import { withStore } from '../state/with-store.js';
 import { LOCAL_USER_ID, type StoredAdvisoryDecision } from '../store/types.js';
 import { alreadyAnsweredError, answerIfOpen } from './advisory-answer.js';
-import {
-  BLOCK_DRAFT_CODE,
-  BLOCK_ROLLOVER_CODE,
-  programFor,
-  writeBlock,
-} from './coach-draft-write.js';
+import { programFor, writeBlock } from './coach-draft-write.js';
+import { BLOCK_DRAFT_CODE, BLOCK_ROLLOVER_CODE, readCoachInput } from './coach-input.js';
 import { rollOverFromStore, type RolloverRequest } from './coach-rollover-input.js';
-import { readCoachInput } from './coach-input.js';
 import { storeDeclaration } from './goal-tools.js';
 import { wrapHandler } from './helpers.js';
 import { placedBlocks } from './plan-schedule-tools.js';

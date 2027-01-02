@@ -11,7 +11,7 @@ import { openTestStore, type SessionStore } from '../../store/__tests__/open-tes
 import { SqliteSessionStore } from '../../store/sqlite-store.js';
 import { LOCAL_USER_ID, type StoredPlannedExercise } from '../../store/types.js';
 import { registerCoachDraftTools } from '../coach-draft-tools.js';
-import { BLOCK_ROLLOVER_CODE } from '../coach-draft-write.js';
+import { BLOCK_ROLLOVER_CODE } from '../coach-input.js';
 import {
   registerCoachRolloverTools,
   takeRolloverOffer,
