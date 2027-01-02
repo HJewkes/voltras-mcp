@@ -65,6 +65,16 @@ describe('the week strip', () => {
     expect(html).toContain('>moved<');
   });
 
+  it('shows the workout that was moved onto a skipped day', async () => {
+    const { week, today } = await thisWeek();
+    const [first, second] = week.days as [PlanDay, PlanDay];
+    const skipped: PlanDay = { ...first, status: 'skipped' };
+    const moved: PlanDay = { ...second, on: first.on, status: 'planned' };
+    const html = draw(createElement(WeekStrip, { week: weekOf(week, [skipped, moved]), today }));
+    expect(html).toContain(`${moved.name}, planned"`);
+    expect(html).not.toContain('>skipped<');
+  });
+
   it('offers only the free days while a workout is moved', async () => {
     const { week, today } = await thisWeek();
     const freeDays = [week.endsOn];
