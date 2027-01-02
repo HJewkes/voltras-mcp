@@ -1,11 +1,8 @@
 // The SQLite triggers that notice a new or changed rig (VW-1304). They work like those of a workout,
 // see `../workout/triggers.ts`. A rig is never deleted, so nothing here records a delete.
 
+import { syncedColumnNames } from '../document/columns.js';
 import { RIG_COLUMNS, RIG_KIND } from './columns.js';
-
-const SYNCED = Object.entries(RIG_COLUMNS).flatMap(([name, rule]) =>
-  rule.use === 'synced' ? [name] : [],
-);
 
 const trigger = (event: 'INSERT' | 'UPDATE', of = '') => {
   const name = `sync_rig_${event.toLowerCase()}`;
@@ -18,4 +15,7 @@ END`;
 };
 
 /** Every trigger, with the exact text a store holds for it. */
-export const RIG_TRIGGERS = [trigger('INSERT'), trigger('UPDATE', ` OF ${SYNCED.join(', ')}`)];
+export const RIG_TRIGGERS = [
+  trigger('INSERT'),
+  trigger('UPDATE', ` OF ${syncedColumnNames(RIG_COLUMNS).join(', ')}`),
+];

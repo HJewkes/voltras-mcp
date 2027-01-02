@@ -11,8 +11,13 @@ import {
   type DeviceStore,
   type StepHook,
 } from '../../testing/device-store.js';
-import { type WorkoutBody } from '../../workout/schema.js';
+import { RIG_KIND } from '../../rig/columns.js';
+import { type RigBody } from '../../rig/schema.js';
+import { type RigStore } from '../../testing/rig.js';
+import { WORKOUT_KIND, type WorkoutBody } from '../../workout/schema.js';
 import { goneSets, liveSets } from '../../workout/tombstones.js';
+import { type KindSyncStore } from '../kind-store.js';
+import { readRig, RigSyncStore, writeRig } from '../rig-store.js';
 import { markedDocuments, parkedDocuments } from '../sync-state.js';
 import { readWorkout } from '../workout-reader.js';
 import { WorkoutSyncStore } from '../workout-store.js';
@@ -30,7 +35,7 @@ const WRITES: readonly string[] = [
   'park',
   'unpark',
   'tidyUp',
-] satisfies (keyof WorkoutSyncStore)[];
+] satisfies (keyof KindSyncStore<unknown>)[];
 
 /** Calls `onWrite` after every statement that writes. */
 export function watchWrites(db: SqlDriver, onWrite: () => void): SqlDriver {
@@ -51,27 +56,124 @@ export function watchWrites(db: SqlDriver, onWrite: () => void): SqlDriver {
   };
 }
 
-export class SqliteDeviceStore implements DeviceStore {
+/** Calls `onStep` around every write the engine asks a store for. */
+class Steps {
   onStep: StepHook = () => undefined;
+  /** Writes of the `apply` under way; the second one is its half-way point. */
+  private applied: number | null = null;
+
+  countWrite(): void {
+    if (this.applied === null) return;
+    this.applied += 1;
+    if (this.applied === 2) this.onStep('apply: half-way');
+  }
+
+  around<Store extends object>(store: Store): Store {
+    return new Proxy(store, {
+      get: (target, name) => {
+        const method = Reflect.get(target, name) as (...args: unknown[]) => unknown;
+        if (typeof name !== 'string' || !WRITES.includes(name)) return method.bind(target);
+        return (...args: unknown[]) => this.step(name, () => method.apply(target, args));
+      },
+    });
+  }
+
+  private async step(name: string, method: () => unknown): Promise<unknown> {
+    this.onStep(`${name}: before`);
+    if (name === 'apply') this.applied = 0;
+    try {
+      const result = await method();
+      this.applied = null;
+      this.onStep(`${name}: saved`);
+      return result;
+    } finally {
+      this.applied = null;
+    }
+  }
+}
+
+function notesOf(db: SqlDriver, kind: string, docId: string): readonly MergeNote[] {
+  const rows = db
+    .prepare(
+      `SELECT note_json AS note FROM sync_notes
+        WHERE version_id = (SELECT version_id FROM sync_notes WHERE kind = ? AND doc_id = ?
+                             ORDER BY rowid DESC LIMIT 1)
+        ORDER BY note_index`,
+    )
+    .all(kind, docId) as { note: string }[];
+  return rows.map(({ note }) => JSON.parse(note) as MergeNote);
+}
+
+const loseMark = (db: SqlDriver, kind: string, docId: string): void =>
+  void db.prepare('DELETE FROM sync_marks WHERE kind = ? AND doc_id = ?').run(kind, docId);
+
+/** The rigs of a device, in the same file as its workouts. */
+class SqliteRigs implements RigStore {
+  readonly forEngine: SyncStore<RigBody>;
+
+  constructor(
+    private readonly db: SqlDriver,
+    private readonly steps: Steps,
+    readonly parked: DeviceParkedList,
+    store: RigSyncStore,
+  ) {
+    this.forEngine = steps.around(store);
+  }
+
+  set onStep(hook: StepHook) {
+    this.steps.onStep = hook;
+  }
+
+  add(docId: string, body: RigBody): void {
+    writeRig(this.db, docId, body);
+  }
+
+  edit(docId: string, change: (body: RigBody) => RigBody): void {
+    writeRig(this.db, docId, change(readRig(this.db, docId)!));
+  }
+
+  loseMark(docId: string): void {
+    loseMark(this.db, RIG_KIND, docId);
+  }
+
+  documents(): ReadonlyMap<string, RigBody> {
+    const ids = this.db.prepare('SELECT id FROM rigs ORDER BY id').all() as { id: string }[];
+    return new Map(ids.map(({ id }) => [id, readRig(this.db, id)!]));
+  }
+
+  notes(docId: string): readonly MergeNote[] {
+    return notesOf(this.db, RIG_KIND, docId);
+  }
+
+  untidy(): readonly string[] {
+    return [];
+  }
+
+  markedDocuments(): readonly string[] {
+    return markedDocuments(this.db, RIG_KIND);
+  }
+}
+
+export class SqliteDeviceStore implements DeviceStore {
+  readonly rigs: RigStore;
+  private readonly steps = new Steps();
+  private readonly rigSteps = new Steps();
   readonly forEngine: SyncStore<WorkoutBody>;
   readonly parked: DeviceParkedList;
   private readonly db: SqlDriver;
   private readonly rows: SqliteSessionStore;
-  /** Writes of the `apply` under way; the second one is its half-way point. */
-  private applied: number | null = null;
 
   constructor(path = ':memory:') {
     this.db = openNodeDriver(path);
     this.rows = SqliteSessionStore.openOn(
-      watchWrites(this.db, () => this.countWrite()),
+      watchWrites(this.db, () => {
+        this.steps.countWrite();
+        this.rigSteps.countWrite();
+      }),
       path,
     );
-    const store = new WorkoutSyncStore({
-      store: this.rows,
-      isWorkoutOpen: () => this.isWorkoutOpen(),
-      rederive: () => undefined,
-    });
-    const watched = this.withSteps(store);
+    const base = { store: this.rows, isWorkoutOpen: () => this.isWorkoutOpen() };
+    const watched = this.steps.around(new WorkoutSyncStore({ ...base, rederive: () => undefined }));
     this.forEngine = watched;
     this.parked = {
       onStep: () => undefined, // the store calls its own
@@ -83,6 +185,15 @@ export class SqliteDeviceStore implements DeviceStore {
           .prepare('DELETE FROM sync_parked WHERE kind = ? AND doc_id = coalesce(?, doc_id)')
           .run(kind, docId ?? null),
     };
+    this.rigs = new SqliteRigs(this.db, this.rigSteps, this.parked, new RigSyncStore(base));
+  }
+
+  get onStep(): StepHook {
+    return this.steps.onStep;
+  }
+
+  set onStep(hook: StepHook) {
+    this.steps.onStep = hook;
   }
 
   close(): Promise<void> {
@@ -127,7 +238,7 @@ export class SqliteDeviceStore implements DeviceStore {
   }
 
   loseMark(docId: string): void {
-    this.db.prepare('DELETE FROM sync_marks WHERE doc_id = ?').run(docId);
+    loseMark(this.db, WORKOUT_KIND, docId);
   }
 
   isWorkoutOpen(): boolean {
@@ -155,15 +266,7 @@ export class SqliteDeviceStore implements DeviceStore {
   }
 
   notes(docId: string): readonly MergeNote[] {
-    const rows = this.db
-      .prepare(
-        `SELECT note_json AS note FROM sync_notes
-          WHERE version_id = (SELECT version_id FROM sync_notes WHERE doc_id = ?
-                               ORDER BY rowid DESC LIMIT 1)
-          ORDER BY note_index`,
-      )
-      .all(docId) as { note: string }[];
-    return rows.map(({ note }) => JSON.parse(note) as MergeNote);
+    return notesOf(this.db, WORKOUT_KIND, docId);
   }
 
   untidy(): readonly string[] {
@@ -172,7 +275,7 @@ export class SqliteDeviceStore implements DeviceStore {
   }
 
   markedDocuments(): readonly string[] {
-    return markedDocuments(this.db, 'workout');
+    return markedDocuments(this.db, WORKOUT_KIND);
   }
 
   private readonly endOf = new Map<string, string>();
@@ -190,32 +293,5 @@ export class SqliteDeviceStore implements DeviceStore {
   private reopen(docId: string): void {
     this.db.prepare('UPDATE sessions SET ended_at = NULL WHERE id = ?').run(docId);
     this.loseMark(docId);
-  }
-
-  private countWrite(): void {
-    if (this.applied === null) return;
-    this.applied += 1;
-    if (this.applied === 2) this.onStep('apply: half-way');
-  }
-
-  private withSteps(store: WorkoutSyncStore): WorkoutSyncStore {
-    return new Proxy(store, {
-      get: (target, name) => {
-        const method = Reflect.get(target, name) as (...args: unknown[]) => unknown;
-        if (typeof name !== 'string' || !WRITES.includes(name)) return method.bind(target);
-        return async (...args: unknown[]) => {
-          this.onStep(`${name}: before`);
-          if (name === 'apply') this.applied = 0;
-          try {
-            const result = await method.apply(target, args);
-            this.applied = null;
-            this.onStep(`${name}: saved`);
-            return result;
-          } finally {
-            this.applied = null;
-          }
-        };
-      },
-    });
   }
 }

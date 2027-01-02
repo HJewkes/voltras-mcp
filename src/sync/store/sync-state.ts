@@ -6,6 +6,7 @@ import { type DocumentVersion, type MergeNote } from '../document/version.js';
 import {
   type AgreedVersion,
   type LocalDocument,
+  type OpenQuestion,
   type ParkedDocument,
   type ParkReason,
 } from '../engine/ports.js';
@@ -142,27 +143,48 @@ export function saveNotes(
   notes.forEach((note, index) => insert.run(versionId, index, kind, docId, JSON.stringify(note)));
 }
 
-export function park(db: SqlDriver, { kind, docId, heads, reason }: ParkedDocument): void {
+/** Replaces the whole entry, its question included. */
+export function park(
+  db: SqlDriver,
+  { kind, docId, heads, reason, question }: ParkedDocument,
+): void {
   db.prepare(
-    `INSERT INTO sync_parked (kind, doc_id, heads_json, reason) VALUES (?, ?, ?, ?)
+    `INSERT INTO sync_parked (kind, doc_id, heads_json, reason, question_json)
+     VALUES (?, ?, ?, ?, ?)
      ON CONFLICT (kind, doc_id) DO UPDATE SET
-       heads_json = excluded.heads_json, reason = excluded.reason`,
-  ).run(kind, docId, JSON.stringify(heads), reason);
+       heads_json = excluded.heads_json, reason = excluded.reason,
+       question_json = excluded.question_json`,
+  ).run(
+    kind,
+    docId,
+    JSON.stringify(heads),
+    reason,
+    question === null ? null : JSON.stringify(question),
+  );
 }
 
 export function unpark(db: SqlDriver, kind: string, docId: string): void {
   db.prepare('DELETE FROM sync_parked WHERE kind = ? AND doc_id = ?').run(kind, docId);
 }
 
+interface ParkedRow {
+  readonly kind: string;
+  readonly docId: string;
+  readonly heads: string;
+  readonly reason: ParkReason;
+  readonly question: string | null;
+}
+
 export const parkedDocuments = (db: SqlDriver): ParkedDocument[] =>
   (
     db
       .prepare(
-        `SELECT kind, doc_id AS docId, heads_json AS heads, reason FROM sync_parked ORDER BY rowid`,
+        `SELECT kind, doc_id AS docId, heads_json AS heads, reason, question_json AS question
+           FROM sync_parked ORDER BY rowid`,
       )
-      .all() as { kind: string; docId: string; heads: string; reason: ParkReason }[]
-  ).map((row) => ({
+      .all() as unknown as ParkedRow[]
+  ).map(({ question, heads, ...row }) => ({
     ...row,
-    heads: JSON.parse(row.heads) as DocumentHeads['heads'],
-    question: null,
+    heads: JSON.parse(heads) as DocumentHeads['heads'],
+    question: question === null ? null : (JSON.parse(question) as OpenQuestion),
   }));

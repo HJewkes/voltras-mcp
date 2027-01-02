@@ -1,39 +1,22 @@
-// The sync engine's store, on the real one (VW-1304). Each method is one transaction, and waits for
-// any other that is open.
+// The sync engine's workouts, on the real store (VW-1304). See `kind-store.ts` for what it does like
+// any other kind.
 
 import { type SqlDriver } from '../../store/driver.js';
-import { type DocumentVersion } from '../document/version.js';
 import {
-  type AgreedVersion,
   type ApplyOutcome,
   type Awaitable,
-  type LocalDocument,
   type OwnedElsewhere,
-  type ParkedDocument,
-  type ParkedList,
   type PulledDocument,
-  type SyncStore,
 } from '../engine/ports.js';
 import { WORKOUT_KIND, type WorkoutBody } from '../workout/schema.js';
 import { liveSets } from '../workout/tombstones.js';
+import { KindSyncStore, type KindSyncStoreOptions } from './kind-store.js';
 import * as state from './sync-state.js';
 import { joinWaitingLinks } from './workout-links.js';
 import { IS_SENDABLE, readSendable, readWorkout, type EffortRows } from './workout-reader.js';
-import { CannotHoldError, writeDeletions, writeWorkout } from './workout-writer.js';
+import { writeDeletions, writeWorkout } from './workout-writer.js';
 
-/** What the training store lends to sync. `SqliteSessionStore` is one. */
-export interface SyncTransactions {
-  /** Runs `work` in one transaction once no other is open. A throw undoes all of it. */
-  inSyncTransaction<T>(work: (db: SqlDriver, effort: EffortRows) => T): Promise<T>;
-}
-
-export interface WorkoutSyncStoreOptions {
-  readonly store: SyncTransactions;
-  /**
-   * True while a workout is being recorded. The host has to say: a session row without an end may
-   * also be one that a crash left behind.
-   */
-  readonly isWorkoutOpen: () => boolean;
+export interface WorkoutSyncStoreOptions extends KindSyncStoreOptions {
   /**
    * Works out again what depends on these exercises' sets: setups, verdicts, baselines. They are
    * asked for again if this fails.
@@ -41,93 +24,11 @@ export interface WorkoutSyncStoreOptions {
   readonly rederive: (exerciseIds: readonly string[]) => Awaitable<void>;
 }
 
-type Work<T> = (db: SqlDriver, effort: EffortRows) => T;
+export class WorkoutSyncStore extends KindSyncStore<WorkoutBody> {
+  protected readonly kind = WORKOUT_KIND;
 
-export class WorkoutSyncStore implements SyncStore<WorkoutBody>, ParkedList {
-  constructor(private readonly options: WorkoutSyncStoreOptions) {}
-
-  isWorkoutOpen(): boolean {
-    return this.options.isWorkoutOpen();
-  }
-
-  readPosition(): Promise<{ epoch: string | null; position: number }> {
-    return this.run((db) => state.readPosition(db, WORKOUT_KIND));
-  }
-
-  savePosition(position: number): Promise<void> {
-    return this.run((db) => state.savePosition(db, WORKOUT_KIND, position));
-  }
-
-  startEpoch(epoch: string): Promise<void> {
-    return this.run((db) => {
-      state.startEpoch(db, WORKOUT_KIND, epoch);
-      for (const docId of documentIds(db)) state.mark(db, WORKOUT_KIND, docId);
-    });
-  }
-
-  markedDocuments(): Promise<string[]> {
-    return this.run((db) => state.markedDocuments(db, WORKOUT_KIND));
-  }
-
-  documentIds(): Promise<string[]> {
-    return this.run(documentIds);
-  }
-
-  forgetSent(docIds: readonly string[]): Promise<void> {
-    return this.run((db) => docIds.forEach((id) => state.forgetSent(db, WORKOUT_KIND, id)));
-  }
-
-  read(docId: string): Promise<LocalDocument<WorkoutBody>> {
-    return this.run((db, effort) => ({
-      body: readSendable(db, effort, docId),
-      ...state.readTracking(db, WORKOUT_KIND, docId),
-    }));
-  }
-
-  recordSending(docId: string, version: DocumentVersion | null): Promise<void> {
-    return this.run((db) => state.saveSending(db, WORKOUT_KIND, docId, version));
-  }
-
-  recordSent(docId: string, agreed: AgreedVersion, changes: number | null): Promise<void> {
-    return this.run((db) => {
-      state.saveAgreed(db, WORKOUT_KIND, docId, agreed);
-      state.saveSending(db, WORKOUT_KIND, docId, null);
-      if (changes !== null) state.clearMark(db, WORKOUT_KIND, docId, changes);
-    });
-  }
-
-  clearMark(docId: string, changes: number): Promise<void> {
-    return this.run((db) => state.clearMark(db, WORKOUT_KIND, docId, changes));
-  }
-
-  async apply(pulled: PulledDocument<WorkoutBody>): Promise<ApplyOutcome> {
-    try {
-      return await this.run((db, effort) => {
-        const obstacle = this.obstacleTo(db, pulled);
-        if (obstacle !== null) return obstacle;
-        applyPulled(db, effort, pulled);
-        return 'applied';
-      });
-    } catch (error) {
-      if (error instanceof CannotHoldError || isConstraint(error)) return 'refused';
-      throw error;
-    }
-  }
-
-  ownersOf(docId: string, ids: readonly string[]): Promise<OwnedElsewhere[]> {
-    return this.run((db) => ownersOf(db, docId, ids));
-  }
-
-  park(parked: ParkedDocument): Promise<void> {
-    return this.run((db) => state.park(db, parked));
-  }
-
-  unpark(kind: string, docId: string): Promise<void> {
-    return this.run((db) => state.unpark(db, kind, docId));
-  }
-
-  parkedDocuments(): Promise<ParkedDocument[]> {
-    return this.run(state.parkedDocuments);
+  constructor(private readonly options: WorkoutSyncStoreOptions) {
+    super(options);
   }
 
   async tidyUp(): Promise<void> {
@@ -142,30 +43,38 @@ export class WorkoutSyncStore implements SyncStore<WorkoutBody>, ParkedList {
     });
   }
 
-  private run<T>(work: Work<T>): Promise<T> {
-    return this.options.store.inSyncTransaction(work);
+  protected idsIn(db: SqlDriver): string[] {
+    return documentIds(db);
   }
 
-  private obstacleTo(
+  protected bodyIn(db: SqlDriver, effort: EffortRows, docId: string): WorkoutBody | null {
+    return readSendable(db, effort, docId);
+  }
+
+  protected ownersIn(db: SqlDriver, docId: string, ids: readonly string[]): OwnedElsewhere[] {
+    return ownersOf(db, docId, ids);
+  }
+
+  protected applyIn(
     db: SqlDriver,
-    { docId, body, take }: PulledDocument<WorkoutBody>,
-  ): Exclude<ApplyOutcome, 'applied'> | null {
-    if (this.isWorkoutOpen()) return 'workout_open';
-    if (state.readTracking(db, WORKOUT_KIND, docId).changes !== null) return 'changed';
+    effort: EffortRows,
+    pulled: PulledDocument<WorkoutBody>,
+  ): ApplyOutcome {
+    const { docId, body, take } = pulled;
     const owners = ownersOf(db, docId, [...liveSets(body).keys()]);
     if (owners.some(({ id }) => !take.includes(id))) return 'owned_elsewhere';
     const unfinished = db
       .prepare('SELECT 1 FROM sessions WHERE id = ? AND ended_at IS NULL')
       .get(docId);
-    return unfinished === undefined ? null : 'refused';
+    if (unfinished !== undefined) return 'refused';
+    const holdsMore = writePulled(db, effort, docId, body);
+    this.recordApplied(db, pulled, holdsMore);
+    return 'applied';
   }
 }
 
-function applyPulled(
-  db: SqlDriver,
-  effort: EffortRows,
-  { docId, body, agreed, notes, resend }: PulledDocument<WorkoutBody>,
-): void {
+/** Writes the rows, and says whether the workout holds a set that `body` forgot. */
+function writePulled(db: SqlDriver, effort: EffortRows, docId: string, body: WorkoutBody): boolean {
   const before = readWorkout(db, effort, docId);
   const owners = ownersOf(db, docId, [...liveSets(body).keys()]).map((owner) => owner.docId);
   const { holdsMore } = state.withoutMarking(db, () =>
@@ -173,10 +82,7 @@ function applyPulled(
   );
   writeDeletions(db, docId, body);
   markUntidy(db, [before, body]);
-  state.saveAgreed(db, WORKOUT_KIND, docId, agreed);
-  state.saveNotes(db, WORKOUT_KIND, docId, agreed.versionId, notes);
-  state.unpark(db, WORKOUT_KIND, docId);
-  if (resend || holdsMore) state.mark(db, WORKOUT_KIND, docId);
+  return holdsMore;
 }
 
 /** A set taken from another workout is no delete made here: that workout's own version says it. */
@@ -242,7 +148,3 @@ const untidyExercises = (db: SqlDriver): string[] =>
       id: string;
     }[]
   ).map(({ id }) => id);
-
-/** Every SQLite says it in these words, whatever shape its error has. */
-const isConstraint = (error: unknown): boolean =>
-  error instanceof Error && /constraint failed/i.test(error.message);

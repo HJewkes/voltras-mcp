@@ -181,9 +181,12 @@ function choose<T>({ base, low, high }: Versions<T>): { value: T; clash: boolean
   return { value: high, clash: true };
 }
 
-/** Merges two objects field by field. Fields named together in `units` are taken from one side. */
-function mergeFields<T extends object>(
-  { low, notes }: ThreeWay,
+/**
+ * Merges two objects field by field. Fields named together in `units` are taken from one side. Adds
+ * a note to `notes` for each value of `low` that lost.
+ */
+export function mergeFields<T extends object>(
+  { low, notes }: { readonly low: Pick<MergeSide<unknown>, 'versionId'>; notes: MergeNote[] },
   at: readonly string[],
   units: readonly (readonly (keyof T)[])[],
   sides: Versions<T>,

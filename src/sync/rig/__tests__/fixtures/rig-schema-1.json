@@ -1,0 +1,19 @@
+{
+  "kind": "rig",
+  "docId": "rig-1",
+  "schema": 1,
+  "body": {
+    "user_id": "local",
+    "name": "Long bar é",
+    "moving_mass_lbs": 12.25,
+    "friction_lbs": 1.5,
+    "uncertainty_lbs": 0.5,
+    "method": "bar_lift_test",
+    "measured_at": "2026-03-03T12:00:00.000Z",
+    "created_at": "2026-03-02T12:00:00.000Z"
+  },
+  "bodyHash": "c6b18afcec9378299d264c27b99dbe5fbff6aeaff721bcb9976efecebc6cd714",
+  "parents": [],
+  "notes": [],
+  "versionId": "476f72fdb6cfb8a29935299416424a2f1e63592ade6e7e0f3a79c5e8f44751f0"
+}

@@ -8,6 +8,7 @@ import { type SqlDriver } from '../../../store/driver.js';
 import { openNodeDriver } from '../../../store/node-driver.js';
 import { SqliteSessionStore } from '../../../store/sqlite-store.js';
 import { type DocumentVersion } from '../../document/version.js';
+import { type ParkedDocument } from '../../engine/ports.js';
 import * as state from '../sync-state.js';
 
 const KINDS = ['workout', 'rig'];
@@ -67,5 +68,30 @@ describe('starting over with one kind', () => {
     state.savePosition(db, 'rig', 50);
 
     expect(KINDS.map((kind) => state.readPosition(db, kind).position)).toEqual([42, 50]);
+  });
+});
+
+describe('a document that waits for a choice', () => {
+  const waiting: ParkedDocument = {
+    kind: 'plan',
+    docId: 'p',
+    heads: [],
+    reason: 'needs_choice',
+    question: { versions: [{ versionId: 'v1' } as DocumentVersion], chosen: 'v1' },
+  };
+
+  it('keeps the versions whole, and the answer', () => {
+    state.park(db, waiting);
+
+    expect(state.parkedDocuments(db)).toContainEqual(waiting);
+  });
+
+  it('loses its question when it is parked again without one', () => {
+    state.park(db, waiting);
+    const again: ParkedDocument = { ...waiting, reason: 'missing', question: null };
+
+    state.park(db, again);
+
+    expect(state.parkedDocuments(db).filter(({ kind }) => kind === 'plan')).toEqual([again]);
   });
 });
