@@ -37,6 +37,20 @@ export interface History<Body> {
    * none of its parents does.
    */
   gained(versionId: string, id: string): Promise<(ServerStamp & { versionId: string }) | null>;
+  /**
+   * For a row that one side deleted and the other kept alive: how the latest merge to settle that
+   * came about. `null` when there was none.
+   */
+  keptAgainstDelete(versionId: string, id: string): Promise<KeptRow<Body> | null>;
+}
+
+export interface KeptRow<Body> {
+  /** The merge that kept the row. */
+  readonly mergeId: string;
+  /** What both sides were made from, or `null` when that cannot be read. */
+  readonly base: Body | null;
+  /** The side that still had the row. */
+  readonly holder: OpenedVersion<Body>;
 }
 
 /** Reads each version once. Make a new one for each document handled; it holds bodies in memory. */
@@ -110,8 +124,9 @@ export function createHistory<Body>(
     let all = sides[0]!;
     for (const next of sides.slice(1)) {
       const base = await sharedBy(all.ids, next.ids);
-      const { body } = rules.merge(base, all.merged, next.merged);
-      all = { ids: [...all.ids, ...next.ids], merged: { ...next.merged, body } };
+      const both = rules.merge(base, all.merged, next.merged);
+      if (both === null) return null;
+      all = { ids: [...all.ids, ...next.ids], merged: { ...next.merged, body: both.body } };
     }
     return all.merged.body;
   }
@@ -136,16 +151,36 @@ export function createHistory<Body>(
     return opened !== null && rules.ownedIds(opened.body).has(id);
   };
 
+  async function sharedBody(a: OpenedVersion<Body>, b: OpenedVersion<Body>): Promise<Body | null> {
+    if (await hasSeen(b, a)) return a.body;
+    if (await hasSeen(a, b)) return b.body;
+    return sharedBy([a.versionId], [b.versionId]);
+  }
+
+  async function keptAgainstDelete(versionId: string, id: string): Promise<KeptRow<Body> | null> {
+    const merges: { merge: OpenedVersion<Body>; parents: OpenedVersion<Body>[] }[] = [];
+    for (const at of await lineage([versionId])) {
+      const merge = (await node(at)).opened;
+      if (merge === null || !rules.ownedIds(merge.body).has(id)) continue;
+      const read = merge.version.parents.map(async (parent) => (await node(parent)).opened);
+      const parents = (await Promise.all(read)).filter((parent) => parent !== null);
+      const deleted = parents.some(({ body }) => rules.deletedIds(body).has(id));
+      if (parents.length === 2 && deleted) merges.push({ merge, parents });
+    }
+    const latest = merges.sort((a, b) => compareByRank(a.merge, b.merge)).at(-1);
+    const holder = latest?.parents.find(({ body }) => rules.ownedIds(body).has(id));
+    if (latest === undefined || holder === undefined) return null;
+    const base = await sharedBody(latest.parents[0]!, latest.parents[1]!);
+    return { mergeId: latest.merge.versionId, base, holder };
+  }
+
   return {
     async open(versionId) {
       const { opened, failure } = await node(versionId);
       return opened ?? failure!;
     },
-    async sharedBody(a, b) {
-      if (await hasSeen(b, a)) return a.body;
-      if (await hasSeen(a, b)) return b.body;
-      return sharedBy([a.versionId], [b.versionId]);
-    },
+    sharedBody,
+    keptAgainstDelete,
     async gained(versionId, id) {
       const gains: (ServerStamp & { versionId: string })[] = [];
       for (const at of await lineage([versionId])) {

@@ -21,6 +21,7 @@ const PATHS = [
   '/progress/weight',
   '/progress/lift/cable-row',
   '/progress/workout/s-2027-01-08',
+  '/sync',
 ];
 
 test.each(PATHS)('%s opens one screen, whose own path it is', (path) => {
@@ -36,5 +37,17 @@ test.each(PATHS)('Back from %s ends at one of the three places', (path) => {
   for (let steps = 0; steps < 5; steps += 1) route = parentOf(route) ?? route;
 
   expect(['/today', '/program', '/progress']).toContain(pathOf(route));
-  expect(pathOf(route)).toBe(`/${placeOf(parseRoute(path))}`);
+  const opensFrom = path.startsWith('/review') ? 'today' : placeOf(parseRoute(path));
+  expect(pathOf(route)).toBe(`/${opensFrom}`);
+});
+
+test.each([
+  ['/review', 'today'],
+  ['/review/block', 'program'],
+  ['/review/next', 'program'],
+  ['/workout', 'today'],
+  ['/build/draft', 'program'],
+  ['/sync', 'progress'],
+])('%s lights %s', (path, place) => {
+  expect(placeOf(parseRoute(path))).toBe(place);
 });

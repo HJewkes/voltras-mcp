@@ -3,7 +3,7 @@
 import { type Sha256 } from '../document/version.js';
 import { type SyncErrorCode } from '../protocol.js';
 import { type SyncRefusedError } from '../version-server.js';
-import { type SyncServer, type SyncStore } from './ports.js';
+import { type ParkedDocument, type ParkedList, type SyncServer, type SyncStore } from './ports.js';
 import { type DocumentRules } from './rules.js';
 
 /**
@@ -14,6 +14,7 @@ import { type DocumentRules } from './rules.js';
  * - `unauthorized`: the device has to be paired again.
  * - `server_error`: the server failed.
  * - `server_changed`: the server was replaced more than once during the run.
+ * - `stopped`: the host cut it off, as when the lifter leaves the app.
  */
 export type RunOutcome =
   | 'done'
@@ -21,7 +22,8 @@ export type RunOutcome =
   | 'unreachable'
   | 'unauthorized'
   | 'server_error'
-  | 'server_changed';
+  | 'server_changed'
+  | 'stopped';
 
 /** Ends the run early, on purpose. */
 export class StopRun extends Error {
@@ -41,6 +43,7 @@ export class EpochChanged extends Error {
 
 /** A document the server would not take, or that could not be built. Its mark stays. */
 export interface UnsentDocument {
+  readonly kind: string;
   readonly docId: string;
   readonly reason: SyncErrorCode | 'invalid';
 }
@@ -51,15 +54,30 @@ export interface Tally {
   /** Versions sent to take a set out of a workout that no longer owns it. */
   released: number;
   applied: number;
+  /** By `documentKey`. */
   readonly unsent: Map<string, UnsentDocument>;
 }
 
+/** Two documents of different kinds may have the same id. */
+export const documentKey = ({ kind, docId }: Pick<UnsentDocument, 'kind' | 'docId'>): string =>
+  JSON.stringify([kind, docId]);
+
+/** One run as one kind of document sees it. All kinds share everything but the store and the rules. */
 export interface Run<Body> {
   readonly store: SyncStore<Body>;
+  readonly parked: ParkedList;
   readonly server: SyncServer;
   readonly rules: DocumentRules<Body>;
   readonly sha256: Sha256;
   readonly tally: Tally;
+  /** True on a device that takes in and never sends. See `SyncParts`. */
+  readonly fetchOnly: boolean;
+}
+
+/** The parked documents of the run's own kind. */
+export async function parkedHere<Body>(run: Run<Body>): Promise<ParkedDocument[]> {
+  const parked = await run.parked.parkedDocuments();
+  return parked.filter(({ kind }) => kind === run.rules.type.kind);
 }
 
 /** Checks the epoch of every reply, so that nothing from a replaced server is ever recorded. */

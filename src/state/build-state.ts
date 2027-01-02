@@ -22,6 +22,7 @@ import { ExerciseService } from '../exercises/exercise-service.js';
 import { HISTORY_SEED_EXERCISES } from '../exercises/history-seed-catalog.js';
 import { SEED_CABLE_EXERCISES } from '../exercises/seed-catalog.js';
 import { log } from '../logger.js';
+import { SqliteSessionStore } from '../store/sqlite-store.js';
 import type { SessionStore } from '../store/types.js';
 import type { PushTimer } from '../tools/timer-tools.js';
 import { makeCueSettings } from '../voice/cue-settings.js';
@@ -80,6 +81,9 @@ export async function buildState(parts: StateParts): Promise<ServerState> {
   setCatalog([...SEED_CABLE_EXERCISES, ...HISTORY_SEED_EXERCISES]);
   await refitStaleRirVelocityModels(store);
   await closeIdleSessionsAtBoot(store);
+  if (config.adapter === 'mock' && store instanceof SqliteSessionStore) {
+    store.markNewSessionsAsPractice();
+  }
   const client = new VoltraClient();
   const live = new LiveState();
   const exercises = new ExerciseService();

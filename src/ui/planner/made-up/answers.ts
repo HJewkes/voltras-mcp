@@ -17,6 +17,13 @@ export interface DayEdits {
 }
 export const NO_EDITS: DayEdits = { swaps: {}, loads: {}, sets: {}, isShort: false, logged: {} };
 
+/** The offers on the next block that the lifter said yes to. */
+export interface TakenOffers {
+  readonly isLight: boolean;
+  /** `null`: as many days as before. */
+  readonly days: number | null;
+}
+
 export interface Given {
   readonly days: Readonly<Record<string, DayEdits>>;
   /** By day: the date it moved to, or `null` when it is skipped. */
@@ -26,6 +33,7 @@ export interface Given {
   /** `null`: the lifter has changed none of them. */
   readonly block: BlockAnswers | null;
   readonly draft: Draft | null;
+  readonly taken: TakenOffers;
   readonly approved: Draft | null;
   readonly weighed: readonly Weighed[];
   /** Ids of the last answers, so one that is sent twice counts once. */
@@ -39,6 +47,7 @@ export const NOTHING_GIVEN: Given = {
   isWeekSettled: false,
   block: null,
   draft: null,
+  taken: { isLight: false, days: null },
   approved: null,
   weighed: [],
   seen: [],

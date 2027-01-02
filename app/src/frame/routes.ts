@@ -21,8 +21,11 @@ export type ProgressRoute =
   | { screen: 'progress'; at: 'lift'; exerciseId: string }
   | { screen: 'progress'; at: 'workout'; sessionId: string };
 
+/** The one page about sync, opened from the bottom of Progress. */
+export type SyncRoute = { screen: 'sync' };
+
 type PlanRoute = ProgramRoute | BuildRoute | ReviewRoute;
-export type Route = TodayRoute | WorkoutRoute | PlanRoute | ProgressRoute;
+export type Route = TodayRoute | WorkoutRoute | PlanRoute | ProgressRoute | SyncRoute;
 export type Place = 'today' | 'program' | 'progress';
 
 export const TODAY: Route = { screen: 'today', at: 'day' };
@@ -34,6 +37,7 @@ export function parseRoute(path: string): Route {
     case 'today':
       return kind === 'lift' && id !== undefined ? { screen, at: 'lift', rowId: id } : TODAY;
     case 'workout':
+    case 'sync':
       return { screen };
     case 'program':
       return programRoute(kind, id, weekId);
@@ -78,7 +82,8 @@ function partsOf(route: Route): string[] {
     case 'today':
       return route.at === 'lift' ? ['today', 'lift', route.rowId] : ['today'];
     case 'workout':
-      return ['workout'];
+    case 'sync':
+      return [route.screen];
     case 'program':
       if (route.at === 'year') return ['program'];
       if (route.at === 'workout') return ['program', 'workout', route.dayId];
@@ -120,11 +125,26 @@ export function parentOf(route: Route): Route | null {
       if (route.at === 'lift') return { screen: 'progress', at: 'records' };
       if (route.at === 'workout') return { screen: 'progress', at: 'calendar' };
       return { screen: 'progress', at: 'list' };
+    case 'sync':
+      return { screen: 'progress', at: 'list' };
   }
 }
 
-/** The place that is lit: building belongs to Program, and a workout and reviews open from Today. */
-export function placeOf({ screen }: Route): Place {
-  if (screen === 'build') return 'program';
-  return screen === 'review' || screen === 'workout' ? 'today' : screen;
+/**
+ * The place that is lit. The end of a block and the next one are about the program, though they
+ * open from Today and Back returns there.
+ */
+export function placeOf(route: Route): Place {
+  switch (route.screen) {
+    case 'build':
+      return 'program';
+    case 'review':
+      return route.at === 'week' ? 'today' : 'program';
+    case 'workout':
+      return 'today';
+    case 'sync':
+      return 'progress';
+    default:
+      return route.screen;
+  }
 }

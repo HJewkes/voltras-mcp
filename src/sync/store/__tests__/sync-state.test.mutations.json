@@ -1,0 +1,23 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "starting one kind over empties them all",
+      "file": "src/sync/store/sync-state.ts",
+      "find": "db.prepare(`DELETE FROM ${table} WHERE kind = ?`).run(kind);",
+      "replace": "db.prepare(`DELETE FROM ${table}`).run();",
+      "kills": [
+        "starting over with one kind leaves everything about the workouts alone when the rigs start over"
+      ]
+    },
+    {
+      "name": "parking again keeps the old question",
+      "file": "src/sync/store/sync-state.ts",
+      "find": "reason = excluded.reason,\n       question_json = excluded.question_json`",
+      "replace": "reason = excluded.reason`",
+      "kills": [
+        "a document that waits for a choice loses its question when it is parked again without one"
+      ]
+    }
+  ]
+}

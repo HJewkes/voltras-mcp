@@ -7,8 +7,11 @@ import { transactionRunner, type SqlDriver, type SqlStatement, type SqlValue } f
 
 /** Opens (or creates) the database at `path`; `:memory:` and `file:` URIs work too. */
 export function openNodeDriver(path: string): SqlDriver {
-  return new NodeDriver(new DatabaseSync(path));
+  return driverOn(new DatabaseSync(path));
 }
+
+/** For a database that is open already, such as one opened read-only. */
+export const driverOn = (db: DatabaseSync): SqlDriver => new NodeDriver(db);
 
 class NodeDriver implements SqlDriver {
   readonly inTransaction: SqlDriver['inTransaction'];

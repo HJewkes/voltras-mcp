@@ -9,6 +9,7 @@ import type { SqlDriver } from '../../../src/store/driver';
 import { SCHEMA_VERSION, SqliteSessionStore } from '../../../src/store/sqlite-store';
 import { hostContract } from '../host/host-contract';
 import { wholeWorkout } from '../runtime/whole-workout';
+import { deviceSyncCheck } from '../sync/device-sync-check';
 import { expoDriver, openAppDriver } from '../../store/expo-driver';
 
 chai.use(JestChaiExpect);
@@ -63,11 +64,19 @@ const columns = (db: SqlDriver): unknown[] => db.prepare(COLUMNS).all();
 const version = (db: SqlDriver): unknown => db.prepare('PRAGMA user_version').get();
 
 /** Each part has a page of its own, because one page runs out of shared memory. */
-const PARTS: Record<string, () => void> = { store: storeSuite, workout: workoutSuite };
+const PARTS: Record<string, () => void> = {
+  store: storeSuite,
+  workout: workoutSuite,
+  sync: syncSuite,
+};
 PARTS[location.hash.slice(1)]!();
 
 function workoutSuite(): void {
   wholeWorkout({ describe, it, expect });
+}
+
+function syncSuite(): void {
+  deviceSyncCheck({ describe, it, expect });
 }
 
 function storeSuite(): void {

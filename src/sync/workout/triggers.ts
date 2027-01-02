@@ -12,9 +12,9 @@
 // update counts when it names a synced column, whether or not the value moved.
 //
 // The columns come from `syncedColumns`. A migration that adds a synced column must call
-// `installWorkoutTriggers` after it. One that rebuilds a table here must call `dropWorkoutTriggers`
+// `installSyncTriggers` after it. One that rebuilds a table here must call `dropSyncTriggers`
 // first, because SQLite will not rename a table while a trigger names one that is missing, and
-// `installWorkoutTriggers` at the end.
+// `installSyncTriggers` at the end.
 
 import { syncedColumns, type WorkoutTable } from './columns.js';
 import { WORKOUT_KIND, type PlanTarget } from './schema.js';
@@ -25,7 +25,7 @@ type Event = 'INSERT' | 'UPDATE' | 'DELETE';
 /** What a row of `sync_deletions` says was deleted. `document` is the whole workout. */
 export type DeletedItem = 'document' | 'set' | PlanTarget;
 
-interface Trigger {
+export interface Trigger {
   readonly name: string;
   readonly sql: string;
 }
@@ -73,6 +73,9 @@ const forget = (item: DeletedItem, workout: string, itemId: string): string =>
      WHERE kind = '${WORKOUT_KIND}' AND doc_id = ${workout}
        AND item = '${item}' AND item_id = ${itemId};`;
 
+const WAS_SENT = `EXISTS (SELECT 1 FROM sync_docs
+    WHERE kind = '${WORKOUT_KIND}' AND doc_id = OLD.id)`;
+
 /** The row is already gone here, so the sets it had are read from `sets`, which outlives it. */
 const RECORD_WORKOUT_GONE = `INSERT INTO sync_deletions ${DELETION_COLUMNS}
     VALUES ('${WORKOUT_KIND}', OLD.id, 'document', OLD.id, ${NOW})
@@ -115,7 +118,8 @@ const LINK_CHANGED = [
 const TABLES: Readonly<Record<WorkoutTable, TableTriggers>> = {
   sessions: {
     workoutsOf: (row) => `${row}.id`,
-    when: { DELETE: 'OLD.ended_at IS NOT NULL' },
+    // Of a practice workout that never left this device, nobody has to hear.
+    when: { DELETE: `OLD.ended_at IS NOT NULL AND (OLD.source <> 'mock' OR ${WAS_SENT})` },
     also: { INSERT: forget('document', 'NEW.id', 'NEW.id'), DELETE: RECORD_WORKOUT_GONE },
   },
   sets: {
@@ -186,18 +190,3 @@ export const WORKOUT_TRIGGERS: readonly Trigger[] = [
   ),
   SET_MOVED,
 ];
-
-interface SqlRunner {
-  exec(sql: string): void;
-}
-
-/** For loading a whole store as it was, sync tables included. Install them again afterwards. */
-export function dropWorkoutTriggers(db: SqlRunner): void {
-  for (const { name } of WORKOUT_TRIGGERS) db.exec(`DROP TRIGGER IF EXISTS ${name}`);
-}
-
-/** Puts this build's triggers in place of whatever a store has. Needs the schema 57 tables. */
-export function installWorkoutTriggers(db: SqlRunner): void {
-  dropWorkoutTriggers(db);
-  for (const { sql } of WORKOUT_TRIGGERS) db.exec(sql);
-}

@@ -1,0 +1,94 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a late older workout is skipped when setups are worked out",
+      "file": "src/store/exercise-setups.ts",
+      "find": "if (!movesConfirmed(fresh, grouping)) return fresh;",
+      "replace": "if (grouping.indexOfSet.size === 0) return fresh;",
+      "kills": [
+        "workouts that arrive in any order (P12) gives what training in order gives, whatever order they arrive in",
+        "a workout that arrives late but was done early numbers its setups as if it had come first, when the lifter has named none"
+      ]
+    },
+    {
+      "name": "a confirmed setup may lose its sets",
+      "file": "src/store/exercise-setups.ts",
+      "find": "if (!movesConfirmed(fresh, grouping)) return fresh;",
+      "replace": "if (movesConfirmed(fresh, grouping) || true) return fresh;",
+      "kills": [
+        "a workout that arrives late but was done early leaves a confirmed setup its sets and gets no setup itself"
+      ]
+    },
+    {
+      "name": "pulled sets get no verdict",
+      "file": "src/sync/store/rederive.ts",
+      "find": "  await store.rejudgeExercise(key.userId, exerciseId);\n",
+      "replace": "",
+      "kills": [
+        "working out again gives a pulled workout its verdicts, and so a calibrated baseline"
+      ]
+    },
+    {
+      "name": "an old verdict stands after its set changed",
+      "file": "src/store/sqlite-store.ts",
+      "find": "      !this.hasVerdict(set.id)\n",
+      "replace": "      set.id !== ''\n",
+      "kills": [
+        "workouts that arrive in any order (P12) gives what the last versions give, when workouts were changed after the first pull"
+      ]
+    },
+    {
+      "name": "an older filter's verdict counts beside the new one",
+      "file": "src/store/sqlite-store.ts",
+      "find": "fa.filter_verdict = 'failure' AND ${IS_LATEST_VERDICT}\n          ORDER",
+      "replace": "fa.filter_verdict = 'failure' AND (${IS_LATEST_VERDICT} OR 1)\n          ORDER",
+      "kills": ["working out again counts a set once when an older filter had judged it too"]
+    },
+    {
+      "name": "sets that started together keep the order they were stored in",
+      "file": "src/store/sqlite-store.ts",
+      "find": "ORDER BY started_at ASC, ended_at ASC, id ASC`;",
+      "replace": "ORDER BY started_at ASC`;",
+      "kills": [
+        "workouts that arrive in any order (P12) gives what training in order gives, whatever order they arrive in"
+      ]
+    },
+    {
+      "name": "only the baselines that are there are worked out",
+      "file": "src/store/sqlite-store.ts",
+      "find": "      ...trained.map(",
+      "replace": "      ...trained.slice(0, 0).map(",
+      "kills": [
+        "working out again gives a pulled workout its verdicts, and so a calibrated baseline"
+      ]
+    },
+    {
+      "name": "a set taken off every lift still counts",
+      "file": "src/store/sqlite-store.ts",
+      "find": "      's.exercise_id = fa.exercise_id',\n",
+      "replace": "",
+      "kills": [
+        "workouts that arrive in any order (P12) gives what the last versions give, when workouts were changed after the first pull"
+      ]
+    },
+    {
+      "name": "a warm-up keeps the setup it had as a working set",
+      "file": "src/sync/store/rederive.ts",
+      "find": "  await store.unstampUngroupedSets(key.userId, exerciseId);\n",
+      "replace": "",
+      "kills": [
+        "workouts that arrive in any order (P12) gives what the last versions give, when workouts were changed after the first pull"
+      ]
+    },
+    {
+      "name": "one lift that fails holds up the others",
+      "file": "src/sync/store/rederive.ts",
+      "find": "      failures.push(error);",
+      "replace": "      throw error;",
+      "kills": [
+        "working out again goes on with the other lifts when one fails, and is asked for all of them again"
+      ]
+    }
+  ]
+}

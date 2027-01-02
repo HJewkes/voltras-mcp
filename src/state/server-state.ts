@@ -507,4 +507,6 @@ export interface ServerState {
   actionTools?: CapturedTools;
   /** Run in turn once `session.end` has stored the session. None can fail the close (VW-1301). */
   afterSessionEnd?: readonly AfterSessionEnd[];
+  /** Set at boot when sync is on (VW-1304). `nudge` returns at once. */
+  sync?: { nudge(): void };
 }
