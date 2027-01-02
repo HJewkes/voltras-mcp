@@ -385,6 +385,42 @@ describe('pairing', () => {
     });
   });
 
+  it('goes on when a key that could not be read can be read again', async () => {
+    const phone = await new Phone().open();
+    await phone.pair();
+    await phone.close();
+    phone.keys.fails = 'read';
+    await phone.open();
+    await phone.sync.tryAgain();
+    expect((await phone.sync.view()).pairing).toBe('unknown');
+
+    phone.keys.fails = undefined;
+    await phone.sync.tryAgain();
+
+    await phone.complete();
+    expect(await phone.sync.view()).toMatchObject({ pairing: 'paired', trouble: null });
+  });
+
+  it('replaces a key that cannot be read, but only once the new one is here', async () => {
+    const phone = await new Phone().open();
+    await phone.pair();
+    const old = phone.keys.key!;
+    await phone.close();
+    phone.keys.fails = 'read';
+    await phone.open();
+    const again = (code: string) => phone.sync.pair(server.address, code, { replace: true });
+
+    expect((await again('WRONG-CODE')).outcome).toBe('code_refused');
+    expect(phone.keys.key).toBe(old);
+
+    const result = await again(server.issueCode('Phone'));
+    expect(result.outcome).toBe('paired');
+    expect(result.text).toContain(`sync-server revoke ${old.deviceId}`);
+    await phone.complete();
+    expect((await phone.sync.view()).pairing).toBe('paired');
+    expect(phone.keys.key!.deviceId).not.toBe(old.deviceId);
+  });
+
   it('claims nothing when the key could not be saved', async () => {
     const phone = await new Phone().open();
     phone.keys.fails = 'write';

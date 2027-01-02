@@ -11,11 +11,17 @@ export interface Said {
   isTrouble: boolean;
 }
 
+interface PairFormProps {
+  onSaid: (said: Said | null) => void;
+  /** The device has a key already, which the new one replaces. */
+  isReplacing?: boolean;
+}
+
 /** `onSaid` gets what went wrong. When nothing did, the page shows that by itself. */
-export function PairForm({ onSaid }: { onSaid: (said: Said | null) => void }): ReactElement {
+export function PairForm({ onSaid, isReplacing = false }: PairFormProps): ReactElement {
   const [address, setAddress] = useState('');
   const [code, setCode] = useState('');
-  const { isPairing, pair } = usePair(onSaid);
+  const { isPairing, pair } = usePair(onSaid, isReplacing);
   const isReady = address.trim() !== '' && code.trim() !== '' && !isPairing;
   const submit = (): void => {
     if (isReady) void pair(address, code.trim());
@@ -55,7 +61,7 @@ export function PairForm({ onSaid }: { onSaid: (said: Said | null) => void }): R
   );
 }
 
-function usePair(onSaid: (said: Said | null) => void) {
+function usePair(onSaid: PairFormProps['onSaid'], replace: boolean) {
   const { source } = useSync();
   const [isPairing, setIsPairing] = useState(false);
   // A second tap may come before the button is drawn as disabled. The code works only once.
@@ -66,8 +72,10 @@ function usePair(onSaid: (said: Said | null) => void) {
     setIsPairing(true);
     onSaid(null);
     try {
-      const { outcome, text } = await source.pair(address, code);
-      if (outcome !== 'paired') onSaid({ text, isTrouble: true });
+      const { outcome, text } = await source.pair(address, code, { replace });
+      const isPaired = outcome === 'paired';
+      // A replaced key still works on the server until someone ends it there.
+      if (!isPaired || replace) onSaid({ text, isTrouble: !isPaired });
     } finally {
       isOnItsWay.current = false;
       setIsPairing(false);

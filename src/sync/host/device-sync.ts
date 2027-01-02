@@ -102,6 +102,11 @@ export class DeviceSync implements SyncSource {
     this.changed();
   }
 
+  async tryAgain(): Promise<void> {
+    await this.inTurn(() => this.begin());
+    this.changed();
+  }
+
   async view(): Promise<SyncView> {
     await this.inTurn(() => this.readKey());
     const facts = {
@@ -152,7 +157,8 @@ export class DeviceSync implements SyncSource {
       return { outcome: 'bad_address', text };
     }
     await this.inTurn(() => this.readKey());
-    if (!this.canKeepKey) {
+    // The person has been told, and asks for a new key in its place.
+    if (!this.canKeepKey && !replace) {
       return {
         outcome: 'cannot_keep_key',
         text: 'This device cannot keep a key. Nothing was sent.',
@@ -163,6 +169,8 @@ export class DeviceSync implements SyncSource {
       const text = `Already paired with ${old.server}. Pairing again replaces its key.`;
       return { outcome: 'already_paired', text };
     }
+    // The file names the old key's device also when the key itself cannot be read.
+    const oldDevice = old?.deviceId ?? readTextFile(this.pairedFile);
     let key: SyncKey;
     try {
       key = { server: origin, ...(await redeemCode(origin, code, this.options.fetch)) };
@@ -174,7 +182,7 @@ export class DeviceSync implements SyncSource {
       const text = `The code was used, but the key could not be saved.\n${revokeHint(key.deviceId)}`;
       return { outcome: 'key_lost', text };
     }
-    const hint = old == null ? '' : `\n${revokeHint(old.deviceId)}`;
+    const hint = oldDevice ? `\n${revokeHint(oldDevice)}` : '';
     return { outcome: 'paired', text: `Paired with ${origin}.${hint}` };
   }
 
@@ -187,6 +195,7 @@ export class DeviceSync implements SyncSource {
         replaceTextFile(this.pairedFile, key.deviceId);
         replaceTextFile(this.lastRunFile, '');
         this.key = key;
+        this.canKeepKey = true;
         isKept = true;
       } catch {
         // Whatever is there now is read again.

@@ -53,7 +53,7 @@ test('a double tap on Pair uses the code once, and a page without a key shows wh
   });
 
   expect(pair).toHaveBeenCalledTimes(1);
-  expect(pair).toHaveBeenCalledWith(ADDRESS, 'MADE-UP-1');
+  expect(pair).toHaveBeenCalledWith(ADDRESS, 'MADE-UP-1', { replace: false });
   expect(button('Pairing…')).toBeDisabled();
   await act(async () => answer({ outcome: 'code_refused', text: 'That code did not work.' }));
   expect(screen.getByText('That code did not work.')).toBeOnTheScreen();
@@ -89,6 +89,37 @@ test.each([
   const canSync = state !== 'no-key';
   expect(screen.queryByText('Sync now') !== null).toBe(canSync);
   expect(screen.queryByText('Pair')).toBeNull();
+});
+
+test('a key that cannot be read can be tried again', async () => {
+  const source = createMadeUpSync('no-key');
+  const tryAgain = jest.fn(() => Promise.resolve());
+  await draw({ ...source, tryAgain });
+  await screen.findByText('Try again');
+
+  await fireEvent.press(button('Try again'));
+
+  expect(tryAgain).toHaveBeenCalledTimes(1);
+  expect(button('Try again')).toBeEnabled();
+  expect(screen.getByText('This device could not read its sync key.')).toBeOnTheScreen();
+});
+
+test('a key that cannot be read can be replaced with the same form', async () => {
+  const source = createMadeUpSync('no-key');
+  const pair = jest.spyOn(source, 'pair');
+  await draw(source);
+  await screen.findByText('Pair again');
+  await fireEvent.press(button('Pair again'));
+
+  await fillIn('WRONG');
+  await fireEvent.press(button('Pair'));
+  expect(await screen.findByText(/did not work/, {}, { timeout: 3000 })).toBeOnTheScreen();
+  await fillIn('MADE-UP-1');
+  await fireEvent.press(button('Pair'));
+
+  expect(await screen.findByText('Sync now', {}, { timeout: 3000 })).toBeOnTheScreen();
+  expect(pair).toHaveBeenLastCalledWith(ADDRESS, 'MADE-UP-1', { replace: true });
+  expect(screen.getByText(/sync-server revoke made-up-phone/)).toBeOnTheScreen();
 });
 
 test('Sync now is busy until the run is over', async () => {
