@@ -30,6 +30,30 @@
       "kills": ["in the answers to a spoken weight change from control/run-command.ts"]
     },
     {
+      "name": "the refusal with no session open says stop",
+      "file": "src/control/next-exercise.ts",
+      "find": "'No session is open.'",
+      "replace": "'Stop. No session is open.'",
+      "kills": [
+        "in the answers to a spoken weight change from control/next-exercise.ts",
+        "in any error a spoken weight change can answer with"
+      ]
+    },
+    {
+      "name": "the wording for an unexpected error says stop",
+      "file": "src/errors.ts",
+      "find": "'The server hit an unexpected error. Retry;",
+      "replace": "'The server had to stop. Retry;",
+      "kills": ["in the answers to a spoken weight change from errors.ts"]
+    },
+    {
+      "name": "a module that refuses is left off the list",
+      "file": "src/voice/__tests__/spoken-lines.test.ts",
+      "find": "  'control/next-exercise.ts',\n  'errors.ts',",
+      "replace": "  'errors.ts',",
+      "kills": ["in any error a spoken weight change can answer with"]
+    },
+    {
       "name": "a second stall line says unload",
       "file": "src/state/stall-release.ts",
       "find": "'Released.'",
