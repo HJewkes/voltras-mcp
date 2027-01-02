@@ -4,7 +4,7 @@ import { ChevronRightIcon, getSemanticColors, primitiveBreakpoints } from '@tita
 import { SetsRepsLoad } from '@titan-design/react-ui/workout';
 
 import { badgeFor, loadCells, loadText, repsText } from '../load-words';
-import { liftedFor, shortReason } from '../reason-words';
+import { rowReason } from '../reason-words';
 import type { PlanLift } from '../types';
 import { Tag } from './Tag';
 import { Words } from './Words';
@@ -57,7 +57,8 @@ export function LiftRow({
   /** Under the reason, such as today's sets. */
   children?: ReactNode;
 }): ReactElement {
-  const { lift, load, reason } = row;
+  const { lift } = row;
+  const reason = rowReason(row);
   const style = {
     gap: 4,
     paddingVertical: 11,
@@ -80,7 +81,7 @@ export function LiftRow({
       <LoadLine row={row} />
       {reason !== null && (
         <Words isDim size={15}>
-          {shortReason(reason, liftedFor(load))}
+          {reason}
         </Words>
       )}
       {children}

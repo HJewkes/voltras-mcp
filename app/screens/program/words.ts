@@ -2,7 +2,7 @@
 
 import { dayDate, shortDate } from '../../../src/ui/planner/dates';
 import { lbsText, setText } from '../../../src/ui/planner/load-words';
-import { liftedFor, shortReason } from '../../../src/ui/planner/reason-words';
+import { shortReason } from '../../../src/ui/planner/reason-words';
 import type {
   BlockSummary,
   DayStatus,
@@ -11,7 +11,6 @@ import type {
   LiftGain,
   PastWorkout,
   PlanDay,
-  PlanLift,
   PlanWeek,
 } from '../../../src/ui/planner/types';
 
@@ -102,15 +101,6 @@ export function undoText(day: PlanDay): string | null {
 }
 
 // --- why it is planned so ---
-
-/** The one short reason that every lift has. `null`: they differ, or a lift has none. */
-export function sharedReason(lifts: readonly PlanLift[]): string | null {
-  const lines = lifts.map(({ reason, load }) =>
-    reason === null ? null : shortReason(reason, liftedFor(load)),
-  );
-  const [first = null] = lines;
-  return lines.every((line) => line === first) ? first : null;
-}
 
 /** True when the week's own sentence already gives this reason. */
 export function isWeeksReason(line: string, { note }: PlanWeek): boolean {

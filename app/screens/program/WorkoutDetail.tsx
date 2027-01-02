@@ -5,13 +5,14 @@ import { Wrap } from './Layout';
 import { LiftRow } from '../../../src/ui/planner/parts/LiftRow';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
+import { sharedReason } from '../../../src/ui/planner/reason-words';
 import type { PastWorkout, PlanLift, WorkoutView } from '../../../src/ui/planner/types';
 import { usePlannerSend } from '../../../src/ui/planner/use-planner';
 import { useNavigation } from '../../src/frame/navigation';
 import { TODAY } from '../../src/frame/routes';
 import { MovePanel } from './MovePanel';
 import { SendNote } from './SendNote';
-import { doneText, isWeeksReason, sharedReason, undoText } from './words';
+import { doneText, isWeeksReason, undoText } from './words';
 
 interface WorkoutDetailProps {
   view: WorkoutView;
