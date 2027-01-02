@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import type { ViewStyle } from 'react-native';
 import { addDays } from '../../../src/ui/planner/dates';
 import { because } from '../../../src/ui/planner/made-up/reasons';
 import { MADE_UP_DAYS } from '../../../src/ui/planner/made-up/year';
@@ -46,6 +47,25 @@ describe('the workout', () => {
     await openToday({ day: 'missed', size: 'wide' });
     expect(screen.getByLabelText('3 sets of 8–10 reps, 190 lb total')).toBeOnTheScreen();
     expect(screen.queryByText(/95 each/)).toBeNull();
+  });
+
+  test('the rail has its sets and its time, and no sign the fonts do not have', async () => {
+    await openToday({ size: 'wide' });
+    const rail = within(screen.getByTestId('rail-header'));
+    expect(rail.getByText('0/13 sets')).toBeOnTheScreen();
+    expect(rail.getByLabelText('0:00 of 42:00')).toBeOnTheScreen();
+    expect(screen.queryByText(/\u23f1/)).toBeNull();
+  });
+
+  test('a chart card is as wide as its column', async () => {
+    await openToday({ size: 'wide' });
+    const column = 356;
+    const carousel = screen.getByTestId('trends');
+    const { marginHorizontal } = carousel.parent!.props.style as ViewStyle;
+    const width = column - 2 * Number(marginHorizontal);
+    const track = screen.getByTestId('carousel-viewport').parent!;
+    await fireEvent(track, 'layout', { nativeEvent: { layout: { width } } });
+    expect(screen.getByTestId('carousel-slide-chest-press')).toHaveStyle({ width: column });
   });
 
   const EACH = { scale: 'each_unit', reads: 'each_unit' } as const;

@@ -1,4 +1,4 @@
-import { Carousel, CarouselSlide, Metric, MetricGroup } from '@titan-design/react-ui';
+import { Carousel, CarouselSlide, Metric, MetricGroup, space } from '@titan-design/react-ui';
 import { LineChart } from '@titan-design/react-ui/line-chart';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -14,18 +14,31 @@ import { plural, trendOf } from './today-model';
 const MIN_POINTS = 3;
 const CHART_HEIGHT = 170;
 
-/** One lift's loads at a time, in the workout's order. */
+/** titan keeps this much of the cards on both sides in view, which moves a card off its column. */
+const CAROUSEL_SIDE = space.inset.md + space.inline.lg;
+
+/** One lift's loads at a time, in the workout's order, as wide as the cards above it. */
 export function TrendCards({ lifts }: { lifts: readonly TodayLift[] }) {
   // A lift planned twice has one history.
   const once = [...new Map(lifts.map((row) => [row.lift.exerciseId, row])).values()];
+  // A single card has nothing beside it and no room kept for that.
+  const side = once.length > 1 ? -CAROUSEL_SIDE : 0;
   return (
-    <Carousel label="Load over the last 12 weeks" loop={false} testID="trends">
-      {once.map((row) => (
-        <CarouselSlide key={row.lift.exerciseId} value={row.lift.exerciseId} label={row.lift.name}>
-          <TrendCard row={row} />
-        </CarouselSlide>
-      ))}
-    </Carousel>
+    <View style={{ overflow: 'hidden' }}>
+      <View style={{ marginHorizontal: side }}>
+        <Carousel label="Load over the last 12 weeks" loop={false} testID="trends">
+          {once.map((row) => (
+            <CarouselSlide
+              key={row.lift.exerciseId}
+              value={row.lift.exerciseId}
+              label={row.lift.name}
+            >
+              <TrendCard row={row} />
+            </CarouselSlide>
+          ))}
+        </Carousel>
+      </View>
+    </View>
   );
 }
 
