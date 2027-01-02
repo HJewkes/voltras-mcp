@@ -826,7 +826,10 @@ each unit holds. It makes the same checks and ends the same way.
 `perUnitLbs`, the load for each unit. It makes the same checks as an offered load and ends the same way.
 
 - `offeredLoad.first` is there only when the plan has no weight that can be used. `minLbs` and `maxLbs`
-  are for each unit, and `maxLbs` keeps `VMCP_LOAD_LIMIT_LBS` and the load after a break.
+  are for each unit, and `maxLbs` keeps `VMCP_LOAD_LIMIT_LBS` and the load after a break. It is there
+  too after a break with no earlier load of the lift to go by, in place of the planned weight.
+- `first.isApplied` turns true once a first load was set on this lift in this workout. Until then the
+  load the units hold is not what the lifter is to lift.
 - Two units that report different loads are not stepped. Apply planned load may still set both.
 - Two quick taps on `+5` move the load once, because the second still names the old number.
 

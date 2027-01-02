@@ -20,6 +20,7 @@ import {
   deriveRailExercises,
   railBarLoads,
   railPlannedCaptions,
+  withFirstWeight,
   withLoadInDoubt,
   deriveRailMetrics,
   liveRepCount,
@@ -51,7 +52,7 @@ import { ConnectBar, StartScreen } from '../control/start/StartScreen';
 import { withTodaysPlan } from '../control/start/start-model';
 import { StageLoadCard } from '../control/LoadCard';
 import { useCardGivesLoad, useHasLoadCard, useLoadDoubt } from '../control/use-load-card';
-import { readLoadView } from '../control/load-view';
+import { readFirstWeight, readLoadView } from '../control/load-view';
 import { useIsPhoneViewport } from '../../dashboard/spa/use-viewport';
 import { OpenSetLine, PhoneFatigueStage } from './PhoneFatigue';
 import { PhoneSessionStrip, stripCount } from './PhoneSessionStrip';
@@ -260,10 +261,12 @@ export function LivePage({
   const cutOff = unfinished?.canContinue === true ? unfinished : null;
   const session =
     today === null ? model.session : withTodaysPlan(model.session, today, nowMs, cutOff);
+  const firstWeight = isSetOpen ? null : readFirstWeight(snapshot);
+  const weighed = withFirstWeight(session, firstWeight);
   const told = {
     ...model,
     live: isSetOpen ? model.live : null,
-    session: hasLoadDoubt ? withLoadInDoubt(session) : session,
+    session: hasLoadDoubt ? withLoadInDoubt(weighed) : weighed,
   };
   const barLoads = railBarLoads(told.session, displayUnit, bar?.load ?? null, isSetOpen);
   const plannedCaptions = railPlannedCaptions(told.session, displayUnit, barLoads);
@@ -293,8 +296,9 @@ export function LivePage({
     readLoadView(snapshot) !== null &&
     snapshot?.restNext?.move !== 'next_exercise' &&
     model.session.plannedExercises.some((e) => e.active && e.weightLbs !== null);
-  const headerLoad = hasPlannedLine || hasLoadDoubt ? null : (bar?.load ?? null);
-  const hasLoadOnCard = useCardGivesLoad();
+  const hasOwnLine = hasPlannedLine || hasLoadDoubt || told.session.isWeightToFind === true;
+  const headerLoad = hasOwnLine ? null : (bar?.load ?? null);
+  const hasLoadOnCard = useCardGivesLoad(model.session);
   const isCardDue = useHasLoadCard() && (stageIsEmpty(model) || hasLoadDoubt);
   const loadCard = !isResting && isCardDue && <StageLoadCard isPhone={isPhone} />;
   const rail = {
@@ -448,7 +452,7 @@ function LiveStage({
   Pick<LivePageProps, 'hero'> & { displayUnit: MassUnit; isPhone: boolean }) {
   // "Do not lift" is above the stage then, so it must not say to start a set.
   const hasLoadDoubt = useLoadDoubt() !== null;
-  const hasLoadOnCard = useCardGivesLoad();
+  const hasLoadOnCard = useCardGivesLoad(model.session);
   return variant === 'live-dual' && model.live !== null && fatigue && hero && hasBoundSide(hero) ? (
     // Dual + a set streaming + at least one BOUND slot ⇒ the diverging hero
     // (VMCP-04.05). Three guards worth keeping straight:

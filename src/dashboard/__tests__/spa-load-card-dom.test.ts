@@ -185,7 +185,9 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllGlobals());
 
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  // The page shows the time, which must hold none of the loads looked for.
+  const now = new Date('2026-03-20T12:00:00.000Z');
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now });
   sent = [];
   answer = ok;
   useDevice(1180, 820);
@@ -334,6 +336,42 @@ describe('a tap', () => {
 
 describe('the page before the first set', () => {
   const ready = (over: Partial<Snapshot> = {}) => resting({ rest: null, ...over });
+  const offering = (none: object, over: Partial<Snapshot> = {}) =>
+    ready({ offeredLoad: { ...NO_OFFER.offeredLoad!, ...none } as never, ...over });
+  const ask = { exerciseId: 'cable-squat', options: ['each_side', 'one_bar'] };
+  const FIRST = { id: 'first-1', slots: ['left', 'right'], minLbs: 5, maxLbs: 200 };
+  const withPlan = (weightLbs: number | null) =>
+    act(async () => store.getState().applyHistorical({ prescription: planOf(weightLbs, true) }));
+  const free = [unit('left', 35), unit('right', 35)].map((entry) => ({
+    ...entry,
+    loadState: 'unloaded' as const,
+  }));
+
+  it.each([
+    ['while it asks how the units are joined', { ask }],
+    ['before a first weight is applied', { first: { ...FIRST, isApplied: false } }],
+  ])('says weight to find, and not what the units hold or the plan says, %s', async (_, none) => {
+    for (const planned of [null, 80]) {
+      await withPlan(planned);
+      await show(offering(none));
+      expect(text('exercise-header')).toContain('@ weight to find');
+      expect(text('exercise-header')).not.toMatch(/35|80|lbs/);
+    }
+  });
+
+  it('gives the first weight once it is applied, whatever the plan said', async () => {
+    await withPlan(80);
+    await show(offering({ first: { ...FIRST, isApplied: true } }));
+    expect(text('exercise-header')).not.toContain('weight to find');
+    expect(text('exercise-header')).toContain('35 + 35 lbs');
+  });
+
+  it('says nothing of free cables while it asks, and a lot of loaded ones', async () => {
+    await show(offering({ ask, slots: undefined }, { devices: free }));
+    expect(find('idle-load')).toBeNull();
+    await show(offering({ ask, slots: undefined }));
+    expect(find('idle-load')).not.toBeNull();
+  });
 
   it('has the card above the stage, and the weight on the card alone', async () => {
     await show(ready());

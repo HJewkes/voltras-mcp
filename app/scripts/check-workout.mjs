@@ -250,6 +250,8 @@ async function pickWeight(lifter, lift) {
   const { joined, steps, load, short } = WEIGHTS[lift % WEIGHTS.length];
   const isPhone = lifter.size === 'iphone';
   await lifter.says('How are the two units joined for this lift?');
+  // A phone that rests has no line for the lift above the card.
+  if (!isPhone || lift === 0) await lifter.says('weight to find');
   if (isPhone) await lifter.photograph(`joined-locked-${lift + 1}`);
   await lifter.unlock(joined);
   await lifter.photograph(`joined-${lift + 1}`);
@@ -267,7 +269,11 @@ async function pickWeight(lifter, lift) {
   const held = await heldLbs(lifter);
   const wanted = String(5 + steps * 5);
   if (held !== `${wanted},${wanted}`) throw new Error(`The units hold ${held}, not ${wanted} each`);
+  await lifter.page.getByText('weight to find').filter({ visible: true }).waitFor(GONE);
+  await lifter.photograph(`applied-${lift + 1}`);
 }
+
+const GONE = { state: 'detached' };
 
 /** What each practice unit is set to, as the unit itself has it. */
 const heldLbs = (lifter) =>

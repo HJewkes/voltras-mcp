@@ -2,6 +2,8 @@
 
 import type { DoneSet, LoadReading, PlanLift, PlanLoad, ReadLbs, UnclearLoad } from './types.js';
 
+export const WEIGHT_TO_FIND = 'weight to find';
+
 export type Tone = 'neutral' | 'success' | 'warning';
 
 const UNIT_WORDS: Record<LoadReading, string> = {
@@ -51,7 +53,7 @@ export function loadText(load: PlanLoad): string {
     case 'unclear':
       return `${load.lbs} lb, ${ASKS[load.asks]}`;
     case 'find_it':
-      return 'weight to find';
+      return WEIGHT_TO_FIND;
     case 'after_week_one':
       return 'weight set after week 1';
     case 'held':

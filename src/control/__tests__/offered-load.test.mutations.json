@@ -27,12 +27,12 @@
       ]
     },
     {
-      "name": "a return with no load known is no return",
+      "name": "a return with no load known cannot start from the lowest",
       "file": "src/control/offered-load.ts",
-      "find": "if (returnLimit.kind === 'unknown') return noOffer('return_load_unknown');",
-      "replace": "if (returnLimit.kind === 'unknown') return workOutOffer({ ...facts, returnLimit: { kind: 'none', basisSessionId: null } });",
+      "find": "return orFirstLoad(facts, 'return_load_unknown')",
+      "replace": "return noOffer('return_load_unknown')",
       "kills": [
-        "a return from a break gives no offer when the load is not known, or is held, and says which"
+        "a first weight may be picked when the plan has none that fits: return_load_unknown"
       ]
     },
     {
@@ -40,9 +40,7 @@
       "file": "src/control/offered-load.ts",
       "find": "returnLimit.kind === 'held' && !(planned.perUnitLbs <= (returnLimit.upToLbs ?? -1))",
       "replace": "returnLimit.kind === 'held' && planned.perUnitLbs < 0",
-      "kills": [
-        "a return from a break gives no offer when the load is not known, or is held, and says which"
-      ]
+      "kills": ["a return from a break gives no offer when the load is held, and says so"]
     },
     {
       "name": "a return load under the range is offered",

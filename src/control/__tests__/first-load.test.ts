@@ -97,6 +97,20 @@ describe('a first weight', () => {
     expect(units.map(({ settings }) => settings.weight)).toEqual([15, 15]);
   });
 
+  it('counts as applied for this lift alone, once the units have it', async () => {
+    const isApplied = async () => (await none()).first!.isApplied;
+    expect(await isApplied()).toBe(false);
+    const { id } = (await none()).first!;
+    Object.assign(units[1]!.client, { motorState: 'engaged' });
+    await set(15, id);
+    expect(bench.state.firstLoadOn).toBeUndefined();
+    Object.assign(units[1]!.client, { motorState: 'unloaded' });
+    await set(15);
+    expect(await isApplied()).toBe(true);
+    bench.live('left').session!.sessionId = 'the-next-workout';
+    expect(await isApplied()).toBe(false);
+  });
+
   it.each([
     [4, 'out_of_range'],
     [201, 'out_of_range'],

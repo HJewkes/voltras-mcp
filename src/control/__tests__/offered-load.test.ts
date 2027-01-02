@@ -163,8 +163,9 @@ describe('a first weight', () => {
     ['no_weight', NO_WEIGHT],
     ['scale_unknown', { row: UNMARKED }],
     ['scale_mismatch', { row: EACH }],
+    ['return_load_unknown', { row: BAR.row, ...limit({ kind: 'unknown' }) }],
   ])('may be picked when the plan has none that fits: %s', (reason, changes) => {
-    const range = { slots: ['left', 'right'], minLbs: 5, maxLbs: 200 };
+    const range = { slots: ['left', 'right'], minLbs: 5, maxLbs: 200, isApplied: false };
     expect(offer(BAR, changes)).toMatchObject({ kind: 'none', reason, first: range });
   });
 
@@ -172,11 +173,12 @@ describe('a first weight', () => {
     expect(first(BAR, { limitLbs: 44 })).toMatchObject({ maxLbs: 44 });
     expect(first(BAR, limit({ kind: 'load', loadLbs: 30.5 }))).toMatchObject({ maxLbs: 30 });
     expect(first(BAR, limit({ kind: 'held', upToLbs: 25 }))).toMatchObject({ maxLbs: 25 });
+    const unknown = { ...limit({ kind: 'unknown' }), limitLbs: 60 };
+    expect(first(BAR, unknown)).toMatchObject({ minLbs: 5, maxLbs: 60 });
   });
 
   it('may not be picked where no load may be set', () => {
     expect(first(BAR, limit({ kind: 'held' }))).toBeUndefined();
-    expect(first(BAR, limit({ kind: 'unknown' }))).toBeUndefined();
     expect(first(BAR, limit({ kind: 'load', loadLbs: NaN }))).toBeUndefined();
     expect(first(BAR, { limitLbs: 4 })).toBeUndefined();
     expect(first(BAR, { units: [unit('left')] })).toBeUndefined();
@@ -201,10 +203,7 @@ describe('a return from a break', () => {
     expect(offer(BAR, back(Number.NaN))).toEqual(none('out_of_range'));
   });
 
-  it('gives no offer when the load is not known, or is held, and says which', () => {
-    expect(offer(BAR, { returnLimit: { kind: 'unknown', basisSessionId: 'basis' } })).toEqual(
-      none('return_load_unknown'),
-    );
+  it('gives no offer when the load is held, and says so', () => {
     expect(offer(BAR, { returnLimit: { kind: 'held', basisSessionId: 'basis' } })).toEqual(
       none('return_held'),
     );

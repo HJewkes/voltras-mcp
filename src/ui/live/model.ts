@@ -226,6 +226,8 @@ export interface SessionModel {
   loadState?: 'loaded' | 'unloaded' | 'unknown';
   /** Set by {@link withLoadInDoubt} alone. */
   isLoadInDoubt?: boolean;
+  /** Set by {@link withFirstWeight} alone. */
+  isWeightToFind?: boolean;
   /**
    * Prescribed tempo tuple [ecc, pauseBottom, con, pauseTop]. OPTIONAL — a set may carry no
    * prescribed tempo (coach left it unset and no exercise default); the live view then hides
@@ -638,6 +640,22 @@ export function railPlannedCaptions(
  */
 export function withLoadInDoubt(session: SessionModel): SessionModel {
   return { ...session, weightLbs: null, isLoadInDoubt: true };
+}
+
+/**
+ * The session while the lifter picks the lift's first weight (VW-1298): no weight of the plan's can
+ * be used, and until one is applied the units' setting is only what was there before.
+ */
+export function withFirstWeight(
+  session: SessionModel,
+  first: 'to_find' | 'applied' | null,
+): SessionModel {
+  if (first === null || activeCompletedSets(session).length > 0) return session;
+  const plannedExercises = session.plannedExercises.map((planned) =>
+    planned.active ? { ...planned, weightLbs: null } : planned,
+  );
+  if (first === 'applied') return { ...session, plannedExercises };
+  return { ...session, plannedExercises, weightLbs: null, isWeightToFind: true };
 }
 
 /** The last of the finished sets that the current exercise's rail row counts. */

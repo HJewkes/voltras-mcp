@@ -1,6 +1,7 @@
 import { useStore } from 'zustand';
 
 import { dashboardStore } from '../../dashboard/spa/store';
+import type { SessionModel } from '../live/model';
 import { doubtForLift, type LoadDoubt } from './load-doubt';
 import { loadStore } from './load-taps';
 import { readLoadView } from './load-view';
@@ -22,9 +23,12 @@ export function useHasLoadCard(): boolean {
 /**
  * Whether the card speaks for what is on the units, so the page does not say it a second time. A
  * card with a dash for a number does not: a bar's "treat the bar as loaded" stays up then.
+ * While it asks how the units are joined, what free cables are set to does not matter yet.
  */
-export function useCardGivesLoad(): boolean {
+export function useCardGivesLoad({ loadState }: Pick<SessionModel, 'loadState'>): boolean {
   const hasDoubt = useLoadDoubt() !== null;
-  const nowLbs = useStore(dashboardStore, (s) => readLoadView(s.snapshot)?.nowLbs ?? null);
-  return hasDoubt || nowLbs !== null;
+  const snapshot = useStore(dashboardStore, (s) => s.snapshot);
+  const view = readLoadView(snapshot);
+  const isAskingFirst = view?.ask != null && loadState === 'unloaded';
+  return hasDoubt || isAskingFirst || (view?.nowLbs ?? null) !== null;
 }

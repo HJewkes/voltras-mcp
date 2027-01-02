@@ -286,6 +286,34 @@
       "find": "onPress={() => loadStore.setState({ draft: { lift, lbs: toLbs }, answer: null })}",
       "replace": "onPress={() => tapLoad(firstTarget(view, toLbs)!)}",
       "kills": ["the load card lets the lifter pick a first weight, and sends nothing before Apply"]
+    },
+    {
+      "name": "the units' setting stands as the plan before a first weight",
+      "file": "src/ui/live/model.ts",
+      "find": "return { ...session, plannedExercises, weightLbs: null, isWeightToFind: true };",
+      "replace": "return session;",
+      "kills": [
+        "the page before the first set says weight to find, and not what the units hold or the plan says, while it asks how the units are joined",
+        "the page before the first set says weight to find, and not what the units hold or the plan says, before a first weight is applied"
+      ]
+    },
+    {
+      "name": "a planned weight that cannot be used stands beside a first weight",
+      "file": "src/ui/live/model.ts",
+      "find": "planned.active ? { ...planned, weightLbs: null } : planned",
+      "replace": "planned",
+      "kills": [
+        "the page before the first set gives the first weight once it is applied, whatever the plan said"
+      ]
+    },
+    {
+      "name": "a loaded cable is not named while the card asks",
+      "file": "src/ui/control/use-load-card.ts",
+      "find": "view?.ask != null && loadState === 'unloaded'",
+      "replace": "view?.ask != null",
+      "kills": [
+        "the page before the first set says nothing of free cables while it asks, and a lot of loaded ones"
+      ]
     }
   ]
 }

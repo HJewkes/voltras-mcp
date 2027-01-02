@@ -27,7 +27,9 @@
       "file": "src/tools/return-load.ts",
       "find": "read.rule !== null || isRamp",
       "replace": "isRamp",
-      "kills": ["a return from a break gives no offer on the first day back, before any set"]
+      "kills": [
+        "a return from a break asks for a first weight on the first day back, before any set"
+      ]
     },
     {
       "name": "a climb back with no load reads as no return",
@@ -35,7 +37,7 @@
       "find": "read.rule !== null || isRamp",
       "replace": "read.rule !== null",
       "kills": [
-        "a return from a break gives no offer in a window or a climb back with no earlier load for the lift"
+        "a return from a break asks for a first weight in a window or a climb back with no earlier load for the lift"
       ]
     },
     {
@@ -65,8 +67,8 @@
       "find": "if (read.kind === 'no_load') return { kind: 'unknown', basisSessionId };",
       "replace": "if (read.kind === 'no_load') return { kind: 'none', basisSessionId };",
       "kills": [
-        "a return from a break gives no offer in a window or a climb back with no earlier load for the lift",
-        "a return from a break gives no offer on the first day back, before any set"
+        "a return from a break asks for a first weight in a window or a climb back with no earlier load for the lift",
+        "a return from a break asks for a first weight on the first day back, before any set"
       ]
     },
     {
@@ -153,7 +155,7 @@
       "find": "selectReEntry({ trainingDays, today, declaredBreakDays });",
       "replace": "selectReEntry({ trainingDays, today, declaredBreakDays: declaredBreakDays && undefined });",
       "kills": [
-        "a return from a break gives no offer in a break the lifter declared, with none in the store"
+        "a return from a break asks for a first weight in a break the lifter declared, with none in the store"
       ]
     },
     {

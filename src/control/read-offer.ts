@@ -69,7 +69,9 @@ export async function readOfferFacts(state: ServerState): Promise<OfferFacts> {
   if (currentExercise(ownerSessions(state)) !== row.exerciseId) {
     throw new Refusal('exercise_changed', 'The exercise just changed. Read the snapshot again.');
   }
-  return { bootId: SERVER_RUN, row, returnLimit, limitLbs, hasBar: gear?.bar === true, ...lift };
+  const { firstLoadOn } = state;
+  const own = { row, returnLimit, limitLbs, hasBar: gear?.bar === true, firstLoadOn };
+  return { bootId: SERVER_RUN, ...own, ...lift };
 }
 
 /** The lift in hand and its units, without the plan. */

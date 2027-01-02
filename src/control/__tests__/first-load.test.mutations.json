@@ -39,6 +39,20 @@
       "find": "  checkMove(state, { perUnitLbs, isRaise: true, ceilingLbs: UNIT_LADDER.maxLbs });\n",
       "replace": "",
       "kills": ["a first weight over the load limit is refused"]
+    },
+    {
+      "name": "a first weight that was refused counts as applied",
+      "file": "src/control/first-load.ts",
+      "find": "if (result.outcome === 'ok') units",
+      "replace": "units",
+      "kills": ["a first weight counts as applied for this lift alone, once the units have it"]
+    },
+    {
+      "name": "a first weight counts for every lift",
+      "file": "src/control/offered-load.ts",
+      "find": "facts.firstLoadOn === liftKey(facts)",
+      "replace": "facts.firstLoadOn !== undefined",
+      "kills": ["a first weight counts as applied for this lift alone, once the units have it"]
     }
   ]
 }

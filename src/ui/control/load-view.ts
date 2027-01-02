@@ -91,6 +91,18 @@ export function readLoadView(snapshot: Snapshot | null): LoadView | null {
   };
 }
 
+/**
+ * Where the lifter picks the lift's first weight: `to_find` until one is set. Until then neither
+ * the plan nor what the units happen to hold says what to lift.
+ */
+export function readFirstWeight(snapshot: Snapshot | null): 'to_find' | 'applied' | null {
+  const offer = snapshot?.offeredLoad;
+  if (readLoadView(snapshot) === null || offer?.kind !== 'none') return null;
+  if (offer.ask !== undefined) return 'to_find';
+  if (offer.first === undefined) return null;
+  return offer.first.isApplied ? 'applied' : 'to_find';
+}
+
 /** A first weight the lifter picked. Null where the card has none to pick, or not that one. */
 export function firstTarget({ first, ...view }: LoadView, toLbs: number): LoadTarget | null {
   if (first === null || toLbs < first.minLbs || toLbs > first.maxLbs) return null;

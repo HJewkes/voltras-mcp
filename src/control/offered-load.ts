@@ -56,6 +56,8 @@ export interface OfferFacts extends LiftFacts {
   limitLbs: number | undefined;
   /** The lifter has a bar for two units. It orders the question, and answers nothing. */
   hasBar?: boolean;
+  /** The lift a first weight was last set for ({@link liftKey}). */
+  firstLoadOn?: string | undefined;
 }
 
 type UnitsReason = 'units_not_stated' | 'unit_missing' | 'session_missing' | 'which_unit_unclear';
@@ -106,6 +108,8 @@ export interface FirstLoad {
   slots: string[];
   minLbs: number;
   maxLbs: number;
+  /** One was set on this lift already. Until then the units hold whatever they held before. */
+  isApplied: boolean;
 }
 
 export type OfferedLoad = LoadOffer | NoOffer;
@@ -142,7 +146,7 @@ export function workOutOffer(facts: OfferFacts): OfferedLoad {
   if (row.targetWeightScale === undefined) return orFirstLoad(facts, 'scale_not_stored');
   const target = targetUnits(facts);
   if ('reason' in target) return noOffer(target.reason);
-  if (returnLimit.kind === 'unknown') return noOffer('return_load_unknown');
+  if (returnLimit.kind === 'unknown') return orFirstLoad(facts, 'return_load_unknown');
   if (returnLimit.kind === 'held' && !(planned.perUnitLbs <= (returnLimit.upToLbs ?? -1))) {
     return noOffer('return_held');
   }
@@ -180,12 +184,13 @@ function unitsNotStated({ row, units, hasBar }: OfferFacts): NoOffer {
   return { ...noOffer('units_not_stated'), ask: { exerciseId: row.exerciseId, options } };
 }
 
-/** What the plan says cannot be used, and a weight the lifter picks needs nothing from it. */
+/** No planned weight can be used, and one the lifter picks from the lowest up needs none. */
 const FIRST_LOAD_REASONS: readonly NoOfferReason[] = [
   'no_weight',
   'scale_unknown',
   'scale_not_stored',
   'scale_mismatch',
+  'return_load_unknown',
 ];
 
 function orFirstLoad(facts: OfferFacts, reason: NoOfferReason): NoOffer {
@@ -193,19 +198,23 @@ function orFirstLoad(facts: OfferFacts, reason: NoOfferReason): NoOffer {
   const { returnLimit, limitLbs } = facts;
   const target = targetUnits(facts);
   if (!FIRST_LOAD_REASONS.includes(reason) || 'reason' in target) return none;
-  if (returnLimit.kind === 'unknown') return none;
   const { minLbs, stepLbs } = UNIT_LADDER;
   const limits = [UNIT_LADDER.maxLbs, limitLbs, returnLbs(returnLimit)];
   const lowest = Math.min(...limits.filter((lbs) => lbs !== undefined));
   const maxLbs = Math.floor(lowest / stepLbs) * stepLbs;
   // Written so that a limit that is not a number gives none.
   if (!(maxLbs >= minLbs)) return none;
-  const first = { id: offerId(facts), slots: target.slots, minLbs, maxLbs };
+  const isApplied = facts.firstLoadOn === liftKey(facts);
+  const first = { id: offerId(facts), slots: target.slots, minLbs, maxLbs, isApplied };
   return { kind: 'none', reason, message: WHY[reason], first };
 }
 
-/** The most a lift may open with after a break. Undefined: no break holds it. */
-function returnLbs(limit: Exclude<ReturnCap, { kind: 'unknown' }>): number | undefined {
+/** One lift in one workout. */
+export const liftKey = ({ row, units }: Pick<OfferFacts, 'row' | 'units'>): string =>
+  JSON.stringify([row.exerciseId, units.map(({ sessionId }) => sessionId ?? null)]);
+
+/** The most a lift may open with after a break. Undefined: no break says. */
+function returnLbs(limit: ReturnCap): number | undefined {
   if (limit.kind === 'load') return limit.loadLbs;
   return limit.kind === 'held' ? (limit.upToLbs ?? 0) : undefined;
 }

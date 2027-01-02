@@ -292,6 +292,8 @@ export interface ServerState {
   setAsideUnits?: Set<string>;
   /** The plan links "Start workout" made, by assignment id. See `start-links.ts` (VW-1174). */
   startLinks?: Map<string, StartLink>;
+  /** The lift a first weight was last set for, as `liftKey` names it (VW-1298). */
+  firstLoadOn?: string;
   /** See `guided-load-marks.ts`: units seen since the stored marks could not be read (VW-1201). */
   unreadLoadMarks?: Set<string>;
   /** The load each unit was last seen with. See `load-record.ts` (VW-1281). */

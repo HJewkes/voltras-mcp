@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { View, Text, type LayoutChangeEvent } from 'react-native';
 import { Tooltip, getSemanticColors, useOnSurfaceColor } from '@titan-design/react-ui';
 import { SetsRepsLoad, SetStrip, TempoDisplay } from '@titan-design/react-ui/workout';
-import { HEADING_FONT } from '../fonts';
+import { BODY_FONT, HEADING_FONT } from '../fonts';
 import {
   type DashboardModel,
   type SetupCard,
@@ -22,6 +22,7 @@ import {
 import { type MassUnit } from './mass';
 import { BarLoadCaption, BarLoadLockup } from './BarUnits';
 import { type BarLoad } from '../../dashboard/spa/bar-lane';
+import { WEIGHT_TO_FIND } from '../planner/load-words';
 import { derivedTargetsCaption, effortAccessibleLabel, effortCaption } from './live-copy';
 
 const t = getSemanticColors('dark');
@@ -54,7 +55,7 @@ function DerivedTargetsCaption({ session }: { session: SessionModel }) {
   const caption = derivedTargetsCaption(session);
   if (caption === null) return null;
   return (
-    <Text testID="derived-targets-caption" style={{ color, fontSize: 13 }}>
+    <Text testID="derived-targets-caption" style={{ color, fontSize: 13, fontFamily: BODY_FONT }}>
       {caption}
     </Text>
   );
@@ -73,7 +74,7 @@ export function EffortCaption({ effort }: { effort: EffortCell | null }) {
       <Text
         testID="effort-caption"
         accessibilityLabel={effortAccessibleLabel(caption, effort.basis)}
-        style={{ color, fontSize: 13 }}
+        style={{ color, fontSize: 13, fontFamily: BODY_FONT }}
       >
         {caption}
       </Text>
@@ -90,6 +91,8 @@ const HEADER_WIDE = 760;
 /** Targets:name size ratio on the wrapped second line — matches ExerciseHeading (11 / 14). */
 const SET_HEADING_RATIO = 11 / 14;
 const HEADER_NAME_SIZE = 30;
+/** With words for the load, the targets hold one line of a phone at this size. */
+const WORDS_SIZE = 19;
 
 /** Page-header strip height — the rail's 8px bar, thickened for the wall read. */
 const HEADER_STRIP_HEIGHT = 10;
@@ -141,14 +144,25 @@ function AutoArmBadge({
             ...CARD_EDGE,
           }}
         >
-          <Text style={{ color: textColor, fontSize: 11, fontWeight: '700', letterSpacing: 1 }}>
+          <Text
+            style={{
+              color: textColor,
+              fontSize: 11,
+              fontFamily: BODY_FONT,
+              fontWeight: '700',
+              letterSpacing: 1,
+            }}
+          >
             {AUTO_ARM_BADGE_TEXT}
           </Text>
         </View>
       </Tooltip>
       {/* VW-720: which source set this set's stop, so a plan number and an assumed one differ. */}
       {armSource !== null && (
-        <Text testID="auto-arm-source" style={{ color: textColor, fontSize: 13 }}>
+        <Text
+          testID="auto-arm-source"
+          style={{ color: textColor, fontSize: 13, fontFamily: BODY_FONT }}
+        >
           {armSource}
         </Text>
       )}
@@ -320,9 +334,9 @@ export function ExerciseHeader({
             <SetsRepsLoad
               sets={targets.sets}
               reps={targets.reps}
-              load={targets.load}
-              unit={targets.unit}
-              fontSize={targetSize}
+              load={session.isWeightToFind ? WEIGHT_TO_FIND : targets.load}
+              unit={session.isWeightToFind ? '' : targets.unit}
+              fontSize={wrap && session.isWeightToFind ? WORDS_SIZE : targetSize}
             />
             {loadCaption !== null && <BarLoadCaption caption={loadCaption} />}
             <DerivedTargetsCaption session={session} />

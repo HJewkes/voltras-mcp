@@ -226,6 +226,11 @@ describe('the question how two units are joined', () => {
 });
 
 describe('a return from a break', () => {
+  const FROM_THE_LOWEST = {
+    ...{ kind: 'none', reason: 'return_load_unknown' },
+    message: 'It has been a while, and no earlier load says how heavy to start.',
+    first: { slots: ['left', 'right'], minLbs: 5, isApplied: false },
+  };
   /** Back after two months: `trained(3)` closed the break. */
   const window = () => trained(65, 90);
   /** The same break, closed long enough ago that the climb back is running. */
@@ -345,28 +350,28 @@ describe('a return from a break', () => {
     expect(await read()).toMatchObject({ perUnitLbs: 40, basis: 'return_load' });
   });
 
-  it('gives no offer in a window or a climb back with no earlier load for the lift', async () => {
+  it('asks for a first weight in a window or a climb back with no earlier load for the lift', async () => {
     await trained(65, 90, 'cable-crunch');
-    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
+    expect(await read()).toMatchObject(FROM_THE_LOWEST);
     for (const days of [20, 17, 14, 11, 8]) await trained(days, 30, 'cable-crunch');
-    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
+    expect(await read()).toMatchObject(FROM_THE_LOWEST);
   });
 
-  it('gives no offer in a break the lifter declared, with none in the store', async () => {
+  it('asks for a first weight in a break the lifter declared, with none in the store', async () => {
     const at = daysAgo(1);
     const declared = { userId: LOCAL_USER_ID, returnBreakMonths: 3, createdAt: at, updatedAt: at };
     await bench.state.store.putTrainingProfile(declared as never);
-    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
+    expect(await read()).toMatchObject(FROM_THE_LOWEST);
     await trained(1, 90, 'cable-crunch');
-    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
+    expect(await read()).toMatchObject(FROM_THE_LOWEST);
   });
 
-  it('gives no offer on the first day back, before any set', async () => {
+  it('asks for a first weight on the first day back, before any set', async () => {
     vi.setSystemTime(new Date(Date.parse(NOW) + 40 * 24 * 60 * 60 * 1000));
     for (const slot of ['left', 'right']) {
       bench.live(slot).session!.startedAt = new Date().toISOString();
     }
-    expect(await read()).toMatchObject({ kind: 'none', reason: 'return_load_unknown' });
+    expect(await read()).toMatchObject(FROM_THE_LOWEST);
   });
 });
 

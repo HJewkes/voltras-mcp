@@ -11,7 +11,7 @@ import { log } from '../logger.js';
 import { saveUnitsJoined, type UnitsJoined } from '../plan/units-joined.js';
 import type { ServerState } from '../state/server-state.js';
 import { checkMove, setLoad, type LoadResult } from './apply-load.js';
-import { workOutOffer } from './offered-load.js';
+import { liftKey, workOutOffer } from './offered-load.js';
 import { readOfferFacts } from './read-offer.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import { checkThen, Refusal } from './workout-sessions.js';
@@ -39,7 +39,11 @@ export function firstLoadCommand(): ControlCommand {
     level: 'load',
     input: { firstId: z.string().min(1), perUnitLbs: z.number() },
     run: ({ firstId, perUnitLbs }, units) =>
-      checkThen(planFirst(units.state, firstId, perUnitLbs), (plan) => setLoad(units, plan)),
+      checkThen(planFirst(units.state, firstId, perUnitLbs), async ({ lift, ...plan }) => {
+        const result = await setLoad(units, plan);
+        if (result.outcome === 'ok') units.state.firstLoadOn = lift;
+        return result;
+      }),
   });
 }
 
@@ -74,8 +78,9 @@ async function planFirst(
   state: ServerState,
   firstId: string,
   perUnitLbs: number,
-): Promise<LoadResult> {
-  const offer = workOutOffer(await readOfferFacts(state));
+): Promise<LoadResult & { lift: string }> {
+  const facts = await readOfferFacts(state);
+  const offer = workOutOffer(facts);
   if (offer.kind === 'offer' || offer.first?.id !== firstId) {
     throw new Refusal('offer_changed', 'The planned load changed. Read the snapshot again.');
   }
@@ -86,5 +91,5 @@ async function planFirst(
   if (perUnitLbs > offer.first.maxLbs) {
     throw new Refusal('over_return_load', 'That is too heavy after your break.');
   }
-  return { perUnitLbs, slots: offer.first.slots };
+  return { perUnitLbs, slots: offer.first.slots, lift: liftKey(facts) };
 }
