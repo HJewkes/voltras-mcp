@@ -9,6 +9,7 @@ import type { ChannelEvent, ChannelPublisher } from '../../channel-publisher.js'
 import type { FenceableLease } from '../../lease-fence.js';
 
 export interface FakeLease extends FenceableLease {
+  isOnLoan(): boolean;
   /** Whether `clientId` holds the lease — what `fenceHolderOnly` reads (VW-232). */
   isHeldBy(clientId: string): boolean;
   /** Take the device, exactly as a forced `system.lease_acquire` would. */
@@ -34,6 +35,7 @@ export function makeFakeLease(holder?: string): FakeLease {
   return {
     generation: () => epoch,
     isTransferring: () => transferring,
+    isOnLoan: () => false,
     isLoanOver: () => false,
     isHeldBy: (clientId: string) => heldBy !== undefined && clientId === heldBy,
     onChange: (listener: () => void) => {
