@@ -91,7 +91,11 @@ a restart halfway.
 starts it yet. On practice units it only fetches. It stops when you leave the app, and it never runs
 during a workout.
 
-Only a Mac can show these, once the app has a page for sync and you have a server to pair with. They need
+Its page is `screens/sync/`, opened from the last row of Progress. Until the app runs its engine, the page
+shows a made-up sync that asks no server: every code works but `WRONG`. In a browser, the local storage
+entry `made-up-sync` picks the state it starts in, by a name from `made-up-sync.ts`.
+
+Only a Mac can show these, once the page uses the real sync and you have a server to pair with. They need
 a new build (`npm run ios`), because the key store is native code:
 
 - [ ] A server that answers with a redirect gets "No sync server answered", and the computer it points to

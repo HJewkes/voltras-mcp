@@ -21,6 +21,7 @@ const PATHS = [
   '/progress/weight',
   '/progress/lift/cable-row',
   '/progress/workout/s-2027-01-08',
+  '/sync',
 ];
 
 test.each(PATHS)('%s opens one screen, whose own path it is', (path) => {
@@ -46,6 +47,7 @@ test.each([
   ['/review/next', 'program'],
   ['/workout', 'today'],
   ['/build/draft', 'program'],
+  ['/sync', 'progress'],
 ])('%s lights %s', (path, place) => {
   expect(placeOf(parseRoute(path))).toBe(place);
 });

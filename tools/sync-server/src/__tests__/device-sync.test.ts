@@ -185,9 +185,9 @@ describe('on practice units', () => {
     expect(pushes()).toEqual([]);
     expect(sentIds()).toEqual(['real']);
     expect(await phone.sync.view()).toMatchObject({
-      isOn: true,
-      status: 'Sync is on. With practice units it only fetches.',
-      waiting: 'Nothing waiting to be sent',
+      pairing: 'paired',
+      practiceNote: 'Practice units: this device only fetches.',
+      waiting: 'Nothing',
     });
   });
 
@@ -207,7 +207,7 @@ describe('on practice units', () => {
 
     expect(pushes()).toEqual([]);
     expect(server.versions()).toBe(1);
-    expect((await phone.sync.view()).waiting).toBe('Waiting to be sent: 1 workout, 0 rigs');
+    expect((await phone.sync.view()).waiting).toBe('1 workout');
   });
 
   it('a practice workout stays here after a switch to real units', async () => {
@@ -321,7 +321,7 @@ it('makes no request while a workout is open, and syncs when it ends', async () 
 
   expect(server.requests.filter((name) => !name.includes('pair'))).toEqual([]);
   expect(await phone.sync.view()).toMatchObject({
-    problem: 'A workout is open, so sync waits.',
+    trouble: 'A workout is open, so sync waits.',
     listNote: INCOMPLETE,
   });
 
@@ -336,13 +336,8 @@ describe('pairing', () => {
     await phone.train('w-1');
 
     expect(await phone.sync.view()).toEqual({
-      isOn: false,
-      status: 'Sync is off: this device is not paired.',
-      server: null,
-      lastSync: 'Last sync: none yet',
-      problem: null,
-      waiting: 'Waiting to be sent: 1 workout, 0 rigs',
-      listNote: null,
+      ...{ pairing: 'none', server: null, lastSync: 'Not yet', waiting: '1 workout' },
+      ...{ isSyncing: false, trouble: null, practiceNote: null, listNote: null },
     });
     expect(server.requests).toEqual([]);
   });
@@ -384,7 +379,10 @@ describe('pairing', () => {
 
     expect(result.outcome).toBe('cannot_keep_key');
     expect(server.requests).toEqual([]);
-    expect((await phone.sync.view()).status).toContain('could not read its key');
+    expect(await phone.sync.view()).toMatchObject({
+      pairing: 'unknown',
+      trouble: 'This device could not read its sync key.',
+    });
   });
 
   it('claims nothing when the key could not be saved', async () => {
@@ -395,7 +393,7 @@ describe('pairing', () => {
 
     expect(result.outcome).toBe('key_lost');
     expect(result.text).toMatch(/sync-server revoke \S+$/);
-    expect((await phone.sync.view()).isOn).toBe(false);
+    expect((await phone.sync.view()).pairing).toBe('none');
   });
 
   it('ends with unpairing, which keeps the workouts', async () => {
@@ -407,7 +405,7 @@ describe('pairing', () => {
 
     phone.keys.fails = 'remove';
     expect((await phone.sync.unpair()).isOk).toBe(false);
-    expect((await phone.sync.view()).isOn).toBe(true);
+    expect((await phone.sync.view()).pairing).toBe('paired');
     phone.keys.fails = undefined;
     await phone.sync.left();
     phone.sync.returned();
@@ -421,7 +419,7 @@ describe('pairing', () => {
     expect(server.requests).toEqual([]);
     expect(await phone.has('real')).toBe(true);
     // Others may have trained since.
-    expect(await phone.sync.view()).toMatchObject({ isOn: false, listNote: INCOMPLETE });
+    expect(await phone.sync.view()).toMatchObject({ pairing: 'none', listNote: INCOMPLETE });
   });
 
   it('does not come back with a key that an earlier install left', async () => {
@@ -435,7 +433,7 @@ describe('pairing', () => {
     await phone.open();
     await pause();
 
-    expect((await phone.sync.view()).isOn).toBe(false);
+    expect((await phone.sync.view()).pairing).toBe('none');
     expect(phone.keys.key).toBeNull();
     expect(server.requests).toEqual([]);
   });
@@ -456,7 +454,7 @@ describe('the note that a list may be incomplete', () => {
       server.requests.filter((name) => name.startsWith('GET /v1/changes')).length;
     await phone.pair();
     await vi.waitFor(async () => {
-      expect((await phone.sync.view()).problem).toBe('The server cannot be reached.');
+      expect((await phone.sync.view()).trouble).toBe('The server cannot be reached.');
     }, WAIT);
 
     expect((await phone.sync.view()).listNote).toBe(INCOMPLETE);
@@ -506,7 +504,7 @@ describe('the key', () => {
     revokeDevice(server.db, deviceId, new Date());
     void phone.sync.afterSessionEnd(undefined as never, undefined as never);
     await vi.waitFor(async () => {
-      expect((await phone.sync.view()).problem).toContain('Pair this device again');
+      expect((await phone.sync.view()).trouble).toContain('pair again');
     }, WAIT);
     for (const fails of ['write', 'remove', 'read'] as const) {
       phone.keys.fails = fails;
@@ -555,7 +553,7 @@ describe('the key', () => {
     await phone.complete();
     server.onRequest = redirect;
     void phone.sync.afterSessionEnd(undefined as never, undefined as never);
-    await vi.waitFor(async () => expect((await phone.sync.view()).problem).not.toBeNull(), WAIT);
+    await vi.waitFor(async () => expect((await phone.sync.view()).trouble).not.toBeNull(), WAIT);
 
     expect(seen).toEqual([]);
     await new Promise((resolve) => elsewhere.close(resolve));
@@ -574,4 +572,21 @@ it('tells a page when there is something new to show', async () => {
   calls = 0;
   await phone.sync.unpair();
   expect(calls).toBe(0);
+});
+
+it('syncs at once when asked, and says so until that is over', async () => {
+  const phone = await new Phone().open();
+  await phone.pair();
+  await phone.complete();
+  await phone.train('w-1');
+
+  phone.sync.syncNow();
+
+  expect((await phone.sync.view()).isSyncing).toBe(true);
+  await vi.waitFor(async () => expect((await phone.sync.view()).isSyncing).toBe(false), WAIT);
+  expect(sentIds()).toEqual(['w-1']);
+  expect((await phone.sync.view()).lastSync).toMatch(/^Today, \d/);
+  await phone.sync.left();
+  phone.sync.syncNow();
+  expect((await phone.sync.view()).isSyncing).toBe(false);
 });

@@ -15,7 +15,14 @@ import { type SyncKey } from './key.js';
 import { lastRunPath, noteRun, readLastRun, type LastRun } from './last-run.js';
 import { startSync } from './start-sync.js';
 import { type SyncRunner, type SyncTiming } from './sync-runner.js';
-import { syncView, type StoredFacts, type SyncView } from './sync-view.js';
+import {
+  syncView,
+  type PairResult,
+  type StoredFacts,
+  type SyncSource,
+  type SyncView,
+  type UnpairResult,
+} from './sync-view.js';
 
 /** Where a device keeps its key: never in a database, which could be copied. */
 export interface KeyStore {
@@ -33,35 +40,14 @@ export interface DeviceSyncOptions {
   readonly timing?: SyncTiming;
 }
 
-export type PairOutcome =
-  | 'paired'
-  /** Ask the person, then pair again with `replace`. */
-  | 'already_paired'
-  | 'bad_address'
-  | 'code_refused'
-  | 'no_answer'
-  | 'server_refused'
-  | 'cannot_keep_key'
-  | 'key_lost'
-  | 'busy';
-
-export interface PairResult {
-  readonly outcome: PairOutcome;
-  readonly text: string;
-}
-
-export interface UnpairResult {
-  readonly isOk: boolean;
-  readonly text: string;
-}
-
-export class DeviceSync {
+export class DeviceSync implements SyncSource {
   private state: ServerState | undefined;
   private runner: SyncRunner | undefined;
   /** `undefined` until it was read. */
   private key: SyncKey | null | undefined;
   private isAway = false;
   private isUpToDate = false;
+  private isSyncing = false;
   private isPairing = false;
   private canKeepKey = true;
   /** One change of state at a time. */
@@ -104,22 +90,30 @@ export class DeviceSync {
     void this.inTurn(() => this.begin());
   }
 
-  /** Calls `listener` whenever `view` may give something else. Returns what ends that. */
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
+  syncNow(): void {
+    if (this.runner === undefined) return;
+    this.isSyncing = true;
+    this.runner.nudge();
+    this.changed();
+  }
+
   async view(): Promise<SyncView> {
     await this.inTurn(() => this.readKey());
-    return syncView({
+    const facts = {
       server: this.key?.server ?? null,
       canKeepKey: this.canKeepKey,
       fetchOnly: this.state?.config.adapter === 'mock',
       lastRun: readLastRun(this.lastRunFile),
       stored: await this.readStored(),
+      isSyncing: this.isSyncing,
       isUpToDate: this.isUpToDate,
-    });
+    };
+    return syncView(facts, new Date());
   }
 
   async pair(address: string, code: string, { replace = false } = {}): Promise<PairResult> {
@@ -141,13 +135,13 @@ export class DeviceSync {
       const { deviceId } = this.key;
       await this.end();
       if (await this.forgetKey()) {
-        const kept = 'Your workouts stay here, and what was sent stays on the server.';
-        result = { isOk: true, text: `Unpaired. ${kept}\n${revokeHint(deviceId)}` };
+        result = { isOk: true, text: `Unpaired. ${revokeHint(deviceId)}` };
       } else {
         result = { isOk: false, text: 'The key could not be deleted. Try again.' };
         await this.begin();
       }
     });
+    this.changed();
     return result;
   }
 
@@ -250,6 +244,7 @@ export class DeviceSync {
       },
     );
     log.info('sync is on');
+    this.changed();
   }
 
   private async end(): Promise<void> {
@@ -258,9 +253,12 @@ export class DeviceSync {
     await runner?.stop({ atOnce: true });
     // Others may have trained by the time it runs again.
     this.isUpToDate = false;
+    this.isSyncing = false;
+    this.changed();
   }
 
   private noteRun(outcome: LastRun['outcome']): void {
+    this.isSyncing = false;
     this.isUpToDate = outcome === 'done';
     try {
       noteRun(this.lastRunFile, outcome, new Date());
@@ -297,4 +295,4 @@ const PAIR_FAILURES = {
 } as const;
 
 const revokeHint = (deviceId: string): string =>
-  `To end the old key too, run this on the server: sync-server revoke ${deviceId}`;
+  `To end the old key too, run this on the server:\nsync-server revoke ${deviceId}`;

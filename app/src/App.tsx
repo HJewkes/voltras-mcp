@@ -7,17 +7,22 @@ import { BuildScreen } from '../screens/build/BuildScreen';
 import { ProgramScreen } from '../screens/program/ProgramScreen';
 import { ProgressScreen } from '../screens/progress/ProgressScreen';
 import { ReviewScreen } from '../screens/review/ReviewScreen';
+import { createMadeUpSync } from '../screens/sync/made-up-sync';
+import { SyncScreen } from '../screens/sync/SyncScreen';
+import { SyncProvider } from '../screens/sync/use-sync';
 import { TodayScreen } from '../screens/today/TodayScreen';
 import { WorkoutScreen } from '../screens/workout/WorkoutScreen';
 import { useTitanFonts } from './fonts';
 import { Frame } from './frame/Frame';
 import { NavigationProvider, useNavigation } from './frame/navigation';
 import { keptAnswers } from './kept-answers';
+import { madeUpSyncState } from './made-up-sync-state';
 import { shareThemeWithSheets } from './theme-variables';
 
 shareThemeWithSheets();
 
 const source = createMadeUpSource('workout', keptAnswers);
+const sync = createMadeUpSync(madeUpSyncState());
 
 function OpenScreen() {
   const { route } = useNavigation();
@@ -34,6 +39,8 @@ function OpenScreen() {
       return <ReviewScreen route={route} />;
     case 'progress':
       return <ProgressScreen route={route} />;
+    case 'sync':
+      return <SyncScreen />;
   }
 }
 
@@ -45,11 +52,13 @@ export function App() {
       <ThemeProvider mode="dark">
         <StatusBar barStyle="light-content" />
         <PlannerProvider source={source}>
-          <NavigationProvider>
-            <Frame>
-              <OpenScreen />
-            </Frame>
-          </NavigationProvider>
+          <SyncProvider source={sync}>
+            <NavigationProvider>
+              <Frame>
+                <OpenScreen />
+              </Frame>
+            </NavigationProvider>
+          </SyncProvider>
         </PlannerProvider>
       </ThemeProvider>
     </SafeAreaProvider>

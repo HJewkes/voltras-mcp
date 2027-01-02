@@ -23,13 +23,48 @@ const SCREENS = [
   { path: 'progress', title: 'Progress' },
   { path: 'build', title: 'Build a block' },
   { path: 'review', title: 'Your week' },
+  { path: 'progress', title: 'Progress', name: 'progress-incomplete', sync: 'waiting' },
+  ...[
+    { name: 'unpaired' },
+    { name: 'code-refused', sync: 'unpaired', steps: fillInWrongCode },
+    { name: 'paired' },
+    { name: 'waiting' },
+    { name: 'syncing' },
+    { name: 'practice' },
+    { name: 'unreachable' },
+    { name: 'unauthorized' },
+    { name: 'workout-open' },
+    { name: 'no-key' },
+    { name: 'unpair-asks', sync: 'paired', steps: (page) => tap(page, 'Unpair') },
+    { name: 'after-unpair', sync: 'paired', steps: unpair },
+  ].map((shot) => ({
+    ...{ sync: shot.name, ...shot },
+    ...{ path: 'sync', title: 'Sync', name: `sync-${shot.name}` },
+  })),
 ];
+/** Pages open at once, so that a busy computer still draws them all. */
+const AT_ONCE = 6;
 const CONTENT_TYPES = {
   '.css': 'text/css',
   '.html': 'text/html',
   '.js': 'text/javascript',
   '.ttf': 'font/ttf',
 };
+
+const tap = (page, name) => page.getByRole('button', { name, exact: true }).click();
+
+async function fillInWrongCode(page) {
+  await page.getByLabel('Server address').fill('https://sync.example.ts.net');
+  await page.getByLabel('One-time code').fill('WRONG');
+  await tap(page, 'Pair');
+  await page.getByText('That code did not work').waitFor();
+}
+
+async function unpair(page) {
+  await tap(page, 'Unpair');
+  await tap(page, 'Unpair');
+  await page.getByText('Unpaired.').waitFor();
+}
 
 function serve(request, response) {
   const { pathname } = new URL(request.url, 'http://localhost');
@@ -67,18 +102,27 @@ async function capture(page, file, attemptsLeft = 3) {
   }
 }
 
-async function photograph(browser, url, { path: screen, title }, [size, viewport]) {
-  const name = `${screen}-${size}`;
+/** `sync` is a name from MADE_UP_STATES in screens/sync/made-up-sync.ts. */
+async function photograph(browser, url, shot, [size, viewport]) {
+  const { path: screen, title, name: shotName = screen, sync, steps } = shot;
+  const name = `${shotName}-${size}`;
   const page = await browser.newPage({ viewport, deviceScaleFactor: 2 });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
     if (message.type() === 'error') errors.push(`${message.text()} (${message.location().url})`);
   });
+  if (sync !== undefined) {
+    await page.addInitScript(
+      (state) => globalThis.localStorage.setItem('made-up-sync', state),
+      sync,
+    );
+  }
   await page.goto(`${url}#/${screen}`);
   const heading = page.getByRole('heading', { name: title });
   await heading.waitFor();
   const look = await heading.getByText(title).evaluate(readHeading);
+  await steps?.(page);
   await capture(page, path.join(PHOTOS_DIR, `${name}.png`));
   await page.close();
   if (!look.isFontLoaded || !look.fontFamily.includes('Space Grotesk')) {
@@ -96,8 +140,11 @@ const url = `http://127.0.0.1:${server.address().port}/`;
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL });
 const errors = [];
 for (const size of Object.entries(SIZES)) {
-  const shots = SCREENS.map((screen) => photograph(browser, url, screen, size));
-  errors.push(...(await Promise.all(shots)).flat());
+  for (let from = 0; from < SCREENS.length; from += AT_ONCE) {
+    const shots = SCREENS.slice(from, from + AT_ONCE);
+    const found = await Promise.all(shots.map((shot) => photograph(browser, url, shot, size)));
+    errors.push(...found.flat());
+  }
 }
 await browser.close();
 server.close();

@@ -14,6 +14,8 @@ export interface SyncFacts {
   readonly lastRun: LastRun | null;
   /** `null` while the store is closed. */
   readonly stored: StoredFacts | null;
+  /** Someone asked for a run, and it is not over. */
+  readonly isSyncing: boolean;
   /** True once a run has got everything since sync was last started. */
   readonly isUpToDate: boolean;
 }
@@ -27,49 +29,85 @@ export interface StoredFacts {
 }
 
 export interface SyncView {
-  readonly isOn: boolean;
-  /** On or off, and why. */
-  readonly status: string;
+  /** `unknown` when the device would not give its key. Then nothing can be paired either. */
+  readonly pairing: 'none' | 'paired' | 'unknown';
   readonly server: string | null;
   readonly lastSync: string;
-  /** What kept the last run from getting everything done. */
-  readonly problem: string | null;
+  /** What has still to be sent. `null` while that cannot be read. */
   readonly waiting: string | null;
+  /** True from a tap on "Sync now" until that run is over. */
+  readonly isSyncing: boolean;
+  /** What is wrong, in one line. */
+  readonly trouble: string | null;
+  /** That this device only fetches, and why. */
+  readonly practiceNote: string | null;
   /** Show it with every list of workouts. */
   readonly listNote: string | null;
 }
 
+/** What the page for sync can see and do. `DeviceSync` is the real one. */
+export interface SyncSource {
+  view(): Promise<SyncView>;
+  /** Calls `listener` whenever `view` may give something else. Returns what ends that. */
+  subscribe(listener: () => void): () => void;
+  pair(address: string, code: string): Promise<PairResult>;
+  unpair(): Promise<UnpairResult>;
+  /** Returns at once. */
+  syncNow(): void;
+}
+
+export type PairOutcome =
+  | 'paired'
+  /** Ask the person, then pair again with `replace`. */
+  | 'already_paired'
+  | 'bad_address'
+  | 'code_refused'
+  | 'no_answer'
+  | 'server_refused'
+  | 'cannot_keep_key'
+  | 'key_lost'
+  | 'busy';
+
+export interface PairResult {
+  readonly outcome: PairOutcome;
+  readonly text: string;
+}
+
+export interface UnpairResult {
+  readonly isOk: boolean;
+  readonly text: string;
+}
+
 export const INCOMPLETE = 'This list may be incomplete.';
+export const PRACTICE_NOTE = 'Practice units: this device only fetches.';
+const NO_KEY = 'This device could not read its sync key.';
 
 const PROBLEMS: Readonly<Record<Exclude<LastRun['outcome'], 'done'>, string>> = {
   workout_open: 'A workout is open, so sync waits.',
   unreachable: 'The server cannot be reached.',
-  unauthorized: 'The server does not accept the key. Pair this device again.',
+  unauthorized: 'The server does not accept the key. Unpair, then pair again.',
   server_error: 'The server failed.',
   server_changed: 'The server was replaced. The next sync goes on.',
   failed: 'The last sync failed. It will try again.',
 };
 
-export function syncView(facts: SyncFacts): SyncView {
-  const { server, lastRun, stored } = facts;
-  const isOn = server !== null;
+export function syncView(facts: SyncFacts, now: Date): SyncView {
+  const { server, canKeepKey, lastRun, stored } = facts;
+  const isPaired = server !== null;
   return {
-    isOn,
-    status: statusOf(facts),
+    pairing: !canKeepKey ? 'unknown' : isPaired ? 'paired' : 'none',
     server,
-    lastSync: `Last sync: ${lastRun?.doneAt == null ? 'none yet' : asTime(lastRun.doneAt)}`,
-    problem:
-      !isOn || lastRun === null || lastRun.outcome === 'done' ? null : PROBLEMS[lastRun.outcome],
+    lastSync: lastRun?.doneAt == null ? 'Not yet' : asTime(new Date(lastRun.doneAt), now),
     waiting: stored === null ? null : waitingText(stored.waiting),
+    isSyncing: facts.isSyncing,
+    trouble: !canKeepKey ? NO_KEY : isPaired ? problemOf(lastRun) : null,
+    practiceNote: isPaired && facts.fetchOnly ? PRACTICE_NOTE : null,
     listNote: mayBeIncomplete(facts) ? INCOMPLETE : null,
   };
 }
 
-function statusOf({ server, canKeepKey, fetchOnly }: SyncFacts): string {
-  if (!canKeepKey) return 'Sync is off: this device could not read its key.';
-  if (server === null) return 'Sync is off: this device is not paired.';
-  return fetchOnly ? 'Sync is on. With practice units it only fetches.' : 'Sync is on.';
-}
+const problemOf = (lastRun: LastRun | null): string | null =>
+  lastRun === null || lastRun.outcome === 'done' ? null : PROBLEMS[lastRun.outcome];
 
 /**
  * True unless everything is known to be here. A list that lacks workouts must not look whole, so
@@ -82,11 +120,16 @@ function mayBeIncomplete({ server, canKeepKey, stored, isUpToDate }: SyncFacts):
   return !isUpToDate || stored.parked > 0;
 }
 
-const asTime = (iso: string): string => new Date(iso).toLocaleString();
-
-function waitingText({ workouts, rigs }: Waiting): string {
-  if (workouts + rigs === 0) return 'Nothing waiting to be sent';
-  return `Waiting to be sent: ${count(workouts, 'workout')}, ${count(rigs, 'rig')}`;
+function asTime(at: Date, now: Date): string {
+  const time = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const isToday = at.toDateString() === now.toDateString();
+  return `${isToday ? 'Today' : at.toLocaleDateString([], { day: 'numeric', month: 'short' })}, ${time}`;
 }
 
-const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+function waitingText({ workouts, rigs }: Waiting): string {
+  const parts = [count(workouts, 'workout'), count(rigs, 'rig')].filter((part) => part !== null);
+  return parts.length === 0 ? 'Nothing' : parts.join(', ');
+}
+
+const count = (n: number, word: string): string | null =>
+  n === 0 ? null : `${n} ${word}${n === 1 ? '' : 's'}`;
