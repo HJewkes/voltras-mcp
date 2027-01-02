@@ -1,0 +1,325 @@
+{
+  "kind": "workout",
+  "docId": "session-1",
+  "schema": 1,
+  "body": {
+    "deleted": false,
+    "session": {
+      "started_at": "2026-03-02T12:00:00.000Z",
+      "ended_at": "2026-03-02T13:00:00.000Z",
+      "exercise_id": null,
+      "exercise_name": null,
+      "notes": null,
+      "user_id": "local",
+      "bilateral_group_id": null,
+      "source": "local",
+      "catalog_version": null,
+      "diet_phase": null,
+      "lifter": null,
+      "pre_session_carbs_level": null,
+      "pre_session_carbs_hours_since_meal": null,
+      "kind": "training",
+      "closed_by": null
+    },
+    "sets": [
+      {
+        "row": {
+          "id": "set-a",
+          "user_id": "local",
+          "started_at": "2026-03-02T12:00:00.000Z",
+          "ended_at": "2026-03-02T12:00:40.000Z",
+          "partial": 0,
+          "partial_reason": null,
+          "training_mode": null,
+          "weight_lbs": 42.5,
+          "exercise_id": "made-up-row",
+          "set_purpose": "working",
+          "set_index_in_session": null,
+          "device_id": null,
+          "side": "left",
+          "slot": null,
+          "bilateral_group_id": null,
+          "group_source": null,
+          "chains_lbs": null,
+          "damper_level": null,
+          "eccentric_pct": null,
+          "inverse_chains_lbs": null,
+          "assist_mode": null,
+          "settings_json": null,
+          "settings_hash": null,
+          "firmware_rep_count": null,
+          "firmware_peak_force_lbs": null,
+          "firmware_peak_power": null,
+          "firmware_time_to_peak_ms": null,
+          "firmware_summary_duration_ms": null,
+          "firmware_reps_json": null,
+          "sample_rate_hz": null,
+          "position_units": null,
+          "velocity_units": null,
+          "derive_version": null,
+          "auto_created_by": null,
+          "upgraded": null,
+          "lifter": null,
+          "battery_pct": null,
+          "rest_before_sec": null,
+          "source": "local",
+          "effort_context_json": null,
+          "cue_record_json": null,
+          "capture": null,
+          "logged_reps": null,
+          "load_basis": null,
+          "purpose_stated": null,
+          "limb": "left",
+          "coupling": null,
+          "rig_id": "rig-1"
+        },
+        "statedEffort": {
+          "kind": "exact",
+          "rir": 2
+        },
+        "reps": [
+          {
+            "id": "set-a-rep-1",
+            "rep_index": 1,
+            "payload": "{\"b\":1.0, \"a\":\"é\"}"
+          },
+          {
+            "id": "set-a-rep-2",
+            "rep_index": 2,
+            "payload": "{}"
+          }
+        ]
+      },
+      {
+        "row": {
+          "id": "set-b",
+          "user_id": "local",
+          "started_at": "2026-03-02T12:00:00.000Z",
+          "ended_at": "2026-03-02T12:00:40.000Z",
+          "partial": 0,
+          "partial_reason": null,
+          "training_mode": null,
+          "weight_lbs": 42.5,
+          "exercise_id": "made-up-row",
+          "set_purpose": "working",
+          "set_index_in_session": null,
+          "device_id": null,
+          "side": null,
+          "slot": null,
+          "bilateral_group_id": null,
+          "group_source": null,
+          "chains_lbs": null,
+          "damper_level": null,
+          "eccentric_pct": null,
+          "inverse_chains_lbs": null,
+          "assist_mode": null,
+          "settings_json": null,
+          "settings_hash": null,
+          "firmware_rep_count": null,
+          "firmware_peak_force_lbs": null,
+          "firmware_peak_power": null,
+          "firmware_time_to_peak_ms": null,
+          "firmware_summary_duration_ms": null,
+          "firmware_reps_json": null,
+          "sample_rate_hz": null,
+          "position_units": null,
+          "velocity_units": null,
+          "derive_version": null,
+          "auto_created_by": null,
+          "upgraded": null,
+          "lifter": null,
+          "battery_pct": null,
+          "rest_before_sec": null,
+          "source": "local",
+          "effort_context_json": null,
+          "cue_record_json": null,
+          "capture": null,
+          "logged_reps": null,
+          "load_basis": null,
+          "purpose_stated": null,
+          "limb": null,
+          "coupling": null,
+          "rig_id": null
+        },
+        "statedEffort": {
+          "kind": "at_least",
+          "rir": 4
+        },
+        "reps": [
+          {
+            "id": "set-b-rep-1",
+            "rep_index": 1,
+            "payload": "{\"b\":1.0, \"a\":\"é\"}"
+          },
+          {
+            "id": "set-b-rep-2",
+            "rep_index": 2,
+            "payload": "{}"
+          }
+        ]
+      },
+      {
+        "row": {
+          "id": "set-c",
+          "user_id": "local",
+          "started_at": "2026-03-02T12:00:00.000Z",
+          "ended_at": "2026-03-02T12:00:40.000Z",
+          "partial": 0,
+          "partial_reason": null,
+          "training_mode": null,
+          "weight_lbs": 42.5,
+          "exercise_id": "made-up-row",
+          "set_purpose": "working",
+          "set_index_in_session": null,
+          "device_id": null,
+          "side": null,
+          "slot": null,
+          "bilateral_group_id": null,
+          "group_source": null,
+          "chains_lbs": null,
+          "damper_level": null,
+          "eccentric_pct": null,
+          "inverse_chains_lbs": null,
+          "assist_mode": null,
+          "settings_json": "{\"z\": 1, \"a\": 2}",
+          "settings_hash": null,
+          "firmware_rep_count": null,
+          "firmware_peak_force_lbs": null,
+          "firmware_peak_power": null,
+          "firmware_time_to_peak_ms": null,
+          "firmware_summary_duration_ms": null,
+          "firmware_reps_json": null,
+          "sample_rate_hz": null,
+          "position_units": null,
+          "velocity_units": null,
+          "derive_version": null,
+          "auto_created_by": null,
+          "upgraded": null,
+          "lifter": null,
+          "battery_pct": null,
+          "rest_before_sec": null,
+          "source": "local",
+          "effort_context_json": null,
+          "cue_record_json": null,
+          "capture": "logged",
+          "logged_reps": 8,
+          "load_basis": null,
+          "purpose_stated": null,
+          "limb": null,
+          "coupling": null,
+          "rig_id": null
+        },
+        "statedEffort": null,
+        "reps": [
+          {
+            "id": "set-c-rep-1",
+            "rep_index": 1,
+            "payload": "{\"b\":1.0, \"a\":\"é\"}"
+          },
+          {
+            "id": "set-c-rep-2",
+            "rep_index": 2,
+            "payload": "{}"
+          }
+        ]
+      }
+    ],
+    "deletedSets": [
+      {
+        "id": "set-gone-1",
+        "deletedAt": "2026-03-02T12:00:00.000Z"
+      },
+      {
+        "id": "set-gone-2",
+        "deletedAt": "2026-03-02T12:00:00.000Z"
+      }
+    ],
+    "reports": [
+      {
+        "id": "report-1",
+        "user_id": "local",
+        "set_id": null,
+        "muscle_group": null,
+        "kind": "checkin",
+        "question_code": null,
+        "value_num": null,
+        "value_text": null,
+        "recorded_at": "2026-03-02T12:00:00.000Z"
+      },
+      {
+        "id": "report-2",
+        "user_id": "local",
+        "set_id": "set-a",
+        "muscle_group": null,
+        "kind": "set_note",
+        "question_code": null,
+        "value_num": null,
+        "value_text": "Grip slipped on the last one 💪",
+        "recorded_at": "2026-03-02T12:00:00.000Z"
+      }
+    ],
+    "links": [
+      {
+        "target": "planned_exercise",
+        "targetId": "planned-1",
+        "assignedAt": "2026-03-02T12:00:00.000Z"
+      },
+      {
+        "target": "workout_template",
+        "targetId": "template-1",
+        "assignedAt": "2026-03-02T12:00:00.000Z"
+      }
+    ],
+    "deletedLinks": [
+      {
+        "target": "planned_exercise",
+        "targetId": "planned-0",
+        "deletedAt": "2026-03-02T12:00:00.000Z"
+      },
+      {
+        "target": "workout_template",
+        "targetId": "template-0",
+        "deletedAt": "2026-03-02T12:00:00.000Z"
+      }
+    ],
+    "idleReps": [
+      {
+        "id": "idle-1",
+        "user_id": null,
+        "device_id": null,
+        "slot": null,
+        "side": null,
+        "observed_at": "2026-03-02T12:00:00.000Z",
+        "weight_lbs": 20,
+        "payload": null
+      },
+      {
+        "id": "idle-2",
+        "user_id": null,
+        "device_id": null,
+        "slot": null,
+        "side": null,
+        "observed_at": "2026-03-02T12:00:00.000Z",
+        "weight_lbs": null,
+        "payload": "{}"
+      }
+    ],
+    "rigs": [
+      {
+        "id": "rig-1",
+        "user_id": "local",
+        "name": "Made-up bar",
+        "moving_mass_lbs": null,
+        "friction_lbs": null,
+        "uncertainty_lbs": null,
+        "method": null,
+        "measured_at": null,
+        "created_at": "2026-03-02T12:00:00.000Z"
+      }
+    ]
+  },
+  "bodyHash": "64f160ed6c6158b090b92919d1237db8f14246483b9012d8c584a85f3ffc5eaf",
+  "parents": [],
+  "notes": [],
+  "versionId": "4026f7c9ee594a42f07e454d13e2bdc92deb992375cd5bf831c5ba63faf0b881"
+}
