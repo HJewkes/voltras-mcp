@@ -273,7 +273,8 @@ import type { ReplayRecord } from '../state/replay-record.js';
 import type { RestTimerRegistry } from '../state/rest-timer.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
 import { readFreshness, type Freshness } from '../control/freshness.js';
-import { controlIncludes, type DashboardControl } from '../control/release-load.js';
+import { controlIncludes } from '../control/control-level.js';
+import type { DashboardControl } from '../control/release-load.js';
 import type { CommandReport, CommandSource, ControlCommand } from '../control/run-command.js';
 import { publishCommandEvent, publishUiAction } from '../state/ui-action-event.js';
 import {
