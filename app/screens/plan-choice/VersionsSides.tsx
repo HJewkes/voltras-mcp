@@ -4,6 +4,11 @@ import type { PlanVersion, VersionsQuestion } from '../../../src/ui/plan-choice/
 import { arrivalText, deviceName } from '../../../src/ui/plan-choice/words';
 import { Words } from '../../../src/ui/planner/parts/Words';
 
+const KEEP_BOTH =
+  'Keep both: you train the one you pick, and the other goes to your archived programs.';
+const KEEP_ALL =
+  'Keep all: you train the one you pick, and the others go to your archived programs.';
+
 interface VersionsSidesProps {
   question: VersionsQuestion;
   picked: string | null;
@@ -12,8 +17,10 @@ interface VersionsSidesProps {
 
 export function VersionsSides({ question, picked, onPick }: VersionsSidesProps) {
   const { versions, comparisons } = question;
-  const nameOf = (versionId: string): string =>
-    fullName(versions.find((one) => one.versionId === versionId)!, versions);
+  const nameOf = (versionId: string): string => {
+    const version = versions.find((one) => one.versionId === versionId)!;
+    return fullName(version, versions);
+  };
   return (
     <>
       <Sides label="Versions of your plan">
@@ -28,9 +35,7 @@ export function VersionsSides({ question, picked, onPick }: VersionsSidesProps) 
         ))}
       </Sides>
       <Words isDim size={15}>
-        {versions.length === 2
-          ? 'Keep both: you train the one you pick, and the other goes to your archived programs.'
-          : 'Keep all: you train the one you pick, and the others go to your archived programs.'}
+        {versions.length === 2 ? KEEP_BOTH : KEEP_ALL}
       </Words>
       {comparisons.map(({ first, second, groups }) => (
         <Changes
