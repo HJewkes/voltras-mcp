@@ -37,10 +37,11 @@ type Offer<C = WeekChange> = C extends WeekChange
   ? Omit<C, 'key' | 'reason' | 'evidence' | 'basedOn'>
   : never;
 
+const MADE_UP = { code: 'made_up', text: 'Made up.', numbers: [] };
+
 const apply = (offer: Offer, week = WEEK): PlannedWeek => {
-  const reason = { code: 'made_up', text: 'Made up.', numbers: [] };
-  const change = { ...offer, key: 'k', reason, evidence: [], basedOn: 'b' } as WeekChange;
-  return applyChange(week, change, 'intermediate');
+  const change = { ...offer, key: 'k', reason: MADE_UP, evidence: [], basedOn: 'b' } as WeekChange;
+  return applyChange(week, change, { tier: 'intermediate' });
 };
 
 const changedRows = (after: PlannedWeek): string[] => {
@@ -54,9 +55,9 @@ const changedRows = (after: PlannedWeek): string[] => {
 describe('an easier stretch', () => {
   it.each([
     ['session', ['Monday/press']],
-    ['half_week', ['Thursday/press', 'Monday/press']],
-    ['week', ['Thursday/press', 'Monday/press', 'Saturday/press']],
-  ] as const)('of a %s eases only the tired lift, from the first day', (scope, rows) => {
+    ['half_week', ['Thursday/press', 'Thursday/curl', 'Monday/press', 'Monday/curl']],
+    ['week', WEEKDAYS.flatMap((day) => [`${day}/press`, `${day}/curl`])],
+  ] as const)('of a %s eases the tired lift, or every lift past one session', (scope, rows) => {
     expect(changedRows(apply({ kind: 'easy', scope, muscles: ['chest'] }))).toEqual(rows);
   });
 
@@ -79,6 +80,20 @@ describe('an easier stretch', () => {
     const after = apply({ kind: 'easy', scope: 'week', muscles: ['chest'] }, week);
 
     expect(after.days[0]!.lifts[0]).toMatchObject({ sets: 2, weight });
+  });
+});
+
+describe('a swap after an easier stretch', () => {
+  it('brings the new lift in lighter on the easy days only', () => {
+    const from = { rule: 'last_working_sets', on: '2030-01-01', liftedLbs: 40 } as const;
+    const load = { kind: 'known', lbs: 40, scale: 'each_unit', from } as const;
+    const offer = { kind: 'swap', from: PRESS, to: 'cable-chest-fly', load } as const;
+    const change = { ...offer, key: 'k', evidence: [], basedOn: 'b', reason: MADE_UP } as const;
+    const alreadyEasy = { scope: 'half_week', muscles: ['chest', 'biceps'] } as const;
+
+    const after = applyChange(WEEK, change, { tier: 'intermediate', alreadyEasy });
+
+    expect(after.days.map(({ lifts }) => lifts[0]!.weight?.lbs)).toEqual([20, 20, 40]);
   });
 });
 

@@ -37,6 +37,9 @@ import { readTopLoadTrend } from './plan-brief-advisories.js';
 import { calendarOf, placedBlocks } from './plan-schedule-tools.js';
 import { getTierSignal } from './tier-signal.js';
 
+/** A block draft's `advisory_decisions.code`. */
+export const BLOCK_DRAFT_CODE = 'block_draft';
+
 /** What the lifter says for one draft, and the clock. */
 export interface CoachAsked extends Pick<
   CoachInput,
