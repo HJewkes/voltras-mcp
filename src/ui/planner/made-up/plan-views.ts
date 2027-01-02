@@ -17,7 +17,8 @@ import type {
   WorkoutView,
 } from '../types.js';
 import { NO_EDITS, type DayEdits } from './answers.js';
-import { because, CHANGES, type PlanRow } from './blocks.js';
+import { CHANGES, type PlanRow } from './blocks.js';
+import { because } from './reasons.js';
 import { carriedLoad } from './draft.js';
 import {
   attendanceOf,
@@ -34,7 +35,14 @@ import {
 } from './dress.js';
 import { isCompound, liftFor, specFor } from './lifts.js';
 import { inWeek, liftPoints, minutesOf, muscleSets, setsDone, weighInsUntil } from './log.js';
-import { weekWith, type Year, type YearBlock, type YearDay, type YearWeek } from './year.js';
+import {
+  WAY_BACK,
+  weekWith,
+  type Year,
+  type YearBlock,
+  type YearDay,
+  type YearWeek,
+} from './year.js';
 
 export const found = <V>(view: V): PlannerRead<V> => ({ kind: 'found', view });
 export const NONE = { kind: 'none' } as const;
@@ -159,9 +167,9 @@ function backNews({ log, today, current }: Year): TodayNews {
     blockId: current.blockId,
     blockEndsOn: current.endsOn,
     reasons: [
-      because('return_window', 'This week is 80% of your last loads, same sets, no dumbbells.'),
+      WAY_BACK,
       because('return_effort', 'Stop with about 5 reps left in you.'),
-      because('climb_back', 'Next week climbs halfway back.'),
+      because('climb_next_week', 'Next week climbs halfway back.'),
     ],
   };
 }

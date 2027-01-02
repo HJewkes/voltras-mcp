@@ -2,17 +2,17 @@
 // worked out from this, so two screens cannot disagree.
 
 import { RE_ENTRY_RULES, rampSteps, scaleReEntryLoad } from '../../../analytics/re-entry.js';
+import { COACH_NUMBERS } from '../../../coaching/numbers.js';
 import { addDays, mondayOf } from '../dates.js';
+import { EASY_WEEK, firstWeekBack } from '../reason-words.js';
 import type { BlockSummary, DayStatus, WeekKind } from '../types.js';
 import type { Reason } from '../../../coaching/types.js';
-import { NOTHING_GIVEN, type Given } from './answers.js';
+import { NOTHING_GIVEN, type Given, type TakenOffers } from './answers.js';
 import {
-  because,
   CHANGES,
   CURRENT,
   DAYS,
-  EASY,
-  ESTIMATE,
+  easyReps,
   NEXT_ID,
   NEXT_START,
   nowPlan,
@@ -27,11 +27,12 @@ import {
   DEFAULT_ANSWERS,
   draftEnd,
   makeDraft,
-  repsIn,
+  isEasyWeek,
   type Draft,
   type DraftRow,
 } from './draft.js';
 import { specFor } from './lifts.js';
+import { BY_RULE, because } from './reasons.js';
 import { logUntil, type Session } from './log.js';
 
 /** The days the made-up year can be opened on. */
@@ -98,9 +99,15 @@ function weekAt(head: WeekHead, rowsFor: (day: DayKey) => PlanRow[], facts: Fact
   );
   return { ...head, endsOn: addDays(head.startsOn, 6), days };
 }
-const numbered = ({ id, weeks }: BlockSpec, index: number, startsOn: string): WeekHead => ({
+const numbered = (
+  { id, weeks, hasNoEasyWeek }: BlockSpec,
+  index: number,
+  startsOn: string,
+): WeekHead => ({
   ...{ weekId: `${id}-w${index}`, index, startsOn },
-  ...(index === weeks ? { kind: 'easy', note: EASY } : { kind: 'normal', note: null }),
+  ...(index === weeks && hasNoEasyWeek !== true
+    ? { kind: 'easy', note: EASY_WEEK }
+    : { kind: 'normal', note: null }),
 });
 const weekNumbers = ({ weeks }: BlockSpec): number[] =>
   Array.from({ length: weeks }, (_, i) => i + 1);
@@ -120,8 +127,9 @@ function blockOf(spec: BlockSpec, status: BlockSummary['status'], weeks: YearWee
 
 const AWAY_DAYS = 28;
 const RETURN_FACTOR = RE_ENTRY_RULES.short.value.loadFactor ?? 1;
-const WAY_BACK = because('return_window', '80% of your last loads, and no dumbbells.');
-const CLIMBING = because('climb_back', 'Halfway back to your last loads.');
+/** What the card and the first week back both say. */
+export const WAY_BACK = firstWeekBack(RETURN_FACTOR, true);
+const CLIMBING = because('week_climb', 'Halfway back to your last loads.');
 const settledBy = (week: number): Known => ({ answers: {}, week });
 
 /** The app's own rule after 15 to 28 days off. A bar is worked out for each unit. */
@@ -140,7 +148,7 @@ function returnRows(day: DayKey, step: 'back' | 'climb'): PlanRow[] {
       {
         ...row,
         ...{ load, since, rule: isBack ? 'return_window' : 'climb_back' },
-        reason: isBack ? WAY_BACK : CLIMBING,
+        reason: isBack ? BY_RULE.justBack : BY_RULE.climbBack(row.liftId, row.load ?? 0),
       },
     ];
   });
@@ -150,11 +158,11 @@ const resumedRows = (day: DayKey): PlanRow[] =>
   nowPlan(2, day, settledBy(2)).map((row) => ({
     ...row,
     since: { kind: 'not_known' },
-    reason: because('back_at_load', 'Back at the load you had before the break.'),
+    reason: BY_RULE.climbBack(row.liftId, row.load ?? 0),
   }));
 
 function breakWeeks(facts: Facts): YearWeek[] {
-  const note = because('away', 'No training.');
+  const note = because('week_away', 'No training.');
   const away = { weekId: 'b9-away', index: null, kind: 'away', note, days: [] } as const;
   const back = { index: null, kind: 'return' } as const;
   return [
@@ -193,28 +201,34 @@ function currentBlock(known: Known, facts: Facts): YearBlock {
   return blockOf(CURRENT, 'now', weeks);
 }
 
-const AFTER_FIRST = because('after_week_one', 'Set after your first session.');
-export function draftPlanRow(row: DraftRow, week: number): PlanRow {
+export function draftPlanRow(row: DraftRow, week: number, draft: Draft): PlanRow {
   const { sets, load } = row.weeks[week] ?? { sets: 0, load: null };
   const isFirst = week === 0;
-  const later = load === null ? AFTER_FIRST : ESTIMATE;
+  const isEasy = isEasyWeek(draft, week);
   return {
-    ...{ liftId: row.liftId, sets, load, reps: repsIn(row, week), rule: 'last_block' },
+    ...{
+      liftId: row.liftId,
+      sets,
+      load,
+      reps: isEasy ? easyReps(row.reps) : row.reps,
+      rule: 'last_block',
+    },
     state: isFirst ? (row.isLoadChosen ? 'chosen' : 'settled') : 'estimate',
     since: { kind: 'not_known' },
-    reason: isFirst ? row.reason : week === row.weeks.length - 1 ? EASY : later,
+    reason: isFirst ? row.reason : isEasy ? BY_RULE.easyWeek : BY_RULE.laterWeek,
   };
 }
 function nextBlock(draft: Draft, facts: Facts): YearBlock {
   const { startsOn: start, weeks: count, goal } = draft.answers;
-  const spec: BlockSpec = { id: NEXT_ID, name: draft.name, goal, start, weeks: count };
+  const head = { id: NEXT_ID, name: draft.name, goal, start };
+  const spec: BlockSpec = { ...head, weeks: count, hasNoEasyWeek: draft.isLight };
   const weeks = weekNumbers(spec).map((index): YearWeek => {
     const head = numbered(spec, index, addDays(start, (index - 1) * 7));
     const days = draft.days.map(({ name, weekday, rows }) =>
       dayAt(
         addDays(head.startsOn, weekday),
         name,
-        rows.map((row) => draftPlanRow(row, index - 1)),
+        rows.map((row) => draftPlanRow(row, index - 1, draft)),
         facts,
       ),
     );
@@ -234,13 +248,23 @@ function knownOn(day: MadeUpDay, given: Given): Known {
 export const nextStart = (day: MadeUpDay): string =>
   day === 'back' ? addDays(NEXT_START, AWAY_DAYS) : NEXT_START;
 
+/** The next block as the rules propose it, with the offers taken so far. */
+function proposed(day: MadeUpDay, { isLight, days }: TakenOffers, log: readonly Session[]): Draft {
+  const answers = {
+    ...{ ...DEFAULT_ANSWERS, startsOn: nextStart(day), days: days ?? DEFAULT_ANSWERS.days },
+    weeks: isLight ? COACH_NUMBERS.lightBlockWeeks.value : DEFAULT_ANSWERS.weeks,
+  };
+  const draft = makeDraft(answers, log, isLight);
+  if ('needs' in draft) throw new Error('The made-up answers always make a block');
+  return draft;
+}
+
 export function buildYear(day: MadeUpDay, given: Given = NOTHING_GIVEN): Year {
   const today = MADE_UP_DAYS[day];
   const known = knownOn(day, given);
   const log = logUntil(today, day === 'end' ? CURRENT.weeks : 2, known);
   const facts: Facts = { today, given, log };
-  const proposal = makeDraft({ ...DEFAULT_ANSWERS, startsOn: nextStart(day) }, log);
-  if ('needs' in proposal) throw new Error('The made-up answers always make a block');
+  const proposal = proposed(day, given.taken, log);
   const current = day === 'back' ? currentAfterBreak(facts) : currentBlock(known, facts);
   const next = nextBlock(given.approved ?? proposal, facts);
   const past = PAST_BLOCKS.map((spec) => pastBlock(spec, facts));

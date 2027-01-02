@@ -21,7 +21,8 @@ export function Sheet({ title, isOpen, onClose, children }: SheetProps): ReactEl
       size={isPhone ? 'xl' : 'lg'}
       title={title}
     >
-      <DrawerBody scrollable>
+      {/* Keyed, so a sheet that turns to something else starts at its top. */}
+      <DrawerBody key={title} scrollable>
         <View style={{ gap: 18, paddingBottom: 24 }}>{children}</View>
       </DrawerBody>
     </Drawer>
