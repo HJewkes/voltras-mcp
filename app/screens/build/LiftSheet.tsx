@@ -22,17 +22,23 @@ export function LiftSheet({ through, answering, onClose }: LiftSheetProps) {
   if (lift === undefined) return null;
   const { rowId, swaps } = lift;
   const { give } = answering;
+  /** Just above what was tapped, so it is in sight wherever the sheet is scrolled. */
+  const failedAt = (...kinds: string[]) =>
+    answering.last?.kind === 'edit_draft' &&
+    kinds.includes(answering.last.edit.kind) && <NotSaved answering={answering} />;
   const later = laterWords(through);
   return (
     <Sheet title={lift.lift.name} isOpen onClose={onClose}>
-      <NotSaved answering={answering} />
       <Why lift={lift} />
       {later !== null && <Words isDim>{later}</Words>}
+      {failedAt('load', 'sets')}
       <Numbers lift={lift} give={give} />
+      {failedAt('swap')}
       <Swaps
         swaps={swaps}
         onPick={(to) => give({ kind: 'edit_draft', rowId, edit: { kind: 'swap', to } })}
       />
+      {failedAt('remove')}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
         <Act tone="main" onPress={onClose}>
           Done

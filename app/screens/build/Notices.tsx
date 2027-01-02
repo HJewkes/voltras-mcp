@@ -5,6 +5,9 @@ import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { Answering } from './use-answer';
 
+export const hasFailed = ({ state }: Answering): boolean =>
+  state.kind === 'refused' || state.kind === 'unknown';
+
 /** An answer that was not saved, or may not have been. It stays until one is. */
 export function NotSaved({ answering: { state, retry } }: { answering: Answering }) {
   if (state.kind !== 'refused' && state.kind !== 'unknown') return null;

@@ -16,7 +16,7 @@ import { useNavigation } from '../../src/frame/navigation';
 import { Screen } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
 import { LiftSheet } from './LiftSheet';
-import { Gaps, NotSaved } from './Notices';
+import { Gaps, hasFailed, NotSaved } from './Notices';
 import { useAnswer } from './use-answer';
 import {
   dateRange,
@@ -47,10 +47,21 @@ export function Draft({ draft }: { draft: DraftView }) {
       Use this block
     </Act>
   );
+  const isFailureHere = spot === null && hasFailed(answering);
+  const footer = (isPhone || isFailureHere) && (
+    <>
+      {isFailureHere && <NotSaved answering={answering} />}
+      {isPhone && approve}
+    </>
+  );
   const sub = `${dateRange(draft)}. Tap a lift to change it.`;
   return (
-    <Screen title={draft.name} sub={sub} {...(isPhone ? { footer: approve } : { action: approve })}>
-      {spot === null && <NotSaved answering={answering} />}
+    <Screen
+      title={draft.name}
+      sub={sub}
+      {...(!isPhone && { action: approve })}
+      footer={footer || null}
+    >
       <Blocked draft={draft} onAnswer={() => go({ screen: 'build', at: 'questions' })} />
       {isPhone ? (
         <ByWeek draft={draft} onOpen={setSpot} />

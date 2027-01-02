@@ -214,6 +214,20 @@ describe('changing a lift', () => {
     expect(screen.queryByText(/Not saved/)).toBeNull();
   });
 
+  test.each(['Swap to Dumbbell Bench Press', 'Take it out', 'Sets a day, more'])(
+    'a refused %s is said in the sheet once',
+    async (label) => {
+      const { source } = await openFirst();
+      const why = { code: 'busy', text: 'Try later.', numbers: [] };
+      source.results.push({ outcome: 'refused', why });
+
+      await tap(label);
+
+      expect(screen.getAllByText('Not saved. Try later.')).toHaveLength(1);
+      expect(screen.getByText('Sets a day')).toBeOnTheScreen();
+    },
+  );
+
   test('a lift without history has no load to step', async () => {
     const source = await made();
     await open(source, '/build/draft', 'wide');

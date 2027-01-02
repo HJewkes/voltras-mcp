@@ -12,7 +12,7 @@ import type { BlockAnswers, BuildView, DraftView, MuscleArea } from '../../../sr
 import { useNavigation } from '../../src/frame/navigation';
 import { ListAndDetail } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
-import { Gaps, Needs, NotSaved } from './Notices';
+import { Gaps, hasFailed, Needs, NotSaved } from './Notices';
 import { useAnswer } from './use-answer';
 import {
   AREAS,
@@ -65,9 +65,14 @@ export function Questions({ view, hasDraft }: QuestionsProps) {
       Make the weeks
     </Act>
   );
-  const list = (
+  const footer = (isPhone || hasFailed(answering)) && (
     <>
       <NotSaved answering={answering} />
+      {isPhone && action}
+    </>
+  );
+  const list = (
+    <>
       {hasDraft && <Words isDim>A new answer clears your weeks and their changes.</Words>}
       <PlanQuestions view={view} change={change} />
       <GearQuestion gear={answers.gear} onAnswer={(gear) => change({ gear })} />
@@ -79,7 +84,8 @@ export function Questions({ view, hasDraft }: QuestionsProps) {
   return (
     <ListAndDetail
       title="Build a block"
-      {...(isPhone ? { footer: action } : { action })}
+      {...(!isPhone && { action })}
+      footer={footer || null}
       list={list}
       detail={<Preview preview={preview} />}
       isOpen={false}
