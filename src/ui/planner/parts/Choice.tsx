@@ -2,8 +2,14 @@ import { type ReactElement } from 'react';
 import { View } from 'react-native';
 import { Chip } from '@titan-design/react-ui';
 
+interface ChoiceOption<T extends string | number> {
+  value: T;
+  label: string;
+  /** What a screen reader says when the label alone could be taken for something else. */
+  spoken?: string;
+}
 interface ChoiceProps<T extends string | number> {
-  options: readonly { value: T; label: string }[];
+  options: readonly ChoiceOption<T>[];
   /** A list when more than one can be on. `null`: nothing picked yet. */
   value: T | readonly T[] | null;
   onPick: (value: T) => void;
@@ -28,7 +34,7 @@ export function Choice<T extends string | number>(props: ChoiceProps<T>): ReactE
           color={isOn(option.value) ? 'primary' : 'default'}
           isSelected={isOn(option.value)}
           onPress={() => onPick(option.value)}
-          accessibilityLabel={option.label}
+          accessibilityLabel={option.spoken ?? option.label}
           style={{ minHeight: 44 }}
         >
           {option.label}

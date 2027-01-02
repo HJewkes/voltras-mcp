@@ -99,6 +99,22 @@ test('the small pieces draw and answer a tap', async () => {
   expect(onChange.mock.calls).toEqual([[2]]);
 });
 
+test('a choice can be spoken by a clearer name than the one it shows', async () => {
+  const onPick = jest.fn();
+  const options = [
+    { value: 'back', label: 'Back', spoken: 'Back first' },
+    { value: 'legs', label: 'Legs' },
+  ];
+  await draw(<Choice label="Priorities" value={null} options={options} onPick={onPick} />);
+
+  expect(screen.getByText('Back')).toBeOnTheScreen();
+  expect(screen.queryByLabelText('Back')).toBeNull();
+  expect(screen.getByLabelText('Legs')).toBeOnTheScreen();
+  await fireEvent.press(screen.getByLabelText('Back first'));
+
+  expect(onPick).toHaveBeenCalledWith('back');
+});
+
 test('a sheet draws what is in it only while it is open', async () => {
   const sheet = (isOpen: boolean) => (
     <Sheet title="Swap" isOpen={isOpen} onClose={() => undefined}>
