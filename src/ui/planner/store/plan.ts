@@ -59,7 +59,10 @@ export interface StoredDay {
   readonly block: StoredTrainingBlock;
   /** In the order planned. */
   readonly rows: readonly StoredPlannedExercise[];
+  /** Where the plan first put it. */
   readonly plannedOn: string | null;
+  /** Where the lifter moved it. Null: it was not moved. */
+  readonly movedTo: string | null;
   readonly on: string | null;
   readonly status: DayStatus;
   /** What was done for it, the first one first. */
@@ -89,7 +92,10 @@ export async function readWeek(
     index: calendar.planWeek ?? calendar.calendarWeek,
     startsOn: calendar.startsOn,
     easy: calendar.isDeload,
-    days: days.map((day) => plannedDayOf(day, calendar)),
+    // The rules are not told of a skipped day, as in a weekly review: it is neither missed nor taken.
+    days: days
+      .filter(({ status }) => status !== 'skipped')
+      .map((day) => plannedDayOf(day, calendar)),
   };
   const done = days.filter(({ status }) => status === 'done').map(({ template }) => template.id);
   const missed = missedDays(
@@ -112,7 +118,7 @@ function statusOf(
   { skipped }: CalendarWeek,
   missed: readonly string[],
 ): DayStatus {
-  if (status === 'done' || status === 'today') return status;
+  if (status !== 'planned') return status;
   // The lifter said the week was off, so nothing in it was missed.
   if (skipped !== null) return 'skipped';
   return missed.includes(template.id) ? 'missed' : 'planned';
@@ -127,9 +133,14 @@ export async function readDay(
 ): Promise<StoredDay> {
   const rows = await reads.store.getPlannedExercisesForTemplate(template.id);
   const sessions = await sessionsFor(reads, template.id);
-  const plannedOn = weekStartsOn === null ? null : dateOf(template, weekStartsOn, at);
+  const { skipped, firstLabel } = await reads.dayChanges();
+  const dayLabel = firstLabel.get(template.id);
+  const dateOn = (label: StoredWorkoutTemplate): string | null =>
+    weekStartsOn === null ? null : dateOf(label, weekStartsOn, at);
+  const nowOn = dateOn(template);
+  const plannedOn = dayLabel === undefined ? nowOn : dateOn({ ...template, dayLabel });
   const first = sessions[0];
-  const on = first === undefined ? plannedOn : await dayDone(reads, first);
+  const on = first === undefined ? nowOn : await dayDone(reads, first);
   const isOpen = on === reads.today && sessions.some(({ endedAt }) => endedAt === undefined);
   const isToday = first === undefined ? on === reads.today : isOpen;
   return {
@@ -137,10 +148,17 @@ export async function readDay(
     block,
     rows: [...rows].sort((a, b) => a.orderIndex - b.orderIndex),
     plannedOn,
+    movedTo: dayLabel === undefined ? null : nowOn,
     on,
-    status: isToday ? 'today' : first === undefined ? 'planned' : 'done',
+    status: statusAlone(first !== undefined, isToday, skipped.has(template.id)),
     sessions,
   };
+}
+
+function statusAlone(isStarted: boolean, isToday: boolean, isSkipped: boolean): DayStatus {
+  if (isSkipped && !isStarted) return 'skipped';
+  if (isToday) return 'today';
+  return isStarted ? 'done' : 'planned';
 }
 
 /** What was done for a planned workout, without its plan rows. Null: nothing was. */
@@ -177,11 +195,12 @@ function dateOf(template: StoredWorkoutTemplate, startsOn: string, at: number): 
 }
 
 function plannedDayOf(day: StoredDay, { startsOn, endsOn }: CalendarWeek): PlannedDay {
-  const { plannedOn, template, rows } = day;
-  const isInWeek = plannedOn !== null && startsOn <= plannedOn && plannedOn <= endsOn;
+  const { template, rows } = day;
+  const date = day.movedTo ?? day.plannedOn;
+  const isInWeek = date !== null && startsOn <= date && date <= endsOn;
   return {
     dayId: template.id,
-    weekday: isInWeek ? (weekdayName(plannedOn) as Weekday) : null,
+    weekday: isInWeek ? (weekdayName(date) as Weekday) : null,
     name: template.name,
     lifts: rows.map((row) => ({
       rowId: row.id,

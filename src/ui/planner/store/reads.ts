@@ -18,6 +18,7 @@ import {
 } from '../../../store/types.js';
 import { addDays } from '../dates.js';
 import type { Lift } from '../types.js';
+import { readDayChanges, type DayChanges } from './day-changes.js';
 
 export interface PlannerDeps {
   readonly store: SessionStore;
@@ -86,6 +87,7 @@ export function openReads({ store, exercises, now }: PlannerDeps, isWholeLog = f
       store.listExerciseChapters(LOCAL_USER_ID, exerciseId),
     ),
   };
+  const dayChanges = once(() => readDayChanges(store));
   const training = once(async () => {
     const sort = 'startedAt:asc' as const;
     const found = await store.listSessions({ sort, limit: EVERY_SESSION, to: nowIso });
@@ -110,6 +112,7 @@ export function openReads({ store, exercises, now }: PlannerDeps, isWholeLog = f
     liftsDone: async (): Promise<string[]> => [...(await grouped('exerciseId')).keys()],
     /** The owner's training sessions, oldest first. */
     trainingSessions: (): Promise<Map<string, StoredSession>> => training(''),
+    dayChanges: (): Promise<DayChanges> => dayChanges(''),
     session: once((sessionId) => store.getSession(sessionId)),
     units: once(
       (exerciseId): Promise<LiftUnits> =>

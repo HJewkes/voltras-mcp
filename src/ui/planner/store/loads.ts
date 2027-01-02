@@ -4,6 +4,8 @@
 
 import { BARBELL_STEP_LBS, DUMBBELL_STEP_LBS } from '../../../analytics/rir-effort-gate.js';
 import type { Exercise } from '../../../exercises/exercise-service.js';
+import type { Load, LoadScale } from '../../../coaching/types.js';
+import { barLiftKind } from '../../../exercises/bar-lift.js';
 import { defaultLoadBasis } from '../../../exercises/load-basis.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
 import { isLoggedSet } from '../../../store/rep-count.js';
@@ -53,6 +55,42 @@ export function doneLoad(set: SetHead, exercise: Exercise | undefined): ReadLbs 
   if (set.loadBasis === 'dumbbell_each') return { lbs, ...EACH_DUMBBELL };
   const isPair = exercise !== undefined && defaultLoadBasis(exercise) === 'dumbbell_each';
   return set.loadBasis === undefined && isPair ? null : { lbs, ...WHOLE_WEIGHT };
+}
+
+/** A load from a coaching rule, with what its number counts. */
+export function ruleLoad(load: Load, exercise: Exercise | undefined): PlanLoad {
+  if (load.kind !== 'known' && load.kind !== 'projected') return load;
+  return { ...load, ...ruleReading(load.scale, exercise) } as PlanLoad;
+}
+
+export function ruleReading(scale: LoadScale, exercise: Exercise | undefined): ReadAs {
+  if (scale === 'bar_total') return BAR_TOTAL;
+  if (scale === 'each_unit') return EACH_UNIT;
+  const isPair = exercise !== undefined && defaultLoadBasis(exercise) === 'dumbbell_each';
+  return isPair ? EACH_DUMBBELL : WHOLE_WEIGHT;
+}
+
+/** Whether a load the lifter chose means what this lift's loads mean, and can be set. */
+export function fitsLift(
+  { lbs, scale, reads }: ReadLbs,
+  units: LiftUnits,
+  exercise: Exercise | undefined,
+): boolean {
+  const allowed = scalesOf(units, exercise).map((one) => ruleReading(one, exercise));
+  const isMeant = allowed.some((one) => one.scale === scale && one.reads === reads);
+  return isMeant && lbs > 0 && lbs <= MOST_LBS && (scale !== 'bar_total' || lbs % 2 === 0);
+}
+
+/** The most `set.log` and the plan take. */
+const MOST_LBS = 2000;
+
+function scalesOf(units: LiftUnits, exercise: Exercise | undefined): readonly LoadScale[] {
+  if (units === 'no_unit') return ['free_weight'];
+  if (units === 'shared_bar') return ['bar_total'];
+  if (units === 'unreadable') return [];
+  // Nobody said how its units are joined, so on a bar lift the number may be either.
+  const isBar = units === 'not_stated' && exercise !== undefined && barLiftKind(exercise.id);
+  return isBar ? ['each_unit', 'bar_total'] : ['each_unit'];
 }
 
 /** The step one tap makes: the units' own, twice that on a bar's total, or the smallest plates. */
