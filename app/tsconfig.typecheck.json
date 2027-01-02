@@ -35,6 +35,7 @@
       "@modelcontextprotocol/sdk/*": ["./types/mcp-sdk.d.ts"],
       "onnxruntime-node": ["./types/onnxruntime-node.d.ts"],
       "zustand": ["./node_modules/zustand/index.d.ts"],
+      "zustand/vanilla": ["./node_modules/zustand/vanilla.d.ts"],
       "react-native-body-highlighter": ["./node_modules/react-native-body-highlighter"],
       "@titan-design/react-ui": ["./node_modules/@titan-design/react-ui/dist/index.d.ts"],
       "@titan-design/react-ui/*": [
