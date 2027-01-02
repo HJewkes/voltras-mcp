@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react-native';
 import type { Keeper } from '../../../src/ui/planner/made-up/source';
-import { because } from '../../../src/ui/planner/made-up/blocks';
+import { because } from '../../../src/ui/planner/made-up/reasons';
 import type { PlannerSource } from '../../../src/ui/planner/source';
 import { openToday, pathNow } from './open-today';
 

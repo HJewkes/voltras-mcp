@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react-native';
 import { addDays } from '../../../src/ui/planner/dates';
-import { because } from '../../../src/ui/planner/made-up/blocks';
+import { because, BY_RULE } from '../../../src/ui/planner/made-up/reasons';
 import { MADE_UP_DAYS } from '../../../src/ui/planner/made-up/year';
 import type { BlockSummary, PlanLoad, TodayNews, TodayView } from '../../../src/ui/planner/types';
 import { PlannerProvider } from '../../../src/ui/planner/use-planner';
@@ -29,7 +29,7 @@ describe('the workout', () => {
     expect(screen.getByLabelText('3 sets of 8–10 reps, 140 lb')).toBeOnTheScreen();
     expect(screen.getByLabelText('2 sets of 10–15 reps, 20 lb each')).toBeOnTheScreen();
     expect(screen.getAllByText('up 5 lb')).toHaveLength(2);
-    expect(screen.getByText('You made all 3 sets of 10 at 135 lb.')).toBeOnTheScreen();
+    expect(screen.getByText('Most sets at 135 lb on each unit reached 10 reps.')).toBeOnTheScreen();
     expect(screen.getByText('5 sets, 9 this week')).toBeOnTheScreen();
   });
 
@@ -106,7 +106,7 @@ describe('the news', () => {
       'the first day back',
       {
         ...{ kind: 'back_after_break', daysOff: 16, blockId: 'b9', blockEndsOn: '2027-03-07' },
-        reasons: [because('return', 'This week is lighter.')],
+        reasons: [because('return_effort', 'This week is lighter.')],
       },
       'See the new dates',
       '/program/block/b9',
@@ -123,8 +123,8 @@ describe('the news', () => {
     'a reason the card gives for every lift is not said again on a %s',
     async (size) => {
       await openToday({ day: 'back', size });
-      expect(screen.getByText(/^This week is 80% of your last loads/)).toBeOnTheScreen();
-      expect(screen.queryByText(/^80% of your last loads/)).toBeNull();
+      // `getByText` fails on a second one.
+      expect(screen.getByText(BY_RULE.justBack.text)).toBeOnTheScreen();
       expect(screen.queryByText('No reason on record.')).toBeNull();
       expect(screen.getAllByText(/^down \d+ lb$/).length).toBeGreaterThan(0);
     },
