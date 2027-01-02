@@ -158,6 +158,8 @@ export const MOVEMENTS = [
   /** Knee extension. */
   'knee_straighten',
   'calf_raise',
+  /** Wrist curl. */
+  'wrist_bend',
 ] as const;
 
 export type Movement = (typeof MOVEMENTS)[number];

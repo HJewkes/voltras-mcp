@@ -8,7 +8,7 @@
 // Claude. Until the analytics package ships a real catalog, we inject this
 // hand-curated base set at server boot via `setCatalog()`.
 //
-// Scope: ~30 common cable-machine exercises spanning push / pull / legs /
+// Scope: about 40 common cable-machine exercises spanning push / pull / legs /
 // core. Every entry is `cableEquivalent: true` and carries a `cableSetup`
 // — this catalog is intentionally Voltra-shaped, not a full
 // hardware-agnostic exercise library. When the upstream catalog lands, swap
@@ -190,6 +190,30 @@ export const SEED_CABLE_EXERCISES: Exercise[] = [
       'Lead with the elbow, not the hand',
       'Stop at shoulder height — no shrugging',
       'Slow eccentric, no swing',
+    ],
+    qualityScore: 7,
+  },
+  {
+    // VW-1300: a second side-delt lift, for a priority session. The cable runs
+    // behind the back, so the arm starts from a longer stretch. Setup is our choice.
+    id: 'cable-lateral-raise-behind-back',
+    name: 'Cable Behind-the-Back Lateral Raise',
+    aliases: ['behind the back cable lateral raise'],
+    muscleGroups: ['shoulders'],
+    movementPattern: 'isolation',
+    exerciseType: 'isolation',
+    equipment: VOLTRA_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'low',
+      attachments: ['d_handle'],
+      notes:
+        'Stand side-on with the unit on the other side of the working arm. Run the cable behind your back to the handle and raise the arm out to the side.',
+    },
+    formCues: [
+      'Start with the hand behind the hip, cable already tight',
+      'Raise to shoulder height, no higher',
+      'Keep the torso still, no lean to start the rep',
     ],
     qualityScore: 7,
   },
@@ -480,6 +504,53 @@ export const SEED_CABLE_EXERCISES: Exercise[] = [
     ],
     qualityScore: 7,
   },
+  {
+    // VW-1300: no cable lift trained the forearms first. Setup is our choice.
+    id: 'cable-reverse-curl',
+    name: 'Cable Reverse Curl',
+    aliases: ['overhand cable curl', 'cable reverse grip curl'],
+    muscleGroups: ['forearms'],
+    secondaryMuscleGroups: ['biceps'],
+    movementPattern: 'isolation',
+    exerciseType: 'isolation',
+    equipment: VOLTRA_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'low',
+      attachments: ['straight_bar'],
+      notes:
+        'Face the unit with an overhand grip, palms down. Keep the elbows at your sides and curl the bar to chest height.',
+    },
+    formCues: [
+      'Palms face the floor for the whole rep',
+      'Keep the wrists straight, in line with the forearms',
+      'Lower slowly to straight arms',
+    ],
+    qualityScore: 7,
+  },
+  {
+    // VW-1300: the second forearm lift. Setup is our choice.
+    id: 'cable-wrist-curl',
+    name: 'Cable Wrist Curl',
+    aliases: ['cable forearm curl', 'seated cable wrist curl'],
+    muscleGroups: ['forearms'],
+    movementPattern: 'isolation',
+    exerciseType: 'isolation',
+    equipment: VOLTRA_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'low',
+      attachments: ['straight_bar', 'd_handle'],
+      notes:
+        'Sit facing the unit with your forearms on your thighs, palms up and hands past your knees. Bend only the wrists.',
+    },
+    formCues: [
+      'Keep the forearms flat on the thighs',
+      'Let the wrists open slowly at the bottom',
+      'Curl the hands up as far as they go, then pause',
+    ],
+    qualityScore: 6,
+  },
 
   // ──────────────────────────────────────────────────────────────────────
   // Legs — quads, hamstrings, glutes, hips
@@ -614,6 +685,102 @@ export const SEED_CABLE_EXERCISES: Exercise[] = [
       "Arms passive — they're just hooks for the rope",
     ],
     qualityScore: 8,
+  },
+  {
+    // VW-1300. Setup from the maker's guide, "Lower Body Training Without a Leg Press":
+    // https://help.beyond-power.com/en/articles/14247201
+    id: 'cable-leg-extension',
+    name: 'Cable Leg Extension',
+    aliases: ['cable knee extension'],
+    muscleGroups: ['quads'],
+    movementPattern: 'isolation',
+    exerciseType: 'isolation',
+    equipment: VOLTRA_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'floor',
+      attachments: ['ankle_strap'],
+      notes:
+        'Put the unit at floor level behind a bench. Sit facing away from it with the strap on one ankle and the knee bent, then straighten the leg.',
+    },
+    formCues: [
+      'Keep the thigh still on the bench',
+      'Straighten the knee fully and pause',
+      'Lower slowly until the knee is bent again',
+    ],
+    qualityScore: 8,
+  },
+  {
+    // VW-1300. Setup from the maker's guide, "Lower Body Training Without a Leg Press":
+    // https://help.beyond-power.com/en/articles/14247201
+    id: 'cable-leg-curl',
+    name: 'Cable Leg Curl',
+    aliases: ['cable hamstring curl', 'standing cable leg curl'],
+    muscleGroups: ['hamstrings'],
+    movementPattern: 'isolation',
+    exerciseType: 'isolation',
+    equipment: VOLTRA_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'low',
+      attachments: ['ankle_strap'],
+      notes:
+        'Stand on one leg facing the unit and hold on to something steady. With the strap on the other ankle, curl the heel toward your glutes.',
+    },
+    formCues: [
+      'Keep the knees side by side',
+      'Hips stay still, no swing',
+      'Lower slowly to a straight leg',
+    ],
+    qualityScore: 8,
+  },
+  {
+    // VW-1300. Setup from the maker's guide, "Lower Body Training Without a Leg Press":
+    // https://help.beyond-power.com/en/articles/14247201
+    id: 'cable-calf-raise',
+    name: 'Cable Calf Raise',
+    aliases: ['standing cable calf raise'],
+    muscleGroups: ['calves'],
+    movementPattern: 'isolation',
+    exerciseType: 'isolation',
+    equipment: VOLTRA_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'floor',
+      attachments: ['belt', 'straight_bar'],
+      notes:
+        'Stand over the cable with the balls of your feet on a low block or platform edge. Clip the cable to a belt at your hips, or hold a bar with straight arms, and rise onto your toes.',
+    },
+    formCues: [
+      'Lower the heels below the block for a stretch',
+      'Pause at the top',
+      'Knees stay straight but not locked',
+    ],
+    qualityScore: 8,
+  },
+  {
+    // VW-1300. Setup from the maker's guide, "Lower Body Training Without a Leg Press":
+    // https://help.beyond-power.com/en/articles/14247201
+    id: 'cable-seated-calf-raise',
+    name: 'Cable Seated Calf Raise',
+    aliases: ['seated cable calf raise'],
+    muscleGroups: ['calves'],
+    movementPattern: 'isolation',
+    exerciseType: 'isolation',
+    equipment: VOLTRA_EQUIPMENT,
+    cableEquivalent: true,
+    cableSetup: {
+      cablePath: 'floor',
+      attachments: ['thigh_strap'],
+      notes:
+        'Sit on a bench with the unit on the floor under your knees. Clip the cable to a strap across both thighs just above the knee, balls of the feet on a low block, and raise the heels.',
+    },
+    formCues: [
+      'Keep the strap just above the knees',
+      'Lower the heels below the block for a stretch',
+      'Push through the balls of the feet and pause at the top',
+    ],
+    qualityScore: 6,
   },
 
   // ──────────────────────────────────────────────────────────────────────
