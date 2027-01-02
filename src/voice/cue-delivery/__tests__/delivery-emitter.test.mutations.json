@@ -2,11 +2,18 @@
   "v": 1,
   "mutations": [
     {
-      "name": "the next focus after a set is cut to two words",
+      "name": "the full sentence plays over a loaded cable",
       "file": "src/voice/cue-delivery/delivery-emitter.ts",
-      "find": "nextSetPhrase(next))",
-      "replace": "focusPhrase(next, 'affirming'))",
-      "kills": ["names the next focus in a full sentence once the set has ended"]
+      "find": "this.deps.isUnloaded?.() === true",
+      "replace": "this.deps.isUnloaded !== undefined",
+      "kills": ["names the next focus in the short line while a cable may be loaded"]
+    },
+    {
+      "name": "an unreadable load counts as unloaded",
+      "file": "src/voice/cue-delivery/delivery-emitter.ts",
+      "find": "this.deps.isUnloaded?.() === true",
+      "replace": "this.deps.isUnloaded?.() !== false",
+      "kills": ["names the next focus in the short line when the load cannot be read"]
     }
   ]
 }

@@ -24,7 +24,7 @@ export interface FocusPhrase {
 export interface FocusPhraseSet {
   affirming: FocusPhrase;
   directive: FocusPhrase;
-  /** After a set: the focus for the next one. */
+  /** After a set, once every unit reads unloaded: the focus for the next one. */
   nextSet: FocusPhrase;
   reinforcement: FocusPhrase;
 }
@@ -44,21 +44,21 @@ const REINFORCE_AFTER_RESOLVED: PhraseSource = {
 };
 
 // The affirming and directive lines can play while the lifter is under load. A "stop" said over
-// a line is mostly missed, so each is two words at most (VW-173). The other two play after the set,
-// where a sentence says more.
+// a line is mostly missed, so each is two words at most (VW-173). The other two play after the set.
+// No line ends in a word that makes a load command of a number said after it, as "down" would.
 export const FOCUS_PHRASES: Readonly<Record<CueFocusId, Readonly<FocusPhraseSet>>> = Object.freeze({
   full_range: Object.freeze({
     affirming: { text: 'Full reps.', source: NEUTRAL_CORRECTION },
     directive: { text: 'Full range.', source: SHORT_NEAR_FAILURE },
     nextSet: { text: 'Take every rep through your full range.', source: NEUTRAL_CORRECTION },
-    reinforcement: { text: 'Good, your range held all set.', source: REINFORCE_AFTER_RESOLVED },
+    reinforcement: { text: 'Good, you held your full range.', source: REINFORCE_AFTER_RESOLVED },
   }),
   control_lowering: Object.freeze({
-    affirming: { text: 'Steady down.', source: NEUTRAL_CORRECTION },
-    directive: { text: 'Control down.', source: SHORT_NEAR_FAILURE },
-    nextSet: { text: 'Control the weight on the way down.', source: NEUTRAL_CORRECTION },
+    affirming: { text: 'Steady lowering.', source: NEUTRAL_CORRECTION },
+    directive: { text: 'Control lowering.', source: SHORT_NEAR_FAILURE },
+    nextSet: { text: 'Control the weight as it lowers.', source: NEUTRAL_CORRECTION },
     reinforcement: {
-      text: 'Good, nice control on the way down.',
+      text: 'Good, you lowered it with control.',
       source: REINFORCE_AFTER_RESOLVED,
     },
   }),

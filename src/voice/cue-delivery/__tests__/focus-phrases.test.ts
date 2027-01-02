@@ -64,6 +64,23 @@ describe('cue focus phrases', () => {
     },
   );
 
+  // The microphone may catch only the end of a line, and the lifter may be counting (VW-173).
+  it.each(everyPhrase)(
+    'makes no load command of the $focusId $kind phrase and a number after it',
+    ({ phrase }) => {
+      const words = phrase.text.split(/\s+/);
+      const endings = words.map((_, index) => words.slice(index).join(' '));
+      const heard = endings.flatMap((ending) =>
+        ['five', 'ten', 'twenty', '5', '30', '20 pounds'].map((number) => `${ending} ${number}`),
+      );
+      expect(heard.filter((text) => routeTranscript(text).tier !== 'ignore')).toEqual([]);
+    },
+  );
+
+  it('finds a load command in a line that ends in "down"', () => {
+    expect(routeTranscript('down. five').tier).toBe('command');
+  });
+
   it.each(everyPhrase)('keeps the $focusId $kind phrase free of safety words', ({ phrase }) => {
     expect(safetyPhrasesIn(phrase.text)).toEqual([]);
   });

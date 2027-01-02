@@ -141,12 +141,16 @@ describe('DeliveryEmitter', () => {
     expect(h.spoken.at(-1)).toEqual({ text: AFFIRMING, source: 'focus', interrupt: false });
   });
 
-  it('names the next focus in a full sentence once the set has ended', async () => {
-    const h = harness();
+  it.each([
+    ['in a full sentence once every unit reads unloaded', () => true, nextSetPhrase('full_range')],
+    ['in the short line while a cable may be loaded', () => false, AFFIRMING],
+    ['in the short line when the load cannot be read', undefined, AFFIRMING],
+  ])('names the next focus %s', async (_name, isUnloaded, expected) => {
+    const h = harness({ isUnloaded });
     await warmUp(h);
 
     const post = h.records.filter((r) => r.interval === 'post' && r.line.kind === 'focus');
-    expect(post.map((r) => r.text)).toEqual([nextSetPhrase('full_range')]);
+    expect(post.map((r) => r.text)).toEqual([expected]);
   });
 
   it('switches later reminders to the directive phrase once velocity loss fires', async () => {
