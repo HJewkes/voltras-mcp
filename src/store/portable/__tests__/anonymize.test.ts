@@ -199,7 +199,13 @@ describe('anonymize strips what identifies the lifter', () => {
     const manifest = anonymizeExport(exportDir, outDir, { seed: '2' });
 
     const empty = manifest.tables.filter((t) => t.rowCount === 0).map((t) => t.name);
-    expect(empty).toEqual(['cue_state', 'device_events', 'idle_reps', 'ui_actions']);
+    expect(empty.filter((name) => !name.startsWith('sync_'))).toEqual([
+      'cue_state',
+      'device_events',
+      'idle_reps',
+      'ui_actions',
+    ]);
+    expect(empty.filter((name) => name.startsWith('sync_'))).toHaveLength(9);
   });
 
   it('empties rep sample arrays and keeps the phase aggregates and the derived block', () => {
