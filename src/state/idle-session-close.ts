@@ -28,7 +28,7 @@ const IDLE_CLOSE_INPUT_HASH = createHash('sha256').update('rule:idle').digest('h
 
 const HOUR_MS = 3_600_000;
 
-function isIdle(lastRepAt: string, now: Date): boolean {
+export function isIdle(lastRepAt: string, now: Date): boolean {
   return Date.parse(lastRepAt) <= now.getTime() - IDLE_SESSION_CLOSE_HOURS * HOUR_MS;
 }
 

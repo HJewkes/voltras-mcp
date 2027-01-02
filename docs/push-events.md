@@ -406,7 +406,8 @@ spoken cue follows from it. It carries no `slot` — see the
 
 With `VMCP_DASHBOARD_CONTROL` on, a screen can also act on the units (VW-1143). Each command
 that ran sends one `ui_action`, after it has finished: `control.release_load`,
-`control.connect`, `control.start_workout`, `control.end_workout`, `control.next_exercise`,
+`control.connect`, `control.start_workout`, `control.continue_workout`, `control.end_workout`,
+`control.next_exercise`,
 `control.apply_offered_load` or `control.step_load`. `confirmed` says how
 it ended:
 

@@ -561,7 +561,8 @@ needs `VMCP_DASHBOARD_CONTROL` at `workout` or higher.
 `workoutOffer` in `/api/snapshot` is the workout a tap would open: `{ id, name, exercises, sets }`,
 from the same function as the command. `exercises` and `sets` count the whole plan, free-weight lifts
 included. It is `null` when the command would answer `no_unit`, `session_open` or `no_cable_lift`,
-when nothing is planned today, and below `VMCP_DASHBOARD_CONTROL=workout`. A return that is not
+when nothing is planned today, while there is a workout to [continue](#continue-workout), and below
+`VMCP_DASHBOARD_CONTROL=workout`. A return that is not
 cleared does not hide it: the tap is refused, and `message` says why.
 
 `result` is the same as for End workout below. Linking marks the workout done in the plan, as
@@ -572,6 +573,7 @@ set was recorded.
 | --------- | -------------------- | ------------------------------------------------------------------ |
 | `refused` | `workout_changed`    | Nothing changed. It is not the workout the server offers today     |
 | `refused` | `session_open`       | Nothing changed. A repeat after a success gets this                |
+| `refused` | `workout_unfinished` | Nothing changed. A workout can be continued. Do that, or end it    |
 | `refused` | `RETURN_NOT_CLEARED` | Nothing changed. `message` says why                                |
 | `refused` | `no_unit`            | Nothing changed. No unit is connected                              |
 | `refused` | `no_cable_lift`      | Nothing changed. The units cannot record any lift in it            |
@@ -582,10 +584,49 @@ set was recorded.
 A session nobody ended does not block a start once it has been idle for 6 hours: the start replaces
 it. After `start_failed` such a session can still read `sessionOpen: true`.
 
+### Continue workout
+
+A restart of the server closes no workout. `unfinishedWorkout` in `/api/snapshot` is the one that was
+open, read from the store (`src/control/continue-workout.ts`). It is `null` while a session is open and
+below `VMCP_DASHBOARD_CONTROL=workout`. While it can be continued, `workoutOffer` is `null`: the next
+planned workout is never offered in its place.
+
+| Field            | Meaning                                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------------------- |
+| `id`             | What a tap sends back                                                                           |
+| `workoutId`      | The planned workout, or `null`                                                                  |
+| `name`           | The planned workout's title, else the exercise in hand                                          |
+| `startedAt`      | When its first session started                                                                  |
+| `setsDone`       | Finished sets. One done on two units counts once                                                |
+| `isGuest`        | A guest was lifting. The label stays                                                            |
+| `mayHaveLostSet` | A unit was seen loaded after the last stored set, so a set may have been open and is not stored |
+| `canContinue`    | `false` once it has been idle for 6 hours. It can then only be ended                            |
+| `blocked`        | `{ error, message }` when Continue would be refused now, else `null`                            |
+
+`POST /api/control/continue-workout` takes that `id`. Each unit gets its own session back, with its
+finished sets and the exercise it was on. Every unit the workout used must be connected first. **It
+sends nothing to a unit**, so it also runs while a load is still on, and a remembered load still
+counts as one. A set that was open when the server died was never stored. It is not made up:
+`mayHaveLostSet` says that there may have been one, and `false` does not prove that there was none.
+
+`result` is the same as for End workout below, with `mayHaveLostSet`.
+
+| `outcome` | `error`                 | What is left                                                             |
+| --------- | ----------------------- | ------------------------------------------------------------------------ |
+| `refused` | `unit_missing`          | Nothing changed. Connect the unit that `message` names                   |
+| `refused` | `unit_unclear`          | Nothing changed. No set says which unit a session was on. See `message`  |
+| `refused` | `workout_too_old`       | Nothing changed. It has been idle for 6 hours, so end it                 |
+| `refused` | `workout_changed`       | Nothing changed. It is not the workout the screen showed                 |
+| `refused` | `session_open`          | Nothing changed. A repeat after a success gets this                      |
+| `refused` | `no_unfinished_workout` | Nothing changed. There is none                                           |
+| `refused` | `units_changed`         | Nothing changed. A unit dropped its link or got a session during the tap |
+
+To end it instead, send its `id` to [End workout](#end-workout) as `unfinishedId`.
+
 ### End workout
 
 `POST /api/control/end-workout` marks the workout done, then ends the session on each unit
-(`src/control/end-workout.ts`). It takes no field of its own, and needs `VMCP_DASHBOARD_CONTROL`
+(`src/control/end-workout.ts`). Its one field, `unfinishedId`, is optional. It needs `VMCP_DASHBOARD_CONTROL`
 at `workout` or higher. `result` is `{ workoutId, units: [{ slot, sessionOpen }] }`, on `ok` and on
 `failed`. `workoutId` is `null` when no session was linked to a planned workout; the sessions still
 end.
@@ -603,6 +644,11 @@ completed the workout.
 | `failed`  | `end_failed`      | Marked done, with a session still open where `sessionOpen` is `true`  |
 | `failed`  | `may_be_loaded`   | Every session ended, but a unit may hold a load. Use its own controls |
 | `failed`  | `still_done`      | Every session ended with no set, but the workout still counts as done |
+
+With `unfinishedId` it ends a workout that a restart cut off, at its last rep and with no unit
+connected (`src/control/end-unfinished.ts`). `units` is then empty, and `workout_changed` means that
+the id is not the one offered now. With no set recorded it answers `still_done`, because after a
+restart nobody knows which link the coach made.
 
 A session idle for 6 hours is ended at its last rep, and is not counted as part of this workout.
 After `complete_failed` or `end_failed`, a new tap with a new `actionId` finishes the job.

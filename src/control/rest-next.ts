@@ -157,7 +157,7 @@ async function readSlotSets(state: ServerState, { live }: SlotState): Promise<Do
   return [...sets.values()];
 }
 
-/** After a restart the workout goes on in a new session, and its first sets are in the old one. */
+/** Started again after a restart and not continued, a workout has its first sets in another session. */
 async function hasEarlierPart(
   { store }: ServerState,
   workoutId: string,

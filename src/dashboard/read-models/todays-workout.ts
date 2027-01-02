@@ -8,6 +8,7 @@
 
 import { classifyBreak, daysBetween } from '../../analytics/re-entry.js';
 import { localDate } from '../../analytics/training-days.js';
+import { findUnfinished } from '../../control/unfinished-workout.js';
 import { log } from '../../logger.js';
 import { readLiftUnits, type LiftUnits } from '../../plan/lift-units.js';
 import { statedPlannedLoad } from '../../plan/planned-weight-view.js';
@@ -52,7 +53,7 @@ export interface TodaysWorkout {
   look: TodaysLook;
 }
 
-/** The open workout, else the next one. Null when nothing is planned, or the open one is unplanned. */
+/** The open workout, one a restart cut off, else the next one. Null when nothing is planned, or the open one is unplanned. */
 export async function readTodaysWorkout(
   state: ServerState,
   now = new Date(),
@@ -79,13 +80,13 @@ interface PlannedDay {
 }
 
 async function findTodaysWorkout(state: ServerState): Promise<PlannedDay | null> {
-  const open = [...state.slots.values()].flatMap(({ live }) => live.session ?? []);
+  const open = await openSessions(state);
   if (open.length > 0) {
     // A guest's own lifts are not in this plan, nor is their history in this log.
     if (open.some(({ lifter }) => lifter !== undefined)) return null;
     return findOpenWorkout(
       state.store,
-      open.map(({ sessionId }) => sessionId),
+      open.map(({ id }) => id),
     );
   }
   const found = await findNextWorkout(state);
@@ -93,7 +94,17 @@ async function findTodaysWorkout(state: ServerState): Promise<PlannedDay | null>
   return { template: found.template, block: found.block, rows: found.plannedExercises };
 }
 
-async function findOpenWorkout(
+async function openSessions(
+  state: ServerState,
+): Promise<{ id: string; lifter?: string | undefined }[]> {
+  const live = [...state.slots.values()].flatMap(({ live: { session } }) => session ?? []);
+  if (live.length > 0) return live.map(({ sessionId, lifter }) => ({ id: sessionId, lifter }));
+  const unfinished = await findUnfinished(state);
+  return unfinished?.canContinue === true ? unfinished.parts.map(({ session }) => session) : [];
+}
+
+/** The planned workout these sessions are linked to. */
+export async function findOpenWorkout(
   store: SessionStore,
   sessionIds: readonly string[],
 ): Promise<PlannedDay | null> {

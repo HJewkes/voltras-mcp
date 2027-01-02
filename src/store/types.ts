@@ -860,6 +860,8 @@ export interface SessionPatch {
   /** `null` clears the label: the session is the owner's again. */
   lifter?: string | null;
   preSessionCarbs?: StoredPreSessionCarbs;
+  /** The lift in hand, replaced whole: an id or a name left out is cleared. */
+  exercise?: { id?: string; name?: string };
 }
 
 export interface StoredPreSessionCarbs {

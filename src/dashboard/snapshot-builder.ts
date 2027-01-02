@@ -478,6 +478,7 @@ export async function buildSnapshotWithRev(state: SnapshotState): Promise<RevSna
   const nextExercise = await state.control?.nextExercise();
   const restNext = await state.control?.restNext(nextExercise ?? null);
   const workoutOffer = await state.control?.workoutOffer();
+  const unfinishedWorkout = await state.control?.unfinishedWorkout();
   const offeredLoad = await state.control?.offeredLoad();
   return {
     ...buildSnapshotView({
@@ -493,6 +494,7 @@ export async function buildSnapshotWithRev(state: SnapshotState): Promise<RevSna
       nextExercise,
       restNext,
       workoutOffer,
+      unfinishedWorkout,
       offeredLoad,
       ...(unitCoupling !== undefined ? { unitCoupling } : {}),
       ...(barRig !== undefined ? { barRig } : {}),
