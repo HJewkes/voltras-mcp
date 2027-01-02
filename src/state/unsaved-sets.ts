@@ -43,7 +43,9 @@ export async function saveClosedSet(state: ServerState, set: UnsavedSet): Promis
     await tryOnce(set, () => saveWithRetries(set.save));
   } catch (err) {
     log.error(`set ${set.setId} on slot ${set.slotId} is not saved yet; it is kept in memory`, err);
-    state.channels.forSlot(set.slotId).publish(payload('set_not_saved', set, NOT_SAVED));
+    state.channels
+      .forSlot(set.slotId)
+      .publish(payload({ event_type: 'set_not_saved' }, set, NOT_SAVED));
     throw new SetNotSavedError(err);
   }
 }
@@ -121,14 +123,17 @@ export function isStoreBusy(err: unknown): boolean {
 function announceSaved(state: ServerState, set: UnsavedSet): void {
   const summary = 'The set that could not be saved earlier is saved now.';
   log.info(`set ${set.setId} is saved now`);
-  state.channels.forSlot(set.slotId).publish(payload('set_saved_late', set, summary));
+  state.channels
+    .forSlot(set.slotId)
+    .publish(payload({ event_type: 'set_saved_late' }, set, summary));
 }
 
-function payload(eventType: string, set: UnsavedSet, summary: string) {
+/** The caller writes `event_type: '...'` itself, because the docs generator reads names that way. */
+function payload(event: { event_type: string }, set: UnsavedSet, summary: string) {
   return {
     meta: {
       source: 'voltras',
-      event_type: eventType,
+      ...event,
       session_id: set.sessionId,
       set_id: set.setId,
     },

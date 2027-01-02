@@ -234,13 +234,15 @@ const SITES: Record<string, Site[]> = {
     {
       event: 'set_not_saved',
       category: 'forSlot',
-      pattern: /state\.channels\.forSlot\(set\.slotId\)\.publish\(payload\('set_not_saved'/g,
+      pattern:
+        /state\.channels\.forSlot\(set\.slotId\)\.publish\(\s*payload\(\{ event_type: 'set_not_saved' \}/g,
       count: 1,
     },
     {
       event: 'set_saved_late',
       category: 'forSlot',
-      pattern: /state\.channels\.forSlot\(set\.slotId\)\.publish\(payload\('set_saved_late'/g,
+      pattern:
+        /state\.channels\.forSlot\(set\.slotId\)\.publish\(\s*payload\(\{ event_type: 'set_saved_late' \}/g,
       count: 1,
     },
   ],
