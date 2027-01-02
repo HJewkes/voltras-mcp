@@ -125,6 +125,13 @@ import { log } from '../logger.js';
 import { cueRecordFor } from '../state/effort-cue.js';
 import { markSettingChange, repinEffortContext } from '../state/effort-pin.js';
 import { onSetStarted } from '../state/set-start-seam.js';
+import {
+  isStoreBusy,
+  markSaved,
+  saveClosedSet,
+  saveHeldSets,
+  type UnsavedSet,
+} from '../state/unsaved-sets.js';
 import { isMaxTestMode } from '../analytics/re-entry-window.js';
 import { assertOutsideReEntryWindow } from './re-entry-guard.js';
 import { wrapHandler } from './helpers.js';
@@ -1354,41 +1361,13 @@ export async function finalizeSet(
     side: resolvePersistedSide(state, slot.client.connectedDeviceId),
     capture: buildSetCapture(state, slotId, correctedForStore, device, deviceSetSummary),
   });
-  // Schema v7 grouping: reconcile BEFORE the first write so this side's row
-  // carries its `bilateralGroupId` from the outset. The partner's row was
-  // written during its own close, so it takes a column patch (below).
-  // VW-1054: a one-unit lift has no second side, so its close never pairs or diverges.
-  // VW-1055: nor does a set whose one working limb was stated.
-  const oneUnit =
-    identified.limb !== undefined ||
-    (await statedUnitsFor(state, identified.exerciseId))?.units === 1;
-  const unGrouped = await withRigAtClose(
-    state,
-    await withCouplingAtClose(state, identified, oneUnit),
-  );
-  const match = oneUnit
-    ? undefined
-    : state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));
-  const stored: StoredSet =
-    match !== undefined
-      ? { ...unGrouped, bilateralGroupId: match.groupId, groupSource: 'live' }
-      : unGrouped;
-  await state.store.putSet(stored);
-  if (match !== undefined) {
-    await stampPartnerGroup(state, match.b.setId, match.groupId);
-  }
-  const bar = await barCountAtClose(state, stored, match);
-  annotateLiveCompletedSets(state, slot.live, stored, match, bar);
-  // INFER THE SETUP FIRST (VW-204), so the harvest inside `recalcBaselineForSet`
-  // stamps this set's anchor with the setup it was performed at rather than
-  // leaving it unkeyed until someone runs a reharvest.
-  await inferSetupForSet(state, stored);
-  await recalcBaselineForSet(state, stored);
   // Record this close so the NEXT set on this slot can measure its achieved
   // rest. In-memory on purpose: after a restart the previous close time is
   // genuinely unknown, and an absent rest beats one computed across a gap of
   // unknown length.
-  state.lastSetEndedAtMs.set(slotId, Date.parse(stored.endedAt));
+  // Set before the save, so a set that stays unsaved (VW-1306) does not hide its rest.
+  state.lastSetEndedAtMs.set(slotId, Date.parse(identified.endedAt));
+  const { stored, match, bar } = await storeClosedSet(state, slot, identified);
   // Push a lifecycle event so a channel-enabled host wakes the model on set
   // close. The payload carries the full rep array plus a pre-computed VBT
   // summary (first/last rep velocity + velocity-loss %), so PT Claude can
@@ -1474,8 +1453,101 @@ export async function finalizeSet(
   if (state.config?.restTimer === 'on' && opts.partialReason !== 'session_end') {
     state.restTimers.start(slotId, stored.id, slotChannels);
   }
+  await saveHeldSets(state);
   if (deferredRelease !== undefined) opts.onMotorStop?.(await deferredRelease);
   return stored;
+}
+
+interface ClosedSet {
+  stored: StoredSet;
+  match: BilateralMatch | undefined;
+  bar: BarCount | undefined;
+}
+
+/**
+ * Write a closed set's row and derive from it. Until the row is written the set is held in
+ * `state.unsavedSets`, and a later try runs the same steps (VW-1306).
+ */
+async function storeClosedSet(
+  state: ServerState,
+  slot: SlotState,
+  closed: StoredSet,
+): Promise<ClosedSet> {
+  let grouped: Pick<ClosedSet, 'stored' | 'match'> | undefined;
+  let result: ClosedSet | undefined;
+  const held: UnsavedSet = {
+    setId: closed.id,
+    sessionId: closed.sessionId,
+    slotId: slot.slotId,
+    save: async () => {
+      // The reads below treat a refused store as "nothing stated", so find a refusal out first.
+      await assertStoreFree(state, closed.sessionId);
+      // Once only: the reconciler forgets a partner as soon as it has paired it.
+      grouped ??= await groupAtClose(state, slot.slotId, closed);
+      const { match } = grouped;
+      const groupId = held.bilateralGroupId;
+      const stored: StoredSet =
+        groupId === undefined
+          ? grouped.stored
+          : { ...grouped.stored, bilateralGroupId: groupId, groupSource: 'live' };
+      await state.store.putSet(stored);
+      markSaved(state, stored.id);
+      result = { stored, match, bar: await deriveFromClose(state, slot.live, stored, match) };
+    },
+  };
+  await saveClosedSet(state, held);
+  return result!;
+}
+
+async function assertStoreFree(state: ServerState, sessionId: string): Promise<void> {
+  try {
+    await state.store.getSession?.(sessionId);
+  } catch (err) {
+    if (isStoreBusy(err)) throw err;
+  }
+}
+
+async function groupAtClose(
+  state: ServerState,
+  slotId: string,
+  closed: StoredSet,
+): Promise<Pick<ClosedSet, 'stored' | 'match'>> {
+  // Schema v7 grouping: reconcile BEFORE the first write so this side's row
+  // carries its `bilateralGroupId` from the outset. The partner's row was
+  // written during its own close, so it takes a column patch.
+  // VW-1054: a one-unit lift has no second side, so its close never pairs or diverges.
+  // VW-1055: nor does a set whose one working limb was stated.
+  const oneUnit =
+    closed.limb !== undefined || (await statedUnitsFor(state, closed.exerciseId))?.units === 1;
+  const unGrouped = await withRigAtClose(state, await withCouplingAtClose(state, closed, oneUnit));
+  const match = oneUnit
+    ? undefined
+    : state.bilateralReconciler?.record(toBilateralClose(slotId, unGrouped));
+  const stored: StoredSet =
+    match !== undefined
+      ? { ...unGrouped, bilateralGroupId: match.groupId, groupSource: 'live' }
+      : unGrouped;
+  return { stored, match };
+}
+
+/** What follows from a row that is written. Nothing here can fail the close. */
+async function deriveFromClose(
+  state: ServerState,
+  live: LiveState,
+  stored: StoredSet,
+  match: BilateralMatch | undefined,
+): Promise<BarCount | undefined> {
+  if (match !== undefined) {
+    await stampPartnerGroup(state, match.b.setId, match.groupId);
+  }
+  const bar = await barCountAtClose(state, stored, match);
+  annotateLiveCompletedSets(state, live, stored, match, bar);
+  // INFER THE SETUP FIRST (VW-204), so the harvest inside `recalcBaselineForSet`
+  // stamps this set's anchor with the setup it was performed at rather than
+  // leaving it unkeyed until someone runs a reharvest.
+  await inferSetupForSet(state, stored);
+  await recalcBaselineForSet(state, stored);
+  return bar;
 }
 
 /**
@@ -1572,6 +1644,11 @@ async function stampPartnerGroup(
   partnerSetId: string,
   groupId: string,
 ): Promise<void> {
+  const heldPartner = state.unsavedSets?.get(partnerSetId);
+  if (heldPartner !== undefined) {
+    heldPartner.bilateralGroupId = groupId;
+    return;
+  }
   try {
     const partner = await state.store.patchSetBilateralGroup(partnerSetId, groupId, 'live');
     if (partner === undefined) {
