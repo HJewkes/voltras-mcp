@@ -4,8 +4,11 @@ import type { ReactElement } from 'react';
 import { Dimensions } from 'react-native';
 import { createMadeUpSource } from '../../../src/ui/planner/made-up/source';
 import { Act } from '../../../src/ui/planner/parts/Act';
+import { Cells } from '../../../src/ui/planner/parts/Cells';
+import { Checklist } from '../../../src/ui/planner/parts/Checklist';
 import { Choice } from '../../../src/ui/planner/parts/Choice';
 import { LiftRow } from '../../../src/ui/planner/parts/LiftRow';
+import { OpenRow } from '../../../src/ui/planner/parts/OpenRow';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Row } from '../../../src/ui/planner/parts/Row';
 import { Sheet } from '../../../src/ui/planner/parts/Sheet';
@@ -136,4 +139,67 @@ test('a sheet draws what is in it only while it is open', async () => {
 
   await draw(sheet(true));
   expect(screen.getByText('inside')).toBeOnTheScreen();
+});
+
+test('cells say which is on, draw a note, and answer a tap with its value', async () => {
+  const onPick = jest.fn();
+  const options = [
+    { value: 4, label: '4', spoken: 'Week 4' },
+    { value: 5, label: '5', note: 'easy', spoken: 'Week 5, easy' },
+  ];
+  await draw(<Cells label="Week" hasLabel options={options} value={[5]} onPick={onPick} />);
+
+  expect(screen.getByText('Week')).toBeOnTheScreen();
+  expect(screen.getByText('easy')).toBeOnTheScreen();
+  expect(screen.getByLabelText('Week 5, easy')).toBeSelected();
+  expect(screen.getByLabelText('Week 4')).not.toBeSelected();
+  await fireEvent.press(screen.getByLabelText('Week 4'));
+  expect(onPick.mock.calls).toEqual([[4]]);
+});
+
+test('cells never wrap, and are high enough to touch', async () => {
+  const options = [
+    { value: 'a', label: 'A' },
+    { value: 'b', label: 'B' },
+  ];
+  await draw(<Cells label="Letters" options={options} value={[]} onPick={() => undefined} />);
+
+  expect(screen.getByLabelText('Letters')).toHaveStyle({ flexDirection: 'row' });
+  expect(screen.getByLabelText('Letters')).not.toHaveStyle({ flexWrap: 'wrap' });
+  expect(screen.getByLabelText('A')).toHaveStyle({ minHeight: 48, minWidth: 0 });
+});
+
+test('a row that opens a sheet says what is picked and what is still open', async () => {
+  const onPress = jest.fn();
+  await draw(<OpenRow title="Gear" summary="Rope" open="2 not answered" onPress={onPress} />);
+
+  await fireEvent.press(screen.getByLabelText('Gear, Rope, 2 not answered'));
+  expect(onPress).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('2 not answered')).toBeOnTheScreen();
+});
+
+test('a checklist ticks what is picked and answers a tap with its value', async () => {
+  const onPick = jest.fn();
+  const options = [
+    { value: 'rope', label: 'Rope' },
+    { value: 'bar', label: 'Bar' },
+  ];
+  await draw(<Checklist label="Gear" options={options} value={['rope']} onPick={onPick} />);
+
+  expect(screen.getByLabelText('Rope')).toBeChecked();
+  expect(screen.getByLabelText('Bar')).not.toBeChecked();
+  await fireEvent.press(screen.getByLabelText('Bar'));
+  expect(onPick.mock.calls).toEqual([['bar']]);
+});
+
+test('what stands under a sheet is drawn and can be pressed', async () => {
+  const onDone = jest.fn();
+  await draw(
+    <Sheet title="Gear" isOpen onClose={() => undefined} footer={<Act onPress={onDone}>Done</Act>}>
+      <Words>Rope</Words>
+    </Sheet>,
+  );
+
+  await fireEvent.press(screen.getByText('Done'));
+  expect(onDone).toHaveBeenCalledTimes(1);
 });
