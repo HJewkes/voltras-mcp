@@ -23,10 +23,12 @@ const RuntimeContext = createContext<Runtime | null>(null);
 /** The running engine. Null on a made-up year. */
 export const useRuntime = (): Runtime | null => useContext(RuntimeContext);
 
-type Look =
-  | { kind: 'opening' }
-  | { kind: 'failed' }
-  | { kind: 'open'; runtime: Runtime; sources: Sources };
+interface OpenLook {
+  kind: 'open';
+  runtime: Runtime;
+  sources: Sources;
+}
+type Look = { kind: 'opening' | 'failed' } | OpenLook;
 
 /** Runs the engine for as long as the app is drawn, with its own store behind every page. */
 export function AppEngine({ children }: { children: ReactNode }) {
