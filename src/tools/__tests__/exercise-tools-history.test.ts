@@ -92,10 +92,10 @@ describe('exercise tools with the history catalog loaded', () => {
     expect(ids).not.toContain('barbell-incline-bench-press');
   });
 
-  it('keeps the plan-builder list to the 35 cable lifts', () => {
+  it('keeps the plan-builder list to the 42 cable lifts', () => {
     const ids = new ExerciseService().list().map((e) => e.id);
 
-    expect(ids).toHaveLength(35);
+    expect(ids).toHaveLength(42);
     expect(ids.sort()).toEqual(SEED_CABLE_EXERCISES.map((e) => e.id).sort());
   });
 
