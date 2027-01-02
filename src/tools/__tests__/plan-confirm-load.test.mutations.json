@@ -114,8 +114,8 @@
     {
       "name": "a lift no card describes is answered",
       "file": "src/tools/plan-confirm-load.ts",
-      "find": "lift === 'not_stated' || lift === 'unreadable' || lift === 'no_unit'",
-      "replace": "lift === 'unreadable' || lift === 'no_unit'",
+      "find": "lift === 'not_stated' || lift === 'unreadable' || isFreeWeight(lift)",
+      "replace": "lift === 'unreadable' || isFreeWeight(lift)",
       "kills": [
         "plan.exercise.confirm_load off a shared bar (VW-1176) refuses each_unit until a card says how the units are joined",
         "plan.exercise.confirm_load off a shared bar (VW-1176) refuses bar_total until a card says how the units are joined"

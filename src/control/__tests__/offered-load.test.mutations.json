@@ -94,14 +94,14 @@
     {
       "name": "a lift that cannot be read has targets",
       "file": "src/control/offered-load.ts",
-      "find": "lift === 'unreadable' || lift === 'no_unit'",
-      "replace": "lift === 'no_unit'",
+      "find": "lift === 'unreadable' || isFreeWeight(lift)",
+      "replace": "isFreeWeight(lift)",
       "kills": ["the units a load goes to are none for a lift that cannot be read or is on no unit"]
     },
     {
       "name": "the id leaves out the row",
       "file": "src/control/offered-load.ts",
-      "find": "    [id, exerciseId, targetWeightLbs, targetWeightScale, externalId],\n",
+      "find": "    [id, exerciseId, targetWeightLbs, targetWeightScale, targetLoadBasis, externalId],\n",
       "replace": "",
       "kills": [
         "the id of an offer changes with the plan row",

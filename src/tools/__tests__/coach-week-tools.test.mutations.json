@@ -20,16 +20,16 @@
     },
     {
       "name": "a pair is compared as if it were one",
-      "file": "src/tools/coach-week-input.ts",
-      "find": "eachDumbbell(row).targetWeightLbs",
-      "replace": "row.targetWeightLbs",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "const lbs = eachDumbbell(row).targetWeightLbs;",
+      "replace": "const lbs = row.targetWeightLbs;",
       "kills": ["the loads compares a pair of dumbbells by the weight of one, and guesses at none"]
     },
     {
       "name": "an old dumbbell weight is guessed",
-      "file": "src/tools/coach-week-input.ts",
-      "find": "isUnclear ? null : ",
-      "replace": "",
+      "file": "src/plan/planned-weight-view.ts",
+      "find": "statedPlannedLoad(row, lift) === undefined ? null : 'free_weight'",
+      "replace": "'free_weight'",
       "kills": ["the loads compares a pair of dumbbells by the weight of one, and guesses at none"]
     }
   ]

@@ -4,8 +4,8 @@
     {
       "name": "the summary adds to a number nobody explained",
       "file": "src/plan/planned-weight-view.ts",
-      "find": "if (counts !== 'total' || eachLbs === undefined) return undefined;",
-      "replace": "if (counts !== 'total' || eachLbs === undefined) return { perUnitLbs: row.targetWeightLbs };",
+      "find": "if (eachLbs === undefined) return undefined;",
+      "replace": "if (eachLbs === undefined) return { perUnitLbs: row.targetWeightLbs };",
       "kills": [
         "an unexplained weight on a shared bar (VW-1186) gives a message no load to state",
         "an unexplained weight on a shared bar (VW-1186) gives the session summary no next load when the session recorded none"
