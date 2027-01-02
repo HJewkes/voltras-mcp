@@ -276,7 +276,7 @@ describe('the next block', () => {
     const week = { ...first, days: [{ ...day, lifts }, ...days] };
     await open({ ...view, draft: { ...view.draft, weeks: [week, ...weeks] } });
 
-    expect(screen.getByText('Needs rope or V-bar.')).toBeOnTheScreen();
+    expect(screen.getByText('Needs a rope or a V-bar.')).toBeOnTheScreen();
   });
 
   test('a block already in the program offers no second yes', async () => {
