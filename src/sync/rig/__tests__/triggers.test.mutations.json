@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "measuring a rig again marks nothing",
+      "file": "src/sync/rig/triggers.ts",
+      "find": "export const RIG_TRIGGERS = [trigger('INSERT'), trigger('UPDATE', ` OF ${SYNCED.join(', ')}`)];",
+      "replace": "export const RIG_TRIGGERS = [trigger('INSERT'), trigger('UPDATE', ` OF ${SYNCED[0]!}`)].slice(0, 1);",
+      "kills": ["the marks of a rig counts up when it is measured again"]
+    }
+  ]
+}
