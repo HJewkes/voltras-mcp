@@ -609,6 +609,9 @@ sends nothing to a unit**, so it also runs while a load is still on, and a remem
 counts as one. A set that was open when the server died was never stored. It is not made up:
 `mayHaveLostSet` says that there may have been one, and `false` does not prove that there was none.
 
+The start screen shows Continue from it (`src/dashboard/spa/control/Unfinished.tsx`). While `blocked`
+is set, Continue cannot be tapped and its `message` is on the screen. End workout is always there.
+
 `result` is the same as for End workout below, with `mayHaveLostSet`.
 
 | `outcome` | `error`                 | What is left                                                             |

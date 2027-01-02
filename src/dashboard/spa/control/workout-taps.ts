@@ -15,7 +15,8 @@ export const REFUSED_SHOWN_MS = 8000;
 export type WorkoutQuestion =
   | { kind: 'start'; workoutId: string; name: string }
   | { kind: 'next'; exerciseId: string; name: string }
-  | { kind: 'end' };
+  /** `unfinishedId` is the workout a restart cut off, which no unit holds. */
+  | { kind: 'end'; unfinishedId?: string };
 
 export type WorkoutNotice = Exclude<CommandAnswer, { outcome: 'ok' }>;
 
@@ -57,7 +58,8 @@ export function ask(question: WorkoutQuestion): void {
  */
 function subjectOf({ kind }: WorkoutQuestion, snapshot: Snapshot | null): string {
   const { bootId, sessionId, exercise } = snapshot?.freshness ?? {};
-  return JSON.stringify([bootId, sessionId, kind === 'next' ? exercise : null]);
+  const unfinishedId = snapshot?.unfinishedWorkout?.id;
+  return JSON.stringify([bootId, sessionId, unfinishedId, kind === 'next' ? exercise : null]);
 }
 
 export function cancelQuestion(): void {
@@ -69,8 +71,19 @@ export async function confirmQuestion(): Promise<void> {
   const { question, askedAtMs, isSending } = workoutStore.getState();
   if (question === null || isSending || isLocked(lockStore.getState())) return;
   if (Date.now() - askedAtMs < QUESTION_GUARD_MS) return;
+  await sendAndShow(() => send(question));
+}
+
+/** Continue asks nothing first: it changes no unit, and the workout can still be ended after it. */
+export async function tapContinue(id: string): Promise<void> {
+  if (workoutStore.getState().isSending || isLocked(lockStore.getState())) return;
+  workoutStore.setState({ question: null, notice: null });
+  await sendAndShow(() => sendCommand('continue-workout', { id }));
+}
+
+async function sendAndShow(sendIt: () => Promise<CommandAnswer>): Promise<void> {
   workoutStore.setState({ isSending: true });
-  const answer = await send(question);
+  const answer = await sendIt();
   await within(READ_TIMEOUT_MS, refreshSnapshot);
   const notice = answer.outcome === 'ok' ? null : answer;
   workoutStore.setState({ isSending: false, question: null, notice });
@@ -87,7 +100,9 @@ function send(question: WorkoutQuestion): Promise<CommandAnswer> {
     case 'next':
       return sendCommand('next-exercise', { exerciseId: question.exerciseId });
     case 'end':
-      return sendCommand('end-workout');
+      return question.unfinishedId === undefined
+        ? sendCommand('end-workout')
+        : sendCommand('end-workout', { unfinishedId: question.unfinishedId });
   }
 }
 

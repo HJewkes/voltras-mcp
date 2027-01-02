@@ -396,6 +396,8 @@ export interface Snapshot {
   restNext?: SnapshotResponse['restNext'];
   /** What "Start workout" would open; null when there is nothing to start. */
   workoutOffer?: SnapshotResponse['workoutOffer'];
+  /** The workout a restart cut off (VW-1282); null, or absent from an older server, with none. */
+  unfinishedWorkout?: SnapshotResponse['unfinishedWorkout'];
   /** What "Apply" would set each unit to, or why there is nothing to offer. */
   offeredLoad?: SnapshotResponse['offeredLoad'];
   /**

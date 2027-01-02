@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// connect-captures: Connect on the start screen, in each state, at phone and iPad size (VW-1303).
+// connect-captures: Connect and Continue on the start screen, in each state, at phone and iPad size
+// (VW-1303, VW-1282).
 //
 // Usage:
 //   npm run build && npm run build:dashboard
@@ -18,6 +19,7 @@ import { chromium } from 'playwright-core';
 
 import { sleep, startScenario } from './lib/dashboard-launch.mjs';
 import { pinnedConnectProfile } from './lib/mock-burst.mjs';
+import { rep } from '../dist/docs/personas/rep.js';
 import { SlotBindingsStore } from '../dist/state/slot-bindings.js';
 import { setupRowId } from '../dist/store/exercise-setups.js';
 import { SqliteSessionStore } from '../dist/store/sqlite-store.js';
@@ -31,12 +33,14 @@ const SIZES = {
 const UNITS = { left: 'mock-voltra-left', right: 'mock-voltra-right' };
 const BOTH = Object.values(UNITS);
 const PRELOADS = ['mock-two-slot-preload', 'mock-connect-preload'];
+const MINUTE_MS = 60_000;
 const HOLD_MS = 1200;
-const WAIT_MS = 12_000;
+const WAIT_MS = 25_000;
 const AT_ONCE = 6;
 const RUN_TIMEOUT_MS = 150_000;
 
 const LOST = 'The right unit was not found. Turn it on, then try again.';
+const TURN_ON = 'Turn on your units, then tap Connect.';
 const START = 'Start workout';
 /** `on` and `saved` default to both units. `taps` are the buttons tapped, in order. */
 const SCENES = {
@@ -166,6 +170,89 @@ const SCENES = {
   },
 };
 
+const CONTINUE = 'Continue';
+const END = 'End workout';
+const OPEN = 'This workout is not finished.';
+const NO_LOAD = 'Continuing does not change the load.';
+/** A workout a restart cut off on two units, after three sets of its first lift and one of the next. */
+Object.assign(SCENES, {
+  '21-continue-no-unit': {
+    cutOff: {},
+    taps: [],
+    words: [OPEN, 'Connect every unit it used, then continue.', TURN_ON],
+    buttons: [CONTINUE, 'Connect', END],
+  },
+  '22-continue': {
+    cutOff: {},
+    isUnloaded: true,
+    words: [OPEN, '4 sets done.', NO_LOAD],
+    buttons: [CONTINUE, END],
+  },
+  '23-continue-one-missing': {
+    cutOff: {},
+    isUnloaded: true,
+    meets: { on: [UNITS.left] },
+    words: [OPEN, LOST, 'Connect the right unit, then continue.'],
+    buttons: [CONTINUE, 'Connect right', END],
+  },
+  '24-continue-set-may-be-lost': {
+    cutOff: {},
+    remembered: { left: 40, right: 40 },
+    words: [OPEN, 'If a set was open when Voltras stopped, it was not saved.', NO_LOAD],
+    buttons: [CONTINUE, END],
+    hasRelease: true,
+  },
+  '25-continue-end-asked': {
+    cutOff: {},
+    isUnloaded: true,
+    taps: ['Connect', END],
+    words: ['End the workout?', '4 sets done.'],
+    buttons: ['Cancel', 'End'],
+  },
+  '26-continue-guest': {
+    cutOff: { lifter: 'Guest' },
+    isUnloaded: true,
+    words: ["A guest's workout is not finished.", NO_LOAD],
+    buttons: [CONTINUE, END],
+    bar: 'workout-card',
+  },
+  '27-continue-unplanned': {
+    cutOff: { isUnplanned: true },
+    taps: [],
+    words: ['Cable Incline Chest Press is not finished.', TURN_ON],
+    buttons: [CONTINUE, 'Connect', END],
+    bar: 'workout-card',
+  },
+  '28-continue-stopped-hours-ago': {
+    cutOff: { idleMs: 6 * 3_600_000 - 15_000 },
+    isUnloaded: true,
+    words: ['An earlier workout was never ended.'],
+    buttons: [START, 'End earlier one'],
+  },
+  '29-continue-stopped-hours-ago-one-unit': {
+    cutOff: { idleMs: 6 * 3_600_000 - 15_000 },
+    isUnloaded: true,
+    meets: { on: [UNITS.left] },
+    words: ['An earlier workout was never ended.'],
+    buttons: [START, 'Connect right', 'End earlier one'],
+  },
+  '30-continue-phone-locked': {
+    cutOff: {},
+    taps: [],
+    isLocked: true,
+    sizes: ['iphone'],
+    words: [OPEN],
+    buttons: ['Unlock. Hold 1 second'],
+  },
+  '31-continued': {
+    cutOff: {},
+    isUnloaded: true,
+    taps: ['Connect', CONTINUE],
+    words: ['Next: Cable Incline Chest Press, set 2 of 3'],
+    isOver: true,
+  },
+});
+
 const LIFTS = [
   ['cable-chest-press', 3, 8, 140],
   ['cable-incline-chest-press', 3, 10, 95],
@@ -178,16 +265,17 @@ function option(name) {
 }
 
 /** One planned workout, and the loads the server last saw. */
-async function seed(dbPath, { remembered = {} }) {
+async function seed(dbPath, { remembered = {}, cutOff }) {
   const store = SqliteSessionStore.open(dbPath);
   const at = new Date(Date.now() - 2 * 3_600_000).toISOString();
+  const seenAt = cutOff === undefined ? at : new Date(Date.now() - MINUTE_MS).toISOString();
   try {
     for (const [slotId, weightLbs] of Object.entries(remembered))
       await store.putLoadRecord({
         deviceId: UNITS[slotId],
         slotId,
         weightLbs,
-        at,
+        at: seenAt,
         isPractice: true,
       });
     await store.putTrainingProgram({ id: 'program', name: 'Synthetic plan', createdAt: at });
@@ -200,36 +288,79 @@ async function seed(dbPath, { remembered = {} }) {
       weeksCount: 1,
     });
     await store.putTrainingWeek({ id: 'week', blockId: 'block', orderIndex: 0, isDeload: false });
-    await store.putWorkoutTemplate({ id: 'push', weekId: 'week', name: 'Push A', orderIndex: 0 });
-    for (const [orderIndex, [exerciseId, targetSets, reps, lbs]] of LIFTS.entries()) {
-      await store.putExerciseSetup({
-        id: setupRowId({ userId: 'local', exerciseId }, 0),
-        userId: 'local',
-        exerciseId,
-        confirmedAt: at,
-        card: { anchor: 'mid', units: 1, unitSlot: 'left' },
-      });
-      await store.putPlannedExercise({
-        id: `push-${orderIndex}`,
-        workoutTemplateId: 'push',
-        exerciseId,
-        orderIndex,
-        targetSets,
-        targetRepsLow: reps,
-        targetWeightLbs: lbs,
-        targetWeightScale: 'each_unit',
-        restSec: 180,
-      });
-    }
+    await seedWorkout(store, 'push', 'Push A', 0);
+    if (cutOff === undefined) return;
+    await seedWorkout(store, 'push-b', 'Push B', 1);
+    await seedCutOff(store, cutOff);
   } finally {
     await store.close();
   }
 }
 
-async function routePage(page, { answer }) {
+async function seedWorkout(store, id, name, order) {
+  const confirmedAt = new Date(Date.now() - 2 * 3_600_000).toISOString();
+  await store.putWorkoutTemplate({ id, weekId: 'week', name, orderIndex: order });
+  for (const [orderIndex, [exerciseId, targetSets, reps, lbs]] of LIFTS.entries()) {
+    await store.putExerciseSetup({
+      id: setupRowId({ userId: 'local', exerciseId }, 0),
+      userId: 'local',
+      exerciseId,
+      confirmedAt,
+      card: { anchor: 'mid', units: 1, unitSlot: 'left' },
+    });
+    await store.putPlannedExercise({
+      id: `${id}-${orderIndex}`,
+      workoutTemplateId: id,
+      exerciseId,
+      orderIndex,
+      targetSets,
+      targetRepsLow: reps,
+      targetWeightLbs: lbs,
+      targetWeightScale: 'each_unit',
+      restSec: 180,
+    });
+  }
+}
+
+/** Open sessions on both units, with their finished sets, as a killed server leaves them. */
+async function seedCutOff(store, { idleMs = 3 * MINUTE_MS, lifter, isUnplanned = false }) {
+  const lastRepMs = Date.now() - idleMs;
+  const minutesBefore = (minutes) => new Date(lastRepMs - minutes * MINUTE_MS).toISOString();
+  const lifts = [LIFTS[0], LIFTS[0], LIFTS[0], LIFTS[1]];
+  const exerciseId = LIFTS[1][0];
+  for (const [side, deviceId] of Object.entries(UNITS)) {
+    const sessionId = `cut-off-${side}`;
+    const guest = lifter === undefined ? {} : { lifter };
+    await store.putSession({ id: sessionId, startedAt: minutesBefore(16), exerciseId, ...guest });
+    for (const [index, [lift, , reps, weightLbs]] of lifts.entries()) {
+      const id = `${sessionId}-${index}`;
+      const endsBefore = (lifts.length - 1 - index) * 4;
+      await store.putSet({
+        ...{ id, sessionId, exerciseId: lift, slot: side, side, deviceId, weightLbs, ...guest },
+        ...{ startedAt: minutesBefore(endsBefore + 1), endedAt: minutesBefore(endsBefore) },
+        ...{ bilateralGroupId: `pair-${index}`, groupSource: 'live', partial: false },
+        ...{ userId: 'local', firmwareRepCount: reps, purposeStated: true },
+        reps: Array.from({ length: reps }, (_, n) => rep(id, n, 0.5)),
+      });
+    }
+    if (isUnplanned || lifter !== undefined) continue;
+    await store.putProgramAssignment({
+      id: `link-${side}`,
+      sessionId,
+      workoutTemplateId: 'push',
+      assignedAt: minutesBefore(16),
+    });
+  }
+}
+
+async function routePage(page, { answer, isOver = false }) {
   await page.route('**/api/stream*', (route) => route.abort());
   await page.route('**/api/snapshot', async (route) => {
-    const snapshot = await (await route.fetch()).json();
+    const response = await route.fetch().catch(() => null);
+    // The server was stopped under the page, once its picture was taken.
+    if (response === null) return route.abort().catch(() => {});
+    const snapshot = await response.json();
+    if (isOver) return route.fulfill({ json: snapshot });
     const sets = { active: null, completed: [] };
     const devices = snapshot.devices.map((unit) => ({ ...unit, sets }));
     await route.fulfill({ json: { ...snapshot, sets, devices } });
@@ -257,7 +388,7 @@ const buttonsIn = (bar) =>
 /** The bar holds what it should, and nothing in it is cut off. */
 async function findings(page, scene) {
   const found = [];
-  const bar = page.getByTestId('start-bar');
+  const bar = page.getByTestId(scene.bar ?? 'start-bar');
   for (const word of scene.words) {
     const line = page.getByText(word).first();
     await line.waitFor({ timeout: WAIT_MS }).catch(() => found.push(`does not say "${word}"`));
@@ -265,6 +396,12 @@ async function findings(page, scene) {
   for (const label of scene.labels ?? []) {
     const logo = page.getByLabel(label, { exact: true });
     await logo.waitFor({ timeout: WAIT_MS }).catch(() => found.push(`no logo "${label}"`));
+  }
+  if (scene.isOver === true) {
+    await bar
+      .waitFor({ state: 'detached' })
+      .catch(() => found.push('is still on the start screen'));
+    return found;
   }
   for (const end = Date.now() + WAIT_MS; ; await sleep(200)) {
     const said = await buttonsIn(bar);
@@ -295,10 +432,11 @@ async function shoot(browser, port, file, size, scene) {
     await routePage(page, scene);
     await page.goto(`http://127.0.0.1:${port}/app`);
     await page.evaluate(() => document.fonts.ready);
-    await page.getByTestId('start-bar').waitFor();
+    const bar = page.getByTestId(scene.bar ?? 'start-bar');
+    await bar.waitFor();
     if (size === 'iphone' && scene.isLocked !== true) await unlock(page);
     for (const label of scene.taps ?? ['Connect'])
-      await page.getByTestId('start-bar').getByLabel(label, { exact: true }).click();
+      await bar.getByLabel(label, { exact: true }).click();
     const found = await findings(page, scene);
     await page.screenshot({ path: file });
     await page.unrouteAll({ behavior: 'ignoreErrors' });
