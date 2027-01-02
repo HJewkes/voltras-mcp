@@ -24,7 +24,7 @@ import type {
 } from './types.js';
 import { plain, reasonOf } from './week-context.js';
 import { missedDays } from './week-days.js';
-import { nameOf } from './week-swaps.js';
+import { nameOf } from './pick-lifts.js';
 
 /** A priority is a muscle or a lift. */
 const priorityName = (ref: string): string => plain(nameOf(ref));

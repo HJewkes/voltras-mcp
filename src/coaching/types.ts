@@ -56,6 +56,8 @@ export interface Reason {
   readonly text: string;
   /** Every number the text rests on, so a screen can show its label. */
   readonly numbers: readonly CoachNumberKey[];
+  /** What the text was made from, when a plan row may keep it (`load-reasons.ts`). */
+  readonly data?: Readonly<Record<string, unknown>>;
 }
 
 /** Something the rule needed and was not told. Never filled in with a default silently. */
@@ -77,15 +79,18 @@ export interface ScaledLbs {
   readonly scale: LoadScale;
 }
 
+export const LOAD_RULES = [
+  'last_working_sets',
+  'weekly_step',
+  'return_window',
+  'climb_back',
+  'lift_gap',
+  'last_block',
+] as const;
+
 /** The rule that set a load, and the lifted sets it came from. */
 export interface LoadSource {
-  readonly rule:
-    | 'last_working_sets'
-    | 'weekly_step'
-    | 'return_window'
-    | 'climb_back'
-    | 'lift_gap'
-    | 'last_block';
+  readonly rule: (typeof LOAD_RULES)[number];
   /** The day those sets were done. */
   readonly on: string;
   /** What was lifted then, in the same scale as the load. Never a best or an estimated maximum. */

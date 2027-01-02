@@ -12,6 +12,7 @@ import { rampClassOf } from '../exercises/ramp-class.js';
 import { addDays } from '../plan/block-calendar.js';
 import { COMMITMENT_WEEKDAYS } from '../schemas/accountability.js';
 import { repsInReserve, sessionMinutesOf, type DosedDay, type DosedLift } from './dose.js';
+import { loadReason as whyLoad } from './load-reasons.js';
 import { COACH_NUMBERS, type CoachNumberKey } from './numbers.js';
 import { COACH_CATALOG } from './pick-lifts.js';
 import {
@@ -119,8 +120,7 @@ function weeksFree({ startsOn, endsBy, placed }: LengthInput): number {
 
 function easyWeekReason(input: LengthInput, easyWeeks: number): Reason {
   if (easyWeeks > 0) {
-    const text = `Ends on ${easyWeeks} easy week: half the sets, reps and load.`;
-    return reason('easy_week_planned', text, ['easyWeeksPerBlock', 'easyWeekShare']);
+    return whyLoad('easy_week_planned', { weeks: easyWeeks });
   }
   if (input.carry?.light === true) {
     return reason('easy_week_light_block', 'No easy week, because the whole block is light.');
@@ -174,47 +174,26 @@ function lightest(loads: readonly StartingLoad[]): StartingLoad {
   });
 }
 
-const LEVEL = ' The later weeks stay level, because this weight goes up in big steps.';
-
 function loadReason(load: StartingLoad, lift: DosedLift, { lifts, carry }: LoadInput): Reason {
   const { exerciseId } = lift;
   const carried = carry?.lifts.find((one) => one.exerciseId === exerciseId);
   if (load.kind === 'find_it') {
     if (carried?.load.kind === 'find_it' && carried.insteadOf === undefined) {
-      const text =
-        'Your last block has no early week of this lift to start from. ' +
-        "You'll find the weight in your first session.";
-      return reason('load_no_early_week', text, ['useFindItSteps', 'findItTopSetRir']);
+      return whyLoad('load_no_early_week');
     }
-    const wasLifted = lifts.some((lift) => lift.exerciseId === exerciseId && lift.sessions.length);
-    const why = wasLifted ? 'No recent weight to go by' : 'No history';
-    const text = `${why} for this lift. You'll find the weight in your first session.`;
-    return reason('load_find_it', text, ['useFindItSteps', 'findItTopSetRir']);
+    const wasLifted = lifts.some((one) => one.exerciseId === exerciseId && one.sessions.length > 0);
+    return whyLoad('load_find_it', { wasLifted });
   }
   if (load.kind === 'held') {
-    return load.why === 'not_cleared'
-      ? reason('load_not_cleared', 'No load until you say you are cleared to train.')
-      : reason('load_setup_unreadable', 'No load until the setup of this lift is clear.');
+    return whyLoad(load.why === 'not_cleared' ? 'load_not_cleared' : 'load_setup_unreadable');
   }
-  const texts: Readonly<Record<KnownRule, string>> = {
-    last_working_sets: 'Starts from what you lifted last.',
-    weekly_step: 'One step from what you lifted last.',
-    return_window: 'Light on purpose, because you are coming back from a break.',
-    climb_back: 'Climbing back to the load from before your break.',
-    lift_gap: 'Lighter, because you have not done this lift for a while.',
-    last_block: 'Set by what you lifted in your last block.',
-  };
   const { rule } = load.from;
-  const level = stepFor(exerciseId, load.scale) === null ? LEVEL : '';
+  const level = stepFor(exerciseId, load.scale) === null ? ({ isLevel: true } as const) : {};
   if (rule === 'last_block' && (carried?.repsHigh ?? 0) > lift.repsHigh) {
-    const text = `Starts light on purpose: the load of your last block, for fewer reps.${level}`;
-    return reason('load_light_for_fewer_reps', text);
+    return whyLoad('load_light_for_fewer_reps', level);
   }
-  const numbers = rule === 'last_working_sets' ? (['startingLoadLookbackDays'] as const) : [];
-  return reason(`load_${rule}`, `${texts[rule]}${level}`, numbers);
+  return whyLoad(`load_${rule}`, level);
 }
-
-type KnownRule = Extract<StartingLoad, { kind: 'known' }>['from']['rule'];
 
 // --- weeks 2 and on ---
 
@@ -349,10 +328,7 @@ export interface BlockWeeks {
   readonly reasons: Pick<DraftReasons, 'block/ramp'> & Readonly<Record<LiftChoicePath, Reason>>;
 }
 
-const RAMP_REASON = reason(
-  'ramp_by_tier',
-  'Later weeks are estimates. Each week is set again from what you lift.',
-);
+const RAMP_REASON = whyLoad('ramp_by_tier');
 
 function weekdaysOf(days: readonly DosedDay[], exerciseId: string): Weekday[] {
   return days

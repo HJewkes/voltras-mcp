@@ -12,9 +12,10 @@ import { feelerStart } from '../analytics/feeler-ramp.js';
 import { daysBetween } from '../analytics/re-entry.js';
 import { barLiftKind } from '../exercises/bar-lift.js';
 import { isLoggedLift } from '../exercises/logged-lift.js';
+import { loadReason } from './load-reasons.js';
 import { movementsOf } from './movements.js';
-import { COACH_NUMBERS, type CoachNumberKey } from './numbers.js';
-import { AVOID_UNKNOWN, COACH_CATALOG, GEAR_UNKNOWN, rankLifts } from './pick-lifts.js';
+import { COACH_NUMBERS } from './numbers.js';
+import { AVOID_UNKNOWN, GEAR_UNKNOWN, nameOf, rankLifts } from './pick-lifts.js';
 import type { LifterReport, Reason, StartingLoad, Unknown } from './types.js';
 import {
   blockReports,
@@ -47,9 +48,6 @@ interface Wanted {
   readonly why: 'sharp' | 'joint' | 'dislike' | 'stall';
   readonly reports: readonly LiftReport[];
 }
-
-export const nameOf = (exerciseId: string): string =>
-  COACH_CATALOG.find(({ id }) => id === exerciseId)?.name ?? exerciseId;
 
 // --- what the lifter said ---
 
@@ -141,18 +139,7 @@ function openingLoad(context: WeekContext, { id, ...rest }: Exercise): StartingL
 
 // --- the offers ---
 
-const WHY: Record<Wanted['why'], { readonly text: string; readonly numbers: CoachNumberKey[] }> = {
-  sharp: { text: 'you felt sharp pain on it', numbers: ['sharpReportsBeforeSwap'] },
-  joint: {
-    text: 'a joint has bothered you on it more than once',
-    numbers: ['jointReportsBeforeSwap'],
-  },
-  dislike: { text: 'you said you do not like it', numbers: [] },
-  stall: { text: 'it has stopped going up and you asked for a change', numbers: [] },
-};
-
 function swapOf(context: WeekContext, { lift, why, reports }: Wanted, to: Exercise) {
-  const { text, numbers } = WHY[why];
   const evidence = [...new Set(reports.map(({ on }) => on))];
   const change: ChangeOf<'swap'> = {
     kind: 'swap',
@@ -160,11 +147,7 @@ function swapOf(context: WeekContext, { lift, why, reports }: Wanted, to: Exerci
     from: lift.exerciseId,
     to: to.id,
     load: openingLoad(context, to),
-    reason: reasonOf(
-      `swap_${why}`,
-      `${to.name} trains the same muscles as ${nameOf(lift.exerciseId)}, and ${text}.`,
-      numbers,
-    ),
+    reason: loadReason(`swap_${why}`, { from: lift.exerciseId, to: to.id }),
     evidence,
     basedOn: fingerprintOf(lift.rows),
   };

@@ -39,6 +39,9 @@ export const COACH_CATALOG: readonly Exercise[] = [
   ...HISTORY_SEED_EXERCISES,
 ];
 
+export const nameOf = (exerciseId: string): string =>
+  COACH_CATALOG.find(({ id }) => id === exerciseId)?.name ?? exerciseId;
+
 export type PickInput = Pick<
   BlockDraftInput,
   'today' | 'tier' | 'priorities' | 'gear' | 'avoid' | 'attachments' | 'lifts' | 'carry'

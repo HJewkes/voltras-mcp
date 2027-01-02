@@ -22,7 +22,7 @@ import { addDays } from '../plan/block-calendar.js';
 import { proposeWeekChanges } from '../coaching/week-changes.js';
 import { reasonOf } from '../coaching/week-context.js';
 import { musclesOf } from '../coaching/week-days.js';
-import { loadText } from '../coaching/week-loads.js';
+import { loadText } from '../coaching/load-reasons.js';
 import { readWeek, type WeekRead } from './coach-week-input.js';
 
 export type YesNo = 'accepted' | 'declined';
