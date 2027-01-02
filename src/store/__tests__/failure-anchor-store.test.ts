@@ -113,6 +113,23 @@ describe('SqliteSessionStore — failure-anchor harvest', () => {
     }
   });
 
+  it('takes a verdict back once its set is no longer one that reached failure', async () => {
+    const startedAt = daysAgo(1);
+    const set = decaySet('set-1', 'sess-1', 0.4, startedAt);
+    const store = await openWith([{ set, sessionStartedAt: startedAt }]);
+    try {
+      await store.harvestFailureAnchor(set);
+
+      await store.harvestFailureAnchor({ ...set, setPurpose: 'warmup' });
+
+      const baseline = await store.recalcBaseline({ userId: LOCAL_USER_ID, exerciseId: 'row' });
+      expect(baseline.anchorCount).toBe(0);
+      expect(rawAnchors(store)).toHaveLength(1);
+    } finally {
+      await store.close();
+    }
+  });
+
   it('ignores a chains or eccentric-overload anchor when deriving the baseline', async () => {
     // Two constant-load failures plus a chains failure and an eccentric-overload
     // failure. Counting all four would promote the key; the two that are not
