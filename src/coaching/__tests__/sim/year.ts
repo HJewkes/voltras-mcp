@@ -122,7 +122,7 @@ class Year {
       this.#restDays(7);
       return 'refused';
     }
-    this.#train(week, planned);
+    this.#train(planned);
     this.#weekInBlock += 1;
     if (this.#weekInBlock === this.#block.plan.length) this.#endBlock();
     else this.#offerChanges(this.#block, planned);
@@ -145,11 +145,11 @@ class Year {
       : null;
   }
 
-  #train(week: number, planned: PlannedWeek): void {
+  #train(planned: PlannedWeek): void {
     for (let offset = 0; offset < 7; offset += 1) {
       const on = addDays(planned.startsOn, offset);
       for (const day of planned.days.filter((d) => offsetOf(d) === offset)) {
-        if (turnsUp(this.#lifter.attendance, week, this.#attend)) this.#workOut(day, planned, on);
+        if (turnsUp(this.#lifter.attendance, this.#attend)) this.#workOut(day, planned, on);
         else this.#missed.push({ dayId: day.dayId, on });
       }
       this.#body.rest();

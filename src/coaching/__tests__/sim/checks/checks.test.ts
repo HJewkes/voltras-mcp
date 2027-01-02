@@ -499,6 +499,28 @@ describe('9: the pace of a return', () => {
     expect(textsOf(9, findings)).toContain('is the most');
   });
 
+  it('catches a climb of two steps at once, even on a day the calendar allows the old load', () => {
+    const climbing = draftCases(yearOf('returns-after-six-weeks', 17)).at(-1) as DraftCase;
+    const before = openingLoad(back, PRESS).from.liftedLbs;
+    const load: Load = { ...openingLoad(climbing, PRESS), lbs: before };
+    const findings = checkDraft(withLift(climbing, { week: 1, lift: PRESS }, { load }));
+
+    expect(checkDraft(climbing)).toEqual([]);
+    expect(textsOf(3, findings)).toBe('');
+    expect(textsOf(9, findings)).toContain('is the most');
+  });
+
+  it('catches a climb of two steps at once, even on a day the calendar allows the old load', () => {
+    const climbing = draftCases(yearOf('returns-after-six-weeks', 17)).at(-1) as DraftCase;
+    const before = openingLoad(back, PRESS).from.liftedLbs;
+    const load: Load = { ...openingLoad(climbing, PRESS), lbs: before };
+    const findings = checkDraft(withLift(climbing, { week: 1, lift: PRESS }, { load }));
+
+    expect(checkDraft(climbing)).toEqual([]);
+    expect(textsOf(3, findings)).toBe('');
+    expect(textsOf(9, findings)).toContain('is the most');
+  });
+
   it('catches a second set or a hard one inside the window', () => {
     expect(inWeek(1, { sets: 2 })).toContain('2 sets for chest in the return window');
     expect(inWeek(1, { rir: 4 })).toContain('leaves 4 in reserve, under 5');

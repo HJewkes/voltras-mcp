@@ -14,8 +14,6 @@ export function onBreak(pattern: AttendancePattern, week: number): boolean {
   return pattern.breaks.some(({ fromWeek, weeks }) => week >= fromWeek && week < fromWeek + weeks);
 }
 
-/** One draw per planned day, whatever the answer, so the stream stays in step. */
-export function turnsUp(pattern: AttendancePattern, week: number, random: Random): boolean {
-  const missed = random() < pattern.missRate;
-  return !missed && !onBreak(pattern, week);
-}
+/** One draw per planned day. A week away plans none, so the caller asks {@link onBreak} first. */
+export const turnsUp = (pattern: AttendancePattern, random: Random): boolean =>
+  random() >= pattern.missRate;
