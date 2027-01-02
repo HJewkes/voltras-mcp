@@ -1,9 +1,20 @@
 import { BluetoothIcon, getSemanticColors, useOnSurfaceColor } from '@titan-design/react-ui';
 import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import type { UnitLink, UnitReading } from '../../../src/dashboard/spa/panels/unit-status';
 
 const t = getSemanticColors('dark');
+/** `lost` was here and is not now; `none` is no unit at all. */
+type UnitLink = 'connected' | 'lost' | 'none';
+
+/** One unit as the dashboard's `unitReadings` says it. Its file leads to the server's types. */
+export interface UnitReading {
+  key: string;
+  link: UnitLink;
+  load: string | null;
+  isDoubt: boolean;
+  label: string;
+}
+
 const LINK_COLORS: Record<UnitLink, string> = {
   connected: t['status-success'],
   lost: t['status-error-vivid'],

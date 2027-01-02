@@ -1,6 +1,6 @@
 import { type ReactElement, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
-import { getSemanticColors } from '@titan-design/react-ui';
+import { ChevronRightIcon, getSemanticColors } from '@titan-design/react-ui';
 import { SetsRepsLoad } from '@titan-design/react-ui/workout';
 
 import { badgeFor, loadCells, loadText, repsText } from '../load-words';
@@ -47,7 +47,10 @@ export function LiftRow({
             {lift.name}
           </Words>
         </View>
-        <LiftBadge row={row} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <LiftBadge row={row} />
+          {onPress !== undefined && <ChevronRightIcon size={18} color={t['text-tertiary']} />}
+        </View>
       </View>
       <SetsRepsLoad
         {...{ sets, reps, fontSize: 16 }}
