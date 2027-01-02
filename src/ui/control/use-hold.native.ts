@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type ComponentRef, type RefObject } from 'react';
 import {
   AppState,
   Dimensions,
@@ -21,7 +21,7 @@ type Box = Parameters<typeof isOffButton>[1];
 export function useHold(
   onHeld: () => void,
   onHolding: (isHolding: boolean) => void,
-  button: RefObject<View | null>,
+  button: RefObject<ComponentRef<typeof View> | null>,
 ): GestureResponderHandlers {
   const { start, cancel } = useHoldTimer(onHeld, onHolding);
   const box = useRef<Box | null>(null);

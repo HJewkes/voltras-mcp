@@ -35,7 +35,7 @@ import type {
   MuscleWeekMuscleView,
   MuscleWeekView,
 } from '../../read-models/index.js';
-import { formatMass, type MassUnit } from '../live-page/mass.js';
+import { formatMass, type MassUnit } from '../../../ui/live/mass.js';
 
 /**
  * Everything the page renders, as fetched. `plan` is null with no active

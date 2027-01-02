@@ -24,7 +24,7 @@
     },
     {
       "name": "the page leaves from under a question",
-      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "file": "src/ui/live/EmptyLiveView.tsx",
       "find": "    if (isBusy) return;\n",
       "replace": "",
       "kills": ["after a workout does not move to the summary from under a question"]

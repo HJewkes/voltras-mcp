@@ -17,7 +17,7 @@ import {
   IDLE_LOAD_HEIGHT,
   idleStageSplit,
   panelBodyHeight,
-} from '../spa/live-page/panel-geometry.js';
+} from '../../ui/live/panel-geometry.js';
 
 describe('panelBodyHeight', () => {
   it('subtracts the panel padding from a measured stage', () => {

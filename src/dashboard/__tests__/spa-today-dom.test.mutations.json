@@ -84,7 +84,7 @@
     },
     {
       "name": "the rail does not take the plan",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "today === null ? model.session : withTodaysPlan(model.session, today, nowMs)",
       "replace": "model.session",
       "kills": [
@@ -93,7 +93,7 @@
     },
     {
       "name": "an empty rail with no plan",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "!(isBeforeWorkout && today === null) && (",
       "replace": "true && (",
       "kills": ["the session rail before a workout is not there when nothing is planned"]
@@ -155,28 +155,28 @@
     },
     {
       "name": "the weight set is in the page again",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "hasLoadOnCard || isFreeBetweenWorkouts(model)",
       "replace": "hasLoadOnCard",
       "kills": ["the unit state before a workout is in the top bar and not in the page"]
     },
     {
       "name": "the lift in hand counts from nothing after Start",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "return session.plannedExercises.find((planned) => planned.active);",
       "replace": "return undefined;",
       "kills": ["the row of the lift in hand keeps the plan after Start, until a set is logged"]
     },
     {
       "name": "the row never leaves the plan",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "  if (lastCountedSet(session) !== undefined) return undefined;\n",
       "replace": "",
       "kills": ["the row of the lift in hand keeps the plan after Start, until a set is logged"]
     },
     {
       "name": "stand-ins in an open workout",
-      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "file": "src/ui/live/EmptyLiveView.tsx",
       "find": "const hasOutline = !session.hasSession;",
       "replace": "const hasOutline = true;",
       "kills": [
@@ -186,7 +186,7 @@
     },
     {
       "name": "the ready screen hides the unit state",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "stageIsEmpty(model) && isCardDue && hasLoadOnCard && !hasLoadDoubt",
       "replace": "stageIsEmpty(model) && !hasLoadDoubt",
       "kills": [

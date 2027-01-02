@@ -6,7 +6,7 @@ import type { RepBandClass } from '../../../analytics/rep-band.js';
 import { SUMMARY_FRAGMENTS as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { selectWorkingSets } from '../../../store/working-sets.js';
-import { formatMass, type MassUnit } from '../live-page/mass';
+import { formatMass, type MassUnit } from '../../../ui/live/mass';
 import { formatWeightLbs, visibleSets } from './planner-model';
 import { bestE1rmIndex, e1rmBySet, repMarks, setKind, setLoadText } from './session-summary-model';
 import type {

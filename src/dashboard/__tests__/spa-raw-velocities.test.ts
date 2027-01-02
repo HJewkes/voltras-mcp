@@ -16,9 +16,9 @@ import {
   type Snapshot,
 } from '../spa/adapter.js';
 import type { LiveModel as StoreLiveModel } from '../spa/live-stream.js';
-import { velocityLossPct } from '../spa/live-page/model.js';
-import { mapStoreToDivergingHeroModel } from '../spa/panels/fatigue-view.js';
-import { mapStoreToDashboardModel, type LiveViewSources } from '../spa/panels/live-view.js';
+import { velocityLossPct } from '../../ui/live/model.js';
+import { mapStoreToDivergingHeroModel } from '../../ui/live/fatigue-view.js';
+import { mapStoreToDashboardModel, type LiveViewSources } from '../../ui/live/live-view.js';
 
 const EMPTY: Phase = {
   samples: [],

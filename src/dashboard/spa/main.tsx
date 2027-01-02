@@ -47,7 +47,7 @@ import { dashboardStore, type HistoricalPatch } from './store';
 import { refreshSnapshot } from './refresh-snapshot';
 import { createLiveStreamController } from './live-stream';
 import { LivePagePanel } from './panels/LivePagePanel';
-import { readVariantOverride } from './live-page/stage-variant';
+import { readVariantOverride } from '../../ui/live/stage-variant';
 import { parseRoute } from './routing';
 import { DashboardChrome } from './panels/DashboardChrome';
 import { PlanBuilderPage } from './planner/PlanBuilderPage';

@@ -7,9 +7,9 @@ import type {
 import { LOAD_LINES, TODAY_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { localDate } from '../../../analytics/training-days.js';
-import { formatMass, type MassUnit } from '../../../dashboard/spa/live-page/mass';
-import type { SessionModel } from '../../../dashboard/spa/live-page/model';
-import { mapPlannedExercises } from '../../../dashboard/spa/panels/live-view';
+import { formatMass, type MassUnit } from '../../live/mass';
+import type { SessionModel } from '../../live/model';
+import { mapPlannedExercises } from '../../live/live-view';
 import { shownPlannedLbs } from '../../../dashboard/spa/planned-weight-text';
 import { dayText } from '../../../dashboard/spa/weight/weight-model';
 

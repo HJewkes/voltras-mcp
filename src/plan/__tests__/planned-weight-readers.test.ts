@@ -204,7 +204,7 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
   ],
   [
     "Another number: the live set's own target.",
-    ['dashboard/spa/adapter.ts', 'dashboard/spa/panels/exercise-hero-view.ts'],
+    ['dashboard/spa/adapter.ts', 'ui/live/exercise-hero-view.ts'],
   ],
   ['Names it in a comment only.', ['store/working-sets.ts']],
 ];

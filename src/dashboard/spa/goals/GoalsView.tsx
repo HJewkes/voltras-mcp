@@ -45,7 +45,7 @@ import { SPACE } from '../planner/design.js';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage.js';
 import { routeHash } from '../routing.js';
 import { useIsNarrowViewport } from '../use-viewport.js';
-import type { MassUnit } from '../live-page/mass.js';
+import type { MassUnit } from '../../../ui/live/mass.js';
 import { calibrationLine } from './calibration-copy.js';
 import {
   cardChart,

@@ -5,7 +5,7 @@ status: coming-soon
 statusNote: 'The analytics (vbt.rir) and the on-screen component already support an RPE/RIR readout; the wall dashboard withholds the number until a trusted fitted RIR-velocity profile exists for the lifter.'
 tracking: VW-448, VW-499, VW-920 (internal tracker)
 sources:
-  - src/dashboard/spa/panels/fatigue-view.ts
+  - src/ui/live/fatigue-view.ts
   - src/dashboard/spa/planner/SessionSummaryPage.tsx
   - src/tools/metrics-tools.ts
   - src/tools/rir-velocity-tools.ts
@@ -35,12 +35,12 @@ target, with a caveat, until `rir_velocity.fit` has fitted a curve for that lift
 
 **The verdict words work.** The live card and the session summary show a verdict such as Good,
 Slowing, Grinding or Form breaking down. That verdict comes from velocity loss, range of
-motion and tempo, not from an effort model (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: velocity/ROM/tempo -->).
+motion and tempo, not from an effort model (`src/ui/live/fatigue-view.ts`<!-- anchor: velocity/ROM/tempo -->).
 
 ## What is not shown yet
 
 The live card and the session summary both hold the effort number back. The live card is built
-with no RPE and no reps in reserve (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: repsInReserve: null -->), and
+with no RPE and no reps in reserve (`src/ui/live/fatigue-view.ts`<!-- anchor: repsInReserve: null -->), and
 the session summary does the same (`src/dashboard/spa/planner/summary/VerdictLine.tsx`).
 On the live card, where the RPE number would go, you see a dash next to the word RPE
 (`site/public/captures/manifest.json`<!-- anchor: "FATIGUE — RPE Good", -->). The summary marks the gap "RIR · Calibrating"
@@ -48,7 +48,7 @@ instead (`src/dashboard/spa/planner/summary/SummaryHeader.tsx`).
 
 The dashboard holds the number back on purpose. Reading an effort number straight off velocity
 loss is a conversion this project does not allow, so the wall waits for a trusted curve fitted
-to you (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: conversion VW-302 forbids -->).
+to you (`src/ui/live/fatigue-view.ts`<!-- anchor: conversion VW-302 forbids -->).
 
 Each live and finished set in the dashboard snapshot already carries a resolved effort (RIR
 and RPE once a fitted profile exists), and the analytics compute it

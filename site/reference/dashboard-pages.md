@@ -15,9 +15,9 @@ sources:
   - src/server.ts
   - src/dashboard/read-models/muscle-set-scope.ts
   - src/dashboard/read-models/session-summary.ts
-  - src/dashboard/spa/live-page/stage-variant.ts
-  - src/dashboard/spa/live-page/RestView.tsx
-  - src/dashboard/spa/live-page/ExerciseHeader.tsx
+  - src/ui/live/stage-variant.ts
+  - src/ui/live/RestView.tsx
+  - src/ui/live/ExerciseHeader.tsx
   - src/tool-registry.ts
   - src/tools/truecoach-tools.ts
   - src/dashboard/spa/checkin/CheckinPage.tsx

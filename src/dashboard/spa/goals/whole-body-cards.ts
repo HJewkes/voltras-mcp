@@ -16,7 +16,7 @@ import {
   type GoalBodyweightRateView,
   type GoalProgressView,
 } from '../../read-models/goal-progress.js';
-import { convertMass, type MassUnit } from '../live-page/mass.js';
+import { convertMass, type MassUnit } from '../../../ui/live/mass.js';
 import { bodyweightTarget, sessionsTarget, type GoalsPageData } from './goals-model.js';
 
 /** The two cards the whole-body section draws; at least one is present. */

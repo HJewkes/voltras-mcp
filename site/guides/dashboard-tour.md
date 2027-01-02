@@ -7,11 +7,11 @@ sources:
   - src/docs/capture-shots.ts
   - src/docs/capture-clips.ts
   - scripts/dashboard-plan-drive.mjs
-  - src/dashboard/spa/live-page/LivePage.tsx
-  - src/dashboard/spa/live-page/RestView.tsx
+  - src/ui/live/LivePage.tsx
+  - src/ui/live/RestView.tsx
   - src/dashboard/spa/planner/SessionSummaryPage.tsx
-  - src/dashboard/spa/panels/fatigue-view.ts
-  - src/dashboard/spa/live-page/live-copy.ts
+  - src/ui/live/fatigue-view.ts
+  - src/ui/live/live-copy.ts
   - src/analytics/rest-defaults.ts
   - src/tools/session-tools.ts
   - src/dashboard/read-models/derived-prescription.ts
@@ -60,7 +60,7 @@ the prescription next to what the set is actually doing.
 />
 
 The RPE slot is always a dash for now: the server sends no RPE until a trusted fitted
-effort profile reaches the wall (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: rpe: null -->). The
+effort profile reaches the wall (`src/ui/live/fatigue-view.ts`<!-- anchor: rpe: null -->). The
 [effort readout](/coming-soon/effort-readout) page says what is missing. The
 [fatigue tour](/guides/dashboard-fatigue) follows this card from Good to a slowing set.
 
@@ -72,7 +72,7 @@ heaviest working load (`src/dashboard/read-models/derived-prescription.ts`). It 
 numbers so they never read as a coach's plan. The header reads "Last time · " and that
 session's date beside the sets × reps @ load lockup, and the rest stage's "set n of m" line
 ends in "(last time)". A plan's targets show neither label (`src/coach-copy/dashboard.ts`,
-`src/dashboard/spa/live-page/live-copy.ts`). A guest's targets come only from the guest's own
+`src/ui/live/live-copy.ts`). A guest's targets come only from the guest's own
 history.
 
 When that session is 15 or more days old, the caption also says it was before a break, for
@@ -99,7 +99,7 @@ Closing a set with [`set.end`](/reference/set) moves the live page into its rest
 The countdown ring runs down the rest the plan set for this exercise. When the plan sets
 none, it runs a default for the exercise's training intent, captioned "Default rest", with
 the intent and any added seconds when there are some
-(`src/dashboard/spa/live-page/live-copy.ts`<!-- anchor: export function restBasisCaption(basis: { -->, `src/analytics/rest-defaults.ts`<!-- anchor: source: extensionSeconds > 0 ? 'intent_default_extended' : 'intent_default', -->,
+(`src/ui/live/live-copy.ts`<!-- anchor: export function restBasisCaption(basis: { -->, `src/analytics/rest-defaults.ts`<!-- anchor: source: extensionSeconds > 0 ? 'intent_default_extended' : 'intent_default', -->,
 `src/coach-copy/dashboard.ts`).
 The [pacing and form tour](/guides/dashboard-pacing-and-form) covers the ring and the pace
 footer.

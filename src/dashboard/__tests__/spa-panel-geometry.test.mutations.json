@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "the card's outline takes the load's room",
-      "file": "src/dashboard/spa/live-page/panel-geometry.ts",
+      "file": "src/ui/live/panel-geometry.ts",
       "find": "besideCard >= compactHeight",
       "replace": "besideCard >= 0",
       "kills": [
@@ -12,7 +12,7 @@
     },
     {
       "name": "the icon stays whatever the height",
-      "file": "src/dashboard/spa/live-page/panel-geometry.ts",
+      "file": "src/ui/live/panel-geometry.ts",
       "find": "hasFullCopy: besideCard >= fullHeight",
       "replace": "hasFullCopy: true",
       "kills": [
@@ -22,7 +22,7 @@
     },
     {
       "name": "the load is left out of the sum",
-      "file": "src/dashboard/spa/live-page/panel-geometry.ts",
+      "file": "src/ui/live/panel-geometry.ts",
       "find": "loadHeight + IDLE_COPY_GAP",
       "replace": "0",
       "kills": [

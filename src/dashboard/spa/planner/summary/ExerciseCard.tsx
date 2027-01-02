@@ -10,7 +10,7 @@ import {
 } from '@titan-design/react-ui';
 
 import { TOUCH_TARGET_PX } from '../../checkin/CheckinSteps';
-import type { MassUnit } from '../../live-page/mass';
+import type { MassUnit } from '../../../../ui/live/mass';
 import { RADIUS, SPACE, TABULAR } from '../design';
 import { barLoadsLine, cardRows } from '../session-card-model';
 import { repScheme, strengthFact } from '../session-summary-model';

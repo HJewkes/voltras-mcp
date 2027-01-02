@@ -9,9 +9,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { CoachCaption, RestView } from '../spa/live-page/RestView.js';
-import type { CoachLineCaption } from '../spa/live-page/coach-line-model.js';
-import type { DashboardModel, SessionModel } from '../spa/live-page/model.js';
+import { CoachCaption, RestView } from '../../ui/live/RestView.js';
+import type { CoachLineCaption } from '../../ui/live/coach-line-model.js';
+import type { DashboardModel, SessionModel } from '../../ui/live/model.js';
 
 function render(caption: CoachLineCaption | null): string {
   return renderToStaticMarkup(createElement(CoachCaption, { caption }));

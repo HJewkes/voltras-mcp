@@ -9,7 +9,7 @@ import type {
   MachineMatch,
   MassChange,
 } from '../../read-models/lab-masses.js';
-import type { MassUnit } from '../live-page/mass.js';
+import type { MassUnit } from '../../../ui/live/mass.js';
 import { massNumber, monthText, signedMass } from './weight-model.js';
 
 export const TOO_SMALL_TO_TELL = 'too small to tell';

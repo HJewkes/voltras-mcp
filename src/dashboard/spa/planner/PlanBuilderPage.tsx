@@ -58,7 +58,7 @@ import {
 import { MuscleGroupChip } from '@titan-design/react-ui/workout';
 
 import { dashboardStore } from '../store';
-import { type MassUnit } from '../live-page/mass';
+import { type MassUnit } from '../../../ui/live/mass';
 import {
   addPlannedExercise,
   createProgram,

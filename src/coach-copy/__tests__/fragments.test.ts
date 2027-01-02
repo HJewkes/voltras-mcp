@@ -20,7 +20,7 @@ const GUARDED_FILES = [
   'accountability/copy.ts',
   'accountability/composer.ts',
   'voice/cue-templates.ts',
-  'dashboard/spa/live-page/live-copy.ts',
+  'ui/live/live-copy.ts',
   'dashboard/spa/goals/calibration-copy.ts',
   'dashboard/spa/planner/session-summary-model.ts',
 ];

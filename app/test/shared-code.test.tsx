@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { render, screen } from '@testing-library/react-native';
-import { BigButton } from '../../src/dashboard/spa/live-page/BigButton';
+import { BigButton } from '../../src/ui/live/BigButton';
 import { resolveRequest } from '../bundler/metro-resolver';
 import { APP_DIR, SHARED_DIR } from '../bundler/shared-code';
 

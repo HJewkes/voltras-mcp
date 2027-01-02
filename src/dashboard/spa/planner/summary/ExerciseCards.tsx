@@ -1,6 +1,6 @@
 import React from 'react';
 
-import type { MassUnit } from '../../live-page/mass';
+import type { MassUnit } from '../../../../ui/live/mass';
 import { useIsNarrowViewport, useIsWideViewport } from '../../use-viewport';
 import { SPACE } from '../design';
 import { columnOfEach } from '../session-card-model';

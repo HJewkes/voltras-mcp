@@ -4,10 +4,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { ExerciseHeader } from '../spa/live-page/ExerciseHeader.js';
-import { RestView } from '../spa/live-page/RestView.js';
-import { effortCaption } from '../spa/live-page/live-copy.js';
-import type { CompletedSet, DashboardModel, SessionModel } from '../spa/live-page/model.js';
+import { ExerciseHeader } from '../../ui/live/ExerciseHeader.js';
+import { RestView } from '../../ui/live/RestView.js';
+import { effortCaption } from '../../ui/live/live-copy.js';
+import type { CompletedSet, DashboardModel, SessionModel } from '../../ui/live/model.js';
 import type { TierView } from '../read-models/session-plan.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 

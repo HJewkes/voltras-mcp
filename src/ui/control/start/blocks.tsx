@@ -10,7 +10,7 @@ import { fillSlots } from '../../../coach-copy/fill.js';
 import { localDate } from '../../../analytics/training-days.js';
 import { muscleGroupOf, muscleLabel } from '../../../dashboard/spa/body/body-model';
 import { HEADING, Line } from '../card-parts';
-import { formatMass, type MassUnit } from '../../../dashboard/spa/live-page/mass';
+import { formatMass, type MassUnit } from '../../live/mass';
 import { useIsPhoneViewport } from '../../../dashboard/spa/use-viewport';
 import { count, dateText, loadNote } from './start-model';
 

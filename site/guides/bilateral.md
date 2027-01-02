@@ -9,7 +9,7 @@ sources:
   - src/state/mode-revert-guard.ts
   - src/tools/__tests__/bilateral-cascade.test.ts
   - docs/push-events.md
-  - src/dashboard/spa/live-page/stage-variant.ts
+  - src/ui/live/stage-variant.ts
   - docs/screenshot-harness.md
   - scripts/dashboard-mock-drive.mjs
   - scripts/mock-two-slot-preload.mjs
@@ -159,7 +159,7 @@ The live page picks its stage from state: the diverging two-column stage renders
 **both** limb slots — `left` and `right` — are bound. One bound limb, or none, falls back
 to the single stage, because an ordinary one-device session running on `primary` would
 otherwise draw an empty second column
-(`src/dashboard/spa/live-page/stage-variant.ts`<!-- anchor: THE RULE: the diverging stage needs BOTH limb slots bound -->). `?variant=live-dual` (or
+(`src/ui/live/stage-variant.ts`<!-- anchor: THE RULE: the diverging stage needs BOTH limb slots bound -->). `?variant=live-dual` (or
 `?variant=live`) on the dashboard URL pins one or the other for testing
 (`src/dashboard/spa/panels/LivePagePanel.tsx`<!-- anchor: `?variant=` survives as a manual stage pin -->). See the ["Two Voltras, one dashboard"](/guides/dashboard-tour#two-voltras-one-dashboard)
 capture in the walkthrough for what the diverging stage actually looks like mid-set.

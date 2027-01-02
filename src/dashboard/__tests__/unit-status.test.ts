@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Snapshot, SnapshotDeviceEntry } from '../spa/adapter.js';
-import { unitReadings, type UnitStatusInput } from '../spa/panels/unit-status.js';
+import { unitReadings, type UnitStatusInput } from '../../ui/live/unit-status.js';
 
 const unit = (
   slotId: string,

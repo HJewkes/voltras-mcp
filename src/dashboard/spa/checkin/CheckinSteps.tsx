@@ -23,7 +23,7 @@ import {
 } from '@titan-design/react-ui';
 
 import { ButtonLabel } from '../planner/PanelCard';
-import type { MassUnit } from '../live-page/mass.js';
+import type { MassUnit } from '../../../ui/live/mass.js';
 import {
   CHECKIN_STEPS,
   NOTE_MAX_CHARS,

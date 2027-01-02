@@ -5,7 +5,7 @@ import { Surface, getSemanticColors, useOnSurfaceColor } from '@titan-design/rea
 
 import { RELEASE_LINES as LINES } from '../../coach-copy/dashboard.js';
 import { fillSlots } from '../../coach-copy/fill.js';
-import { BigButton } from '../../dashboard/spa/live-page/BigButton';
+import { BigButton } from '../live/BigButton';
 import { limbSide } from '../../dashboard/spa/limb';
 import { BODY_FONT } from '../fonts';
 import { HoldButton } from './HoldButton';

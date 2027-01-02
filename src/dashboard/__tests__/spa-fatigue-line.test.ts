@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FatigueVerdict } from '@voltras/workout-analytics';
 
-import { fatigueLineDetail, lastSetDoneLine } from '../spa/live-page/live-copy.js';
+import { fatigueLineDetail, lastSetDoneLine } from '../../ui/live/live-copy.js';
 
 type Dimensions = FatigueVerdict['dimensions'];
 

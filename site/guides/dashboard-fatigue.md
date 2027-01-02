@@ -5,8 +5,8 @@ status: available
 sources:
   - src/docs/capture-shots.ts
   - scripts/dashboard-plan-drive.mjs
-  - src/dashboard/spa/panels/fatigue-view.ts
-  - src/dashboard/spa/live-page/fatigue-state.ts
+  - src/ui/live/fatigue-view.ts
+  - src/ui/live/fatigue-state.ts
   - src/state/velocity-loss-intent.ts
   - src/dashboard/spa/planner/SessionSummaryPage.tsx
   - src/dashboard/read-models/session-summary.ts
@@ -40,7 +40,7 @@ reps of this set, the slowest rep is only a little under the fastest.
 />
 
 The card needs two reps before it can compare anything. Until then it shows "warming up"
-instead of a verdict (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: // — which the card renders as a neutral "warming up". -->).
+instead of a verdict (`src/ui/live/fatigue-view.ts`<!-- anchor: // — which the card renders as a neutral "warming up". -->).
 
 On a phone there is no card. One line sits under the bars instead: the verdict word, how much
 slower the last rep was, and whether range held. When tempo is off, the line says so. After the
@@ -51,7 +51,7 @@ set, the same line is on the rest screen, and tapping it opens that set's charts
 The label **RPE** sits next to the verdict with a dash under it. That is deliberate. The effort
 readout (RPE and reps in reserve) is coming soon: the dashboard withholds the number until a
 trusted fitted effort profile exists for the lifter (VW-485,
-`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: rpe: null -->). Read the dash as "not shown yet", not as
+`src/ui/live/fatigue-view.ts`<!-- anchor: rpe: null -->). Read the dash as "not shown yet", not as
 zero. [Effort readout](/coming-soon/effort-readout) says what is missing.
 
 ## 3. The same card on a slowing set
@@ -76,7 +76,7 @@ training intent or, failing that, the hypertrophy default. The seeded exercise s
 intent (`scripts/dashboard-plan-drive.mjs`<!-- anchor: const PLANNED -->), so the default applies, and it is 30%
 (`src/state/velocity-loss-intent.ts`<!-- anchor: hypertrophy: 30 -->, `src/state/velocity-loss-intent.ts`<!-- anchor: export const DEFAULT_STOP_INTENT: TrainingIntent = 'hypertrophy'; -->). The block's "Hypertrophy" focus does not set it.
 At 27% the card is in its approaching band, which starts at two thirds of the stop line
-(`src/dashboard/spa/live-page/fatigue-state.ts`<!-- anchor: if (lossPct !== null && lossPct >= stop.bands[1]) return 'threshold'; -->,
+(`src/ui/live/fatigue-state.ts`<!-- anchor: if (lossPct !== null && lossPct >= stop.bands[1]) return 'threshold'; -->,
 `src/state/velocity-loss-intent.ts`<!-- anchor: export function stopThirdsBands(pct: number): readonly [number, number, number] { -->). At 30% it would read stop.
 [When the live card says stop](/concepts/fatigue-and-pacing#when-the-live-card-says-stop)
 explains the stop line and where its number comes from. Neither the card nor the server's

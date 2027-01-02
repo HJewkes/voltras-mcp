@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import type { TodaysExercise } from '../../../dashboard/read-models/todays-workout.js';
 import { TODAY_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
-import { type MassUnit } from '../../../dashboard/spa/live-page/mass';
+import { type MassUnit } from '../../live/mass';
 import { useIsWideViewport } from '../../../dashboard/spa/use-viewport';
 import { ScrollArea } from '../../ScrollArea';
 import { LastTimeBlock } from './blocks';

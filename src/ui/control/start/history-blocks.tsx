@@ -13,7 +13,7 @@ import { localDate } from '../../../analytics/training-days.js';
 import { fetchMusclePlan } from '../../../dashboard/spa/body/body-client';
 import { muscleLabel } from '../../../dashboard/spa/body/body-model';
 import { Line } from '../card-parts';
-import { convertMass, type MassUnit } from '../../../dashboard/spa/live-page/mass';
+import { convertMass, type MassUnit } from '../../live/mass';
 import { Block } from './blocks';
 import { count, dateText } from './start-model';
 

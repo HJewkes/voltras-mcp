@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { KG_PER_LB, convertMass, formatMass } from '../spa/live-page/mass.js';
+import { KG_PER_LB, convertMass, formatMass } from '../../ui/live/mass.js';
 
 describe('convertMass', () => {
   it('is the identity when the display unit is lbs', () => {

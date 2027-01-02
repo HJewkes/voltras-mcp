@@ -12,7 +12,7 @@ const Metro = require('@expo/metro/metro');
 const { loadConfig } = require('@expo/metro/metro-config');
 const { APP_DIR, APP_PACKAGES, SHARED_DIR, isInside } = require('../bundler/shared-code');
 
-const DEFAULT_ENTRY = path.join(SHARED_DIR, 'dashboard/spa/live-page/LivePage.tsx');
+const DEFAULT_ENTRY = path.join(SHARED_DIR, 'ui/live/LivePage.tsx');
 const entry = path.resolve(process.argv[2] ?? DEFAULT_ENTRY);
 
 function findProblems(files) {

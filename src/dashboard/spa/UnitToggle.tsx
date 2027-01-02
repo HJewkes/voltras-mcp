@@ -1,7 +1,8 @@
 import { Pressable, Text, View, type TextStyle, type ViewStyle } from 'react-native';
 import { alpha, getSemanticColors, useOnSurfaceColor } from '@titan-design/react-ui';
 
-import { type MassUnit } from './live-page/mass';
+import { BODY_FONT } from '../../ui/fonts';
+import { type MassUnit } from '../../ui/live/mass';
 
 // Semantic reads for the toggle's own chrome — its translucent (alpha) overlay
 // ground, active-segment plane, and border. These are NOT on-surface text roles, so they come
@@ -23,7 +24,7 @@ const SEGMENT_BOX: Record<ToggleSize, ViewStyle> = {
 };
 const SEGMENT_TEXT: Record<ToggleSize, TextStyle> = {
   compact: { fontSize: 11, letterSpacing: 1.5 },
-  touch: { fontSize: 14, fontFamily: '"Nunito Sans", sans-serif' },
+  touch: { fontSize: 14, fontFamily: BODY_FONT },
 };
 
 /** A subtle segmented control toggling the wall's weight/force display unit (VW-63). */

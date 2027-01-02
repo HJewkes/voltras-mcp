@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactElement } from 'react';
 import { Animated, Easing, View } from 'react-native';
 
 import type { HoldAreaProps, HoldProgressProps } from './hold-parts';
@@ -6,7 +6,7 @@ import { HOLD_MS } from './hold-rules';
 import { useHold } from './use-hold.native';
 
 export function HoldArea({ isDisabled, onHolding, onHeld, children }: HoldAreaProps): ReactElement {
-  const button = useRef<View>(null);
+  const button = useRef<ComponentRef<typeof View>>(null);
   const hold = useHold(onHeld, onHolding, button);
   return (
     <View

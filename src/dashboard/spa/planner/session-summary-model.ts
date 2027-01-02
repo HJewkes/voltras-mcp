@@ -13,7 +13,7 @@ import type { RepsToThresholdRange } from '../../../analytics/reps-to-threshold-
 import { SUMMARY_FRAGMENTS as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
 import { selectWorkingSets } from '../../../store/working-sets.js';
-import { formatMass, type MassUnit } from '../live-page/mass';
+import { formatMass, type MassUnit } from '../../../ui/live/mass';
 import {
   formatWeightLbs,
   e1rmChangePct,

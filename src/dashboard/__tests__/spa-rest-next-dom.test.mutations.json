@@ -3,28 +3,28 @@
   "mutations": [
     {
       "name": "the card stays before a new lift",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "hasLoadCard && (hasDoubt || !isNewLift)",
       "replace": "hasLoadCard",
       "kills": ["a rest before a new lift has no load card, and says how to set the weight"]
     },
     {
       "name": "a doubt goes away with the card",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "hasLoadCard && (hasDoubt || !isNewLift)",
       "replace": "hasLoadCard && !isNewLift",
       "kills": ["a rest before a new lift keeps \"Do not lift\" up"]
     },
     {
       "name": "the load is said twice in one lift",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "  if (isCovered) return { line };\n",
       "replace": "",
       "kills": ["a rest before another set of the same lift leaves the load to the card"]
     },
     {
       "name": "no planned load without a card",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "return { line, lift, ",
       "replace": "return { line, ",
       "kills": [
@@ -33,7 +33,7 @@
     },
     {
       "name": "the hint shows where no load can be set",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": " && !isPhone && hasLoadCard;",
       "replace": " && !isPhone;",
       "kills": [
@@ -42,7 +42,7 @@
     },
     {
       "name": "the header gives the plan of the bar just finished",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "    snapshot?.restNext?.move !== 'next_exercise' &&\n",
       "replace": "",
       "kills": [
@@ -51,14 +51,14 @@
     },
     {
       "name": "a new lift with no load has only a dash",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "lift.weightLbs === undefined && (",
       "replace": "lift.weightLbs === null && (",
       "kills": ["a rest before a new lift says when the new lift has no planned load"]
     },
     {
       "name": "the phone has the line in place of the button",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "hasNextButton: isOffered && isPhone",
       "replace": "hasNextButton: false",
       "kills": [
@@ -68,14 +68,14 @@
     },
     {
       "name": "an iPad gets the phone card",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "hasNextButton: isOffered && isPhone",
       "replace": "hasNextButton: isOffered",
       "kills": ["a rest before a new lift has no load card, and says how to set the weight"]
     },
     {
       "name": "the button is there under \"Do not lift\"",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "!hasDoubt && isNewLift && canMoveOn",
       "replace": "isNewLift && canMoveOn",
       "kills": ["a rest before a new lift, on a phone has no button while a load is in doubt"]
@@ -109,7 +109,7 @@
     },
     {
       "name": "the page counts the sets itself",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "const isNewLift = next?.move === 'next_exercise';",
       "replace": "const isNewLift =\n    next?.move === 'next_exercise' ||\n    session.completedSets.length >= (session.plannedSets ?? Infinity);",
       "kills": [
@@ -121,7 +121,7 @@
     },
     {
       "name": "the page wants its own count to agree",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "const isNewLift = next?.move === 'next_exercise';",
       "replace": "const isNewLift =\n    next?.move === 'next_exercise' &&\n    session.completedSets.length >= (session.plannedSets ?? 0);",
       "kills": [
@@ -131,7 +131,7 @@
     },
     {
       "name": "any next lift takes the card away",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "const isNewLift = next?.move === 'next_exercise';",
       "replace": "const isNewLift = next != null && next.name !== session.exerciseName;",
       "kills": [
@@ -141,7 +141,7 @@
     },
     {
       "name": "the load of another lift is left out",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": " && next?.name === session.exerciseName;",
       "replace": ";",
       "kills": [
@@ -151,7 +151,7 @@
     },
     {
       "name": "the hint names a button that is not there",
-      "file": "src/dashboard/spa/live-page/RestCountdown.tsx",
+      "file": "src/ui/live/RestCountdown.tsx",
       "find": "isNewLift && canMoveOn;",
       "replace": "isNewLift;",
       "kills": [

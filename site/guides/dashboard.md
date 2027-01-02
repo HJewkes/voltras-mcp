@@ -13,7 +13,7 @@ sources:
   - src/dashboard/spa/planner/planner-client.ts
   - src/docs/capture-shots.ts
   - src/dashboard/spa/adapter.ts
-  - src/dashboard/spa/live-page/model.ts
+  - src/ui/live/model.ts
   - src/server.ts
   - docs/dashboard-drivers.md
   - site/public/captures/manifest.json
@@ -50,7 +50,7 @@ shows what the server records.
 - **No effort reading yet.** The live page and the session summary show velocity loss and a
   fatigue verdict, but no measured RPE or reps in reserve. The live page does show an effort
   target under the prescription: the plan's RPE, or your tier's default target
-  (`src/dashboard/spa/live-page/model.ts`<!-- anchor: function deriveEffort -->). The
+  (`src/ui/live/model.ts`<!-- anchor: function deriveEffort -->). The
   [effort readout](/coming-soon/effort-readout) is coming soon.
 
 No capture on this site comes from a real Voltra. Most captures come from the real MCP

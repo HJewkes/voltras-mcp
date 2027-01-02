@@ -13,9 +13,9 @@ import {
   type SnapshotWatchTrigger,
 } from '../spa/adapter.js';
 import type { LiveModel as StoreLiveModel } from '../spa/live-stream.js';
-import { RestView } from '../spa/live-page/RestView.js';
-import { setFatigueState, type FatigueState } from '../spa/live-page/fatigue-state.js';
-import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
+import { RestView } from '../../ui/live/RestView.js';
+import { setFatigueState, type FatigueState } from '../../ui/live/fatigue-state.js';
+import { mapStoreToDashboardModel } from '../../ui/live/live-view.js';
 import type { TrainingIntent } from '../../schemas/set.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 

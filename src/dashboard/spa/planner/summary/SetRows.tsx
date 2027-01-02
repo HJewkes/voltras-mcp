@@ -2,7 +2,7 @@ import React from 'react';
 import { TrendingDownIcon, TrendingUpIcon, Typography } from '@titan-design/react-ui';
 import { VelocityStrip } from '@titan-design/react-ui/workout';
 
-import type { MassUnit } from '../../live-page/mass';
+import type { MassUnit } from '../../../../ui/live/mass';
 import { formatWeightLbs } from '../planner-model';
 import { repFacts, type CardRow } from '../session-card-model';
 import { SPACE, TABULAR } from '../design';

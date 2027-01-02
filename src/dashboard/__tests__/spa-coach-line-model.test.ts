@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { COACH_LINE_DWELL_MS, deriveCoachLineCaption } from '../spa/live-page/coach-line-model.js';
+import { COACH_LINE_DWELL_MS, deriveCoachLineCaption } from '../../ui/live/coach-line-model.js';
 import type { LiveCoachLineSignal } from '../../state/live-signal.js';
 
 function line(over: Partial<LiveCoachLineSignal> = {}): LiveCoachLineSignal {

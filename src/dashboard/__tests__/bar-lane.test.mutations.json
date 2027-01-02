@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "a bar takes the two-sided stage",
-      "file": "src/dashboard/spa/live-page/stage-variant.ts",
+      "file": "src/ui/live/stage-variant.ts",
       "find": "  if (sharedBarUnits(snapshot) !== null) return 'live';\n",
       "replace": "",
       "kills": [

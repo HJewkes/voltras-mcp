@@ -5,7 +5,7 @@ import { Pill, Typography } from '@titan-design/react-ui';
 import { SUMMARY_FRAGMENTS as LINES } from '../../../../coach-copy/dashboard.js';
 import { dashboardStore } from '../../store';
 import { UnitToggle } from '../../UnitToggle';
-import { type MassUnit } from '../../live-page/mass';
+import { type MassUnit } from '../../../../ui/live/mass';
 import {
   headerCells,
   headerTotals,

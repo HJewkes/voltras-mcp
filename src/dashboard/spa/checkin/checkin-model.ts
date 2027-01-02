@@ -4,7 +4,7 @@
  * and when a retry may reuse an action id. No React, no fetch, no clock: callers pass `now`.
  */
 import { ActionRefusedError, IndeterminateWriteError } from '../api-client.js';
-import { KG_PER_LB, type MassUnit } from '../live-page/mass.js';
+import { KG_PER_LB, type MassUnit } from '../../../ui/live/mass.js';
 
 export type CheckinStep = 'bodyweight' | 'weekly_checkin' | 'weekly_review' | 'done';
 

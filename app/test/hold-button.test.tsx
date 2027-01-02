@@ -1,11 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { HoldButton } from '../../src/ui/control/HoldButton';
-import { watchAppState, webElements } from './native-draw';
-
-// The one set of methods every view has in a test.
-const { default: nativeMethods } = jest.requireActual<{
-  default: { measureInWindow: jest.Mock<void, [(...box: number[]) => void]> };
-}>('@react-native/jest-preset/jest/MockNativeMethods');
+import { placeViews, watchAppState, webElements } from './native-draw';
 
 const onHeld = jest.fn();
 const onHolding = jest.fn();
@@ -74,7 +69,7 @@ test.each([
 });
 
 test('sliding off starts over, and a small roll of the finger does not', async () => {
-  nativeMethods.measureInWindow.mockImplementation((tell) => tell(0, 0, 200, 64));
+  placeViews(0, 0, 200, 64);
   await touch('responderStart');
   await touch('responderMove', { at: 79 });
   expect(onHolding).toHaveBeenLastCalledWith(true);

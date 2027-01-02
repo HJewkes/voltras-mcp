@@ -11,7 +11,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { LivePage } from '../spa/live-page/LivePage.js';
+import { LivePage } from '../../ui/live/LivePage.js';
 import {
   derivePaceMetrics,
   derivePaceSuggestion,
@@ -19,7 +19,7 @@ import {
   type PlannedExerciseModel,
   type SessionModel,
   type SessionPaceView,
-} from '../spa/live-page/model.js';
+} from '../../ui/live/model.js';
 
 const pace = (over: Partial<SessionPaceView> = {}): SessionPaceView => ({
   plannedMinutes: 62,

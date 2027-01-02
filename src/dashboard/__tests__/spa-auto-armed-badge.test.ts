@@ -10,15 +10,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import type { SnapshotActiveSet } from '../spa/adapter.js';
-import { ExerciseHeader } from '../spa/live-page/ExerciseHeader.js';
-import { armSourceLabel } from '../spa/live-page/live-copy.js';
+import { ExerciseHeader } from '../../ui/live/ExerciseHeader.js';
+import { armSourceLabel } from '../../ui/live/live-copy.js';
 import {
   autoArmedBadge,
   autoArmedTitle,
   type DashboardModel,
   type LiveModel,
   type SessionModel,
-} from '../spa/live-page/model.js';
+} from '../../ui/live/model.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 
 function sessionModel(over: Partial<SessionModel> = {}): SessionModel {

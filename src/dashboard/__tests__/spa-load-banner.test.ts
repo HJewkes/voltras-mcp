@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { RememberedLoad } from '../../state/load-record.js';
-import { loadBannerWords } from '../spa/panels/load-banner.js';
+import { loadBannerWords } from '../../ui/live/load-banner.js';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

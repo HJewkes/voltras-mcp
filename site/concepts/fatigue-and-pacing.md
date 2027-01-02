@@ -6,14 +6,14 @@ audience: [lifter, coach]
 status: available
 sources:
   - src/tools/metrics-tools.ts
-  - src/dashboard/spa/panels/fatigue-view.ts
-  - src/dashboard/spa/live-page/fatigue-state.ts
+  - src/ui/live/fatigue-view.ts
+  - src/ui/live/fatigue-state.ts
   - src/state/velocity-loss-intent.ts
   - docs/push-events.md
   - site/reference/push-events.md
   - src/dashboard/tempo-defaults.ts
-  - src/dashboard/spa/live-page/RestView.tsx
-  - src/dashboard/spa/live-page/live-copy.ts
+  - src/ui/live/RestView.tsx
+  - src/ui/live/live-copy.ts
   - src/analytics/rest-defaults.ts
   - src/tools/timer-tools.ts
   - src/state/rest-timer.ts
@@ -43,7 +43,7 @@ A few terms first.
 The server sums up a set in one word: **good**, **slowing**, **grinding** or **form breakdown**.
 You can ask for it with the `fatigue.verdict` pipeline of [`metrics.compute`](/reference/metrics).
 It returns the same verdict the live fatigue card on the dashboard shows
-(`src/tools/metrics-tools.ts`<!-- anchor: the same multi-dimension fatigue verdict -->, `src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: // `null` for a cold-start set (< 2 reps) — mirrors `getSetFatigueVerdict`'s own gate -->).
+(`src/tools/metrics-tools.ts`<!-- anchor: the same multi-dimension fatigue verdict -->, `src/ui/live/fatigue-view.ts`<!-- anchor: // `null` for a cold-start set (< 2 reps) — mirrors `getSetFatigueVerdict`'s own gate -->).
 
 The verdict looks at three things: velocity loss, ROM and tempo. Each one gets its own grade of
 ok, warn or alarm, and the response lists all three (`src/tools/metrics-tools.ts`<!-- anchor: three per-dimension tones -->).
@@ -64,7 +64,7 @@ What counts as an alarm, in that library's defaults:
 - **ROM.** Each rep is compared with the set's own working range, not with a population figure.
   A rep cut below 75% of that range is an alarm, and one below 90% is a warning. A rep longer than
   usual raises nothing. The live card draws the same 75% line on its ROM chart
-  (`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: workingStandard * 0.75 -->).
+  (`src/ui/live/fatigue-view.ts`<!-- anchor: workingStandard * 0.75 -->).
 - **Tempo.** A lowering phase that speeds up sharply is a loss of control and can reach an alarm.
   A slow, effortful lift is a sign of tiredness, not bad form, so it can only reach a warning.
 - **Velocity loss.** The verdict grades loss on fixed bands: a warning from 20% and an alarm from
@@ -72,14 +72,14 @@ What counts as an alarm, in that library's defaults:
 
 With fewer than two reps there is nothing to compare against, so the verdict is empty. The card
 shows "warming up" instead of a guess (`src/tools/metrics-tools.ts`<!-- anchor: `null` below 2 reps -->,
-`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: // — which the card renders as a neutral "warming up". -->).
+`src/ui/live/fatigue-view.ts`<!-- anchor: // — which the card renders as a neutral "warming up". -->).
 
 ## When the live card says stop
 
 The live card colours your set in three states: keep going, approaching the stop, and stop. The
 card reads **stop** when velocity loss reaches your set's stop threshold, or when the verdict is
 form breakdown. It reads **approaching** from two thirds of the stop threshold, or when the ROM or
-tempo grade is not ok (`src/dashboard/spa/live-page/fatigue-state.ts`<!-- anchor: if (lossPct !== null && lossPct >= stop.bands[1]) return 'threshold'; -->,
+tempo grade is not ok (`src/ui/live/fatigue-state.ts`<!-- anchor: if (lossPct !== null && lossPct >= stop.bands[1]) return 'threshold'; -->,
 `src/state/velocity-loss-intent.ts`<!-- anchor: export function stopThirdsBands -->).
 
 The stop threshold is chosen in this order (`src/state/velocity-loss-intent.ts`):
@@ -91,7 +91,7 @@ The stop threshold is chosen in this order (`src/state/velocity-loss-intent.ts`)
   `src/state/velocity-loss-intent.ts`<!-- anchor: export const DEFAULT_STOP_INTENT: TrainingIntent = 'hypertrophy'; -->).
 
 So the wall turns red at the same moment the server's own event fires
-(`src/dashboard/spa/live-page/fatigue-state.ts`<!-- anchor: the server's own threshold for the set -->).
+(`src/ui/live/fatigue-state.ts`<!-- anchor: the server's own threshold for the set -->).
 [Velocity and effort](/concepts/velocity-and-effort#why-slowing-down-tracks-effort) explains why
 the default differs by goal.
 
@@ -139,8 +139,8 @@ exercises override their pattern, and a loaded carry has no rep tempo at all
 (`src/dashboard/tempo-defaults.ts`<!-- anchor: `carry` is intentionally absent -->, `src/dashboard/tempo-defaults.ts`<!-- anchor: export const byExercise -->).
 
 The live card tints each rep by how far its lifting time sat from the target lifting time
-(`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: function tempoDeviationFor -->,
-`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: per-rep tempo-deviation tint -->). That tint is about pace. The tempo grade in
+(`src/ui/live/fatigue-view.ts`<!-- anchor: function tempoDeviationFor -->,
+`src/ui/live/fatigue-view.ts`<!-- anchor: per-rep tempo-deviation tint -->). That tint is about pace. The tempo grade in
 the fatigue verdict is a different check: it compares your reps with each other, not with a
 target.
 
@@ -153,9 +153,9 @@ drive the other.
 
 After a set closes, the dashboard counts down a rest length. It uses the rest from your plan when
 there is one. Otherwise it uses a default for the exercise's training goal and labels it "Default
-rest", so it never reads as your coach's number (`src/dashboard/spa/live-page/RestView.tsx`<!-- anchor: captioned as a default -->,
+rest", so it never reads as your coach's number (`src/ui/live/RestView.tsx`<!-- anchor: captioned as a default -->,
 `src/coach-copy/dashboard.ts`). With no rest target at all, it counts up from
-the end of the set instead (`src/dashboard/spa/live-page/RestCountdown.tsx`<!-- anchor: mode="up" -->).
+the end of the set instead (`src/ui/live/RestCountdown.tsx`<!-- anchor: mode="up" -->).
 
 The goal defaults are 150 seconds for strength, 105 seconds for hypertrophy, and 120 seconds for
 any other goal or when no goal is known (`src/analytics/rest-defaults.ts`). A default rest can grow. If your last

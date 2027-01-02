@@ -8,7 +8,7 @@ sources:
   - src/tools/session-tools.ts
   - src/tools/metrics-tools.ts
   - src/config.ts
-  - src/dashboard/spa/panels/exercise-hero-view.ts
+  - src/ui/live/exercise-hero-view.ts
   - docs/architecture/future-convergence-deep-dive.md
   - src/dashboard/spa/days/days-client.ts
   - src/dashboard/read-models/banners.ts
@@ -88,7 +88,7 @@ calling the route ([Dashboard API](/reference/dashboard-api)):
   mean velocity, but the hero's set row still reads peak velocity, so it reads higher than the
   rest recap. The shared analytics library already publishes the mean version; switching over
   is an open decision, not something blocked on a missing dependency
-  (`src/dashboard/spa/panels/exercise-hero-view.ts`<!-- anchor: not a blocked -->).
+  (`src/ui/live/exercise-hero-view.ts`<!-- anchor: not a blocked -->).
 - **Sharing more logic between the wall dashboard and a mobile app.** The two connect to the
   device in different ways today and don't share view logic. A direction for unifying more of
   that is documented; it isn't scheduled

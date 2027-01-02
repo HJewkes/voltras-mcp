@@ -10,14 +10,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { ExerciseHeader } from '../spa/live-page/ExerciseHeader.js';
-import { RestView } from '../spa/live-page/RestView.js';
+import { ExerciseHeader } from '../../ui/live/ExerciseHeader.js';
+import { RestView } from '../../ui/live/RestView.js';
 import type {
   CompletedSet,
   DashboardModel,
   PlannedExerciseModel,
   SessionModel,
-} from '../spa/live-page/model.js';
+} from '../../ui/live/model.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 
 function sessionModel(over: Partial<SessionModel> = {}): SessionModel {

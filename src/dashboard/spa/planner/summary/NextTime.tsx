@@ -10,7 +10,7 @@ import {
 import { SUMMARY_FRAGMENTS as LINES } from '../../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../../coach-copy/fill.js';
 import { TOUCH_TARGET_PX } from '../../checkin/CheckinSteps';
-import { type MassUnit } from '../../live-page/mass';
+import { type MassUnit } from '../../../../ui/live/mass';
 import {
   disagreement,
   lastSessionLine,

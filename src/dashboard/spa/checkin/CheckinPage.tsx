@@ -15,7 +15,7 @@ import { dashboardStore } from '../store';
 import { useIsNarrowViewport } from '../use-viewport';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage';
 import { createMutationLatch } from '../planner/mutation-latch';
-import type { MassUnit } from '../live-page/mass.js';
+import type { MassUnit } from '../../../ui/live/mass.js';
 import {
   checkWeight,
   createAttemptIds,

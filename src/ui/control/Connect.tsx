@@ -5,7 +5,7 @@ import { useStore } from 'zustand';
 import { CONNECT_LINES as LINES, WORKOUT_LINES } from '../../coach-copy/dashboard.js';
 import { fillSlots } from '../../coach-copy/fill.js';
 import { allowsWorkout } from '../../dashboard/spa/adapter';
-import { BigButton } from '../../dashboard/spa/live-page/BigButton';
+import { BigButton } from '../live/BigButton';
 import { dashboardStore } from '../../dashboard/spa/store';
 import { Line, Marked } from './card-parts';
 import { connectStore, isConnecting, tapConnect } from './connect-taps';

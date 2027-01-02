@@ -1,6 +1,6 @@
 import { type ReactElement } from 'react';
 
-import { BUTTON_TONES, BigButton } from '../../dashboard/spa/live-page/BigButton';
+import { BUTTON_TONES, BigButton } from '../live/BigButton';
 import { HoldArea, HoldProgress } from './hold-parts';
 
 /** A click alone does nothing here, whether it comes from a touch, a key or a screen reader. */

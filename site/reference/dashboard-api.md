@@ -447,7 +447,7 @@ Each entry of `devices` has its own `loadState`, at every level: `loaded`, `unlo
 which may be loaded. A unit that is not connected reads `unknown`, unless it reported its release
 before the link closed. Before the first set the page says "Set to 40 lbs" only on a fresh `unloaded`,
 "Loaded" on `loaded`, and "May be loaded" otherwise
-(`src/dashboard/spa/live-page/EmptyLiveView.tsx`). A shared bar takes the worse of its two units.
+(`src/ui/live/EmptyLiveView.tsx`). A shared bar takes the worse of its two units.
 `weightLbs` is only what a unit is set to.
 
 ## Stop the server

@@ -54,7 +54,7 @@ import type {
   LiveIsometricResultSignal,
   LiveIsometricSignal,
 } from '../../state/live-signal';
-import { type MassUnit } from './live-page/mass';
+import { type MassUnit } from '../../ui/live/mass';
 import { parseRoute, type Route } from './routing';
 import type { DashboardCatalogEntry } from '../read-models/catalog-entry';
 import type { PlanTreeView } from '../read-models/plan-tree';

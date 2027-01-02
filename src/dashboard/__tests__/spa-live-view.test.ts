@@ -30,8 +30,8 @@ import {
   type DashboardModel,
   type PlannedExerciseModel,
   type SessionModel,
-} from '../spa/live-page/model.js';
-import { mapStoreToDashboardModel, type LiveViewSources } from '../spa/panels/live-view.js';
+} from '../../ui/live/model.js';
+import { mapStoreToDashboardModel, type LiveViewSources } from '../../ui/live/live-view.js';
 import { mmsToMps } from '../../state/live-signal.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 
@@ -662,7 +662,7 @@ describe('0-rep force-closed sets are filtered from the wall (bench finding)', (
 });
 
 describe('derivePrescription — the page header lockup (VW-42)', () => {
-  /** The active planned exercise, as `panels/live-view.ts` maps it from the prescription. */
+  /** The active planned exercise, as `ui/live/live-view.ts` maps it from the prescription. */
   function planned(over: Partial<PlannedExerciseModel> = {}): PlannedExerciseModel {
     return {
       name: 'Cable Chest Press',

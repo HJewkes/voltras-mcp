@@ -4,7 +4,7 @@ import { getSemanticColors } from '@titan-design/react-ui';
 import { SetStrip } from '@titan-design/react-ui/workout';
 
 import type { TodaysExercise } from '../../dashboard/read-models/todays-workout.js';
-import { formatRepsRange, plannedSetStates } from '../../dashboard/spa/live-page/model';
+import { formatRepsRange, plannedSetStates } from '../live/model';
 import { PlannedLockup } from '../../dashboard/spa/PlannedLockup';
 import { loadNote } from './start/start-model';
 import { HEADING, Line } from './card-parts';

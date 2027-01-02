@@ -5,8 +5,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { IsometricVerdictCard } from '../spa/live-page/IsometricVerdictCard.js';
-import type { IsometricVerdictCardModel } from '../spa/live-page/isometric-verdict-model.js';
+import { IsometricVerdictCard } from '../../ui/live/IsometricVerdictCard.js';
+import type { IsometricVerdictCardModel } from '../../ui/live/isometric-verdict-model.js';
 
 function card(over: Partial<IsometricVerdictCardModel> = {}): IsometricVerdictCardModel {
   return {

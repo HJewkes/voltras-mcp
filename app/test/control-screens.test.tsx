@@ -11,11 +11,6 @@ import { StartScreen } from '../../src/ui/control/start/StartScreen';
 import { WorkoutListButtons } from '../../src/ui/control/WorkoutButtons';
 import { IPAD_SIDEWAYS, IPAD_UPRIGHT, IPHONE, useDevice, webElements } from './native-draw';
 
-// A stand-in: titan's line chart still draws with a browser's SVG (VW-1302).
-jest.mock('@titan-design/react-ui/line-chart', () => ({
-  LineChart: jest.requireActual<typeof import('react-native')>('react-native').View,
-}));
-
 const SIZES = [
   ['iPhone', IPHONE],
   ['iPad sideways', IPAD_SIDEWAYS],

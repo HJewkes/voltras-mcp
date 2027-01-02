@@ -165,7 +165,7 @@
     },
     {
       "name": "the stop line goes with the button",
-      "file": "src/dashboard/spa/panels/StopLine.tsx",
+      "file": "src/ui/live/StopLine.tsx",
       "find": "return hasNoUnitToRelease({ snapshot, status }) ? <StopBand /> : null;",
       "replace": "return null;",
       "kills": ["with no unit connected hides the button and keeps the stop line"]

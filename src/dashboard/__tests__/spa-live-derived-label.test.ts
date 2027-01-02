@@ -11,9 +11,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { initialAccumulatorState, type PrescriptionView, type Snapshot } from '../spa/adapter.js';
-import { ExerciseHeader } from '../spa/live-page/ExerciseHeader.js';
-import type { DashboardModel } from '../spa/live-page/model.js';
-import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
+import { ExerciseHeader } from '../../ui/live/ExerciseHeader.js';
+import type { DashboardModel } from '../../ui/live/model.js';
+import { mapStoreToDashboardModel } from '../../ui/live/live-view.js';
 
 const LAST_TIME_STARTED_AT = '2026-09-24T18:30:00.000Z';
 
