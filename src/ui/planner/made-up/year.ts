@@ -7,12 +7,9 @@ import type { BlockSummary, DayStatus, WeekKind } from '../types.js';
 import type { Reason } from '../../../coaching/types.js';
 import { NOTHING_GIVEN, type Given } from './answers.js';
 import {
-  because,
   CHANGES,
   CURRENT,
   DAYS,
-  EASY,
-  ESTIMATE,
   NEXT_ID,
   NEXT_START,
   nowPlan,
@@ -32,6 +29,7 @@ import {
   type DraftRow,
 } from './draft.js';
 import { specFor } from './lifts.js';
+import { BY_RULE, because } from './reasons.js';
 import { logUntil, type Session } from './log.js';
 
 /** The days the made-up year can be opened on. */
@@ -100,7 +98,7 @@ function weekAt(head: WeekHead, rowsFor: (day: DayKey) => PlanRow[], facts: Fact
 }
 const numbered = ({ id, weeks }: BlockSpec, index: number, startsOn: string): WeekHead => ({
   ...{ weekId: `${id}-w${index}`, index, startsOn },
-  ...(index === weeks ? { kind: 'easy', note: EASY } : { kind: 'normal', note: null }),
+  ...(index === weeks ? { kind: 'easy', note: BY_RULE.easyWeek } : { kind: 'normal', note: null }),
 });
 const weekNumbers = ({ weeks }: BlockSpec): number[] =>
   Array.from({ length: weeks }, (_, i) => i + 1);
@@ -120,8 +118,8 @@ function blockOf(spec: BlockSpec, status: BlockSummary['status'], weeks: YearWee
 
 const AWAY_DAYS = 28;
 const RETURN_FACTOR = RE_ENTRY_RULES.short.value.loadFactor ?? 1;
-const WAY_BACK = because('return_window', '80% of your last loads, and no dumbbells.');
-const CLIMBING = because('climb_back', 'Halfway back to your last loads.');
+const WAY_BACK = because('week_back', '80% of your last loads, and no dumbbells.');
+const CLIMBING = because('week_climb', 'Halfway back to your last loads.');
 const settledBy = (week: number): Known => ({ answers: {}, week });
 
 /** The app's own rule after 15 to 28 days off. A bar is worked out for each unit. */
@@ -140,7 +138,7 @@ function returnRows(day: DayKey, step: 'back' | 'climb'): PlanRow[] {
       {
         ...row,
         ...{ load, since, rule: isBack ? 'return_window' : 'climb_back' },
-        reason: isBack ? WAY_BACK : CLIMBING,
+        reason: isBack ? BY_RULE.justBack : BY_RULE.climbBack(row.liftId, row.load ?? 0),
       },
     ];
   });
@@ -150,11 +148,11 @@ const resumedRows = (day: DayKey): PlanRow[] =>
   nowPlan(2, day, settledBy(2)).map((row) => ({
     ...row,
     since: { kind: 'not_known' },
-    reason: because('back_at_load', 'Back at the load you had before the break.'),
+    reason: BY_RULE.climbBack(row.liftId, row.load ?? 0),
   }));
 
 function breakWeeks(facts: Facts): YearWeek[] {
-  const note = because('away', 'No training.');
+  const note = because('week_away', 'No training.');
   const away = { weekId: 'b9-away', index: null, kind: 'away', note, days: [] } as const;
   const back = { index: null, kind: 'return' } as const;
   return [
@@ -193,16 +191,18 @@ function currentBlock(known: Known, facts: Facts): YearBlock {
   return blockOf(CURRENT, 'now', weeks);
 }
 
-const AFTER_FIRST = because('after_week_one', 'Set after your first session.');
 export function draftPlanRow(row: DraftRow, week: number): PlanRow {
   const { sets, load } = row.weeks[week] ?? { sets: 0, load: null };
   const isFirst = week === 0;
-  const later = load === null ? AFTER_FIRST : ESTIMATE;
   return {
     ...{ liftId: row.liftId, sets, load, reps: repsIn(row, week), rule: 'last_block' },
     state: isFirst ? (row.isLoadChosen ? 'chosen' : 'settled') : 'estimate',
     since: { kind: 'not_known' },
-    reason: isFirst ? row.reason : week === row.weeks.length - 1 ? EASY : later,
+    reason: isFirst
+      ? row.reason
+      : week === row.weeks.length - 1
+        ? BY_RULE.easyWeek
+        : BY_RULE.laterWeek,
   };
 }
 function nextBlock(draft: Draft, facts: Facts): YearBlock {
