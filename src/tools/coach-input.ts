@@ -37,7 +37,7 @@ import { readTopLoadTrend } from './plan-brief-advisories.js';
 import { calendarOf, placedBlocks } from './plan-schedule-tools.js';
 import { getTierSignal } from './tier-signal.js';
 
-/** What the lifter says for one draft, and the clock. */
+/** What the lifter says for one draft, and the clock. `null` gear or avoid: read the saved answer. */
 export interface CoachAsked extends Pick<
   CoachInput,
   'gear' | 'avoid' | 'sessionMinutes' | 'weekdays'
@@ -56,9 +56,13 @@ export async function readCoachInput(state: ServerState, asked: CoachAsked): Pro
   const diet = await readDietPhaseState(state);
   const trainingDays = await readTrainingDaysMatching(store, { to: nowIso });
   const declaredBreakDays = profileBreakDays(profile);
-  const { daysReliable, reportedSetsPerMuscle, returnClearance } = profile ?? {};
+  const { daysReliable, reportedSetsPerMuscle, returnClearance, attachments } = profile ?? {};
   return {
     ...said,
+    // An answer given for this draft stands over the saved one. Neither means not asked.
+    gear: said.gear ?? profile?.gear ?? null,
+    avoid: said.avoid ?? profile?.avoid ?? null,
+    ...(attachments === undefined ? {} : { attachments }),
     today,
     tier,
     tierConfidence: confidence,

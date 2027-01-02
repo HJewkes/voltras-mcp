@@ -173,6 +173,7 @@ describe('what a draft refuses or asks', () => {
   it('drafts before the movements to avoid are known, and asks for them', () => {
     expect(draftOf(draftInput({ avoid: null })).unknowns.map(({ field }) => field)).toEqual([
       'avoid',
+      'attachments',
     ]);
   });
 

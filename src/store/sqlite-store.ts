@@ -50,6 +50,7 @@ import { isThenable, type SqlDriver, type SqlStatement } from './driver.js';
 import { openNodeDriver } from './node-driver.js';
 import { inMigrationTransaction } from './migration-transaction.js';
 import { migrateV56ToV57 } from './migrations/v57-sync-state.js';
+import { migrateV57ToV58 } from './migrations/v58-draft-answers.js';
 import { isLeannessBand, LEANNESS_BANDS } from './leanness-band.js';
 import {
   BODY_METRIC_DATE_PRECISIONS,
@@ -60,6 +61,7 @@ import {
   WEIGHT_MILESTONE_KINDS,
   type WeightMilestoneKind,
 } from './body-metric-source.js';
+import { readDraftAnswers } from '../profile/draft-answers.js';
 import { isReturnClearanceAnswer } from '../profile/return-clearance.js';
 import { isRecompMode, RECOMP_MODES } from './diet-phase.js';
 import { ASYMMETRY_EQUATION } from '../state/isometric-protocol.js';
@@ -213,7 +215,7 @@ import {
   type StoredLoadRecord,
 } from './types.js';
 
-export const SCHEMA_VERSION = 57;
+export const SCHEMA_VERSION = 58;
 
 // `LOCAL_USER_ID` moved to `types.ts` (VMCP-01.72b, N12) so the tool layer
 // can import the constant from the persistence CONTRACT rather than this
@@ -1300,6 +1302,12 @@ const SCHEMA_SQL = `
     -- v47 (VW-1003): how many months the break the lifter is coming back from
     -- right now lasted, self-reported; NULL means not returning from one.
     return_break_months REAL,
+    -- v58 (VW-1300): what a block draft asks. Each is NULL until it was
+    -- answered: an avoid_json of [] means asked, nothing to avoid, and a key
+    -- missing from attachments_json means that one was never asked.
+    gear_json TEXT,
+    avoid_json TEXT,
+    attachments_json TEXT,
     -- Per-field {field: 'user'|'llm'|'default'}: which answers the user
     -- actually gave and which we assumed on their behalf.
     provenance_json TEXT,
@@ -3594,6 +3602,9 @@ interface TrainingProfileRow {
   return_clearance: string | null;
   return_clearance_on: string | null;
   return_break_months: number | null;
+  gear_json: string | null;
+  avoid_json: string | null;
+  attachments_json: string | null;
   provenance_json: string | null;
   updated_at: string;
 }
@@ -5729,8 +5740,8 @@ export class SqliteSessionStore implements SessionStore {
             days_available, days_reliable, onboarded_at, current_baseline,
             effort_tolerance, target, injuries_json, named_program_history,
             last_break_months, return_clearance, return_clearance_on, return_break_months,
-            provenance_json, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            gear_json, avoid_json, attachments_json, provenance_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(user_id) DO UPDATE SET
            declared_tier = excluded.declared_tier,
            declared_at = excluded.declared_at,
@@ -5752,6 +5763,9 @@ export class SqliteSessionStore implements SessionStore {
            return_clearance = excluded.return_clearance,
            return_clearance_on = excluded.return_clearance_on,
            return_break_months = excluded.return_break_months,
+           gear_json = excluded.gear_json,
+           avoid_json = excluded.avoid_json,
+           attachments_json = excluded.attachments_json,
            provenance_json = excluded.provenance_json,
            updated_at = excluded.updated_at`,
       )
@@ -5777,6 +5791,9 @@ export class SqliteSessionStore implements SessionStore {
         p.returnClearance?.answer ?? null,
         p.returnClearance?.answeredOn ?? null,
         p.returnBreakMonths ?? null,
+        p.gear === undefined ? null : JSON.stringify(p.gear),
+        p.avoid === undefined ? null : JSON.stringify(p.avoid),
+        p.attachments === undefined ? null : JSON.stringify(p.attachments),
         p.provenance === undefined ? null : JSON.stringify(p.provenance),
         p.updatedAt,
       );
@@ -7849,6 +7866,9 @@ function applyMigrations(db: SqlDriver): void {
   if (current <= 56) {
     migrateV56ToV57(db);
   }
+  if (current <= 57) {
+    migrateV57ToV58(db);
+  }
 }
 
 function probeWriteLock(db: SqlDriver, path: string): void {
@@ -8656,6 +8676,7 @@ function rowToTrainingProfile(row: TrainingProfileRow): StoredTrainingProfile {
   if (isReturnClearanceAnswer(row.return_clearance) && row.return_clearance_on !== null) {
     out.returnClearance = { answer: row.return_clearance, answeredOn: row.return_clearance_on };
   }
+  Object.assign(out, readDraftAnswers(row));
   if (row.provenance_json !== null) {
     out.provenance = JSON.parse(row.provenance_json) as Record<string, 'user' | 'llm' | 'default'>;
   }

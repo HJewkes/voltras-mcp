@@ -311,3 +311,55 @@ describe('a fault midway', () => {
     expect((await answer(shown.draftId)).isError).toBe(false);
   });
 });
+
+describe('answers saved on the profile', () => {
+  const save = (answers: object): Promise<void> =>
+    store.putTrainingProfile({ userId: LOCAL_USER_ID, updatedAt: '2026-03-01', ...answers });
+  const unasked = { gear: undefined, avoid: undefined };
+  const idsIn = (body: Body): string[] =>
+    (body.week1 as unknown as { lifts: { exerciseId: string }[] }[]).flatMap(({ lifts }) =>
+      lifts.map(({ exerciseId }) => exerciseId),
+    );
+
+  it('draft a block when the request gives none', async () => {
+    await save({ gear: { units: 1, bar: false, freeWeights: [] }, avoid: ['squat'] });
+    const { body } = await draft(unasked);
+    expect(body).toMatchObject({ drafted: true, canBeAccepted: true });
+    expect(idsIn(body)).not.toContain('cable-squat');
+    expect((await answer(body.draftId)).isError).toBe(false);
+  });
+
+  it('give way to an answer given for this draft', async () => {
+    await save({ gear: { units: 0, bar: false, freeWeights: ['dumbbell'] }, avoid: ['squat'] });
+    const { body } = await draft();
+    expect(idsIn(body)).toContain('cable-squat');
+  });
+
+  it('leave avoid as not asked when only the gear was saved', async () => {
+    await save({ gear: { units: 1, bar: false, freeWeights: [] } });
+    const { body } = await draft(unasked);
+    expect(body).toMatchObject({ drafted: true, canBeAccepted: false });
+    expect(await answer(body.draftId)).toMatchObject({ body: { code: 'AVOID_NOT_ASKED' } });
+  });
+
+  it('let a draft be accepted once "none to avoid" is saved', async () => {
+    const { body } = await draft({ avoid: undefined });
+    await save({ avoid: [] });
+    expect((await answer(body.draftId)).isError).toBe(false);
+  });
+
+  it('name an unanswered attachment on its lift, and ask once', async () => {
+    const { body } = await draft();
+    expect(JSON.stringify(body.week1)).toContain('Nobody has said whether you have that.');
+    expect(JSON.stringify(body)).not.toContain('unconfirmed');
+    expect(body.asks.filter((ask) => ask.startsWith('Which of these do you have'))).toHaveLength(1);
+  });
+
+  it('keep a draft good after yes to an attachment, and not after no', async () => {
+    const { body: first } = await draft();
+    await save({ attachments: { straight_bar: false } });
+    expect(await answer(first.draftId)).toMatchObject({ body: { code: 'DRAFT_OUT_OF_DATE' } });
+    await save({ attachments: { straight_bar: undefined, rope: true } });
+    expect((await answer(first.draftId)).isError).toBe(false);
+  });
+});

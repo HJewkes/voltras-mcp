@@ -101,6 +101,21 @@ describe('gear', () => {
   });
 });
 
+describe('attachments', () => {
+  it('leaves out a lift the lifter has no attachment for, and keeps one nobody asked about', () => {
+    expect(idsOf(pick({}, day('hamstrings')))).toEqual(['cable-romanian-deadlift']);
+    const noBar = { attachments: { straight_bar: false } };
+    expect(idsOf(pick(noBar, day('hamstrings')))).toEqual(['cable-leg-curl']);
+  });
+
+  it('names a muscle that is left without a lift', () => {
+    const attachments = { straight_bar: false, ankle_strap: false };
+    expect(pick({ attachments }, day('hamstrings')).gaps).toEqual([
+      { muscle: 'hamstrings', text: 'No lift trains hamstrings with the gear you have.' },
+    ]);
+  });
+});
+
 describe('movements to avoid', () => {
   it('fills front delts another way when overhead pressing is avoided', () => {
     const result = pick({ avoid: ['press_overhead'] }, day('front_delts'));

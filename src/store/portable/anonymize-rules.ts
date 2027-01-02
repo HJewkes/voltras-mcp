@@ -493,6 +493,10 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     // A return clearance answer is health status, however coarse: it never leaves anonymized.
     return_clearance: strip,
     return_clearance_on: strip,
+    gear_json: keep,
+    // A movement to avoid hints at an injury.
+    avoid_json: strip,
+    attachments_json: keep,
     provenance_json: keep,
     updated_at: time,
   },

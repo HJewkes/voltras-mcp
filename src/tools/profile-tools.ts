@@ -113,7 +113,9 @@ const SET_TRAINING_BACKGROUND_DESCRIPTION =
   'returnClearance (cleared, cleared_with_limit, not_yet; returnClearanceOn defaults to today) ' +
   'is asked once after a break for illness, injury or a procedure. Never ask or record what a ' +
   'limit is. The later-dated answer stands. returnBreakMonths: months off before a return ' +
-  'happening now, not lastBreakMonths; only the return window reads it.';
+  'happening now, not lastBreakMonths; only the return window reads it. For `plan.block.draft`: ' +
+  '`gear` and `avoid` (movements only, never why; `[]` means none) replace the last answer, and ' +
+  '`attachments` merges yes or no per item. Leave out what the lifter has not answered.';
 
 const GET_TRAINING_BACKGROUND_DESCRIPTION =
   'Read back the stored training-background/onboarding profile for the user. Returns ' +
@@ -401,6 +403,9 @@ const PLAIN_MERGE_FIELDS = [
   'namedProgramHistory',
   'lastBreakMonths',
   'returnBreakMonths',
+  'gear',
+  // Whole, like `injuries` below: `[]` is "asked, nothing to avoid".
+  'avoid',
   // `injuries` copies wholesale like the rest, but the value it copies is the
   // WHOLE list: a caller re-sends every injury still standing, so a resolved
   // one can actually disappear. `[]` is a real answer ("asked, none").
@@ -444,6 +449,10 @@ async function setTrainingBackground(
     if (value === undefined) continue;
     Object.assign(merged, { [field]: value });
     provenance[field] = 'user';
+  }
+  if (input.attachments !== undefined) {
+    merged.attachments = { ...existing?.attachments, ...input.attachments };
+    provenance.attachments = 'user';
   }
   if (input.returnClearance !== undefined) {
     merged.returnClearance = latestReturnClearance(existing?.returnClearance, {

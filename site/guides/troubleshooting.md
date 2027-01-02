@@ -135,8 +135,8 @@ extend the fixture by hand for one.
 ## Go back from schema 56
 
 Schema 56 records whether a planned weight is one unit's setting or the total of both cables
-on a shared bar. Schema 57 adds notes for a sync that is not switched on yet. An older build
-refuses a store at 56 or 57. To run one, stop every `voltras-mcp`
+on a shared bar. Schema 57 adds notes for a sync that is not switched on yet. Schema 58 adds your gear and the
+movements you avoid. An older build refuses a store at 56, 57 or 58. To run one, stop every `voltras-mcp`
 process, then restore the copy you made before the update, or step the store back with the
 newer build:
 

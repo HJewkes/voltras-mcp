@@ -19,6 +19,7 @@ import { slugsOf, targetMuscles } from '../exercises/muscle-attribution.js';
 import { isProxyMapping, type TitanMuscleGroup } from '../exercises/muscle-map.js';
 import { attributionOfExercise } from '../exercises/seed-attribution.js';
 import { SEED_CABLE_EXERCISES } from '../exercises/seed-catalog.js';
+import { attachmentsAllow } from './attachments.js';
 import { avoidedMovementsOf, movementsOf } from './movements.js';
 import { COACH_NUMBERS } from './numbers.js';
 import type {
@@ -40,7 +41,7 @@ export const COACH_CATALOG: readonly Exercise[] = [
 
 export type PickInput = Pick<
   BlockDraftInput,
-  'today' | 'tier' | 'priorities' | 'gear' | 'avoid' | 'lifts' | 'carry'
+  'today' | 'tier' | 'priorities' | 'gear' | 'avoid' | 'attachments' | 'lifts' | 'carry'
 >;
 
 /** One training day as the split leaves it: its muscles in training order, priorities first. */
@@ -101,7 +102,9 @@ function freeWeightOf(lift: Exercise): FreeWeight | null {
   return kinds.find((kind) => kind === item?.category) ?? null;
 }
 
-function gearAllows(lift: Exercise, gear: Gear): boolean {
+/** An attachment nobody has answered for does not count against the lift. */
+function gearAllows(lift: Exercise, { gear, attachments }: KnownGearInput): boolean {
+  if (!attachmentsAllow(lift, attachments)) return false;
   if (isLoggedLift(lift)) {
     const kind = freeWeightOf(lift);
     return kind !== null && gear.freeWeights.includes(kind);
@@ -162,7 +165,7 @@ export function rankLifts(
   catalog: readonly Exercise[] = COACH_CATALOG,
 ): Exercise[] {
   const allowed = catalog.filter(
-    (lift) => trains(lift, muscle) && gearAllows(lift, input.gear) && avoidAllows(lift, input),
+    (lift) => trains(lift, muscle) && gearAllows(lift, input) && avoidAllows(lift, input),
   );
   return inPickOrder(allowed, input);
 }
@@ -341,7 +344,7 @@ function priorityLifts({ priorities }: PickInput, catalog: readonly Exercise[]):
 
 /** Why a priority lift cannot be drafted, or `null` when it can. */
 function liftBlocker(lift: Exercise, input: KnownGearInput): string | null {
-  if (!gearAllows(lift, input.gear)) return 'you do not have the gear for it';
+  if (!gearAllows(lift, input)) return 'you do not have the gear for it';
   const avoided = avoidedMovementsOf(lift.id, input.avoid ?? []);
   if (avoided.length > 0) return `it uses a movement you avoid (${avoided.map(words).join(', ')})`;
   return avoidAllows(lift, input) ? null : 'nobody has said which movements it uses';
