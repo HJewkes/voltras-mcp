@@ -19,11 +19,9 @@
 // — `status()` returns a file handle + counts, NEVER frame bytes. `record()`
 // swallows every error so a capture fault can never break the live BLE path.
 
-import { appendFileSync, mkdirSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-
 import { bytesToHex } from '../host/bytes.js';
+import { environment, homeFolder } from '../host/environment.js';
+import { openTextLog, type TextLog } from '../host/text-file.js';
 import { log } from '../logger.js';
 
 /** Bumped if the capture line schema ever changes (loader compatibility). */
@@ -54,7 +52,7 @@ export class SessionRecorder {
   private readonly dir: string;
   private readonly now: () => number;
   private readonly fileStamp: string;
-  private path: string | null = null;
+  private file: TextLog | undefined;
   private startMs = 0;
   private frameCount = 0;
   private opened = false;
@@ -81,7 +79,7 @@ export class SessionRecorder {
         ts: this.now() - this.startMs,
         hex: bytesToHex(data),
       });
-      appendFileSync(this.path as string, `${line}\n`);
+      (this.file as TextLog).append(`${line}\n`);
       this.frameCount += 1;
     } catch (err) {
       this.failed = true;
@@ -93,16 +91,16 @@ export class SessionRecorder {
     return {
       enabled: this.enabled,
       active: this.opened && !this.failed,
-      path: this.path,
+      path: this.file?.path ?? null,
       frameCount: this.frameCount,
       startedAt: this.opened ? new Date(this.startMs).toISOString() : null,
     };
   }
 
   private open(): void {
-    mkdirSync(this.dir, { recursive: true });
+    const file = openTextLog(this.dir, `voltra-capture-${this.fileStamp}.jsonl`);
     this.startMs = this.now();
-    this.path = join(this.dir, `voltra-capture-${this.fileStamp}.jsonl`);
+    this.file = file;
     // Provenance header. The loader ignores any non-`frame_in` line, so this is
     // replay-safe metadata.
     const meta = JSON.stringify({
@@ -110,9 +108,9 @@ export class SessionRecorder {
       schema: CAPTURE_SCHEMA_VERSION,
       startedAt: new Date(this.startMs).toISOString(),
     });
-    appendFileSync(this.path, `${meta}\n`);
+    file.append(`${meta}\n`);
     this.opened = true;
-    log.info(`session-recorder capturing BLE frames to ${this.path}`);
+    log.info(`session-recorder capturing BLE frames to ${file.path}`);
   }
 }
 
@@ -125,10 +123,11 @@ let singleton: SessionRecorder | null = null;
  */
 export function getSessionRecorder(): SessionRecorder {
   if (singleton === null) {
-    const flag = process.env.VMCP_RECORD_SESSION;
+    const env = environment();
+    const flag = env.VMCP_RECORD_SESSION;
     singleton = new SessionRecorder({
       enabled: flag === '1' || flag === 'true',
-      dir: process.env.VMCP_CAPTURE_DIR ?? join(homedir(), '.voltras', 'captures'),
+      dir: env.VMCP_CAPTURE_DIR ?? `${homeFolder()}/.voltras/captures`,
     });
   }
   return singleton;

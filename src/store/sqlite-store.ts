@@ -1,6 +1,6 @@
 // SqliteSessionStore — the only built-in implementation of `SessionStore`.
 //
-// Runs on any `SqlDriver` (`driver.ts`); `open` uses the Node one. Schema is embedded as a
+// Runs on any `SqlDriver` (`driver.ts`); `open` uses the host's own. Schema is embedded as a
 // constant and versioned via `PRAGMA user_version`; mismatched DBs are
 // rejected with `SCHEMA_INCOMPATIBLE` (R17, no automatic migration in v1).
 // On open, a small write probe (`BEGIN IMMEDIATE` / `COMMIT`) acquires and
@@ -19,7 +19,9 @@
 // disconnect followed by an explicit re-end) never leave stale reps behind.
 
 import { UserFacingError } from '../user-facing-error.js';
-import { randomUUID } from 'node:crypto';
+import { openDriver } from '../host/database.js';
+import { randomUUID } from '../host/ids.js';
+import { onNextTurn, quietTimer } from '../host/timers.js';
 import type { BaselineKey, Rep } from '@voltras/workout-analytics';
 import { log } from '../logger.js';
 import {
@@ -47,7 +49,6 @@ import { fitOptimalMvt } from '../analytics/optimal-mvt.js';
 import { BODY_FAT_SOURCES, isBodyFatSource } from '../analytics/body-fat-sources.js';
 import { BUSY_TIMEOUT_MS } from './busy-timeout.js';
 import { isThenable, type SqlDriver, type SqlStatement } from './driver.js';
-import { openNodeDriver } from './node-driver.js';
 import { inMigrationTransaction } from './migration-transaction.js';
 import { isLeannessBand, LEANNESS_BANDS } from './leanness-band.js';
 import {
@@ -3951,7 +3952,7 @@ export class SqliteSessionStore implements SessionStore {
   }
 
   private async ownedTransaction<T>(fn: (tx: SessionStore) => Promise<T>): Promise<T> {
-    const yieldSentinel = setImmediate(() =>
+    const cancelYieldSentinel = onNextTurn(() =>
       log.warn('store.transaction spanned an event-loop turn; foreign store calls during it throw'),
     );
     const stallSentinel = setTimeout(() => {
@@ -3962,11 +3963,11 @@ export class SqliteSessionStore implements SessionStore {
       this.shared.waiting = undefined;
       waiting?.forEach((refuse) => refuse(transactionStalled()));
     }, TRANSACTION_STALL_WARN_MS);
-    stallSentinel.unref();
+    quietTimer(stallSentinel);
     try {
       return await this.nestedTransaction(fn);
     } finally {
-      clearImmediate(yieldSentinel);
+      cancelYieldSentinel();
       clearTimeout(stallSentinel);
       this.shared.waiting ??= new Set();
     }
@@ -4011,7 +4012,7 @@ export class SqliteSessionStore implements SessionStore {
   static open(path: string): SqliteSessionStore {
     let db: SqlDriver;
     try {
-      db = openNodeDriver(path);
+      db = openDriver(path);
     } catch (err) {
       if (isSqliteBusy(err)) {
         throw createLockedError(path, err);

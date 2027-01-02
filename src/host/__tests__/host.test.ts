@@ -1,16 +1,17 @@
 // What every version of the host files must do (VW-1301). Made-up data only.
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { bytesToHex } from '../bytes.js';
 import { createCallScope } from '../call-scope.js';
 import { sha256Hex } from '../hash.js';
+import { environment, homeFolder } from '../environment.js';
 import { randomUUID } from '../ids.js';
-import { readTextFile, replaceTextFile } from '../text-file.js';
-import { delay, quietTimer } from '../timers.js';
+import { openTextLog, readTextFile, replaceTextFile } from '../text-file.js';
+import { delay, onNextTurn, quietTimer } from '../timers.js';
 
 describe('ids', () => {
   it('gives a new version 4 UUID each time', () => {
@@ -53,6 +54,24 @@ describe('timers', () => {
     clearTimeout(timer);
   });
 
+  it('runs on the next turn of the event loop, not before the promises of this one', async () => {
+    const order: string[] = [];
+    const ran = new Promise<void>((resolve) => onNextTurn(() => resolve(void order.push('turn'))));
+    for (let i = 0; i < 20; i += 1) await Promise.resolve();
+    order.push('promises');
+    await ran;
+
+    expect(order).toEqual(['promises', 'turn']);
+  });
+
+  it('does not run on the next turn once it is called off', async () => {
+    let ran = false;
+    onNextTurn(() => (ran = true))();
+    await delay(5);
+
+    expect(ran).toBe(false);
+  });
+
   it('waits out a delay', async () => {
     await expect(delay(1)).resolves.toBeUndefined();
   });
@@ -85,6 +104,27 @@ describe('text files', () => {
 
     expect(readTextFile(path)).toBe('second');
     expect(readdirSync(join(dir, 'new'))).toEqual(['sides.json']);
+  });
+});
+
+describe('text log', () => {
+  it('keeps every text in order, in a folder it creates', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'host-text-log-'));
+    const log = openTextLog(join(dir, 'new'), 'log.jsonl');
+
+    log.append('one\n');
+    log.append('two\n');
+
+    expect(log.path).toBe(join(dir, 'new', 'log.jsonl'));
+    expect(readTextFile(log.path)).toBe('one\ntwo\n');
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('environment', () => {
+  it('has the settings of this process and a folder for its files', () => {
+    expect(environment().TZ).toBe(process.env.TZ);
+    expect(homeFolder()).toBe(homedir());
   });
 });
 
