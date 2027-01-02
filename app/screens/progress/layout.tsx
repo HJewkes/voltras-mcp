@@ -2,13 +2,23 @@ import { Children, useState, type ReactElement, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Words } from '../../../src/ui/planner/parts/Words';
 
-/** Cards side by side when each has `min` points of room, one under the other when not. */
+const GAP = 14;
+
+/** Cards side by side in even columns of at least `min` points, or one under the other. */
 export function Grid({ min, children }: { min: number; children: ReactNode }): ReactElement {
+  const [room, setRoom] = useState(0);
+  const cards = Children.toArray(children);
+  const fitting = Math.max(1, Math.floor((room + GAP) / (min + GAP)));
+  const columns = Math.min(fitting, cards.length);
+  const width = columns <= 1 ? '100%' : Math.floor((room - GAP * (columns - 1)) / columns);
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: 14 }}>
-      {Children.map(children, (child) => (
-        <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: min, minWidth: 0, gap: 14 }}>
-          {child}
+    <View
+      onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.width)}
+      style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', gap: GAP }}
+    >
+      {cards.map((card, i) => (
+        <View key={i} style={{ width, minWidth: 0 }}>
+          {card}
         </View>
       ))}
     </View>

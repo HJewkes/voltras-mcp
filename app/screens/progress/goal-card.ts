@@ -2,22 +2,27 @@
 
 import type { GoalCardProps, GoalLiftStatus } from '@titan-design/react-ui/workout';
 import { daysBetween, mondayOf } from '../../../src/ui/planner/dates';
-import { lbsText, setText } from '../../../src/ui/planner/load-words';
+import { setText } from '../../../src/ui/planner/load-words';
 import type { BlockSummary, GoalsView, LiftGoal } from '../../../src/ui/planner/types';
 
-/** `calibrating` is titan's word for "not judged". */
-export function statusOf({ verdict, pace }: LiftGoal): GoalLiftStatus {
+/** `null`: nobody judged it, or its best set counts something else, so titan's card does not fit. */
+export function statusOf({ verdict, pace, best, target }: LiftGoal): GoalLiftStatus | null {
+  if (best?.load?.reads !== target.load.reads) return null;
   if (verdict === 'met') return 'goal_met';
-  if (verdict !== 'open') return 'behind';
-  return pace ?? 'calibrating';
+  if (verdict === 'missed') return 'behind';
+  return verdict === 'open' ? pace : null;
 }
 
-/** What the card's numbers count, and what was done: the card itself has no room for it. */
-export function basisText({ target, best, verdict }: LiftGoal): string {
-  const goal = `Goal: ${target.reps} reps with ${lbsText(target.load)}.`;
-  if (best === null) return `${goal} Nothing done towards it yet.`;
-  const word = verdict === 'met' ? 'Met' : 'Best so far';
-  return `${goal} ${word}: ${setText(best)}.`;
+const WHY_NOT_JUDGED: Partial<Record<LiftGoal['verdict'], string>> = {
+  too_little_data: ' Too little was done to judge it.',
+  not_measurable: ' It could not be measured.',
+};
+
+/** The goal and the best set, each with what its load counts. */
+export function goalText({ target, best, verdict }: LiftGoal): string {
+  const goal = `Goal: ${setText({ ...target, repsLeft: null })}.`;
+  const done = best === null ? 'Nothing done towards it yet.' : `Best: ${setText(best)}.`;
+  return `${goal} ${done}${WHY_NOT_JUDGED[verdict] ?? ''}`;
 }
 
 const weekIn = (block: BlockSummary, on: string): number =>
@@ -33,31 +38,40 @@ function readings(goal: LiftGoal, block: BlockSummary) {
   );
 }
 
+/** `null`: say {@link goalText} in place of the card. */
 export function goalCardProps(
   goal: LiftGoal,
   block: BlockSummary,
   week: GoalsView['week'],
-): GoalCardProps {
+  size: 'full' | 'compact' = 'compact',
+): GoalCardProps | null {
   const { lift, target, best } = goal;
   const status = statusOf(goal);
-  const { lbs, reads } = target.load;
+  if (status === null || best === null || best.load === null) return null;
+  const { lbs } = target.load;
   const weekCount = week?.of ?? weekIn(block, block.endsOn);
-  const isComparable = best?.load?.reads === reads;
+  const actuals = readings(goal, block);
   return {
     title: lift.name,
     status,
-    size: 'compact',
-    basis: basisText(goal),
+    size,
+    isPR: actuals.some(({ isPR }) => isPR),
+    basis: goalText(goal),
     milestone: {
       target: { metric: 'top_load_at_reps', reps: target.reps, load: lbs, unit: 'lb' },
       ...{ weekCount, status },
       ...(week === null ? {} : { currentWeek: week.index }),
       ...(goal.verdict === 'open' ? {} : { state: goal.verdict === 'met' ? 'hit' : 'missed' }),
-      ...(isComparable ? { latest: { reps: best.reps, load: best.load.lbs } } : {}),
+      latest: { reps: best.reps, load: best.load.lbs },
     },
     trend: {
       ...{ committed: lbs, stretch: lbs, unit: 'lb', goalWeek: weekCount },
-      actuals: readings(goal, block),
+      actuals,
+    },
+    // No band: nothing says what each week should have reached.
+    goal: {
+      ...{ committed: lbs, stretch: lbs, unit: 'lb', actuals, expected: [], animate: false },
+      weeks: Array.from({ length: weekCount }, (_, i) => ({ index: i + 1 })),
     },
   };
 }

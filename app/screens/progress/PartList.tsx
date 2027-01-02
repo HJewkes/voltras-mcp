@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react';
+import { View } from 'react-native';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Row } from '../../../src/ui/planner/parts/Row';
 import { Words } from '../../../src/ui/planner/parts/Words';
@@ -23,7 +24,7 @@ export function PartList({ picked }: { picked?: ProgressPart }): ReactElement {
       {(view) => {
         const texts = partTexts(view);
         return (
-          <>
+          <View>
             {PROGRESS_PARTS.map((part, i) => (
               <Row
                 key={part}
@@ -40,7 +41,7 @@ export function PartList({ picked }: { picked?: ProgressPart }): ReactElement {
                 </Words>
               </Row>
             ))}
-          </>
+          </View>
         );
       }}
     </Look>

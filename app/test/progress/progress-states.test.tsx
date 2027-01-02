@@ -92,7 +92,7 @@ test('a lift with no load recorded says so and shows no number', async () => {
 
   expect(screen.getByText('No load recorded')).toBeOnTheScreen();
   expect(screen.getByText('No load recorded in a hard week here.')).toBeOnTheScreen();
-  expect(screen.getByText('12, 12 at a load not recorded')).toBeOnTheScreen();
+  expect(screen.getByText('12, 12, load not recorded')).toBeOnTheScreen();
   expect(screen.queryByLabelText('All records')).toBeNull();
 });
 
@@ -148,7 +148,7 @@ test('what a past workout does not know is said, and never shown as 0', async ()
   expect(screen.getByLabelText('time: not known')).toBeOnTheScreen();
   expect(screen.getByLabelText('lifted: not known')).toBeOnTheScreen();
   expect(screen.getByText('not recorded')).toBeOnTheScreen();
-  expect(screen.getByText('2 left')).toBeOnTheScreen();
+  expect(screen.getByText('2 reps left')).toBeOnTheScreen();
   expect(screen.queryByLabelText(/^‹|›$/)).toBeNull();
 });
 
@@ -214,6 +214,22 @@ test('a block without goals says so', async () => {
   await open('/progress/goals', { source: await goalsWith({ goals: [] }) });
 
   expect(screen.getByText('No lift goals in this block.')).toBeOnTheScreen();
+});
+
+test('a goal nobody can judge is said in words, with no dash', async () => {
+  const { goals } = await madeUp({ page: 'goals' });
+  const [first, second] = goals;
+  const source = await goalsWith({
+    goals: [
+      { ...first!, best: null, days: [], pace: null },
+      { ...second!, verdict: 'too_little_data', pace: null },
+    ],
+  });
+  await open('/progress/goals', { source });
+
+  expect(screen.getByText(/Nothing done towards it yet\./)).toBeOnTheScreen();
+  expect(screen.getByText(/Too little was done to judge it\./)).toBeOnTheScreen();
+  expect(screen.queryByText(/—|Calibrating/)).toBeNull();
 });
 
 test('workouts done stand beside those planned, or alone when none were', async () => {

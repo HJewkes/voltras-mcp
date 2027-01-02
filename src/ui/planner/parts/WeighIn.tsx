@@ -58,11 +58,19 @@ function WeighForm({
   onSeeTrend: (() => void) | undefined;
 }): ReactElement {
   const [lbs, setLbs] = useState(start);
+  const [sentLbs, setSentLbs] = useState<number | null>(null);
   const { state, send, retry } = usePlannerSend();
   const isSending = state.kind === 'sending';
   const finish = async (sent: Promise<AnswerResult>): Promise<void> => {
     if ((await sent).outcome === 'done') onSaved();
   };
+  const save = (): void => {
+    if (lbs === null) return;
+    setSentLbs(lbs);
+    void finish(send({ kind: 'weigh_in', lbs }));
+  };
+  // Another number is a new answer: trying again would send the old one.
+  const canRetry = state.kind === 'unknown' && lbs === sentLbs;
   return (
     <>
       {start === null ? (
@@ -77,17 +85,14 @@ function WeighForm({
         />
       )}
       {state.kind === 'refused' && <Words size={17}>{state.why.text}</Words>}
-      {state.kind === 'unknown' ? (
+      {state.kind === 'unknown' && <Words size={17}>It may not have been saved.</Words>}
+      {canRetry ? (
         <Buttons>
-          <Words size={17}>It may not have been saved.</Words>
           <Act onPress={() => void finish(retry())}>Try again</Act>
         </Buttons>
       ) : (
         <Buttons>
-          <Act
-            isDisabled={isSending || lbs === null}
-            onPress={() => lbs !== null && void finish(send({ kind: 'weigh_in', lbs }))}
-          >
+          <Act isDisabled={isSending || lbs === null} onPress={save}>
             Save
           </Act>
           {onSeeTrend !== undefined && (

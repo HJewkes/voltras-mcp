@@ -11,16 +11,19 @@ const dayOf = (x: number | Date): string => new Date(x).toISOString().slice(0, 1
 /** titan's line chart over dates. A point without a number leaves the line open. */
 export function TrendChart(props: {
   name: string;
+  /** Stands at the end of the line. */
+  label: string;
+  color?: 'brand-primary';
   unit: string;
   points: readonly ChartPoint[];
   height: number;
 }): ReactElement {
-  const { name, unit, points, height } = props;
+  const { name, label, color, unit, points, height } = props;
   const series = [
     {
       id: 'trend',
-      label: name,
-      color: 'brand-primary' as const,
+      label,
+      ...(color === undefined ? {} : { color }),
       points: points.map(({ on, lbs }) => ({ x: noon(on), y: lbs })),
     },
   ];

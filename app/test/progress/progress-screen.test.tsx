@@ -3,7 +3,7 @@ import type { PlannerViews } from '../../../src/ui/planner/types';
 import { madeUp, open, pathNow, sourceWith, tap } from './harness';
 
 const PAGES = [
-  ['/progress', 'Last full week, most: chest, 9 sets'],
+  ['/progress', 'Most last full week: chest, 9 sets'],
   ['/progress/calendar', 'Last workouts'],
   ['/progress/records', 'Best set of each lift'],
   ['/progress/muscles', 'Sets for each muscle'],

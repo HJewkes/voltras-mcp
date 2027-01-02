@@ -27,7 +27,7 @@ function Averages({ weeks, change }: BodyweightView): ReactElement {
   return (
     <Panel title="Each week, averaged" side={change !== null && <Tag>{changeText(change)}</Tag>}>
       {points.some(({ lbs }) => lbs !== null) ? (
-        <TrendChart name="Bodyweight" unit="lb" points={points} height={240} />
+        <TrendChart name="Bodyweight" label="Weight" unit="lb" points={points} height={240} />
       ) : (
         <Words size={17}>Not weighed yet.</Words>
       )}

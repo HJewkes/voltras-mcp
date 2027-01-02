@@ -105,6 +105,8 @@ function Trend({ record, days, today }: LiftView): ReactElement {
           <TrendChart
             key={weeks}
             name={`Most you could lift once, ${record.lift.name}`}
+            label={unitText({ reads })}
+            color="brand-primary"
             unit={unitText({ reads })}
             points={points}
             height={220}

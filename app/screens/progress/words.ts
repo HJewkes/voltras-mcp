@@ -30,19 +30,16 @@ export const monthName = (day: string): string =>
 export const workoutText = ({ sets, minutes }: PastWorkoutSummary): string =>
   minutes === null ? plural(sets, 'set') : `${plural(sets, 'set')}, ${minutes} min`;
 
-const loadWords = ({ load }: DoneSet): string =>
-  load === null ? 'a load not recorded' : lbsText(load);
-
 /** `10, 10, 8 at 135 lb`, with a new load named where it changes. */
 export function setsText(sets: readonly DoneSet[]): string {
   const runs: { at: string; reps: number[] }[] = [];
   for (const set of sets) {
-    const at = loadWords(set);
+    const at = set.load === null ? ', load not recorded' : ` at ${lbsText(set.load)}`;
     const last = runs.at(-1);
     if (last?.at === at) last.reps.push(set.reps);
     else runs.push({ at, reps: [set.reps] });
   }
-  return runs.map(({ at, reps }) => `${reps.join(', ')} at ${at}`).join(', then ');
+  return runs.map(({ at, reps }) => `${reps.join(', ')}${at}`).join(', then ');
 }
 
 /** What was done beside what was planned. It never says whether that is enough. */
@@ -72,7 +69,7 @@ export function partTexts(view: ProgressView): Record<ProgressPart, string> {
     muscles:
       mostTrained === null
         ? 'No sets in the last full week'
-        : `Last full week, most: ${MUSCLE_WORDS[mostTrained.muscle].toLowerCase()}, ${plural(mostTrained.done, 'set')}`,
+        : `Most last full week: ${MUSCLE_WORDS[mostTrained.muscle].toLowerCase()}, ${plural(mostTrained.done, 'set')}`,
     goals:
       goals.of === 0
         ? 'No lift goals this block'

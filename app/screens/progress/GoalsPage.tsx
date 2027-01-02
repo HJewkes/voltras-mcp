@@ -1,11 +1,12 @@
 import { Progress } from '@titan-design/react-ui';
-import { GoalCard } from '@titan-design/react-ui/workout';
+import { GoalCard, type GoalCardProps } from '@titan-design/react-ui/workout';
 import type { ReactElement } from 'react';
 import { shortDate } from '../../../src/ui/planner/dates';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
-import type { Attendance, GoalsView } from '../../../src/ui/planner/types';
-import { goalCardProps } from './goal-card';
+import type { Attendance, GoalsView, LiftGoal } from '../../../src/ui/planner/types';
+import { useFrameSize } from '../../src/frame/sizes';
+import { goalCardProps, goalText } from './goal-card';
 import { Grid } from './layout';
 import { Look } from './Look';
 import { bodyweightText } from './words';
@@ -41,14 +42,32 @@ function introText({ block, goals }: GoalsView): string {
 }
 
 function LiftGoals({ block, goals, week }: GoalsView): ReactElement | null {
+  const isPhone = useFrameSize() === 'phone';
   if (block === null) return null;
   if (goals.length === 0) return <Words size={17}>No lift goals in this block.</Words>;
+  const [lead, ...rest] = goals.map((goal, i) => (
+    <OneGoal
+      key={goal.goalId}
+      goal={goal}
+      card={goalCardProps(goal, block, week, i === 0 && !isPhone ? 'full' : 'compact')}
+    />
+  ));
   return (
-    <Grid min={330}>
-      {goals.map((goal) => (
-        <GoalCard key={goal.goalId} {...goalCardProps(goal, block, week)} />
-      ))}
-    </Grid>
+    <>
+      {lead}
+      {rest.length > 0 && <Grid min={330}>{rest}</Grid>}
+    </>
+  );
+}
+
+/** A goal nobody can judge yet is said in words: titan's card would show a dash for it. */
+function OneGoal(props: { goal: LiftGoal; card: GoalCardProps | null }): ReactElement {
+  const { goal, card } = props;
+  if (card !== null) return <GoalCard {...card} />;
+  return (
+    <Panel title={goal.lift.name}>
+      <Words size={17}>{goalText(goal)}</Words>
+    </Panel>
   );
 }
 

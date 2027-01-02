@@ -10,6 +10,7 @@ import type { DoneSet, PastWorkout, PastWorkoutView } from '../../../src/ui/plan
 import { useNavigation } from '../../src/frame/navigation';
 import { Between, Grid } from './layout';
 import { Look } from './Look';
+import { plural } from './words';
 
 /** One workout as it was done. On an iPhone its name is the page's title. */
 export function PastWorkoutPage({
@@ -107,7 +108,7 @@ function LiftCard({ name, sets }: { name: string; sets: readonly DoneSet[] }): R
             load={load === null ? 'not recorded' : lbsText(load)}
             reps={String(reps)}
           />
-          {repsLeft !== null && <Words isDim size={15}>{`${repsLeft} left`}</Words>}
+          {repsLeft !== null && <Words isDim size={15}>{`${plural(repsLeft, 'rep')} left`}</Words>}
         </View>
       ))}
     </Panel>
