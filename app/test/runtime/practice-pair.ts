@@ -5,6 +5,7 @@ import type { TrainingMode } from '@voltras/node-sdk';
 import { MockBLEAdapter } from '@voltras/node-sdk/testing';
 
 import type { ServerState } from '../../../src/state/server-state';
+import { delay } from '../../host/timers';
 
 export type Side = 'left' | 'right';
 export const SIDES = ['left', 'right'] as const;
@@ -18,11 +19,20 @@ const QUICK_REP = {
   romMm: 500,
 };
 const REP_MS = 900;
-/** For the frames that end the last rep. */
-const SETTLE_MS = 400;
+/** What one sample adds to a rep, whatever the clock says, so that a slow browser loses none. */
+const SAMPLE_MS = 91;
+/** For the samples that end the last rep. */
+const SETTLE_SAMPLES = 4;
 
 const radios = new Map<string, MockBLEAdapter>();
 const turnedOn = new Set<Side>();
+/** How many samples each unit has sent since it was last told to lift. */
+const sent = new Map<object, number>();
+
+interface Radio {
+  repPlanStartTime: number;
+  _generateRepPlanSample: () => void;
+}
 
 /** Call once, before the runtime starts. */
 export function installPracticePair(): void {
@@ -33,6 +43,14 @@ export function installPracticePair(): void {
     this.setRepPlan([]);
     radios.set(id, this);
     return connect.call(this, id, options);
+  };
+  const radio = MockBLEAdapter.prototype as unknown as Radio;
+  const { _generateRepPlanSample: sendSample } = radio;
+  radio._generateRepPlanSample = function sendNextSample(this: Radio) {
+    const samples = sent.get(this) ?? 0;
+    sent.set(this, samples + 1);
+    this.repPlanStartTime = Date.now() - samples * SAMPLE_MS;
+    sendSample.call(this);
   };
 }
 
@@ -47,9 +65,12 @@ export const liveLinks = (): number =>
   [...radios.values()].filter((radio) => radio.isLinkAlive()).length;
 
 /** Pull this many reps on one unit, and stop. Nothing tells the engine that a set began. */
-export function lift(side: Side, reps: number): Promise<void> {
-  radios.get(unitId(side))!.setRepPlan(Array(reps).fill(QUICK_REP));
-  return new Promise((resolve) => setTimeout(resolve, reps * REP_MS + SETTLE_MS));
+export async function lift(side: Side, reps: number): Promise<void> {
+  const radio = radios.get(unitId(side))!;
+  sent.set(radio, 0);
+  radio.setRepPlan(Array(reps).fill(QUICK_REP));
+  const samples = (reps * REP_MS) / SAMPLE_MS + SETTLE_SAMPLES;
+  while (sent.get(radio)! < samples && radio.isLinkAlive()) await delay(SAMPLE_MS);
 }
 
 type Report = Partial<

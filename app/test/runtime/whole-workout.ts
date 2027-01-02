@@ -8,6 +8,7 @@ import { readSlotLoadState } from '../../../src/state/load-state';
 import type { ServerState } from '../../../src/state/server-state';
 import { defaultStallReleaseDeps } from '../../../src/state/stall-release';
 import { LOCAL_USER_ID } from '../../../src/store/types';
+import { delay } from '../../host/timers';
 import { startRuntime, stopRuntime } from '../../runtime/runtime';
 import { openAppDriver } from '../../store/expo-driver';
 import type { Kit } from '../kit';
@@ -118,6 +119,18 @@ async function liftBoth(state: ServerState): Promise<void> {
   await Promise.all(SIDES.map((side) => lift(side, REPS[side])));
 }
 
+/**
+ * What the lifter does on the unit itself: the app has no command that switches a load on. The
+ * record made when the unit reports it is dropped, to see what the runtime records by itself.
+ */
+async function loadUnrecorded(state: ServerState, side: Side): Promise<void> {
+  const slot = state.slots.get(side)!;
+  await slot.client.startRecording();
+  await until(`the ${side} unit is loaded`, () => readSlotLoadState(slot) === 'loaded');
+  state.loadMemory!.records.delete(unitId(side));
+  await state.store.removeLoadRecord(unitId(side));
+}
+
 async function endSets(state: ServerState): Promise<void> {
   const done = SIDES.map((side) => liveOf(state, side).snapshotCompletedSets().length);
   for (const side of SIDES) endSetOnUnit(state, side, REPS[side]);
@@ -221,9 +234,10 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
         await tap(state, 'next-exercise', { exerciseId: FLY });
         await applyOffer(state);
         await liftBoth(state);
-        const left = state.slots.get('left')!;
-        await left.client.startRecording();
-        await until('the unit says it is loaded', () => readSlotLoadState(left) === 'loaded');
+        await loadUnrecorded(state, 'left');
+        // Kept as it goes: a phone can end the app without a stop.
+        await until('the load is on record', () => state.loadMemory!.records.size === 1);
+        await loadUnrecorded(state, 'right');
         await stopRuntime();
         expect(liveLinks()).toBe(0);
 
@@ -240,7 +254,9 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
             { workoutTemplateId: 'day' },
           ]);
         }
-        expect(again.rememberedLoads!()).toMatchObject([{ side: 'left', weightLbs: 25 }]);
+        expect(again.rememberedLoads!()).toMatchObject(
+          SIDES.map((side) => ({ side, weightLbs: 25 })),
+        );
 
         turnOn(...SIDES);
         expect(liveLinks()).toBe(0);
@@ -271,9 +287,13 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
 
     it('waits for a stop before it starts again, and never uses the closed store', () =>
       inNewApp(async (state) => {
-        const stopping = stopRuntime();
+        const { store } = state;
+        const closeStore = store.close.bind(store);
+        store.close = () => delay(300).then(closeStore);
+        let isStopped = false;
+        void stopRuntime().then(() => (isStopped = true));
         const again = await start();
-        await stopping;
+        expect(isStopped).toBe(true);
 
         expect(await again.store.listTrainingPrograms()).toHaveLength(1);
         const late = state.store.listTrainingPrograms().catch(() => 'closed');
