@@ -1,0 +1,12 @@
+next exercise
+
+Loan kept
+    answer: ok
+
+Lost before the first write
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, move_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED

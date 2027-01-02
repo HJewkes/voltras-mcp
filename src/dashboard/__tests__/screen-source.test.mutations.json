@@ -1,0 +1,60 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a lost command is sent again",
+      "file": "src/ui/source/send-once.ts",
+      "find": "    return askForResult(wire, actionId, askForMs);\n  }",
+      "replace": "    void wire.post(command, new AbortController().signal).catch(() => undefined);\n    return askForResult(wire, actionId, askForMs);\n  }",
+      "kills": [
+        "the fake, as a screen source when the answer is cut off says unknown when nobody can tell, and never sends the command twice",
+        "the web version, as a screen source when the answer is cut off says unknown when nobody can tell, and never sends the command twice"
+      ]
+    },
+    {
+      "name": "a lost answer is taken as done",
+      "file": "src/ui/source/send-once.ts",
+      "find": "  return { outcome: 'unknown' };\n}\n\n/** Null",
+      "replace": "  return { outcome: 'ok', result: null };\n}\n\n/** Null",
+      "kills": [
+        "the fake, as a screen source when the answer is cut off says unknown when nobody can tell, and never sends the command twice",
+        "the web version, as a screen source when the answer is cut off says unknown when nobody can tell, and never sends the command twice"
+      ]
+    },
+    {
+      "name": "the time to ask is not read",
+      "file": "src/ui/source/send-once.ts",
+      "find": "Date.now() + askForMs",
+      "replace": "Date.now() + ASK_FOR_MS",
+      "kills": [
+        "the fake, as a screen source asks for as long as the command says",
+        "the web version, as a screen source asks for as long as the command says"
+      ]
+    },
+    {
+      "name": "a lost rest tap is taken as done",
+      "file": "src/dashboard/spa/web-source.ts",
+      "find": ".catch(() => ({ outcome: 'unknown' as const }))",
+      "replace": ".catch(() => ({ outcome: 'ok' as const, result: null }))",
+      "kills": [
+        "the web version, as a screen source says unknown for a rest tap that was cut off, without asking or sending again"
+      ]
+    },
+    {
+      "name": "a release waits for a lookup",
+      "file": "src/dashboard/spa/web-source.ts",
+      "find": "writeJson('POST', '/api/control/release-load', undefined, undefined, signal)",
+      "replace": "askForResult(wire, 'tap-0').then(() => writeJson('POST', '/api/control/release-load', undefined, undefined, signal))",
+      "kills": [
+        "the web version, as a screen source releases while a command and a lookup are still out"
+      ]
+    },
+    {
+      "name": "live events go on after they are stopped",
+      "file": "src/dashboard/spa/web-source.ts",
+      "find": "return () => stream.close();",
+      "replace": "return () => undefined;",
+      "kills": ["the web version, as a screen source passes on what happens, until it is stopped"]
+    }
+  ]
+}

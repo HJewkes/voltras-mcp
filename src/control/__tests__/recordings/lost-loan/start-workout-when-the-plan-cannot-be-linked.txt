@@ -1,0 +1,78 @@
+start workout, when the plan cannot be linked
+
+Loan kept
+    store putSession left
+    store putSession right
+    store putProgramAssignmentIfAbsent left
+    store putProgramAssignmentIfAbsent right
+    store putSession left, ended
+    store putSession right, ended
+    answer: failed, start_failed
+
+Lost before the first write
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, start_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession left" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, start_not_undone
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession right" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, start_not_undone
+    or, at a later wait
+    store putProgramAssignmentIfAbsent left
+    answer: failed, start_not_undone
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+    or, at a later wait
+    store putProgramAssignmentIfAbsent left
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putProgramAssignmentIfAbsent left" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, start_not_undone
+    or, at a later wait
+    store putProgramAssignmentIfAbsent right
+    answer: failed, start_not_undone
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+    or, at a later wait
+    store putProgramAssignmentIfAbsent right
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putProgramAssignmentIfAbsent right" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, start_not_undone
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession left, ended" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, start_not_undone
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession right, ended" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, start_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
