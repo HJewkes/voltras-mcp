@@ -24,11 +24,11 @@ function sourceGiving(...results: AnswerResult[]) {
   return { source, answer };
 }
 
-const draw = (source: PlannerSource, now: BodyweightNow) =>
+const draw = (source: PlannerSource, now: BodyweightNow, onSeeTrend?: () => void) =>
   render(
     <ThemeProvider mode="dark">
       <PlannerProvider source={source}>
-        <WeighIn now={now} />
+        <WeighIn now={now} onSeeTrend={onSeeTrend} />
       </PlannerProvider>
     </ThemeProvider>,
   );
@@ -56,6 +56,17 @@ test('a weight that may not have been saved says so, and is sent again under the
 
   expect(answer.mock.calls[1]).toEqual(answer.mock.calls[0]);
   expect(screen.queryByText('It may not have been saved.')).toBeNull();
+});
+
+test('the way to the trend is there only when it leads somewhere', async () => {
+  const onSeeTrend = jest.fn();
+  await draw(sourceGiving().source, WEIGHED, onSeeTrend);
+  await tap('See the trend');
+  expect(onSeeTrend).toHaveBeenCalledTimes(1);
+
+  await screen.unmount();
+  await draw(sourceGiving().source, WEIGHED);
+  expect(screen.queryByLabelText('See the trend')).toBeNull();
 });
 
 test('a refused weight shows why and can be changed', async () => {
