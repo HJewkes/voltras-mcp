@@ -8,7 +8,7 @@ import type { CoachRules } from './rules.js';
 
 type Leaf = string | number | boolean | bigint | symbol | null | undefined | Date;
 
-type Carries<T, Depth extends readonly unknown[] = []> = Depth['length'] extends 7
+type Carries<T, Depth extends readonly unknown[] = []> = Depth['length'] extends 12
   ? never
   : T extends HiddenBody
     ? 'hidden'
