@@ -63,5 +63,8 @@ site/.vitepress/cache/
 # Scratch build for tools/truecoach-retro (npm run retro:truecoach)
 .retro-build/
 
+# Scratch build for tools/sync-server (npm run build:sync-server)
+.sync-server-build/
+
 # Persona sweep output: PNGs, findings.json, index.html (npm run sweep)
 sweep-out/
