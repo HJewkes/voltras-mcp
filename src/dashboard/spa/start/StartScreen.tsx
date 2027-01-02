@@ -10,6 +10,7 @@ import { HEADING, Line } from '../control/card-parts';
 import { StartOrConnect } from '../control/Connect';
 import { canConnectUnplanned } from '../control/connect-view';
 import { TodaysList } from '../control/TodaysList';
+import { unfinishedWorkout } from '../control/unfinished-view';
 import { workoutStore } from '../control/workout-taps';
 import { dashboardStore } from '../store';
 import { useIsWideViewport } from '../use-viewport';
@@ -101,12 +102,16 @@ function Column({ isWide, children }: { isWide: boolean; children: ReactNode }):
 
 /**
  * The same bar on a day with nothing planned (VW-1305): Connect until both units are here, and never
- * Start. A start that is offered or asked about has its own card on the page.
+ * Start. A start that is offered or asked about, and a workout a restart cut off, each have their
+ * own card on the page, and that card has Connect (VW-1282).
  */
 export function ConnectBar({ isPhone }: { isPhone: boolean }): ReactElement | null {
   const canConnect = useStore(dashboardStore, (s) => canConnectUnplanned(s.snapshot));
   const isAsked = useStore(workoutStore, (s) => s.question?.kind === 'start');
-  return canConnect && !isAsked ? <StartBar workoutId={null} isPhone={isPhone} /> : null;
+  const isCutOff = useStore(dashboardStore, (s) => unfinishedWorkout(s.snapshot) !== null);
+  return canConnect && !isAsked && !isCutOff ? (
+    <StartBar workoutId={null} isPhone={isPhone} />
+  ) : null;
 }
 
 /** Pinned under the scroll, so Start and Connect need no scrolling however much is above it. */

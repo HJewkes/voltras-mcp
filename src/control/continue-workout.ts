@@ -151,8 +151,8 @@ function placeParts(
     place(part, ({ client }, { deviceId }) => client.connectedDeviceId === deviceId),
   );
   withSet.forEach((part) => place(part, ({ slotId }, { slotId: last }) => slotId === last));
-  const missing = withSet.find((part) => !placed.has(part));
-  if (missing !== undefined) throw unitMissing(missing.slotId);
+  const [missing, other] = withSet.filter((part) => !placed.has(part));
+  if (missing !== undefined) throw unitMissing(other === undefined ? missing.slotId : undefined);
   const unknown = parts.filter((part) => !placed.has(part));
   refuseUnclear(unknown, free.size);
   unknown.forEach((part) => place(part, () => true));

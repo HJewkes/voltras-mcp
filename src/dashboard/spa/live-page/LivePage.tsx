@@ -35,7 +35,14 @@ import { BarLoadCaption, BarUnitsChip } from './BarUnits';
 import { AlertCue } from './LiveControlsRow';
 import { exertionMessage } from './live-copy';
 import { type BarLoad, type BarView } from '../bar-lane';
-import { StartWorkoutCard, WorkoutListButtons, WorkoutNoticeCard } from '../control/WorkoutButtons';
+import { UnfinishedCard } from '../control/Connect';
+import { unfinishedWorkout } from '../control/unfinished-view';
+import {
+  offeredWorkout,
+  StartWorkoutCard,
+  WorkoutListButtons,
+  WorkoutNoticeCard,
+} from '../control/WorkoutButtons';
 import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
 import { useTodaysWorkout } from '../control/use-todays-workout';
@@ -247,7 +254,12 @@ export function LivePage({
   const isBeforeWorkout = stageIsEmpty(model) && !model.session.hasSession;
   const todaysWorkout = useTodaysWorkout();
   const today = isBeforeWorkout ? todaysWorkout : null;
-  const session = today === null ? model.session : withTodaysPlan(model.session, today, nowMs);
+  const snapshot = useStore(dashboardStore, (s) => s.snapshot);
+  const unfinished = unfinishedWorkout(snapshot);
+  // Its sets are in the store alone, and the plan shown is its plan.
+  const cutOff = unfinished?.canContinue === true ? unfinished : null;
+  const session =
+    today === null ? model.session : withTodaysPlan(model.session, today, nowMs, cutOff);
   const told = {
     ...model,
     live: isSetOpen ? model.live : null,
@@ -273,7 +285,6 @@ export function LivePage({
   // don't advance the header's "sets done" pace figure.
   const completedSets = workingCompletedSets(model.session).length;
   const isPhone = useIsPhoneViewport();
-  const snapshot = useStore(dashboardStore, (s) => s.snapshot);
   const isResting = !isSetOpen && !stageIsEmpty(model) && !stageIsEnded(model);
   // The load card says what is on the units, so the line above it gives the plan. A rest before a
   // new lift has no card.
@@ -291,7 +302,7 @@ export function LivePage({
     exercises,
     // Fractional credit for the set in progress — the lab's 0.75 stood in for
     // "part-way through"; with real reps we know how far.
-    setsDone: completedSets + liveSetProgress(model),
+    setsDone: completedSets + liveSetProgress(model) + (cutOff?.setsDone ?? 0),
     running: model.live !== null,
     // The pace estimate's minutes half (VW-290): the header's ⏱ readout and
     // its pace marker. Both omitted without a plan, so the rail renders
@@ -310,7 +321,10 @@ export function LivePage({
   const isPlanned = session.plannedExercises.length > 0;
   const workoutButtons = <WorkoutListButtons setsDone={stripCount(rail, isPlanned)} />;
   const workoutCards = today === null && (stageIsEmpty(model) || stageIsEnded(model)) && (
-    <StartWorkoutCard isPhone={isPhone} isAfterWorkout={stageIsEnded(model)} />
+    <>
+      <StartWorkoutCard isPhone={isPhone} isAfterWorkout={stageIsEnded(model)} />
+      {offeredWorkout(snapshot) === null && <UnfinishedCard isPhone={isPhone} />}
+    </>
   );
   const railNotes = (
     <>
