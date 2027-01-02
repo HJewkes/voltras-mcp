@@ -41,7 +41,7 @@
 // failure surfaces before bootstrapState begins. VMCP_TRUECOACH_OUTBOX throws
 // on the same terms.
 
-import { environment, homeFolder } from './host/environment.js';
+import { environment, homeFolder, type Environment } from './host/environment.js';
 import { loadJournalConfig, type JournalConfig } from './state/journal-config.js';
 
 export type AdapterKind = 'mock' | 'node';
@@ -311,7 +311,7 @@ export interface Config {
   readonly journal: JournalConfig;
 }
 
-function loadTrueCoachConfig(env: NodeJS.ProcessEnv, home: string): TrueCoachConfig {
+function loadTrueCoachConfig(env: Environment, home: string): TrueCoachConfig {
   return Object.freeze({
     username: env.VMCP_TRUECOACH_USERNAME,
     password: env.VMCP_TRUECOACH_PASSWORD,
@@ -322,7 +322,7 @@ function loadTrueCoachConfig(env: NodeJS.ProcessEnv, home: string): TrueCoachCon
   }) satisfies TrueCoachConfig;
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = environment()): Config {
+export function loadConfig(env: Environment = environment()): Config {
   const raw = env.VOLTRA_ADAPTER ?? 'node';
   if (raw !== 'mock' && raw !== 'node') {
     throw new Error(`Invalid VOLTRA_ADAPTER="${raw}". Must be "mock" or "node".`);

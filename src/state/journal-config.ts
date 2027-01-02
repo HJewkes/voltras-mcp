@@ -7,6 +7,8 @@
 // Under the mock adapter the journal runs only when VMCP_JOURNAL_DIR names a
 // directory, so tests, captures and previews never write the real journal.
 
+import type { Environment } from '../host/environment.js';
+
 export interface JournalConfig {
   readonly enabled: boolean;
   readonly dir: string;
@@ -27,7 +29,7 @@ function parseRetentionDays(raw: string | undefined): number {
 }
 
 export function loadJournalConfig(
-  env: NodeJS.ProcessEnv,
+  env: Environment,
   adapter: 'mock' | 'node',
   home: string,
 ): JournalConfig {
