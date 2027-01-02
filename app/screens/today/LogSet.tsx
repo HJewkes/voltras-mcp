@@ -47,7 +47,7 @@ export function LogSet({ row, dayId }: { row: TodayLift; dayId: string }) {
       {logged.map((set, i) => (
         <Words key={i} size={17}>{`Set ${i + 1}: ${setText(set)}`}</Words>
       ))}
-      <Wrap gap={10}>
+      <Wrap gap={10} align="flex-end">
         <Stepper isSmall label="Reps" value={reps} step={1} min={1} onChange={setReps} />
         {readAs !== null && lbs !== null && (
           <Stepper

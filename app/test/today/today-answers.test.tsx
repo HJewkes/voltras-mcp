@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react-native';
 import type { Keeper } from '../../../src/ui/planner/made-up/source';
 import { because } from '../../../src/ui/planner/made-up/blocks';
 import type { PlannerSource } from '../../../src/ui/planner/source';
-import { openToday } from './open-today';
+import { openToday, pathNow } from './open-today';
 
 jest.useFakeTimers({ advanceTimers: true });
 jest.setTimeout(20_000);
@@ -171,4 +171,11 @@ test('a bodyweight goes out once, and reads as saved', async () => {
   await tap('Save');
   expect(answers()).toEqual([{ kind: 'weigh_in', lbs: 185.2 }]);
   expect(await screen.findByText('185.2 lb saved.')).toBeOnTheScreen();
+});
+
+test('the weigh-in leads to the trend and sends nothing', async () => {
+  const { tap, sent } = await openToday({ day: 'rest' });
+  await tap('See the trend');
+  expect(pathNow()).toBe('/progress/weight');
+  expect(sent).toEqual([]);
 });

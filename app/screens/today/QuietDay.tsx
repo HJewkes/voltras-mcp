@@ -37,6 +37,7 @@ export function DoneDay({ view, day }: { view: TodayView; day: PlanDay }) {
 }
 
 export function RestDay({ view }: { view: TodayView }) {
+  const { go } = useNavigation();
   const isWide = useFrameSize() === 'wide';
   return (
     <TwoColumns
@@ -50,7 +51,10 @@ export function RestDay({ view }: { view: TodayView }) {
       right={
         <>
           <NextUp next={view.next} />
-          <WeighIn now={view.bodyweight} />
+          <WeighIn
+            now={view.bodyweight}
+            onSeeTrend={() => go({ screen: 'progress', at: 'weight' })}
+          />
         </>
       }
     />

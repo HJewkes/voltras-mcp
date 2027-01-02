@@ -15,9 +15,10 @@ export function Between({ children }: { children: ReactNode }) {
   );
 }
 
-export function Wrap({ children, gap = 8 }: { children: ReactNode; gap?: number }) {
+export function Wrap(props: { children: ReactNode; gap?: number; align?: 'center' | 'flex-end' }) {
+  const { children, gap = 8, align = 'center' } = props;
   return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap }}>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: align, gap }}>
       {children}
     </View>
   );
