@@ -17,7 +17,8 @@ import type {
   WorkoutView,
 } from '../types.js';
 import { NO_EDITS, type DayEdits } from './answers.js';
-import { because, CHANGES, type PlanRow } from './blocks.js';
+import { CHANGES, type PlanRow } from './blocks.js';
+import { BY_RULE, because } from './reasons.js';
 import { carriedLoad } from './draft.js';
 import {
   attendanceOf,
@@ -159,9 +160,9 @@ function backNews({ log, today, current }: Year): TodayNews {
     blockId: current.blockId,
     blockEndsOn: current.endsOn,
     reasons: [
-      because('return_window', 'This week is 80% of your last loads, same sets, no dumbbells.'),
+      BY_RULE.justBack,
       because('return_effort', 'Stop with about 5 reps left in you.'),
-      because('climb_back', 'Next week climbs halfway back.'),
+      because('climb_next_week', 'Next week climbs halfway back.'),
     ],
   };
 }
