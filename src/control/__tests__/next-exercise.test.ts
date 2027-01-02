@@ -193,6 +193,7 @@ describe('the lift is saved after both units have moved', () => {
     save.mockRejectedValue(new Error('synthetic failure'));
     expect(await tap(FLY)).toMatchObject({ outcome: 'ok' });
     expect(at('left', 'right')).toEqual([FLY, FLY]);
+    expect(await point('left', FLY)).toMatchObject({ outcome: 'ok' });
     expect(await stored()).toEqual([PRESS, PRESS]);
     save.mockRestore();
     expect(await tap(ROW)).toMatchObject({ outcome: 'ok' });
