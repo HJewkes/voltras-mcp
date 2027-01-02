@@ -72,6 +72,8 @@ import type { DashboardControl } from '../control/release-load.js';
 import type { ReplayRecord } from './replay-record.js';
 import type { CableRestTracker } from './cable-rest.js';
 import type { MotorReleaseRecord } from './motor-release.js';
+import type { BarRelease, OwedRelease } from './bar-release.js';
+import type { LiftJoinEntry } from './release-reach.js';
 import type { StallWatch } from './stall-watch.js';
 import type { ResourceNotifier } from './event-hub.js';
 import { claimBeforeRadioUse, UnitOwner } from './unit-owner.js';
@@ -184,6 +186,10 @@ export interface SlotState {
    * cable is still, or sent and not confirmed. See `motor-release.ts`.
    */
   motorRelease?: MotorReleaseRecord;
+  /** A release of its bar this unit missed while offline (VW-1326). See `bar-release.ts`. */
+  releaseOwed?: OwedRelease;
+  /** The set that was open when this unit was last unloaded (VW-1326). */
+  releasedSetId?: string | undefined;
   /** The deferred release's stop write while it is on the wire. */
   releaseInFlight?: Promise<void>;
   /** The open set's watch for a lifter stuck under the bar (VW-1004). See `stall-release.ts`. */
@@ -306,6 +312,10 @@ export interface ServerState {
    * `device-load-marks.ts`. Absent until the first one is stowed.
    */
   stowedLoadMarks?: Map<string, LoadUncertainty>;
+  /** How each lift's units are joined, by exercise id. See `release-reach.ts` (VW-1326). */
+  liftJoins?: Map<string, LiftJoinEntry>;
+  /** The latest release that reached a second unit. See `bar-release.ts` (VW-1326). */
+  barRelease?: BarRelease;
   /** The plan links "Start workout" made, by assignment id. See `start-links.ts` (VW-1174). */
   startLinks?: Map<string, StartLink>;
   /** See `guided-load-marks.ts`: units seen since the stored marks could not be read (VW-1201). */

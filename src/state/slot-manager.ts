@@ -307,6 +307,8 @@ function swapLoadRecords(a: SlotState, b: SlotState): void {
   exchange(a, b, 'loadUncertainty');
   exchange(a, b, 'motorRelease');
   exchange(a, b, 'cableRest');
+  exchange(a, b, 'releaseOwed');
+  exchange(a, b, 'releasedSetId');
   for (const slot of [a, b]) {
     const partner = slot.motorRelease?.partner;
     if (partner === undefined) continue;
@@ -315,7 +317,14 @@ function swapLoadRecords(a: SlotState, b: SlotState): void {
   }
 }
 
-function exchange<K extends 'loadUncertainty' | 'motorRelease' | 'cableRest'>(
+type LoadRecordKey =
+  | 'loadUncertainty'
+  | 'motorRelease'
+  | 'cableRest'
+  | 'releaseOwed'
+  | 'releasedSetId';
+
+function exchange<K extends LoadRecordKey>(
   a: Pick<SlotState, K>,
   b: Pick<SlotState, K>,
   key: K,

@@ -7,7 +7,7 @@
 //
 // Nothing that must act at once goes through here: `device.unload`, the
 // spoken stop, the lease surrender and every other emergency path call
-// `unloadSlot` directly, and `unloadSlot` cancels whatever is pending.
+// `startBarUnload` directly, and an unload cancels whatever is pending.
 //
 // A release never outlives its set. A new set on the slot, a disconnect, an
 // unload or the device closing its own set clears it, and the fire itself
@@ -23,9 +23,17 @@ import {
   noteCableSample,
   type CableSample,
 } from './cable-rest.js';
-import { answerInTime, stopMotorForRest, type SetStopOutcome } from './device-exit.js';
+import {
+  answerInTime,
+  settleSideUnload,
+  stopMotorForRest,
+  type SetStopOutcome,
+  type SideUnload,
+} from './device-exit.js';
 import { noteSetReleased } from './guided-load-marks.js';
-import { noteSetStopResult } from './load-state.js';
+import { noteSetStopResult, readSlotLoadState } from './load-state.js';
+import { noteBarRelease, oweOfflineSides } from './bar-release.js';
+import { isOnOneBar, releasePartners, unitsOnBar } from './release-reach.js';
 import { trackUnitWork } from './unit-work.js';
 import type { ServerState, SlotState } from './server-state.js';
 import { findPartnerSet } from './slot-pair.js';
@@ -42,7 +50,7 @@ export interface MotorReleaseRecord {
   status: MotorReleaseStatus;
   setId: string;
   requestedAt: number;
-  /** Another slot's set that started with this one: the two release together. */
+  /** Another slot's open set that is, or may be, on the same bar: the two release together. */
   partner?: { slotId: string; setId: string };
 }
 
@@ -107,7 +115,8 @@ export function requestReleaseWhenStill(
   if (!slot.client.isConnected || !slot.client.isRecording) {
     return stopSlotMotorForRest(state, slot);
   }
-  const partner = findPartnerSet(state, slot.slotId, endedSet.startedAt);
+  const partner =
+    findPartnerSet(state, slot.slotId, endedSet.startedAt) ?? openSetOnBar(state, slot.slotId);
   slot.motorRelease = {
     status: 'pending',
     setId: endedSet.setId,
@@ -116,6 +125,51 @@ export function requestReleaseWhenStill(
   };
   const fired = releaseStillGroup(state, nowMs);
   return fired.get(slot.slotId) ?? Promise.resolve('pending_until_still');
+}
+
+function openSetOnBar(state: ServerState, slotId: string): MotorReleaseRecord['partner'] {
+  for (const id of releasePartners(state, slotId)) {
+    const set = state.slots.get(id)?.live.set;
+    if (set !== undefined) return { slotId: id, setId: set.setId };
+  }
+  return undefined;
+}
+
+/**
+ * Units on the slot's bar that no set end will release (VW-1326): none of their reps were seen,
+ * or a link drop lost the recording, so their own stop would write nothing.
+ */
+function loadedWithNoSet(state: ServerState, slotId: string): SlotState[] {
+  return releasePartners(state, slotId)
+    .map((id) => state.slots.get(id)!)
+    .filter(
+      (slot) =>
+        slot.live.set === undefined &&
+        slot.setStartInFlight !== true &&
+        slot.releaseInFlight === undefined &&
+        readMotorRelease(slot)?.status !== 'pending' &&
+        readSlotLoadState(slot) !== 'unloaded',
+    );
+}
+
+/**
+ * Whether a unit with no set keeps its bar loaded for now. A silent one cannot show movement, and
+ * the bar was just seen still. An offline one cannot be released, so a bar known to be one waits.
+ */
+function holdsBar(state: ServerState, loaded: SlotState, ended: SlotState, nowMs: number): boolean {
+  if (!loaded.client.isConnected) return isOnOneBar(state, loaded, ended);
+  return isMoving(loaded, nowMs);
+}
+
+function isMoving(slot: SlotState, nowMs: number): boolean {
+  return !isFrameStreamStalled(slot.cableRest, nowMs) && !isCableAtRest(slot.cableRest, nowMs);
+}
+
+/** A second side whose set opened, or is starting, only after this one ended holds the bar. */
+function isBarInUse(state: ServerState, slot: SlotState): boolean {
+  return unitsOnBar(state, slot.slotId).some(
+    (other) => other.live.set !== undefined || other.setStartInFlight === true,
+  );
 }
 
 /**
@@ -134,12 +188,44 @@ function releaseStillGroup(
   const fired = new Map<string, Promise<SetStopOutcome>>();
   if (pending.length === 0) return fired;
   if (!pending.every((slot) => isReadyToRelease(state, slot, nowMs))) return fired;
+  const alsoLoaded = new Set<SlotState>();
+  for (const slot of pending) {
+    for (const loaded of loadedWithNoSet(state, slot.slotId)) {
+      if (holdsBar(state, loaded, slot, nowMs)) return fired;
+      alsoLoaded.add(loaded);
+    }
+  }
   for (const slot of pending) fired.set(slot.slotId, fireRelease(state, slot));
+  if (alsoLoaded.size > 0) alsoRelease(state, [...alsoLoaded], fired);
   return fired;
 }
 
+/** Unload the units with no set in the same tick; each answer then waits for both. */
+function alsoRelease(
+  state: ServerState,
+  loaded: readonly SlotState[],
+  fired: Map<string, Promise<SetStopOutcome>>,
+): void {
+  const others = loaded.map(({ slotId }) => settleSideUnload(state, slotId));
+  oweOfflineSides(
+    state,
+    loaded.map(({ slotId }) => slotId),
+  );
+  const stops = [...fired].map(async ([slotId, stop]): Promise<SideUnload> => {
+    const outcome = await stop;
+    return { slotId, outcome: outcome === 'not_recording' ? 'unconfirmed' : outcome };
+  });
+  const noted = Promise.all([...stops, ...others]).then((sides) => noteBarRelease(state, sides));
+  for (const [slotId, stop] of fired) {
+    fired.set(
+      slotId,
+      Promise.all([stop, noted]).then(([outcome]) => outcome),
+    );
+  }
+}
+
 function isReadyToRelease(state: ServerState, slot: SlotState, nowMs: number): boolean {
-  if (!isCableAtRest(slot.cableRest, nowMs)) return false;
+  if (!isCableAtRest(slot.cableRest, nowMs) || isBarInUse(state, slot)) return false;
   const partner = slot.motorRelease?.partner;
   if (partner === undefined) return true;
   const partnerSlot = state.slots.get(partner.slotId);
@@ -235,6 +321,9 @@ function waitingOn(state: ServerState, slot: SlotState): string[] {
     .map((other) => other.slotId);
   const partner = slot.motorRelease?.partner?.slotId;
   if (partner !== undefined && !others.includes(partner)) others.push(partner);
+  for (const { slotId } of loadedWithNoSet(state, slot.slotId)) {
+    if (!others.includes(slotId)) others.push(slotId);
+  }
   return others;
 }
 

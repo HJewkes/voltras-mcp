@@ -355,6 +355,6 @@ describe('a set the server did not start, in Isokinetic inside the window', () =
     const result = await call('device.unload', {});
 
     expect(result.isError).toBeUndefined();
-    expect(result.ok).toBe(true);
+    expect(clients.get('primary')!.unloadDevice).toHaveBeenCalledTimes(1);
   });
 });

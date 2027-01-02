@@ -40,7 +40,8 @@ vi.mock('../../state/event-bridge.js', () => ({
   wireBridgeForSlot: vi.fn(() => vi.fn()),
 }));
 
-const { unloadSlot, isSafetyUnloadWarranted, registerDeviceTools, weightChangeWarning } =
+const { startBarUnload } = await import('../../state/device-exit.js');
+const { isSafetyUnloadWarranted, registerDeviceTools, weightChangeWarning } =
   await import('../device-tools.js');
 const { markGuidedLoadTimeout, observeMotorState } = await import('../../state/load-state.js');
 const { isDeviceEngaged } = await import('../../state/server-state.js');
@@ -111,16 +112,16 @@ function makeFixture(overrides: {
   return { state, client, live };
 }
 
-describe('unloadSlot', () => {
+describe('startBarUnload on one unit', () => {
   it('unloads the cable exactly once', async () => {
     const { state, client } = makeFixture({ phase: 'idle' });
-    await unloadSlot(state as never, 'primary');
+    await startBarUnload(state as never, 'primary').named;
     expect(client.unloadDevice).toHaveBeenCalledTimes(1);
   });
 
   it('from idle: does NOT drive exitGuidedLoad (no active flow to tear down)', async () => {
     const { state, client } = makeFixture({ phase: 'idle' });
-    await unloadSlot(state as never, 'primary');
+    await startBarUnload(state as never, 'primary').named;
     expect(client.exitGuidedLoad).not.toHaveBeenCalled();
   });
 
@@ -128,7 +129,7 @@ describe('unloadSlot', () => {
     'from active phase %s: unloads AND drives exitGuidedLoad',
     async (phase) => {
       const { state, client } = makeFixture({ phase });
-      await unloadSlot(state as never, 'primary');
+      await startBarUnload(state as never, 'primary').named;
       expect(client.unloadDevice).toHaveBeenCalledTimes(1);
       expect(client.exitGuidedLoad).toHaveBeenCalledTimes(1);
     },
@@ -289,7 +290,7 @@ describe('VW-998: after a guided-load timeout', () => {
   it('a confirmed unload settles it: the stop is no longer warranted', async () => {
     const fixture = timedOut();
     releaseOnUnload(fixture.client, 'unloaded');
-    expect(await unloadSlot(fixture.state as never, 'primary')).toBe('confirmed');
+    expect(await startBarUnload(fixture.state as never, 'primary').named).toBe('confirmed');
     expect(primarySlot(fixture).loadUncertainty).toBeUndefined();
     expect(isSafetyUnloadWarranted(fixture.state as never, 'primary').warranted).toBe(false);
   });
@@ -297,7 +298,7 @@ describe('VW-998: after a guided-load timeout', () => {
   it('an unconfirmed unload leaves it standing', async () => {
     const fixture = timedOut();
     releaseOnUnload(fixture.client, 'unknown');
-    expect(await unloadSlot(fixture.state as never, 'primary')).toBe('unconfirmed');
+    expect(await startBarUnload(fixture.state as never, 'primary').named).toBe('unconfirmed');
     expect(isSafetyUnloadWarranted(fixture.state as never, 'primary').reason).toBe('load_unknown');
   });
 
@@ -375,7 +376,7 @@ describe('VW-998: late and device-sourced release reports', () => {
   it('(a) a release reported after an unconfirmed unload settles it', async () => {
     const fixture = timedOut();
     releaseOnUnload(fixture.client, 'unknown');
-    expect(await unloadSlot(fixture.state as never, 'primary')).toBe('unconfirmed');
+    expect(await startBarUnload(fixture.state as never, 'primary').named).toBe('unconfirmed');
     // Nothing reads the state in between, as on the voice stop path.
     fixture.client.motorState = 'unloaded';
     expect(isSafetyUnloadWarranted(fixture.state as never, 'primary').warranted).toBe(false);
@@ -399,9 +400,9 @@ describe('VW-998: late and device-sourced release reports', () => {
   it('(c) a retry unload the device confirms settles it after an unconfirmed first try', async () => {
     const fixture = timedOut();
     releaseOnUnload(fixture.client, 'unknown');
-    await unloadSlot(fixture.state as never, 'primary');
+    await startBarUnload(fixture.state as never, 'primary').named;
     releaseOnUnload(fixture.client, 'unloaded');
-    expect(await unloadSlot(fixture.state as never, 'primary')).toBe('confirmed');
+    expect(await startBarUnload(fixture.state as never, 'primary').named).toBe('confirmed');
     expect(primarySlot(fixture).loadUncertainty).toBeUndefined();
   });
 });

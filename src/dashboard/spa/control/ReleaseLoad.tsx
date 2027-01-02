@@ -155,8 +155,10 @@ function ResultLines({ size }: { size: Size }): ReactElement | null {
 function wordsFor(result: ReleaseResult): string[] {
   if (result.kind === 'released') {
     const [side, ...more] = result.only ?? [];
-    if (side === undefined || more.length > 0) return [LINES.released.text];
-    return [fillSlots(LINES.sideReleased.text, { side: sideName(side) })];
+    if (side !== undefined && more.length === 0) {
+      return [fillSlots(LINES.sideReleased.text, { side: sideName(side) })];
+    }
+    return [(result.units > 1 ? LINES.releasedBoth : LINES.released).text];
   }
   const names = result.slots.map(sideName);
   if (names.length === 0) return [LINES.notConfirmed.text];

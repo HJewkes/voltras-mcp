@@ -59,6 +59,7 @@ import {
   type UnitCoupling,
 } from '../store/types.js';
 import { couplingAtClose } from '../tools/set-coupling.js';
+import { recentBarRelease, type BarRelease } from '../state/bar-release.js';
 /** The store reads behind a snapshot. Each is optional: one that is missing leaves its field out. */
 export interface SnapshotStore {
   /** Plan assignments attached to a session — feeds the active-exercise prescription. */
@@ -113,6 +114,8 @@ export interface SnapshotState {
   exercises?: { getById(id: string): SnapshotCatalogEntry | undefined };
   /** The taps on the running rest (VW-1128). Without it the rest reads as planned. */
   restAdjustment?: RestAdjustment;
+  /** The latest release that reached two units (VW-1326). */
+  barRelease?: BarRelease;
   /** What a screen may do to the units (VW-848). Without it the snapshot says `off`. */
   control?: DashboardControl;
   /** Set only while replaying a stored moment (VW-1060). */
@@ -465,6 +468,7 @@ export async function buildSnapshotWithRev(state: SnapshotState): Promise<RevSna
   const remembered = state.rememberedLoads?.() ?? [];
   const { isStopping, mayLeaveLoadOn } = state;
   const mayBeLoaded = remembered.length > 0 || state.control?.mayBeLoaded();
+  const barRelease = recentBarRelease(state);
   const connecting = state.control?.connecting();
   // Every field resolved below is one a replay names as unknown (VW-1060).
   if (state.replay !== undefined) {
@@ -485,6 +489,7 @@ export async function buildSnapshotWithRev(state: SnapshotState): Promise<RevSna
       ...guidance,
       control,
       mayBeLoaded,
+      barRelease,
       connecting,
       rememberedLoads: remembered,
       isStopping,

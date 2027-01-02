@@ -1,0 +1,96 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "only sets that began together pair, as before",
+      "file": "src/state/release-reach.ts",
+      "find": "return [...new Set([...barPartners(state, slotId), ...onBar])];",
+      "replace": "return onBar.length < 0 ? onBar : barPartners(state, slotId);",
+      "kills": [
+        "device.unload on one side",
+        "the stall release, seen on one side",
+        "the end of the set, first on one side and then on the other"
+      ]
+    },
+    {
+      "name": "not known counts as apart",
+      "file": "src/state/release-reach.ts",
+      "find": "  return !areTwoPeople(state, slot, other);",
+      "replace": "  return areTwoPeople(state, slot, other);",
+      "kills": ["that says nothing", "that does not exist"]
+    },
+    {
+      "name": "the setup card is ignored",
+      "file": "src/state/release-reach.ts",
+      "find": "entry.join = 'apart';",
+      "replace": "delete entry.join;",
+      "kills": ["that says each unit has its own handle", "that says the lift uses one unit"]
+    },
+    {
+      "name": "a set end skips the unit with no set",
+      "file": "src/state/motor-release.ts",
+      "find": "      alsoLoaded.add(loaded);",
+      "replace": "",
+      "kills": [
+        "says that both units were released",
+        "the end of the set, first on one side and then on the other"
+      ]
+    },
+    {
+      "name": "a set end does not wait for a moving unit",
+      "file": "src/state/motor-release.ts",
+      "find": "  return isMoving(loaded, nowMs);",
+      "replace": "  return isMoving(loaded, nowMs) && false;",
+      "kills": ["waits while a unit that has shown no rep is moving"]
+    },
+    {
+      "name": "a set end does not wait for a set that opened later",
+      "file": "src/state/motor-release.ts",
+      "find": " || isBarInUse(state, slot)) return false;",
+      "replace": " || (isBarInUse(state, slot) && false)) return false;",
+      "kills": ["waits for a second side whose set opened after the first one ended"]
+    },
+    {
+      "name": "one side can be started after the bar was released",
+      "file": "src/tools/set-tools.ts",
+      "find": "      assertBarNotReleased(state, slot);\n",
+      "replace": "      if (slot.slotId === '') assertBarNotReleased(state, slot);\n",
+      "kills": ["is not loaded by set.start while the released set is open"]
+    },
+    {
+      "name": "a late set that opens by itself stays loaded",
+      "file": "src/state/bar-release.ts",
+      "find": "autoCreatedBy === 'idle_rep'",
+      "replace": "autoCreatedBy === 'guided_load'",
+      "kills": ["is released when its set opens by itself on a loaded unit"]
+    },
+    {
+      "name": "both sides loaded again counts as one side left loaded",
+      "file": "src/state/bar-release.ts",
+      "find": "      readSlotLoadState(other) === 'unloaded',",
+      "replace": "      readSlotLoadState(other) !== undefined,",
+      "kills": ["is left alone when both sides were loaded again"]
+    },
+    {
+      "name": "a unit that was offline is not released when it is back",
+      "file": "src/state/bar-release.ts",
+      "find": "    slot.releaseOwed = { deviceId: slot.live.snapshotDevice().deviceId };",
+      "replace": "",
+      "kills": ["is released as soon as it is back, once"]
+    },
+    {
+      "name": "an old release lands on a new set",
+      "file": "src/state/bar-release.ts",
+      "find": "  for (const each of state.slots.values()) delete each.releaseOwed;",
+      "replace": "",
+      "kills": ["is not written to once a new set was started on purpose"]
+    },
+    {
+      "name": "the answer claims both when one did not confirm",
+      "file": "src/tools/set-tools.ts",
+      "find": "  if (open.length === 0) return BOTH_RELEASED;",
+      "replace": "  if (open.length >= 0) return BOTH_RELEASED;",
+      "kills": ["says which unit may be loaded when it does not confirm"]
+    }
+  ]
+}

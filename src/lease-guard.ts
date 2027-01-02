@@ -15,7 +15,7 @@
 // wrapping does not disturb argument validation.
 //
 // SAFETY — the Tier-A stop-phrase path is NOT gated, by design. When the voice
-// listener hears a stop word it calls `unloadSlot` / `speak` directly (see
+// listener hears a stop word it calls `unloadSlotInTime` / `speak` directly (see
 // `makeVoiceSafety` in client-connection.ts), never through the `device.unload`
 // or `system.speak` TOOLS, so it does not pass through this guard. That is the
 // correct behaviour and must stay that way: a lease dispute is a coordination

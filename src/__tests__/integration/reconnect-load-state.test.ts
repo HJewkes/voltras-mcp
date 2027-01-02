@@ -244,6 +244,7 @@ const { callOffPair } = await import('../../tools/pair-call-off.js');
 const { tryGuidedLoadExit } = await import('../../state/device-exit.js');
 const { markGuidedLoadTimeout } = await import('../../state/load-state.js');
 
+import { LOCAL_USER_ID } from '../../store/types.js';
 import type { ServerState } from '../../state/server-state.js';
 import type { ChannelPublisher } from '../../state/channel-publisher.js';
 import type { ToolResult } from '../../tools/helpers.js';
@@ -747,6 +748,16 @@ describe('a unit in doubt keeps it wherever it reconnects (VW-1200)', () => {
     beforeEach(async () => {
       await connect('left', UNIT_1);
       await connect('right', UNIT_2);
+      // Each unit has its own handle, so a release of one says nothing about the other (VW-1326).
+      await call(h.mcp, 'session.start', { slot: 'left', exerciseId: 'cable-chest-press' });
+      h.state.liftJoins = new Map([['cable-chest-press', { join: 'apart' }]]);
+      await h.state.store.putExerciseSetup({
+        id: 'setup-1',
+        userId: LOCAL_USER_ID,
+        exerciseId: 'cable-chest-press',
+        confirmedAt: '2026-01-05T10:00:00.000Z',
+        card: { anchor: 'mid', units: 2, coupling: 'independent' },
+      });
     });
 
     it('moves with its unit, and the other unit does not take it', async () => {
@@ -822,6 +833,9 @@ describe('a unit in doubt keeps it wherever it reconnects (VW-1200)', () => {
       const [leftUnit, rightUnit] = [unit('left'), unit('right')];
       markGuidedLoadTimeout(getSlot(h.state, 'right'));
       leftUnit.setGuidedPhase('active');
+      const joinOfLift = () => h.state.liftJoins?.get('cable-chest-press')?.join;
+      await vi.waitFor(() => expect(joinOfLift()).toBeUndefined());
+      await vi.waitFor(() => expect(joinOfLift()).toBe('apart'));
       const letEnd = leftUnit.hold();
       const unload = call(h.mcp, 'device.unload', { slot: 'left' });
       await vi.waitFor(() => expect(leftUnit.motorWrites).toEqual(['unload']));

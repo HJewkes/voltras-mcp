@@ -16,7 +16,7 @@ vi.mock('../../state/event-bridge.js', () => ({
   wireBridgeForSlot: vi.fn(() => vi.fn()),
 }));
 
-const { registerDeviceTools, unloadSlot } = await import('../device-tools.js');
+const { registerDeviceTools } = await import('../device-tools.js');
 const { makeVoiceSafety } = await import('../voice-safety.js');
 const { startBarUnload } = await import('../../state/device-exit.js');
 const { handOverLoadMark } = await import('../../state/device-load-marks.js');
@@ -37,6 +37,7 @@ interface FakeClient {
 
 interface SideSpec {
   setStartedAt?: string;
+  session?: { sessionId: string; startedAt: string; exerciseId?: string; lifter?: string };
   releasePartner?: string;
   connected?: boolean;
   unload?: 'confirms' | 'unconfirmed' | 'rejects';
@@ -80,7 +81,12 @@ function makeRig(sides: Record<string, SideSpec>): Rig {
     slots.set(slotId, {
       slotId,
       client: makeClient(slotId, spec, events),
-      live: { set, session: undefined, snapshotSet: () => set },
+      live: {
+        set,
+        session: spec.session,
+        snapshotSet: () => set,
+        snapshotDevice: () => ({ connected: true }),
+      },
       modeRevertGuard: {},
       ...(spec.releasePartner === undefined
         ? {}
@@ -220,34 +226,99 @@ describe('device.unload on one slot of a live pair', () => {
   });
 });
 
-describe('an unpaired slot', () => {
-  it('unloads only itself and returns the single-slot shape', async () => {
-    const rig = makeRig({ left: { setStartedAt: T0 }, right: {} });
+const CURL = 'cable-curl';
+const APART = '2026-01-05T10:00:40.000Z';
 
+/** Two sets that began 40 s apart, each in an open session on `exerciseId`. */
+function setsApart(exerciseId: string, left?: string, right?: string): Rig {
+  const session = (lifter: string | undefined): SideSpec['session'] => ({
+    sessionId: 'session-1',
+    startedAt: new Date().toISOString(),
+    exerciseId,
+    ...(lifter === undefined ? {} : { lifter }),
+  });
+  return makeRig({
+    left: { setStartedAt: T0, session: session(left) },
+    right: { setStartedAt: APART, session: session(right) },
+  });
+}
+
+describe('two sets that began well apart (VW-1326)', () => {
+  const rightUnloads = (rig: Rig): number => rig.client('right').unloadDevice.mock.calls.length;
+
+  it.each([
+    ['a catalog bar lift', setsApart('vts-bench-press')],
+    ['a catalog bar lift with two names', setsApart('vts-bench-press', 'Sam', 'Jordan')],
+    ['a lift nobody described', setsApart(CURL)],
+    ['a lift with a name on one unit only', setsApart(CURL, 'Sam')],
+    ['a lift with the same name on both', setsApart(CURL, 'Sam', 'Sam')],
+  ])('release both units on %s, and say so', async (_, rig) => {
     const payload = await call(rig, 'device.unload', { slot: 'left' });
 
-    expect(rig.client('right').unloadDevice).not.toHaveBeenCalled();
-    expect(Object.keys(payload).sort()).toEqual(['ok', 'read_back']);
-    expect((payload.read_back as { verdict: string }).verdict).toBe('confirmed');
+    expect(rightUnloads(rig)).toBe(1);
+    expect(payload).toMatchObject({ ok: true, message: 'Released both units.' });
   });
 
-  it('is not widened when the other side started its set well apart', async () => {
-    const rig = makeRig({
-      left: { setStartedAt: T0 },
-      right: { setStartedAt: '2026-01-05T10:00:40.000Z' },
-    });
+  it.each([
+    ['says the units are apart', 'apart', 0],
+    ['says the units share a bar', 'bar', 1],
+    ['is still being read', undefined, 1],
+  ] as const)('when the setup card %s', async (_, join, unloads) => {
+    const rig = setsApart(CURL);
+    Object.assign(rig.state, { liftJoins: new Map([[CURL, { join }]]) });
 
     await call(rig, 'device.unload', { slot: 'left' });
 
-    expect(rig.client('right').unloadDevice).not.toHaveBeenCalled();
+    expect(rightUnloads(rig)).toBe(unloads);
+  });
+
+  it('release one unit when each was given its own name in this workout', async () => {
+    const rig = setsApart(CURL, 'Sam', 'Jordan');
+
+    const payload = await call(rig, 'device.unload', { slot: 'left' });
+
+    expect(rightUnloads(rig)).toBe(0);
+    expect(Object.keys(payload).sort()).toEqual(['ok', 'read_back']);
+  });
+
+  it('release both when one of the names is from a workout nobody ended', async () => {
+    const rig = setsApart(CURL, 'Sam', 'Jordan');
+    const right = rig.state.slots.get('right')!;
+    const session = { sessionId: 'old', startedAt: T0, exerciseId: CURL, lifter: 'Jordan' };
+    right.live = { ...(right.live as object), set: undefined, session };
+
+    await call(rig, 'device.unload', { slot: 'left' });
+
+    expect(rightUnloads(rig)).toBe(1);
+  });
+
+  it('say the second unit may be loaded when it does not confirm', async () => {
+    const rig = setsApart(CURL);
+    rig.client('right').unloadDevice.mockResolvedValue(undefined);
+
+    const payload = await call(rig, 'device.unload', { slot: 'left' });
+
+    expect(payload).not.toHaveProperty('message');
+    expect(payload.warning).toMatch(/right \(unconfirmed\).*may be loaded/s);
   });
 });
 
-describe('unloadSlot on a pair', () => {
+describe('a unit with no other unit beside it', () => {
+  it('returns the single-slot shape, and ignores a slot no unit has used', async () => {
+    const rig = makeRig({ left: { setStartedAt: T0 }, primary: { connected: false } });
+
+    const payload = await call(rig, 'device.unload', { slot: 'left' });
+
+    expect(rig.client('primary').unloadDevice).not.toHaveBeenCalled();
+    expect(Object.keys(payload).sort()).toEqual(['ok', 'read_back']);
+  });
+});
+
+describe('startBarUnload on a pair', () => {
   it('writes the partner in the same tick and resolves with the named side alone', async () => {
     const rig = makeRig(PAIRED);
 
-    const release = unloadSlot(rig.state as never, 'right');
+    const release = startBarUnload(rig.state as never, 'right').named;
     const issued = [...rig.events];
 
     expect(issued).toEqual(['write:right', 'write:left']);

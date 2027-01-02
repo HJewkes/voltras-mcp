@@ -273,7 +273,7 @@
     {
       "name": "an exit after a timeout goes on to read a late unload as done",
       "file": "src/tools/device-tools.ts",
-      "find": "  if (isReleaseHeld(slot)) return heldReadBack(slot);\n",
+      "find": "  if (isReleaseHeld(slot)) return { read_back: heldReadBack(slot), ...otherUnit };\n",
       "replace": "",
       "kills": ["device.exit_guided_load answers in time from phase timeout"]
     },

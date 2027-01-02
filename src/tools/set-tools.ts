@@ -135,6 +135,8 @@ import { loadUnknownNote, readSlotLoadState } from '../state/load-state.js';
 import { RELEASE_PENDING_NOTE, isReleaseHeld } from '../state/unload-hold.js';
 import { beginSetStart, type SetStartLatch } from '../state/set-start-latch.js';
 import { startMotor, trackLoadStart, watchForRelease } from './motor-start.js';
+import { assertBarNotReleased, recentBarRelease } from '../state/bar-release.js';
+import { BOTH_RELEASED } from './bar-unload.js';
 import {
   describeMotorRelease,
   isStreamStalledAfterSave,
@@ -792,6 +794,7 @@ async function startSet(
     await startMotor(state, slot, () => {
       assertStartStands(slot, latch);
       assertNotReleased();
+      assertBarNotReleased(state, slot);
     });
 
     slot.live.startSet({
@@ -1166,8 +1169,20 @@ export async function motorStopReport(
   }
   const note = isReleaseHeld(slot)
     ? `The set is saved. ${RELEASE_PENDING_NOTE}`
-    : (MOTOR_STOP_NOTES[outcome] ?? heldLoadNote(slot, outcome));
+    : (MOTOR_STOP_NOTES[outcome] ?? bothUnitsNote(state, slotId) ?? heldLoadNote(slot, outcome));
   return note === undefined ? {} : { motor_stop: outcome, motor_stop_note: note };
+}
+
+/** What the stop did to the second unit on the bar, when it reached one (VW-1326). */
+function bothUnitsNote(state: ServerState, slotId: string): string | undefined {
+  const sides = recentBarRelease(state)?.sides;
+  if (sides === undefined || !sides.some(({ slot }) => slot === slotId)) return undefined;
+  const open = sides.filter(({ verdict }) => verdict !== 'confirmed').map(({ slot }) => slot);
+  if (open.length === 0) return BOTH_RELEASED;
+  return (
+    `The set is saved. The release also went to the other unit, but ${open.join(' and ')} may be ` +
+    "loaded. Use the unit's own controls, then call bilateral.unload."
+  );
 }
 
 /**

@@ -3,8 +3,7 @@
 // Extracted from `device-tools.ts` so the callers that only need to STOP the
 // machine — the lease surrender, the voice stop-phrase, an aborted isometric
 // assessment — do not have to pull in the whole `device.*` tool surface (and
-// its SDK enum imports) to do it. `device-tools.ts` re-exports `unloadSlot`,
-// so every existing import site keeps working.
+// its SDK enum imports) to do it.
 
 import type { VoltraClient } from '@voltras/node-sdk';
 
@@ -27,28 +26,13 @@ import {
   noteMotorCommandResult,
 } from './load-state.js';
 import { getSlot, type ServerState, type SlotState } from './server-state.js';
-import { barPartners } from './slot-pair.js';
+import { releasePartners } from './release-reach.js';
+import { noteBarRelease, oweOfflineSides } from './bar-release.js';
 import { trackUnitWork } from './unit-work.js';
 import { UNLOAD_ANSWER_MS, countRelease, isReleaseHeld, type UnloadHold } from './unload-hold.js';
 
 /** Phases in which the SDK's guided-load state machine is still running. */
 export const GUIDED_LOAD_ACTIVE_PHASES = new Set(['armed', 'countdown', 'engaging', 'active']);
-
-/**
- * Unload the named slot and, when it shares a bar with a live partner
- * (`barPartners`), the partner too (VW-1005): an emergency must never leave
- * one side loaded and the other slack. Both writes go out in the same tick,
- * before either read-back, and the partner's outcome never delays or fails
- * the named slot's. An unpaired slot behaves exactly as {@link unloadSingleSlot}.
- *
- * Resolves with the named slot's release, without waiting on a partner, whose
- * outcome is logged; rejects when the named slot's write fails.
- */
-export function unloadSlot(state: ServerState, slotId: string): Promise<MotorRelease> {
-  const bar = startBarUnload(state, slotId);
-  void bar.partners.then(logPartnerSides);
-  return bar.named;
-}
 
 /** One side of a bar unload. `offline` sides get no write: the link is down. */
 export interface SideUnload {
@@ -65,14 +49,22 @@ export interface BarUnload {
 }
 
 /**
- * Issue the named slot's unload write, then every bar partner's, all before
- * the first await. Partners are resolved first because the unload clears the
- * pending release that may be the only record of the pair.
+ * Unload the named slot and every unit that is, or may be, on one bar with it
+ * (VW-1005, VW-1326): an emergency must never leave one side loaded and the other
+ * slack. A partner's outcome never delays or fails the named slot's. All the
+ * writes go out before the first await. Partners are resolved first because the
+ * unload clears the pending release that may be the only record of the pair.
  */
 export function startBarUnload(state: ServerState, slotId: string): BarUnload {
-  const partnerIds = barPartners(state, slotId);
+  const partnerIds = releasePartners(state, slotId);
   const named = unloadSlotInTime(state, slotId);
   const partners = Promise.all(partnerIds.map((id) => settleSideUnload(state, id)));
+  if (partnerIds.length > 0) {
+    oweOfflineSides(state, partnerIds);
+    void Promise.all([settleRelease(slotId, named), partners]).then(([own, others]) =>
+      noteBarRelease(state, [own, ...others]),
+    );
+  }
   return { partnerIds, named, partners };
 }
 
@@ -223,17 +215,9 @@ export function settleRelease(slotId: string, release: Promise<MotorRelease>): P
   );
 }
 
-function logPartnerSides(sides: SideUnload[]): void {
-  for (const side of sides) {
-    const line = `bar partner ${side.slotId} unloaded with its pair: ${side.outcome}`;
-    if (side.outcome === 'confirmed') log.info(line);
-    else log.warn(line, ...(side.error === undefined ? [] : [side.error]));
-  }
-}
-
 /**
  * Reusable unload for ONE slot, with no pairing — the primitive behind
- * {@link unloadSlot}, and what callers that already sweep every slot use
+ * {@link startBarUnload}, and what callers that already sweep every slot use
  * (the voice stop, the lease surrender, an aborted isometric assessment).
  *
  * VMCP-02.41: capture whether we are tearing down an active guided-load flow
@@ -314,6 +298,8 @@ export async function releaseSlotMotor(state: ServerState, slotId: string): Prom
   const slot = getSlot(state, slotId);
   // Unload acts now; a between-sets release still waiting on the lifter is moot (VW-1001).
   delete slot.motorRelease;
+  delete slot.releaseOwed;
+  slot.releasedSetId = slot.live.set?.setId;
   const { client } = slot;
   countRelease(client);
   await trackUnitWork(client, () => client.unloadDevice());

@@ -160,6 +160,8 @@ async function heldUnit(answer?: 'confirms' | 'fails') {
   const unload = start('device.unload', { slot: 'left' });
   await pass(UNLOAD_ANSWER_MS);
   expect(unload.answer).toBeDefined();
+  // A second unit beside it was released in the same call (VW-1326).
+  writes.length = 0;
   return { ...unit, older };
 }
 
@@ -347,7 +349,7 @@ describe('two units on one bar with one side held', () => {
     expect(set.answer).toBeUndefined();
     older.finish();
     await pass(0);
-    expect(writes).toEqual(['unload:left', 'startRecording:right']);
+    expect(writes).toEqual(['unload:right', 'unload:left', 'startRecording:right']);
   });
 });
 

@@ -13,6 +13,7 @@
 // command codes cross this seam — the caller only ever passes already-typed
 // session/device/exercise state.
 
+import type { BarRelease } from '../../state/bar-release.js';
 import type {
   DeviceSnapshot,
   ActiveSession,
@@ -270,6 +271,8 @@ export interface SnapshotResponse {
    * unknown load, and an offline unit that may have dropped loaded, are both true.
    */
   mayBeLoaded: boolean;
+  /** A release that has just reached a second unit (VW-1326), so every screen can say so. */
+  barRelease: BarRelease | null;
   /**
    * How far a tapped Connect is (VW-1303), on whichever screen it was tapped: `side` is null while it
    * looks for units, then the side of the unit it waits on. Null while none runs.
@@ -365,6 +368,7 @@ export interface SnapshotInput {
   control?: DashboardControlLevel;
   /** Whether any unit may hold a load (VW-848); true when the caller cannot say. */
   mayBeLoaded?: boolean | undefined;
+  barRelease?: BarRelease | undefined;
   connecting?: ConnectProgress | null | undefined;
   rememberedLoads?: RememberedLoad[] | undefined;
   isStopping?: boolean | undefined;
@@ -448,6 +452,7 @@ export function buildSnapshotView(input: SnapshotInput): SnapshotResponse {
     replay: input.replay === undefined ? null : { ...input.replay, unknown: REPLAY_UNKNOWN_FIELDS },
     control: input.control ?? 'off',
     mayBeLoaded: input.mayBeLoaded ?? true,
+    barRelease: input.barRelease ?? null,
     connecting: input.connecting ?? null,
     rememberedLoads: input.rememberedLoads ?? [],
     isStopping: input.isStopping ?? false,
