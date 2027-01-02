@@ -68,13 +68,10 @@ async function workoutOf(source: PlannerSource) {
 describe('a change for today', () => {
   const DAY = 'week-3-wed';
   const PRESS_ROW = `${DAY}-1`;
-  const loadOf = (lbs: number, reads: 'bar_total' | 'each_unit') =>
-    ({
-      kind: 'load_today',
-      dayId: DAY,
-      rowId: PRESS_ROW,
-      load: { lbs, scale: reads, reads },
-    }) as const;
+  const loadOf = (lbs: number, reads: 'bar_total' | 'each_unit'): PlannerAnswer => ({
+    ...{ kind: 'load_today', dayId: DAY, rowId: PRESS_ROW },
+    load: { lbs, scale: reads, reads } as ReadLbs,
+  });
 
   it.each([
     ['one unit’s number on a shared bar', loadOf(70, 'each_unit')],

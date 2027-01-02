@@ -124,6 +124,8 @@ const PAGES: readonly Case[] = [
   ['progress', { page: 'progress' }, { reads: 850, heads: 2, reps: GOAL_LIFTS.length }],
 ];
 
+const CASES = PAGES.map(([name, query, most, now = NOW]) => ({ name, query, most, now }));
+
 /** The store's reads that bring every rep of a set with them. */
 const WITH_REPS = ['getSet', 'getSetsForSession', 'getSetsForExercise', 'getSetsInBilateralGroup'];
 
@@ -143,7 +145,7 @@ function counted(): { store: SessionStore; asked: string[] } {
 }
 
 describe('two years of training', () => {
-  it.each(PAGES)('%s reads only what it shows', async (name, query, most, now = NOW) => {
+  it.each(CASES)('$name reads only what it shows', async ({ name, query, most, now }) => {
     vi.setSystemTime(now);
     const { store: watched, asked } = counted();
     const source = createStoreSource({ store: watched, exercises, now: () => now });
