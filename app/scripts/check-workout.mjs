@@ -93,6 +93,7 @@ function hurry({ speed, startsAt }) {
       return now();
     }
   };
+  const { performance } = globalThis;
   const sinceStart = performance.now.bind(performance);
   performance.now = () => sinceStart() * speed;
   for (const name of ['setTimeout', 'setInterval']) {

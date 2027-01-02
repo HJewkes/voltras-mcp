@@ -50,6 +50,7 @@ const CONTENT_TYPES = {
   '.html': 'text/html',
   '.js': 'text/javascript',
   '.ttf': 'font/ttf',
+  '.wasm': 'application/wasm',
 };
 
 const tap = (page, name) => page.getByRole('button', { name, exact: true }).click();
