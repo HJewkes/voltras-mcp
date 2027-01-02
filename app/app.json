@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Practice Workout",
+    "slug": "practice-workout",
+    "version": "0.0.0",
+    "scheme": "practice-workout",
+    "platforms": ["ios", "web"],
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#1C1916",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.example.practiceworkout"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

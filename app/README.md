@@ -1,0 +1,86 @@
+# The phone and iPad app
+
+A practice build: the frame, with empty pages and a made-up year of training behind them. It has no
+Bluetooth code and cannot connect to a unit.
+
+**It does not draw on a phone or in the simulator yet.** titan's icons are web drawings until its
+next release, and the frame has three of them. The browser build works.
+
+## See it in the iPhone simulator
+
+You need a Mac with:
+
+- Xcode 26.4 or later, opened once so it can finish installing, with an iOS simulator
+  (**Xcode > Settings > Components**)
+- Node 22.13 or later
+- CocoaPods (`brew install cocoapods`)
+
+You do not need an Apple account or a device.
+
+**1. Install.** From the repository's own folder:
+
+```bash
+cd app
+npm ci
+```
+
+**2. Build and open it.** The first build is the slow one.
+
+```bash
+npm run ios
+```
+
+The simulator opens by itself. To pick another one, such as an iPad, run
+`npm run ios -- --device` and choose from the list.
+
+**3. Look for these:**
+
+- [ ] The app opens and stays open, with no red error screen.
+- [ ] The background is near black and fills the whole screen.
+- [ ] **Today** is large, bold and off-white, in Space Grotesk. Its letters are wide and geometric,
+      like the heading in `photos/today-iphone.png` (see below).
+- [ ] An iPhone has Today, Program and Progress along the bottom. An iPad has them down the left.
+- [ ] `xcrun simctl openurl booted practice-workout://program` opens Program.
+- [ ] The clock and battery at the top are white.
+- [ ] No Bluetooth question appears.
+- [ ] Turn it sideways (**Device > Rotate Left**). Nothing is under the notch.
+
+If the text is black, or in the plain system font, the theme or the fonts did not
+load. Report that with a screenshot, and the first red line from the terminal if there is one.
+
+**4. Try the release build,** which runs the compiled bundle as a real install does:
+
+```bash
+npm run ios -- --configuration Release
+```
+
+Check the same list. The `ios/` folder these commands make is not committed, and is safe to delete.
+
+## Work on it
+
+These run on any computer:
+
+| Command                | What it does                                             |
+| ---------------------- | -------------------------------------------------------- |
+| `npm test`             | Tests, drawn with native parts                           |
+| `npm run typecheck`    | Types                                                    |
+| `npm run lint`         | Lint, with the repository's confidentiality rule         |
+| `npm run format`       | Formats the files                                        |
+| `npm run bundle`       | Builds for iOS, compiled for the phone, and the browser  |
+| `npm run check:shared` | Bundles a shared screen and checks it has one React      |
+| `npm run photograph`   | Pictures of the browser build in `photos/`, after bundle |
+
+`photograph` needs a browser once: `npx playwright-core install chromium`. None of these shows that
+the app runs on a phone.
+
+Run `bundle` and `check:shared` one after the other. NativeWind keeps one styles file per
+platform, and two builds at once overwrite it.
+
+## How shared code works
+
+- The app imports `../src` by path. It is not an npm workspace and has its own lockfile.
+- Any package that shared code imports comes from `app/node_modules`, never the root's. The rules
+  are in `bundler/`. If one is missing, the error says to add it to `app/package.json`.
+- A package in both `package.json` files needs the same range and the same locked version.
+  `test/shared-versions.test.ts` checks this and lists the few that differ on purpose.
+- Titan is compiled from its source on both iOS and the web.
