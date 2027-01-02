@@ -7,6 +7,7 @@ import { createHistory, type History, type OpenedVersion } from './history.js';
 import { type ParkedDocument } from './ports.js';
 import { applyHead, takeIn } from './pull.js';
 import { push, seal } from './push.js';
+import { type RowMoves } from './rules.js';
 import { type Run } from './run.js';
 
 /**
@@ -14,9 +15,14 @@ import { type Run } from './run.js';
  * because of a moved set go in here, since the other workout has let go of it by now.
  */
 export async function retryParked<Body>(run: Run<Body>): Promise<void> {
-  for (const document of await run.store.parkedDocuments()) await takeIn(run, document);
   for (const document of await run.store.parkedDocuments()) {
-    if (document.reason === 'owned_elsewhere') await settleOwners(run, document);
+    // A question waits for the lifter, and an answer has gone out already.
+    if (document.question !== null) continue;
+    await takeIn(run, document);
+  }
+  if (run.rules.moves === null) return;
+  for (const document of await run.store.parkedDocuments()) {
+    if (document.reason === 'owned_elsewhere') await settleOwners(run, run.rules.moves, document);
   }
 }
 
@@ -36,7 +42,11 @@ interface Claim<Body> {
  *   The workout that got it last keeps it and takes over the edit, and the other lets go. Every
  *   device reads the same history, so all do the same.
  */
-async function settleOwners<Body>(run: Run<Body>, document: ParkedDocument): Promise<void> {
+async function settleOwners<Body>(
+  run: Run<Body>,
+  moves: RowMoves<Body>,
+  document: ParkedDocument,
+): Promise<void> {
   const head = document.heads.at(-1)!;
   const mine = await claimOf(run, document, head.versionId);
   if (mine === null) return;
@@ -53,8 +63,8 @@ async function settleOwners<Body>(run: Run<Body>, document: ParkedDocument): Pro
     else disputes.push({ id, ...(await pickOwner(mine, theirs, id)) });
   }
   // The edit goes over before the old workout lets go, so no open version ever lacks it.
-  await sendCarried(run, disputes);
-  await sendReleases(run, disputes);
+  await sendCarried(run, moves, disputes);
+  await sendReleases(run, moves, disputes);
   if (!unsettled && disputes.length === 0) await applyHead(run, document, head, mine.history, take);
 }
 
@@ -110,6 +120,7 @@ async function pickOwner<Body>(
  */
 async function sendCarried<Body>(
   run: Run<Body>,
+  moves: RowMoves<Body>,
   disputes: readonly Dispute<Body>[],
 ): Promise<void> {
   for (const { winner, loser, id } of disputes) {
@@ -122,7 +133,7 @@ async function sendCarried<Body>(
     // That merge ranks by its later side, which may be the move. The edit counts from when it came.
     const { rank, seq } = kept?.mergeId === from.versionId ? kept.holder : from;
     const edited = { ...from, rank, seq };
-    const { body, notes } = run.rules.carry(kept?.base ?? null, to, edited, ids);
+    const { body, notes } = moves.carry(kept?.base ?? null, to, edited, ids);
     const parents = [to.versionId, from.versionId];
     const version = await seal(run, { docId: winner.document.docId, body, parents, notes });
     if (version === 'invalid') continue;
@@ -133,14 +144,12 @@ async function sendCarried<Body>(
 
 async function sendReleases<Body>(
   run: Run<Body>,
+  moves: RowMoves<Body>,
   disputes: readonly Dispute<Body>[],
 ): Promise<void> {
   for (const loser of new Set(disputes.map((dispute) => dispute.loser))) {
     const lost = disputes.filter((dispute) => dispute.loser === loser);
-    const body = lost.reduce(
-      (left, { id, at }) => run.rules.release(left, id, at),
-      loser.opened.body,
-    );
+    const body = lost.reduce((left, { id, at }) => moves.release(left, id, at), loser.opened.body);
     const parents = [loser.opened.versionId];
     const version = await seal(run, { docId: loser.document.docId, body, parents });
     if (version !== 'invalid' && (await push(run, version)) === null) run.tally.released += 1;

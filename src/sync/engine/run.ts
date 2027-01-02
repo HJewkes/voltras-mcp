@@ -60,6 +60,8 @@ export interface Run<Body> {
   readonly rules: DocumentRules<Body>;
   readonly sha256: Sha256;
   readonly tally: Tally;
+  /** Kinds that another engine in this app takes care of. */
+  readonly otherKinds: readonly string[];
 }
 
 /** Checks the epoch of every reply, so that nothing from a replaced server is ever recorded. */

@@ -1,6 +1,6 @@
-// One device's store, in memory (VW-1304). Keeps whole workouts where the real store keeps rows, but
+// One device's store, in memory (VW-1304). Keeps whole documents where the real store keeps rows, but
 // holds to the same promises: every method is one transaction, every edit raises the mark's counter,
-// and a set belongs to one workout only.
+// and a row belongs to one document only.
 
 import { type DocumentVersion, type MergeNote } from '../document/version.js';
 import {
@@ -12,8 +12,6 @@ import {
   type PulledDocument,
   type SyncStore,
 } from '../engine/ports.js';
-import { type WorkoutBody, type WorkoutContents } from '../workout/schema.js';
-import { liveSets, releaseSet } from '../workout/tombstones.js';
 
 interface Tracking {
   readonly changes: number | null;
@@ -21,17 +19,17 @@ interface Tracking {
   readonly sending: DocumentVersion | null;
 }
 
-interface Data {
-  readonly workouts: Map<string, WorkoutBody>;
+interface Data<Body> {
+  readonly documents: Map<string, Body>;
   readonly tracking: Map<string, Tracking>;
   readonly parked: Map<string, ParkedDocument>;
   readonly notes: Map<string, readonly MergeNote[]>;
-  /** Workouts applied since `tidyUp` last finished. */
+  /** Documents applied since `tidyUp` last finished. */
   readonly untidy: Set<string>;
   epoch: string | null;
   position: number;
   /** The workout being recorded, which is not a document yet. */
-  open: { readonly docId: string; readonly body: WorkoutBody } | null;
+  open: { readonly docId: string; readonly body: Body } | null;
 }
 
 const UNTRACKED: Tracking = { changes: null, agreed: null, sending: null };
@@ -43,9 +41,21 @@ const parkedKey = (kind: string, docId: string): string => `${kind}:${docId}`;
  */
 export type StepHook = (step: string) => void;
 
-export class MemoryStore implements SyncStore<WorkoutBody> {
-  private data: Data = {
-    workouts: new Map(),
+/** What the store has to know about the kind it keeps. */
+export interface StoreShape<Body> {
+  readonly kind: string;
+  /** False for a document that stays on its device. */
+  readonly isSent: (body: Body) => boolean;
+  readonly ownedIds: (body: Body) => ReadonlySet<string>;
+  /** The body without a row that went elsewhere, and without a word about it. */
+  readonly without: (body: Body, id: string) => Body;
+}
+
+export class MemoryStore<Body> implements SyncStore<Body> {
+  constructor(private readonly shape: StoreShape<Body>) {}
+
+  private data: Data<Body> = {
+    documents: new Map(),
     tracking: new Map(),
     parked: new Map(),
     notes: new Map(),
@@ -59,7 +69,7 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
 
   // What the lifter does ---------------------------------------------------------------------
 
-  startWorkout(docId: string, body: WorkoutBody): void {
+  startWorkout(docId: string, body: Body): void {
     this.write('start', (data) => void (data.open = { docId, body }));
   }
 
@@ -67,43 +77,48 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
     this.write('finish', (data) => {
       const { docId, body } = data.open!;
       data.open = null;
-      data.workouts.set(docId, body);
+      data.documents.set(docId, body);
       mark(data, docId);
     });
   }
 
-  /** Changes a finished workout. Marks it even when nothing differs, as the real triggers do. */
-  edit(docId: string, change: (body: WorkoutBody) => WorkoutBody): void {
+  /** Changes a document. Marks it even when nothing differs, as the real triggers do. */
+  edit(docId: string, change: (body: Body) => Body): void {
     this.write('edit', (data) => {
-      data.workouts.set(docId, change(data.workouts.get(docId)!));
+      data.documents.set(docId, change(data.documents.get(docId)!));
       mark(data, docId);
     });
   }
 
-  moveSet(setId: string, from: string, to: string, at: string): void {
+  /** Changes two documents in one transaction, as moving a row between them does. */
+  editBoth(a: string, b: string, change: (a: Body, b: Body) => readonly [Body, Body]): void {
     this.write('move', (data) => {
-      const source = data.workouts.get(from) as WorkoutContents;
-      const target = data.workouts.get(to) as WorkoutContents;
-      const set = source.sets.find((entry) => entry.row.id === setId)!;
-      const deletedSets = target.deletedSets.filter((entry) => entry.id !== setId);
-      data.workouts.set(from, { ...source, ...releaseSet(source, setId, at) });
-      data.workouts.set(to, { ...target, sets: [...target.sets, set], deletedSets });
-      mark(data, from);
-      mark(data, to);
+      const [first, second] = change(data.documents.get(a)!, data.documents.get(b)!);
+      data.documents.set(a, first).set(b, second);
+      mark(data, a);
+      mark(data, b);
     });
   }
 
-  /** An app update: every stored workout is rewritten, which marks nothing. */
-  migrate(change: (body: WorkoutBody) => WorkoutBody): void {
+  /** Adds a document made here, finished from the start. */
+  add(docId: string, body: Body): void {
+    this.write('add', (data) => {
+      data.documents.set(docId, body);
+      mark(data, docId);
+    });
+  }
+
+  /** An app update: every stored document is rewritten, which marks nothing. */
+  migrate(change: (body: Body) => Body): void {
     this.write('migrate', (data) => {
-      for (const [docId, body] of data.workouts) data.workouts.set(docId, change(body));
+      for (const [docId, body] of data.documents) data.documents.set(docId, change(body));
     });
   }
 
   // What a test looks at ---------------------------------------------------------------------
 
-  workouts(): ReadonlyMap<string, WorkoutBody> {
-    return this.data.workouts;
+  documents(): ReadonlyMap<string, Body> {
+    return this.data.documents;
   }
 
   notes(docId: string): readonly MergeNote[] {
@@ -114,7 +129,7 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
     return [...this.data.untidy];
   }
 
-  openWorkout(): WorkoutBody | null {
+  openWorkout(): Body | null {
     return this.data.open?.body ?? null;
   }
 
@@ -142,7 +157,7 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
       data.epoch = epoch;
       data.position = 0;
       data.parked.clear();
-      for (const docId of data.workouts.keys()) {
+      for (const docId of data.documents.keys()) {
         track(data, docId, { agreed: null, sending: null });
         mark(data, docId);
       }
@@ -154,7 +169,9 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
   }
 
   documentIds(): string[] {
-    return [...this.data.workouts].filter(([, body]) => isSent(body)).map(([docId]) => docId);
+    return [...this.data.documents]
+      .filter(([, body]) => this.shape.isSent(body))
+      .map(([docId]) => docId);
   }
 
   forgetSent(docIds: readonly string[]): void {
@@ -166,10 +183,10 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
     });
   }
 
-  read(docId: string): LocalDocument<WorkoutBody> {
-    const body = this.data.workouts.get(docId);
+  read(docId: string): LocalDocument<Body> {
+    const body = this.data.documents.get(docId);
     const tracking = this.data.tracking.get(docId) ?? UNTRACKED;
-    return { body: body !== undefined && isSent(body) ? body : null, ...tracking };
+    return { body: body !== undefined && this.shape.isSent(body) ? body : null, ...tracking };
   }
 
   recordSending(docId: string, version: DocumentVersion | null): void {
@@ -187,22 +204,20 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
     this.write('clearMark', (data) => unmark(data, docId, changes));
   }
 
-  apply(pulled: PulledDocument<WorkoutBody>): ApplyOutcome {
+  apply(pulled: PulledDocument<Body>): ApplyOutcome {
     const { docId, body, take } = pulled;
     if (this.isWorkoutOpen()) return 'workout_open';
     if ((this.data.tracking.get(docId) ?? UNTRACKED).changes !== null) return 'changed';
-    const owners = this.ownersOf(docId, [...liveSets(body).keys()]);
+    const owners = this.ownersOf(docId, [...this.shape.ownedIds(body)]);
     if (owners.some(({ id }) => !take.includes(id))) return 'owned_elsewhere';
     this.write('apply', (data) => {
       for (const { id, docId: owner } of owners) {
-        const other = data.workouts.get(owner) as WorkoutContents;
-        const sets = other.sets.filter((set) => set.row.id !== id);
-        data.workouts.set(owner, { ...other, sets });
+        data.documents.set(owner, this.shape.without(data.documents.get(owner)!, id));
       }
       this.onStep('apply: half-way');
-      data.workouts.set(docId, body);
+      data.documents.set(docId, body);
       data.untidy.add(docId);
-      data.parked.delete(parkedKey('workout', docId));
+      data.parked.delete(parkedKey(this.shape.kind, docId));
       if (pulled.notes.length > 0) data.notes.set(docId, pulled.notes);
       track(data, docId, { agreed: pulled.agreed });
       if (pulled.resend) mark(data, docId);
@@ -211,11 +226,11 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
   }
 
   ownersOf(docId: string, ids: readonly string[]): OwnedElsewhere[] {
-    return [...this.data.workouts]
+    return [...this.data.documents]
       .filter(([other]) => other !== docId)
       .flatMap(([other, body]) => {
-        const sets = liveSets(body);
-        return ids.filter((id) => sets.has(id)).map((id) => ({ id, docId: other }));
+        const own = this.shape.ownedIds(body);
+        return ids.filter((id) => own.has(id)).map((id) => ({ id, docId: other }));
       });
   }
 
@@ -236,11 +251,11 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
   }
 
   /** Works on a copy and saves it whole, so that dying anywhere in between changes nothing. */
-  private write(name: string, change: (data: Data) => unknown): void {
+  private write(name: string, change: (data: Data<Body>) => unknown): void {
     this.onStep(`${name}: before`);
-    const copy: Data = {
+    const copy: Data<Body> = {
       ...this.data,
-      workouts: new Map(this.data.workouts),
+      documents: new Map(this.data.documents),
       tracking: new Map(this.data.tracking),
       parked: new Map(this.data.parked),
       notes: new Map(this.data.notes),
@@ -252,21 +267,16 @@ export class MemoryStore implements SyncStore<WorkoutBody> {
   }
 }
 
-/** A workout done only on practice units stays on its device. */
-function isSent(body: WorkoutBody): boolean {
-  return body.deleted || !body.sets.length || body.sets.some((set) => set.row.source !== 'mock');
-}
-
-function track(data: Data, docId: string, change: Partial<Tracking>): void {
+function track<Body>(data: Data<Body>, docId: string, change: Partial<Tracking>): void {
   data.tracking.set(docId, { ...(data.tracking.get(docId) ?? UNTRACKED), ...change });
 }
 
-function mark(data: Data, docId: string): void {
+function mark<Body>(data: Data<Body>, docId: string): void {
   const changes = (data.tracking.get(docId)?.changes ?? 0) + 1;
   track(data, docId, { changes });
 }
 
-function unmark(data: Data, docId: string, changes: number | null): void {
+function unmark<Body>(data: Data<Body>, docId: string, changes: number | null): void {
   if (changes !== null && data.tracking.get(docId)?.changes === changes) {
     track(data, docId, { changes: null });
   }

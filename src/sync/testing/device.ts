@@ -10,8 +10,9 @@ import {
   type SyncReport,
 } from '../engine/sync.js';
 import { type VersionServer } from '../version-server.js';
-import { type WorkoutBody } from '../workout/schema.js';
-import { MemoryStore } from './memory-store.js';
+import { WORKOUT_KIND, type WorkoutBody } from '../workout/schema.js';
+import { liveSets, releaseSet } from '../workout/tombstones.js';
+import { MemoryStore, type StoreShape } from './memory-store.js';
 import { NEXT_RULES, toNext, type NextBody } from './next-schema.js';
 
 /** The app died here. Whatever the store had saved is still there. */
@@ -32,36 +33,23 @@ export type RunHook = (step: string) => void;
 /** Far more steps than any run in the simulator needs. */
 const ENDLESS = 5000;
 
-export class Device {
-  readonly store = new MemoryStore();
+/** A device that syncs one kind of document. */
+export class SyncingDevice<Body> {
+  readonly store: MemoryStore<Body>;
   online = true;
   /** How far this device's clock is off, in milliseconds. */
   clockOffset = 0;
-  private rules: DocumentRules<WorkoutBody> = WORKOUT_RULES;
+  /** Kinds another engine on this device would sync. */
+  otherKinds: readonly string[] = [];
 
   constructor(
     readonly name: string,
     private server: VersionServer,
     private readonly sha256: Sha256,
-  ) {}
-
-  get schema(): number {
-    return this.rules.type.schema;
-  }
-
-  /** Installs the made-up next version of the app. */
-  update(): void {
-    // The store holds whatever body the installed app uses; only this class sees both.
-    this.rules = NEXT_RULES as unknown as DocumentRules<WorkoutBody>;
-    this.store.migrate(toNext);
-  }
-
-  mood(docId: string): string | null {
-    return (this.store.workouts().get(docId) as NextBody).mood;
-  }
-
-  setMood(docId: string, mood: string): void {
-    this.store.edit(docId, (body) => ({ ...body, mood }) as NextBody);
+    protected rules: DocumentRules<Body>,
+    shape: StoreShape<Body>,
+  ) {
+    this.store = new MemoryStore(shape);
   }
 
   connectTo(server: VersionServer): void {
@@ -90,6 +78,7 @@ export class Device {
       server: this.network(hook),
       rules: this.rules,
       sha256: this.sha256,
+      otherKinds: this.otherKinds,
     });
   }
 
@@ -108,5 +97,53 @@ export class Device {
       version: (versionId) => ask('version', () => this.server.version(versionId)),
       documents: () => ask('documents', () => this.server.documents()),
     };
+  }
+}
+
+/** A workout done only on practice units stays on its device. */
+const WORKOUT_SHAPE: StoreShape<WorkoutBody> = {
+  kind: WORKOUT_KIND,
+  isSent: (body) =>
+    body.deleted || !body.sets.length || body.sets.some((set) => set.row.source !== 'mock'),
+  ownedIds: (body) => new Set(liveSets(body).keys()),
+  without: (body, id) =>
+    body.deleted ? body : { ...body, sets: body.sets.filter((set) => set.row.id !== id) },
+};
+
+/** A device that trains. */
+export class Device extends SyncingDevice<WorkoutBody> {
+  constructor(name: string, server: VersionServer, sha256: Sha256) {
+    super(name, server, sha256, WORKOUT_RULES, WORKOUT_SHAPE);
+  }
+
+  get schema(): number {
+    return this.rules.type.schema;
+  }
+
+  /** Installs the made-up next version of the app. */
+  update(): void {
+    // The store holds whatever body the installed app uses; only this class sees both.
+    this.rules = NEXT_RULES as unknown as DocumentRules<WorkoutBody>;
+    this.store.migrate(toNext);
+  }
+
+  mood(docId: string): string | null {
+    return (this.store.documents().get(docId) as NextBody).mood;
+  }
+
+  setMood(docId: string, mood: string): void {
+    this.store.edit(docId, (body) => ({ ...body, mood }) as NextBody);
+  }
+
+  moveSet(setId: string, from: string, to: string, at: string): void {
+    this.store.editBoth(from, to, (source, target) => {
+      if (source.deleted || target.deleted) throw new Error('a deleted workout holds no sets');
+      const moved = source.sets.filter((set) => set.row.id === setId);
+      const deletedSets = target.deletedSets.filter((entry) => entry.id !== setId);
+      return [
+        { ...source, ...releaseSet(source, setId, at) },
+        { ...target, sets: [...target.sets, ...moved], deletedSets },
+      ];
+    });
   }
 }

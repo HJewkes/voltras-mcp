@@ -54,6 +54,8 @@ export interface LocalDocument<Body> {
  * - `owned_elsewhere`: one of its sets belongs to another workout here.
  * - `unsent_edit`: this device has a change of its own that cannot be sent.
  * - `merge_failed`: merging gave a body that breaks a rule, or the server refused it.
+ * - `needs_choice`: two versions that only the lifter can choose between. What this device showed
+ *   stays as it is. See `choice.ts`.
  * - `store_refused`: the store could not hold it, for example because of a broken constraint.
  */
 export type ParkReason =
@@ -62,10 +64,20 @@ export type ParkReason =
   | 'owned_elsewhere'
   | 'unsent_edit'
   | 'merge_failed'
+  | 'needs_choice'
   | 'store_refused';
 
 export interface ParkedDocument extends DocumentHeads {
   readonly reason: ParkReason;
+  /** Only with `needs_choice`. Kept whole, so that the lifter can choose without a network. */
+  readonly question: OpenQuestion | null;
+}
+
+export interface OpenQuestion {
+  /** The open versions themselves, in the order of `heads`. Read them with `openVersion`. */
+  readonly versions: readonly DocumentVersion[];
+  /** The version the lifter chose, until the server has the answer. */
+  readonly chosen: string | null;
 }
 
 export interface PulledDocument<Body> {
@@ -91,7 +103,10 @@ export interface OwnedElsewhere {
 
 export type ApplyOutcome = 'applied' | 'changed' | 'workout_open' | 'refused' | 'owned_elsewhere';
 
-/** Documents of one kind, and what sync remembers about them. */
+/**
+ * Documents of one kind, and what sync remembers about them. Each kind has its own position, so that
+ * an app that learns a new kind starts that one from the beginning.
+ */
 export interface SyncStore<Body> {
   /** True while a workout is being recorded here. Sync does nothing then. */
   isWorkoutOpen(): Awaitable<boolean>;

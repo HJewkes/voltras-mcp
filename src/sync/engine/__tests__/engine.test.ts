@@ -63,13 +63,13 @@ const deleteSet = (device: Device, docId: string, id: string): void =>
   );
 
 const contents = (device: Device, docId: string): WorkoutContents =>
-  device.store.workouts().get(docId) as WorkoutContents;
+  device.store.documents().get(docId) as WorkoutContents;
 const notesOf = (device: Device, docId = 'w-1'): string | null =>
   contents(device, docId).session.notes;
 const setsIn = (device: Device, docId: string): string[] =>
-  [...liveSets(device.store.workouts().get(docId)!).keys()].sort();
+  [...liveSets(device.store.documents().get(docId)!).keys()].sort();
 const setIn = (device: Device, docId: string, id: string): WorkoutSet | undefined =>
-  liveSets(device.store.workouts().get(docId)!).get(id);
+  liveSets(device.store.documents().get(docId)!).get(id);
 
 async function settle(...devices: Device[]): Promise<void> {
   for (let round = 0; round < 6; round += 1) {
@@ -197,7 +197,7 @@ describe('a run that dies', () => {
     await settle(ipad, mac);
     setLoad(mac, 'w-1', 'a', 60);
     deleteSet(mac, 'w-2', 'd');
-    mac.store.moveSet('b', 'w-1', 'w-3', AT);
+    mac.moveSet('b', 'w-1', 'w-3', AT);
     await mac.sync();
     setNotes(ipad, 'w-1', 'from the ipad');
     train(ipad, 'w-4', workout('f'));
@@ -397,7 +397,7 @@ describe('a set moved to another workout', () => {
 
   it('moves on the other device too', async () => {
     const { ipad, mac } = await pairWithTwo();
-    ipad.store.moveSet('a', 'w-1', 'w-2', AT);
+    ipad.moveSet('a', 'w-1', 'w-2', AT);
 
     await settle(ipad, mac);
 
@@ -407,7 +407,7 @@ describe('a set moved to another workout', () => {
 
   it('is sent in its new workout first, so the server always has it', async () => {
     const { ipad, mac } = await pairWithTwo();
-    ipad.store.moveSet('a', 'w-1', 'w-2', AT);
+    ipad.moveSet('a', 'w-1', 'w-2', AT);
     const die = (): void => {
       throw new DeviceDied('after the first push');
     };
@@ -420,7 +420,7 @@ describe('a set moved to another workout', () => {
 
   it('stays moved when the other device edits it in the old workout', async () => {
     const { server, ipad, mac } = await pairWithTwo();
-    ipad.store.moveSet('a', 'w-1', 'w-2', AT);
+    ipad.moveSet('a', 'w-1', 'w-2', AT);
     setLoad(mac, 'w-1', 'a', 60);
 
     await settle(ipad, mac);
@@ -435,7 +435,7 @@ describe('a set moved to another workout', () => {
 
   it('takes along an edit made to it in the old workout', async () => {
     const { ipad, mac } = await pairWithTwo();
-    ipad.store.moveSet('a', 'w-1', 'w-2', AT);
+    ipad.moveSet('a', 'w-1', 'w-2', AT);
     setRow(ipad, 'w-2', 'a', { limb: 'left' });
     setLoad(mac, 'w-1', 'a', 60);
 
@@ -451,7 +451,7 @@ describe('a set moved to another workout', () => {
     'notes the value that lost when both changed it, %s last',
     async (last) => {
       const { ipad, mac } = await pairWithTwo();
-      ipad.store.moveSet('a', 'w-1', 'w-2', AT);
+      ipad.moveSet('a', 'w-1', 'w-2', AT);
       setLoad(ipad, 'w-2', 'a', 50);
       setLoad(mac, 'w-1', 'a', 60);
       const order = last === 'mac' ? [ipad, mac] : [mac, ipad];
@@ -470,8 +470,8 @@ describe('a set moved to another workout', () => {
 
   it('can change places with a set of the other workout', async () => {
     const { ipad, mac } = await pairWithTwo();
-    ipad.store.moveSet('a', 'w-1', 'w-2', AT);
-    ipad.store.moveSet('c', 'w-2', 'w-1', AT);
+    ipad.moveSet('a', 'w-1', 'w-2', AT);
+    ipad.moveSet('c', 'w-2', 'w-1', AT);
 
     await settle(ipad, mac);
 
@@ -588,7 +588,7 @@ describe('a server that refuses or is replaced', () => {
 
     await ipad.sync();
     await mac.sync();
-    expect(mac.store.workouts().has('w-2')).toBe(false);
+    expect(mac.store.documents().has('w-2')).toBe(false);
 
     await ipad.sync(undefined, { checkNothingMissing: true });
     await mac.sync();
@@ -634,5 +634,22 @@ describe('a version that cannot be applied', () => {
 
     expect(mac.store.parkedDocuments()).toMatchObject([{ kind: 'plan', reason: 'unknown_kind' }]);
     expect(setsIn(mac, 'w-1')).toEqual(['a', 'b']);
+  });
+
+  it('is left to the other engine in this app, also when it was set aside before', async () => {
+    const { server, mac } = await pair();
+    const version = await sealVersion(
+      { ...WORKOUT_DOCUMENT, kind: 'plan' },
+      { docId: 'p-1', body: workout('x'), parents: [] },
+      sha256,
+    );
+    await server.push('ipad', { version });
+    await mac.sync();
+    expect(mac.store.parkedDocuments()).toHaveLength(1);
+
+    mac.otherKinds = ['plan'];
+    await mac.sync();
+
+    expect(mac.store.parkedDocuments()).toEqual([]);
   });
 });

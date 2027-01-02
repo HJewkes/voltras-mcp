@@ -1,0 +1,156 @@
+{
+  "kind": "plan",
+  "docId": "program-1",
+  "schema": 1,
+  "body": {
+    "program": {
+      "name": "Made-up program",
+      "description": null,
+      "created_at": "2026-03-02T12:00:00.000Z",
+      "archived_at": null
+    },
+    "blocks": [
+      {
+        "id": "block-1",
+        "order_index": 0,
+        "name": "Base",
+        "focus": null,
+        "weeks_count": 2,
+        "notes": null
+      }
+    ],
+    "schedules": [
+      {
+        "id": "schedule-1",
+        "block_id": "block-1",
+        "seq": 1,
+        "starts_on": "2026-03-02",
+        "weeks_count": 2,
+        "skips_json": "[]",
+        "kind": "placed",
+        "reason": null,
+        "changed_by": "lifter",
+        "declared_at": "2026-03-02T12:00:00.000Z"
+      }
+    ],
+    "weeks": [
+      {
+        "id": "week-1",
+        "block_id": "block-1",
+        "order_index": 0,
+        "name": null,
+        "phase_type": null,
+        "is_deload": 0,
+        "week_index": null
+      },
+      {
+        "id": "week-2",
+        "block_id": "block-1",
+        "order_index": 1,
+        "name": null,
+        "phase_type": null,
+        "is_deload": 0,
+        "week_index": null
+      }
+    ],
+    "workouts": [
+      {
+        "id": "workout-1",
+        "week_id": "week-1",
+        "day_label": null,
+        "name": "Pull",
+        "notes": null,
+        "order_index": 0,
+        "external_id": "outside-1"
+      },
+      {
+        "id": "workout-2",
+        "week_id": "week-2",
+        "day_label": null,
+        "name": "Pull",
+        "notes": null,
+        "order_index": 0,
+        "external_id": "outside-2"
+      }
+    ],
+    "exercises": [
+      {
+        "id": "exercise-1",
+        "workout_template_id": "workout-1",
+        "exercise_id": "made-up-row",
+        "order_index": 0,
+        "target_sets": 3,
+        "target_reps_low": null,
+        "target_reps_high": null,
+        "target_weight_lbs": 42.5,
+        "target_rpe": null,
+        "rest_sec": null,
+        "notes": null,
+        "target_tempo_json": null,
+        "target_rom_m": null,
+        "target_rir": null,
+        "training_intent": null,
+        "goal_kind": null,
+        "target_velocity_loss_pct": null,
+        "rest_learning": 1,
+        "external_id": null,
+        "target_weight_scale": null
+      },
+      {
+        "id": "exercise-2",
+        "workout_template_id": "workout-1",
+        "exercise_id": "made-up-curl",
+        "order_index": 1,
+        "target_sets": 3,
+        "target_reps_low": null,
+        "target_reps_high": null,
+        "target_weight_lbs": null,
+        "target_rpe": null,
+        "rest_sec": null,
+        "notes": null,
+        "target_tempo_json": null,
+        "target_rom_m": null,
+        "target_rir": null,
+        "training_intent": null,
+        "goal_kind": null,
+        "target_velocity_loss_pct": null,
+        "rest_learning": 1,
+        "external_id": null,
+        "target_weight_scale": null
+      },
+      {
+        "id": "exercise-3",
+        "workout_template_id": "workout-2",
+        "exercise_id": "made-up-row",
+        "order_index": 0,
+        "target_sets": 3,
+        "target_reps_low": null,
+        "target_reps_high": null,
+        "target_weight_lbs": null,
+        "target_rpe": null,
+        "rest_sec": null,
+        "notes": null,
+        "target_tempo_json": null,
+        "target_rom_m": null,
+        "target_rir": null,
+        "training_intent": null,
+        "goal_kind": null,
+        "target_velocity_loss_pct": null,
+        "rest_learning": 1,
+        "external_id": "outside-item",
+        "target_weight_scale": null
+      }
+    ],
+    "deleted": [
+      {
+        "part": "exercises",
+        "id": "exercise-0",
+        "deletedAt": "2026-03-02T12:00:00.000Z"
+      }
+    ]
+  },
+  "bodyHash": "f292a0e36cc6c4874fa4a04f228ab3cbc5e4c010d9d9ffafe1a03ba237cb6e2e",
+  "parents": [],
+  "notes": [],
+  "versionId": "03416d88fe68e011b55142755bc8c69f55243fba9c14fc6faabbd103aa77511c"
+}

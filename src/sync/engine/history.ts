@@ -124,8 +124,9 @@ export function createHistory<Body>(
     let all = sides[0]!;
     for (const next of sides.slice(1)) {
       const base = await sharedBy(all.ids, next.ids);
-      const { body } = rules.merge(base, all.merged, next.merged);
-      all = { ids: [...all.ids, ...next.ids], merged: { ...next.merged, body } };
+      const both = rules.merge(base, all.merged, next.merged);
+      if (both === null) return null;
+      all = { ids: [...all.ids, ...next.ids], merged: { ...next.merged, body: both.body } };
     }
     return all.merged.body;
   }
