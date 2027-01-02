@@ -19,6 +19,7 @@ import {
   type WorkoutContents,
   type WorkoutSet,
 } from './schema.js';
+import { settleReports } from './set-notes.js';
 import {
   fateOf,
   goneSets,
@@ -107,7 +108,7 @@ function mergeWithDelete(
   if (!stays) return { body: { ...gone.body, deletedSets } as WorkoutBody, notes: [] };
   const restored = base?.deleted === true;
   return {
-    body: { ...live.body, deletedSets },
+    body: { ...live.body, deletedSets, reports: settleReports(live.body, kept) },
     notes: restored ? [] : [beatDelete(['session'], gone.versionId)],
   };
 }
@@ -124,12 +125,17 @@ function mergeContents(
     low: low.body.session,
     high: high.body.session,
   });
+  const sets = mergeSets(three);
+  const live = new Set(sets.sets.map((set) => set.row.id));
+  // Settled before they are compared, so the trace of a delete is never taken for a change.
+  const reportsOf = (side: WorkoutContents) =>
+    settleReports(side, live, [base, side === low.body ? high.body : low.body]);
   const body: WorkoutContents = {
     deleted: false,
     session,
-    ...mergeSets(three),
+    ...sets,
     ...mergeLinks(three),
-    reports: mergeRows(three, 'reports', (side) => side.reports),
+    reports: mergeRows(three, 'reports', reportsOf),
     idleReps: mergeRows(three, 'idleReps', (side) => side.idleReps),
   };
   return { body, notes };

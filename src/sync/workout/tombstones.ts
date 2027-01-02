@@ -14,6 +14,7 @@ import {
   type WorkoutContents,
   type WorkoutSet,
 } from './schema.js';
+import { settleReports } from './set-notes.js';
 
 /** True when two values have the same canonical text. `undefined` equals only itself. */
 export function sameValue(a: unknown, b: unknown): boolean {
@@ -101,8 +102,8 @@ export function setEdited(base: WorkoutContents, side: WorkoutContents, setId: s
 
 /**
  * Whether deleting the whole workout loses to `side`. It does when `side` added or changed anything
- * since `base`, or holds a set that the delete does not list. Removing things is not a change here:
- * both sides were deleting.
+ * since `base`, or holds a set that the delete does not list. Removing things is not a change here,
+ * nor is a note that came loose from a removed set: both sides were deleting.
  */
 export function survivesDelete(
   base: WorkoutBody | null,
@@ -112,9 +113,10 @@ export function survivesDelete(
   if (base === null || base.deleted) return true;
   if (side.sets.some((set) => !deletedSets.has(set.row.id))) return true;
   if (!sameValue(base.session, side.session)) return true;
+  const live = liveSets(side);
   return (
     addsOrChanges(base.sets, side.sets, (set) => set.row.id) ||
-    addsOrChanges(base.reports, side.reports, (row) => row.id) ||
+    addsOrChanges(settleReports(base, live), settleReports(side, live, [base]), (row) => row.id) ||
     addsOrChanges(base.idleReps, side.idleReps, (row) => row.id) ||
     addsOrChanges(base.links, side.links, planLinkKey)
   );
@@ -132,7 +134,8 @@ function addsOrChanges<T>(
 /**
  * `pulled`, with every set that `local` holds and `pulled` forgot: neither there nor marked deleted.
  * Returns `pulled` itself when nothing was forgotten, which is the normal case. Otherwise the result
- * is new content and has to be sent.
+ * is new content and has to be sent. When `pulled` deletes the workout, all of `local` stays, as in a
+ * merge: a deleted workout is kept whole or goes whole.
  */
 export function keepForgottenSets(local: WorkoutBody | null, pulled: WorkoutBody): WorkoutBody {
   if (local === null || local.deleted) return pulled;
@@ -140,19 +143,27 @@ export function keepForgottenSets(local: WorkoutBody | null, pulled: WorkoutBody
   const gone = goneSets(pulled);
   const forgotten = local.sets.filter(({ row }) => !live.has(row.id) && !gone.has(row.id));
   if (forgotten.length === 0) return pulled;
-  if (!pulled.deleted) return { ...pulled, sets: [...pulled.sets, ...forgotten] };
-  const sets = new Map(forgotten.map((set) => [set.row.id, set]));
-  return { ...local, sets: forgotten, deletedSets: unionGone(goneSets(local), gone, sets) };
+  if (pulled.deleted) {
+    const kept = liveSets(local);
+    const deletedSets = unionGone(goneSets(local), gone, kept);
+    return { ...local, deletedSets, reports: settleReports(local, kept) };
+  }
+  const sets = [...pulled.sets, ...forgotten];
+  const ids = new Set(sets.map((set) => set.row.id));
+  return { ...pulled, sets, reports: settleReports(pulled, ids, [local]) };
 }
 
 /**
  * The same workout without one of its sets, and with a delete record for it. For a set that now
- * belongs to another workout. `at` must be the same on every device that does this.
+ * belongs to another workout. `at` must be the same on every device that does this. Notes on the set
+ * stay here without it, as after a delete in the store.
  */
 export function releaseSet(body: WorkoutContents, setId: string, at: string): WorkoutContents {
+  const sets = body.sets.filter((set) => set.row.id !== setId);
   return {
     ...body,
-    sets: body.sets.filter((set) => set.row.id !== setId),
+    sets,
+    reports: settleReports(body, new Set(sets.map((set) => set.row.id))),
     deletedSets: [
       ...body.deletedSets.filter((entry) => entry.id !== setId),
       { id: setId, deletedAt: at },

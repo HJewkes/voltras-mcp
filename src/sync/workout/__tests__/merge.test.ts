@@ -46,9 +46,19 @@ const editSession = (session: object): WorkoutContents => ({
   ...base,
   session: { ...base.session, ...session },
 });
+const editReport = (body: WorkoutContents, id: string, row: object): WorkoutContents => ({
+  ...body,
+  reports: body.reports.map((report) => (report.id === id ? { ...report, ...row } : report)),
+});
+const reportOf = (body: WorkoutBody, id: string) =>
+  contents(body).reports.find((report) => report.id === id);
+/** Loses a set with no delete record. The store then clears `set_id`, as it does on a delete. */
 const without = (body: WorkoutContents, id: string): WorkoutContents => ({
   ...body,
   sets: body.sets.filter((set) => set.row.id !== id),
+  reports: body.reports.map((report) =>
+    report.set_id === id ? { ...report, set_id: null } : report,
+  ),
 });
 const deleteAll = (body: WorkoutContents): DeletedWorkout => ({
   deleted: true,
@@ -258,6 +268,53 @@ describe('merging sets', () => {
   });
 });
 
+describe('merging the notes of a deleted set', () => {
+  const deleted = releaseSet(base, 'set-a', AT);
+
+  it('leaves no note naming the set on the side that deleted it', () => {
+    expect(reportOf(deleted, 'report-2')!.set_id).toBeNull();
+  });
+
+  it.each<[string, WorkoutContents]>([
+    ['the set', editSet(base, 'set-a', { limb: 'right' })],
+    ['the note', editReport(base, 'report-2', { value_text: 'Slipped twice' })],
+  ])('keeps the note on a set that stays because the other side edited %s', (_name, edited) => {
+    for (const shared of [base, null]) {
+      for (const [low, high] of [
+        [deleted, edited],
+        [edited, deleted],
+      ] as const) {
+        const { body, notes } = mergeWorkouts(shared, first(low), last(high));
+
+        expect(setIds(body)).toContain('set-a');
+        expect(reportOf(body, 'report-2')!.set_id).toBe('set-a');
+        if (shared === null) continue;
+        expect(reportOf(body, 'report-2')).toEqual(reportOf(edited, 'report-2'));
+        expect(notes.map((note) => note.at)).toEqual([['sets', 'set-a']]);
+      }
+    }
+  });
+
+  it('keeps the note without its set when the delete stands', () => {
+    eitherOrder(deleted, base, (merged) => {
+      expect(setIds(merged)).not.toContain('set-a');
+      expect(reportOf(merged, 'report-2')).toEqual({ ...base.reports[1]!, set_id: null });
+    });
+  });
+
+  it('respects a note detached on purpose while its set lives', () => {
+    eitherOrder(editReport(base, 'report-2', { set_id: null }), base, (merged) =>
+      expect(reportOf(merged, 'report-2')!.set_id).toBeNull(),
+    );
+  });
+
+  it('keeps the note on a set that is only missing', () => {
+    eitherOrder(without(base, 'set-a'), base, (merged) =>
+      expect(reportOf(merged, 'report-2')!.set_id).toBe('set-a'),
+    );
+  });
+});
+
 describe('merging plan links', () => {
   const link = base.links[0]!;
   const unlinked = {
@@ -331,6 +388,14 @@ describe('a pulled workout that forgot a set', () => {
     const kept = keepForgottenSets(base, without(base, 'set-a'));
 
     expect(setIds(arrangeWorkout(kept))).toEqual(['set-a', 'set-b', 'set-c']);
+    expect(reportOf(kept, 'report-2')!.set_id).toBe('set-a');
+  });
+
+  it('gets no note naming a set that the pulled version deleted', () => {
+    const kept = keepForgottenSets(base, without(releaseSet(base, 'set-a', AT), 'set-b'));
+
+    expect(setIds(arrangeWorkout(kept))).toEqual(['set-b', 'set-c']);
+    expect(reportOf(kept, 'report-2')!.set_id).toBeNull();
   });
 
   it('is returned as it is when it forgot nothing', () => {
@@ -341,12 +406,13 @@ describe('a pulled workout that forgot a set', () => {
     expect(keepForgottenSets(base, deleteAll(base))).toEqual(deleteAll(base));
   });
 
-  it('stays when the pulled delete does not list the set', () => {
+  it('stays whole when the pulled delete does not list all its sets', () => {
     const pulled = { ...deleteAll(base), deletedSets: [{ id: 'set-a', deletedAt: AT }] };
 
     const kept = arrangeWorkout(keepForgottenSets(base, pulled));
 
-    expect(setIds(kept)).toEqual(['set-b', 'set-c']);
+    expect(setIds(kept)).toEqual(['set-a', 'set-b', 'set-c']);
+    expect(reportOf(kept, 'report-2')!.set_id).toBe('set-a');
     expect(workoutProblems(kept)).toEqual([]);
   });
 });
@@ -369,8 +435,27 @@ describe('any two versions of a workout', () => {
       const deletedSets = body.deletedSets.filter((entry) => entry.id !== id);
       return { ...body, sets: [...body.sets, madeUpSet(id)], deletedSets };
     },
+    (body, random) => writeNote(body, pickSet(body, random), String(random.below(3))),
     (body) => deleteAll(body),
   ];
+  /** Writes the one note a set has. Sets made here get none: they can go and come back. */
+  const writeNote = (body: WorkoutContents, setId: string, text: string): WorkoutContents => {
+    if (!setId.startsWith('set-')) return body;
+    const id = `note-${setId}`;
+    if (reportOf(body, id) !== undefined) return editReport(body, id, { value_text: text });
+    const note = { ...base.reports[1]!, id, set_id: setId, value_text: text };
+    return { ...body, reports: [...body.reports, note] };
+  };
+  /** Notes that name no live set, or that lost the live set a side had them on. */
+  const looseNotes = (merged: WorkoutBody, sides: readonly WorkoutBody[]): string[] => {
+    if (merged.deleted) return [];
+    const isLive = (id: string | null) => id !== null && setOf(merged, id) !== undefined;
+    const dangling = merged.reports.filter((row) => row.set_id !== null && !isLive(row.set_id));
+    const lost = sides
+      .flatMap((side) => (side.deleted ? [] : side.reports))
+      .filter((row) => isLive(row.set_id) && reportOf(merged, row.id)?.set_id !== row.set_id);
+    return [...dangling, ...lost].map((row) => row.id);
+  };
   const pickSet = (body: WorkoutContents, random: Random): string =>
     body.sets.length === 0 ? 'none' : random.pick(body.sets).row.id;
 
@@ -382,7 +467,7 @@ describe('any two versions of a workout', () => {
     return arrangeWorkout(current);
   }
 
-  it('merge the same from either side, keep every set nobody deleted, and give a valid body', () => {
+  it('merge the same from either side, keep every set nobody deleted and its notes, and give a valid body', () => {
     for (let seed = 1; seed <= 400; seed += 1) {
       const random = seededRandom(seed);
       const shared = random.chance(0.2) ? null : changed(base, random);
@@ -397,6 +482,7 @@ describe('any two versions of a workout', () => {
         canonicalJson({ merged: arrangeWorkout(turned.body), notes: turned.notes }),
       );
       expect(workoutProblems(merged), `seed ${seed}`).toEqual([]);
+      expect(looseNotes(merged, [low.body, high.body]), `seed ${seed}`).toEqual([]);
       const gone = new Set([...low.body.deletedSets, ...high.body.deletedSets].map((s) => s.id));
       const lost = [low.body, high.body]
         .flatMap((side) => (side.deleted ? [] : side.sets))

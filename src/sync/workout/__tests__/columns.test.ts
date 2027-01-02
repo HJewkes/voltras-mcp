@@ -47,6 +47,17 @@ afterAll(() => {
 const storeColumns = (table: string): StoreColumn[] =>
   db.prepare(`PRAGMA table_xinfo("${table}")`).all() as unknown as StoreColumn[];
 
+describe('deleting a set in the store', () => {
+  // `set-notes.ts` rests on this: a cleared `set_id` can be the trace of a delete.
+  it('clears the set of its reports', () => {
+    const keys = db.prepare(`PRAGMA foreign_key_list("self_reports")`).all();
+
+    expect(keys).toContainEqual(
+      expect.objectContaining({ from: 'set_id', table: 'sets', on_delete: 'SET NULL' }),
+    );
+  });
+});
+
 describe('the workout column list', () => {
   it.each(TABLES)('lists every column of %s, and none that is gone', (table) => {
     const stored = storeColumns(table).map((column) => column.name);
