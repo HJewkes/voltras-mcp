@@ -4,7 +4,7 @@
 import { selectReEntry } from '../../../analytics/re-entry.js';
 import { profileBreakDays } from '../../../analytics/re-entry-window.js';
 import { readTrainingDaysMatching } from '../../../analytics/training-days.js';
-import { COACH_CATALOG, pickReason, rankLifts } from '../../../coaching/pick-lifts.js';
+import { pickReason, rankLifts } from '../../../coaching/pick-lifts.js';
 import { startingLoad, type LoadInput } from '../../../coaching/starting-load.js';
 import type { Gear, LiftHistory, StartingLoad } from '../../../coaching/types.js';
 import { musclesOf } from '../../../coaching/week-days.js';
@@ -105,6 +105,3 @@ async function optionsFor(
     })),
   );
 }
-
-export const isKnownLift = (exerciseId: string): boolean =>
-  COACH_CATALOG.some(({ id }) => id === exerciseId);

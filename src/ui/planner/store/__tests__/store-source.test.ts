@@ -1,18 +1,37 @@
 // The store-backed source against what every planner source must do (VW-1298).
 
-import { afterAll, beforeAll } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { afterAll, afterEach, beforeAll } from 'vitest';
 
-import type { SessionStore } from '../../../../store/types.js';
-import { describePlannerReads } from '../../__tests__/planner-source-contract.js';
-import { createStoreSource } from '../source.js';
-import { exercises, madeUpStore, nowOn, TODAY } from './made-up-store.js';
+import { describePlannerSource } from '../../__tests__/planner-source-contract.js';
+import {
+  blockEnd,
+  closeAll,
+  openOn,
+  reopen,
+  reviewDay,
+  workoutDay,
+  type Scenario,
+} from './scenarios.js';
 
-let store: SessionStore;
+const dir = mkdtempSync(`${tmpdir()}/planner-source-`);
+let days: Readonly<Record<'workout' | 'review' | 'end', Scenario>>;
 beforeAll(async () => {
-  store = await madeUpStore();
+  const [workout, review, end] = await Promise.all([
+    workoutDay(dir),
+    reviewDay(dir),
+    blockEnd(dir),
+  ]);
+  days = { workout, review, end };
 });
-afterAll(() => store.close());
+afterEach(closeAll);
+afterAll(() => rmSync(dir, { recursive: true }));
 
-describePlannerReads('the store', {
-  workoutDay: () => createStoreSource({ store, exercises, now: nowOn(TODAY) }),
+describePlannerSource('the store', {
+  workoutDay: () => openOn(days.workout),
+  reviewDay: () => openOn(days.review),
+  blockEnd: () => openOn(days.end),
+  missedDay: () => openOn(days.workout),
+  reopen,
 });

@@ -19,13 +19,13 @@ import type { PlannerQuery } from '../../types.js';
 import { createStoreSource } from '../source.js';
 import { exercises } from './made-up-store.js';
 
-const NOW = new Date('2026-10-14T15:00:00.000Z');
+export const NOW = new Date('2026-10-14T15:00:00.000Z');
 const LIFTS = [CHEST_PRESS, ROW, SQUAT, SHOULDER_PRESS, LAT_PULLDOWN, BICEP_CURL];
 const GOAL_LIFTS = [CHEST_PRESS, ROW, SQUAT];
 const WEEKS = 104;
 const BLOCK_WEEKS = 6;
 
-const TWO_YEARS: Persona = {
+export const TWO_YEARS: Persona = {
   id: 'two-years',
   summary: 'Two years, four days a week.',
   onboarded: true,

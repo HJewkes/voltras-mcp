@@ -2,7 +2,11 @@
 // the phone runs it on its own database.
 
 import type { PlannerSource } from '../source.js';
-import type { PlannerQuery, PlannerRead, PlannerViews, ViewOf } from '../types.js';
+import type { AnswerResult, PlannerAnswer, PlannerQuery, PlannerRead, ViewOf } from '../types.js';
+import { saveAnswer } from './answers.js';
+import { readBuild } from './build.js';
+import { markOf, readBlockEnd, readNextBlock } from './next-block.js';
+import { readDraft } from './open-draft.js';
 import { readBlock, readProgram, readWorkout } from './program.js';
 import {
   readBodyweightPage,
@@ -15,14 +19,10 @@ import {
   readRecords,
 } from './progress.js';
 import { openReads, type PlannerDeps, type Reads } from './reads.js';
+import { readReviewPage } from './review.js';
 import { readToday } from './today.js';
 
 export type { PlannerDeps } from './reads.js';
-
-const NOT_YET = {
-  outcome: 'refused',
-  why: { code: 'not_saved_yet', text: 'This cannot be saved yet.', numbers: [] },
-} as const;
 
 /** Pages about everything ever done. */
 const WHOLE_LOG: readonly PlannerQuery['page'][] = [
@@ -60,19 +60,60 @@ function readPage(reads: Reads, query: PlannerQuery): Promise<PlannerRead<unknow
       return readGoalsPage(reads);
     case 'bodyweight':
       return readBodyweightPage(reads);
-    default:
-      return Promise.resolve({ kind: 'none' });
+    case 'build':
+      return readBuild(reads);
+    case 'draft':
+      return readDraft(reads);
+    case 'week_review':
+      return readReviewPage(reads);
+    case 'block_end':
+      return readBlockEnd(reads);
+    case 'next_block':
+      return readNextBlock(reads);
   }
 }
 
-export function createStoreSource(deps: PlannerDeps): PlannerSource {
-  return {
-    read: <Q extends PlannerQuery>(query: Q) =>
-      readPage(openReads(deps, WHOLE_LOG.includes(query.page)), query) as Promise<
-        PlannerRead<PlannerViews[Q['page']]>
-      > as Promise<PlannerRead<ViewOf<Q>>>,
-    // Nothing is written through this source yet, so nothing changes behind a screen.
-    subscribe: () => () => undefined,
-    answer: () => Promise.resolve(NOT_YET),
-  };
+class StoreSource implements PlannerSource {
+  private readonly listeners = new Set<() => void>();
+  private last: Promise<unknown> = Promise.resolve();
+  /** The next block as it was last shown. Null: this app has not shown one. */
+  private shown: string | null = null;
+
+  constructor(private readonly deps: PlannerDeps) {}
+
+  read<Q extends PlannerQuery>(query: Q): Promise<PlannerRead<ViewOf<Q>>> {
+    return this.inTurn(async () => {
+      const reads = openReads(this.deps, WHOLE_LOG.includes(query.page));
+      if (query.page !== 'next_block') {
+        // `readPage` answers each page with its own view; the switch cannot carry that back to `Q`.
+        return (await readPage(reads, query)) as PlannerRead<ViewOf<Q>>;
+      }
+      const next = await readNextBlock(reads);
+      this.shown = next.kind === 'found' ? markOf(next.view) : null;
+      return next as PlannerRead<ViewOf<Q>>;
+    });
+  }
+
+  subscribe(onChange: () => void): () => void {
+    const listener = (): void => onChange();
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+
+  async answer(answer: PlannerAnswer, answerId: string): Promise<AnswerResult> {
+    const { result, isNew } = await this.inTurn(() =>
+      saveAnswer(this.deps, answer, answerId, this.shown),
+    );
+    if (isNew) for (const listener of [...this.listeners]) listener();
+    return result;
+  }
+
+  /** The store refuses other work on its connection while an answer's transaction is open. */
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const mine = this.last.then(work);
+    this.last = mine.catch(() => undefined);
+    return mine;
+  }
 }
+
+export const createStoreSource = (deps: PlannerDeps): PlannerSource => new StoreSource(deps);

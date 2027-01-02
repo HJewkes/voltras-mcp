@@ -30,8 +30,10 @@ import {
   type StoredWeek,
 } from './plan.js';
 import { plannedSets, setsDone } from './muscles.js';
+import { endedBlock } from './next-block.js';
 import { freeDaysFor, readWeeks } from './program.js';
 import { liftOf, type Reads } from './reads.js';
+import { readReview } from './review.js';
 import { editedDay, liftsToday, loggedToday, type EditedDay } from './today-edits.js';
 import { pastWorkout, withUnplanned, type DoneWorkout } from './workouts.js';
 
@@ -222,7 +224,13 @@ async function readNews(
   plan: Plan,
   broke: ReturnType<Awaited<ReturnType<typeof readBreaks>>>,
 ): Promise<TodayNews[]> {
-  return [...(await missedNews(reads, plan)), ...backNews(plan, broke), ...blockNews(plan)];
+  return [
+    ...(await missedNews(reads, plan)),
+    ...(await changedNews(reads, plan)),
+    ...(await backNews(reads, plan, broke)),
+    ...(await reviewNews(reads, plan)),
+    ...(await blockNews(reads, plan)),
+  ];
 }
 
 async function missedNews(reads: Reads, { current, week }: Plan): Promise<TodayNews[]> {
@@ -251,23 +259,54 @@ async function missedNews(reads: Reads, { current, week }: Plan): Promise<TodayN
   );
 }
 
-function backNews(
-  { current }: Plan,
-  { phase, gapDays, reasoning }: Parameters<typeof readNews>[2],
-): TodayNews[] {
+/** Days of this week the lifter moved or skipped. */
+async function changedNews(reads: Reads, { week }: Plan): Promise<TodayNews[]> {
+  const { skipped } = await reads.dayChanges();
+  const changed = (week?.days ?? []).filter(
+    ({ movedTo, status, template }) =>
+      status !== 'done' && (movedTo !== null || skipped.has(template.id)),
+  );
+  return Promise.all(
+    changed.map(async (day) => ({
+      kind: 'day_changed' as const,
+      day: await planDay(reads, day, false),
+    })),
+  );
+}
+
+async function backNews(
+  reads: Reads,
+  { current, week }: Plan,
+  broke: Parameters<typeof readNews>[2],
+): Promise<TodayNews[]> {
+  const { phase, gapDays } = broke;
   const isBack = phase === 'in_gap' || phase === 'returning';
   if (!isBack || gapDays === null || current === null) return [];
   const { blockId, endsOn } = blockSummary(current.dated);
-  const reasons = [returnNote(reasoning)];
+  const reasons = [await returnNote(reads, broke, week?.days ?? [])];
   return [{ kind: 'back_after_break', daysOff: gapDays, blockId, blockEndsOn: endsOn, reasons }];
 }
 
-/** Between blocks: the one that ended, or the one that comes next once it has dates. */
-function blockNews({ blocks, read }: Plan): TodayNews[] {
-  if (read.state !== 'gap') return [];
-  const named = (id: string | undefined) => blocks.find(({ block }) => block.id === id);
-  const next = named(read.nextBlock?.id);
+/**
+ * From the last workout of a week until the first one of the next. After that the review is not
+ * looked for, since working it out is slow and this is the page that opens first.
+ */
+async function reviewNews(reads: Reads, { current, week }: Plan): Promise<TodayNews[]> {
+  const isBegun = week?.days.some(({ status }) => status === 'done') ?? true;
+  const isLeft = week?.days.some(({ status }) => status === 'planned' || status === 'today');
+  if (current === null || (isBegun && isLeft !== false)) return [];
+  const review = await readReview(reads);
+  if (review === null) return [];
+  const { week: index, changes, isSettled } = review;
+  if (isSettled) return [{ kind: 'review_done', week: index }];
+  return [{ kind: 'review_due', week: index, changes: changes.length }];
+}
+
+/** Once a block is over: that it is, or the one that comes next when it has dates. */
+async function blockNews(reads: Reads, { blocks, read }: Plan): Promise<TodayNews[]> {
+  const ended = read.state === 'upcoming' ? null : await endedBlock(reads);
+  if (ended === null) return [];
+  const next = blocks.find(({ block }) => block.id === read.nextBlock?.id);
   if (next !== undefined) return [{ kind: 'next_block_set', block: blockSummary(next) }];
-  const ended = named(read.block?.id);
-  return ended === undefined ? [] : [{ kind: 'block_finished', block: blockSummary(ended) }];
+  return [{ kind: 'block_finished', block: blockSummary(ended.dated) }];
 }

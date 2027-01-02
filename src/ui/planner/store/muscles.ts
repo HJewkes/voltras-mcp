@@ -13,7 +13,10 @@ import { liftOf, type Reads } from './reads.js';
 export type SetsFor = (muscle: TitanMuscleGroup) => number;
 
 /** Planned sets. A skipped day counts for nothing. */
-export function plannedSets(reads: Reads, days: readonly StoredDay[]): SetsFor {
+export function plannedSets(
+  reads: Reads,
+  days: readonly Pick<StoredDay, 'status' | 'rows'>[],
+): SetsFor {
   const rows = days.filter(({ status }) => status !== 'skipped').flatMap((day) => day.rows);
   const found = todaysMuscles(rows, (id) => reads.exercises.getById(id));
   return (muscle) => found.find((one) => one.muscle === muscle)?.sets ?? 0;

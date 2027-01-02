@@ -3,17 +3,13 @@
 
 import type { Reason } from '../../../coaching/types.js';
 import { reasonOf } from '../../../coaching/week-context.js';
-import {
-  LOCAL_USER_ID,
-  type SessionStore,
-  type StoredPlannedExercise,
-  type StoredSet,
-} from '../../../store/types.js';
+import { LOCAL_USER_ID, type SessionStore, type StoredSet } from '../../../store/types.js';
 import type { ServerState } from '../../../state/server-state.js';
 import { logSet, todayRange } from '../../../tools/set-log-tools.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
 import type { DoneSet, PlanLoad, PlannerAnswer, ReadLbs } from '../types.js';
 import { keep, readKept } from './kept.js';
+import { withWeight } from './dress.js';
 import { dressSets } from './lift-days.js';
 import { fitsLift, ruleLoad } from './loads.js';
 import { liftOf, type Reads } from './reads.js';
@@ -102,14 +98,6 @@ export async function editedDay(reads: Reads, planned: StoredDay): Promise<Edite
 const swappedFor = (name: string): Reason =>
   reasonOf('swapped_today', `In for ${name}, today only.`);
 
-/** The load as a plan row holds it, so that it is compared with last time as the plan's own is. */
-function withWeight(row: StoredPlannedExercise, load: PlanLoad): StoredPlannedExercise {
-  const { targetWeightLbs: _lbs, targetWeightScale: _scale, ...rest } = row;
-  if (!('reads' in load)) return rest;
-  const mark = load.scale === 'free_weight' ? {} : { targetWeightScale: load.scale };
-  return { ...rest, targetWeightLbs: load.lbs, ...mark };
-}
-
 // --- answers ---
 
 interface TodayAt {
@@ -146,14 +134,18 @@ export async function answerToday(
       assertFits(answer.load, await reads.units(exerciseId), reads, exerciseId);
       return keepIt(answer);
     case 'sets_today':
-      if (!Number.isInteger(answer.sets) || answer.sets < 1 || answer.sets > MOST_SETS) {
-        throw refuse('wrong_sets', `A lift needs 1 to ${MOST_SETS} sets.`);
-      }
+      assertSets(answer.sets);
       return keepIt(answer);
     case 'log_set':
       return logByHand(reads, state, exerciseId, answer.set);
     case 'undo_set':
       return undoLast(reads, exerciseId);
+  }
+}
+
+export function assertSets(sets: number): void {
+  if (!Number.isInteger(sets) || sets < 1 || sets > MOST_SETS) {
+    throw refuse('wrong_sets', `A lift needs 1 to ${MOST_SETS} sets.`);
   }
 }
 

@@ -20,17 +20,22 @@ import { EACH_UNIT } from './loads.js';
 import type { DatedBlock } from './plan.js';
 import { liftOf, once, type Reads } from './reads.js';
 
-/** Goals in force that name a load and reps. One whose load nobody can read is left out. */
+/**
+ * Goals in force that name a load and reps. One whose load nobody can read is left out.
+ * `ofBlock`: only the goals set for that block.
+ */
 export async function readGoals(
   reads: Reads,
   blocks: readonly DatedBlock[],
   isEasy: IsEasy,
+  ofBlock?: string,
 ): Promise<LiftGoal[]> {
   const store = forGoalRules(reads);
   const now = new Date(reads.nowIso);
   const found: LiftGoal[] = [];
   for (const priority of await store.listPriorities(LOCAL_USER_ID)) {
     for (const view of await fetchGoalProgressViews(store, priority, now, { withFatigue: false })) {
+      if (ofBlock !== undefined && view.target.blockId !== ofBlock) continue;
       const goal = await goalOf({ ...reads, store }, view, blocks, isEasy);
       if (goal !== null) found.push(goal);
     }

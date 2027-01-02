@@ -56,7 +56,7 @@ export async function readBlock(reads: Reads, blockId: string): Promise<PlannerR
   };
 }
 
-async function resultOf(
+export async function resultOf(
   reads: Reads,
   blocks: readonly DatedBlock[],
   { calendar }: DatedBlock,

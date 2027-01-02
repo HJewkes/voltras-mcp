@@ -1,5 +1,5 @@
 // What the lifter chose in the app that no table has a column for (VW-1298): today's own changes,
-// the answers in Build a block, the draft open there, and the offers taken on the next block.
+// the answers in Build a block, the draft open there, and which rollover the next block shows.
 //
 // Each is an `advisory_decisions` row with a code of its own, as a weekly review's answers are. A
 // row is added for each choice and none is changed, so two devices that both answer keep both.

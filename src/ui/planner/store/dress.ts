@@ -6,7 +6,11 @@ import { loadChange } from '../../../dashboard/read-models/load-change.js';
 import { readLastSession } from '../../../dashboard/read-models/session-previous.js';
 import type { BlockGoal, Reason } from '../../../coaching/types.js';
 import type { LiftUnits } from '../../../plan/lift-units.js';
-import type { StoredPlannedExercise, StoredSession } from '../../../store/types.js';
+import {
+  LOCAL_USER_ID,
+  type StoredPlannedExercise,
+  type StoredSession,
+} from '../../../store/types.js';
 import type {
   BlockSummary,
   PlanDay,
@@ -18,6 +22,7 @@ import type {
 } from '../types.js';
 import { effortsFor } from './lift-days.js';
 import { plannedLoad } from './loads.js';
+import { EASY_WEEK, firstWeekBack } from '../reason-words.js';
 import { weekMuscles } from './muscles.js';
 import type { BreakOn, DatedBlock, StoredDay, StoredWeek } from './plan.js';
 import { liftOf, type Reads } from './reads.js';
@@ -58,6 +63,14 @@ export async function planLift(
     // The store keeps no reason with a plan row.
     reason: null,
   };
+}
+
+/** The load as a plan row holds it, so that it is compared with last time as the plan's own is. */
+export function withWeight(row: StoredPlannedExercise, load: PlanLoad): StoredPlannedExercise {
+  const { targetWeightLbs: _lbs, targetWeightScale: _scale, ...rest } = row;
+  if (!('reads' in load)) return rest;
+  const mark = load.scale === 'free_weight' ? {} : { targetWeightScale: load.scale };
+  return { ...rest, targetWeightLbs: load.lbs, ...mark };
 }
 
 /** Against the last time before `before`. Not known unless both loads are, and mean the same. */
@@ -119,7 +132,8 @@ export async function planWeek(
   const { startsOn, endsOn, planWeek: index } = week.calendar;
   const isLater = startsOn > reads.today;
   const skip = live.skips.find(({ weekOf }) => weekOf === startsOn);
-  const { kind, note } = kindOf(week, isLater ? null : breakOn(endsOn), skip?.reason);
+  const broke = isLater ? null : breakOn(endsOn);
+  const { kind, note } = await kindOf(reads, week, broke, skip?.reason);
   return {
     weekId: week.row?.id ?? `${block.id}/${startsOn}`,
     index,
@@ -134,18 +148,33 @@ export async function planWeek(
   };
 }
 
-function kindOf(
-  { calendar }: StoredWeek,
+async function kindOf(
+  reads: Reads,
+  { calendar, days }: StoredWeek,
   broke: ReturnType<BreakOn> | null,
   skipReason: string | undefined,
-): { kind: WeekKind; note: Reason | null } {
+): Promise<{ kind: WeekKind; note: Reason | null }> {
   if (calendar.skipped !== null) {
     const note =
       skipReason === undefined ? null : { code: 'week_skipped', text: skipReason, numbers: [] };
     return { kind: 'away', note };
   }
-  if (broke?.phase === 'returning') return { kind: 'return', note: returnNote(broke.reasoning) };
-  return { kind: calendar.isDeload ? 'easy' : 'normal', note: null };
+  if (broke?.phase === 'returning') {
+    return { kind: 'return', note: await returnNote(reads, broke, days) };
+  }
+  return calendar.isDeload ? { kind: 'easy', note: EASY_WEEK } : { kind: 'normal', note: null };
 }
 
-export const returnNote = (text: string): Reason => ({ code: 'return_window', text, numbers: [] });
+/** How the first week back is loaded. Dumbbells are named only when the lifter has them. */
+export async function returnNote(
+  { store, exercises }: Reads,
+  { rule }: ReturnType<BreakOn>,
+  days: readonly StoredDay[],
+): Promise<Reason> {
+  const gear = (await store.getTrainingProfile(LOCAL_USER_ID))?.gear;
+  const isDumbbell = ({ exerciseId }: StoredPlannedExercise): boolean =>
+    liftOf({ exercises }, exerciseId).freeWeight === 'dumbbell';
+  const isLeftOut = !days.some(({ rows }) => rows.some(isDumbbell));
+  const hasThem = gear?.freeWeights.includes('dumbbell') ?? false;
+  return firstWeekBack(rule?.value.loadFactor ?? null, hasThem && isLeftOut);
+}

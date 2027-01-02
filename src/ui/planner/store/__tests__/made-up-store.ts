@@ -180,6 +180,11 @@ const UNSET: Row = { exerciseId: DUMBBELLS };
 /** Weeks 1 to 4, the last one easy. Monday of week 3 was missed. */
 export async function madeUpStore(): Promise<SessionStore> {
   const store = openTestStore();
+  await fillMadeUpStore(store);
+  return store;
+}
+
+export async function fillMadeUpStore(store: SessionStore): Promise<void> {
   await putCard(store, HANDLES, 'independent');
   const createdAt = at(BLOCK_START, '08:00');
   await store.putTrainingProgram({ id: 'program', name: 'Made up', createdAt });
@@ -217,5 +222,4 @@ export async function madeUpStore(): Promise<SessionStore> {
       { exerciseId: HANDLES, lbs: 65, reps: [12, 11], set: { coupling: 'independent' } },
     ]);
   }
-  return store;
 }

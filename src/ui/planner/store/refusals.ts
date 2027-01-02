@@ -20,6 +20,7 @@ export const AVOID_FIRST = reasonOf(
   'avoid_not_asked',
   'Say first if there is a movement to leave out.',
 );
+export const NO_DRAFT = reasonOf('no_draft', 'There is no block to use yet.');
 export const NO_REVIEW = reasonOf('no_review', 'There is no review to answer.');
 
 /** The coach tools word these two for an agent that can draft again. The lifter taps instead. */
