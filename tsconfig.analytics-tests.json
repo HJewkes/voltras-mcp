@@ -10,7 +10,11 @@
     "src/analytics/__tests__/workout-analytics-types.test.ts",
     "src/coaching/__tests__/numbers.test.ts",
     "src/coaching/__tests__/types.test.ts",
-    "src/coaching/__tests__/week-days.test.ts"
+    "src/coaching/__tests__/week-days.test.ts",
+    "src/coaching/__tests__/sim/all-lifters.test.ts",
+    "src/coaching/__tests__/sim/checks/checks.test.ts",
+    "src/coaching/__tests__/sim/observed.test.ts",
+    "src/coaching/__tests__/sim/year.test.ts"
   ],
   "include": []
 }
