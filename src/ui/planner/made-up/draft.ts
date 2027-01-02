@@ -1,11 +1,18 @@
 // Turns the answers in Build a block into weeks. A made-up stand-in for the rules' `draftBlock`,
 // so a screen can be clicked through; every lift still carries its reason.
 
-import type { Gear, Reason, Unknown } from '../../../coaching/types.js';
+import {
+  ATTACHMENTS,
+  type Attachment,
+  type AttachmentNeed,
+  type Gear,
+  type Reason,
+  type Unknown,
+} from '../../../coaching/types.js';
 import { addDays } from '../dates.js';
 import type { BlockAnswers, MuscleArea } from '../types.js';
 import { easyOf, easyReps, NEXT_START, projected, STRENGTH_REPS } from './blocks.js';
-import { isBig, isCompound, specFor, type LiftSpec, type Reps } from './lifts.js';
+import { ALL_LIFTS, isBig, isCompound, specFor, type LiftSpec, type Reps } from './lifts.js';
 import type { Session } from './log.js';
 import { BY_RULE } from './reasons.js';
 
@@ -40,6 +47,8 @@ export const DEFAULT_ANSWERS: BlockAnswers = {
   first: ['chest', 'back'],
   gear: { units: 2, bar: true, freeWeights: ['dumbbell'] },
   avoid: [],
+  // Nobody has said whether there is a bench, so a draft has a lift that asks.
+  attachments: { ankle_strap: true, handle: true, rope: true, straight_bar: true },
   startsOn: NEXT_START,
   weeks: 5,
 };
@@ -98,15 +107,33 @@ const CABLE_FOR: Record<string, string> = {
 };
 
 /** The lift itself, one that fits what the lifter has, or nothing. */
-export function usable(id: string, { gear, avoid }: BlockAnswers): string | null {
-  const { kind, movements } = specFor(id);
+export function usable(id: string, answers: BlockAnswers): string | null {
+  const { gear, avoid, attachments } = answers;
+  const { kind, movements, needs } = specFor(id);
+  const isRuledOut = needs.some((need) => need.every((one) => attachments[one] === false));
   if (movements.some((movement) => avoid?.includes(movement))) return null;
   if (kind === 'bar' && gear?.bar !== true) return null;
-  if (kind !== 'pair') return gear?.units === 0 ? null : id;
-  if (gear?.freeWeights.includes('dumbbell')) return id;
+  if (kind !== 'pair') return gear?.units === 0 || isRuledOut ? null : id;
+  if (gear?.freeWeights.includes('dumbbell') && !isRuledOut) return id;
   const cable = CABLE_FOR[id];
-  return cable === undefined ? null : usable(cable, { ...DEFAULT_ANSWERS, gear, avoid });
+  return cable === undefined ? null : usable(cable, answers);
 }
+
+/** What the lifts that fit the gear may need, whatever was answered about it so far. */
+export function attachmentsToAsk(answers: BlockAnswers): Attachment[] {
+  const open = { ...answers, attachments: {} };
+  const needed = ALL_LIFTS.filter((id) => usable(id, open) === id).flatMap((id) =>
+    specFor(id).needs.flat(),
+  );
+  return ATTACHMENTS.filter((one) => needed.includes(one));
+}
+
+/** Each need with no yes yet, without what the lifter said they do not have. */
+export const unconfirmedFor = (liftId: string, { attachments }: BlockAnswers): AttachmentNeed[] =>
+  specFor(liftId)
+    .needs.filter((need) => need.every((one) => attachments[one] !== true))
+    .map((need) => need.filter((one) => attachments[one] === undefined))
+    .filter((need) => need.length > 0);
 
 const AREAS: readonly MuscleArea[] = ['legs', 'chest', 'back', 'shoulders', 'arms'];
 
@@ -190,7 +217,16 @@ export function makeDraft(
     ),
   }));
   const name = isLight ? 'Light block' : BLOCK_NAME[goal];
-  return { answers, isLight, name, days: made, gaps: gapsOf(answers, gear) };
+  const gaps = [...gapsOf(answers, gear), ...emptyAreas(answers)];
+  return { answers, isLight, name, days: made, gaps };
+}
+/** Areas where what the lifter does not have to clip on rules out every lift. */
+function emptyAreas(answers: BlockAnswers): string[] {
+  const hasLift = (area: MuscleArea, given: BlockAnswers): boolean =>
+    shapesFor(given.days).some(({ pool }) => pool[area]?.some((id) => usable(id, given) !== null));
+  return AREAS.filter(
+    (area) => hasLift(area, { ...answers, attachments: {} }) && !hasLift(area, answers),
+  ).map((area) => `No lift here for your ${area}. Each needs something you do not have.`);
 }
 function gapsOf({ first, avoid }: BlockAnswers, gear: Gear): string[] {
   if (avoid?.includes('squat')) return ['Quads have no lift here. You left out squats.'];

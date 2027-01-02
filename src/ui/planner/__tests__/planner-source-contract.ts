@@ -4,6 +4,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
+import type { AttachmentAnswers } from '../../../coaching/types.js';
 import type { PlannerSource } from '../source.js';
 import type {
   PlanLift,
@@ -273,6 +274,37 @@ function describeReview(given: PlannerUnderTest): void {
   });
 }
 
+function describeAttachments(given: PlannerUnderTest): void {
+  describe('what the lifter can clip on', () => {
+    const build = (source: PlannerSource) => view(source, { page: 'build' });
+    async function answer(source: PlannerSource, attachments: AttachmentAnswers) {
+      const { answers } = await build(source);
+      await source.answer({ kind: 'answer_block', answers: { ...answers, attachments } }, tap());
+      const { preview, ...rest } = await build(source);
+      if ('needs' in preview) throw new Error('the answers make no block');
+      const lifts = preview.weeks.flatMap(({ days }) => days.flatMap((day) => day.lifts));
+      return { ...rest, open: lifts.flatMap(({ unconfirmed }) => unconfirmed) };
+    }
+
+    it('is named on a lift while nobody has answered', async () => {
+      const { attachments, open } = await answer(given.workoutDay(), {});
+      expect(open.length).toBeGreaterThan(0);
+      expect(open.flat().filter((one) => !attachments.includes(one))).toEqual([]);
+    });
+
+    it('is not asked on a lift once it is answered, and stays in the question', async () => {
+      const source = given.workoutDay();
+      const { attachments } = await build(source);
+      const all = Object.fromEntries(attachments.map((one) => [one, true]));
+      const after = await answer(source, all);
+
+      expect(after.open).toEqual([]);
+      expect(after.attachments).toEqual(attachments);
+      expect(after.answers.attachments).toEqual(all);
+    });
+  });
+}
+
 function describeNextBlock(given: PlannerUnderTest): void {
   describe('an offer on the next block', () => {
     const proposed = (source: PlannerSource) => view(source, { page: 'next_block' });
@@ -362,6 +394,7 @@ export function describePlannerSource(name: string, given: PlannerUnderTest): vo
     describeToday(given);
     describeAnswers(given);
     describeReview(given);
+    describeAttachments(given);
     describeNextBlock(given);
     describeMissedDay(given);
   });

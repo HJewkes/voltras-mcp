@@ -19,11 +19,13 @@ import type {
 import { BY_RULE, because } from './reasons.js';
 import { CHANGES, CURRENT, PAST_BLOCKS, type Change } from './blocks.js';
 import {
+  attachmentsToAsk,
   avoidUnknown,
   DEFAULT_ANSWERS,
   draftEnd,
   isEasyWeek,
   makeDraft,
+  unconfirmedFor,
   type Draft,
 } from './draft.js';
 import {
@@ -60,6 +62,7 @@ function draftWeek(draft: Draft, week: number, year: Year): DraftWeekView {
       stepLbs: specFor(row.liftId).step,
       swaps: swapsFor(row.liftId, year),
       isChanged: row.isChanged,
+      unconfirmed: unconfirmedFor(row.liftId, draft.answers),
     }));
     return { name, weekday: weekdayName(on), on, minutes: minutesOf(planned), lifts };
   });
@@ -100,6 +103,7 @@ export function buildView(year: Year): BuildView {
   const made = makeDraft(answers, year.log);
   return {
     answers,
+    attachments: attachmentsToAsk(answers),
     starts: [0, 7, 14].map((days) => addDays(first, days)),
     usualDays: 4,
     preview: 'needs' in made ? made : draftView(made, year),
