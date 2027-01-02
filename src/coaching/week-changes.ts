@@ -314,9 +314,15 @@ function setChanges(context: WeekContext, work: readonly LiftWork[]): SetsRead {
 
 const mostSets = ({ lift }: LiftWork): number => Math.max(...lift.rows.map(({ row }) => row.sets));
 
-/** A raise is given up before a cut in load is, and a lift with no change before either. */
-const dropOrder = ({ change, next }: LiftWork): number =>
-  change === null ? 0 : change.kind === 'reps' || next.isRise ? 1 : 2;
+/**
+ * A raise is given up before a cut in load is, and a lift with no change before either. A lift that
+ * is clearly too light keeps its raise: a set less would leave it too light for good.
+ */
+function dropOrder({ change, next, mayGrow }: LiftWork): number {
+  if (change === null) return 0;
+  const isRaise = change.kind === 'reps' || next.isRise;
+  return isRaise && !(next.isTooLight && mayGrow) ? 1 : 2;
+}
 
 /** One set off one lift for each muscle that was still sore at its next session. */
 function droppedSets(context: WeekContext, work: readonly LiftWork[]): ChangeOf<'sets'>[] {

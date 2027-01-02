@@ -217,6 +217,11 @@ const LOAD_NUMBERS = {
     0.1,
     'No source states a line; past a tenth of the load, one more rep is the smaller step.',
   ),
+  /** Every set at the top of its reps with this many left: the load goes up, sore or not. */
+  repsLeftWhenTooLight: ourChoice(
+    5,
+    'No source states a line; with five or more reps left the sets are too easy to be what made it sore.',
+  ),
   mostLoadRisePerWeekLbsPerUnit: inferred(
     GOAL_BAND_CONSTANTS.rampIncrementCapLbs,
     'rp-s5-load-increment-by-exercise-type',
