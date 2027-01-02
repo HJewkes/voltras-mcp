@@ -9,6 +9,7 @@ import type {
 } from '../../../src/ui/planner/types';
 import {
   changedText,
+  isReasonOnCard,
   liftDayText,
   pageOf,
   readAsOf,
@@ -162,4 +163,31 @@ test('a chart keeps to loads that count the same, with no easy week', () => {
     ],
   });
   expect(trendOf([])).toEqual({ reads: null, points: [] });
+});
+
+describe('a reason every lift shares', () => {
+  const back = async (): Promise<TodayView> => {
+    const read = await createMadeUpSource('back').read({ page: 'today' });
+    if (read.kind === 'none') throw new Error('no view');
+    return read.view;
+  };
+
+  test('is on the card when the codes match, whatever the words', async () => {
+    const { news, workout } = await back();
+    expect(isReasonOnCard(news, workout!.lifts)).toBe(true);
+  });
+
+  test('stays on the rows when no card gives it', async () => {
+    const { workout } = await back();
+    expect(isReasonOnCard([], workout!.lifts)).toBe(false);
+  });
+
+  test('stays on the rows when one lift has another reason, or none', async () => {
+    const { news, workout } = await back();
+    const [first, ...others] = workout!.lifts;
+    const other = { ...first!.reason!, code: 'swapped_today' };
+    expect(isReasonOnCard(news, [{ ...first!, reason: other }, ...others])).toBe(false);
+    expect(isReasonOnCard(news, [{ ...first!, reason: null }, ...others])).toBe(false);
+    expect(isReasonOnCard(news, [{ ...first!, reason: null }])).toBe(false);
+  });
 });

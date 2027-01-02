@@ -119,6 +119,17 @@ describe('the news', () => {
     expect(sent).toEqual([]);
   });
 
+  test.each(['phone', 'wide'] as const)(
+    'a reason the card gives for every lift is not said again on a %s',
+    async (size) => {
+      await openToday({ day: 'back', size });
+      expect(screen.getByText(/^This week is 80% of your last loads/)).toBeOnTheScreen();
+      expect(screen.queryByText(/^80% of your last loads/)).toBeNull();
+      expect(screen.queryByText('No reason on record.')).toBeNull();
+      expect(screen.getAllByText(/^down \d+ lb$/).length).toBeGreaterThan(0);
+    },
+  );
+
   test('a review with no changes says so', async () => {
     await openToday({ change: withNews({ kind: 'review_due', week: 2, changes: 0 }) });
     expect(screen.getByText('No changes for next week.')).toBeOnTheScreen();

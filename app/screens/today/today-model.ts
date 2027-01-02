@@ -68,6 +68,14 @@ export function skipText({ skipCosts }: Extract<TodayNews, { kind: 'missed_day' 
   return `Skip it and the week has ${plural(left, 'set')} for ${name}, not ${planned}. ${kept}`;
 }
 
+/** Whether a card already gives the one reason every lift has, so the rows need not repeat it. */
+export function isReasonOnCard(news: readonly TodayNews[], lifts: readonly TodayLift[]): boolean {
+  const codes = new Set(lifts.map(({ reason }) => reason?.code));
+  const [only] = codes;
+  if (codes.size !== 1 || only === undefined) return false;
+  return news.some((one) => 'reasons' in one && one.reasons.some(({ code }) => code === only));
+}
+
 /** What a tap on a day's change says it did. */
 export function changedText({ name, status, on }: PlanDay): string {
   if (status === 'skipped') return `${name} is skipped.`;

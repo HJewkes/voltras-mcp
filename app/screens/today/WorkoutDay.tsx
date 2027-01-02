@@ -17,7 +17,7 @@ import { LiftRail, type OpenLift } from './LiftRail';
 import { LiftStrip } from './LiftStrip';
 import { MusclesCard } from './MusclesCard';
 import { NewsCards } from './NewsCards';
-import { shortText, subOf } from './today-model';
+import { isReasonOnCard, shortText, subOf } from './today-model';
 
 const t = getSemanticColors('dark');
 /** Leaves the page's title its room beside the note. */
@@ -33,12 +33,13 @@ export function WorkoutDay({ view, workout, onOpen }: WorkoutProps) {
   const size = useFrameSize();
   const head = { title: 'Today', sub: subOf(view), footer: <StartBar />, onBack: null };
   const actions = <DayActions workout={workout} />;
+  const rows = { lifts: workout.lifts, isReasonOnCard: isReasonOnCard(view.news, workout.lifts) };
   const lastTime = <LastTimeCard name={workout.name} last={workout.lastTime} />;
   if (size === 'phone') {
     return (
       <Screen {...head}>
         <NewsCards news={view.news} />
-        <LiftList lifts={workout.lifts} onOpen={onOpen} />
+        <LiftList {...rows} onOpen={onOpen} />
         {actions}
         <TrendCards lifts={workout.lifts} />
         <MusclesCard muscles={view.muscles} />
@@ -56,7 +57,7 @@ export function WorkoutDay({ view, workout, onOpen }: WorkoutProps) {
             isWide={size === 'wide'}
             left={
               <>
-                <WhyCard lifts={workout.lifts} onOpen={onOpen} />
+                <WhyCard {...rows} onOpen={onOpen} />
                 {lastTime}
               </>
             }
@@ -95,13 +96,24 @@ function StartBar() {
   );
 }
 
+interface RowsProps {
+  lifts: readonly TodayLift[];
+  /** The rows leave their reason off. */
+  isReasonOnCard: boolean;
+  onOpen: OpenLift;
+}
+
 const isByHand = ({ lift }: TodayLift): boolean => lift.freeWeight !== null;
 
-function LiftList({ lifts, onOpen }: { lifts: readonly TodayLift[]; onOpen: OpenLift }) {
+function LiftList({ lifts, isReasonOnCard, onOpen }: RowsProps) {
   return (
     <View testID="lift-list">
       {lifts.map((row) => (
-        <LiftRow key={row.rowId} row={row} onPress={() => onOpen(row.rowId)}>
+        <LiftRow
+          key={row.rowId}
+          row={isReasonOnCard ? { ...row, reason: null } : row}
+          onPress={() => onOpen(row.rowId)}
+        >
           {isByHand(row) && (
             <Words size={15} isDim>
               You log this one.
@@ -115,7 +127,7 @@ function LiftList({ lifts, onOpen }: { lifts: readonly TodayLift[]; onOpen: Open
 }
 
 /** The rail beside it has the sets and loads, so this has the change and its reason. */
-function WhyCard({ lifts, onOpen }: { lifts: readonly TodayLift[]; onOpen: OpenLift }) {
+function WhyCard({ lifts, isReasonOnCard, onOpen }: RowsProps) {
   return (
     <Panel title="What changed and why" gap={0}>
       {lifts.map((row, i) => (
@@ -135,17 +147,22 @@ function WhyCard({ lifts, onOpen }: { lifts: readonly TodayLift[]; onOpen: OpenL
             </Words>
             <LiftBadge row={row} />
           </Between>
-          <Words size={15} isDim>
-            {whyText(row)}
-          </Words>
+          <WhyWords {...{ row, isReasonOnCard }} />
         </Pressable>
       ))}
     </Panel>
   );
 }
-function whyText(row: TodayLift): string {
-  const reason = row.reason?.text ?? 'No reason on record.';
-  return isByHand(row) ? `${reason} You log this one.` : reason;
+
+function WhyWords({ row, isReasonOnCard }: { row: TodayLift; isReasonOnCard: boolean }) {
+  const reason = isReasonOnCard ? [] : [row.reason?.text ?? 'No reason on record.'];
+  const words = [...reason, ...(isByHand(row) ? ['You log this one.'] : [])];
+  if (words.length === 0) return null;
+  return (
+    <Words size={15} isDim>
+      {words.join(' ')}
+    </Words>
+  );
 }
 
 function DayActions({ workout }: { workout: TodayWorkout }) {
