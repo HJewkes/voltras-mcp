@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import type { SetRiskReading } from '../../analytics/set-risk.js';
 import type { Config } from '../../config.js';
 import type { ChannelPublisher } from '../../state/channel-publisher.js';
+import { readSlotLoadState, type LoadStateSlot } from '../../state/load-state.js';
 import { getTierSignal, type Tier, type TierSignalState } from '../../tools/tier-signal.js';
 import {
   speak,
@@ -27,7 +28,7 @@ import { exerciseOf, lifterOf, repsOf, signalsOf, type SetLookupLive } from './s
 /** The slice of server state the cue layer reads; `ServerState` satisfies it. */
 export interface CueLayerState extends TierSignalState {
   config: Pick<Config, 'cueDelivery'>;
-  slots: ReadonlyMap<string, { live: SetLookupLive }>;
+  slots: ReadonlyMap<string, { live: SetLookupLive } & LoadStateSlot>;
 }
 
 export interface CueLayerOptions {
@@ -72,6 +73,8 @@ function buildDeliveryEmitter(state: CueLayerState, opts: CueLayerOptions): Deli
     signalsFor: (context) => withLive(liveOf(context), {}, (l) => signalsOf(l, context.setId)),
     intraSetPermit: riskIntraSetPermit(readingFor),
     setRiskFor: (context) => readingFor(context.slot, context.setId),
+    isUnloaded: () =>
+      [...state.slots.values()].every((slot) => readSlotLoadState(slot) === 'unloaded'),
   });
 }
 

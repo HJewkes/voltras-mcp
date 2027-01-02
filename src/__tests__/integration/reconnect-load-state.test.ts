@@ -53,7 +53,16 @@ class FakeVoltraClient {
   onInProgress = noopListener;
   onSummary = noopListener;
   onSetSummary = noopListener;
-  onSettingsUpdate = noopListener;
+  private settingsListeners = new Set<(settings: object) => void>();
+  onSettingsUpdate(listener: (settings: object) => void): () => void {
+    this.settingsListeners.add(listener);
+    return () => this.settingsListeners.delete(listener);
+  }
+  /** As in the SDK: the listeners hear of it before the client's own motor state follows. */
+  reportMotor(motorState: 'engaged' | 'released'): void {
+    for (const listener of this.settingsListeners) listener({ motorState });
+    this.motorState = motorState === 'released' ? 'unloaded' : 'engaged';
+  }
   onFrame(listener: (frame: unknown) => void): () => void {
     this.frameListeners.add(listener);
     return () => this.frameListeners.delete(listener);
@@ -413,6 +422,18 @@ describe('a reconnect during a set leaves the load unknown, never silent (VW-101
 
     expect(setEnd.motor_stop_note).toMatch(/motor engaged.*device\.unload/s);
     expect((await call(h.mcp, 'device.get_state')).load_state).toBe('loaded');
+  });
+
+  it.each([
+    ['loaded by hand', ['engaged'], 'unknown'],
+    ['loaded and released by hand', ['engaged', 'released'], 'unloaded'],
+  ] as const)('a unit %s, with no frame before the drop, reads so', async (_, reports, load) => {
+    for (const report of reports) device.reportMotor(report);
+    await Promise.resolve();
+    device.dropLink();
+
+    expect((await call(h.mcp, 'device.get_state')).load_state).toBe(load);
+    expect(mayAnyUnitBeLoaded(h.state)).toBe(load !== 'unloaded');
   });
 
   it('raises no warning for a reconnect with nothing loaded before the drop', async () => {

@@ -1,0 +1,64 @@
+name: App
+
+# The phone and iPad app in app/, with its own lockfile. It imports src/ by path, so a change there can break it.
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'src/**']
+  pull_request:
+    branches: [main]
+    paths: ['app/**', 'src/**']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+
+defaults:
+  run:
+    working-directory: app
+
+# The root's packages are never installed here, so shared code that needs one of them fails.
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm test
+
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - name: Bundle for iOS and the browser
+        run: npm run bundle
+      - name: The iOS bundle is compiled for Hermes, the phone's engine
+        run: ls dist/_expo/static/js/ios/*.hbc
+      - name: Shared screens bundle on the app's own React
+        run: npm run check:shared
+      - name: Photograph the browser build
+        run: npm run photograph
+        env:
+          PLAYWRIGHT_CHANNEL: chrome

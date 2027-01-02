@@ -1,7 +1,7 @@
 /**
  * SPA live-overlay slice (VMCP-01.59, Phase 2).
  *
- * An `EventSource` consumer for the sidecar's `GET /api/stream` SSE endpoint,
+ * A consumer of the live events (the sidecar's `GET /api/stream` SSE endpoint),
  * layered ALONGSIDE the authoritative 2000 ms `/api/snapshot` poll (`POLL_INTERVAL_MS`
  * in `main.tsx`). The poll
  * stays the source of truth for structural state; this slice only adds live
@@ -37,6 +37,7 @@ import {
   type LiveSetSignal,
 } from '../../state/live-signal';
 import { type Snapshot } from './adapter';
+import { webSource } from './web-source';
 
 /** The live overlay a consumer renders. Null until the first frame arrives. */
 export interface LiveModel {
@@ -106,7 +107,7 @@ function createSlotState(): SlotState {
 }
 
 /**
- * Start the live SSE overlay. Opens `EventSource('/api/stream')` and drives an
+ * Start the live SSE overlay. Listens to the live events and drives an
  * interpolated {@link LiveModel} to `onModel` at ~20 Hz, returning a disposer.
  *
  * Framework-agnostic (was the `useLiveStream` hook; the anchor/lastRep/activity/commit
@@ -142,11 +143,6 @@ export function createLiveStreamController(
   onIsometricResult?: (signal: LiveIsometricResultSignal) => void,
   onCoachLine?: (signal: LiveCoachLineSignal) => void,
 ): () => void {
-  // EventSource is absent in very old browsers / some test envs — degrade to
-  // poll-only silently rather than throwing.
-  if (typeof EventSource === 'undefined') return () => {};
-
-  const source = new EventSource('/api/stream');
   let raf = 0;
   let disposed = false;
 
@@ -210,8 +206,7 @@ export function createLiveStreamController(
     for (const s of slots.values()) s.lastActivity = now;
   };
 
-  const onPhase = (e: MessageEvent<string>): void => {
-    const data = JSON.parse(e.data) as LivePhaseSignal;
+  const onPhase = (data: LivePhaseSignal): void => {
     const slot = slotOf(data);
     const s = stateFor(slot);
     s.lastActivity = Date.now();
@@ -228,8 +223,7 @@ export function createLiveStreamController(
     commitSlot(slot, s, true);
   };
 
-  const onFlip = (e: MessageEvent<string>): void => {
-    const data = JSON.parse(e.data) as LivePhaseFlip;
+  const onFlip = (data: LivePhaseFlip): void => {
     const slot = slotOf(data);
     const s = stateFor(slot);
     s.lastActivity = Date.now();
@@ -248,8 +242,7 @@ export function createLiveStreamController(
     commitSlot(slot, s, true);
   };
 
-  const onRep = (e: MessageEvent<string>): void => {
-    const data = JSON.parse(e.data) as LiveRepSignal;
+  const onRep = (data: LiveRepSignal): void => {
     const slot = slotOf(data);
     const s = stateFor(slot);
     s.lastRep = data;
@@ -258,8 +251,7 @@ export function createLiveStreamController(
     commitSlot(slot, s, true);
   };
 
-  const onSet = (e: MessageEvent<string>): void => {
-    const data = JSON.parse(e.data) as LiveSetSignal;
+  const onSet = (data: LiveSetSignal): void => {
     const slot = slotOf(data);
     const s = stateFor(slot);
     s.lastActivity = Date.now();
@@ -283,45 +275,46 @@ export function createLiveStreamController(
     touchAll(Date.now());
   };
 
-  const onSnapshotEvent = (e: MessageEvent<string>): void => {
+  const onSnapshotEvent = (snapshot: Snapshot): void => {
     touchAll(Date.now());
-    onSnapshot?.(JSON.parse(e.data) as Snapshot);
+    onSnapshot?.(snapshot);
   };
 
-  // Discrete echo — no anchor/interpolation, no per-slot commit throttling: just decode
-  // and forward. Still touches liveness so an isometric-only quiet spell doesn't flip
+  // Discrete echo — no anchor/interpolation, no per-slot commit throttling: just
+  // forward. Still touches liveness so an isometric-only quiet spell doesn't flip
   // `connected` to false.
-  const onIsometricEvent = (e: MessageEvent<string>): void => {
-    const data = JSON.parse(e.data) as LiveIsometricSignal;
+  const onIsometricEvent = (data: LiveIsometricSignal): void => {
     touchAll(Date.now());
     onIsometric?.(data, slotOf(data));
   };
 
   // Same discrete forward as the phase echo, minus the slot: see `onIsometricResult`.
-  const onIsometricResultEvent = (e: MessageEvent<string>): void => {
-    const data = JSON.parse(e.data) as LiveIsometricResultSignal;
+  const onIsometricResultEvent = (data: LiveIsometricResultSignal): void => {
     touchAll(Date.now());
     onIsometricResult?.(data);
   };
 
   // Same discrete forward again (VW-289). Deliberately does NOT touch liveness: a spoken
   // line proves the trainer is talking, not that a Voltra is still streaming frames.
-  const onCoachLineEvent = (e: MessageEvent<string>): void => {
-    onCoachLine?.(JSON.parse(e.data) as LiveCoachLineSignal);
+  const onCoachLineEvent = (signal: LiveCoachLineSignal): void => {
+    onCoachLine?.(signal);
   };
 
-  source.addEventListener('phase', onPhase);
-  source.addEventListener('phaseflip', onFlip);
-  source.addEventListener('rep', onRep);
-  source.addEventListener('set', onSet);
-  source.addEventListener('hb', onHb);
-  source.addEventListener('snapshot', onSnapshotEvent);
-  source.addEventListener('isometric', onIsometricEvent);
-  source.addEventListener('isometric_result', onIsometricResultEvent);
-  source.addEventListener('coach_line', onCoachLineEvent);
-  // EventSource auto-reconnects honoring the server's `retry:` hint; we just
-  // let the staleness clock flip `connected` to false in the meantime.
-  source.onerror = (): void => commitAll(true);
+  const stop = webSource.listen({
+    phase: onPhase,
+    phaseflip: onFlip,
+    rep: onRep,
+    set: onSet,
+    hb: onHb,
+    snapshot: onSnapshotEvent,
+    isometric: onIsometricEvent,
+    isometric_result: onIsometricResultEvent,
+    coach_line: onCoachLineEvent,
+    // The source comes back on its own; the staleness clock flips `connected` to false meanwhile.
+    lost: () => commitAll(true),
+  });
+  // No live events here: degrade to poll-only silently rather than throwing.
+  if (stop === null) return () => {};
 
   // ONE rAF loop drives every slot: the frame clock is a property of the browser,
   // not of a Voltra. Each slot still interpolates off its own anchor and respects
@@ -336,16 +329,7 @@ export function createLiveStreamController(
   return () => {
     disposed = true;
     cancelAnimationFrame(raf);
-    source.removeEventListener('phase', onPhase);
-    source.removeEventListener('phaseflip', onFlip);
-    source.removeEventListener('rep', onRep);
-    source.removeEventListener('set', onSet);
-    source.removeEventListener('hb', onHb);
-    source.removeEventListener('snapshot', onSnapshotEvent);
-    source.removeEventListener('isometric', onIsometricEvent);
-    source.removeEventListener('isometric_result', onIsometricResultEvent);
-    source.removeEventListener('coach_line', onCoachLineEvent);
-    source.close();
+    stop();
   };
 }
 
