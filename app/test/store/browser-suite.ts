@@ -136,8 +136,13 @@ function storeSuite(): void {
 function describeError(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
   const { actual, expected } = error as { actual?: unknown; expected?: unknown };
-  const values = actual === undefined ? '' : `\n${JSON.stringify({ actual, expected })}`;
-  return `${error.stack}${values}`;
+  try {
+    return actual === undefined
+      ? `${error.stack}`
+      : `${error.stack}\n${JSON.stringify({ actual, expected })}`;
+  } catch {
+    return `${error.stack}`; // The engine's own state points at itself.
+  }
 }
 
 async function runAll(): Promise<Report> {
