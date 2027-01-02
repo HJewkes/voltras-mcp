@@ -12,6 +12,7 @@ import { buildUiActionPayload } from '../../../state/ui-action-event.js';
 import { openTestStore, type SessionStore } from '../../../store/__tests__/open-test-store.js';
 import { makeCueSettings } from '../../cue-settings.js';
 import { FOCUS_LINE_SOURCE } from '../delivery-emitter.js';
+import { READ_BACK_WAIT_MS } from '../../set-read-back.js';
 import { installCueLayer, type CueLayerState } from '../install.js';
 import { focusPhrase, nextSetPhrase } from '../focus-phrases.js';
 import {
@@ -23,9 +24,13 @@ import {
   targetReached,
 } from './delivery-fixtures.js';
 
-const spawned = vi.hoisted(() => ({ lines: [] as string[] }));
+const spawned = vi.hoisted(() => ({
+  lines: [] as string[],
+  isHeld: false,
+  finishLine: [] as (() => void)[],
+}));
 
-// A `say` stand-in that records the line and exits at once, so the speech queue keeps moving.
+// A `say` stand-in that records the line and exits at once, unless the test holds the speaker.
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof ChildProcessModule>();
   return {
@@ -33,7 +38,9 @@ vi.mock('node:child_process', async (importOriginal) => {
     spawn: (_command: string, args: readonly string[]) => {
       spawned.lines.push(args[args.length - 1] ?? '');
       const child = Object.assign(new EventEmitter(), { kill: () => true });
-      setImmediate(() => child.emit('exit', 0));
+      const exit = (): void => void child.emit('exit', 0);
+      if (spawned.isHeld) spawned.finishLine.push(exit);
+      else setImmediate(exit);
       return child;
     },
   };
@@ -65,6 +72,7 @@ function slotReading(motorState: MotorState, live = new LiveState()) {
 function install(
   cueDelivery: 'off' | 'on',
   slots: CueLayerState['slots'] = new Map([['primary', slotReading('engaged')]]),
+  settings = makeCueSettings({ cues: 'on', cuesMidSet: 'on' }),
 ): ChannelPublisher {
   const state = {
     config: { cueDelivery },
@@ -72,7 +80,7 @@ function install(
     slots,
   };
   return installCueLayer(silentPublisher(), state, {
-    settings: makeCueSettings({ cues: 'on', cuesMidSet: 'on' }),
+    settings,
     voiceListenerRef: null,
     coachLine: (line) => spokenSources.push(line.source),
     platform: 'darwin',
@@ -103,14 +111,19 @@ async function settle(): Promise<void> {
 }
 
 beforeEach(() => {
+  // A read-back still waiting when its test ends must not speak in the next one.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   // The legacy tee reads the host platform itself, so pin it for both layers alike.
   Object.defineProperty(process, 'platform', { value: 'darwin' });
   store = openTestStore();
   spokenSources = [];
   spawned.lines = [];
+  spawned.isHeld = false;
+  spawned.finishLine = [];
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   Object.defineProperty(process, 'platform', realPlatform);
   await store.close();
 });
@@ -158,6 +171,109 @@ describe('the line that names the next focus after a set', () => {
       expect(lines).not.toContain(nextSetPhrase('full_range'));
     },
   );
+});
+
+describe.each(['off', 'on'] as const)('the line that reads back a set, flag %s', (flag) => {
+  const COUNT = '5 reps.';
+
+  /** End a five-rep set over two units, and keep hold of both. */
+  async function endSet(left: MotorState, right: MotorState) {
+    const units = {
+      primary: { ...slotReading(left), setStartInFlight: false },
+      right: slotReading(right),
+    };
+    const settings = makeCueSettings({ cues: 'on', cuesMidSet: 'on' });
+    const tee = install(flag, new Map(Object.entries(units)), settings);
+    tee.publish(started(SET_ID));
+    await settle();
+    tee.publish(ended(SET_ID, SHRINKING_RANGE_REPS));
+    await settle();
+    return { units, settings, tee };
+  }
+
+  async function wait(ms: number): Promise<void> {
+    await vi.advanceTimersByTimeAsync(ms);
+    await settle();
+  }
+
+  /** Each read-back spoken: `full`, or the count itself. */
+  function readBacks(): string[] {
+    return spawned.lines
+      .filter((_line, i) => spokenSources[i] === 'set_complete')
+      .map((line) => (line === COUNT ? COUNT : 'full'));
+  }
+
+  it('is the full line once both units read unloaded, and no count follows', async () => {
+    const { units } = await endSet('engaged', 'engaged');
+    await wait(1000);
+    units.primary.client.motorState = 'unloaded';
+    await wait(500);
+    expect(readBacks()).toEqual([]);
+
+    units.right.client.motorState = 'unloaded';
+    await wait(200);
+    expect(readBacks()).toEqual(['full']);
+    await wait(60_000);
+    expect(readBacks()).toEqual(['full']);
+  });
+
+  it.each(['engaged', 'pending', 'unknown'] as const)(
+    'is only the count while one unit still reads %s',
+    async (motorState) => {
+      const { units } = await endSet('unloaded', motorState);
+      await wait(READ_BACK_WAIT_MS - 100);
+      expect(readBacks()).toEqual([]);
+      await wait(200);
+      expect(readBacks()).toEqual([COUNT]);
+
+      units.right.client.motorState = 'unloaded';
+      await wait(60_000);
+      expect(readBacks()).toEqual([COUNT]);
+    },
+  );
+
+  it('is not said when the next set begins first', async () => {
+    const { units, tee } = await endSet('engaged', 'engaged');
+    await wait(1000);
+    tee.publish(started('set-next'));
+    units.primary.client.motorState = 'unloaded';
+    units.right.client.motorState = 'unloaded';
+    await wait(60_000);
+    expect(readBacks()).toEqual([]);
+  });
+
+  it('is not said while the next set is being started', async () => {
+    const { units } = await endSet('engaged', 'engaged');
+    units.primary.setStartInFlight = true;
+    await wait(60_000);
+    expect(readBacks()).toEqual([]);
+  });
+
+  it('is not said when cues are switched off during the wait', async () => {
+    const { settings } = await endSet('engaged', 'engaged');
+    settings.enabled = false;
+    await wait(60_000);
+    expect(readBacks()).toEqual([]);
+  });
+
+  it.each([
+    [
+      'is only the count when another line held it past the wait',
+      READ_BACK_WAIT_MS,
+      false,
+      [COUNT],
+    ],
+    ['is not said when the next set began behind another line', 500, true, []],
+  ])('%s', async (_name, heldMs, isNextSetStarted, expected) => {
+    spawned.isHeld = true;
+    const { tee } = await endSet('unloaded', 'unloaded');
+    await wait(heldMs);
+    if (isNextSetStarted) tee.publish(started('set-next'));
+    spawned.isHeld = false;
+    for (const finish of spawned.finishLine) finish();
+    await wait(60_000);
+    expect(readBacks()).toEqual(expected);
+  });
 });
 
 describe('installCueLayer speech', () => {

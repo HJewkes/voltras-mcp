@@ -46,6 +46,7 @@ import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process'
 
 import { log } from '../logger.js';
 import { SystemSpeakInput, type SystemSpeakInputType } from '../schemas/system.js';
+import type { LineAtTurn } from '../voice/set-read-back.js';
 import { errorResult, textResult, type ToolResult } from './helpers.js';
 
 interface PlaceholderTools {
@@ -249,9 +250,14 @@ export async function speak(
   input: SystemSpeakInputType,
   deps: SpeakDeps,
   source: string = SPEAK_LINE_SOURCE,
+  /** Asked for the words when the speaker is free, in place of `input.text`; `null` says nothing. */
+  atTurn: LineAtTurn = () => input.text,
 ): Promise<ToolResult> {
   if (input.interrupt) interruptInFlight();
-  return schedule(() => play(input, deps, source), input.interrupt);
+  return schedule(() => {
+    const text = atTurn();
+    return text === null ? Promise.resolve(NOT_SPOKEN) : play({ ...input, text }, deps, source);
+  }, input.interrupt);
 }
 
 /** One utterance's tool result, plus when it stops occupying the speaker. */
@@ -259,6 +265,11 @@ interface Playback {
   readonly result: ToolResult;
   readonly finished: Promise<void>;
 }
+
+const NOT_SPOKEN: Playback = {
+  result: textResult({ ok: true, spoken: false }),
+  finished: Promise.resolve(),
+};
 
 /**
  * Take the speaker for one utterance.

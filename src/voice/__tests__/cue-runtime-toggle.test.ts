@@ -51,6 +51,7 @@ function makeTee(
     speakDeps: { platform, spawn: (() => undefined) as unknown as SpeakDeps['spawn'] },
     speak: speakSpy as never,
     selector: new CueSelector({ rng: () => 0 }),
+    readBack: { isUnloaded: () => true, isSetStarting: () => false },
     settings,
   });
   return { tee: new CueTeePublisher(inner, emitter), inner };

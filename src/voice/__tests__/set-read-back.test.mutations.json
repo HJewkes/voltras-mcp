@@ -1,0 +1,47 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the count is never due",
+      "file": "src/voice/set-read-back.ts",
+      "find": "this.isUnloaded() || !isInTime(line)",
+      "replace": "this.isUnloaded()",
+      "kills": ["is only the count, after the wait, when the load is never reported"]
+    },
+    {
+      "name": "an unreadable load counts as unloaded",
+      "file": "src/voice/set-read-back.ts",
+      "find": "    } catch {\n      return false;",
+      "replace": "    } catch {\n      return true;",
+      "kills": ["is only the count when the load cannot be read"]
+    },
+    {
+      "name": "a started set does not cancel the line",
+      "file": "src/voice/set-read-back.ts",
+      "find": "for (const line of this.pending) line.isCancelled = true;",
+      "replace": "",
+      "kills": ["is not said once a quick next set has begun, whatever the units then read"]
+    },
+    {
+      "name": "a set being started is ignored",
+      "file": "src/voice/set-read-back.ts",
+      "find": "line.isCancelled || this.lookups?.isSetStarting() === true",
+      "replace": "line.isCancelled",
+      "kills": ["is not said while the next set is being started"]
+    },
+    {
+      "name": "a late turn still gets the full line",
+      "file": "src/voice/set-read-back.ts",
+      "find": "this.isUnloaded() && isInTime(line) ?",
+      "replace": "this.isUnloaded() ?",
+      "kills": ["is cut to the count when its turn comes too late"]
+    },
+    {
+      "name": "the load is not read again when the turn comes",
+      "file": "src/voice/set-read-back.ts",
+      "find": "this.isUnloaded() && isInTime(line) ?",
+      "replace": "isInTime(line) ?",
+      "kills": ["is cut to the count when a cable was loaded again"]
+    }
+  ]
+}

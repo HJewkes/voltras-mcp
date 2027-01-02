@@ -21,6 +21,7 @@ import { LOCAL_USER_ID } from '../../store/types.js';
 import { installCueTee } from '../cue-emitter.js';
 import type { CueSettings } from '../cue-settings.js';
 import { CueSelector } from '../cue-templates.js';
+import type { ReadBackLookups } from '../set-read-back.js';
 import { DeliveryEmitter, DeliveryTee, type SetContext } from './delivery-emitter.js';
 import { riskIntraSetPermit } from './risk-permit.js';
 import { exerciseOf, lifterOf, repsOf, signalsOf, type SetLookupLive } from './set-lookups.js';
@@ -28,7 +29,7 @@ import { exerciseOf, lifterOf, repsOf, signalsOf, type SetLookupLive } from './s
 /** The slice of server state the cue layer reads; `ServerState` satisfies it. */
 export interface CueLayerState extends TierSignalState {
   config: Pick<Config, 'cueDelivery'>;
-  slots: ReadonlyMap<string, { live: SetLookupLive } & LoadStateSlot>;
+  slots: ReadonlyMap<string, { live: SetLookupLive; setStartInFlight?: boolean } & LoadStateSlot>;
 }
 
 export interface CueLayerOptions {
@@ -45,8 +46,18 @@ export function installCueLayer(
   state: CueLayerState,
   opts: CueLayerOptions,
 ): ChannelPublisher {
-  if (state.config.cueDelivery !== 'on') return installCueTee(inner, opts);
+  if (state.config.cueDelivery !== 'on') {
+    return installCueTee(inner, { ...opts, readBack: loadLookups(state) });
+  }
   return new DeliveryTee(inner, buildDeliveryEmitter(state, opts));
+}
+
+function loadLookups(state: CueLayerState): ReadBackLookups {
+  return {
+    isUnloaded: () =>
+      [...state.slots.values()].every((slot) => readSlotLoadState(slot) === 'unloaded'),
+    isSetStarting: () => [...state.slots.values()].some((slot) => slot.setStartInFlight === true),
+  };
 }
 
 function buildDeliveryEmitter(state: CueLayerState, opts: CueLayerOptions): DeliveryEmitter {
@@ -62,7 +73,7 @@ function buildDeliveryEmitter(state: CueLayerState, opts: CueLayerOptions): Deli
   const readingFor = (slot: string, setId: string): SetRiskReading | undefined =>
     state.slots.get(slot)?.live.setRiskReadingFor(setId);
   return new DeliveryEmitter({
-    speak: (request, source) => speak(request, speakDeps, source),
+    speak: (request, source, atTurn) => speak(request, speakDeps, source, atTurn),
     platform,
     clock: Date.now,
     settings: opts.settings,
@@ -73,8 +84,7 @@ function buildDeliveryEmitter(state: CueLayerState, opts: CueLayerOptions): Deli
     signalsFor: (context) => withLive(liveOf(context), {}, (l) => signalsOf(l, context.setId)),
     intraSetPermit: riskIntraSetPermit(readingFor),
     setRiskFor: (context) => readingFor(context.slot, context.setId),
-    isUnloaded: () =>
-      [...state.slots.values()].every((slot) => readSlotLoadState(slot) === 'unloaded'),
+    ...loadLookups(state),
   });
 }
 

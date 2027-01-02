@@ -308,7 +308,7 @@ describe('DeliveryEmitter', () => {
   });
 
   it('speaks only the set-complete line when a slowdown and the set end share a tick', async () => {
-    const h = harness({ tier: 'beginner' });
+    const h = harness({ tier: 'beginner', isUnloaded: () => true });
     await tick(h, started('work'));
     const [first, second] = reps('work', 2);
     await tick(h, first);

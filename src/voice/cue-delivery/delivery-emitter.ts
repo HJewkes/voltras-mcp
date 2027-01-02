@@ -13,6 +13,7 @@ import type { Tier } from '../../tools/tier-signal.js';
 import { decideCue, type CueDecision } from '../cue-policy.js';
 import type { CueSettings } from '../cue-settings.js';
 import { slotFill, type CueSelector } from '../cue-templates.js';
+import { countLine, SetReadBack, type LineAtTurn } from '../set-read-back.js';
 import {
   admit,
   createLedger,
@@ -63,7 +64,12 @@ export interface SpeakRequest {
   blocking: false;
 }
 
-export type SpeakLine = (request: SpeakRequest, source: string) => Promise<unknown>;
+export type SpeakLine = (
+  request: SpeakRequest,
+  source: string,
+  /** Asked for the words when the speaker is free, in place of `request.text`. */
+  atTurn?: LineAtTurn,
+) => Promise<unknown>;
 
 export interface SetContext {
   slot: string;
@@ -97,6 +103,7 @@ export interface DeliveryEmitterDeps {
   setRiskFor?: (context: SetContext) => SetRiskReading | undefined;
   /** Whether every unit reads unloaded. Without it a cable is taken to be loaded. */
   isUnloaded?: () => boolean;
+  isSetStarting?: () => boolean;
   onDecision?: (record: DeliveryRecord) => void;
 }
 
@@ -105,6 +112,8 @@ interface Candidate {
   text: string;
   interrupt: boolean;
   source: string;
+  /** What is said in place of `text` while a cable may be loaded: the set's count. */
+  count?: string;
 }
 
 interface SlotSet {
@@ -134,8 +143,14 @@ export class DeliveryEmitter {
   private intervals: IntervalState = EMPTY_INTERVAL_STATE;
   private focus: FocusState = EMPTY_FOCUS_STATE;
   private readonly slots = new Map<string, SlotSet>();
+  private readonly readBack: SetReadBack;
 
-  constructor(private readonly deps: DeliveryEmitterDeps) {}
+  constructor(private readonly deps: DeliveryEmitterDeps) {
+    this.readBack = new SetReadBack({
+      isUnloaded: () => this.isSlack(),
+      isSetStarting: () => deps.isSetStarting?.() === true,
+    });
+  }
 
   onEvent(event: ChannelEvent): void {
     const setId = event.meta.set_id;
@@ -168,6 +183,7 @@ export class DeliveryEmitter {
   }
 
   private startSet(context: SetContext): void {
+    this.readBack.setStarted();
     const exerciseId = this.deps.exerciseFor(context);
     const slotSet: SlotSet = {
       setId: context.setId,
@@ -300,6 +316,7 @@ export class DeliveryEmitter {
         text: slotFill(template, decision.slots),
         interrupt: decision.priority === 'urgent',
         source: decision.category,
+        ...(decision.category === 'set_complete' ? { count: countLine(decision.slots.reps) } : {}),
       },
     ];
   }
@@ -347,7 +364,14 @@ export class DeliveryEmitter {
       interrupt: candidate.interrupt,
       blocking: false,
     };
-    void this.deps.speak(request, candidate.source).catch(() => undefined);
+    const say = (atTurn?: LineAtTurn): void =>
+      void this.deps.speak(request, candidate.source, atTurn).catch(() => undefined);
+    if (candidate.count === undefined) return say();
+    this.readBack.setEnded({
+      full: candidate.text,
+      count: candidate.count,
+      say: (atTurn) => say(() => (this.canSpeak() ? atTurn() : null)),
+    });
   }
 }
 

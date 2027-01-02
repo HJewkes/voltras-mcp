@@ -7,6 +7,41 @@
       "find": "[...state.slots.values()].every(",
       "replace": "[...state.slots.values()].some(",
       "kills": ["is the short line while the other unit reads engaged"]
+    },
+    {
+      "name": "the legacy layer cannot read the load",
+      "file": "src/voice/cue-delivery/install.ts",
+      "find": "{ ...opts, readBack: loadLookups(state) }",
+      "replace": "opts",
+      "kills": ["is the full line once both units read unloaded, and no count follows"]
+    },
+    {
+      "name": "the legacy layer misses the next set",
+      "file": "src/voice/cue-emitter.ts",
+      "find": "    if (event.meta.event_type === 'set_started') this.readBack.setStarted();\n",
+      "replace": "",
+      "kills": ["is not said when the next set begins first"]
+    },
+    {
+      "name": "the delivery layer misses the next set",
+      "file": "src/voice/cue-delivery/delivery-emitter.ts",
+      "find": "    this.readBack.setStarted();\n",
+      "replace": "",
+      "kills": ["is not said when the next set begins first"]
+    },
+    {
+      "name": "the legacy layer speaks with cues switched off",
+      "file": "src/voice/cue-emitter.ts",
+      "find": "(this.settings.enabled ? atTurn() : null)",
+      "replace": "atTurn()",
+      "kills": ["is not said when cues are switched off during the wait"]
+    },
+    {
+      "name": "the delivery layer speaks with cues switched off",
+      "file": "src/voice/cue-delivery/delivery-emitter.ts",
+      "find": "(this.canSpeak() ? atTurn() : null)",
+      "replace": "atTurn()",
+      "kills": ["is not said when cues are switched off during the wait"]
     }
   ]
 }
