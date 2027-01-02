@@ -3,7 +3,6 @@
 
 import type { VoltraManager } from '@voltras/node-sdk';
 
-import { reportingMockManager } from '../../src/adapter/reporting-mock';
 import { loadConfig, type Config } from '../../src/config';
 import { installDashboardControl } from '../../src/control/install';
 import { configureLogger, log } from '../../src/logger';
@@ -17,6 +16,7 @@ import { SlotBindingsStore } from '../../src/state/slot-bindings';
 import { SqliteSessionStore } from '../../src/store/sqlite-store';
 import { openAppDriver } from '../store/expo-driver';
 import type { AppSignal, Leaving } from './leaving';
+import { PracticePair } from './practice-units';
 import { openUnitManager, UNIT_SETTINGS } from './real-units';
 import { makeLeaving, makeUnits, OpenSets } from './unit-parts';
 import type { Units } from './units';
@@ -50,6 +50,8 @@ export interface Runtime {
   readonly units: Units;
   /** What became of the units and the sets when the app was left. */
   readonly leaving: Leaving;
+  /** What a lifter does by hand on the practice units. Null when real units are in use. */
+  readonly practice: PracticePair | null;
 }
 
 interface Running {
@@ -98,11 +100,12 @@ async function open(parts: RuntimeParts): Promise<Running> {
   const config = loadConfig(UNIT_SETTINGS);
   configureLogger(config);
   const store = SqliteSessionStore.openOn(await openAppDriver(databaseName), databaseName);
-  const manager = openUnitManager(reportingMockManager);
+  const built: { practice: PracticePair | null } = { practice: null };
+  const manager = openUnitManager(() => (built.practice = new PracticePair()).manager);
   try {
     const state = await assemble(config, manager, store, parts);
     wireEventBridge(state);
-    return run(state, parts);
+    return run(state, parts, built.practice);
   } catch (error) {
     manager.dispose();
     await store.close();
@@ -111,14 +114,18 @@ async function open(parts: RuntimeParts): Promise<Running> {
 }
 
 /** Last, so a unit is read only once everything that reports on it is wired. */
-function run(state: ServerState, { app, sync }: RuntimeParts): Running {
+function run(
+  state: ServerState,
+  { app, sync }: RuntimeParts,
+  practice: PracticePair | null,
+): Running {
   const sets = new OpenSets(state);
-  const units = makeUnits(state, sets);
+  const units = makeUnits(state, sets, (onlySide) => practice?.haveOn(onlySide));
   const leaving = makeLeaving(state, app, units, sets);
   const stops = [startLoadRecorder(state), units.start(), leaving.start()];
   if (sync !== undefined) stops.push(tellSync(sync, app));
   sync?.started(state);
-  return { runtime: { state, units, leaving }, sets, sync, stops };
+  return { runtime: { state, units, leaving, practice }, sets, sync, stops };
 }
 
 /** Tells the sync when the app is left and when it is back. Gives what ends that. */

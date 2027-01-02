@@ -12,7 +12,7 @@ import {
   MockBLEAdapter,
 } from '@voltras/node-sdk/testing';
 
-class ReportingMockAdapter extends MockBLEAdapter {
+export class ReportingMockAdapter extends MockBLEAdapter {
   private state = { ...DEFAULT_SIMULATED_STATE, motorEngaged: false };
 
   override async write(data: Uint8Array): Promise<void> {
@@ -21,9 +21,18 @@ class ReportingMockAdapter extends MockBLEAdapter {
     if (!isStart && !isSame(data, Workout.STOP)) return;
     this.state.motorEngaged = isStart;
     // A real unit answers after the write has ended, and the client counts on that order.
-    setTimeout(() => {
-      if (this.isLinkAlive()) super.emitNotification(buildCoreStateReply(this.state));
-    }, 0);
+    setTimeout(() => this.reportCable(this.state.motorEngaged), 0);
+  }
+
+  /** What the cable holds now, loaded or not. */
+  protected get cable(): { isLoaded: boolean; weightLbs: number } {
+    return { isLoaded: this.state.motorEngaged, weightLbs: this.state.weight };
+  }
+
+  /** As when the lifter loads or unloads the cable on the unit itself. */
+  protected reportCable(isLoaded: boolean): void {
+    this.state.motorEngaged = isLoaded;
+    if (this.isLinkAlive()) super.emitNotification(buildCoreStateReply(this.state));
   }
 
   /** The SDK's mock puts its own idea of the motor in its state report. This one replaces it. */
