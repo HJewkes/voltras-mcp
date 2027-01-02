@@ -9,10 +9,10 @@
 //
 // Methods on `SqliteSessionStore` never call this; they go through `atomically`.
 
-import type { DatabaseSync } from 'node:sqlite';
+import type { SqlDriver } from './driver.js';
 
 /** Runs `fn` inside `BEGIN` / `COMMIT`; on a throw, rolls back and rethrows the original error. */
-export function inMigrationTransaction<T>(db: DatabaseSync, fn: () => T): T {
+export function inMigrationTransaction<T>(db: Pick<SqlDriver, 'exec'>, fn: () => T): T {
   db.exec('BEGIN');
   try {
     const result = fn();

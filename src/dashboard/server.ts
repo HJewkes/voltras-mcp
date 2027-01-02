@@ -174,35 +174,18 @@ import {
   buildMuscleWeekView,
   buildSessionPlanView,
   buildSessionSummary,
-  buildSessionPaceView,
-  buildSnapshotView,
-  toSnapshotBarRig,
-  type SnapshotBarRig,
   composeSessionTitle,
   deriveExerciseTargets,
   lastTimeEfforts,
-  recordWithEffort,
-  replayedOpenSet,
-  replayedRecord,
-  resolveCompletedSetName,
-  withEffort,
   resolveSummarySessionId,
   startOfCalendarWeekIso,
-  type CompletedWorkingSet,
   type DashboardSessionStore,
-  type DeviceEntry,
   type MusclePlanTemplateRow,
   type MusclePlanView,
   type MuscleRecoveryView,
   type MuscleWeekView,
   type PrescriptionView,
-  type SessionPaceView,
   type SessionPlanRows,
-  type RestEffort,
-  type SnapshotCompletedSet,
-  type SnapshotRest,
-  type SnapshotSet,
-  type SnapshotResponse,
   type TierView,
 } from './read-models/index.js';
 import type { DashboardCatalogEntry } from './read-models/catalog-entry.js';
@@ -258,21 +241,9 @@ import { readUnreviewed } from '../analytics/session-review.js';
 import { readOnlyTestSessions } from './read-models/test-only-sessions.js';
 import { log } from '../logger.js';
 import { getTierSignal, type TierSignalState } from '../tools/tier-signal.js';
-import { setPurposeOf } from '../store/set-purpose.js';
-import { readConfirmedLoadAt } from '../state/confirmed-load.js';
 import type { LiveSignalHub } from '../state/live-signal.js';
-import { shownLoadState, type LoadMemory, type RememberedLoad } from '../state/load-record.js';
-import type { LoadStateSlot } from '../state/load-state.js';
-import {
-  adjustRest,
-  RestAdjustment,
-  type CurrentRest,
-  type RestReading,
-} from '../state/rest-adjustment.js';
-import type { ReplayRecord } from '../state/replay-record.js';
 import type { RestTimerRegistry } from '../state/rest-timer.js';
 import type { ChannelPublisher } from '../state/channel-publisher.js';
-import { readFreshness, type Freshness } from '../control/freshness.js';
 import { controlIncludes, type DashboardControl } from '../control/release-load.js';
 import type { CommandReport, CommandSource, ControlCommand } from '../control/run-command.js';
 import { publishCommandEvent, publishUiAction } from '../state/ui-action-event.js';
@@ -291,41 +262,22 @@ import {
   readRestTapInput,
   type RestActionName,
 } from './rest-routes.js';
-import type {
-  DeviceSnapshot,
-  ActiveSession,
-  ActiveSet,
-  CompletedSetRecord,
-} from '../state/live-state.js';
+import type { ActiveSession } from '../state/live-state.js';
 import {
   LOCAL_USER_ID,
   type StoredDietPhase,
   type StoredSession,
   type StoredPlannedExercise,
-  type StoredProgramAssignment,
-  type StoredExerciseSetup,
-  type StoredRig,
   type StoredPriority,
   type StoredSet,
   type StoredTrainingProfile,
   type StoredTrainingWeek,
-  type SetupCard,
   type SessionStore,
-  type UnitCoupling,
 } from '../store/types.js';
 import { statedCardCoupling } from '../store/bar-efforts.js';
 import { scopeSessionSetsToExerciseId, scopeSetsToLifter } from '../store/set-scope.js';
-import { completedSetsForExercise, resolveRestLength } from '../analytics/rest-defaults.js';
-import {
-  getReferenceSetupCard,
-  getStatedCoupling,
-  getStatedRigId,
-} from '../analytics/setup-cards.js';
 import type { LiftUnitsSource } from '../plan/lift-units.js';
 import type { NextLoadStore } from '../tools/plan-tools.js';
-import { couplingAtClose } from '../tools/set-coupling.js';
-import { exerciseFatigueStop, type FatigueStop } from '../state/velocity-loss-intent.js';
-import { findPlannedExerciseForSession } from '../store/planned-exercise-for-session.js';
 import type { SessionKindFilter } from '../store/session-kind.js';
 import { localDate, todayLocal } from '../analytics/training-days.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
@@ -333,6 +285,15 @@ import { fetchMesocycle, type MesocycleStore } from './read-models/mesocycle.js'
 import { readSessionCheckin, type SessionCheckinStore } from './read-models/session-checkin.js';
 import { readTopBanner, type BannerStore } from './read-models/banners.js';
 import { readWeightOverview, type WeightOverviewStore } from './read-models/weight-overview.js';
+import { openLiveFeed } from './live-feed.js';
+import {
+  buildSnapshotWithRev,
+  restSecondsLeft,
+  runningRest,
+  type SnapshotCatalogEntry,
+  type SnapshotState,
+  type SnapshotStore,
+} from './snapshot-builder.js';
 import { parseActivityQuery, readActivity } from './activity.js';
 import { parseSessionReviewQuery, readSessionReview } from './session-review-api.js';
 
@@ -385,21 +346,7 @@ export type LoopbackRoutes = (
  * locally (rather than `Pick<ServerState, ...>`) keeps the test fakes simple
  * — they don't have to fabricate a full ServerState shape.
  */
-export interface DashboardServerState {
-  slots: ReadonlyMap<
-    string,
-    {
-      live: {
-        snapshotDevice(): DeviceSnapshot;
-        snapshotSession(): ActiveSession | undefined;
-        snapshotSet(): ActiveSet | undefined;
-        /** VW-70 completed-set read. Optional so pre-VW-70 test fakes stay minimal. */
-        snapshotCompletedSets?(): CompletedSetRecord[];
-        /** The open set's headline rep count (VW-1084). Optional so test fakes stay minimal. */
-        liveRepCount?(): number | undefined;
-      };
-    } & MaybeLoadState
-  >;
+export interface DashboardServerState extends SnapshotState {
   /**
    * The store slice the dashboard reads. `listSessions` is the only hard
    * requirement; the planning + session-read methods are optional so the server
@@ -418,21 +365,6 @@ export interface DashboardServerState {
       to?: string;
       kind?: SessionKindFilter;
     }): Promise<StoredSession[]>;
-    getPlannedExercisesForTemplate?(templateId: string): Promise<StoredPlannedExercise[]>;
-    /** Plan assignments attached to a session — feeds the active-exercise prescription. */
-    getAssignmentsForSession?(sessionId: string): Promise<StoredProgramAssignment[]>;
-    /**
-     * The active exercise's confirmed setup cards (VW-275), read for the
-     * `expectedSetupCard` snapshot field. Optional for the same reason the plan
-     * methods are — a fake without it degrades to the digest-seeded default
-     * (or nothing) rather than failing.
-     */
-    listExerciseSetups?(filter: {
-      userId: string;
-      exerciseId: string;
-    }): Promise<StoredExerciseSetup[]>;
-    /** One rig (VW-1107), for the load on a shared bar. Optional for the same reason. */
-    getRig?(id: string): Promise<StoredRig | undefined>;
     /** The declared diet phase covering a window — `history.trend`'s own read (VW-330). */
     getDietPhaseCovering?(
       userId: string,
@@ -441,8 +373,6 @@ export interface DashboardServerState {
     ): Promise<StoredDietPhase | undefined>;
     /** Self-reported training background, read for the early-phase flag (VW-330). */
     getTrainingProfile?(userId: string): Promise<StoredTrainingProfile | undefined>;
-    /** The reps in reserve reported on a set (VW-499). Without it the question is not asked. */
-    getReportedRir?: SessionStore['getReportedRir'];
     /** Last time's session of an exercise, for the derived prescription (VW-642). */
     getMostRecentSessionIdForExercise?: SessionStore['getMostRecentSessionIdForExercise'];
     /** The action audit trail (VW-502). Optional for the same reason the rest are. */
@@ -450,7 +380,8 @@ export interface DashboardServerState {
     completeUiAction?: ActionStore['completeUiAction'];
     /** The feed behind `GET /api/activity` (VW-893). */
     listActivity?: SessionStore['listActivity'];
-  } & Partial<DashboardPlanStore> &
+  } & SnapshotStore &
+    Partial<DashboardPlanStore> &
     Partial<DashboardSessionStore> &
     Partial<NextLoadStore> &
     Partial<SessionCheckinStore> &
@@ -465,18 +396,7 @@ export interface DashboardServerState {
    * loopback snapshot JSON respects confidentiality NF-07.
    */
   exercises?: {
-    getById(id: string):
-      | {
-          name?: string;
-          muscleGroups: string[];
-          secondaryMuscleGroups?: string[];
-          movementPattern?: string;
-          /** False for a lift no unit measures (VW-1176). */
-          cableEquivalent?: boolean;
-          /** Feeds the digest-seeded {@link SetupCard} default (VW-275) when nothing is confirmed. */
-          cableSetup?: { cablePath: string };
-        }
-      | undefined;
+    getById(id: string): SnapshotCatalogEntry | undefined;
     /**
      * Catalog browse/search for the plan builder (VW-120). Optional for the same
      * reason `exercises` itself is — a fake without them yields an empty catalog
@@ -495,8 +415,6 @@ export interface DashboardServerState {
    * serves a valid, heartbeat-only `text/event-stream` in that case.
    */
   liveSignals?: LiveSignalHub;
-  /** The taps on the running rest (VW-1128). Optional: the rest routes answer 501 without it. */
-  restAdjustment?: RestAdjustment;
   /** The opt-in `rest_status` ticks, which a skip cancels. */
   restTimers?: Pick<RestTimerRegistry, 'cancel'>;
   /** Where the coach hears a dashboard write (VW-1129). Optional: without it none is published. */
@@ -507,18 +425,6 @@ export interface DashboardServerState {
    * keep working — the action route answers 501 without it, rather than 500.
    */
   actionTools?: CapturedTools;
-  /** What a screen may do to the units (VW-848). Without it every control route refuses. */
-  control?: DashboardControl;
-  /** Set only while replaying a stored moment (VW-1060). */
-  replay?: ReplayRecord;
-  /** What was last seen on each unit (VW-1281). Without it a slot reads as it did before. */
-  loadMemory?: LoadMemory;
-  /** The units that are away and may hold a load. */
-  rememberedLoads?: () => RememberedLoad[];
-  /** The server has begun to stop. */
-  isStopping?: boolean;
-  /** That stop may leave a load on. */
-  mayLeaveLoadOn?: boolean;
 }
 
 /** Default `?limit=` for `/api/exercises`; the seed catalog is ~30 entries. */
@@ -1754,19 +1660,6 @@ async function tellCoach(
   }
 }
 
-/** What the ring shows now, or undefined with no rest running. */
-async function restSecondsLeft(state: DashboardServerState): Promise<number | undefined> {
-  const { rest } = await resolveSetGuidance(state, gatherSnapshotState(state));
-  if (rest === undefined || rest.elapsedMs === null) return undefined;
-  return Math.max(0, Math.ceil(rest.seconds - rest.elapsedMs / 1000));
-}
-
-/** The rest a tap may change: none while a set is open on any unit. */
-function runningRest(state: DashboardServerState): CurrentRest | undefined {
-  const { activeSet, completedSets } = gatherSnapshotState(state);
-  return activeSet === undefined ? findCurrentRest(completedSets) : undefined;
-}
-
 function sendActionOutcome(res: ServerResponse, outcome: ActionOutcome): void {
   sendJson(res, outcome.status, outcome.body);
 }
@@ -1924,8 +1817,13 @@ async function handlePlanMutation(
     sendJson(res, 400, { error: 'invalid_input', message: device.error });
     return;
   }
-  const units = liftUnitsSource(state);
-  const run = (): Promise<HandlerOutcome> => runPlanRoute(store, units, route, payload);
+  const runOn = (planStore: typeof store): Promise<HandlerOutcome> =>
+    runPlanRoute(
+      planStore,
+      liftUnitsSource({ store: planStore, exercises: state.exercises }),
+      route,
+      payload,
+    );
   const actionName = PLAN_ROUTE_ACTION_NAMES[route.kind];
   const summaryJson = commandSummaryJson(actionName, payload);
   const { sessionId } = activeSessionContext(state);
@@ -1933,7 +1831,7 @@ async function handlePlanMutation(
     // No audit table (a test fake, an older store): the write still happens.
     // Degrading to an unaudited write is better than refusing the plan builder,
     // and every real store has the methods.
-    sendPlanOutcome(res, await run());
+    sendPlanOutcome(res, await runOn(store));
     return;
   }
   const outcome = await executeAudited(
@@ -1950,7 +1848,7 @@ async function handlePlanMutation(
       ...(summaryJson === undefined ? {} : { summaryJson }),
       ...(sessionId === undefined ? {} : { sessionId }),
       inputHash: hashInput({ route: route.kind, id: 'id' in route ? route.id : null, payload }),
-      run,
+      run: (tx) => runOn(tx),
     },
     { store, tools: state.actionTools ?? new Map(), now: () => new Date() },
   );
@@ -1972,7 +1870,11 @@ export const PLAN_ROUTE_ACTION_NAMES: Record<PlanRoute['kind'], string> = {
 };
 
 /** What a planned weight's reading needs. No card store reads as unreadable, never as no card. */
-function liftUnitsSource(state: DashboardServerState): LiftUnitsSource {
+function liftUnitsSource(
+  state: Pick<DashboardServerState, 'store'> & {
+    exercises?: DashboardServerState['exercises'] | undefined;
+  },
+): LiftUnitsSource {
   const list = state.store.listExerciseSetups?.bind(state.store);
   return {
     store: {
@@ -2197,27 +2099,7 @@ function serveStream(res: ServerResponse, state: DashboardServerState): void {
   // `retry:` hints the browser's EventSource auto-reconnect backoff (3 s).
   res.write('retry: 3000\n\n');
   writeSseEvent(res, 'hb', { t: Date.now() });
-  // VW-70: replay the current authoritative snapshot immediately on connect so a
-  // late-joining or reconnecting client catches up on the active set AND the
-  // session's completed sets without waiting for the next `set` boundary — SSE
-  // has no event backlog, so without this a client that connects between sets
-  // sees only heartbeats until the next set starts.
-  pushSnapshot(res, state);
-
-  const unsubscribe = state.liveSignals?.subscribe((event) => {
-    // Verbatim forwarder. The originating slot (VW-48) is already a field ON
-    // the payload — stamped by `LiveSignalEmitter` — so there is nothing to
-    // merge here, and no way for a future signal field to go missing because
-    // someone forgot to add it to a per-event-type merge. Additive for existing
-    // single-Voltra clients (`live-stream.ts`), which JSON.parse the body and
-    // simply ignore the extra `slot` key; a dual-aware client demuxes on it.
-    writeSseEvent(res, event.type, event.data);
-    // A set lifecycle boundary is a structural transition: push the fresh
-    // snapshot so the client updates structure without waiting for the poll.
-    if (event.type === 'set' || event.type === 'rest' || event.type === 'stopping') {
-      pushSnapshot(res, state);
-    }
-  });
+  const closeFeed = openLiveFeed(state, (event, data) => writeSseEvent(res, event, data));
   const heartbeat = setInterval(() => {
     writeSseEvent(res, 'hb', { t: Date.now() });
   }, STREAM_HEARTBEAT_MS);
@@ -2226,401 +2108,13 @@ function serveStream(res: ServerResponse, state: DashboardServerState): void {
 
   res.on('close', () => {
     clearInterval(heartbeat);
-    unsubscribe?.();
+    closeFeed();
   });
 }
 
 /** Serialize one SSE frame: a named `event:` plus its JSON `data:` payload. */
 function writeSseEvent(res: ServerResponse, event: string, data: unknown): void {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-}
-
-/**
- * Fire-and-forget a `snapshot` SSE push. `buildSnapshotWithRev` is async (the
- * VW-275 setup-card lookup), but the stream itself is not — a socket-open
- * callback returns immediately and this write lands whenever the snapshot
- * resolves, same as any other out-of-band push on this connection.
- */
-function pushSnapshot(res: ServerResponse, state: DashboardServerState): void {
-  void buildSnapshotWithRev(state).then((snapshot) => writeSseEvent(res, 'snapshot', snapshot));
-}
-
-/** The synchronous slice of `buildSnapshotWithRev` — everything but the setup-card lookup. */
-interface GatheredSnapshotState {
-  devices: DeviceEntry[];
-  session: ActiveSession | undefined;
-  activeSet: SnapshotSet | undefined;
-  completedSets: SnapshotCompletedSet[];
-  activeExercise: ReturnType<NonNullable<DashboardServerState['exercises']>['getById']>;
-  exerciseId: string | undefined;
-  /** Read with the sets, so `rev` orders a rest tap like any other live state (VW-1128). */
-  restReading: RestReading;
-}
-
-/** What a slot's load state is read from (VW-1143). Test fakes leave the client out. */
-type MaybeLoadState = Omit<LoadStateSlot, 'client'> & Partial<Pick<LoadStateSlot, 'client'>>;
-
-function hasClient(slot: MaybeLoadState): slot is LoadStateSlot {
-  return slot.client !== undefined;
-}
-
-/**
- * Gather the live device/session/set state (and the active exercise's catalog
- * entry) from every slot. Synchronous, which is what lets `buildSnapshotWithRev`
- * stamp `rev` immediately after this runs — see its own docstring for why that
- * ordering matters. It sends nothing to a unit; reading a load state may drop a
- * load doubt that the unit has already settled (`readSlotLoadState`).
- */
-function gatherSnapshotState(state: DashboardServerState): GatheredSnapshotState {
-  const devices: DeviceEntry[] = [];
-  let session: ActiveSession | undefined;
-  let activeSet: SnapshotSet | undefined;
-  let completedSets: SnapshotCompletedSet[] = [];
-  for (const [slotId, slot] of state.slots) {
-    // Per-slot sets (VW-71): each slot's OWN active + completed sets ride on its
-    // device entry so a bilateral (dual-Voltra) view reads per-limb telemetry. The
-    // top-level `sets` below still reports the primary slot's for the single view.
-    const device = slot.live.snapshotDevice();
-    const liveSet = slot.live.snapshotSet();
-    const replayed = state.replay?.slots[slotId] !== undefined;
-    const slotActive =
-      liveSet === undefined
-        ? undefined
-        : replayed
-          ? replayedOpenSet(liveSet)
-          : withEffort(liveSet, device, slot.live.liveRepCount?.());
-    const shape = replayed ? replayedRecord : recordWithEffort;
-    const slotCompleted = (slot.live.snapshotCompletedSets?.() ?? []).map((record) =>
-      resolveCompletedSetName(shape(record), catalogEntry(state, record.exerciseId)),
-    );
-    const loadConfirmedAt = state.control?.level === 'load' ? readConfirmedLoadAt(slot) : undefined;
-    devices.push({
-      slotId,
-      device,
-      sets: { active: slotActive ?? null, completed: slotCompleted },
-      ...(loadConfirmedAt === undefined ? {} : { loadConfirmedAt }),
-      ...(replayed || !hasClient(slot) ? {} : { loadState: shownLoadState(state, slot) }),
-    });
-    // First slot wins for session/set — single-session contract today; if
-    // a future slot has its own active session/set, the snapshot still
-    // reports the primary one (devices[] always carries every slot).
-    if (session === undefined) {
-      const slotSession = slot.live.snapshotSession();
-      if (slotSession !== undefined) {
-        session = slotSession;
-        // Completed sets belong to the session that owns them — read them from
-        // the same slot (VW-70). Optional-chained so a minimal test fake without
-        // the method degrades to no completed sets rather than throwing.
-        completedSets = slotCompleted;
-      }
-    }
-    if (activeSet === undefined) {
-      activeSet = slotActive;
-    }
-  }
-  const exerciseId = session?.exerciseId;
-  const activeExercise = catalogEntry(state, exerciseId);
-  const restReading = readRest(state, completedSets, activeSet !== undefined);
-  return { devices, session, activeSet, completedSets, activeExercise, exerciseId, restReading };
-}
-
-/** The last completed set with reps, which is the set a rest follows. */
-function lastSetWithReps(completedSets: readonly SnapshotCompletedSet[]): ActiveSet | undefined {
-  return completedSets
-    .map((record) => record.set)
-    .filter((set) => set.endedAt !== undefined && set.reps.length > 0)
-    .at(-1);
-}
-
-/** The rest after {@link lastSetWithReps}, or undefined before the session's first one. */
-function findCurrentRest(completedSets: readonly SnapshotCompletedSet[]): CurrentRest | undefined {
-  const last = lastSetWithReps(completedSets);
-  if (last?.endedAt === undefined) return undefined;
-  return { restId: last.setId, endedAtMs: Date.parse(last.endedAt) };
-}
-
-/**
- * The rest as the page may show it: none while a set is open on any unit, the same rule a tap
- * is held to. The adjustment is read either way, so an armed set that closes with no reps
- * gives the lifter's taps back.
- */
-function readRest(
-  state: DashboardServerState,
-  completedSets: readonly SnapshotCompletedSet[],
-  isSetOpen: boolean,
-): RestReading {
-  const reading = (state.restAdjustment ?? new RestAdjustment()).read(
-    findCurrentRest(completedSets),
-  );
-  return isSetOpen ? { restId: null, elapsedMs: null, taps: [] } : reading;
-}
-
-/** The catalog entry for an exercise id, or undefined with no id, no catalog, or no match. */
-function catalogEntry(
-  state: DashboardServerState,
-  exerciseId: string | undefined,
-): GatheredSnapshotState['activeExercise'] {
-  return exerciseId && state.exercises ? state.exercises.getById(exerciseId) : undefined;
-}
-
-/**
- * The active exercise's reference setup card at exercise start (VW-275).
- * `undefined` with no active exercise, no wired `listExerciseSetups`, or no
- * catalog lookup — the snapshot then shows no card rather than a fabricated one.
- */
-async function resolveExpectedSetupCard(
-  state: DashboardServerState,
-  exerciseId: string | undefined,
-): Promise<SetupCard | undefined> {
-  if (exerciseId === undefined) return undefined;
-  // Bound rather than destructured: `SqliteSessionStore#listExerciseSetups` reads
-  // `this.db`, so calling the detached method loses its receiver.
-  const listExerciseSetups = state.store.listExerciseSetups?.bind(state.store);
-  if (listExerciseSetups === undefined || state.exercises === undefined) return undefined;
-  return getReferenceSetupCard({ listExerciseSetups }, state.exercises, {
-    userId: LOCAL_USER_ID,
-    exerciseId,
-  });
-}
-
-/**
- * How the active exercise's two units are joined (VW-1105), by the rule a closing set
- * freezes: the card's stated coupling, else the catalog's bar default. The wall reads it to
- * draw one lane for a shared bar; nothing that arms, loads or releases a unit reads it. A
- * failed card read falls back to the catalog default rather than failing the snapshot.
- */
-async function resolveUnitCoupling(
-  state: DashboardServerState,
-  exerciseId: string | undefined,
-): Promise<UnitCoupling | undefined> {
-  if (exerciseId === undefined) return undefined;
-  const listExerciseSetups = state.store.listExerciseSetups?.bind(state.store);
-  const stated =
-    listExerciseSetups === undefined
-      ? undefined
-      : await getStatedCoupling(
-          { listExerciseSetups },
-          { userId: LOCAL_USER_ID, exerciseId },
-        ).catch(() => undefined);
-  return couplingAtClose(stated, exerciseId, false);
-}
-
-/**
- * The rig the active exercise's card names on a shared bar (VW-1112), for the wall's load on
- * the bar. `null` on a bar that names no rig, or whose rig cannot be read: the wall then says
- * the bar weight is not measured. `undefined` off a bar. Display only.
- */
-async function resolveBarRig(
-  state: DashboardServerState,
-  exerciseId: string | undefined,
-  unitCoupling: UnitCoupling | undefined,
-): Promise<SnapshotBarRig | null | undefined> {
-  if (unitCoupling !== 'rigid' || exerciseId === undefined) return undefined;
-  const listExerciseSetups = state.store.listExerciseSetups?.bind(state.store);
-  const getRig = state.store.getRig?.bind(state.store);
-  if (listExerciseSetups === undefined || getRig === undefined) return null;
-  try {
-    const rigId = await getStatedRigId(
-      { listExerciseSetups },
-      { userId: LOCAL_USER_ID, exerciseId },
-    );
-    const rig = rigId === undefined ? undefined : await getRig(rigId);
-    return rig === undefined ? null : toSnapshotBarRig(rig);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * The session's pace against its attached plan (VW-290). `undefined` — and so a
- * null `sessionPace` and a hidden rail footer — whenever there is nothing to
- * estimate from: no session, no planning store wired, or no template attached.
- *
- * Only TEMPLATE assignments are costed, the same ones `fetchSessionPlan`
- * prescribes from: a lone planned-exercise assignment prescribes one exercise,
- * which is not a session's worth of plan to pace against.
- */
-async function resolveSessionPace(
-  state: DashboardServerState,
-  gathered: GatheredSnapshotState,
-): Promise<SessionPaceView | undefined> {
-  const { session, completedSets, activeSet } = gathered;
-  const { getAssignmentsForSession, getPlannedExercisesForTemplate } = state.store;
-  if (session === undefined || !getAssignmentsForSession || !getPlannedExercisesForTemplate) {
-    return undefined;
-  }
-  const assignments = await getAssignmentsForSession.call(state.store, session.sessionId);
-  const planned: StoredPlannedExercise[] = [];
-  for (const assignment of assignments) {
-    if (assignment.workoutTemplateId === undefined) continue;
-    planned.push(
-      ...(await getPlannedExercisesForTemplate.call(state.store, assignment.workoutTemplateId)),
-    );
-  }
-  const pace = buildSessionPaceView(
-    {
-      startedAt: session.startedAt,
-      nowMs: Date.now(),
-      planned,
-      completedWorkingSets: workingSetsForPace(completedSets),
-      liveSetActive: activeSet !== undefined,
-    },
-    state.exercises,
-  );
-  return pace ?? undefined;
-}
-
-/**
- * The active exercise's stop threshold (VW-440) and the rest to count down (VW-441).
- * Rest follows `timer.start`'s rule exactly: the exercise of the last completed set,
- * else the session's, through the same {@link resolveRestLength}. The lifter's taps go on
- * top (VW-1128).
- */
-async function resolveSetGuidance(
-  state: DashboardServerState,
-  gathered: GatheredSnapshotState,
-): Promise<{ fatigueStop: FatigueStop; rest?: SnapshotRest }> {
-  const { session, completedSets, restReading } = gathered;
-  if (session === undefined) return { fatigueStop: exerciseFatigueStop(undefined) };
-  const planned = (exerciseId: string | undefined) =>
-    exerciseId === undefined
-      ? Promise.resolve(undefined)
-      : findPlannedForDashboard(state.store, session.sessionId, exerciseId);
-  const fatigueStop = exerciseFatigueStop((await planned(session.exerciseId))?.trainingIntent);
-  const sets = completedSets.map((record) => record.set);
-  const restExerciseId = lastSetWithReps(completedSets)?.exerciseId ?? session.exerciseId;
-  if (restExerciseId === undefined) {
-    const unplanned = resolveRestLength({ planned: undefined, exerciseSets: [] });
-    return { fatigueStop, rest: { ...adjustRest(unplanned, restReading), effort: null } };
-  }
-  const rest = resolveRestLength({
-    planned: await planned(restExerciseId),
-    exerciseSets: completedSetsForExercise(sets, session.exerciseId, restExerciseId),
-  });
-  const effort = await resolveRestEffort(state, completedSets, restReading);
-  return { fatigueStop, rest: { ...adjustRest(rest, restReading), effort } };
-}
-
-/** The effort question about the set this rest follows, when that set can take an answer. */
-async function resolveRestEffort(
-  state: DashboardServerState,
-  completedSets: readonly SnapshotCompletedSet[],
-  { restId }: RestReading,
-): Promise<RestEffort | null> {
-  const set = lastSetWithReps(completedSets);
-  if (restId === null || set?.exerciseId === undefined || setPurposeOf(set) !== 'working') {
-    return null;
-  }
-  if (state.store.getReportedRir === undefined) return null;
-  return { reported: (await state.store.getReportedRir(restId)) ?? null };
-}
-
-/** The shared planned-exercise lookup, when the store slice carries all three reads it needs. */
-function findPlannedForDashboard(
-  store: DashboardServerState['store'],
-  sessionId: string,
-  exerciseId: string,
-): Promise<StoredPlannedExercise | undefined> {
-  const { getAssignmentsForSession, getPlannedExercisesForTemplate, getPlannedExercise } = store;
-  if (!getAssignmentsForSession || !getPlannedExercisesForTemplate || !getPlannedExercise) {
-    return Promise.resolve(undefined);
-  }
-  return findPlannedExerciseForSession(
-    {
-      getAssignmentsForSession: (id) => getAssignmentsForSession.call(store, id),
-      getPlannedExercisesForTemplate: (id) => getPlannedExercisesForTemplate.call(store, id),
-      getPlannedExercise: (id) => getPlannedExercise.call(store, id),
-    },
-    sessionId,
-    exerciseId,
-  );
-}
-
-/**
- * Logged sets that advance the plan. Warm-up / probe / technique rungs do not
- * (VW-260), and neither does a 0-rep set — an armed-then-abandoned set the
- * inactivity watchdog force-closed, which the rail already drops from its own
- * "sets done" tally. Counting one would make the two disagree.
- */
-function workingSetsForPace(completed: readonly CompletedSetRecord[]): CompletedWorkingSet[] {
-  return completed
-    .filter(
-      (record) =>
-        record.set.reps.length > 0 &&
-        (record.set.setPurpose === undefined || record.set.setPurpose === 'working'),
-    )
-    .map((record) => ({
-      exerciseId: record.set.exerciseId,
-      endedAtMs: Date.parse(record.set.endedAt ?? record.set.startedAt),
-    }));
-}
-
-/**
- * Monotonic send-order sequence stamped on every snapshot the server hands out —
- * over both `/api/snapshot` (poll) and the `snapshot` SSE push. Assigned
- * synchronously, immediately after {@link gatherSnapshotState} runs and BEFORE
- * the async setup-card lookup — JS is single-threaded, so nothing can interleave
- * between gathering the live state and stamping `rev` for it, and a higher `rev`
- * therefore always reflects live state gathered no earlier. (The setup-card
- * lookup below is the one part of this response NOT captured by that ordering —
- * confirmed setups change far less often than device/session state, so a rare
- * stale card is the acceptable side of that trade.) The client keeps the last
- * `rev` it applied and drops anything not strictly newer, so a slow in-flight
- * poll can never clobber a fresh push (or vice-versa), and the completed-set
- * fold never sees a set boundary twice.
- */
-let snapshotRev = 0;
-
-/** The authoritative snapshot plus its ordering stamp — the shape both channels send. */
-type RevSnapshot = SnapshotResponse & { rev: number };
-
-async function buildSnapshotWithRev(state: DashboardServerState): Promise<RevSnapshot> {
-  const gathered = gatherSnapshotState(state);
-  const rev = ++snapshotRev;
-  const control = state.control?.level ?? 'off';
-  // Both before any wait, so they are as old as the live state above.
-  const freshness = snapshotFreshness(state);
-  const remembered = state.rememberedLoads?.() ?? [];
-  const { isStopping, mayLeaveLoadOn } = state;
-  const mayBeLoaded = remembered.length > 0 || state.control?.mayBeLoaded();
-  // Every field resolved below is one a replay names as unknown (VW-1060).
-  if (state.replay !== undefined) {
-    return { ...buildSnapshotView({ ...gathered, replay: state.replay, control }), rev };
-  }
-  const expectedSetupCard = await resolveExpectedSetupCard(state, gathered.exerciseId);
-  const sessionPace = await resolveSessionPace(state, gathered);
-  const guidance = await resolveSetGuidance(state, gathered);
-  const unitCoupling = await resolveUnitCoupling(state, gathered.exerciseId);
-  const barRig = await resolveBarRig(state, gathered.exerciseId, unitCoupling);
-  const nextExercise = await state.control?.nextExercise();
-  const restNext = await state.control?.restNext(nextExercise ?? null);
-  const workoutOffer = await state.control?.workoutOffer();
-  const offeredLoad = await state.control?.offeredLoad();
-  return {
-    ...buildSnapshotView({
-      ...gathered,
-      ...guidance,
-      control,
-      mayBeLoaded,
-      rememberedLoads: remembered,
-      isStopping,
-      mayLeaveLoadOn,
-      freshness,
-      nextExercise,
-      restNext,
-      workoutOffer,
-      offeredLoad,
-      ...(unitCoupling !== undefined ? { unitCoupling } : {}),
-      ...(barRig !== undefined ? { barRig } : {}),
-      ...(expectedSetupCard !== undefined ? { expectedSetupCard } : {}),
-      ...(sessionPace !== undefined ? { sessionPace } : {}),
-    }),
-    rev,
-  };
-}
-
-function snapshotFreshness({ control, slots }: DashboardServerState): Freshness | undefined {
-  return control && readFreshness(slots.values(), control.bootId, Date.now());
 }
 
 async function fetchHistory(
