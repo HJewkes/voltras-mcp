@@ -84,7 +84,7 @@ styles file per platform, and builds at the same time overwrite it.
 `startRuntime` opens the database and connects nothing. `stopRuntime` saves an open set, ends the links
 and closes the database; the workout stays open in it. `check:store` runs a whole workout this way, with
 a restart halfway. It gives the engine's state, the units (`units.ts`) and what became of them when the
-app was left (`leaving.ts`). A sync joins through `SyncParts`.
+app was left (`leaving.ts`). A sync joins through `RuntimeSync`.
 
 ## Real units
 
