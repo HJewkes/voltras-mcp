@@ -1,7 +1,7 @@
 # The phone and iPad app
 
-An empty app for now. It opens on one screen that says it is a practice build. It has no Bluetooth
-code and cannot connect to a unit.
+An empty app for now. It opens on one screen that says it is a practice build. It cannot connect to a
+unit: the Bluetooth code is in `bluetooth/`, and no screen uses it yet.
 
 ## See it in the iPhone simulator
 
