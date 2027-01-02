@@ -1,0 +1,9 @@
+[
+  "src/analytics/deload-ladder.ts",
+  "src/analytics/re-entry.ts",
+  "src/coaching/progression.ts",
+  "src/plan/block-calendar.ts",
+  "src/plan/lint-plan.ts",
+  "src/plan/muscle-frequency.ts",
+  "src/plan/specialization.ts"
+]

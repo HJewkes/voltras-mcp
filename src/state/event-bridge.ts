@@ -118,7 +118,8 @@ import {
   getPhaseMeanVelocity,
   getRepRangeOfMotion,
 } from '@voltras/workout-analytics';
-import { randomUUID } from 'node:crypto';
+import { bytesToHex } from '../host/bytes.js';
+import { randomUUID } from '../host/ids.js';
 
 import { selectSetReps } from './live-state.js';
 import { deviceRepCount } from './device-rep-count.js';
@@ -647,7 +648,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           capturedAt: Date.now(),
           type: 'raw_frame',
           payload: {
-            bytesHex: Buffer.from(data).toString('hex'),
+            bytesHex: bytesToHex(data),
             bytesLength: data.length,
           },
         });
@@ -1015,7 +1016,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           schemaVersion: payload.schemaVersion,
           setCounter: payload.setCounter,
           repCount: payload.repCount,
-          rawHex: Buffer.from(payload.raw).toString('hex'),
+          rawHex: bytesToHex(payload.raw),
           rawLength: payload.raw.length,
         },
       });
@@ -1043,7 +1044,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
             targetWeightTenths: payload.targetWeightTenths,
             repCount: payload.repCount,
             totalPullMovingTimeMs: payload.totalPullMovingTimeMs,
-            rawHex: Buffer.from(payload.raw).toString('hex'),
+            rawHex: bytesToHex(payload.raw),
             rawLength: payload.raw.length,
           },
         }),
@@ -1145,7 +1146,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
           meanReturnForceTenths: payload.meanReturnForceTenths,
           meanReturnSpeedMmPerSec: payload.meanReturnSpeedMmPerSec,
           pullVolumeRawTenths: payload.pullVolumeRawTenths,
-          rawHex: Buffer.from(payload.raw).toString('hex'),
+          rawHex: bytesToHex(payload.raw),
           rawLength: payload.raw.length,
         },
       });

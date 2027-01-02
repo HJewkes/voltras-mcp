@@ -22,9 +22,7 @@
 // can never crash bootstrap or block a connect; the binding is rewritten on
 // the next `slot_bind` call.
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
-
+import { readTextFile, replaceTextFile } from '../host/text-file.js';
 import { log } from '../logger.js';
 
 export type PhysicalSide = 'left' | 'right';
@@ -88,16 +86,15 @@ export class SlotBindingsStore {
   }
 
   private load(): void {
-    let raw: string;
+    let raw: string | undefined;
     try {
-      raw = readFileSync(this.path, 'utf8');
+      raw = readTextFile(this.path);
     } catch (err: unknown) {
-      // ENOENT is the common path — first-run users have no file yet.
-      const code = (err as { code?: string } | null)?.code;
-      if (code === 'ENOENT') return;
       log.warn(`slot-bindings: read failed at ${this.path}; starting empty`, err);
       return;
     }
+    // The common path: a first run has no file yet.
+    if (raw === undefined) return;
     let parsed: unknown;
     try {
       parsed = JSON.parse(raw);
@@ -230,20 +227,14 @@ export class SlotBindingsStore {
   }
 
   /**
-   * Atomic write: serialise to a sibling tmpfile then rename over the live
-   * path so a crash mid-write can't leave a half-written file behind. The
-   * parent directory is created if missing (matches the SQLite open path's
-   * implicit-mkdir behaviour at `~/.voltras/`).
+   * Atomic write, so a crash mid-write can't leave a half-written file behind.
    */
   private write(): void {
     const payload: BindingsFile = {
       version: CURRENT_VERSION,
       bindings: this.list(),
     };
-    mkdirSync(dirname(this.path), { recursive: true });
-    const tmp = `${this.path}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
-    renameSync(tmp, this.path);
+    replaceTextFile(this.path, `${JSON.stringify(payload, null, 2)}\n`);
   }
 
   /** Best-effort variant of `write` for the single-entry mutators. */

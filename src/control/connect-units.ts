@@ -11,6 +11,7 @@
 
 import { z } from 'zod';
 
+import { quietTimer } from '../host/timers.js';
 import { log } from '../logger.js';
 import { readSlotLoadState } from '../state/load-state.js';
 import type { ServerState } from '../state/server-state.js';
@@ -310,7 +311,7 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T | undefined> {
   let timer: NodeJS.Timeout | undefined;
   const limit = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => resolve(undefined), ms);
-    timer.unref();
+    quietTimer(timer);
   });
   try {
     return await Promise.race([work, limit]);
