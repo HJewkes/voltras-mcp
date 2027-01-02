@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { needsLine } from '../../../src/ui/planner/attachment-words';
-import type { AnswerResult,DraftLiftView, PlanLoad } from '../../../src/ui/planner/types';
+import type { AnswerResult, DraftLiftView, PlanLoad } from '../../../src/ui/planner/types';
 import {
   buildView,
   draftView,
