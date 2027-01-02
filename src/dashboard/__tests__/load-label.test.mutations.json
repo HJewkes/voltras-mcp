@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "one loaded unit of a bar is missed",
-      "file": "src/dashboard/spa/panels/live-view.ts",
+      "file": "src/ui/live/live-view.ts",
       "find": "units.some(({ loadState }) => loadState === 'loaded')",
       "replace": "units.every(({ loadState }) => loadState === 'loaded')",
       "kills": [
@@ -13,7 +13,7 @@
     },
     {
       "name": "one released unit frees the bar",
-      "file": "src/dashboard/spa/panels/live-view.ts",
+      "file": "src/ui/live/live-view.ts",
       "find": "units.every(({ loadState }) => loadState === 'unloaded')",
       "replace": "units.some(({ loadState }) => loadState === 'unloaded')",
       "kills": [
@@ -23,7 +23,7 @@
     },
     {
       "name": "a bar with a missing setting reads as free",
-      "file": "src/dashboard/spa/panels/live-view.ts",
+      "file": "src/ui/live/live-view.ts",
       "find": " && barTotalLbs(snapshot) !== null",
       "replace": "",
       "kills": [
@@ -32,14 +32,14 @@
     },
     {
       "name": "another slot speaks for the unit shown",
-      "file": "src/dashboard/spa/panels/live-view.ts",
+      "file": "src/ui/live/live-view.ts",
       "find": "snapshot.devices.filter((entry) => entry.device === device)",
       "replace": "snapshot.devices",
       "kills": ["the words beside the weight are about the one unit whose weight is shown"]
     },
     {
       "name": "an old answer calls a cable free",
-      "file": "src/dashboard/spa/panels/live-view.ts",
+      "file": "src/ui/live/live-view.ts",
       "find": "pollStatus === 'ok' ? loadStateOf(snapshot) : 'unknown'",
       "replace": "loadStateOf(snapshot)",
       "kills": ["the words beside the weight never call a cable free on an old answer"]

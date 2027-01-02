@@ -401,7 +401,7 @@ snapshot on `/api/stream`.
 way to stop a set: it travels over the network and Bluetooth, and either can fail. **The unit's
 own controls are the stop.** Every page
 shows a "Release load" button beside that line during a set, and between sets while a unit may
-still be loaded (`src/dashboard/spa/control/ReleaseLoad.tsx`). A phone needs it held for 1 second.
+still be loaded (`src/ui/control/ReleaseLoad.tsx`). A phone needs it held for 1 second.
 
 It is off unless [`VMCP_DASHBOARD_CONTROL`](/reference/environment-variables) is `release` or
 higher. While it is off, both ports answer 403 `control_off`.
@@ -442,13 +442,13 @@ Every page shows a banner while the list is not empty, and during a stop that ma
 While the
 banner shows and no unit is connected, the button is hidden, because a release has nothing to
 reach: a call then releases nothing and answers `{ ok: false, sides: [] }`
-(`src/dashboard/spa/control/release-load.ts`<!-- anchor: export function hasNoUnitToRelease -->).
+(`src/ui/control/release-load.ts`<!-- anchor: export function hasNoUnitToRelease -->).
 
 Each entry of `devices` has its own `loadState`, at every level: `loaded`, `unloaded` or `unknown`,
 which may be loaded. A unit that is not connected reads `unknown`, unless it reported its release
 before the link closed. Before the first set the page says "Set to 40 lbs" only on a fresh `unloaded`,
 "Loaded" on `loaded`, and "May be loaded" otherwise
-(`src/dashboard/spa/live-page/EmptyLiveView.tsx`). A shared bar takes the worse of its two units.
+(`src/ui/live/EmptyLiveView.tsx`). A shared bar takes the worse of its two units.
 `weightLbs` is only what a unit is set to.
 
 ## Stop the server
@@ -473,8 +473,8 @@ Every other control route is a command: one `POST` for one thing a tap may do be
 **[Connect](#connect), [Start workout](#start-workout), [End workout](#end-workout),
 [Next exercise](#next-exercise), [Skip exercise](#skip-exercise),
 [Apply planned load](#apply-planned-load) and [Step the load](#step-the-load)**. The live page has buttons for the three workout commands
-(`src/dashboard/spa/control/WorkoutButtons.tsx`), and one for connecting, with or without a
-planned workout (`src/dashboard/spa/control/Connect.tsx`). This is what they share (`src/control/run-command.ts`).
+(`src/ui/control/WorkoutButtons.tsx`), and one for connecting, with or without a
+planned workout (`src/ui/control/Connect.tsx`). This is what they share (`src/control/run-command.ts`).
 
 The body is `{ actionId, freshness }`, and any fields of the command's own. An unknown field
 answers 400 `invalid_input`. `freshness` is the object of that name in `/api/snapshot`, sent back
@@ -613,7 +613,7 @@ sends nothing to a unit**, so it also runs while a load is still on, and a remem
 counts as one. A set that was open when the server died was never stored. It is not made up:
 `mayHaveLostSet` says that there may have been one, and `false` does not prove that there was none.
 
-The start screen shows Continue from it (`src/dashboard/spa/control/Unfinished.tsx`). While `blocked`
+The start screen shows Continue from it (`src/ui/control/Unfinished.tsx`). While `blocked`
 is set, Continue cannot be tapped and its `message` is on the screen. End workout is always there.
 
 `result` is the same as for End workout below, with `mayHaveLostSet`.

@@ -5,14 +5,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { RestView } from '../spa/live-page/RestView.js';
-import { restBasisCaption, restCaption } from '../spa/live-page/live-copy.js';
+import { RestView } from '../../ui/live/RestView.js';
+import { restBasisCaption, restCaption } from '../../ui/live/live-copy.js';
 import type {
   CompletedSet,
   RestBasisModel,
   RestTapModel,
   SessionModel,
-} from '../spa/live-page/model.js';
+} from '../../ui/live/model.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 
 const SET: CompletedSet = {

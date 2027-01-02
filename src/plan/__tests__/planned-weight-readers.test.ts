@@ -13,7 +13,7 @@ import { UNIT_LADDER } from '../../analytics/bar-target.js';
 import { workOutOffer, type OfferFacts } from '../../control/offered-load.js';
 import { buildSessionSummary } from '../../dashboard/read-models/session-summary.js';
 import type { SessionSummaryExercise } from '../../dashboard/read-models/session-summary-view.js';
-import { nextLoad } from '../../dashboard/spa/planner/session-summary-model.js';
+import { nextLoad } from '../../ui/summary/session-summary-model.js';
 import type { ServerState } from '../../state/server-state.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 import { LOCAL_USER_ID, type StoredPlannedExercise } from '../../store/types.js';
@@ -162,7 +162,7 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
     [
       'dashboard/read-models/session-summary-view.ts',
       'dashboard/spa/planner/planner-model.ts',
-      'dashboard/spa/planner/session-summary-model.ts',
+      'ui/summary/session-summary-model.ts',
     ],
   ],
   [
@@ -208,7 +208,7 @@ const LISTED: readonly (readonly [string, readonly string[]])[] = [
   ],
   [
     "Another number: the live set's own target.",
-    ['dashboard/spa/adapter.ts', 'dashboard/spa/panels/exercise-hero-view.ts'],
+    ['dashboard/spa/adapter.ts', 'ui/live/exercise-hero-view.ts'],
   ],
   ['Names it in a comment only.', ['store/working-sets.ts']],
 ];

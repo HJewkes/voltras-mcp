@@ -8,7 +8,7 @@ sources:
   - src/schemas/device.ts
   - src/schemas/isometric.ts
   - docs/push-events.md
-  - src/dashboard/spa/live-page/IsometricWalkthrough.tsx
+  - src/ui/live/IsometricWalkthrough.tsx
   - src/state/live-signal.ts
   - README.md
 lastVerified: 2026-09-30
@@ -219,7 +219,7 @@ and disappears the instant its `stop` event lands, with no lingering on the term
 phase. A wall showing nothing extra during an assessment means no hold is in progress
 right then, whether between trials or between sides.
 
-<!-- src/dashboard/spa/live-page/IsometricWalkthrough.tsx -->
+<!-- src/ui/live/IsometricWalkthrough.tsx -->
 
 ## Bilateral imbalance
 

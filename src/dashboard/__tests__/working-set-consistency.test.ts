@@ -20,11 +20,7 @@ import type { SessionSummaryDeps } from '../read-models/session-summary.js';
 import { NO_RETURN_RULES } from './fixtures/next-load-store.js';
 import { selectWorkingSets } from '../../store/working-sets.js';
 import type { StoredSet, StoredSession } from '../../store/types.js';
-import {
-  workingCompletedSets,
-  type CompletedSet,
-  type SessionModel,
-} from '../spa/live-page/model.js';
+import { workingCompletedSets, type CompletedSet, type SessionModel } from '../../ui/live/model.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 
 /** One rep of real WA samples so the fatigue/verdict calls don't throw. */

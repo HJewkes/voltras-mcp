@@ -1,6 +1,6 @@
 // Contract test for `metrics.compute fatigue.verdict` (VW-313): the MCP
 // pipeline must return the exact same verdict the SPA's live fatigue card
-// renders (`dashboard/spa/panels/fatigue-view.ts`) for the same underlying
+// renders (`ui/live/fatigue-view.ts`) for the same underlying
 // reps — a cheat-rep set (ROM alarm overriding clean velocity) and a plain
 // "good" set. Both sides run REAL `@voltras/workout-analytics` reps (no
 // mocked analytics), so this pins actual output equality, not just plumbing.
@@ -25,7 +25,7 @@ class FakeVoltraSDKError extends Error {
 vi.mock('@voltras/node-sdk', () => ({ VoltraSDKError: FakeVoltraSDKError }));
 
 const { registerMetricsTools } = await import('../metrics-tools.js');
-const { mapStoreToFatigueModel } = await import('../../dashboard/spa/panels/fatigue-view.js');
+const { mapStoreToFatigueModel } = await import('../../ui/live/fatigue-view.js');
 const { initialAccumulatorState } = await import('../../dashboard/spa/adapter.js');
 
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -33,7 +33,7 @@ import type { ServerState } from '../../state/server-state.js';
 import type { StoredSet } from '../../store/types.js';
 import type { ToolResult } from '../helpers.js';
 import type { Snapshot } from '../../dashboard/spa/adapter.js';
-import type { LiveViewSources } from '../../dashboard/spa/panels/live-view.js';
+import type { LiveViewSources } from '../../ui/live/live-view.js';
 
 // --- Real-rep fixture builder (same shape as spa-fatigue-view.test.ts) -----
 

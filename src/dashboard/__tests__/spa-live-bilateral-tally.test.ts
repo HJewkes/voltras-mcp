@@ -15,8 +15,8 @@ import {
   type Snapshot,
   type SnapshotCompletedSet,
 } from '../spa/adapter.js';
-import { deriveRailExercises, workingCompletedSets } from '../spa/live-page/model.js';
-import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
+import { deriveRailExercises, workingCompletedSets } from '../../ui/live/model.js';
+import { mapStoreToDashboardModel } from '../../ui/live/live-view.js';
 
 function buildReps(repCount: number): Rep[] {
   let set = createSet();

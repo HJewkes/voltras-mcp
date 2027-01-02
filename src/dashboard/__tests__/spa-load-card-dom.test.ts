@@ -16,10 +16,10 @@ import {
   OFFER,
   rest,
   unit,
-} from '../spa/control/__tests__/load-card-fixture.js';
+} from '../../ui/control/__tests__/load-card-fixture.js';
 import type { LiveModel } from '../spa/live-stream.js';
-import type * as Lock from '../spa/control/control-lock.js';
-import type * as Taps from '../spa/control/load-taps.js';
+import type * as Lock from '../../ui/control/control-lock.js';
+import type * as Taps from '../../ui/control/load-taps.js';
 import type * as Store from '../spa/store.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -170,8 +170,8 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', serve);
   document.body.innerHTML = '<div id="root"></div>';
   ({ dashboardStore: store } = await import('../spa/store.js'));
-  taps = await import('../spa/control/load-taps.js');
-  lock = await import('../spa/control/control-lock.js');
+  taps = await import('../../ui/control/load-taps.js');
+  lock = await import('../../ui/control/control-lock.js');
   served = resting();
   // The app's own 2 s poll goes on a clock that never moves. The page shows the time it opened
   // at, and some tests look for a stray 35 on it.

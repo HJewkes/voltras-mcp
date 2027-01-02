@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   deriveIsometricVerdictCard,
   VERDICT_CARD_DWELL_MS,
-} from '../spa/live-page/isometric-verdict-model.js';
+} from '../../ui/live/isometric-verdict-model.js';
 import type { LiveIsometricResultSignal, LiveIsometricSignal } from '../../state/live-signal.js';
 
 const OCCURRED_AT = 1_000_000;

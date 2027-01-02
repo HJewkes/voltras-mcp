@@ -4,7 +4,7 @@
  * 4-week mean, broken where the readings are more than 21 days apart. Pure.
  */
 import type { WaistReading, WeeklyChange } from '../../read-models/weight-overview.js';
-import { convertMass, type MassUnit } from '../live-page/mass.js';
+import { convertMass, type MassUnit } from '../../../ui/live/mass.js';
 import {
   clampLabelX,
   dayMs,

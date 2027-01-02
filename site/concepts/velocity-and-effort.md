@@ -14,10 +14,10 @@ sources:
   - src/state/effort-context.ts
   - src/store/rir-velocity-candidates.ts
   - src/store/sqlite-store.ts
-  - src/dashboard/spa/live-page/fatigue-state.ts
-  - src/dashboard/spa/panels/fatigue-view.ts
+  - src/ui/live/fatigue-state.ts
+  - src/ui/live/fatigue-view.ts
   - src/dashboard/read-models/session-summary.ts
-  - src/dashboard/spa/planner/SessionSummaryPage.tsx
+  - src/ui/summary/SessionSummaryPage.tsx
   - src/config.ts
   - docs/failure-anchor-harvest.md
   - package.json
@@ -169,20 +169,20 @@ That cue is off by default (`src/config.ts`<!-- anchor: 'VOLTRAS_EFFORT_CUE', 'o
 ## What the dashboard shows today
 
 The live fatigue card shows velocity loss against your set's stop threshold
-(`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: settled.length < 2 ? null : getSetVelocityLossPct({ reps: settled as Rep[] }); -->, `src/dashboard/spa/live-page/fatigue-state.ts`<!-- anchor: velocity_loss_exceeded -->).
+(`src/ui/live/fatigue-view.ts`<!-- anchor: settled.length < 2 ? null : getSetVelocityLossPct({ reps: settled as Rep[] }); -->, `src/ui/live/fatigue-state.ts`<!-- anchor: velocity_loss_exceeded -->).
 It also shows a verdict word: good, slowing, grinding or form breakdown. That verdict comes from
 velocity loss, range of motion and tempo, not from an RIR estimate
-(`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: velocity/ROM/tempo -->, `src/tools/metrics-tools.ts`<!-- anchor: "`fatigue.verdict` (VW-313) (setId) — the same multi-dimension fatigue verdict the SPA's " + -->).
+(`src/ui/live/fatigue-view.ts`<!-- anchor: velocity/ROM/tempo -->, `src/tools/metrics-tools.ts`<!-- anchor: "`fatigue.verdict` (VW-313) (setId) — the same multi-dimension fatigue verdict the SPA's " + -->).
 
 It shows no RPE or RIR number yet. The card has a place for an RPE number, but the dashboard
 passes it no value, so it shows a dash. The RPE and RIR values are withheld until a trusted fitted profile reaches the wall (VW-485)
-(`src/dashboard/spa/panels/fatigue-view.ts`<!-- anchor: rpe: null -->). This is a deliberate hold, not a missing
+(`src/ui/live/fatigue-view.ts`<!-- anchor: rpe: null -->). This is a deliberate hold, not a missing
 calculation: the analytics above already compute an estimate.
 
 The session summary works the same way. It shows each exercise's fatigue verdict and velocity
 figures, shows no RPE or RIR figure, and marks the gap "RIR · Calibrating"
 (`src/dashboard/read-models/session-summary.ts`<!-- anchor: No RIR or RPE -->,
-`src/dashboard/spa/planner/summary/SummaryHeader.tsx`). The verdict's words come from
+`src/ui/summary/SummaryHeader.tsx`). The verdict's words come from
 the titan design library the dashboard depends on (`package.json`<!-- anchor: "@titan-design/react-ui" -->).
 
 ## Where the maths lives

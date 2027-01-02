@@ -17,14 +17,14 @@ import {
   type PrescriptionView,
   type Snapshot,
 } from '../spa/adapter.js';
-import { type LiveViewSources } from '../spa/panels/live-view.js';
-import { mapStoreToLiveStrip } from '../spa/panels/live-strip-view.js';
+import { type LiveViewSources } from '../../ui/live/live-view.js';
+import { mapStoreToLiveStrip } from '../../ui/live/live-strip-view.js';
 import { type Route } from '../spa/routing.js';
 import type { ResolvedRest } from '../../analytics/rest-defaults.js';
-import { setFatigueState } from '../spa/live-page/fatigue-state.js';
-import { velocityLossPct } from '../spa/live-page/model.js';
-import { mapStoreToFatigueModel } from '../spa/panels/fatigue-view.js';
-import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
+import { setFatigueState } from '../../ui/live/fatigue-state.js';
+import { velocityLossPct } from '../../ui/live/model.js';
+import { mapStoreToFatigueModel } from '../../ui/live/fatigue-view.js';
+import { mapStoreToDashboardModel } from '../../ui/live/live-view.js';
 import type { LiveModel as StoreLiveModel } from '../spa/live-stream.js';
 import type { TrainingIntent } from '../../schemas/set.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';

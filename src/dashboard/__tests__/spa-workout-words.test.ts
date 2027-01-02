@@ -6,8 +6,8 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import type { WorkoutNotice } from '../spa/control/workout-taps.js';
-import { noticeWords } from '../spa/control/workout-words.js';
+import type { WorkoutNotice } from '../../ui/control/workout-taps.js';
+import { noticeWords } from '../../ui/control/workout-words.js';
 
 const say = (notice: WorkoutNotice): string => Object.values(noticeWords(notice)).join(' ');
 const CHECK_FIRST = 'Not confirmed. Look at this screen before you try again.';

@@ -7,7 +7,7 @@
  * when it does not fit. Pure.
  */
 import type { LabMasses } from '../../read-models/lab-masses.js';
-import { convertMass, type MassUnit } from '../live-page/mass.js';
+import { convertMass, type MassUnit } from '../../../ui/live/mass.js';
 import { dayMs, labelWidth, type Domain } from './chart-geometry.js';
 import {
   bandTitle,

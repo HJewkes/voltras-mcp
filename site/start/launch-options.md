@@ -238,7 +238,7 @@ Only the unit's own report of a release removes it, and it does not expire.
 
 After a restart, a banner at the top of every page says for example "May still be loaded: 40 lb
 each", with how long ago that was seen. It goes when the unit connects, and has no close button
-(`src/dashboard/spa/panels/LoadBanner.tsx`). While no unit is connected, "Release load" is hidden,
+(`src/ui/live/LoadBanner.tsx`). While no unit is connected, "Release load" is hidden,
 because it has nothing to reach. The server never calls a unit unloaded because it knows nothing
 about it.
 

@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RestAdjustment, adjustRest, type CurrentRest } from '../../state/rest-adjustment.js';
 import type { Snapshot } from '../spa/adapter.js';
 import { LivePagePanel } from '../spa/panels/LivePagePanel.js';
-import { mapStoreToLiveStrip } from '../spa/panels/live-strip-view.js';
+import { mapStoreToLiveStrip } from '../../ui/live/live-strip-view.js';
 import { dashboardStore } from '../spa/store.js';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

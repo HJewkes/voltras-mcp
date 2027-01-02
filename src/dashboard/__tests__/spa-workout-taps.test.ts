@@ -17,7 +17,7 @@ vi.hoisted(() => {
 
 import type { Snapshot } from '../spa/adapter.js';
 import { forgetWriteToken } from '../spa/api-client.js';
-import { isLocked, lock, lockStore, unlock } from '../spa/control/control-lock.js';
+import { isLocked, lock, lockStore, unlock } from '../../ui/control/control-lock.js';
 import {
   ask,
   cancelQuestion,
@@ -25,7 +25,7 @@ import {
   isWorkoutBusy,
   workoutStore,
   type WorkoutQuestion,
-} from '../spa/control/workout-taps.js';
+} from '../../ui/control/workout-taps.js';
 import { dashboardStore } from '../spa/store.js';
 
 const FRESHNESS = {

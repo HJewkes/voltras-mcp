@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { loadWords, refusalWords, shortLoad, totalWords } from '../spa/control/load-words.js';
+import { loadWords, refusalWords, shortLoad, totalWords } from '../../ui/control/load-words.js';
 
 describe('the words for a load', () => {
   it.each([

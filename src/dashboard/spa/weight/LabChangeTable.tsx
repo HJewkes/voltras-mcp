@@ -5,7 +5,7 @@
 import React from 'react';
 
 import type { LabChange } from '../../read-models/lab-masses.js';
-import type { MassUnit } from '../live-page/mass.js';
+import type { MassUnit } from '../../../ui/live/mass.js';
 import { SPACE } from '../planner/design.js';
 import { WEIGHT_CHART_COLORS as C } from './chart-colors.js';
 import { labChangeRows, TOO_SMALL, TOO_SMALL_NOTE } from './lab-change-text.js';

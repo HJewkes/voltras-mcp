@@ -7,7 +7,7 @@ import React from 'react';
 import { Typography } from '@titan-design/react-ui';
 
 import type { HeldDay, WeightMilestoneView } from '../../read-models/weight-overview.js';
-import type { MassUnit } from '../live-page/mass.js';
+import type { MassUnit } from '../../../ui/live/mass.js';
 import { SPACE } from '../planner/design.js';
 import { WEIGHT_CHART_COLORS as C } from './chart-colors.js';
 import { dayText, massText, milestoneLabel, reachedText } from './weight-model.js';

@@ -5,7 +5,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { IsometricWalkthrough } from '../spa/live-page/IsometricWalkthrough.js';
+import { IsometricWalkthrough } from '../../ui/live/IsometricWalkthrough.js';
 import type { LiveIsometricSignal } from '../../state/live-signal.js';
 
 function signal(over: Partial<LiveIsometricSignal> = {}): LiveIsometricSignal {

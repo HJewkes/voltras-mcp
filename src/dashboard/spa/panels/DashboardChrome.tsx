@@ -39,10 +39,10 @@ import { buildSessionState } from '../adapter';
 import { routeHash, type Route } from '../routing';
 import { isOnTheMac } from '../devices/devices-model';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage';
-import { ChromeTopBar } from './ChromeTopBar';
-import { LoadBanner } from './LoadBanner';
+import { ChromeTopBar } from '../../../ui/live/ChromeTopBar';
+import { LoadBanner } from '../../../ui/live/LoadBanner';
 import { PinnedLiveStripSlot } from './PinnedLiveStripSlot';
-import { StopLine } from './StopLine';
+import { StopLine } from '../../../ui/live/StopLine';
 
 /**
  * Nav key ⇄ route. The nav rail renders exactly these, in this order: what is

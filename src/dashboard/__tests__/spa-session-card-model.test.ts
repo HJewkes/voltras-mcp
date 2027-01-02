@@ -9,8 +9,8 @@ import {
   repFacts,
   verdictReason,
   type CardRow,
-} from '../spa/planner/session-card-model.js';
-import { strengthFact } from '../spa/planner/session-summary-model.js';
+} from '../../ui/summary/session-card-model.js';
+import { strengthFact } from '../../ui/summary/session-summary-model.js';
 import type {
   SessionSummaryExercise,
   SessionSummarySet,

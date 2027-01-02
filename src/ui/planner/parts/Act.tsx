@@ -2,7 +2,7 @@ import { type ReactElement } from 'react';
 import { Text } from 'react-native';
 import { Button, getSemanticColors } from '@titan-design/react-ui';
 
-import { BUTTON_TONES } from '../../../dashboard/spa/live-page/BigButton';
+import { BUTTON_TONES } from '../../live/BigButton';
 
 const t = getSemanticColors('dark');
 /** The live screen's button colours, and one with no box for the least of three choices. */

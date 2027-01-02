@@ -3,22 +3,22 @@
   "mutations": [
     {
       "name": "a locked phone is not locked",
-      "file": "src/dashboard/spa/control/control-lock.ts",
+      "file": "src/ui/control/control-lock.ts",
       "find": "return needsHold() && !isUnlocked;",
       "replace": "return false;",
       "kills": ["the phone lock takes no question until it is unlocked"]
     },
     {
       "name": "an iPad has a lock",
-      "file": "src/dashboard/spa/control/control-lock.ts",
+      "file": "src/ui/control/control-lock.ts",
       "find": "return needsHold() && !isUnlocked;",
       "replace": "return !isUnlocked;",
       "kills": ["the phone lock is not there on an iPad"]
     },
     {
       "name": "a touch does not start the 15 seconds over",
-      "file": "src/dashboard/spa/control/control-lock.ts",
-      "find": "document.addEventListener('pointerdown', waitForTouch, true);",
+      "file": "src/ui/control/control-lock.ts",
+      "find": "onTouch(waitForTouch);",
       "replace": "",
       "kills": [
         "the phone lock locks again 15 seconds after the last touch, and drops the question"
@@ -26,14 +26,14 @@
     },
     {
       "name": "a hidden page stays unlocked",
-      "file": "src/dashboard/spa/control/control-lock.ts",
-      "find": "    if (document.visibilityState === 'hidden') lock();\n",
+      "file": "src/ui/control/lock-signals.ts",
+      "find": "    if (document.visibilityState === 'hidden') leave();\n",
       "replace": "",
       "kills": ["the phone lock locks again when the page is hidden"]
     },
     {
       "name": "an opened set stays unlocked",
-      "file": "src/dashboard/spa/control/control-lock.ts",
+      "file": "src/ui/control/control-lock.ts",
       "find": "hasOpenSet(snapshot) && ",
       "replace": "!hasOpenSet(snapshot) && false && ",
       "kills": ["the phone lock locks again when a set opens"]
@@ -92,70 +92,70 @@
     },
     {
       "name": "the command goes without the freshness",
-      "file": "src/dashboard/spa/control/send-command.ts",
+      "file": "src/ui/control/send-command.ts",
       "find": "{ ...fields, freshness }",
       "replace": "{ ...fields }",
       "kills": ["a tap sends what was asked, with the freshness untouched: { kind: 'end' }"]
     },
     {
       "name": "a double tap answers the question",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "  if (Date.now() - askedAtMs < QUESTION_GUARD_MS) return;\n",
       "replace": "",
       "kills": ["a tap sends nothing for a double tap, or after a cancel"]
     },
     {
       "name": "a second confirm sends again",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "question === null || isSending || isLocked",
       "replace": "question === null || isLocked",
       "kills": ["a tap sends once while the answer is out, and takes no other question"]
     },
     {
       "name": "a failure is not shown",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "answer.outcome === 'ok' ? null : answer",
       "replace": "answer.outcome === 'refused' ? answer : null",
       "kills": ["a request that was cut off is never taken as done when nobody answers"]
     },
     {
       "name": "not confirmed goes away on its own",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "  if (notice?.outcome !== 'refused') return;\n",
       "replace": "",
       "kills": ["what is left to read afterwards keeps a failure until the next tap"]
     },
     {
       "name": "a refusal stays",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "REFUSED_SHOWN_MS);",
       "replace": "REFUSED_SHOWN_MS * 10);",
       "kills": ["what is left to read afterwards keeps a refusal for 8 seconds"]
     },
     {
       "name": "a lock drops a command that is out",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "if (!workoutStore.getState().isSending) workoutStore",
       "replace": "workoutStore",
       "kills": ["the phone lock keeps waiting for an answer when it locks"]
     },
     {
       "name": "a question outlives the page being hidden",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "  if (!isUnlocked) cancelQuestion();",
       "replace": "",
       "kills": ["a tap drops the question when the page is hidden"]
     },
     {
       "name": "an old answer outlives a new set",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "    cancelQuestion();\n    workoutStore.setState({ notice: null });",
       "replace": "    cancelQuestion();",
       "kills": ["what is left to read afterwards drops it when a set opens"]
     },
     {
       "name": "may be loaded is never taken back",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "return status === 'ok' && snapshot?.mayBeLoaded === false;",
       "replace": "return false;",
       "kills": [
@@ -164,7 +164,7 @@
     },
     {
       "name": "an old snapshot takes may be loaded back",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "return status === 'ok' && snapshot?.mayBeLoaded === false;",
       "replace": "return snapshot?.mayBeLoaded === false;",
       "kills": [
@@ -173,14 +173,14 @@
     },
     {
       "name": "the new snapshot is waited for without end",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "within(READ_TIMEOUT_MS,",
       "replace": "within(READ_TIMEOUT_MS * 100,",
       "kills": ["what is left to read afterwards waits 3 seconds at most for the new snapshot"]
     },
     {
       "name": "a question outlives its workout",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "  if (question !== null && subjectOf(question, snapshot) !== askedAbout) cancelQuestion();\n",
       "replace": "",
       "kills": [
@@ -189,7 +189,7 @@
     },
     {
       "name": "Next outlives the lift it moves on from",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "kind === 'next' ? exercise : null",
       "replace": "null",
       "kills": [
@@ -198,7 +198,7 @@
     },
     {
       "name": "End is dropped when only the lift changed",
-      "file": "src/dashboard/spa/control/workout-taps.ts",
+      "file": "src/ui/control/workout-taps.ts",
       "find": "kind === 'next' ? exercise : null",
       "replace": "exercise",
       "kills": [

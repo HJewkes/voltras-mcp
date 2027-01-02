@@ -14,15 +14,15 @@ import {
   type SnapshotBarRig,
   type SnapshotCompletedSet,
 } from '../spa/adapter.js';
-import { LivePage } from '../spa/live-page/LivePage.js';
-import { repsAt, snapshotOf, unit } from '../spa/live-page/__tests__/bar-snapshot-fixture.js';
-import { deriveLivePageProps } from '../spa/panels/LivePagePanel.js';
+import { LivePage } from '../../ui/live/LivePage.js';
+import { repsAt, snapshotOf, unit } from '../../ui/live/__tests__/bar-snapshot-fixture.js';
+import { deriveLivePageProps } from '../../ui/live/live-page-props.js';
 import {
   deriveRailExercises,
   deriveRecapPrescription,
   railPlannedCaptions,
   type SessionModel,
-} from '../spa/live-page/model.js';
+} from '../../ui/live/model.js';
 
 const WEIGHED: SnapshotBarRig = {
   id: 'synthetic-rig',

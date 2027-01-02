@@ -16,7 +16,7 @@ import {
   type DashboardServerState,
 } from '../server.js';
 import { initialAccumulatorState, reduceSnapshot, type Snapshot } from '../spa/adapter.js';
-import { mapStoreToDashboardModel } from '../spa/panels/live-view.js';
+import { mapStoreToDashboardModel } from '../../ui/live/live-view.js';
 import { WRITE_TOKEN_HEADER } from '../write-guard.js';
 
 const ENDED_AT = '2026-09-18T12:01:00.000Z';

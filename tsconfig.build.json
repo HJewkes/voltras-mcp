@@ -8,6 +8,6 @@
     "**/*.spec.ts",
     "src/sync/testing",
     "src/dashboard/spa",
-    "src/ui/**/*.tsx"
+    "src/ui"
   ]
 }

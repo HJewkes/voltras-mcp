@@ -13,7 +13,7 @@ import type { FatigueVerdict } from '@voltras/workout-analytics';
 import type { LoadDriftFlag } from '../../analytics/load-drift.js';
 // Type-only: erased at build, so this stays free of a runtime store dependency
 // (see the file banner) — mirrors the store's four-value set-purpose enum, the
-// same treatment `dashboard/spa/live-page/model.ts`'s `CompletedSet` gives it.
+// same treatment `ui/live/model.ts`'s `CompletedSet` gives it.
 import type { SetPurpose, StoredSide } from '../../store/types.js';
 // Type-only, and itself store/node-free (see its own file banner) — the VW-301
 // expected-rep-range shape.

@@ -147,7 +147,7 @@ component name:
 
 ```ts
 export const DECLARED_KINDS: DeclaredKinds = {
-  'src/dashboard/spa/live-page/EmptyLiveView.tsx#EmptyLiveView': 'placeholder',
+  'src/ui/live/EmptyLiveView.tsx#EmptyLiveView': 'placeholder',
 };
 ```
 

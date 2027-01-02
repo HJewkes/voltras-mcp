@@ -313,14 +313,18 @@ spa/
 ├── store.ts                   # zustand store: snapshot/historical/live/planner slices
 ├── web-source.ts                # the one source the screens use (`src/ui/source/`), over HTTP
 ├── live-stream.ts               # /api/stream SSE subscription
-├── live-page/                     # the live page itself (LivePage, ExerciseHeader, RestView, ...)
-├── panels/                          # LivePagePanel + its view-model mappers (fatigue-view.ts, live-view.ts)
+├── panels/                          # the web shell: nav, top bar and page frame around every route
 ├── planner/                           # plan builder + session-completion pages, their client and mappers
 ├── vite.config.ts                       # build config (react-native-web alias + Tailwind wiring)
 ├── tailwind.config.cjs               # scans titan's dist for the classes it emits
 ├── postcss.config.cjs                  # Tailwind + autoprefixer pipeline
 └── index.html                            # Vite HTML entry, mounts #root
 ```
+
+The screens the phone app also shows are in `src/ui/`: `live/` has the live and rest screens and
+their view-model mappers, and `control/` has the start screen, the load card, the hold button and
+Release load. Where a phone needs other code, a `.native.ts` or `.native.tsx` file sits beside the
+web one. The web build never reads it.
 
 `main.tsx` polls `/api/snapshot` every 2 s as a reconciliation backstop (a
 separate 1 s tick drives the rest-timer count-up and a staleness watchdog); the

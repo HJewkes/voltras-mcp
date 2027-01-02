@@ -107,7 +107,7 @@
     },
     {
       "name": "the page leaves out each unit's number",
-      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "file": "src/ui/summary/session-summary-model.ts",
       "find": "each: `${formatWeightLbs(eachLbs, unit)} each`,",
       "replace": "each: null,",
       "kills": [
@@ -123,7 +123,7 @@
     },
     {
       "name": "a lone unit's load is not named as one unit",
-      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "file": "src/ui/summary/session-summary-model.ts",
       "find": "return `${own}, one unit`;",
       "replace": "return own;",
       "kills": [
@@ -132,7 +132,7 @@
     },
     {
       "name": "uneven units show as a doubled load",
-      "file": "src/dashboard/spa/planner/session-summary-model.ts",
+      "file": "src/ui/summary/session-summary-model.ts",
       "find": "if (otherUnitLbs === set.weightLbs) return",
       "replace": "if (otherUnitLbs !== null) return",
       "kills": ["the sets above the next load (VW-1176) show both settings when they differ"]

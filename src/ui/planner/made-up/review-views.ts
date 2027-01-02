@@ -259,7 +259,7 @@ export function offersOf({ given: { taken, approved } }: Year): RolloverOffer[] 
     ...(taken.isLight
       ? []
       : [{ kind: 'light_block', weeks: LIGHT_WEEKS, reason: lightBlock } as const]),
-    { kind: 'change_priority', ref: 'back', reason: BY_RULE.offerPriority('back', 2) },
+    { kind: 'change_priority', ref: 'back', held: 2, reason: BY_RULE.offerPriority('back', 2) },
     ...(taken.days === null
       ? [{ kind: 'days', from: USUAL_DAYS, to: MORE_DAYS, reason: moreDays } as const]
       : []),

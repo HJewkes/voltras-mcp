@@ -25,6 +25,7 @@ module.exports = {
   ...titanConfig,
   content: [
     path.join(__dirname, '**/*.{ts,tsx,html}'),
+    path.join(__dirname, '../../ui/**/*.{ts,tsx}'),
     path.join(titanPkgDir, 'dist/**/*.{js,mjs}'),
   ],
 };

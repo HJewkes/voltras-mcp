@@ -6,8 +6,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
-import { BarUnitsNotes } from '../spa/live-page/RestView.js';
-import type { CompletedSet } from '../spa/live-page/model.js';
+import { BarUnitsNotes } from '../../ui/live/RestView.js';
+import type { CompletedSet } from '../../ui/live/model.js';
 
 function set(barNote: string | null): CompletedSet {
   return {

@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "units that differ show one load",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "others.length === 0 ? (first ?? null) : null",
       "replace": "first ?? null",
       "kills": [
@@ -12,7 +12,7 @@
     },
     {
       "name": "a step goes any height",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "toLbs <= plannedLbs + OVER_PLAN_LBS",
       "replace": "toLbs > 0",
       "kills": [
@@ -21,7 +21,7 @@
     },
     {
       "name": "heavier needs no plan",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": ": plannedLbs !== null && toLbs <= plannedLbs + OVER_PLAN_LBS",
       "replace": ": plannedLbs === null || toLbs <= plannedLbs + OVER_PLAN_LBS",
       "kills": [
@@ -30,14 +30,14 @@
     },
     {
       "name": "the card stays during a set",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "snapshot.session === null || hasOpenSet(snapshot)",
       "replace": "snapshot.session === null",
       "kills": ["what the card shows and may send is not there during a set"]
     },
     {
       "name": "a new session is the same lift",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "JSON.stringify([sessionId, exercise])",
       "replace": "JSON.stringify([exercise])",
       "kills": [
@@ -46,7 +46,7 @@
     },
     {
       "name": "a new exercise is the same lift",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "JSON.stringify([sessionId, exercise])",
       "replace": "JSON.stringify([sessionId])",
       "kills": [
@@ -55,28 +55,28 @@
     },
     {
       "name": "the card shows below level load",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "snapshot === null || snapshot.control !== 'load'",
       "replace": "snapshot === null",
       "kills": ["what the card shows and may send is not there below level load"]
     },
     {
       "name": "the card shows with no workout",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "snapshot.session === null || hasOpenSet",
       "replace": "hasOpenSet",
       "kills": ["what the card shows and may send is not there with no workout open"]
     },
     {
       "name": "lighter goes under 5 lb",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "? toLbs >= LIGHTEST_LBS",
       "replace": "? true",
       "kills": ["what the card shows and may send goes down to 5 lb"]
     },
     {
       "name": "an old offer is tried again",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "unconfirmed.kind === 'step' && ",
       "replace": "",
       "kills": [
@@ -85,7 +85,7 @@
     },
     {
       "name": "two handles read as a bar",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "return unitCoupling === 'rigid' ? 'bar' : 'each';",
       "replace": "return 'bar';",
       "kills": [
@@ -94,7 +94,7 @@
     },
     {
       "name": "another unit's load counts",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "slots?.includes(slotId)",
       "replace": "true",
       "kills": [
@@ -104,7 +104,7 @@
     },
     {
       "name": "a disconnected unit counts",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "snapshot.devices.filter(({ device }) => device.connected === true)",
       "replace": "snapshot.devices",
       "kills": [
@@ -113,7 +113,7 @@
     },
     {
       "name": "a pair with one unit gone reads as whole",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": " || used.length < slots.length",
       "replace": "",
       "kills": [
@@ -122,7 +122,7 @@
     },
     {
       "name": "unknown units show a step",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "slots === null || used.length",
       "replace": "used.length",
       "kills": [
@@ -131,7 +131,7 @@
     },
     {
       "name": "a broken pair can be applied",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "offer?.kind === 'offer' && !isUnclear",
       "replace": "offer?.kind === 'offer'",
       "kills": [
@@ -140,7 +140,7 @@
     },
     {
       "name": "a step crosses to another lift",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": " && unconfirmed.lift === view.lift",
       "replace": "",
       "kills": [
@@ -149,7 +149,7 @@
     },
     {
       "name": "the old step is sent, not the one on the card",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "unconfirmed.toLbs) return step;",
       "replace": "unconfirmed.toLbs) return unconfirmed;",
       "kills": [
@@ -159,21 +159,21 @@
     },
     {
       "name": "a step the card forbids is retried",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "if (step?.toLbs === unconfirmed.toLbs) return step;",
       "replace": "return step ?? unconfirmed;",
       "kills": ["the button on \"Not confirmed\" is not a step the plan no longer allows"]
     },
     {
       "name": "a step that landed goes on",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "if (step?.toLbs === unconfirmed.toLbs) return step;",
       "replace": "if (step !== null) return step;",
       "kills": ["the button on \"Not confirmed\" is not a step that landed after all"]
     },
     {
       "name": "lighter is retried as heavier",
-      "file": "src/dashboard/spa/control/load-view.ts",
+      "file": "src/ui/control/load-view.ts",
       "find": "unconfirmed.deltaLbs > 0 ? view.heavier : view.lighter",
       "replace": "view.heavier",
       "kills": ["the button on \"Not confirmed\" is not a step the plan no longer allows"]

@@ -6,7 +6,7 @@
  * between two tests, since nothing was measured there. Pure.
  */
 import type { WaistReading, WeightOverview } from '../../read-models/weight-overview.js';
-import { convertMass, type MassUnit } from '../live-page/mass.js';
+import { convertMass, type MassUnit } from '../../../ui/live/mass.js';
 import { dayMs, linePath, scale, timeTicks } from './chart-geometry.js';
 import {
   bandTitle,

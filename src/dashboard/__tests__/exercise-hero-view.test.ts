@@ -14,7 +14,7 @@ import {
   toLiveTempoSeconds,
   toSetRowProps,
   type HeroSetView,
-} from '../spa/panels/exercise-hero-view.js';
+} from '../../ui/live/exercise-hero-view.js';
 import type { WorkoutSetView } from '../spa/adapter.js';
 import { mmsToMps } from '../../state/live-signal.js';
 

@@ -10,8 +10,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { ExerciseHeader } from '../spa/live-page/ExerciseHeader.js';
-import type { DashboardModel, SessionModel } from '../spa/live-page/model.js';
+import { ExerciseHeader } from '../../ui/live/ExerciseHeader.js';
+import type { DashboardModel, SessionModel } from '../../ui/live/model.js';
 
 function sessionModel(over: Partial<SessionModel> = {}): SessionModel {
   return {

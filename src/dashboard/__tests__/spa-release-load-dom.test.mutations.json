@@ -3,28 +3,28 @@
   "mutations": [
     {
       "name": "any readable answer says released",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "if (ok === true && units.length > 0 && open.length === 0) return",
       "replace": "if (ok !== undefined) return",
       "kills": ["what it says afterwards says not confirmed for one side unconfirmed"]
     },
     {
       "name": "ok is not read",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "ok === true && units.length",
       "replace": "units.length",
       "kills": ["what it says afterwards says not confirmed for not ok over confirmed sides"]
     },
     {
       "name": "only ok is read",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": " && units.length > 0 && open.length === 0",
       "replace": "",
       "kills": ["what it says afterwards says not confirmed for ok over an open side"]
     },
     {
       "name": "an error says released",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "() => UNKNOWN);",
       "replace": "() => ({ kind: 'released' }) as const);",
       "kills": [
@@ -33,7 +33,7 @@
     },
     {
       "name": "the request is not cancelled at 3 s",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "      controller.abort();\n",
       "replace": "",
       "kills": [
@@ -42,7 +42,7 @@
     },
     {
       "name": "a failed release is sent again",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "  if (result.kind !== 'released') return;",
       "replace": "  if (result.kind !== 'released') return void setTimeout(() => void sendRelease(), 1000);",
       "kills": [
@@ -51,14 +51,14 @@
     },
     {
       "name": "letting go does not cancel the hold",
-      "file": "src/dashboard/spa/control/use-hold.ts",
+      "file": "src/ui/control/use-hold.ts",
       "find": "    onPointerUp: cancel,\n",
       "replace": "",
       "kills": ["a hold on a phone does nothing after letting go early"]
     },
     {
       "name": "a phone on its side counts as an iPad",
-      "file": "src/dashboard/spa/control/use-hold.ts",
+      "file": "src/ui/control/use-hold.ts",
       "find": "Math.min(width, height)",
       "replace": "width",
       "kills": ["a hold on a phone needs the hold with the phone on its side"]
@@ -72,7 +72,7 @@
     },
     {
       "name": "a stale snapshot hides the button",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "status !== 'ok' || ",
       "replace": "",
       "kills": [
@@ -82,21 +82,21 @@
     },
     {
       "name": "a server that does not say hides the button",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "snapshot?.mayBeLoaded !== false",
       "replace": "snapshot?.mayBeLoaded === true",
       "kills": ["where the button shows stays between sets when the server does not say"]
     },
     {
       "name": "the button shows between sets with every unit unloaded",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "snapshot?.mayBeLoaded !== false",
       "replace": "snapshot !== null",
       "kills": ["where the button shows is absent between sets once every unit reads unloaded"]
     },
     {
       "name": "an old answer is only hidden while the new set is open",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "  releaseStore.setState({ result: null });\n});",
       "replace": "  releaseStore.setState({ result: null });\n  const stop = dashboardStore.subscribe((next) => {\n    if (openSetIds(next.snapshot).length > 0) return;\n    stop();\n    releaseStore.setState({ result });\n  });\n});",
       "kills": [
@@ -105,14 +105,14 @@
     },
     {
       "name": "an answer ends with its own set",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "  if (openSetIds(snapshot).every((id) => resultSetIds.includes(id))) return;",
       "replace": "  if (openSetIds(snapshot).some((id) => resultSetIds.includes(id))) return;",
       "kills": ["an answer from an earlier set stays through the rest after its own set"]
     },
     {
       "name": "Released goes a moment early",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "export const RELEASED_SHOWN_MS = 6000;",
       "replace": "export const RELEASED_SHOWN_MS = 5999;",
       "kills": [
@@ -121,7 +121,7 @@
     },
     {
       "name": "Released stays a moment longer",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "export const RELEASED_SHOWN_MS = 6000;",
       "replace": "export const RELEASED_SHOWN_MS = 6001;",
       "kills": [
@@ -130,42 +130,42 @@
     },
     {
       "name": "the answer goes with the set",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "return state.result !== null;",
       "replace": "return false;",
       "kills": ["what it says afterwards keeps the answer on screen when the release ends the set"]
     },
     {
       "name": "a hold goes with the unit",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "  if (state.isHolding || state.isSending) return true;\n",
       "replace": "",
       "kills": ["with no unit connected keeps a release that is on its way"]
     },
     {
       "name": "the button stays with no unit to release",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "  if (hasNoUnitToRelease({ snapshot, status })) return false;\n",
       "replace": "",
       "kills": ["with no unit connected hides the button and keeps the stop line"]
     },
     {
       "name": "the button stays away once a unit is connected",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "return !snapshot.devices.some(({ device }) => device.connected === true);",
       "replace": "return true;",
       "kills": ["with no unit connected brings the button back as soon as one unit is connected"]
     },
     {
       "name": "an old snapshot hides the button",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "  if (status !== 'ok' && snapshot.isStopping !== true) return false;\n",
       "replace": "",
       "kills": ["with no unit connected brings the button back when the server stops answering"]
     },
     {
       "name": "the stop line goes with the button",
-      "file": "src/dashboard/spa/panels/StopLine.tsx",
+      "file": "src/ui/live/StopLine.tsx",
       "find": "return hasNoUnitToRelease({ snapshot, status }) ? <StopBand /> : null;",
       "replace": "return null;",
       "kills": ["with no unit connected hides the button and keeps the stop line"]

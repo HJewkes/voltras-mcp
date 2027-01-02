@@ -1,5 +1,5 @@
 // The wall dashboard's coaching lines (VW-727), as sourced fragments: the live
-// stage captions in `live-page/live-copy.ts`, the calibrating-goal lines in
+// stage captions in `ui/live/live-copy.ts`, the calibrating-goal lines in
 // `goals/calibration-copy.ts` and the session-completion page's labels and tips.
 // `{{token}}` slots are filled with `fillSlots`.
 

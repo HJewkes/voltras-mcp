@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "gate only the callout: the bar keeps its imbalance figures",
-      "file": "src/dashboard/spa/panels/fatigue-view.ts",
+      "file": "src/ui/live/fatigue-view.ts",
       "find": "    asymmetry: onBar ? null : buildAsymmetry(limbs, asymmetrySetup),",
       "replace": "    asymmetry: buildAsymmetry(limbs, asymmetrySetup),",
       "kills": [
@@ -12,7 +12,7 @@
     },
     {
       "name": "the single stage reads one unit's lane",
-      "file": "src/dashboard/spa/panels/live-view.ts",
+      "file": "src/ui/live/live-view.ts",
       "find": "  const repVelocities = bar?.velocitiesMps ?? (currentSet.active ? currentSet.velocitiesMps : []);",
       "replace": "  const repVelocities = currentSet.active ? currentSet.velocitiesMps : [];",
       "kills": [
@@ -21,7 +21,7 @@
     },
     {
       "name": "fall back to the reporting unit's load",
-      "file": "src/dashboard/spa/panels/live-view.ts",
+      "file": "src/ui/live/live-view.ts",
       "find": "  const weightLbs = barTotal === undefined ? (device?.weightLbs ?? null) : barTotal;",
       "replace": "  const weightLbs = barTotal ?? device?.weightLbs ?? null;",
       "kills": [
@@ -30,7 +30,7 @@
     },
     {
       "name": "hide the bar's loaded readout on a disconnect",
-      "file": "src/dashboard/spa/live-page/EmptyLiveView.tsx",
+      "file": "src/ui/live/EmptyLiveView.tsx",
       "find": "                  {barLoad !== null ? (",
       "replace": "                  {barLoad !== null && !disconnected ? (",
       "kills": [
@@ -39,7 +39,7 @@
     },
     {
       "name": "the rest recap shows one cable's load",
-      "file": "src/dashboard/spa/live-page/RestView.tsx",
+      "file": "src/ui/live/RestView.tsx",
       "find": "    return { row, weight: load.value, bar: barSetLoad(set, session, displayUnit) };",
       "replace": "    return { row, weight: load.value, bar: null };",
       "kills": [
@@ -48,7 +48,7 @@
     },
     {
       "name": "the rail tonnage counts one cable",
-      "file": "src/dashboard/spa/live-page/model.ts",
+      "file": "src/ui/live/model.ts",
       "find": "    loadLbs += (barSetTotalLbs(set, model.session) ?? set.weightLbs ?? 0) * set.repCount;",
       "replace": "    loadLbs += (set.weightLbs ?? 0) * set.repCount;",
       "kills": [
@@ -57,7 +57,7 @@
     },
     {
       "name": "a bar with no plan shows no load in the header",
-      "file": "src/dashboard/spa/live-page/ExerciseHeader.tsx",
+      "file": "src/ui/live/ExerciseHeader.tsx",
       "find": "        {!targets && barLoad !== null && session.hasSession && (",
       "replace": "        {!targets && barLoad !== null && session.hasSession && false && (",
       "kills": [
@@ -66,7 +66,7 @@
     },
     {
       "name": "a bar drops the exertion verdict chip",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "          <AlertCue\n            status={verdict}\n            message={exertionMessage(live.velocityLossPct, live.fatigueStop.pct)}\n            mode=\"full\"\n          />\n",
       "replace": "",
       "kills": [
@@ -75,7 +75,7 @@
     },
     {
       "name": "the rest recap keeps the cables' total on a weighed bar (VW-1112)",
-      "file": "src/dashboard/spa/live-page/RestView.tsx",
+      "file": "src/ui/live/RestView.tsx",
       "find": "      value: String(bar.total?.value ?? NO_VALUE),",
       "replace": "      value: String((set.weightLbs ?? 0) * 2),",
       "kills": ["recaps a weighed bar set at the estimate on the bar"]

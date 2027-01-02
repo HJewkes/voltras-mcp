@@ -13,7 +13,7 @@ import { PinnedLiveStrip } from '@titan-design/react-ui/workout';
 import { PAGE_PADDING } from '../planner/PlanBuilderPage';
 import { dashboardStore } from '../store';
 import { routeHash, type Route } from '../routing';
-import { mapStoreToLiveStrip } from './live-strip-view';
+import { mapStoreToLiveStrip } from '../../../ui/live/live-strip-view';
 
 const LIVE_HASH = routeHash({ name: 'live' });
 

@@ -3,21 +3,21 @@
   "mutations": [
     {
       "name": "it connects by itself when a unit is missing",
-      "file": "src/dashboard/spa/control/connect-taps.ts",
+      "file": "src/ui/control/connect-taps.ts",
       "find": "  const { answer, answeredBy } = connectStore.getState();",
       "replace": "  if (snapshot?.devices.length === 0) void tapConnect();\n  const { answer, answeredBy } = connectStore.getState();",
       "kills": ["with no unit connected has Connect, and sends nothing until it is tapped"]
     },
     {
       "name": "the screen gives up as early as for any other tap",
-      "file": "src/dashboard/spa/control/connect-taps.ts",
+      "file": "src/ui/control/connect-taps.ts",
       "find": "CONNECT_ASK_MS = 150_000",
       "replace": "CONNECT_ASK_MS = 15_000",
       "kills": ["while the units connect waits out the whole 140 seconds, and sends nothing again"]
     },
     {
       "name": "a connect from another screen is not shown",
-      "file": "src/dashboard/spa/control/connect-taps.ts",
+      "file": "src/ui/control/connect-taps.ts",
       "find": "status === 'ok' && snapshot?.connecting != null",
       "replace": "status === 'ok' && snapshot === null",
       "kills": ["while the units connect shows on a screen that did not tap"]
@@ -31,35 +31,35 @@
     },
     {
       "name": "a release during a connect reads as every unit released",
-      "file": "src/dashboard/spa/control/release-load.ts",
+      "file": "src/ui/control/release-load.ts",
       "find": "answer.kind === 'released' && !isPartial",
       "replace": "answer.kind === 'released'",
       "kills": ["a release while the units connect names the one unit it reached"]
     },
     {
       "name": "an answer outlives a unit that connected later",
-      "file": "src/dashboard/spa/control/connect-taps.ts",
+      "file": "src/ui/control/connect-taps.ts",
       "find": "connectedSides(snapshot).length === 2 ||",
       "replace": "",
       "kills": ["after a connect drops what it said of a unit that connects later"]
     },
     {
       "name": "an answer outlives the server that gave it",
-      "file": "src/dashboard/spa/control/connect-taps.ts",
+      "file": "src/ui/control/connect-taps.ts",
       "find": "snapshot.freshness?.bootId !== answeredBy",
       "replace": "false",
       "kills": ["after a connect drops an answer from before the server restarted"]
     },
     {
       "name": "the named side is not sent",
-      "file": "src/dashboard/spa/control/connect-taps.ts",
+      "file": "src/ui/control/connect-taps.ts",
       "find": "onlySide === null ? {} : { onlySide }",
       "replace": "{}",
       "kills": ["a unit with no saved side is named by the lifter, with only that one on"]
     },
     {
       "name": "the lifter is told to turn off the unit that is connected",
-      "file": "src/dashboard/spa/control/connect-view.ts",
+      "file": "src/ui/control/connect-view.ts",
       "find": "if (!isBesideOther) return message ?? '';",
       "replace": "if (message !== null) return message;",
       "kills": [
@@ -68,21 +68,21 @@
     },
     {
       "name": "the missing side is named the wrong way round",
-      "file": "src/dashboard/spa/control/connect-view.ts",
+      "file": "src/ui/control/connect-view.ts",
       "find": "first === 'left' ? 'right' : 'left'",
       "replace": "first",
       "kills": ["after a connect offers the other side beside Start with one unit here"]
     },
     {
       "name": "a locked phone connects",
-      "file": "src/dashboard/spa/control/connect-taps.ts",
+      "file": "src/ui/control/connect-taps.ts",
       "find": " || isLocked(lockStore.getState())",
       "replace": "",
       "kills": ["on a phone is behind the lock"]
     },
     {
       "name": "an unknown end reads as a failure",
-      "file": "src/dashboard/spa/control/connect-view.ts",
+      "file": "src/ui/control/connect-view.ts",
       "find": "if (answer.outcome === 'unknown') return [LINES.noAnswer.text];",
       "replace": "",
       "kills": [
@@ -91,7 +91,7 @@
     },
     {
       "name": "a day with no plan has no Connect",
-      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "file": "src/ui/live/LivePage.tsx",
       "find": "isBeforeWorkout && today === null && <ConnectBar",
       "replace": "isBeforeWorkout && today !== null && <ConnectBar",
       "kills": [
@@ -100,7 +100,7 @@
     },
     {
       "name": "the bar stays, empty, with both units here",
-      "file": "src/dashboard/spa/control/connect-view.ts",
+      "file": "src/ui/control/connect-view.ts",
       "find": "countConnected(snapshot) < 2 ||",
       "replace": "countConnected(snapshot) < 3 ||",
       "kills": [
@@ -109,7 +109,7 @@
     },
     {
       "name": "an offered workout gets a second bar",
-      "file": "src/dashboard/spa/control/connect-view.ts",
+      "file": "src/ui/control/connect-view.ts",
       "find": " || snapshot.workoutOffer != null",
       "replace": "",
       "kills": [

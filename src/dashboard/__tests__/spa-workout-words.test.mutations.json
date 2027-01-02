@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "a failure nobody knows says it worked out",
-      "file": "src/dashboard/spa/control/workout-words.ts",
+      "file": "src/ui/control/workout-words.ts",
       "find": "FAILED[notice.error] ?? NOT_CONFIRMED",
       "replace": "FAILED[notice.error] ?? FAILED.link_failed!",
       "kills": [
@@ -12,7 +12,7 @@
     },
     {
       "name": "a refusal nobody knows gives no reason",
-      "file": "src/dashboard/spa/control/workout-words.ts",
+      "file": "src/ui/control/workout-words.ts",
       "find": "REFUSED[notice.error] ?? LINES.tryAgain.text",
       "replace": "REFUSED[notice.error] ?? ''",
       "kills": [
@@ -21,7 +21,7 @@
     },
     {
       "name": "a workout with nothing recorded reads as ended",
-      "file": "src/dashboard/spa/control/workout-words.ts",
+      "file": "src/ui/control/workout-words.ts",
       "find": "title: LINES.endedEmpty.text",
       "replace": "title: LINES.ended.text",
       "kills": [
@@ -30,7 +30,7 @@
     },
     {
       "name": "a failure has no words",
-      "file": "src/dashboard/spa/control/workout-words.ts",
+      "file": "src/ui/control/workout-words.ts",
       "find": "  link_failed: { title: LINES.started.text, detail: LINES.linkFailed.text },\n",
       "replace": "",
       "kills": [

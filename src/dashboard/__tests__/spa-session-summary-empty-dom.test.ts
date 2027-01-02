@@ -27,7 +27,7 @@ vi.hoisted(() => {
   Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
 });
 
-const { SessionSummaryPage } = await import('../spa/planner/SessionSummaryPage.js');
+const { SessionSummaryPage } = await import('../../ui/summary/SessionSummaryPage.js');
 const { dashboardStore } = await import('../spa/store.js');
 
 let root: Root | null = null;

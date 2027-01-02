@@ -9,7 +9,7 @@
  */
 import { estimateE1RMFromReps } from '@voltras/workout-analytics';
 
-import { formatMass, type MassUnit } from '../live-page/mass';
+import { formatMass, type MassUnit } from '../../../ui/live/mass';
 import { selectWorkingSets } from '../../../store/working-sets.js';
 import { withWeightReading } from '../planned-weight-text';
 import type { PlannedWeightReading } from '../../../plan/planned-weight-view';
@@ -302,7 +302,7 @@ export function setLoad(
 
 /**
  * True for a set worth listing on the completion screen — one that recorded at
- * least one rep (VMCP-02.83). Mirrors `isRealCompletedSet` in `live-page/model.ts`:
+ * least one rep (VMCP-02.83). Mirrors `isRealCompletedSet` in `ui/live/model.ts`:
  * the only path that closes a set with zero reps is the inactivity force-close, and
  * a lifter who walked away leaving nothing recorded has nothing here to recap.
  */

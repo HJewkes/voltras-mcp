@@ -45,7 +45,7 @@ import type { SnapshotResponse, SnapshotRest as ServedRest } from '../read-model
 // (VMCP-04.12), so the coming snapshot `side` field is a one-function change.
 import { limbLabel, limbSlotBadge } from './limb';
 // The DISPLAY-only unit conversion (VW-63); the store stays lbs — see mass.ts.
-import { convertMass, type MassUnit } from './live-page/mass';
+import { convertMass, type MassUnit } from '../../ui/live/mass';
 
 /** Peak concentric velocity (m/s) for a rep, via WA. Null when unavailable. */
 function repPeakVelocityMps(rep: Rep): number | null {

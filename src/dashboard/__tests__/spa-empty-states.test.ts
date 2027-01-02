@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { initialAccumulatorState, type Snapshot } from '../spa/adapter.js';
-import { EmptyLiveView } from '../spa/live-page/EmptyLiveView.js';
+import { EmptyLiveView } from '../../ui/live/EmptyLiveView.js';
 import {
   deriveRailExercises,
   stageIsEmpty,
@@ -18,8 +18,8 @@ import {
   type DashboardModel,
   type LiveModel,
   type SessionModel,
-} from '../spa/live-page/model.js';
-import { mapStoreToDashboardModel, type LiveViewSources } from '../spa/panels/live-view.js';
+} from '../../ui/live/model.js';
+import { mapStoreToDashboardModel, type LiveViewSources } from '../../ui/live/live-view.js';
 import { exerciseFatigueStop } from '../../state/velocity-loss-intent.js';
 
 function sessionModel(over: Partial<SessionModel> = {}): SessionModel {
