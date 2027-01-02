@@ -256,13 +256,17 @@ export interface ActiveSet {
    *     auto-created set the Phase 1g bootstrap had minted on `armed`.
    *     F4 (VMCP-01.19) — closes the 93s inactivity_timeout leak that
    *     followed every guided-load demo.
+   *   * `'app_left'`      — the phone app was left or stopped, and its units went unseen.
+   *   * `'unit_set_aside'` — the lifter went on without a unit that had lost its link.
    */
   partialReason?:
     | 'disconnect'
     | 'session_end'
     | 'device_signal'
     | 'inactivity_timeout'
-    | 'guided_load_exited';
+    | 'guided_load_exited'
+    | 'app_left'
+    | 'unit_set_aside';
   /**
    * Marks a set the guided-load bootstrap minted on the user's behalf (the
    * set-level twin of {@link ActiveSession.autoCreatedBy}). Such a set is
