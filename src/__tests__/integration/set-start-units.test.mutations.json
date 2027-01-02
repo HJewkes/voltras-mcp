@@ -13,7 +13,7 @@
     {
       "name": "finalizeSet pairs one-unit closes",
       "file": "src/tools/set-tools.ts",
-      "find": "    (await statedUnitsFor(state, identified.exerciseId))?.units === 1;",
+      "find": "(await statedUnitsFor(state, closed.exerciseId))?.units === 1;",
       "replace": "    false;",
       "kills": [
         "set.start arms the units the setup card names (VW-1054) raises no divergence on a one-unit exercise even when both units were armed by hand"
