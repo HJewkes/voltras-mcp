@@ -4,6 +4,7 @@ import { SetsRepsLoad } from '@titan-design/react-ui/workout';
 import { View } from 'react-native';
 import { shortDate } from '../../../src/ui/planner/dates';
 import { loadCells, loadText, repsText, unitText } from '../../../src/ui/planner/load-words';
+import { MUSCLE_WORDS } from '../../../src/ui/planner/muscle-words';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { LiftBadge } from '../../../src/ui/planner/parts/LiftRow';
 import { Row } from '../../../src/ui/planner/parts/Row';
@@ -15,7 +16,7 @@ import { usePlannerSend } from '../../../src/ui/planner/use-planner';
 import { useNavigation } from '../../src/frame/navigation';
 import { AnswerNote, type Send } from './AnswerNote';
 import { LogSet } from './LogSet';
-import { liftDayText, muscleName, readAsOf, startLbs } from './today-model';
+import { liftDayText, readAsOf, startLbs } from './today-model';
 
 interface PartProps {
   row: TodayLift;
@@ -60,7 +61,7 @@ function PlanPart({ row }: { row: TodayLift }) {
       <Words isDim>
         {last === null ? 'Not done before.' : `${shortDate(last.on)}: ${liftDayText(last)}`}
       </Words>
-      <Words isDim>{lift.muscles.map(muscleName).join(', ')}</Words>
+      <Words isDim>{lift.muscles.map((muscle) => MUSCLE_WORDS[muscle]).join(', ')}</Words>
     </View>
   );
 }

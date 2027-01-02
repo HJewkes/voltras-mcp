@@ -51,7 +51,11 @@ function FoundDay({ view, route }: { view: TodayView; route: TodayRoute }) {
           onOpen={(rowId) => go({ screen: 'today', at: 'lift', rowId })}
         />
         {row !== undefined && (
-          <LiftSheet {...{ row, dayId: workout.dayId }} onClose={() => go(TODAY)} />
+          <LiftSheet
+            key={row.lift.exerciseId}
+            {...{ row, dayId: workout.dayId }}
+            onClose={() => go(TODAY)}
+          />
         )}
       </>
     );

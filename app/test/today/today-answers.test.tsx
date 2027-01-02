@@ -164,3 +164,11 @@ describe('an answer that does not go through', () => {
     expect(screen.queryByLabelText(/145 lb/)).toBeNull();
   });
 });
+
+test('a bodyweight goes out once, and reads as saved', async () => {
+  const { tap, answers } = await openToday({ day: 'rest' });
+  await tap('This morning, more');
+  await tap('Save');
+  expect(answers()).toEqual([{ kind: 'weigh_in', lbs: 185.2 }]);
+  expect(await screen.findByText('185.2 lb saved.')).toBeOnTheScreen();
+});

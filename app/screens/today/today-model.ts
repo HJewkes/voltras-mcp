@@ -1,8 +1,8 @@
 // What Today works out from its view: which of its four pages to show, and its words. Pure.
 
-import type { TitanMuscleGroup } from '../../../src/exercises/muscle-map';
 import { dayDate, weekdayName } from '../../../src/ui/planner/dates';
 import { lbsText, setText } from '../../../src/ui/planner/load-words';
+import { MUSCLE_WORDS } from '../../../src/ui/planner/muscle-words';
 import type {
   LiftDay,
   PlanDay,
@@ -59,31 +59,12 @@ export function weekTitle({ index, kind, days }: PlanWeek): string {
   return isDone ? `${name}, done` : name;
 }
 
-const MUSCLE_NAMES: Record<TitanMuscleGroup, string> = {
-  chest: 'Chest',
-  front_delts: 'Front shoulders',
-  side_delts: 'Side shoulders',
-  rear_delts: 'Rear shoulders',
-  triceps: 'Triceps',
-  lats: 'Lats',
-  upper_back: 'Upper back',
-  biceps: 'Biceps',
-  forearms: 'Forearms',
-  quads: 'Quads',
-  hamstrings: 'Hamstrings',
-  glutes: 'Glutes',
-  calves: 'Calves',
-  abs: 'Abs',
-  obliques: 'Side abs',
-};
-export const muscleName = (muscle: TitanMuscleGroup): string => MUSCLE_NAMES[muscle];
-
 /** What a skipped day costs. Nothing when there is no muscle to name. */
 export function skipText({ skipCosts }: Extract<TodayNews, { kind: 'missed_day' }>): string {
   const kept = 'Nothing is added to other days.';
   if (skipCosts === null) return kept;
   const { muscle, planned, left } = skipCosts;
-  const name = muscleName(muscle).toLowerCase();
+  const name = MUSCLE_WORDS[muscle].toLowerCase();
   return `Skip it and the week has ${plural(left, 'set')} for ${name}, not ${planned}. ${kept}`;
 }
 

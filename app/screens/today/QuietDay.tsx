@@ -4,6 +4,7 @@ import { dayDate } from '../../../src/ui/planner/dates';
 import { loadText, repsText } from '../../../src/ui/planner/load-words';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
+import { WeighIn } from '../../../src/ui/planner/parts/WeighIn';
 import { WeekStrip } from '../../../src/ui/planner/parts/WeekStrip';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { PlanDay, PlanWeek, TodayView } from '../../../src/ui/planner/types';
@@ -12,7 +13,6 @@ import { useFrameSize } from '../../src/frame/sizes';
 import { Between, TwoColumns, Wrap } from './layout';
 import { NewsCards } from './NewsCards';
 import { plural, weekTitle } from './today-model';
-import { WeighIn } from './WeighIn';
 
 export function DoneDay({ view, day }: { view: TodayView; day: PlanDay }) {
   const { go } = useNavigation();
@@ -50,7 +50,7 @@ export function RestDay({ view }: { view: TodayView }) {
       right={
         <>
           <NextUp next={view.next} />
-          <WeighIn bodyweight={view.bodyweight} />
+          <WeighIn now={view.bodyweight} />
         </>
       }
     />
