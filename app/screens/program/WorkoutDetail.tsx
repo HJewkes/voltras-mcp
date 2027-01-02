@@ -6,10 +6,11 @@ import { LiftRow } from '../../../src/ui/planner/parts/LiftRow';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import { sharedReason } from '../../../src/ui/planner/reason-words';
-import type { PastWorkout, PlanLift, WorkoutView } from '../../../src/ui/planner/types';
+import type { PlanLift, WorkoutView } from '../../../src/ui/planner/types';
 import { usePlannerSend } from '../../../src/ui/planner/use-planner';
 import { useNavigation } from '../../src/frame/navigation';
 import { TODAY } from '../../src/frame/routes';
+import { BasisQuestion } from './BasisQuestion';
 import { MovePanel } from './MovePanel';
 import { SendNote } from './SendNote';
 import { doneText, isWeeksReason, undoText } from './words';
@@ -31,7 +32,7 @@ export function WorkoutDetail({ view, isBesideWeek = false }: WorkoutDetailProps
       {shared !== null && !isSaid && <Words>{shared}</Words>}
       {/* A new key once the plan has changed, so an answer closes only when it has been taken. */}
       <DayActions key={`${dayId} ${on} ${status}`} view={view} />
-      <Lifts lifts={rows} done={view.done} />
+      <Lifts lifts={rows} done={view.done} unsaid={view.unsaid} />
     </>
   );
 }
@@ -86,7 +87,11 @@ function ResultsLink({ sessionId }: { sessionId: string }) {
   );
 }
 
-function Lifts({ lifts, done }: { lifts: readonly PlanLift[]; done: PastWorkout | null }) {
+interface LiftsProps extends Pick<WorkoutView, 'done' | 'unsaid'> {
+  lifts: readonly PlanLift[];
+}
+
+function Lifts({ lifts, done, unsaid }: LiftsProps) {
   const planned = new Set(lifts.map(({ lift }) => lift.exerciseId));
   const extra = done?.lifts.filter(({ lift }) => !planned.has(lift.exerciseId)) ?? [];
   const setsOf = (row: PlanLift) =>
@@ -94,13 +99,15 @@ function Lifts({ lifts, done }: { lifts: readonly PlanLift[]; done: PastWorkout 
   return (
     <Panel gap={0}>
       {lifts.length === 0 && extra.length === 0 && <Words isDim>No lifts planned.</Words>}
-      {lifts.map((row, i) =>
-        done === null ? (
-          <LiftRow key={row.rowId} row={row} isFirst={i === 0} />
-        ) : (
-          <LiftRow key={row.rowId} row={asDone(row, doneText(setsOf(row)))} isFirst={i === 0} />
-        ),
-      )}
+      {lifts.map((row, i) => (
+        <LiftRow
+          key={row.rowId}
+          row={done === null ? row : asDone(row, doneText(setsOf(row)))}
+          isFirst={i === 0}
+        >
+          <BasisQuestion row={row} unsaid={unsaid[row.lift.exerciseId] ?? []} />
+        </LiftRow>
+      ))}
       {extra.map(({ lift, sets }) => (
         <View key={lift.exerciseId} style={{ paddingVertical: 11, gap: 4 }}>
           <Words isTitle size={17}>

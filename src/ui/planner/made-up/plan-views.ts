@@ -20,19 +20,19 @@ import type {
   WorkoutView,
 } from '../types.js';
 import { HELD, NO_EDITS, type DayEdits } from './answers.js';
+import { rowIdOf, unsaidRows } from './basis.js';
 import { CHANGES, type PlanRow } from './blocks.js';
 import { because } from './reasons.js';
 import { carriedLoad } from './draft.js';
 import {
   attendanceOf,
   dressDay,
-  dressRow,
+  dressPlanned,
   dressSession,
   dressWeek,
   freeDaysFor,
   gainsOf,
   liftDays,
-  rowIdOf,
   summaryOf,
   swapsFor,
 } from './dress.js';
@@ -105,7 +105,7 @@ function todayLift(planned: PlanRow, day: YearDay, edits: DayEdits, year: Year):
   const row = todayRow(planned, rowId, edits, year);
   const days = liftDays(year.log, row.liftId).filter(({ on }) => on < year.today);
   return {
-    ...dressRow(row, rowId, day.on, year.log),
+    ...dressPlanned(row, { rowId, on: day.on }, year),
     insteadOf: row.liftId === planned.liftId ? null : liftFor(planned.liftId),
     swaps: swapsFor(planned.liftId, year),
     stepLbs: specFor(row.liftId).step,
@@ -307,5 +307,6 @@ export function workoutView(dayId: string, year: Year): PlannerRead<WorkoutView>
     day: dressDay(day, year),
     done: done === undefined ? null : dressSession(done),
     freeDays: day.status === 'done' ? [] : freeDaysFor(day, week, year.today),
+    unsaid: unsaidRows(year),
   });
 }

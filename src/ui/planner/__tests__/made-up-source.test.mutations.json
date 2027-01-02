@@ -27,6 +27,24 @@
       "kills": [
         "the made-up year, as a planner source a change for today only survives closing the app"
       ]
+    },
+    {
+      "name": "the pair's weight is shown as one dumbbell's",
+      "file": "src/ui/planner/made-up/basis.ts",
+      "find": "basis === 'dumbbell_pair' ? load / 2 : load",
+      "replace": "load",
+      "kills": [
+        "the made-up year, as a planner source a dumbbell weight that does not say what it counts said to be dumbbell_pair, is one dumbbell on that row only"
+      ]
+    },
+    {
+      "name": "a row that says already is answered again",
+      "file": "src/ui/planner/made-up/basis.ts",
+      "find": "kind === 'say_basis' ? asking.has(id) : said[id] === basis",
+      "replace": "kind === 'say_basis' || said[id] === basis",
+      "kills": [
+        "the made-up year, as a planner source a dumbbell weight that does not say what it counts is refused, and left as it was said, when it was said already"
+      ]
     }
   ]
 }

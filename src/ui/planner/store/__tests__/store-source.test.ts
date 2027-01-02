@@ -1,4 +1,6 @@
 // The store-backed source against what every planner source must do (VW-1298).
+//
+// MUTATION CONTROL: `store-source.test.mutations.json`.
 
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +10,7 @@ import { describePlannerSource } from '../../__tests__/planner-source-contract.j
 import {
   blockEnd,
   closeAll,
+  oldDumbbells,
   openOn,
   reopen,
   reviewDay,
@@ -16,15 +19,16 @@ import {
 } from './scenarios.js';
 
 const dir = mkdtempSync(`${tmpdir()}/planner-source-`);
-let days: Readonly<Record<'workout' | 'review' | 'end', Scenario>>;
+let days: Readonly<Record<'workout' | 'review' | 'end' | 'old', Scenario>>;
 const SLOW_DISK_MS = 60_000;
 beforeAll(async () => {
-  const [workout, review, end] = await Promise.all([
+  const [workout, review, end, old] = await Promise.all([
     workoutDay(dir),
     reviewDay(dir),
     blockEnd(dir),
+    oldDumbbells(dir),
   ]);
-  days = { workout, review, end };
+  days = { workout, review, end, old };
 }, SLOW_DISK_MS);
 afterEach(closeAll);
 afterAll(() => rmSync(dir, { recursive: true }));
@@ -34,5 +38,6 @@ describePlannerSource('the store', {
   reviewDay: () => openOn(days.review),
   blockEnd: () => openOn(days.end),
   missedDay: () => openOn(days.workout),
+  oldDumbbells: () => openOn(days.old),
   reopen,
 });

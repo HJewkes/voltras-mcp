@@ -30,6 +30,8 @@ describePlannerSource('the made-up year', {
   reviewDay: () => openOn('rest'),
   blockEnd: () => openOn('end'),
   missedDay: () => openOn('missed'),
+  oldDumbbells: () =>
+    open({ day: 'workout', keeper: inMemory('{"format":3,"given":{"saidBasis":{}}}') }),
   reopen: (source) => open(opened.get(source)!),
 });
 

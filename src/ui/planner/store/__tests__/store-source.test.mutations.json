@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an answer overwrites a row that says already",
+      "file": "src/plan/load-basis-answer.ts",
+      "find": "row === undefined || !isUnsaid(row)",
+      "replace": "row === undefined",
+      "kills": [
+        "the store, as a planner source a dumbbell weight that does not say what it counts is refused, and left as it was said, when it was said already"
+      ]
+    },
+    {
+      "name": "a lift answered on this day hides its other rows",
+      "file": "src/ui/planner/store/program.ts",
+      "find": "'reads' in load && load.reads === 'each_dumbbell'",
+      "replace": "false",
+      "kills": [
+        "the store, as a planner source a dumbbell weight that does not say what it counts said to be dumbbell_each, is one dumbbell on that row only"
+      ]
+    },
+    {
+      "name": "undo leaves the answer",
+      "file": "src/plan/load-basis-answer.ts",
+      "find": "({ targetLoadBasis: _said, ...live }) => live",
+      "replace": "(live) => live",
+      "kills": [
+        "the store, as a planner source a dumbbell weight that does not say what it counts is answered for the rest of the lift at once, and all of it is taken back"
+      ]
+    }
+  ]
+}

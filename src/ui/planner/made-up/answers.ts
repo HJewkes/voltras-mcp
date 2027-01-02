@@ -2,6 +2,7 @@
 // kept: the year is worked out from it again each time.
 
 import type { BlockAnswers, DoneSet, MuscleArea, ReadLbs, YesNo } from '../types.js';
+import type { TargetLoadBasis } from '../../../store/types.js';
 import type { Draft } from './draft.js';
 import type { Weighed } from './log.js';
 
@@ -45,6 +46,11 @@ export interface Given {
   readonly taken: TakenOffers;
   readonly approved: Draft | null;
   readonly weighed: readonly Weighed[];
+  /**
+   * By planned row, what an old dumbbell weight was said to count. A row not in it asks. `null`:
+   * the plan is not an old one, and every weight says already.
+   */
+  readonly saidBasis: Readonly<Record<string, TargetLoadBasis>> | null;
   /** Ids of the last answers, so one that is sent twice counts once. */
   readonly seen: readonly string[];
 }
@@ -59,5 +65,6 @@ export const NOTHING_GIVEN: Given = {
   taken: { isLight: false, days: null, first: null },
   approved: null,
   weighed: [],
+  saidBasis: null,
   seen: [],
 };

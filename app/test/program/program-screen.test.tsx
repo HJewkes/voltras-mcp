@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Dimensions, Linking } from 'react-native';
 import { ThemeProvider } from '@titan-design/react-ui/theme';
-import { createMadeUpSource } from '../../../src/ui/planner/made-up/source';
+import { createMadeUpSource, type Keeper } from '../../../src/ui/planner/made-up/source';
 import type { MadeUpDay } from '../../../src/ui/planner/made-up/year';
 import type { PlannerSource } from '../../../src/ui/planner/source';
 import type {
@@ -30,8 +30,8 @@ function Here() {
 }
 
 /** The made-up year, with a note of each answer sent and a reply that a test can hold back. */
-function watched(day: MadeUpDay = 'workout') {
-  const real = createMadeUpSource(day);
+function watched(day: MadeUpDay = 'workout', keeper?: Keeper) {
+  const real = createMadeUpSource(day, keeper);
   const sent: { answer: PlannerAnswer; id: string }[] = [];
   const replies: AnswerResult[] = [];
   const source: PlannerSource = {
@@ -384,4 +384,49 @@ test('lifts with different reasons each keep their own', async () => {
 
   expect(await screen.findByText('Reached your reps at 186 lb total.')).toBeOnTheScreen();
   expect(screen.getAllByText('Same again.')).toHaveLength(2);
+});
+
+describe('an old dumbbell weight', () => {
+  const OLD = '{"format":3,"given":{"saidBasis":{}}}';
+  const answers = (sent: readonly { answer: PlannerAnswer }[]) => sent.map(({ answer }) => answer);
+  const DAY = 'd-2027-01-11';
+
+  async function openOld() {
+    const old = watched('workout', { read: () => OLD, write: () => undefined });
+    await open(`/program/workout/${DAY}`, old.source);
+    await screen.findAllByLabelText(/each or pair\?/);
+    return old;
+  }
+
+  test('asks each or pair, and nothing is sent without a tap', async () => {
+    const { sent } = await openOld();
+
+    expect(screen.getAllByRole('button', { name: /^Each, / }).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Same for/)).toBeNull();
+    expect(screen.queryByText('Undo')).toBeNull();
+    expect(sent).toEqual([]);
+  });
+
+  test('is answered in one tap, then for the rest of the lift, and one Undo takes it back', async () => {
+    const { sent, source } = await openOld();
+    const before = await source.read({ page: 'workout', dayId: DAY });
+    if (before.kind === 'none') throw new Error('no workout');
+    const { lift, rowId } = before.view.day.lifts.find(({ load }) => load.kind === 'unclear')!;
+    const all = before.view.unsaid[lift.exerciseId]!;
+    const rest = all.filter((id) => id !== rowId);
+
+    await tap(`Pair, ${lift.name}`);
+    await tap(`Same for ${rest.length} more, ${lift.name}`);
+    expect(screen.queryByText(/^Same for/)).toBeNull();
+    await tap(`Undo, ${lift.name}`);
+
+    const basis = 'dumbbell_pair';
+    expect(answers(sent)).toEqual([
+      { kind: 'say_basis', basis, rowIds: [rowId] },
+      { kind: 'say_basis', basis, rowIds: rest },
+      { kind: 'unsay_basis', basis, rowIds: [rowId, ...rest] },
+    ]);
+    expect(await button(`Each, ${lift.name}`)).toBeOnTheScreen();
+    expect(await source.read({ page: 'workout', dayId: DAY })).toEqual(before);
+  });
 });

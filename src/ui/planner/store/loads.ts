@@ -47,7 +47,10 @@ export function plannedLoad(
   const lbs = eachDumbbell(row).targetWeightLbs;
   if (lbs === undefined) return { kind: 'not_set' };
   const reading = readingOf(row, units, exercise);
-  if (reading === null) return { kind: 'unclear', lbs };
+  if (reading === null) {
+    const asks = units === 'two_dumbbells' ? 'each_or_pair' : 'each_or_total';
+    return { kind: 'unclear', lbs, asks };
+  }
   if (isLater) return { kind: 'projected', lbs, ...reading };
   const from = row.loadReason?.from;
   return from === undefined
