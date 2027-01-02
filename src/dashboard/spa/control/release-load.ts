@@ -1,8 +1,8 @@
 import { createStore } from 'zustand/vanilla';
 
 import { hasOpenSet, isLoadBannerShown, type Snapshot } from '../adapter';
-import { writeJson } from '../api-client';
 import { dashboardStore, type DashboardState } from '../store';
+import { webSource } from '../web-source';
 
 /** With no answer by then, the screen gives up and cancels the request (VW-848). */
 export const RELEASE_TIMEOUT_MS = 3000;
@@ -56,11 +56,7 @@ async function requestRelease(): Promise<ReleaseResult> {
       controller.abort();
     }, RELEASE_TIMEOUT_MS);
   });
-  const url = '/api/control/release-load';
-  const answer = writeJson<unknown>('POST', url, undefined, undefined, controller.signal).then(
-    readReleaseAnswer,
-    () => UNKNOWN,
-  );
+  const answer = webSource.release(controller.signal).then(readReleaseAnswer, () => UNKNOWN);
   try {
     return await Promise.race([answer, gaveUp]);
   } finally {
