@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 
 import * as planTools from '../../tools/plan-tools.js';
-import type { StoredPlannedExercise, StoredSet } from '../../store/types.js';
+import type { StoredPlannedExercise, StoredRep, StoredSet } from '../../store/types.js';
 import { computeProgressionDelta, DEFAULT_PROGRESSION_CONTEXT } from '../progression.js';
 
 const PLANNED: StoredPlannedExercise = {
@@ -18,6 +18,17 @@ const PLANNED: StoredPlannedExercise = {
   targetRepsHigh: 10,
 };
 
+function repOf(setId: string, index: number): StoredRep {
+  const phase = { peakVelocity: 0 };
+  return {
+    id: `${setId}-${index}`,
+    setId,
+    index,
+    concentric: phase,
+    eccentric: phase,
+  } as StoredRep;
+}
+
 function setsOf(reps: number): StoredSet[] {
   return [1, 2, 3].map((n) => ({
     id: `set-${n}`,
@@ -26,8 +37,7 @@ function setsOf(reps: number): StoredSet[] {
     startedAt: `2026-03-02T10:0${n}:00.000Z`,
     endedAt: `2026-03-02T10:0${n}:40.000Z`,
     weightLbs: 50,
-    repCount: reps,
-    reps: [],
+    reps: Array.from({ length: reps }, (_, index) => repOf(`set-${n}`, index)),
     partial: false,
   }));
 }
