@@ -33,8 +33,9 @@ type Look = { kind: 'opening' | 'failed' } | OpenLook;
 /** Runs the engine for as long as the app is drawn, with its own store behind every page. */
 export function AppEngine({ children }: { children: ReactNode }) {
   const { look, tryAgain } = useEngine();
-  if (look.kind === 'opening') return <Opening />;
-  if (look.kind === 'failed') return <NotOpen onTryAgain={tryAgain} />;
+  if (look.kind !== 'open') {
+    return look.kind === 'opening' ? <Opening /> : <NotOpen onTryAgain={tryAgain} />;
+  }
   return (
     <RuntimeContext.Provider value={look.runtime}>
       <LiveScreens />
