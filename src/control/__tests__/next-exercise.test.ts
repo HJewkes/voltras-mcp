@@ -158,6 +158,48 @@ describe('the coach', () => {
   });
 });
 
+describe('the lift is saved after both units have moved', () => {
+  const stored = async () => {
+    const rows = await bench.openRows();
+    return rows.map(({ exerciseId }) => exerciseId);
+  };
+
+  it.each([
+    ['another client takes the units', () => void bench.state.lease.steal('other')],
+    ['a handover begins', () => bench.state.lease.beginTransfer()],
+  ])('leaves no unit behind when %s during a save', async (_how, loseLoan) => {
+    await openBoth();
+    bench.state.lease.tryAcquire('coach');
+    const { store } = bench.state;
+    const save = store.patchSession.bind(store);
+    vi.spyOn(store, 'patchSession').mockImplementationOnce(async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      loseLoan();
+      return save(...args);
+    });
+    const units = [
+      { slot: 'left', exerciseId: FLY },
+      { slot: 'right', exerciseId: FLY },
+    ];
+    const report = await tap(FLY);
+    expect(report).toMatchObject({ outcome: 'failed', error: 'LEASE_LOST', result: { units } });
+    expect(at('left', 'right')).toEqual([FLY, FLY]);
+    expect(await stored()).toEqual([FLY, FLY]);
+  });
+
+  it('goes on when no save works, with the older lift in the store until the next one', async () => {
+    await openBoth();
+    const save = vi.spyOn(bench.state.store, 'patchSession');
+    save.mockRejectedValue(new Error('synthetic failure'));
+    expect(await tap(FLY)).toMatchObject({ outcome: 'ok' });
+    expect(at('left', 'right')).toEqual([FLY, FLY]);
+    expect(await stored()).toEqual([PRESS, PRESS]);
+    save.mockRestore();
+    expect(await tap(ROW)).toMatchObject({ outcome: 'ok' });
+    expect(await stored()).toEqual([ROW, ROW]);
+  });
+});
+
 describe('two units that differ', () => {
   it('names each unit when only one moved, and a new tap finishes without going further', async () => {
     await openBoth();
