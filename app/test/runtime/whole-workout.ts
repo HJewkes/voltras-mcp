@@ -9,10 +9,12 @@ import type { ServerState } from '../../../src/state/server-state';
 import { defaultStallReleaseDeps } from '../../../src/state/stall-release';
 import { LOCAL_USER_ID } from '../../../src/store/types';
 import { delay } from '../../host/timers';
-import { startRuntime, stopRuntime } from '../../runtime/runtime';
+import type { AppSignal, KeptSet } from '../../runtime/leaving';
+import { startRuntime, stopRuntime, type Runtime, type SyncParts } from '../../runtime/runtime';
 import { openAppDriver } from '../../store/expo-driver';
 import type { Kit } from '../kit';
 import {
+  breakLink,
   endSetOnUnit,
   installPracticePair,
   lift,
@@ -35,10 +37,28 @@ const PLAN = [
 ];
 const WAIT_MS = 10_000;
 
+/** The app in front of the lifter, or not. Listeners are told in the order they came. */
+const phone = {
+  isFront: true,
+  listeners: new Set<(isInFront: boolean) => void>(),
+  show(isFront: boolean): void {
+    this.isFront = isFront;
+    for (const listener of [...this.listeners]) listener(isFront);
+  },
+};
+const app: AppSignal = {
+  isInFront: () => phone.isFront,
+  onChange(listener) {
+    phone.listeners.add(listener);
+    return () => phone.listeners.delete(listener);
+  },
+};
+
 const spoken: string[] = [];
 const PARTS = {
   databaseName: DATABASE,
   speak: (text: string) => Promise.resolve(spoken.push(text)),
+  app,
 };
 
 async function seedPlan({ store }: ServerState): Promise<void> {
@@ -70,11 +90,13 @@ async function seedPlan({ store }: ServerState): Promise<void> {
   }
 }
 
-async function start(): Promise<ServerState> {
-  const state = await startRuntime(PARTS);
-  if (state === null) throw new Error('the runtime was stopped while it started');
-  return state;
+async function startApp(sync?: SyncParts): Promise<Runtime> {
+  const runtime = await startRuntime(sync === undefined ? PARTS : { ...PARTS, sync });
+  if (runtime === null) throw new Error('the runtime was stopped while it started');
+  return runtime;
 }
+
+const start = async (): Promise<ServerState> => (await startApp()).state;
 
 let taps = 0;
 
@@ -88,6 +110,16 @@ async function tap(state: ServerState, name: string, input: object = {}): Promis
   if (sent.kind === 'report' && sent.report.outcome === 'ok') return sent.report.result;
   throw new Error(`${name}: ${JSON.stringify(sent)}`);
 }
+
+/** Why a tap was not done, or null when it was. */
+const refusal = (state: ServerState, name: string, input: object): Promise<string | null> =>
+  tap(state, name, input).then(
+    () => null,
+    (error: Error) => /"error":"(\w+)"/.exec(error.message)?.[1] ?? error.message,
+  );
+
+const isKept = ({ slotId, status }: KeptSet, side: Side): boolean =>
+  slotId === side && status === 'saved';
 
 async function until(what: string, check: () => boolean): Promise<void> {
   for (const end = Date.now() + WAIT_MS; !check(); ) {
@@ -156,6 +188,12 @@ async function storedSets({ store }: ServerState, ids: readonly string[]) {
   );
 }
 
+/** Why each stored set is incomplete. Undefined for a whole one. */
+async function reasons({ store }: ServerState, ids: readonly string[]) {
+  const sets = await Promise.all(ids.map((id) => store.getSetsForSession(id)));
+  return sets.map((own) => own.map(({ partialReason }) => partialReason));
+}
+
 const expectedSet = (side: Side, { exerciseId, perUnitLbs }: (typeof PLAN)[number]) => ({
   unit: unitId(side),
   side,
@@ -177,13 +215,18 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
   installPracticePair();
 
   /** A new database, and units nobody has named. */
-  async function inNewApp(body: (state: ServerState) => Promise<void>): Promise<void> {
-    const state = await start();
+  async function inNewApp(
+    body: (state: ServerState, runtime: Runtime) => Promise<void>,
+    sync?: SyncParts,
+  ): Promise<void> {
+    const runtime = await startApp(sync);
+    const { state } = runtime;
     for (const { deviceId } of state.slotBindings.list()) state.slotBindings.remove(deviceId);
     await seedPlan(state);
     try {
-      await body(state);
+      await body(state, runtime);
     } finally {
+      phone.isFront = true;
       await stopRuntime();
       await deleteDatabaseAsync(DATABASE);
     }
@@ -247,6 +290,10 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
         expect(await storedSets(again, ids)).toEqual(
           SIDES.map((side) => PLAN.map((row) => expectedSet(side, row))),
         );
+        expect(await reasons(again, ids)).toEqual([
+          [undefined, 'app_left'],
+          [undefined, 'app_left'],
+        ]);
         const open = await again.store.listOpenSessions();
         expect(open.map(({ id }) => id).sort()).toEqual([...ids].sort());
         for (const id of ids) {
@@ -267,10 +314,94 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
       }));
   });
 
+  describe('what happens to the units in a workout', () => {
+    it('keeps the sets when the app is left, and takes commands again once the units answered', () =>
+      inNewApp(async (state, { leaving }) => {
+        await trainFirstLift(state);
+        await liftBoth(state);
+        const ids = sessionIds(state);
+        phone.show(false);
+        await until('the sets are kept', () =>
+          SIDES.every((side) => leaving.current()!.sets.some((set) => isKept(set, side))),
+        );
+
+        expect(await reasons(state, ids)).toEqual([
+          [undefined, 'app_left'],
+          [undefined, 'app_left'],
+        ]);
+        expect(await refusal(state, 'next-exercise', { exerciseId: FLY })).not.toBe(null);
+
+        phone.show(true);
+        await until('the units answered', () => !leaving.current()!.areCommandsHeld);
+        expect(leaving.current()!.units.map(({ load }) => load)).toEqual(['unloaded', 'unloaded']);
+        expect(await refusal(state, 'next-exercise', { exerciseId: FLY })).toBe(null);
+      }));
+
+    it('keeps the sets when the app is stopped right after it is left', () =>
+      inNewApp(async (state) => {
+        await trainFirstLift(state);
+        await liftBoth(state);
+        const ids = sessionIds(state);
+        phone.show(false);
+        await stopRuntime();
+        phone.show(true);
+
+        expect(await reasons(await start(), ids)).toEqual([
+          [undefined, 'app_left'],
+          [undefined, 'app_left'],
+        ]);
+      }));
+
+    it('goes on without a unit that dropped, also after a restart', () =>
+      inNewApp(async (state, { units }) => {
+        await connectBoth(state);
+        const workoutId = (await state.control!.workoutOffer())!.id;
+        await loadUnrecorded(state, 'left');
+        breakLink('left');
+        await until('the link is lost', () => liveLinks() === 1);
+        expect(await refusal(state, 'start-workout', { workoutId })).toBe('engaged');
+
+        expect(await units.goOnWithout(unitId('left'))).toMatchObject({ outcome: 'ok' });
+        await stopRuntime();
+        const again = await startApp();
+        expect(again.units.current().units[0]).toMatchObject({ side: 'left', isSetAside: true });
+        turnOn('right');
+        expect(await again.units.connect()).toMatchObject({ error: 'connect_incomplete' });
+        expect(await refusal(again.state, 'start-workout', { workoutId })).toBe(null);
+      }));
+  });
+
+  describe('the place for a sync', () => {
+    it('has the engine, the ended sessions, the app signal and an open store until it stops', async () => {
+      const seen: unknown[] = [];
+      const sync: SyncParts = {
+        afterSessionEnd: (_state, id) => Promise.resolve(void seen.push(id)),
+        start(state, signal) {
+          signal.onChange((isInFront) => seen.push([isInFront, state.lease.isLent()]));
+          return async () => {
+            await delay(50);
+            seen.push((await state.store.listTrainingPrograms()).length);
+          };
+        },
+      };
+      let ids: string[] = [];
+      await inNewApp(async (state) => {
+        await connectBoth(state);
+        await tap(state, 'start-workout', { workoutId: (await state.control!.workoutOffer())!.id });
+        ids = sessionIds(state);
+        await tap(state, 'end-workout');
+        phone.show(false);
+      }, sync);
+
+      expect(seen).toEqual([...ids, [false, false], 1]);
+    });
+  });
+
   describe('starting and stopping the app', () => {
     it('gives one engine to two starts, and speaks for its safety stops', () =>
       inNewApp(async (state) => {
-        expect(await Promise.all([start(), start()])).toEqual([state, state]);
+        const [one, two] = await Promise.all([start(), start()]);
+        expect([one === state, two === state]).toEqual([true, true]);
 
         await defaultStallReleaseDeps(state).speak('made-up line');
         expect(spoken).toEqual(['made-up line']);

@@ -64,6 +64,11 @@ export function turnOn(...sides: Side[]): void {
 export const liveLinks = (): number =>
   [...radios.values()].filter((radio) => radio.isLinkAlive()).length;
 
+/** The link breaks, as when a unit loses power. */
+export function breakLink(side: Side): void {
+  radios.get(unitId(side))!.simulateUnexpectedDisconnect();
+}
+
 /** Pull this many reps on one unit, and stop. Nothing tells the engine that a set began. */
 export async function lift(side: Side, reps: number): Promise<void> {
   const radio = radios.get(unitId(side))!;
