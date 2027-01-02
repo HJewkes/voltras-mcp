@@ -204,6 +204,11 @@ const LOAD_NUMBERS = {
     GOAL_BAND_CONSTANTS.rampRepFloorPerWeek,
     'rp-s4-rep-progression-before-load-jump, rp-s5-rep-progression-alternative',
   ),
+  /** A load step over this share of the current load waits until the rep range is used up. */
+  coarseLoadStepShare: ourChoice(
+    0.1,
+    'No source states a line; past a tenth of the load, one more rep is the smaller step.',
+  ),
   mostLoadRisePerWeekLbsPerUnit: inferred(
     GOAL_BAND_CONSTANTS.rampIncrementCapLbs,
     'rp-s5-load-increment-by-exercise-type',

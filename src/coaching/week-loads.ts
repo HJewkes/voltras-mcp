@@ -15,10 +15,14 @@ import {
   selectReturnRamp,
   type ReturnStepGate,
 } from '../analytics/re-entry.js';
+import { loggedLoadStepLbs } from '../analytics/rir-effort-gate.js';
 import type { LiftUnits } from '../plan/lift-units.js';
 import type { StoredPlannedExercise } from '../store/types.js';
+import { selectWorkingSets } from '../store/working-sets.js';
 import { barStep } from '../tools/next-load-bar.js';
+import { repRangeOf } from './dose.js';
 import { COACH_NUMBERS } from './numbers.js';
+import { COACH_CATALOG } from './pick-lifts.js';
 import {
   computeProgressionDelta,
   type ProgressionGates,
@@ -33,8 +37,10 @@ import type {
   PlannedLift,
   Reason,
   ScaledLbs,
+  Weekday,
 } from './types.js';
 import {
+  isReturning,
   reasonOf,
   saidThisWeek,
   wasEased,
@@ -53,7 +59,12 @@ export interface NextLoad {
   readonly evidence: readonly string[];
   /** Above what was last lifted. */
   readonly isRise: boolean;
-  readonly addRep: boolean;
+  /** The top of the rep range to aim for next, when a rep is the better step. */
+  readonly repGoal: number | null;
+  /** Where the rep range starts again, after a load step that waited for it. */
+  readonly repFloor: number | null;
+  /** The weekday the lift was judged on. */
+  readonly judgedDay: Weekday | null;
   readonly setsUnlocked: boolean;
 }
 
@@ -96,7 +107,9 @@ const unchanged = (reason: Reason): NextLoad => ({
   reason,
   evidence: [],
   isRise: false,
-  addRep: false,
+  repGoal: null,
+  repFloor: null,
+  judgedDay: null,
   setsUnlocked: false,
 });
 
@@ -129,8 +142,11 @@ function rowTrained({ finished, input }: WeekContext, lift: WeekLift, at: LiftSe
   const days = [...finished.days].sort(
     (a, b) => Number(b.dayId === dayId) - Number(a.dayId === dayId),
   );
-  const rows = days.flatMap((day) => day.lifts);
-  return rows.find(({ exerciseId }) => exerciseId === lift.exerciseId) ?? lift.rows[0]?.row;
+  const trained = days
+    .flatMap(({ weekday, lifts }) => lifts.map((row) => ({ weekday, row })))
+    .find(({ row }) => row.exerciseId === lift.exerciseId);
+  const [planned] = lift.rows;
+  return trained ?? (planned === undefined ? undefined : { weekday: null, row: planned.row });
 }
 
 const storedRow = (row: PlannedLift): StoredPlannedExercise => ({
@@ -147,6 +163,7 @@ const storedRow = (row: PlannedLift): StoredPlannedExercise => ({
 interface Judged {
   readonly suggestion: ProgressionSuggestion;
   readonly row: PlannedLift;
+  readonly weekday: Weekday | null;
 }
 
 /** What the ordinary rule says about one session, or `null` with no row to judge it against. */
@@ -156,8 +173,9 @@ function judge(
   session: LiftSession,
   from: LoadedSession,
 ): Judged | null {
-  const row = rowTrained(context, lift, session);
-  if (row === undefined) return null;
+  const trained = rowTrained(context, lift, session);
+  if (trained === undefined) return null;
+  const { row, weekday } = trained;
   const { tier, dietPhase } = context.input;
   const suggestion = computeProgressionDelta(storedRow(row), [...session.sets], session.sessionId, {
     tier,
@@ -165,7 +183,7 @@ function judge(
     // The week of the phase is not in the input, and without it the rule widens nothing.
     ...(dietPhase === undefined ? {} : { dietPhase: { phase: dietPhase, weeksInPhase: null } }),
   });
-  return { suggestion, row };
+  return { suggestion, row, weekday };
 }
 
 const NO_GATES: ProgressionGates = { technique: 'unknown', effort: 'unknown', setsUnlocked: false };
@@ -182,19 +200,65 @@ function weeklyCap({ input, finished }: WeekContext, sessions: readonly LoadedSe
 
 function stepReason(from: LoadedSession, { suggestion, row }: Judged, isCapped: boolean): Reason {
   const at = loadText(from.top);
-  const high = row.repsHigh ?? row.repsLow;
   if (suggestion.delta < 0) {
     return reasonOf('load_down', `Most sets at ${at} fell short of ${row.repsLow} reps.`);
   }
   if (suggestion.delta === 0) {
     return reasonOf('load_holds', `You lifted ${at} last time, and it is still the right load.`);
   }
-  const reached = `Most sets at ${at} reached ${high} reps.`;
+  const reached = `Most sets at ${at} reached ${highOf(row)} reps.`;
   return isCapped
     ? reasonOf('load_up_to_weekly_cap', `${reached} This is as much as one week may add.`, [
         'mostLoadRisePerWeekLbsPerUnit',
       ])
     : reasonOf('load_up', reached);
+}
+
+const highOf = (row: PlannedLift): number => row.repsHigh ?? row.repsLow ?? 0;
+
+const ONE_UNIT_STEP_LBS = 5;
+
+/** One step up in the load's own scale, as the ordinary rule would take it. */
+function stepUp({ top, sets }: LoadedSession): number {
+  if (top.scale === 'bar_total') return barStep(top.lbs / 2).upLbs * 2;
+  return loggedLoadStepLbs(selectWorkingSets([...sets])) ?? ONE_UNIT_STEP_LBS;
+}
+
+/**
+ * A step that is a large share of a light load. The rep range is used up first, and only then does
+ * the load go up, with the reps back at the bottom. `null` when the ordinary step is fine enough.
+ */
+function coarseStep(
+  context: WeekContext,
+  { exerciseId }: WeekLift,
+  sessions: readonly LoadedSession[],
+  from: LoadedSession,
+  { suggestion, row }: Judged,
+): NextLoad | null {
+  const isEarned = suggestion.delta > 0 || suggestion.repDelta > 0;
+  const step = stepUp(from);
+  const { lbs, scale } = from.top;
+  if (!isEarned || step <= lbs * COACH_NUMBERS.coarseLoadStepShare.value) return null;
+  const known = COACH_CATALOG.find(({ id }) => id === exerciseId);
+  const high = highOf(row);
+  const range = known === undefined ? null : repRangeOf(known, context.input.tier);
+  const at = `${loadText(from.top)} for ${high} reps`;
+  if (range !== null && high < range.high) {
+    const text = `You did ${at}. One more rep is a smaller step than ${step} lb more.`;
+    const why = reasonOf('rep_before_coarse_step', text, [
+      'coarseLoadStepShare',
+      'repsAddedPerWeek',
+    ]);
+    const repGoal = Math.min(range.high, high + COACH_NUMBERS.repsAddedPerWeek.value);
+    return { ...loadFrom(from, 'weekly_step', lbs, why), repGoal };
+  }
+  // The ordinary step knows what to offer when the week has no room left for a whole one.
+  if (lbs + step > weeklyCap(context, sessions)) return null;
+  const floor = range === null ? '' : `, and the reps start again from ${range.low}`;
+  const text = `You did ${at}, the top of the range. The load goes up${floor}.`;
+  const why = reasonOf('load_up_after_reps', text, ['coarseLoadStepShare']);
+  const next = loadFrom(from, 'weekly_step', settable(lbs + step, scale), why);
+  return { ...next, repFloor: range?.low ?? null };
 }
 
 function ordinaryStep(
@@ -203,16 +267,17 @@ function ordinaryStep(
   from: LoadedSession,
   judged: Judged,
 ): NextLoad {
-  const { suggestion } = judged;
+  const { suggestion, row } = judged;
   const { lbs, scale } = from.top;
   const wanted = lbs + suggestion.delta * unitsIn(scale);
   const cap = weeklyCap(context, sessions);
   const target = suggestion.delta > 0 ? Math.max(lbs, Math.min(wanted, cap)) : wanted;
   const next = loadFrom(from, 'weekly_step', target, stepReason(from, judged, target < wanted));
   const atHeaviest = suggestion.delta > 0 && settable(wanted, scale) <= lbs;
+  const addRep = suggestion.repDelta > 0 || atHeaviest;
   return {
     ...next,
-    addRep: suggestion.repDelta > 0 || atHeaviest,
+    repGoal: addRep ? highOf(row) + COACH_NUMBERS.repsAddedPerWeek.value : null,
     setsUnlocked: suggestion.gates.setsUnlocked,
   };
 }
@@ -360,7 +425,12 @@ export function nextLoad(context: WeekContext, lift: WeekLift): NextLoad {
   if (judgedOn === undefined || judgedOn.on < finished.startsOn) return held;
   const judged = judge(context, lift, judgedOn, from);
   if (judged === null) return held;
-  const next = ordinaryStep(context, sessions, from, judged);
+  const step =
+    coarseStep(context, lift, sessions, from, judged) ??
+    ordinaryStep(context, sessions, from, judged);
+  // A return only the caller knows of: nothing goes up until it is over.
+  if (isReturning(context) && (step.isRise || step.repGoal !== null)) return held;
+  const next = { ...step, judgedDay: judged.weekday };
   const gap = openGap(sessions);
   const { gates } = judged.suggestion;
   return gap === null ? next : gapStep(context, lift, from, next, gap, gates);
