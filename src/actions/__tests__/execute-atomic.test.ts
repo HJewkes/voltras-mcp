@@ -6,15 +6,10 @@
 //
 // In-memory store, synthetic rows.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  executeAudited,
-  hashInput,
-  type ActionStore,
-  type AuditedWrite,
-  type HandlerOutcome,
-} from '../execute.js';
+import { executeAudited, hashInput, type AuditedWrite, type HandlerOutcome } from '../execute.js';
+import { SqliteSessionStore } from '../../store/sqlite-store.js';
 import { LOCAL_USER_ID } from '../../store/types.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
 
@@ -29,6 +24,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await store.close();
 });
 
@@ -40,9 +36,9 @@ function bodyweightWrite(ok = true): AuditedWrite {
     actor: 'user',
     surface: 'wall',
     inputHash: hashInput({ bodyweightLbs: 180 }),
-    run: async (): Promise<HandlerOutcome> => {
+    run: async (tx): Promise<HandlerOutcome> => {
       runs += 1;
-      await store.putBodyMetric({
+      await tx.putBodyMetric({
         userId: LOCAL_USER_ID,
         measuredAt: AT.toISOString(),
         bodyweightLbs: 180,
@@ -52,20 +48,20 @@ function bodyweightWrite(ok = true): AuditedWrite {
   };
 }
 
-function deps(actionStore: ActionStore = store): Parameters<typeof executeAudited>[1] {
-  return { store: actionStore, tools: new Map(), now: () => AT };
+function deps(): Parameters<typeof executeAudited>[1] {
+  return { store, tools: new Map(), now: () => AT };
 }
 
-/** `store`, except that its completion writes and then throws, as a crash before commit would. */
-function failingAtCompletion(): ActionStore {
-  return {
-    claimUiAction: (input) => store.claimUiAction(input),
-    completeUiAction: async (input) => {
-      await store.completeUiAction(input);
-      throw new Error('injected failure before commit');
-    },
-    transaction: (fn) => store.transaction(fn),
-  };
+/** Completes once by writing and then throwing, as a crash before commit would. */
+function failNextCompletion(): void {
+  const complete = SqliteSessionStore.prototype.completeUiAction;
+  vi.spyOn(SqliteSessionStore.prototype, 'completeUiAction').mockImplementationOnce(async function (
+    this: SqliteSessionStore,
+    input,
+  ) {
+    await complete.call(this, input);
+    throw new Error('injected failure before commit');
+  });
 }
 
 async function handlerWrites(): Promise<number> {
@@ -74,7 +70,9 @@ async function handlerWrites(): Promise<number> {
 
 describe('executeAudited runs as one transaction', () => {
   it('leaves no row and no write when it fails before commit, and a resubmit then runs', async () => {
-    await expect(executeAudited(bodyweightWrite(), deps(failingAtCompletion()))).rejects.toThrow(
+    failNextCompletion();
+
+    await expect(executeAudited(bodyweightWrite(), deps())).rejects.toThrow(
       'injected failure before commit',
     );
 

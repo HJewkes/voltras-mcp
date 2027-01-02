@@ -19,7 +19,12 @@ import { join } from 'node:path';
 import type { Rep } from '@voltras/workout-analytics';
 import type { LiveState as LiveStateType } from '../../state/live-state.js';
 import type { ServerState } from '../../state/server-state.js';
-import { feedStillCable } from '../../state/__tests__/fixtures/cable-frames.js';
+import {
+  blockForSlowSave,
+  feedFrames,
+  feedStillCable,
+  sendFrames,
+} from '../../state/__tests__/fixtures/cable-frames.js';
 import type { SessionStore, StoredSession, StoredSet } from '../../store/types.js';
 import type { Exercise, ExerciseService } from '../../exercises/exercise-service.js';
 import { MUSCLE_MAP_VERSION } from '../../exercises/muscle-map.js';
@@ -524,6 +529,35 @@ describe('session.end', () => {
     const r = await h.invoke('session.end', {});
     expect(r.isError).toBe(true);
     expect((parseResult(r) as { code: string }).code).toBe('NO_ACTIVE_SESSION');
+  });
+
+  // VW-1312: the session row is a second save between the release request and the answer.
+  it.each([
+    ['says nothing of the data while the unit keeps sending', true],
+    ['reports a stream that stopped during the save', false],
+  ])('%s, after a slow save of the session', async (_name, keepsSending) => {
+    const slot = h.state.slots.get('primary')!;
+    Object.assign(slot.client, { isConnected: true, isRecording: true });
+    await h.invoke('session.start', { exerciseName: 'Test' });
+    h.live.startSet({
+      setId: 'slow-save',
+      sessionId: h.live.session!.sessionId,
+      startedAt: new Date().toISOString(),
+      reps: [],
+      status: 'active',
+    });
+    feedFrames(h.state, slot, { velocityMps: 0.6, durationMs: 1000 });
+    let stopSending = (): void => undefined;
+    h.store.putSession.mockImplementationOnce(async () => {
+      if (keepsSending) stopSending = sendFrames(h.state, slot);
+      blockForSlowSave(h.state, slot, { blockMs: 1200, queuedFrames: 6 });
+    });
+
+    const body = parseResult(await h.invoke('session.end', {})) as Record<string, unknown>;
+    stopSending();
+
+    expect(body).toMatchObject({ ok: true, motor_stop: 'pending_until_still' });
+    expect(/No movement data is arriving/.test(String(body.motor_stop_note))).toBe(!keepsSending);
   });
 
   // ── VMCP-02.72 — latch clears on the session boundary ──────────────────
