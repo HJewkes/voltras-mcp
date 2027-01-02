@@ -29,7 +29,7 @@ const REPORT_MS = 200;
 export const NOTHING_SENT = '';
 const READ = /^(get|list|find|count|describe)/;
 
-const END: Record<Ending, (lease: WriteLease) => void> = {
+export const END: Record<Ending, (lease: WriteLease) => void> = {
   'handover begun': (lease) => lease.beginTransfer(),
   'handover given up': (lease) => {
     lease.beginTransfer();

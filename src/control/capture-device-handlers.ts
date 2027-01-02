@@ -41,8 +41,10 @@ export function bindUnits(state: ServerState): WorkoutDeps {
 
 /**
  * Captured again for each command, so that everything below a handler reads that command's loan.
- * From any other state every handler refuses, except the two that connect. A tool error comes back as `failed` with the tool's own code, and so
- * does an answer whose own `ok` is false. A cascade is also held to what each unit reported.
+ * From any other state every handler refuses, except the two that connect.
+ *
+ * A tool error comes back as `failed` with the tool's own code, and so does an answer whose own
+ * `ok` is false. A cascade is also held to what each unit reported.
  */
 export function captureDeviceHandlers(state: ServerState): ControlHandlers {
   const tools = captureTools(state, [registerDeviceTools, registerSessionTools, registerPlanTools]);

@@ -38,8 +38,8 @@
     {
       "name": "the command runs outside the loan",
       "file": "src/control/run-command.ts",
-      "find": ".borrow(() => runSafely(body))",
-      "replace": ".borrow(() => Promise.resolve())\n    .then(() => runSafely(body))\n    .then((value) => ({ ok: true as const, value }))",
+      "find": ".borrow((own) => runSafely(onLoan(state, own), body))",
+      "replace": ".borrow(() => Promise.resolve())\n    .then(() => runSafely(state, body))\n    .then((value) => ({ ok: true as const, value }))",
       "kills": [
         "the loan leaves the coach holding the lease, and ends after a throw",
         "the loan passes LEASE_LOST through when another client starts a handover and gives it up"

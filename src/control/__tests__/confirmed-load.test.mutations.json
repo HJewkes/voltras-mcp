@@ -44,7 +44,7 @@
     {
       "name": "a tap whose loan is over is over",
       "file": "src/control/apply-load.ts",
-      "find": " && !isLoanRevoked()",
+      "find": " && !lease.isLoanOver()",
       "replace": "",
       "kills": ["a tap that failed does not say so once its loan is over"]
     },
