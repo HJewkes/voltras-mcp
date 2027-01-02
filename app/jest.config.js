@@ -14,6 +14,7 @@ const COMPILED_PACKAGES = [
 module.exports = {
   ...preset,
   testMatch: ['<rootDir>/test/**/*.test.{ts,tsx}'],
+  setupFilesAfterEnv: [...(preset.setupFilesAfterEnv ?? []), '<rootDir>/test/stand-ins.tsx'],
   resolver: '<rootDir>/bundler/jest-resolver.js',
   transform: { ...preset.transform, '\\.mjs$': preset.transform['\\.[jt]sx?$'] },
   transformIgnorePatterns: preset.transformIgnorePatterns.map((pattern) =>

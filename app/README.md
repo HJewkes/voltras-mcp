@@ -1,7 +1,10 @@
 # The phone and iPad app
 
-An empty app for now. It opens on one screen that says it is a practice build. It cannot connect to a
-unit: the Bluetooth code is in `bluetooth/`, and no screen uses it yet.
+A practice build: the frame, with empty pages and a made-up year of training behind them. It cannot
+connect to a unit: the Bluetooth code is in `bluetooth/`, and no screen uses it yet.
+
+**It does not draw on a phone or in the simulator yet.** titan's icons are web drawings until its
+next release, and the frame has three of them. The browser build works.
 
 ## See it in the iPhone simulator
 
@@ -34,14 +37,15 @@ The simulator opens by itself. To pick another one, such as an iPad, run
 
 - [ ] The app opens and stays open, with no red error screen.
 - [ ] The background is near black and fills the whole screen.
-- [ ] **Practice build** is large, bold and off-white, in Space Grotesk. Its letters are wide and
-      geometric, like the heading in `photos/iphone.png` (see below).
-- [ ] The line under it is smaller and grey, in Nunito Sans, which has rounded ends.
+- [ ] **Today** is large, bold and off-white, in Space Grotesk. Its letters are wide and geometric,
+      like the heading in `photos/today-iphone.png` (see below).
+- [ ] An iPhone has Today, Program and Progress along the bottom. An iPad has them down the left.
+- [ ] `xcrun simctl openurl booted practice-workout://program` opens Program.
 - [ ] The clock and battery at the top are white.
 - [ ] No Bluetooth question appears.
-- [ ] Turn it sideways (**Device > Rotate Left**). The text stays in the middle.
+- [ ] Turn it sideways (**Device > Rotate Left**). Nothing is under the notch.
 
-If the text is black, or both lines are in the plain system font, the theme or the fonts did not
+If the text is black, or in the plain system font, the theme or the fonts did not
 load. Report that with a screenshot, and the first red line from the terminal if there is one.
 
 **4. Try the release build,** which runs the compiled bundle as a real install does:

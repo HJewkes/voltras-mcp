@@ -1,0 +1,32 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "an estimate is shown as a settled load",
+      "file": "src/ui/planner/made-up/dress.ts",
+      "find": "if (state === 'estimate') return { kind: 'projected', ...lbs };",
+      "replace": "",
+      "kills": [
+        "the made-up year, as a planner source loads shows a later week as an estimate or with no number, never as a settled load"
+      ]
+    },
+    {
+      "name": "an answer sent twice counts twice",
+      "file": "src/ui/planner/made-up/source.ts",
+      "find": "const seen = [...given.seen, answerId].slice(-IDS_KEPT);",
+      "replace": "const seen = given.seen;",
+      "kills": [
+        "the made-up year, as a planner source an answer sent twice with one id logs one set"
+      ]
+    },
+    {
+      "name": "today's changes are not kept",
+      "file": "src/ui/planner/made-up/source.ts",
+      "find": "this.keeper?.write(",
+      "replace": "void (",
+      "kills": [
+        "the made-up year, as a planner source a change for today only survives closing the app"
+      ]
+    }
+  ]
+}
