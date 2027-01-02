@@ -21,11 +21,15 @@ import {
   FREE_WEIGHTS,
   gearOf,
   GOALS,
+  hasNeeds,
+  isNothingSaid,
   liftWords,
   MOVEMENTS,
   numbersWith,
+  SAY_ATTACHMENTS,
   UNITS,
   unitsOf,
+  withoutNeeds,
   type Units,
 } from './words';
 
@@ -93,7 +97,7 @@ export function Questions({ view, hasDraft }: QuestionsProps) {
       {...(!isPhone && { action })}
       footer={footer || null}
       list={list}
-      detail={<Preview preview={preview} />}
+      detail={<Preview preview={preview} asksOnce={isNothingSaid(view)} />}
       isOpen={false}
       listWidth={{ wide: 520, tall: 400 }}
     />
@@ -223,12 +227,19 @@ function WhenQuestion({ view, draft, change }: WhenQuestionProps) {
   );
 }
 
-function Preview({ preview }: { preview: BuildView['preview'] }) {
+interface PreviewProps {
+  preview: BuildView['preview'];
+  /** Ask once for what the lifts need, and not on each lift. */
+  asksOnce: boolean;
+}
+function Preview({ preview, asksOnce }: PreviewProps) {
   if ('needs' in preview) return <NoWeeks needs={preview.needs} />;
+  const { weeks, gaps } = asksOnce ? withoutNeeds(preview) : preview;
   return (
     <>
-      <Words isTitle size={20}>{`Week 1 of ${preview.weeks.length}`}</Words>
-      {preview.weeks[0]?.days.map((day) => (
+      <Words isTitle size={20}>{`Week 1 of ${weeks.length}`}</Words>
+      {asksOnce && hasNeeds(preview) && <Words>{SAY_ATTACHMENTS}</Words>}
+      {weeks[0]?.days.map((day) => (
         <Panel
           key={day.on}
           title={day.name}
@@ -257,7 +268,7 @@ function Preview({ preview }: { preview: BuildView['preview'] }) {
           ))}
         </Panel>
       ))}
-      <Gaps gaps={preview.gaps} />
+      <Gaps gaps={gaps} />
     </>
   );
 }

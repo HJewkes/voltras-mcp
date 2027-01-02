@@ -6,7 +6,7 @@ import { getSemanticColors } from '@titan-design/react-ui';
 import { dayDate } from '../../../src/ui/planner/dates';
 import { loadText, unitText } from '../../../src/ui/planner/load-words';
 import { MUSCLE_WORDS } from '../../../src/ui/planner/muscle-words';
-import { shortReason } from '../../../src/ui/planner/reason-words';
+import { sharedReason, shortReason } from '../../../src/ui/planner/reason-words';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Choice } from '../../../src/ui/planner/parts/Choice';
 import { LiftRow } from '../../../src/ui/planner/parts/LiftRow';
@@ -20,11 +20,26 @@ import { useFrameSize } from '../../src/frame/sizes';
 import { LiftSheet } from './LiftSheet';
 import { Gaps, hasFailed, Needs, NotSaved } from './Notices';
 import { useAnswer } from './use-answer';
-import { dateRange, doseWords, numberIn, throughWeeks, type LiftInWeek, type Spot } from './words';
+import {
+  dateRange,
+  doseWords,
+  hasNeeds,
+  numberIn,
+  SAY_ATTACHMENTS,
+  throughWeeks,
+  withoutNeeds,
+  type LiftInWeek,
+  type Spot,
+} from './words';
 
 const t = getSemanticColors('dark');
 
-export function Draft({ draft }: { draft: DraftView }) {
+interface DraftProps {
+  draft: DraftView;
+  /** Ask once, above the weeks, for what the lifts need, and not on each lift. */
+  asksOnce: boolean;
+}
+export function Draft({ draft, asksOnce }: DraftProps) {
   const isPhone = useFrameSize() === 'phone';
   const { go } = useNavigation();
   const answering = useAnswer();
@@ -49,6 +64,7 @@ export function Draft({ draft }: { draft: DraftView }) {
     </>
   );
   const sub = `${dateRange(draft)}. Tap a lift to change it.`;
+  const shown = asksOnce ? withoutNeeds(draft) : draft;
   return (
     <Screen
       title={draft.name}
@@ -56,11 +72,15 @@ export function Draft({ draft }: { draft: DraftView }) {
       {...(!isPhone && { action: approve })}
       footer={footer || null}
     >
-      <Blocked draft={draft} onAnswer={() => go({ screen: 'build', at: 'questions' })} />
+      <Blocked
+        draft={draft}
+        isAsking={asksOnce && hasNeeds(draft)}
+        onAnswer={() => go({ screen: 'build', at: 'questions' })}
+      />
       {isPhone ? (
-        <ByWeek draft={draft} onOpen={setSpot} />
+        <ByWeek draft={shown} onOpen={setSpot} />
       ) : (
-        <BlockTable draft={draft} onOpen={setSpot} />
+        <BlockTable draft={shown} onOpen={setSpot} />
       )}
       <Gaps gaps={draft.gaps} />
       <BusiestWeek busiest={draft.busiestWeek} />
@@ -75,18 +95,25 @@ export function Draft({ draft }: { draft: DraftView }) {
   );
 }
 
+interface BlockedProps {
+  draft: DraftView;
+  isAsking: boolean;
+  onAnswer: () => void;
+}
 /** What the rules were not told, and why the block cannot be used yet. */
-function Blocked({ draft, onAnswer }: { draft: DraftView; onAnswer: () => void }) {
+function Blocked({ draft, isAsking, onAnswer }: BlockedProps) {
   const { blockedBy, unknowns } = draft;
   const isAvoidSaid = blockedBy?.code === 'avoid_not_asked';
   const unsaid = unknowns.filter(({ field }) => !(isAvoidSaid && field === 'avoid'));
-  if (blockedBy === null && unsaid.length === 0) return null;
+  const isWarning = blockedBy !== null || unsaid.length > 0;
+  if (!isWarning && !isAsking) return null;
   return (
-    <Panel tone="warning">
+    <Panel {...(isWarning && { tone: 'warning' })}>
       {unsaid.map(({ field, text }) => (
         <Words key={field}>{text}</Words>
       ))}
       {blockedBy !== null && <Words isBold>{blockedBy.text}</Words>}
+      {isAsking && <Words>{SAY_ATTACHMENTS}</Words>}
       <View style={{ flexDirection: 'row' }}>
         <Act onPress={onAnswer}>Go to the questions</Act>
       </View>
@@ -130,12 +157,13 @@ function ByWeek({ draft, onOpen }: WeeksProps) {
     value: i,
     label: `Week ${index}${isEasy ? ', easy' : ''}`,
   }));
+  const lifts = week?.days.flatMap((day) => day.lifts) ?? [];
+  const shared = sharedReason(lifts);
+  const line = lifts.some(isFromLastBlock) ? 'Weights are from your last block.' : shared;
   return (
     <>
       <Choice label="Week" options={options} value={[at]} onPick={setAt} />
-      {week?.days.some(({ lifts }) => lifts.some(isFromLastBlock)) && (
-        <Words isDim>Weights are from your last block.</Words>
-      )}
+      {line !== null && <Words isDim>{line}</Words>}
       {week?.days.map((day, i) => (
         <Panel
           key={day.on}
@@ -150,7 +178,7 @@ function ByWeek({ draft, onOpen }: WeeksProps) {
           {day.lifts.map((lift, index) => (
             <LiftRow
               key={lift.rowId}
-              row={withoutSaidReason(lift)}
+              row={shared === null ? withoutSaidReason(lift) : { ...lift, reason: null }}
               isFirst={index === 0}
               onPress={() => onOpen({ day: i, index })}
             >

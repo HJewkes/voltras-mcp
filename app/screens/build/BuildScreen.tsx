@@ -9,6 +9,7 @@ import type { BuildRoute } from '../../src/frame/routes';
 import { Screen } from '../../src/frame/Screen';
 import { Draft } from './Draft';
 import { Questions } from './Questions';
+import { isNothingSaid } from './words';
 
 export function BuildScreen({ route }: { route: BuildRoute }) {
   return route.at === 'draft' ? <DraftPage /> : <QuestionsPage />;
@@ -25,11 +26,11 @@ function QuestionsPage() {
 
 function DraftPage() {
   const draft = usePlanner({ page: 'draft' });
-  return draft.kind === 'found' ? (
-    <Draft draft={draft.view} />
-  ) : (
-    <Empty title="Your block" kind={draft.kind} />
-  );
+  const build = usePlanner({ page: 'build' });
+  if (draft.kind !== 'found') return <Empty title="Your block" kind={draft.kind} />;
+  if (build.kind === 'loading') return <Empty title="Your block" kind="loading" />;
+  const asksOnce = build.kind === 'found' && isNothingSaid(build.view);
+  return <Draft draft={draft.view} asksOnce={asksOnce} />;
 }
 
 function Empty({ title, kind }: { title: string; kind: 'loading' | 'failed' | 'none' }) {

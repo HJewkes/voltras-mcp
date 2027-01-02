@@ -1,6 +1,8 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
+import type { AttachmentAnswers } from '../../../src/coaching/types';
 import { needsLine } from '../../../src/ui/planner/attachment-words';
 import type { AnswerResult, DraftLiftView, PlanLoad } from '../../../src/ui/planner/types';
+import { withoutNeeds } from '../../screens/build/words';
 import {
   buildView,
   draftView,
@@ -87,10 +89,21 @@ test('a phone says once where the weights come from, and only in the week it is 
 
   expect(screen.getAllByText(FROM_LAST_BLOCK)).toHaveLength(1);
   expect(screen.queryByText('From your last block.')).toBeNull();
-  expect(screen.getAllByText("You'll find the weight.")).toHaveLength(2);
   await tap('Week 2');
   expect(screen.queryByText(FROM_LAST_BLOCK)).toBeNull();
 });
+
+test.each(['Week 2', 'Week 3', 'Week 4', 'Week 5, easy'])(
+  'on a phone %s says its one reason above the days, not on each lift',
+  async (week) => {
+    await open(await made(), '/build/draft');
+
+    await tap(week);
+
+    const line = week.endsWith('easy') ? 'Easy week.' : 'Loads are set again each week.';
+    expect(screen.getAllByText(line)).toHaveLength(1);
+  },
+);
 
 test('a reason of another kind stays on its row, even in the same words', async () => {
   const source = await made();
@@ -137,14 +150,18 @@ test('an iPad shows every week at once, with estimates marked and units named', 
   expect(screen.getAllByText('lb each').length).toBeGreaterThan(0);
 });
 
-test.each<Size>(['phone', 'wide'])(
-  'on %s a lift without history has no number, only how it is found',
-  async (size) => {
-    await open(await made(), '/build/draft', size);
+test('on an iPad a lift without history has no number, only how it is found', async () => {
+  await open(await made(), '/build/draft', 'wide');
 
-    expect(screen.getAllByText("You'll find the weight.").length).toBe(2);
-  },
-);
+  expect(screen.getAllByText("You'll find the weight.")).toHaveLength(2);
+});
+
+test('on a phone a lift without history says only once that its weight is to find', async () => {
+  await open(await made(), '/build/draft');
+
+  expect(screen.getAllByLabelText(/weight to find$/)).toHaveLength(2);
+  expect(screen.queryByText("You'll find the weight.")).toBeNull();
+});
 
 const each = { scale: 'each_unit', reads: 'each_unit' } as const;
 const LOADS: [PlanLoad, string][] = [
@@ -185,6 +202,46 @@ test.each<Size>(['phone', 'wide'])(
     expect(screen.queryByText(/^Needs /)).toBeNull();
   },
 );
+
+const SAY_ONCE = 'Say what you can clip on.';
+async function withAttachments(attachments: AttachmentAnswers): Promise<SpySource> {
+  const source = new SpySource();
+  const { answers } = await buildView(source);
+  return source.given(
+    { kind: 'answer_block', answers: { ...answers, attachments } },
+    { kind: 'make_draft' },
+  );
+}
+
+test.each<Size>(['phone', 'wide'])(
+  'on %s, with nothing said about attachments, one line asks and no lift does',
+  async (size) => {
+    await open(await withAttachments({}), '/build/draft', size);
+
+    expect(screen.getAllByText(SAY_ONCE)).toHaveLength(1);
+    expect(screen.queryByText(/^Needs /)).toBeNull();
+    await tap('Go to the questions');
+    expect(path).toBe('/build');
+  },
+);
+
+test.each([true, false])(
+  'once one is answered with %s, each open lift asks again',
+  async (rope) => {
+    await open(await withAttachments({ rope }), '/build/draft');
+
+    expect(screen.queryByText(SAY_ONCE)).toBeNull();
+    expect(screen.getAllByText(/^Needs /).length).toBeGreaterThan(0);
+  },
+);
+
+test('a block whose lifts need nothing does not ask', async () => {
+  const source = await withAttachments({});
+  source.draftView = withoutNeeds(await draftView(source));
+  await open(source, '/build/draft');
+
+  expect(screen.queryByText(SAY_ONCE)).toBeNull();
+});
 
 test('reps the plan does not give are said in words', async () => {
   const source = await made();

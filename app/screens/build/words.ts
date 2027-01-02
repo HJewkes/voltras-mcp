@@ -4,6 +4,7 @@ import type { BlockGoal, FreeWeight, Gear, Movement } from '../../../src/coachin
 import { shortDate } from '../../../src/ui/planner/dates';
 import { loadText, unitText } from '../../../src/ui/planner/load-words';
 import type {
+  BuildView,
   DraftLiftView,
   DraftView,
   MuscleArea,
@@ -14,6 +15,7 @@ import type {
 export interface Option<T> {
   readonly value: T;
   readonly label: string;
+  readonly spoken?: string;
 }
 
 const optionsOf = <T extends string>(labels: Readonly<Record<T, string>>): Option<T>[] =>
@@ -29,7 +31,8 @@ export const AREAS = optionsOf<MuscleArea>({
   legs: 'Legs',
   shoulders: 'Shoulders',
   arms: 'Arms',
-});
+  // "Back" alone is also what the button to the page before is called.
+}).map((area) => ({ ...area, spoken: `${area.label} first` }));
 export const FREE_WEIGHTS = optionsOf<FreeWeight>({
   dumbbell: 'Dumbbells',
   barbell: 'Barbell',
@@ -72,6 +75,31 @@ export const numbersWith = (usual: readonly number[], current: number): number[]
 
 export const dateRange = ({ startsOn, endsOn }: Pick<DraftView, 'startsOn' | 'endsOn'>): string =>
   `${shortDate(startsOn)} to ${shortDate(endsOn)}`;
+
+// --- what the lifter has to clip on ---
+
+export const SAY_ATTACHMENTS = 'Say what you can clip on.';
+
+/** True when nothing asked about has an answer, so nearly every lift would say what it needs. */
+export const isNothingSaid = ({ attachments, answers }: BuildView): boolean =>
+  attachments.every((one) => answers.attachments[one] === undefined);
+
+export const hasNeeds = ({ weeks }: DraftView): boolean =>
+  weeks.some(({ days }) =>
+    days.some(({ lifts }) => lifts.some(({ unconfirmed }) => unconfirmed.length > 0)),
+  );
+
+/** For when one line above the weeks asks for all of them. */
+export const withoutNeeds = (draft: DraftView): DraftView => ({
+  ...draft,
+  weeks: draft.weeks.map((week) => ({
+    ...week,
+    days: week.days.map((day) => ({
+      ...day,
+      lifts: day.lifts.map((lift) => ({ ...lift, unconfirmed: [] })),
+    })),
+  })),
+});
 
 // --- loads ---
 

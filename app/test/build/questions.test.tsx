@@ -11,8 +11,8 @@ async function answered(part: object) {
 test.each([
   ['Build muscle', { goal: 'hypertrophy' }],
   ['3', { days: 3 }],
-  ['Legs', { first: ['back', 'legs'] }],
-  ['Chest', { first: ['back'] }],
+  ['Legs first', { first: ['back', 'legs'] }],
+  ['Chest first', { first: ['back'] }],
   ['One unit', { gear: { units: 1, bar: false, freeWeights: ['dumbbell'] } }],
   ['Two units', { gear: { units: 2, bar: false, freeWeights: ['dumbbell'] } }],
   ['No units', { gear: { units: 0, bar: false, freeWeights: ['dumbbell'] } }],
@@ -223,4 +223,22 @@ test('back goes to the program', async () => {
   await tap('Back');
 
   expect(path).toBe('/program');
+});
+
+test('beside the questions, one line asks for attachments until one is answered', async () => {
+  await open(await answered({ attachments: {} }), '/build', 'wide');
+  expect(screen.getAllByText('Say what you can clip on.')).toHaveLength(1);
+  expect(screen.queryByText(/^Needs /)).toBeNull();
+
+  await fireEvent.press(screen.getByText('Rope'));
+
+  expect((await screen.findAllByText(/^Needs /)).length).toBeGreaterThan(0);
+  expect(screen.queryByText('Say what you can clip on.')).toBeNull();
+});
+
+test('the Back button and the muscles of the back are spoken differently', async () => {
+  await open(new SpySource(), '/build');
+
+  expect(screen.getAllByLabelText('Back')).toHaveLength(1);
+  expect(screen.getByLabelText('Back first')).toBeSelected();
 });

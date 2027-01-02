@@ -39,7 +39,7 @@ test.each<FrameSize>(['phone', 'tall', 'wide'])('the questions draw on %s', asyn
 
 test.each<FrameSize>(['phone', 'tall', 'wide'])('the weeks draw on %s', async (size) => {
   await source.answer({ kind: 'make_draft' }, 'made');
-  const html = draw(size, <Draft draft={await draftView(source)} />);
+  const html = draw(size, <Draft draft={await draftView(source)} asksOnce={false} />);
 
   expect(html).toContain('<div');
   expect(html).toContain('Cable Chest Press');
