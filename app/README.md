@@ -76,6 +76,8 @@ platform, and builds at the same time overwrite it.
 ## How shared code works
 
 - The app imports `../src` by path. It is not an npm workspace and has its own lockfile.
+- When shared code imports a file from `src/host/`, the app gets the file of the same name in `host/`.
+  One that is missing stops the build.
 - Any package that shared code imports comes from `app/node_modules`, never the root's. The rules
   are in `bundler/`. If one is missing, the error says to add it to `app/package.json`.
 - A package in both `package.json` files needs the same range and the same locked version.

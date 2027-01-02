@@ -7,5 +7,5 @@
     "noUnusedParameters": true,
     "types": ["jest", "node"]
   },
-  "include": ["index.ts", "nativewind-env.d.ts", "src", "store", "test"]
+  "include": ["index.ts", "nativewind-env.d.ts", "host", "src", "store", "test"]
 }

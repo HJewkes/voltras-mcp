@@ -1,0 +1,68 @@
+import { bytesToHex } from '../../host/bytes';
+import { createCallScope } from '../../host/call-scope';
+import { sha256Hex } from '../../host/hash';
+import { randomUUID } from '../../host/ids';
+import { readTextFile, replaceTextFile } from '../../host/text-file';
+import { delay, quietTimer } from '../../host/timers';
+
+interface Kit {
+  describe: (name: string, body: () => void) => void;
+  it: (name: string, body: () => void | Promise<void>) => void;
+  expect: jest.Expect;
+}
+
+export const TEXTS_TO_HASH = ['abc', '', '{"load":40}', 'Ünïcode 🏋️', 'x'.repeat(200)];
+
+const HEX = '[0-9a-f]';
+const UUID_V4 = new RegExp(`^${HEX}{8}-${HEX}{4}-4${HEX}{3}-[8-9ab]${HEX}{3}-${HEX}{12}$`);
+
+async function browserDigest(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** Run in a browser, where expo-crypto and expo-sqlite are real. */
+export function hostContract({ describe, it, expect }: Kit): void {
+  describe("the app's host files", () => {
+    it('give a new version 4 UUID each time', () => {
+      const ids = Array.from({ length: 1000 }, () => randomUUID());
+
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const id of ids) expect(id).toMatch(UUID_V4);
+    });
+
+    it("give the browser's own digests", async () => {
+      for (const text of TEXTS_TO_HASH) expect(sha256Hex(text)).toBe(await browserDigest(text));
+    });
+
+    it('write two lowercase digits for each byte of their own part of a buffer', () => {
+      expect(bytesToHex(Uint8Array.from([1, 0, 9, 10, 255]).subarray(1))).toBe(
+        ['00', '09', '0a', 'ff'].join(''),
+      );
+    });
+
+    it('keep the latest text, and have none for a path never written', () => {
+      replaceTextFile('made-up/sides.json', 'first');
+      replaceTextFile('made-up/sides.json', '');
+      expect(readTextFile('made-up/sides.json')).toBe('');
+      replaceTextFile('made-up/sides.json', 'Zoë 💪');
+
+      expect(readTextFile('made-up/sides.json')).toBe('Zoë 💪');
+      expect(readTextFile('made-up/none.json')).toBe(undefined);
+    });
+
+    it('wait out a delay, and give back a timer that can be cleared', async () => {
+      let fired = false;
+      clearTimeout(quietTimer(setTimeout(() => (fired = true), 1)));
+      await delay(20);
+
+      expect(fired).toBe(false);
+    });
+
+    it('run a call and pass on its result, without following it', async () => {
+      const scope = createCallScope<string>();
+
+      expect(await scope.run('one', async () => scope.current() ?? 'nothing')).toBe('nothing');
+    });
+  });
+}
