@@ -36,5 +36,16 @@ test.each(PATHS)('Back from %s ends at one of the three places', (path) => {
   for (let steps = 0; steps < 5; steps += 1) route = parentOf(route) ?? route;
 
   expect(['/today', '/program', '/progress']).toContain(pathOf(route));
-  expect(pathOf(route)).toBe(`/${placeOf(parseRoute(path))}`);
+  const opensFrom = path.startsWith('/review') ? 'today' : placeOf(parseRoute(path));
+  expect(pathOf(route)).toBe(`/${opensFrom}`);
+});
+
+test.each([
+  ['/review', 'today'],
+  ['/review/block', 'program'],
+  ['/review/next', 'program'],
+  ['/workout', 'today'],
+  ['/build/draft', 'program'],
+])('%s lights %s', (path, place) => {
+  expect(placeOf(parseRoute(path))).toBe(place);
 });

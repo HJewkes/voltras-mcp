@@ -14,11 +14,17 @@ const UNIT_WORDS: Record<LoadReading, string> = {
 /** What a number counts, without the number: `lb total`. */
 export const unitText = ({ reads }: Pick<ReadLbs, 'reads'>): string => UNIT_WORDS[reads];
 
-/** A load as titan's `SetsRepsLoad` takes it: `186` and `lb total (93 each)`, or words. */
-export function loadCells(load: PlanLoad): { load: number | string; unit: string } {
+/**
+ * A load as titan's `SetsRepsLoad` takes it: `186` and `lb total (93 each)`, or words. Without
+ * room for it, `(93 each)` is left out.
+ */
+export function loadCells(
+  load: PlanLoad,
+  { hasRoom = true }: { hasRoom?: boolean } = {},
+): { load: number | string; unit: string } {
   if (load.kind === 'unclear') return { load: load.lbs, unit: 'lb, each or total?' };
   if (!('reads' in load)) return { load: loadText(load), unit: '' };
-  const each = load.reads === 'bar_total' ? ` (${load.lbs / 2} each)` : '';
+  const each = hasRoom && load.reads === 'bar_total' ? ` (${load.lbs / 2} each)` : '';
   return { load: load.lbs, unit: `${unitText(load)}${each}` };
 }
 
