@@ -1,0 +1,13 @@
+a wait on a fence
+
+Loan kept
+    the wait ran to its end
+    answer: ok
+
+Lost before the first write
+  handover begun, handover given up, units taken:
+    the wait was cut short
+    answer: failed, LEASE_LOST
+  time limit:
+    the wait was cut short
+    answer: failed, LOAN_EXPIRED
