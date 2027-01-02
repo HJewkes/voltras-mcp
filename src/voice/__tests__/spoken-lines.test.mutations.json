@@ -4,14 +4,14 @@
     {
       "name": "a cue says stop",
       "file": "src/coach-copy/cues.ts",
-      "find": "'Bar speed fading. Finish strong.'",
-      "replace": "'Bar speed fading. Stop soon.'",
+      "find": "'Brace.'",
+      "replace": "'Stop soon.'",
       "kills": ["in the automatic cues"]
     },
     {
       "name": "a technique cue says let go",
       "file": "src/voice/cue-delivery/focus-phrases.ts",
-      "find": "'Control down.'",
+      "find": "'Control lowering.'",
       "replace": "'Do not let go.'",
       "kills": ["in the technique cues"]
     },
