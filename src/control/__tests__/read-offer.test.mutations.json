@@ -47,7 +47,7 @@
     },
     {
       "name": "the snapshot drops the offer",
-      "file": "src/dashboard/server.ts",
+      "file": "src/dashboard/snapshot-builder.ts",
       "find": "      offeredLoad,\n",
       "replace": "",
       "kills": ["the snapshot carries the offer at level load only"]

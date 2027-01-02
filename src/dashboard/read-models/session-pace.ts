@@ -7,7 +7,7 @@
 //
 // It performs NO I/O and reads no clock: the caller passes `nowMs`, so the same
 // inputs always produce the same output and the model is testable without fake
-// timers. The caller (`dashboard/server.ts` for the snapshot, `session.get` for
+// timers. The caller (`dashboard/snapshot-builder.ts` for the snapshot, `session.get` for
 // the tool result) owns the store reads; this module owns the arithmetic.
 //
 // Every number here is an ESTIMATE from the plan, never a measurement. A session
