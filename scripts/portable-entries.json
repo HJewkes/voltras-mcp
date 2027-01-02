@@ -1,0 +1,14 @@
+[
+  "src/analytics/deload-ladder.ts",
+  "src/analytics/re-entry.ts",
+  "src/plan/block-calendar.ts",
+  "src/plan/lint-plan.ts",
+  "src/plan/muscle-frequency.ts",
+  "src/plan/specialization.ts",
+  "src/sync/document/canonical-json.ts",
+  "src/sync/document/upgrade.ts",
+  "src/sync/document/version.ts",
+  "src/sync/protocol.ts",
+  "src/sync/workout/columns.ts",
+  "src/sync/workout/schema.ts"
+]
