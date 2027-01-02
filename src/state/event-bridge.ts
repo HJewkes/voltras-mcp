@@ -1309,6 +1309,7 @@ export function wireBridgeForSlot(state: ServerState, slot: SlotState): () => vo
       sampleLoad();
       // Once this returns: the SDK takes in the unit's motor report after its listeners.
       queueMicrotask(() => {
+        sampleLoad();
         if (slot.client === client) recordLoad(state, slot);
       });
       debug.events.push({
