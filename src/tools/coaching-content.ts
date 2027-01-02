@@ -455,8 +455,10 @@ export const COACHING_CONTENT: Record<CoachingTopic, CoachingTopicContent> = {
       'answers point in opposite directions. Beginners resume at, or above, the prior ' +
       "mesocycle's PEAK — but RP is explicit that doing the same thing to an intermediate or " +
       'advanced lifter causes immediate overreaching. Intermediates instead restart at the ' +
-      "prior mesocycle's week-2-or-3 load. Advanced lifters recycle at roughly two-thirds of " +
-      'their prior set count, with a fresh RIR target. The general anchoring principle: the ' +
+      "prior mesocycle's week-2-or-3 load. Advanced lifters go back to the set count the prior " +
+      'mesocycle OPENED with, one load step above its week 2, with a fresh RIR target. (Roughly ' +
+      'two-thirds of the sets is for the first session after a recovery session, not for a new ' +
+      'mesocycle.) The general anchoring principle: the ' +
       'next mesocycle should start only slightly above where the PREVIOUS one STARTED, not ' +
       'where it peaked — a deload only raises the overload threshold a small amount. When ' +
       'uncertain, guess low: underestimating costs a little correctable progress; overestimating ' +
@@ -468,10 +470,14 @@ export const COACHING_CONTENT: Record<CoachingTopic, CoachingTopicContent> = {
         "Intermediate: restart at the prior mesocycle's week-2-or-3 load — resuming " +
         'at peak (the beginner rule) would overreach here.',
       advanced:
-        'Advanced: recycle at roughly two-thirds of the prior set count, with a fresh ' +
-        'RIR target.',
+        'Advanced: go back to the set count the prior mesocycle opened with, one load step above ' +
+        'its week 2, with a fresh RIR target.',
     },
-    sources: ['rp-s2-next-mesocycle-starting-load', 'rp-s4-post-deload-load-restart'],
+    sources: [
+      'rp-s2-next-mesocycle-starting-load',
+      'rp-s4-post-deload-load-restart',
+      'rp-s6-exercise-carryover-between-mesocycles',
+    ],
   },
   'meso.exercise_rotation': {
     allTiers:
