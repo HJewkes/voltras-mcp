@@ -227,6 +227,8 @@ export interface ActiveSession {
    * nulling it out — the DB is not re-read at end.
    */
   preSessionCarbs?: StoredPreSessionCarbs;
+  /** The planned lifts the lifter skipped, which are not offered again (VW-1301). */
+  skippedExerciseIds?: readonly string[];
 }
 
 /** Active set with its live rep buffer. `endedAt`/`partialReason` set on close. */
@@ -778,6 +780,13 @@ export class LiveState {
       return;
     }
     this.session = { ...s, setIds: [...s.setIds] };
+  }
+
+  /** No-op when no session is active. */
+  noteSkippedExercises(exerciseIds: readonly string[]): void {
+    if (this.session === undefined) return;
+    const earlier = this.session.skippedExerciseIds ?? [];
+    this.session.skippedExerciseIds = [...new Set([...earlier, ...exerciseIds])];
   }
 
   /**

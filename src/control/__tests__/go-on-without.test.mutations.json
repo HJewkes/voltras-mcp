@@ -2,6 +2,42 @@
   "v": 1,
   "mutations": [
     {
+      "name": "the end fails for the unit left out",
+      "file": "src/control/end-workout.ts",
+      "find": "if (mayUnitInUseBeLoaded(deps.state)) {",
+      "replace": "if (mayUnitInUseBeLoaded(deps.state) || leftOut.length > 0) {",
+      "kills": [
+        "after the lifter says so the workout ends, and it warns that the unit may still be loaded"
+      ]
+    },
+    {
+      "name": "the end never looks at the units",
+      "file": "src/control/end-workout.ts",
+      "find": "if (mayUnitInUseBeLoaded(deps.state)) {",
+      "replace": "if (slots.length === 0) {",
+      "kills": [
+        "after the lifter says so the workout end is not called done when the other unit may be loaded"
+      ]
+    },
+    {
+      "name": "the end does not name the unit",
+      "file": "src/control/end-workout.ts",
+      "find": "leftOut.length > 0 && {",
+      "replace": "leftOut.length > 9 && {",
+      "kills": [
+        "after the lifter says so the workout ends, and it warns that the unit may still be loaded"
+      ]
+    },
+    {
+      "name": "the end always warns",
+      "file": "src/control/end-workout.ts",
+      "find": "leftOut.length > 0 && {",
+      "replace": "{",
+      "kills": [
+        "after the lifter says so a workout that ends with no unit left out has no such warning"
+      ]
+    },
+    {
       "name": "the lease still counts the unit",
       "file": "src/state/server-state.ts",
       "find": "mayUnitInUseBeLoaded(stateRef.value)",
@@ -85,8 +121,8 @@
     {
       "name": "a workout starts on a bar",
       "file": "src/control/start-workout.ts",
-      "find": "  await refuseBarOnOneUnit(state, lift);\n",
-      "replace": "",
+      "find": "if (!(await needsMissingUnit(state, id))) return",
+      "replace": "if (id) return",
       "kills": [
         "a lift on one bar is refused when a workout would start on it",
         "a lift on one bar is refused when its card cannot be read"
@@ -95,14 +131,14 @@
     {
       "name": "the next exercise is a bar",
       "file": "src/control/next-exercise.ts",
-      "find": "  await refuseBarOnOneUnit(state, move.to.id);\n",
+      "find": "  if (await needsMissingUnit(state, move.to.id)) throw barRefusal(move.to);\n",
       "replace": "",
       "kills": ["a lift on one bar is refused when it is next, and the screen is offered nothing"]
     },
     {
       "name": "an unreadable card passes",
       "file": "src/control/bar-on-one-unit.ts",
-      "find": " && lift !== 'unreadable'",
+      "find": " || lift === 'unreadable'",
       "replace": "",
       "kills": ["a lift on one bar is refused when its card cannot be read"]
     },

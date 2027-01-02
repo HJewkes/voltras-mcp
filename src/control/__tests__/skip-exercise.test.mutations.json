@@ -1,0 +1,123 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the refusal names no lift",
+      "file": "src/control/bar-on-one-unit.ts",
+      "find": "message, result);",
+      "replace": "message);",
+      "kills": [
+        "the next lift needs both units on one bar the refusal names it as plain data",
+        "a workout whose first lift needs both units on one bar is refused, and the refusal names the lift"
+      ]
+    },
+    {
+      "name": "any next lift can be skipped",
+      "file": "src/control/skip-exercise.ts",
+      "find": "if (!(await needsMissingUnit(state, shownId))) {",
+      "replace": "if (shownId === '') {",
+      "kills": [
+        "what cannot be skipped a lift one unit can do",
+        "what cannot be skipped a lift on one bar while both units are there"
+      ]
+    },
+    {
+      "name": "the shown lift is not compared",
+      "file": "src/control/skip-exercise.ts",
+      "find": "if (move.to.id !== shownId) {",
+      "replace": "if (shownId === '') {",
+      "kills": [
+        "the next lift needs both units on one bar a second tap for the same lift skips no other",
+        "what cannot be skipped a lift later in the plan"
+      ]
+    },
+    {
+      "name": "an open set does not matter",
+      "file": "src/control/skip-exercise.ts",
+      "find": "if (move.slots.some(({ live }) => live.set !== undefined)) {",
+      "replace": "if (move.slots.length === 0) {",
+      "kills": [
+        "the next lift needs both units on one bar not when a rep opens a set while the plan is read"
+      ]
+    },
+    {
+      "name": "nothing is stored",
+      "file": "src/control/skip-exercise.ts",
+      "find": "      await state.store.putSelfReport({ ...row, id: randomUUID(), valueText, recordedAt });\n",
+      "replace": "      void [row, randomUUID, valueText, recordedAt];\n",
+      "kills": [
+        "the next lift needs both units on one bar a skip marks it, stays on the lift in hand, and offers the one after it"
+      ]
+    },
+    {
+      "name": "a lost store write still counts",
+      "file": "src/control/skip-exercise.ts",
+      "find": "stored', err);\n    return false;",
+      "replace": "stored', err);",
+      "kills": [
+        "the next lift needs both units on one bar a skip that could not be stored is not a skip",
+        "a workout whose first lift needs both units on one bar starts, and says so, when the skip could not be stored"
+      ]
+    },
+    {
+      "name": "the workout forgets the skip",
+      "file": "src/control/skip-exercise.ts",
+      "find": "  for (const { live } of slots) live.noteSkippedExercises(exerciseIds);\n",
+      "replace": "",
+      "kills": [
+        "the next lift needs both units on one bar a skip marks it, stays on the lift in hand, and offers the one after it"
+      ]
+    },
+    {
+      "name": "a second skip forgets the first",
+      "file": "src/state/live-state.ts",
+      "find": "new Set([...earlier, ...exerciseIds])",
+      "replace": "new Set(exerciseIds)",
+      "kills": [
+        "the next lift needs both units on one bar the one after it can be skipped too, until none is left"
+      ]
+    },
+    {
+      "name": "a skipped lift is offered again",
+      "file": "src/control/next-exercise.ts",
+      "find": "nextLift(state, notSkipped(rows, slots), from)",
+      "replace": "nextLift(state, rows, from)",
+      "kills": [
+        "the next lift needs both units on one bar a skip marks it, stays on the lift in hand, and offers the one after it"
+      ]
+    },
+    {
+      "name": "the rest screen still shows it",
+      "file": "src/control/rest-next.ts",
+      "find": "const rows = notSkipped(planned, slots);",
+      "replace": "const rows = planned; void notSkipped;",
+      "kills": ["the rest screen leads past a skipped lift"]
+    },
+    {
+      "name": "a start skips without a tap",
+      "file": "src/control/start-workout.ts",
+      "find": "if (!toSkip.includes(id)) throw",
+      "replace": "if (toSkip.length > 9) throw",
+      "kills": [
+        "a workout whose first lift needs both units on one bar is refused, and the refusal names the lift",
+        "a workout whose first lift needs both units on one bar asks again when the next one needs a bar too"
+      ]
+    },
+    {
+      "name": "a start skips whatever it is told",
+      "file": "src/control/start-workout.ts",
+      "find": "if (!(await needsMissingUnit(state, id))) return",
+      "replace": "if (!toSkip.includes(id) && !(await needsMissingUnit(state, id))) return",
+      "kills": ["a start never skips a lift the units can do"]
+    },
+    {
+      "name": "a start does not mark the skip",
+      "file": "src/control/start-workout.ts",
+      "find": "skipped.length === 0 || (await noteSkipped(deps.state, slots, skipped))",
+      "replace": "skipped.length === 0 || noteSkipped !== undefined",
+      "kills": [
+        "a workout whose first lift needs both units on one bar starts on the next lift once the tap names the first"
+      ]
+    }
+  ]
+}

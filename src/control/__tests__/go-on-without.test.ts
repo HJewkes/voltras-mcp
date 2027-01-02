@@ -125,12 +125,36 @@ describe('after the lifter says so', () => {
     expect(bench.writes.filter((write) => write.includes(':left'))).toEqual([]);
   });
 
-  it('the workout ends, and it still says that a unit may be loaded', async () => {
+  it('the workout ends, and it warns that the unit may still be loaded', async () => {
     await dropInPress();
     goOn();
-    expect(await end()).toMatchObject({ outcome: 'failed', error: 'may_be_loaded' });
+    const mayStillBeLoaded = [{ deviceId: 'unit-left', slot: 'left' }];
+    expect(await end()).toMatchObject({ outcome: 'ok', result: { mayStillBeLoaded } });
     expect(bench.live('right').session).toBeUndefined();
     expect(await bench.openRows()).toEqual([]);
+  });
+
+  it('the workout end is not called done when the other unit may be loaded', async () => {
+    await dropInPress();
+    goOn();
+    const { store } = bench.state;
+    const putSession = store.putSession.bind(store);
+    vi.spyOn(store, 'putSession').mockImplementation(async (row) => {
+      await putSession(row);
+      right.client.motorState = 'engaged';
+    });
+    expect(await end()).toMatchObject({
+      outcome: 'failed',
+      error: 'may_be_loaded',
+      result: { mayStillBeLoaded: [{ deviceId: 'unit-left' }] },
+    });
+  });
+
+  it('a workout that ends with no unit left out has no such warning', async () => {
+    for (const side of ['left', 'right']) await openPress(bench, side);
+    const report = await end();
+    expect(report).toMatchObject({ outcome: 'ok' });
+    expect(report).not.toHaveProperty('result.mayStillBeLoaded');
   });
 
   it('the unit is never called unloaded', async () => {

@@ -38,6 +38,7 @@ export const UI_ACTION_SUMMARIES: Readonly<Record<string, string>> = {
   'control.start_workout': 'Workout started',
   'control.end_workout': 'Workout ended',
   'control.next_exercise': 'Moved to the next exercise',
+  'control.skip_exercise': 'Exercise skipped',
   'control.apply_offered_load': 'Planned load set on the units',
   'control.step_load': 'Load changed by one step',
 };

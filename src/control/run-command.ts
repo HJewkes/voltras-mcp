@@ -28,7 +28,7 @@ import type { WorkoutDeps } from './workout-sessions.js';
 export type CommandResult =
   | { outcome: 'ok'; result: unknown }
   | { outcome: 'failed'; error: string; message: string; result?: unknown }
-  | { outcome: 'refused'; error: string; message: string };
+  | { outcome: 'refused'; error: string; message: string; result?: unknown };
 
 /** What a screen is told. `unknown` means it may have run, so the screen must not say it did. */
 export type CommandReport = { actionId: string } & (
