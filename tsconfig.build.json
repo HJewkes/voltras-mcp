@@ -6,6 +6,7 @@
     "**/__tests__/**",
     "**/*.test.ts",
     "**/*.spec.ts",
-    "src/dashboard/spa"
+    "src/dashboard/spa",
+    "src/ui/**/*.tsx"
   ]
 }

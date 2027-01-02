@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a lift row shows an estimate as a settled load",
+      "file": "src/ui/planner/load-words.ts",
+      "find": "if (load.kind === 'projected') return plain('estimate');",
+      "replace": "",
+      "kills": ["a lift row shows an estimate as one, for eyes and for a screen reader"]
+    }
+  ]
+}
