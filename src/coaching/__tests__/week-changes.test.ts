@@ -457,6 +457,13 @@ describe('a swap', () => {
     expect(swap.load.kind).toBe('find_it');
   });
 
+  it('trains every muscle the old lift did, and no other', () => {
+    const split = { Monday: ['cable-row', CURL, 'cable-lateral-raise'] };
+    const reports: LifterReport[] = [{ kind: 'dislike', exerciseId: 'cable-row', on: WEEK_TWO }];
+
+    expect(musclesOf(swapIn(ask({ split, reports })).to)).toEqual(['lats', 'upper_back']);
+  });
+
   it('for sharp pain is offered in an easy week and during a return too', () => {
     const lifts = [pressed()];
     const reports = [joint(WEEK_TWO, true)];
