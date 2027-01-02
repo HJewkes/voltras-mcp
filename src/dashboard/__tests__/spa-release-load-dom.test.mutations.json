@@ -25,8 +25,8 @@
     {
       "name": "an error says released",
       "file": "src/dashboard/spa/control/release-load.ts",
-      "find": "    () => UNKNOWN,",
-      "replace": "    () => ({ kind: 'released' }) as const,",
+      "find": "() => UNKNOWN);",
+      "replace": "() => ({ kind: 'released' }) as const);",
       "kills": [
         "what it says afterwards says not confirmed after a refusal, and does not try again"
       ]

@@ -15,11 +15,12 @@ import {
   type ActionRequest,
   type ExecuteActionDeps,
 } from '../execute.js';
-import type { CapturedTools } from '../capture-handlers.js';
+import type { CapturedTools, ToolHandler } from '../capture-handlers.js';
 import type {
   ClaimUiActionInput,
   ClaimUiActionOutcome,
   CompleteUiActionInput,
+  SessionStore,
   StoredUiAction,
 } from '../../store/types.js';
 
@@ -61,7 +62,8 @@ class FakeActionStore {
     return Promise.resolve(next);
   };
 
-  transaction = <T>(fn: () => Promise<T>): Promise<T> => fn();
+  transaction = <T>(fn: (tx: SessionStore) => Promise<T>): Promise<T> =>
+    fn(this as unknown as SessionStore);
 }
 
 interface Harness {
@@ -74,24 +76,18 @@ interface Harness {
 function harness(options: { fails?: boolean; shape?: Record<string, unknown> } = {}): Harness {
   const store = new FakeActionStore();
   let runs = 0;
+  const handler: ToolHandler = () => {
+    runs += 1;
+    return options.fails === true
+      ? {
+          content: [{ type: 'text', text: JSON.stringify({ code: 'NOPE', message: 'refused' }) }],
+          isError: true,
+        }
+      : { content: [{ type: 'text', text: JSON.stringify({ logged: true, runs }) }] };
+  };
+  const paramsShape = options.shape ?? { weightLbs: z.number(), note: z.string().optional() };
   const tools: CapturedTools = new Map([
-    [
-      'profile.log_bodyweight',
-      {
-        paramsShape: options.shape ?? { weightLbs: z.number(), note: z.string().optional() },
-        handler: (): { content: { type: 'text'; text: string }[]; isError?: boolean } => {
-          runs += 1;
-          return options.fails === true
-            ? {
-                content: [
-                  { type: 'text', text: JSON.stringify({ code: 'NOPE', message: 'refused' }) },
-                ],
-                isError: true,
-              }
-            : { content: [{ type: 'text', text: JSON.stringify({ logged: true, runs }) }] };
-        },
-      },
-    ],
+    ['profile.log_bodyweight', { paramsShape, handler, handlerOn: () => handler }],
   ]);
   return { store, runs: () => runs, deps: { store, tools, now: () => AT } };
 }
@@ -138,7 +134,7 @@ describe('executeAction', () => {
 
   it('keeps a device id in a throwing handler out of the recorded result (VW-878)', async () => {
     const h = harness();
-    h.deps.tools.get('profile.log_bodyweight')!.handler = () => {
+    h.deps.tools.get('profile.log_bodyweight')!.handlerOn = () => () => {
       throw new Error('peripheral AA:BB:CC:DD:EE:FF vanished');
     };
     const outcome = await executeAction(request(), h.deps);

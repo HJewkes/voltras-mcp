@@ -1,0 +1,42 @@
+end workout, both idle, when the store takes no end
+
+Loan kept
+    store putSession left, ended
+    store putSession right, ended
+    answer: failed, end_failed
+
+Lost before the first write
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, end_failed
+    or, at a later wait
+    store putSession left, ended
+    answer: failed, end_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+    or, at a later wait
+    store putSession left, ended
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession left, ended" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, end_failed
+    or, at a later wait
+    store putSession right, ended
+    answer: failed, end_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+    or, at a later wait
+    store putSession right, ended
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSession right, ended" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, end_failed
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED

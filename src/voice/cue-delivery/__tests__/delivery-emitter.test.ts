@@ -12,7 +12,7 @@ import {
   type SpeakRequest,
 } from '../delivery-emitter.js';
 import { readSetFaults } from '../focus-select.js';
-import { focusPhrase } from '../focus-phrases.js';
+import { focusPhrase, nextSetPhrase, reinforcementPhrase } from '../focus-phrases.js';
 import {
   ended,
   reps,
@@ -139,6 +139,18 @@ describe('DeliveryEmitter', () => {
     const pre = h.records.filter((r) => r.setId === 'work' && r.interval === 'pre');
     expect(pre.map((r) => r.line.kind)).toEqual(['announcement', 'focus']);
     expect(h.spoken.at(-1)).toEqual({ text: AFFIRMING, source: 'focus', interrupt: false });
+  });
+
+  it.each([
+    ['in a full sentence once every unit reads unloaded', () => true, nextSetPhrase('full_range')],
+    ['in the short line while a cable may be loaded', () => false, AFFIRMING],
+    ['in the short line when the load cannot be read', undefined, AFFIRMING],
+  ])('names the next focus %s', async (_name, isUnloaded, expected) => {
+    const h = harness({ isUnloaded });
+    await warmUp(h);
+
+    const post = h.records.filter((r) => r.interval === 'post' && r.line.kind === 'focus');
+    expect(post.map((r) => r.text)).toEqual([expected]);
   });
 
   it('switches later reminders to the directive phrase once velocity loss fires', async () => {
@@ -275,7 +287,7 @@ describe('DeliveryEmitter', () => {
     await tick(h, ended('work', STEADY_REPS));
 
     const post = h.records.filter((r) => r.setId === 'work' && r.interval === 'post');
-    expect(post[0]?.text).toBe('Good, your range held all set.');
+    expect(post[0]?.text).toBe(reinforcementPhrase('full_range'));
   });
 
   it('keeps bilateral slots on separate budgets', async () => {
