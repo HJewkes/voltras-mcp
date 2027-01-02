@@ -2,6 +2,8 @@
 // its reports. Every wait takes a fixed time on the fake clock, so a loan can be ended in the middle
 // of a chosen one, and two units that write side by side always do so in the same order.
 
+import { vi } from 'vitest';
+
 import type { ServerState, SlotState } from '../../../state/server-state.js';
 import { LOAN_LIMIT_MS, type WriteLease } from '../../../state/write-lease.js';
 
@@ -11,7 +13,9 @@ export const ENDINGS = [
   'units taken',
   'time limit',
 ] as const;
-export type Ending = (typeof ENDINGS)[number];
+/** Two that only a phone has (VW-1301). They are not in the recording, which is older. */
+export const PHONE_ENDINGS = ['app left', 'frozen timer'] as const;
+export type Ending = (typeof ENDINGS | typeof PHONE_ENDINGS)[number];
 
 /** A moment to end the loan at, counted from the command's first wait on it. */
 export interface Moment {
@@ -38,6 +42,9 @@ export const END: Record<Ending, (lease: WriteLease) => void> = {
   'units taken': (lease) => void lease.steal('other'),
   // The lease does this one itself: the first waits are made longer until the time is up.
   'time limit': () => undefined,
+  'app left': (lease) => lease.appLeft(),
+  // The clock goes on and no timer does, so nobody is told.
+  'frozen timer': () => void vi.setSystemTime(Date.now() + LOAN_LIMIT_MS),
 };
 
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -110,7 +117,12 @@ export class LoanWorld {
     lease.onChange(() => (this.atLoss ??= unitsNow(this.state)));
     const first = new Promise<void>((resolve) => (this.begin = resolve));
     // Registered out here, so that whatever ends the loan does not run as part of it.
-    void first.then(() => sleep(at.atMs)).then(() => END[ending](lease));
+    void first
+      .then(() => sleep(at.atMs))
+      .then(() => {
+        END[ending](lease);
+        if (ending === 'frozen timer') this.atLoss ??= unitsNow(this.state);
+      });
   }
 
   private noteFirstWait(): void {

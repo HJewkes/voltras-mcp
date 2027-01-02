@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { UNIT_LADDER } from '../analytics/bar-target.js';
 import { log } from '../logger.js';
 import { loadCeilingLbs } from '../state/load-ceiling.js';
-import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
+import { mayUnitInUseBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
 import type { StoppedCascade, UnitWrites } from '../tools/cascade-stop.js';
 import { noOffer, workOutOffer, type LoadOffer } from './offered-load.js';
 import { readOfferFacts, readTargetUnits } from './read-offer.js';
@@ -198,7 +198,7 @@ function whyNotReady(state: ServerState, slotIds: readonly string[]): Refusal | 
     return new Refusal('release_pending', 'A unit is still releasing its load.');
   }
   // Every unit, not only these: `unknown` counts as loaded, and so does a release still pending.
-  if (mayAnyUnitBeLoaded(state)) return new Refusal('may_be_loaded', 'A cable may be loaded.');
+  if (mayUnitInUseBeLoaded(state)) return new Refusal('may_be_loaded', 'A cable may be loaded.');
   const slots = slotsOf(state, slotIds);
   if (slots.length !== slotIds.length) return notConnected();
   const problems = slots.map(unitProblem);

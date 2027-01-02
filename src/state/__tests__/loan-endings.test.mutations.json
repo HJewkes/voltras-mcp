@@ -1,0 +1,64 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "only the timer ends a loan",
+      "file": "src/state/write-lease.ts",
+      "find": "    this.wasLate ||= lentForMs < 0 || lentForMs >= LOAN_LIMIT_MS;\n",
+      "replace": "    void lentForMs;\n",
+      "kills": [
+        "the limit, by the clock ends a loan at 20 seconds and not before, with no timer",
+        "the limit, by the clock stops the next write, and cuts short what the command waits on",
+        "the limit, by the clock gives the units to the next command, and not back to the late one"
+      ]
+    },
+    {
+      "name": "only the clock ends a loan",
+      "file": "src/state/write-lease.ts",
+      "find": "setTimeout(() => expire(loan), LOAN_LIMIT_MS)",
+      "replace": "setTimeout(() => undefined, LOAN_LIMIT_MS)",
+      "kills": ["the limit, by the clock still ends it by the timer when nothing asks"]
+    },
+    {
+      "name": "a clock that is set back gives the time again",
+      "file": "src/state/write-lease.ts",
+      "find": "this.wasLate ||= lentForMs < 0 || lentForMs",
+      "replace": "this.wasLate = lentForMs",
+      "kills": [
+        "the limit, by the clock stays over when the clock is set back, and ends when it is set back during the loan"
+      ]
+    },
+    {
+      "name": "a late command is not ended when the next one starts",
+      "file": "src/state/write-lease.ts",
+      "find": "    if (this.loan !== null) expire(this.loan);\n",
+      "replace": "",
+      "kills": [
+        "the limit, by the clock gives the units to the next command, and not back to the late one"
+      ]
+    },
+    {
+      "name": "leaving ends no loan",
+      "file": "src/state/write-lease.ts",
+      "find": "    if (this.loan !== null) this.cutShort(this.loan, new AppLeftError());\n",
+      "replace": "",
+      "kills": [
+        "leaving the app ends the loan at once and tells its caller, and returning does not restore it"
+      ]
+    },
+    {
+      "name": "a loan is given while the app is left",
+      "file": "src/state/write-lease.ts",
+      "find": "    if (this.isLeft) return 'app_left';\n",
+      "replace": "",
+      "kills": ["leaving the app gives no loan until the app has returned, and runs nothing"]
+    },
+    {
+      "name": "the app never returns",
+      "file": "src/state/write-lease.ts",
+      "find": "    this.isLeft = false;\n",
+      "replace": "",
+      "kills": ["leaving the app gives no loan until the app has returned, and runs nothing"]
+    }
+  ]
+}

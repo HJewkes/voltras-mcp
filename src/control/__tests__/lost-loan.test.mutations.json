@@ -158,6 +158,30 @@
       "find": "isLoanOver: () => loan.revoked",
       "replace": "isLoanOver: () => false",
       "kills": []
+    },
+    {
+      "name": "only the timer ends a loan",
+      "file": "src/state/write-lease.ts",
+      "find": "    this.wasLate ||= lentForMs < 0 || lentForMs >= LOAN_LIMIT_MS;\n",
+      "replace": "    void lentForMs;\n",
+      "kills": [
+        "a command that loses the units sends no more after the app is left or its timers freeze: start workout",
+        "a command that loses the units sends no more after the app is left or its timers freeze: end workout",
+        "a command that loses the units sends no more after the app is left or its timers freeze: apply the planned load",
+        "a command that loses the units sends no more after the app is left or its timers freeze: a spoken load"
+      ]
+    },
+    {
+      "name": "leaving the app ends no loan",
+      "file": "src/state/write-lease.ts",
+      "find": "    if (this.loan !== null) this.cutShort(this.loan, new AppLeftError());\n",
+      "replace": "",
+      "kills": [
+        "a command that loses the units sends no more after the app is left or its timers freeze: start workout",
+        "a command that loses the units sends no more after the app is left or its timers freeze: end workout",
+        "a command that loses the units sends no more after the app is left or its timers freeze: apply the planned load",
+        "a command that loses the units sends no more after the app is left or its timers freeze: a spoken load"
+      ]
     }
   ]
 }

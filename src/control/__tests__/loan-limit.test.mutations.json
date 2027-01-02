@@ -11,8 +11,8 @@
     {
       "name": "the tap never hears of the limit",
       "file": "src/state/write-lease.ts",
-      "find": "        reject(new LoanExpiredError());\n",
-      "replace": "        void reject;\n",
+      "find": "    loan.giveUp(reason);\n",
+      "replace": "",
       "kills": [
         "a command that was given up stays failed when it ends well later, and the coach hears it is not confirmed"
       ]
@@ -30,8 +30,8 @@
     {
       "name": "a waiting body is not told of the limit",
       "file": "src/state/write-lease.ts",
-      "find": "        this.notifyWatchers();\n        reject",
-      "replace": "        reject",
+      "find": "    this.notifyWatchers();\n    loan.giveUp",
+      "replace": "    loan.giveUp",
       "kills": ["the limit leaves the holder and its counter alone, and lets the next tap run"]
     },
     {

@@ -11,6 +11,7 @@ import { readStaleLiveSession } from '../state/idle-session-close.js';
 import type { ServerState, SlotState } from '../state/server-state.js';
 import type { StoredPlannedExercise } from '../store/types.js';
 import { deviceRowsOnly } from '../tools/plan-free-weight.js';
+import { refuseBarOnOneUnit } from './bar-on-one-unit.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import { checkThen, Refusal, succeeded, type WorkoutDeps } from './workout-sessions.js';
 
@@ -85,6 +86,12 @@ async function planTap(plan: Promise<Move>, shownId: string): Promise<Move> {
 }
 
 async function planMove(state: ServerState, half: HalfMove | undefined): Promise<Move> {
+  const move = await chooseMove(state, half);
+  await refuseBarOnOneUnit(state, move.to.id);
+  return move;
+}
+
+async function chooseMove(state: ServerState, half: HalfMove | undefined): Promise<Move> {
   const slots = ownerSessions(state);
   const isApart = new Set(slots.map(exerciseIdOf)).size > 1;
   if (isApart && half !== undefined && isUnfinished(half, slots)) return { ...half, slots };

@@ -13,7 +13,13 @@ import { createClientConnection } from '../../client-connection.js';
 import { log } from '../../logger.js';
 import { hearUnits, runFullSet } from './fixtures/full-set.js';
 import { SCENARIOS, tapPath, type Scenario } from './fixtures/loan-scenarios.js';
-import { ENDINGS, LoanWorld, type Ending, type Moment } from './fixtures/loan-world.js';
+import {
+  ENDINGS,
+  PHONE_ENDINGS,
+  LoanWorld,
+  type Ending,
+  type Moment,
+} from './fixtures/loan-world.js';
 import { setUpBench } from './fixtures/workout-bench.js';
 
 const NOON = Date.parse('2026-03-20T12:00:00.000Z');
@@ -53,6 +59,7 @@ async function setAfter(scenario: Scenario, at?: Moment, ending?: Ending) {
   vi.spyOn(log, 'warn').mockImplementation(() => undefined);
   // Only when it is needed, so that a loan which never ends is seen.
   const { lease } = state;
+  lease.appReturned();
   if (lease.isTransferring() || !lease.isHeldBy('coach')) lease.steal('coach');
   for (const { slotId, live } of state.slots.values()) {
     if (live.set !== undefined) units.get(slotId)!('SetSummary', { raw: new Uint8Array() });
@@ -93,7 +100,7 @@ describe('a whole set', () => {
       const { did, moments } = await setAfter(scenario);
       expect(did).toEqual(expected);
       const middle = moments[Math.floor(moments.length / 2)];
-      for (const ending of ENDINGS) {
+      for (const ending of [...ENDINGS, ...PHONE_ENDINGS]) {
         const lost = await setAfter(scenario, middle, ending);
         expect(lost.wasLost).toBe(true);
         expect(lost.did, ending).toEqual(expected);

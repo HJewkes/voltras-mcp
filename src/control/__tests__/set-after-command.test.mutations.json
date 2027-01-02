@@ -2,17 +2,6 @@
   "v": 1,
   "mutations": [
     {
-      "name": "a loan that ended still locks the coach out",
-      "file": "src/state/write-lease.ts",
-      "find": "    if (this.loan === loan) this.loan = null;\n",
-      "replace": "",
-      "kills": [
-        "a whole set does the same after: start workout",
-        "a whole set does the same after: end workout",
-        "a whole set does the same after: a spoken load"
-      ]
-    },
-    {
       "name": "the stall release is gone",
       "file": "src/state/stall-release.ts",
       "find": "  fireStallRelease(state, slot, nowMs, deps ?? defaultStallReleaseDeps(state));\n",

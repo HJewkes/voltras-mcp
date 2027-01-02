@@ -12,7 +12,8 @@
 // granularity the hardware does not actually have.
 //
 // This class does no I/O and takes an injected clock. Its one timer is the limit
-// on a loan (`LOAN_LIMIT_MS`). Expiry is
+// on a loan (`LOAN_LIMIT_MS`), and every check of a loan reads the clock as well,
+// because a phone stops timers while the app is away. Expiry is
 // evaluated lazily on each call rather than driven by a `setInterval`, which
 // keeps it deterministic under test and means a lease can never expire between
 // the check and the use.
@@ -79,10 +80,49 @@ export interface LeaseDenied {
 export type LeaseDecision = LeaseGranted | LeaseDenied;
 
 /** Why a loan was refused. Nothing ran. */
-export type LoanRefusal = 'engaged' | 'transferring' | 'command_in_flight' | 'already_lent';
+export type LoanRefusal =
+  | 'engaged'
+  | 'transferring'
+  | 'command_in_flight'
+  | 'already_lent'
+  | 'app_left';
 
-/** Only the lease may end a loan. */
-type OwnLoan = { -readonly [K in keyof Loan]: Loan[K] };
+/** The lease's own side of a loan. Only the lease may end one. */
+class OwnLoan implements Loan {
+  private readonly lentAt: number;
+  private isOver = false;
+  private wasLate = false;
+
+  constructor(
+    private readonly now: () => number,
+    /** Ends this loan, and everything that waits on it, as the timer does. */
+    private readonly expire: (loan: OwnLoan) => void,
+  ) {
+    this.lentAt = now();
+  }
+
+  get revoked(): boolean {
+    if (!this.isOver && this.isLate()) this.expire(this);
+    return this.isOver;
+  }
+
+  /**
+   * Whether the limit has passed by the clock. A clock that was set back says nothing about how long
+   * it took, so that counts as late too. Once late, always late.
+   */
+  isLate(): boolean {
+    const lentForMs = this.now() - this.lentAt;
+    this.wasLate ||= lentForMs < 0 || lentForMs >= LOAN_LIMIT_MS;
+    return this.wasLate;
+  }
+
+  end(): void {
+    this.isOver = true;
+  }
+
+  /** Settles {@link WriteLease.borrow} without its body, which cannot be stopped. */
+  giveUp: (reason: Error) => void = () => undefined;
+}
 
 export type LoanResult<T> = { ok: true; value: T } | { ok: false; reason: LoanRefusal };
 
@@ -93,6 +133,16 @@ export class LoanExpiredError extends UserFacingError {
   constructor() {
     super('This took too long and was given up, so it is not confirmed. Check the units.');
     this.name = 'LoanExpiredError';
+  }
+}
+
+/** Raised by {@link WriteLease.borrow} when the app was left. The body may have changed something. */
+export class AppLeftError extends UserFacingError {
+  readonly code = 'APP_LEFT';
+
+  constructor() {
+    super('The app was left before this was done, so it is not confirmed. Check the units.');
+    this.name = 'AppLeftError';
   }
 }
 
@@ -170,6 +220,8 @@ export class WriteLease {
   readonly commands = new DeviceCommandGate();
   /** The loan that is out, if any. See {@link borrow}. */
   private loan: OwnLoan | null = null;
+  /** See {@link appLeft}. */
+  private isLeft = false;
 
   constructor(options: WriteLeaseOptions = {}) {
     this.now = options.now ?? Date.now;
@@ -361,27 +413,24 @@ export class WriteLease {
    * are refused (`lease-guard.ts`); the load-reducing tools are not. A handover
    * revokes the loan, and every fence the body holds or takes then trips.
    *
-   * So does {@link LOAN_LIMIT_MS}. The body cannot be stopped, so this rejects with
-   * {@link LoanExpiredError} and leaves it behind: the holder's commands are accepted
+   * So does {@link LOAN_LIMIT_MS}, by a timer and by the clock: whichever is noticed first. And so
+   * does {@link appLeft}. The body cannot be stopped, so this rejects with
+   * {@link LoanExpiredError} or {@link AppLeftError} and leaves it behind: the holder's commands are accepted
    * again at once, and whatever the body still tries finds its loan over. But a unit's writes
    * go out in turn, so on a unit whose write hangs every later one waits, a release included.
    */
   async borrow<T>(body: (loan: Loan) => Promise<T>): Promise<LoanResult<T>> {
     const reason = this.loanRefusal();
     if (reason !== null) return { ok: false, reason };
-    const loan: OwnLoan = { revoked: false };
+    const expire = (late: OwnLoan): void => this.cutShort(late, new LoanExpiredError());
+    // One whose time is up, but whose frozen timer has not said so.
+    if (this.loan !== null) expire(this.loan);
+    const loan = new OwnLoan(this.now, expire);
     this.loan = loan;
-    let timer: NodeJS.Timeout | undefined;
-    const limit = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => {
-        this.endLoan(loan);
-        this.notifyWatchers();
-        reject(new LoanExpiredError());
-      }, LOAN_LIMIT_MS);
-      quietTimer(timer);
-    });
+    const givenUp = new Promise<never>((_resolve, reject) => (loan.giveUp = reject));
+    const timer = quietTimer(setTimeout(() => expire(loan), LOAN_LIMIT_MS));
     try {
-      return { ok: true, value: await Promise.race([body(loan), limit]) };
+      return { ok: true, value: await Promise.race([body(loan), givenUp]) };
     } finally {
       clearTimeout(timer);
       this.endLoan(loan);
@@ -390,24 +439,55 @@ export class WriteLease {
 
   /** A write the body left running is not covered once the loan is back. */
   private endLoan(loan: OwnLoan): void {
-    loan.revoked = true;
+    loan.end();
     if (this.loan === loan) this.loan = null;
   }
 
-  /** Whether a loan is out. */
+  /** End a loan while its body runs: its waits are cut short, and its caller hears at once. */
+  private cutShort(loan: OwnLoan, reason: Error): void {
+    this.endLoan(loan);
+    this.notifyWatchers();
+    loan.giveUp(reason);
+  }
+
+  /** Whether a loan is out. One whose time is up is not, even if its timer was frozen. */
   isLent(): boolean {
-    return this.loan !== null;
+    return this.loan !== null && !this.loan.isLate();
+  }
+
+  /**
+   * The phone app is no longer in front (VW-1301). A loan that is out ends at once, and no other is
+   * given until {@link appReturned}: a tap may still be on its way here. This sends nothing, so a
+   * load stays as it is. A release needs no loan, so it goes on working.
+   *
+   * Call it on every such change; a second call does nothing more. If the phone stops the app before
+   * it can call, the clock still ends the loan.
+   */
+  appLeft(): void {
+    this.isLeft = true;
+    if (this.loan !== null) this.cutShort(this.loan, new AppLeftError());
+  }
+
+  /** The app is in front again and has asked every unit what it holds. An ended loan stays ended. */
+  appReturned(): void {
+    this.isLeft = false;
+  }
+
+  /** Whether the app was left and has not returned. */
+  isAppLeft(): boolean {
+    return this.isLeft;
   }
 
   private loanRefusal(): LoanRefusal | null {
     if (this.transferring) return 'transferring';
-    if (this.loan !== null) return 'already_lent';
+    if (this.isLeft) return 'app_left';
+    if (this.isLent()) return 'already_lent';
     if (this.commands.isBusy()) return 'command_in_flight';
     return this.mayBeLoaded() ? 'engaged' : null;
   }
 
   private revokeLoan(): void {
-    if (this.loan !== null) this.loan.revoked = true;
+    this.loan?.end();
   }
 
   /**

@@ -14,6 +14,7 @@ import type { StoredPlannedExercise, StoredProgramAssignment } from '../store/ty
 import { deviceRowsOnly } from '../tools/plan-free-weight.js';
 import { findNextWorkout } from '../tools/plan-tools.js';
 import { refuseUnclearedReturn, startingKind } from '../tools/return-hold.js';
+import { refuseBarOnOneUnit } from './bar-on-one-unit.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
 import {
   checkThen,
@@ -72,6 +73,7 @@ async function planStart(state: ServerState, workoutId: string): Promise<StartPl
   const slots = freeUnits(state);
   await refuseUnclearedReturn(state, startingKind(state, undefined), undefined);
   const { lift } = await offeredWorkout(state, workoutId);
+  await refuseBarOnOneUnit(state, lift);
   return { workoutId, exerciseId: lift, slots };
 }
 

@@ -41,7 +41,7 @@ import { RestAdjustment } from './rest-adjustment.js';
 import { RestTimerRegistry } from './rest-timer.js';
 import {
   isDeviceEngaged,
-  mayAnyUnitBeLoaded,
+  mayUnitInUseBeLoaded,
   PRIMARY_SLOT,
   type ServerState,
   type SlotState,
@@ -106,7 +106,7 @@ export async function buildState(parts: StateParts): Promise<ServerState> {
   const stateRef: { value?: ServerState } = {};
   const lease = new WriteLease({
     isPinned: () => (stateRef.value === undefined ? false : isDeviceEngaged(stateRef.value)),
-    mayBeLoaded: () => stateRef.value === undefined || mayAnyUnitBeLoaded(stateRef.value),
+    mayBeLoaded: () => stateRef.value === undefined || mayUnitInUseBeLoaded(stateRef.value),
   });
   const state: ServerState = {
     config,

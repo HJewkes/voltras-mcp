@@ -291,6 +291,7 @@ const busyWith = (lease: WriteLease): RefusalCode =>
 async function runCounted(state: ServerState, name: string, body: Body): Promise<CommandResult> {
   const { lease, slots } = state;
   if (lease.isTransferring()) return refused('transferring');
+  if (lease.isAppLeft()) return refused('app_left');
   if (lease.isLent()) return refused('already_lent');
   if (lease.commands.isBusy()) return refused(busyWith(lease));
   // A set on a unit that has dropped its link must not keep that unit from coming back.
@@ -331,6 +332,7 @@ const REFUSALS: Readonly<Record<RefusalCode, string>> = {
   transferring: 'the units are being handed to another coach session',
   command_in_flight: 'the coach is changing something',
   already_lent: 'another change is still running',
+  app_left: 'The app was left. Check the units, then try again.',
   connecting: 'The units are still connecting. Wait for that to finish, then try again.',
   not_recorded: 'the command could not be recorded, so it was not run',
 };

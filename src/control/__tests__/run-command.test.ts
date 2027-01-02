@@ -238,6 +238,17 @@ describe('the loan', () => {
     expect(await submit(body('tap-1'))).toEqual(refusedAs('transferring'));
   });
 
+  it('is refused when the app is left while the tap is still being recorded', async () => {
+    const claim = state.store.claimUiAction.bind(state.store);
+    vi.spyOn(state.store, 'claimUiAction').mockImplementationOnce(async (row) => {
+      const claimed = await claim(row);
+      state.lease.appLeft();
+      return claimed;
+    });
+    expect(await submit(body('tap-1'))).toEqual(refusedAs('app_left'));
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('is refused while the coach is changing something, or another screen is', async () => {
     let end = (): void => undefined;
     const busy = state.lease.commands.run(() => new Promise<void>((resolve) => (end = resolve)));

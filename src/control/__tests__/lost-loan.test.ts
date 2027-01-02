@@ -18,6 +18,7 @@ import { SCENARIOS, tapPath, type Scenario } from './fixtures/loan-scenarios.js'
 import {
   ENDINGS,
   NOTHING_SENT,
+  PHONE_ENDINGS,
   LoanWorld,
   type Ending,
   type Moment,
@@ -61,6 +62,10 @@ interface Report {
   message?: string;
   result?: { endedAt?: number } | null;
 }
+
+/** What reached a unit or the store once the loan was over, or changed on a screen. */
+const writesAfter = ({ world }: Run) =>
+  world.afterLoss()!.filter((line) => /^(left|right|store) /.test(line));
 
 /** Only what a screen acts on. The rest of a message may be reworded. */
 function wordsOf(report: unknown): string {
@@ -127,6 +132,27 @@ describe('a command that loses the units', () => {
     async (name, scenario) => {
       const file = name.replaceAll(/[^a-z]+/g, '-');
       await expect(await record(scenario)).toMatchFileSnapshot(`recordings/lost-loan/${file}.txt`);
+    },
+    60_000,
+  );
+
+  // The recording has no lines for these two, so they are held to an ending that it has.
+  it.each(SCENARIOS.map((scenario) => [scenario.name, scenario] as const))(
+    'sends no more after the app is left or its timers freeze: %s',
+    async (_name, scenario) => {
+      const { world } = await runOnce(scenario);
+      const moments = new Map(world.moments.map((moment) => [moment.atMs, moment]));
+      for (const at of moments.values()) {
+        const handover = await runOnce(scenario, at, 'handover given up');
+        for (const ending of PHONE_ENDINGS) {
+          const lost = await runOnce(scenario, at, ending);
+          expect(writesAfter(lost), `${ending} at ${String(at.atMs)}`).toEqual(
+            writesAfter(handover),
+          );
+          // With the timers frozen, a command may fail by itself before anything asks.
+          expect(lost.answer).toMatch(ending === 'app left' ? /^failed, APP_LEFT/ : /^failed, /);
+        }
+      }
     },
     60_000,
   );
