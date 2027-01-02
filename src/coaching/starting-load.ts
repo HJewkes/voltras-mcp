@@ -71,7 +71,7 @@ export function setDown(lbs: number, scale: LoadScale): number {
   return Math.min(maxLbs, Math.max(minLbs, stepped));
 }
 
-function scaleOf(exerciseId: string, { lifts, gear }: LoadInput): LoadScale {
+export function scaleOf(exerciseId: string, { lifts, gear }: LoadInput): LoadScale {
   if (barLiftKind(exerciseId) !== null) return 'bar_total';
   if (isLoggedLift(COACH_CATALOG.find(({ id }) => id === exerciseId))) return 'free_weight';
   const units = lifts.find((lift) => lift.exerciseId === exerciseId)?.units;
@@ -80,10 +80,13 @@ function scaleOf(exerciseId: string, { lifts, gear }: LoadInput): LoadScale {
 
 // --- what was lifted ---
 
-type LoadedSession = LiftSession & { readonly top: ScaledLbs };
+export type LoadedSession = LiftSession & { readonly top: ScaledLbs };
 
 /** Sessions with a load in the lift's own scale. A number in another scale is not comparable. */
-function loadedSessions(history: LiftHistory | undefined, scale: LoadScale): LoadedSession[] {
+export function loadedSessions(
+  history: LiftHistory | undefined,
+  scale: LoadScale,
+): LoadedSession[] {
   return (history?.sessions ?? []).filter(
     (session): session is LoadedSession => session.top?.scale === scale,
   );
@@ -227,7 +230,7 @@ export function returnLimitOn(
 
 // --- the load ---
 
-function findIt(scale: LoadScale): StartingLoad {
+export function findIt(scale: LoadScale): StartingLoad {
   return {
     kind: 'find_it',
     // A free weight has no lightest setting to name.

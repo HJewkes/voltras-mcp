@@ -597,6 +597,8 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   // VW-1300: a drafted block's loads, in `plan.block.draft`'s result.
   'find_it',
   'estimateLbs',
+  // VW-1300: what a no to an offered change means, in `plan.week.review`'s result.
+  'ifDeclined',
   // VW-982: the day-1 session `plan.next_workout` offers after a break.
   'baselineSession',
   // VW-1176: a planned load read back per unit, and the lifts with no load to set.

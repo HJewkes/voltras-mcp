@@ -4,8 +4,6 @@
 
 The goal system has one shape. **The human says what matters. The coach derives the numbers from history. The human accepts. After that the numbers never move.** Your job is to carry words in, read numbers out, and record answers. You never supply a number. The one exception is the attendance count, which is the lifter's own commitment.
 
-Verified 2026-09-19 against voltras-mcp main (#449 to #458, #463, #470, #473).
-
 ## Tool inventory
 
 | Tool                                                                                              | What it does                                                                                                                                                                                                                                                                            |
@@ -17,7 +15,6 @@ Verified 2026-09-19 against voltras-mcp main (#449 to #458, #463, #470, #473).
 | `goal.retire {priorityId \| targetId, outcome: met \| missed \| abandoned}`                       | End a priority (cascades to its targets) or one target. Also the way to decline a proposal or a recalibration offer                                                                                                                                                                     |
 | `goal.new_chapter {targetId, at?}`                                                                | Mark where a target's comparable series restarts after a technique reform. The numbers do not move                                                                                                                                                                                      |
 | `goal.weekly_review {weekOf?, response?}`                                                         | The Sunday bodyweight-rate review. Proposes; never edits                                                                                                                                                                                                                                |
-| `coaching.explain {topic: "meso.goal_setting"}`                                                   | The sourced prose behind committed and stretch edges. Keep the tier when you relay it                                                                                                                                                                                                   |
 
 ## What a priority can name
 
@@ -36,7 +33,7 @@ One live priority per whole-body ref (`sessions`, `bodyweight`, `strength`). A s
 
 `blockId` defaults to the **upcoming dated block, else the current one**. The result's `block` is `{id, defaulted}`; compare the id with the block you expect and read it back. With no dated block at all, `block` is null and the horizon falls back to a generic 12 weeks with a note that no plan tree backs it.
 
-**So date the block first, then declare.**
+**So have a dated block before you propose targets.** A drafted block reads the priorities, so there the order is: declare, draft, accept the draft (`03`), then propose.
 
 Since #473 every target is set for a block (`blockId` on the stored row): the priority's own block when it has dates, else the upcoming dated block, else the current one.
 
@@ -67,7 +64,7 @@ A lifter who wants to **think about it** has not declined. Leave the proposal un
 
 ### What to say when you read a proposal out
 
-- **Both edges, always.** "Committed is 182, stretch is 190." The committed value is the band's low edge and the stretch is its high edge. Never present the committed value alone as the forecast.
+- **Both edges, always** (`coaching.explain` `meso.goal_setting` has the reasons). "Committed is 182, stretch is 190." The committed value is the band's low edge and the stretch is its high edge. Never present the committed value alone as the forecast.
 - **How much evidence is behind it** (`infoLevel`): `cold` is a starting ramp that makes no claim about strength gained; `ramp` is the programmed weekly increment; `own` is this lifter's own fitted trend.
 - **A cold lift target carries `startingRamp`** (`sessionsNeeded`, `blockedBy`, `baselineState`, `reProposeAfterCalibration`, `note`). Say: "This is the generic starting ramp, not based on your lifts yet." After acceptance it stays the ramp; a data-based target is offered later, once.
 - **`tierUsed` is the DECLARED tier.** A band is sized by what the lifter declared, not by the clamped tier signal. When the two disagree, the target carries `tierProvisional: true`. Say it: "This is sized for intermediate, which you declared. The signal has not confirmed that yet." A band derived under a provisional tier, or with no declared phase (`dietPhaseAtDerivation`), is still fixed once accepted.
@@ -147,9 +144,13 @@ Things worth knowing when you talk about status:
 - `GOAL_RECALIBRATION_WITHDRAWN`: the lift is no longer calibrated. The ramp stays. Say so.
 - Retiring the starting ramp itself withdraws its open offer.
 
-## The block-boundary re-ask
+## When a block ends
 
-On the last workout of a block, `plan.complete_workout` returns `blockBoundary`; on the first workout of a new block, `plan.next_workout` does; and `plan.block.planning_brief` carries the same read when a block is finishing. With declared priorities it carries `realignment`: each priority, how many mesocycles it has been held, the bands it would get for the next block, and `warningsIfChanged`. Offer the three answers: **keep, restate, re-architect.** Nothing is written. An accepted target comes back under `skipped`: the re-ask re-proposes and never silently lowers a committed number.
+`plan.block.roll_over` says how each goal went and drafts the next block (`11`). Read each goal's `why` as written. **Only `missed` is a miss**: too little data, or nothing that measures the goal, is not. Record an outcome with `goal.retire` only on the lifter's word.
+
+A priority held for 2 blocks comes back as a `change_priority` offer. Keep it, or call again with `changePriority {ref, to}` for what they pick. Say `priorityChange` before they accept: the priority changes with the block, not before.
+
+`realignment` shows each priority's bands for the next block, and writes nothing. Once the new block is accepted, propose and accept its targets as above.
 
 ## The Sunday review: `goal.weekly_review`
 
@@ -158,9 +159,12 @@ profile.log_bodyweight {…}                 # today's scale reading, if there i
 profile.log_weekly_checkin {…}             # hunger is the lever-choice input
 goal.weekly_review                         # weekOf defaults to the most recent Sunday
 report.weekly                              # training days, planned vs done
+plan.week.review {reports}                 # next week's training changes, after you ask (`03`)
 ```
 
-It returns `observation` (observed percent per week, the band, how far off the line, which way the gap is moving), `advisory`, `levers`, `vetoes`, `offCadenceConditions`, `confounders`, `lowConfidence`, `checkin`, `readingCount`, `targetId`, `committedValue`, `stretchValue`, `committedUnchanged`, `outcome`, `proposal`, `suppressedByDecline`, `reviewedAt`, `notes`, `recalibrationOffers`.
+The bodyweight half is `goal.weekly_review`. The training half is `plan.week.review`: read out each change with its reason and `ifDeclined`, and answer each with `plan.week.answer_change`.
+
+`goal.weekly_review` returns `observation` (observed percent per week, the band, how far off the line, which way the gap is moving), `advisory`, `levers`, `vetoes`, `offCadenceConditions`, `confounders`, `lowConfidence`, `checkin`, `readingCount`, `targetId`, `committedValue`, `stretchValue`, `committedUnchanged`, `outcome`, `proposal`, `suppressedByDecline`, `reviewedAt`, `notes`, `recalibrationOffers`.
 
 How to relay it:
 
@@ -178,17 +182,10 @@ With few readings, `lowConfidence` is set. Say so. Two weeks of weigh-ins is abo
 ## Pitfalls
 
 - **Declaring before the diet phase is set.** The bodyweight band then defaults to the maintenance corridor, and acceptance fixes it.
-- **Declaring before the block is dated.** The goal binds to no block and runs a generic 12 weeks.
+- **Proposing targets before a block is dated.** They bind to no block and run a generic 12 weeks.
 - **Proposing bodyweight with no reading in 30 days, or sessions with no training day in 28.** Both come back `skipped`. Log or train first.
-- **Reading only the committed number.** Always both edges.
-- **Suggesting the attendance number.** It is theirs.
-- **Retiring a proposal the lifter only wanted to postpone.** It is never re-offered.
-- **Reading "Starts <date>" as a broken goal.** The block has not begun.
-- **Saying a lowered tier shrank the band.** It set `tierProvisional`; the size came from the declared tier.
-- **Offering a recalibration twice.**
 - **Guest sets.** They never feed the owner's goals.
 - **Sessions never ended.** They are not training days today (VW-489), so the attendance count undershoots. End every session.
-- **Bench tests in the history.** Ask before a start value built on one is accepted.
 
 ## Cross-refs
 

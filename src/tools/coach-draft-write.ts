@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { todayLocal } from '../analytics/training-days.js';
-import type { BlockDraft, BlockGoal, DraftDay, DraftLift, Load } from '../coaching/types.js';
+import type { BlockDraft, BlockGoal, DraftDay, DraftLift, ScaledLbs } from '../coaching/types.js';
 import { UserFacingError } from '../errors.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { defaultGoalKind } from '../plan/goal-kind.js';
@@ -37,6 +37,8 @@ export interface AcceptedDraft {
   readonly goal: BlockGoal;
   readonly startsOn: string;
   readonly draft: BlockDraft;
+  /** A light block is stored as one, so the next one does not build on its few sets. */
+  readonly light?: boolean | undefined;
 }
 
 /** The program named, else the one in force, else a new one. */
@@ -62,7 +64,7 @@ export async function programFor(
 export async function writeBlock(
   state: ServerState,
   program: StoredTrainingProgram,
-  { goal, startsOn, draft }: AcceptedDraft,
+  { goal, startsOn, draft, light }: AcceptedDraft,
   name: string | undefined,
 ): Promise<StoredTrainingBlock> {
   const { store } = state;
@@ -73,7 +75,7 @@ export async function writeBlock(
     programId: program.id,
     orderIndex,
     name: name ?? `Block ${orderIndex + 1}`,
-    focus: goal,
+    focus: light === true ? 'deload' : goal,
     weeksCount: draft.weeks.length,
   };
   const weeks = draft.weeks.map(
@@ -125,21 +127,19 @@ async function rowOf(state: ServerState, lift: DraftLift): Promise<LiftRow> {
     restLearning: true,
     ...(goalKind === null ? {} : { goalKind }),
     ...(rir === null ? {} : { targetRir: rir }),
-    ...(await weightOf(state, exerciseId, load)),
+    ...(load.kind === 'known' ? await plannedWeightOf(state, exerciseId, load) : {}),
   };
 }
 
 /**
- * Only a load with lifted sets behind it is written. While no card says how two units are joined,
+ * The weight as a row holds it. While no card says how two units are joined,
  * its scale stays unmarked, as on any row written here: a mark made now would pass as known later.
  */
-async function weightOf(
+export async function plannedWeightOf(
   state: ServerState,
   exerciseId: string,
-  load: Load,
+  { lbs, scale }: ScaledLbs,
 ): Promise<Pick<StoredPlannedExercise, 'targetWeightLbs' | 'targetWeightScale'>> {
-  if (load.kind !== 'known') return {};
-  const { lbs, scale } = load;
   const isUnmarked =
     scale === 'free_weight' || (await readLiftUnits(state, exerciseId)) === 'not_stated';
   const mark: { targetWeightScale?: PlannedWeightScale } = isUnmarked

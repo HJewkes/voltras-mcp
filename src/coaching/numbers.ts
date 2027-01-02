@@ -220,6 +220,11 @@ const LOAD_NUMBERS = {
     0.1,
     'No source states a line; past a tenth of the load, one more rep is the smaller step.',
   ),
+  /** Every set at the top of its reps with this many left: the load goes up, sore or not. */
+  repsLeftWhenTooLight: ourChoice(
+    5,
+    'No source states a line; with five or more reps left the sets are too easy to be what made it sore.',
+  ),
   mostLoadRisePerWeekLbsPerUnit: inferred(
     GOAL_BAND_CONSTANTS.rampIncrementCapLbs,
     'rp-s5-load-increment-by-exercise-type',
@@ -306,8 +311,8 @@ const ROLLOVER_NUMBERS = {
   /** When loads still rose in the last hard week, and inside the tier's range. */
   hardWeeksAdded: inferred(1, INTERMEDIATE_RATIO),
   lightBlockWeeks: sourced(3, LIGHT_BLOCK),
-  /** The source counts in groups of 2 to 4 of our blocks, so its own figure would be higher. */
-  hardBlocksBeforeLightBlock: inferred(4, LIGHT_BLOCK),
+  /** The source says after 3 or 4 groups of 2 to 4 of our blocks, so 6 blocks at the earliest. */
+  hardBlocksBeforeLightBlock: inferred(6, LIGHT_BLOCK),
 } as const;
 
 export const COACH_NUMBERS = {

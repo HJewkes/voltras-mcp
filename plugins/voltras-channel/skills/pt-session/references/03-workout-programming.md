@@ -22,6 +22,21 @@ Sessions and sets are stored independently. A **ProgramAssignment** row, written
 
 `targetRpe` on a planned exercise is a prescription the plan's author wrote. It is not a reading. You still state no RPE for a set the lifter performed (`13`).
 
+## The rules work out the plan; you relay it
+
+| When                                                 | Call                   | Answer with                                  |
+| ---------------------------------------------------- | ---------------------- | -------------------------------------------- |
+| There is no block to go on from                      | `plan.block.draft`     | `plan.block.answer_draft`                    |
+| A training week is done, or a planned day was missed | `plan.week.review`     | `plan.week.answer_change`, one change a call |
+| A dated block is over, or in its last week           | `plan.block.roll_over` | `plan.block.answer_draft`                    |
+
+- **Ask first, and send only what they said.** For a first draft: their gear and the movements to avoid. For the other two: how muscles recovered, and whether a lift hurt or is disliked. Put the questions in `asks` to them, then call again with the answers.
+- **Read out the reasons.** Each choice comes with its `why`. Say what is in `gaps` and `unknowns` too.
+- **Do not redo the arithmetic.** No sets, loads, weeks or days of your own, and no rounding. `estimateLbs` is a guess to show. `find_it` means the lifter works up to a weight.
+- **Wait for a yes.** Accept only what the lifter has seen and answered. No answer means the plan stands. Accepting sets no weight on a unit.
+- **You may disagree.** Give the rule's offer whole, then say once what you would do instead and why. The lifter chooses. If they take yours, record the offer as declined (a declined change is not offered again on the same evidence), then edit the row with `plan.exercise.create`. To change one thing in a draft, accept the draft first, then edit that row.
+- **When a tool refuses, read out why.** `DRAFT_OUT_OF_DATE` means draft again and show the new one.
+
 ## A planned load on a shared bar
 
 When two units share one bar or handle (a `vts-*` lift on two units, or a card with `coupling: "rigid"`), `targetWeightLbs` is the total of **both cables together**. The bar's own weight is not in it.
@@ -86,7 +101,7 @@ Every shape carries `planning`. When `planning.due`, follow `planning.prompt`: a
 
 `plan.block.create` with an existing block's `id` updates it in place. If that raises `weeksCount` after weeks were built, `warnings[]` carries `meso_length_grew_mid_block`. Advisory.
 
-Confirm before writing rows; programs accumulate.
+Write rows by hand only for a plan the lifter brings, or a change they asked for. Confirm first; programs accumulate.
 
 ## Best-practice flows
 
@@ -122,21 +137,16 @@ plan.complete_workout {workoutTemplateId, sessionId}      # whole template
 
 Both work after `session.end` too, as long as you pass `sessionId`.
 
-### Flow C — build a new program in conversation
+### Flow C — a new block
 
 ```
-plan.program.create {name: "Voltra Return"}                          → P
-plan.block.create {programId: P, orderIndex: 0, name: "Block 1", weeksCount: 4,
-                   startsOn: "<a Monday>", scaffoldWeeks: true}      → B and its week rows
-plan.template.create {weekId: W, orderIndex: 0, name: "Day A — Push", dayLabel: "Mon"}   → T
-plan.exercise.create {workoutTemplateId: T, exerciseId, orderIndex: 0, targetSets: 4, targetRepsLow: 6,
-                      targetRepsHigh: 8, targetWeightLbs: 55, restSec: 120, trainingIntent: "strength"}
-    → read warnings[] out
+plan.current_block                         # a block that is over or in its last week: use roll_over (`11`)
+goal.declare_priorities {items}            # first, since the draft reads them (`09`)
+plan.block.draft {goal, startsOn, gear, avoid, daysWanted?, sessionMinutes?}   → draftId; show week 1 with its reasons
+plan.block.answer_draft {draftId, answer}  # their answer; `accepted` writes every week, dated
 ```
 
-`targetWeightLbs` on a shared bar is both cables together: for 55 each, write 110. Ask which one the lifter means when they give a number.
-
-Build week 1 fully, run it, then copy forward. Date blocks ahead of when they start (`11`).
+It joins the program in force, or the one `programId` names. For a plan the lifter brings, use `plan.program.create`, `plan.block.create {startsOn, scaffoldWeeks: true}`, `plan.template.create` and `plan.exercise.create`, and read `warnings[]` out. On a shared bar `targetWeightLbs` is both cables together: for 55 each, write 110. Ask which one they mean.
 
 ### Flow D — pure one-off
 
@@ -165,34 +175,15 @@ Inside a return window, or for a lift with no logged working load, the template 
 4. Stop climbing at 3 to 4 reps in reserve, or when rep 1 is clearly slower than on the lighter rungs. Then rest at least 3 minutes and run `topSet`, never heavier. To go higher, call again with the heaviest set done as the `feeler`.
 5. Never to failure, and no max. The return guardrails in `14` still apply.
 
-## How `plan.suggest_progression` decides
+## `plan.suggest_progression`: one lift at a time
 
-It reads the most recent session for the exercise (or `completedSessionId`), keeps only `working` sets, and scores them against the planned rep band. It returns `delta` (lb), `repDelta`, `reasoning`, `gates` and `dietPhaseContext`.
+For a program with no dates, or a lift on its own. In a dated block next week's loads come from `plan.week.review`: never offer two answers for one lift.
 
-| Condition                                                           | Suggestion | Why                                                  |
-| ------------------------------------------------------------------- | ---------- | ---------------------------------------------------- |
-| Most sets hit `targetRepsHigh` and no set lost 25% or more velocity | **+5 lb**  | The band was cleared at a sustainable speed          |
-| Most sets hit `targetRepsHigh` but some set lost 25% or more        | **hold**   | The reps came near failure; adding load compounds it |
-| Most sets missed `targetRepsLow`                                    | **-5 lb**  | Back off                                             |
-| Neither majority                                                    | **hold**   | In band                                              |
-| No completed sets                                                   | **-5 lb**  | The session bailed                                   |
-| No rep band on the plan, or no prior session                        | **hold**   | Nothing to learn from                                |
-
-**On a shared bar the step is on the total: +4 lb (2 each) or -6 lb (3 each).** `delta` is both cables together, the scale of the planned number, and `perUnitDelta` is each unit's half. Say `nextLoad` in both numbers (`totalLbs`, `perUnitLbs`); set each unit to `perUnitLbs`. With no `nextLoad`, the two units did not do the same set, or no load is on record: say the reason and change nothing. `loadLbs` in `reEntry` and `returnRamp` is one unit's.
-
-**A lift left out for more than two weeks climbs back on its own**, even while other lifts were trained: a lighter first day, then one step per session until a session reaches the load from before the gap, and never above the plan. A hard, unstable or badly rated session holds the step. `reasoning` says so.
-
-"Most" is a strict majority; ties hold. Above about a 15-rep prescription the rep is the finer dial, so the suggestion adds a rep (`repDelta`) instead of weight.
-
-`gates` reports three ordered gates: `technique` (`stable`, `unstable`, `unknown`), `effort` (`hard`, `easy`, `unknown`), and `setsUnlocked`. Technique is read from the working sets' own range-of-motion integrity. `unknown` never holds the load: an unproven technique is not a failed one. Every hold says in words which reading caused it. On a `pull` exercise, `effort` reads `unknown` and the velocity hold never applies.
-
-Three things it never does:
-
-- **An estimated 1RM never moves load here.** An e1RM is a trend read. See `metrics.compute` `history.trend` with `metric: "e1rm"`.
-- **An asymmetry never prescribes single-limb work.** No gate reads a left/right difference or an isometric maximum.
-- **It is never applied for you.** Offer it; record the answer; do not re-offer a declined one.
-
-**The declared diet phase moves the line.** Fat loss widens the rep shortfall tolerated before a back-off, more with each week in phase. Gain tightens it. When the phase changed the answer, `reasoning` says so in a clause. **Relay that clause, never the bare delta.** A named guest always reads an unknown phase.
+- **Relay `reasoning`, never a bare delta.** It names the reading behind a step, a hold, a climb back after a lift was left out, and any change made for the declared diet phase.
+- **On a shared bar `delta` is both cables together**, and `perUnitDelta` is each unit's part. Say `nextLoad` in both numbers; set each unit to `perUnitLbs`. With no `nextLoad`, say the reason and change nothing.
+- `gates` reports `technique`, `effort` and `setsUnlocked`. `unknown` is not a failure, and never holds the load. On a `pull` exercise `effort` always reads `unknown`.
+- An estimated 1RM never moves load here, and a left/right difference never prescribes single-limb work.
+- It is never applied for you. Offer it, record the answer, and do not offer a declined one again.
 
 ## `progression.get_for_exercise`: read the comparability first
 
@@ -216,9 +207,7 @@ Attachment is per session, at template or planned-exercise granularity. There is
 - **`exerciseId` is the catalog id.** Look it up. `exerciseName` on `session.start` is the free-text escape hatch, but a name-only `session.set_exercise` into a session that already has an id-attributed exercise is rejected (`AMBIGUOUS_EXERCISE_SWITCH`) unless the name matches the catalog exactly.
 - **A lift on the VTS bar has its own id.** `vts-bench-press`, `vts-overhead-press`, `vts-row`, `vts-squat` and `vts-romanian-deadlift` are the bar on the rack; the `cable-*` lifts of the same name are handles. They are separate strength series. Label a set on the bar with the `vts-*` id even when the template row says `cable-*`. Sets recorded before these ids existed keep their cable id; never relabel them.
 - **Switching a template row from a cable id to a VTS id.** No tool changes a planned exercise's `exerciseId`. Add the VTS row with `plan.exercise.create` at the same `orderIndex` with the same targets, but do not copy the load: the cable row's number is what each unit got, and the VTS row's is both cables together. Agree the new total with the lifter, saying both numbers. Then ask the lifter to remove the cable row in the dashboard plan builder. Until they do, the template lists both.
-- **Don't auto-create programs or blocks.** Confirm first.
 - **`progression.get_for_exercise` does not validate `exerciseId`.** A typo returns an empty history, not an error.
-- **Relaying a bare "+5".** Relay the reasoning, and the diet-phase clause when there is one.
 
 ## Cross-refs
 

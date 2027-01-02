@@ -17,6 +17,7 @@ import {
 } from '../analytics/re-entry.js';
 import { loggedLoadStepLbs } from '../analytics/rir-effort-gate.js';
 import type { LiftUnits } from '../plan/lift-units.js';
+import { rowOrLoggedReps } from '../store/rep-count.js';
 import type { StoredPlannedExercise } from '../store/types.js';
 import { selectWorkingSets } from '../store/working-sets.js';
 import { barStep } from '../tools/next-load-bar.js';
@@ -37,6 +38,7 @@ import type {
   PlannedLift,
   Reason,
   ScaledLbs,
+  WeekInput,
   Weekday,
 } from './types.js';
 import {
@@ -66,6 +68,8 @@ export interface NextLoad {
   /** The weekday the lift was judged on. */
   readonly judgedDay: Weekday | null;
   readonly setsUnlocked: boolean;
+  /** Every set reached the top of its reps with plenty left. Never said of a return. */
+  readonly isTooLight: boolean;
 }
 
 /** What the units show on this lift. `null` when the setup card cannot be read. */
@@ -111,6 +115,7 @@ const unchanged = (reason: Reason): NextLoad => ({
   repFloor: null,
   judgedDay: null,
   setsUnlocked: false,
+  isTooLight: false,
 });
 
 function loadFrom(
@@ -190,9 +195,16 @@ const NO_GATES: ProgressionGates = { technique: 'unknown', effort: 'unknown', se
 
 // --- the ordinary step ---
 
+const blockStart = ({ plan }: WeekInput): string =>
+  plan.map(({ startsOn }) => startsOn).reduce((first, next) => (next < first ? next : first));
+
 /** The most a lift may reach after this week: one week's rise over where the week began. */
 function weeklyCap({ input, finished }: WeekContext, sessions: readonly LoadedSession[]): number {
-  const before = sessions.filter(({ on }) => on < finished.startsOn && !wasEased(input, on)).at(-1);
+  const inBlock = sessions.filter(
+    ({ on }) => on >= blockStart(input) && on < finished.startsOn && !wasEased(input, on),
+  );
+  // The plan says which of its own weeks were easy, and nothing about the block before it.
+  const before = inBlock.at(-1) ?? standingBefore(sessions, blockStart(input));
   if (before === undefined) return Infinity;
   const rise = COACH_NUMBERS.mostLoadRisePerWeekLbsPerUnit.value;
   return before.top.lbs + rise * unitsIn(before.top.scale);
@@ -259,6 +271,26 @@ function coarseStep(
   const why = reasonOf('load_up_after_reps', text, ['coarseLoadStepShare']);
   const next = loadFrom(from, 'weekly_step', settable(lbs + step, scale), why);
   return { ...next, repFloor: range?.low ?? null };
+}
+
+/** An effort nobody stated is not an easy one. */
+function isTooLight({ sets }: LiftSession, row: PlannedLift): boolean {
+  const working = selectWorkingSets([...sets]);
+  const high = row.repsHigh ?? row.repsLow;
+  const fewest = COACH_NUMBERS.repsLeftWhenTooLight.value;
+  return (
+    high !== null &&
+    working.length > 0 &&
+    working.every((set) => rowOrLoggedReps(set) >= high && (set.statedRir ?? 0) >= fewest)
+  );
+}
+
+function tooLightReason(from: LoadedSession, row: PlannedLift): Reason {
+  const fewest = COACH_NUMBERS.repsLeftWhenTooLight.value;
+  const text =
+    `Every set at ${loadText(from.top)} reached ${highOf(row)} reps with ${fewest} or more ` +
+    'left, so it is too light.';
+  return reasonOf('load_too_light', text, ['repsLeftWhenTooLight']);
 }
 
 function ordinaryStep(
@@ -430,8 +462,14 @@ export function nextLoad(context: WeekContext, lift: WeekLift): NextLoad {
     ordinaryStep(context, sessions, from, judged);
   // A return only the caller knows of: nothing goes up until it is over.
   if (isReturning(context) && (step.isRise || step.repGoal !== null)) return held;
-  const next = { ...step, judgedDay: judged.weekday };
   const gap = openGap(sessions);
+  const light = gap === null && isTooLight(judgedOn, judged.row);
+  const next = {
+    ...step,
+    judgedDay: judged.weekday,
+    isTooLight: light,
+    reason: light && step.isRise ? tooLightReason(from, judged.row) : step.reason,
+  };
   const { gates } = judged.suggestion;
   return gap === null ? next : gapStep(context, lift, from, next, gap, gates);
 }

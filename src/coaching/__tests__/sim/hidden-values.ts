@@ -20,7 +20,7 @@ type Carries<T, Depth extends readonly unknown[] = []> = Depth['length'] extends
 
 type IsSafe<T> = [Carries<T>] extends [never] ? true : false;
 
-type RuleArguments = Parameters<CoachRules[keyof CoachRules]>;
+type RuleArguments = Parameters<Required<CoachRules>[keyof CoachRules]>;
 
 export const NO_RULE_INPUT_CARRIES_A_BODY: {
   coach: IsSafe<CoachInput>;

@@ -2,8 +2,6 @@
 
 **When to read this.** Any tool returned `planning.due` or `planning.prompt`; OR `plan.next_workout` returned `unplanned: true`; OR the user wants to date, move, resize or skip part of a block; OR a week was missed; OR it is time to plan the next block.
 
-Verified 2026-09-19 against voltras-mcp main (#465, #467, #469, #473).
-
 ## The model
 
 A program holds blocks. A block holds weeks. A week holds workout templates. Since 2026-09-19 a block can carry **real dates**.
@@ -38,24 +36,7 @@ Archived programs never count. Once any block is dated, an undated program is ne
 
 When `planning.due` is true, `planning.prompt` is set. **Ask the lifter whether to plan now. Create nothing until they answer.** The same `planning` read rides on `plan.next_workout` (field `planning`) and `plan.complete_workout` (inside `current`).
 
-## `plan.next_workout` and its unplanned variant
-
-With `programId`, that program is walked in order. Without it, the plan in force decides: in a `current` block only that block is walked; with no dated block, the newest program with workouts left is walked.
-
-Three shapes come back:
-
-| Shape                                                               | Say                                                                |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| A template                                                          | Run it                                                             |
-| `{ok: true, completed: true}`                                       | "Every workout in scope is done."                                  |
-| `{ok: true, unplanned: true, state, reason, endedBlock, nextBlock}` | "There is no planned workout today. Training continues unplanned." |
-
-The unplanned shape comes in a `gap`, and before the first dated block starts. Then:
-
-- **Never present a workout from the ended block.**
-- When `nextBlock` is set, name it and its start date.
-- When `nextBlock` is null, offer to plan the next block now.
-- An unplanned day is still a training day. Label sets as usual (`04`).
+An unplanned day, in a `gap` or before the first dated block, is still a training day: never present a workout from the ended block, and label sets as usual (`04`). The shapes of `plan.next_workout` are in `03`.
 
 ## Dating, moving and resizing
 
@@ -89,6 +70,10 @@ Refusals name their cause. Read the message out.
 - `plan.block.calendar {blockId}`: start, end, `state` (`undated`, `upcoming`, `current`, `ended`) and one entry per calendar week: its dates, the plan week run in it (null for an off week added by an extend), `isDeload`, name, whether it was skipped (`hold` or `extend`), `templateCount`, and `sessionDays` (the local dates trained). **A week with `templateCount: 0` has nothing planned; it is not a shorter block.** `history.fact` is one sentence you can say as written.
 - `plan.block.schedule_history {blockId}`: every change, oldest first, with who made it (`user`, `coach-default`, `import`).
 
+## A missed day
+
+Call `plan.week.review` after you ask about pain and recovery. It offers to move the day or drop it, with the reason. You pick neither; record the lifter's answer with `plan.week.answer_change`.
+
 ## A missed week: `plan.week.skip`
 
 **Ask every time. Never infer it from a quiet week.**
@@ -118,14 +103,19 @@ Prompted, never automatic.
 ```
 1. plan.current_block          → planning.due: true. ASK: "Your next block is due to be planned. Plan it now?"
                                  On no: stop. Ask again next time it comes back due.
-2. plan.block.planning_brief   → reads only
-3. Read the brief back (below)
-4. Ask about the start date and the length. Then date or create the block.
-5. plan.block.calendar         → read the dates and template counts back
-6. Relay the priorities re-ask (realignment): keep, restate, or re-architect
-7. goal.declare_priorities     → defaults to the block you just dated; read `block` back
-8. goal.propose_targets, goal.accept_target  → per `09`
+2. plan.block.planning_brief   → reads only. `dietPhase` null: raise it. `next.block` set: see below
+3. ASK how muscles recovered, and whether a lift hurt, is disliked or should change
+4. plan.block.roll_over {reports, gear, avoid}   → how the block went, `offers`, and a draft
+5. Read out how it went, then each offer. On a yes, call again with that choice beside all you sent before
+6. Show week 1 and the reasons, `gaps` and `unknowns`. ASK: "Take this block?"
+7. plan.block.answer_draft     → their answer. `accepted` writes the block with its dates
+8. plan.block.calendar         → read the dates back
+9. goal.propose_targets, goal.accept_target  → per `09`
 ```
+
+The rules choose the length, lifts, sets, loads and easy week, and how you relay them is in `03`. Except for a beginner, loads start from early in the last block, not from its heaviest week. Say so, since it looks like a step back. A lift whose load is level stays unless the lifter asks for a change.
+
+**With no dated block to go on from,** use `plan.block.draft` (`03`, Flow C). **When `next.block` is a block somebody already wrote,** ask whether to keep it. If so, date it with `plan.block.schedule` from `suggested`, and do not draft over it.
 
 ### What the brief returns
 
@@ -133,21 +123,15 @@ Prompted, never automatic.
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `state`, `planning` | The same read `plan.current_block` gives                                                                                                                                                                                             |
 | `finishing`         | The current block, or the one that ended: its `calendar`, `trained` (`templatesPlanned`, `templatesDone`, `trainingDays`), and `history`. **Null when no block is current or ended**, which includes the very first planning sitting |
-| `next`              | The block to plan: `block`, `weekRows`, `calendar`, `history`. The block id is `next.block.id`. Null when there is no block to plan; then create one                                                                                 |
-| `suggested`         | `startsOn`, `endsOn`, `weeksCount`, `deloadWeek`, `basis`. A starting point the lifter accepts, changes or declines                                                                                                                  |
+| `next`              | The block to plan: `block`, `weekRows`, `calendar`, `history`. The block id is `next.block.id`. Null when there is none; then the draft is the block                                                                                 |
+| `suggested`         | `startsOn`, `endsOn`, `weeksCount`, `deloadWeek`, `basis`. For dating a block already written; `basis` says where the date comes from                                                                                                |
 | `conflicts`         | Dated blocks the suggested range would overlap, each named with its dates                                                                                                                                                            |
-| `realignment`       | The priorities re-ask, as on a block boundary. Null when `finishing` is null                                                                                                                                                         |
+| `realignment`       | Each priority's bands for the next block (`09`). Null when `finishing` is null                                                                                                                                                       |
 | `dietPhase`         | `{phase, weeksInPhase, recompMode}`. **Null means none is declared: raise it** before goals                                                                                                                                          |
 
 How `next` is chosen: the block you name with `forBlockId`; else the block after the finishing one in its program; else the upcoming dated block; else the first block of the program in force with no workout ever done.
 
-How `suggested.startsOn` is chosen: the date the next block already has; else the Monday after the current block ends; else today when today is a Monday (even if a session was already logged today); else the next Monday. `basis` says which, in words. `weeksCount` comes from the next block, else the finishing one. `deloadWeek` is the last week row flagged as a deload.
-
-Say what was trained from `finishing.trained`, as read: "6 of 8 workouts done, on 5 training days." Do not grade it. A missed day is never scored as a failure.
-
-### The priorities re-ask
-
-`realignment` lists each declared priority, how many mesocycles it has been held, the bands it would get for the next block, and `warningsIfChanged`. Offer three answers: **keep, restate, re-architect.** Nothing is written by the brief. An already-accepted target comes back under `skipped`: the re-ask re-proposes and never silently lowers a committed number.
+Say what was trained as read: "6 of 8 workouts done, on 5 training days." Do not grade it. A missed day is never scored as a failure.
 
 ## Block boundaries during a workout
 
@@ -158,10 +142,8 @@ Say what was trained from `finishing.trained`, as read: "6 of 8 workouts done, o
 ## Pitfalls
 
 - **Creating or dating anything before the lifter says yes.**
-- **Inferring hold or extend.** Ask.
-- **Presenting a workout from an ended block on an unplanned day.**
 - **Reading `finishing` when it is null.** Do not make up a summary of an undated block.
-- **Declaring goals before the block is dated.** The goal binds to no block and runs a generic 12 weeks.
+- **Working out the next block yourself.** Roll over, or draft.
 - **Using `plan.block.create` to move a dated block.** It is refused; use `plan.block.schedule`.
 - **Forgetting `targetsAffected`.** A goal's end date moved; say so.
 - **An old server.** No `plan.current_block` means none of this exists. Stop (`14`, preflight).
