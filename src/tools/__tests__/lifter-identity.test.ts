@@ -168,6 +168,7 @@ function setup(): Harness {
 
   const state = {
     config: { restTimer: 'off' } as never,
+    lease: { isLoanOver: () => false },
     manager: {} as never,
     slots,
     store,

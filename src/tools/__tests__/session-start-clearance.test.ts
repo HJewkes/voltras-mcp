@@ -39,6 +39,7 @@ beforeEach(() => {
   const slot = { slotId: 'primary', client: {}, live: new LiveState() };
   const state = {
     config: { adapter: 'node' },
+    lease: { isLoanOver: () => false },
     slots: new Map([['primary', { ...slot, modeRevertGuard: new ModeRevertGuard() }]]),
     store,
     exercises: { getById: () => undefined },
