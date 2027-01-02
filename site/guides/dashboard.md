@@ -99,7 +99,7 @@ Under the exercise bands, the session summary has an optional check-in for a fin
 It stays closed until you press **Add check-in**, and every question can be left blank. Once
 saved, it shows your answers with a **Change** button. You can change a saved answer but not
 remove it. Soreness, joint discomfort and motivation are asked only from your second training
-day on (`src/dashboard/spa/planner/summary/SessionCheckinCard.tsx`).
+day on (`src/ui/summary/SessionCheckinCard.tsx`).
 
 ### Weekly check-in
 

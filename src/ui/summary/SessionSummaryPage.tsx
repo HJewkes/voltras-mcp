@@ -21,18 +21,18 @@ import React, { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { Caption, EmptyState, Spinner, Surface } from '@titan-design/react-ui';
 
-import { dashboardStore } from '../store';
-import { useIsPhoneViewport } from '../use-viewport';
-import { fetchSessionSummary } from './planner-client';
-import { ErrorNote, PAGE_PADDING } from './PlanBuilderPage';
-import { SPACE } from './design';
-import { ExerciseCards } from './summary/ExerciseCards';
-import { SessionCheckinCard } from './summary/SessionCheckinCard';
-import { SummaryHeader } from './summary/SummaryHeader';
+import { dashboardStore } from '../../dashboard/spa/store';
+import { useIsPhoneViewport } from '../../dashboard/spa/use-viewport';
+import { fetchSessionSummary } from '../../dashboard/spa/planner/planner-client';
+import { ErrorNote, PAGE_PADDING } from '../../dashboard/spa/planner/PlanBuilderPage';
+import { SPACE } from '../../dashboard/spa/planner/design';
+import { ExerciseCards } from './ExerciseCards';
+import { SessionCheckinCard } from './SessionCheckinCard';
+import { SummaryHeader } from './SummaryHeader';
 import type {
   SessionCheckinView,
   SessionSummaryView,
-} from '../../read-models/session-summary-view';
+} from '../../dashboard/read-models/session-summary-view';
 
 export function SessionSummaryPage(props: { sessionId: string }): React.JSX.Element {
   const summary = useStore(dashboardStore, (s) => s.sessionSummary);

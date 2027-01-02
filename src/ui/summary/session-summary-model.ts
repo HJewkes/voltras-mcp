@@ -8,12 +8,12 @@
  * two filled labels that carry numbers of their own.
  */
 
-import { classifyRepsAgainstBand, type RepBandClass } from '../../../analytics/rep-band.js';
-import type { RepsToThresholdRange } from '../../../analytics/reps-to-threshold-range.js';
-import { SUMMARY_FRAGMENTS as LINES } from '../../../coach-copy/dashboard.js';
-import { fillSlots } from '../../../coach-copy/fill.js';
-import { selectWorkingSets } from '../../../store/working-sets.js';
-import { formatMass, type MassUnit } from '../../../ui/live/mass';
+import { classifyRepsAgainstBand, type RepBandClass } from '../../analytics/rep-band.js';
+import type { RepsToThresholdRange } from '../../analytics/reps-to-threshold-range.js';
+import { SUMMARY_FRAGMENTS as LINES } from '../../coach-copy/dashboard.js';
+import { fillSlots } from '../../coach-copy/fill.js';
+import { selectWorkingSets } from '../../store/working-sets.js';
+import { formatMass, type MassUnit } from '../live/mass';
 import {
   formatWeightLbs,
   e1rmChangePct,
@@ -24,13 +24,13 @@ import {
   sessionRollup,
   setLoad,
   type SessionRollup,
-} from './planner-model';
+} from '../../dashboard/spa/planner/planner-model';
 import type {
   SessionSummaryExercise,
   SessionSummaryPreviousSet,
   SessionSummarySet,
   SessionSummaryView,
-} from '../../read-models/session-summary-view';
+} from '../../dashboard/read-models/session-summary-view';
 
 /**
  * Next session's load: the top working load plus the recommended delta.

@@ -2,17 +2,17 @@
  * What each exercise card on the session summary says (VW-1177): one row per set, the reason
  * behind the verdict, and which column a card goes in. Pure, like `session-summary-model.ts`.
  */
-import type { RepBandClass } from '../../../analytics/rep-band.js';
-import { SUMMARY_FRAGMENTS as LINES } from '../../../coach-copy/dashboard.js';
-import { fillSlots } from '../../../coach-copy/fill.js';
-import { selectWorkingSets } from '../../../store/working-sets.js';
-import { formatMass, type MassUnit } from '../../../ui/live/mass';
-import { formatWeightLbs, visibleSets } from './planner-model';
+import type { RepBandClass } from '../../analytics/rep-band.js';
+import { SUMMARY_FRAGMENTS as LINES } from '../../coach-copy/dashboard.js';
+import { fillSlots } from '../../coach-copy/fill.js';
+import { selectWorkingSets } from '../../store/working-sets.js';
+import { formatMass, type MassUnit } from '../live/mass';
+import { formatWeightLbs, visibleSets } from '../../dashboard/spa/planner/planner-model';
 import { bestE1rmIndex, e1rmBySet, repMarks, setKind, setLoadText } from './session-summary-model';
 import type {
   SessionSummaryExercise,
   SessionSummarySet,
-} from '../../read-models/session-summary-view';
+} from '../../dashboard/read-models/session-summary-view';
 
 /** One set as the card lists it. */
 export interface CardRow {

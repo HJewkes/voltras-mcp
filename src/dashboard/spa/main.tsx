@@ -51,7 +51,7 @@ import { readVariantOverride } from '../../ui/live/stage-variant';
 import { parseRoute } from './routing';
 import { DashboardChrome } from './panels/DashboardChrome';
 import { PlanBuilderPage } from './planner/PlanBuilderPage';
-import { SessionSummaryPage } from './planner/SessionSummaryPage';
+import { SessionSummaryPage } from '../../ui/summary/SessionSummaryPage';
 import { GoalsRoute } from './goals/GoalsRoute';
 import { CheckinPage } from './checkin/CheckinPage';
 import { WeightPage } from './weight/WeightPage';

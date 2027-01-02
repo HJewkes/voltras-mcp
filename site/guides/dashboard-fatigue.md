@@ -8,7 +8,7 @@ sources:
   - src/ui/live/fatigue-view.ts
   - src/ui/live/fatigue-state.ts
   - src/state/velocity-loss-intent.ts
-  - src/dashboard/spa/planner/SessionSummaryPage.tsx
+  - src/ui/summary/SessionSummaryPage.tsx
   - src/dashboard/read-models/session-summary.ts
 lastVerified: 2026-09-30
 sourced: 2026-09-30
@@ -99,10 +99,10 @@ reads Good. The harness has no summary capture of a slowing session yet.
 />
 
 The summary shows no RPE or RIR for the same reason as the live card
-(`src/dashboard/spa/planner/summary/SummaryHeader.tsx`). The verdict reads the working set
+(`src/ui/summary/SummaryHeader.tsx`). The verdict reads the working set
 with the worst loss, the later one on a tie, and the line under the word names that set and
 its loss (`src/dashboard/read-models/session-summary.ts`<!-- anchor: WORST working set -->,
-`src/dashboard/spa/planner/session-card-model.ts`<!-- anchor: export function verdictReason( -->).
+`src/ui/summary/session-card-model.ts`<!-- anchor: export function verdictReason( -->).
 
 ## Next
 

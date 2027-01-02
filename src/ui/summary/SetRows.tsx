@@ -1,11 +1,13 @@
 import React from 'react';
+import { View } from 'react-native';
 import { TrendingDownIcon, TrendingUpIcon, Typography } from '@titan-design/react-ui';
 import { VelocityStrip } from '@titan-design/react-ui/workout';
 
-import type { MassUnit } from '../../../../ui/live/mass';
-import { formatWeightLbs } from '../planner-model';
-import { repFacts, type CardRow } from '../session-card-model';
-import { SPACE, TABULAR } from '../design';
+import { Columns, REST, type ColumnWidth } from './Columns';
+import type { MassUnit } from '../live/mass';
+import { formatWeightLbs } from '../../dashboard/spa/planner/planner-model';
+import { repFacts, type CardRow } from './session-card-model';
+import { SPACE, TABULAR } from '../../dashboard/spa/planner/design';
 
 interface RowsProps {
   rows: readonly CardRow[];
@@ -36,25 +38,21 @@ function loadWidth(rows: readonly CardRow[]): number {
 /** iPad and Mac: a set's figures, with its reps as a strip under them. */
 export function StackedRows(props: RowsProps & { isWide: boolean }): React.JSX.Element {
   const { rows, isWide } = props;
-  const columns = `${nameWidth(rows, 78)}px 68px minmax(0,1fr) ${isWide ? '88px 88px 72px' : '60px'}`;
+  const columns: ColumnWidth[] = [nameWidth(rows, 78), 68, REST, ...(isWide ? [88, 88, 72] : [60])];
   const heads = ['Set', 'Reps', 'Load', ...(isWide ? ['Best m/s', 'Est. max'] : []), 'Slowed'];
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: SPACE.xs, paddingTop: SPACE.xs }}>
+    <View style={{ gap: SPACE.xs, paddingTop: SPACE.xs }}>
       <Heads columns={columns} heads={heads} firstRight={3} />
       {rows.map((row) => (
-        <div
-          key={row.id}
-          data-testid="summary-set"
-          style={{ display: 'flex', flexDirection: 'column', gap: SPACE.xxs }}
-        >
-          <div style={{ display: 'grid', gridTemplateColumns: columns, alignItems: 'center' }}>
+        <View key={row.id} testID="summary-set" style={{ gap: SPACE.xxs }}>
+          <Columns widths={columns} align="center">
             <Name row={row} />
             <Reps row={row} text={`${row.reps}`} />
             <Load row={row} />
             {isWide && <Figure>{row.bestMps === null ? '—' : row.bestMps.toFixed(2)}</Figure>}
             {isWide && <Figure>{formatWeightLbs(row.e1rm, props.displayUnit)}</Figure>}
             <Slowed row={row} />
-          </div>
+          </Columns>
           {row.speeds.length > 0 && !props.isOpen && (
             <VelocityStrip variant="compact" height={8} velocities={row.speeds} barColor="loss" />
           )}
@@ -64,61 +62,53 @@ export function StackedRows(props: RowsProps & { isWide: boolean }): React.JSX.E
               <Facts row={row} displayUnit={props.displayUnit} />
             </>
           )}
-        </div>
+        </View>
       ))}
-    </div>
+    </View>
   );
 }
 
 /** Phone: one line per set, the reps drawn as bars inside it. */
 export function LineRows(props: RowsProps): React.JSX.Element {
   const { rows, isOpen } = props;
-  const columns = `${nameWidth(rows, 66)}px ${loadWidth(rows)}px 52px minmax(0,1fr) 52px`;
+  const columns: ColumnWidth[] = [nameWidth(rows, 66), loadWidth(rows), 52, REST, 52];
   const hasBars = rows.some((row) => row.speeds.length > 0);
   const heads = ['Set', 'Load', 'Reps', hasBars ? 'Each rep' : '', 'Slowed'];
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', paddingTop: SPACE.xxs }}>
+    <View style={{ paddingTop: SPACE.xxs }}>
       <Heads columns={columns} heads={heads} firstRight={4} />
       {rows.map((row) => (
-        <div
+        <View
           key={row.id}
-          data-testid="summary-set"
-          style={{
-            display: 'grid',
-            gridTemplateColumns: columns,
-            alignItems: isOpen ? 'end' : 'center',
-            minHeight: 28,
-            paddingBottom: isOpen ? SPACE.xs : 0,
-          }}
+          testID="summary-set"
+          style={{ minHeight: 28, paddingBottom: isOpen ? SPACE.xs : 0 }}
         >
-          <Name row={row} isLine />
-          <Load row={row} />
-          <Reps row={row} text={`×${row.reps}`} />
-          {row.speeds.length > 0 ? (
-            <RepBars speeds={row.speeds} height={isOpen ? 48 : 18} />
-          ) : (
-            <span />
-          )}
-          <Slowed row={row} />
-          {isOpen && row.speeds.length > 0 && (
-            <div style={{ gridColumn: '1 / -1' }}>
-              <Facts row={row} displayUnit={props.displayUnit} />
-            </div>
-          )}
-        </div>
+          <Columns widths={columns} align={isOpen ? 'flex-end' : 'center'}>
+            <Name row={row} isLine />
+            <Load row={row} />
+            <Reps row={row} text={`×${row.reps}`} />
+            {row.speeds.length > 0 ? (
+              <RepBars speeds={row.speeds} height={isOpen ? 48 : 18} />
+            ) : (
+              <View />
+            )}
+            <Slowed row={row} />
+          </Columns>
+          {isOpen && row.speeds.length > 0 && <Facts row={row} displayUnit={props.displayUnit} />}
+        </View>
       ))}
-    </div>
+    </View>
   );
 }
 
 function Heads(props: {
-  columns: string;
+  columns: readonly ColumnWidth[];
   heads: readonly string[];
   /** The first column whose figures sit to the right. */
   firstRight: number;
 }): React.JSX.Element {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: props.columns }}>
+    <Columns widths={props.columns}>
       {props.heads.map((head, i) => (
         <Typography
           key={head}
@@ -130,7 +120,7 @@ function Heads(props: {
           {head}
         </Typography>
       ))}
-    </div>
+    </Columns>
   );
 }
 
@@ -166,7 +156,7 @@ function Load(props: { row: CardRow }): React.JSX.Element {
 
 function Reps(props: { row: CardRow; text: string }): React.JSX.Element {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: SPACE.xxs }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xxs }}>
       <Typography
         variant="body1"
         color={inkOf(props.row)}
@@ -175,7 +165,7 @@ function Reps(props: { row: CardRow; text: string }): React.JSX.Element {
         {props.text}
       </Typography>
       <RepMark mark={props.row.mark} />
-    </div>
+    </View>
   );
 }
 
@@ -183,15 +173,15 @@ function Reps(props: { row: CardRow; text: string }): React.JSX.Element {
 function RepMark(props: { mark: CardRow['mark'] }): React.JSX.Element | null {
   if (props.mark === 'over')
     return (
-      <span role="img" aria-label="top of the plan" style={{ display: 'inline-flex' }}>
+      <View role="img" aria-label="top of the plan">
         <TrendingUpIcon size={14} />
-      </span>
+      </View>
     );
   if (props.mark === 'under')
     return (
-      <span role="img" aria-label="short of the plan" style={{ display: 'inline-flex' }}>
+      <View role="img" aria-label="short of the plan">
         <TrendingDownIcon size={14} />
-      </span>
+      </View>
     );
   return null;
 }

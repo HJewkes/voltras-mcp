@@ -1,4 +1,5 @@
 import React from 'react';
+import { View } from 'react-native';
 import {
   InfoIcon,
   TipTrigger,
@@ -7,8 +8,8 @@ import {
   type TypographyVariant,
 } from '@titan-design/react-ui';
 
-import { TOUCH_TARGET_PX } from '../../checkin/CheckinSteps';
-import { SPACE } from '../design';
+import { TOUCH_TARGET_PX } from '../../dashboard/spa/checkin/CheckinSteps';
+import { SPACE } from '../../dashboard/spa/planner/design';
 
 /**
  * A short visible label with its explanation behind a tip. titan's design floor
@@ -25,19 +26,19 @@ export function TipLabel(props: {
   const ink = useOnSurfaceColor('secondary');
   return (
     <TipTrigger label={props.label} content={<Typography variant="body2">{props.tip}</Typography>}>
-      <div
+      <View
         style={{
-          display: 'flex',
+          flexDirection: 'row',
           alignItems: 'center',
           gap: SPACE.xxs,
           minHeight: props.size === 'touch' ? TOUCH_TARGET_PX : undefined,
         }}
       >
-        <Typography variant={props.variant ?? 'body2'} color="secondary">
+        <Typography variant={props.variant ?? 'body2'} color="secondary" style={{ flexShrink: 1 }}>
           {props.label}
         </Typography>
         <InfoIcon size={14} color={ink} />
-      </div>
+      </View>
     </TipTrigger>
   );
 }

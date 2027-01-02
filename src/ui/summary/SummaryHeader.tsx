@@ -1,24 +1,27 @@
 import React from 'react';
+import { View } from 'react-native';
 import { useStore } from 'zustand';
 import { Pill, Typography } from '@titan-design/react-ui';
 
-import { SUMMARY_FRAGMENTS as LINES } from '../../../../coach-copy/dashboard.js';
-import { dashboardStore } from '../../store';
-import { UnitToggle } from '../../UnitToggle';
-import { type MassUnit } from '../../../../ui/live/mass';
+import { SUMMARY_FRAGMENTS as LINES } from '../../coach-copy/dashboard.js';
+import { dashboardStore } from '../../dashboard/spa/store';
+import { UnitToggle } from '../../dashboard/spa/UnitToggle';
+import { type MassUnit } from '../live/mass';
 import {
   headerCells,
   headerTotals,
   sessionTimeLine,
   type HeaderCell,
-} from '../session-summary-model';
-import { FIGURE, SPACE } from '../design';
+} from './session-summary-model';
+import { FIGURE, SPACE } from '../../dashboard/spa/planner/design';
 import { TipLabel } from './TipLabel';
-import type { SessionSummaryView } from '../../../read-models/session-summary-view';
+import type { SessionSummaryView } from '../../dashboard/read-models/session-summary-view';
 
 /** The totals share a phone's width, and stop spreading once they have room to breathe. */
 const TOTALS_MIN_WIDTH = 320;
 const TOTALS_MAX_WIDTH = 480;
+
+const WRAPPED_ROW = { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' } as const;
 
 /** Title and when it ran beside the unit toggle, then the totals and what they leave out. */
 export function SummaryHeader(props: {
@@ -28,10 +31,10 @@ export function SummaryHeader(props: {
   const setDisplayUnit = useStore(dashboardStore, (s) => s.setDisplayUnit);
   const totals = headerTotals(props.summary);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: SPACE.sm }}>
-      <div
+    <View style={{ gap: SPACE.sm }}>
+      <View
         style={{
-          display: 'flex',
+          flexDirection: 'row',
           alignItems: 'flex-start',
           justifyContent: 'space-between',
           gap: SPACE.sm,
@@ -44,12 +47,10 @@ export function SummaryHeader(props: {
           placement="inline"
           size="touch"
         />
-      </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.xl }}>
+      </View>
+      <View style={{ ...WRAPPED_ROW, columnGap: SPACE.xl }}>
         <Totals cells={headerCells(totals, props.displayUnit)} />
-        <div
-          style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.md }}
-        >
+        <View style={{ ...WRAPPED_ROW, flexShrink: 1, columnGap: SPACE.md }}>
           {totals.leftOutLabel !== null && (
             <Typography variant="body2" color="secondary">
               {`Lifted ${totals.leftOutLabel}`}
@@ -60,20 +61,20 @@ export function SummaryHeader(props: {
             label={LINES.rirCalibratingLabel.text}
             tip={LINES.rirCalibratingTip.text}
           />
-        </div>
-      </div>
-    </div>
+        </View>
+      </View>
+    </View>
   );
 }
 
 function Title(props: { session: SessionSummaryView['session'] }): React.JSX.Element {
   const open = props.session.endedAt === null;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+    <View style={{ flexShrink: 1 }}>
       <Typography variant="h5" style={{ fontWeight: '700' }}>
         {open ? 'Session in progress' : 'Session complete'}
       </Typography>
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.xs }}>
+      <View style={{ ...WRAPPED_ROW, columnGap: SPACE.xs }}>
         <Typography variant="body2" color="secondary">
           {sessionTimeLine(props.session)}
         </Typography>
@@ -82,33 +83,35 @@ function Title(props: { session: SessionSummaryView['session'] }): React.JSX.Ele
             Session still open
           </Pill>
         )}
-      </div>
-    </div>
+      </View>
+    </View>
   );
 }
 
 function Totals(props: { cells: readonly HeaderCell[] }): React.JSX.Element {
   return (
-    <div
-      data-testid="summary-totals"
+    <View
+      testID="summary-totals"
       style={{
-        display: 'flex',
+        flexDirection: 'row',
         justifyContent: 'space-between',
         gap: SPACE.lg,
-        flex: `1 1 ${TOTALS_MIN_WIDTH}px`,
+        flexGrow: 1,
+        flexShrink: 1,
+        flexBasis: TOTALS_MIN_WIDTH,
         maxWidth: TOTALS_MAX_WIDTH,
       }}
     >
       {props.cells.map(({ value, label }) => (
-        <div key={label} style={{ display: 'flex', flexDirection: 'column' }}>
+        <View key={label}>
           <Typography variant="h6" numberOfLines={1} style={FIGURE}>
             {value}
           </Typography>
           <Typography variant="body2" color="secondary">
             {label}
           </Typography>
-        </div>
+        </View>
       ))}
-    </div>
+    </View>
   );
 }

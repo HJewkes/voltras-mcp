@@ -1,4 +1,5 @@
 import React from 'react';
+import { View } from 'react-native';
 import {
   Pill,
   TipTrigger,
@@ -7,10 +8,10 @@ import {
   useSurfaceMode,
 } from '@titan-design/react-ui';
 
-import { SUMMARY_FRAGMENTS as LINES } from '../../../../coach-copy/dashboard.js';
-import { fillSlots } from '../../../../coach-copy/fill.js';
-import { TOUCH_TARGET_PX } from '../../checkin/CheckinSteps';
-import { type MassUnit } from '../../../../ui/live/mass';
+import { SUMMARY_FRAGMENTS as LINES } from '../../coach-copy/dashboard.js';
+import { fillSlots } from '../../coach-copy/fill.js';
+import { TOUCH_TARGET_PX } from '../../dashboard/spa/checkin/CheckinSteps';
+import { type MassUnit } from '../live/mass';
 import {
   disagreement,
   lastSessionLine,
@@ -19,13 +20,13 @@ import {
   serverProse,
   usualRange,
   type Disagreement,
-} from '../session-summary-model';
-import { FIGURE, SPACE, TABULAR } from '../design';
+} from './session-summary-model';
+import { FIGURE, SPACE, TABULAR } from '../../dashboard/spa/planner/design';
 import { TipLabel } from './TipLabel';
 import type {
   SessionSummaryExercise,
   SessionSummaryProgression,
-} from '../../../read-models/session-summary-view';
+} from '../../dashboard/read-models/session-summary-view';
 
 const DISAGREEMENT_COPY: Record<Disagreement, { label: string; tip: string }> = {
   'moved-well-missed-reps': {
@@ -50,11 +51,11 @@ export function NextTime(props: CardProps): React.JSX.Element | null {
   const advises = !props.exercise.trainedSince;
   if (!advises && props.exercise.previous === null) return null;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', paddingTop: SPACE.sm }}>
+    <View style={{ paddingTop: SPACE.sm }}>
       {advises && <Advice {...props} />}
       <LastSession {...props} />
       {advises && <Caveats {...props} />}
-    </div>
+    </View>
   );
 }
 
@@ -62,15 +63,16 @@ function Advice(props: CardProps): React.JSX.Element {
   const colors = getSemanticColors(useSurfaceMode());
   const { progression } = props.exercise;
   return (
-    <div
-      data-testid="summary-next-time"
+    <View
+      testID="summary-next-time"
       style={{
-        display: 'flex',
+        flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: SPACE.xs,
         paddingTop: SPACE.xxs,
-        borderTop: `1px solid ${colors['hairline-default']}`,
+        borderTopWidth: 1,
+        borderColor: colors['hairline-default'],
       }}
     >
       <Typography
@@ -90,7 +92,7 @@ function Advice(props: CardProps): React.JSX.Element {
       ) : (
         <Recommendation {...props} progression={progression} />
       )}
-    </div>
+    </View>
   );
 }
 
@@ -108,9 +110,9 @@ function Recommendation(
         </Typography>
       }
     >
-      <div
+      <View
         style={{
-          display: 'flex',
+          flexDirection: 'row',
           alignItems: 'center',
           gap: SPACE.xs,
           minHeight: TOUCH_TARGET_PX,
@@ -119,12 +121,12 @@ function Recommendation(
         {/* No load to move from (a band or damper lift): the step alone is the advice. */}
         {load !== null && <Load {...load} />}
         {/* Neutral, never a status tone: a back-off is a plan, not an alarm. */}
-        <div style={{ display: 'flex', alignItems: 'center', flexShrink: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Pill size="md" variant="outline" tone="neutral">
             {chip}
           </Pill>
-        </div>
-      </div>
+        </View>
+      </View>
     </TipTrigger>
   );
 }
@@ -132,7 +134,7 @@ function Recommendation(
 /** On a bar two units share, the total with what to set each unit to under it. */
 function Load(props: { load: string; each: string | null }): React.JSX.Element {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+    <View style={{ alignItems: 'flex-end' }}>
       <Typography variant="h6" numberOfLines={1} style={FIGURE}>
         {props.load}
       </Typography>
@@ -141,7 +143,7 @@ function Load(props: { load: string; each: string | null }): React.JSX.Element {
           {props.each}
         </Typography>
       )}
-    </div>
+    </View>
   );
 }
 
@@ -160,7 +162,7 @@ function Caveats(props: CardProps): React.JSX.Element {
   const range = usualRange(props.exercise);
   const drift = props.exercise.loadDrift;
   return (
-    <div style={{ display: 'flex', columnGap: SPACE.sm, flexWrap: 'wrap' }}>
+    <View style={{ flexDirection: 'row', columnGap: SPACE.sm, flexWrap: 'wrap' }}>
       {range !== null && (
         <TipLabel
           size="touch"
@@ -179,7 +181,7 @@ function Caveats(props: CardProps): React.JSX.Element {
           tip={serverProse(drift.reason, props.displayUnit)}
         />
       )}
-    </div>
+    </View>
   );
 }
 

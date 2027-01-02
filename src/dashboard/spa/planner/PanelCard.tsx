@@ -35,13 +35,16 @@
  * this keeps the card's structure and only takes over the plane.
  */
 import React from 'react';
+import { View } from 'react-native';
 import {
   CardContent,
   CardHeader,
   CardTitle,
   Surface,
   Typography,
+  getSemanticColors,
   useOnSurfaceColor,
+  useSurfaceMode,
 } from '@titan-design/react-ui';
 
 import { RADIUS, SPACE } from './design';
@@ -71,12 +74,12 @@ export function PanelCard(props: {
         // which on a page of six stacked cards is most of a screen of padding.
         // The header keeps the horizontal gutter and loses the vertical excess.
         <CardHeader className="px-5 pt-4 pb-1">
-          <div style={{ display: 'flex', alignItems: 'center', gap: SPACE.sm }}>
-            <div style={{ flex: '1 1 0', minWidth: 0 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <CardTitle>{props.title}</CardTitle>
-            </div>
+            </View>
             {props.titleRight}
-          </div>
+          </View>
         </CardHeader>
       )}
       <CardContent className={props.title === undefined ? 'px-5 py-4' : 'px-5 pb-4 pt-2'}>
@@ -112,7 +115,8 @@ export function ButtonLabel(props: {
   children: React.ReactNode;
 }): React.JSX.Element {
   const onSurface = useOnSurfaceColor('primary');
-  const color = props.tone === 'on-solid' ? 'var(--color-text-inverse)' : onSurface;
+  const inverse = getSemanticColors(useSurfaceMode())['text-inverse'];
+  const color = props.tone === 'on-solid' ? inverse : onSurface;
   return (
     <Typography variant="button" style={{ color }}>
       {props.children}

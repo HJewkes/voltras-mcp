@@ -6,7 +6,7 @@
  * volunteers, and `feel` is taken within two minutes of the last set, after a break, which is
  * the coach's to ask.
  */
-import type { SessionCheckinView } from '../../../read-models/session-summary-view';
+import type { SessionCheckinView } from '../../dashboard/read-models/session-summary-view';
 
 export interface CheckinQuestion {
   code: string;

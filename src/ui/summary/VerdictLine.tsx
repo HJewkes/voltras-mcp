@@ -1,4 +1,5 @@
 import React from 'react';
+import { View } from 'react-native';
 import {
   STATE_LABEL,
   TONE_TOKEN,
@@ -7,13 +8,13 @@ import {
   useSurfaceMode,
 } from '@titan-design/react-ui';
 
-import { SUMMARY_FRAGMENTS as LINES } from '../../../../coach-copy/dashboard.js';
-import { TOUCH_TARGET_PX } from '../../checkin/CheckinSteps';
-import { FIGURE, SPACE, TABULAR } from '../design';
-import { verdictReason, type CardRow } from '../session-card-model';
-import { absentReason, type AbsentReason } from '../session-summary-model';
+import { SUMMARY_FRAGMENTS as LINES } from '../../coach-copy/dashboard.js';
+import { TOUCH_TARGET_PX } from '../../dashboard/spa/checkin/CheckinSteps';
+import { FIGURE, SPACE, TABULAR } from '../../dashboard/spa/planner/design';
+import { verdictReason, type CardRow } from './session-card-model';
+import { absentReason, type AbsentReason } from './session-summary-model';
 import { TipLabel } from './TipLabel';
-import type { SessionSummaryExercise } from '../../../read-models/session-summary-view';
+import type { SessionSummaryExercise } from '../../dashboard/read-models/session-summary-view';
 
 const ABSENT_COPY: Record<AbsentReason, { label: string; tip: string }> = {
   'not-scored': { label: LINES.notScoredLabel.text, tip: LINES.notScoredTip.text },
@@ -34,26 +35,26 @@ export function VerdictLine(props: {
   const absent = absentReason(exercise);
   const tone = exercise.verdict === null ? 'text-tertiary' : TONE_INK[exercise.verdict.tone];
   return (
-    <div
+    <View
       style={{
-        display: 'flex',
+        flexDirection: 'row',
         gap: SPACE.sm,
         minHeight: TOUCH_TARGET_PX,
         marginTop: SPACE.sm,
       }}
     >
-      <div style={{ width: 6, flexShrink: 0, borderRadius: 3, backgroundColor: colors[tone] }} />
+      <View style={{ width: 6, borderRadius: 3, backgroundColor: colors[tone] }} />
       {absent !== null && <TipLabel size="touch" variant="body1" {...ABSENT_COPY[absent]} />}
       {exercise.verdict !== null && (
-        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        <View style={{ flexShrink: 1, justifyContent: 'center' }}>
           <Typography variant="h6" style={FIGURE}>
             {STATE_LABEL[exercise.verdict.state]}
           </Typography>
           <Typography variant="body2" color="secondary" style={TABULAR}>
             {verdictReason(exercise, rows)}
           </Typography>
-        </div>
+        </View>
       )}
-    </div>
+    </View>
   );
 }

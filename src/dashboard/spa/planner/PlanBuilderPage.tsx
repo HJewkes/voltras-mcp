@@ -54,6 +54,8 @@ import {
   Select,
   Surface,
   Typography,
+  getSemanticColors,
+  useSurfaceMode,
 } from '@titan-design/react-ui';
 import { MuscleGroupChip } from '@titan-design/react-ui/workout';
 
@@ -288,8 +290,9 @@ export function PlanBuilderPage(): React.JSX.Element {
 
 /** A failed mutation/poll, in the design system's error colour. Shared by both pages. */
 export function ErrorNote(props: { message: string }): React.JSX.Element {
+  const colors = getSemanticColors(useSurfaceMode());
   return (
-    <PanelCard borderColor="var(--color-status-error)">
+    <PanelCard borderColor={colors['status-error']}>
       <Typography variant="body2" color="error">
         {props.message}
       </Typography>

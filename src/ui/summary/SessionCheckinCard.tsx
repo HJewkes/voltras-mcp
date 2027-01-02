@@ -7,20 +7,20 @@ import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Alert, AlertTitle, Button, FormField, Input, Typography } from '@titan-design/react-ui';
 
-import { postAction } from '../../api-client';
-import { send, type FlowContext, type Post } from '../../checkin/CheckinPage';
+import { postAction } from '../../dashboard/spa/api-client';
+import { send, type FlowContext, type Post } from '../../dashboard/spa/checkin/CheckinPage';
 import {
   CARD_MAX_WIDTH,
   Footer,
   ScaleQuestion,
   StepErrorAlert,
   TOUCH_TARGET_PX,
-} from '../../checkin/CheckinSteps';
-import { createAttemptIds, type StepError } from '../../checkin/checkin-model';
-import { useIsNarrowViewport } from '../../use-viewport';
-import { SPACE } from '../design';
-import { createMutationLatch } from '../mutation-latch';
-import { ButtonLabel, PanelCard } from '../PanelCard';
+} from '../../dashboard/spa/checkin/CheckinSteps';
+import { createAttemptIds, type StepError } from '../../dashboard/spa/checkin/checkin-model';
+import { useIsNarrowViewport } from '../../dashboard/spa/use-viewport';
+import { SPACE } from '../../dashboard/spa/planner/design';
+import { createMutationLatch } from '../../dashboard/spa/planner/mutation-latch';
+import { ButtonLabel, PanelCard } from '../../dashboard/spa/planner/PanelCard';
 import {
   ANSWER_MAX_CHARS,
   afterSave,
@@ -32,7 +32,7 @@ import {
   type CheckinQuestion,
   type CheckinWriteResult,
 } from './session-checkin-model';
-import type { SessionCheckinView } from '../../../read-models/session-summary-view';
+import type { SessionCheckinView } from '../../dashboard/read-models/session-summary-view';
 
 type SaveContext = Pick<FlowContext, 'post' | 'ids' | 'flowId'>;
 

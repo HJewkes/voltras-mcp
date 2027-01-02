@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, View } from 'react-native';
 import {
   ChevronRightIcon,
   Pill,
@@ -9,15 +9,15 @@ import {
   useOnSurfaceColor,
 } from '@titan-design/react-ui';
 
-import { TOUCH_TARGET_PX } from '../../checkin/CheckinSteps';
-import type { MassUnit } from '../../../../ui/live/mass';
-import { RADIUS, SPACE, TABULAR } from '../design';
-import { barLoadsLine, cardRows } from '../session-card-model';
-import { repScheme, strengthFact } from '../session-summary-model';
+import { TOUCH_TARGET_PX } from '../../dashboard/spa/checkin/CheckinSteps';
+import type { MassUnit } from '../live/mass';
+import { RADIUS, SPACE, TABULAR } from '../../dashboard/spa/planner/design';
+import { barLoadsLine, cardRows } from './session-card-model';
+import { repScheme, strengthFact } from './session-summary-model';
 import { NextTime } from './NextTime';
 import { LineRows, StackedRows } from './SetRows';
 import { VerdictLine } from './VerdictLine';
-import type { SessionSummaryExercise } from '../../../read-models/session-summary-view';
+import type { SessionSummaryExercise } from '../../dashboard/read-models/session-summary-view';
 
 /** A card this wide also shows best speed and estimated max on every row. */
 const WIDE_CARD_PX = 480;
@@ -37,12 +37,11 @@ export function ExerciseCard(props: {
   const shared = { rows, displayUnit, isOpen };
   return (
     <Surface level="raised" onLayout={onLayout} style={{ borderRadius: RADIUS.card }}>
-      <div
-        data-testid="summary-card"
+      <View
+        testID="summary-card"
         style={{
-          display: 'flex',
-          flexDirection: 'column',
-          padding: `${SPACE.xs}px ${props.hasLineRows ? SPACE.sm : SPACE.md}px`,
+          paddingVertical: SPACE.xs,
+          paddingHorizontal: props.hasLineRows ? SPACE.sm : SPACE.md,
         }}
       >
         <CardHead
@@ -61,13 +60,13 @@ export function ExerciseCard(props: {
         <VerdictLine exercise={exercise} rows={rows} />
         <Strength exercise={exercise} displayUnit={displayUnit} />
         <NextTime exercise={exercise} displayUnit={displayUnit} />
-      </div>
+      </View>
     </Surface>
   );
 }
 
 const HEAD_ROW = {
-  display: 'flex',
+  flexDirection: 'row',
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: SPACE.xs,
@@ -82,25 +81,33 @@ function CardHead(props: {
   onPress: () => void;
 }): React.JSX.Element {
   const title = <Title exercise={props.exercise} />;
-  if (!props.canOpen) return <div style={HEAD_ROW}>{title}</div>;
+  if (!props.canOpen) return <View style={HEAD_ROW}>{title}</View>;
   return (
     <Pressable role="button" aria-expanded={props.isOpen} onPress={props.onPress}>
-      <div style={HEAD_ROW}>
+      <View style={HEAD_ROW}>
         {title}
-        <div style={{ display: 'flex', alignItems: 'center', gap: SPACE.xxs, flexShrink: 0 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xxs }}>
           <Typography variant="body2" color="secondary">
             Reps
           </Typography>
           <Disclosure isOpen={props.isOpen} />
-        </div>
-      </div>
+        </View>
+      </View>
     </Pressable>
   );
 }
 
 function Title(props: { exercise: SessionSummaryExercise }): React.JSX.Element {
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.xs }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        flexShrink: 1,
+        alignItems: 'center',
+        columnGap: SPACE.xs,
+      }}
+    >
       <Typography variant="h6" style={{ fontWeight: '700' }}>
         {props.exercise.name}
       </Typography>
@@ -109,7 +116,7 @@ function Title(props: { exercise: SessionSummaryExercise }): React.JSX.Element {
           no exercise named
         </Pill>
       )}
-    </div>
+    </View>
   );
 }
 
@@ -118,9 +125,9 @@ function Disclosure(props: { isOpen: boolean }): React.JSX.Element {
   const ink = useOnSurfaceColor('secondary');
   const turn = props.isOpen ? '-90deg' : '90deg';
   return (
-    <span style={{ display: 'inline-flex', transform: `rotate(${turn})` }}>
+    <View style={{ transform: [{ rotate: turn }] }}>
       <ChevronRightIcon size={18} color={ink} />
-    </span>
+    </View>
   );
 }
 
@@ -141,8 +148,8 @@ function Strength(props: {
   displayUnit: MassUnit;
 }): React.JSX.Element {
   return (
-    <div style={{ paddingLeft: STRENGTH_INDENT }}>
+    <View style={{ paddingLeft: STRENGTH_INDENT }}>
       <QuietLine text={strengthFact(props.exercise, props.displayUnit)} />
-    </div>
+    </View>
   );
 }

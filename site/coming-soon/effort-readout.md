@@ -6,7 +6,7 @@ statusNote: 'The analytics (vbt.rir) and the on-screen component already support
 tracking: VW-448, VW-499, VW-920 (internal tracker)
 sources:
   - src/ui/live/fatigue-view.ts
-  - src/dashboard/spa/planner/SessionSummaryPage.tsx
+  - src/ui/summary/SessionSummaryPage.tsx
   - src/tools/metrics-tools.ts
   - src/tools/rir-velocity-tools.ts
   - src/voice/cue-policy.ts
@@ -41,10 +41,10 @@ motion and tempo, not from an effort model (`src/ui/live/fatigue-view.ts`<!-- an
 
 The live card and the session summary both hold the effort number back. The live card is built
 with no RPE and no reps in reserve (`src/ui/live/fatigue-view.ts`<!-- anchor: repsInReserve: null -->), and
-the session summary does the same (`src/dashboard/spa/planner/summary/VerdictLine.tsx`).
+the session summary does the same (`src/ui/summary/VerdictLine.tsx`).
 On the live card, where the RPE number would go, you see a dash next to the word RPE
 (`site/public/captures/manifest.json`<!-- anchor: "FATIGUE — RPE Good", -->). The summary marks the gap "RIR · Calibrating"
-instead (`src/dashboard/spa/planner/summary/SummaryHeader.tsx`).
+instead (`src/ui/summary/SummaryHeader.tsx`).
 
 The dashboard holds the number back on purpose. Reading an effort number straight off velocity
 loss is a conversion this project does not allow, so the wall waits for a trusted curve fitted

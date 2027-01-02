@@ -1,11 +1,12 @@
 import React from 'react';
+import { View } from 'react-native';
 
-import type { MassUnit } from '../../../../ui/live/mass';
-import { useIsNarrowViewport, useIsWideViewport } from '../../use-viewport';
-import { SPACE } from '../design';
-import { columnOfEach } from '../session-card-model';
+import type { MassUnit } from '../live/mass';
+import { useIsNarrowViewport, useIsWideViewport } from '../../dashboard/spa/use-viewport';
+import { SPACE } from '../../dashboard/spa/planner/design';
+import { columnOfEach } from './session-card-model';
 import { ExerciseCard } from './ExerciseCard';
-import type { SessionSummaryExercise } from '../../../read-models/session-summary-view';
+import type { SessionSummaryExercise } from '../../dashboard/read-models/session-summary-view';
 
 /** One card per exercise: a single column on a phone, two on an iPad held upright, then three. */
 export function ExerciseCards(props: {
@@ -17,19 +18,9 @@ export function ExerciseCards(props: {
   const columns = isNarrow ? 1 : isWide ? 3 : 2;
   const placed = columnOfEach(props.exercises, columns);
   return (
-    <div style={{ display: 'flex', alignItems: 'flex-start', gap: SPACE.sm }}>
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm }}>
       {Array.from({ length: columns }, (_, column) => (
-        <div
-          key={column}
-          data-testid="summary-column"
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            gap: SPACE.sm,
-            flex: '1 1 0',
-            minWidth: 0,
-          }}
-        >
+        <View key={column} testID="summary-column" style={{ gap: SPACE.sm, flex: 1, minWidth: 0 }}>
           {props.exercises
             .filter((_exercise, i) => placed[i] === column)
             .map((exercise) => (
@@ -40,8 +31,8 @@ export function ExerciseCards(props: {
                 hasLineRows={isNarrow}
               />
             ))}
-        </div>
+        </View>
       ))}
-    </div>
+    </View>
   );
 }
