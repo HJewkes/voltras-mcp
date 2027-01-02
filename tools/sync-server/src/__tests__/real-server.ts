@@ -11,7 +11,7 @@ import { type DatabaseSync } from 'node:sqlite';
 import { sha256 } from '../../../../src/sync/__tests__/sha256.js';
 import { type DeviceCredential } from '../../../../src/sync/device-auth.js';
 import { type SyncServer } from '../../../../src/sync/engine/ports.js';
-import { createHttpSyncServer } from '../../../../src/sync/host/node/http-sync-server.js';
+import { createHttpSyncServer } from '../../../../src/sync/host/http-sync-server.js';
 import { type VersionServer } from '../../../../src/sync/version-server.js';
 import { addDevice, hashSecret } from '../auth/devices.js';
 import { issuePairCode } from '../auth/pair-codes.js';

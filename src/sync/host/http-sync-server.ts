@@ -3,8 +3,8 @@
 // Nothing thrown here quotes the key, a request or what the other end answered, so every error is
 // safe to log.
 
-import { writeDeviceAuth, DEVICE_AUTH_HEADER, type DeviceCredential } from '../../device-auth.js';
-import { SyncUnreachableError, type SyncServer } from '../../engine/ports.js';
+import { writeDeviceAuth, DEVICE_AUTH_HEADER, type DeviceCredential } from '../device-auth.js';
+import { SyncUnreachableError, type SyncServer } from '../engine/ports.js';
 import {
   SYNC_ERROR_STATUS,
   SYNC_PATHS,
@@ -14,9 +14,9 @@ import {
   type PushReply,
   type SyncErrorCode,
   type VersionReply,
-} from '../../protocol.js';
-import { SyncRefusedError } from '../../version-server.js';
-import { isCredential } from './sync-key.js';
+} from '../protocol.js';
+import { SyncRefusedError } from '../version-server.js';
+import { isCredential } from './key.js';
 
 /** For a whole request. The largest push is 32 MB. */
 const TIMEOUT_MS = 60_000;

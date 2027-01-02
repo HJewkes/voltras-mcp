@@ -19,7 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig, type Config } from '../../../../src/config.js';
 import { SqliteSessionStore } from '../../../../src/store/sqlite-store.js';
 import { syncCommand } from '../../../../src/sync-command.js';
-import { noteRun } from '../../../../src/sync/host/node/last-run.js';
+import { noteRun } from '../../../../src/sync/host/last-run.js';
 import { readSyncSetup } from '../../../../src/sync/host/node/sync-setup.js';
 import { listDevices } from '../auth/devices.js';
 import { RealServer } from './real-server.js';

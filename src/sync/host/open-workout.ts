@@ -1,9 +1,9 @@
 // Whether a workout is being recorded, on this server or on another one with the same store
 // (VW-1304).
 
-import { IDLE_SESSION_CLOSE_HOURS } from '../../../state/idle-session-close.js';
-import { type ServerState } from '../../../state/server-state.js';
-import { type SqlDriver } from '../../../store/driver.js';
+import { IDLE_SESSION_CLOSE_HOURS } from '../../state/idle-session-close.js';
+import { type ServerState } from '../../state/server-state.js';
+import { type SqlDriver } from '../../store/driver.js';
 
 const HOUR_MS = 3_600_000;
 

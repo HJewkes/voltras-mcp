@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type RunOutcome } from '../../../engine/run.js';
-import { type SyncEngine, type SyncReport } from '../../../engine/sync.js';
+import { type RunOutcome } from '../../engine/run.js';
+import { type SyncEngine, type SyncReport } from '../../engine/sync.js';
 import { SYNC_TIMING, SyncRunner } from '../sync-runner.js';
 
 const WEEK_MS = 7 * 24 * 3_600_000;

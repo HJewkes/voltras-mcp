@@ -1,10 +1,10 @@
 // When to sync (VW-1304): soon after the start, soon after a nudge, and every few minutes. The
 // timer is what makes sure: the store knows which workouts changed, whoever closed them.
 
-import { quietTimer } from '../../../host/timers.js';
-import { log } from '../../../logger.js';
-import { StopRun, type RunOutcome } from '../../engine/run.js';
-import { type SyncEngine, type SyncReport } from '../../engine/sync.js';
+import { quietTimer } from '../../host/timers.js';
+import { log } from '../../logger.js';
+import { StopRun, type RunOutcome } from '../engine/run.js';
+import { type SyncEngine, type SyncReport } from '../engine/sync.js';
 
 export interface SyncTiming {
   /** From the start of the server to the first run, so that it takes nothing from the start. */

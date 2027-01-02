@@ -27,8 +27,8 @@ sources:
   - src/sync-command.ts
   - src/sync/host/node/sync-setup.ts
   - src/sync/host/node/sync-key.ts
-  - src/sync/host/node/sync-runner.ts
-  - src/sync/host/node/open-workout.ts
+  - src/sync/host/sync-runner.ts
+  - src/sync/host/open-workout.ts
   - src/sync/store/workout-reader.ts
   - src/sync/workout/columns.ts
   - src/sync/rig/columns.ts
@@ -140,8 +140,8 @@ With either one missing, no request is made.
   (`src/sync/workout/columns.ts`<!-- anchor: export const WORKOUT_COLUMNS = { -->). So does each bar you named, with its weight
   (`src/sync/rig/columns.ts`<!-- anchor: export const RIG_COLUMNS = { -->). The first sync sends your whole history.
 - **When.** Soon after Voltras starts, soon after a session ends, and every 5 minutes, but never
-  while a workout is open (`src/sync/host/node/sync-runner.ts`<!-- anchor: export const SYNC_TIMING: SyncTiming = -->,
-  `src/sync/host/node/open-workout.ts`).
+  while a workout is open (`src/sync/host/sync-runner.ts`<!-- anchor: export const SYNC_TIMING: SyncTiming = -->,
+  `src/sync/host/open-workout.ts`).
 - **Where.** Only to the server you paired with, over https. This computer also fetches what your
   other paired devices sent there. The server keeps every version it received, also of a workout you
   delete later (`tools/sync-server/src/versions/database.ts`).

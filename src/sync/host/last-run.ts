@@ -1,10 +1,8 @@
 // When this computer last synced (VW-1304), kept beside the key so that the command line can say so
 // while the server runs. It holds no contents and no key.
 
-import { dirname, join } from 'node:path';
-
-import { readTextFile, replaceTextFile } from '../../../host/text-file.js';
-import { type RunOutcome } from '../../engine/run.js';
+import { readTextFile, replaceTextFile } from '../../host/text-file.js';
+import { type RunOutcome } from '../engine/run.js';
 
 export interface LastRun {
   /** ISO 8601. */
@@ -14,8 +12,11 @@ export interface LastRun {
   readonly doneAt: string | null;
 }
 
+const FILE_NAME = 'sync-last-run.json';
+
+/** In the same folder. Without `node:path`, which the app does not have. */
 export const lastRunPath = (keyPath: string): string =>
-  join(dirname(keyPath), 'sync-last-run.json');
+  `${keyPath.slice(0, keyPath.lastIndexOf('/') + 1)}${FILE_NAME}`;
 
 /** `null` when there was none, or when the file cannot be read. */
 export function readLastRun(path: string): LastRun | null {

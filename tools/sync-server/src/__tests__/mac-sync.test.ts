@@ -19,7 +19,7 @@ import { SqliteSessionStore } from '../../../../src/store/sqlite-store.js';
 import { type StoredSet } from '../../../../src/store/types.js';
 import { canonicalJson } from '../../../../src/sync/document/canonical-json.js';
 import { startMacSync } from '../../../../src/sync/host/node/mac-sync.js';
-import { type SyncRunner, type SyncTiming } from '../../../../src/sync/host/node/sync-runner.js';
+import { type SyncRunner, type SyncTiming } from '../../../../src/sync/host/sync-runner.js';
 import { readWorkout } from '../../../../src/sync/store/workout-reader.js';
 import { arrangeWorkout } from '../../../../src/sync/workout/schema.js';
 import { syncCommand } from '../../../../src/sync-command.js';

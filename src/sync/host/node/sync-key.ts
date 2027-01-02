@@ -1,6 +1,4 @@
-// This device's key for the sync server (VW-1304): a file only its owner can read, never in the
-// training database, so that a copied database carries no key. It names the server it is for, so
-// that a mistyped address is never sent the key.
+// This computer's key for the sync server (VW-1304): a file that only its owner can read.
 
 import { randomUUID } from 'node:crypto';
 import {
@@ -17,18 +15,12 @@ import { dirname } from 'node:path';
 
 import { readTextFile } from '../../../host/text-file.js';
 import { type DeviceCredential } from '../../device-auth.js';
-
-export interface SyncKey extends DeviceCredential {
-  /** The server's address, as `readServerAddress` gives it. */
-  readonly server: string;
-}
+import { parseKey, type SyncKey } from '../key.js';
 
 export type KeyProblem = 'missing' | 'readable_by_others' | 'not_a_key' | 'other_server';
 
 const OWNER_ONLY = 0o600;
 const OTHERS_MAY_READ = 0o077;
-/** What the server hands out. Anything else could not travel in a header either. */
-const KEY_TEXT = /^[\w-]+$/;
 
 /** The key to use with the server at `origin`. */
 export function readSyncKey(path: string, origin: string): DeviceCredential | KeyProblem {
@@ -44,24 +36,11 @@ export function readKeyFile(path: string): SyncKey | 'missing' | 'not_a_key' {
   try {
     const text = readTextFile(path);
     if (text === undefined) return 'missing';
-    const key = JSON.parse(text) as Partial<SyncKey> | null;
-    if (!isCredential(key) || typeof key.server !== 'string') return 'not_a_key';
-    return { server: key.server, deviceId: key.deviceId, deviceKey: key.deviceKey };
+    return parseKey(text) ?? 'not_a_key';
   } catch {
-    // The parser's message quotes the file, so it is dropped.
     return 'not_a_key';
   }
 }
-
-export function isCredential<Value extends object>(
-  value: Value | null,
-): value is Value & DeviceCredential {
-  const { deviceId, deviceKey } = (value ?? {}) as Partial<DeviceCredential>;
-  return isKeyText(deviceId) && isKeyText(deviceKey);
-}
-
-const isKeyText = (value: unknown): value is string =>
-  typeof value === 'string' && KEY_TEXT.test(value);
 
 export interface KeyFileDraft {
   save(key: SyncKey): void;

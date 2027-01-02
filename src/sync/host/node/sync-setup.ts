@@ -1,16 +1,11 @@
 // Whether this computer syncs, and why not (VW-1304). The server and the command line both ask here.
 
 import { type Config } from '../../../config.js';
-import { type DeviceCredential } from '../../device-auth.js';
-import { readServerAddress } from './http-sync-server.js';
+import { readServerAddress } from '../http-sync-server.js';
+import { type SyncSetup } from '../start-sync.js';
 import { readSyncKey, type KeyProblem } from './sync-key.js';
 
 export type OffReason = 'no_address' | 'practice' | 'bad_address' | KeyProblem;
-
-export interface SyncSetup {
-  readonly origin: string;
-  readonly credential: DeviceCredential;
-}
 
 /** What a person reads after "sync is off: ". */
 export const OFF_REASONS: Readonly<Record<OffReason, string>> = {
