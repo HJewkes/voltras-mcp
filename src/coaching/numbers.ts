@@ -18,6 +18,7 @@ import {
 } from '../plan/lint-plan.js';
 import { BEGINNER_ROTATION_CAP } from '../plan/lint-rotation.js';
 import { GOAL_GUARDRAIL_THRESHOLDS } from '../tools/goal-guardrails.js';
+import { barStep } from '../tools/next-load-bar.js';
 import { ACCUMULATION_CEILING, UNKNOWN_TOLERANCE_WEEKS } from '../tools/plan-brief-cadence.js';
 import type { CoachNumber } from './types.js';
 
@@ -187,6 +188,16 @@ const LOAD_NUMBERS = {
   findItTopSetRir: ourChoice(
     FEELER_DEFAULT_TOP_SET_RIR.value,
     'From the find-a-weight steps of VW-1056: stop with 3 to 4 reps left.',
+  ),
+  /** An easy week is light and the history does not mark it, so the last session alone misleads. */
+  startingLoadLookbackDays: ourChoice(
+    21,
+    'The heaviest session in the three weeks up to the last one, so an easy week is not read as a loss.',
+  ),
+  /** An estimate moves by what a weekly review can offer: 2 lb on each unit of a shared bar. */
+  estimateStepLbs: ourChoice(
+    { eachUnit: 5, barTotal: barStep(undefined).upLbs * 2, barbell: 5 },
+    'The steps the next-load rule takes today, so an estimate never shows a load it cannot offer.',
   ),
   /** When a load step is too coarse, and at high reps. */
   repsAddedPerWeek: sourced(
