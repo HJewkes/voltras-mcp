@@ -45,14 +45,13 @@ describe('cue focus phrases', () => {
     }
   });
 
-  it('keeps every directive phrase to two or three words', () => {
-    for (const focusId of CUE_FOCUS_IDS) {
-      const words = focusPhrase(focusId, 'directive').split(/\s+/);
-
-      expect(words.length).toBeGreaterThanOrEqual(2);
-      expect(words.length).toBeLessThanOrEqual(3);
-    }
-  });
+  // A "stop" said over a line is mostly missed, so a line under load is kept short (VW-173).
+  it.each(everyPhrase.filter(({ kind }) => kind !== 'reinforcement'))(
+    'keeps the $focusId $kind phrase, which can play during a set, to two words',
+    ({ phrase }) => {
+      expect(phrase.text.split(/\s+/).length).toBeLessThanOrEqual(2);
+    },
+  );
 
   it.each(everyPhrase)('keeps the $focusId $kind phrase free of safety words', ({ phrase }) => {
     expect(safetyPhrasesIn(phrase.text)).toEqual([]);

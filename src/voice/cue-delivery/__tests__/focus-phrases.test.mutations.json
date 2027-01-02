@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "a reminder is a sentence again",
+      "file": "src/voice/cue-delivery/focus-phrases.ts",
+      "find": "'Steady down.'",
+      "replace": "'Control the weight on the way down.'",
+      "kills": [
+        "keeps the 'control_lowering' 'affirming' phrase, which can play during a set, to two words"
+      ]
+    }
+  ]
+}

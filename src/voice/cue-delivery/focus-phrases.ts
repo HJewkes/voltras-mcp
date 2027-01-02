@@ -41,14 +41,16 @@ const REINFORCE_AFTER_RESOLVED: PhraseSource = {
   ref: 'rp-s3-consistency-of-cueing-over-weeks',
 };
 
+// The affirming and directive lines can play while the lifter is under load. A "stop" said over
+// a line is mostly missed, so each is two words at most (VW-173). Reinforcement plays after the set.
 export const FOCUS_PHRASES: Readonly<Record<CueFocusId, Readonly<FocusPhraseSet>>> = Object.freeze({
   full_range: Object.freeze({
-    affirming: { text: 'Take every rep through your full range.', source: NEUTRAL_CORRECTION },
+    affirming: { text: 'Full reps.', source: NEUTRAL_CORRECTION },
     directive: { text: 'Full range.', source: SHORT_NEAR_FAILURE },
     reinforcement: { text: 'Good, your range held all set.', source: REINFORCE_AFTER_RESOLVED },
   }),
   control_lowering: Object.freeze({
-    affirming: { text: 'Control the weight on the way down.', source: NEUTRAL_CORRECTION },
+    affirming: { text: 'Steady down.', source: NEUTRAL_CORRECTION },
     directive: { text: 'Control down.', source: SHORT_NEAR_FAILURE },
     reinforcement: {
       text: 'Good, nice control on the way down.',
@@ -56,7 +58,7 @@ export const FOCUS_PHRASES: Readonly<Record<CueFocusId, Readonly<FocusPhraseSet>
     },
   }),
   smooth_drive: Object.freeze({
-    affirming: { text: 'Drive up in one smooth push.', source: NEUTRAL_CORRECTION },
+    affirming: { text: 'Drive smoothly.', source: NEUTRAL_CORRECTION },
     directive: { text: 'Smooth drive.', source: SHORT_NEAR_FAILURE },
     reinforcement: { text: 'Good, that drive stayed smooth.', source: REINFORCE_AFTER_RESOLVED },
   }),
