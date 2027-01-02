@@ -1,10 +1,11 @@
 // Which lifts the next block keeps, and which it swaps (VW-1300).
 //
-// Lifts are kept by default. One that hurt goes, whatever the count. One the lifter dislikes, asked
-// to change, or that has stopped going up may go too, up to a share of the block's lifts. A swap
-// trains exactly the same muscles, so it opens no gap; with no such lift, the old one stays.
+// Lifts are kept by default. One that hurt goes, whatever the count. One the lifter dislikes or asked
+// to change may go too, up to a share of the block's lifts. A swap trains exactly the same muscles,
+// so it opens no gap; with no such lift, the old one stays.
 //
-// A lift with too little history, or one judged in a block a break cut into, has not stalled.
+// A level load alone swaps nothing. On a light lift the reps rise first, and a new lift starts from
+// nothing, so a swap made for every level lift would cost more than it gives. It is said instead.
 
 import type { Exercise } from '@voltras/workout-analytics';
 
@@ -19,7 +20,7 @@ import { nameOf, otherAction, sameMuscles } from './week-swaps.js';
 
 type LiftVerdict = RolloverResult['lifts'][number];
 type LiftReport = Exclude<LifterReport, { kind: 'recovery' }>;
-type Why = 'sharp' | 'joint' | 'dislike' | 'asked' | 'stall';
+type Why = 'sharp' | 'joint' | 'dislike' | 'asked';
 
 export interface LiftChoices {
   readonly lifts: readonly LiftVerdict[];
@@ -28,7 +29,7 @@ export interface LiftChoices {
   readonly leftOut: readonly string[];
 }
 
-const ORDER: readonly Why[] = ['sharp', 'joint', 'dislike', 'asked', 'stall'];
+const ORDER: readonly Why[] = ['sharp', 'joint', 'dislike', 'asked'];
 
 const WHY: Readonly<Record<Why, { readonly text: string; readonly numbers: CoachNumberKey[] }>> = {
   sharp: { text: 'you felt sharp pain on it', numbers: ['sharpReportsBeforeSwap'] },
@@ -38,21 +39,12 @@ const WHY: Readonly<Record<Why, { readonly text: string; readonly numbers: Coach
   },
   dislike: { text: 'you said you do not like it', numbers: [] },
   asked: { text: 'you asked for a change', numbers: [] },
-  stall: { text: 'it has stopped going up', numbers: [] },
 };
 
 const isForPain = (why: Why): boolean => why === 'sharp' || why === 'joint';
 
 const trendOf = ({ input }: EndedBlock, exerciseId: string): LiftVerdict['trend'] =>
   input.lifts.find((lift) => lift.exerciseId === exerciseId)?.trend.trend ?? 'too_little_history';
-
-const isStalled = (block: EndedBlock, exerciseId: string): boolean =>
-  ['flat', 'declining'].includes(trendOf(block, exerciseId));
-
-const isPriority = ({ input }: EndedBlock, exerciseId: string): boolean =>
-  input.priorities.some(
-    ({ kind, ref, level }) => kind === 'lift' && ref === exerciseId && level !== 'deprioritize',
-  );
 
 function reportsOn({ reports }: EndedBlock, exerciseId: string): LiftReport[] {
   return reports
@@ -68,8 +60,7 @@ function whyGo(block: EndedBlock, exerciseId: string): Why | null {
   if (joint.length >= COACH_NUMBERS.jointReportsBeforeSwap.value) return 'joint';
   if (reports.some(({ kind }) => kind === 'dislike')) return 'dislike';
   if (reports.some(({ kind }) => kind === 'swap_request')) return 'asked';
-  const mayJudge = !block.hadBreak && !isPriority(block, exerciseId);
-  return mayJudge && isStalled(block, exerciseId) ? 'stall' : null;
+  return null;
 }
 
 // --- what takes its place ---
@@ -117,12 +108,12 @@ function keptReason(block: EndedBlock, exerciseId: string): Reason {
       `${name} has too little history to judge. It stays.`,
     );
   }
-  return block.hadBreak
-    ? reasonOf('lift_after_break', `${name} stays: the weeks around a break are no test of a lift.`)
-    : reasonOf(
-        'lift_is_priority',
-        `${name} has stopped going up, but it is a priority, so it stays.`,
-      );
+  if (block.hadBreak) {
+    const text = `${name} stays: the weeks around a break are no test of a lift.`;
+    return reasonOf('lift_after_break', text);
+  }
+  const text = `The load on ${name} has stopped going up. It stays unless you ask for a change.`;
+  return reasonOf('lift_level', text);
 }
 
 function stays(block: EndedBlock, exerciseId: string, reason: Reason): LiftVerdict {

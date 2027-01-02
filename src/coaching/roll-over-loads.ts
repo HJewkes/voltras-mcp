@@ -6,6 +6,7 @@
 //
 // The return rules replace these loads when there was a break since: `startingLoad` sees to that.
 
+import { lastClosedBreak } from '../analytics/re-entry.js';
 import type { EndedBlock } from './ended-block.js';
 import { rowsOf, topInWeek } from './ended-block.js';
 import { stepFor } from './block-loads.js';
@@ -42,12 +43,22 @@ function projectedSteps({ input }: EndedBlock, exerciseId: string, { top }: Load
   return step > top.lbs * COACH_NUMBERS.coarseLoadStepShare.value ? 0 : steps * step;
 }
 
+function wasLeftOutSince({ base }: EndedBlock, exerciseId: string, date: string): boolean {
+  const history = base.lifts.find((lift) => lift.exerciseId === exerciseId);
+  const closed = lastClosedBreak((history?.sessions ?? []).map(({ on }) => on));
+  return closed !== null && closed.endsOn > date;
+}
+
 export function openingLoad(block: EndedBlock, exerciseId: string): StartingLoad {
   const { base, ordinaryWeeks } = block;
   // A block spent coming back from a break has no early week to go by, only where the lift is now.
   if (ordinaryWeeks.length === 0) return startingLoad(base, exerciseId, base.startsOn);
   const opening = latestTop(block, exerciseId, ordinaryWeeks.slice(0, openingWeekAt(block)));
   if (opening === undefined) return findIt(scaleOf(exerciseId, base));
+  // Left out since that week for long enough to lose ground: only what came after counts.
+  if (wasLeftOutSince(block, exerciseId, opening.on)) {
+    return startingLoad(base, exerciseId, base.startsOn);
+  }
   const last = latestTop(block, exerciseId, ordinaryWeeks) ?? opening;
   const cameDown = last.top.lbs < opening.top.lbs;
   const from = cameDown ? last : opening;
