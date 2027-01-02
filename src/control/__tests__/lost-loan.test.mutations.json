@@ -182,6 +182,13 @@
         "a command that loses the units sends no more after the app is left or its timers freeze: apply the planned load",
         "a command that loses the units sends no more after the app is left or its timers freeze: a spoken load"
       ]
+    },
+    {
+      "name": "a skip is stored after the units are lost",
+      "file": "src/control/skip-exercise.ts",
+      "find": "      if (state.lease.isLoanOver()) return false;\n",
+      "replace": "",
+      "kills": ["a command that loses the units skip exercise"]
     }
   ]
 }

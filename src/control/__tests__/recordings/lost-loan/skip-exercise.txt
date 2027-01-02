@@ -1,0 +1,21 @@
+skip exercise
+
+Loan kept
+    store putSelfReport right
+    answer: ok
+
+Lost before the first write
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, skip_not_saved
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
+
+Lost once "store putSelfReport right" had gone out
+  handover begun, handover given up, units taken:
+    nothing more
+    answer: failed, LEASE_LOST
+  time limit:
+    nothing more
+    answer: failed, LOAN_EXPIRED
