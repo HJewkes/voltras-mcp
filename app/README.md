@@ -64,13 +64,14 @@ These run on any computer:
 | `npm run format`       | Formats the files                                        |
 | `npm run bundle`       | Builds for iOS, compiled for the phone, and the browser  |
 | `npm run check:shared` | Bundles a shared screen and checks it has one React      |
+| `npm run check:store`  | Runs the store on the app's SQLite, in a browser         |
 | `npm run photograph`   | Pictures of the browser build in `photos/`, after bundle |
 
-`photograph` needs a browser once: `npx playwright-core install chromium`. None of these shows that
-the app runs on a phone.
+`photograph` and `check:store` need a browser once: `npx playwright-core install chromium`. None of
+these shows that the app runs on a phone.
 
-Run `bundle` and `check:shared` one after the other. NativeWind keeps one styles file per
-platform, and two builds at once overwrite it.
+Run `bundle`, `check:shared` and `check:store` one after the other. NativeWind keeps one styles file per
+platform, and builds at the same time overwrite it.
 
 ## How shared code works
 
