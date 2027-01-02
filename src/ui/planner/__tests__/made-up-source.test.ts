@@ -231,6 +231,28 @@ describe('the end of a made-up block', () => {
     expect(offers.map(({ kind }) => kind)).toEqual(['light_block', 'change_priority']);
   });
 
+  it('puts another muscle first only once the block is used', async () => {
+    const source = openOn('end');
+    const offer = { kind: 'change_priority', ref: 'back', to: 'legs' } as const;
+    await send(source, { kind: 'take_offer', offer });
+    const { headlines } = await view(source, { page: 'next_block' });
+    const before = (await view(source, { page: 'build' })).answers.first;
+    await send(source, { kind: 'approve_next_block' });
+
+    expect(headlines.map(({ title }) => title)).toContain('Legs first, not back');
+    expect(headlines.map(({ title }) => title)).not.toContain('Chest and back still come first');
+    expect(before).toEqual(['chest', 'back']);
+    expect((await view(source, { page: 'build' })).answers.first).toEqual(['chest', 'legs']);
+  });
+
+  it('puts nothing first that already is', async () => {
+    const source = openOn('end');
+    const offer = { kind: 'change_priority', ref: 'back', to: 'chest' } as const;
+    const result = await send(source, { kind: 'take_offer', offer });
+
+    expect(result).toMatchObject({ outcome: 'refused', why: { code: 'ALREADY_FIRST' } });
+  });
+
   it('undoes no offer after the next block is approved', async () => {
     const source = openOn('end');
     await send(source, { kind: 'take_offer', offer: { kind: 'light_block' } });

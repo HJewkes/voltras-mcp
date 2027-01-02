@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import type { Reason } from '../../../src/coaching/types';
 import type { NextBlockView, ReviewAnswer } from '../../../src/ui/planner/types';
 import type { SendState } from '../../../src/ui/planner/use-planner';
 import { useNavigation } from '../../src/frame/navigation';
 import type { Route } from '../../src/frame/routes';
-import { takenOffers } from './offers';
+import { isSameOffer, refusedWords, takenOffers } from './offers';
 import { useSendOnce, type Outcome } from './use-send-once';
 
 type NextBlockAnswer = Extract<
@@ -35,14 +36,22 @@ const isOfferAnswer = (answer: NextBlockAnswer | null): answer is OfferAnswer =>
 /** Whether the proposal is still as it was before the offer was taken or undone. */
 function isStillAsBefore(view: NextBlockView, { kind, offer }: OfferAnswer): boolean {
   const before = kind === 'take_offer' ? view.offers : takenOffers(view);
-  return before.some((one) => one.kind === offer.kind);
+  return before.some((one) => isSameOffer(one, offer));
 }
 
 /** The page's one answer at a time, so a block is never approved while another is on its way. */
-export function useDecision(view: NextBlockView): Decision {
+export function useDecision(
+  view: NextBlockView,
+  refused: Reason | null,
+  onRefused: (why: Reason) => void,
+): Decision {
   const { go } = useNavigation();
   const { state, send, retry } = useSendOnce();
   const [last, setLast] = useState<NextBlockAnswer | null>(null);
+  const why = state.kind === 'refused' ? state.why : null;
+  useEffect(() => {
+    if (why !== null) onRefused({ ...why, text: refusedWords(why) });
+  }, [why, onRefused]);
   const isLost = state.kind === 'unknown';
   const isOfferLost = isLost && isOfferAnswer(last);
   // The reply was lost, but the proposal shows the answer: it was saved after all.
@@ -52,8 +61,10 @@ export function useDecision(view: NextBlockView): Decision {
     const route = LEADS_TO[answer.kind];
     if (outcome === 'done' && route !== null) go(route);
   };
+  const earlier: SendState =
+    last === null && refused !== null ? { kind: 'refused', why: refused } : state;
   return {
-    failure: isSavedAfterAll ? { kind: 'idle' } : state,
+    failure: isSavedAfterAll ? { kind: 'idle' } : earlier,
     isOpen,
     give: (answer) => {
       if (isOpen) return;

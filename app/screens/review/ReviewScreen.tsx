@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
+import type { Reason } from '../../../src/coaching/types';
 import type { PlannerViews } from '../../../src/ui/planner/types';
 import { usePlanner } from '../../../src/ui/planner/use-planner';
 import { Act } from '../../../src/ui/planner/parts/Act';
@@ -40,6 +41,25 @@ function Page<P extends ReviewPage>(props: PageProps<P>) {
   return <Opened key={attempt} {...props} onRetry={() => setAttempt(attempt + 1)} />;
 }
 
+/** A refused answer means the block may have moved on, so it is read again from the start. */
+function NextBlock() {
+  const [refused, setRefused] = useState<{ why: Reason; reads: number } | null>(null);
+  const readAgain = useCallback(
+    (why: Reason) => setRefused((last) => ({ why, reads: (last?.reads ?? 0) + 1 })),
+    [],
+  );
+  return (
+    <Page
+      key={refused?.reads ?? 0}
+      page="next_block"
+      title="Next block"
+      none="No next block is waiting."
+    >
+      {(view) => <NextBlockPage view={view} refused={refused?.why ?? null} onRefused={readAgain} />}
+    </Page>
+  );
+}
+
 export function ReviewScreen({ route }: { route: ReviewRoute }) {
   switch (route.at) {
     case 'week':
@@ -55,10 +75,6 @@ export function ReviewScreen({ route }: { route: ReviewRoute }) {
         </Page>
       );
     case 'next':
-      return (
-        <Page key="next" page="next_block" title="Next block" none="No next block is waiting.">
-          {(view) => <NextBlockPage view={view} />}
-        </Page>
-      );
+      return <NextBlock />;
   }
 }

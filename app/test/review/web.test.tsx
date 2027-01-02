@@ -41,6 +41,9 @@ test('the end of a block and the next one draw', async () => {
   const goals: LiftGoal[] = [{ ...end.goals[0], verdict: 'too_little_data' }];
 
   expect(draw(createElement(BlockEndPage, { view: { ...end, goals } }))).toContain('not known');
-  const next = draw(createElement(NextBlockPage, { view: await madeUp('next_block', 'end') }));
+  const view = await madeUp('next_block', 'end');
+  const next = draw(
+    createElement(NextBlockPage, { view, refused: null, onRefused: () => undefined }),
+  );
   expect(next).toContain('Week 1 of 5');
 });

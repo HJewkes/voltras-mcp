@@ -1,7 +1,7 @@
 // Everything the lifter has told the made-up year, as plain data. It is the only part that is
 // kept: the year is worked out from it again each time.
 
-import type { BlockAnswers, DoneSet, ReadLbs, YesNo } from '../types.js';
+import type { BlockAnswers, DoneSet, MuscleArea, ReadLbs, YesNo } from '../types.js';
 import type { Draft } from './draft.js';
 import type { Weighed } from './log.js';
 
@@ -22,7 +22,11 @@ export interface TakenOffers {
   readonly isLight: boolean;
   /** `null`: as many days as before. */
   readonly days: number | null;
+  /** What comes first in place of {@link HELD}. `null`: nothing does. */
+  readonly first: MuscleArea | null;
 }
+/** What the made-up lifter has put first for long enough that the rules offer to change it. */
+export const HELD = { ref: 'back', blocks: 2 } as const;
 
 export interface Given {
   readonly days: Readonly<Record<string, DayEdits>>;
@@ -47,7 +51,7 @@ export const NOTHING_GIVEN: Given = {
   isWeekSettled: false,
   block: null,
   draft: null,
-  taken: { isLight: false, days: null },
+  taken: { isLight: false, days: null, first: null },
   approved: null,
   weighed: [],
   seen: [],

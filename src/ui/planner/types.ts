@@ -447,6 +447,18 @@ export interface BlockEndView {
   readonly gains: readonly LiftGain[];
 }
 
+/** What the rules put to the lifter about the next block, with what a screen needs to take it. */
+export type NextBlockOffer =
+  | Extract<RolloverOffer, { kind: 'light_block' | 'days' }>
+  | (Extract<RolloverOffer, { kind: 'change_priority' }> & {
+      /** The blocks in a row it has been first. */
+      readonly held: number;
+      /** `ref` in words, as it stands inside a sentence: "back". A priority can be a lift too. */
+      readonly name: string;
+      /** What can come first instead. Never what already does. */
+      readonly choices: readonly MuscleArea[];
+    });
+
 export interface NextBlockView {
   /** The three or four things that change, each with its reason. */
   readonly headlines: readonly {
@@ -455,7 +467,7 @@ export interface NextBlockView {
     /** The offer this change came from, as it was taken. `null`: the rules' own change. */
     readonly taken: TakenOffer | null;
   }[];
-  readonly offers: readonly RolloverOffer[];
+  readonly offers: readonly NextBlockOffer[];
   readonly draft: DraftView;
   readonly isApproved: boolean;
 }
@@ -675,10 +687,26 @@ export type BuildAnswer =
     }
   | { readonly kind: 'approve_draft' };
 
-/** `change_priority` is shown only: the rollover cannot take it as a choice yet (VW-1300). */
 export type TakenOffer =
   | { readonly kind: 'light_block' }
-  | { readonly kind: 'days'; readonly to: number };
+  | { readonly kind: 'days'; readonly to: number }
+  /** `ref` is the offer's own. One at a time: no other one is offered while it is taken. */
+  | { readonly kind: 'change_priority'; readonly ref: string; readonly to: MuscleArea };
+
+/**
+ * Why an answer about the next block is refused: the `code` of its reason. A screen has its own
+ * line for each. After any of them the next read gives the block as it is now.
+ */
+export const NEXT_BLOCK_REFUSALS = [
+  'NOT_FOUND',
+  'ADVISORY_ALREADY_ANSWERED',
+  'OFFER_NOT_MADE',
+  'NOT_FIRST',
+  'ALREADY_FIRST',
+  'UNKNOWN_MUSCLE',
+  'DRAFT_OUT_OF_DATE',
+] as const;
+export type NextBlockRefusal = (typeof NEXT_BLOCK_REFUSALS)[number];
 
 export type ReviewAnswer =
   /** `basedOn` is the change's own. If the plan moved on since, the answer is refused. */

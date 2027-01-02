@@ -1,6 +1,12 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { createMadeUpSource } from '../../../src/ui/planner/made-up/source';
-import type { BlockEndView, LiftGoal, NextBlockView } from '../../../src/ui/planner/types';
+import {
+  NEXT_BLOCK_REFUSALS,
+  type BlockEndView,
+  type LiftGoal,
+  type NextBlockRefusal,
+  type NextBlockView,
+} from '../../../src/ui/planner/types';
 import { madeUp, OneView, openAt, pathNow } from './harness';
 
 const reason = (text: string) => ({ code: text, text, numbers: [] });
@@ -137,7 +143,10 @@ describe('the next block', () => {
   const LIGHT = 'Take a light block of 3 weeks';
   const offers: NextBlockView['offers'] = [
     { kind: 'light_block', weeks: 3, reason: reason('a') },
-    { kind: 'change_priority', ref: 'chest', reason: reason('b') },
+    {
+      ...{ kind: 'change_priority', ref: 'chest', name: 'chest', held: 1, reason: reason('b') },
+      choices: ['legs', 'arms'],
+    },
     { kind: 'days', from: 4, to: 3, reason: reason('c') },
   ];
 
@@ -156,12 +165,86 @@ describe('the next block', () => {
     expect(pathNow()).toBe('/review/next');
   });
 
-  test('another priority is shown, and is not a button', async () => {
+  const OTHER_FIRST = 'Change what comes first';
+  test('a block with nothing new says so, and how long a muscle has been first', async () => {
     await open({ ...view, offers, headlines: [] });
 
     expect(screen.getByText('Nothing changes.')).toBeOnTheScreen();
-    expect(screen.getByText('Change what comes first')).toBeOnTheScreen();
-    expect(screen.queryByLabelText('Change what comes first')).toBeNull();
+    expect(screen.getByText('Chest first for 1 block.')).toBeOnTheScreen();
+  });
+
+  test('what comes first is picked with one tap, out of what does not already', async () => {
+    const source = await open({ ...ready(), offers });
+    await fireEvent.press(screen.getByLabelText(OTHER_FIRST));
+    expect(screen.queryByLabelText('Chest')).toBeNull();
+    expect(source.sent).toEqual([]);
+
+    await fireEvent.press(screen.getByLabelText('Legs'));
+
+    const offer = { kind: 'change_priority', ref: 'chest', to: 'legs' };
+    expect(source.sent.map(({ answer }) => answer)).toEqual([{ kind: 'take_offer', offer }]);
+    expect(screen.queryByLabelText('Arms')).toBeNull();
+  });
+
+  test('Cancel closes the muscles and sends nothing', async () => {
+    const source = await open({ ...ready(), offers });
+    await fireEvent.press(screen.getByLabelText(OTHER_FIRST));
+    await fireEvent.press(screen.getByLabelText('Cancel'));
+
+    expect(screen.queryByLabelText('Legs')).toBeNull();
+    expect(source.sent).toEqual([]);
+    expect(screen.getByLabelText(LIGHT)).toBeOnTheScreen();
+  });
+
+  test('a new priority says what changes and when, and can be undone', async () => {
+    await openAt('/review/next', createMadeUpSource('end'));
+    expect(await screen.findByText('Back first for 2 blocks.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText(OTHER_FIRST));
+    await fireEvent.press(screen.getByLabelText('Legs'));
+
+    expect(await screen.findByText('Legs first, not back')).toBeOnTheScreen();
+    expect(screen.getByText('It changes when you use this block.')).toBeOnTheScreen();
+    expect(screen.queryByLabelText(OTHER_FIRST)).toBeNull();
+
+    await fireEvent.press(screen.getByLabelText('Undo: Legs first, not back'));
+    expect(await screen.findByLabelText(OTHER_FIRST)).toBeOnTheScreen();
+  });
+
+  const LINES: Record<NextBlockRefusal, string> = {
+    NOT_FOUND: 'That block is gone. Here is the one there is now.',
+    ADVISORY_ALREADY_ANSWERED: 'You already answered this block.',
+    OFFER_NOT_MADE: 'That is not on offer any more.',
+    NOT_FIRST: 'That does not come first any more.',
+    ALREADY_FIRST: 'That already comes first. Pick another.',
+    UNKNOWN_MUSCLE: 'That cannot come first. Pick another.',
+    DRAFT_OUT_OF_DATE: 'Your block has changed. Here is the new one.',
+  };
+  test.each(NEXT_BLOCK_REFUSALS)('%s has a short line, and the page goes on', async (code) => {
+    const source = await open({ ...ready(), offers });
+    const why = { ...reason('The long sentence of the rules.'), code };
+    source.reply = () => Promise.resolve({ outcome: 'refused', why });
+    await fireEvent.press(screen.getByLabelText(LIGHT));
+
+    expect(await screen.findByText(LINES[code])).toBeOnTheScreen();
+    expect(screen.queryByText(why.text)).toBeNull();
+    await fireEvent.press(await screen.findByLabelText('Use this block'));
+    expect(source.sent).toHaveLength(2);
+  });
+
+  test('a block that is out of date is read again, and says it changed', async () => {
+    const source = await open(ready());
+    const why = { ...reason('long'), code: 'DRAFT_OUT_OF_DATE' };
+    source.reply = () => Promise.resolve({ outcome: 'refused', why });
+    source.view = { ...ready(), draft: { ...ready().draft, name: 'Another block' } };
+    await fireEvent.press(screen.getByLabelText('Use this block'));
+
+    expect(await screen.findByText('Next: Another block')).toBeOnTheScreen();
+    expect(screen.getByText('Your block has changed. Here is the new one.')).toBeOnTheScreen();
+    expect(pathNow()).toBe('/review/next');
+
+    source.reply = () => Promise.resolve({ outcome: 'done' });
+    await fireEvent.press(screen.getByLabelText('Use this block'));
+    await waitFor(() => expect(pathNow()).toBe('/program'));
   });
 
   test('a taken offer shows the new proposal, and a second one keeps the first', async () => {
