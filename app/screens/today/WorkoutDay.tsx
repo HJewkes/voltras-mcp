@@ -7,7 +7,7 @@ import { Words } from '../../../src/ui/planner/parts/Words';
 import { liftedFor, shortReason } from '../../../src/ui/planner/reason-words';
 import type { TodayLift, TodayView, TodayWorkout } from '../../../src/ui/planner/types';
 import { usePlannerSend } from '../../../src/ui/planner/use-planner';
-import { BigButton } from '../../../src/dashboard/spa/live-page/BigButton';
+import { BigButton } from '../../../src/ui/live/BigButton';
 import { useNavigation } from '../../src/frame/navigation';
 import { Screen } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';

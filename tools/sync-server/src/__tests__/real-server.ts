@@ -15,6 +15,7 @@ import { createHttpSyncServer } from '../../../../src/sync/host/http-sync-server
 import { type VersionServer } from '../../../../src/sync/version-server.js';
 import { addDevice, hashSecret } from '../auth/devices.js';
 import { issuePairCode } from '../auth/pair-codes.js';
+import { createFirstCopyStore } from '../first-copy/first-copy-store.js';
 import { HOST, LOGIN, PROXY_HEADERS } from '../http/__tests__/http-client.js';
 import { startListener, type Listener } from '../http/listener.js';
 import { openVersionsDatabase } from '../versions/database.js';
@@ -121,6 +122,7 @@ export class RealServer {
       ...{ port: 0, proxy: { host: HOST, login: LOGIN }, db: this.db, now, log },
       versions: createVersionStore({ db: this.db, sha256, now, log, pageSize: PAGE_SIZE }),
       copyAges: () => ({ nightlyCopyAgeSec: null, nasCopyAgeSec: null }),
+      firstCopy: createFirstCopyStore({ folder: `${path}.first-copy`, now }),
     });
   }
 

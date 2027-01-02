@@ -51,6 +51,16 @@ export const MOVEMENTS = optionsOf<Movement>({
   raise_side: 'Raise to the side',
   trunk_twist: 'Twist',
   trunk_bend: 'Bend the trunk',
+  arms_across: 'Arms across the chest',
+  raise_front: 'Raise to the front',
+  pull_apart: 'Pull apart',
+  sweep_down: 'Sweep down with straight arms',
+  kick_back: 'Kick back',
+  hip_side: 'Leg out or in',
+  knee_bend: 'Bend the knee',
+  knee_straighten: 'Straighten the knee',
+  calf_raise: 'Calf raise',
+  wrist_bend: 'Bend the wrist',
 });
 
 export type Units = '0' | '1' | '2' | '2-bar';
