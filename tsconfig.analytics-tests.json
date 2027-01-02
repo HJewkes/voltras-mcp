@@ -15,6 +15,7 @@
     "src/coaching/__tests__/split-dose-grid.test.ts",
     "src/coaching/__tests__/split.test.ts",
     "src/coaching/__tests__/types.test.ts",
+    "src/coaching/__tests__/week-days.test.ts",
     "src/coaching/__tests__/sim/all-lifters.test.ts",
     "src/coaching/__tests__/sim/checks/checks.test.ts",
     "src/coaching/__tests__/sim/observed.test.ts",
