@@ -10,11 +10,19 @@ import { readFreshness } from '../freshness.js';
 import { installDashboardControl } from '../install.js';
 import { setUpBench, type Bench } from './fixtures/workout-bench.js';
 
-const WORKOUT = ['connect', 'start-workout', 'end-workout', 'next-exercise', 'skip-exercise'];
+const WORKOUT = [
+  'connect',
+  'start-workout',
+  'continue-workout',
+  'end-workout',
+  'next-exercise',
+  'skip-exercise',
+];
 const LOAD = ['apply-offered-load', 'step-load'];
 /** What each command takes. Any answer but `control_off` means it was let through. */
 const INPUT: Record<string, object> = {
   'start-workout': { workoutId: 'day-b' },
+  'continue-workout': { id: 'none' },
   'next-exercise': { exerciseId: 'none' },
   'skip-exercise': { exerciseId: 'none' },
   'apply-offered-load': { offerId: 'none', shownLbs: 20 },

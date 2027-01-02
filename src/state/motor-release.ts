@@ -13,8 +13,7 @@
 // unload or the device closing its own set clears it, and the fire itself
 // re-checks that no set has started since.
 
-import { setTimeout as delay } from 'node:timers/promises';
-
+import { delay } from '../host/timers.js';
 import {
   CABLE_STILL_HOLD_MS,
   MAX_FRAME_GAP_MS,
