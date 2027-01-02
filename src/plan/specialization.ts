@@ -6,7 +6,8 @@
 // its application extends it to advanced, so every non-beginner tier gets it.
 
 import { resolveMuscleRef, wholeBodyRefOf } from '../analytics/goal-metrics.js';
-import { mapCatalogMuscle, type TitanMuscleGroup } from '../exercises/muscle-map.js';
+import { slugsOf } from '../exercises/muscle-attribution.js';
+import type { TitanMuscleGroup } from '../exercises/muscle-map.js';
 import type { StoredPriority } from '../store/types.js';
 import type { Tier, TierConfidence } from '../profile/tier.js';
 import { PROVISIONAL_SUFFIX, type LintPlanExercise, type PlanWarning } from './lint-plan.js';
@@ -24,9 +25,12 @@ export function isSpecializedMuscle(priority: PriorityShape): boolean {
   );
 }
 
-/** The landmark slugs one muscle ref covers: "arms" is biceps and triceps. */
+/**
+ * The landmark slugs one muscle ref covers: "arms" is biceps and triceps. A ref may also name a
+ * slug itself, such as "side delts", which is no catalog string.
+ */
 export function priorityMuscleSlugs(ref: string): TitanMuscleGroup[] {
-  return [...new Set(resolveMuscleRef(ref).flatMap(mapCatalogMuscle))];
+  return [...new Set(resolveMuscleRef(ref).flatMap(slugsOf))];
 }
 
 /** Every landmark slug the declared specializations cover. */

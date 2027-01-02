@@ -30,6 +30,8 @@ const TRANSACTION_LITERAL = /['"`](BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b/;
 const OPENERS: Record<string, readonly string[]> = {
   // A lock on its own empty file, never on the store (VW-1137).
   'dashboard/remote/file-lock.ts': ['function takeWriteLock('],
+  // The levels of `SqlDriver.inTransaction`, shared by every driver (VW-1301).
+  'store/driver.ts': ['function openLevel(', 'function keepLevel(', 'function undoLevel('],
   'store/migration-transaction.ts': ['export function inMigrationTransaction<'],
   'store/sqlite-store.ts': [
     'function enterTransactionLevel(',
