@@ -64,7 +64,7 @@ import { isReturnClearanceAnswer } from '../profile/return-clearance.js';
 import { isRecompMode, RECOMP_MODES } from './diet-phase.js';
 import { ASYMMETRY_EQUATION } from '../state/isometric-protocol.js';
 import { isSetPurpose, setPurposeOf } from './set-purpose.js';
-import { bodySideOf } from './body-side.js';
+import { bodySideField, bodySideOf } from './body-side.js';
 import {
   isSessionKind,
   sessionKindPredicate,
@@ -3810,6 +3810,14 @@ interface ProgramAssignmentRow {
 }
 
 /** The session upsert; the last parameter is the phase covering the start, stamped only on an unlabelled stored row. */
+/**
+ * True for the one row of `fa` that speaks for its set: a newer filter leaves the older one's row
+ * in place. Binds the current filter version.
+ */
+const IS_LATEST_VERDICT = `fa.rowid = (
+  SELECT rowid FROM failure_anchors WHERE set_id = fa.set_id
+   ORDER BY filter_version = ? DESC, rowid DESC LIMIT 1)`;
+
 const PUT_SESSION_SQL = `
   INSERT INTO sessions
     (id, started_at, ended_at, exercise_id, exercise_name, notes, lifter, diet_phase,
@@ -4777,7 +4785,10 @@ export class SqliteSessionStore implements SessionStore {
     // Ascending, matching `getSetsForSession`: these rows are read as a
     // progression over time, and two per-set readers disagreeing on direction
     // is a bug that only shows up in the chart.
-    let sql = `SELECT * FROM sets WHERE ${where.join(' AND ')} ORDER BY started_at ASC`;
+    // Ties go to the set that closed first, never to the one that was stored first: a synced store
+    // gets its sets in any order.
+    let sql = `SELECT * FROM sets WHERE ${where.join(' AND ')} 
+      ORDER BY started_at ASC, ended_at ASC, id ASC`;
     if (filter.limit !== undefined) {
       sql += ' LIMIT ?';
       params.push(filter.limit);
@@ -7035,10 +7046,10 @@ export class SqliteSessionStore implements SessionStore {
     }
     const rows = this.db
       .prepare(
-        `SELECT set_id FROM failure_anchors
-          WHERE ${where.join(' AND ')} AND filter_verdict = 'failure'`,
+        `SELECT set_id FROM failure_anchors fa
+          WHERE ${where.join(' AND ')} AND fa.filter_verdict = 'failure' AND ${IS_LATEST_VERDICT}`,
       )
-      .all(...params) as unknown as { set_id: string }[];
+      .all(...params, FAILURE_FILTER_VERSION) as unknown as { set_id: string }[];
     return new Set(rows.map((row) => row.set_id));
   }
 
@@ -7113,6 +7124,8 @@ export class SqliteSessionStore implements SessionStore {
       'fa.exercise_id = ?',
       'fa.lifter IS NULL',
       "s.kind = 'training'",
+      // A set taken off every lift keeps its old verdict row.
+      's.exercise_id = fa.exercise_id',
     ];
     const params: string[] = [key.userId, key.exerciseId];
     if (key.side !== undefined) {
@@ -7127,10 +7140,10 @@ export class SqliteSessionStore implements SessionStore {
                 fa.setup_id AS setup_id
            FROM failure_anchors fa
            LEFT JOIN sets s ON s.id = fa.set_id
-          WHERE ${where.join(' AND ')} AND fa.filter_verdict = 'failure'
-          ORDER BY fa.observed_at ASC`,
+          WHERE ${where.join(' AND ')} AND fa.filter_verdict = 'failure' AND ${IS_LATEST_VERDICT}
+          ORDER BY fa.observed_at ASC, fa.set_id ASC`,
       )
-      .all(...params) as unknown as FailureAnchorJoinRow[];
+      .all(...params, FAILURE_FILTER_VERSION) as unknown as FailureAnchorJoinRow[];
     return selectSetupAnchors(
       key.setupId,
       rows.filter(isConstantLoadAnchor).map((row) => {
@@ -7293,7 +7306,8 @@ export class SqliteSessionStore implements SessionStore {
    * is not evidence about any bench.
    *
    * A set carrying reported reps in reserve is written whatever the verdict, and keeps
-   * the report: the row is the only place it is stored (VW-499).
+   * the report: the row is the only place it is stored (VW-499). So is a set judged before: its
+   * reps or purpose may have changed since, and the old verdict must not stand.
    */
   async harvestFailureAnchor(set: StoredSet, reportedRir?: number): Promise<FailureVerdict> {
     return Promise.resolve(this.harvestAnchor(set, reportedRir));
@@ -7303,7 +7317,13 @@ export class SqliteSessionStore implements SessionStore {
     if (set.exerciseId === undefined || set.userId === undefined) return 'not_candidate';
     const evaluation = evaluateFailureCandidate(set, this.harvestContext(set));
     const reported = reportedRir ?? this.reportedRirOf(set.id);
-    if (evaluation.verdict === 'not_candidate' && reported === undefined) return evaluation.verdict;
+    if (
+      evaluation.verdict === 'not_candidate' &&
+      reported === undefined &&
+      !this.hasVerdict(set.id)
+    ) {
+      return evaluation.verdict;
+    }
     const setupId = this.storedSetupIdOf(set);
     const anchor = toFailureAnchor(
       set,
@@ -7317,6 +7337,11 @@ export class SqliteSessionStore implements SessionStore {
       reported === undefined ? anchor : { ...anchor, selfReportedRir: reported },
     );
     return evaluation.verdict;
+  }
+
+  private hasVerdict(setId: string): boolean {
+    const row = this.db.prepare(`SELECT 1 FROM failure_anchors WHERE set_id = ?`).get(setId);
+    return row !== undefined;
   }
 
   /** The report on a set: the current filter version's row first, else the newest older one. */
@@ -7425,6 +7450,71 @@ export class SqliteSessionStore implements SessionStore {
       else counts.notCandidate++;
     }
     return counts;
+  }
+
+  /**
+   * Judge again every set of the owner's, warm-ups too, and every other set that was judged once: a
+   * pulled edit may have made a warm-up or a guest's set out of one that was the owner's work.
+   */
+  async rejudgeExercise(userId: string, exerciseId: string): Promise<void> {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM sets
+          WHERE user_id = ? AND exercise_id = ?
+            AND (lifter IS NULL OR id IN (SELECT set_id FROM failure_anchors))`,
+      )
+      .all(userId, exerciseId) as unknown as SetRow[];
+    for (const row of rows) this.harvestAnchor(rowToSet(row, this.loadRepsForSet(row.id)));
+    return Promise.resolve();
+  }
+
+  /**
+   * Take the setup off this exercise's sets that setups are not worked out from. An edit made one
+   * of those out of a set that had a setup, perhaps another exercise's.
+   */
+  async unstampUngroupedSets(userId: string, exerciseId: string): Promise<void> {
+    this.db
+      .prepare(
+        `UPDATE sets SET setup_id = NULL
+          WHERE user_id = ? AND exercise_id = ? AND setup_id IS NOT NULL
+            AND (lifter IS NOT NULL OR set_purpose <> 'working' OR kind <> 'training')`,
+      )
+      .run(userId, exerciseId);
+    return Promise.resolve();
+  }
+
+  /** The baselines an exercise has, and the ones that closing each of its sets would make. */
+  async baselineKeysOf(userId: string, exerciseId: string): Promise<BaselineKey[]> {
+    const stored = this.db
+      .prepare(
+        `SELECT setup_id AS setupId, side FROM exercise_baselines
+          WHERE user_id = ? AND exercise_id = ?`,
+      )
+      .all(userId, exerciseId) as unknown as { setupId: string | null; side: StoredSide | null }[];
+    const trained = this.db
+      .prepare(
+        `SELECT DISTINCT limb, side, coupling FROM sets
+          WHERE user_id = ? AND exercise_id = ? AND lifter IS NULL AND kind = 'training'`,
+      )
+      .all(userId, exerciseId) as unknown as {
+      limb: StoredLimb | null;
+      side: StoredSide | null;
+      coupling: UnitCoupling | null;
+    }[];
+    const keys = [
+      ...stored.map(({ setupId, side }) => ({
+        ...(setupId === null ? {} : { setupId }),
+        ...(side === null ? {} : { side }),
+      })),
+      ...trained.map(({ limb, side, coupling }) =>
+        bodySideField({
+          limb: limb ?? undefined,
+          side: side ?? undefined,
+          coupling: coupling ?? undefined,
+        }),
+      ),
+    ].map((key): BaselineKey => ({ userId, exerciseId, ...key }));
+    return Promise.resolve([...new Map(keys.map((key) => [baselineRowId(key), key])).values()]);
   }
 
   /**
