@@ -13,9 +13,12 @@ const MUSCLES: Readonly<Record<MuscleArea, readonly string[]>> = {
   shoulders: ['shoulders', 'front_delts', 'side_delts', 'rear_delts'],
   arms: ['arms', 'biceps', 'triceps', 'forearms'],
 };
-const AREAS = Object.keys(MUSCLES) as MuscleArea[];
+export const AREAS = Object.keys(MUSCLES) as MuscleArea[];
 
-const areaOf = ({ kind, ref }: Pick<StoredPriority, 'kind' | 'ref'>): MuscleArea | undefined =>
+export const areaOf = ({
+  kind,
+  ref,
+}: Pick<StoredPriority, 'kind' | 'ref'>): MuscleArea | undefined =>
   kind === 'muscle' ? AREAS.find((area) => MUSCLES[area].includes(ref)) : undefined;
 
 export const areasOf = (priorities: readonly StoredPriority[]): MuscleArea[] => [

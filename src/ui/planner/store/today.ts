@@ -294,7 +294,9 @@ async function backNews(
 async function reviewNews(reads: Reads, { current, week }: Plan): Promise<TodayNews[]> {
   const isBegun = week?.days.some(({ status }) => status === 'done') ?? true;
   const isLeft = week?.days.some(({ status }) => status === 'planned' || status === 'today');
-  if (current === null || (isBegun && isLeft !== false)) return [];
+  // After the block's last week there is no next one to change.
+  const isLast = week !== null && week === current?.weeks.at(-1);
+  if (current === null || isLast || (isBegun && isLeft !== false)) return [];
   const review = await readReview(reads);
   if (review === null) return [];
   const { week: index, changes, isSettled } = review;

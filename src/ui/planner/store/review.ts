@@ -40,11 +40,29 @@ export async function readReviewPage(reads: Reads): Promise<PlannerRead<WeekRevi
   const view: WeekReviewView = {
     ...{ week: index, startsOn: week.calendar.startsOn, endsOn: week.calendar.endsOn },
     attendance: await attendanceOf(reads, week.days),
-    changes: changes.map((one) => offered(reads, one, days)),
+    changes: [...changes].sort(inOrder).map((one) => offered(reads, one, days)),
     ...{ kept, unknowns, isSettled },
     lifts: await comparedLifts(reads, week, await readEasy(reads, blocks)),
   };
   return { kind: 'found', view };
+}
+
+const KINDS: readonly WeekChange['kind'][] = [
+  'move_day',
+  'drop_day',
+  'easy',
+  'swap',
+  'load',
+  'reps',
+  'sets',
+];
+
+/** The tool puts answered changes first. A card must not move under the finger that answers it. */
+function inOrder(
+  { change: a }: WeekReview['changes'][number],
+  { change: b }: WeekReview['changes'][number],
+): number {
+  return KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.key.localeCompare(b.key);
 }
 
 function offered(

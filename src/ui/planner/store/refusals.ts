@@ -23,9 +23,18 @@ export const AVOID_FIRST = reasonOf(
 export const NO_DRAFT = reasonOf('no_draft', 'There is no block to use yet.');
 export const NO_REVIEW = reasonOf('no_review', 'There is no review to answer.');
 
+/** The coach tools' own codes, for a refusal made here that means the same. */
+export const ALREADY_ANSWERED = reasonOf(
+  'ADVISORY_ALREADY_ANSWERED',
+  'This block is already in your program.',
+);
+export const NOT_OFFERED = reasonOf('OFFER_NOT_MADE', 'That is not one of the offers now.');
+export const ALREADY_FIRST = reasonOf('ALREADY_FIRST', 'That is already first.');
+export const OUT_OF_DATE = reasonOf('DRAFT_OUT_OF_DATE', MOVED_ON.text);
+
 /** The coach tools word these two for an agent that can draft again. The lifter taps instead. */
 const FOR_THE_LIFTER: Readonly<Record<string, Reason>> = {
-  DRAFT_OUT_OF_DATE: MOVED_ON,
+  DRAFT_OUT_OF_DATE: OUT_OF_DATE,
   AVOID_NOT_ASKED: AVOID_FIRST,
 };
 
@@ -35,5 +44,5 @@ export function reasonIn(error: unknown): Reason | null {
   if (!(error instanceof UserFacingError)) return null;
   const { code } = error as { code?: unknown };
   const named = typeof code === 'string' ? code : 'refused';
-  return FOR_THE_LIFTER[named] ?? reasonOf(named.toLowerCase(), error.message);
+  return FOR_THE_LIFTER[named] ?? reasonOf(named, error.message);
 }

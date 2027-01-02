@@ -99,6 +99,7 @@ export async function sayWhatTheyHave(
     ...{ userId: LOCAL_USER_ID, onboardedAt: at('2026-01-05'), updatedAt: at('2026-01-05') },
     gear: { units: 2, bar: true, freeWeights: ['barbell', 'dumbbell'] },
     ...{ avoid: [], declaredTier: 'intermediate', declaredAt: at('2026-01-05') },
+    ...{ yearsTraining: 3, everPlateaued: true, lastBreakMonths: 0 },
     ...more,
   });
 }
@@ -177,6 +178,14 @@ async function begin(store: SessionStore): Promise<void> {
   });
 }
 
+/** Wednesday of a block's first week, with Monday missed. */
+export const firstWeek = (dir: string): Promise<Scenario> =>
+  fill(dir, 'first', '2026-10-07', async (store) => {
+    await begin(store);
+    await sayWhatTheyHave(store);
+    await putBlock(store, { id: 'b1', at: 0, startsOn: '2026-10-05', weeks: 4, done: 0 });
+  });
+
 /** The Saturday after the second week of four. Every set reached the top of its range. */
 export const reviewDay = (dir: string): Promise<Scenario> =>
   fill(dir, 'review', '2026-10-17', async (store) => {
@@ -193,6 +202,10 @@ export const blockEnd = (dir: string): Promise<Scenario> =>
   fill(dir, 'end', addDays('2026-06-01', ENDED_BLOCKS * ENDED_WEEKS * 7 - 1), async (store) => {
     await begin(store);
     await sayWhatTheyHave(store, { daysReliable: 4 });
+    await store.putPriority({
+      ...{ id: 'first', userId: LOCAL_USER_ID, kind: 'muscle', ref: 'chest', level: 'specialize' },
+      ...{ horizonWeeks: 3, mesosHeld: 2, declaredAt: at('2026-06-01') },
+    });
     for (let i = 0; i < ENDED_BLOCKS; i += 1) {
       const startsOn = addDays('2026-06-01', i * ENDED_WEEKS * 7);
       const size = { weeks: ENDED_WEEKS, done: ENDED_WEEKS };

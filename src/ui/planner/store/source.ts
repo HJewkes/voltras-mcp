@@ -18,6 +18,7 @@ import {
   readProgress,
   readRecords,
 } from './progress.js';
+import { readOnce } from './read-once.js';
 import { openReads, type PlannerDeps, type Reads } from './reads.js';
 import { readReviewPage } from './review.js';
 import { readToday } from './today.js';
@@ -83,7 +84,8 @@ class StoreSource implements PlannerSource {
 
   read<Q extends PlannerQuery>(query: Q): Promise<PlannerRead<ViewOf<Q>>> {
     return this.inTurn(async () => {
-      const reads = openReads(this.deps, WHOLE_LOG.includes(query.page));
+      const deps = { ...this.deps, store: readOnce(this.deps.store) };
+      const reads = openReads(deps, WHOLE_LOG.includes(query.page));
       if (query.page !== 'next_block') {
         // `readPage` answers each page with its own view; the switch cannot carry that back to `Q`.
         return (await readPage(reads, query)) as PlannerRead<ViewOf<Q>>;
@@ -104,7 +106,11 @@ class StoreSource implements PlannerSource {
     const { result, isNew } = await this.inTurn(() =>
       saveAnswer(this.deps, answer, answerId, this.shown),
     );
-    if (isNew) for (const listener of [...this.listeners]) listener();
+    if (isNew) {
+      // What was shown was this answer's to change, and the screen reads it again now.
+      this.shown = null;
+      for (const listener of [...this.listeners]) listener();
+    }
     return result;
   }
 

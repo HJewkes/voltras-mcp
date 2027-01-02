@@ -20,6 +20,8 @@ import {
 import { rollOver, takeRolloverOffer, type Rollover } from '../../../tools/coach-rollover-tools.js';
 import type {
   BlockEndView,
+  MuscleArea,
+  NextBlockOffer,
   NextBlockView,
   PlannerAnswer,
   PlannerRead,
@@ -30,11 +32,19 @@ import { draftName, draftView } from './draft-view.js';
 import { blockSummary } from './dress.js';
 import { readGoals } from './goals.js';
 import { keep, readKept } from './kept.js';
+import { AREAS, areasOf } from './first-areas.js';
 import { openDraft } from './open-draft.js';
 import { readDatedBlocks, readEasy, type DatedBlock, type StoredWeek } from './plan.js';
 import { readWeeks, resultOf } from './program.js';
 import { liftOf, type Reads } from './reads.js';
-import { MOVED_ON, NO_REVIEW, Refusal } from './refusals.js';
+import {
+  ALREADY_ANSWERED,
+  ALREADY_FIRST,
+  NO_REVIEW,
+  NOT_OFFERED,
+  OUT_OF_DATE,
+  Refusal,
+} from './refusals.js';
 
 type Headline = NextBlockView['headlines'][number];
 
@@ -154,7 +164,13 @@ function takenIn(
     ...(daysWanted === undefined ? [] : [{ kind: 'days', to: daysWanted } as const]),
     ...(changePriority === undefined
       ? []
-      : [{ kind: 'change_priority', ...changePriority } as const]),
+      : [
+          {
+            kind: 'change_priority',
+            ref: changePriority.ref,
+            to: changePriority.to as MuscleArea,
+          } as const,
+        ]),
   ];
   // What the coach chose with no offer behind it was nobody's offer to take back.
   return taken.flatMap((offer) => {
@@ -172,15 +188,33 @@ function isSame(made: RolloverOffer, taken: TakenOffer): boolean {
 export async function readNextBlock(reads: Reads): Promise<PlannerRead<NextBlockView>> {
   const proposal = await readProposal(reads, coachState(reads, reads.store));
   if (proposal === null) return { kind: 'none' };
-  const { request, draft, ended, isApproved } = proposal;
+  const { request, draft, isApproved } = proposal;
   const view: NextBlockView = {
     headlines: headlinesOf(reads, proposal),
-    offers: isApproved ? [] : ended.offers,
+    offers: isApproved ? [] : await offersOf(reads, proposal),
     draft: await draftView({ reads, draft }, request),
     isApproved,
   };
   return { kind: 'found', view };
 }
+
+/** A screen needs the name of what is first now, and what could be instead. One change at a time. */
+async function offersOf(reads: Reads, { ended, taken }: Proposal): Promise<NextBlockOffer[]> {
+  const isChanged = taken.some(({ offer }) => offer.kind === 'change_priority');
+  const choices = await choicesOf(reads);
+  return ended.offers.flatMap((offer): NextBlockOffer[] => {
+    if (offer.kind !== 'change_priority') return [offer];
+    return isChanged ? [] : [{ ...offer, name: nameOf(reads, offer.ref), choices }];
+  });
+}
+
+async function choicesOf({ store }: Reads): Promise<MuscleArea[]> {
+  const first = areasOf(await store.listPriorities(LOCAL_USER_ID));
+  return AREAS.filter((area) => !first.includes(area));
+}
+
+const nameOf = ({ exercises }: Reads, ref: string): string =>
+  exercises.getById(ref)?.name ?? plain(ref);
 
 /** What tells one proposed block from another, for a yes to be about the one that was shown. */
 export const markOf = ({ draft, headlines }: NextBlockView): string =>
@@ -194,7 +228,7 @@ const MOST_HEADLINES = 4;
 function headlinesOf(reads: Reads, { taken, ended, draft }: Proposal): Headline[] {
   const chosen = taken.map(({ offer, made }): Headline => {
     const reason = offer.kind === 'change_priority' ? ended.priorityChange?.reason : undefined;
-    return { title: takenTitle(offer, made), reason: reason ?? made.reason, taken: offer };
+    return { title: takenTitle(reads, offer, made), reason: reason ?? made.reason, taken: offer };
   });
   const changed = ended.lifts
     .filter(({ keep: isKept }) => !isKept)
@@ -213,7 +247,7 @@ function headlinesOf(reads: Reads, { taken, ended, draft }: Proposal): Headline[
 const ruled = (title: string, reason: Reason): Headline => ({ title, reason, taken: null });
 const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
-function takenTitle(offer: TakenOffer, made: RolloverOffer): string {
+function takenTitle(reads: Reads, offer: TakenOffer, made: RolloverOffer): string {
   if (offer.kind === 'light_block') {
     return made.kind === 'light_block' ? `Train light for ${counted(made.weeks, 'week')}` : '';
   }
@@ -221,7 +255,7 @@ function takenTitle(offer: TakenOffer, made: RolloverOffer): string {
     const from = made.kind === 'days' ? `, not ${made.from}` : '';
     return `Train ${counted(offer.to, 'day')} a week${from}`;
   }
-  return `${capital(plain(offer.to))} first, not ${plain(offer.ref)}`;
+  return `${capital(plain(offer.to))} first, not ${nameOf(reads, offer.ref)}`;
 }
 const capital = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
 
@@ -240,26 +274,17 @@ export async function answerNextBlock(
 ): Promise<void> {
   const proposal = await readProposal(reads, state);
   if (proposal === null) throw new Refusal(NO_REVIEW);
-  if (proposal.isApproved) throw new Refusal(MOVED_ON);
+  if (proposal.isApproved) throw new Refusal(ALREADY_ANSWERED);
   const asked = askedAgain(proposal.request, reads.today);
-  if (answer.kind === 'take_offer') {
-    if (!proposal.ended.offers.some((one) => isSame(one, answer.offer)))
-      throw new Refusal(MOVED_ON);
-    const { draftId } = await rollOver(state, asked);
-    return keepRollover(
-      reads,
-      await takeRolloverOffer(state, { draftId: draftId!, offer: answer.offer }),
-    );
-  }
+  if (answer.kind === 'take_offer') return takeOffer(reads, state, proposal, answer.offer);
   if (answer.kind === 'undo_offer') {
-    if (!proposal.taken.some(({ offer }) => isSameTaken(offer, answer.offer))) {
-      throw new Refusal(MOVED_ON);
-    }
+    const isTaken = proposal.taken.some(({ offer }) => isSameChoice(offer, answer.offer));
+    if (!isTaken) throw new Refusal(NOT_OFFERED);
     return keepRollover(reads, await rollOver(state, without(asked, answer.offer)));
   }
   const now = await readNextBlock(reads);
   if (shown !== null && now.kind === 'found' && markOf(now.view) !== shown) {
-    throw new Refusal(MOVED_ON);
+    throw new Refusal(OUT_OF_DATE);
   }
   const made = await rollOver(state, asked);
   await keepRollover(reads, made);
@@ -268,9 +293,28 @@ export async function answerNextBlock(
   await answerDraft(state, { draftId: made.draftId!, answer: 'accepted', name });
 }
 
-const isSameTaken = (a: TakenOffer, b: TakenOffer): boolean =>
-  JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
-const sorted = (offer: TakenOffer) => Object.entries(offer).sort(([a], [b]) => a.localeCompare(b));
+/** The coach tool takes an offer on a rollover that is stored, so the one shown is stored first. */
+async function takeOffer(
+  reads: Reads,
+  state: ServerState,
+  proposal: Proposal,
+  offer: TakenOffer,
+): Promise<void> {
+  const offers = await offersOf(reads, proposal);
+  const made = offers.find((one) => isSame(one, offer));
+  if (made === undefined) throw new Refusal(NOT_OFFERED);
+  const isChoice =
+    made.kind !== 'change_priority' ||
+    (offer.kind === 'change_priority' && made.choices.includes(offer.to));
+  if (!isChoice) throw new Refusal(ALREADY_FIRST);
+  const { draftId } = await rollOver(state, askedAgain(proposal.request, reads.today));
+  if (draftId === null) throw new Refusal(OUT_OF_DATE);
+  await keepRollover(reads, await takeRolloverOffer(state, { draftId, offer }));
+}
+
+/** A screen may send the offer back with more on it than what was taken. */
+const isSameChoice = (taken: TakenOffer, sent: TakenOffer): boolean =>
+  Object.entries(taken).every(([key, value]) => sent[key as keyof TakenOffer] === value);
 
 const CHOICE = {
   light_block: 'lightBlock',
@@ -286,6 +330,6 @@ async function keepRollover(
   { store, nowIso }: Reads,
   { draftId, result }: Rollover,
 ): Promise<void> {
-  if (draftId === null) throw new Refusal(result.draft.ok ? MOVED_ON : result.draft.why);
+  if (draftId === null) throw new Refusal(result.draft.ok ? OUT_OF_DATE : result.draft.why);
   await keep(store, 'app_next_block', { draftId }, nowIso);
 }
