@@ -5,8 +5,12 @@ import { type SqlDriver, type SqlStatement } from '../../../store/driver.js';
 import { openNodeDriver } from '../../../store/node-driver.js';
 import { SqliteSessionStore } from '../../../store/sqlite-store.js';
 import { type MergeNote } from '../../document/version.js';
-import { type ParkedDocument, type SyncStore } from '../../engine/ports.js';
-import { type DeviceStore, type StepHook } from '../../testing/device-store.js';
+import { type SyncStore } from '../../engine/ports.js';
+import {
+  type DeviceParkedList,
+  type DeviceStore,
+  type StepHook,
+} from '../../testing/device-store.js';
 import { type WorkoutBody } from '../../workout/schema.js';
 import { goneSets, liveSets } from '../../workout/tombstones.js';
 import { markedDocuments, parkedDocuments } from '../sync-state.js';
@@ -26,7 +30,7 @@ const WRITES: readonly string[] = [
   'park',
   'unpark',
   'tidyUp',
-] satisfies (keyof SyncStore<WorkoutBody>)[];
+] satisfies (keyof WorkoutSyncStore)[];
 
 /** Calls `onWrite` after every statement that writes. */
 export function watchWrites(db: SqlDriver, onWrite: () => void): SqlDriver {
@@ -50,6 +54,7 @@ export function watchWrites(db: SqlDriver, onWrite: () => void): SqlDriver {
 export class SqliteDeviceStore implements DeviceStore {
   onStep: StepHook = () => undefined;
   readonly forEngine: SyncStore<WorkoutBody>;
+  readonly parked: DeviceParkedList;
   private readonly db: SqlDriver;
   private readonly rows: SqliteSessionStore;
   /** Writes of the `apply` under way; the second one is its half-way point. */
@@ -66,7 +71,18 @@ export class SqliteDeviceStore implements DeviceStore {
       isWorkoutOpen: () => this.isWorkoutOpen(),
       rederive: () => undefined,
     });
-    this.forEngine = this.withSteps(store);
+    const watched = this.withSteps(store);
+    this.forEngine = watched;
+    this.parked = {
+      onStep: () => undefined, // the store calls its own
+      park: (parked) => watched.park(parked),
+      unpark: (kind, docId) => watched.unpark(kind, docId),
+      parkedDocuments: () => parkedDocuments(this.db),
+      remove: (kind, docId) =>
+        void this.db
+          .prepare('DELETE FROM sync_parked WHERE kind = ? AND doc_id = coalesce(?, doc_id)')
+          .run(kind, docId ?? null),
+    };
   }
 
   close(): Promise<void> {
@@ -118,7 +134,7 @@ export class SqliteDeviceStore implements DeviceStore {
     return this.openSession() !== undefined;
   }
 
-  workouts(): ReadonlyMap<string, WorkoutBody> {
+  documents(): ReadonlyMap<string, WorkoutBody> {
     const ids = this.db
       .prepare(
         `SELECT id FROM sessions WHERE ended_at IS NOT NULL
@@ -159,10 +175,6 @@ export class SqliteDeviceStore implements DeviceStore {
     return markedDocuments(this.db, 'workout');
   }
 
-  parkedDocuments(): readonly ParkedDocument[] {
-    return parkedDocuments(this.db);
-  }
-
   private readonly endOf = new Map<string, string>();
 
   private openSession(): { id: string } | undefined {
@@ -186,7 +198,7 @@ export class SqliteDeviceStore implements DeviceStore {
     if (this.applied === 2) this.onStep('apply: half-way');
   }
 
-  private withSteps(store: WorkoutSyncStore): SyncStore<WorkoutBody> {
+  private withSteps(store: WorkoutSyncStore): WorkoutSyncStore {
     return new Proxy(store, {
       get: (target, name) => {
         const method = Reflect.get(target, name) as (...args: unknown[]) => unknown;

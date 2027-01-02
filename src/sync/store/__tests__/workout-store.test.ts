@@ -505,7 +505,7 @@ describe('an answer that was lost, then a restart, then an undo', () => {
     for (const device of [restarted, mac, restarted]) await device.sync();
 
     for (const device of [restarted, mac]) {
-      const body = device.store.workouts().get('w') as WorkoutContents;
+      const body = device.store.documents().get('w') as WorkoutContents;
       expect(body.session.notes).toBeNull();
     }
     expect((await restartedStore.forEngine.read('w')).sending).toBeNull();

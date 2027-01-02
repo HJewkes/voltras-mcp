@@ -10,6 +10,7 @@ import {
   type LocalDocument,
   type OwnedElsewhere,
   type ParkedDocument,
+  type ParkedList,
   type PulledDocument,
   type SyncStore,
 } from '../engine/ports.js';
@@ -42,7 +43,7 @@ export interface WorkoutSyncStoreOptions {
 
 type Work<T> = (db: SqlDriver, effort: EffortRows) => T;
 
-export class WorkoutSyncStore implements SyncStore<WorkoutBody> {
+export class WorkoutSyncStore implements SyncStore<WorkoutBody>, ParkedList {
   constructor(private readonly options: WorkoutSyncStoreOptions) {}
 
   isWorkoutOpen(): boolean {

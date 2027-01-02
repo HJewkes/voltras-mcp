@@ -54,6 +54,8 @@ export interface LocalDocument<Body> {
  * - `owned_elsewhere`: one of its sets belongs to another workout here.
  * - `unsent_edit`: this device has a change of its own that cannot be sent.
  * - `merge_failed`: merging gave a body that breaks a rule, or the server refused it.
+ * - `needs_choice`: two versions that only the lifter can choose between. What this device showed
+ *   stays as it is. See `choice.ts`.
  * - `store_refused`: the store could not hold it, for example because of a broken constraint.
  */
 export type ParkReason =
@@ -62,10 +64,20 @@ export type ParkReason =
   | 'owned_elsewhere'
   | 'unsent_edit'
   | 'merge_failed'
+  | 'needs_choice'
   | 'store_refused';
 
 export interface ParkedDocument extends DocumentHeads {
   readonly reason: ParkReason;
+  /** Only with `needs_choice`. Kept whole, so that the lifter can choose without a network. */
+  readonly question: OpenQuestion | null;
+}
+
+export interface OpenQuestion {
+  /** The open versions themselves, in the order of `heads`. Read them with `openVersion`. */
+  readonly versions: readonly DocumentVersion[];
+  /** The version the lifter chose, until the server has the answer. */
+  readonly chosen: string | null;
 }
 
 export interface PulledDocument<Body> {
@@ -91,16 +103,39 @@ export interface OwnedElsewhere {
 
 export type ApplyOutcome = 'applied' | 'changed' | 'workout_open' | 'refused' | 'owned_elsewhere';
 
-/** Documents of one kind, and what sync remembers about them. */
+/**
+ * The documents that wait on this device, of every kind in one list. That includes kinds this app
+ * does not know, which wait for an update.
+ */
+export interface ParkedList {
+  /** Replaces what was parked for the same document. */
+  park(parked: ParkedDocument): Awaitable<void>;
+  unpark(kind: string, docId: string): Awaitable<void>;
+  parkedDocuments(): Awaitable<readonly ParkedDocument[]>;
+}
+
+/**
+ * Documents of one kind, and what sync remembers about them. Each kind has its own epoch and
+ * position, so that one this app learns later starts from the beginning while the others go on from
+ * where they were.
+ *
+ * A document may name one of another kind that is not here: a workout names its rig and its plan.
+ * The two can arrive in either order, and the second one may never come. Store the name as it is
+ * and treat what it names as unknown. Never refuse the document for it, blank it or guess.
+ */
 export interface SyncStore<Body> {
-  /** True while a workout is being recorded here. Sync does nothing then. */
+  /**
+   * True while a workout is being recorded here, whatever kind this store keeps. Sync does nothing
+   * then.
+   */
   isWorkoutOpen(): Awaitable<boolean>;
 
   readPosition(): Awaitable<{ readonly epoch: string | null; readonly position: number }>;
   savePosition(position: number): Awaitable<void>;
   /**
-   * The server is new, rebuilt or restored. Save its epoch, set the position to 0, mark every
-   * document, and forget what was agreed, being sent or parked.
+   * The server is new, rebuilt or restored, or this app has just learned this kind. Save the epoch,
+   * set the position to 0, mark every document, and forget what was agreed, being sent or parked.
+   * All of it for this kind only.
    */
   startEpoch(epoch: string): Awaitable<void>;
 
@@ -138,14 +173,10 @@ export interface SyncStore<Body> {
   /** Which of `ids` belong to another document than `docId` here, and to which. */
   ownersOf(docId: string, ids: readonly string[]): Awaitable<readonly OwnedElsewhere[]>;
 
-  /** Replaces what was parked for the same document. */
-  park(parked: ParkedDocument): Awaitable<void>;
-  unpark(kind: string, docId: string): Awaitable<void>;
-  parkedDocuments(): Awaitable<readonly ParkedDocument[]>;
-
   /**
    * Work out again whatever depends on documents applied since this last finished: setups,
    * baselines and the like. The store remembers which, so a run that dies first loses nothing.
+   * Called for every kind once all of them are applied, so that one may look at another.
    */
   tidyUp(): Awaitable<void>;
 }

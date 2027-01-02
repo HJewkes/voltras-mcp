@@ -161,4 +161,8 @@ export const parkedDocuments = (db: SqlDriver): ParkedDocument[] =>
         `SELECT kind, doc_id AS docId, heads_json AS heads, reason FROM sync_parked ORDER BY rowid`,
       )
       .all() as { kind: string; docId: string; heads: string; reason: ParkReason }[]
-  ).map((row) => ({ ...row, heads: JSON.parse(row.heads) as DocumentHeads['heads'] }));
+  ).map((row) => ({
+    ...row,
+    heads: JSON.parse(row.heads) as DocumentHeads['heads'],
+    question: null,
+  }));
