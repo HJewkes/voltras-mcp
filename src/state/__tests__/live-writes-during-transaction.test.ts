@@ -12,7 +12,8 @@ import { loadConfig } from '../../config.js';
 import { log } from '../../logger.js';
 import { finalizeSet } from '../../tools/set-tools.js';
 import { storeGuidedLoadMark } from '../guided-load-marks.js';
-import { bootstrapState, getSlot, type ServerState } from '../server-state.js';
+import { bootstrapState } from '../bootstrap-state.js';
+import { getSlot, type ServerState } from '../server-state.js';
 
 const AT = '2026-09-20T18:00:00.000Z';
 const BUSY = { code: 'STORE_TRANSACTION_BUSY' };

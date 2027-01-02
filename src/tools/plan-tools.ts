@@ -14,7 +14,7 @@
 
 import { UserFacingError } from '../errors.js';
 import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 import type { z } from 'zod';
 
 import {

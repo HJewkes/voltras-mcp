@@ -11,6 +11,7 @@
 
 import { z } from 'zod';
 
+import { quietTimer } from '../host/timers.js';
 import { log } from '../logger.js';
 import { readSlotLoadState } from '../state/load-state.js';
 import type { ServerState } from '../state/server-state.js';
@@ -61,6 +62,7 @@ export interface ConnectResult {
   unknownUnits: number;
 }
 
+/** With no loan, these are the only handlers that run. */
 interface ConnectDeps {
   state: ServerState;
   handlers: Pick<ControlHandlers, 'device.scan' | 'device.connect'>;
@@ -68,7 +70,7 @@ interface ConnectDeps {
 
 type Outcome = Pick<SideReport, 'side' | 'result' | 'message'>;
 
-export function connectCommand(deps: ConnectDeps): ControlCommand {
+export function connectCommand(): ControlCommand {
   /** Units whose earlier try was given up and has not ended. */
   const unfinished = new Set<string>();
   return controlCommand({
@@ -77,7 +79,7 @@ export function connectCommand(deps: ConnectDeps): ControlCommand {
     level: 'workout',
     withoutLoan: true,
     input: { onlySide: z.enum(SIDES).optional() },
-    run: ({ onlySide }) => new ConnectTry(deps, unfinished, onlySide).run(),
+    run: ({ onlySide }, units) => new ConnectTry(units, unfinished, onlySide).run(),
   });
 }
 
@@ -310,7 +312,7 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T | undefined> {
   let timer: NodeJS.Timeout | undefined;
   const limit = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => resolve(undefined), ms);
-    timer.unref();
+    quietTimer(timer);
   });
   try {
     return await Promise.race([work, limit]);

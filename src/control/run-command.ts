@@ -9,18 +9,20 @@
 //
 // One command runs with no loan: connecting the units (VW-1280), see `runCounted`.
 
-import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
-import { hashInput, type ActionStore, type AuditedWrite } from '../actions/execute.js';
+import { hashInput, type AuditedWrite } from '../actions/execute.js';
+import { sha256Hex } from '../host/hash.js';
 import type { DashboardControlLevel } from '../config.js';
 import { mapSdkError } from '../errors.js';
 import { log } from '../logger.js';
-import { isLoanRevoked } from '../state/loan-scope.js';
+import { onLoan } from '../state/loan-scope.js';
 import type { ServerState } from '../state/server-state.js';
 import { publishCommandEvent } from '../state/ui-action-event.js';
 import type { LoanRefusal, WriteLease } from '../state/write-lease.js';
+import { bindUnits } from './capture-device-handlers.js';
 import { FreshnessSchema, readFreshness, staleReason, type StaleReason } from './freshness.js';
+import type { WorkoutDeps } from './workout-sessions.js';
 
 /** What a command did. `refused` promises that nothing was sent to a unit; `failed` does not. */
 export type CommandResult =
@@ -45,7 +47,8 @@ export interface ControlCommand {
   /** Runs as a counted device command and not on a loan. See {@link runCounted}. */
   readonly withoutLoan?: true;
   readonly body: z.ZodType<CommandBody>;
-  readonly run: (input: Record<string, unknown>) => Promise<CommandResult>;
+  /** `units` belong to this run's own loan, and are its only way to them. */
+  readonly run: (input: Record<string, unknown>, units: WorkoutDeps) => Promise<CommandResult>;
 }
 
 type CommandBody = z.infer<z.ZodObject<typeof ENVELOPE>> & Record<string, unknown>;
@@ -61,7 +64,7 @@ const ENVELOPE = { actionId: z.string().regex(ACTION_ID), freshness: FreshnessSc
 export function controlCommand<S extends z.ZodRawShape>(
   spec: Pick<ControlCommand, 'name' | 'path' | 'level' | 'withoutLoan'> & {
     input: S;
-    run: (input: z.infer<z.ZodObject<S>>) => Promise<CommandResult>;
+    run: (input: z.infer<z.ZodObject<S>>, units: WorkoutDeps) => Promise<CommandResult>;
   },
 ): ControlCommand {
   const body = z.strictObject({ ...spec.input, ...ENVELOPE });
@@ -90,18 +93,13 @@ interface Run {
 const MAX_KEPT_RUNS = 200;
 
 /** Stored on every row in place of a hash of the body, which could be guessed back to a load. */
-const COMMAND_INPUT_HASH = createHash('sha256').update('control-command').digest('hex');
-
-export type RunnerStore = Pick<ActionStore, 'claimUiAction' | 'completeUiAction'>;
-export type RunnerState = Pick<ServerState, 'slots' | 'lease' | 'channels'> & {
-  store: RunnerStore;
-};
+const COMMAND_INPUT_HASH = sha256Hex('control-command');
 
 export class CommandRunner {
   private readonly runs = new Map<string, Run>();
 
   constructor(
-    private readonly state: RunnerState,
+    private readonly state: ServerState,
     private readonly bootId: string,
     private readonly commands: readonly ControlCommand[] = [],
   ) {}
@@ -236,8 +234,9 @@ export class CommandRunner {
   ): Promise<CommandResult> {
     const stale = staleReason(freshness, this.readFreshness());
     if (stale !== null) return refused(stale);
-    const run = command.withoutLoan === true ? runCounted : runLent;
-    return run(this.state, command.name, () => command.run(input));
+    return command.withoutLoan === true
+      ? runCounted(this.state, command.name, bodyOf(command, input))
+      : runLent(this.state, command.name, bodyOf(command, input));
   }
 
   private readFreshness() {
@@ -245,14 +244,26 @@ export class CommandRunner {
   }
 }
 
-/** Run `body` on a loan of the units. A spoken change takes this path too (VW-1263). */
+type Body = (units: WorkoutDeps) => Promise<CommandResult>;
+
+/** Out here, where there is no state to see except the units it is handed. */
+const bodyOf =
+  (command: ControlCommand, input: Record<string, unknown>): Body =>
+  (units) =>
+    command.run(input, units);
+
+/**
+ * Run `body` on a loan of the units. A spoken change takes this path too (VW-1263). The units it is
+ * handed are its only way to them, so `body` must not close over `state`.
+ */
 export async function runLent(
-  { lease, slots }: Pick<ServerState, 'slots' | 'lease'>,
+  state: ServerState,
   name: string,
-  body: () => Promise<CommandResult>,
+  body: Body,
 ): Promise<CommandResult> {
+  const { lease, slots } = state;
   const loan = await lease
-    .borrow(() => runSafely(body))
+    .borrow((own) => runSafely(onLoan(state, own), body))
     .catch((err: unknown) => {
       log.warn(`control: ${name} did not finish, so its loan was ended`, err);
       return { ok: true as const, value: failedBy(err) };
@@ -277,11 +288,8 @@ const busyWith = (lease: WriteLease): RefusalCode =>
  *
  * It asks for all that a loan does, except that the cables are slack: connecting sends no load.
  */
-async function runCounted(
-  { lease, slots }: Pick<ServerState, 'slots' | 'lease'>,
-  name: string,
-  body: () => Promise<CommandResult>,
-): Promise<CommandResult> {
+async function runCounted(state: ServerState, name: string, body: Body): Promise<CommandResult> {
+  const { lease, slots } = state;
   if (lease.isTransferring()) return refused('transferring');
   if (lease.isLent()) return refused('already_lent');
   if (lease.commands.isBusy()) return refused(busyWith(lease));
@@ -290,14 +298,14 @@ async function runCounted(
     ({ client, live }) => client.isConnected && live.set !== undefined,
   );
   if (isSetOpen) return refused('set_open');
-  return lease.commands.run(() => runSafely(body), name);
+  return lease.commands.run(() => runSafely(state, body), name);
 }
 
 /** A throw may come after a write, so it is `failed`, and keeps its code (`LEASE_LOST`). */
-async function runSafely(body: () => Promise<CommandResult>): Promise<CommandResult> {
+async function runSafely(state: ServerState, body: Body): Promise<CommandResult> {
   try {
-    const result = await body();
-    if (result.outcome !== 'ok' || !isLoanRevoked()) return result;
+    const result = await body(bindUnits(state));
+    if (result.outcome !== 'ok' || !state.lease.isLoanOver()) return result;
     const message = 'Another client took the units, so this is not confirmed.';
     return { outcome: 'failed', error: 'LEASE_LOST', message, result: result.result };
   } catch (err) {

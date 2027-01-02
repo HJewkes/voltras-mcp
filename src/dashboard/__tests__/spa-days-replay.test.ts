@@ -9,7 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureActionHandlers, type CapturedTools } from '../../actions/capture-handlers.js';
 import { executeAction } from '../../actions/execute.js';
 import { loadConfig } from '../../config.js';
-import { bootstrapState, type ServerState } from '../../state/server-state.js';
+import { bootstrapState } from '../../state/bootstrap-state.js';
+import type { ServerState } from '../../state/server-state.js';
 import { forgetWriteToken } from '../spa/api-client.js';
 import { postMarkKind } from '../spa/days/days-client.js';
 import {

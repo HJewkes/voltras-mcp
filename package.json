@@ -22,6 +22,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json && npm run typecheck:spa",
     "build:sync-server": "tsc -p tools/sync-server/tsconfig.build.json",
+    "sync-server": "npm run --silent build:sync-server && node .sync-server-build/tools/sync-server/src/cli/main.js",
     "build:dashboard": "vite build --config src/dashboard/spa/vite.config.ts",
     "build:dashboard:fidelity": "vite build --config src/dashboard/spa/vite.config.ts --mode fidelity",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
@@ -66,6 +67,7 @@
     "budget": "node scripts/token-budget.mjs",
     "budget:check": "node scripts/token-budget.mjs --check",
     "check:nul-bytes": "node scripts/check-nul-bytes.mjs",
+    "check:portable": "node scripts/check-portable.mjs",
     "sim:rest": "tsc -p tsconfig.sim.json && node .sim-build/scripts/sim/adaptive-rest-sim.js",
     "sim:rest:replay": "npm run sim:rest -- --replay",
     "sim:goal-ramp": "tsc -p tsconfig.sim.json && node .sim-build/scripts/sim/goal-ramp-sim.js",

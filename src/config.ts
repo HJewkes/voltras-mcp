@@ -21,6 +21,8 @@
 //   - VMCP_TRUECOACH_OUTBOX            — 'on' | 'off', default 'off'.
 //   - VMCP_TRUECOACH_OUTBOX_DIR        — outbox root, default ~/.voltras/truecoach-outbox.
 //   - VMCP_TRUECOACH_SUBMIT_ON_END     — 'on' | 'off', default 'off'.
+//   - VMCP_SYNC_SERVER                 — https address of the sync server; unset means no sync.
+//   - VMCP_SYNC_KEY_PATH               — this computer's sync key, default ~/.voltras/sync-key.json.
 //   - VMCP_TRUECOACH_*                 — read-only TrueCoach pull, see TrueCoachConfig.
 //   - VMCP_MOUNT_RATING_LBS            — the anchor's pull-out load rating, in
 //     pounds; unset (default) means the rating is UNKNOWN, not unlimited (VW-274).
@@ -41,7 +43,7 @@
 // failure surfaces before bootstrapState begins. VMCP_TRUECOACH_OUTBOX throws
 // on the same terms.
 
-import { homedir } from 'node:os';
+import { environment, homeFolder } from './host/environment.js';
 import { loadJournalConfig, type JournalConfig } from './state/journal-config.js';
 
 export type AdapterKind = 'mock' | 'node';
@@ -307,6 +309,10 @@ export interface Config {
   readonly pairedDevicesPath: string;
   /** Held by the one server that may use the real units (VW-1279). See `state/unit-owner.ts`. */
   readonly unitLockPath: string;
+  /** As set (VW-1304). Sync checks it, so a bad address turns only that off. */
+  readonly syncServer: string | undefined;
+  /** The file with the key. Sync is off without one. */
+  readonly syncKeyPath: string;
   readonly dashboardControl: DashboardControlLevel;
   readonly journal: JournalConfig;
 }
@@ -322,7 +328,7 @@ function loadTrueCoachConfig(env: NodeJS.ProcessEnv, home: string): TrueCoachCon
   }) satisfies TrueCoachConfig;
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+export function loadConfig(env: NodeJS.ProcessEnv = environment()): Config {
   const raw = env.VOLTRA_ADAPTER ?? 'node';
   if (raw !== 'mock' && raw !== 'node') {
     throw new Error(`Invalid VOLTRA_ADAPTER="${raw}". Must be "mock" or "node".`);
@@ -383,8 +389,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const mountRatingLbs = parseMountRatingLbs(env.VMCP_MOUNT_RATING_LBS);
   const loadLimitLbs = parseLoadLimitLbs(env.VMCP_LOAD_LIMIT_LBS);
   // HOME is normally set on every supported platform but is typed as
-  // possibly-undefined; fall back to os.homedir() when absent.
-  const home = env.HOME ?? homedir();
+  // possibly-undefined; fall back to the host's own when absent.
+  const home = env.HOME ?? homeFolder();
   return Object.freeze({
     adapter: raw,
     mockReportsLoad: onOffFlag(env.VMCP_MOCK_REPORTS_LOAD, 'VMCP_MOCK_REPORTS_LOAD', 'off'),
@@ -412,6 +418,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     remotePort: parseRemotePort(env.VMCP_REMOTE_PORT),
     pairedDevicesPath: `${home}/.voltras/paired-devices.json`,
     unitLockPath: `${home}/.voltras/unit-owner.lock`,
+    syncServer: env.VMCP_SYNC_SERVER?.trim() || undefined,
+    syncKeyPath: env.VMCP_SYNC_KEY_PATH ?? `${home}/.voltras/sync-key.json`,
     dashboardControl: parseDashboardControl(env.VMCP_DASHBOARD_CONTROL),
     journal: loadJournalConfig(env, raw, home),
   }) satisfies Config;

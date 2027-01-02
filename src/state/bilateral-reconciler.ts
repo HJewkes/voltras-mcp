@@ -26,7 +26,7 @@
 // be re-checked on the bench against real two-arm start jitter — too small
 // yields false negatives (missed pairs), never false pairs.
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 
 /**
  * Maximum difference between the two sides' set-START timestamps for the sets

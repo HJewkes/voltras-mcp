@@ -30,7 +30,8 @@ import type { ToolResult } from '../../tools/helpers.js';
 import { wireBridgeForSlot } from '../event-bridge.js';
 import { prepareReplay } from '../replay-boot.js';
 import { ALWAYS_UNKNOWN } from '../replay-unknown.js';
-import { bootstrapState, getSlot, type ServerState } from '../server-state.js';
+import { bootstrapState } from '../bootstrap-state.js';
+import { getSlot, type ServerState } from '../server-state.js';
 import { __resetSessionRecorder, getSessionRecorder } from '../session-recorder.js';
 
 // A regression here must fail the test, never start the real TrueCoach submitter.
@@ -271,6 +272,7 @@ describe('a replaying server', () => {
       VMCP_TRUECOACH_USERNAME: 'someone',
       VMCP_TRUECOACH_PASSWORD: 'synthetic',
       VMCP_REMOTE_HOST: 'wall.example.ts.net',
+      VMCP_SYNC_SERVER: 'https://sync.example.ts.net',
     });
   }
 
@@ -296,6 +298,8 @@ describe('a replaying server', () => {
     expect(homeFiles()).toEqual(before);
     expect(spawn).not.toHaveBeenCalled();
     expect(replaying.config.journal.enabled).toBe(false);
+    expect(outbound.syncServer).toBeDefined();
+    expect(replaying.config.syncServer).toBeUndefined();
     expect(isTrueCoachConfigured(replaying.config.trueCoach)).toBe(false);
     // Any path added to the config later has to be moved too.
     expect(JSON.stringify(replaying.config)).not.toContain(dir);

@@ -17,7 +17,8 @@ import {
   type ClientConnection,
 } from '../client-connection.js';
 import { loadConfig } from '../config.js';
-import { bootstrapState, isDeviceEngaged, type ServerState } from '../state/server-state.js';
+import { bootstrapState } from '../state/bootstrap-state.js';
+import { isDeviceEngaged, type ServerState } from '../state/server-state.js';
 import { LEASE_EXEMPT_TOOLS } from '../lease-guard.js';
 import { DEFAULT_LEASE_IDLE_MS } from '../state/write-lease.js';
 import { log } from '../logger.js';

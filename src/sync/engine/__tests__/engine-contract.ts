@@ -107,14 +107,21 @@ export interface EngineContractOptions {
   readonly makeStore: () => DeviceStore;
   /** False for a store that cannot hold the made-up next version of the document. */
   readonly canUpdate: boolean;
+  /** A new, empty server with an epoch of its own. In memory when left out. */
+  readonly makeServer?: () => VersionServer;
 }
 
 export function engineContract(options: EngineContractOptions): void {
+  let servers = 0;
+  const inMemory = (): VersionServer =>
+    createMemoryServer({ sha256, epoch: `epoch-${(servers += 1)}` });
+  const makeServer = options.makeServer ?? inMemory;
+
   const newDevice = (name: string, server: VersionServer): Device =>
     new Device(name, server, sha256, options.makeStore());
 
   /** Two devices that both hold workout `w-1`, with sets `a` and `b`. */
-  async function pair(server = createMemoryServer({ sha256 })): Promise<Pair> {
+  async function pair(server = makeServer()): Promise<Pair> {
     const ipad = newDevice('ipad', server);
     const mac = newDevice('mac', server);
     train(ipad, 'w-1', workout('a', 'b'));
@@ -586,7 +593,7 @@ export function engineContract(options: EngineContractOptions): void {
       const { ipad, mac } = await pair();
       train(mac, 'w-2', workout('c'));
       await settle(mac, ipad);
-      const fresh = createMemoryServer({ sha256, epoch: 'epoch-2' });
+      const fresh = makeServer();
       for (const device of [ipad, mac]) device.connectTo(fresh);
       setNotes(ipad, 'w-1', 'after the move');
 

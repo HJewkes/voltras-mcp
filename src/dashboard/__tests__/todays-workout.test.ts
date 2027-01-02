@@ -186,7 +186,7 @@ describe("today's workout", () => {
 
   it('stays on the workout that is open', async () => {
     bench.connect('left');
-    const tapped = await bench.tap(startWorkoutCommand(bench.deps), { workoutId: 'day-a' });
+    const tapped = await bench.tap(startWorkoutCommand(), { workoutId: 'day-a' });
     expect(tapped).toMatchObject({ outcome: 'ok' });
     expect(await readTodaysWorkout(bench.state)).toMatchObject({ id: 'day-a' });
   });

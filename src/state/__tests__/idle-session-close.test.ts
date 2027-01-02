@@ -15,7 +15,8 @@ import {
 import { openSqliteTestStore, removeTestStoreDirs } from '../../store/__tests__/open-test-store.js';
 import type { StoredSet } from '../../store/types.js';
 import { LOCAL_USER_ID } from '../../store/types.js';
-import { bootstrapState, getSlot } from '../server-state.js';
+import { bootstrapState } from '../bootstrap-state.js';
+import { getSlot } from '../server-state.js';
 
 afterEach(() => {
   removeTestStoreDirs();

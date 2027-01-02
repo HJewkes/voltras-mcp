@@ -26,7 +26,7 @@
 
 import { todayLocal } from '../analytics/training-days.js';
 import { contextInFrame, goalBlockFrame } from './goal-block-frame.js';
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 
 import { GOAL_BAND_CONSTANTS, calibrationGapOf, isStartingRamp } from '../analytics/goal-band.js';
 import type { ServerState } from '../state/server-state.js';

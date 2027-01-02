@@ -25,10 +25,12 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { loadConfig, type Config } from './config.js';
 import { configureLogger, log } from './logger.js';
-import { bootstrapState, type ServerState } from './state/server-state.js';
+import { bootstrapState } from './state/bootstrap-state.js';
+import type { ServerState } from './state/server-state.js';
 import { publishCoachLine, wireEventBridge } from './state/event-bridge.js';
 import { EventHub } from './state/event-hub.js';
 import type { UnitOwner } from './state/unit-owner.js';
+import { startMacSync } from './sync/host/node/mac-sync.js';
 import { installIsometricLiveTee } from './state/isometric-live-signal-tee.js';
 import { installPushDetail } from './state/push-detail.js';
 import { recordLoads, rememberedLoads, startLoadRecorder } from './state/load-record.js';
@@ -144,6 +146,7 @@ export async function bootProcess(config: Config, unitOwner?: UnitOwner): Promis
   startSessionJournal(state, wireProcessState(state));
   // Last, so a unit is read only once everything that reports on it is wired (VW-1281).
   if (replay === undefined) startLoadRecorder(state);
+  if (replay === undefined) startMacSync(state);
   return state;
 }
 

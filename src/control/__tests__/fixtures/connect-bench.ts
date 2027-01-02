@@ -9,7 +9,7 @@ import { vi } from 'vitest';
 import type { VoltraManager } from '@voltras/node-sdk';
 
 import { loadConfig } from '../../../config.js';
-import { bootstrapState } from '../../../state/server-state.js';
+import { bootstrapState } from '../../../state/bootstrap-state.js';
 import type { PhysicalSide } from '../../../state/slot-bindings.js';
 import { UserFacingError } from '../../../user-facing-error.js';
 import type { ConnectResult } from '../../connect-units.js';

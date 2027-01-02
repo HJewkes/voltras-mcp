@@ -3,7 +3,6 @@
 
 import { log } from '../logger.js';
 import { readStaleLiveSession } from '../state/idle-session-close.js';
-import { isLoanRevoked } from '../state/loan-scope.js';
 import { mayAnyUnitBeLoaded, type ServerState, type SlotState } from '../state/server-state.js';
 import { forgetStartLink, type StartLink } from '../state/start-links.js';
 import { controlCommand, type CommandResult, type ControlCommand } from './run-command.js';
@@ -17,13 +16,13 @@ import {
   type WorkoutDeps,
 } from './workout-sessions.js';
 
-export function endWorkoutCommand(deps: WorkoutDeps): ControlCommand {
+export function endWorkoutCommand(): ControlCommand {
   return controlCommand({
     name: 'control.end_workout',
     path: '/api/control/end-workout',
     level: 'workout',
     input: {},
-    run: () => checkThen(planEnd(deps.state), (plan) => endWorkout(deps, plan)),
+    run: (_input, units) => checkThen(planEnd(units.state), (plan) => endWorkout(units, plan)),
   });
 }
 
@@ -108,7 +107,7 @@ async function takeBack(
   state: ServerState,
   unused: readonly StartLink[],
 ): Promise<'removed' | 'kept' | 'failed'> {
-  if (unused.length === 0 || isLoanRevoked()) return 'kept';
+  if (unused.length === 0 || state.lease.isLoanOver()) return 'kept';
   if (!unused.every(({ assignmentId }) => state.startLinks?.has(assignmentId))) return 'kept';
   const ids = unused.map(({ assignmentId }) => assignmentId);
   const since = unused.map(({ startedAt }) => startedAt).sort()[0];

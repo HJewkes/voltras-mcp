@@ -45,11 +45,15 @@ export interface SpokenLoad extends LoadResult {
   before: HeldLoad | null;
 }
 
-export function changeLoadBySpeech(deps: WorkoutDeps, ask: SpokenAsk): Promise<CommandResult> {
-  return runLent(deps.state, 'a spoken weight change', () =>
-    checkThen(planSpoken(deps.state, ask), (plan) => setLoad(deps, plan)),
-  );
+export function changeLoadBySpeech(state: ServerState, ask: SpokenAsk): Promise<CommandResult> {
+  return runLent(state, 'a spoken weight change', setSpoken(ask));
 }
+
+/** Apart from the caller, so that it has no state except its own loan's. */
+const setSpoken =
+  (ask: SpokenAsk) =>
+  (units: WorkoutDeps): Promise<CommandResult> =>
+    checkThen(planSpoken(units.state, ask), (plan) => setLoad(units, plan));
 
 interface SpokenLift {
   exerciseId: string | undefined;

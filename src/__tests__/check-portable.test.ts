@@ -1,0 +1,206 @@
+// The "no Node" check (scripts/check-portable.mjs, VW-1301). Every fixture here is made up.
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { findPortabilityFaults, HOST_FILES } from '../../scripts/check-portable.mjs';
+
+const REPO_ROOT = resolve(import.meta.dirname, '../..');
+const SCRIPT = join(REPO_ROOT, 'scripts/check-portable.mjs');
+const ENTRIES_FILE = join(REPO_ROOT, 'scripts/portable-entries.json');
+
+let root: string;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'check-portable-'));
+});
+
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+function write(files: Record<string, string>): void {
+  for (const [path, source] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), source);
+  }
+}
+
+function faultsFor(files: Record<string, string>): string[] {
+  write(files);
+  return findPortabilityFaults(root, ['src/entry.ts']);
+}
+
+describe('each banned thing', () => {
+  it.each([
+    ["import { readFileSync } from 'node:fs';\nreadFileSync('x');", 'imports node:fs'],
+    ["import { join } from 'path';\njoin('a');", 'imports path'],
+    ["import { readFile } from 'fs/promises';\nreadFile('x');", 'imports fs/promises'],
+    [
+      "import { Server } from '@modelcontextprotocol/sdk/server/index.js';\nnew Server();",
+      'imports @modelcontextprotocol/sdk/server/index.js',
+    ],
+    ["export const a = Buffer.from('x');", 'uses Buffer'],
+    ['export const a = process.env.HOME;', 'uses process'],
+    ['export const a = globalThis.process;', 'uses process'],
+    ['setImmediate(() => {});', 'uses setImmediate'],
+    ['export const a = __dirname;', 'uses __dirname'],
+    ['const t = setTimeout(() => {}, 1);\nt.unref();', 'calls .unref()'],
+    ['const t = setTimeout(() => {}, 1);\nt.unref?.();', 'calls .unref()'],
+  ])('fails on %j', (source, reason) => {
+    const faults = faultsFor({ 'src/entry.ts': source });
+
+    expect(faults).toEqual([`src/entry.ts: ${reason}`]);
+  });
+
+  it('is not silenced by a lint directive in the file', () => {
+    const faults = faultsFor({
+      'src/entry.ts': '/* eslint-disable */\nexport const a = process.pid;',
+    });
+
+    expect(faults).toEqual(['src/entry.ts: uses process']);
+  });
+});
+
+describe('what the entry file reaches', () => {
+  it('names the path through two imports', () => {
+    const faults = faultsFor({
+      'src/entry.ts': "import { a } from './one.js';\nexport const b = a;",
+      'src/one.ts': "import { c } from './deep/two.js';\nexport const a = c;",
+      'src/deep/two.ts': "import { hostname } from 'node:os';\nexport const c = hostname();",
+    });
+
+    expect(faults).toEqual(['src/entry.ts -> src/one.ts -> src/deep/two.ts: imports node:os']);
+  });
+
+  it.each([
+    ['a re-export', "export { a } from './bad.js';"],
+    ['a star re-export', "export * from './bad.js';"],
+    ['a dynamic import', "export const load = () => import('./bad.js');"],
+    ['a side-effect import', "import './bad.js';"],
+    ['the @/ alias', "export { a } from '@/bad';"],
+  ])('follows %s', (_name, source) => {
+    const faults = faultsFor({ 'src/entry.ts': source, 'src/bad.ts': 'export const a = process;' });
+
+    expect(faults).toEqual(['src/entry.ts -> src/bad.ts: uses process']);
+  });
+
+  it('stops on an import cycle', () => {
+    const faults = faultsFor({
+      'src/entry.ts': "import { a } from './one.js';\nexport const b = () => a;",
+      'src/one.ts': "import { b } from './entry.js';\nexport const a = () => b;",
+    });
+
+    expect(faults).toEqual([]);
+  });
+
+  it('fails on a relative import it cannot find', () => {
+    const faults = faultsFor({ 'src/entry.ts': "export * from './gone.js';" });
+
+    expect(faults).toEqual(['src/entry.ts: cannot follow ./gone.js']);
+  });
+
+  it('fails on a dynamic import whose target is not a literal', () => {
+    const faults = faultsFor({
+      'src/entry.ts': 'export const load = (name: string) => import(name);',
+    });
+
+    expect(faults).toEqual(['src/entry.ts: has a dynamic import that cannot be followed']);
+  });
+
+  it('fails on an entry file that does not exist', () => {
+    expect(findPortabilityFaults(root, ['src/entry.ts'])).toEqual([
+      'src/entry.ts: entry file not found',
+    ]);
+  });
+});
+
+describe('what it ignores', () => {
+  it('ignores type-only imports and types', () => {
+    const faults = faultsFor({
+      'src/entry.ts': [
+        "import type { Stats } from 'node:fs';",
+        "import { type Server } from './bad.js';",
+        "export type { Socket } from 'node:net';",
+        "export type Os = typeof import('node:os');",
+        'export const size = (s: Stats, b: Buffer, x?: Server) => [s, b, x];',
+      ].join('\n'),
+      'src/bad.ts': 'export type Server = string;\nexport const a = process;',
+    });
+
+    expect(faults).toEqual([]);
+  });
+
+  it('ignores a property or local that only shares a banned name', () => {
+    const faults = faultsFor({
+      'src/entry.ts': [
+        'export const a = (job: { process: () => void }) => job.process();',
+        'export const b = (process: number) => ({ Buffer: process, unref: 1 });',
+      ].join('\n'),
+    });
+
+    expect(faults).toEqual([]);
+  });
+});
+
+describe('the host files the app swaps', () => {
+  const ids = "export { randomUUID } from 'node:crypto';";
+
+  it('stops at a listed host file', () => {
+    const faults = faultsFor({
+      'src/entry.ts': "export * from './host/ids.js';",
+      'src/host/ids.ts': ids,
+    });
+
+    expect(faults).toEqual([]);
+  });
+
+  it.each(['src/host/extra.ts', 'src/other/host/ids.ts'])('still checks %s', (path) => {
+    const faults = faultsFor({
+      'src/entry.ts': `export * from '${path.replace('src', '.').replace('.ts', '.js')}';`,
+      [path]: ids,
+    });
+
+    expect(faults).toEqual([`src/entry.ts -> ${path}: imports node:crypto`]);
+  });
+
+  it('lists every file in src/host', () => {
+    const files = readdirSync(join(REPO_ROOT, 'src/host')).filter((name) => name.endsWith('.ts'));
+
+    expect(files.map((name) => `src/host/${name}`).sort()).toEqual(HOST_FILES);
+  });
+});
+
+describe('the repository list', () => {
+  const text = readFileSync(ENTRIES_FILE, 'utf8');
+  const entries = JSON.parse(text) as string[];
+
+  it('is sorted, one entry per line', () => {
+    const lines = [...new Set(entries)].sort().map((entry) => `  "${entry}"`);
+
+    expect(text).toBe(`[\n${lines.join(',\n')}\n]\n`);
+  });
+
+  it('holds the six pure rule files', () => {
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        'src/analytics/deload-ladder.ts',
+        'src/analytics/re-entry.ts',
+        'src/plan/block-calendar.ts',
+        'src/plan/lint-plan.ts',
+        'src/plan/muscle-frequency.ts',
+        'src/plan/specialization.ts',
+      ]),
+    );
+  });
+
+  it('passes the command as CI runs it', () => {
+    const run = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf8' });
+
+    expect(run.stderr).toBe('');
+    expect(run.stdout).toContain(`${entries.length} entry file(s)`);
+    expect(run.status).toBe(0);
+  });
+});

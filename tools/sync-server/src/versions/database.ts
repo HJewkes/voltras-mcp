@@ -43,6 +43,23 @@ const SCHEMA_SQL = `
   CREATE INDEX versions_by_parent_a ON versions (parent_a) WHERE parent_a IS NOT NULL;
   CREATE INDEX versions_by_parent_b ON versions (parent_b) WHERE parent_b IS NOT NULL;
 
+  CREATE TABLE devices (
+    id           TEXT PRIMARY KEY,
+    label        TEXT NOT NULL,
+    key_hash     BLOB NOT NULL,
+    created_at   TEXT NOT NULL,
+    revoked_at   TEXT,
+    last_seen_at TEXT
+  ) STRICT;
+
+  CREATE TABLE pair_codes (
+    code_hash   BLOB    NOT NULL,
+    label       TEXT    NOT NULL,
+    issued_ms   INTEGER NOT NULL,
+    expires_ms  INTEGER NOT NULL,
+    wrong_tries INTEGER NOT NULL DEFAULT 0
+  ) STRICT;
+
   CREATE TRIGGER versions_never_updated BEFORE UPDATE ON versions
   BEGIN SELECT RAISE(ABORT, 'a stored version never changes'); END;
 
@@ -89,6 +106,19 @@ export function inWriteTransaction<T>(db: DatabaseSync, work: () => T): T {
   }
 }
 
+/** Opens a server file without changing it. @throws as `openVersionsDatabase` does. */
+export function openReadOnly(path: string): DatabaseSync {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+    if (!isOurs(db)) throw new Error(NOT_OURS);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
 /** Identifies this copy of the history. See the epoch rule in `src/sync/protocol.ts`. */
 export function readEpoch(db: DatabaseSync): string {
   const row = db.prepare(`SELECT value FROM meta WHERE key = 'epoch'`).get();
@@ -96,19 +126,32 @@ export function readEpoch(db: DatabaseSync): string {
   return row['value'];
 }
 
-function prepareSchema(db: DatabaseSync): void {
-  const applicationId = readPragma(db, 'application_id');
+/** Tells every device that this is not the history it knew, so that it sends all it has again. */
+export function startNewEpoch(db: DatabaseSync): void {
+  db.prepare(`INSERT OR REPLACE INTO meta (key, value) VALUES ('epoch', ?)`).run(randomUUID());
+}
+
+const NOT_OURS = 'the file is not a sync database';
+
+function isOurs(db: DatabaseSync): boolean {
+  if (readPragma(db, 'application_id') !== APPLICATION_ID) return false;
   const version = readPragma(db, 'user_version');
-  if (applicationId === APPLICATION_ID) {
-    if (version === SCHEMA_VERSION) return;
-    throw new Error(`the sync database has schema ${version}; this server reads ${SCHEMA_VERSION}`);
-  }
+  if (version === SCHEMA_VERSION) return true;
+  throw new Error(`the sync database has schema ${version}; this server reads ${SCHEMA_VERSION}`);
+}
+
+function prepareSchema(db: DatabaseSync): void {
+  if (isOurs(db)) return;
   const objects = db.prepare('SELECT count(*) AS n FROM sqlite_schema').get()?.['n'];
-  if (applicationId !== 0 || version !== 0 || objects !== 0) {
-    throw new Error('the file is not a sync database');
+  if (
+    readPragma(db, 'application_id') !== 0 ||
+    readPragma(db, 'user_version') !== 0 ||
+    objects !== 0
+  ) {
+    throw new Error(NOT_OURS);
   }
   db.exec(SCHEMA_SQL);
-  db.prepare(`INSERT INTO meta (key, value) VALUES ('epoch', ?)`).run(randomUUID());
+  startNewEpoch(db);
   db.exec(`PRAGMA application_id = ${APPLICATION_ID}`);
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
 }

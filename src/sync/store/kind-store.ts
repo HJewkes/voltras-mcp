@@ -28,9 +28,9 @@ export interface KindSyncStoreOptions {
   readonly store: SyncTransactions;
   /**
    * True while a workout is being recorded. The host has to say: a session row without an end may
-   * also be one that a crash left behind.
+   * also be one that a crash left behind. Asked inside a transaction, whose `db` must not be kept.
    */
-  readonly isWorkoutOpen: () => boolean;
+  readonly isWorkoutOpen: (db: SqlDriver) => boolean;
 }
 
 /** The parked documents are of every kind, so any one of these stores can be the engine's list. */
@@ -56,8 +56,8 @@ export abstract class KindSyncStore<Body> implements SyncStore<Body>, ParkedList
   ): OwnedElsewhere[];
   abstract tidyUp(): Awaitable<void>;
 
-  isWorkoutOpen(): boolean {
-    return this.base.isWorkoutOpen();
+  isWorkoutOpen(): Promise<boolean> {
+    return this.run((db) => this.base.isWorkoutOpen(db));
   }
 
   readPosition(): Promise<{ epoch: string | null; position: number }> {
@@ -113,7 +113,7 @@ export abstract class KindSyncStore<Body> implements SyncStore<Body>, ParkedList
   async apply(pulled: PulledDocument<Body>): Promise<ApplyOutcome> {
     try {
       return await this.run((db, effort) => {
-        if (this.isWorkoutOpen()) return 'workout_open';
+        if (this.base.isWorkoutOpen(db)) return 'workout_open';
         if (state.readTracking(db, this.kind, pulled.docId).changes !== null) return 'changed';
         return this.applyIn(db, effort, pulled);
       });

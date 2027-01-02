@@ -31,6 +31,8 @@ export interface SimulationOptions {
   readonly mixedApps?: boolean;
   /** Makes each device's store; in memory when left out. */
   readonly makeStore?: () => DeviceStore;
+  /** An empty server; in memory when left out. It must know the devices by their names. */
+  readonly server?: VersionServer;
 }
 
 const HOUR = 3_600_000;
@@ -51,7 +53,7 @@ export class Simulation {
 
   constructor(private readonly options: SimulationOptions) {
     this.random = seededRandom(options.seed);
-    this.server = createMemoryServer({ sha256: options.sha256 });
+    this.server = options.server ?? createMemoryServer({ sha256: options.sha256 });
     const names = ['ipad', 'mac', 'phone'].slice(0, options.devices);
     this.devices = names.map(
       (name) => new Device(name, this.server, options.sha256, options.makeStore?.()),
