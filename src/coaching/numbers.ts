@@ -184,6 +184,14 @@ const DOSE_NUMBERS = {
 const LOAD_NUMBERS = {
   /** A lift trained within this many days has a load to start from. Longer is a gap. */
   recentHistoryDays: { ...BREAK_BAND_MAX_DAYS.none, basis: 'sourced', sourceKind: 'paper' },
+  /**
+   * How far back from a lift's last day to look for where it stood before a break. An easy week is
+   * light on purpose and the history does not mark it.
+   */
+  loadBeforeBreakDays: ourChoice(
+    21,
+    'Three weeks reach past an easy week at the end of a block, so it is not read as a loss.',
+  ),
   findItTopSetRir: ourChoice(
     FEELER_DEFAULT_TOP_SET_RIR.value,
     'From the find-a-weight steps of VW-1056: stop with 3 to 4 reps left.',

@@ -10,6 +10,8 @@ it.each([
   ['progression', () => import('../progression.js')],
   ['return-cap', () => import('../return-cap.js')],
   ['swap-check', () => import('../swap-check.js')],
+  ['week-changes', () => import('../week-changes.js')],
+  ['week-days', () => import('../week-days.js')],
   ['ramp-class', () => import('../../exercises/ramp-class.js')],
   ['lint-plan', () => import('../../plan/lint-plan.js')],
 ])('%s loads without the device SDK', async (_name, load) => {
