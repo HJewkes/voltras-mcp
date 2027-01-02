@@ -107,7 +107,8 @@ const isWholeWeekMissed = (
   today >= addDays(week.startsOn, DAYS_IN_WEEK) &&
   missed.length === week.days.filter(isTraining).length;
 
-const musclesOf = (exerciseId: string): TitanMuscleGroup[] =>
+/** The muscles a lift's sets count toward. None for a lift the catalog does not know. */
+export const musclesOf = (exerciseId: string): TitanMuscleGroup[] =>
   targetMuscles(attributionOfExercise({ id: exerciseId, muscleGroups: [] }));
 
 const musclesOfDay = (day: PlannedDay): TitanMuscleGroup[] =>
@@ -295,7 +296,7 @@ function dropDay(week: PlannedWeek, day: PlannedDay, why: WhyDropped): DayChange
   return { ...baseOf('drop_day', week, day), kind: 'drop_day', reason };
 }
 
-const LOADS_STAY: Reason = {
+export const LOADS_STAY: Reason = {
   code: 'missed_day_keeps_loads',
   text: 'A missed day is not a failed one, so it lowers no load.',
   numbers: [],
