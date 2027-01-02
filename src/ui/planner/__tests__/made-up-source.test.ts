@@ -1,3 +1,5 @@
+// MUTATION CONTROL: `made-up-source.test.mutations.json`.
+
 import { describe, expect, it } from 'vitest';
 
 import { createMadeUpSource, type Keeper } from '../made-up/source.js';
