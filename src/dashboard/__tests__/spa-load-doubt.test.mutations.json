@@ -3,7 +3,7 @@
   "mutations": [
     {
       "name": "a doubt stays on a lift that cannot meet it",
-      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "file": "src/ui/control/load-doubt.ts",
       "find": "doubt.slots.some((slot) => used.includes(slot)) ? doubt : null",
       "replace": "doubt",
       "kills": [
@@ -13,7 +13,7 @@
     },
     {
       "name": "a doubt is lost where the units are not named",
-      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "file": "src/ui/control/load-doubt.ts",
       "find": "if (doubt === null || ofLift === undefined) return doubt;",
       "replace": "if (doubt === null || ofLift === undefined) return null;",
       "kills": [
@@ -24,7 +24,7 @@
     },
     {
       "name": "a set on the doubted unit is not seen",
-      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "file": "src/ui/control/load-doubt.ts",
       "find": "[...ofLift, ...inSet.map(({ slotId }) => slotId)]",
       "replace": "[...ofLift]",
       "kills": [
@@ -33,7 +33,7 @@
     },
     {
       "name": "every unit in doubt must be in the lift",
-      "file": "src/dashboard/spa/control/load-doubt.ts",
+      "file": "src/ui/control/load-doubt.ts",
       "find": "doubt.slots.some((slot)",
       "replace": "doubt.slots.every((slot)",
       "kills": ["is there for a lift on either unit when both are in doubt"]
