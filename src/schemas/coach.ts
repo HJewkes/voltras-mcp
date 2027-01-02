@@ -87,6 +87,10 @@ export const PlanBlockRollOverInput = PlanWeekReviewInput.extend({
   startsOn: LocalDate.optional(),
   lightBlock: z.boolean().optional(),
   daysWanted: z.number().int().min(1).max(7).optional(),
+  changePriority: z
+    .object({ ref: z.string().min(1), to: z.string().min(1) })
+    .strict()
+    .optional(),
 }).strict();
 
 export const PlanWeekAnswerChangeInput = z

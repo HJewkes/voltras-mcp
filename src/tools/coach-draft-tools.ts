@@ -39,6 +39,7 @@ import {
 } from './coach-draft-write.js';
 import { rollOverFromStore, type RolloverRequest } from './coach-rollover-input.js';
 import { readCoachInput } from './coach-input.js';
+import { storeDeclaration } from './goal-tools.js';
 import { wrapHandler } from './helpers.js';
 import { placedBlocks } from './plan-schedule-tools.js';
 
@@ -220,16 +221,20 @@ const laterLift = ({ exerciseId, sets, repsLow, repsHigh, rir, load }: DraftLift
 type StoredDraft = {
   readonly request: DraftRequest | RolloverRequest;
   readonly draft: BlockDraft;
+  /** A rollover's only: the stored priorities it was drafted from. */
+  readonly priorities?: unknown;
 };
 
 /** The same request drafted from today's facts, by the rule that drafted it first. */
 async function draftAgain(
   state: ServerState,
   { code, inputs }: StoredAdvisoryDecision,
-): Promise<DraftResult> {
-  return code === BLOCK_ROLLOVER_CODE
-    ? (await rollOverFromStore(state, inputs.request as RolloverRequest)).draft
-    : draftFromStore(state, inputs.request as DraftRequest);
+): Promise<{ readonly result: DraftResult; readonly priorities?: unknown }> {
+  if (code !== BLOCK_ROLLOVER_CODE) {
+    return { result: await draftFromStore(state, inputs.request as DraftRequest) };
+  }
+  const { result, priorities } = await rollOverFromStore(state, inputs.request as RolloverRequest);
+  return { result: result.draft, priorities };
 }
 
 async function answerDraft(state: ServerState, input: DraftAnswer): Promise<object> {
@@ -243,8 +248,9 @@ async function answerDraft(state: ServerState, input: DraftAnswer): Promise<obje
     const { request, draft } = row.inputs as unknown as StoredDraft;
     await assertStillTrue(inside, row);
     const program = await programFor(inside, input.programId);
-    const { lightBlock: light } = request as Partial<RolloverRequest>;
+    const { lightBlock: light, changePriority } = request as Partial<RolloverRequest>;
     const block = await writeBlock(inside, program, { ...request, draft, light }, input.name);
+    if (changePriority !== undefined) await storePriority(inside, changePriority, block.id);
     await record(inside, row, 'accepted', block.id);
     const endsOn = endsOnOf(request.startsOn, draft);
     return {
@@ -257,6 +263,28 @@ async function answerDraft(state: ServerState, input: DraftAnswer): Promise<obje
     };
   });
 }
+
+/** The old one is kept up rather than retired, so its goals and its history stay. */
+async function storePriority(
+  state: ServerState,
+  { ref, to }: NonNullable<RolloverRequest['changePriority']>,
+  blockId: string,
+): Promise<void> {
+  const live = await state.store.listPriorities(LOCAL_USER_ID);
+  const old = live.find((one) => one.ref === ref && one.level === 'specialize');
+  if (old === undefined) throw outOfDate();
+  const items = [
+    { kind: old.kind, ref, level: 'maintain' as const },
+    { kind: 'muscle' as const, ref: to, level: 'specialize' as const },
+  ];
+  await storeDeclaration(state, { items, blockId }, new Date().toISOString());
+}
+
+const outOfDate = (): ToolError =>
+  new ToolError(
+    'DRAFT_OUT_OF_DATE',
+    'Something this draft rests on has changed since it was made. Draft again and show the new one.',
+  );
 
 async function requireOpenDraft(
   { store }: ServerState,
@@ -290,19 +318,17 @@ async function record(
 
 /** Refuses a draft with an open question, or one today's facts would draft differently. */
 async function assertStillTrue(state: ServerState, row: StoredAdvisoryDecision): Promise<void> {
-  const { request, draft } = row.inputs as unknown as StoredDraft;
+  const { request, draft, priorities } = row.inputs as unknown as StoredDraft;
   if ((request.avoid ?? null) === null) {
     throw new ToolError(
       'AVOID_NOT_ASKED',
       "Ask which movements to avoid, then draft again. 'None' is an answer too.",
     );
   }
-  const again = await draftAgain(state, row);
+  const { result: again, priorities: now } = await draftAgain(state, row);
   if (!again.ok) throw new ToolError('DRAFT_OUT_OF_DATE', `${again.why.text} Draft again.`);
-  if (JSON.stringify(again.draft.weeks) !== JSON.stringify(draft.weeks)) {
-    throw new ToolError(
-      'DRAFT_OUT_OF_DATE',
-      'Something this draft rests on has changed since it was made. Draft again and show the new one.',
-    );
-  }
+  const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  if (!isSame(again.draft.weeks, draft.weeks)) throw outOfDate();
+  const changesPriority = (request as Partial<RolloverRequest>).changePriority !== undefined;
+  if (changesPriority && !isSame(now, priorities)) throw outOfDate();
 }

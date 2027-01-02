@@ -8,10 +8,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { HISTORY_SEED_EXERCISES } from '../../exercises/history-seed-catalog.js';
 import { SEED_CABLE_EXERCISES } from '../../exercises/seed-catalog.js';
 import { openTestStore, type SessionStore } from '../../store/__tests__/open-test-store.js';
+import { SqliteSessionStore } from '../../store/sqlite-store.js';
 import { LOCAL_USER_ID, type StoredPlannedExercise } from '../../store/types.js';
 import { registerCoachDraftTools } from '../coach-draft-tools.js';
 import { BLOCK_ROLLOVER_CODE } from '../coach-draft-write.js';
-import { registerCoachRolloverTools } from '../coach-rollover-tools.js';
+import {
+  registerCoachRolloverTools,
+  takeRolloverOffer,
+  type TakenOffer,
+} from '../coach-rollover-tools.js';
 import { readBlock } from '../coach-week-input.js';
 import { liftedOn, storeOnlyState } from './coach-store.js';
 
@@ -149,7 +154,7 @@ async function trainedDay(at: number, weekday: 'Monday' | 'Thursday', lbs: numbe
   });
 }
 
-const pressPriority = (): Promise<unknown> =>
+const pressPriority = (mesosHeld = 1): Promise<unknown> =>
   store.putPriority({
     id: 'priority',
     userId: LOCAL_USER_ID,
@@ -158,7 +163,7 @@ const pressPriority = (): Promise<unknown> =>
     ref: PRESS,
     level: 'specialize',
     declaredAt: '2026-03-01T12:00:00.000Z',
-    mesosHeld: 1,
+    mesosHeld,
   });
 
 async function firstWeekRows(blockId: string): Promise<StoredPlannedExercise[]> {
@@ -319,5 +324,91 @@ describe('the answer to a rollover', () => {
 
     expect(block.focus).toBe('deload');
     expect(await store.getTrainingWeeksForBlock(block.id)).toHaveLength(3);
+  });
+});
+
+describe('taking an offer', () => {
+  const ARMS: TakenOffer = { kind: 'change_priority', ref: PRESS, to: 'arms' };
+  const take = (draftId: string, offer: TakenOffer) =>
+    takeRolloverOffer(storeOnlyState(store), { draftId, offer });
+  const levels = async () =>
+    (await store.listPriorities(LOCAL_USER_ID)).map(({ ref, level }) => [ref, level]);
+
+  it('gives a new draft with the priority changed, and stores nothing of it yet', async () => {
+    await pressPriority(2);
+    const { draftId } = await rollOver();
+
+    const taken = await take(draftId, ARMS);
+
+    expect(taken.draftId).not.toBe(draftId);
+    expect(taken.result.priorityChange).toMatchObject({ from: PRESS, to: 'arms' });
+    expect(taken.result.offers).toEqual([]);
+    expect(await levels()).toEqual([[PRESS, 'specialize']]);
+    expect((await rollovers()).every(({ userResponse }) => userResponse === undefined)).toBe(true);
+  });
+
+  it.each(['chest', 'back', 'legs', 'shoulders', 'arms'])('can put %s first', async (to) => {
+    await pressPriority(2);
+
+    const { result } = await take((await rollOver()).draftId, { ...ARMS, to } as TakenOffer);
+
+    expect(result).toMatchObject({ priorityChange: { to }, draft: { ok: true } });
+  });
+
+  it('changes the stored priority with the yes, and keeps the old one up', async () => {
+    await pressPriority(2);
+    const taken = await take((await rollOver()).draftId, ARMS);
+
+    const { block } = await answer(taken.draftId!);
+
+    expect(block.id).toBeDefined();
+    expect(new Map((await levels()) as [string, string][])).toEqual(
+      new Map([
+        [PRESS, 'maintain'],
+        ['arms', 'specialize'],
+      ]),
+    );
+  });
+
+  it('refuses the yes when the stored priority changed meanwhile, and writes nothing', async () => {
+    await pressPriority(2);
+    const taken = await take((await rollOver()).draftId, ARMS);
+    await pressPriority(3);
+
+    expect((await answer(taken.draftId!)).code).toBe('DRAFT_OUT_OF_DATE');
+    expect(await blocks()).toHaveLength(1);
+    expect(await levels()).toEqual([[PRESS, 'specialize']]);
+  });
+
+  it('leaves the priority alone when a later write fails', async () => {
+    await pressPriority(2);
+    const taken = await take((await rollOver()).draftId, ARMS);
+    vi.spyOn(SqliteSessionStore.prototype, 'answerAdvisoryIfOpen').mockRejectedValue(
+      new Error('disk full'),
+    );
+
+    await answer(taken.draftId!);
+
+    expect(await levels()).toEqual([[PRESS, 'specialize']]);
+    expect(await blocks()).toHaveLength(1);
+  });
+
+  it('refuses an offer the draft did not make', async () => {
+    const { draftId } = await rollOver();
+
+    await expect(take(draftId, { kind: 'light_block' })).rejects.toMatchObject({
+      code: 'OFFER_NOT_MADE',
+    });
+  });
+
+  it('refuses a muscle nobody knows, and a draft already answered', async () => {
+    await pressPriority(2);
+    const { draftId } = await rollOver();
+    await expect(take(draftId, { ...ARMS, to: 'wings' } as TakenOffer)).rejects.toMatchObject({
+      code: 'UNKNOWN_MUSCLE',
+    });
+    await answer(draftId);
+
+    await expect(take(draftId, ARMS)).rejects.toMatchObject({ code: 'ADVISORY_ALREADY_ANSWERED' });
   });
 });

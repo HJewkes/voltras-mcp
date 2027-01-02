@@ -40,6 +40,7 @@ export interface RolloverRequest extends WeekFacts {
   readonly reports: readonly LifterReport[];
   readonly lightBlock?: boolean;
   readonly daysWanted?: number;
+  readonly changePriority?: { readonly ref: string; readonly to: string };
 }
 
 class ToolError extends UserFacingError {
@@ -60,7 +61,7 @@ export async function resolveRollover(state: ServerState, asked: Asked): Promise
     throw new ToolError('BLOCK_NOT_OVER', `${block.name} runs until ${endsOn}. Finish it first.`);
   }
   const { said } = await readBlock(state, block.id, today);
-  const { lightBlock, daysWanted } = asked;
+  const { lightBlock, daysWanted, changePriority } = asked;
   return {
     ...factsIn(said),
     ...factsIn(asked as WeekFacts),
@@ -70,6 +71,7 @@ export async function resolveRollover(state: ServerState, asked: Asked): Promise
     reports: (asked.reports ?? []).map((report) => ({ ...report, on: report.on ?? today })),
     ...(lightBlock === undefined ? {} : { lightBlock }),
     ...(daysWanted === undefined ? {} : { daysWanted }),
+    ...(changePriority === undefined ? {} : { changePriority }),
   };
 }
 
@@ -99,15 +101,22 @@ function firstMondayAfter(endsOn: string, today: string): string {
 
 // --- the rollover ---
 
+export interface RolloverRead {
+  /** As stored now, before any change the lifter chose. */
+  readonly priorities: RolloverInput['priorities'];
+  readonly result: RolloverResult;
+}
+
 export async function rollOverFromStore(
   state: ServerState,
   request: RolloverRequest,
-): Promise<RolloverResult> {
-  return rollOverBlock(await readRollover(state, request));
+): Promise<RolloverRead> {
+  const input = await readRollover(state, request);
+  return { priorities: input.priorities, result: rollOverBlock(input) };
 }
 
 async function readRollover(state: ServerState, request: RolloverRequest): Promise<RolloverInput> {
-  const { fromBlockId: blockId, goal, startsOn, lightBlock, daysWanted } = request;
+  const { fromBlockId: blockId, goal, startsOn, lightBlock, daysWanted, changePriority } = request;
   const today = todayLocal();
   if (startsOn < mondayOf(today)) {
     throw new ToolError('START_IN_PAST', `${startsOn} is before this week. Pick a later Monday.`);
@@ -139,6 +148,7 @@ async function readRollover(state: ServerState, request: RolloverRequest): Promi
     chosen: {
       ...(lightBlock === undefined ? {} : { lightBlock }),
       ...(daysWanted === undefined ? {} : { days: daysWanted }),
+      ...(changePriority === undefined ? {} : { priority: changePriority }),
     },
   };
 }

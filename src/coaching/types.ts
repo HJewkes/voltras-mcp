@@ -474,7 +474,12 @@ export interface RolloverInput extends CoachInput {
   /** Answers to the block's weekly changes. They say which weeks were eased. */
   readonly answered: WeekInput['answered'];
   /** Offers the lifter has said yes to. */
-  readonly chosen?: { readonly lightBlock?: boolean; readonly days?: number };
+  readonly chosen?: {
+    readonly lightBlock?: boolean;
+    readonly days?: number;
+    /** `ref` is the priority it changes, and `to` the muscle to put first instead. */
+    readonly priority?: { readonly ref: string; readonly to: string };
+  };
   /** The next block's local Monday, and the blocks already placed around it. */
   readonly nextStartsOn: string;
   readonly placed: readonly PlacedBlock[];
@@ -497,6 +502,12 @@ export interface RolloverResult {
   }[];
   readonly attendance: { readonly planned: number; readonly done: number };
   readonly offers: readonly RolloverOffer[];
+  /** What accepting the draft does to the priorities as well, to be said before the yes. */
+  readonly priorityChange: {
+    readonly from: string;
+    readonly to: string;
+    readonly reason: Reason;
+  } | null;
   /** Editable before drafting. */
   readonly next: BlockDraftInput;
   /** `draftBlock(next)`, never a second drafter. */

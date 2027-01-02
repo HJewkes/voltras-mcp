@@ -24,6 +24,10 @@ import type {
 } from './types.js';
 import { plain, reasonOf } from './week-context.js';
 import { missedDays } from './week-days.js';
+import { nameOf } from './week-swaps.js';
+
+/** A priority is a muscle or a lift. */
+const priorityName = (ref: string): string => plain(nameOf(ref));
 
 // --- goals ---
 
@@ -67,17 +71,24 @@ function lightBlockOffer({ input, hadBreak }: EndedBlock): RolloverOffer[] {
   return [{ kind: 'light_block', weeks, reason: reasonOf('offer_light_block', text, numbers) }];
 }
 
-function priorityOffers({ priorities }: RolloverInput): RolloverOffer[] {
+function priorityOffers({ priorities }: BlockDraftInput): RolloverOffer[] {
   return priorities
     .filter(
       ({ level, blocksHeld }) =>
         level === 'specialize' && blocksHeld >= COACH_NUMBERS.blocksBeforePriorityChange.value,
     )
     .map(({ ref, blocksHeld }) => {
-      const text = `You have put ${plain(ref)} first for ${blocksHeld} blocks. Keep it, or pick something else to put first.`;
+      const text = `You have put ${priorityName(ref)} first for ${blocksHeld} blocks. Keep it, or pick something else to put first.`;
       const numbers = ['blocksBeforePriorityChange'] as const;
       return { kind: 'change_priority', ref, reason: reasonOf('offer_priority', text, numbers) };
     });
+}
+
+function priorityChangeOf({ chosen }: RolloverInput): RolloverResult['priorityChange'] {
+  if (chosen?.priority === undefined) return null;
+  const { ref: from, to } = chosen.priority;
+  const text = `Accepting this draft also puts ${plain(to)} first in place of ${priorityName(from)}.`;
+  return { from, to, reason: reasonOf('priority_changes', text) };
 }
 
 function dayOffers(
@@ -92,7 +103,7 @@ function dayOffers(
   if (!wentOften(attendance)) {
     const to = from - COACH_NUMBERS.daysRemovedForLowAttendance.value;
     if (to < 1 || daysReliable < from) return [];
-    const text = `You trained ${done} of the ${planned} planned days. ${to} days a week may fit better.`;
+    const text = `You trained ${done} of the ${planned} planned days. ${to === 1 ? '1 day' : `${to} days`} a week may fit better.`;
     const numbers = ['attendanceForSameDays', 'daysRemovedForLowAttendance'] as const;
     return [{ kind: 'days', from, to, reason: reasonOf('offer_fewer_days', text, numbers) }];
   }
@@ -100,7 +111,7 @@ function dayOffers(
   const isSteady = steadyBlocks(pastBlocks.filter(({ light }) => !light)) >= needed;
   const to = from + COACH_NUMBERS.mostDaysAdded.value;
   if (!isSteady || daysReliable < to || to > COACH_NUMBERS.mostTrainingDays.value) return [];
-  const text = `You have held ${from} days a week for ${needed} blocks and can make ${daysReliable}. You could go to ${to}.`;
+  const text = `You have held ${from === 1 ? '1 day' : `${from} days`} a week for ${needed} blocks and can make ${daysReliable}. You could go to ${to}.`;
   const numbers = ['steadyBlocksBeforeAddedDay', 'mostDaysAdded'] as const;
   return [{ kind: 'days', from, to, reason: reasonOf('offer_more_days', text, numbers) }];
 }
@@ -193,7 +204,12 @@ export function rollOverBlock(input: RolloverInput): RolloverResult {
     goals: input.goals.map((goal) => ({ ...goal, reason: verdictReason(goal.verdict) })),
     lifts: choices.lifts,
     attendance,
-    offers: [...lightBlockOffer(block), ...priorityOffers(input), ...dayOffers(block, attendance)],
+    offers: [
+      ...lightBlockOffer(block),
+      ...priorityOffers(block.base),
+      ...dayOffers(block, attendance),
+    ],
+    priorityChange: priorityChangeOf(input),
     next,
     draft: draftBlock(next),
   };

@@ -55,7 +55,23 @@ function baseOf(input: RolloverInput): BlockDraftInput {
     answered: _answered,
     ...rest
   } = input;
-  return { ...rest, startsOn, daysWanted: chosen?.days ?? daysAWeek(plan) };
+  return {
+    ...rest,
+    priorities: prioritiesNext(input),
+    startsOn,
+    daysWanted: chosen?.days ?? daysAWeek(plan),
+  };
+}
+
+/** The one that was first is kept up, and the new one starts its count of blocks. */
+function prioritiesNext({ priorities, chosen }: RolloverInput): RolloverInput['priorities'] {
+  const change = chosen?.priority;
+  if (change === undefined) return priorities;
+  const { ref, to } = change;
+  const others = priorities
+    .filter((one) => one.kind !== 'muscle' || one.ref !== to)
+    .map((one) => (one.ref === ref ? { ...one, level: 'maintain' as const } : one));
+  return [...others, { kind: 'muscle', ref: to, level: 'specialize', blocksHeld: 0 }];
 }
 
 const daysAWeek = (plan: readonly PlannedWeek[]): number =>
