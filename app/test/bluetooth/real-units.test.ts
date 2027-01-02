@@ -61,6 +61,7 @@ describe('off', () => {
     expect(REAL_UNITS_LEVEL).toBe('off');
     expect(UNIT_SETTINGS.VOLTRA_ADAPTER).toBe('mock');
     expect(UNIT_CONTROLS.units).toBe('practice');
+    expect(UNIT_CONTROLS.label).toBe('Practice units');
     expect(open).toHaveBeenCalledTimes(1);
     expect(mockLibraryLoaded).not.toHaveBeenCalled();
   });
@@ -81,7 +82,7 @@ describe('off', () => {
     expect(mockLibraryLoaded).not.toHaveBeenCalled();
     expect(logged).toEqual([
       '[WARN] real units: the build names no known level',
-      '[INFO] real units: off',
+      '[INFO] Practice units in use, real units: off',
     ]);
   });
 
@@ -114,7 +115,11 @@ describe.each(['workout', 'load'] as const)('%s', (level) => {
     expect(mockLibraryLoaded).toHaveBeenCalledTimes(1);
     expect(mockRadioOpened).not.toHaveBeenCalled();
     expect(UNIT_CONTROLS.units).toBe('real');
-    expect(UNIT_SETTINGS).toEqual({ VOLTRA_ADAPTER: 'node', VMCP_DASHBOARD_CONTROL: level });
+    expect(UNIT_CONTROLS.label).toBe('Real units');
+    expect(UNIT_SETTINGS).toMatchObject({
+      VOLTRA_ADAPTER: 'node',
+      VMCP_DASHBOARD_CONTROL: level,
+    });
   });
 
   test('stays as it was when the app started, and is in the log', () => {
@@ -123,7 +128,7 @@ describe.each(['workout', 'load'] as const)('%s', (level) => {
     setting.level = 'off';
     started.openUnitManager(practice().open);
     expect(started.REAL_UNITS_LEVEL).toBe(level);
-    expect(logged).toEqual([`[INFO] real units: ${level}`]);
+    expect(logged).toEqual([`[INFO] Real units in use, real units: ${level}`]);
     expect(() => Object.assign(started.UNIT_SETTINGS, { VOLTRA_ADAPTER: 'mock' })).toThrow();
     expect(() => Object.assign(started.UNIT_CONTROLS, { groups: [] })).toThrow();
   });

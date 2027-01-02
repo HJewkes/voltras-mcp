@@ -13,18 +13,12 @@ import type { AppSignal, KeptSet } from '../../runtime/leaving';
 import { startRuntime, stopRuntime, type Runtime, type RuntimeSync } from '../../runtime/runtime';
 import { openAppDriver } from '../../store/expo-driver';
 import type { Kit } from '../kit';
-import {
-  breakLink,
-  endSetOnUnit,
-  installPracticePair,
-  lift,
-  liveLinks,
-  reportAllSettings,
-  SIDES,
-  turnOn,
-  unitId,
-  type Side,
-} from './practice-pair';
+import type { PracticePair } from '../../runtime/practice-units';
+import type { Side } from '../../runtime/units';
+
+const SIDES = ['left', 'right'] as const;
+const unitId = (side: Side): string => `practice-${side}`;
+const QUICK = { pull: 0.4, lower: 0.4, rest: 0.1 };
 
 const DATABASE = 'made-up-workout.sqlite';
 const PRESS = 'cable-chest-press';
@@ -53,6 +47,10 @@ const app: AppSignal = {
     return () => phone.listeners.delete(listener);
   },
 };
+
+/** The units of the app that was started last. */
+let practice: PracticePair;
+let units: Runtime['units'];
 
 const spoken: string[] = [];
 const PARTS = {
@@ -93,6 +91,9 @@ async function seedPlan({ store }: ServerState): Promise<void> {
 async function startApp(sync?: RuntimeSync): Promise<Runtime> {
   const runtime = await startRuntime(sync === undefined ? PARTS : { ...PARTS, sync });
   if (runtime === null) throw new Error('the runtime was stopped while it started');
+  practice = runtime.practice!;
+  units = runtime.units;
+  for (const unit of practice.units) unit.pace = QUICK;
   return runtime;
 }
 
@@ -134,9 +135,10 @@ const liveOf = (state: ServerState, side: Side) => state.slots.get(side)!.live;
 /** Says which unit is which, one at a time, as a lifter does the first time. */
 async function connectBoth(state: ServerState): Promise<void> {
   for (const side of SIDES) {
-    turnOn(side);
-    await tap(state, 'connect', { onlySide: side });
-    reportAllSettings(state, side);
+    await units.connect(side);
+    if (state.slots.get(side)?.client.connectedDeviceId !== unitId(side)) {
+      throw new Error(`${side}: ${JSON.stringify(units.current().answer)}`);
+    }
   }
 }
 
@@ -149,7 +151,7 @@ async function applyOffer(state: ServerState): Promise<void> {
 /** Lifts on both units. Their own reps open the sets, which stay open. */
 async function liftBoth(state: ServerState): Promise<void> {
   if (SIDES.some((side) => liveOf(state, side).set)) throw new Error('a set was open already');
-  await Promise.all(SIDES.map((side) => lift(side, REPS[side])));
+  await Promise.all(SIDES.map((side) => practice[side].lift(REPS[side])));
 }
 
 /**
@@ -158,15 +160,16 @@ async function liftBoth(state: ServerState): Promise<void> {
  */
 async function loadUnrecorded(state: ServerState, side: Side): Promise<void> {
   const slot = state.slots.get(side)!;
-  await slot.client.startRecording();
+  practice[side].load();
   await until(`the ${side} unit is loaded`, () => readSlotLoadState(slot) === 'loaded');
   state.loadMemory!.records.delete(unitId(side));
   await state.store.removeLoadRecord(unitId(side));
 }
 
-async function endSets(state: ServerState): Promise<void> {
+/** Whole sets, each loaded and ended on the unit itself. */
+async function trainBoth(state: ServerState): Promise<void> {
   const done = SIDES.map((side) => liveOf(state, side).snapshotCompletedSets().length);
-  for (const side of SIDES) endSetOnUnit(state, side, REPS[side]);
+  await Promise.all(SIDES.map((side) => practice[side].doSet(REPS[side])));
   await until('both sets closed', () =>
     SIDES.every((side, i) => liveOf(state, side).snapshotCompletedSets().length > done[i]!),
   );
@@ -208,13 +211,10 @@ async function trainFirstLift(state: ServerState): Promise<void> {
   await connectBoth(state);
   await tap(state, 'start-workout', { workoutId: (await state.control!.workoutOffer())!.id });
   await applyOffer(state);
-  await liftBoth(state);
-  await endSets(state);
+  await trainBoth(state);
 }
 
 export function wholeWorkout({ describe, it, expect }: Kit): void {
-  installPracticePair();
-
   /** A new database, and units nobody has named. */
   async function inNewApp(
     body: (state: ServerState, runtime: Runtime) => Promise<void>,
@@ -249,8 +249,7 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
         });
         await tap(state, 'next-exercise', { exerciseId: FLY });
         await applyOffer(state);
-        await liftBoth(state);
-        await endSets(state);
+        await trainBoth(state);
         expect(await control!.restNext(await control!.nextExercise())).toMatchObject({
           exerciseId: FLY,
           setNumber: 2,
@@ -283,7 +282,7 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
         await until('the load is on record', () => state.loadMemory!.records.size === 1);
         await loadUnrecorded(state, 'right');
         await stopRuntime();
-        expect(liveLinks()).toBe(0);
+        expect(practice.units.map(({ isConnected }) => isConnected)).toEqual([false, false]);
 
         const again = await start();
 
@@ -306,8 +305,7 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
           SIDES.map((side) => ({ side, weightLbs: 25 })),
         );
 
-        turnOn(...SIDES);
-        expect(liveLinks()).toBe(0);
+        expect(practice.units.map(({ isConnected }) => isConnected)).toEqual([false, false]);
         await tap(again, 'connect');
         for (const side of SIDES) {
           expect(again.slots.get(side)!.client.connectedDeviceId).toBe(unitId(side));
@@ -354,24 +352,18 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
       }));
 
     it('goes on without a unit that dropped, also after a restart', () =>
-      inNewApp(async (state, { units }) => {
-        for (const side of SIDES) {
-          turnOn(side);
-          await units.connect(side);
-          expect(state.slots.get(side)!.client.connectedDeviceId).toBe(unitId(side));
-          reportAllSettings(state, side);
-        }
+      inNewApp(async (state) => {
+        await connectBoth(state);
         const workoutId = (await state.control!.workoutOffer())!.id;
         await loadUnrecorded(state, 'left');
-        breakLink('left');
-        await until('the link is lost', () => liveLinks() === 1);
+        practice.left.turnOff();
         expect(await refusal(state, 'start-workout', { workoutId })).toBe('engaged');
 
         expect(await units.goOnWithout(unitId('left'))).toMatchObject({ outcome: 'ok' });
         await stopRuntime();
         const again = await startApp();
         expect(again.units.current().units[0]).toMatchObject({ side: 'left', isSetAside: true });
-        turnOn('right');
+        practice.left.turnOff();
         expect(await again.units.connect()).toMatchObject({ error: 'connect_incomplete' });
         expect(await refusal(again.state, 'start-workout', { workoutId })).toBe(null);
       }));

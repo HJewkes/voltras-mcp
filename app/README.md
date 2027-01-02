@@ -91,11 +91,15 @@ app was left (`leaving.ts`). A sync joins through `RuntimeSync`.
 `real-units.json` is the switch, and it says `off`. It is read as the app is built. No setting, link or
 environment variable changes it, and CI fails on any other committed value.
 
-| Level     | Units    | What the app can do                                             |
-| --------- | -------- | --------------------------------------------------------------- |
-| `off`     | Practice | Everything, on made-up units. No Bluetooth library in the build |
-| `workout` | Real     | Connect, start, next, skip, end and release. No load buttons    |
-| `load`    | Real     | The same, and the planned load and one step up or down          |
+| Level     | Units    | What the app can do                                          |
+| --------- | -------- | ------------------------------------------------------------ |
+| `off`     | Practice | Everything, on two made-up units. No Bluetooth library in it |
+| `workout` | Real     | Connect, start, next, skip, end and release. No load buttons |
+| `load`    | Real     | The same, and the planned load and one step up or down       |
+
+The made-up units are in `runtime/practice-units.ts`. They lift when `runtime.practice.doSet(reps)` says
+so, and a build with real units on does not hold them. Sides and left-out units are saved apart for each
+kind. A screen that says which units are in use shows `UNIT_CONTROLS.label`.
 
 Any other value counts as `off`. Release is there at every level, and a guided load at none. The level
 is in the log when the app starts.

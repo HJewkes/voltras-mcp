@@ -10,10 +10,9 @@ import { setAsideUnit } from '../../src/state/set-aside';
 import { swapSlots } from '../../src/state/slot-manager';
 import { finalizeSet, type IncompleteReason } from '../../src/tools/set-tools';
 import { Leaving, type AppSignal } from './leaving';
+import { UNIT_TEXTS } from './real-units';
 import { Units, type ConnectAnswer, type Side } from './units';
 
-/** The units the lifter goes on without, kept beside the saved sides. */
-const SET_ASIDE_TEXT = 'app/set-aside-units.json';
 const CONNECT = '/api/control/connect';
 
 /** Stores the sets that are open when the lifter stops using a unit, or the app. */
@@ -35,12 +34,20 @@ export class OpenSets {
   settled = (): Promise<unknown> => Promise.all(this.running);
 }
 
-export function makeUnits(state: ServerState, sets: OpenSets): Units {
+/** `haveOn` is told the side of the one unit that the lifter has on, for as long as a try lasts. */
+export function makeUnits(
+  state: ServerState,
+  sets: OpenSets,
+  haveOn?: (onlySide: Side | undefined) => void,
+): Units {
   return new Units({
     slots: () => state.slots.values(),
     sides: state.slotBindings,
     loadRecords: () => state.loadMemory?.records.values() ?? [],
-    connect: (onlySide) => tapConnect(state, onlySide),
+    connect: (onlySide) => {
+      haveOn?.(onlySide);
+      return tapConnect(state, onlySide).finally(() => haveOn?.(undefined));
+    },
     lease: state.lease,
     swapSlots: () => swapSlots(state),
     keepSet: (slotId) => sets.keep(slotId, 'unit_set_aside'),
@@ -49,8 +56,8 @@ export function makeUnits(state: ServerState, sets: OpenSets): Units {
       add: (deviceId) => setAsideUnit(state, deviceId),
     },
     saved: {
-      read: () => readTextFile(SET_ASIDE_TEXT),
-      write: (text) => replaceTextFile(SET_ASIDE_TEXT, text),
+      read: () => readTextFile(UNIT_TEXTS.setAside),
+      write: (text) => replaceTextFile(UNIT_TEXTS.setAside, text),
     },
     onProblem: log.warn,
   });

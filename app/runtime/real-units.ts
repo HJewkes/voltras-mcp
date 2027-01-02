@@ -19,18 +19,31 @@ export const REAL_UNITS_LEVEL: RealUnitsLevel =
 
 const isReal = REAL_UNITS_LEVEL !== 'off';
 
-/** What the engine is built with, for its `loadConfig`. It refuses every command above the level. */
-export const UNIT_SETTINGS = Object.freeze<Record<string, string>>(
+/**
+ * Where the app keeps what it knows of its units. Practice units and real ones never share a text.
+ * The practice names are the older ones, from before real units had any.
+ */
+export const UNIT_TEXTS = Object.freeze(
   isReal
-    ? { VOLTRA_ADAPTER: 'node', VMCP_DASHBOARD_CONTROL: REAL_UNITS_LEVEL }
-    : { VOLTRA_ADAPTER: 'mock', VMCP_MOCK_REPORTS_LOAD: 'on', VMCP_DASHBOARD_CONTROL: 'load' },
+    ? { sides: 'app/real-units/sides.json', setAside: 'app/real-units/set-aside.json' }
+    : { sides: 'app/.voltras/slot-bindings.json', setAside: 'app/set-aside-units.json' },
 );
+
+/** What the engine is built with, for its `loadConfig`. It refuses every command above the level. */
+export const UNIT_SETTINGS = Object.freeze<Record<string, string>>({
+  VMCP_SLOT_BINDINGS_PATH: UNIT_TEXTS.sides,
+  ...(isReal
+    ? { VOLTRA_ADAPTER: 'node', VMCP_DASHBOARD_CONTROL: REAL_UNITS_LEVEL }
+    : { VOLTRA_ADAPTER: 'mock', VMCP_MOCK_REPORTS_LOAD: 'on', VMCP_DASHBOARD_CONTROL: 'load' }),
+});
 
 /** A group of buttons. `workout` has Connect, Start, Next, Skip and End; `load` has both load taps. */
 export type ControlGroup = 'release' | 'workout' | 'load';
 
 export interface UnitControls {
   readonly units: 'practice' | 'real';
+  /** The words for it, wherever a screen says which units are in use. */
+  readonly label: 'Practice units' | 'Real units';
   /** A group that is not here has no place on a screen, not even a disabled one. */
   readonly groups: readonly ControlGroup[];
 }
@@ -39,6 +52,7 @@ const hasLoad = REAL_UNITS_LEVEL !== 'workout';
 
 export const UNIT_CONTROLS: UnitControls = Object.freeze({
   units: isReal ? 'real' : 'practice',
+  label: isReal ? 'Real units' : 'Practice units',
   groups: Object.freeze<ControlGroup[]>([
     'release',
     'workout',
@@ -49,7 +63,7 @@ export const UNIT_CONTROLS: UnitControls = Object.freeze({
 /** The manager for this run. Without real units it is the one `openPractice` gives. */
 export function openUnitManager(openPractice: () => VoltraManager): VoltraManager {
   if (wanted !== REAL_UNITS_LEVEL) log.warn('real units: the build names no known level');
-  log.info(`real units: ${REAL_UNITS_LEVEL}`);
+  log.info(`${UNIT_CONTROLS.label} in use, real units: ${REAL_UNITS_LEVEL}`);
   return withoutGuidedLoad(isReal ? openRadio() : openPractice());
 }
 
