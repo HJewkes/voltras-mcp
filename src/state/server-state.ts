@@ -76,6 +76,7 @@ import type { StallWatch } from './stall-watch.js';
 import type { ResourceNotifier } from './event-hub.js';
 import { claimBeforeRadioUse, UnitOwner } from './unit-owner.js';
 import { createPassiveScanState, type PassiveScanState } from './passive-scanner.js';
+import type { UnsavedSet } from './unsaved-sets.js';
 import { SlotBindingsStore } from './slot-bindings.js';
 import type { PushTimer } from '../tools/timer-tools.js';
 import { makeVoiceHolder, type VoiceListenerHolder } from './voice-holder.js';
@@ -338,6 +339,8 @@ export interface ServerState {
    */
   lease: WriteLease;
   store: SessionStore;
+  /** Finished sets the store has not taken yet, by set id. See `unsaved-sets.ts` (VW-1306). */
+  unsavedSets?: Map<string, UnsavedSet>;
   exercises: ExerciseService;
   /**
    * Publisher for `claude/channel` push events. One per process, wired by
