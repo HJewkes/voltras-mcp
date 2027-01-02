@@ -11,7 +11,7 @@ import type { SetHead, StoredPlannedExercise } from '../../../store/types.js';
 import { DEFAULT_STEP_LBS } from '../../../voice/weight-command.js';
 import type { PlanLoad, ReadAs, ReadLbs } from '../types.js';
 
-const EACH_UNIT: ReadAs = { scale: 'each_unit', reads: 'each_unit' };
+export const EACH_UNIT: ReadAs = { scale: 'each_unit', reads: 'each_unit' };
 const BAR_TOTAL: ReadAs = { scale: 'bar_total', reads: 'bar_total' };
 const EACH_DUMBBELL: ReadAs = { scale: 'free_weight', reads: 'each_dumbbell' };
 const WHOLE_WEIGHT: ReadAs = { scale: 'free_weight', reads: 'whole_weight' };

@@ -26,7 +26,7 @@ import {
   readDatedBlocks,
   readDay,
   readDone,
-  readEasy,
+  readLinks,
   type DatedBlock,
   type StoredDay,
   type StoredWeek,
@@ -59,7 +59,7 @@ async function readPlan(reads: Reads): Promise<Plan> {
     read,
     current: dated === undefined ? null : { dated, weeks },
     week: weeks.find(isNow) ?? null,
-    isEasy: await readEasy(reads, blocks),
+    isEasy: (await readLinks(reads, blocks)).isEasy,
   };
 }
 

@@ -154,7 +154,7 @@ export async function readDone(
 }
 
 /** A session's sets say its day only when it was never ended. */
-const dayDone = async (reads: Reads, session: StoredSession): Promise<string> =>
+export const dayDone = async (reads: Reads, session: StoredSession): Promise<string> =>
   dayOfSession(session, session.endedAt ? [] : await reads.setsOfSession(session.id));
 
 async function sessionsFor(reads: Reads, templateId: string): Promise<StoredSession[]> {
@@ -201,24 +201,37 @@ function plannedDayOf(day: StoredDay, { startsOn, endsOn }: CalendarWeek): Plann
 
 // --- easy weeks and breaks ---
 
-/** A session done for an easy week's workout, or on a day inside a dated easy week. */
-export async function readEasy(reads: Reads, blocks: readonly DatedBlock[]): Promise<IsEasy> {
+export interface IsEasyAndLinks {
+  /** A session done for an easy week's workout, or on a day inside a dated easy week. */
+  readonly isEasy: IsEasy;
+  /** The planned workout each session was done for. */
+  readonly links: ReadonlyMap<string, { readonly dayId: string; readonly name: string }>;
+}
+
+/** Archived programs too: what was done for them was done. */
+export async function readLinks(
+  reads: Reads,
+  blocks: readonly DatedBlock[],
+): Promise<IsEasyAndLinks> {
   const { store } = reads;
   const easyWeeks = blocks.flatMap(({ calendar }) => calendar.weeks.filter((w) => w.isDeload));
-  const linked = new Set<string>();
+  const links = new Map<string, { dayId: string; name: string }>();
+  const easy = new Set<string>();
   for (const program of await store.listTrainingPrograms({ includeArchived: true })) {
     for (const block of await store.getTrainingBlocksForProgram(program.id)) {
-      const weeks = await store.getTrainingWeeksForBlock(block.id);
-      for (const week of weeks.filter(({ isDeload }) => isDeload)) {
-        for (const { id } of await store.getWorkoutTemplatesForWeek(week.id)) {
-          const links = await store.getAssignmentsForTemplate(id);
-          for (const { sessionId } of links) linked.add(sessionId);
+      for (const week of await store.getTrainingWeeksForBlock(block.id)) {
+        for (const { id, name } of await store.getWorkoutTemplatesForWeek(week.id)) {
+          for (const { sessionId } of await store.getAssignmentsForTemplate(id)) {
+            links.set(sessionId, { dayId: id, name });
+            if (week.isDeload) easy.add(sessionId);
+          }
         }
       }
     }
   }
-  return (sessionId, on) =>
-    linked.has(sessionId) || easyWeeks.some((week) => week.startsOn <= on && on <= week.endsOn);
+  const isEasy: IsEasy = (sessionId, on) =>
+    easy.has(sessionId) || easyWeeks.some((week) => week.startsOn <= on && on <= week.endsOn);
+  return { isEasy, links };
 }
 
 export type BreakOn = (date: string) => ReEntryRead;

@@ -5,7 +5,7 @@
 import { groupExerciseIds } from '../../../dashboard/read-models/session-summary.js';
 import { isFreeWeightsSession } from '../../../dashboard/read-models/session-free-weights.js';
 import type { StoredSession, SetHead } from '../../../store/types.js';
-import type { PastWorkout } from '../types.js';
+import type { PastWorkout, PastWorkoutSummary } from '../types.js';
 import { minutesOf } from './dress.js';
 import { dayOfSession, doneSetsOf, effortsFor, type IsEasy } from './lift-days.js';
 import { liftOf, type Reads } from './reads.js';
@@ -53,28 +53,39 @@ export async function countSets(reads: Reads, sessions: readonly StoredSession[]
   return efforts.flat().length;
 }
 
+const timesOf = (
+  { on, name, sessions }: DoneWorkout,
+  isEasy: IsEasy,
+): Omit<PastWorkoutSummary, 'sets'> => ({
+  sessionId: sessions[0]!.id,
+  on,
+  name,
+  minutes: minutesOf(sessions.filter((session) => !isFreeWeightsSession(session))),
+  isEasy: sessions.some(({ id }) => isEasy(id, on)),
+});
+
+export async function summaryOf(
+  reads: Reads,
+  workout: DoneWorkout,
+  isEasy: IsEasy,
+): Promise<PastWorkoutSummary> {
+  return { ...timesOf(workout, isEasy), sets: await countSets(reads, workout.sessions) };
+}
+
 export async function pastWorkout(
   reads: Reads,
-  { on, name, sessions }: DoneWorkout,
+  workout: DoneWorkout,
   isEasy: IsEasy,
 ): Promise<PastWorkout> {
   const lifts = await Promise.all(
-    (await rowsByLift(reads, sessions)).map(async ([id, rows]) => ({
+    (await rowsByLift(reads, workout.sessions)).map(async ([id, rows]) => ({
       lift: liftOf(reads, id),
       sets: await doneSetsOf(reads, id, rows),
     })),
   );
   const done = lifts.filter(({ sets }) => sets.length > 0);
-  const timed = sessions.filter((session) => !isFreeWeightsSession(session));
-  return {
-    sessionId: sessions[0]!.id,
-    on,
-    name,
-    sets: done.reduce((sum, { sets }) => sum + sets.length, 0),
-    minutes: minutesOf(timed),
-    isEasy: sessions.some(({ id }) => isEasy(id, on)),
-    lifts: done,
-  };
+  const sets = done.reduce((sum, one) => sum + one.sets.length, 0);
+  return { ...timesOf(workout, isEasy), sets, lifts: done };
 }
 
 const liftIds = (sets: readonly SetHead[], own: string | undefined): string[] =>

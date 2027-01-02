@@ -1,7 +1,7 @@
 // The store as one page read sees it (VW-1298): each row is fetched once however many lifts and
 // weeks ask for it, and "now" does not move while the page is put together.
 
-import { localDate } from '../../../analytics/training-days.js';
+import { localDate, localMidnightIso } from '../../../analytics/training-days.js';
 import type { Exercise } from '../../../exercises/exercise-service.js';
 import { freeWeightOf } from '../../../coaching/pick-lifts.js';
 import { isLoggedLift } from '../../../exercises/logged-lift.js';
@@ -17,6 +17,7 @@ import {
   type SetHead,
   type UnitCoupling,
 } from '../../../store/types.js';
+import { addDays } from '../dates.js';
 import type { Lift } from '../types.js';
 
 export interface PlannerDeps {
@@ -40,8 +41,25 @@ const EVERY_SESSION = 1_000_000;
 
 export type Reads = ReturnType<typeof openReads>;
 
-export function openReads({ store, exercises, now }: PlannerDeps) {
+/** `isWholeLog`: the page looks at every workout, so every set is fetched at once. */
+export function openReads({ store, exercises, now }: PlannerDeps, isWholeLog = false) {
   const nowIso = now().toISOString();
+  const everySet = once(() => store.listSetHeads({ to: nowIso }));
+  const grouped = once(async (key) => {
+    const groups = new Map<string, SetHead[]>();
+    for (const set of await everySet('')) {
+      const id = set[key as 'sessionId' | 'exerciseId'];
+      if (id === undefined) continue;
+      const group = groups.get(id);
+      if (group === undefined) groups.set(id, [set]);
+      else group.push(set);
+    }
+    return groups;
+  });
+  const headsOf = async (key: 'sessionId' | 'exerciseId', id: string): Promise<SetHead[]> =>
+    isWholeLog
+      ? ((await grouped(key)).get(id) ?? [])
+      : store.listSetHeads({ [key]: id, to: nowIso });
   const setups = once((exerciseId) =>
     store.listExerciseSetups({ userId: LOCAL_USER_ID, exerciseId }),
   );
@@ -53,7 +71,7 @@ export function openReads({ store, exercises, now }: PlannerDeps) {
       ),
   );
   const sets = once(async (exerciseId) => {
-    const heads = await store.listSetHeads({ exerciseId, to: nowIso });
+    const heads = await headsOf('exerciseId', exerciseId);
     return withNeededReps({ store }, heads, await coupling(exerciseId));
   });
   /** One lift's own rows, for the readers that take a store. */
@@ -81,7 +99,12 @@ export function openReads({ store, exercises, now }: PlannerDeps) {
         liftStore.listExerciseChapters(exerciseId),
     },
     liftSets: sets,
-    setsOfSession: once((sessionId) => store.listSetHeads({ sessionId })),
+    setsOfSession: once((sessionId) => headsOf('sessionId', sessionId)),
+    /** Both local days are in it. */
+    setsBetween: (from: string, to: string): Promise<SetHead[]> =>
+      store.listSetHeads({ from: localMidnightIso(from), to: localMidnightIso(addDays(to, 1)) }),
+    /** Every lift ever done. */
+    liftsDone: async (): Promise<string[]> => [...(await grouped('exerciseId')).keys()],
     /** The owner's training sessions, oldest first. */
     trainingSessions: (): Promise<Map<string, StoredSession>> => training(''),
     session: once((sessionId) => store.getSession(sessionId)),

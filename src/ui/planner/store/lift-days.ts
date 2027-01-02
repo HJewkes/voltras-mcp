@@ -95,18 +95,27 @@ const setOf = ({ exercises }: Reads, exerciseId: string, repsLeft: RepsLeft) => 
 export function topSet(sets: readonly DoneSet[]): DoneSet | null {
   const loaded = sets.filter(({ load }) => load !== null);
   if (new Set(loaded.map(({ load }) => load!.reads)).size !== 1) return null;
-  return loaded.reduce((a, b) => ((b.load!.lbs - a.load!.lbs || b.reps - a.reps) > 0 ? b : a));
+  return loaded.reduce(heavier);
 }
 
-/**
- * A lift's days up to now that `isShown` keeps, oldest first. Records are judged against every day.
- */
-export async function readLiftDays(
+/** Of two sets whose loads count the same thing: the heavier, or the one with more reps. */
+export const heavier = (a: DoneSet, b: DoneSet): DoneSet =>
+  (b.load!.lbs - a.load!.lbs || b.reps - a.reps) > 0 ? b : a;
+
+export interface JudgedLift {
+  /** Every day, oldest first. What the lifter said was left is not read yet, so it is null. */
+  readonly days: readonly LiftDay[];
+  readonly restartedOn: readonly string[];
+  /** The same days with the reps left, which costs a read. */
+  dress(days: readonly LiftDay[]): Promise<LiftDay[]>;
+}
+
+/** A lift's days up to now, with its records marked. */
+export async function judgeLift(
   reads: Reads,
   exerciseId: string,
   isEasy: IsEasy,
-  isShown: (day: LiftDay, newer: readonly LiftDay[]) => boolean = () => true,
-): Promise<LiftDay[]> {
+): Promise<JudgedLift> {
   const coupling = await reads.coupling(exerciseId);
   const efforts = new Map<string, SetHead[]>();
   const found = [...(await rowsByDay(reads, exerciseId))]
@@ -119,16 +128,29 @@ export async function readLiftDays(
       const easy = rows.some(({ sessionId }) => isEasy(sessionId, on));
       return [{ on, sets, top: topSet(sets), isEasy: easy, isRecord: false }];
     });
-  const judged = withRecords(found, await restarts(reads, exerciseId));
-  const shown = judged.filter((day, i) => isShown(day, judged.slice(i + 1)));
-  const left = await repsLeftOf(
-    reads,
-    shown.flatMap(({ on }) => efforts.get(on)!),
-  );
-  return shown.map((day) => {
-    const sets = efforts.get(day.on)!.map(setOf(reads, exerciseId, left));
-    return { ...day, sets, top: topSet(sets) };
-  });
+  const restartedOn = await restarts(reads, exerciseId);
+  const dress = async (days: readonly LiftDay[]): Promise<LiftDay[]> => {
+    const left = await repsLeftOf(
+      reads,
+      days.flatMap(({ on }) => efforts.get(on)!),
+    );
+    return days.map((day) => {
+      const sets = efforts.get(day.on)!.map(setOf(reads, exerciseId, left));
+      return { ...day, sets, top: topSet(sets) };
+    });
+  };
+  return { days: withRecords(found, restartedOn), restartedOn, dress };
+}
+
+/** The days `isShown` keeps, oldest first. Records are judged against every day. */
+export async function readLiftDays(
+  reads: Reads,
+  exerciseId: string,
+  isEasy: IsEasy,
+  isShown: (day: LiftDay, newer: readonly LiftDay[]) => boolean = () => true,
+): Promise<LiftDay[]> {
+  const { days, dress } = await judgeLift(reads, exerciseId, isEasy);
+  return dress(days.filter((day, i) => isShown(day, days.slice(i + 1))));
 }
 
 async function rowsByDay(reads: Reads, exerciseId: string): Promise<Map<string, SetHead[]>> {
