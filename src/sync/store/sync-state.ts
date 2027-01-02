@@ -13,27 +13,34 @@ import { type DocumentHeads } from '../protocol.js';
 
 type Tracking = Pick<LocalDocument<unknown>, 'changes' | 'agreed' | 'sending'>;
 
-export function readPosition(db: SqlDriver): { epoch: string | null; position: number } {
+export function readPosition(
+  db: SqlDriver,
+  kind: string,
+): { epoch: string | null; position: number } {
   const row = db
-    .prepare('SELECT server_epoch AS epoch, pull_position AS position FROM sync_state')
-    .get() as { epoch: string | null; position: number } | undefined;
+    .prepare(
+      'SELECT server_epoch AS epoch, pull_position AS position FROM sync_state WHERE kind = ?',
+    )
+    .get(kind) as { epoch: string | null; position: number } | undefined;
   return row === undefined ? { epoch: null, position: 0 } : { ...row };
 }
 
-export function savePosition(db: SqlDriver, position: number): void {
+export function savePosition(db: SqlDriver, kind: string, position: number): void {
   db.prepare(
-    `INSERT INTO sync_state (id, pull_position) VALUES (1, ?)
-     ON CONFLICT (id) DO UPDATE SET pull_position = excluded.pull_position`,
-  ).run(position);
+    `INSERT INTO sync_state (kind, pull_position) VALUES (?, ?)
+     ON CONFLICT (kind) DO UPDATE SET pull_position = excluded.pull_position`,
+  ).run(kind, position);
 }
 
-/** Saves the epoch and forgets everything that was true of the server before. */
-export function startEpoch(db: SqlDriver, epoch: string): void {
+/** Saves the epoch and forgets everything that was true of the server before, for this kind. */
+export function startEpoch(db: SqlDriver, kind: string, epoch: string): void {
   db.prepare(
-    `INSERT INTO sync_state (id, server_epoch, pull_position) VALUES (1, ?, 0)
-     ON CONFLICT (id) DO UPDATE SET server_epoch = excluded.server_epoch, pull_position = 0`,
-  ).run(epoch);
-  for (const table of ['sync_docs', 'sync_sending', 'sync_parked']) db.exec(`DELETE FROM ${table}`);
+    `INSERT INTO sync_state (kind, server_epoch, pull_position) VALUES (?, ?, 0)
+     ON CONFLICT (kind) DO UPDATE SET server_epoch = excluded.server_epoch, pull_position = 0`,
+  ).run(kind, epoch);
+  for (const table of ['sync_docs', 'sync_sending', 'sync_parked']) {
+    db.prepare(`DELETE FROM ${table} WHERE kind = ?`).run(kind);
+  }
 }
 
 export function readTracking(db: SqlDriver, kind: string, docId: string): Tracking {

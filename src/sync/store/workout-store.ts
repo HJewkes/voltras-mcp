@@ -50,16 +50,16 @@ export class WorkoutSyncStore implements SyncStore<WorkoutBody> {
   }
 
   readPosition(): Promise<{ epoch: string | null; position: number }> {
-    return this.run((db) => state.readPosition(db));
+    return this.run((db) => state.readPosition(db, WORKOUT_KIND));
   }
 
   savePosition(position: number): Promise<void> {
-    return this.run((db) => state.savePosition(db, position));
+    return this.run((db) => state.savePosition(db, WORKOUT_KIND, position));
   }
 
   startEpoch(epoch: string): Promise<void> {
     return this.run((db) => {
-      state.startEpoch(db, epoch);
+      state.startEpoch(db, WORKOUT_KIND, epoch);
       for (const docId of documentIds(db)) state.mark(db, WORKOUT_KIND, docId);
     });
   }
