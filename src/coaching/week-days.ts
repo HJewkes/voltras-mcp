@@ -30,6 +30,14 @@ import type {
   Weekday,
 } from './types.js';
 
+/** What choosing a day reads. */
+export type DayInput = Pick<WeekInput, 'plan' | 'done' | 'today' | 'tier' | 'tierConfidence'> & {
+  readonly lifts: readonly {
+    readonly exerciseId: string;
+    readonly sessions: readonly { readonly on: string; readonly sets: readonly unknown[] }[];
+  }[];
+};
+
 const DAYS_IN_WEEK = COMMITMENT_WEEKDAYS.length;
 
 /** The sets a skipped day takes out of the week. A lift with two target muscles counts for both. */
@@ -114,7 +122,7 @@ const musclesOfDay = (day: PlannedDay): TitanMuscleGroup[] =>
   day.lifts.flatMap(({ exerciseId }) => musclesOf(exerciseId));
 
 /** What a date trains: what was lifted on it, and what is still planned for it. */
-function musclesOn({ plan, done, lifts, today }: WeekInput, date: string): Set<TitanMuscleGroup> {
+function musclesOn({ plan, done, lifts, today }: DayInput, date: string): Set<TitanMuscleGroup> {
   const lifted = lifts
     .filter(({ sessions }) => sessions.some(({ on, sets }) => on === date && sets.length > 0))
     .flatMap(({ exerciseId }) => musclesOf(exerciseId));
@@ -145,19 +153,32 @@ function dayChanges(
   });
 }
 
-interface Place {
+export interface Place {
   readonly on: string;
   /** Days next to it that train some of the same muscles. Empty: none do. */
   readonly beside: readonly Beside[];
 }
 
-interface Beside {
+export interface Beside {
   readonly date: string;
   readonly muscles: readonly TitanMuscleGroup[];
 }
 
+/** Every day left in the week that a missed day could go to, the best first. Empty: none. */
+export function freePlacesFor(input: DayInput, week: PlannedWeek, day: PlannedDay): Place[] {
+  const places = placesFor(input, week, day);
+  if (typeof places === 'string') return [];
+  return [...places].sort((a, b) => Number(a.beside.length > 0) - Number(b.beside.length > 0));
+}
+
 /** The first free day with no neighbour that trains the same muscles, else the first free day. */
-function placeFor(input: WeekInput, week: PlannedWeek, day: PlannedDay): Place | WhyDropped {
+const placeFor = (input: DayInput, week: PlannedWeek, day: PlannedDay): Place | WhyDropped => {
+  const places = placesFor(input, week, day);
+  if (typeof places === 'string') return places;
+  return places.find(({ beside }) => beside.length === 0) ?? places[0] ?? 'breaks_plan_checks';
+};
+
+function placesFor(input: DayInput, week: PlannedWeek, day: PlannedDay): Place[] | WhyDropped {
   const pending = pendingDays(week, input.done);
   // A planned day without a weekday still needs a date of its own.
   const undated = pending.filter(({ weekday }) => weekday === null).length;
@@ -166,13 +187,12 @@ function placeFor(input: WeekInput, week: PlannedWeek, day: PlannedDay): Place |
   if (free.length <= undated) return 'no_free_day';
   if (taken.size + undated >= COACH_NUMBERS.mostTrainingDays.value) return 'keeps_day_off';
   const allowed = free.filter((on) => !addsWarning(input, week, withDayOn(week, day, on)));
-  const places = allowed.map((on) => ({ on, beside: sameMusclesBeside(input, week, day, on) }));
-  return places.find(({ beside }) => beside.length === 0) ?? places[0] ?? 'breaks_plan_checks';
+  return allowed.map((on) => ({ on, beside: sameMusclesBeside(input, week, day, on) }));
 }
 
 /** Dates in the week with a workout on them, done or still to come. A missed date is not one. */
 function takenDates(
-  { done, today }: WeekInput,
+  { done, today }: DayInput,
   week: PlannedWeek,
   pending: readonly PlannedDay[],
 ): Set<string> {
@@ -182,7 +202,7 @@ function takenDates(
 }
 
 function sameMusclesBeside(
-  input: WeekInput,
+  input: DayInput,
   week: PlannedWeek,
   day: PlannedDay,
   on: string,
@@ -204,7 +224,7 @@ const withDayOn = (week: PlannedWeek, moved: PlannedDay, on: string): PlannedWee
   ),
 });
 
-function addsWarning(input: WeekInput, before: PlannedWeek, after: PlannedWeek): boolean {
+function addsWarning(input: DayInput, before: PlannedWeek, after: PlannedWeek): boolean {
   const keyOf = ({ code, muscleGroup }: PlanWarning): string => `${code} ${muscleGroup ?? ''}`;
   const already = new Set(dayWarnings(input, before).map(keyOf));
   return dayWarnings(input, after).some((warning) => !already.has(keyOf(warning)));
@@ -212,7 +232,7 @@ function addsWarning(input: WeekInput, before: PlannedWeek, after: PlannedWeek):
 
 /** The plan checks that a change of day can set off. */
 function dayWarnings(
-  { tier, tierConfidence: confidence }: WeekInput,
+  { tier, tierConfidence: confidence }: DayInput,
   week: PlannedWeek,
 ): PlanWarning[] {
   const orderOf = (day: PlannedDay): string => dateOf(week, day) ?? addDays(week.startsOn, 7);
