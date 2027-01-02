@@ -311,6 +311,7 @@ spa/
 ├── routing.ts             # parseRoute/routeHash — the page table (pure)
 ├── adapter.ts               # snapshot JSON -> shared view-model helpers (pure functions)
 ├── store.ts                   # zustand store: snapshot/historical/live/planner slices
+├── web-source.ts                # the one source the screens use (`src/ui/source/`), over HTTP
 ├── live-stream.ts               # /api/stream SSE subscription
 ├── live-page/                     # the live page itself (LivePage, ExerciseHeader, RestView, ...)
 ├── panels/                          # LivePagePanel + its view-model mappers (fatigue-view.ts, live-view.ts)
