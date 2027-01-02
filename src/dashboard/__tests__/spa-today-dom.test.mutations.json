@@ -85,7 +85,7 @@
     {
       "name": "the rail does not take the plan",
       "file": "src/ui/live/LivePage.tsx",
-      "find": "today === null ? model.session : withTodaysPlan(model.session, today, nowMs)",
+      "find": "today === null ? model.session : withTodaysPlan(model.session, today, nowMs, cutOff)",
       "replace": "model.session",
       "kills": [
         "the session rail before a workout has today's lifts, all to come, with the clock a start now would have"
@@ -133,8 +133,8 @@
     {
       "name": "no word for a missing unit",
       "file": "src/ui/control/Connect.tsx",
-      "find": "if (!hasUnit) return <ConnectAlone {...{ view, isPhone }} />;",
-      "replace": "if (!hasUnit) return null;",
+      "find": "<ConnectAlone {...{ view, isPhone, beside, below }} />",
+      "replace": "null",
       "kills": ["the Start button is not there with no unit connected, and the plan still is"]
     },
     {

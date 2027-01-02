@@ -14,8 +14,8 @@
     {
       "name": "an unreadable store reads as no record",
       "file": "src/state/load-record.ts",
-      "find": "return { records: new Map(), seen, isUnread: true };",
-      "replace": "return { records: new Map(), seen, isUnread: false };",
+      "find": "return { records: new Map(), atStart: [], seen, isUnread: true };",
+      "replace": "return { records: new Map(), atStart: [], seen, isUnread: false };",
       "kills": [
         "with no record a store that cannot be read puts every unit with a saved side in doubt",
         "with no record a store that cannot be read, with no unit ever saved, still leaves one in doubt"
