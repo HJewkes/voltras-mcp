@@ -4,8 +4,8 @@
     {
       "name": "any readable answer says released",
       "file": "src/dashboard/spa/control/release-load.ts",
-      "find": "if (ok === true && units.length > 0 && open.length === 0) return",
-      "replace": "if (ok !== undefined) return",
+      "find": "if (ok === true && units.length > 0 && open.length === 0) {",
+      "replace": "if (ok !== undefined) {",
       "kills": ["what it says afterwards says not confirmed for one side unconfirmed"]
     },
     {
