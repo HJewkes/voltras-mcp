@@ -36,6 +36,8 @@ export interface LeavingUnit extends LoadStateSlot {
   readonly setStartInFlight?: boolean;
   readonly live: {
     snapshotDevice(): {
+      /** The unit on the slot, or the last one. */
+      deviceId?: string | undefined;
       weightLbs?: number | undefined;
       trainingMode?: string | undefined;
       isStale?: boolean | undefined;
@@ -437,7 +439,7 @@ function markUnseen(unit: LeavingUnit, now: number): LoadUncertainty | undefined
 }
 
 /** A unit still reads released between a start and its report. */
-function isLoadOnItsWay({ client, setStartInFlight }: LeavingUnit): boolean {
+export function isLoadOnItsWay({ client, setStartInFlight }: LeavingUnit): boolean {
   return (
     setStartInFlight === true ||
     isGuidedLoadTriggerInFlight(client) ||
@@ -445,7 +447,8 @@ function isLoadOnItsWay({ client, setStartInFlight }: LeavingUnit): boolean {
   );
 }
 
-function weightOn({ live }: LeavingUnit): number | null {
+/** The weight the unit has reported, where a weight is what loads the cable. */
+export function weightOn({ live }: LeavingUnit): number | null {
   const { weightLbs, trainingMode, isStale } = live.snapshotDevice();
   const byWeight = TrainingModeNames[TrainingMode.WeightTraining];
   if (isStale === true || (trainingMode !== undefined && trainingMode !== byWeight)) return null;
