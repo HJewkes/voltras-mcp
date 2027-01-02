@@ -594,6 +594,9 @@ export const DOCUMENTED_RESULT_FIELDS: readonly string[] = [
   'loadFactor',
   'sourceKind',
   'sourceRef',
+  // VW-1300: a drafted block's loads, in `plan.block.draft`'s result.
+  'find_it',
+  'estimateLbs',
   // VW-982: the day-1 session `plan.next_workout` offers after a break.
   'baselineSession',
   // VW-1176: a planned load read back per unit, and the lifts with no load to set.

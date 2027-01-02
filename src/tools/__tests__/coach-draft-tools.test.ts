@@ -120,6 +120,12 @@ describe('plan.block.draft', () => {
     expect(await decisions()).toEqual([]);
   });
 
+  it('refuses a shared bar on one unit', async () => {
+    const { body } = await draft({ gear: { units: 1, bar: true } });
+
+    expect(body.code).toBe('INVALID_INPUT');
+  });
+
   it('gives no number for a lift nobody has done', async () => {
     const { body } = await draft();
 

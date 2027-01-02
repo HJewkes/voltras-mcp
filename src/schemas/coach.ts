@@ -12,21 +12,16 @@ import { IdSchema } from './common.js';
 
 const LocalDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'expected a date as YYYY-MM-DD');
 
-const FreeWeights = z.array(z.enum(['barbell', 'safety_squat_bar', 'dumbbell', 'machine']));
-
-/** One unit with a shared bar cannot be written: the bar needs two. */
-const GearInput = z.union([
-  z
-    .object({ units: z.literal(2), bar: z.boolean(), freeWeights: FreeWeights.default([]) })
-    .strict(),
-  z
-    .object({
-      units: z.union([z.literal(0), z.literal(1)]),
-      bar: z.literal(false).default(false),
-      freeWeights: FreeWeights.default([]),
-    })
-    .strict(),
-]);
+const GearInput = z
+  .object({
+    units: z.number().int().min(0).max(2),
+    bar: z.boolean().default(false),
+    freeWeights: z
+      .array(z.enum(['barbell', 'safety_squat_bar', 'dumbbell', 'machine']))
+      .default([]),
+  })
+  .strict()
+  .refine(({ units, bar }) => !bar || units === 2, 'a shared bar needs two units');
 
 export const PlanBlockDraftInput = z
   .object({
