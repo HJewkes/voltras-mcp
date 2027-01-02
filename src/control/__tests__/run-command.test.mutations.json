@@ -82,6 +82,13 @@
       "find": "  return { outcome: 'failed', error: code, message };\n",
       "replace": "  return { outcome: 'failed', error: 'HANDLER_THREW', message: code && message };\n",
       "kills": ["the loan passes LEASE_LOST through when another client takes a free lease"]
+    },
+    {
+      "name": "a loan that ended still locks the coach out",
+      "file": "src/state/write-lease.ts",
+      "find": "    if (this.loan === loan) this.loan = null;\n",
+      "replace": "",
+      "kills": ["leaves the coach holding the lease, and ends after a throw"]
     }
   ]
 }
