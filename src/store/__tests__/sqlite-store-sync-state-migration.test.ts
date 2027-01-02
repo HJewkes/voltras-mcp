@@ -115,7 +115,7 @@ describe('v56 -> v57 migration (VW-1304)', () => {
       ['bench-test', 'mixed', 'no-sets', 'trained'].map((doc_id) => ({ doc_id, changes: 1 })),
     );
     expect(marked()).toEqual(first);
-    expect(rows('PRAGMA user_version')).toEqual([{ user_version: 57 }]);
+    expect(rows('PRAGMA user_version')).toEqual([{ user_version: 58 }]);
   });
 
   it('copies the plan links that are there and leaves the training rows alone', async () => {
@@ -170,7 +170,7 @@ describe('v56 -> v57 migration (VW-1304)', () => {
     stepBackToV55(path, { apply: true });
     await reopen();
 
-    expect(rows('PRAGMA user_version')).toEqual([{ user_version: 57 }]);
+    expect(rows('PRAGMA user_version')).toEqual([{ user_version: 58 }]);
     expect(marked()).toEqual(before);
   });
 });

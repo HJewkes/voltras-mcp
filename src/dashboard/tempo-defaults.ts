@@ -48,6 +48,7 @@ export const byPattern: Readonly<Record<string, TempoTuple>> = {
 export const byExercise: Readonly<Record<string, TempoTuple>> = {
   'cable-chest-fly': [3, 1, 1, 1],
   'cable-lateral-raise': [3, 0, 1, 1],
+  'cable-lateral-raise-behind-back': [3, 0, 1, 1],
   'cable-crunch': [2, 0, 2, 1],
 };
 

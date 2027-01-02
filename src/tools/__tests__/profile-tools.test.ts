@@ -465,6 +465,41 @@ describe('profile.get_onboarding_gaps', () => {
     expect(gaps(r).missing).not.toContain('lastBreakMonths');
   });
 
+  it('saves gear, movements to avoid and attachments, and merges attachments one by one', async () => {
+    const gear = { units: 1, bar: false, freeWeights: ['dumbbell'] };
+    await h.invoke('profile.set_training_background', { gear, avoid: ['squat', 'row'] });
+    await h.invoke('profile.set_training_background', { attachments: { rope: true, belt: true } });
+    await h.invoke('profile.set_training_background', { avoid: [], attachments: { belt: false } });
+
+    const stored = await h.store.getTrainingProfile(LOCAL_USER_ID);
+
+    expect(stored).toMatchObject({ gear, avoid: [], attachments: { rope: true, belt: false } });
+    expect(stored?.attachments).not.toHaveProperty('bench');
+    expect(stored?.provenance).toMatchObject({ gear: 'user', avoid: 'user', attachments: 'user' });
+  });
+
+  it('leaves all three unanswered when another answer is saved', async () => {
+    await h.invoke('profile.set_training_background', { daysReliable: 3 });
+
+    const stored = await h.store.getTrainingProfile(LOCAL_USER_ID);
+
+    expect([stored?.gear, stored?.avoid, stored?.attachments]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it.each([
+    ['gear with a part left out', { gear: { units: 2 } }],
+    ['a shared bar on one unit', { gear: { units: 1, bar: true, freeWeights: [] } }],
+    ['a movement nobody knows', { avoid: ['made_up'] }],
+    ['an attachment nobody knows', { attachments: { hook: true } }],
+  ])('refuses %s', async (_name, input) => {
+    const r = await h.invoke('profile.set_training_background', input);
+    expect(r.isError).toBe(true);
+  });
+
   it('treats an empty injury list as answered, not as a gap', async () => {
     await h.invoke('profile.set_training_background', { injuries: [] });
 

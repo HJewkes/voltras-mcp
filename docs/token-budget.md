@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 81362 |
-| live-workout responses | 4418 |
+| tools/list | 83084 |
+| live-workout responses | 4451 |
 | live-workout push events | 8498 |
-| live-workout total | 12916 |
+| live-workout total | 12949 |
 | sunday-sitting responses | 9594 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9594 |
@@ -88,8 +88,10 @@ grows more than 5% over this table, or when a row is new.
 | `mock.inject_error` | 906 | 333 |
 | `mrvguard.check` | 1138 | 424 |
 | `plan.attach_to_session` | 672 | 272 |
+| `plan.block.answer_draft` | 750 | 303 |
 | `plan.block.calendar` | 959 | 318 |
 | `plan.block.create` | 1865 | 699 |
+| `plan.block.draft` | 1937 | 854 |
 | `plan.block.list_for_program` | 322 | 153 |
 | `plan.block.planning_brief` | 2652 | 760 |
 | `plan.block.schedule` | 1530 | 522 |
@@ -125,7 +127,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.log_weekly_checkin` | 2019 | 703 |
 | `profile.respond_recomp_advisory` | 1523 | 474 |
 | `profile.set_diet_phase` | 2189 | 758 |
-| `profile.set_training_background` | 3895 | 1446 |
+| `profile.set_training_background` | 5073 | 2013 |
 | `profile.set_weight_milestones` | 1367 | 607 |
 | `progression.get_for_exercise` | 4072 | 1214 |
 | `report.session_results` | 1063 | 347 |
@@ -158,7 +160,7 @@ grows more than 5% over this table, or when a row is new.
 | `system.lease_acquire` | 1424 | 449 |
 | `system.lease_release` | 372 | 147 |
 | `system.lease_status` | 602 | 207 |
-| `system.listen_start` | 2136 | 674 |
+| `system.listen_start` | 2127 | 672 |
 | `system.listen_stop` | 717 | 237 |
 | `system.set_cues` | 1290 | 413 |
 | `system.speak` | 1887 | 616 |
@@ -183,8 +185,8 @@ grows more than 5% over this table, or when a row is new.
 | `server.health` | 1 | 596 | 314 | 314 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
-| `set.end` | 2 | 638 | 235 | 118 |
-| `set.get` | 1 | 1675 | 877 | 877 |
+| `set.end` | 2 | 770 | 270 | 152 |
+| `set.get` | 1 | 1671 | 875 | 875 |
 | `set.start` | 2 | 356 | 165 | 83 |
 
 ## live-workout: push events

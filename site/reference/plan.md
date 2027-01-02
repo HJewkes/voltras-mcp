@@ -2,7 +2,7 @@
 
 # `plan.*`
 
-28 tools in the `plan` namespace.
+30 tools in the `plan` namespace.
 
 ## `plan.program.create`
 
@@ -265,6 +265,36 @@ READS ONLY and never plans anything by itself: run the sitting only after asking
 **Parameters**
 
 - `forBlockId` — `string`, optional.
+
+## `plan.block.draft`
+
+Draft a whole block by rule: days, lifts, sets, reps and loads, each with its reason.
+
+Writes nothing to the plan. `gear` and `avoid` default to the answers saved with `profile.set_training_background`; pass them only to differ for this draft. ASK for what was never answered and save it there. `confirm` on a lift names an attachment nobody has answered for. `startsOn` is a Monday. `drafted: false` says why, with questions in `asks`. A load is in `lbs` with its scale: `bar_total` is both units together. `find_it` has no number: the lifter works up to it. `estimateLbs` in later weeks is a guess to show, never a load to set.
+
+**Parameters**
+
+- `goal` — `hypertrophy` | `strength`, **required**.
+- `startsOn` — `string`, **required**.
+- `endsBy` — `string`, optional.
+- `daysWanted` — `integer` (1–7), optional.
+- `weekdays` — `string[]`, optional.
+- `sessionMinutes` — `integer` (10–240), optional.
+- `gear` — `object`, optional.
+- `avoid` — `string[]`, optional.
+
+## `plan.block.answer_draft`
+
+Record the lifter's answer to a draft.
+
+Call it ONLY with an answer they gave after seeing it. `accepted` writes the whole block to the plan, or nothing; it sets no weight on a unit. Refused while `avoid` is unanswered, and when the facts behind the draft have changed: draft again. It joins the program in force unless `programId` names another.
+
+**Parameters**
+
+- `draftId` — `string`, **required**.
+- `answer` — `accepted` | `declined`, **required**.
+- `programId` — `string`, optional.
+- `name` — `string`, optional.
 
 ## `plan.next_workout`
 
