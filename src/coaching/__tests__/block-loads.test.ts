@@ -158,6 +158,13 @@ describe('a return from a break', () => {
     expect(load).toMatchObject({ lbs: 40, from: { rule: 'return_window', liftedLbs: 50 } });
   });
 
+  it('counts the break up to today when the block is taken up after its Monday', () => {
+    const lifts = [history(CABLE, 'each_unit', [[10, 50]])];
+    const late = inputWith(lifts, { today: addDays(STARTS_ON, 5) });
+    expect(lbsOf({ load: openingOf(inputWith(lifts), CABLE) })).toBe(50);
+    expect(openingOf(late, CABLE)).toMatchObject({ lbs: 40, from: { rule: 'return_window' } });
+  });
+
   it('puts the window before the load a last block hands on', () => {
     const load = {
       kind: 'known',

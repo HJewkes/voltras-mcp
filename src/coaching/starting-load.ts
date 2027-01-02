@@ -119,12 +119,25 @@ export interface ReturnPeriod {
   readonly rule: ReEntryRule;
 }
 
+/** The soonest the block can really begin: a block taken up late begins today, not on its Monday. */
+const firstDayOf = ({ startsOn, today }: LoadInput): string =>
+  startsOn > today ? startsOn : today;
+
+interface Break {
+  readonly gapDays: number;
+  readonly endsOn: string;
+  /** Known for a break still open. Otherwise it is the gap's length before its end. */
+  readonly lastBefore?: string;
+}
+
 /** The break this block starts out of: still open, closed by training, or only declared. */
-function latestBreak(input: LoadInput): { gapDays: number; endsOn: string } | null {
+function latestBreak(input: LoadInput): Break | null {
   const { trainingDays, startsOn, returning } = input;
   const last = trainingDays.at(-1);
-  const open = last === undefined ? 0 : daysBetween(last, startsOn);
-  if (classifyBreak(open) !== 'none') return { gapDays: open, endsOn: startsOn };
+  const open = last === undefined ? 0 : daysBetween(last, firstDayOf(input));
+  if (last !== undefined && classifyBreak(open) !== 'none') {
+    return { gapDays: open, endsOn: startsOn, lastBefore: last };
+  }
   const closed = lastClosedBreak(trainingDays);
   if (closed !== null) return closed;
   const declared = returning?.gapDays ?? null;
@@ -142,7 +155,7 @@ export function returnOn(input: LoadInput, date: string): ReturnPeriod | null {
   const climbDays = rule.loadFactor === null ? 0 : returnRampWeeks(gapDays) * 7;
   const endsOn = addDays(windowEndsOn, climbDays);
   if (date < firstBack || date > endsOn) return null;
-  const lastBefore = addDays(firstBack, -gapDays);
+  const lastBefore = found.lastBefore ?? addDays(firstBack, -gapDays);
   return { band, gapDays, lastBefore, firstBack, windowEndsOn, endsOn, rule };
 }
 
@@ -155,12 +168,12 @@ interface Allowed {
 
 /** The climb's own step for the week of `date`, never over one step above what was lifted. */
 function climbLoad(
-  { lastBefore, firstBack }: ReturnPeriod,
+  { gapDays, firstBack }: ReturnPeriod,
   before: LoadedSession,
   liftedLbs: number,
   date: string,
 ): number {
-  const trainingDays = [lastBefore];
+  const trainingDays = [addDays(firstBack, -gapDays)];
   for (let day = firstBack; day <= date; day = addDays(day, 7)) trainingDays.push(day);
   const ramp = selectReturnRamp({ trainingDays, today: date, preBreakLoadLbs: before.top.lbs });
   return ramp === null ? before.top.lbs : cappedRampLoad(ramp, liftedLbs);
@@ -188,17 +201,17 @@ function returnAllows(
 }
 
 /** What a lift left out on its own may open at, or `undefined` when it was not left out. */
-function gapAllows(sessions: readonly LoadedSession[], startsOn: string): Allowed | undefined {
+function gapAllows(sessions: readonly LoadedSession[], opensOn: string): Allowed | undefined {
   const from = referenceOf(sessions);
   if (from === undefined) return undefined;
-  const band = classifyBreak(daysBetween(sessions.at(-1)!.on, startsOn));
+  const band = classifyBreak(daysBetween(sessions.at(-1)!.on, opensOn));
   if (band !== 'none') {
     const { loadFactor } = RE_ENTRY_RULES[band].value;
     const lbs = loadFactor === null ? null : scaleReEntryLoad(from.top.lbs, loadFactor);
     return { lbs, from, rule: 'lift_gap' };
   }
   const gap = openLiftGap(sessions.map(({ on, top }) => ({ day: on, topLoadLbs: top.lbs })));
-  if (gap === null || climbWeeksPassed(gap, startsOn)) return undefined;
+  if (gap === null || climbWeeksPassed(gap, opensOn)) return undefined;
   return { lbs: nextLiftGapLoad(gap, from.top.lbs), from, rule: 'lift_gap' };
 }
 
@@ -238,7 +251,7 @@ export function startingLoad(input: LoadInput, exerciseId: string, date: string)
   if (history?.units === 'unreadable') return { kind: 'held', why: 'setup_unreadable' };
   const scale = scaleOf(exerciseId, input);
   const sessions = loadedSessions(history, scale);
-  const allowed = returnAllows(input, sessions, date) ?? gapAllows(sessions, input.startsOn);
+  const allowed = returnAllows(input, sessions, date) ?? gapAllows(sessions, firstDayOf(input));
   if (allowed !== undefined) {
     const { lbs } = allowed;
     const isTooLight = lbs !== null && scale !== 'free_weight' && lbs < ladderFor(scale).minLbs;

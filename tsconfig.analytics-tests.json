@@ -20,7 +20,9 @@
     "src/coaching/__tests__/sim/all-lifters.test.ts",
     "src/coaching/__tests__/sim/checks/checks.test.ts",
     "src/coaching/__tests__/sim/observed.test.ts",
-    "src/coaching/__tests__/sim/year.test.ts"
+    "src/coaching/__tests__/sim/year.test.ts",
+    "src/tools/__tests__/coach-draft-tools.test.ts",
+    "src/tools/__tests__/coach-input.test.ts"
   ],
   "include": []
 }
