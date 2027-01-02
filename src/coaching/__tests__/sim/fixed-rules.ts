@@ -36,6 +36,7 @@ import {
   unitsIn,
   type LoadedSession,
 } from './observed.js';
+import { dayOffset } from './plan-view.js';
 import { breakOn, liftGapLimit, liftReturn, returnLimit, type Break } from './return-limit.js';
 import type { CoachRules } from './rules.js';
 
@@ -116,21 +117,45 @@ function loadOn(input: CoachInput, exerciseId: string, on: string, stepUp: numbe
   return known(from, from.top.lbs + stepUp, stepUp === 0 ? 'last_working_sets' : 'weekly_step');
 }
 
-/** Later weeks repeat week 1, except that a return climbs as its own rule allows. */
-function laterLoad(input: BlockDraftInput, opening: Load, lift: DraftLift, on: string): Load {
+/** A lift has one load a week, so it takes the lightest that any of its days allows. */
+function lightestLoad(loads: readonly StartingLoad[]): StartingLoad {
+  return loads.reduce((least, next) => {
+    if (least.kind !== 'known') return least;
+    return next.kind !== 'known' || next.lbs < least.lbs ? next : least;
+  });
+}
+
+/**
+ * Later weeks repeat week 1, except that a return climbs as its own rule allows. Once the climb is
+ * over, the ordinary weekly cap holds, so an unfinished climb does not end in a jump.
+ */
+function laterLoad(input: BlockDraftInput, lift: DraftLift, week: number, days: Weekday[]): Load {
+  const { exerciseId, load: opening } = lift;
   if (opening.kind === 'find_it') return { kind: 'after_week_one' };
   if (opening.kind !== 'known') return opening;
-  const climbed = loadOn(input, lift.exerciseId, on, 0);
-  const lbs = climbed.kind === 'known' ? climbed.lbs : opening.lbs;
+  const mostRise = COACH_NUMBERS.mostLoadRisePerWeekLbsPerUnit.value * unitsIn(opening.scale);
+  let { lbs } = opening;
+  for (let at = 2; at <= week; at += 1) {
+    const allowed = datesIn(input, at, days).map((on) => {
+      const next = loadOn(input, exerciseId, on, 0);
+      const most = liftReturn(input, exerciseId, on) === null ? lbs + mostRise : Infinity;
+      return next.kind === 'known' ? Math.min(next.lbs, most) : lbs;
+    });
+    lbs = Math.min(...allowed);
+  }
   return { kind: 'projected', lbs, scale: opening.scale };
 }
 
+const datesIn = (input: BlockDraftInput, week: number, days: readonly Weekday[]): string[] =>
+  days.map((day) => addDays(input.startsOn, (week - 1) * 7 + dayOffset(day)));
+
 // --- the block ---
 
-function liftsFor(input: BlockDraftInput, names: readonly string[]): DraftLift[] {
+function liftsFor(input: BlockDraftInput, names: readonly string[], split: Split): DraftLift[] {
   const advanced = input.tier === 'advanced';
   return names.map((name) => {
     const exerciseId = liftId(name, input.gear);
+    const days = (Object.keys(split) as Weekday[]).filter((day) => split[day]?.includes(name));
     const reps = COMPOUNDS.includes(name)
       ? COACH_NUMBERS.intermediateCompoundReps.value
       : COACH_NUMBERS.beginnerIsolationReps.value;
@@ -141,7 +166,7 @@ function liftsFor(input: BlockDraftInput, names: readonly string[]): DraftLift[]
       repsHigh: reps.high,
       rir: input.tier === 'beginner' ? null : advanced ? 2 : 3,
       restSec: HYPERTROPHY_REST_SECONDS,
-      load: loadOn(input, exerciseId, input.startsOn, 0),
+      load: lightestLoad(datesIn(input, 1, days).map((on) => loadOn(input, exerciseId, on, 0))),
     };
   });
 }
@@ -172,9 +197,16 @@ function easyLift(lift: DraftLift): DraftLift {
   };
 }
 
+type OpeningDay = Omit<DraftDay, 'minutes'>;
+
+const daysOf = (opening: readonly OpeningDay[], exerciseId: string): Weekday[] =>
+  opening
+    .filter(({ lifts }) => lifts.some((lift) => lift.exerciseId === exerciseId))
+    .map(({ weekday }) => weekday);
+
 function weekOf(
   input: BlockDraftInput,
-  opening: readonly Omit<DraftDay, 'minutes'>[],
+  opening: readonly OpeningDay[],
   index: number,
   easy: boolean,
 ): DraftWeek {
@@ -182,7 +214,8 @@ function weekOf(
   const found = breakOn(input, on);
   const days = opening.map((day) => {
     const lifts = day.lifts.map((lift) => {
-      const load = index === 1 ? lift.load : laterLoad(input, lift.load, lift, on);
+      const load =
+        index === 1 ? lift.load : laterLoad(input, lift, index, daysOf(opening, lift.exerciseId));
       const placed = { ...lift, load };
       if (found !== null && on <= found.windowEndsOn) return inWindow(placed, found, on);
       return easy ? easyLift(placed) : placed;
@@ -237,7 +270,11 @@ const draftBlock: CoachRules['draftBlock'] = (input) => {
   const easy = beginner ? 0 : COACH_NUMBERS.easyWeeksPerBlock.value;
   const split = input.daysReliable === 4 ? FOUR_DAYS : THREE_DAYS;
   const opening = (Object.entries(split) as [Weekday, readonly string[]][]).map(
-    ([weekday, names]) => ({ weekday, name: `${weekday} lifts`, lifts: liftsFor(input, names) }),
+    ([weekday, names]) => ({
+      weekday,
+      name: `${weekday} lifts`,
+      lifts: liftsFor(input, names, split),
+    }),
   );
   const weeks = Array.from({ length: hard + easy }, (_, at) =>
     weekOf(input, opening, at + 1, at >= hard),
