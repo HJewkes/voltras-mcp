@@ -166,6 +166,13 @@ const isOff = (label: string) =>
 const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const tap = (label: string) => act(async () => button(label)!.click());
 
+/**
+ * The top bar shows the time, and reads the clock again when a test makes the page draw it afresh.
+ * Some tests look for a stray 35 on the whole page, so every test needs the fixed time, not only
+ * the opening: on the real clock they fail at 35 minutes past the hour (VW-1329).
+ */
+const PAGE_TIME = new Date('2026-01-05T10:00:00Z');
+
 beforeAll(async () => {
   vi.stubGlobal('fetch', serve);
   document.body.innerHTML = '<div id="root"></div>';
@@ -173,11 +180,10 @@ beforeAll(async () => {
   taps = await import('../spa/control/load-taps.js');
   lock = await import('../spa/control/control-lock.js');
   served = resting();
-  // The app's own 2 s poll goes on a clock that never moves. The page shows the time it opened
-  // at, and some tests look for a stray 35 on it.
+  // The app's own 2 s poll goes on a clock that never moves.
   vi.useFakeTimers({
     toFake: ['setInterval', 'clearInterval', 'Date'],
-    now: new Date('2026-01-05T10:00:00Z'),
+    now: PAGE_TIME,
   });
   await act(async () => void (await import('../spa/main.js')));
   vi.useRealTimers();
@@ -185,7 +191,7 @@ beforeAll(async () => {
 afterAll(() => vi.unstubAllGlobals());
 
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: PAGE_TIME });
   sent = [];
   answer = ok;
   useDevice(1180, 820);
@@ -431,6 +437,7 @@ describe('a load nobody could confirm', () => {
       ['the page before the first set', { rest: null }],
     ])('gives the plan above the card and in the list, in %s', async (_when, over) => {
       await showPlan(weightLbs, over);
+      expect(rail()).toContain('10:00');
       expect(text('exercise-header')).toContain(`3 × 8 @ ${weightLbs}`);
       expect(rail()).toContain(`3 × 8 @ ${weightLbs}`);
       expect(rail()).not.toContain('35');
