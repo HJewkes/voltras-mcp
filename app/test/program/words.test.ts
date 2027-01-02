@@ -145,6 +145,7 @@ test('easy, away and return weeks are each marked', async () => {
       ['Week 1', null],
       ['Away', 'off'],
       ['Way back', 'lighter'],
+      ['Climbing', 'lighter'],
       ['Week 6', 'easy week'],
     ]),
   );
@@ -192,7 +193,10 @@ test('a gain names both loads, or says the lift was not done', async () => {
   const [gain] = result?.gains ?? [];
 
   expect(gainText({ ...gain, first: set(8, total(180)), best: set(8, total(194)) })).toBe(
-    '8 × 180 lb total to 8 × 194 lb total',
+    '8 × 180 to 8 × 194 lb total',
+  );
+  expect(gainText({ ...gain, first: set(8, each(90)), best: set(8, total(194)) })).toBe(
+    '8 × 90 lb to 8 × 194 lb total',
   );
   expect(gainText({ ...gain, first: null, best: null })).toBe('Not done');
 });

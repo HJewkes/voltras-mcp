@@ -29,11 +29,12 @@ export const blockLine = (block: BlockSummary): string =>
 
 // --- weeks ---
 
-const WITHOUT_NUMBER = { away: 'Away', return: 'Way back' } as const;
 const WEEK_TAGS = { normal: null, easy: 'easy week', away: 'off', return: 'lighter' } as const;
 
-export function weekName({ index, kind, startsOn }: PlanWeek): string {
-  if (kind === 'away' || kind === 'return') return WITHOUT_NUMBER[kind];
+export function weekName({ index, kind, startsOn, note }: PlanWeek): string {
+  if (kind === 'away') return 'Away';
+  // Two return weeks follow each other, and the reason's code is what tells them apart.
+  if (kind === 'return') return note?.code === 'climb_back' ? 'Climbing' : 'Way back';
   return index === null ? `Week of ${shortDate(startsOn)}` : `Week ${index}`;
 }
 export const weekTag = ({ kind }: PlanWeek): string | null => WEEK_TAGS[kind];
@@ -100,8 +101,12 @@ export function undoText(day: PlanDay): string | null {
 
 // --- what was lifted ---
 
+/** `8 × 180 to 8 × 194 lb total`: what the loads count is said once when it is the same. */
 export function gainText({ first, best }: LiftGain): string {
-  return first === null || best === null ? 'Not done' : `${setText(first)} to ${setText(best)}`;
+  if (first === null || best === null) return 'Not done';
+  const isOneUnit = first.load !== null && first.load.reads === best.load?.reads;
+  const from = isOneUnit ? `${first.reps} × ${first.load.lbs}` : setText(first);
+  return `${from} to ${setText(best)}`;
 }
 
 const sameLoad = (sets: readonly DoneSet[]): boolean =>
