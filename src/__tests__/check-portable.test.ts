@@ -44,7 +44,10 @@ describe('each banned thing', () => {
     ],
     ["export const a = Buffer.from('x');", 'uses Buffer'],
     ['export const a = process.env.HOME;', 'uses process'],
-    ['export const a = globalThis.process;', 'uses globalThis'],
+    ['export const a = globalThis.process;', 'uses process'],
+    ["export const a = globalThis['Buffer'];", 'uses Buffer'],
+    ['export const a = (name: string) => (globalThis as any)[name];', 'uses globalThis as a value'],
+    ['const g = globalThis;\nexport const a = g;', 'uses globalThis as a value'],
     ['setImmediate(() => {});', 'uses setImmediate'],
     ['export const a = __dirname;', 'uses __dirname'],
     ['const t = setTimeout(() => {}, 1);\nt.unref();', 'uses .unref'],
@@ -56,7 +59,7 @@ describe('each banned thing', () => {
     ['export const a = __filename;', 'uses __filename'],
     ['clearImmediate(1);', 'uses clearImmediate'],
     ['export const a = global.process;', 'uses global'],
-    ['export const { process: p } = globalThis;', 'uses globalThis'],
+    ['export const { process: p } = globalThis;', 'uses globalThis as a value'],
     ['export const a = typeof process;', 'uses process'],
     ['declare const Bun: { version: string };\nexport const a = Bun.version;', 'uses Bun'],
     ["export const a = require('node:fs');", 'uses require'],
@@ -74,6 +77,28 @@ describe('each banned thing', () => {
 
     // The transpile deletes the statement, so the name it declared is reported as well.
     expect(faults).toContain('src/entry.ts: imports node:fs');
+  });
+
+  it.each([
+    ['structuredClone({});', 'structuredClone'],
+    ['globalThis.structuredClone({});', 'structuredClone'],
+    ['export const a = performance.now();', 'performance'],
+    ["export const a = new URL('http://example.test');", 'URL'],
+    ['export const a = new URLSearchParams();', 'URLSearchParams'],
+  ])('names the swap for what Hermes lacks: %j', (source, name) => {
+    const faults = faultsFor({ 'src/entry.ts': source });
+
+    expect(faults).toHaveLength(1);
+    expect(faults[0]).toMatch(new RegExp(`^src/entry.ts: uses ${name} \\(not in Hermes: .+\\)$`));
+  });
+
+  it('allows a listed name read from globalThis', () => {
+    const faults = faultsFor({
+      'src/entry.ts':
+        'export const a = () => globalThis.setTimeout(() => globalThis.Math.random());',
+    });
+
+    expect(faults).toEqual([]);
   });
 
   it('allows the language and the timers every engine has', () => {

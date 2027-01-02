@@ -5,9 +5,10 @@
 // in every file it reaches, on:
 //   - an import of a Node module (by `node:` or bare name) or of the MCP SDK
 //   - any name the file does not declare, unless it is part of the JavaScript
-//     language or in ENGINE_GLOBALS (so Buffer, process, require, __filename,
+//     language or in APP_GLOBALS (so Buffer, process, require, __filename,
 //     clearImmediate, global and whatever Node adds next)
-//   - any use of globalThis or of import.meta
+//   - any use of globalThis other than reading one of those names from it
+//   - any use of import.meta
 //   - any access to a member written as .unref or ['unref']
 //   - a relative or @/ import it cannot resolve, or a dynamic import whose
 //     target is not a string literal
@@ -15,7 +16,7 @@
 //
 // NOT checked:
 //   - installed packages are checked by name only; their code is not read
-//   - whether every engine really has each name the language defines
+//   - whether Hermes really has each name the language defines
 //   - a member reached through a computed name, such as timer[name]
 //   - code built from a string (eval, Function)
 //
@@ -29,18 +30,51 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Linter } from 'eslint';
 import ts from 'typescript';
 
-// Names every engine has that the language itself does not define. Keep it short.
-const ENGINE_GLOBALS = [
+// Names the language does not define that shared code may still use. Read from
+// Hermes 260318099.0.5 and React Native 0.88.2, the versions app/ installs.
+// Hermes defines none of them; React Native installs each one, at the file cited.
+// Keep it short.
+const APP_GLOBALS = [
+  // react-native/Libraries/Core/setUpXHR.js
   'AbortController',
   'AbortSignal',
+  // react-native/Libraries/Core/setUpTimers.js
   'clearInterval',
   'clearTimeout',
-  'console',
   'queueMicrotask',
   'setInterval',
   'setTimeout',
+  // @react-native/js-polyfills/console.js
+  'console',
 ];
+// Not in Hermes, and left off the list on purpose: the app has them only through
+// a polyfill, so shared code takes a swap instead. globalThis is Hermes's own
+// (lib/VM/JSLib/GlobalObject.cpp) and needs no entry here.
+const SWAPS = {
+  structuredClone: 'copy the fields in the code',
+  performance: 'use Date.now(), or take a clock from the host',
+  URL: 'parse the address in a host file the app swaps',
+  URLSearchParams: 'build the query in a host file the app swaps',
+};
 const NODE_BUILTINS = new Set(builtinModules);
+
+/** globalThis reaches every global, so only a listed name may be read from it. */
+function globalThisRule(context) {
+  return {
+    'Program:exit'() {
+      const declared = context.sourceCode.scopeManager.globalScope.set;
+      for (const { identifier } of declared.get('globalThis').references) {
+        const { parent } = identifier;
+        const isRead = parent.type === 'MemberExpression' && parent.object === identifier;
+        const { property, computed } = isRead ? parent : {};
+        const name = computed ? property.value : property?.name;
+        if (name !== undefined && declared.has(name)) continue;
+        const message = name === undefined ? 'uses globalThis as a value' : `uses ${name}`;
+        context.report({ node: identifier, message });
+      }
+    },
+  };
+}
 
 const LINT_CONFIG = {
   languageOptions: {
@@ -48,15 +82,15 @@ const LINT_CONFIG = {
     ecmaVersion: 'latest',
     sourceType: 'module',
     globals: {
-      ...Object.fromEntries(ENGINE_GLOBALS.map((name) => [name, 'readonly'])),
-      // Off, because every Node global is also reachable as a member of it.
-      globalThis: 'off',
+      ...Object.fromEntries(APP_GLOBALS.map((name) => [name, 'readonly'])),
     },
   },
+  plugins: { portable: { rules: { 'global-this': { create: globalThisRule } } } },
   // A disable comment written for the repo's own lint must not silence this check.
   linterOptions: { noInlineConfig: true },
   rules: {
     'no-undef': ['error', { typeof: true }],
+    'portable/global-this': 'error',
     'no-restricted-syntax': [
       'error',
       { selector: 'MetaProperty[meta.name="import"]', message: 'uses import.meta' },
@@ -89,7 +123,12 @@ function bannedUses(code) {
   // Severity 1 is only the note that a disable comment was ignored.
   return messages
     .filter(({ severity }) => severity === 2)
-    .map(({ message }) => message.replace(/^'(.+)' is not defined\.$/, 'uses $1'));
+    .map(({ message }) => withSwap(message.replace(/^'(.+)' is not defined\.$/, 'uses $1')));
+}
+
+function withSwap(reason) {
+  const name = reason.replace(/^uses /, '');
+  return Object.hasOwn(SWAPS, name) ? `${reason} (not in Hermes: ${SWAPS[name]})` : reason;
 }
 
 /** The module a node loads at run time, when it names one with a literal. */
