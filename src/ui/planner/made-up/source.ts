@@ -38,7 +38,7 @@ export interface Keeper {
   write(text: string): void;
 }
 
-const FORMAT = 2;
+const FORMAT = 3;
 function restore(keeper: Keeper | undefined): Given {
   try {
     const kept: unknown = JSON.parse(keeper?.read() ?? 'null');

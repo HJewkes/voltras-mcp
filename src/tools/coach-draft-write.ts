@@ -6,11 +6,10 @@
 // An estimate for a later week is not written. A planned row that held one would be offered to a
 // unit as if it were known, so the estimate stays with the draft.
 
-import { randomUUID } from 'node:crypto';
-
 import { todayLocal } from '../analytics/training-days.js';
 import type { BlockDraft, BlockGoal, DraftDay, DraftLift, ScaledLbs } from '../coaching/types.js';
 import { UserFacingError } from '../errors.js';
+import { randomUUID } from '../host/ids.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { defaultGoalKind } from '../plan/goal-kind.js';
 import { readLiftUnits } from '../plan/lift-units.js';

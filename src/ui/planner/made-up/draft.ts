@@ -135,7 +135,7 @@ export const unconfirmedFor = (liftId: string, { attachments }: BlockAnswers): A
     .map((need) => need.filter((one) => attachments[one] === undefined))
     .filter((need) => need.length > 0);
 
-const AREAS: readonly MuscleArea[] = ['legs', 'chest', 'back', 'shoulders', 'arms'];
+export const AREAS: readonly MuscleArea[] = ['legs', 'chest', 'back', 'shoulders', 'arms'];
 
 /** Two lifts for what comes first and for legs on a leg day, one for the rest. Big lifts lead. */
 function pick({ name, pool }: Shape, answers: BlockAnswers): string[] {

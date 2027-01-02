@@ -196,6 +196,8 @@ export default tseslint.config(
     // SPA's own tsconfig provides the DOM/browser lib so undefined-symbol errors
     // still surface at typecheck.
     files: ['src/{dashboard/spa,ui}/**/*.{ts,tsx}'],
+    // These keep the rules for tests above.
+    ignores: ['src/ui/**/*.test.ts'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

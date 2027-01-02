@@ -1180,6 +1180,9 @@ export interface SuggestionTier {
   source: TierSource;
 }
 
+/** All a read of the plan needs, so the phone app can ask too. */
+export type PlanReadState = Pick<ServerState, 'store'>;
+
 /**
  * Resolve the program a tool call refers to. If `programId` is supplied, fetch + verify it
  * exists. Otherwise the current-block rule picks it (VW-475): the program of the block in force
@@ -1187,7 +1190,7 @@ export interface SuggestionTier {
  * eligible program exists.
  */
 export async function resolveDefaultProgram(
-  state: ServerState,
+  state: PlanReadState,
   programId: string | undefined,
 ): Promise<StoredTrainingProgram> {
   if (programId !== undefined) {
@@ -1439,8 +1442,11 @@ export async function nextWorkout(
  * The workout {@link nextWorkout} would name, from the plan and its links alone. Screens poll this,
  * so it never reads goals, body metrics or set history.
  */
-export async function findNextWorkout(state: ServerState): Promise<FoundWorkout | NoNextWorkout> {
-  return nextWorkoutFor(state, await resolveCurrentBlock(state.store, todayLocal()), undefined);
+export async function findNextWorkout(
+  state: PlanReadState,
+  today = todayLocal(),
+): Promise<FoundWorkout | NoNextWorkout> {
+  return nextWorkoutFor(state, await resolveCurrentBlock(state.store, today), undefined);
 }
 
 async function withBlockBoundary(
@@ -1572,7 +1578,7 @@ async function respondDeloadAdvisory(
 }
 
 async function nextWorkoutFor(
-  state: ServerState,
+  state: PlanReadState,
   read: CurrentBlockRead,
   programId: string | undefined,
 ): Promise<FoundWorkout | NoNextWorkout> {
@@ -1599,7 +1605,7 @@ function unplannedResult(read: CurrentBlockRead, state: 'gap' | 'upcoming'): NoN
 
 /** The first template neither done nor dropped, in program order; only `onlyBlock` when given. */
 async function walkForNextWorkout(
-  state: ServerState,
+  state: PlanReadState,
   blocks: StoredTrainingBlock[],
   onlyBlock: StoredTrainingBlock | null = null,
 ): Promise<FoundWorkout | NoNextWorkout> {

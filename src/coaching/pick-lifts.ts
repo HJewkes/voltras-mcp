@@ -95,7 +95,10 @@ const trains = (lift: Exercise, muscle: TitanMuscleGroup): boolean =>
   targetsOf(lift).includes(muscle) &&
   lift.muscleGroups.some((group) => !isProxyMapping(group) && slugsOf(group).includes(muscle));
 
-export function freeWeightOf(lift: Exercise): FreeWeight | null {
+/** What holds a lift that is logged by hand. Null for a cable lift. */
+export function freeWeightOf(lift: {
+  readonly equipment: readonly { readonly name: string; readonly category: string }[];
+}): FreeWeight | null {
   const item = lift.equipment[0];
   if (item?.name === 'Safety Squat Bar') return 'safety_squat_bar';
   const kinds: readonly FreeWeight[] = ['barbell', 'dumbbell', 'machine'];
@@ -196,7 +199,8 @@ const TRAIT_REASONS: Readonly<
   cable: (lift, muscle) => ({ text: `${lift} trains ${muscle} on the cable.`, numbers: [] }),
 };
 
-function pickReason(
+/** Why a lift fits. `passedOver`: the better one that only an avoided movement rules out. */
+export function pickReason(
   lift: Exercise,
   muscle: TitanMuscleGroup,
   input: KnownGearInput,

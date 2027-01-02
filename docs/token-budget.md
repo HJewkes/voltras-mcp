@@ -196,7 +196,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Event | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
-| `rep_finalized` | 16 | 5136 | 2547 | 159 |
+| `rep_finalized` | 16 | 5133 | 2546 | 159 |
 | `set_ended` | 2 | 2132 | 1080 | 540 |
 | `set_started` | 2 | 1807 | 867 | 462 |
 | `set_target_reached` | 2 | 2306 | 1173 | 587 |

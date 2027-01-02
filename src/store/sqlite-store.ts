@@ -152,6 +152,8 @@ import {
   type SessionPatch,
   type SessionStore,
   type SetCountFilter,
+  type SetHead,
+  type SetHeadsFilter,
   type SetupCard,
   type SetupCardAnchor,
   type StoredIdleRep,
@@ -4887,6 +4889,27 @@ export class SqliteSessionStore implements SessionStore {
     );
   }
 
+  async listSetHeads(filter: SetHeadsFilter): Promise<SetHead[]> {
+    const wanted = [
+      // One lift's history leaves out a set with no user, as `getSetsForExercise` does; one
+      // session's sets do not, as in `getSetsForSession`.
+      ['user_id = ?', filter.exerciseId === undefined ? undefined : LOCAL_USER_ID],
+      ['exercise_id = ?', filter.exerciseId],
+      ['session_id = ?', filter.sessionId],
+      ['started_at >= ?', filter.from],
+      ['started_at <= ?', filter.to],
+    ].filter((part): part is [string, string] => part[1] !== undefined);
+    const where = [...wanted.map(([clause]) => clause), 'lifter IS NULL', `kind = 'training'`];
+    const rows = this.db
+      .prepare(
+        `SELECT ${SET_HEAD_COLUMNS.join(', ')},
+                (SELECT COUNT(*) FROM reps WHERE reps.set_id = sets.id) AS rep_rows
+           FROM sets WHERE ${where.join(' AND ')} ORDER BY started_at ASC`,
+      )
+      .all(...wanted.map(([, value]) => value));
+    return Promise.resolve((rows as (SetHeadRow & { rep_rows: number })[]).map(rowToSetHead));
+  }
+
   // --- Idle reps (v7 schema) ---
 
   async putIdleRep(rep: StoredIdleRep): Promise<void> {
@@ -7380,18 +7403,40 @@ export class SqliteSessionStore implements SessionStore {
 
   /** The report on a set: the current filter version's row first, else the newest older one. */
   private reportedRirOf(setId: string): number | undefined {
-    const row = this.db
+    return this.exactRirs([setId]).get(setId);
+  }
+
+  /** The report on each set: the current filter version's row first, else the newest older one. */
+  private exactRirs(setIds: readonly string[]): Map<string, number> {
+    const rows = this.db
       .prepare(
-        `SELECT self_reported_rir FROM failure_anchors
-          WHERE set_id = ? AND self_reported_rir IS NOT NULL
-          ORDER BY filter_version = ? DESC, rowid DESC LIMIT 1`,
+        `SELECT set_id, self_reported_rir AS rir FROM failure_anchors
+          WHERE set_id IN (${setIds.map(() => '?').join(', ')}) AND self_reported_rir IS NOT NULL
+          ORDER BY filter_version = ? ASC, rowid ASC`,
       )
-      .get(setId, FAILURE_FILTER_VERSION) as { self_reported_rir: number } | undefined;
-    return row?.self_reported_rir;
+      .all(...setIds, FAILURE_FILTER_VERSION) as { set_id: string; rir: number }[];
+    // The row that wins is read last, and a later entry replaces an earlier one.
+    return new Map(rows.map(({ set_id: id, rir }) => [id, rir]));
   }
 
   async getReportedRir(setId: string): Promise<ReportedRir | undefined> {
-    return Promise.resolve(this.readReportedRir(setId));
+    return (await this.getReportedRirs([setId])).get(setId);
+  }
+
+  async getReportedRirs(setIds: readonly string[]): Promise<Map<string, ReportedRir>> {
+    const found = new Map<string, ReportedRir>();
+    for (let at = 0; at < setIds.length; at += MAX_IDS_PER_READ) {
+      const ids = setIds.slice(at, at + MAX_IDS_PER_READ);
+      const atLeast = this.db
+        .prepare(
+          `SELECT set_id FROM self_reports WHERE kind = ? AND question_code = ?
+              AND set_id IN (${ids.map(() => '?').join(', ')})`,
+        )
+        .all(RIR_REPORT_KIND, RIR_AT_LEAST, ...ids) as { set_id: string }[];
+      for (const { set_id: id } of atLeast) found.set(id, RIR_FOUR_OR_MORE);
+      for (const [id, rir] of this.exactRirs(ids)) found.set(id, rir);
+    }
+    return Promise.resolve(found);
   }
 
   /** `getReportedRir` with nothing to await, for sync. */
@@ -8514,6 +8559,90 @@ function codedError(code: string, message: string): UserFacingError {
   return err;
 }
 
+/** SQLite builds differ in how many values one statement may bind; the lowest limit is 999. */
+const MAX_IDS_PER_READ = 500;
+
+/** What `listSetHeads` reads: the columns a {@link SetHead} is made of, and no others. */
+const SET_HEAD_COLUMNS = [
+  'id',
+  'session_id',
+  'exercise_id',
+  'started_at',
+  'ended_at',
+  'lifter',
+  'source',
+  'capture',
+  'set_purpose',
+  'is_warmup',
+  'purpose_stated',
+  'partial',
+  'training_mode',
+  'weight_lbs',
+  'chains_lbs',
+  'damper_level',
+  'load_basis',
+  'logged_reps',
+  'stated_rir',
+  'firmware_rep_count',
+  'firmware_reps_json',
+  'device_id',
+  'side',
+  'limb',
+  'coupling',
+  'bilateral_group_id',
+] as const satisfies readonly (keyof SetRow)[];
+type SetHeadRow = Pick<SetRow, (typeof SET_HEAD_COLUMNS)[number]>;
+
+function rowToSetHead(row: SetHeadRow & { rep_rows: number }): SetHead {
+  const out: SetHead = {
+    id: row.id,
+    sessionId: row.session_id,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    partial: row.partial !== 0,
+    reps: { length: row.rep_rows },
+  };
+  applySetHead(row, out);
+  return out;
+}
+
+/** The part of a set every reader gets, whole or head. */
+function applySetHead(row: SetHeadRow, out: Omit<SetHead, 'reps'>): void {
+  // Absent, never coalesced. Substituting 0 / 'Unknown' here would reintroduce
+  // the exact silent default v6 exists to remove — a gap is detectable
+  // downstream, a plausible wrong value is not. Choosing how to DISPLAY a gap
+  // belongs to the read-model, not the store.
+  if (row.training_mode !== null) out.trainingMode = row.training_mode;
+  if (row.weight_lbs !== null) out.weightLbs = row.weight_lbs;
+  // `set_purpose` is the stored value and `is_warmup` the column GENERATED
+  // from it, so reading both cannot produce a disagreeing pair. A `'working'`
+  // row contributes neither key, keeping the pre-enum shape (VMCP-02.84).
+  if (isSetPurpose(row.set_purpose) && row.set_purpose !== 'working') {
+    out.setPurpose = row.set_purpose;
+  }
+  if (row.is_warmup !== 0) out.isWarmup = true;
+  if (row.purpose_stated === 1) out.purposeStated = true;
+  if (row.device_id !== null) out.deviceId = row.device_id;
+  // `side` is a free-text column at the SQLite level; narrow on read rather
+  // than casting, so a row carrying anything other than the two legal values
+  // reads back as side-unknown instead of as a bogus side.
+  if (row.side === 'left' || row.side === 'right') out.side = row.side;
+  if (row.limb === 'left' || row.limb === 'right' || row.limb === 'both') out.limb = row.limb;
+  if (row.coupling === 'rigid' || row.coupling === 'independent') out.coupling = row.coupling;
+  if (row.exercise_id !== null) out.exerciseId = row.exercise_id;
+  if (row.source === 'local' || row.source === 'imported' || row.source === 'mock') {
+    out.source = row.source;
+  }
+  // Absent = the owner (VW-169), which is what every pre-v14 row is.
+  if (row.lifter !== null) out.lifter = row.lifter;
+  if (row.firmware_rep_count !== null) out.firmwareRepCount = row.firmware_rep_count;
+  if (row.firmware_reps_json !== null) out.firmwareRepsJson = row.firmware_reps_json;
+  if (row.bilateral_group_id !== null) out.bilateralGroupId = row.bilateral_group_id;
+  if (row.chains_lbs !== null) out.chainsLbs = row.chains_lbs;
+  if (row.damper_level !== null) out.damperLevel = row.damper_level;
+  applyLoggedCapture(row, out);
+}
+
 function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   const out: StoredSet = {
     id: row.id,
@@ -8523,49 +8652,25 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
     partial: row.partial !== 0,
     reps,
   };
-  // Absent, never coalesced. Substituting 0 / 'Unknown' here would reintroduce
-  // the exact silent default v6 exists to remove — a gap is detectable
-  // downstream, a plausible wrong value is not. Choosing how to DISPLAY a gap
-  // belongs to the read-model, not the store.
-  if (row.training_mode !== null) out.trainingMode = row.training_mode;
-  if (row.weight_lbs !== null) out.weightLbs = row.weight_lbs;
+  applySetHead(row, out);
   if (row.partial_reason !== null) out.partialReason = row.partial_reason;
-  // `set_purpose` is the stored value and `is_warmup` the column GENERATED
-  // from it, so reading both cannot produce a disagreeing pair. A `'working'`
-  // row contributes neither key, keeping the pre-enum shape (VMCP-02.84).
   // VW-489: denormalised from the session; absent = never reviewed.
   if (row.kind !== null && isSessionKind(row.kind)) out.kind = row.kind;
-  if (isSetPurpose(row.set_purpose) && row.set_purpose !== 'working') {
-    out.setPurpose = row.set_purpose;
-  }
-  if (row.is_warmup !== 0) out.isWarmup = true;
-  if (row.purpose_stated === 1) out.purposeStated = true;
   // Absent (not null / not `'primary'`) on pre-v5 rows: unknown slot is not
   // the same claim as "the primary slot did it".
   if (row.slot !== null) out.slot = row.slot;
-  if (row.device_id !== null) out.deviceId = row.device_id;
-  // `side` is a free-text column at the SQLite level; narrow on read rather
-  // than casting, so a row carrying anything other than the two legal values
-  // reads back as side-unknown instead of as a bogus side.
-  if (row.side === 'left' || row.side === 'right') out.side = row.side;
-  if (row.limb === 'left' || row.limb === 'right' || row.limb === 'both') out.limb = row.limb;
-  if (row.coupling === 'rigid' || row.coupling === 'independent') out.coupling = row.coupling;
   if (row.rig_id !== null) out.rigId = row.rig_id;
 
   // v7 capture columns. Absent stays absent throughout — every one of these is
   // unrecoverable if it was not captured, so a NULL is a real gap and must not
   // be papered over with a default.
   if (row.user_id !== null) out.userId = row.user_id;
-  if (row.exercise_id !== null) out.exerciseId = row.exercise_id;
   // VW-119: stamped by `stampSetSetup`, never by `putSet`. Absent means this
   // set has not been clustered yet — not "the default setup".
   if (row.setup_id !== null) out.setupId = row.setup_id;
   if (row.set_index_in_session !== null) out.setIndexInSession = row.set_index_in_session;
   if (row.rest_before_sec !== null) out.restBeforeSec = row.rest_before_sec;
   if (row.battery_pct !== null) out.batteryPct = row.battery_pct;
-  if (row.source === 'local' || row.source === 'imported' || row.source === 'mock') {
-    out.source = row.source;
-  }
   if (row.position_units === 'device_native' || row.position_units === 'meters') {
     out.positionUnits = row.position_units;
   }
@@ -8576,10 +8681,7 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
     out.autoCreatedBy = row.auto_created_by;
   }
   if (row.upgraded !== null && row.upgraded !== 0) out.upgraded = true;
-  // Absent = the owner (VW-169), which is what every pre-v14 row is.
-  if (row.lifter !== null) out.lifter = row.lifter;
   if (row.sample_rate_hz !== null) out.sampleRateHz = row.sample_rate_hz;
-  if (row.firmware_rep_count !== null) out.firmwareRepCount = row.firmware_rep_count;
   if (row.firmware_summary_duration_ms !== null) {
     out.firmwareSummaryDurationMs = row.firmware_summary_duration_ms;
   }
@@ -8587,13 +8689,9 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
     out.firmwarePeakForceLbs = row.firmware_peak_force_lbs;
   }
   if (row.firmware_peak_power !== null) out.firmwarePeakPower = row.firmware_peak_power;
-  if (row.firmware_reps_json !== null) out.firmwareRepsJson = row.firmware_reps_json;
-  if (row.bilateral_group_id !== null) out.bilateralGroupId = row.bilateral_group_id;
   if (row.group_source === 'live' || row.group_source === 'inferred') {
     out.groupSource = row.group_source;
   }
-  if (row.chains_lbs !== null) out.chainsLbs = row.chains_lbs;
-  if (row.damper_level !== null) out.damperLevel = row.damper_level;
   if (row.eccentric_pct !== null) out.eccentricPct = row.eccentric_pct;
   if (row.inverse_chains_lbs !== null) out.inverseChainsLbs = row.inverse_chains_lbs;
   if (row.assist_mode !== null) out.assistMode = row.assist_mode;
@@ -8603,12 +8701,11 @@ function rowToSet(row: SetRow, reps: StoredRep[]): StoredSet {
   if (effortContext !== undefined) out.effortContext = effortContext;
   const cueRecord = parseJsonObject(row.cue_record_json);
   if (cueRecord !== undefined) out.cueRecord = cueRecord;
-  applyLoggedCapture(row, out);
   return out;
 }
 
 /** v48 (VW-1038): absent on every device set; each value is narrowed rather than cast. */
-function applyLoggedCapture(row: SetRow, out: StoredSet): void {
+function applyLoggedCapture(row: SetHeadRow, out: Omit<SetHead, 'reps'>): void {
   if (row.capture === 'logged') out.capture = 'logged';
   if (row.logged_reps !== null) out.loggedReps = row.logged_reps;
   if (row.stated_rir !== null) out.statedRir = row.stated_rir;

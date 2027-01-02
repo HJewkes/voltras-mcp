@@ -1622,6 +1622,50 @@ export interface SessionDateSpan {
  */
 export type SetPurpose = 'working' | 'warmup' | 'probe' | 'technique';
 
+/**
+ * What a set was and how many rep rows it has, without the rows or the device's settings. A reader
+ * that takes this cannot reach a rep by mistake: it does not compile.
+ */
+export type SetHead = Pick<
+  StoredSet,
+  | 'id'
+  | 'sessionId'
+  | 'exerciseId'
+  | 'startedAt'
+  | 'endedAt'
+  | 'lifter'
+  | 'source'
+  | 'capture'
+  | 'setPurpose'
+  | 'isWarmup'
+  | 'partial'
+  | 'purposeStated'
+  | 'trainingMode'
+  | 'weightLbs'
+  | 'chainsLbs'
+  | 'damperLevel'
+  | 'loadBasis'
+  | 'loggedReps'
+  | 'statedRir'
+  | 'firmwareRepCount'
+  | 'firmwareRepsJson'
+  | 'deviceId'
+  | 'side'
+  | 'limb'
+  | 'coupling'
+  | 'bilateralGroupId'
+> & { readonly reps: { readonly length: number } };
+
+/** Which of the owner's training sets {@link SessionStore.listSetHeads} gives. They compose. */
+export interface SetHeadsFilter {
+  exerciseId?: string;
+  sessionId?: string;
+  /** Inclusive lower bound on `startedAt`. */
+  from?: string;
+  /** Inclusive upper bound on `startedAt`. */
+  to?: string;
+}
+
 /** Filter parameters for `countSets`. */
 export interface SetCountFilter {
   userId?: string;
@@ -2523,6 +2567,12 @@ export interface SessionStore extends ExerciseSetupStore {
     excludeSessionIds?: readonly string[];
   }): Promise<WorkingLoad[]>;
 
+  /**
+   * The OWNER's training sets, oldest first, each with its rep count and no rep rows (VW-1298).
+   * For a reader of whole histories: the rows are most of what such a read costs.
+   */
+  listSetHeads(filter: SetHeadsFilter): Promise<SetHead[]>;
+
   // --- Self-reports (VMCP-06.12 / B41) ---
 
   /**
@@ -3237,6 +3287,9 @@ export interface SessionStore extends ExerciseSetupStore {
    * "4 or more" is a `self_reports` row of kind {@link RIR_REPORT_KIND}, where it does not.
    */
   getReportedRir(setId: string): Promise<ReportedRir | undefined>;
+
+  /** {@link getReportedRir} for many sets in one read. A set with no report has no entry. */
+  getReportedRirs(setIds: readonly string[]): Promise<Map<string, ReportedRir>>;
 
   /** Replace the report on a set, or remove it with `null`. A harvested failure verdict stays. */
   putReportedRir(set: StoredSet, rir: ReportedRir | null): Promise<void>;

@@ -14,7 +14,7 @@ import { getRepRangeOfMotion } from '@voltras/workout-analytics';
 import type { Rep } from '@voltras/workout-analytics';
 
 import { countDeviceRepList } from './rep-count-disagreement.js';
-import type { StoredSet, StoredSide } from '../store/types.js';
+import type { SetHead, StoredSet, StoredSide } from '../store/types.js';
 
 /** Two rep events on the two cables within this many ms are the same bar rep. */
 export const BAR_REP_MATCH_WINDOW_MS = 500;
@@ -223,9 +223,20 @@ export function isRigidPair(
   return a.coupling === 'rigid' && b.coupling === 'rigid';
 }
 
+const deviceCountOf = (set: SetHead): number | undefined =>
+  set.firmwareRepCount ?? countDeviceRepList(set.firmwareRepsJson);
+
+/** Whether the pair's count rests on the rep rows: the units differ, or neither counted. */
+export function needsRepRows(a: SetHead, b: SetHead): boolean {
+  const [countA, countB] = [deviceCountOf(a), deviceCountOf(b)];
+  return countA === undefined ? countB === undefined : countB !== undefined && countA !== countB;
+}
+
+const hasRepRows = (set: SetHead): set is StoredSet => Array.isArray(set.reps);
+
 /** One stored row as a unit reading. The unit's side is its own `side`, never a limb. */
-export function barUnitFromStoredSet(set: StoredSet): BarUnitReading {
-  const deviceCount = set.firmwareRepCount ?? countDeviceRepList(set.firmwareRepsJson);
+export function barUnitFromStoredSet(set: SetHead): BarUnitReading {
+  const deviceCount = deviceCountOf(set);
   const times = deviceRepTimes(set.firmwareRepsJson);
   return {
     setId: set.id,
@@ -233,15 +244,20 @@ export function barUnitFromStoredSet(set: StoredSet): BarUnitReading {
     ...(set.deviceId !== undefined ? { deviceId: set.deviceId } : {}),
     ...(deviceCount !== undefined ? { deviceCount } : {}),
     ...(times !== undefined ? { deviceRepTimesMs: times } : {}),
-    cableReps: set.reps.map((rep: Rep) => ({
-      endMs: rep.concentric.endTime,
-      travelM: getRepRangeOfMotion(rep),
-    })),
+    cableReps: hasRepRows(set)
+      ? set.reps.map((rep: Rep) => ({
+          endMs: rep.concentric.endTime,
+          travelM: getRepRangeOfMotion(rep),
+        }))
+      : [],
   };
 }
 
-/** The bar count for a stored rigid pair. */
-export function barCountOfStoredPair(a: StoredSet, b: StoredSet): BarCount {
+/** The bar count for a stored rigid pair. Throws rather than count without rows it needs. */
+export function barCountOfStoredPair(a: SetHead, b: SetHead): BarCount {
+  if (needsRepRows(a, b) && !(hasRepRows(a) && hasRepRows(b))) {
+    throw new Error(`the bar count of '${a.id}' and '${b.id}' needs their rep rows`);
+  }
   return countBarReps(barUnitFromStoredSet(a), barUnitFromStoredSet(b));
 }
 

@@ -211,7 +211,55 @@ describe('the end of a made-up block', () => {
       'offer_light_block',
       'offer_more_days',
     ]);
+    expect(headlines.map(({ taken }) => taken)).toEqual([
+      { kind: 'light_block' },
+      { kind: 'days', to: 5 },
+      null,
+      null,
+    ]);
     expect(weeks.map(({ kind }) => kind)).toEqual(['normal', 'normal', 'normal']);
+  });
+
+  it('undoes one taken offer and keeps the other', async () => {
+    const source = openOn('end');
+    await send(source, { kind: 'take_offer', offer: { kind: 'light_block' } });
+    await send(source, { kind: 'take_offer', offer: { kind: 'days', to: 5 } });
+    await send(source, { kind: 'undo_offer', offer: { kind: 'light_block' } });
+    const { draft, offers } = await view(source, { page: 'next_block' });
+
+    expect(draft.weeks.map(({ days }) => days.length)).toEqual([5, 5, 5, 5, 5]);
+    expect(offers.map(({ kind }) => kind)).toEqual(['light_block', 'change_priority']);
+  });
+
+  it('puts another muscle first only once the block is used', async () => {
+    const source = openOn('end');
+    const offer = { kind: 'change_priority', ref: 'back', to: 'legs' } as const;
+    await send(source, { kind: 'take_offer', offer });
+    const { headlines } = await view(source, { page: 'next_block' });
+    const before = (await view(source, { page: 'build' })).answers.first;
+    await send(source, { kind: 'approve_next_block' });
+
+    expect(headlines.map(({ title }) => title)).toContain('Legs first, not back');
+    expect(headlines.map(({ title }) => title)).not.toContain('Chest and back still come first');
+    expect(before).toEqual(['chest', 'back']);
+    expect((await view(source, { page: 'build' })).answers.first).toEqual(['chest', 'legs']);
+  });
+
+  it('puts nothing first that already is', async () => {
+    const source = openOn('end');
+    const offer = { kind: 'change_priority', ref: 'back', to: 'chest' } as const;
+    const result = await send(source, { kind: 'take_offer', offer });
+
+    expect(result).toMatchObject({ outcome: 'refused', why: { code: 'ALREADY_FIRST' } });
+  });
+
+  it('undoes no offer after the next block is approved', async () => {
+    const source = openOn('end');
+    await send(source, { kind: 'take_offer', offer: { kind: 'light_block' } });
+    await send(source, { kind: 'approve_next_block' });
+    const late = await send(source, { kind: 'undo_offer', offer: { kind: 'light_block' } });
+
+    expect(late.outcome).toBe('refused');
   });
 
   it('takes no offer after the next block is approved', async () => {

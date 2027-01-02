@@ -180,7 +180,7 @@ async function openGoals(
     (target) => target.acceptedBy !== undefined && (target.blockId ?? blockId) === blockId,
   );
   if (targets.length === 0) return [];
-  const views = await fetchGoalProgressViews(store, priority, now);
+  const views = await fetchGoalProgressViews(store, priority, now, { withFatigue: false });
   return targets.map((target): GoalResult => {
     const view = views.find((one) => one.target.id === target.id);
     // With no view there was nothing to work the goal out from.

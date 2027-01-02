@@ -7,21 +7,27 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AttachmentAnswers } from '../../../coaching/types.js';
 import type { PlannerSource } from '../source.js';
 import type {
+  NextBlockOffer,
   PlanLift,
   PlanLoad,
   PlannerQuery,
   ReadLbs,
+  TakenOffer,
   TodayLift,
   TodayView,
   ViewOf,
 } from '../types.js';
 
-export interface PlannerUnderTest {
+/** What a source that only reads is held to. */
+export interface PlannerReads {
   /** A workout is planned today, with at least three lifts and one logged by hand. */
   workoutDay(): PlannerSource;
+}
+
+export interface PlannerUnderTest extends PlannerReads {
   /** A weekly review is due, with at least two changes offered. */
   reviewDay(): PlannerSource;
-  /** A block is over, and the next one is proposed with an offer that can be taken. */
+  /** A block is over, and the next one is proposed with offers, one of them to change a priority. */
   blockEnd(): PlannerSource;
   /** One day of this week was missed, and a free day is left. */
   missedDay(): PlannerSource;
@@ -62,7 +68,7 @@ async function currentBlock(source: PlannerSource) {
   return view(source, { page: 'block', blockId: block.blockId });
 }
 
-function describeLoads(given: PlannerUnderTest): void {
+function describeLoads(given: PlannerReads): void {
   describe('loads', () => {
     it('shows a later week as an estimate or with no number, never as a settled load', async () => {
       const { weeks, today: now } = await currentBlock(given.workoutDay());
@@ -198,11 +204,13 @@ function describeAnswers(given: PlannerUnderTest): void {
       expect(onChange).not.toHaveBeenCalled();
       expect(await today(source)).toEqual(before);
     });
+  });
+}
 
-    it('reads a page that is not there as none', async () => {
-      const read = await given.workoutDay().read({ page: 'block', blockId: 'no-block' });
-      expect(read).toEqual({ kind: 'none' });
-    });
+function describeMissingPage(given: PlannerReads): void {
+  it('reads a page that is not there as none', async () => {
+    const read = await given.workoutDay().read({ page: 'block', blockId: 'no-block' });
+    expect(read).toEqual({ kind: 'none' });
   });
 }
 
@@ -299,14 +307,32 @@ function describeAttachments(given: PlannerUnderTest): void {
   });
 }
 
+/** Each answer that takes this offer. */
+function waysToTake(offer: NextBlockOffer): TakenOffer[] {
+  switch (offer.kind) {
+    case 'light_block':
+      return [{ kind: 'light_block' }];
+    case 'days':
+      return [{ kind: 'days', to: offer.to }];
+    case 'change_priority':
+      return offer.choices.map((to) => ({ kind: 'change_priority', ref: offer.ref, to }));
+  }
+}
+
 function describeNextBlock(given: PlannerUnderTest): void {
   describe('an offer on the next block', () => {
     const proposed = (source: PlannerSource) => view(source, { page: 'next_block' });
+    const inProposal = async (source: PlannerSource): Promise<TakenOffer[]> =>
+      (await proposed(source)).headlines.flatMap(({ taken }) => taken ?? []);
     async function takeOne(source: PlannerSource) {
-      const { offers } = await proposed(source);
-      const offer = offers.find((one) => one.kind !== 'change_priority');
+      const offer = (await proposed(source)).offers.flatMap(waysToTake)[0];
       if (offer === undefined) throw new Error('no offer');
       return { offer, result: await source.answer({ kind: 'take_offer', offer }, tap()) };
+    }
+    async function priority(source: PlannerSource) {
+      const offer = (await proposed(source)).offers.find(({ kind }) => kind === 'change_priority');
+      if (offer?.kind !== 'change_priority') throw new Error('no priority to change');
+      return offer;
     }
 
     it('proposes another block when it is taken, and approves nothing', async () => {
@@ -321,6 +347,49 @@ function describeNextBlock(given: PlannerUnderTest): void {
       expect(after.offers.map(({ kind }) => kind)).not.toContain(offer.kind);
     });
 
+    it('shows as taken on exactly one headline, as it was taken', async () => {
+      expect(await inProposal(given.blockEnd())).toEqual([]);
+
+      for (const offer of (await proposed(given.blockEnd())).offers.flatMap(waysToTake)) {
+        const source = given.blockEnd();
+        await source.answer({ kind: 'take_offer', offer }, tap());
+        expect(await inProposal(given.reopen(source))).toEqual([offer]);
+      }
+    });
+
+    it('to change a priority says how long it was first, and what can take its place', async () => {
+      const { ref, held, name, choices } = await priority(given.blockEnd());
+
+      expect(held).toBeGreaterThan(0);
+      expect(name).not.toBe('');
+      expect(choices.length).toBeGreaterThan(0);
+      expect(choices).not.toContain(ref);
+    });
+
+    it('to change a priority is made for one at a time', async () => {
+      const source = given.blockEnd();
+      const { ref, choices } = await priority(source);
+      const offer = { kind: 'change_priority', ref, to: choices[0]! } as const;
+      await source.answer({ kind: 'take_offer', offer }, tap());
+
+      const { offers } = await proposed(source);
+      expect(offers.map(({ kind }) => kind)).not.toContain('change_priority');
+    });
+
+    it('is refused with a code a screen has words for', async () => {
+      const source = given.blockEnd();
+      const { offer } = await takeOne(source);
+      const gone = await source.answer({ kind: 'take_offer', offer }, tap());
+      await source.answer({ kind: 'approve_next_block' }, tap());
+      const late = await source.answer({ kind: 'undo_offer', offer }, tap());
+
+      expect(gone).toMatchObject({ outcome: 'refused', why: { code: 'OFFER_NOT_MADE' } });
+      expect(late).toMatchObject({
+        outcome: 'refused',
+        why: { code: 'ADVISORY_ALREADY_ANSWERED' },
+      });
+    });
+
     it('is refused once it is gone', async () => {
       const source = given.blockEnd();
       const { offer } = await takeOne(source);
@@ -328,6 +397,26 @@ function describeNextBlock(given: PlannerUnderTest): void {
       const again = await source.answer({ kind: 'take_offer', offer }, tap());
 
       expect(again.outcome).toBe('refused');
+      expect(await proposed(source)).toEqual(before);
+    });
+
+    it('is offered again, on the block as it was, once it is undone', async () => {
+      const source = given.blockEnd();
+      const before = await proposed(source);
+      const { offer } = await takeOne(source);
+      const undone = await source.answer({ kind: 'undo_offer', offer }, tap());
+
+      expect(undone.outcome).toBe('done');
+      expect(await proposed(given.reopen(source))).toEqual(before);
+    });
+
+    it('cannot be undone when it was not taken', async () => {
+      const source = given.blockEnd();
+      const before = await proposed(source);
+      const offer = before.offers.flatMap(waysToTake)[0]!;
+      const result = await source.answer({ kind: 'undo_offer', offer }, tap());
+
+      expect(result.outcome).toBe('refused');
       expect(await proposed(source)).toEqual(before);
     });
   });
@@ -374,9 +463,17 @@ function describeMissedDay(given: PlannerUnderTest): void {
   });
 }
 
+export function describePlannerReads(name: string, given: PlannerReads): void {
+  describe(`${name}, as a planner source to read`, () => {
+    describeLoads(given);
+    describeMissingPage(given);
+  });
+}
+
 export function describePlannerSource(name: string, given: PlannerUnderTest): void {
   describe(`${name}, as a planner source`, () => {
     describeLoads(given);
+    describeMissingPage(given);
     describeToday(given);
     describeAnswers(given);
     describeReview(given);
