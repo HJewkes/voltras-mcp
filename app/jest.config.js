@@ -2,6 +2,7 @@ const preset = require('jest-expo/ios/jest-preset');
 
 // Packages that ship TypeScript or modern modules, so they are compiled like the app's own code.
 const COMPILED_PACKAGES = [
+  '@noble',
   '@titan-design',
   '@voltras',
   'd3-',

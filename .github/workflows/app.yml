@@ -62,3 +62,7 @@ jobs:
         run: npm run photograph
         env:
           PLAYWRIGHT_CHANNEL: chrome
+      - name: Run the store on the app's SQLite, in the browser
+        run: npm run check:store
+        env:
+          PLAYWRIGHT_CHANNEL: chrome

@@ -1,0 +1,10 @@
+// The app's version of src/host/timers.ts.
+
+export function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Nothing to do: a timer never keeps an app open, and on a phone it may be a plain number. */
+export function quietTimer(timer: ReturnType<typeof setTimeout>): typeof timer {
+  return timer;
+}
