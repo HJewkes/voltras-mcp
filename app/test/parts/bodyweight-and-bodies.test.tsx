@@ -58,6 +58,26 @@ test('a weight that may not have been saved says so, and is sent again under the
   expect(screen.queryByText('It may not have been saved.')).toBeNull();
 });
 
+test('a number changed after a doubtful save goes out as a new answer', async () => {
+  const { source, answer } = sourceGiving({ outcome: 'unknown' }, DONE);
+  await draw(source, WEIGHED);
+
+  await tap('Save');
+  await tap('This morning, more');
+  expect(screen.queryByLabelText('Try again')).toBeNull();
+  await tap('Save');
+
+  const [[first, firstId], [second, secondId]] = answer.mock.calls as [
+    Parameters<PlannerSource['answer']>,
+    Parameters<PlannerSource['answer']>,
+  ];
+  expect([first, second]).toEqual([
+    { kind: 'weigh_in', lbs: 183.5 },
+    { kind: 'weigh_in', lbs: 184 },
+  ]);
+  expect(secondId).not.toBe(firstId);
+});
+
 test('the way to the trend is there only when it leads somewhere', async () => {
   const onSeeTrend = jest.fn();
   await draw(sourceGiving().source, WEIGHED, onSeeTrend);

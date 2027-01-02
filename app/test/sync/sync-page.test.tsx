@@ -5,14 +5,18 @@ import { SyncProvider } from '../../screens/sync/use-sync';
 import { createMadeUpSync, MADE_UP_STATES } from '../../screens/sync/made-up-sync';
 import { ProgressScreen } from '../../screens/progress/ProgressScreen';
 import { NavigationProvider } from '../../src/frame/navigation';
+import { createMadeUpSource } from '../../../src/ui/planner/made-up/source';
+import { PlannerProvider } from '../../../src/ui/planner/use-planner';
 import type { PairResult, SyncSource } from '../../../src/sync/host/sync-view';
 
 const draw = (source: SyncSource, page = <SyncScreen />) =>
   render(
     <ThemeProvider mode="dark">
-      <SyncProvider source={source}>
-        <NavigationProvider>{page}</NavigationProvider>
-      </SyncProvider>
+      <PlannerProvider source={createMadeUpSource()}>
+        <SyncProvider source={source}>
+          <NavigationProvider>{page}</NavigationProvider>
+        </SyncProvider>
+      </PlannerProvider>
     </ThemeProvider>,
   );
 

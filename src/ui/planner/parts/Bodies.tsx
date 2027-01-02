@@ -31,13 +31,13 @@ export function Bodies({ muscles }: { muscles: readonly TitanMuscleGroup[] }): R
       accessible
       accessibilityRole="image"
       accessibilityLabel={label}
-      style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, paddingVertical: 12 }}
+      style={{ flexDirection: 'row', justifyContent: 'center', paddingVertical: 12 }}
     >
       {(['front', 'back'] as const).map((side) => (
         <Body
           key={side}
           side={side}
-          scale={0.75}
+          scale={0.8}
           gender="male"
           defaultFill={t['surface-elevated']}
           border={t['hairline-default']}
