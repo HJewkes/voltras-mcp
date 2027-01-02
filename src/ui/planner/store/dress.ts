@@ -1,5 +1,6 @@
 // Plan rows as the screens show them (VW-1298).
 
+import { localMidnightIso } from '../../../analytics/training-days.js';
 import { estimateSessionMinutes } from '../../../dashboard/read-models/session-pace.js';
 import { loadChange } from '../../../dashboard/read-models/load-change.js';
 import { readLastSession } from '../../../dashboard/read-models/session-previous.js';
@@ -40,11 +41,12 @@ export function blockSummary({ block, calendar }: DatedBlock): BlockSummary {
 export async function planLift(
   reads: Reads,
   row: StoredPlannedExercise,
-  { isLater, before }: { isLater: boolean; before: string },
+  { isLater, before, set }: { isLater: boolean; before: string; set?: PlanLoad | undefined },
 ): Promise<PlanLift> {
   const { exerciseId } = row;
   const units = await reads.units(exerciseId);
-  const load = plannedLoad(row, units, { exercise: reads.exercises.getById(exerciseId), isLater });
+  const exercise = reads.exercises.getById(exerciseId);
+  const load = set ?? plannedLoad(row, units, { exercise, isLater });
   return {
     rowId: row.id,
     lift: liftOf(reads, exerciseId),
@@ -81,8 +83,20 @@ export function minutesOf(sessions: readonly StoredSession[]): number | null {
   return Math.round((Math.max(...ends.map((end) => Date.parse(end))) - from) / 60_000);
 }
 
-export async function planDay(reads: Reads, day: StoredDay, isLater: boolean): Promise<PlanDay> {
-  const before = day.sessions[0]?.startedAt ?? reads.nowIso;
+/** `set`: by plan row, a load that is not the plan's own. */
+export async function planDay(
+  reads: Reads,
+  day: StoredDay,
+  isLater: boolean,
+  set?: ReadonlyMap<string, PlanLoad>,
+): Promise<PlanDay> {
+  // What was lifted earlier today is not the last time.
+  const before =
+    day.status === 'today'
+      ? localMidnightIso(reads.today)
+      : (day.sessions[0]?.startedAt ?? reads.nowIso);
+  const liftOn = (row: StoredPlannedExercise): Promise<PlanLift> =>
+    planLift(reads, row, { isLater, before, set: set?.get(row.id) });
   const isDone = day.status === 'done';
   return {
     dayId: day.template.id,
@@ -90,7 +104,7 @@ export async function planDay(reads: Reads, day: StoredDay, isLater: boolean): P
     on: day.on,
     plannedOn: day.plannedOn,
     status: day.status,
-    lifts: await Promise.all(day.rows.map((row) => planLift(reads, row, { isLater, before }))),
+    lifts: await Promise.all(day.rows.map(liftOn)),
     minutes: isDone ? minutesOf(day.sessions) : estimateSessionMinutes(day.rows, reads.exercises),
     sessionId: day.sessions[0]?.id ?? null,
   };

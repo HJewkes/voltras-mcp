@@ -31,7 +31,8 @@ import {
 } from './plan.js';
 import { plannedSets, setsDone } from './muscles.js';
 import { freeDaysFor, readWeeks } from './program.js';
-import type { Reads } from './reads.js';
+import { liftOf, type Reads } from './reads.js';
+import { editedDay, liftsToday, loggedToday, type EditedDay } from './today-edits.js';
 import { pastWorkout, withUnplanned, type DoneWorkout } from './workouts.js';
 
 const RECENT_DAYS = 84;
@@ -65,13 +66,14 @@ async function readPlan(reads: Reads): Promise<Plan> {
 export async function readToday(reads: Reads): Promise<PlannerRead<TodayView>> {
   const plan = await readPlan(reads);
   const day = await todaysDay(reads, plan);
+  const edited = day === null ? null : await editedDay(reads, day);
   const breakOn = await readBreaks(reads);
   const { current, week } = plan;
   const view: TodayView = {
     today: reads.today,
     news: await readNews(reads, plan, breakOn(reads.today)),
-    workout: day === null ? null : await todayWorkout(reads, day, plan.isEasy),
-    muscles: await musclesToday(reads, day, week),
+    workout: edited === null ? null : await todayWorkout(reads, edited, plan.isEasy),
+    muscles: await musclesToday(reads, edited?.day ?? null, week),
     week:
       current === null || week === null
         ? null
@@ -98,11 +100,20 @@ async function todaysDay(reads: Reads, { week }: Plan): Promise<StoredDay | null
   return { ...(await readDay(reads, next, null)), status: 'today' };
 }
 
-async function todayWorkout(reads: Reads, day: StoredDay, isEasy: IsEasy): Promise<TodayWorkout> {
-  const planned = await planDay(reads, day, false);
+/** Today's workout before today's own changes. Null: a rest day. */
+export const readTodaysDay = async (reads: Reads): Promise<StoredDay | null> =>
+  todaysDay(reads, await readPlan(reads));
+
+async function todayWorkout(
+  reads: Reads,
+  { day, planned, edits, loads, swaps, reasons }: EditedDay,
+  isEasy: IsEasy,
+): Promise<TodayWorkout> {
+  const dressed = await planDay(reads, day, false, loads);
   const lifts = await Promise.all(
-    planned.lifts.map(async (lift): Promise<TodayLift> => {
-      const { exerciseId } = lift.lift;
+    dressed.lifts.map(async (lift): Promise<TodayLift> => {
+      const { exerciseId, freeWeight } = lift.lift;
+      const plannedId = planned.rows.find(({ id }) => id === lift.rowId)!.exerciseId;
       const from = addDays(reads.today, -RECENT_DAYS);
       const days = await readLiftDays(
         reads,
@@ -114,24 +125,24 @@ async function todayWorkout(reads: Reads, day: StoredDay, isEasy: IsEasy): Promi
       );
       return {
         ...lift,
-        insteadOf: null,
-        // Choosing one needs the lifter's gear and the movements they avoid, and neither is stored.
-        swaps: [],
+        reason: reasons.get(lift.rowId) ?? lift.reason,
+        insteadOf: plannedId === exerciseId ? null : liftOf(reads, plannedId),
+        swaps: await swaps.for(plannedId, liftsToday(planned, edits.rows, lift.rowId)),
         stepLbs: stepFor(await reads.units(exerciseId), reads.exercises.getById(exerciseId)),
         last: days.at(-1) ?? null,
         recent: days.filter(({ on }) => on >= from),
-        logged: [],
+        logged: freeWeight === null ? [] : await loggedToday(reads, exerciseId),
       };
     }),
   );
   return {
-    ...planned,
+    ...dressed,
     lifts,
-    isShort: false,
+    isShort: edits.isShort,
     // No coaching rule says which lifts a short day leaves out.
     shortDrops: [],
-    plannedSets: day.rows.reduce((sum, { targetSets }) => sum + targetSets, 0),
-    lastTime: await lastTimeOf(reads, day, isEasy),
+    plannedSets: planned.rows.reduce((sum, { targetSets }) => sum + targetSets, 0),
+    lastTime: await lastTimeOf(reads, planned, isEasy),
   };
 }
 
