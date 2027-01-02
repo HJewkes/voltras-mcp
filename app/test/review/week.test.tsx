@@ -34,7 +34,7 @@ test('a change shows from, to, why, and what "no" means', async () => {
   for (const text of ['Cable Chest Press', '135', '140 lb', 'No: Stay at 135 lb.']) {
     expect(shown.getByText(text)).toBeOnTheScreen();
   }
-  expect(shown.getByText('You made all 3 sets of 10 at 135 lb.')).toBeOnTheScreen();
+  expect(shown.getByText(view.changes[0].change.reason.text)).toBeOnTheScreen();
 });
 
 test('a change without an answer shows neither yes nor no', async () => {

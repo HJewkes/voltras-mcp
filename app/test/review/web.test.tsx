@@ -8,7 +8,6 @@ jest.mock('../../src/frame/links', () => jest.requireActual('../../src/frame/lin
 (globalThis as { window?: unknown }).window ??= {};
 Object.assign(window, { location: { hash: '' } });
 
-import { renderToStaticMarkup } from 'react-dom/server';
 import { BlockEndPage } from '../../screens/review/BlockEndPage';
 import { NextBlockPage } from '../../screens/review/NextBlockPage';
 import { WeekPage } from '../../screens/review/WeekPage';
@@ -16,6 +15,11 @@ import { createMadeUpSource } from '../../../src/ui/planner/made-up/source';
 import { PlannerProvider } from '../../../src/ui/planner/use-planner';
 import { NavigationProvider } from '../../src/frame/navigation';
 import { madeUp } from './harness';
+
+// Required, not imported: an import would take its types from the root's packages.
+const { renderToStaticMarkup } = jest.requireActual<{
+  renderToStaticMarkup: (page: ReactElement) => string;
+}>('react-dom/server');
 
 const draw = (page: ReactElement): string =>
   renderToStaticMarkup(
