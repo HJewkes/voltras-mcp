@@ -37,8 +37,9 @@ import { readTopLoadTrend } from './plan-brief-advisories.js';
 import { calendarOf, placedBlocks } from './plan-schedule-tools.js';
 import { getTierSignal } from './tier-signal.js';
 
-/** A block draft's `advisory_decisions.code`. */
+/** The `advisory_decisions.code` of a block drafted on its own, and of one rolled over. */
 export const BLOCK_DRAFT_CODE = 'block_draft';
+export const BLOCK_ROLLOVER_CODE = 'block_rollover';
 
 /** What the lifter says for one draft, and the clock. `null` gear or avoid: read the saved answer. */
 export interface CoachAsked extends Pick<

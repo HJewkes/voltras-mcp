@@ -14,10 +14,10 @@ grows more than 5% over this table, or when a row is new.
 
 | Budget | Tokens |
 | --- | --: |
-| tools/list | 83977 |
-| live-workout responses | 4416 |
-| live-workout push events | 8497 |
-| live-workout total | 12913 |
+| tools/list | 85327 |
+| live-workout responses | 4488 |
+| live-workout push events | 8498 |
+| live-workout total | 12986 |
 | sunday-sitting responses | 9594 |
 | sunday-sitting push events | 0 |
 | sunday-sitting total | 9594 |
@@ -94,6 +94,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.block.draft` | 1937 | 854 |
 | `plan.block.list_for_program` | 322 | 153 |
 | `plan.block.planning_brief` | 2652 | 760 |
+| `plan.block.roll_over` | 2796 | 1350 |
 | `plan.block.schedule` | 1530 | 522 |
 | `plan.block.schedule_history` | 652 | 239 |
 | `plan.block.update` | 1110 | 411 |

@@ -31,7 +31,12 @@ import {
   type StoredSession,
   type StoredTrainingBlock,
 } from '../store/types.js';
-import { BLOCK_DRAFT_CODE, readCoachInput, type CoachAsked } from './coach-input.js';
+import {
+  BLOCK_DRAFT_CODE,
+  BLOCK_ROLLOVER_CODE,
+  readCoachInput,
+  type CoachAsked,
+} from './coach-input.js';
 import { assessDeloadAdvisory, collectDeloadBreaches } from './deload-advisory.js';
 import { calendarOf } from './plan-schedule-tools.js';
 
@@ -39,7 +44,7 @@ import { calendarOf } from './plan-schedule-tools.js';
 export const WEEK_REVIEW_CODE = 'week_review';
 
 /** What only the lifter can say. A field left out was not asked. */
-type WeekFacts = Partial<Pick<CoachAsked, 'gear' | 'avoid' | 'sessionMinutes' | 'weekdays'>>;
+export type WeekFacts = Partial<Pick<CoachAsked, 'gear' | 'avoid' | 'sessionMinutes' | 'weekdays'>>;
 
 export type WeekSaid = WeekFacts & { readonly reports: readonly LifterReport[] };
 
@@ -153,7 +158,10 @@ function attendanceOf(plan: readonly PlannedWeek[], done: readonly DoneDay[], fi
   };
 }
 
-function answeredKey({ inputs, userResponse }: StoredAdvisoryDecision): WeekInput['answered'] {
+export function answeredKey({
+  inputs,
+  userResponse,
+}: StoredAdvisoryDecision): WeekInput['answered'] {
   const { key } = (inputs.change ?? {}) as { key?: unknown };
   const isAnswer = userResponse === 'accepted' || userResponse === 'declined';
   return typeof key === 'string' && isAnswer ? [{ key, response: userResponse }] : [];
@@ -167,7 +175,8 @@ async function readSaid({ store }: ServerState, blockId: string): Promise<WeekSa
     const rows = await store.listAdvisoryDecisions(LOCAL_USER_ID, { code });
     return rows.filter(({ inputs }) => inputs.blockId === blockId).reverse();
   };
-  const drafts = (await rowsOf(BLOCK_DRAFT_CODE)).map(({ inputs }) => inputs.request as WeekSaid);
+  const drafted = [...(await rowsOf(BLOCK_DRAFT_CODE)), ...(await rowsOf(BLOCK_ROLLOVER_CODE))];
+  const drafts = drafted.map(({ inputs }) => inputs.request as WeekSaid);
   const reviews = (await rowsOf(WEEK_REVIEW_CODE)).map(({ inputs }) => inputs.said as WeekSaid);
   const reports = new Map(
     reviews.flatMap((said) => said.reports.map((report) => [JSON.stringify(report), report])),

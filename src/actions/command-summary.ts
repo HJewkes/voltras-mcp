@@ -214,6 +214,7 @@ export const COMMAND_SUMMARIES: Readonly<Record<WriteToolName, Summariser | type
   'plan.block.schedule': NAME_ONLY,
   'plan.block.draft': NAME_ONLY,
   'plan.block.answer_draft': NAME_ONLY,
+  'plan.block.roll_over': NAME_ONLY,
   'plan.week.review': NAME_ONLY,
   'plan.week.answer_change': NAME_ONLY,
   'plan.week.create': NAME_ONLY,

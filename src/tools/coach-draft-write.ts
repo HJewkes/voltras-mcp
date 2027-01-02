@@ -6,11 +6,10 @@
 // An estimate for a later week is not written. A planned row that held one would be offered to a
 // unit as if it were known, so the estimate stays with the draft.
 
-import { randomUUID } from 'node:crypto';
-
 import { todayLocal } from '../analytics/training-days.js';
 import type { BlockDraft, BlockGoal, DraftDay, DraftLift, ScaledLbs } from '../coaching/types.js';
 import { UserFacingError } from '../errors.js';
+import { randomUUID } from '../host/ids.js';
 import { resolveCurrentBlock } from '../plan/current-block.js';
 import { defaultGoalKind } from '../plan/goal-kind.js';
 import { readLiftUnits } from '../plan/lift-units.js';
@@ -37,6 +36,8 @@ export interface AcceptedDraft {
   readonly goal: BlockGoal;
   readonly startsOn: string;
   readonly draft: BlockDraft;
+  /** A light block is stored as one, so the next one does not build on its few sets. */
+  readonly light?: boolean | undefined;
 }
 
 /** The program named, else the one in force, else a new one. */
@@ -62,7 +63,7 @@ export async function programFor(
 export async function writeBlock(
   state: ServerState,
   program: StoredTrainingProgram,
-  { goal, startsOn, draft }: AcceptedDraft,
+  { goal, startsOn, draft, light }: AcceptedDraft,
   name: string | undefined,
 ): Promise<StoredTrainingBlock> {
   const { store } = state;
@@ -73,7 +74,7 @@ export async function writeBlock(
     programId: program.id,
     orderIndex,
     name: name ?? `Block ${orderIndex + 1}`,
-    focus: goal,
+    focus: light === true ? 'deload' : goal,
     weeksCount: draft.weeks.length,
   };
   const weeks = draft.weeks.map(

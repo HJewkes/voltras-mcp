@@ -290,7 +290,7 @@ function duplicateWholeBody(ref: string, other: StoredPriority | undefined): Too
  * one-per-ref rule read the live list inside the write, so two declarations cannot both
  * mint a row for one ref (VW-536).
  */
-async function storeDeclaration(
+export async function storeDeclaration(
   state: ServerState,
   input: z.infer<typeof GoalDeclarePrioritiesInput>,
   declaredAt: string,

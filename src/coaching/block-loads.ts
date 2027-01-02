@@ -176,8 +176,16 @@ function lightest(loads: readonly StartingLoad[]): StartingLoad {
 
 const LEVEL = ' The later weeks stay level, because this weight goes up in big steps.';
 
-function loadReason(load: StartingLoad, exerciseId: string, { lifts }: LoadInput): Reason {
+function loadReason(load: StartingLoad, lift: DosedLift, { lifts, carry }: LoadInput): Reason {
+  const { exerciseId } = lift;
+  const carried = carry?.lifts.find((one) => one.exerciseId === exerciseId);
   if (load.kind === 'find_it') {
+    if (carried?.load.kind === 'find_it' && carried.insteadOf === undefined) {
+      const text =
+        'Your last block has no early week of this lift to start from. ' +
+        "You'll find the weight in your first session.";
+      return reason('load_no_early_week', text, ['useFindItSteps', 'findItTopSetRir']);
+    }
     const wasLifted = lifts.some((lift) => lift.exerciseId === exerciseId && lift.sessions.length);
     const why = wasLifted ? 'No recent weight to go by' : 'No history';
     const text = `${why} for this lift. You'll find the weight in your first session.`;
@@ -198,6 +206,10 @@ function loadReason(load: StartingLoad, exerciseId: string, { lifts }: LoadInput
   };
   const { rule } = load.from;
   const level = stepFor(exerciseId, load.scale) === null ? LEVEL : '';
+  if (rule === 'last_block' && (carried?.repsHigh ?? 0) > lift.repsHigh) {
+    const text = `Starts light on purpose: the load of your last block, for fewer reps.${level}`;
+    return reason('load_light_for_fewer_reps', text);
+  }
   const numbers = rule === 'last_working_sets' ? (['startingLoadLookbackDays'] as const) : [];
   return reason(`load_${rule}`, `${texts[rule]}${level}`, numbers);
 }
@@ -207,7 +219,7 @@ type KnownRule = Extract<StartingLoad, { kind: 'known' }>['from']['rule'];
 // --- weeks 2 and on ---
 
 /** What an estimate moves by, or `null` for a dumbbell or a machine, whose next size is unknown. */
-function stepFor(exerciseId: string, scale: LoadScale): number | null {
+export function stepFor(exerciseId: string, scale: LoadScale): number | null {
   const { eachUnit, barTotal, barbell } = COACH_NUMBERS.estimateStepLbs.value;
   if (scale === 'bar_total') return barTotal;
   if (scale === 'each_unit') return eachUnit;
@@ -402,9 +414,9 @@ export function loadBlock(
     return { index, easy: index > hardWeeks, days: placed };
   });
   const loadReasons = days.flatMap(({ weekday, lifts }) =>
-    lifts.map(({ exerciseId }): [LiftChoicePath, Reason] => [
-      `lift/${weekday}/${exerciseId}/load`,
-      loadReason(plans.get(exerciseId)!.opening, exerciseId, input),
+    lifts.map((lift): [LiftChoicePath, Reason] => [
+      `lift/${weekday}/${lift.exerciseId}/load`,
+      loadReason(plans.get(lift.exerciseId)!.opening, lift, input),
     ]),
   );
   return { weeks, reasons: { ...Object.fromEntries(loadReasons), 'block/ramp': RAMP_REASON } };

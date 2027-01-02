@@ -33,6 +33,7 @@ export type SplitInput = Pick<
   | 'weekdays'
   | 'priorities'
   | 'pastBlocks'
+  | 'carry'
 >;
 
 export type SplitKind = 'whole_body' | 'upper_lower' | 'push_legs_pull' | 'by_muscle';
@@ -89,6 +90,10 @@ function daysAskedFor(input: SplitInput): Chosen<number> {
     return { value: daysReliable, reason: reason('days_reliable', text) };
   }
   if (daysWanted !== undefined) {
+    if (input.carry !== undefined && daysWanted === input.pastBlocks.at(-1)?.trainingDays) {
+      const text = 'The same number of days as your last block.';
+      return { value: daysWanted, reason: reason('days_as_last_block', text) };
+    }
     const text = 'The number of days you asked for.';
     return { value: daysWanted, reason: reason('days_wanted', text) };
   }
@@ -103,7 +108,7 @@ function daysAskedFor(input: SplitInput): Chosen<number> {
 }
 
 /** How many blocks in a row, ending at the last, trained as many days as it did. */
-function steadyBlocks(blocks: readonly PastBlock[]): number {
+export function steadyBlocks(blocks: readonly PastBlock[]): number {
   const last = blocks.at(-1)?.trainingDays;
   const change = [...blocks].reverse().findIndex(({ trainingDays }) => trainingDays !== last);
   return change === -1 ? blocks.length : change;

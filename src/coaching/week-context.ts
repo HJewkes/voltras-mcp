@@ -97,7 +97,10 @@ const inWeek = (week: PlannedWeek, date: string): boolean =>
 export const easyKeyFor = ({ startsOn }: PlannedWeek): string => `easy/${startsOn}/`;
 
 /** Whether a day was light on purpose: a planned easy week, or one the lifter agreed to ease. */
-export function wasEased({ plan, answered }: WeekInput, date: string): boolean {
+export function wasEased(
+  { plan, answered }: Pick<WeekInput, 'plan' | 'answered'>,
+  date: string,
+): boolean {
   const week = plan.find((one) => inWeek(one, date));
   if (week === undefined) return false;
   const key = easyKeyFor(week);
