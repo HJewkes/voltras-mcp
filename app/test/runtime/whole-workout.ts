@@ -122,7 +122,8 @@ const isKept = ({ slotId, status }: KeptSet, side: Side): boolean =>
   slotId === side && status === 'saved';
 
 async function until(what: string, check: () => boolean): Promise<void> {
-  for (const end = Date.now() + WAIT_MS; !check(); ) {
+  const end = Date.now() + WAIT_MS;
+  while (!check()) {
     if (Date.now() > end) throw new Error(`waited too long until ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
@@ -354,7 +355,12 @@ export function wholeWorkout({ describe, it, expect }: Kit): void {
 
     it('goes on without a unit that dropped, also after a restart', () =>
       inNewApp(async (state, { units }) => {
-        await connectBoth(state);
+        for (const side of SIDES) {
+          turnOn(side);
+          await units.connect(side);
+          expect(state.slots.get(side)!.client.connectedDeviceId).toBe(unitId(side));
+          reportAllSettings(state, side);
+        }
         const workoutId = (await state.control!.workoutOffer())!.id;
         await loadUnrecorded(state, 'left');
         breakLink('left');
