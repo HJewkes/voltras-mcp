@@ -1,9 +1,24 @@
 #!/usr/bin/env node
 // The "no Node" check (VW-1301): every file listed in scripts/portable-entries.json
-// must be able to run on a phone. It follows run-time imports from each one and
-// fails on anything only Node has. Imports of installed packages are checked by
-// name but not followed. The files in HOST_FILES are the one exception: the app
-// build swaps each for its own version, so the walk stops there.
+// must be able to run on a phone. It follows the run-time imports of each one
+// (import, re-export, import(), require and `import x = require()`) and fails,
+// in every file it reaches, on:
+//   - an import of a Node module (by `node:` or bare name) or of the MCP SDK
+//   - any name the file does not declare, unless it is part of the JavaScript
+//     language or in ENGINE_GLOBALS (so Buffer, process, require, __filename,
+//     clearImmediate, global and whatever Node adds next)
+//   - any use of globalThis or of import.meta
+//   - any access to a member written as .unref or ['unref']
+//   - a relative or @/ import it cannot resolve, or a dynamic import whose
+//     target is not a string literal
+// The walk stops at the files in HOST_FILES: the app build swaps each for its own
+// version. Type-only imports and type annotations are dropped before the check.
+//
+// NOT checked:
+//   - installed packages are checked by name only; their code is not read
+//   - whether every engine really has each name the language defines
+//   - a member reached through a computed name, such as timer[name]
+//   - code built from a string (eval, Function)
 //
 // Usage: node scripts/check-portable.mjs
 
@@ -25,25 +40,40 @@ export const HOST_FILES = [
   'src/host/timers.ts',
 ];
 
-const NODE_ONLY_GLOBALS = ['Buffer', 'process', 'setImmediate', '__dirname'];
+// Names every engine has that the language itself does not define. Keep it short.
+const ENGINE_GLOBALS = [
+  'AbortController',
+  'AbortSignal',
+  'clearInterval',
+  'clearTimeout',
+  'console',
+  'queueMicrotask',
+  'setInterval',
+  'setTimeout',
+];
 const NODE_BUILTINS = new Set(builtinModules);
 
 const LINT_CONFIG = {
-  languageOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+  languageOptions: {
+    // 'latest' declares the names the language defines.
+    ecmaVersion: 'latest',
+    sourceType: 'module',
+    globals: {
+      ...Object.fromEntries(ENGINE_GLOBALS.map((name) => [name, 'readonly'])),
+      // Off, because every Node global is also reachable as a member of it.
+      globalThis: 'off',
+    },
+  },
   // A disable comment written for the repo's own lint must not silence this check.
   linterOptions: { noInlineConfig: true },
   rules: {
-    'no-restricted-globals': [
-      'error',
-      {
-        globals: NODE_ONLY_GLOBALS.map((name) => ({ name, message: `uses ${name}` })),
-        checkGlobalObject: true,
-      },
-    ],
+    'no-undef': ['error', { typeof: true }],
     'no-restricted-syntax': [
       'error',
+      { selector: 'MetaProperty[meta.name="import"]', message: 'uses import.meta' },
       // A phone's timer may be a plain number, which has no unref.
-      { selector: 'CallExpression[callee.property.name="unref"]', message: 'calls .unref()' },
+      { selector: 'MemberExpression[property.name="unref"]', message: 'uses .unref' },
+      { selector: 'MemberExpression[property.value="unref"]', message: 'uses .unref' },
       {
         selector: 'ImportExpression[source.type!="Literal"]',
         message: 'has a dynamic import that cannot be followed',
@@ -53,8 +83,8 @@ const LINT_CONFIG = {
 };
 
 /** The JavaScript a bundler sees: types and type-only imports are gone. */
-function runtimeCode(file) {
-  const { outputText } = ts.transpileModule(readFileSync(file, 'utf8'), {
+function runtimeCode(file, source) {
+  const { outputText } = ts.transpileModule(source, {
     fileName: file,
     compilerOptions: {
       target: ts.ScriptTarget.ESNext,
@@ -67,11 +97,36 @@ function runtimeCode(file) {
 
 function bannedUses(code) {
   const messages = new Linter().verify(code, LINT_CONFIG);
-  // The rule wraps a custom message in its own sentence; keep only ours.
   // Severity 1 is only the note that a disable comment was ignored.
   return messages
     .filter(({ severity }) => severity === 2)
-    .map(({ message }) => message.replace(/^Unexpected use of '.*?'\. /, ''));
+    .map(({ message }) => message.replace(/^'(.+)' is not defined\.$/, 'uses $1'));
+}
+
+/** The module a node loads at run time, when it names one with a literal. */
+function loadedModule(node) {
+  if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) return node.moduleSpecifier;
+  if (ts.isImportEqualsDeclaration(node)) {
+    if (node.isTypeOnly || !ts.isExternalModuleReference(node.moduleReference)) return undefined;
+    return node.moduleReference.expression;
+  }
+  if (!ts.isCallExpression(node)) return undefined;
+  const { expression } = node;
+  const loads =
+    expression.kind === ts.SyntaxKind.ImportKeyword ||
+    (ts.isIdentifier(expression) && expression.text === 'require');
+  return loads ? node.arguments[0] : undefined;
+}
+
+function moduleNames(fileName, code, keep = () => true) {
+  const names = [];
+  const visit = (node) => {
+    const loaded = keep(node) ? loadedModule(node) : undefined;
+    if (loaded && ts.isStringLiteralLike(loaded)) names.push(loaded.text);
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile(fileName, code, ts.ScriptTarget.Latest));
+  return names;
 }
 
 function isNodeOnly(specifier) {
@@ -103,10 +158,16 @@ function resolveSource(root, specifier, from) {
 /** What is wrong in one file, and the source files it imports at run time. */
 function inspect(root, file) {
   if (file.endsWith('.json')) return { reasons: [], next: [] };
-  const code = runtimeCode(file);
+  const source = readFileSync(file, 'utf8');
+  const code = runtimeCode(file, source);
   const reasons = bannedUses(code);
   const next = [];
-  for (const { fileName: specifier } of ts.preProcessFile(code, true, true).importedFiles) {
+  const specifiers = [
+    ...moduleNames('emitted.js', code),
+    // The transpile deletes `import x = require()`, so it is read from the source.
+    ...moduleNames(file, source, ts.isImportEqualsDeclaration),
+  ];
+  for (const specifier of specifiers) {
     if (isNodeOnly(specifier)) reasons.push(`imports ${specifier}`);
     else if (isSourcePath(specifier)) {
       const target = resolveSource(root, specifier, file);

@@ -44,15 +44,48 @@ describe('each banned thing', () => {
     ],
     ["export const a = Buffer.from('x');", 'uses Buffer'],
     ['export const a = process.env.HOME;', 'uses process'],
-    ['export const a = globalThis.process;', 'uses process'],
+    ['export const a = globalThis.process;', 'uses globalThis'],
     ['setImmediate(() => {});', 'uses setImmediate'],
     ['export const a = __dirname;', 'uses __dirname'],
-    ['const t = setTimeout(() => {}, 1);\nt.unref();', 'calls .unref()'],
-    ['const t = setTimeout(() => {}, 1);\nt.unref?.();', 'calls .unref()'],
+    ['const t = setTimeout(() => {}, 1);\nt.unref();', 'uses .unref'],
+    ['const t = setTimeout(() => {}, 1);\nt.unref?.();', 'uses .unref'],
+    ["const t = setTimeout(() => {}, 1);\nt['unref']();", 'uses .unref'],
+    ['export const a = import.meta.dirname;', 'uses import.meta'],
+    ['export const a = import.meta.filename;', 'uses import.meta'],
+    ['export const a = import.meta.url;', 'uses import.meta'],
+    ['export const a = __filename;', 'uses __filename'],
+    ['clearImmediate(1);', 'uses clearImmediate'],
+    ['export const a = global.process;', 'uses global'],
+    ['export const { process: p } = globalThis;', 'uses globalThis'],
+    ['export const a = typeof process;', 'uses process'],
+    ['declare const Bun: { version: string };\nexport const a = Bun.version;', 'uses Bun'],
+    ["export const a = require('node:fs');", 'uses require'],
   ])('fails on %j', (source, reason) => {
     const faults = faultsFor({ 'src/entry.ts': source });
 
-    expect(faults).toEqual([`src/entry.ts: ${reason}`]);
+    expect(faults).toContain(`src/entry.ts: ${reason}`);
+  });
+
+  it.each([
+    "import fs = require('node:fs');\nfs.readFileSync('x');",
+    "export import fs = require('node:fs');",
+  ])('fails on an import assignment: %j', (source) => {
+    const faults = faultsFor({ 'src/entry.ts': source });
+
+    // The transpile deletes the statement, so the name it declared is reported as well.
+    expect(faults).toContain('src/entry.ts: imports node:fs');
+  });
+
+  it('allows the language and the timers every engine has', () => {
+    const faults = faultsFor({
+      'src/entry.ts': [
+        'export const a = new Map([[Math.max(1, 2), JSON.stringify(new Date())]]);',
+        'export const b = () => clearTimeout(setTimeout(() => console.warn(a), 1));',
+        'export const c = new Intl.NumberFormat();',
+      ].join('\n'),
+    });
+
+    expect(faults).toEqual([]);
   });
 
   it('is not silenced by a lint directive in the file', () => {
@@ -83,6 +116,24 @@ describe('what the entry file reaches', () => {
     ['the @/ alias', "export { a } from '@/bad';"],
   ])('follows %s', (_name, source) => {
     const faults = faultsFor({ 'src/entry.ts': source, 'src/bad.ts': 'export const a = process;' });
+
+    expect(faults).toEqual(['src/entry.ts -> src/bad.ts: uses process']);
+  });
+
+  it('follows an import assignment', () => {
+    const faults = faultsFor({
+      'src/entry.ts': "import bad = require('./bad.js');\nexport const a = bad;",
+      'src/bad.ts': 'export const a = process;',
+    });
+
+    expect(faults).toContain('src/entry.ts -> src/bad.ts: uses process');
+  });
+
+  it('sees an import after a regex that holds a lone backtick', () => {
+    const faults = faultsFor({
+      'src/entry.ts': "export const tick = /`/;\nexport * from './bad.js';",
+      'src/bad.ts': 'export const a = process;',
+    });
 
     expect(faults).toEqual(['src/entry.ts -> src/bad.ts: uses process']);
   });
