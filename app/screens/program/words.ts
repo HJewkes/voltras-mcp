@@ -34,7 +34,7 @@ const WEEK_TAGS = { normal: null, easy: 'easy week', away: 'off', return: 'light
 export function weekName({ index, kind, startsOn, note }: PlanWeek): string {
   if (kind === 'away') return 'Away';
   // Two return weeks follow each other, and the reason's code is what tells them apart.
-  if (kind === 'return') return note?.code === 'climb_back' ? 'Climbing' : 'Way back';
+  if (kind === 'return') return note?.code === 'week_climb' ? 'Climbing' : 'Way back';
   return index === null ? `Week of ${shortDate(startsOn)}` : `Week ${index}`;
 }
 export const weekTag = ({ kind }: PlanWeek): string | null => WEEK_TAGS[kind];
