@@ -1,12 +1,11 @@
 import { changeWords } from '../../screens/review/change-words';
-import { gainWords, movedWords, planLoadWords, setsWords } from '../../screens/review/words';
+import { gainWords, movedWords, setsWords } from '../../screens/review/words';
 import type {
   DoneSet,
   Lift,
   LoadReading,
   OfferedChange,
   PlanLift,
-  PlanLoad,
   ReadLbs,
 } from '../../../src/ui/planner/types';
 
@@ -43,7 +42,7 @@ const loadChange = (from: { lbs: number; scale: 'bar_total' | 'each_unit' | null
 test.each([
   [{ lbs: 186, scale: 'bar_total' as const }, '186'],
   [{ lbs: 90, scale: 'each_unit' as const }, '90 lb on another setup'],
-  [{ lbs: 186, scale: null }, '186 lb, unit or total not known'],
+  [{ lbs: 186, scale: null }, '186 lb, each or total?'],
   [null, 'no weight set'],
 ])('a load change from %j says what each number counts', (from, words) => {
   expect(changeWords(loadChange(from))).toEqual({
@@ -75,19 +74,6 @@ test('a swap with no weight yet says it is still to find', () => {
   const words = changeWords(offered({ ...base, kind: 'swap', from: 'row', to: 'x', load }));
 
   expect(words.to).toContain('weight to find');
-});
-
-test.each<[PlanLoad, string]>([
-  [{ kind: 'chosen', ...lb(30, 'each_dumbbell') }, '30 lb each'],
-  [{ kind: 'known', ...lb(190, 'bar_total'), from: source }, '190 lb total'],
-  [{ kind: 'projected', ...lb(50) }, 'about 50 lb'],
-  [{ kind: 'find_it', start: null, topSetRir: 2 }, 'weight to find'],
-  [{ kind: 'after_week_one' }, 'weight after week 1'],
-  [{ kind: 'held', why: 'not_cleared' }, 'weight on hold'],
-  [{ kind: 'not_set' }, 'no weight set'],
-  [{ kind: 'unclear', lbs: 50 }, '50 lb, unit or total not known'],
-])('planned load %j is said as it is known', (load, words) => {
-  expect(planLoadWords(load)).toBe(words);
 });
 
 test.each([

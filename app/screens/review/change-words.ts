@@ -1,10 +1,11 @@
 // What one offered change says: from, to and what it is about. Each kind of change has its own
 // words, and a name or number the plan does not hold is said to be not known.
 
-import type { PlannedWeight, WeekChange } from '../../../src/coaching/types';
+import type { KnownLoad, PlannedWeight, WeekChange } from '../../../src/coaching/types';
 import { dayDate } from '../../../src/ui/planner/dates';
-import type { LoadReading, OfferedChange } from '../../../src/ui/planner/types';
-import { count, loadWords, UNIT_WORDS } from './words';
+import { loadText } from '../../../src/ui/planner/load-words';
+import type { LoadReading, OfferedChange, PlanLoad } from '../../../src/ui/planner/types';
+import { count } from './words';
 
 export interface ChangeWords {
   readonly title: string;
@@ -19,12 +20,15 @@ const NOT_KNOWN = 'not known';
 /** The unit is said once, after the new load, unless the old number counts something else. */
 function fromLoad(from: PlannedWeight | null, change: ChangeOf<'load'>): string {
   if (from === null) return 'no weight set';
-  if (from.scale === null) return `${from.lbs} lb, unit or total not known`;
+  if (from.scale === null) return loadText({ kind: 'unclear', lbs: from.lbs });
   return from.scale === change.to.scale ? String(from.lbs) : `${from.lbs} lb on another setup`;
 }
 
-const toLoad = (lbs: number, reads: LoadReading | null): string =>
-  reads === null ? `${lbs} lb, unit or total not known` : `${lbs} ${UNIT_WORDS[reads]}`;
+/** The rule's load has a scale only, so what the number counts comes from beside it. */
+function toLoad({ lbs, scale }: KnownLoad, reads: LoadReading | null): string {
+  if (reads === null) return loadText({ kind: 'unclear', lbs });
+  return loadText({ kind: 'chosen', lbs, scale, reads } as PlanLoad);
+}
 
 const EASY_WORDS = {
   session: 'One easy workout',
@@ -41,7 +45,7 @@ export function changeWords({ change, lift, reads }: OfferedChange): ChangeWords
   const title = lift?.name ?? `Lift ${NOT_KNOWN}`;
   switch (change.kind) {
     case 'load':
-      return { title, from: fromLoad(change.from, change), to: toLoad(change.to.lbs, reads) };
+      return { title, from: fromLoad(change.from, change), to: toLoad(change.to, reads) };
     case 'sets':
       return { title, from: String(change.from), to: count(change.to, 'set') };
     case 'reps':
@@ -58,5 +62,5 @@ export function changeWords({ change, lift, reads }: OfferedChange): ChangeWords
 }
 
 function swapLoad({ load }: ChangeOf<'swap'>, reads: LoadReading | null): string {
-  return load.kind === 'known' ? toLoad(load.lbs, reads) : loadWords(load);
+  return load.kind === 'known' ? toLoad(load, reads) : loadText(load);
 }

@@ -1,64 +1,24 @@
 // Loads, sets and dates in words, for the review and end-of-block pages.
 
 import { shortDate } from '../../../src/ui/planner/dates';
+import { lbsText, repsText } from '../../../src/ui/planner/load-words';
 import type {
   Attendance,
   DoneSet,
   LiftCompared,
   LiftGain,
-  LoadReading,
   PlanLift,
-  PlanLoad,
   ReadLbs,
 } from '../../../src/ui/planner/types';
-
-export const UNIT_WORDS: Record<LoadReading, string> = {
-  each_unit: 'lb',
-  bar_total: 'lb total',
-  each_dumbbell: 'lb each',
-  whole_weight: 'lb',
-};
 
 export const count = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? '' : 's'}`;
 export const range = (from: string, to: string): string => `${shortDate(from)} to ${shortDate(to)}`;
 export const attendanceWords = ({ done, planned, sets }: Attendance): string =>
   `${done} of ${count(planned, 'workout')}, ${count(sets, 'set')}`;
 
-export const lbsWords = ({ lbs, reads }: ReadLbs): string => `${lbs} ${UNIT_WORDS[reads]}`;
-
-/** A load with no number to say, in words. */
-type Wordless = Exclude<PlanLoad, { lbs: number }>;
-export function loadWords(load: Pick<Wordless, 'kind'>): string {
-  switch (load.kind) {
-    case 'find_it':
-      return 'weight to find';
-    case 'after_week_one':
-      return 'weight after week 1';
-    case 'held':
-      return 'weight on hold';
-    case 'not_set':
-      return 'no weight set';
-  }
-}
-
-export function planLoadWords(load: PlanLoad): string {
-  switch (load.kind) {
-    case 'known':
-    case 'chosen':
-      return lbsWords(load);
-    case 'projected':
-      return `about ${lbsWords(load)}`;
-    case 'unclear':
-      return `${load.lbs} lb, unit or total not known`;
-    default:
-      return loadWords(load);
-  }
-}
-
-export function setsWords({ sets, repsLow, repsHigh }: PlanLift): string {
-  const [low, high] = [repsLow ?? repsHigh, repsHigh ?? repsLow];
-  if (low === null || high === null) return `${count(sets, 'set')}, reps not set`;
-  return `${sets} × ${low === high ? low : `${low}–${high}`}`;
+export function setsWords(row: PlanLift): string {
+  const isKnown = row.repsLow !== null || row.repsHigh !== null;
+  return isKnown ? `${row.sets} × ${repsText(row)}` : `${count(row.sets, 'set')}, reps not set`;
 }
 
 // --- this week against the last ---
@@ -69,7 +29,7 @@ const firstLoad = (sets: readonly DoneSet[]): ReadLbs | null => sets[0]?.load ??
 function doneWords(sets: readonly DoneSet[]): string {
   const load = firstLoad(sets);
   const reps = sets.map((set) => set.reps).join(', ');
-  return `${reps} at ${load === null ? 'a load not known' : lbsWords(load)}`;
+  return `${reps} at ${load === null ? 'a load not known' : lbsText(load)}`;
 }
 
 /** The one thing that moved most: the load, or else the reps. */
@@ -78,8 +38,8 @@ export function movedWords({ now, before, way }: LiftCompared): string {
   if (before.length === 0) return `${doneWords(now)}, not done last week`;
   const [to, from] = [firstLoad(now), firstLoad(before)];
   if (way === 'not_known' || to === null || from?.reads !== to.reads) return doneWords(now);
-  if (to.lbs !== from.lbs) return `${from.lbs} to ${lbsWords(to)}`;
-  if (way === 'same') return lbsWords(to);
+  if (to.lbs !== from.lbs) return `${from.lbs} to ${lbsText(to)}`;
+  if (way === 'same') return lbsText(to);
   const more = repsIn(now) - repsIn(before);
   // A lift can go up on its best set with fewer reps in all. Then the sets speak for themselves.
   if (more === 0 || more > 0 !== (way === 'up')) return doneWords(now);
@@ -89,7 +49,7 @@ export function movedWords({ now, before, way }: LiftCompared): string {
 // --- a block's first and best top set ---
 
 export const setWords = ({ load, reps }: DoneSet): string =>
-  load === null ? `${count(reps, 'rep')}, load not known` : `${lbsWords(load)} for ${reps}`;
+  load === null ? `${count(reps, 'rep')}, load not known` : `${lbsText(load)} for ${reps}`;
 
 const isSameSet = (a: DoneSet, b: DoneSet): boolean =>
   a.reps === b.reps && a.load?.lbs === b.load?.lbs && a.load?.reads === b.load?.reads;
