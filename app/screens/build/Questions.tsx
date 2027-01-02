@@ -12,7 +12,8 @@ import type { BlockAnswers, BuildView, DraftView, MuscleArea } from '../../../sr
 import { useNavigation } from '../../src/frame/navigation';
 import { ListAndDetail } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
-import { Gaps, hasFailed, Needs, NotSaved } from './Notices';
+import { AttachmentsQuestion } from './Attachments';
+import { Gaps, hasFailed, Needs, NotSaved, NoWeeks } from './Notices';
 import { useAnswer } from './use-answer';
 import {
   AREAS,
@@ -76,9 +77,14 @@ export function Questions({ view, hasDraft }: QuestionsProps) {
       {hasDraft && <Words isDim>A new answer clears your weeks and their changes.</Words>}
       <PlanQuestions view={view} change={change} />
       <GearQuestion gear={answers.gear} onAnswer={(gear) => change({ gear })} />
+      <AttachmentsQuestion
+        asked={view.attachments}
+        answers={answers.attachments}
+        onAnswer={(attachments) => change({ attachments })}
+      />
       <AvoidQuestion avoid={answers.avoid} onAnswer={(avoid) => change({ avoid })} />
       <WhenQuestion view={view} draft={draft} change={change} />
-      {isPhone && 'needs' in preview && <Needs needs={preview.needs} />}
+      {isPhone && 'needs' in preview && <NoWeeks needs={preview.needs} />}
     </>
   );
   return (
@@ -218,7 +224,7 @@ function WhenQuestion({ view, draft, change }: WhenQuestionProps) {
 }
 
 function Preview({ preview }: { preview: BuildView['preview'] }) {
-  if ('needs' in preview) return <Needs needs={preview.needs} />;
+  if ('needs' in preview) return <NoWeeks needs={preview.needs} />;
   return (
     <>
       <Words isTitle size={20}>{`Week 1 of ${preview.weeks.length}`}</Words>
@@ -234,17 +240,19 @@ function Preview({ preview }: { preview: BuildView['preview'] }) {
           }
         >
           {day.lifts.map((lift) => (
-            <View
-              key={lift.rowId}
-              style={{
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-                justifyContent: 'space-between',
-                columnGap: 12,
-              }}
-            >
-              <Words>{lift.lift.name}</Words>
-              <Words isDim>{liftWords(lift)}</Words>
+            <View key={lift.rowId}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  justifyContent: 'space-between',
+                  columnGap: 12,
+                }}
+              >
+                <Words>{lift.lift.name}</Words>
+                <Words isDim>{liftWords(lift)}</Words>
+              </View>
+              <Needs lift={lift} />
             </View>
           ))}
         </Panel>

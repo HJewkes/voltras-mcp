@@ -8,7 +8,7 @@ import { Sheet } from '../../../src/ui/planner/parts/Sheet';
 import { Stepper } from '../../../src/ui/planner/parts/Stepper';
 import { Words } from '../../../src/ui/planner/parts/Words';
 import type { DraftLiftView, ReadAs, ReadLbs, SwapOption } from '../../../src/ui/planner/types';
-import { NotSaved } from './Notices';
+import { Needs, NotSaved } from './Notices';
 import type { Answering } from './use-answer';
 import { FIND_IT, laterWords, numberIn, type LiftInWeek } from './words';
 
@@ -51,12 +51,14 @@ export function LiftSheet({ through, answering, onClose }: LiftSheetProps) {
   );
 }
 
-function Why({ lift: { reason, load } }: { lift: DraftLiftView }) {
-  const isFindSaid = load.kind !== 'find_it' || reason?.text.includes(FIND_IT);
+function Why({ lift }: { lift: DraftLiftView }) {
+  const { reason, load } = lift;
+  const isFindSaid = load.kind !== 'find_it' || reason?.code === 'load_find_it';
   return (
     <>
       {reason !== null && <Words size={17}>{reason.text}</Words>}
       {!isFindSaid && <Words size={17}>{FIND_IT}</Words>}
+      <Needs lift={lift} />
     </>
   );
 }

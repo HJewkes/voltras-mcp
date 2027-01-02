@@ -6,6 +6,7 @@ import { getSemanticColors } from '@titan-design/react-ui';
 import { dayDate } from '../../../src/ui/planner/dates';
 import { loadText, unitText } from '../../../src/ui/planner/load-words';
 import { MUSCLE_WORDS } from '../../../src/ui/planner/muscle-words';
+import { shortReason } from '../../../src/ui/planner/reason-words';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Choice } from '../../../src/ui/planner/parts/Choice';
 import { LiftRow } from '../../../src/ui/planner/parts/LiftRow';
@@ -17,17 +18,9 @@ import { useNavigation } from '../../src/frame/navigation';
 import { Screen } from '../../src/frame/Screen';
 import { useFrameSize } from '../../src/frame/sizes';
 import { LiftSheet } from './LiftSheet';
-import { Gaps, hasFailed, NotSaved } from './Notices';
+import { Gaps, hasFailed, Needs, NotSaved } from './Notices';
 import { useAnswer } from './use-answer';
-import {
-  dateRange,
-  doseWords,
-  FIND_IT,
-  numberIn,
-  throughWeeks,
-  type LiftInWeek,
-  type Spot,
-} from './words';
+import { dateRange, doseWords, numberIn, throughWeeks, type LiftInWeek, type Spot } from './words';
 
 const t = getSemanticColors('dark');
 
@@ -117,7 +110,7 @@ function BusiestWeek({ busiest }: { busiest: DraftView['busiestWeek'] }) {
 function ChangedMark({ lift }: { lift: DraftLiftView }) {
   if (!lift.isChanged) return null;
   return (
-    <View style={{ flexDirection: 'row', paddingBottom: 8 }}>
+    <View style={{ flexDirection: 'row' }}>
       <Tag tone="brand">You changed this</Tag>
     </View>
   );
@@ -141,7 +134,7 @@ function ByWeek({ draft, onOpen }: WeeksProps) {
     <>
       <Choice label="Week" options={options} value={[at]} onPick={setAt} />
       {week?.days.some(({ lifts }) => lifts.some(isFromLastBlock)) && (
-        <Words isDim>Weights are what you lifted in week 2 of this block.</Words>
+        <Words isDim>Weights are from your last block.</Words>
       )}
       {week?.days.map((day, i) => (
         <Panel
@@ -155,14 +148,15 @@ function ByWeek({ draft, onOpen }: WeeksProps) {
           }
         >
           {day.lifts.map((lift, index) => (
-            <View key={lift.rowId}>
-              <LiftRow
-                row={withoutSaidReason(lift)}
-                isFirst={index === 0}
-                onPress={() => onOpen({ day: i, index })}
-              />
+            <LiftRow
+              key={lift.rowId}
+              row={withoutSaidReason(lift)}
+              isFirst={index === 0}
+              onPress={() => onOpen({ day: i, index })}
+            >
+              <Needs lift={lift} />
               <ChangedMark lift={lift} />
-            </View>
+            </LiftRow>
           ))}
         </Panel>
       ))}
@@ -170,7 +164,7 @@ function ByWeek({ draft, onOpen }: WeeksProps) {
   );
 }
 
-const isFromLastBlock = ({ reason }: DraftLiftView): boolean => reason?.code === 'last_block';
+const isFromLastBlock = ({ reason }: DraftLiftView): boolean => reason?.code === 'load_last_block';
 
 /** Leaves out a reason that the line above the days, or the mark on an edited lift, already says. */
 function withoutSaidReason(lift: DraftLiftView): DraftLiftView {
@@ -258,6 +252,7 @@ function TableRow({ through, first, name, onPress }: TableRowProps) {
         <Words size={14} isDim>
           {doseWords(first)}
         </Words>
+        <Needs lift={first} />
         <ChangedMark lift={first} />
       </View>
       {hasNumbers ? (
@@ -265,7 +260,9 @@ function TableRow({ through, first, name, onPress }: TableRowProps) {
       ) : (
         <View style={{ flex: 1 }}>
           <Words size={15} isDim>
-            {first.load.kind === 'find_it' ? FIND_IT : sentence(loadText(first.load))}
+            {first.reason?.code === 'load_find_it'
+              ? shortReason(first.reason)
+              : sentence(loadText(first.load))}
           </Words>
         </View>
       )}

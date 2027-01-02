@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react-native';
+import { fireEvent, screen } from '@testing-library/react-native';
 import { buildView, open, path, SpySource, tap } from './harness';
 
 /** The made-up answers, with a part of them changed. */
@@ -46,7 +46,7 @@ test('without gear there are no weeks, and the page says why', async () => {
   const source = await answered({ gear: null });
   await open(source, '/build');
 
-  expect(screen.getByText('What you can train with is not known.')).toBeOnTheScreen();
+  expect(screen.getByText('Nobody has said what gear there is.')).toBeOnTheScreen();
   await tap('Make the weeks');
 
   expect(screen.getByLabelText('Make the weeks')).toBeDisabled();
@@ -78,6 +78,84 @@ test('an unanswered avoid question has nothing picked and is not taken as nothin
 
   expect(source.sent[0]?.answer).toMatchObject({ answers: { avoid: [] } });
   expect(screen.getByLabelText('Nothing')).toBeSelected();
+});
+
+describe('what else the lifter has', () => {
+  const sentAnswers = (source: SpySource) =>
+    source.sent.map(({ answer }) =>
+      answer.kind === 'answer_block' ? answer.answers.attachments : answer,
+    );
+
+  test('a yes is sent for that one only, and what is left alone is never sent as a no', async () => {
+    const source = await answered({ attachments: {} });
+    await open(source, '/build');
+
+    await tap('Rope, not answered');
+
+    expect(sentAnswers(source)).toEqual([{ rope: true }]);
+    expect(screen.getByLabelText('Bench, not answered')).not.toBeSelected();
+    expect(screen.queryByText('No bench')).toBeNull();
+  });
+
+  test('taking a yes back leaves it not answered, not a no', async () => {
+    const source = await answered({ attachments: { rope: true } });
+    await open(source, '/build');
+
+    await fireEvent.press(screen.getByText('Rope'));
+
+    expect(sentAnswers(source)).toEqual([{}]);
+    expect(await screen.findByLabelText('Rope, not answered')).toBeOnTheScreen();
+  });
+
+  test('only "No others" says no, and then each no is in words', async () => {
+    const source = await answered({ attachments: { handle: true, rope: true } });
+    const { attachments } = await buildView(source);
+    await open(source, '/build');
+
+    await fireEvent.press(screen.getByText('No others'));
+
+    const all = Object.fromEntries(
+      attachments.map((one) => [one, one === 'handle' || one === 'rope']),
+    );
+    expect(sentAnswers(source)).toEqual([all]);
+    expect(await screen.findByText('No bench')).toBeOnTheScreen();
+    expect(screen.queryByLabelText(/not answered/)).toBeNull();
+  });
+
+  test('a no beside an open question looks different, and a tap turns it into a yes', async () => {
+    const source = await answered({ attachments: { bench: false } });
+    await open(source, '/build');
+    expect(screen.getByText('No bench')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Rope, not answered')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByText('No bench'));
+
+    expect(sentAnswers(source)).toEqual([{ bench: true }]);
+  });
+
+  test('"No others" can be taken back, and a no about something not asked stays', async () => {
+    const source = new SpySource();
+    const view = await buildView(source);
+    const attachments = { rope: true, bench: false, belt: false };
+    source.buildView = {
+      ...view,
+      attachments: ['bench', 'rope'],
+      answers: { ...view.answers, attachments },
+    };
+    await open(source, '/build');
+
+    await fireEvent.press(screen.getByText('No others'));
+
+    expect(sentAnswers(source)).toEqual([{ rope: true, belt: false }]);
+  });
+
+  test('the question is left out when no lift needs anything', async () => {
+    const source = new SpySource();
+    source.buildView = { ...(await buildView(source)), attachments: [] };
+    await open(source, '/build');
+
+    expect(screen.queryByText('What else do you have?')).toBeNull();
+  });
 });
 
 test('too little history is said in words', async () => {

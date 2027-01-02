@@ -1,5 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import type { AnswerResult, DraftLiftView, PlanLoad } from '../../../src/ui/planner/types';
+import { needsLine } from '../../../src/ui/planner/attachment-words';
+import type { AnswerResult,DraftLiftView, PlanLoad } from '../../../src/ui/planner/types';
 import {
   buildView,
   draftView,
@@ -30,7 +31,7 @@ test.each<Size>(['phone', 'wide'])(
     await open(source, '/build/draft', size);
 
     expect(screen.getByText('Say first if there is a movement to leave out.')).toBeOnTheScreen();
-    expect(screen.queryByText('Movements to avoid are not known.')).toBeNull();
+    expect(screen.queryByText(/^Nobody has said whether there is a movement/)).toBeNull();
     await tap('Use this block');
 
     expect(screen.getByLabelText('Use this block')).toBeDisabled();
@@ -79,14 +80,14 @@ test('something else the rules were not told is still said beside the avoid ques
   expect(screen.getByText('Your experience is not known.')).toBeOnTheScreen();
 });
 
-const FROM_LAST_BLOCK = 'Weights are what you lifted in week 2 of this block.';
+const FROM_LAST_BLOCK = 'Weights are from your last block.';
 
 test('a phone says once where the weights come from, and only in the week it is true of', async () => {
   await open(await made(), '/build/draft');
 
   expect(screen.getAllByText(FROM_LAST_BLOCK)).toHaveLength(1);
-  expect(screen.queryByText(/is what you lifted in week 2/)).toBeNull();
-  expect(screen.getByText(/^In for the cable incline press/)).toBeOnTheScreen();
+  expect(screen.queryByText('From your last block.')).toBeNull();
+  expect(screen.getAllByText("You'll find the weight.")).toHaveLength(2);
   await tap('Week 2');
   expect(screen.queryByText(FROM_LAST_BLOCK)).toBeNull();
 });
@@ -141,7 +142,7 @@ test.each<Size>(['phone', 'wide'])(
   async (size) => {
     await open(await made(), '/build/draft', size);
 
-    expect(screen.getAllByText(/You'll find the weight in your first session\./).length).toBe(2);
+    expect(screen.getAllByText("You'll find the weight.").length).toBe(2);
   },
 );
 
@@ -163,6 +164,27 @@ test.each(LOADS)('the table shows a %j load as %s', async (load, words) => {
 
   expect(screen.getByText(words)).toBeOnTheScreen();
 });
+
+test.each<Size>(['phone', 'wide'])(
+  'on %s a lift says what it needs until that is answered',
+  async (size) => {
+    const source = new SpySource();
+    const { answers } = await buildView(source);
+    await source.given({ kind: 'make_draft' });
+    await open(source, '/build/draft', size);
+    expect(screen.getAllByText(needsLine([['bench']])!).length).toBeGreaterThan(0);
+
+    const attachments = { ...answers.attachments, bench: true };
+    await act(async () => {
+      await source.given(
+        { kind: 'answer_block', answers: { ...answers, attachments } },
+        { kind: 'make_draft' },
+      );
+    });
+
+    expect(screen.queryByText(/^Needs /)).toBeNull();
+  },
+);
 
 test('reps the plan does not give are said in words', async () => {
   const source = await made();

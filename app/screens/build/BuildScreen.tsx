@@ -17,20 +17,25 @@ export function BuildScreen({ route }: { route: BuildRoute }) {
 function QuestionsPage() {
   const build = usePlanner({ page: 'build' });
   const draft = usePlanner({ page: 'draft' });
-  if (build.kind !== 'found') return <Empty kind={build.kind} />;
-  if (draft.kind === 'loading' || draft.kind === 'failed') return <Empty kind={draft.kind} />;
+  if (build.kind !== 'found') return <Empty title="Build a block" kind={build.kind} />;
+  if (draft.kind === 'loading' || draft.kind === 'failed')
+    return <Empty title="Build a block" kind={draft.kind} />;
   return <Questions view={build.view} hasDraft={draft.kind === 'found'} />;
 }
 
 function DraftPage() {
   const draft = usePlanner({ page: 'draft' });
-  return draft.kind === 'found' ? <Draft draft={draft.view} /> : <Empty kind={draft.kind} />;
+  return draft.kind === 'found' ? (
+    <Draft draft={draft.view} />
+  ) : (
+    <Empty title="Your block" kind={draft.kind} />
+  );
 }
 
-function Empty({ kind }: { kind: 'loading' | 'failed' | 'none' }) {
+function Empty({ title, kind }: { title: string; kind: 'loading' | 'failed' | 'none' }) {
   const { go } = useNavigation();
   return (
-    <Screen title="Build a block">
+    <Screen title={title}>
       {kind === 'failed' && (
         <Panel tone="warning">
           <Words>Your plan could not be read. Close the app and open it again.</Words>

@@ -1,8 +1,10 @@
 import { View } from 'react-native';
 import type { Unknown } from '../../../src/coaching/types';
+import { needsLine } from '../../../src/ui/planner/attachment-words';
 import { Act } from '../../../src/ui/planner/parts/Act';
 import { Panel } from '../../../src/ui/planner/parts/Panel';
 import { Words } from '../../../src/ui/planner/parts/Words';
+import type { DraftLiftView } from '../../../src/ui/planner/types';
 import type { Answering } from './use-answer';
 
 export const hasFailed = ({ state }: Answering): boolean =>
@@ -26,7 +28,7 @@ export function NotSaved({ answering: { state, retry } }: { answering: Answering
 }
 
 /** What is missing before there can be any weeks. */
-export function Needs({ needs }: { needs: readonly Unknown[] }) {
+export function NoWeeks({ needs }: { needs: readonly Unknown[] }) {
   return (
     <Panel tone="warning">
       <Words isBold>No weeks yet</Words>
@@ -35,6 +37,12 @@ export function Needs({ needs }: { needs: readonly Unknown[] }) {
       ))}
     </Panel>
   );
+}
+
+/** What a lift needs that the lifter has not said they have. */
+export function Needs({ lift }: { lift: DraftLiftView }) {
+  const line = needsLine(lift.unconfirmed);
+  return line === null ? null : <Words size={15}>{line}</Words>;
 }
 
 /** Every muscle the rules could not fill. */
