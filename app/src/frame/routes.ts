@@ -3,9 +3,8 @@
 export const PROGRESS_PARTS = ['calendar', 'records', 'muscles', 'goals', 'weight'] as const;
 export type ProgressPart = (typeof PROGRESS_PARTS)[number];
 
-export type TodayRoute =
-  | { screen: 'today'; at: 'day' }
-  | { screen: 'today'; at: 'lift'; rowId: string };
+type LiftOfToday = { screen: 'today'; at: 'lift'; rowId: string };
+export type TodayRoute = { screen: 'today'; at: 'day' } | LiftOfToday;
 /** The workout itself, which Start opens. */
 export type WorkoutRoute = { screen: 'workout' };
 export type ProgramRoute =
@@ -22,13 +21,8 @@ export type ProgressRoute =
   | { screen: 'progress'; at: 'lift'; exerciseId: string }
   | { screen: 'progress'; at: 'workout'; sessionId: string };
 
-export type Route =
-  | TodayRoute
-  | WorkoutRoute
-  | ProgramRoute
-  | BuildRoute
-  | ReviewRoute
-  | ProgressRoute;
+type PlanRoute = ProgramRoute | BuildRoute | ReviewRoute;
+export type Route = TodayRoute | WorkoutRoute | PlanRoute | ProgressRoute;
 export type Place = 'today' | 'program' | 'progress';
 
 export const TODAY: Route = { screen: 'today', at: 'day' };
