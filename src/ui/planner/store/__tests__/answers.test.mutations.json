@@ -102,6 +102,13 @@
       "find": "this.last.then(work)",
       "replace": "work()",
       "kills": ["an answer waits for the one before it"]
+    },
+    {
+      "name": "the review keeps the workout waiting",
+      "file": "src/ui/planner/store/source.ts",
+      "find": "if (query.page === 'today_review') await afterTheRest();",
+      "replace": "",
+      "kills": ["the weekly review never keeps the workout waiting, whichever was asked for first"]
     }
   ]
 }

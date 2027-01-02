@@ -218,6 +218,17 @@ function describeReview(given: PlannerUnderTest): void {
   describe('the weekly review', () => {
     const review = (source: PlannerSource) => view(source, { page: 'week_review' });
 
+    it('is spoken of on Today until the week is settled', async () => {
+      const source = given.reviewDay();
+      const news = () => view(source, { page: 'today_review' });
+      const { week, changes } = await review(source);
+      expect(await news()).toEqual({ kind: 'review_due', week, changes: changes.length });
+
+      const seen = changes.map(({ change }) => change);
+      await source.answer({ kind: 'settle_week', week, seen }, tap());
+      expect(await news()).toEqual({ kind: 'review_done', week });
+    });
+
     it('changes next week only where the answer is yes', async () => {
       const source = given.reviewDay();
       const [yes, no] = (await review(source)).changes;

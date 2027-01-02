@@ -36,6 +36,7 @@ import {
 
 const dir = mkdtempSync(`${tmpdir()}/planner-answers-`);
 let days: Readonly<Record<'workout' | 'review' | 'end' | 'first' | 'bare', Scenario>>;
+const SLOW_DISK_MS = 60_000;
 beforeAll(async () => {
   const [workout, review, end, first, bare] = await Promise.all([
     workoutDay(dir),
@@ -45,7 +46,7 @@ beforeAll(async () => {
     fill(dir, 'bare', TODAY, () => Promise.resolve()),
   ]);
   days = { workout, review, end, first, bare };
-});
+}, SLOW_DISK_MS);
 afterEach(closeAll);
 afterAll(() => rmSync(dir, { recursive: true }));
 
@@ -303,11 +304,20 @@ describe('Build a block', () => {
 describe('the weekly review', () => {
   it('is on Today until it is settled', async () => {
     const source = openOn(days.review);
-    const newsOf = async () => (await view(source, { page: 'today' })).news;
+    const newsOf = () => view(source, { page: 'today_review' });
     const { week, changes } = await view(source, { page: 'week_review' });
-    expect(await newsOf()).toEqual([{ kind: 'review_due', week, changes: changes.length }]);
+    expect(await newsOf()).toEqual({ kind: 'review_due', week, changes: changes.length });
     await done(source, { kind: 'settle_week', week, seen: changes.map(({ change }) => change) });
-    expect(await newsOf()).toEqual([{ kind: 'review_done', week }]);
+    expect(await newsOf()).toEqual({ kind: 'review_done', week });
+  });
+
+  it('never keeps the workout waiting, whichever was asked for first', async () => {
+    const source = openOn(days.review);
+    const shown: string[] = [];
+    const ask = (page: 'today' | 'today_review') =>
+      source.read({ page }).then(() => shown.push(page));
+    await Promise.all([ask('today_review'), ask('today')]);
+    expect(shown).toEqual(['today', 'today_review']);
   });
 
   it('compares each lift with the week before', async () => {

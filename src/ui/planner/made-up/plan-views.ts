@@ -8,6 +8,7 @@ import type {
   MuscleToday,
   PlannerRead,
   ProgramView,
+  ReviewNews,
   SinceLast,
   TodayLift,
   TodayNews,
@@ -191,15 +192,19 @@ function newsOf(year: Year): TodayNews[] {
   return [
     ...(day === 'back' ? [backNews(year)] : []),
     ...(day === 'end' ? [endNews(year)] : []),
-    ...(day === 'rest' ? [reviewNews(given.isWeekSettled)] : []),
     ...(week === undefined ? [] : missed.map((one) => missedNews(one, week, year))),
     ...changed.map((one): TodayNews => ({ kind: 'day_changed', day: dressDay(one, year) })),
   ];
 }
-const reviewNews = (isSettled: boolean): TodayNews =>
-  isSettled
-    ? { kind: 'review_done', week: 2 }
-    : { kind: 'review_due', week: 2, changes: CHANGES.length };
+
+export function reviewNews({ day, given }: Year): PlannerRead<ReviewNews> {
+  if (day !== 'rest') return NONE;
+  return found(
+    given.isWeekSettled
+      ? { kind: 'review_done', week: 2 }
+      : { kind: 'review_due', week: 2, changes: CHANGES.length },
+  );
+}
 
 /** The lifter's own weigh-in stands in for a made-up one on the same day. */
 export function weighInsOf({ today, given }: Year): WeighIn[] {

@@ -10,6 +10,7 @@ import type {
   PastWorkout,
   PlanDay,
   PlannerRead,
+  ReviewNews,
   TodayLift,
   TodayNews,
   TodayView,
@@ -38,6 +39,7 @@ import { editedDay, liftsToday, loggedToday, type EditedDay } from './today-edit
 import { pastWorkout, withUnplanned, type DoneWorkout } from './workouts.js';
 
 const RECENT_DAYS = 84;
+const NONE = { kind: 'none' } as const;
 
 interface Plan {
   readonly blocks: readonly DatedBlock[];
@@ -228,7 +230,6 @@ async function readNews(
     ...(await missedNews(reads, plan)),
     ...(await changedNews(reads, plan)),
     ...(await backNews(reads, plan, broke)),
-    ...(await reviewNews(reads, plan)),
     ...(await blockNews(reads, plan)),
   ];
 }
@@ -289,19 +290,22 @@ async function backNews(
 
 /**
  * From the last workout of a week until the first one of the next. After that the review is not
- * looked for, since working it out is slow and this is the page that opens first.
+ * looked for: working it out is slow, and nobody is asked about it any more.
  */
-async function reviewNews(reads: Reads, { current, week }: Plan): Promise<TodayNews[]> {
+export async function readTodaysReview(reads: Reads): Promise<PlannerRead<ReviewNews>> {
+  const { current, week } = await readPlan(reads);
   const isBegun = week?.days.some(({ status }) => status === 'done') ?? true;
   const isLeft = week?.days.some(({ status }) => status === 'planned' || status === 'today');
   // After the block's last week there is no next one to change.
   const isLast = week !== null && week === current?.weeks.at(-1);
-  if (current === null || isLast || (isBegun && isLeft !== false)) return [];
+  if (current === null || isLast || (isBegun && isLeft !== false)) return NONE;
   const review = await readReview(reads);
-  if (review === null) return [];
+  if (review === null) return NONE;
   const { week: index, changes, isSettled } = review;
-  if (isSettled) return [{ kind: 'review_done', week: index }];
-  return [{ kind: 'review_due', week: index, changes: changes.length }];
+  const view: ReviewNews = isSettled
+    ? { kind: 'review_done', week: index }
+    : { kind: 'review_due', week: index, changes: changes.length };
+  return { kind: 'found', view };
 }
 
 /** Once a block is over: that it is, or the one that comes next when it has dates. */

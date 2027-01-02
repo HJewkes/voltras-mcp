@@ -96,7 +96,8 @@ const BLOCK_OVER = new Date('2026-11-22T15:00:00.000Z');
 const PAGES: readonly Case[] = [
   // It has a workout, with the swaps for each lift.
   ['today', { page: 'today' }, { reads: 650, heads: 50, reps: 6 }],
-  ['today, with a review due', { page: 'today' }, { reads: 1900, heads: 110, reps: 20 }, MONDAY],
+  ['today, with a review due', { page: 'today' }, { reads: 650, heads: 50, reps: 6 }, MONDAY],
+  ['its review', { page: 'today_review' }, { reads: 1900, heads: 110, reps: 20 }, MONDAY],
   ['program', { page: 'program' }, { reads: 50, heads: 0 }],
   ['this block', { page: 'block', blockId: 'two-years-block-18' }, { reads: 150, heads: 10 }],
   ['an old block', { page: 'block', blockId: 'two-years-block-10' }, { reads: 350, heads: 40 }],

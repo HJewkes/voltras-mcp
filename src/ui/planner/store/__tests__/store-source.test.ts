@@ -17,6 +17,7 @@ import {
 
 const dir = mkdtempSync(`${tmpdir()}/planner-source-`);
 let days: Readonly<Record<'workout' | 'review' | 'end', Scenario>>;
+const SLOW_DISK_MS = 60_000;
 beforeAll(async () => {
   const [workout, review, end] = await Promise.all([
     workoutDay(dir),
@@ -24,7 +25,7 @@ beforeAll(async () => {
     blockEnd(dir),
   ]);
   days = { workout, review, end };
-});
+}, SLOW_DISK_MS);
 afterEach(closeAll);
 afterAll(() => rmSync(dir, { recursive: true }));
 

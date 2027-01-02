@@ -259,10 +259,16 @@ export type TodayNews =
       /** How this week is loaded, then how the next ones climb. */
       readonly reasons: readonly Reason[];
     }
-  | { readonly kind: 'review_due'; readonly week: number; readonly changes: number }
-  | { readonly kind: 'review_done'; readonly week: number }
   | { readonly kind: 'block_finished'; readonly block: BlockSummary }
   | { readonly kind: 'next_block_set'; readonly block: BlockSummary };
+
+/**
+ * What Today says of the weekly review. It is a page of its own because working it out is slow, and
+ * the workout must not wait for it. `none`: there is no review to speak of.
+ */
+export type ReviewNews =
+  | { readonly kind: 'review_due'; readonly week: number; readonly changes: number }
+  | { readonly kind: 'review_done'; readonly week: number };
 
 export interface TodayView {
   readonly today: string;
@@ -597,6 +603,7 @@ export interface BodyweightView {
 
 export interface PlannerViews {
   readonly today: TodayView;
+  readonly today_review: ReviewNews;
   readonly program: ProgramView;
   readonly block: BlockView;
   readonly workout: WorkoutView;
