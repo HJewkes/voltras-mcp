@@ -1,6 +1,7 @@
 const {
   APP_ORIGIN,
   SHARED_DIR,
+  appHostFile,
   assertFromApp,
   isInside,
   isPackage,
@@ -19,7 +20,10 @@ function withTitanSource(context) {
 function resolveRequest(context, name, platform) {
   if (!isPackage(name)) {
     const isShared = isInside(SHARED_DIR, context.originModulePath);
-    return context.resolveRequest(context, isShared ? withoutJsExtension(name) : name, platform);
+    if (!isShared) return context.resolveRequest(context, name, platform);
+    const found = context.resolveRequest(context, withoutJsExtension(name), platform);
+    if (found.type !== 'sourceFile') return found;
+    return { ...found, filePath: appHostFile(context.originModulePath, found.filePath) };
   }
   const isShared = isInside(SHARED_DIR, context.originModulePath);
   const fromApp = isShared ? { ...context, originModulePath: APP_ORIGIN } : context;

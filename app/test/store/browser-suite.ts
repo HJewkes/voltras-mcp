@@ -7,6 +7,7 @@ import * as chai from 'chai';
 import { sqlDriverContract } from '../../../src/store/__tests__/sql-driver-contract';
 import type { SqlDriver } from '../../../src/store/driver';
 import { SqliteSessionStore } from '../../../src/store/sqlite-store';
+import { hostContract } from '../host/host-contract';
 import { expoDriver, openAppDriver } from '../../store/expo-driver';
 
 chai.use(JestChaiExpect);
@@ -62,6 +63,8 @@ const columns = (db: SqlDriver): unknown[] => db.prepare(COLUMNS).all();
 const version = (db: SqlDriver): unknown => db.prepare('PRAGMA user_version').get();
 
 sqlDriverContract({ describe, it, expect: expect as never }, 'expo-sqlite', inMemory);
+
+hostContract({ describe, it, expect });
 
 describe("the app's driver", () => {
   it('runs a write once when get finds no row to return', () => {
