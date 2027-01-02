@@ -1,7 +1,7 @@
 // `import`: a fresh store at the manifest's schema version, loaded in one
 // transaction (VW-534).
 //
-// THE TRIGGERS ARE SATISFIED, NEVER BYPASSED. Five of this schema's seven
+// THE GUARD TRIGGERS ARE SATISFIED, NEVER BYPASSED. Five of this schema's seven
 // RAISE(ABORT) triggers fire BEFORE UPDATE or BEFORE DELETE. The two on
 // `ui_actions` inserts refuse an id or rowid already present and a rowid below 1;
 // a load into a fresh store meets neither, because each id is unique in its
@@ -19,6 +19,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 
+import { dropWorkoutTriggers, installWorkoutTriggers } from '../../sync/workout/triggers.js';
 import { inMigrationTransaction } from '../migration-transaction.js';
 import { SqliteSessionStore } from '../sqlite-store.js';
 import { decodeValue, type PortableValue } from './codec.js';
@@ -64,8 +65,11 @@ function loadInto(storePath: string, inDir: string, manifest: ExportManifest): v
     checkCompatible(readSchemaVersion(db), shapes, manifest);
     inMigrationTransaction(db, () => {
       db.exec('PRAGMA defer_foreign_keys = ON');
+      // These only keep notes for sync, and the export holds the notes themselves.
+      dropWorkoutTriggers(db);
       for (const shape of shapes) clearSeedRows(db, shape);
       for (const shape of shapes) insertTable(db, shape, inDir, manifest);
+      installWorkoutTriggers(db);
     });
   } finally {
     db.close();
