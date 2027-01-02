@@ -193,6 +193,7 @@ const PLAN_READS = [
   'getTrainingBlocksForProgram',
   'getTrainingWeeksForBlock',
   'getWorkoutTemplatesForWeek',
+  'listOpenSessions',
   'listTrainingPrograms',
 ];
 

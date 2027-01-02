@@ -38,8 +38,14 @@ describe.each(['phone', 'ipad'] as const)('a paired %s', (kind) => {
     expect(allowed(names)).toEqual(['control.release_load']);
   });
 
-  it('may send the six control commands, and no other', () => {
-    const workout = ['connect', 'start_workout', 'end_workout', 'next_exercise'];
+  it('may send the seven control commands, and no other', () => {
+    const workout = [
+      'connect',
+      'start_workout',
+      'continue_workout',
+      'end_workout',
+      'next_exercise',
+    ];
     const taps = ['apply_offered_load', 'step_load', ...workout];
     const names = taps.map((name) => `control.${name}`);
     const others = ['control.set_weight', 'control.start_set', 'control.', ...taps];
