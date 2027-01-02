@@ -9,10 +9,17 @@
 import type { TitanMuscleGroup } from '../exercises/muscle-map.js';
 import { isIsoDate, isMonday } from '../plan/block-calendar.js';
 import type { PlanWarning, PlanWarningCode } from '../plan/lint-plan.js';
+import { attachmentsUnknown, unconfirmedNeeds } from './attachments.js';
 import { chooseLength, loadBlock, type BlockLength, type BlockWeeks } from './block-loads.js';
 import { doseWeek, type WeekDose } from './dose.js';
 import { COACH_RULES_VERSION } from './numbers.js';
-import { pickLifts, type PickInput, type PickedDay, type PickedLift } from './pick-lifts.js';
+import {
+  COACH_CATALOG,
+  pickLifts,
+  type PickInput,
+  type PickedDay,
+  type PickedLift,
+} from './pick-lifts.js';
 import { planWarnings } from './plan-gate.js';
 import { chooseSplit, type Split } from './split.js';
 import { returnOn } from './starting-load.js';
@@ -21,6 +28,7 @@ import type {
   BlockDraftInput,
   DraftReasons,
   DraftResult,
+  DraftWeek,
   Gear,
   LiftChoicePath,
   Reason,
@@ -196,6 +204,31 @@ function pickReasons({ dose, days }: Settled): Record<LiftChoicePath, Reason> {
   return Object.fromEntries(reasons) as Record<LiftChoicePath, Reason>;
 }
 
+/** Names on each lift what it needs and nobody has answered for. */
+function withUnconfirmed(
+  weeks: readonly DraftWeek[],
+  { attachments }: BlockDraftInput,
+): DraftWeek[] {
+  const needs = new Map(
+    COACH_CATALOG.map((lift) => [lift.id, unconfirmedNeeds(lift, attachments)]),
+  );
+  return weeks.map((week) => ({
+    ...week,
+    days: week.days.map((day) => ({
+      ...day,
+      lifts: day.lifts.map((lift) => {
+        const unconfirmed = needs.get(lift.exerciseId) ?? [];
+        return unconfirmed.length === 0 ? lift : { ...lift, unconfirmed };
+      }),
+    })),
+  }));
+}
+
+const needsIn = (weeks: readonly DraftWeek[]) =>
+  weeks.flatMap(({ days }) =>
+    days.flatMap(({ lifts }) => lifts.flatMap(({ unconfirmed = [] }) => unconfirmed)),
+  );
+
 const distinct = (gaps: Gaps): Gaps => [
   ...new Map(gaps.map((gap) => [`${gap.muscle}/${gap.text}`, gap])).values(),
 ];
@@ -223,10 +256,16 @@ export function draftBlock(input: BlockDraftInput): DraftResult {
     ...dose.reasons,
     ...block.reasons,
   };
+  const weeks = withUnconfirmed(block.weeks, input);
   const draft: BlockDraft = {
-    weeks: block.weeks,
+    weeks,
     reasons,
-    unknowns: [...split.unknowns, ...lifts.unknowns, ...dose.unknowns],
+    unknowns: [
+      ...split.unknowns,
+      ...lifts.unknowns,
+      ...dose.unknowns,
+      ...attachmentsUnknown(needsIn(weeks)),
+    ],
     gaps: distinct(namedGaps([...lifts.gaps, ...dose.gaps, ...removed], settled)),
     warnings,
     rulesVersion: COACH_RULES_VERSION,

@@ -17,6 +17,7 @@ import { RETURN_CLEARANCES } from '../profile/return-clearance.js';
 import { WEIGHT_MILESTONE_KINDS } from '../store/body-metric-source.js';
 import { DIET_PHASES, RECOMP_MODES } from '../store/diet-phase.js';
 import { LEANNESS_BANDS } from '../store/leanness-band.js';
+import { AttachmentsInput, AvoidInput, SavedGearInput } from './coach.js';
 import { CheckinScaleValue } from './session.js';
 
 /**
@@ -69,6 +70,11 @@ export const ProfileSetTrainingBackgroundInput = z
     returnClearance: z.enum(RETURN_CLEARANCES).optional(),
     // The local date the answer was given; omitted means today.
     returnClearanceOn: z.string().date().optional(),
+    // VW-1300. What a block draft reads. `gear` and `avoid` replace the last answer whole, so a
+    // movement can be taken off the list; `attachments` merges one item at a time.
+    gear: SavedGearInput.optional(),
+    avoid: AvoidInput.optional(),
+    attachments: AttachmentsInput.optional(),
   })
   .strict();
 

@@ -206,7 +206,7 @@ describe('a muscle with too few qualifying lifts', () => {
 
   it('reports zero qualifying lifts for a muscle nothing trains as a primary', () => {
     const gap = gapOf(
-      selectGoalMetrics({ kind: 'muscle', ref: 'forearms', level: 'specialize' }, CATALOG),
+      selectGoalMetrics({ kind: 'muscle', ref: 'traps', level: 'specialize' }, CATALOG),
     );
     expect(gap?.qualifyingLifts).toBe(0);
     expect(gap?.reason).toContain('No catalog lift');
@@ -305,8 +305,6 @@ const CATALOG_MUSCLE_STRINGS = [
 ].sort();
 
 const UNREACHABLE_MUSCLE_STRINGS: Record<string, string> = {
-  forearms:
-    'Secondary only: every curl and row lists forearms as an assister and no seed entry names it as the primary mover, so no lift can carry a forearms target.',
   traps:
     'A proxy row (upper_back) with no seed entry naming traps as the primary mover. The rows and pulldowns that land on upper_back train the region, not the traps, so none of them may corroborate a traps target.',
   abductors:

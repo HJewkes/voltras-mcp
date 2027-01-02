@@ -91,7 +91,7 @@ grows more than 5% over this table, or when a row is new.
 | `plan.block.answer_draft` | 750 | 303 |
 | `plan.block.calendar` | 959 | 318 |
 | `plan.block.create` | 1865 | 699 |
-| `plan.block.draft` | 1792 | 812 |
+| `plan.block.draft` | 1937 | 854 |
 | `plan.block.list_for_program` | 322 | 153 |
 | `plan.block.planning_brief` | 2652 | 760 |
 | `plan.block.schedule` | 1530 | 522 |
@@ -129,7 +129,7 @@ grows more than 5% over this table, or when a row is new.
 | `profile.log_weekly_checkin` | 2019 | 703 |
 | `profile.respond_recomp_advisory` | 1523 | 474 |
 | `profile.set_diet_phase` | 2189 | 758 |
-| `profile.set_training_background` | 3895 | 1446 |
+| `profile.set_training_background` | 5073 | 2013 |
 | `profile.set_weight_milestones` | 1367 | 607 |
 | `progression.get_for_exercise` | 4072 | 1214 |
 | `report.session_results` | 1063 | 347 |
@@ -187,7 +187,7 @@ grows more than 5% over this table, or when a row is new.
 | `server.health` | 1 | 596 | 314 | 314 |
 | `session.end` | 1 | 11 | 6 | 6 |
 | `session.start` | 1 | 52 | 27 | 27 |
-| `set.end` | 2 | 638 | 235 | 118 |
+| `set.end` | 2 | 770 | 270 | 152 |
 | `set.get` | 1 | 1671 | 875 | 875 |
 | `set.start` | 2 | 356 | 165 | 83 |
 
@@ -195,7 +195,7 @@ grows more than 5% over this table, or when a row is new.
 
 | Event | Count | Characters | Tokens | Max |
 | --- | --: | --: | --: | --: |
-| `rep_finalized` | 16 | 5133 | 2546 | 159 |
+| `rep_finalized` | 16 | 5136 | 2547 | 159 |
 | `set_ended` | 2 | 2132 | 1080 | 540 |
 | `set_started` | 2 | 1807 | 867 | 462 |
 | `set_target_reached` | 2 | 2306 | 1173 | 587 |

@@ -34,6 +34,7 @@ import type { TrainingIntent } from '../schemas/set.js';
 import type { AsymmetryEquation } from '../state/isometric-protocol.js';
 import type { AnchorSelectionReport } from './exercise-baselines.js';
 import type { FailureVerdict } from './failure-harvest.js';
+import type { AttachmentAnswers, Gear, Movement } from '../coaching/types.js';
 import type { StoredReturnClearance } from '../profile/return-clearance.js';
 import type { SessionKind, SessionKindFilter } from './session-kind.js';
 
@@ -2012,6 +2013,12 @@ export interface StoredTrainingProfile {
    * three answers was given: what a limit is never reaches the store.
    */
   returnClearance?: StoredReturnClearance;
+  /** What a block draft may use (v58, VW-1300). Absent: never asked. */
+  gear?: Gear;
+  /** Movements a draft must leave out. `[]`: asked, none. Absent: never asked. */
+  avoid?: readonly Movement[];
+  /** Yes or no for each attachment asked about. A missing key: not answered. */
+  attachments?: AttachmentAnswers;
   onboardedAt?: string;
   /** Per-field `{field: 'user'|'llm'|'default'}` — which answers the user
    * actually gave and which were assumed on their behalf. */

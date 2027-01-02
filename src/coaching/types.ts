@@ -157,6 +157,8 @@ export const MOVEMENTS = [
   /** Knee extension. */
   'knee_straighten',
   'calf_raise',
+  /** Wrist curl. */
+  'wrist_bend',
 ] as const;
 
 export type Movement = (typeof MOVEMENTS)[number];
@@ -168,6 +170,27 @@ export type Gear = { readonly freeWeights: readonly FreeWeight[] } & (
   | { readonly units: 0 | 1; readonly bar: false }
   | { readonly units: 2; readonly bar: boolean }
 );
+
+/** What a lift may need beside a unit, a bar or a free weight. */
+export const ATTACHMENTS = [
+  'ankle_strap',
+  'belt',
+  'bench',
+  'handle',
+  'low_block',
+  'rope',
+  'straight_bar',
+  'thigh_strap',
+  'v_bar',
+] as const;
+
+export type Attachment = (typeof ATTACHMENTS)[number];
+
+/** A missing key: not answered, which is neither yes nor no. */
+export type AttachmentAnswers = Readonly<Partial<Record<Attachment, boolean | undefined>>>;
+
+/** Any one of these will do. */
+export type AttachmentNeed = readonly Attachment[];
 
 export interface CoachPriority {
   readonly kind: StoredPriorityKind;
@@ -234,6 +257,8 @@ export interface CoachInput {
   readonly gear: Gear | null;
   /** `null`: not asked. `[]`: nothing to avoid. */
   readonly avoid: readonly Movement[] | null;
+  /** Absent: none answered. */
+  readonly attachments?: AttachmentAnswers;
   readonly clearance?: StoredReturnClearance;
   readonly dietPhase?: DietPhase;
   /** The return window. `null`: no read was possible, which is not "no break". */
@@ -281,6 +306,8 @@ export interface DraftLift {
   readonly rir: number | null;
   readonly restSec: number;
   readonly load: Load;
+  /** What it needs that nobody has said the lifter has. Absent: nothing to ask. */
+  readonly unconfirmed?: readonly AttachmentNeed[];
 }
 
 export interface DraftDay {

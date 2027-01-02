@@ -513,7 +513,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'plan.block.draft': {
     job: 'planWrite',
     when: 'The lifter wants a whole block drafted',
-    rule: 'Ask for gear and movements to avoid first, and send only what they answered. It writes nothing to the plan. Show week 1, `gaps` and `unknowns`; say `estimateLbs` is a guess',
+    rule: 'Gear, movements to avoid and attachments come from the saved profile: ask for what is missing and save it first. Never guess an answer. It writes nothing to the plan. Show week 1, `gaps` and `unknowns`; say `estimateLbs` is a guess',
   },
   'plan.block.answer_draft': {
     job: 'planWrite',
@@ -632,7 +632,7 @@ export const SKILL_TOOL_NOTES: Record<CoreToolName, SkillToolNote> = {
   'profile.set_training_background': {
     job: 'profile',
     when: 'Each onboarding answer',
-    rule: 'A merge, except `injuries`, which replaces the list; `[]` means "asked, none". Store their words; never infer a tier. `returnClearance` (cleared, cleared_with_limit, not_yet) is asked once after a break for illness, injury or a procedure; never ask or record what a limit is',
+    rule: 'A merge, except `injuries`, which replaces the list; `[]` means "asked, none". Store their words; never infer a tier. `returnClearance` (cleared, cleared_with_limit, not_yet) is asked once after a break for illness, injury or a procedure; never ask or record what a limit is. `gear`, `avoid` (movements only, never why) and `attachments` are what a block draft reads; leave out what was not answered',
   },
   'profile.get_training_background': {
     job: 'profile',

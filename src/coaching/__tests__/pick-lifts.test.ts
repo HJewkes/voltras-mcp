@@ -15,6 +15,7 @@ const ALL_FREE: Gear = {
   bar: false,
   freeWeights: ['barbell', 'safety_squat_bar', 'dumbbell', 'machine'],
 };
+const DUMBBELLS: Gear = { units: 0, bar: false, freeWeights: ['dumbbell'] };
 const EVERYTHING: Gear = { ...ALL_FREE, units: 2, bar: true };
 
 const INPUT = {
@@ -93,10 +94,25 @@ describe('gear', () => {
   });
 
   it('picks only the kinds of free weight the lifter has', () => {
-    const ids = idsOf(pick({ gear: { units: 0, bar: false, freeWeights: ['dumbbell'] } }));
+    const ids = idsOf(pick({ gear: DUMBBELLS }));
     expect(ids.filter((id) => !id.startsWith('dumbbell-'))).toEqual([]);
     const safetyBar: Gear = { units: 0, bar: false, freeWeights: ['safety_squat_bar'] };
     expect(idsOf(pick({ gear: safetyBar }, day('quads')))).toEqual(['safety-squat-bar-squat']);
+  });
+});
+
+describe('attachments', () => {
+  it('leaves out a lift the lifter has no attachment for, and keeps one nobody asked about', () => {
+    expect(idsOf(pick({}, day('hamstrings')))).toEqual(['cable-romanian-deadlift']);
+    const noBar = { attachments: { straight_bar: false } };
+    expect(idsOf(pick(noBar, day('hamstrings')))).toEqual(['cable-leg-curl']);
+  });
+
+  it('names a muscle that is left without a lift', () => {
+    const attachments = { straight_bar: false, ankle_strap: false };
+    expect(pick({ attachments }, day('hamstrings')).gaps).toEqual([
+      { muscle: 'hamstrings', text: 'No lift trains hamstrings with the gear you have.' },
+    ]);
   });
 });
 
@@ -123,7 +139,7 @@ describe('movements to avoid', () => {
   });
 
   it('names the muscle and the cause when no lift is left', () => {
-    const result = pick({ avoid: ['squat'] }, day('quads'));
+    const result = pick({ avoid: ['squat', 'knee_straighten'] }, day('quads'));
     expect(idsOf(result)).toEqual([]);
     expect(result.gaps).toEqual([
       { muscle: 'quads', text: 'No lift trains quads without a movement you avoid.' },
@@ -147,7 +163,7 @@ describe('movements to avoid', () => {
       },
       day('quads'),
     );
-    expect(idsOf(result)).toEqual([]);
+    expect(idsOf(result)).toEqual(['cable-leg-extension']);
     expect(result.gaps.map(({ text }) => text)).toContain(
       'Cable Squat is a priority, but it uses a movement you avoid (squat).',
     );
@@ -170,8 +186,8 @@ describe('movements to avoid', () => {
 });
 
 describe('gaps', () => {
-  it('says the gear is the cause when no cable lift trains calves', () => {
-    expect(pick({}, day('calves')).gaps).toEqual([
+  it('says the gear is the cause when no dumbbell lift trains calves', () => {
+    expect(pick({ gear: DUMBBELLS }, day('calves')).gaps).toEqual([
       { muscle: 'calves', text: 'No lift trains calves with the gear you have.' },
     ]);
   });
@@ -188,7 +204,7 @@ describe('gaps', () => {
   });
 
   it('says a gap once when two days share it', () => {
-    expect(gapMuscles(pick({}, day('calves'), day('calves')))).toEqual(['calves']);
+    expect(gapMuscles(pick({ gear: DUMBBELLS }, day('calves'), day('calves')))).toEqual(['calves']);
   });
 });
 
@@ -278,20 +294,35 @@ describe('priorities', () => {
   });
 
   it('names a priority muscle that has one lift instead of two', () => {
-    const result = pick({ priorities: [first('quads')] }, day('quads'));
-    expect(idsOf(result)).toEqual(['cable-squat']);
+    const result = pick(
+      { gear: DUMBBELLS, priorities: [first('front_delts')] },
+      day('front_delts'),
+    );
+    expect(idsOf(result)).toEqual(['dumbbell-shoulder-press']);
     expect(result.gaps).toEqual([
       {
-        muscle: 'quads',
-        text: 'A priority gets 2 lifts a session, and quads has only 1 with the gear you have.',
+        muscle: 'front_delts',
+        text: 'A priority gets 2 lifts a session, and front delts has only 1 with the gear you have.',
       },
     ]);
   });
 
   it('blames the avoided movement when it takes both of a priority’s lifts', () => {
-    const result = pick({ priorities: [first('quads')], avoid: ['squat'] }, day('quads'));
-    expect(result.gaps[0]!.text).toBe('No lift trains quads without a movement you avoid.');
+    const result = pick(
+      { priorities: [first('triceps')], avoid: ['elbow_straighten'] },
+      day('triceps'),
+    );
+    expect(result.gaps[0]!.text).toBe('No lift trains triceps without a movement you avoid.');
   });
+
+  it.each(['quads', 'hamstrings', 'side_delts', 'calves', 'forearms'] as const)(
+    'has two lifts for a %s priority on one unit',
+    (muscle) => {
+      const result = pick({ gear: ONE_UNIT, priorities: [first(muscle)] }, day(muscle));
+      expect(idsOf(result)).toHaveLength(2);
+      expect(result.gaps).toEqual([]);
+    },
+  );
 
   it('asks one lift of a beginner’s priority', () => {
     const result = pick({ tier: 'beginner', priorities: [first('quads')] }, day('quads'));

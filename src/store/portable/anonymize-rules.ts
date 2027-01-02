@@ -452,6 +452,15 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     coupling: keep,
     rig_id: keep,
   },
+  sync_deletions: 'drop',
+  sync_docs: 'drop',
+  sync_links: 'drop',
+  sync_marks: 'drop',
+  sync_notes: 'drop',
+  sync_parked: 'drop',
+  sync_sending: 'drop',
+  sync_state: 'drop',
+  sync_tidy: 'drop',
   training_blocks: {
     id: keep,
     program_id: keep,
@@ -484,6 +493,10 @@ export const TABLE_RULES: Readonly<Record<string, TableRule>> = {
     // A return clearance answer is health status, however coarse: it never leaves anonymized.
     return_clearance: strip,
     return_clearance_on: strip,
+    gear_json: keep,
+    // A movement to avoid hints at an injury.
+    avoid_json: strip,
+    attachments_json: keep,
     provenance_json: keep,
     updated_at: time,
   },

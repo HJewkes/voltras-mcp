@@ -14,6 +14,7 @@ import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server
 import type { z } from 'zod';
 
 import { todayLocal } from '../analytics/training-days.js';
+import { unconfirmedText } from '../coaching/attachments.js';
 import { draftBlock } from '../coaching/draft-block.js';
 import type {
   BlockDraft,
@@ -57,8 +58,9 @@ interface PlaceholderTools {
 
 const PLAN_BLOCK_DRAFT_DESCRIPTION =
   'Draft a whole block by rule: days, lifts, sets, reps and loads, each with its reason. Writes ' +
-  'nothing to the plan. ASK the lifter for `gear` and which movements to `avoid` (`[]` for none); ' +
-  'leave out what they have not answered. `startsOn` is a Monday. `drafted: false` says why, with ' +
+  'nothing to the plan. `gear` and `avoid` default to the answers saved with ' +
+  '`profile.set_training_background`; pass them only to differ for this draft. ASK for what was ' +
+  'never answered and save it there. `confirm` on a lift names an attachment nobody has answered for. `startsOn` is a Monday. `drafted: false` says why, with ' +
   'questions in `asks`. A load is in `lbs` with its scale: `bar_total` is both units together. ' +
   '`find_it` has no number: the lifter works up to it. `estimateLbs` in later weeks is a guess to ' +
   'show, never a load to set.';
@@ -159,15 +161,18 @@ const asksOf = (unknowns: BlockDraft['unknowns']): string[] =>
 const endsOnOf = (startsOn: string, { weeks }: BlockDraft): string =>
   addDays(startsOn, weeks.length * 7 - 1);
 
+const isAvoidUnanswered = ({ unknowns }: BlockDraft): boolean =>
+  unknowns.some(({ field }) => field === 'avoid');
+
 /** Week 1 with its reasons, then only what differs in the later weeks. */
-function draftView({ startsOn, avoid }: DraftRequest, draft: BlockDraft): object {
+function draftView({ startsOn }: DraftRequest, draft: BlockDraft): object {
   const { weeks, reasons, unknowns, gaps, warnings } = draft;
   const [first, ...later] = weeks;
   const block = Object.entries(reasons).filter(([path]) => path.startsWith('block/'));
   return {
     startsOn,
     endsOn: endsOnOf(startsOn, draft),
-    canBeAccepted: avoid !== undefined,
+    canBeAccepted: !isAvoidUnanswered(draft),
     why: Object.fromEntries(block.map(([path, { text }]) => [path.slice('block/'.length), text])),
     week1: first!.days.map((day) => firstWeekDay(day, reasons)),
     laterWeeks: later.map(({ index, easy, days }) => ({
@@ -189,8 +194,9 @@ function firstWeekDay({ weekday, name, minutes, lifts }: DraftDay, reasons: Bloc
     weekday,
     name,
     minutes,
-    lifts: lifts.map((lift) => ({
+    lifts: lifts.map(({ unconfirmed, ...lift }) => ({
       ...lift,
+      ...(unconfirmed === undefined ? {} : { confirm: unconfirmedText(unconfirmed) }),
       why: {
         pick: why(lift.exerciseId, 'pick'),
         sets: why(lift.exerciseId, 'sets'),
@@ -270,21 +276,25 @@ async function record(
   }
 }
 
+/** The plan itself. Saying yes to an attachment clears its question and changes nothing else. */
+const planOf = ({ weeks }: BlockDraft): string =>
+  JSON.stringify(weeks, (key, value: unknown) => (key === 'unconfirmed' ? undefined : value));
+
 /** Refuses a draft with an open question, or one today's facts would draft differently. */
 async function assertStillTrue(
   state: ServerState,
   request: DraftRequest,
   draft: BlockDraft,
 ): Promise<void> {
-  if (request.avoid === undefined) {
+  const again = await draftFromStore(state, request);
+  if (!again.ok) throw new ToolError('DRAFT_OUT_OF_DATE', `${again.why.text} Draft again.`);
+  if (isAvoidUnanswered(again.draft)) {
     throw new ToolError(
       'AVOID_NOT_ASKED',
       "Ask which movements to avoid, then draft again. 'None' is an answer too.",
     );
   }
-  const again = await draftFromStore(state, request);
-  if (!again.ok) throw new ToolError('DRAFT_OUT_OF_DATE', `${again.why.text} Draft again.`);
-  if (JSON.stringify(again.draft.weeks) !== JSON.stringify(draft.weeks)) {
+  if (planOf(again.draft) !== planOf(draft)) {
     throw new ToolError(
       'DRAFT_OUT_OF_DATE',
       'Something this draft rests on has changed since it was made. Draft again and show the new one.',
