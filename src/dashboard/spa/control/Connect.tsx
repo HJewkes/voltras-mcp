@@ -21,7 +21,8 @@ export function StartOrConnect({
   workoutId,
   isPhone,
 }: {
-  workoutId: string;
+  /** Null on a day with nothing planned, which has no Start. */
+  workoutId: string | null;
   isPhone: boolean;
 }): ReactElement | null {
   const snapshot = useStore(dashboardStore, (s) => s.snapshot);

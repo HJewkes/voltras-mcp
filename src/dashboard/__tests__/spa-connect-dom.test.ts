@@ -54,6 +54,7 @@ let lock: typeof Lock;
 let release: typeof Release;
 let workoutTaps: typeof WorkoutTaps;
 let served: Snapshot;
+let today: typeof TODAY | null = TODAY;
 /** Every body posted to Connect. */
 let sent: Record<string, unknown>[] = [];
 /** What the server says of the command; `running` until a test sets it. */
@@ -63,7 +64,7 @@ let released: object;
 function serve(url: string, init?: RequestInit): Promise<Response> {
   if (url === '/api/bootstrap') return Promise.resolve(Response.json({ token: 't' }));
   if (url === '/api/snapshot') return Promise.resolve(Response.json(served));
-  if (url === '/api/todays-workout') return Promise.resolve(Response.json({ workout: TODAY }));
+  if (url === '/api/todays-workout') return Promise.resolve(Response.json({ workout: today }));
   if (url === '/api/control/release-load') return Promise.resolve(Response.json(released));
   if (url === '/api/control/connect') {
     sent.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
@@ -390,5 +391,72 @@ describe('on a phone', () => {
     expect(buttons()).toEqual(['Unlock. Hold 1 second']);
     await act(async () => lock.unlock());
     expect(buttons()).toEqual(['Start workout', 'Connect right']);
+  });
+});
+
+describe('on a day with nothing planned', () => {
+  const unplanned = (sides: Side[], over: Partial<Snapshot> = {}) =>
+    withUnits(sides, { workoutOffer: null, ...over });
+  let reads = 0;
+  /** A new offer and its end make the page read the plan again, as the next refresh would. */
+  const plan = async (workout: typeof TODAY | null) => {
+    today = workout;
+    const workoutOffer = { id: `read-${String((reads += 1))}`, name: 'A', exercises: 1, sets: 1 };
+    await show(withUnits([], { workoutOffer }));
+    await pass(0);
+  };
+  beforeEach(async () => {
+    await plan(null);
+    await show(unplanned([]));
+  });
+  afterEach(() => plan(TODAY));
+
+  it('has the same Connect, and sends nothing until it is tapped', async () => {
+    expect(find('start-screen')).toBeNull();
+    expect(buttons()).toEqual(['Connect']);
+    expect(text('start-bar')).toBe('ConnectTurn on your units, then tap Connect.');
+    await pass(300_000);
+    expect(sent).toEqual([]);
+  });
+
+  it('says the same while the units connect, and is gone once both are here', async () => {
+    await press('Connect');
+    expect(text('start-bar')).toBe('Looking for your units…');
+    await show(unplanned(['left'], { connecting: { side: 'right' } }));
+    expect(text('start-bar')).toBe('Connecting the right unit…If it asks, accept on the unit.');
+    report = ended([side('left', 'connected'), side('right', 'connected')]);
+    served = unplanned(['left', 'right']);
+    await pass(1000);
+    expect(find('start-bar')).toBeNull();
+    expect(document.body.textContent).not.toContain('Start workout');
+  });
+
+  it('offers only the other side with one unit here', async () => {
+    await tapAndEnd('Connect', ended([side('left', 'connected')]), unplanned(['left']));
+    expect(buttons()).toEqual(['Connect right']);
+  });
+
+  it('says what went wrong in the same words', async () => {
+    const answer = ended([side('left', 'not_found', LOST_LEFT), side('right', 'not_found', 'b')]);
+    await tapAndEnd('Connect', answer, unplanned([]));
+    expect(text('connect-notes')).toBe('No unit was found. Turn on your units, then tap Connect.');
+    expect(buttons()).toEqual(['Connect']);
+  });
+
+  it('is behind the lock on a phone', async () => {
+    useDevice(390, 844);
+    await show(unplanned([]));
+    expect(buttons()).toEqual(['Unlock. Hold 1 second to connect']);
+  });
+
+  it('is not there where a screen may not connect', async () => {
+    await show(unplanned([], { control: 'release' }));
+    expect(find('start-bar')).toBeNull();
+  });
+
+  it('leaves a workout that is offered before its list is read to its own card', async () => {
+    await show(withUnits(['left']));
+    expect(find('workout-card')).not.toBeNull();
+    expect(find('start-bar')).toBeNull();
   });
 });

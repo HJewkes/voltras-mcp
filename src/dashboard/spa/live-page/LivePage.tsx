@@ -40,7 +40,7 @@ import { dashboardStore } from '../store';
 import { UnitToggle } from '../UnitToggle';
 import { useTodaysWorkout } from '../control/use-todays-workout';
 import { ReadyScreen } from '../start/ReadyScreen';
-import { StartScreen } from '../start/StartScreen';
+import { ConnectBar, StartScreen } from '../start/StartScreen';
 import { withTodaysPlan } from '../start/start-model';
 import { StageLoadCard } from '../control/LoadCard';
 import { useCardGivesLoad, useHasLoadCard, useLoadDoubt } from '../control/use-load-card';
@@ -339,6 +339,7 @@ export function LivePage({
         {...{ variant, model, hero, asymmetry, fatigue, lastSet, bar, displayUnit, isPhone }}
       />
     );
+  const connectBar = isBeforeWorkout && today === null && <ConnectBar isPhone={isPhone} />;
   const overlays = (
     <>
       <IsometricWalkthrough signal={isometric} />
@@ -372,6 +373,7 @@ export function LivePage({
         <WorkoutNoticeCard isPhone />
         {workoutCards}
         <View style={{ flex: 1, minHeight: 0 }}>{stage}</View>
+        {connectBar}
         {overlays}
       </Surface>
     );
@@ -405,6 +407,7 @@ export function LivePage({
         <WorkoutNoticeCard isPhone={false} />
         {workoutCards}
         <View style={{ flex: 1, minHeight: 0 }}>{stage}</View>
+        {connectBar}
       </View>
       {/* Subtle wall-corner unit toggle — overlays the stage, out of the reading path. A page that
           can set a load has it in the top bar, clear of the buttons. */}

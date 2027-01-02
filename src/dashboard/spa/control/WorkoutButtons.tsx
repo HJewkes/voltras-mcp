@@ -81,7 +81,7 @@ export function StartControl({
   isPhone,
   beside = [],
 }: {
-  workoutId: string;
+  workoutId: string | null;
   isPhone: boolean;
   beside?: ReactElement[];
 }): ReactElement | null {

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// connect-captures: Connect on the start screen, in each state, at phone and iPad size (VW-1303).
+// connect-captures: Connect on the start screen, and on a day with no plan, in each state, at phone
+// and iPad size (VW-1303, VW-1305).
 //
 // Usage:
 //   npm run build && npm run build:dashboard
@@ -34,7 +35,7 @@ const PRELOADS = ['mock-two-slot-preload', 'mock-connect-preload'];
 const HOLD_MS = 1200;
 const WAIT_MS = 12_000;
 const AT_ONCE = 6;
-const RUN_TIMEOUT_MS = 150_000;
+const RUN_TIMEOUT_MS = 220_000;
 
 const LOST = 'The right unit was not found. Turn it on, then try again.';
 const START = 'Start workout';
@@ -164,6 +165,62 @@ const SCENES = {
     words: ['Hold 1 second to connect'],
     buttons: ['Unlock. Hold 1 second to connect'],
   },
+  ...Object.fromEntries(
+    Object.entries({
+      '21-no-plan-nothing-connected': {
+        taps: [],
+        words: ['Turn on your units, then tap Connect.'],
+        buttons: ['Connect'],
+      },
+      '22-no-plan-looking': {
+        meets: { scan: 'hold' },
+        words: ['Looking for your units…'],
+        buttons: [],
+      },
+      '23-no-plan-waiting-left': {
+        meets: { units: { [UNITS.left]: 'hold' } },
+        words: ['Connecting the left unit…', 'If it asks, accept on the unit.'],
+        buttons: [],
+      },
+      '24-no-plan-one-connected': {
+        isUnloaded: true,
+        meets: { on: [UNITS.left] },
+        words: [LOST],
+        buttons: ['Connect right'],
+      },
+      '25-no-plan-only-one-saved': {
+        isUnloaded: true,
+        saved: ['left'],
+        meets: { on: [UNITS.left] },
+        words: [],
+        buttons: ['Connect right'],
+      },
+      '26-no-plan-both-connected': {
+        isUnloaded: true,
+        words: [],
+        labels: ['Left unit connected, not loaded', 'Right unit connected, not loaded'],
+        buttons: [],
+        isBarGone: true,
+      },
+      '27-no-plan-none-found': {
+        meets: { on: [] },
+        words: ['No unit was found. Turn on your units, then tap Connect.'],
+        buttons: ['Connect'],
+      },
+      '28-no-plan-sides-not-known': {
+        saved: [],
+        words: ['Which unit is left, and which is right? Turn on only one, then tap its side.'],
+        buttons: ['Left', 'Right'],
+      },
+      '29-no-plan-phone-locked': {
+        taps: [],
+        isLocked: true,
+        sizes: ['iphone'],
+        words: ['Hold 1 second to connect'],
+        buttons: ['Unlock. Hold 1 second to connect'],
+      },
+    }).map(([name, scene]) => [name, { ...scene, hasPlan: false }]),
+  ),
 };
 
 const LIFTS = [
@@ -177,8 +234,8 @@ function option(name) {
   return at === -1 ? undefined : process.argv[at + 1];
 }
 
-/** One planned workout, and the loads the server last saw. */
-async function seed(dbPath, { remembered = {} }) {
+/** One planned workout, unless the scene has none, and the loads the server last saw. */
+async function seed(dbPath, { remembered = {}, hasPlan = true }) {
   const store = SqliteSessionStore.open(dbPath);
   const at = new Date(Date.now() - 2 * 3_600_000).toISOString();
   try {
@@ -190,6 +247,7 @@ async function seed(dbPath, { remembered = {} }) {
         at,
         isPractice: true,
       });
+    if (!hasPlan) return;
     await store.putTrainingProgram({ id: 'program', name: 'Synthetic plan', createdAt: at });
     await store.putTrainingBlock({
       id: 'block',
@@ -275,6 +333,12 @@ async function findings(page, scene) {
   }
   if ((await page.getByTestId('release-load').count()) === 0 && scene.hasRelease === true)
     found.push('has no Release load');
+  if (scene.hasPlan === false && (await page.getByText(START).count()) > 0)
+    found.push('offers a workout');
+  if (scene.isBarGone === true) {
+    if ((await bar.count()) > 0) found.push('still has the bar');
+    return found;
+  }
   const { width, height } = page.viewportSize();
   const box = await bar.boundingBox();
   if (box.y + box.height > height || box.x + box.width > width) found.push('bar off the screen');
