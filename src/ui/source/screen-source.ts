@@ -3,6 +3,7 @@
 // A screen does not know what is behind it: the web dashboard puts HTTP there, and the phone app
 // will put the engine itself there. So nothing in this folder may name a browser global.
 
+import type { ActionResponse } from '../../dashboard/spa/api-client.js';
 import type {
   LiveCoachLineSignal,
   LiveIsometricResultSignal,
@@ -57,6 +58,13 @@ export interface LiveHandlers<Snapshot> {
   lost(): void;
 }
 
+/** `actionId` is for a caller that tries the same answer again. */
+export type SaveAction = <T = unknown>(
+  name: string,
+  input: unknown,
+  meta?: { actionId?: string; flowId?: string; flowStep?: string },
+) => Promise<ActionResponse<T>>;
+
 export interface ScreenSource<Snapshot> {
   /** The state of everything now. Rejects when it cannot be read. */
   snapshot(signal?: AbortSignal): Promise<Snapshot>;
@@ -73,4 +81,8 @@ export interface ScreenSource<Snapshot> {
   release(signal: AbortSignal): Promise<unknown>;
   /** Read one of the dashboard's `/api/` paths. Rejects when it cannot be read. */
   read<T>(path: string, signal?: AbortSignal): Promise<T>;
+  /** The same for a path that may hold nothing, which is null and not a failure. */
+  find<T>(path: string): Promise<T | null>;
+  /** Save one answer about the plan or the history. Throws `ActionRefusedError` when refused. */
+  act: SaveAction;
 }

@@ -2,7 +2,7 @@ import { createStore } from 'zustand/vanilla';
 
 import { hasOpenSet, isLoadBannerShown, type Snapshot } from '../../dashboard/spa/adapter';
 import { dashboardStore, type DashboardState } from '../../dashboard/spa/store';
-import { webSource } from '../../dashboard/spa/web-source';
+import { screenSource } from '../../dashboard/spa/source-in-use';
 import { isConnecting } from './connect-taps';
 
 /** With no answer by then, the screen gives up and cancels the request (VW-848). */
@@ -59,7 +59,9 @@ async function requestRelease(): Promise<ReleaseResult> {
       controller.abort();
     }, RELEASE_TIMEOUT_MS);
   });
-  const answer = webSource.release(controller.signal).then(readReleaseAnswer, () => UNKNOWN);
+  const answer = screenSource()
+    .release(controller.signal)
+    .then(readReleaseAnswer, () => UNKNOWN);
   try {
     return await Promise.race([answer, gaveUp]);
   } finally {

@@ -141,6 +141,19 @@ export function describeScreenSource(
       expect(await source.snapshot()).toEqual({ path: '/api/snapshot' });
     });
 
+    it('finds what a path holds, and null where it holds nothing', async () => {
+      expect(await source.find('/api/session-summary/s1')).toEqual({
+        path: '/api/session-summary/s1',
+      });
+      expect(await source.find('/api/nothing')).toBeNull();
+    });
+
+    it('saves an answer, and says why one was refused', async () => {
+      expect(await source.act('set.report_effort', { rir: 2 })).toMatchObject({ result: 1 });
+      expect(engine.ran).toEqual(['set.report_effort {"rir":2}']);
+      await expect(source.act('refused', {})).rejects.toMatchObject({ code: 'set_gone' });
+    });
+
     it('passes on what happens, until it is stopped', () => {
       const handlers = noHandlers();
       const stop = source.listen(handlers);

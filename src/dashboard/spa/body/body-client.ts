@@ -18,6 +18,7 @@ import type {
   MuscleStrengthView,
   MuscleWeekView,
 } from '../../read-models/index.js';
+import { screenSource } from '../source-in-use';
 
 async function json<T>(input: string): Promise<T> {
   const res = await fetch(input, { cache: 'no-store' });
@@ -43,5 +44,5 @@ export function fetchMuscleRecovery(): Promise<MuscleRecoveryView | null> {
 
 /** `null` when no training week is active — see this module's header. */
 export function fetchMusclePlan(): Promise<MusclePlanView | null> {
-  return json('/api/muscle-plan');
+  return screenSource().read('/api/muscle-plan');
 }

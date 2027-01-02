@@ -3,7 +3,7 @@ import { useStore } from 'zustand';
 
 import type { TodaysWorkout } from '../../dashboard/read-models/todays-workout.js';
 import { hasOpenSet, type Snapshot } from '../../dashboard/spa/adapter';
-import { readJson } from '../../dashboard/spa/api-client';
+import { screenSource } from '../../dashboard/spa/source-in-use';
 import { dashboardStore } from '../../dashboard/spa/store';
 
 const REFRESH_MS = 15_000;
@@ -29,7 +29,10 @@ export function useTodaysWorkout(): TodaysWorkout | null {
     const read = async (): Promise<void> => {
       try {
         const url = '/api/todays-workout';
-        const answer = await readJson<{ workout: TodaysWorkout | null }>(url, stop.signal);
+        const answer = await screenSource().read<{ workout: TodaysWorkout | null }>(
+          url,
+          stop.signal,
+        );
         if (!stop.signal.aborted) setWorkout(answer.workout);
       } catch {
         // Keep the last list: the shell already says when the server cannot be reached.

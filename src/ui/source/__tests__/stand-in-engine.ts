@@ -1,3 +1,4 @@
+import { ActionRefusedError, type ActionResponse } from '../../../dashboard/spa/api-client.js';
 import type { CommandReply } from '../send-once.js';
 
 /** What becomes of an answer on its way back. The command has run either way. */
@@ -33,6 +34,21 @@ export class StandInEngine {
 
   read(path: string): Promise<unknown> {
     return Promise.resolve({ path });
+  }
+
+  /** Nothing is at `/api/nothing`. */
+  find(path: string): Promise<unknown> {
+    return path === '/api/nothing' ? Promise.resolve(null) : this.read(path);
+  }
+
+  /** Refuses the action `refused`, with its own code. */
+  act(name: string, input: unknown): Promise<ActionResponse<unknown>> {
+    this.ran.push(`${name} ${JSON.stringify(input)}`);
+    if (name === 'refused') {
+      const why = { code: 'set_gone', result: null, status: 400, actionId: 'a' };
+      return Promise.reject(new ActionRefusedError(why));
+    }
+    return Promise.resolve({ ok: true, action: name, actionId: 'a', replayed: false, result: 1 });
   }
 
   /** Like a real request: a cancelled one ends, whatever the other side does. */

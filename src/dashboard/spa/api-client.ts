@@ -24,6 +24,9 @@
  */
 
 import type { ActivityPage, ActorLabel } from '../activity.js';
+import { ActionRefusedError, IndeterminateWriteError } from './write-errors';
+
+export { ActionRefusedError, IndeterminateWriteError };
 
 /** `<meta name>` the server substitutes the token into. Mirrors `write-guard.ts`. */
 const TOKEN_META_NAME = 'vmcp-write-token';
@@ -104,46 +107,6 @@ export async function readJsonOrAbsent<T>(url: string): Promise<T | null> {
   if (res.status === 404) return null;
   if (!res.ok) throw new Error((await failureOf(res)).message);
   return (await res.json()) as T;
-}
-
-/**
- * Thrown when the server cannot say whether a write took effect (VW-502). The
- * caller must re-read state and show the human what is actually stored. It must
- * NOT resubmit under a fresh id: the first attempt may well have landed.
- */
-export class IndeterminateWriteError extends Error {
-  readonly actionId: string;
-  constructor(message: string, actionId: string) {
-    super(message);
-    this.name = 'IndeterminateWriteError';
-    this.actionId = actionId;
-  }
-}
-
-/**
- * Thrown when an allowlisted tool ran and refused (a non-ok outcome, HTTP 400). The tool's own
- * code survives here, where a bare `Error` would have reduced it to "HTTP 400". The action
- * route sends no `message`, so the message falls back to the code.
- */
-export class ActionRefusedError extends Error {
-  readonly code: string;
-  readonly result: unknown;
-  readonly status: number;
-  readonly actionId: string;
-  constructor(init: {
-    code: string;
-    message?: string;
-    result: unknown;
-    status: number;
-    actionId: string;
-  }) {
-    super(init.message ?? init.code);
-    this.name = 'ActionRefusedError';
-    this.code = init.code;
-    this.result = init.result;
-    this.status = init.status;
-    this.actionId = init.actionId;
-  }
 }
 
 /**

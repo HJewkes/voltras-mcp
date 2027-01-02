@@ -1,7 +1,7 @@
 import type { CommandAnswer } from '../source/screen-source.js';
 import { newActionId } from '../../dashboard/spa/api-client';
 import { dashboardStore } from '../../dashboard/spa/store';
-import { webSource } from '../../dashboard/spa/web-source';
+import { screenSource } from '../../dashboard/spa/source-in-use';
 
 export type { CommandAnswer } from '../source/screen-source.js';
 export { READ_TIMEOUT_MS, within } from '../source/send-once.js';
@@ -18,10 +18,10 @@ export async function sendCommand(
 ): Promise<CommandAnswer> {
   const freshness = dashboardStore.getState().snapshot?.freshness;
   const body = { ...fields, freshness };
-  return webSource.send({ kind: 'control', name, fields: body, actionId, askForMs });
+  return screenSource().send({ kind: 'control', name, fields: body, actionId, askForMs });
 }
 
 /** Ask what became of a command that was sent, from this page or from before it was reloaded. */
 export async function askForResult(actionId: string, askForMs?: number): Promise<CommandAnswer> {
-  return webSource.lookUp(actionId, askForMs);
+  return screenSource().lookUp(actionId, askForMs);
 }

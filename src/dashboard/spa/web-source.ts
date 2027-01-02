@@ -6,7 +6,14 @@ import {
   type CommandWire,
 } from '../../ui/source/send-once.js';
 import type { Snapshot } from './adapter';
-import { ActionRefusedError, readJson, WriteRejectedError, writeJson } from './api-client';
+import {
+  ActionRefusedError,
+  postAction,
+  readJson,
+  readJsonOrAbsent,
+  WriteRejectedError,
+  writeJson,
+} from './api-client';
 
 const wire: CommandWire = {
   post: ({ name, fields, actionId }, signal) =>
@@ -51,4 +58,6 @@ export const webSource: ScreenSource<Snapshot> = {
   lookUp: (actionId, askForMs) => askForResult(wire, actionId, askForMs),
   release: (signal) => writeJson('POST', '/api/control/release-load', undefined, undefined, signal),
   read: readJson,
+  find: readJsonOrAbsent,
+  act: postAction,
 };

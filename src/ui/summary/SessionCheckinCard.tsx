@@ -7,7 +7,7 @@ import React, { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Alert, AlertTitle, Button, FormField, Input, Typography } from '@titan-design/react-ui';
 
-import { postAction } from '../../dashboard/spa/api-client';
+import { screenSource } from '../../dashboard/spa/source-in-use';
 import { send, type FlowContext, type Post } from '../../dashboard/spa/checkin/CheckinPage';
 import {
   CARD_MAX_WIDTH,
@@ -54,7 +54,7 @@ function useSessionCheckin({ sessionId, checkin, onSaved }: CardProps) {
   const [missed, setMissed] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const ctx = useRef<SaveContext | null>(null);
-  ctx.current ??= createSaveContext(postAction, sessionId);
+  ctx.current ??= createSaveContext(screenSource().act, sessionId);
   const latch = useRef<ReturnType<typeof createMutationLatch> | null>(null);
   latch.current ??= createMutationLatch({ onBusyChange: setBusy });
 

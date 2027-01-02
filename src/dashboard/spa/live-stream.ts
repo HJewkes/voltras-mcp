@@ -37,7 +37,7 @@ import {
   type LiveSetSignal,
 } from '../../state/live-signal';
 import { type Snapshot } from './adapter';
-import { webSource } from './web-source';
+import { screenSource } from './source-in-use';
 
 /** The live overlay a consumer renders. Null until the first frame arrives. */
 export interface LiveModel {
@@ -300,7 +300,7 @@ export function createLiveStreamController(
     onCoachLine?.(signal);
   };
 
-  const stop = webSource.listen({
+  const stop = screenSource().listen({
     phase: onPhase,
     phaseflip: onFlip,
     rep: onRep,

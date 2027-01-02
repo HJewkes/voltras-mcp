@@ -1,7 +1,7 @@
 import { REST_LINES as LINES } from '../../coach-copy/dashboard.js';
 import { RIR_FOUR_OR_MORE, type ReportedRir } from '../../schemas/set.js';
-import { postAction } from '../../dashboard/spa/api-client';
 import { refreshSnapshot } from '../../dashboard/spa/refresh-snapshot';
+import { screenSource } from '../../dashboard/spa/source-in-use';
 import { dashboardStore } from '../../dashboard/spa/store';
 import type { RestTapFailure } from './rest-taps';
 
@@ -20,7 +20,10 @@ export async function sendEffort(
 ): Promise<RestTapFailure | null> {
   let line: string | null = null;
   try {
-    await postAction(rir === null ? 'set.clear_effort' : 'set.report_effort', { setId, rir });
+    await screenSource().act(rir === null ? 'set.clear_effort' : 'set.report_effort', {
+      setId,
+      rir,
+    });
   } catch {
     line = LINES.effortFailed.text;
   }

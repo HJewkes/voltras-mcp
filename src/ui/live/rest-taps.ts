@@ -3,7 +3,7 @@ import type { CommandAnswer } from '../source/screen-source.js';
 import { newActionId } from '../../dashboard/spa/api-client';
 import { refreshSnapshot } from '../../dashboard/spa/refresh-snapshot';
 import { dashboardStore } from '../../dashboard/spa/store';
-import { webSource } from '../../dashboard/spa/web-source';
+import { screenSource } from '../../dashboard/spa/source-in-use';
 import type { RestTapModel } from './model';
 
 export type RestTapKind = 'extend' | 'skip';
@@ -29,7 +29,7 @@ export async function sendRestTap(
   const { restId, skipped } = rest;
   const fields = { restId, skipped };
   const actionId = newActionId();
-  const answer = await webSource.send({ kind: 'rest', name: kind, fields, actionId });
+  const answer = await screenSource().send({ kind: 'rest', name: kind, fields, actionId });
   const line = answer.outcome === 'ok' ? null : failureLine(answer);
   await refreshSnapshot();
   if (line === null) return null;

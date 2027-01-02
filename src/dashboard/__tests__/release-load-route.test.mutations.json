@@ -44,7 +44,7 @@
     },
     {
       "name": "a repeated id is not recorded",
-      "file": "src/dashboard/control-routes.ts",
+      "file": "src/dashboard/release-record.ts",
       "find": "    if (first.body.replayed !== false) await record(randomUUID());\n",
       "replace": "    if (first.body.replayed !== false) return;\n",
       "kills": ["a release runs again for a repeated id, with a row of its own"]

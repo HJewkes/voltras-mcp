@@ -28,7 +28,7 @@
 //
 // Confidentiality: plan metadata and fitness units only — no protocol data (NF-07).
 
-import { randomUUID } from 'node:crypto';
+import { randomUUID } from '../host/ids.js';
 
 import { todayLocal } from '../analytics/training-days.js';
 import { readLiftUnits, type LiftUnits, type LiftUnitsSource } from '../plan/lift-units.js';

@@ -11,5 +11,6 @@
   "src/state/event-bridge.ts",
   "src/store/sqlite-store.ts",
   "src/sync/host/device-sync.ts",
-  "src/ui/planner/store/source.ts"
+  "src/ui/planner/store/source.ts",
+  "src/ui/source/engine-doors.ts"
 ]

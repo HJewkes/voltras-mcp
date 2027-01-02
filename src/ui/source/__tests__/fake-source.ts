@@ -1,5 +1,6 @@
 import type { CommandAnswer, LiveHandlers, RestCommand, ScreenSource } from '../screen-source.js';
 import { askForResult, sendOnce, type CommandWire } from '../send-once.js';
+import type { ActionResponse } from '../../../dashboard/spa/api-client.js';
 import type { StandInEngine } from './stand-in-engine.js';
 
 export interface FakeSource {
@@ -28,6 +29,8 @@ export function createFakeSource(engine: StandInEngine): FakeSource {
     lookUp: (actionId, askForMs) => askForResult(wire, actionId, askForMs),
     release: (signal) => engine.release(signal),
     read: <T>(path: string) => engine.read(path) as Promise<T>,
+    find: <T>(path: string) => engine.find(path) as Promise<T | null>,
+    act: <T>(name: string, input: unknown) => engine.act(name, input) as Promise<ActionResponse<T>>,
   };
   const emit = (type: keyof LiveHandlers<unknown>, data?: unknown): void => {
     for (const handlers of listeners) (handlers[type] as (data: unknown) => void)(data);
