@@ -6,7 +6,7 @@
 import type { SideReport } from '../../../control/connect-units.js';
 import { CONNECT_LINES as LINES } from '../../../coach-copy/dashboard.js';
 import { fillSlots } from '../../../coach-copy/fill.js';
-import type { Snapshot } from '../adapter';
+import { allowsWorkout, type Snapshot } from '../adapter';
 import { limbSide, type LimbSide } from '../limb';
 import type { ConnectAnswer } from './connect-taps';
 import { noticeWords } from './workout-words';
@@ -30,8 +30,19 @@ export function connectedSides(snapshot: Snapshot): LimbSide[] {
   });
 }
 
+function countConnected({ devices }: Snapshot): number {
+  return devices.filter(({ device }) => device.connected === true).length;
+}
+
+/** With nothing to start, whether a tap could still connect a unit, or a Connect is running. */
+export function canConnectUnplanned(snapshot: Snapshot | null): boolean {
+  if (snapshot === null || !allowsWorkout(snapshot)) return false;
+  if (snapshot.session !== null || snapshot.workoutOffer != null) return false;
+  return countConnected(snapshot) < 2 || snapshot.connecting != null;
+}
+
 export function connectView(snapshot: Snapshot, answer: ConnectAnswer | null): ConnectView {
-  const connected = snapshot.devices.filter(({ device }) => device.connected === true).length;
+  const connected = countConnected(snapshot);
   if (connected >= 2) return { notes: [], choices: [] };
   const here = connectedSides(snapshot);
   const open = openReports(answer, here);

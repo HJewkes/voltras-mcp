@@ -88,6 +88,33 @@
       "kills": [
         "a tap that did not run, or that nobody can answer for does not call an unknown end a failure of the units"
       ]
+    },
+    {
+      "name": "a day with no plan has no Connect",
+      "file": "src/dashboard/spa/live-page/LivePage.tsx",
+      "find": "isBeforeWorkout && today === null && <ConnectBar",
+      "replace": "isBeforeWorkout && today !== null && <ConnectBar",
+      "kills": [
+        "on a day with nothing planned has the same Connect, and sends nothing until it is tapped"
+      ]
+    },
+    {
+      "name": "the bar stays, empty, with both units here",
+      "file": "src/dashboard/spa/control/connect-view.ts",
+      "find": "countConnected(snapshot) < 2 ||",
+      "replace": "countConnected(snapshot) < 3 ||",
+      "kills": [
+        "on a day with nothing planned says the same while the units connect, and is gone once both are here"
+      ]
+    },
+    {
+      "name": "an offered workout gets a second bar",
+      "file": "src/dashboard/spa/control/connect-view.ts",
+      "find": " || snapshot.workoutOffer != null",
+      "replace": "",
+      "kills": [
+        "on a day with nothing planned leaves a workout that is offered before its list is read to its own card"
+      ]
     }
   ]
 }
