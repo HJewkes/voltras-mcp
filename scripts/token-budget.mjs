@@ -44,6 +44,7 @@ const PRELOADS = [
   CLOCK_PRELOAD,
   path.join(REPO_ROOT, 'scripts/mock-settings-echo-preload.mjs'),
   path.join(REPO_ROOT, 'scripts/mock-two-slot-preload.mjs'),
+  path.join(REPO_ROOT, 'scripts/no-disk-wait-preload.mjs'),
 ].flatMap((file) => ['--import', file]);
 /** A Sunday morning, so the sitting reads as one. */
 const PINNED_NOW = Date.parse('2026-06-14T10:00:00.000Z');
