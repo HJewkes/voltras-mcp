@@ -4,12 +4,12 @@
 //
 // It runs `dist`, so rebuild before trying a change.
 
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -18,12 +18,17 @@ import type { SnapshotResponse } from '../dashboard/read-models/index.js';
 import { WRITE_TOKEN_HEADER } from '../dashboard/write-guard.js';
 import { SlotBindingsStore } from '../state/slot-bindings.js';
 import { openTestStore } from '../store/__tests__/open-test-store.js';
+import {
+  BIN_PATH,
+  freePort,
+  REPO_ROOT,
+  spawnNode,
+  stopServers,
+} from './fixtures/server-process.js';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const BIN = join(ROOT, 'dist/bin.js');
-const PRELOAD = pathToFileURL(join(ROOT, 'src/__tests__/fixtures/two-practice-units.mjs')).href;
-const PORT = '45736';
-const PAGE = `http://127.0.0.1:${PORT}`;
+const PRELOAD = pathToFileURL(
+  join(REPO_ROOT, 'src/__tests__/fixtures/two-practice-units.mjs'),
+).href;
 const SIDES = ['left', 'right'] as const;
 const PRESS = 'cable-chest-press';
 const FLY = 'cable-chest-fly';
@@ -31,16 +36,18 @@ const FLY = 'cable-chest-fly';
 type Json = Record<string, unknown>;
 
 let home: string;
+let page: string;
 let env: Record<string, string>;
-let serve: ChildProcessWithoutNullStreams | undefined;
 let claude: Client | undefined;
 
 beforeAll(async () => {
-  if (!existsSync(BIN)) {
-    const built = spawnSync('npm', ['run', 'build'], { cwd: ROOT, stdio: 'inherit' });
+  if (!existsSync(BIN_PATH)) {
+    const built = spawnSync('npm', ['run', 'build'], { cwd: REPO_ROOT, stdio: 'inherit' });
     if (built.status !== 0) throw new Error('the server could not be built');
   }
   home = mkdtempSync(join(tmpdir(), 'vmcp-continue-'));
+  const port = await freePort();
+  page = `http://127.0.0.1:${port}`;
   env = {
     PATH: process.env['PATH'] ?? '',
     HOME: home,
@@ -48,7 +55,7 @@ beforeAll(async () => {
     VMCP_MOCK_REPORTS_LOAD: 'on',
     VMCP_DB_PATH: join(home, 'store.sqlite'),
     VMCP_SLOT_BINDINGS_PATH: join(home, 'slot-bindings.json'),
-    VMCP_DASHBOARD_PORT: PORT,
+    VMCP_DASHBOARD_PORT: port,
     VMCP_DASHBOARD_CONTROL: 'workout',
   };
   const bindings = SlotBindingsStore.open(env['VMCP_SLOT_BINDINGS_PATH']!);
@@ -58,7 +65,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await claude?.close();
-  serve?.kill('SIGKILL');
+  await stopServers();
   rmSync(home, { recursive: true, force: true });
 });
 
@@ -85,16 +92,16 @@ async function seedPlan(): Promise<void> {
 }
 
 async function look(): Promise<SnapshotResponse> {
-  return (await (await fetch(`${PAGE}/api/snapshot`)).json()) as SnapshotResponse;
+  return (await (await fetch(`${page}/api/snapshot`)).json()) as SnapshotResponse;
 }
 
 /** One tap, from a screen that has just refreshed unless `shown` says what it last read. */
 async function tap(name: string, fields: object = {}, shown?: SnapshotResponse): Promise<Json> {
   const { freshness } = shown ?? (await look());
-  const { token } = (await (await fetch(`${PAGE}/api/bootstrap`)).json()) as { token: string };
-  const reply = await fetch(`${PAGE}/api/control/${name}`, {
+  const { token } = (await (await fetch(`${page}/api/bootstrap`)).json()) as { token: string };
+  const reply = await fetch(`${page}/api/control/${name}`, {
     method: 'POST',
-    headers: { origin: PAGE, 'content-type': 'application/json', [WRITE_TOKEN_HEADER]: token },
+    headers: { origin: page, 'content-type': 'application/json', [WRITE_TOKEN_HEADER]: token },
     body: JSON.stringify({ actionId: randomUUID(), freshness, ...fields }),
   });
   return (await reply.json()) as Json;
@@ -126,7 +133,7 @@ async function setOnBoth(reps: number): Promise<void> {
 async function trainUntilTheServerDies(): Promise<void> {
   const transport = new StdioClientTransport({
     command: process.execPath,
-    args: ['--import', PRELOAD, BIN],
+    args: ['--import', PRELOAD, BIN_PATH],
     env,
     stderr: 'ignore',
   });
@@ -151,7 +158,7 @@ async function trainUntilTheServerDies(): Promise<void> {
 
 it('goes on in the same workout, with the finished sets and the right next set', async () => {
   await trainUntilTheServerDies();
-  serve = spawn(process.execPath, ['--import', PRELOAD, BIN, 'serve'], { env });
+  spawnNode(['--import', PRELOAD, BIN_PATH, 'serve'], env);
   await until(async () => void (await look()));
 
   const cutOff = await look();
