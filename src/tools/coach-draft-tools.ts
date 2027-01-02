@@ -291,7 +291,7 @@ async function assertStillTrue(
   if (isAvoidUnanswered(again.draft)) {
     throw new ToolError(
       'AVOID_NOT_ASKED',
-      'Ask whether there is any movement to avoid. Save the answer, even if it is none, then draft again.',
+      "Ask which movements to avoid, then draft again. 'None' is an answer too.",
     );
   }
   if (planOf(again.draft) !== planOf(draft)) {
