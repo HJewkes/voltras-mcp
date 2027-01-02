@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "mutations": [
+    {
+      "name": "the full sentence plays over a loaded cable",
+      "file": "src/voice/cue-delivery/delivery-emitter.ts",
+      "find": "this.deps.isUnloaded?.() === true",
+      "replace": "this.deps.isUnloaded !== undefined",
+      "kills": ["names the next focus in the short line while a cable may be loaded"]
+    },
+    {
+      "name": "an unreadable load counts as unloaded",
+      "file": "src/voice/cue-delivery/delivery-emitter.ts",
+      "find": "this.deps.isUnloaded?.() === true",
+      "replace": "this.deps.isUnloaded?.() !== false",
+      "kills": ["names the next focus in the short line when the load cannot be read"]
+    }
+  ]
+}

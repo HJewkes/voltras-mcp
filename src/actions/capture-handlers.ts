@@ -40,14 +40,21 @@ import { registerProfileTools } from '../tools/profile-tools.js';
 import { registerSessionTools } from '../tools/session-tools.js';
 import { registerSetTools } from '../tools/set-tools.js';
 import type { ServerState } from '../state/server-state.js';
+import { withStore } from '../state/with-store.js';
+import type { SessionStore } from '../store/types.js';
 import type { ToolResult } from '../tools/helpers.js';
 
 /** A captured tool: its own zod shape and its own unguarded handler. */
 export interface CapturedTool {
   /** `install()` hands over `schema.shape`, not the schema. Rebuilt by the caller. */
   readonly paramsShape: Record<string, unknown>;
-  readonly handler: (args: unknown, extra?: unknown) => Promise<ToolResult> | ToolResult;
+  /** Bound to the captured state's own store. Refused inside a store transaction. */
+  readonly handler: ToolHandler;
+  /** The same handler on another store: the one a transaction hands out. */
+  readonly handlerOn: (store: SessionStore) => ToolHandler;
 }
+
+export type ToolHandler = (args: unknown, extra?: unknown) => Promise<ToolResult> | ToolResult;
 
 /** Every tool name the capture found, to its schema and handler. */
 export type CapturedTools = ReadonlyMap<string, CapturedTool>;
@@ -96,6 +103,14 @@ export function captureActionHandlers(state: ServerState): CapturedTools {
 
 /** Record what `modules` install, bound to `state` and to no connection. */
 export function captureTools(state: ServerState, modules: readonly unknown[]): CapturedTools {
+  return new Map(modules.flatMap((register) => [...captureModule(state, register)]));
+}
+
+/**
+ * A handler closes over the state it was registered with, so one for a transaction comes from
+ * registering its module again on a state that holds the transaction's store.
+ */
+function captureModule(state: ServerState, register: unknown): CapturedTools {
   const captured = new Map<string, CapturedTool>();
   const recorder = {
     get(name: string) {
@@ -103,16 +118,16 @@ export function captureTools(state: ServerState, modules: readonly unknown[]): C
         update(updates: { paramsSchema?: unknown; callback?: unknown }): void {
           captured.set(name, {
             paramsShape: (updates.paramsSchema ?? {}) as Record<string, unknown>,
-            handler: updates.callback as CapturedTool['handler'],
+            handler: updates.callback as ToolHandler,
+            handlerOn: (store) =>
+              captureModule(withStore(state, store), register).get(name)!.handler,
           });
         },
       };
     },
   };
-  for (const register of modules) {
-    // The recorder is structurally what every `install()` needs. The cast is
-    // to the modules' own local `PlaceholderTools`, which they do not export.
-    (register as (s: McpServer, st: ServerState, p: unknown) => void)(NO_SERVER, state, recorder);
-  }
+  // The recorder is structurally what every `install()` needs. The cast is
+  // to the modules' own local `PlaceholderTools`, which they do not export.
+  (register as (s: McpServer, st: ServerState, p: unknown) => void)(NO_SERVER, state, recorder);
   return captured;
 }

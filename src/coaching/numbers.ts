@@ -38,6 +38,8 @@ function ourChoice<const T>(value: T, why: string) {
 }
 
 const LADDER = 'rp-s2-fatigue-reduction-ladder';
+const INTERMEDIATE_RATIO = 'rp-s5-accumulation-deload-ratio-intermediate';
+const ADVANCED_RATIO = 'rp-s6-accumulation-deload-ratio-advanced';
 const SWAP_CRITERIA = 'rp-s5-exercise-swap-criteria';
 const SPLIT_TRADEOFFS = 'rp-s5-split-day-count-tradeoffs';
 const LIGHT_BLOCK = 'rp-s5-low-volume-maintenance-block-cadence';
@@ -89,13 +91,14 @@ const DAY_NUMBERS = {
     GOAL_GUARDRAIL_THRESHOLDS.minMesosBeforeSwitch,
     PROGRESS_SLOWLY,
   ),
-  /** Up to this many days a beginner trains the whole body every day. */
-  beginnerWholeBodyMostDays: sourced(5, 'rp-s4-beginner-split-by-frequency'),
+  /** Whole body every day up to here. The source allows it on 6 days too, where we split. */
+  beginnerWholeBodyMostDays: inferred(5, 'rp-s4-beginner-split-by-frequency'),
   /** Push, legs and pull, twice. */
   beginnerPushLegsPullDays: sourced(6, 'rp-s4-beginner-split-by-frequency'),
   /** From this many days an intermediate trains upper and lower body on different days. */
   intermediateUpperLowerFewestDays: inferred(4, SPLIT_TRADEOFFS),
-  mostTrainingDays: sourced(6, LADDER),
+  /** What the source's one day off leaves. */
+  mostTrainingDays: inferred(6, LADDER),
   fewestDaysOff: sourced(1, LADDER),
 } as const;
 
@@ -166,11 +169,14 @@ const LENGTH_NUMBERS = {
     6,
     'Inside the 4 to 12 weeks a beginner keeps the same lifts; no source picks one length.',
   ),
-  intermediateHardWeeksWhenUnknown: sourced(UNKNOWN_TOLERANCE_WEEKS, LADDER),
+  intermediateHardWeeksWhenUnknown: sourced(UNKNOWN_TOLERANCE_WEEKS, INTERMEDIATE_RATIO),
   /** Once an earlier block has shown how long they last. */
-  intermediateHardWeeks: sourced({ min: 4, max: ACCUMULATION_CEILING.intermediate }, LADDER),
-  advancedHardWeeks: sourced({ min: 3, max: ACCUMULATION_CEILING.advanced }, LADDER),
-  easyWeeksPerBlock: sourced(1, LADDER),
+  intermediateHardWeeks: sourced(
+    { min: 4, max: ACCUMULATION_CEILING.intermediate },
+    INTERMEDIATE_RATIO,
+  ),
+  advancedHardWeeks: sourced({ min: 3, max: ACCUMULATION_CEILING.advanced }, ADVANCED_RATIO),
+  easyWeeksPerBlock: sourced(1, `${INTERMEDIATE_RATIO}, ${ADVANCED_RATIO}`),
   fewestHardWeeks: ourChoice(
     2,
     'With under 2 hard weeks before the end date there is no block to plan, so the draft refuses.',
@@ -189,7 +195,10 @@ const WEEK_NUMBERS = {
   ),
   setsDropped: sourced(1, SET_RULE),
   /** Muscles confirmed tired that turn an easy session into an easy half week. */
-  musclesForEasyHalfWeek: sourced(DELOAD_LADDER_CONSTANTS.halfWeekMinConfirmedMuscles, LADDER),
+  musclesForEasyHalfWeek: sourced(
+    DELOAD_LADDER_CONSTANTS.halfWeekMinConfirmedMuscles,
+    'rp-s5-multi-muscle-underperformance-systemic, rp-s6-local-vs-systemic-fatigue-response',
+  ),
   /** The first report gets a technique note; this one gets a swap. */
   jointReportsBeforeSwap: inferred(2, 'rp-s3-joint-pain-first-response-is-technique'),
   sharpReportsBeforeSwap: ourChoice(
@@ -197,8 +206,8 @@ const WEEK_NUMBERS = {
     'The cautious reading: sharp pain on a lift swaps it at once and offers no load on it.',
   ),
   beginnerMostSwappedShare: sourced(BEGINNER_ROTATION_CAP, 'rp-s4-exercise-rotation-quarter-rule'),
-  /** Intermediate and advanced. */
-  mostSwappedShare: sourced(1 / 3, SWAP_CRITERIA),
+  /** Intermediate and advanced. The source states it for an intermediate. */
+  mostSwappedShare: inferred(1 / 3, SWAP_CRITERIA),
 } as const;
 
 const ROLLOVER_NUMBERS = {
@@ -217,8 +226,8 @@ const ROLLOVER_NUMBERS = {
     'The source says week 2 or 3 by how fast they gain; week 2 is the lighter of the two.',
   ),
   advancedStartLoadWeek: sourced(2, 'rp-s6-exercise-carryover-between-mesocycles'),
-  /** On top of that week's load. */
-  advancedStartLoadSteps: sourced(1, 'rp-s6-exercise-carryover-between-mesocycles'),
+  /** On top of that week's load. The source says a small increment, not its size. */
+  advancedStartLoadSteps: inferred(1, 'rp-s6-exercise-carryover-between-mesocycles'),
   beginnerSetsAfterGoodBlock: ourChoice(
     3,
     'One more than the starting 2 for a beginner who finished the block and recovered from it.',
@@ -233,7 +242,7 @@ const ROLLOVER_NUMBERS = {
     'One day at a time, the same size of step as adding a day.',
   ),
   /** When loads still rose in the last hard week, and inside the tier's range. */
-  hardWeeksAdded: inferred(1, LADDER),
+  hardWeeksAdded: inferred(1, INTERMEDIATE_RATIO),
   lightBlockWeeks: sourced(3, LIGHT_BLOCK),
   /** The source counts in groups of 2 to 4 of our blocks, so its own figure would be higher. */
   hardBlocksBeforeLightBlock: inferred(4, LIGHT_BLOCK),

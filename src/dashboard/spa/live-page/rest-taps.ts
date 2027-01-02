@@ -1,7 +1,9 @@
 import { REST_LINES as LINES } from '../../../coach-copy/dashboard.js';
-import { ActionRefusedError, writeJson } from '../api-client';
+import type { CommandAnswer } from '../../../ui/source/screen-source.js';
+import { newActionId } from '../api-client';
 import { refreshSnapshot } from '../refresh-snapshot';
 import { dashboardStore } from '../store';
+import { webSource } from '../web-source';
 import type { RestTapModel } from './model';
 
 export type RestTapKind = 'extend' | 'skip';
@@ -25,19 +27,17 @@ export async function sendRestTap(
   rest: RestTapModel,
 ): Promise<RestTapFailure | null> {
   const { restId, skipped } = rest;
-  let line: string | null = null;
-  try {
-    await writeJson('POST', `/api/rest/${kind}`, { restId, skipped });
-  } catch (err) {
-    line = failureLine(err);
-  }
+  const fields = { restId, skipped };
+  const actionId = newActionId();
+  const answer = await webSource.send({ kind: 'rest', name: kind, fields, actionId });
+  const line = answer.outcome === 'ok' ? null : failureLine(answer);
   await refreshSnapshot();
   if (line === null) return null;
   return { line, shownRestId: dashboardStore.getState().snapshot?.rest?.restId ?? null };
 }
 
-function failureLine(err: unknown): string {
-  switch (err instanceof ActionRefusedError ? err.code : null) {
+function failureLine(answer: CommandAnswer): string {
+  switch (answer.outcome === 'refused' ? answer.error : null) {
     case 'rest_over':
       return LINES.tapRestOver.text;
     case 'rest_changed':
