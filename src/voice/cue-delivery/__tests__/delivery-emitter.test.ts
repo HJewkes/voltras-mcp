@@ -12,7 +12,7 @@ import {
   type SpeakRequest,
 } from '../delivery-emitter.js';
 import { readSetFaults } from '../focus-select.js';
-import { focusPhrase, nextSetPhrase, reinforcementPhrase } from '../focus-phrases.js';
+import { focusPhrase, nextSetPhrase, reinforcementPhrase, shortPraise } from '../focus-phrases.js';
 import {
   ended,
   reps,
@@ -279,15 +279,19 @@ describe('DeliveryEmitter', () => {
     expect(intraLines(h)).toEqual([]);
   });
 
-  it('reinforces a resolved focus after a clean set', async () => {
-    const h = harness();
+  it.each([
+    ['in a full sentence once unloaded', () => true, reinforcementPhrase('full_range')],
+    ['in two words while a cable may be loaded', () => false, shortPraise('full_range')],
+    ['in two words when the load cannot be read', undefined, shortPraise('full_range')],
+  ])('reinforces a resolved focus after a clean set %s', async (_name, isUnloaded, expected) => {
+    const h = harness({ isUnloaded });
     await warmUp(h);
     await tick(h, started('work'));
     await eachTick(h, reps('work', 5));
     await tick(h, ended('work', STEADY_REPS));
 
     const post = h.records.filter((r) => r.setId === 'work' && r.interval === 'post');
-    expect(post[0]?.text).toBe(reinforcementPhrase('full_range'));
+    expect(post[0]?.text).toBe(expected);
   });
 
   it('keeps bilateral slots on separate budgets', async () => {

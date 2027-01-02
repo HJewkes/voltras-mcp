@@ -23,7 +23,7 @@ import {
   type LedgerEntry,
   type LedgerRisk,
 } from './budget.js';
-import { focusPhrase, nextSetPhrase, reinforcementPhrase } from './focus-phrases.js';
+import { focusPhrase, nextSetPhrase, reinforcementPhrase, shortPraise } from './focus-phrases.js';
 import { readSetFaults } from './focus-select.js';
 import {
   beginSet,
@@ -221,17 +221,23 @@ export class DeliveryEmitter {
     const reinforced = reinforcementForSet(this.focus, context.setId);
     const next = this.nextFocus(slotSet);
     return [
-      ...(reinforced === null ? [] : [focusCandidate(reinforced, reinforcementPhrase(reinforced))]),
+      ...(reinforced === null ? [] : [focusCandidate(reinforced, this.praiseLine(reinforced))]),
       ...(next === null ? [] : [focusCandidate(next, this.nextFocusLine(next))]),
       ...this.announcement(decision),
     ];
   }
 
   /** A set ends before its cable is released (VW-1001), and a "stop" over a line is missed. */
+  private isSlack(): boolean {
+    return this.deps.isUnloaded?.() === true;
+  }
+
   private nextFocusLine(focusId: CueFocusId): string {
-    return this.deps.isUnloaded?.() === true
-      ? nextSetPhrase(focusId)
-      : focusPhrase(focusId, 'affirming');
+    return this.isSlack() ? nextSetPhrase(focusId) : focusPhrase(focusId, 'affirming');
+  }
+
+  private praiseLine(focusId: CueFocusId): string {
+    return this.isSlack() ? reinforcementPhrase(focusId) : shortPraise(focusId);
   }
 
   private nextFocus(slotSet: SlotSet): CueFocusId | null {

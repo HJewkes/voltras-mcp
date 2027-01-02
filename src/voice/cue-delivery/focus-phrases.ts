@@ -26,6 +26,8 @@ export interface FocusPhraseSet {
   directive: FocusPhrase;
   /** After a set, once every unit reads unloaded: the focus for the next one. */
   nextSet: FocusPhrase;
+  /** After a set that mended the fault: short while a cable may be loaded, full once none is. */
+  shortPraise: FocusPhrase;
   reinforcement: FocusPhrase;
 }
 
@@ -44,19 +46,22 @@ const REINFORCE_AFTER_RESOLVED: PhraseSource = {
 };
 
 // The affirming and directive lines can play while the lifter is under load. A "stop" said over
-// a line is mostly missed, so each is two words at most (VW-173). The other two play after the set.
+// a line is mostly missed, so each is two words at most (VW-173). The others play after the set, and
+// the short praise stands in while a cable may still be loaded.
 // No line ends in a word that makes a load command of a number said after it, as "down" would.
 export const FOCUS_PHRASES: Readonly<Record<CueFocusId, Readonly<FocusPhraseSet>>> = Object.freeze({
   full_range: Object.freeze({
     affirming: { text: 'Full reps.', source: NEUTRAL_CORRECTION },
     directive: { text: 'Full range.', source: SHORT_NEAR_FAILURE },
     nextSet: { text: 'Take every rep through your full range.', source: NEUTRAL_CORRECTION },
+    shortPraise: { text: 'Good range.', source: REINFORCE_AFTER_RESOLVED },
     reinforcement: { text: 'Good, you held your full range.', source: REINFORCE_AFTER_RESOLVED },
   }),
   control_lowering: Object.freeze({
     affirming: { text: 'Steady lowering.', source: NEUTRAL_CORRECTION },
     directive: { text: 'Control lowering.', source: SHORT_NEAR_FAILURE },
     nextSet: { text: 'Control the weight as it lowers.', source: NEUTRAL_CORRECTION },
+    shortPraise: { text: 'Good control.', source: REINFORCE_AFTER_RESOLVED },
     reinforcement: {
       text: 'Good, you lowered it with control.',
       source: REINFORCE_AFTER_RESOLVED,
@@ -66,6 +71,7 @@ export const FOCUS_PHRASES: Readonly<Record<CueFocusId, Readonly<FocusPhraseSet>
     affirming: { text: 'Drive smoothly.', source: NEUTRAL_CORRECTION },
     directive: { text: 'Smooth drive.', source: SHORT_NEAR_FAILURE },
     nextSet: { text: 'Drive up in one smooth push.', source: NEUTRAL_CORRECTION },
+    shortPraise: { text: 'Good drive.', source: REINFORCE_AFTER_RESOLVED },
     reinforcement: { text: 'Good, that drive stayed smooth.', source: REINFORCE_AFTER_RESOLVED },
   }),
 });
@@ -80,7 +86,12 @@ export function nextSetPhrase(focusId: CueFocusId): string {
   return FOCUS_PHRASES[focusId].nextSet.text;
 }
 
-/** The post-set line for a focus that has stopped reading as a fault. */
+/** The post-set line for a focus that has stopped reading as a fault, while a cable may be loaded. */
+export function shortPraise(focusId: CueFocusId): string {
+  return FOCUS_PHRASES[focusId].shortPraise.text;
+}
+
+/** The same, once every unit reads unloaded. */
 export function reinforcementPhrase(focusId: CueFocusId): string {
   return FOCUS_PHRASES[focusId].reinforcement.text;
 }
